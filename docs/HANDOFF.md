@@ -1,0 +1,133 @@
+# Project handoff: white-label tech store (TMEBD + Arvex)
+
+**Last updated:** 2 Dec 2026. Read this first in any new session. Then open the linked docs for detail.
+
+## 1. What this project is
+
+A **white-label e-commerce platform** for computer and CCTV/security shops in Bangladesh. It has feature parity with Star Tech, Ryans and Tech Land, with an original design. One template is sold to many clients; each client changes only theme, logo, colours and presets.
+
+| Client | Who | Address / contact | What they sell |
+|---|---|---|---|
+| **TMEBD = The Mihan Engineer’s** (first to launch) | CCTV/security retailer + installer | 583 Anamika Concorde, 1st floor, Shop 243–245 · 01832-298761 · tmebd.com | CCTV cameras, NVR/XVR, PoE, cable, access control, intercom, some IT |
+| **Arvex Technologies** | Wholesaler/importer **and** retailer (retail first, dealer mode later) | 583 Anamika Concorde, 1st floor, Shop 202 · 01609-254301 · info@arvextech.com · arvextech.com | Hard disks, CCTV accessories (imported: baluns, racks, PSUs, KVM), Wi-Fi cameras; same catalogue as TMEBD |
+
+The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
+
+## 2. Decisions already made (don’t re-open without the owner)
+
+1. **Independent, in both senses:**
+   - **No ERP link:** products and prices are imported once from the client’s Yii/MySQL ERP; stock, orders and everything else live in the store admin. There is **no stock sync** for now.
+   - **Separate installation per client:** own DB, domain, admin, payment and courier accounts. Only the code is shared.
+2. **One template for all clients.** Arvex uses TMEBD’s template with a different palette and presets.
+3. **Every designed variant is an admin switch** (Theme & Layout):
+   - what can be switched: palette, dark mode, fonts, home layout, hero A/B/C, header/logo, login style A/B/C, card style, feature flags
+   - curated presets only; only the selected variant loads
+4. **Stack:**
+   - Next.js + Tailwind (storefront + admin)
+   - **Medusa v2** commerce backend (PostgreSQL)
+   - **Payload CMS** (pages, blog, hero, FAQ; EN + বাংলা)
+   - Meilisearch, Redis
+   - Fallback if the team is PHP-only: Laravel + Bagisto
+5. **Hosting:** not shared hosting. A VPS in Singapore (4 vCPU / 8 GB) + Cloudflare + R2 + backups. About US$45–75/month for TMEBD.
+6. **Business rules:**
+   - Delivery: no own delivery; courier APIs only (Pathao, Steadfast, RedX…).
+   - Phone number: required and unique (one account per number). OTP comes later, when an SMS gateway exists.
+   - Login: social login (Google/Facebook/Apple) is allowed but must add a phone number.
+   - Payments: every gateway (bKash, Nagad, SSLCOMMERZ, COD) is configurable in admin. **EMI is an optional add-on.**
+   - Out of stock: TMEBD **does not sell on order**. Zero stock means out of stock: Notify me, Request this product, similar items in stock. "Expected" shows only when a PO exists.
+   - Installation pricing: TMEBD installs; Arvex does **not** (supply and delivery wording only). Installation is priced by **package-value bands** set in admin.
+7. **Launch order:**
+   - TMEBD store first: Sprint 0 starts 14 Dec 2026; soft launch 3 May 2027; **public launch 25 May 2027**.
+   - Builders follow after launch: Phase 2 CCTV Package Builder → Phase 3 Security → Phase 4 Network/PC.
+   - Arvex follows on the same code.
+8. **Build approach:** backend and frontend together, in **vertical slices**, with the backend one sprint ahead.
+
+## 3. Where everything is
+
+### Planning docs (Claude Docs)
+- **TMEBD Store — Build Plan:** https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB (sprints, team, client inputs, risks, launch checklist, costs, theme switches)
+- **Platform project plan** (all clients, architecture, stack/hosting/SEO decisions): https://claude.ai/artifact/PpjHxsVXp1p2weDUBvrgBr
+
+### Repo docs (`docs/`)
+| File | What |
+|---|---|
+| `design-review.md` | Full design review + status of implemented/open items |
+| `competitor-analysis.md` | Star Tech, Ryans, Tech Land feature comparison |
+| `seo-research.md` | Competitor SEO findings, launch checklist |
+| `technical-seo-spec.md` | URLs, schema, sitemaps, filters, duplicate-content rule, CWV targets |
+| `admin-panel-spec.md` | Admin modules, promotions engine, automations, integrations; §7 business decisions |
+| `package-builder-spec.md` | Builder screens, rules/acceptance, stock states, phases, data work |
+| `arvex-analysis.md` | Arvex ERP analysis (sales, import via SHA Global, margins, data issues) |
+
+### Figma (file `XlHxTqtXj2tf95Hhx6WPWV`)
+Page convention for **every client**:
+- Logo kit, cards & old template
+- Real Site · Desktop
+- Real Site · Mobile & Tablet
+- Package Builder (if used)
+
+| Page (id) | Contents |
+|---|---|
+| 🎨 Design System (47:19608) | Components; variables "Theme Colors" (10 modes) + "Appearance" (Light/Dark); icon set |
+| 🖥 Desktop / 📱 Mobile / 📲 Tablet (47:19610 / 47:19611 / 47:19612) | Generic template prototype (demo brand "tmebd.com") |
+| ✨ Variations (47:19613) | Layout presets, dark mode, theme showcase |
+| 🏢 TMEBD — Logo kit, cards & old template (58:2) | Logo kit, web logo pack, visiting cards, the old template copy |
+| 🏪 TMEBD — Real Site · Desktop (283:1159) | 13 main pages with real products, 50 full-site screens, hero A/B/C + dynamic, stock states |
+| 📱 TMEBD — Real Site · Mobile & Tablet (283:1160) | Mobile + tablet (TT-01..05), mobile/tablet stock states |
+| 📦 TMEBD — Package Builder (283:1161) | CCTV (7 steps, Quick quote, Bangla), Security, Network, PC, cart package, PDF quote |
+| 📹 TMEBD — Product photos & assets (198:2) | Uploaded product photos + AI illustrations |
+| 🏢 Arvex — Logo kit, cards & old template (58:43372) | Logo kit, cards; old laptop template archived |
+| 🛒 Arvex — Real Site · Desktop (271:2) | Retail redesign AX-01..04 + 65 rebranded screens |
+| 📱 Arvex — Real Site · Mobile & Tablet (271:26010) | Mobile (AX-M1/M2, AXM-10..14) + tablet |
+| 🛠 Admin Panel (142:2) | A Classic (A01–A20), **B Modern (recommended)**; B13 Payments, B14 Shipments, B15 Builder rules, B16 Demand, B17 Home hero |
+
+Prototype links are wired for TMEBD and Arvex. Export settings (PDF + SVG) are on all 302 components and 24 visiting cards.
+
+### Data (`data/`)
+- `data/tmebd/`
+  - `products_raw.tsv` (1,232 products)
+  - `catalogue_researched.json` (385 researched)
+  - `web/` + `trimmed/` photos, `figma_hashes.json`
+  - `builder_attributes.csv` (363 rows, 204 to check)
+  - `ai-images/`
+  - `RESEARCH_BRIEF.md`
+- `data/arvex/ai-placeholders/`: AI placeholder photos for 6 imported items. These must be replaced with real photos.
+- Local MySQL (user `root`, no password): `tmebd_prod`, `arvex`. Same Yii ERP schema.
+  - `prod_brands` holds **categories**; the brand is inside `model_name`.
+
+### Code
+- `storefront/`: **working Next.js 16 prototype** (Arvex).
+  - Data: `src/data/store-products.json` (one-time import) + the research catalogue. There is no runtime DB connection.
+  - Pages: home, categories, products (417 pages), with Product/Offer/Breadcrumb/ItemList schema, sitemap and robots.
+  - Measured: Lighthouse mobile 100/100/100/95+, LCP 0.8 s; k6 ≈ 3,970 req/s at 300 VUs (local Mac).
+  - Config: client details in `src/lib/site.ts`; tokens in `src/app/globals.css`.
+  - Re-import: `node scripts/import-erp-snapshot.mjs`.
+- `tools/figma_export_to_ai.py`: turns a Figma ⇧⌘E export folder into AI/PDF/SVG folders.
+
+## 4. How to run things (gotchas)
+- **Node:** use Homebrew Node: `export PATH=/opt/homebrew/bin:$PATH`. The nvm Node 14 in PATH is an x86 binary and fails ("Bad CPU type").
+- **Prototype:** `cd storefront && npm run build && npx next start -p 3100`.
+- **Figma API gotchas:**
+  - A failed `use_figma` script rolls back everything.
+  - **Clone across pages drops tint opacity and breaks prototype links; move with `appendChild` instead** (keeps IDs, opacity and links).
+  - Load fonts via `getRangeAllFontNames`. Bangla text must use Hind Siliguri, as must the ৳ sign.
+  - `setReactionsAsync` works with `DISSOLVE` transitions (SLIDE_IN silently failed).
+- **Web research:** the session that ran the TMEBD research hit its web-search limit. About 850 TMEBD products are still unresearched.
+- **Security:** never bypass site bot protection (no spoofed user agents, no browser extensions to scrape Hikvision). Never use TMEBD’s current website as a data source: it’s a dummy site.
+- **Figma AI credits** are the user’s. Use them only for illustrations, never for product photos.
+
+## 5. Open items / waiting on the client
+- **Accounts:** payment and courier merchant accounts (bKash, Nagad, SSLCOMMERZ, Pathao, Steadfast). Apply in Sprint 0.
+- **Assets:** official logos (payment and camera brands), Hikvision photos, real photos for Arvex imports, company story and policies.
+- **Data:** attribute sheet check; stock counts before go-live (the ERP opening stock is unreliable: 849/1,232 show zero or negative).
+- **Values to confirm:**
+  - installation band values
+  - Arvex balun unit (per piece vs pair)
+  - PSU specs (marked "confirm")
+- **Decisions:** hosting card/payment method; team (in-house vs agency); pricing model for selling the platform.
+- **Research:** about 850 TMEBD products remain (new session; follow `data/tmebd/RESEARCH_BRIEF.md`).
+
+## 6. Suggested next steps
+1. **Sprint 0** per the TMEBD Build Plan: monorepo (`storefront/`, `backend/`, `cms/`, `clients/<name>/`), Medusa + Postgres, the one-time import, tokens for every palette, staging VPS.
+2. **Prototype:** turn it into the real storefront, add search (Meilisearch), cart, and `/bn` pages.
+3. **Theme & Layout:** build the token sets and the admin switch screen, so Arvex becomes configuration only.
