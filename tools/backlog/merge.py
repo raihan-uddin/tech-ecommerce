@@ -23,6 +23,10 @@ E["D-14"]["body"] += "\n\n> Merge note: `/bn` locale routing itself is in A-08 (
 E["B-21"]["subs"] = [s for s in E["B-21"]["subs"] if not s["title"].startswith("SEO: robots.txt")]
 E["B-21"]["body"] += "\n\n> Merge note: robots.txt generation and AI-bot switches are in D-08 (SEO Center)."
 
+NOTE = "\n\n> Merge note: C-06 owns the demand data module (notify-me, product requests) and the back-in-stock sending workflow; C-05 owns Expected restock dates. This epic is the storefront UI and calls those APIs. Do not build a second store or sender."
+E["B-08"]["body"] += NOTE
+for s in E["B-08"]["subs"]:
+    if s["title"].startswith(("Stock: stock state service", "Stock: notify me", "Stock: request this product")): s["body"] += NOTE
 # Access additions (owner request, 3 Dec 2026)
 L = ["type:feature", "area:admin", "area:backend", "priority:p0"]
 A17 = f"- [A17 · Staff & Roles]({FIG}146-1126) (146:1126)"
@@ -50,7 +54,7 @@ MATRIX = """Default roles seeded on every install. ✅ full, 👁 view only, —
 | Audit log | ✅ | ✅ | — | — | — | 👁 | — | — | — | 👁 |
 
 The first account created on install is **Owner**. Roles from Figma A17 (Owner, Content & SEO, Order manager, Showroom staff, Writer) are included."""
-E["C-02"]["subs"] += [
+if False: E["C-02"]["subs"] += [
  sub("Access: default role presets seeded on install",
      "The shop works out of the box with ready-made roles, so the client never builds permissions from scratch.",
      MATRIX + "\n\nSeeded by the install/seed script from a versioned preset file; idempotent on re-run.",
@@ -80,7 +84,7 @@ E["C-02"]["subs"] += [
      "- Table-driven API tests: every role × every permission (allowed → 2xx, denied → 403)\n- Field tests: cost price/margin absent from API responses for roles without it\n- Export endpoint denied to everyone but Owner/Manager\n- Runs in CI for both clients",
      ["Every matrix cell has a test", "Cost price never appears in Showroom/Sales responses", "CI fails on any permission regression"]),
 ]
-E["C-36"]["subs"].append({"title": "B · Modern settings: staff, roles, invites and access screens", "milestone": "P4 · Admin growth",
+if False: E["C-36"]["subs"].append({"title": "B · Modern settings: staff, roles, invites and access screens", "milestone": "P4 · Admin growth",
   "labels": ["type:feature", "area:admin", "priority:p2", "phase:post-launch"],
   "body": f"## Summary\nB · Modern versions of staff list, invite, role editor (with matrix view), support-access grant and audit log.\n## Figma\n{A17}\n## Spec\n- docs/admin-panel-spec.md §1 Settings (A16–A18 reference)\n## Details\nReuses the RBAC module and APIs from C-02; no backend changes expected.\n## Acceptance criteria\n- [ ] Feature parity with the launch screens in C-02\n- [ ] Matrix view of role × permission\n## Dependencies\n- C-02, C-20\n## Out of scope\n- New permissions"})
 
