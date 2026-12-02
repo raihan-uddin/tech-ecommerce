@@ -1,0 +1,1541 @@
+[
+ {
+  "id": 141,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE16D0T-LPFS",
+  "name": "Hikvision DS-2CE16D0T-LPFS 2MP Smart Hybrid Light Audio Mini Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 1080p Turbo HD mini bullet camera with switchable IR and white-light illumination and a built-in microphone. A budget-friendly choice for homes and shops running a DVR/XVR.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 3.6 mm fixed",
+   "Night vision": "Smart Hybrid Light: IR up to 25 m / white light up to 20 m",
+   "Video output": "TVI/AHD/CVI/CVBS switchable",
+   "Audio": "Built-in mic (audio over coax)",
+   "Power": "12 VDC ±25%, max 3.3 W",
+   "Housing": "Plastic",
+   "Protection": "IP67"
+  },
+  "features": [
+   "Smart Hybrid Light with IR and white-light modes",
+   "4-in-1 analog output on one BNC",
+   "Audio over coaxial cable",
+   "IP67 for outdoor use"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce16d0t-lpfs/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Lens (2.8 or 3.6 mm) not specified in ERP. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 684,
+  "brand": "Dahua",
+  "model_number": "DH-XVR1B16H-I",
+  "name": "Dahua XVR1B16H-I 16-Channel Penta-brid 5M-N/1080P WizSense XVR",
+  "category": "DVR / XVR",
+  "subcategory": "16 Channel",
+  "short_description": "A compact 1U, single-HDD 16-channel hybrid recorder that accepts HDCVI, AHD, TVI, CVBS and IP cameras, with SMD Plus human/vehicle filtering. Suits small and medium analog CCTV installs.",
+  "key_specs": {
+   "Channels": "16 analog (BNC) + up to 24 IP total (8 IP by default)",
+   "Recording": "5M-N/1080p (4-ch 5MP at low fps)",
+   "Compression": "AI Coding, Smart H.265+/H.265/H.264+",
+   "IP bandwidth": "128 Mbps in/rec/out",
+   "Video output": "1 HDMI (up to 4K), 1 VGA",
+   "HDD": "1 SATA, up to 16 TB",
+   "Network": "1 × Gigabit RJ-45",
+   "Power": "12 VDC, 2 A"
+  },
+  "features": [
+   "SMD Plus on 16 analog channels",
+   "Penta-brid: HDCVI/AHD/TVI/CVBS/IP",
+   "AI Coding to save storage",
+   "Audio over coax on all 16 channels"
+  ],
+  "image_url": "https://material.dahuasecurity.com/uploads/image/20220112/xvr1.png",
+  "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Recorders/Cooper-I-Series/XVR1B16H-I",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": ""
+ },
+ {
+  "id": 1414,
+  "brand": "Dahua",
+  "model_number": "DHI-ASI6214S-D",
+  "name": "Dahua ASI6214S-D Face Recognition Access Controller (4.3\", IP65)",
+  "category": "Access Control & Attendance",
+  "subcategory": "Face Recognition Terminal",
+  "short_description": "A standalone access controller that unlocks by face, fingerprint, card, password or QR code, with a 4.3-inch touchscreen and IP65 housing. Suited to offices and buildings that need access control plus time attendance.",
+  "key_specs": {
+   "Display": "4.3\" capacitive touchscreen (272×480)",
+   "Camera": "2MP dual-lens, DWDR, liveness detection",
+   "Capacity": "6,000 users/faces/fingerprints, 10,000 cards, 300,000 records",
+   "Face recognition": "0.3–1.5 m distance, 0.2 s, 99.9% accuracy",
+   "Card": "125 kHz ID",
+   "Interfaces": "RS-485, Wiegand, USB, 10/100 Ethernet, alarm in/out, lock, exit button, door sensor",
+   "Protection": "IP65"
+  },
+  "features": [
+   "Face, fingerprint, card, password, QR and combination unlock",
+   "Visible-light face recognition with liveness detection",
+   "Video intercom, time attendance and ad playback",
+   "Web configuration via PC or mobile"
+  ],
+  "image_url": "https://material.dahuasecurity.com/uploads/image/20221228/ASI6214S-D_1.png",
+  "source_url": "https://www.dahuasecurity.com/products/access-control-&-time-attendance/ai/standalone/lite/asi6214s-d",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": ""
+ },
+ {
+  "id": 1584,
+  "brand": "Safenet",
+  "model_number": null,
+  "name": "Safenet Cat7 S/FTP LSZH Solid Network Cable 23AWG",
+  "category": "Cable & Connectors",
+  "subcategory": "Network Cable (Cat7)",
+  "short_description": "A shielded Cat7 (S/FTP) network cable with solid 23 AWG conductors and a low-smoke zero-halogen jacket, for high-speed structured cabling where interference or fire safety matter.",
+  "key_specs": {
+   "Category": "Cat7",
+   "Shielding": "S/FTP (per ERP name)",
+   "Conductor": "23 AWG solid (per ERP name)",
+   "Jacket": "LSZH (per ERP name)"
+  },
+  "features": [
+   "Overall braid plus individually foiled pairs (S/FTP)",
+   "LSZH jacket for indoor/plenum-sensitive areas",
+   "Suitable for 10G Ethernet links"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Could not find an official Safenet product page (web search budget ran out). Specs come only from the ERP name; box length not confirmed (price 31,500 suggests a 305 m box)."
+ },
+ {
+  "id": 815,
+  "brand": "ELINK",
+  "model_number": "EL208PS",
+  "name": "ELINK EL208PS 8-Port PoE Switch with Gigabit Uplink",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged 8-Port",
+  "short_description": "An 8-port PoE switch with gigabit uplink ports, intended for small IP camera systems that need power and data over one cable.",
+  "key_specs": {
+   "PoE ports": "8 (per ERP name)",
+   "Uplink": "Gigabit (per ERP name)"
+  },
+  "features": [
+   "Powers IP cameras over Ethernet",
+   "Gigabit uplink to NVR or router"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No official ELINK source found; port speeds, PoE budget and uplink count unverified."
+ },
+ {
+  "id": 1330,
+  "brand": "Uniview",
+  "model_number": "UAC-B124-AF40MG-W",
+  "name": "Uniview UAC-B124-AF40MG-W 4MP HD Bullet Camera with Audio, 40 m",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 4MP Uniview analog bullet camera with a built-in microphone and 40 m night illumination, per the shop listing. Suits DVR/XVR-based outdoor installations.",
+  "key_specs": {
+   "Resolution": "4MP (per ERP)",
+   "Lens": "4.0 mm (from model code AF40)",
+   "Night vision": "40 m (per ERP)",
+   "Audio": "Built-in mic (per ERP)"
+  },
+  "features": [
+   "Analog HD bullet for DVR/XVR systems",
+   "Audio capable",
+   "40 m illumination range"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Model UAC-B124-AF40MG-W is not on Uniview global site; likely a regional (Bangladesh) variant. Closest global models are UAC-B124-AF40LM (4MP IR) and UAC-B125-AF40M-W (5MP ColorHunter). The \"-W\" suffix normally means white-light (full colour). Verify specs with the distributor."
+ },
+ {
+  "id": 1687,
+  "brand": "Dahua",
+  "model_number": "DHI-NVR5464-EI",
+  "name": "Dahua NVR5464-EI 64-Channel 1.5U 4HDD WizSense NVR",
+  "category": "NVR",
+  "subcategory": "64 Channel",
+  "short_description": "A 64-channel, 4-bay WizSense network video recorder with on-board AI (face recognition, perimeter protection, SMD Plus) and 4K output. Built for large sites and multi-building projects.",
+  "key_specs": {
+   "Channels": "64 IP",
+   "Bandwidth": "384 Mbps in/rec/out (200 Mbps with AI on)",
+   "Max camera resolution": "32MP",
+   "Decoding": "Up to 32 × 1080p@30",
+   "HDD": "4 SATA, up to 20 TB each",
+   "Video output": "HDMI (4K) + VGA",
+   "Form factor": "1.5U rack"
+  },
+  "features": [
+   "AI by recorder: 2-ch face recognition, 8-ch SMD Plus, 4-ch perimeter protection",
+   "Supports AI-by-camera features incl. ANPR and people counting",
+   "N+M cluster and iSCSI support",
+   "Smart H.265+ compression"
+  ],
+  "image_url": "https://material.dahuasecurity.com/uploads/image/20230113/NVR5464-EI_1.png",
+  "source_url": "https://www.dahuasecurity.com/in/products/network-recorders/wizsense-series/nvr-5-ei-series/nvr5464-ei",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": ""
+ },
+ {
+  "id": 1433,
+  "brand": "Pentanik",
+  "model_number": null,
+  "name": "Pentanik 65\" 4K Ultra HD Smart Android TV",
+  "category": "Smart TV & Media",
+  "subcategory": "Android TV",
+  "short_description": "A 65-inch 4K Ultra HD smart TV running Android, per the shop listing. Suitable as a large display for living rooms or as a CCTV monitoring screen.",
+  "key_specs": {
+   "Screen size": "65\"",
+   "Resolution": "4K UHD (3840×2160)",
+   "OS": "Android (version unverified)"
+  },
+  "features": [
+   "4K UHD panel",
+   "Android smart TV apps"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No official Pentanik product page found (web search budget ran out). Only the ERP name is confirmed."
+ },
+ {
+  "id": 1333,
+  "brand": "Uniview",
+  "model_number": "NVR301-04LS2",
+  "name": "Uniview NVR301-04LS2 4-Channel 1-SATA NVR",
+  "category": "NVR",
+  "subcategory": "4 Channel",
+  "short_description": "A compact 4-channel network video recorder with one HDD bay and Ultra 265 compression, recording up to 6MP. A low-cost pick for small home or shop IP camera kits.",
+  "key_specs": {
+   "Channels": "4 IP",
+   "Bandwidth": "40 Mbps in / 40 Mbps out",
+   "Recording resolution": "Up to 6MP",
+   "Decoding": "1×6MP@20 / 2×4MP@30 / 4×1080p@30",
+   "Video output": "1 HDMI + 1 VGA (1080p, simultaneous)",
+   "HDD": "1 SATA, up to 6 TB",
+   "Network": "1 × 10/100 RJ-45",
+   "Power": "12 VDC, ≤5 W without HDD",
+   "Dimensions": "260 × 240 × 46 mm"
+  },
+  "features": [
+   "Ultra 265/H.265/H.264",
+   "ONVIF (Profile S/G/T) camera support",
+   "Smart search with UNV SIP/UMD cameras",
+   "Cloud upgrade support"
+  ],
+  "image_url": null,
+  "source_url": "https://global.uniview.com/res/202307/07/20230707_1883706_UNV%E3%80%90Datasheet%E3%80%91NVR301-LS2%20Series%20V1.03-EN_973288_168459_0.pdf",
+  "confidence": "high",
+  "discontinued": true,
+  "notes": "Product page no longer on Uniview global site (appears superseded by NVR301-04LS3); specs from official datasheet. No official image found."
+ },
+ {
+  "id": 1518,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD1027G3-LIU",
+  "name": "Hikvision DS-2CD1027G3-LIU 2MP ColorVu 3.0 Smart Hybrid Light Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP ColorVu 3.0 network bullet with Smart Hybrid Light (IR + white light), a built-in mic and Motion Detection 3.0 for human/vehicle classification. Good for 24/7 colour outdoor coverage on a budget.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Sensor": "1/2.8\" progressive scan CMOS",
+   "Lens": "2.8 mm or 4 mm fixed",
+   "Night vision": "Smart Hybrid Light, up to 30 m",
+   "Audio": "Built-in mic (mono)",
+   "Power": "12 VDC ±25% (max 6.6 W) or PoE 802.3af",
+   "Protection": "IP67"
+  },
+  "features": [
+   "ColorVu 3.0 with HikAI-ISP",
+   "Motion Detection 3.0 (human/vehicle)",
+   "Three supplemental light modes",
+   "PoE powered"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1027g3-liu-f---sx-/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 536,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "CCD Box Camera Adaptor (Lens Mount Adapter)",
+  "category": "CCTV Accessories",
+  "subcategory": "Camera Adapter",
+  "short_description": "A small adaptor used with box-type CCTV cameras, typically a C/CS lens-mount ring that lets a C-mount lens fit a CS-mount camera body.",
+  "key_specs": {
+   "Type": "Box camera lens adaptor",
+   "Typical use": "C-mount lens on CS-mount box camera (5 mm spacer)"
+  },
+  "features": [
+   "Fits standard box CCTV cameras",
+   "Low-cost installation accessory"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Exact item not verifiable from the name \"CCD BOX ADAPTOR\"; may instead be a power adaptor sold for box cameras. Confirm with stock."
+ },
+ {
+  "id": 1464,
+  "brand": "Giga Link",
+  "model_number": "RR-GQ81BSF",
+  "name": "Giga Link RR-GQ81BSF 8-Port PoE Switch (6 PoE + 2 Gigabit Uplink)",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged 8-Port",
+  "short_description": "An 8-port PoE switch with six PoE ports and two gigabit uplinks, per the shop listing. Suits small IP camera systems.",
+  "key_specs": {
+   "Ports": "6 PoE + 2 gigabit uplink (per ERP name)"
+  },
+  "features": [
+   "Powers IP cameras over Ethernet",
+   "Gigabit uplinks to NVR/router"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No official Giga Link source found; PoE budget and port speeds unverified."
+ },
+ {
+  "id": 36,
+  "brand": "EZVIZ",
+  "model_number": "CS-C6N-R200-1Q5WFL",
+  "name": "EZVIZ C6N G1 3K 5MP Pan & Tilt Wi-Fi Indoor Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Indoor Pan & Tilt",
+  "short_description": "An indoor pan-and-tilt Wi-Fi camera recording in 3K (5MP) with AI human detection, auto-tracking and two-way talk. Aimed at home and small-office monitoring.",
+  "key_specs": {
+   "Resolution": "3K / 5MP (2880×1620)",
+   "Lens": "4 mm @ F1.6, 105° diagonal",
+   "Night vision": "IR up to 10 m",
+   "Connectivity": "Wi-Fi + RJ45 10/100",
+   "Storage": "microSD up to 512 GB",
+   "Power": "DC 5 V 2 A (USB Type-C), max 8 W",
+   "Operating temp": "-10 °C to 45 °C"
+  },
+  "features": [
+   "AI human shape detection",
+   "Motorised pan and tilt with smart tracking",
+   "Two-way talk",
+   "H.265 compression"
+  ],
+  "image_url": "https://mfs.ezvizlife.com/3d23459b9c273b3d5e1ec8cf72d7ba91.png",
+  "source_url": "https://www.ezviz.com/inter/product/C6N-G1-3K/189684",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Model number from EZVIZ spec table; ERP code is a placeholder. Image is the one EZVIZ uses for C6N G1 3K in its EU/MY catalogues."
+ },
+ {
+  "id": 1108,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HDW1500CLQP-IL-A",
+  "name": "Dahua HAC-HDW1500CLQ-IL-A 5MP Smart Dual Light HDCVI Eyeball Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 5MP HDCVI eyeball camera with IR and warm-light illumination, built-in mic and IP67 rating. A solid choice for indoor or sheltered outdoor XVR installations.",
+  "key_specs": {
+   "Resolution": "5MP (2880×1620)",
+   "Lens": "2.8 mm or 3.6 mm fixed",
+   "Night vision": "Smart Dual Light, IR 30 m",
+   "Video output": "CVI/TVI/AHD/CVBS (DIP switch)",
+   "Audio": "Built-in mic",
+   "Power": "12 VDC ±30%, max 4.3 W",
+   "Protection": "IP67"
+  },
+  "features": [
+   "Three illumination modes (Smart IR&WL, WL, IR)",
+   "Smart Light+ processing",
+   "3DNR, DWDR",
+   "Quick-install structure"
+  ],
+  "image_url": "https://materialfile.dahuasecurity.com/uploads/cpq/prm-os-srv-res/smart/formal/Product/HQ/1_0_01_12_26706/ProductImage/1_0_01_12_26706_736012006_crop.png",
+  "source_url": "https://www.dahuasecurity.com/products/HDCVI-Cameras/Lite-Series/5MP/Smart-Dual-Light/HAC-HDW1500CLQ-IL-A=S3",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "ERP model \"HAC-FDW1500CLQP-IL-A\" does not exist; assumed typo for HAC-HDW1500CLQ(P)-IL-A (P = PAL). ERP calls it a dome, but this is an eyeball housing. Specs are for the current S3 version; earlier S2 version listed 20 m IR."
+ },
+ {
+  "id": 1000,
+  "brand": "Giga Link",
+  "model_number": "RR-GQ82A",
+  "name": "Giga Link RR-GQ82A 8-Port PoE Switch with 2 Gigabit Uplinks",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged 8-Port",
+  "short_description": "An 8-port PoE switch with two gigabit uplink ports, per the shop listing. Suits small IP camera setups.",
+  "key_specs": {
+   "Ports": "8 PoE + 2 gigabit uplink (per ERP name)"
+  },
+  "features": [
+   "Powers IP cameras over Ethernet",
+   "Two gigabit uplinks"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No official Giga Link source found; PoE budget and port speeds unverified."
+ },
+ {
+  "id": 978,
+  "brand": "Hikvision",
+  "model_number": "DS-7616NI-Q2",
+  "name": "Hikvision DS-7616NI-Q2 16-Channel 1U 4K NVR",
+  "category": "NVR",
+  "subcategory": "16 Channel",
+  "short_description": "A 16-channel 1U network video recorder with two HDD bays and 4K HDMI output. Suited to mid-sized IP camera systems.",
+  "key_specs": {
+   "Channels": "16 IP",
+   "Bandwidth": "160 Mbps incoming",
+   "Decoding": "1×8MP / 3×4MP / 6×1080p @30 fps",
+   "Video output": "HDMI up to 4K + VGA",
+   "HDD": "2 SATA, up to 8 TB each",
+   "Network": "1 × Gigabit RJ-45",
+   "USB": "2 × USB 2.0"
+  },
+  "features": [
+   "H.265+/H.265/H.264+/H.264",
+   "4K HDMI output",
+   "Two HDD bays"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7616ni-q2/",
+  "confidence": "high",
+  "discontinued": true,
+  "notes": "Marked Discontinued on Hikvision site. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 1157,
+  "brand": "Dahua",
+  "model_number": null,
+  "name": "Dahua Hero A1 5MP Wi-Fi Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Indoor Pan & Tilt",
+  "short_description": "A 5MP Wi-Fi home camera sold under the name \"Hero A1\", most likely from Dahua's Hero consumer series. Suited to indoor home monitoring.",
+  "key_specs": {
+   "Resolution": "5MP (per ERP)",
+   "Connectivity": "Wi-Fi"
+  },
+  "features": [
+   "Wi-Fi connection",
+   "App-based viewing"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Brand inferred: Dahua has a Hero Wi-Fi camera series, but no \"Hero A1\" appears on Dahua's current Hero series page (A12/A13/A14/A63/H8JE listed). Confirm brand/model with stock."
+ },
+ {
+  "id": 1081,
+  "brand": "Giga Link",
+  "model_number": "RR-GM42D",
+  "name": "Giga Link RR-GM42D PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged",
+  "short_description": "A small Giga Link PoE switch from the shop's PoE range. Port count is not given in the listing; the code suggests 4 PoE + 2 uplink ports.",
+  "key_specs": {
+   "Ports": "Unverified (code suggests 4 PoE + 2 uplink)"
+  },
+  "features": [
+   "Powers IP cameras over Ethernet"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Only the code is known; specs not verified. Port count inferred from code pattern only."
+ },
+ {
+  "id": 864,
+  "brand": "Uniview",
+  "model_number": "UAC-D114-F28G",
+  "name": "Uniview UAC-D114-F28(G) 4MP HD Dome Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Dome",
+  "short_description": "A 4MP Uniview analog dome camera with 2.8 mm lens and roughly 20 m IR, per the shop listing. Suited to indoor DVR/XVR setups.",
+  "key_specs": {
+   "Resolution": "4MP (per ERP)",
+   "Lens": "2.8 mm (from model code F28)",
+   "Night vision": "IR 20 m (per ERP item 1331)"
+  },
+  "features": [
+   "Analog HD dome for DVR/XVR",
+   "Wide 2.8 mm view"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Model not on Uniview global site; likely a regional \"G\" variant. Appears to be the same product as id 1331 (UAC-D114-F28G)."
+ },
+ {
+  "id": 718,
+  "brand": "Hikvision",
+  "model_number": "DS-7108NI-Q1",
+  "name": "Hikvision DS-7108NI-Q1 8-Channel Mini 1U NVR",
+  "category": "NVR",
+  "subcategory": "8 Channel",
+  "short_description": "A compact 8-channel network video recorder with a single HDD bay and H.265+ compression. A good fit for small IP camera systems.",
+  "key_specs": {
+   "Channels": "8 IP",
+   "Bandwidth": "60 Mbps in / 60 Mbps out",
+   "Decoding": "4×1080p or 2×4MP or 1×6MP @30 fps",
+   "Video output": "HDMI + VGA (1080p)",
+   "HDD": "1 SATA, up to 6 TB",
+   "Network": "1 × 10/100 RJ-45"
+  },
+  "features": [
+   "H.265+/H.265/H.264+/H.264",
+   "HDMI and VGA simultaneous output",
+   "Mini 1U chassis"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Value-Series/ds-7108ni-q1/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "ERP category says IP CAMERA but this is an NVR. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 1468,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD1067G2H-LIU",
+  "name": "Hikvision DS-2CD1067G2H-LIU 6MP ColorVu Smart Hybrid Light Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 6MP ColorVu network bullet with Smart Hybrid Light, human/vehicle detection and a built-in mic. Suits outdoor perimeters that need colour detail at night.",
+  "key_specs": {
+   "Resolution": "6MP (3200×1800)",
+   "Sensor": "1/2.4\" progressive scan CMOS",
+   "Lens": "2.8 mm or 4 mm fixed",
+   "Night vision": "Smart Hybrid Light, up to 30 m",
+   "Audio": "Built-in mic",
+   "Compression": "H.265+"
+  },
+  "features": [
+   "ColorVu colour imaging",
+   "Human and vehicle detection",
+   "Smart Hybrid Light",
+   "Efficient H.265+"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1067g2h-liu-f-/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 1406,
+  "brand": "Giga Link",
+  "model_number": "RR-GQ1622B",
+  "name": "Giga Link RR-GQ1622B 16-Port Full Gigabit PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged 16-Port",
+  "short_description": "A 16-port full-gigabit PoE switch, per the shop listing, for medium IP camera systems.",
+  "key_specs": {
+   "Ports": "16 gigabit PoE (per ERP name); uplinks unverified"
+  },
+  "features": [
+   "Full gigabit ports",
+   "Powers IP cameras over Ethernet"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No official source found; specs unverified. Similar listing id 1473 (RR-GQ1621B) is a different code."
+ },
+ {
+  "id": 1524,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "CCTV Camera Stand 2–4 ft",
+  "category": "CCTV Accessories",
+  "subcategory": "Mount / Stand",
+  "short_description": "An extendable stand/pole of about 2 to 4 feet for mounting a CCTV camera away from the wall or ceiling.",
+  "key_specs": {
+   "Length": "2–4 ft (per ERP name)"
+  },
+  "features": [
+   "Raises camera for better field of view",
+   "Suitable for bullet or PTZ mounting"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Material and mounting type not specified."
+ },
+ {
+  "id": 1438,
+  "brand": "China-Link",
+  "model_number": null,
+  "name": "China-Link CCTV Power Adapter",
+  "category": "UPS & Power",
+  "subcategory": "Power Adapter",
+  "short_description": "A plug-in DC power adapter of the kind used to power individual CCTV cameras.",
+  "key_specs": {
+   "Output": "Commonly 12 VDC (unverified)"
+  },
+  "features": [
+   "Powers a single analog or IP camera"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Output voltage/current not given in ERP; 12 V 1–2 A is typical for this price."
+ },
+ {
+  "id": 1533,
+  "brand": "Giga Link",
+  "model_number": "RR-GQ411A",
+  "name": "Giga Link RR-GQ411A Gigabit PoE Switch (small)",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged",
+  "short_description": "A small gigabit PoE switch from Giga Link. ERP name says 8-port, while the code suggests 4 PoE + uplink ports.",
+  "key_specs": {
+   "Ports": "Unverified (ERP says 8-port; code suggests 4 PoE + 1–2 uplink)"
+  },
+  "features": [
+   "Gigabit PoE for IP cameras"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Port count conflicting between name and code; unverified."
+ },
+ {
+  "id": 1140,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE76D0T-EXLPF",
+  "name": "Hikvision DS-2CE76D0T-EXLPF 2MP Smart Hybrid Light Indoor Turret Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "An indoor 1080p Turbo HD turret with Smart Hybrid Light for colour or IR night images. An economical camera for indoor DVR systems.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 3.6 mm fixed",
+   "Night vision": "IR up to 20 m / white light up to 20 m",
+   "Video output": "TVI/AHD/CVI/CVBS switchable",
+   "Power": "12 VDC ±25%, max 3.5 W",
+   "Use": "Indoor"
+  },
+  "features": [
+   "Smart Hybrid Light",
+   "4-in-1 analog output",
+   "Compact indoor turret"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce76d0t-exlpf/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "ERP typed \"DOT\" (letter O) and calls it a colour dome; correct model uses zero. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 764,
+  "brand": "Dahua",
+  "model_number": "DHI-NVR4116HS-4KS3",
+  "name": "Dahua NVR4116HS-4KS3 16-Channel Compact 1U Lite NVR",
+  "category": "NVR",
+  "subcategory": "16 Channel",
+  "short_description": "A 16-channel compact 1U network recorder with one HDD bay, 4K HDMI output and support for cameras up to 12MP. Suits small-to-medium IP systems.",
+  "key_specs": {
+   "Channels": "16 IP",
+   "Bandwidth": "160 Mbps in / 160 rec / 80 Mbps out",
+   "Max camera resolution": "12MP",
+   "Decoding": "Up to 8 × 1080p@30",
+   "Video output": "1 HDMI + 1 VGA",
+   "HDD": "1 SATA, up to 20 TB",
+   "Network": "1 × Gigabit RJ-45",
+   "Power": "12 VDC, 2 A"
+  },
+  "features": [
+   "AI by recorder: 4-ch SMD",
+   "Smart H.265+",
+   "Compact 1U chassis"
+  ],
+  "image_url": "https://material.dahuasecurity.com/uploads/cpq/prm-os-srv-res/smart/formal/Product/HQ/1_0_01_23_15507/ProductImage/1_0_01_23_15507_511732658_crop.png",
+  "source_url": "https://www.dahuasecurity.com/products/network-products/network-recorders/Lite-Series/NVR4-4KS3-Series/1HDD/NVR4116HS-4KS3",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": ""
+ },
+ {
+  "id": 1266,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Server Rack 4U (530 × 240 × 400 mm)",
+  "category": "CCTV Accessories",
+  "subcategory": "Network Rack",
+  "short_description": "A 4U wall-mount network cabinet sized for a small switch, patch panel or DVR/NVR.",
+  "key_specs": {
+   "Size": "4U",
+   "Dimensions": "530 × 240 × 400 mm (per ERP)"
+  },
+  "features": [
+   "Wall-mountable",
+   "Houses DVR/NVR and switch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Door type and load rating not specified. Note: ERP dimension order (W×H×D) unclear."
+ },
+ {
+  "id": 1557,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HFW1500RLP-IL-A",
+  "name": "Dahua HAC-HFW1500RL-IL-A 5MP Smart Dual Light HDCVI Bullet Camera with Audio",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 5MP HDCVI bullet camera with IR and warm-light illumination, built-in mic and IP67 rating. Good for outdoor XVR installations.",
+  "key_specs": {
+   "Resolution": "5MP (2880×1620)",
+   "Lens": "2.8 mm or 3.6 mm fixed",
+   "Night vision": "Smart Dual Light, IR 30 m",
+   "Video output": "CVI/TVI/AHD/CVBS (DIP switch)",
+   "Audio": "Built-in mic",
+   "Power": "12 VDC ±30%, max 4.3 W",
+   "Protection": "IP67"
+  },
+  "features": [
+   "Three illumination modes",
+   "Smart Light+",
+   "3DNR, DWDR, Super Adapt",
+   "Operates -40 °C to +60 °C"
+  ],
+  "image_url": "https://materialfile.dahuasecurity.com/uploads/cpq/prm-os-srv-res/smart/formal/Product/HQ/1_0_01_12_26738/ProductImage/1_0_01_12_26738_793262902_crop.png",
+  "source_url": "https://www.dahuasecurity.com/products/All-Products/HDCVI-Cameras/Lite-Series/5MP/Smart-Dual-Light/HAC-HFW1500RL-IL-A=S3",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "P = PAL variant."
+ },
+ {
+  "id": 1063,
+  "brand": "EZVIZ",
+  "model_number": "CS-H8c Pro 3K",
+  "name": "EZVIZ H8c Pro 3K 5MP Outdoor Pan & Tilt Wi-Fi Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Outdoor Pan & Tilt",
+  "short_description": "An outdoor pan-and-tilt Wi-Fi camera with 3K (5MP) resolution, colour night vision, auto-zoom tracking and siren/strobe deterrence. Covers a whole yard or driveway from one unit.",
+  "key_specs": {
+   "Resolution": "3K / 5MP (2880×1620)",
+   "Pan/Tilt": "350° / 80°",
+   "Night vision": "Colour night vision; IR up to 30 m",
+   "Connectivity": "Wi-Fi (2.4/5 GHz) + Ethernet port",
+   "Storage": "microSD up to 512 GB, CloudPlay",
+   "Operating temp": "-30 °C to 50 °C"
+  },
+  "features": [
+   "AI human/vehicle detection",
+   "Auto-zoom tracking",
+   "Siren and strobe light",
+   "Two-way talk",
+   "Weatherproof"
+  ],
+  "image_url": "https://mfs.ezvizlife.com/5e1bac3c96c5d4d4e0915b5e26c28f0f.png",
+  "source_url": "https://www.ezviz.com/inter/product/h8c-pro-3k/55562",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Full CS- model code not confirmed. Tilt range and sensor size vary between EZVIZ regional pages. Image is the one EZVIZ EU/MY catalogues use for H8c Pro 3K."
+ },
+ {
+  "id": 1196,
+  "brand": "Hikvision",
+  "model_number": "DS-7732NXI-K4(D)",
+  "name": "Hikvision DS-7732NXI-K4(D) 32-Channel 1.5U AcuSense 4K NVR",
+  "category": "NVR",
+  "subcategory": "32 Channel",
+  "short_description": "A 32-channel AcuSense NVR with four HDD bays and 4K output, using AI to cut false alarms. Built for larger commercial sites.",
+  "key_specs": {
+   "Channels": "32 IP",
+   "Bandwidth": "256 Mbps incoming",
+   "Decoding": "Up to 2×12MP / 4×8MP / 8×4MP / 16×1080p",
+   "Video output": "HDMI up to 4K + VGA",
+   "HDD": "4 SATA, up to 16 TB each",
+   "Network": "2 × Gigabit RJ-45",
+   "USB": "2 × USB 2.0 front, 1 × USB 3.0 rear",
+   "Power": "100–240 VAC"
+  },
+  "features": [
+   "AcuSense human/vehicle false-alarm filtering",
+   "H.265+ compression",
+   "4K HDMI output",
+   "Dual network ports"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7732nxi-k4-d-/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 1424,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD1321-I",
+  "name": "Hikvision DS-2CD1321-I 2MP Fixed Turret IP Camera (4 mm)",
+  "category": "IP Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP EXIR network turret camera with DWDR and IP67 rating, for basic indoor/outdoor IP coverage.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Sensor": "1/2.7\" progressive scan CMOS",
+   "Lens": "4 mm (per ERP)",
+   "Night vision": "EXIR 2.0, up to 30 m",
+   "Compression": "H.264",
+   "Network": "1 × 10/100 RJ-45",
+   "Power": "12 VDC ±25% (max 5 W) or PoE",
+   "Protection": "IP67"
+  },
+  "features": [
+   "EXIR 2.0 infrared",
+   "DWDR for backlit scenes",
+   "Weatherproof IP67"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/id/products/IP-Products/Network-Cameras/value-series/ds-2cd1321-i",
+  "confidence": "high",
+  "discontinued": true,
+  "notes": "Marked Discontinued on Hikvision site. PoE support stated by distributor datasheet, not the Hikvision page. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 669,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "1\" PVC Conduit Pipe",
+  "category": "CCTV Accessories",
+  "subcategory": "Conduit / Cable Management",
+  "short_description": "A 1-inch PVC conduit pipe used to protect and route CCTV and network cables along walls and ceilings.",
+  "key_specs": {
+   "Diameter": "1 inch",
+   "Material": "PVC"
+  },
+  "features": [
+   "Protects cable runs",
+   "Cuts and joins easily"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Length per unit not specified (likely sold per piece/feet)."
+ },
+ {
+  "id": 1027,
+  "brand": "Uniview",
+  "model_number": "IPC2225SB-ADF40KM-I1",
+  "name": "Uniview IPC2225SB-ADF40KM-I1 5MP LightHunter IR Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 5MP Prime-series network bullet with LightHunter low-light imaging, 80 m IR, 120 dB WDR and smart intrusion detection. Suited to outdoor perimeters and car parks.",
+  "key_specs": {
+   "Resolution": "5MP (2880×1620) @30 fps",
+   "Sensor": "1/2.7\" CMOS",
+   "Lens": "4.0 mm F1.6 fixed",
+   "Night vision": "IR up to 80 m",
+   "WDR": "120 dB",
+   "Audio": "Built-in mic, 1/1 audio I/O, alarm 1/1",
+   "Storage": "microSD up to 512 GB",
+   "Power": "12 VDC or PoE 802.3af, max 8 W",
+   "Protection": "IP67, IK10"
+  },
+  "features": [
+   "LightHunter low-light imaging",
+   "Cross-line and intrusion detection with human/vehicle classification",
+   "Ultra 265 compression",
+   "Vandal-resistant IK10"
+  ],
+  "image_url": "https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/c298bc46-dc2b-4588-8473-42c9cad46d80.png",
+  "source_url": "https://global.uniview.com/Products/Network_Cameras/Prime_Series/PRIMEI_Series/IPC2225SB-ADF40KM-I1/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "ERP name \"IPC 2225SB-ADF40KM-|1\" and category MONITOR are wrong; this is a camera. Uniview ubox image URLs may be served as application/octet-stream (display fine in <img>)."
+ },
+ {
+  "id": 1504,
+  "brand": "ADP",
+  "model_number": null,
+  "name": "ADP Cat6 Network Cable (Orange)",
+  "category": "Cable & Connectors",
+  "subcategory": "Network Cable (Cat6)",
+  "short_description": "An orange-jacket Cat6 UTP cable sold by the metre for Ethernet and IP camera runs.",
+  "key_specs": {
+   "Category": "Cat6",
+   "Jacket colour": "Orange"
+  },
+  "features": [
+   "Gigabit Ethernet capable",
+   "Sold per metre"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No official ADP source found; conductor material (copper vs CCA) unknown. Price 12 suggests per-metre."
+ },
+ {
+  "id": 875,
+  "brand": "Uniview",
+  "model_number": "UAC-B125-AF40M-W",
+  "name": "Uniview UAC-B125-AF40M-W 5MP ColorHunter Mini Bullet Analog Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 5MP Whale-series analog mini bullet with two white-light illuminators for 24/7 colour images, built-in mic and metal IP67 housing. Suits outdoor DVR/XVR installs.",
+  "key_specs": {
+   "Resolution": "5MP (2880×1620)",
+   "Sensor": "1/2.7\" CMOS",
+   "Lens": "4.0 mm (89.6° H)",
+   "Night vision": "White light up to 40 m (24/7 colour)",
+   "Video output": "TVI/AHD/CVI/CVBS",
+   "Audio": "Built-in mic",
+   "Power": "12 VDC ±25%, max 3.28 W",
+   "Protection": "IP67, metal housing"
+  },
+  "features": [
+   "ColorHunter full-colour night imaging",
+   "Four selectable analog outputs",
+   "Audio over coax",
+   "Metal body"
+  ],
+  "image_url": "https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/34233d96-48bb-45ba-bc09-d707c1fb90ab.png",
+  "source_url": "https://global.uniview.com/Products/Analog_Cameras/Whale_Series/Whale_Series/UAC-B125-AF28M-W/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "ERP calls it \"LightHunter HD IR\"; Uniview lists this -W model as white-light (ColorHunter). Image is the shared AF28M-W/AF40M-W page image. Uniview ubox image URLs may be served as application/octet-stream (display fine in <img>)."
+ },
+ {
+  "id": 1118,
+  "brand": "Giga Link",
+  "model_number": null,
+  "name": "Giga Link 16-Port PoE Switch with Gigabit Uplink",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged 16-Port",
+  "short_description": "A 16-port PoE switch with gigabit uplink ports, per the shop listing, for medium IP camera systems.",
+  "key_specs": {
+   "Ports": "16 PoE + gigabit uplink (per ERP name)"
+  },
+  "features": [
+   "Powers up to 16 IP cameras",
+   "Gigabit uplink"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Model code not recorded (placeholder); specs unverified."
+ },
+ {
+  "id": 1432,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "1 kVA IPS with UPS Mode + Hamko 12 V 200 Ah Battery",
+  "category": "UPS & Power",
+  "subcategory": "IPS / Inverter",
+  "short_description": "A 1 kVA instant power supply (inverter) with a UPS switching mode, bundled with a Hamko 12 V 200 Ah battery, for keeping CCTV, routers and small loads running during outages.",
+  "key_specs": {
+   "Rating": "1 kVA (per ERP)",
+   "Battery": "Hamko 12 V 200 Ah (per ERP)",
+   "Mode": "IPS with UPS mode"
+  },
+  "features": [
+   "UPS mode for faster changeover",
+   "Long backup with 200 Ah battery"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "IPS brand/model not specified; only the bundle description is known."
+ },
+ {
+  "id": 1645,
+  "brand": "Uniview",
+  "model_number": "IPC3612LB-AF28K-DL2",
+  "name": "Uniview IPC3612LB-AF28K-DL2 2MP Dual Light Turret IP Camera with Audio",
+  "category": "IP Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP EasyBasic turret network camera with IR and warm-light illumination and a built-in mic. An affordable colour-at-night option for homes and shops.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080) @30 fps",
+   "Sensor": "1/3\" CMOS",
+   "Lens": "2.8 mm F1.6 fixed (92.6° H)",
+   "Night vision": "Dual light: IR 30 m / warm light 30 m",
+   "Audio": "Built-in mic",
+   "Storage": "microSD up to 512 GB",
+   "Power": "12 VDC or PoE 802.3af, max 4 W"
+  },
+  "features": [
+   "Dual light (IR + warm light)",
+   "Ultra motion detection",
+   "Ultra 265 compression",
+   "PoE powered"
+  ],
+  "image_url": "https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/e9552b3b-e478-49c8-b17d-fedb34bc76ef.png",
+  "source_url": "https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC3612LB-AF28K-DL2/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "ERP suffix \"|| FGY\" ignored. ERP says dome; Uniview housing is a turret. Uniview ubox image URLs may be served as application/octet-stream (display fine in <img>)."
+ },
+ {
+  "id": 1348,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE70DF0T-MFS",
+  "name": "Hikvision DS-2CE70DF0T-MFS 2MP ColorVu Audio Turret Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 1080p ColorVu Turbo HD turret with an F1.0 lens and white light for 24/7 colour images, plus a built-in mic. Good for entrances and shopfronts.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 3.6 mm fixed, F1.0",
+   "Night vision": "White light up to 20 m (24/7 colour)",
+   "Video output": "TVI/AHD/CVI/CVBS switchable",
+   "Audio": "Built-in mic (audio over coax)",
+   "Power": "12 VDC ±25%, max 2 W",
+   "Protection": "IP67"
+  },
+  "features": [
+   "ColorVu F1.0 aperture",
+   "3D DNR",
+   "4-in-1 analog output",
+   "Audio over coax"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce70df0t-mfs/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 1419,
+  "brand": "Hikvision",
+  "model_number": "DS-3WR15X",
+  "name": "Hikvision DS-3WR15X 1500 Mbps Dual-Band Wi-Fi 6 Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 6 Router",
+  "short_description": "A dual-band Wi-Fi 6 home/office router rated at 1500 Mbps with gigabit wired ports, four high-gain antennas and app management.",
+  "key_specs": {
+   "Wi-Fi": "Wi-Fi 6 (802.11ax), 2.4 + 5 GHz, AX1500",
+   "WAN": "1 × gigabit",
+   "LAN": "3 × gigabit",
+   "Antennas": "4 high-gain"
+  },
+  "features": [
+   "Dual-band with 5 GHz priority",
+   "Gigabit wired and wireless",
+   "Roaming support",
+   "Mobile app management"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/transmission/soho-networking/wi-fi-router/ds-3wr15x/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 894,
+  "brand": "Hikvision",
+  "model_number": "DS-D5022F2-2P2",
+  "name": "Hikvision DS-D5022F2-2P2 21.5\" Full HD 100 Hz IPS Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "LED Monitor",
+  "short_description": "A 21.5-inch Full HD IPS monitor with 100 Hz refresh, slim bezels and HDMI/VGA inputs. Suits CCTV viewing desks and office use.",
+  "key_specs": {
+   "Size": "21.45\"",
+   "Resolution": "1920×1080",
+   "Panel": "IPS, 178°/178° viewing",
+   "Refresh rate": "100 Hz",
+   "Brightness": "250 cd/m²",
+   "Contrast": "1000:1",
+   "Response time": "6.5 ms",
+   "Inputs": "HDMI + VGA",
+   "Power": "12 VDC, 2 A"
+  },
+  "features": [
+   "100 Hz refresh",
+   "Low blue light",
+   "Three-side narrow bezel",
+   "VESA mountable"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/display-and-control/monitors/commercial-monitor/ds-d5022f2-2p2/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 1492,
+  "brand": "Ruijie",
+  "model_number": "RG-ES220GS-P",
+  "name": "Ruijie Reyee RG-ES220GS-P 20-Port Gigabit Smart Cloud Managed PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "Smart / Cloud Managed",
+  "short_description": "A 20-port gigabit switch with 16 PoE+ ports, 2 gigabit RJ45 and 2 SFP uplinks, and a 250 W PoE budget, managed through Ruijie Cloud. Suited to SMB networks and CCTV.",
+  "key_specs": {
+   "Ports": "16 × GE PoE/PoE+, 2 × GE RJ45, 2 × 1G SFP",
+   "PoE budget": "250 W",
+   "Switching capacity": "40 Gbps",
+   "Forwarding rate": "29.7 Mpps",
+   "Operating temp": "0 °C to 40 °C",
+   "Warranty": "3 years"
+  },
+  "features": [
+   "Ruijie Cloud / Reyee app management",
+   "PoE watchdog auto-restarts hung cameras",
+   "Port isolation",
+   "Loop prevention for CCTV networks"
+  ],
+  "image_url": "https://eo-sgp-cos.ruijie.com/background/other/2024-01-05/ed8ca5c947234a1b84dea5c94b03ba68.png",
+  "source_url": "https://reyee.ruijie.com/en-global/products/reyee-switch/smart-cctv-switch/es200gsp/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": ""
+ },
+ {
+  "id": 142,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE76D0T-LPFS",
+  "name": "Hikvision DS-2CE76D0T-LPFS 2MP Smart Hybrid Light Audio Turret Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 1080p Turbo HD turret with Smart Hybrid Light (IR or white light) and a built-in mic. A low-cost indoor/outdoor camera for DVR/XVR systems.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 3.6 mm fixed",
+   "Night vision": "IR up to 20 m / white light up to 20 m",
+   "Video output": "TVI/AHD/CVI/CVBS switchable",
+   "Audio": "Built-in mic (audio over coax)",
+   "Power": "12 VDC ±25%"
+  },
+  "features": [
+   "Smart Hybrid Light",
+   "Audio over coax",
+   "4-in-1 analog output"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/smart-hybrid-light-series/ds-2ce76d0t-lpfs/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "ERP typed \"DOT\" (letter O). Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 863,
+  "brand": "Uniview",
+  "model_number": "UAC-B114-F40G",
+  "name": "Uniview UAC-B114-F40G 4MP HD Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 4MP Uniview analog bullet camera with a 4 mm lens, inferred from the model code. Suited to DVR/XVR installs.",
+  "key_specs": {
+   "Resolution": "4MP (inferred from \"114\" naming and sibling item 1331)",
+   "Lens": "4.0 mm (from F40)"
+  },
+  "features": [
+   "Analog HD bullet for DVR/XVR"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Model not on Uniview global site; likely a regional \"G\" variant. Bullet counterpart of the UAC-D114-F28G dome (ids 864/1331)."
+ },
+ {
+  "id": 1331,
+  "brand": "Uniview",
+  "model_number": "UAC-D114-F28G",
+  "name": "Uniview UAC-D114-F28G 4MP HD Dome Camera, 20 m IR",
+  "category": "HD Analog Camera",
+  "subcategory": "Dome",
+  "short_description": "A 4MP Uniview analog dome camera with 2.8 mm lens and 20 m IR, per the shop listing. Suited to indoor DVR/XVR setups.",
+  "key_specs": {
+   "Resolution": "4MP (per ERP)",
+   "Lens": "2.8 mm (from F28)",
+   "Night vision": "IR 20 m (per ERP)"
+  },
+  "features": [
+   "Analog HD dome",
+   "Wide 2.8 mm view"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not on Uniview global site; likely regional variant. Duplicate of id 864."
+ },
+ {
+  "id": 1373,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Server Rack 9U (530 × 450 × 400 mm)",
+  "category": "CCTV Accessories",
+  "subcategory": "Network Rack",
+  "short_description": "A 9U wall-mount network cabinet for housing switches, patch panels and NVRs in small installations.",
+  "key_specs": {
+   "Size": "9U",
+   "Dimensions": "530 × 450 × 400 mm (per ERP)"
+  },
+  "features": [
+   "Wall-mountable",
+   "Room for switch, NVR and patch panel"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Door type and accessories not specified."
+ },
+ {
+  "id": 1146,
+  "brand": "BDCOM",
+  "model_number": "S1500-16P2G2S",
+  "name": "BDCOM S1500-16P2G2S 16-Port Unmanaged Full-Gigabit PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged 16-Port",
+  "short_description": "An unmanaged full-gigabit PoE switch with 16 PoE+ ports plus two RJ45 and two SFP gigabit uplinks, built for plug-and-play CCTV and Wi-Fi access networks.",
+  "key_specs": {
+   "Ports": "16 × GE PoE+, 2 × GE RJ45 uplink, 2 × GE SFP",
+   "PoE": "802.3af/at, up to 30 W per port",
+   "PoE budget": "≤185 W (per distributor datasheet)",
+   "Switching capacity": "40 Gbps (per distributor datasheet)",
+   "Power": "Built-in AC PSU",
+   "Dimensions": "320 × 207 × 45 mm"
+  },
+  "features": [
+   "DIP switch for standard / VLAN (isolation) / CCTV (long-distance) modes",
+   "Plug-and-play, no configuration",
+   "Large buffer for video traffic"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Specs from distributor copies of the BDCOM S1500-P series datasheet (official bdcomnetworks.com page returned 404/blocked). PoE budget and capacity should be double-checked."
+ },
+ {
+  "id": 1632,
+  "brand": "Uniview",
+  "model_number": "NVR304-32B-IQ",
+  "name": "Uniview NVR304-32B-IQ 32-Channel 4-SATA 4K AI NVR",
+  "category": "NVR",
+  "subcategory": "32 Channel",
+  "short_description": "A 32-channel, 4-bay network recorder with 4K HDMI output, recording up to 12MP and AI search features with Uniview smart cameras. Suits medium commercial sites.",
+  "key_specs": {
+   "Channels": "32 IP",
+   "Bandwidth": "160 Mbps in / 128 Mbps out",
+   "Recording resolution": "Up to 12MP",
+   "Decoding (smart off)": "2×12MP, 2×4K, 4×4MP, 10×1080p @30",
+   "Video output": "HDMI (4K) + VGA",
+   "HDD": "4 SATA, up to 24 TB each",
+   "Network": "2 × Gigabit RJ-45",
+   "Power": "12 VDC 5 A, ≤12 W without HDD"
+  },
+  "features": [
+   "Smart by NVR: face detection, SIP, UMD, plate comparison",
+   "AcuSearch / AcuTrack with UNV smart cameras",
+   "Ultra 265 compression",
+   "ANR and cloud upgrade"
+  ],
+  "image_url": "https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/f3b9c536-4b53-43bf-abe2-b0699674bf67.png",
+  "source_url": "https://global.uniview.com/Products/Network_Video_Recorders/Easy_Series/4HDD/NVR304-16B-IQ/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Uniview lists NVR304-16B-IQ and NVR304-32B-IQ on one page; image is the shared series photo (labelled NVR304-16B-IQ). Uniview ubox image URLs may be served as application/octet-stream (display fine in <img>)."
+ },
+ {
+  "id": 813,
+  "brand": "Uniview",
+  "model_number": "UAC-T114-AF28G-W",
+  "name": "Uniview UAC-T114-AF28G-W 4MP Full-Colour Turret Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 4MP Uniview analog turret camera with 2.8 mm lens; the -W suffix indicates white-light (full-colour) night imaging.",
+  "key_specs": {
+   "Resolution": "4MP (inferred)",
+   "Lens": "2.8 mm (from AF28)",
+   "Night vision": "White light (from -W suffix, unverified)"
+  },
+  "features": [
+   "Analog HD turret for DVR/XVR"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Model not on Uniview global site; likely regional \"G\" variant. Specs inferred from model code only."
+ },
+ {
+  "id": 681,
+  "brand": "Micro Net",
+  "model_number": null,
+  "name": "Micro Net Cat6 RJ45 Connector",
+  "category": "Cable & Connectors",
+  "subcategory": "RJ45 Connector",
+  "short_description": "An RJ45 modular plug for terminating Cat6 network cable at camera, switch or patch ends.",
+  "key_specs": {
+   "Category": "Cat6",
+   "Type": "RJ45 8P8C plug"
+  },
+  "features": [
+   "Crimp-on termination",
+   "For Cat6 UTP cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Shielding and pass-through design not specified."
+ },
+ {
+  "id": 1482,
+  "brand": "Grandstream",
+  "model_number": "GSC3506",
+  "name": "Grandstream GSC3506 1-Way SIP/Multicast Intercom Speaker 30 W",
+  "category": "PA & Sound System",
+  "subcategory": "IP Paging Speaker",
+  "short_description": "A ceiling-style one-way SIP speaker with a 30 W HD speaker for public address, paging and alarm announcements over the IP network, powered by PoE.",
+  "key_specs": {
+   "Speaker": "30 W HD speaker with acoustic chamber",
+   "Protocols": "SIP paging, multicast paging",
+   "Codecs": "Includes Opus and G.722",
+   "Network": "1 × 10/100 Mbps with PoE/PoE+",
+   "Interfaces": "2-pin switch-in, alarm-in, USB, volume keys"
+  },
+  "features": [
+   "SIP and multicast paging",
+   "Call-waiting with priority override",
+   "HD audio",
+   "PoE powered"
+  ],
+  "image_url": "https://www.grandstream.com/hubfs/GSC3506%20webpage.png",
+  "source_url": "https://www.grandstream.com/products/facility-management/intercoms-paging/product/gsc3506",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "A V2 hardware revision also exists (GSC3506 V2) with PoE++ and line-out; confirm which is stocked."
+ },
+ {
+  "id": 1365,
+  "brand": "Giga Link",
+  "model_number": "RR-GB1621A",
+  "name": "Giga Link RR-GB1621A Cloud-Managed PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "Smart / Cloud Managed",
+  "short_description": "A cloud-managed PoE switch from Giga Link, likely 16 PoE ports with uplinks based on the code.",
+  "key_specs": {
+   "Management": "Cloud managed (per ERP)",
+   "Ports": "Unverified (code suggests 16 PoE + 2 uplink + 1 SFP)"
+  },
+  "features": [
+   "Cloud management",
+   "PoE for IP cameras"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No official source found; specs unverified."
+ },
+ {
+  "id": 879,
+  "brand": "Dahua",
+  "model_number": "DHI-NVR4832-4KS2/I",
+  "name": "Dahua NVR4832-4KS2/I 32-Channel 2U 8HDD WizSense NVR",
+  "category": "NVR",
+  "subcategory": "32 Channel",
+  "short_description": "A 32-channel, 8-bay WizSense NVR with on-board face recognition, perimeter protection and SMD Plus. Suited to large sites needing lots of storage.",
+  "key_specs": {
+   "Channels": "32 IP",
+   "Bandwidth": "256 Mbps (160 Mbps with AI on)",
+   "Max camera resolution": "16MP",
+   "Decoding": "Up to 10 × 1080p@30",
+   "Video output": "1 HDMI + 1 VGA",
+   "HDD": "8 SATA, up to 10 TB each",
+   "Alarm I/O": "16 in / 4 out",
+   "Power": "100–240 VAC"
+  },
+  "features": [
+   "AI by NVR: face recognition, perimeter protection, SMD Plus",
+   "Up to 10 face databases / 20,000 images",
+   "Supports AI-by-camera ANPR, people counting, heat map"
+  ],
+  "image_url": "https://material.dahuasecurity.com/uploads/image/20210720/600.png",
+  "source_url": "https://www.dahuasecurity.com/products/All-Products/Discontinued-Products/Network-Recorders/NVR4832-4KS2/I",
+  "confidence": "high",
+  "discontinued": true,
+  "notes": "Listed under Discontinued (EOL) on Dahua site."
+ },
+ {
+  "id": 1513,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE10DF0T-LFS",
+  "name": "Hikvision DS-2CE10DF0T-LFS 2MP ColorVu Smart Hybrid Light Mini Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 1080p ColorVu mini bullet with F1.0 lens and Smart Hybrid Light (IR and white light), with audio. A good option for colour night images outdoors.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 3.6 mm fixed, F1.0",
+   "Night vision": "IR up to 20 m / white light up to 20 m",
+   "Video output": "TVI/AHD/CVI/CVBS switchable",
+   "Power": "12 VDC ±25%, max 2.9 W"
+  },
+  "features": [
+   "ColorVu 24/7 colour",
+   "Smart Hybrid Light",
+   "3D DNR",
+   "4-in-1 analog output"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10df0t-lfs/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "ERP typed \"DS-2CE10FOT-LFS\"; assumed DS-2CE10DF0T-LFS (2MP ColorVu, same price as other 2MP ColorVu items). Could instead be a 3K/5MP variant (e.g. DS-2CE10KF0T-LFS) — confirm. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 1473,
+  "brand": "Giga Link",
+  "model_number": "RR-GQ1621B",
+  "name": "Giga Link RR-GQ1621B 16-Port Full Gigabit PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged 16-Port",
+  "short_description": "A 16-port full-gigabit PoE switch from Giga Link, per the shop listing.",
+  "key_specs": {
+   "Ports": "16 gigabit PoE (per ERP name); uplinks unverified"
+  },
+  "features": [
+   "Full gigabit ports",
+   "Powers IP cameras over Ethernet"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No official source found; specs unverified. Similar to id 1406 (RR-GQ1622B) but a different code."
+ },
+ {
+  "id": 908,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Extender 60 m with KVM (over Cat6)",
+  "category": "Computer Accessories",
+  "subcategory": "HDMI / KVM Extender",
+  "short_description": "A transmitter/receiver pair that sends HDMI video plus USB keyboard/mouse (KVM) up to about 60 m over a single network cable, handy for remote NVR or PC control.",
+  "key_specs": {
+   "Range": "Up to 60 m (per ERP)",
+   "Signals": "HDMI + USB KVM",
+   "Cable": "Cat5e/Cat6 (typical)"
+  },
+  "features": [
+   "Extends HDMI and USB keyboard/mouse",
+   "Plug-and-play pair"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Brand unknown; supported resolution typically 1080p for this class."
+ },
+ {
+  "id": 1611,
+  "brand": "Hikvision",
+  "model_number": "DS-2SE4C425MWG-E/14",
+  "name": "Hikvision DS-2SE4C425MWG-E/14 TandemVu 4+4MP 25× ColorVu & IR AcuSense Speed Dome",
+  "category": "PTZ Camera",
+  "subcategory": "TandemVu PTZ",
+  "short_description": "A dual-lens TandemVu PTZ that pairs a fixed 4MP wide view with a 4MP 25× zoom PTZ, using AcuSense to classify people and vehicles. Ideal for car parks, campuses and large open areas.",
+  "key_specs": {
+   "Resolution": "4MP (2560×1440) bullet + 4MP PTZ",
+   "Lens": "Bullet 2.8 mm; PTZ 5–125 mm (25× optical)",
+   "Night vision": "PTZ IR up to 100 m; bullet up to 30 m",
+   "Power": "12 VDC, 3.33 A",
+   "Protection": "IP67, TVS 6000 V"
+  },
+  "features": [
+   "Wide view and zoomed detail at once",
+   "AcuSense human/vehicle classification",
+   "DarkFighter and ColorVu low-light imaging",
+   "25× optical + 16× digital zoom"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/IP-Products/PTZ-Cameras/Pro-Series/ds-2se4c425mwg-e-14/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "ERP code DS-2SE4C425MWG lacks suffix; assumed the standard -E/14 (non-4G) version. Variants -4G/14 and -E/14(F0) also exist. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
+ },
+ {
+  "id": 717,
+  "brand": "Imou",
+  "model_number": "IPC-S7XP-6M0WED",
+  "name": "Imou Cruiser Dual 6MP Dual-Lens Outdoor Wi-Fi PT Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Outdoor Pan & Tilt",
+  "short_description": "An outdoor Wi-Fi camera with two 3MP lenses (one fixed, one pan-tilt) so it watches two areas at once, with colour night vision, siren lights and human/vehicle detection.",
+  "key_specs": {
+   "Resolution": "3MP + 3MP (2304×1296 each)",
+   "Lens": "3.6 mm F1.6 (both)",
+   "Night vision": "Warm light 30 m / IR 30 m",
+   "Audio": "Built-in mic & speaker",
+   "Storage": "microSD up to 512 GB",
+   "Power": "12 VDC 1 A, <12 W",
+   "Operating temp": "-30 °C to +50 °C"
+  },
+  "features": [
+   "Dual lens: fixed + pan/tilt",
+   "Human and vehicle detection",
+   "Warning lights",
+   "Two-way talk",
+   "Ethernet port plus Wi-Fi"
+  ],
+  "image_url": "https://static-website.imou.com/571eb9d0-a5e3-40e0-a061-51db4e4d878e.png",
+  "source_url": "https://www.imou.com/en/product/specs/cruiser-dual",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Imou page lists the newer IPC-S7XP-6M1W (Wi-Fi 6); stocked IPC-S7XP-6M0WED is the earlier 6MP version and may differ in Wi-Fi spec. Retailers list IP66 for 6M0WED. Image is the banner-style specs image from Imou."
+ },
+ {
+  "id": 1478,
+  "brand": "Dahua",
+  "model_number": "DH-PFM923I-6UN-C",
+  "name": "Dahua PFM923I-6UN-C 305 m U/UTP Cat6 LSZH Oxygen-Free Copper Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Network Cable (Cat6)",
+  "short_description": "A 305 m box of Cat6 U/UTP cable with oxygen-free copper conductors and an LSZH sheath, suited to PoE camera runs and structured cabling.",
+  "key_specs": {
+   "Type": "Cat6 U/UTP, 4 pairs",
+   "Conductor": "Oxygen-free copper",
+   "Length": "305 m (1000 ft) per box",
+   "Jacket": "LSZH, CPR Dca (per page)",
+   "Operating temp": "-20 °C to +60 °C",
+   "Warranty": "10 years"
+  },
+  "features": [
+   "Pure copper, PoE friendly",
+   "Low-smoke zero-halogen sheath",
+   "10-year warranty"
+  ],
+  "image_url": "https://materialfile.dahuasecurity.com/uploads/cpq/prm-os-srv-res/smart/formal/Product/HQ/1_0_99_50_10411/ProductImage/1_0_99_50_10411_771213065.PNG",
+  "source_url": "https://www.dahuasecurity.com/products/accessories/cabling/cables/network-cable/pfm923i-6un-c=v1",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Sell price 62 looks like a per-metre price. CPR class differs between Dahua pages (Dca vs Eca)."
+ }
+]

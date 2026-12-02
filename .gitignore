@@ -1,0 +1,23 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+__pycache__/
+.claude/settings.local.json
+
+# Secrets
+.env*
+!.env.example
+
+# Node / Next.js (storefront has its own .gitignore too)
+node_modules/
+.next/
+
+# Raw ERP exports (sales/revenue) - kept local only
+data/tmebd/products_raw.tsv
+*.sql
+*.dump
+
+# Large raw image downloads (re-creatable; the served set lives in storefront/public/p)
+data/tmebd/images/
+data/tmebd/web/

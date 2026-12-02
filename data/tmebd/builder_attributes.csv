@@ -1,0 +1,364 @@
+id,name,brand,category,erp_price,erp_stock,signal (HD analog / IP),resolution_mp,channels,poe_ports,poe_budget_w,hdd_bays,max_hdd_tb,bitrate_mbps_est,ip_rating,audio,lens,power,research_confidence,needs_check
+1051,EZVIZ H8c 4G 2K (3MP) Pan & Tilt Outdoor Camera,EZVIZ,4G / Solar Camera,4500.00,0,IP,3,,,,,,3,,yes,,,high,
+1626,EZVIZ H9c Dual 4G 5MP+5MP Dual-Lens Pan & Tilt 4G/Wi-Fi Camera,EZVIZ,4G / Solar Camera,8250.00,2,IP,5,,,,,,5,,yes,2.8 mm,,high,
+1035,Imou Cruiser 4G 2MP Outdoor PT Camera,Imou,4G / Solar Camera,4600.00,0,IP,2,,,,,,2,IP66,yes,3.6 mm,,high,
+1252,Meari V1 3MP 4G Outdoor PTZ Camera with Battery and Solar Panel,Meari,4G / Solar Camera,11500.00,0,IP,3,,,,,,3,,,,,low,yes
+1414,"Dahua ASI6214S-D Face Recognition Access Controller (4.3"", IP65)",Dahua,Access Control & Attendance,16000.00,0,,2,,,,,,,IP65,,,,high,
+1412,Dahua DHI-ASI3204E-DW Face Recognition Access Controller (Wi-Fi),Dahua,Access Control & Attendance,9000.00,0,,2,,,,,,,,,,,high,
+1206,NexaKey A86H Exit Button,NexaKey,Access Control & Attendance,650.00,-3,,,,,,,,,,,,,low,yes
+1168,Nexakey EM-280KG Electromagnetic Door Lock (280 kg),Nexakey,Access Control & Attendance,2250.00,0,,,,,,,,,,,,,low,yes
+1170,Nexakey NX-280SZL ZL Bracket for Magnetic Lock,Nexakey,Access Control & Attendance,900.00,-9,,,,,,,,,,,,,low,yes
+1169,Nexakey NX-280U U-Bracket for Magnetic Lock,Nexakey,Access Control & Attendance,650.00,-5,,,,,,,,,,,,,low,yes
+1620,ZKTeco CMP200 Automatic Parking Barrier Gate (4.5 m boom),ZKTeco,Access Control & Attendance,47500.00,0,,,,,,,,,,,,,medium,yes
+602,ZKTeco F18 Fingerprint Access Control & Time Attendance Terminal,ZKTeco,Access Control & Attendance,9900.00,8,,,,,,,,,,,,,medium,yes
+698,ZKTeco F22 Wi-Fi Fingerprint Access Control & Time Attendance Terminal,ZKTeco,Access Control & Attendance,10500.00,0,,,,,,,,,,,,,high,
+688,ZKTeco K40 Fingerprint Time Attendance & Access Control Terminal,ZKTeco,Access Control & Attendance,6100.00,4,,,,,,,,,,,,,medium,yes
+847,ZKTeco K90 Time Attendance & Access Control Terminal,ZKTeco,Access Control & Attendance,5900.00,3,,,,,,,,,,,,,low,yes
+606,ZKTeco LM-2802 Electromagnetic Lock,ZKTeco,Access Control & Attendance,2300.00,-1,,,,,,,,,,,,,low,yes
+1216,ZKTeco SenseFace 2A Face & Fingerprint Access Control Terminal,ZKTeco,Access Control & Attendance,9800.00,12,,1,,,,,,,,,,,high,
+1167,ZKTeco SenseFace 3A Face & Fingerprint Access Control Terminal,ZKTeco,Access Control & Attendance,16500.00,0,,1,,,,,,,,,,,high,
+1395,ZKTeco SenseFace 4A Face & Fingerprint Access Control Terminal,ZKTeco,Access Control & Attendance,21500.00,1,,1,,,,,,,,,,,high,
+1556,ZKTeco SenseFace M2F-LR Face & Fingerprint Time Attendance Terminal,ZKTeco,Access Control & Attendance,10800.00,0,,,,,,,,,,,,,high,
+1621,ZKTeco VR30 79GHz Radar Vehicle Detector for Barriers,ZKTeco,Access Control & Attendance,15000.00,0,,,,,,,,,IP67,,,,high,
+1227,ZKTeco ZL Bracket for 280 kg Magnetic Lock (LMD-280ZL),ZKTeco,Access Control & Attendance,920.00,-1,,,,,,,,,,,,,low,yes
+669,"1"" PVC Conduit Pipe",Generic,CCTV Accessories,25.00,0,,,,,,,,,,,,,medium,yes
+671,1.25-inch Flexible Conduit Pipe,Generic,CCTV Accessories,20.00,0,,,,,,,,,,,,,medium,yes
+1375,12U Server Rack (530 × 600 × 400 mm),Generic,CCTV Accessories,7000.00,-1,,,,,,,,,,,,,medium,yes
+888,12U Server/Network Rack (530×600×400 mm),Generic,CCTV Accessories,11500.00,2,,,,,,,,,,,,,medium,yes
+1275,2 ft CCTV Camera Stand,Generic,CCTV Accessories,750.00,5,,,,,,,,,,,,,medium,yes
+1430,42U Floor-Standing Server Rack (600 × 600 × 2000 mm),Generic,CCTV Accessories,38000.00,0,,,,,,,,,,,,,medium,yes
+1627,4U Wall-Mount Network Rack (530 × 400 mm),Generic,CCTV Accessories,5000.00,0,,,,,,,,,,,,,medium,yes
+1265,4U Wall-Mount Server/Network Rack (530×240×400 mm),Generic,CCTV Accessories,4800.00,26,,,,,,,,,,,,,medium,yes
+1261,6U Server Rack (600 × 450 × 350 mm),Generic,CCTV Accessories,8000.00,0,,,,,,,,,,,,,medium,yes
+1259,6U Wall-Mount Server Rack (530 × 300 × 400 mm),Generic,CCTV Accessories,7500.00,1,,,,,,,,,,,,,medium,yes
+1260,6U Wall-Mount Server/Network Rack (530×300×400 mm),Generic,CCTV Accessories,6000.00,0,,,,,,,,,,,,,medium,yes
+1263,6U Wall-Mount Server/Network Rack (600×600×350 mm),Generic,CCTV Accessories,8500.00,0,,,,,,,,,,,,,medium,yes
+722,9U Server Rack (600 × 600 × 500 mm),Generic,CCTV Accessories,11000.00,0,,,,,,,,,,,,,medium,yes
+1372,9U Wall-Mount Server/Network Rack (530 × 450 × 400 mm),Generic,CCTV Accessories,8500.00,0,,,,,,,,,,,,,medium,yes
+1374,9U Wall-Mount Server/Network Rack (600×450×500 mm),Generic,CCTV Accessories,9000.00,0,,,,,,,,,,,,,medium,yes
+1529,Alimoto 64GB microSD Memory Card,Alimoto,CCTV Accessories,800.00,8,,,,,,,,,,yes,,,low,yes
+536,CCD Box Camera Adaptor (Lens Mount Adapter),Generic,CCTV Accessories,110.00,544,,,,,,,,,,,,,medium,yes
+71,CCTV Accessories (Unspecified),Generic,CCTV Accessories,500.00,-97,,,,,,,,,,,,,low,yes
+1524,CCTV Camera Stand 2–4 ft,Generic,CCTV Accessories,1500.00,2,,,,,,,,,,,,,medium,yes
+1399,Extendable CCTV Camera Stand with Tilt (2–4 ft),Generic,CCTV Accessories,1500.00,-6,,,,,,,,,,,,,medium,yes
+598,Imou 64GB microSD Card for Surveillance (ST2-64-S1),Imou,CCTV Accessories,1150.00,13,,,,,,,,,,yes,,,medium,yes
+982,"Passive Video Balun 8MP (Black, pair)",Generic,CCTV Accessories,80.00,61,,8,,,,,,,,,,,medium,yes
+1266,Server Rack 4U (530 × 240 × 400 mm),Generic,CCTV Accessories,5500.00,0,,,,,,,,,,,,,medium,yes
+1373,Server Rack 9U (530 × 450 × 400 mm),Generic,CCTV Accessories,7000.00,0,,,,,,,,,,,,,medium,yes
+1644,Toten 22U Floor-Standing Server Rack (600 × 1000 mm),Toten,CCTV Accessories,30200.00,0,,,,,,,,,,,,,medium,yes
+4,Video Balun (Passive BNC to UTP),Generic,CCTV Accessories,150.00,136,,,,,,,,,,,,,medium,yes
+1504,ADP Cat6 Network Cable (Orange),ADP,Cable & Connectors,12.00,4329,,,,,,,,,,,,,low,yes
+696,ADP Cat6 UTP Network Cable (Grey),ADP,Cable & Connectors,20.00,10363,,,,,,,,,,,,,low,yes
+685,ADP Outdoor Cat6 Cable,ADP,Cable & Connectors,13.78,3679,,,,,,,,,,,,,low,yes
+840,B-Link Cat6 UTP Outdoor Cable,B-Link,Cable & Connectors,14.10,0,,,,,,,,,,,,,low,yes
+1398,BRB 23/76 Electrical Cable (per foot),BRB,Cable & Connectors,51.00,-3,,,,,,,,,,,,,low,yes
+1451,BRB Power Cable (coil),BRB,Cable & Connectors,4700.00,-5,,,,,,,,,,,,,low,yes
+534,Dahua Cat6 UTP Network Cable,Dahua,Cable & Connectors,23.94,305,,,,,,,,,,,,,low,yes
+1478,Dahua PFM923I-6UN-C 305 m U/UTP Cat6 LSZH Oxygen-Free Copper Cable,Dahua,Cable & Connectors,62.00,0,,,,,,,,,,,,,high,
+1242,HDMI Cable 10 m,Generic,Cable & Connectors,1050.00,4,,,,,,,,,,,,,medium,yes
+694,HDMI KVM Extender over Cat6 (120 m),Generic,Cable & Connectors,5500.00,0,,,,,,,,,,,,,medium,yes
+1469,Hikvision Cat6 U/UTP Network Cable 305 m (Blue),Hikvision,Cable & Connectors,60.66,1,,,,,,,,,,,,,low,yes
+791,Hikvision Cat6 UTP Network Cable 305 m,Hikvision,Cable & Connectors,49.18,0,,,,,,,,,,,,,low,yes
+1379,Hikvision DS-1LN6U-Z/CCA Cat6 UTP 23AWG CCA Network Cable (305 m),Hikvision,Cable & Connectors,26.89,456,,,,,,,,,,,,,medium,yes
+1229,"Hikvision DS-1LN6UU/CCA Cat6 U/UTP Network Cable (CCA, 305 m)",Hikvision,Cable & Connectors,28.69,184,,,,,,,,,,,,,medium,yes
+681,Micro Net Cat6 RJ45 Connector,Micro Net,Cable & Connectors,20.00,0,,,,,,,,,,yes,,,medium,yes
+1306,Nexakey Cat6 Network Cable (Gray),Nexakey,Cable & Connectors,11.64,9,,,,,,,,,,,,,low,yes
+1016,PC Power Cat6 Network Cable (Orange),PC Power,Cable & Connectors,12.50,330,,,,,,,,,,,,,low,yes
+1117,Pixel RJ45 Connector,Pixel,Cable & Connectors,4.50,12948,,,,,,,,,,,,,medium,yes
+1443,Rosenberger HDCS Cat6 UTP Solid Copper Network Cable,Rosenberger,Cable & Connectors,63.94,0,,,,,,,,,,,,,medium,yes
+1449,Rosenberger HDCS Cat6 UTP Solid Copper Network Cable,Rosenberger,Cable & Connectors,55.74,1,,,,,,,,,,,,,medium,yes
+1653,"Safenet 32-3350BL Cat6 23AWG Solid UTP Cable, 305 m, Blue",Safenet,Cable & Connectors,58.04,0,,,,,,,,,,,,,medium,yes
+1584,Safenet Cat7 S/FTP LSZH Solid Network Cable 23AWG,Safenet,Cable & Connectors,31500.00,0,,,,,,,,,,,,,low,yes
+690,Uniview (UNV) Cat6 UTP Network Cable,Uniview,Cable & Connectors,7100.00,0,,,,,,,,,,,,,low,yes
+1295,Uniview CAB-LC3100A-E-IN Cat6 UTP Network Cable 305 m (Orange),Uniview,Cable & Connectors,49.51,-5,,,,,,,,,,,,,high,
+1317,Uniview CAB-LC3100B-IN Cat6 UTP Network Cable (305 m),Uniview,Cable & Connectors,23.30,10051,,,,,,,,,,,,,low,yes
+867,Usha Martin 4-Core Fiber Optic Cable,Usha Martin,Cable & Connectors,18.50,0,,,,,,,,,,,,,low,yes
+1380,Xtech Cat6 Outdoor UTP Cable 305 m (Black),Xtech,Cable & Connectors,15.00,1094,,,,,,,,,,,,,low,yes
+1391,ZKTeco XL600-C-L Cat6 UTP Network Cable (305 m),ZKTeco,Cable & Connectors,19.00,0,,,,,,,,,,,,,high,
+37,Dahua DH-XVR1B04-I 4-Channel Penta-brid 1080N WizSense DVR,Dahua,DVR / XVR,2650.00,1,HD analog,2,4,,,,,,,,,,high,
+617,Dahua DH-XVR1B04H-I 4-Channel Penta-brid 5M-N/1080p WizSense DVR,Dahua,DVR / XVR,4300.00,5,HD analog,5,4,,,,,,,,,,high,
+38,Dahua DH-XVR1B08-I 8-Channel Penta-brid 1080N WizSense XVR,Dahua,DVR / XVR,3350.00,95,HD analog,6,8,,,1,,,,,,,high,
+618,Dahua DH-XVR1B08H-I 8-Channel Penta-brid 5M-N WizSense XVR,Dahua,DVR / XVR,6200.00,7,HD analog,6,8,,,1,,,,,,,high,
+39,Dahua DH-XVR1B16-I 16-Channel Penta-brid WizSense Compact DVR,Dahua,DVR / XVR,5800.00,1,HD analog,,8,,,1,,,,yes,,,high,
+1570,Dahua DH-XVR1B16-I/T 16-Channel WizSense Penta-brid DVR with Two-Way Talk,Dahua,DVR / XVR,6000.00,14,HD analog,,16,,,1,,,,,,,medium,yes
+1522,Dahua DH-XVR1B16-I/T 16-Channel WizSense XVR with Two-Way Talk,Dahua,DVR / XVR,5550.00,0,HD analog,6,16,,,1,,,,yes,,,high,
+537,Dahua DH-XVR4232AN-I 32-Channel Penta-brid 1080N WizSense XVR,Dahua,DVR / XVR,21000.00,1,HD analog,6,32,,,2,,,,yes,,,high,
+684,Dahua XVR1B16H-I 16-Channel Penta-brid 5M-N/1080P WizSense XVR,Dahua,DVR / XVR,10500.00,0,HD analog,5,4,,,1,,,,,,,high,
+1152,Hikvision 8-Channel Turbo HD DVR (DS-7108HGHI series),Hikvision,DVR / XVR,3300.00,0,HD analog,,8,,,,,,,,,,low,yes
+1151,Hikvision DS-7104HGHI-ECO/M1,Hikvision,DVR / XVR,2700.00,0,HD analog,,,,,,,,,,,,low,yes
+1363,Hikvision DS-7104HGHI-M1/T 4-Channel 1080p Lite Mini 1U DVR with Two-Way Audio,Hikvision,DVR / XVR,2700.00,1,HD analog,,4,,,1,,,,yes,,,medium,yes
+1364,Hikvision DS-7108HGHI-M1/T 8-Channel 1080p Lite Mini DVR with Two-Way Audio,Hikvision,DVR / XVR,3350.00,1,HD analog,,8,,,,,,,yes,,,high,
+1145,Hikvision DS-7116HGHI-M1,Hikvision,DVR / XVR,5700.00,0,HD analog,,,,,,,,,,,,low,yes
+1603,Hikvision iDS-7108HQHI-M1/T 8-Channel AcuSense Turbo HD DVR,Hikvision,DVR / XVR,6200.00,0,HD analog,6,8,,,1,,,,yes,,,low,yes
+615,Uniview XVR301-04F 4-Channel 1HDD Hybrid Digital Video Recorder,Uniview,DVR / XVR,2300.00,1,HD analog,6,4,,,1,,,,,,,high,
+820,Uniview XVR301-04Q3 4-Channel 1HDD Hybrid XVR,Uniview,DVR / XVR,3150.00,1,HD analog,8,4,,,1,,,,,,,high,
+616,Uniview XVR301-08F 8-Channel 1HDD Hybrid Digital Video Recorder,Uniview,DVR / XVR,2800.00,28,HD analog,6,8,,,1,,,,,,,high,
+42,Uniview XVR301-08G3 8-Channel 1-SATA Hybrid XVR,Uniview,DVR / XVR,4250.00,1,HD analog,5,8,,,,,,,,,,high,
+1148,Uniview XVR301-16F 16-Channel 1HDD Hybrid Digital Video Recorder,Uniview,DVR / XVR,4900.00,15,HD analog,8,16,,,1,,,,,,,high,
+1393,Uniview XVR301-16Q3 16-Channel 1-HDD XVR,Uniview,DVR / XVR,7800.00,1,HD analog,8,16,,,1,,,,,,,high,
+934,Uniview XVR302-32Q3 32-Channel 2HDD Hybrid DVR (XVR),Uniview,DVR / XVR,19700.00,9,HD analog,8,32,,,2,,,,yes,,,high,
+686,"Dahua 5MP Full-color HDCVI Camera (1509MH-A-LED, unconfirmed)",Dahua,HD Analog Camera,4800.00,9,HD analog,5,,,,,,5,,yes,,,low,yes
+926,Dahua DH-HAC-B1A21P-U-IL-A 2MP Smart Dual Light HDCVI Bullet Camera,Dahua,HD Analog Camera,1250.00,-1,HD analog,2,,,,,,2,IP67,yes,6 mm,,high,
+702,Dahua DH-HAC-HDW1200CLQP-IL-A 2MP Smart Dual Light HDCVI Eyeball Camera,Dahua,HD Analog Camera,1480.00,7,HD analog,2,,,,,,2,IP67,yes,2.8 mm,,high,
+21,Dahua DH-HAC-HDW1209CLQP-A-LED 2MP Full-Color HDCVI Eyeball Camera (with Mic),Dahua,HD Analog Camera,1750.00,124,HD analog,2,,,,,,2,IP67,yes,3.6 mm,,high,
+691,Dahua DH-HAC-HDW1209CLQP-IL-A 2MP Smart Dual Light HDCVI Eyeball Camera,Dahua,HD Analog Camera,1450.00,-7,HD analog,2,,,,,,2,IP67,yes,3.6 mm,,high,
+190,Dahua DH-HAC-HDW1209CLQP-LED 2MP Full-color HDCVI Eyeball Camera,Dahua,HD Analog Camera,1650.00,17,HD analog,2,,,,,,2,IP67,,3.6 mm,,high,
+620,Dahua DH-HAC-HDW1500TLMP-IL-A 5MP Smart Dual Light HDCVI Eyeball Camera,Dahua,HD Analog Camera,3250.00,25,HD analog,5,,,,,,5,IP67,yes,2.8 mm,,high,
+737,Dahua DH-HAC-HFW1200CLP-IL-A 2MP Smart Dual Light HDCVI Bullet Camera,Dahua,HD Analog Camera,1650.00,25,HD analog,2,,,,,,2,IP67,yes,2.8 mm,,high,
+12,Dahua DH-HAC-HFW1200DP 2MP HDCVI IR Bullet Camera (80 m IR),Dahua,HD Analog Camera,3300.00,31,HD analog,2,,,,,,2,IP67,,3.6 mm,,high,
+692,Dahua DH-HAC-HFW1209CLP-IL-A 2MP Smart Dual Light HDCVI Bullet Camera,Dahua,HD Analog Camera,1520.00,5,HD analog,2,,,,,,2,IP67,yes,3.6 mm,,medium,yes
+565,Dahua DH-HAC-HFW1209CLP-LED 2MP Full-color HDCVI Bullet Camera,Dahua,HD Analog Camera,1200.00,3,HD analog,2,,,,,,2,IP67,,3.6 mm,,high,
+1292,Dahua DH-HAC-HFW1209CMP-IL-A 2MP Smart Dual Light HDCVI Bullet Camera (3.6 mm),Dahua,HD Analog Camera,1950.00,11,HD analog,2,,,,,,2,IP67,yes,3.6 mm,,high,
+705,Dahua DH-HAC-HFW1209TLMP-A-LED 2MP Full-Color HDCVI Bullet Camera,Dahua,HD Analog Camera,2400.00,0,HD analog,2,,,,,,2,IP67,yes,3.6 mm,,medium,yes
+1571,Dahua DH-HAC-HFW1209TLMP-IL-A 2MP Smart Dual Light HDCVI Bullet Camera,Dahua,HD Analog Camera,2270.00,46,HD analog,2,,,,,,2,IP67,yes,3.6 mm,,high,
+1109,Dahua DH-HAC-HFW1500CLP-IL-A 5MP Smart Dual Light HDCVI Bullet Camera,Dahua,HD Analog Camera,2350.00,0,HD analog,5,,,,,,5,IP67,yes,2.8 mm,,high,
+1010,Dahua DH-HAC-T1A21P-U-IL 2MP Smart Dual Light HDCVI Eyeball Camera,Dahua,HD Analog Camera,1250.00,3,HD analog,2,,,,,,2,,,2.8 mm,,high,
+927,Dahua DH-HAC-T1A21P-U-IL-A 2MP Smart Dual Light HDCVI Eyeball Camera,Dahua,HD Analog Camera,1550.00,58,HD analog,2,,,,,,2,,yes,2.8 mm,,high,
+1108,Dahua HAC-HDW1500CLQ-IL-A 5MP Smart Dual Light HDCVI Eyeball Camera,Dahua,HD Analog Camera,2300.00,18,HD analog,5,,,,,,5,IP67,yes,2.8 mm,,medium,yes
+1557,Dahua HAC-HFW1500RL-IL-A 5MP Smart Dual Light HDCVI Bullet Camera with Audio,Dahua,HD Analog Camera,2450.00,0,HD analog,5,,,,,,5,IP67,yes,2.8 mm,,high,
+1513,Hikvision DS-2CE10DF0T-LFS 2MP ColorVu Smart Hybrid Light Mini Bullet Camera,Hikvision,HD Analog Camera,2550.00,0,HD analog,2,,,,,,2,,,2.8 mm,,medium,yes
+1359,Hikvision DS-2CE10DF0T-LPFS 2MP ColorVu Smart Hybrid Light Audio Mini Bullet Camera,Hikvision,HD Analog Camera,2200.00,17,HD analog,2,,,,,,2,IP67,yes,2.8 mm,,medium,yes
+1282,Hikvision DS-2CE10KF0T-LFS 3K ColorVu Smart Hybrid Light Mini Bullet Camera,Hikvision,HD Analog Camera,3250.00,0,HD analog,,,,,,,,IP67,yes,2.8 mm,,medium,yes
+614,Hikvision DS-2CE12DF0T-FS 2MP ColorVu Audio Fixed Bullet Camera,Hikvision,HD Analog Camera,2950.00,0,HD analog,2,,,,,,2,IP67,yes,2.8 mm,,high,
+1141,Hikvision DS-2CE16D0T-EXLPF 2MP Smart Hybrid Light Bullet Camera,Hikvision,HD Analog Camera,850.00,-1,HD analog,2,,,,,,2,IP67,,2.8 mm,,medium,yes
+141,Hikvision DS-2CE16D0T-LPFS 2MP Smart Hybrid Light Audio Mini Bullet Camera,Hikvision,HD Analog Camera,1350.00,13,HD analog,2,,,,,,2,IP67,yes,2.8 mm,,high,
+1361,Hikvision DS-2CE16G0T-LPFS 2K Smart Hybrid Light Audio Mini Bullet Camera,Hikvision,HD Analog Camera,1750.00,1,HD analog,,,,,,,,IP67,yes,2.8 mm,,high,
+1277,Hikvision DS-2CE16K0T-LFS 3K Smart Hybrid Light Audio Mini Bullet Camera,Hikvision,HD Analog Camera,2350.00,0,HD analog,,,,,,,,IP67,yes,2.8 mm,,medium,yes
+1422,Hikvision DS-2CE70D0T-PTLTS,Hikvision,HD Analog Camera,2806.00,0,HD analog,2,,,,,,2,,,2.8 mm,,low,yes
+1360,Hikvision DS-2CE70DF0T-LPFS 2MP ColorVu Smart Hybrid Light Audio Turret Camera,Hikvision,HD Analog Camera,2200.00,32,HD analog,2,,,,,,2,,yes,2.8 mm,,medium,yes
+1348,Hikvision DS-2CE70DF0T-MFS 2MP ColorVu Audio Turret Camera,Hikvision,HD Analog Camera,2550.00,-1,HD analog,2,,,,,,2,IP67,yes,2.8 mm,,high,
+1140,Hikvision DS-2CE76D0T-EXLPF 2MP Smart Hybrid Light Indoor Turret Camera,Hikvision,HD Analog Camera,1250.00,11,HD analog,2,,,,,,2,,,2.8 mm,,high,
+142,Hikvision DS-2CE76D0T-LPFS 2MP Smart Hybrid Light Audio Turret Camera,Hikvision,HD Analog Camera,1380.00,29,HD analog,2,,,,,,2,,yes,2.8 mm,,high,
+1362,Hikvision DS-2CE76G0T-LPFS 2K Smart Hybrid Light Audio Turret Camera,Hikvision,HD Analog Camera,1760.00,0,HD analog,,,,,,,,,yes,2.8 mm,,high,
+1608,Hikvision DS-2CE76G0T-LPFS Turbo HD Turret Camera,Hikvision,HD Analog Camera,1750.00,0,HD analog,,,,,,,,,,,,low,yes
+1423,Hikvision DS-2CE76K0T-LMFS 3K Smart Hybrid Light Audio Turret Camera,Hikvision,HD Analog Camera,2300.00,0,HD analog,,,,,,,,IP67,yes,2.8 mm,,medium,yes
+1332,Uniview 4MP HD Analog Turret Camera with Audio (UAC-T124-AF28MG-W),Uniview,HD Analog Camera,2100.00,20,HD analog,4,,,,,,4,,yes,2.8 mm,,low,yes
+1319,Uniview UAC-B112-AF28-DL 2MP ColorHunter Dual-Light Bullet Analog Camera,Uniview,HD Analog Camera,1180.00,552,HD analog,2,,,,,,2,IP67,yes,2.8 mm,,medium,yes
+711,Uniview UAC-B112-AF40-W 2MP ColorHunter Warm Light Bullet Analog Camera (4 mm),Uniview,HD Analog Camera,1250.00,-16,HD analog,2,,,,,,2,IP67,yes,4 mm,,high,
+47,Uniview UAC-B112-F40 2MP Fixed IR Mini Bullet Analog Camera,Uniview,HD Analog Camera,790.00,-2,HD analog,2,,,,,,2,IP67,,4.0 mm,,high,
+664,Uniview UAC-B112-F40-W 2MP ColourHunter HD Fixed Mini Bullet Analog Camera,Uniview,HD Analog Camera,1300.00,10,HD analog,2,,,,,,2,IP67,,4.0 mm,,high,
+1329,Uniview UAC-B114-AF40G-W 4MP HD Analog Bullet Camera with Audio,Uniview,HD Analog Camera,1650.00,16,HD analog,4,,,,,,4,,yes,4 mm,,low,yes
+863,Uniview UAC-B114-F40G 4MP HD Bullet Camera,Uniview,HD Analog Camera,800.00,0,HD analog,4,,,,,,4,,,4.0 mm,,low,yes
+710,Uniview UAC-B122-AF40M-W 2MP ColorHunter Warm Light Bullet Analog Camera,Uniview,HD Analog Camera,1850.00,172,HD analog,2,,,,,,2,IP67,yes,4.0 mm,,high,
+1330,"Uniview UAC-B124-AF40MG-W 4MP HD Bullet Camera with Audio, 40 m",Uniview,HD Analog Camera,2100.00,27,HD analog,4,,,,,,4,,yes,4.0 mm,,low,yes
+875,Uniview UAC-B125-AF40M-W 5MP ColorHunter Mini Bullet Analog Camera,Uniview,HD Analog Camera,2500.00,0,HD analog,5,,,,,,5,IP67,yes,4.0 mm,,high,
+1334,Uniview UAC-B142-AF40LM-DL 2MP ColorHunter Dual-Light Bullet Analog Camera with Audio,Uniview,HD Analog Camera,1700.00,122,HD analog,2,,,,,,2,IP67,yes,4.0 mm,,high,
+864,Uniview UAC-D114-F28(G) 4MP HD Dome Camera,Uniview,HD Analog Camera,800.00,1,HD analog,4,,,,,,4,,,2.8 mm,,low,yes
+1331,"Uniview UAC-D114-F28G 4MP HD Dome Camera, 20 m IR",Uniview,HD Analog Camera,800.00,-1,HD analog,4,,,,,,4,,,2.8 mm,,low,yes
+861,Uniview UAC-P112-AF40-W 2MP ColorHunter Warm Light PT Analog Camera,Uniview,HD Analog Camera,3300.00,8,HD analog,2,,,,,,2,IP66,yes,4 mm,,high,
+1318,Uniview UAC-T112-AF40-DL 2MP ColorHunter Dual-Light Turret Analog Camera (4 mm),Uniview,HD Analog Camera,1180.00,484,HD analog,2,,,,,,2,IP67,yes,4.0 mm,,high,
+712,Uniview UAC-T112-AF40-W 2MP ColorHunter Warm Light Turret Analog Camera (4 mm),Uniview,HD Analog Camera,1350.00,4,HD analog,2,,,,,,2,IP67,yes,4 mm,,high,
+140,Uniview UAC-T112-F28 2MP Fixed IR Turret Analog Camera,Uniview,HD Analog Camera,800.00,2,HD analog,2,,,,,,2,IP67,,2.8 mm,,high,
+813,Uniview UAC-T114-AF28G-W 4MP Full-Colour Turret Camera,Uniview,HD Analog Camera,1650.00,23,HD analog,4,,,,,,4,,,2.8 mm,,low,yes
+713,Uniview UAC-T122-AF28M-W 2MP ColorHunter Warm Light Turret Analog Camera,Uniview,HD Analog Camera,1500.00,177,HD analog,2,,,,,,2,IP67,yes,2.8 mm,,high,
+862,Uniview UAC-T124-AF28LM 4MP LightHunter IR Turret Analog Camera,Uniview,HD Analog Camera,1950.00,2,HD analog,4,,,,,,4,IP67,yes,2.8 mm,,high,
+17,500GB 3.5-inch SATA Hard Disk,Generic,Hard Disk & Storage,1550.00,-1,,,,,,,,,,,,,low,yes
+1586,Alimoto 128GB microSD Card (CL-128),Alimoto,Hard Disk & Storage,1550.00,11,,,,,,,,,,yes,,,low,yes
+539,Imou 128GB microSDXC Surveillance Memory Card,Imou,Hard Disk & Storage,1550.00,110,,,,,,,,,,yes,,,medium,yes
+805,Jovision 64GB Memory Card,Jovision,Hard Disk & Storage,950.00,-2,,,,,,,,,,,,,low,yes
+1562,KingFast F10 128GB SATA III SSD,KingFast,Hard Disk & Storage,2350.00,0,,,,,,,,,,,,,low,yes
+1551,Seagate 16TB Surveillance Hard Drive,Seagate,Hard Disk & Storage,56000.00,0,,,,,,,,,,,,,low,yes
+809,Seagate SkyHawk 4TB Surveillance Hard Drive,Seagate,Hard Disk & Storage,10500.00,0,,,,,,,,,,,,,low,yes
+763,Toshiba 10TB Hard Drive,Toshiba,Hard Disk & Storage,33000.00,1,,,,,,,,,,,,,low,yes
+1558,Toshiba 1TB 2.5-inch Laptop Hard Drive,Toshiba,Hard Disk & Storage,3050.00,0,,,,,,,,,,,,,low,yes
+548,Toshiba 1TB Hard Drive,Toshiba,Hard Disk & Storage,4700.00,2,,,,,,,,,,,,,low,yes
+636,Toshiba 2TB Hard Drive,Toshiba,Hard Disk & Storage,5900.00,-2,,,,,,,,,,,,,low,yes
+649,Toshiba 4TB Hard Drive,Toshiba,Hard Disk & Storage,11500.00,1,,,,,,,,,,,,,low,yes
+546,Toshiba 8TB Hard Drive,Toshiba,Hard Disk & Storage,30600.00,0,,,,,,,,,,,,,low,yes
+1021,Toshiba S300 2TB Surveillance Hard Drive (HDWT720UZSVA),Toshiba,Hard Disk & Storage,6500.00,3,,,,,,,,,,,,,high,
+1470,Toshiba S300 6TB Surveillance Hard Drive,Toshiba,Hard Disk & Storage,18000.00,0,,,,,,,,,,,,,medium,yes
+977,Unit 128GB microSD Memory Card,Unit,Hard Disk & Storage,1300.00,4,,,,,,,,,,yes,,,low,yes
+869,Unit 64GB microSD Memory Card,Unit,Hard Disk & Storage,950.00,23,,,,,,,,,,yes,,,low,yes
+63,"WD 2TB 3.5"" Hard Disk Drive",Western Digital,Hard Disk & Storage,3950.00,0,,,,,,,,,,,,,low,yes
+653,WD 6TB Hard Drive,Western Digital,Hard Disk & Storage,17000.00,0,,,,,,,,,,,,,low,yes
+654,WD Purple 6TB Surveillance Hard Drive (WD64PURZ),WD,Hard Disk & Storage,17100.00,0,,,,,,,,,,,,,medium,yes
+657,WD Purple 8TB Surveillance Hard Drive (WD85PURZ),WD,Hard Disk & Storage,35000.00,0,,,,,,,,,,,,,high,
+1189,WD Purple Pro 10TB Surveillance Hard Drive (WD102PURP),WD,Hard Disk & Storage,34000.00,0,,,,,,,,,,,,,medium,yes
+139,Western Digital 4TB Hard Drive,Western Digital,Hard Disk & Storage,11000.00,-1,,,,,,,,,,,,,low,yes
+1512,Dahua DH-IPC-B1E29-A-IL 2MP ECO Smart Dual Light Bullet IP Camera,Dahua,IP Camera,3000.00,20,IP,2,,,,,,2,IP67,yes,2.8 mm,PoE/12V,high,
+912,Dahua DH-IPC-HDW1230T2-S5 2MP Entry IR Fixed-focal Eyeball Network Camera,Dahua,IP Camera,2850.00,4,IP,2,,,,,,2,IP67,,3.6 mm,PoE/12V,medium,yes
+1185,Dahua DH-IPC-HDW1239T1P-A-IL 2MP Smart Dual Light Eyeball IP Camera,Dahua,IP Camera,3220.00,21,IP,2,,,,,,2,IP67,yes,2.8 mm,PoE/12V,medium,yes
+623,Dahua DH-IPC-HDW1239V-A-IL 2MP Smart Dual Light Eyeball Network Camera,Dahua,IP Camera,3600.00,0,IP,2,,,,,,2,IP67,yes,2.8 mm,PoE/12V,high,
+1106,Dahua DH-IPC-HDW1439V-A-IL 4MP Entry Smart Dual Light Eyeball IP Camera,Dahua,IP Camera,4220.00,1,IP,4,,,,,,4,IP67,yes,2.8 mm,PoE/12V,high,
+1409,Dahua DH-IPC-HDW1439V-PV 4MP Smart Dual Light Active Deterrence Eyeball IP Camera,Dahua,IP Camera,5100.00,3,IP,4,,,,,,4,IP67,yes,2.8 mm,PoE/12V,high,
+890,Dahua DH-IPC-HFW1230TL2-S5 2MP Entry IR Fixed-focal Bullet Network Camera,Dahua,IP Camera,2440.00,1,IP,2,,,,,,2,IP67,,3.6 mm,PoE/12V,medium,yes
+1417,Dahua DH-IPC-HFW1239TC1-A-LED 2MP Entry Full-color Fixed-focal Bullet Network Camera,Dahua,IP Camera,3150.00,0,IP,2,,,,,,2,IP67,yes,2.8 mm,PoE/12V,high,
+622,Dahua DH-IPC-HFW1239TL1-A-IL 2MP Smart Dual Light Fixed-focal Bullet Network Camera,Dahua,IP Camera,3220.00,3,IP,2,,,,,,2,IP67,yes,2.8 mm,PoE/12V,high,
+1105,Dahua DH-IPC-HFW1439TL1-A-IL 4MP Entry Smart Dual Light Bullet IP Camera,Dahua,IP Camera,4300.00,31,IP,4,,,,,,4,IP67,yes,2.8 mm,PoE/12V,high,
+1493,Dahua DH-IPC-HFW2449M-S-B-PRO 4MP WizColor Fixed-focal Bullet WizSense Camera,Dahua,IP Camera,8500.00,0,IP,4,,,,,,4,IP67,yes,3.6 mm,PoE/12V,high,
+1612,Dahua DH-IPC-HFW2449TL-S-PRO 4MP WizColor Fixed-focal Bullet WizSense Camera,Dahua,IP Camera,7700.00,0,IP,4,,,,,,4,IP67,yes,6 mm,PoE/12V,high,
+1579,Dahua DH-IPC-T1E29-A-IL 2MP ECO Smart Dual Light Eyeball IP Camera,Dahua,IP Camera,3050.00,27,IP,2,,,,,,2,IP67,yes,,PoE/12V,medium,yes
+1475,Dahua IPC-HFW2441S-S 4MP IR Fixed-Focal Bullet WizSense Network Camera,Dahua,IP Camera,5600.00,0,IP,4,,,,,,4,IP67,yes,2.8 mm,PoE/12V,high,
+1062,EZVIZ H8c PoE 2K 3MP Outdoor Pan & Tilt PoE Camera (4 mm),EZVIZ,IP Camera,4200.00,1,IP,3,,,,,,3,,yes,4 mm,PoE/12V,high,
+1079,Hikvision DS-2CD1027G2H-LIU,Hikvision,IP Camera,5100.00,1,IP,,,,,,,,,,,,low,yes
+1518,Hikvision DS-2CD1027G3-LIU 2MP ColorVu 3.0 Smart Hybrid Light Bullet IP Camera,Hikvision,IP Camera,3400.00,0,IP,2,,,,,,2,IP67,yes,2.8 mm,PoE/12V,high,
+803,Hikvision DS-2CD1043G2-LIU,Hikvision,IP Camera,5700.00,0,IP,,,,,,,,,,,,low,yes
+1434,Hikvision DS-2CD1063G2-LIU 6MP Smart Hybrid Light Fixed Bullet Network Camera,Hikvision,IP Camera,5500.00,0,IP,6,,,,,,6,IP67,yes,2.8 mm,PoE/12V,high,
+1468,Hikvision DS-2CD1067G2H-LIU 6MP ColorVu Smart Hybrid Light Bullet IP Camera,Hikvision,IP Camera,6250.00,0,IP,6,,,,,,6,,yes,2.8 mm,,high,
+1164,Hikvision DS-2CD1123G2-LIU,Hikvision,IP Camera,3250.00,0,IP,,,,,,,,,,,,low,yes
+1042,Hikvision DS-2CD1143G2-LIU 4MP Smart Hybrid Light Fixed Dome Network Camera,Hikvision,IP Camera,5100.00,0,IP,4,,,,,,4,IP67,yes,2.8 mm,PoE/12V,high,
+1463,Hikvision DS-2CD1163G2-LIU,Hikvision,IP Camera,6200.00,-5,IP,,,,,,,,,,,,low,yes
+1424,Hikvision DS-2CD1321-I 2MP Fixed Turret IP Camera (4 mm),Hikvision,IP Camera,2550.00,4,IP,2,,,,,,2,IP67,,4 mm,PoE/12V,high,
+651,Hikvision DS-2CD1323G0E-I 2MP EXIR Fixed Turret IP Camera,Hikvision,IP Camera,2800.00,-1,IP,2,,,,,,2,IP67,yes,2.8 mm,PoE/12V,high,
+707,Hikvision DS-2CD1323G2-LIU 2MP Smart Hybrid Light Fixed Turret Network Camera,Hikvision,IP Camera,3300.00,0,IP,2,,,,,,2,IP67,yes,2.8 mm,PoE/12V,high,
+1124,Hikvision DS-2CD1327G2H-LIU 2MP ColorVu Smart Hybrid Light Fixed Turret Network Camera,Hikvision,IP Camera,3900.00,0,IP,2,,,,,,2,IP67,yes,,PoE/12V,high,
+542,Hikvision DS-2CD1T23G0-I 2MP Fixed IR Bullet Network Camera,Hikvision,IP Camera,2900.00,2,IP,2,,,,,,2,IP67,,4 mm,PoE/12V,medium,yes
+1115,Hikvision DS-2CD1T23G2-LIU,Hikvision,IP Camera,3500.00,-1,IP,2,,,,,,2,,,,,low,yes
+1014,Hikvision DS-2CD1T43G2-LIU 4MP Smart Hybrid Light Fixed Bullet Network Camera,Hikvision,IP Camera,5100.00,1,IP,4,,,,,,4,IP67,yes,5.6 mm,PoE/12V,high,
+1552,Hikvision DS-2CD1T47G3-LIU 4MP ColorVu Smart Hybrid Light Turret IP Camera (4 mm),Hikvision,IP Camera,5800.00,0,IP,4,,,,,,4,IP67,yes,4 mm,PoE/12V,medium,yes
+1541,Imou PS3D 3MP PoE Bullet Camera (IPC-PS3DP-3M0),Imou,IP Camera,3150.00,4,IP,3,,,,,,3,,yes,2.8 mm,PoE/12V,medium,yes
+1540,Imou PS3D 5MP Full-Color PoE Bullet Camera (IPC-PS3DP-5M0),Imou,IP Camera,3550.00,8,IP,5,,,,,,5,IP67,yes,3.6 mm,PoE/12V,high,
+1543,Imou PS8E 3MP Full-Color PoE Turret Camera with Two-Way Talk (IPC-PS8EP-3V0),Imou,IP Camera,3450.00,4,IP,3,,,,,,3,IP67,yes,3.6 mm,PoE/12V,medium,yes
+1542,Imou PS8E 5MP Full-Color PoE Turret Camera with Two-Way Talk (IPC-PS8E-5V0),Imou,IP Camera,3850.00,5,IP,5,,,,,,5,IP67,yes,3.6 mm,PoE/12V,high,
+828,Tiandy TC-C320N 2MP Fixed IR Turret Network Camera,Tiandy,IP Camera,2120.00,0,IP,2,,,,,,2,,yes,2.8 mm,PoE/12V,high,
+954,Tiandy TC-C321N 2MP Fixed IR Bullet Network Camera,Tiandy,IP Camera,2110.00,0,IP,2,,,,,,2,IP67,yes,2.8 mm,PoE/12V,high,
+851,Uniview 2MP Full-Color Audio Bullet Network Camera,Uniview,IP Camera,2700.00,0,IP,2,,,,,,2,,yes,,,low,yes
+1502,Uniview IPC2122LB-AF40K-DL 2MP ColorHunter Dual-Light Mini Bullet Network Camera,Uniview,IP Camera,3100.00,16,IP,2,,,,,,2,IP67,yes,4.0 mm,PoE/12V,high,
+1439,Uniview IPC2122LB-AF40K-DL2 2MP Fixed Dual-Light Bullet IP Camera (4 mm),Uniview,IP Camera,2950.00,146,IP,2,,,,,,2,IP67,yes,4.0 mm,PoE/12V,high,
+951,Uniview IPC2122LB-ASF40-EZG 2MP Fixed IR Bullet Network Camera,Uniview,IP Camera,1950.00,1,IP,2,,,,,,2,,,4 mm,,low,yes
+1328,Uniview IPC2122LB-ASF40K-A 2MP Fixed IR Bullet Network Camera,Uniview,IP Camera,2250.00,19,IP,2,,,,,,2,IP67,yes,4.0 mm,PoE/12V,high,
+701,Uniview IPC2122LB-SF40-A 2MP Fixed IR Mini Bullet IP Camera (4 mm),Uniview,IP Camera,1900.00,-5,IP,2,,,,,,2,IP67,yes,4.0 mm,PoE/12V,high,
+1175,Uniview IPC2124LB-AF40K-DL 4MP ColorHunter Dual-Light Bullet Network Camera,Uniview,IP Camera,3900.00,19,IP,4,,,,,,4,IP67,yes,4.0 mm,PoE/12V,high,
+824,Uniview IPC2124LB-SF40-A 4MP Fixed IR Mini Bullet Network Camera,Uniview,IP Camera,2500.00,1,IP,4,,,,,,4,IP67,,4.0 mm,PoE/12V,high,
+1496,Uniview IPC2124LE-ADF28(40)KMC-DL 4MP ColorHunter Dual-Light Bullet Network Camera,Uniview,IP Camera,5500.00,7,IP,4,,,,,,4,IP67,yes,2.8 mm,PoE/12V,high,
+827,Uniview IPC2124LE-ADF28KMC-WL 4MP Dual-Light Bullet Network Camera,Uniview,IP Camera,5000.00,0,IP,4,,,,,,4,,yes,2.8 mm,PoE/12V,medium,yes
+1274,Uniview IPC2124LR5-DUPF40M-F 4MP Bullet Network Camera,Uniview,IP Camera,4700.00,0,IP,4,,,,,,4,,,4 mm,,low,yes
+1027,Uniview IPC2225SB-ADF40KM-I1 5MP LightHunter IR Bullet IP Camera,Uniview,IP Camera,8800.00,0,IP,5,,,,,,5,IP67,yes,4.0 mm,PoE/12V,high,
+1503,Uniview IPC2312LB-AF40-DL-A1 2MP Dual-Light Bullet Network Camera,Uniview,IP Camera,3250.00,36,IP,2,,,,,,2,,,4 mm,,low,yes
+1012,Uniview IPC2312LE-ADF28(40)KM-WP 2MP ColorHunter Wise-ISP Fixed Bullet Network Camera,Uniview,IP Camera,3600.00,0,IP,2,,,,,,2,IP67,yes,2.8 mm,PoE/12V,high,
+1446,Uniview IPC2314LB-AF40-DL-A1 4MP Dual-Light Bullet Network Camera,Uniview,IP Camera,3450.00,5,IP,4,,,,,,4,,,4 mm,,low,yes
+1498,Uniview IPC2314LE-ADF40K-WP-L 4MP OwlView Wise-ISP Warm Light Bullet Network Camera,Uniview,IP Camera,4500.00,3,IP,4,,,,,,4,IP67,yes,4.0 mm,PoE/12V,high,
+1499,Uniview IPC2314LE-ADF40KM-WP 4MP ColorHunter Wise-ISP Fixed Bullet Network Camera,Uniview,IP Camera,5600.00,0,IP,4,,,,,,4,IP67,yes,4.0 mm,PoE/12V,high,
+1327,Uniview IPC322LB-SF28K-A 2MP HD IR Fixed Dome Network Camera,Uniview,IP Camera,2400.00,7,IP,2,,,,,,2,IP67,yes,2.8 mm,PoE/12V,high,
+1526,Uniview IPC3612LB-AF28-DL-A1 2MP Dual-Light Turret Network Camera,Uniview,IP Camera,2650.00,0,IP,2,,,,,,2,,,2.8 mm,,low,yes
+1437,Uniview IPC3612LB-AF28K-DL 2MP ColorHunter Dual-Light Turret IP Camera,Uniview,IP Camera,2850.00,102,IP,2,,,,,,2,IP67,yes,2.8 mm,PoE/12V,high,
+1645,Uniview IPC3612LB-AF28K-DL2 2MP Dual Light Turret IP Camera with Audio,Uniview,IP Camera,2950.00,67,IP,2,,,,,,2,,yes,2.8 mm,PoE/12V,high,
+952,Uniview IPC3612LB-ASF28-EZG 2MP Fixed Turret Network Camera,Uniview,IP Camera,2250.00,6,IP,2,,,,,,2,,,2.8 mm,,low,yes
+756,Uniview IPC3612LB-SF28-A 2MP Fixed IR Turret IP Camera,Uniview,IP Camera,1900.00,0,IP,2,,,,,,2,IP67,yes,2.8 mm,PoE/12V,high,
+1171,Uniview IPC3614LB-AF28K-DL 4MP ColorHunter Dual-Light Turret IP Camera,Uniview,IP Camera,3900.00,15,IP,4,,,,,,4,IP67,yes,2.8 mm,PoE/12V,high,
+1657,Uniview IPC3614LB-SF28-A 4MP Fixed IR Turret Network Camera,Uniview,IP Camera,2500.00,0,IP,4,,,,,,4,IP67,yes,2.8 mm,PoE/12V,high,
+830,Uniview IPC3614LB-SF28K-G 4MP Fixed Dome IP Camera,Uniview,IP Camera,3500.00,2,IP,4,,,,,,4,,yes,2.8 mm,PoE/12V,high,
+886,Uniview IPC3614LR3-PF28-D 4MP Fixed Dome Network Camera,Uniview,IP Camera,3500.00,2,IP,4,,,,,,4,IP67,,2.8 mm,PoE/12V,medium,yes
+1630,Uniview IPC3624LE-ADF28K-WP 4MP ColorHunter Wise-ISP Fixed Eyeball Network Camera,Uniview,IP Camera,6500.00,0,IP,4,,,,,,4,IP67,yes,2.8 mm,PoE/12V,high,
+1500,Uniview IPC3624LE-ADF28K-WP-L 4MP OwlView Wise-ISP Warm Light Turret Network Camera,Uniview,IP Camera,4500.00,37,IP,4,,,,,,4,IP67,yes,2.8 mm,PoE/12V,high,
+1583,EZVIZ DP2C Wire-free Peephole Video Doorbell,EZVIZ,Intercom & Doorbell,10250.00,1,,,,,,,,,,yes,,,high,
+644,IKE 16-Port PABX Telephone System,IKE,Intercom & Doorbell,6000.00,0,,,,,,,,,,,,,low,yes
+1019,Panasonic KX-T7705MX Telephone,Panasonic,Intercom & Doorbell,1550.00,-2,,,,,,,,,,,,,low,yes
+599,Dahua DHI-NVR1104HS-S3/H 4-Channel Compact 1U 1HDD Lite NVR,Dahua,NVR,4700.00,0,IP,8,4,,10,1,,,,,,,high,
+837,Dahua DHI-NVR1108HS-S3/H 8-Channel Compact 1U 1HDD Lite NVR,Dahua,NVR,6200.00,11,IP,8,4,,,1,,,,,,,high,
+1104,Dahua DHI-NVR2216-4KS2 16-Channel 1U 2HDD Lite 4K H.265 NVR,Dahua,NVR,11500.00,8,IP,8,16,,,2,,,,,,,high,
+1163,Dahua DHI-NVR4232-4KS3 32-Channel 1U 2HDD Lite Network Video Recorder,Dahua,NVR,18000.00,1,IP,12,32,,,2,,,,,,,high,
+1594,Dahua DHI-NVR4432-EI 32-Channel 1.5U 4HDD WizSense NVR,Dahua,NVR,27000.00,0,IP,16,1,,,4,,,,,,,high,
+1580,Dahua DHI-NVR5232-EI2 32-Channel 1U 2HDD WizSense NVR,Dahua,NVR,26000.00,0,IP,32,32,,,2,,,,,,,high,
+1494,Dahua DHI-NVR5432-EI 32-Channel 1.5U 4HDD WizSense NVR,Dahua,NVR,42500.00,0,IP,32,32,,,4,,,,,,,high,
+1093,Dahua DHI-NVR5864-EI 64-Channel 2U 8HDD WizSense Network Video Recorder,Dahua,NVR,73000.00,0,IP,32,64,,,8,,,,,,,high,
+764,Dahua NVR4116HS-4KS3 16-Channel Compact 1U Lite NVR,Dahua,NVR,11000.00,0,IP,12,16,,,1,,,,,,,high,
+729,Dahua NVR4232-4KS2/L 32-Channel 1U 2HDD Network Video Recorder,Dahua,NVR,20000.00,0,IP,8,32,,,2,,,,,,,high,
+879,Dahua NVR4832-4KS2/I 32-Channel 2U 8HDD WizSense NVR,Dahua,NVR,45000.00,0,IP,16,32,,,8,,,,,,,high,
+1687,Dahua NVR5464-EI 64-Channel 1.5U 4HDD WizSense NVR,Dahua,NVR,61200.00,0,IP,32,64,,,4,,,,,,,high,
+1230,EZVIZ 8-Channel Wi-Fi NVR,EZVIZ,NVR,5100.00,15,IP,,8,,,,,,,,,,low,yes
+1023,Hikvision DS-7104NI-Q1 4-Channel Mini NVR,Hikvision,NVR,4100.00,0,IP,4,4,,,,,,,,,,medium,yes
+718,Hikvision DS-7108NI-Q1 8-Channel Mini 1U NVR,Hikvision,NVR,5900.00,0,IP,4,8,,,1,,,,,,,high,
+658,Hikvision DS-7616NI-Q1,Hikvision,NVR,11000.00,0,IP,,,,,,,,,,,,low,yes
+978,Hikvision DS-7616NI-Q2 16-Channel 1U 4K NVR,Hikvision,NVR,12600.00,7,IP,8,16,,,2,,,,,,,high,
+1087,Hikvision DS-7632NXI-K2 32-Channel 1U AcuSense 4K NVR,Hikvision,NVR,23000.00,0,IP,12,32,,,,,,,,,,medium,yes
+659,Hikvision DS-7732NI-K4,Hikvision,NVR,39900.00,0,IP,,,,,,,,,,,,low,yes
+1196,Hikvision DS-7732NXI-K4(D) 32-Channel 1.5U AcuSense 4K NVR,Hikvision,NVR,28000.00,0,IP,12,32,,,4,,,,,,,high,
+1080,Hikvision DS-7764NI-M4 64-Channel 1.5U 8K Network Video Recorder,Hikvision,NVR,64000.00,0,IP,32,64,,,,,,,,,,high,
+1534,Imou N110 10-Channel 1-HDD Network Video Recorder,Imou,NVR,5800.00,0,IP,8,4,,,,,,,yes,,,medium,yes
+956,Tiandy TC-R3108 8-Channel 8-Port PoE Network Video Recorder,Tiandy,NVR,4750.00,2,IP,6,8,8,45,,,,,,,,high,
+1333,Uniview NVR301-04LS2 4-Channel 1-SATA NVR,Uniview,NVR,3300.00,0,IP,6,4,,,1,,,,,,,high,
+700,Uniview NVR301-08S3 8-Channel 1-SATA Network Video Recorder,Uniview,NVR,5300.00,2,IP,8,8,,,1,,,,,,,high,
+849,Uniview NVR301-16S3 16-Channel 1-HDD Network Video Recorder,Uniview,NVR,8800.00,27,IP,4,16,,,,,,,,,,medium,yes
+1547,Uniview NVR302-16S 16-Channel 4K 2-HDD Network Video Recorder,Uniview,NVR,12500.00,0,IP,8,1,,,,,,,yes,,,high,
+1225,Uniview NVR302-32B-IQ 32-Channel 2-HDD Network Video Recorder,Uniview,NVR,17000.00,1,IP,12,32,,,,,,,,,,high,
+880,Uniview NVR302-32S 32-Channel 4K NVR with 2 HDD Bays,Uniview,NVR,13400.00,0,IP,8,32,,15,2,,,,,,,high,
+1497,Uniview NVR304-16B-IQ 16-Channel NVR,Uniview,NVR,19500.00,0,IP,,16,,,,,,,,,,low,yes
+1632,Uniview NVR304-32B-IQ 32-Channel 4-SATA 4K AI NVR,Uniview,NVR,23500.00,0,IP,12,32,,12,4,,,,,,,high,
+1040,Uniview NVR304-32S 32-Channel 4K NVR with 4 HDD Bays,Uniview,NVR,20000.00,0,IP,4K,32,,15,4,,,,,,,high,
+1119,Uniview NVR508-64B 64-Channel 8-SATA Network Video Recorder,Uniview,NVR,45500.00,2,IP,16,64,,32,8,,,,,,,high,
+1222,Uniview NVR516-128 128-Channel 16-HDD Network Video Recorder,Uniview,NVR,225000.00,0,IP,,128,,,,,,,,,,medium,yes
+1516,BDCOM S1500-24T2S 24-Port Gigabit + 2 SFP Unmanaged Switch,BDCOM,Network Switch,9300.00,0,,,,,,,,,,,,,medium,yes
+1254,Dahua DH-PFS3008-8ET-L 8-Port Desktop Fast Ethernet Switch,Dahua,Network Switch,700.00,1,,04,,,,,,,,,,,high,
+933,NETGEAR GS324 24-Port Gigabit Ethernet Unmanaged Switch,Netgear,Network Switch,10850.00,0,,,,,,,,,,,,,medium,yes
+1656,Dahua DH-SD5A432GB-HNR 4MP 32× Starlight IR WizSense PTZ Camera,Dahua,PTZ Camera,68000.00,0,IP,4,,,,,,4,IP67,yes,4 mm,PoE/12V,high,
+1611,Hikvision DS-2SE4C425MWG-E/14 TandemVu 4+4MP 25× ColorVu & IR AcuSense Speed Dome,Hikvision,PTZ Camera,43500.00,0,IP,4,,,,,,4,IP67,,2.8 mm,,medium,yes
+1646,Uniview IPC6325LFW-AX5C-VG 5MP 5X ColorHunter Tri-Guard Dual-Light PTZ Camera,Uniview,PTZ Camera,12000.00,0,IP,5,,,,,,5,IP66,yes,3.5 mm,PoE/12V,high,
+887,Uniview IPC6424SR-X25-VF 4MP 25× PTZ Dome Network Camera,Uniview,PTZ Camera,24000.00,0,IP,4,,,,,,4,,,,,low,yes
+1501,Uniview IPC675LFW-AX4DUPKC-VG 5MP LightHunter Active Deterrence Mini PTZ Camera,Uniview,PTZ Camera,13000.00,0,IP,5,,,,,,5,IP66,yes,2 mm,PoE/12V,high,
+1146,BDCOM S1500-16P2G2S 16-Port Unmanaged Full-Gigabit PoE Switch,BDCOM,PoE Switch,11500.00,0,,,,,30,,,,,,,,medium,yes
+1385,BDCOM S1500-24P2G2S 24-Port Gigabit PoE Unmanaged Switch with 2 GE + 2 SFP Uplinks,BDCOM,PoE Switch,13500.00,0,,,,,30,,,,,,,,low,yes
+1587,Dahua DH-CS4010-8ET-60 10-Port Cloud Managed Desktop Switch with 8-Port PoE,Dahua,PoE Switch,3550.00,8,,,,,60,,,,,,,,high,
+1578,Dahua S3010-8ET2ET-60 10-Port Unmanaged Desktop Switch with 8 PoE Ports,Dahua,PoE Switch,3200.00,1,,,,8,60,,,,,,,,high,
+1226,E-Link 16-Port Full Gigabit PoE Switch with 2 Uplinks,E-Link,PoE Switch,7500.00,1,,,,,,,,,,,,,low,yes
+1204,E-Link 8-Port Full Gigabit PoE Switch with 2 Uplinks,E-Link,PoE Switch,3000.00,0,,,,,,,,,,,,,low,yes
+1161,E-Link 8-Port PoE Switch,E-Link,PoE Switch,1900.00,20,,,,,,,,,,,,,low,yes
+1376,E-Link EL-224PS 24-Port PoE Switch,E-Link,PoE Switch,12000.00,0,,,,,,,,,,,,,low,yes
+815,ELINK EL208PS 8-Port PoE Switch with Gigabit Uplink,ELINK,PoE Switch,4200.00,1,,,,,,,,,,,,,low,yes
+1078,Giga Link 16-Port Full Gigabit PoE Switch (RR-GQ1621A),Giga Link,PoE Switch,7800.00,2,,,,,,,,,,,,,low,yes
+1118,Giga Link 16-Port PoE Switch with Gigabit Uplink,Giga Link,PoE Switch,9500.00,0,,,,16,,,,,,,,,low,yes
+1352,Giga Link 4-Port AI PoE Switch,Giga Link,PoE Switch,2400.00,1,,,,,,,,,,,,,low,yes
+1365,Giga Link RR-GB1621A Cloud-Managed PoE Switch,Giga Link,PoE Switch,9000.00,0,,,,16,,,,,,,,,low,yes
+999,Giga Link RR-GB82A 8-Port PoE Switch,Giga Link,PoE Switch,3500.00,1,,,,,,,,,,,,,low,yes
+1082,Giga Link RR-GM41D 4-Port Full Gigabit PoE Switch,Giga Link,PoE Switch,2900.00,2,,,,,,,,,,,,,low,yes
+1081,Giga Link RR-GM42D PoE Switch,Giga Link,PoE Switch,1750.00,13,,,,4,,,,,,,,,low,yes
+1473,Giga Link RR-GQ1621B 16-Port Full Gigabit PoE Switch,Giga Link,PoE Switch,12500.00,0,,,,,,,,,,,,,low,yes
+1406,Giga Link RR-GQ1622B 16-Port Full Gigabit PoE Switch,Giga Link,PoE Switch,11500.00,0,,,,,,,,,,,,,low,yes
+1429,Giga Link RR-GQ2421B 24-Port Full Gigabit PoE Switch,Giga Link,PoE Switch,17000.00,0,,,,,,,,,,,,,low,yes
+1533,Giga Link RR-GQ411A Gigabit PoE Switch (small),Giga Link,PoE Switch,2600.00,0,,,,4,,,,,,,,,low,yes
+1464,Giga Link RR-GQ81BSF 8-Port PoE Switch (6 PoE + 2 Gigabit Uplink),Giga Link,PoE Switch,4500.00,0,,,,6,,,,,,,,,low,yes
+1000,Giga Link RR-GQ82A 8-Port PoE Switch with 2 Gigabit Uplinks,Giga Link,PoE Switch,3650.00,2,,,,8,,,,,,,,,low,yes
+1030,Giga Link RR-GQ82B 8-Port Full Gigabit PoE Switch,Giga Link,PoE Switch,4000.00,-1,,,,,,,,,,,,,low,yes
+1531,Giga Link RR-GV82M 8-Port PoE Switch,Giga Link,PoE Switch,2400.00,0,,,,,,,,,,,,,low,yes
+1351,Giga Link RR-GV82P 8-Port AI PoE Switch,Giga Link,PoE Switch,2100.00,1,,,,,,,,,,,,,low,yes
+964,Hikvision DS-3E0110MP-E/M 8-Port Fast Ethernet Unmanaged PoE Switch,Hikvision,PoE Switch,3200.00,0,,10,,,60,,,,,,,,medium,yes
+1492,Ruijie Reyee RG-ES220GS-P 20-Port Gigabit Smart Cloud Managed PoE Switch,Ruijie,PoE Switch,24700.00,0,,29.7,,,250,,,,,,,,high,
+925,Uniview NSW2010-10T-PoE-IN 8-Port PoE Switch (8 PoE + 2 Uplink),Uniview,PoE Switch,3300.00,1,,49,,8,120,,,,,,,,medium,yes
+1195,Uniview NSW2020-24T1GT1GC-POE-IN 24-Port PoE Unmanaged Switch (370 W),Uniview,PoE Switch,14000.00,0,,55,,,370,,,,,,,,high,
+1366,2.4 GHz Long-Range Outdoor Wireless Bridge CPE,Generic,Router & Wi-Fi,7500.00,0,,,,,,,,,,,,,medium,yes
+1320,Cudy WR1200 AC1200 Dual-Band Wi-Fi Router,Cudy,Router & Wi-Fi,2150.00,0,,,,,,,,,,,,,low,yes
+1509,Giga Link XPON Single-Port ONU,Giga Link,Router & Wi-Fi,880.00,2,,,,,,,,,,,,,low,yes
+1418,Hikvision DS-3WR12C AC1200 Dual-Band Wi-Fi Router,Hikvision,Router & Wi-Fi,1800.00,1,,,,,,,,,,,,,high,
+1419,Hikvision DS-3WR15X 1500 Mbps Dual-Band Wi-Fi 6 Router,Hikvision,Router & Wi-Fi,3250.00,0,,,,,,,,,,,,,high,
+1432,1 kVA IPS with UPS Mode + Hamko 12 V 200 Ah Battery,Generic,UPS & Power,52500.00,0,,,,,,,,,,,,,low,yes
+589,12V 3A DC Power Adapter,Generic,UPS & Power,750.00,3,,,,,,,,,,,,,medium,yes
+1077,12V 5A DC Power Adapter,Generic,UPS & Power,1500.00,0,,,,,,,,,,,,,medium,yes
+1031,12V Box Power Adapter (298),Generic,UPS & Power,115.00,31,,,,,,,,,,,,,low,yes
+3,CCTV Power Adapter (Double Circuit),Generic,UPS & Power,180.00,-70,,,,,,,,,,,,,medium,yes
+1438,China-Link CCTV Power Adapter,China-Link,UPS & Power,200.00,247,,,,,,,,,,,,,medium,yes
+1323,E-Link AC/DC Box Power Adapter,E-Link,UPS & Power,105.00,39,,,,,,,,,,,,,low,yes
+911,K-Star 1200VA Offline UPS,K-Star,UPS & Power,6500.00,0,,,,,,,,,,,,,low,yes
+1377,KSTAR HP910CS 1kVA Online UPS,KSTAR,UPS & Power,19000.00,0,,,,,,,,,,,,,low,yes
+730,KSTAR HP930C 3kVA Online UPS,KSTAR,UPS & Power,35500.00,0,,,,,,,,,,,,,low,yes
+1207,Nexakey NX-122 12V 2A Power Adapter,Nexakey,UPS & Power,110.00,86,,,,,,,,,,,,,medium,yes
+1618,Power Pac 1200VA Offline UPS,Power Pac,UPS & Power,6500.00,0,,,,,,,,,,,,,low,yes
+1013,Dahua Hero A1 (DH-H3A) 3MP Indoor Wi-Fi Pan & Tilt Camera,Dahua,Wi-Fi Camera,1900.00,0,IP,3,,,,,,3,,yes,,,high,
+1157,Dahua Hero A1 5MP Wi-Fi Camera,Dahua,Wi-Fi Camera,2790.00,4,IP,5,,,,,,5,,,,,low,yes
+1604,Dahua Hero H3AS 3MP Indoor Pan & Tilt Wi-Fi Camera,Dahua,Wi-Fi Camera,2350.00,431,IP,3,,,,,,3,,yes,2.8 mm,,medium,yes
+1683,Dahua Hero H5AS 5MP Wi-Fi 6 Indoor Pan & Tilt Camera,Dahua,Wi-Fi Camera,2770.00,135,IP,5,,,,,,5,,yes,2.8 mm,,medium,yes
+1670,Dahua P3I-PV 3MP Outdoor Wi-Fi 6 Pan & Tilt Camera,Dahua,Wi-Fi Camera,3450.00,40,IP,3,,,,,,3,IP66,yes,2.8 mm,,high,
+36,EZVIZ C6N G1 3K 5MP Pan & Tilt Wi-Fi Indoor Camera,EZVIZ,Wi-Fi Camera,2950.00,15,IP,5,,,,,,5,,yes,4 mm,,high,
+1495,EZVIZ CP1 Lite 2MP Pan & Tilt Wi-Fi Camera,EZVIZ,Wi-Fi Camera,1850.00,0,IP,2,,,,,,2,,,,,low,yes
+393,EZVIZ H6c 1080p Pan & Tilt Smart Home Wi-Fi Camera,EZVIZ,Wi-Fi Camera,1700.00,6,IP,,,,,,,,,yes,4 mm,,medium,yes
+1677,EZVIZ H6c G1 2K (3MP) Pan & Tilt Wi-Fi Indoor Camera,EZVIZ,Wi-Fi Camera,2300.00,81,IP,3,,,,,,3,,yes,,,high,
+1048,EZVIZ H6c Pro 2K Pan & Tilt Indoor Wi-Fi Camera,EZVIZ,Wi-Fi Camera,2250.00,-1,IP,3,,,,,,3,,yes,4 mm,,high,
+1290,EZVIZ H8c Pro 2K 3MP Pan & Tilt Outdoor Wi-Fi Camera,EZVIZ,Wi-Fi Camera,4400.00,1,IP,3,,,,,,3,,yes,4 mm,,high,
+1063,EZVIZ H8c Pro 3K 5MP Outdoor Pan & Tilt Wi-Fi Camera,EZVIZ,Wi-Fi Camera,5000.00,0,IP,5,,,,,,5,,yes,,,medium,yes
+1581,EZVIZ H90 Dual Dual-Lens Pan & Tilt Wi-Fi Camera,EZVIZ,Wi-Fi Camera,7500.00,5,IP,,,,,,,,IP65,yes,2.8 mm,,medium,yes
+1064,EZVIZ H9c Dual 2K Dual-Lens Pan & Tilt Wi-Fi Camera,EZVIZ,Wi-Fi Camera,7200.00,0,IP,,,,,,,,,yes,2.8 mm,,high,
+1368,EZVIZ TY1 Pro 2K Pan & Tilt Indoor Wi-Fi Camera,EZVIZ,Wi-Fi Camera,2330.00,29,IP,3,,,,,,3,,yes,4 mm,,high,
+1369,EZVIZ TY1 Pro 3K 5MP Wi-Fi Pan & Tilt Indoor Camera,EZVIZ,Wi-Fi Camera,2850.00,0,IP,5,,,,,,5,,yes,4 mm,,high,
+1420,Hikvision DS-2DE2C400MWG-E,Hikvision,Wi-Fi Camera,6000.00,0,IP,4,,,,,,4,,,,,low,yes
+1034,Imou Bullet 2E 3MP Outdoor Wi-Fi Camera,Imou,Wi-Fi Camera,3200.00,0,IP,3,,,,,,3,IP67,yes,,,medium,yes
+717,Imou Cruiser Dual 6MP Dual-Lens Outdoor Wi-Fi PT Camera,Imou,Wi-Fi Camera,6900.00,4,IP,3,,,,,,3,,yes,3.6 mm,,medium,yes
+1546,Imou Cruiser Triple 11MP (5MP + 3MP + 3MP) Outdoor Wi-Fi PT Camera,Imou,Wi-Fi Camera,11500.00,0,IP,3,,,,,,3,,yes,,,high,
+304,Imou Ranger 2 1080p Wi-Fi Pan & Tilt Indoor Camera,Imou,Wi-Fi Camera,2000.00,0,IP,2,,,,,,2,,yes,3.6 mm,,medium,yes
+893,Imou Ranger 2 3MP 2K Indoor Wi-Fi Pan & Tilt Camera,Imou,Wi-Fi Camera,2350.00,1,IP,3,,,,,,3,,yes,3.6 mm,,medium,yes
+1427,Imou Ranger 2 Pro 3MP Pan & Tilt Wi-Fi Camera (3.6 mm),Imou,Wi-Fi Camera,2330.00,-3,IP,3,,,,,,3,,yes,3.6 mm,,medium,yes
+1602,Imou Ranger 2C 2MP Wi-Fi Pan & Tilt Indoor Camera (IPC-TA22CP),Imou,Wi-Fi Camera,1730.00,0,IP,2,,,,,,2,,yes,3.6 mm,,high,
+716,Imou Ranger Dual 6MP (3MP + 3MP) Dual-Lens Wi-Fi Pan & Tilt Indoor Camera,Imou,Wi-Fi Camera,4800.00,9,IP,3,,,,,,3,,yes,,,high,
+1545,Imou Ranger Mini 3MP Wi-Fi 6 Pan & Tilt Indoor Camera,Imou,Wi-Fi Camera,2400.00,25,IP,3,,,,,,3,,yes,3.6 mm,,high,
+1249,Meari S1 3MP Indoor Pan/Tilt Portable Wi-Fi Camera,Meari,Wi-Fi Camera,2250.00,1,IP,3,,,,,,3,,yes,,,medium,yes
+1253,Meari S2 Plus Outdoor Smart PTZ Wi-Fi Camera,Meari,Wi-Fi Camera,4450.00,0,IP,3,,,,,,3,IP66,yes,3.6 mm,,medium,yes
+874,Uniarch UHO-S2E 2MP Smart PT Wi-Fi Camera,Uniarch,Wi-Fi Camera,1600.00,-2,IP,2,,,,,,2,,,,,low,yes
+1326,Uniarch by Uniview UHO-S3E-M3 3MP Wi-Fi Pan & Tilt Indoor Camera,Uniview (Uniarch),Wi-Fi Camera,1950.00,0,IP,3,,,,,,3,,yes,,,medium,yes
