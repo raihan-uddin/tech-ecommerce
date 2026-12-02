@@ -13,8 +13,7 @@ __pycache__/
 node_modules/
 .next/
 
-# Raw ERP exports (sales/revenue) - kept local only
-data/tmebd/products_raw.tsv
+# Database dumps
 *.sql
 *.dump
 
