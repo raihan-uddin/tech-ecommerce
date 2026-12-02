@@ -18,13 +18,18 @@ def save():
 
 def gh(args, inp=None):
     if DRY:
-        return "[]"
-    for attempt in range(5):
+        return "{}"
+    # GitHub allows ~80 content-creating requests/min and ~500/hour; back off on any rate-limit reply.
+    for attempt in range(40):
         r = subprocess.run(["gh"] + args, input=inp, capture_output=True, text=True)
         if r.returncode == 0:
             return r.stdout
-        if "rate limit" in r.stderr.lower() or "abuse" in r.stderr.lower():
-            time.sleep(60 * (attempt + 1)); continue
+        err = r.stderr.lower()
+        if "rate limit" in err or "abuse" in err or "http 429" in err or "was submitted too quickly" in err:
+            print(f"  rate limited, waiting 5 min (attempt {attempt + 1})", flush=True)
+            time.sleep(300); continue
+        if "http 5" in err or "timeout" in err or "connection" in err:
+            time.sleep(20); continue
         raise RuntimeError(f"gh {' '.join(args[:4])} failed: {r.stderr}")
     raise RuntimeError("rate limited too many times")
 
@@ -36,7 +41,7 @@ for l in labels:
     gh(["label", "create", l, "--repo", REPO, "--color", LABEL_COLORS.get(l.split(":")[0], "ededed"), "--force"])
 print("labels:", len(labels))
 
-ms_have = {m["title"]: m["number"] for m in json.loads(gh(["api", f"repos/{REPO}/milestones?state=all&per_page=100"]) or "[]")}
+ms_have = {} if DRY else {m["title"]: m["number"] for m in json.loads(gh(["api", f"repos/{REPO}/milestones?state=all&per_page=100"]) or "[]")}
 for m in data["milestones"]:
     if m["title"] in ms_have:
         continue
@@ -56,7 +61,7 @@ def create(key, title, body, labels, milestone):
     res = json.loads(gh(["api", f"repos/{REPO}/issues", "--input", "-"], json.dumps(payload)) or "{}")
     state["issues"][key] = {"number": res.get("number"), "id": res.get("id")}
     if not DRY:
-        save(); time.sleep(1.2)
+        save(); time.sleep(3)
     return state["issues"][key]
 
 total = 0
