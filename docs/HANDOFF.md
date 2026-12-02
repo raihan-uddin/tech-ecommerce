@@ -1,6 +1,6 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 2 Dec 2026. Read this first in any new session. Then open the linked docs for detail.
+**Last updated:** 3 Dec 2026. Read this first in any new session. Then open the linked docs for detail.
 
 ## 1. What this project is
 
@@ -40,7 +40,9 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
    - TMEBD store first: Sprint 0 starts 14 Dec 2026; soft launch 3 May 2027; **public launch 25 May 2027**.
    - Builders follow after launch: Phase 2 CCTV Package Builder → Phase 3 Security → Phase 4 Network/PC.
    - Arvex follows on the same code.
-8. **Build approach:** backend and frontend together, in **vertical slices**, with the backend one sprint ahead.
+8. **Build approach:** backend and frontend together, in **vertical slices**, with the backend one sprint ahead. See `docs/WORKFLOW.md`.
+9. **Admin (3 Dec 2026):** launch on **Medusa's ready-made admin** plus Medusa admin extensions for our own features. The custom B · Modern admin (Figma 142:2) is built **after launch** and replaces it screen by screen. **No multi-store switcher** (one installation per client).
+10. **CMS (3 Dec 2026):** Payload runs inside the storefront Next.js app.
 
 ## 3. Where everything is
 
@@ -60,6 +62,8 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | `arvex-analysis.md` | Arvex ERP analysis (sales, import via SHA Global, margins, data issues) |
 
 ### Figma (file `XlHxTqtXj2tf95Hhx6WPWV`)
+**Master design (decided 3 Dec 2026):** 🏪 TMEBD — Real Site · Desktop (283:1159) is the single design for the whole ecosystem. All clients are built from it; they differ only by theme and presets.
+
 Page convention for **every client**:
 - Logo kit, cards & old template
 - Real Site · Desktop
@@ -96,17 +100,11 @@ Prototype links are wired for TMEBD and Arvex. Export settings (PDF + SVG) are o
   - `prod_brands` holds **categories**; the brand is inside `model_name`.
 
 ### Code
-- `storefront/`: **working Next.js 16 prototype** (Arvex).
-  - Data: `src/data/store-products.json` (one-time import) + the research catalogue. There is no runtime DB connection.
-  - Pages: home, categories, products (417 pages), with Product/Offer/Breadcrumb/ItemList schema, sitemap and robots.
-  - Measured: Lighthouse mobile 100/100/100/95+, LCP 0.8 s; k6 ≈ 3,970 req/s at 300 VUs (local Mac).
-  - Config: client details in `src/lib/site.ts`; tokens in `src/app/globals.css`.
-  - Re-import: `node scripts/import-erp-snapshot.mjs`.
+- **No app code yet.** The old `storefront/` prototype (Next.js, Arvex-styled) was removed on 3 Dec 2026 to start fresh from 283:1159. It is still in git history (commit `3829e06`): `git show 3829e06:storefront/<path>`. Parts worth reusing as reference: `scripts/import-erp-snapshot.mjs` (ERP import), the Product/Offer/Breadcrumb schema and sitemap code, and `src/lib/site.ts` (client config).
 - `tools/figma_export_to_ai.py`: turns a Figma ⇧⌘E export folder into AI/PDF/SVG folders.
 
 ## 4. How to run things (gotchas)
 - **Node:** use Homebrew Node: `export PATH=/opt/homebrew/bin:$PATH`. The nvm Node 14 in PATH is an x86 binary and fails ("Bad CPU type").
-- **Prototype:** `cd storefront && npm run build && npx next start -p 3100`.
 - **Figma API gotchas:**
   - A failed `use_figma` script rolls back everything.
   - **Clone across pages drops tint opacity and breaks prototype links; move with `appendChild` instead** (keeps IDs, opacity and links).
@@ -129,5 +127,5 @@ Prototype links are wired for TMEBD and Arvex. Export settings (PDF + SVG) are o
 
 ## 6. Suggested next steps
 1. **Sprint 0** per the TMEBD Build Plan: monorepo (`storefront/`, `backend/`, `cms/`, `clients/<name>/`), Medusa + Postgres, the one-time import, tokens for every palette, staging VPS.
-2. **Prototype:** turn it into the real storefront, add search (Meilisearch), cart, and `/bn` pages.
+2. **Storefront:** build it fresh, page by page, from 283:1159, with tokens from the Design System variables. Then add search (Meilisearch), cart, and `/bn` pages.
 3. **Theme & Layout:** build the token sets and the admin switch screen, so Arvex becomes configuration only.
