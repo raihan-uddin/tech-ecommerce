@@ -18,6 +18,7 @@ export function baseCss(): string {
     ["--tn-font-sans", FONT.sans],
     ["--tn-font-display", FONT.display],
     ["--tn-font-bangla", FONT.bangla],
+    ["--tn-font-bangla-ui", FONT.banglaUi],
     ["--tn-font-mono", FONT.mono],
     ...Object.entries(RADIUS).map(([k, v]): [string, string] => [
       `--tn-radius-${k}`,
@@ -89,6 +90,7 @@ export function tailwindCss(): string {
     ["--font-sans", "var(--tn-font-sans)"],
     ["--font-display", "var(--tn-font-display)"],
     ["--font-bangla", "var(--tn-font-bangla)"],
+    ["--font-bangla-ui", "var(--tn-font-bangla-ui)"],
     ["--font-mono", "var(--tn-font-mono)"],
     ["--default-font-family", "var(--tn-font-sans)"],
     ["--default-mono-font-family", "var(--tn-font-mono)"],
