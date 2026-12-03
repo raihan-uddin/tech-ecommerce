@@ -69,7 +69,7 @@ describe("message catalogues", () => {
       "WhatsApp",
       "© {year} {name}।",
       "NVR — PoE…",
-      "TMEBD®",
+      "Acme®",
     ])
       expect(looksLikeBijoy(ok), ok).toBe(false);
     expect(nonLatnFormat.test("{count, number, latn}টি")).toBe(false);
