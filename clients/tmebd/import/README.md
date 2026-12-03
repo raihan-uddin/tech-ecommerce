@@ -90,7 +90,11 @@ pnpm --filter @technova/catalogue-import run stock count --client tmebd --file <
   - It is a **blind count**: no ERP stock and no prices. Location comes from `stockLocation` in `import.json` (`showroom`).
 - **count** reads the filled XLSX or CSV and writes `stock_count.json` (one level per published product) and `stock-count-report.md`, both git-ignored.
   - Valid rows are applied.
-  - Unknown SKUs, duplicates, negative or fractional numbers and another location are listed, not applied; nothing is created.
-  - A blank or missing row means not counted: loaded as **0** (out of stock, Notify me) and listed.
+  - Each level has a `status`:
+    - `counted`: load the quantity.
+    - `not_counted` (blank or missing row): load **0** (out of stock, Notify me).
+    - `problem`: the row was rejected (two or more filled rows for one SKU, a negative, a non-digit quantity, or another location). It is listed as **recount before loading**, and the importer (#629) skips it; it is never a silent 0.
+  - Unknown SKUs, and known but unpublished SKUs found on the shelf (`not_published`), are listed and never created.
+  - Blank rows are ignored when looking for duplicates. Staff write one row per product with the total of showroom + shelves + store room.
   - The report also lists counts that differ from ERP stock by more than 20% (recount, #80) and has a sign-off line for the stock owner.
   - Re-running the same sheet gives the same result.

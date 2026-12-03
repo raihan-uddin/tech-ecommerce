@@ -53,7 +53,7 @@ describe("count import (#629)", () => {
     quantity,
   });
 
-  it("applies valid rows, reports bad ones, and sets uncounted products to 0", () => {
+  it("rejects bad rows as problems (never a silent 0) and sets uncounted products to 0", () => {
     const r = validateCount(
       [
         row(2, "SKU-1", "5"),
@@ -64,22 +64,40 @@ describe("count import (#629)", () => {
         row(7, "SKU-3", "1.5"),
         row(8, "", "9"),
       ],
-      products,
+      [...products, p(5)],
       "showroom",
     );
     expect(r.issues.map((i) => [i.line, i.problem])).toEqual([
+      [2, "duplicate_sku"],
       [3, "negative"],
       [4, "duplicate_sku"],
-      [5, "unknown_sku"],
+      [5, "not_published"],
       [6, "unknown_sku"],
       [7, "not_a_whole_number"],
     ]);
     expect(r.levels).toEqual([
-      { sku: "SKU-1", erp_id: 1, location: "showroom", quantity: 5, counted: true },
-      { sku: "SKU-2", erp_id: 2, location: "showroom", quantity: 0, counted: false },
-      { sku: "SKU-3", erp_id: 3, location: "showroom", quantity: 0, counted: false },
+      { sku: "SKU-1", erp_id: 1, location: "showroom", status: "problem", quantity: null },
+      { sku: "SKU-2", erp_id: 2, location: "showroom", status: "problem", quantity: null },
+      { sku: "SKU-3", erp_id: 3, location: "showroom", status: "problem", quantity: null },
+      { sku: "SKU-5", erp_id: 5, location: "showroom", status: "not_counted", quantity: 0 },
     ]);
-    expect(r.notCounted).toEqual(["SKU-2", "SKU-3"]);
+    expect(r.recount).toEqual(["SKU-1", "SKU-2", "SKU-3"]);
+    expect(r.notCounted).toEqual(["SKU-5"]);
+  });
+
+  it("ignores blank rows when detecting duplicates (blank then filled counts once)", () => {
+    const r = validateCount([row(2, "SKU-1", ""), row(3, "SKU-1", "4")], products, "showroom");
+    expect(r.issues).toEqual([]);
+    expect(r.levels[0]).toMatchObject({ sku: "SKU-1", status: "counted", quantity: 4 });
+  });
+
+  it("accepts digits only", () => {
+    const r = validateCount(
+      [row(2, "SKU-1", "1e2"), row(3, "SKU-2", " 7 "), row(4, "SKU-3", "+3")],
+      products,
+      "showroom",
+    );
+    expect(r.levels.map((l) => l.status)).toEqual(["problem", "counted", "problem"]);
   });
 
   it("treats blanks as not counted, rejects another location, and is repeatable", () => {
@@ -88,7 +106,11 @@ describe("count import (#629)", () => {
     expect(a.issues).toEqual([
       { line: 3, sku: "SKU-2", problem: "wrong_location", value: "warehouse" },
     ]);
-    expect(a.levels.find((l) => l.sku === "SKU-3")).toMatchObject({ quantity: 0, counted: true });
+    expect(a.levels.map((l) => [l.sku, l.status, l.quantity])).toEqual([
+      ["SKU-1", "not_counted", 0],
+      ["SKU-2", "problem", null],
+      ["SKU-3", "counted", 0],
+    ]);
     expect(validateCount(rows, products, "Showroom")).toEqual(a);
   });
 

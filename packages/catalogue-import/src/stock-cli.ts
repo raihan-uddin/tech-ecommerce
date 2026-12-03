@@ -51,6 +51,7 @@ function write(path: string, content: string | Buffer, dryRun: boolean) {
 
 async function sheetXlsx(rows: SheetRow[], title: string): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
+  wb.created = wb.modified = new Date(0); // same sheet bytes for the same data
   const ws = wb.addWorksheet("Count", {
     pageSetup: {
       paperSize: 9, // A4
@@ -75,7 +76,7 @@ async function sheetXlsx(rows: SheetRow[], title: string): Promise<Buffer> {
   ws.getCell("A1").value = title;
   ws.getCell("A1").font = { bold: true, size: 13 };
   ws.getCell("A2").value =
-    "Count what is on the shelf and in the store room. Write the number in 'Counted qty' (0 if none). Do not guess.";
+    "One row per product: write the TOTAL of showroom + shelves + store room in 'Counted qty' (0 if none). Do not guess.";
   const header = ws.getRow(3);
   header.values = [...SHEET_COLUMNS.map((c) => HEADERS[c]), "Checked by / notes"];
   header.font = { bold: true };
@@ -109,7 +110,7 @@ async function sheetXlsx(rows: SheetRow[], title: string): Promise<Buffer> {
   [
     "How to count (go-live stock count)",
     "1. Count one category at a time, shelf by shelf; the sheet is in the same order.",
-    "2. Count everything you can sell: showroom display, shelves and store room.",
+    "2. One row per product: write the TOTAL of showroom display + shelves + store room.",
     "3. Write the whole number in 'Counted qty'. Write 0 when there is none. Never leave a guess.",
     "4. Products you find that are not on the sheet: add a row at the bottom with the code and name.",
     "5. Do not change the SKU column. Sign 'Checked by' for each category.",
@@ -139,7 +140,13 @@ async function readFilled(file: string) {
     let headers: string[] = [];
     records = [];
     ws.eachRow((row, n) => {
-      const cells = (row.values as unknown[]).slice(1).map((v) => (v == null ? "" : String(v)));
+      // A formula cell's value is its result; otherwise the displayed text (never "[object Object]").
+      const cells: string[] = [];
+      for (let c = 1; c <= row.cellCount; c++) {
+        const cell = row.getCell(c);
+        const v = (cell.result as unknown) ?? cell.text;
+        cells.push(v == null ? "" : String(v));
+      }
       if (!headers.length) {
         if (cells.some((c) => norm(c) === "sku")) headers = cells;
         return;
@@ -203,11 +210,14 @@ async function main() {
   const file = existsSync(resolve(values.file)) ? resolve(values.file) : abs(values.file);
   const result = validateCount(await readFilled(file), products, cfg.stockLocation);
   const diffs = bigDifferences(result, products);
-  const counted = result.levels.filter((l) => l.counted).length;
+  const counted = result.levels.filter((l) => l.status === "counted").length;
   const report = [
     "# Stock count reconciliation",
     "",
-    `Location: ${cfg.stockLocation}. Published products: ${result.levels.length}. Counted: ${counted}. Not counted (set to 0): ${result.notCounted.length}. Row problems: ${result.issues.length}.`,
+    `Location: ${cfg.stockLocation}. Published products: ${result.levels.length}. Counted: ${counted}. Not counted (set to 0): ${result.notCounted.length}. Recount before loading: ${result.recount.length}. Row problems: ${result.issues.length}.`,
+    "",
+    "## Recount before loading (status `problem`: not loaded)",
+    result.recount.join(", ") || "none",
     "",
     "## Row problems (not applied)",
     "| Line | SKU | Problem | Value |",
@@ -228,7 +238,7 @@ async function main() {
   write(join(outDir, "stock_count.json"), JSON.stringify(result.levels, null, 1) + "\n", dryRun);
   write(join(outDir, "stock-count-report.md"), report, dryRun);
   console.log(
-    `${counted} counted, ${result.notCounted.length} not counted (0), ${result.issues.length} row problems, ${diffs.length} big differences`,
+    `${counted} counted, ${result.notCounted.length} not counted (0), ${result.recount.length} to recount, ${result.issues.length} row problems, ${diffs.length} big differences`,
   );
 }
 
