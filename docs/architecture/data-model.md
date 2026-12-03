@@ -15,7 +15,7 @@ Conventions:
 | Medusa module | Entities | How we use them |
 |---|---|---|
 | Product | `product`, `product_variant`, `product_option`, `product_category`, `product_tag`, `product_image` | Catalogue. One variant per product by default (#58). Category tree = `product_category` with `parent_category_id`. `product.handle` = URL slug with the model number (technical-seo-spec §2). `product.external_id` = ERP id. `variant.sku` = ERP code. `variant.ean`/`upc` = GTIN when known. |
-| Pricing | `price_set`, `price`, `price_list`, `price_rule` | Cash price = default BDT price. Card/EMI price = a second price in the same price set (ADR 0008 §4). Dealer prices for Arvex later = price lists on a customer group. |
+| Pricing | `price_set`, `price`, `price_list`, `price_rule` | Cash price = the default BDT price (what the cart charges). Card/EMI price is **not** a Medusa price: it is a display field in `pricing_extras` (ADR 0008 §4). Dealer prices for Arvex later = price lists on a customer group. |
 | Inventory | `inventory_item`, `inventory_level`, `reservation_item` | Stock per location. Reservations on order placement. |
 | Stock location | `stock_location`, `stock_location_address` | Showroom and warehouse (#276). |
 | Sales channel | `sales_channel` | `web` at launch; `pos` in P4. |
@@ -30,6 +30,7 @@ Conventions:
 | Notification | `notification` | Email/WhatsApp/SMS sends through providers (#484). |
 | API key | `api_key` | Publishable key for the storefront; secret keys for jobs. |
 | Store | `store` | Store name, default currency, default sales channel and location. |
+| Translation | translations for product, category and custom models | Bangla product titles, descriptions and category names (ADR 0008 §6). |
 | File | (provider only) | R2 through the S3 file provider (#22). |
 
 Product `metadata` holds data we only display and never filter on (#58):
@@ -68,6 +69,7 @@ Link: `product` *—1 `brand` (many products, one brand). Brand is parsed from t
 | | updated_by | text (user id) | |
 | `variant_price_info` | variant_id | text | linked 1–1 |
 | | call_for_price | bool | hides price and Add to cart (#301) |
+| | card_amount | int (BDT), null | regular card/EMI price shown next to the cash price; display only (ADR 0008 §4) |
 | | price_updated_at | timestamptz | PDP "price updated" stamp |
 | `price_history` | variant_id | text | |
 | | price_type | enum `cash` \| `card` | |
@@ -337,7 +339,7 @@ erDiagram
     PRODUCT ||--|{ PRODUCT_VARIANT : has
     PRODUCT }o--o{ PRODUCT_CATEGORY : "in"
     PRODUCT_VARIANT ||--|| PRICE_SET : "priced by (link)"
-    PRICE_SET ||--|{ PRICE : "cash + card prices"
+    PRICE_SET ||--|{ PRICE : "cash price"
     PRODUCT_VARIANT ||--|| INVENTORY_ITEM : "stocked as (link)"
     INVENTORY_ITEM ||--|{ INVENTORY_LEVEL : "per location"
     INVENTORY_LEVEL }o--|| STOCK_LOCATION : at
