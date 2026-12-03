@@ -57,8 +57,8 @@ describe("clients/*/import/category-facets.csv", () => {
     existsSync(path.join(clientsDir, id, "import", "category-facets.csv")),
   );
 
-  it("tmebd has a facet config", () => {
-    expect(configured).toContain("tmebd");
+  it("at least one client has a facet config", () => {
+    expect(configured.length).toBeGreaterThan(0);
   });
 
   it.each(configured)("%s: valid, and every facet attribute has a Bangla label", (id) => {

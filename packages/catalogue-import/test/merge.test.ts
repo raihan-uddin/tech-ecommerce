@@ -351,11 +351,12 @@ describe("parseAttributes", () => {
       needs_check: "yes",
     });
     expect(values).toEqual({ signal: "hd_analog", channels: 8, audio: true, lens: "2.8 mm" });
-    for (const [raw, lens] of [
+    const lenses: [string, string][] = [
       ["4.0 mm", "4 mm"],
       ["2.8-12.0 mm", "2.8-12 mm"],
       ["10.05 mm", "10.05 mm"],
-    ]) {
+    ];
+    for (const [raw, lens] of lenses) {
       expect(parseAttributes({ lens: raw }).values.lens).toBe(lens);
     }
     expect(flags).toEqual([
