@@ -1,4 +1,5 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { auditActor } from "../../../../../lib/audit/actor";
 import { setStaffDisabledWorkflow } from "../../../../../workflows/staff/staff-access";
 
 /**
@@ -14,7 +15,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     return;
   }
   const { result } = await setStaffDisabledWorkflow(req.scope).run({
-    input: { user_id: userId, disabled: true },
+    input: { user_id: userId, disabled: true, actor: auditActor(req) },
   });
   res.json({ user_id: userId, disabled: result.disabled });
 }

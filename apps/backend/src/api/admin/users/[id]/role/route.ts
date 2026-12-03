@@ -1,5 +1,6 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
+import { auditActor } from "../../../../../lib/audit/actor";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
 import { LIMITED_INVITE_ROLES } from "../../../../../lib/rbac/matrix";
 import { STAFF_RBAC_MODULE } from "../../../../../modules/staff-rbac";
@@ -34,7 +35,7 @@ export async function POST(
   }
   // The last active Owner keeps the role: checked inside the workflow, under the Owner lock.
   const { result } = await assignStaffRoleWorkflow(req.scope).run({
-    input: { user_id: userId, role },
+    input: { user_id: userId, role, actor: auditActor(req) },
   });
   res.json({ user_role: result });
 }
