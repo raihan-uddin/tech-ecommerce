@@ -37,6 +37,9 @@ describe("audit secrets mask (#294, security review M3)", () => {
     "db_pwd",
     "bearer",
     "bearertoken",
+    "jwt",
+    "refresh_jwt",
+    "jwtSecretKey",
   ])("masks %s", (key) => {
     expect(isSecretKey(key)).toBe(true);
   });
@@ -135,6 +138,37 @@ describe("audit action names and snapshots", () => {
     ).toEqual(["name", "address", "address.city"]);
     expect(names("/admin/x", { list: [{ meta: { contact_phone: "017" } }] })).toEqual(["list"]);
     expect(names("/admin/x", { first_name: "R" })).toEqual(["first_name"]);
+    // #711: wider PII keys
+    for (const key of [
+      "mobile",
+      "alt_mobile_no",
+      "whatsapp",
+      "WhatsApp_number",
+      "contact",
+      "emergency_contact",
+      "national_id",
+      "nid",
+      "nid-number",
+    ]) {
+      expect([key, names("/admin/x", { [key]: "v" })]).toEqual([key, [key]]);
+    }
+    for (const key of ["paid", "nidle", "nidhi", "valid_id", "rate"]) {
+      expect([key, auditBody("/admin/x", { [key]: "v" })]).toEqual([key, { [key]: "v" }]);
+    }
+    // #711: every order write is names-only (metadata, notes, edits, changes)
+    expect(names("/admin/orders/export", { metadata: { note: "x" } })).toEqual([
+      "metadata",
+      "metadata.note",
+    ]);
+    expect(names("/admin/orders/o_1/fulfillments", { metadata: {} })).toEqual(["metadata"]);
+    expect(names("/admin/order-edits", { order_id: "o", internal_note: "n" })).toEqual([
+      "order_id",
+      "internal_note",
+    ]);
+    expect(names("/admin/order-edits/o_1/items", { items: [] })).toEqual(["items"]);
+    expect(names("/admin/order-changes/oc_1", { carry_over_promotions: true })).toEqual([
+      "carry_over_promotions",
+    ]);
     expect(auditBody("/admin/product-categories", { name: "Cameras" })).toEqual({
       name: "Cameras",
     });

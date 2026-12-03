@@ -221,12 +221,20 @@ export const SELF_AUDITED = [
 
 /**
  * Personal data: only field names reach the audit log, never values (decision M5; #663 A2).
- * Customers, draft orders (phone and showroom orders) and order transfers always; any other
- * body as soon as a key at any depth looks like an email, phone, address or a person's name
- * (`first_name`, `company_name`, `username`; a bare `name`, as on categories, is not personal).
+ * Customers, draft orders (phone and showroom orders), orders, order edits and order changes
+ * always (metadata, internal notes, fulfilment notes; #711); order routes with a status snapshot
+ * store that snapshot and no body. Any other body as soon as a key at any depth looks like
+ * contact details, an address, a national ID or a person's name (`first_name`, `company_name`,
+ * `username`; a bare `name`, as on categories, is not personal).
  */
-const NAMES_ONLY = ["/admin/customers/*", "/admin/draft-orders/*", "/admin/orders/:id/transfer"];
-const PII_KEY = /email|phone|address|.name$/i;
+const NAMES_ONLY = [
+  "/admin/customers/*",
+  "/admin/draft-orders/*",
+  "/admin/orders/*",
+  "/admin/order-edits/*",
+  "/admin/order-changes/*",
+];
+const PII_KEY = /email|phone|mobile|whatsapp|contact|address|national_id|\bnid\b|.name$/i;
 
 function hasPiiKey(body: unknown): boolean {
   if (Array.isArray(body)) return body.some(hasPiiKey);
