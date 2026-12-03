@@ -1,6 +1,6 @@
 # ADR 0003: Payload CMS 3 inside the storefront Next.js app
 
-- **Status:** Proposed (3 Dec 2026), for owner review. Details HANDOFF decision 10 ("Payload runs inside the storefront Next.js app"), which this ADR does not reopen.
+- **Status:** Proposed (3 Dec 2026), for owner review. **Updated the same day for the 10 Dec launch: separate Payload users at launch, single sign-on after.** Details HANDOFF decision 10 ("Payload runs inside the storefront Next.js app"), which this ADR does not reopen.
 - **Issues:** #574 (epic D-12), #577 install, #580 localisation and workflow, #583 media on R2, #586 revalidation, #589 admin theme, #292 same roles in Payload, #328/#329 home hero, #513 content, #125 admin protection
 
 ## Context
@@ -46,7 +46,9 @@ Facts from current docs (Sources at the end):
 7. **Access control:** each collection's `access` functions read the staff user's permission keys from `packages/permissions`: `content.view` read drafts, `content.edit` create/update, `content.publish` publish. Hero slides follow the same keys (#328). The theme stays in Medusa (#353).
 8. **Media:** `@payloadcms/storage-s3` on the client's R2 bucket under the `cms/` prefix, public URLs via `generateFileURL` → `https://media.<domain>/cms/...`. Image sizes are generated with sharp at upload (thumbnail, card, hero desktop, hero mobile), plus `next/image` at delivery (ADR 0006).
 9. **Revalidation:** `afterChange` / `afterDelete` hooks call `revalidateTag` for the doc's tag and its listings (EN + `/bn`), purge the URL at Cloudflare, and emit an IndexNow/sitemap event (#586). They are guarded by `context.disableRevalidate` for bulk imports.
-10. **Staff identity: Option B (single identity from Medusa).**
+10. **Staff identity, in two stages (lead decision, 3 Dec 2026, for the 10 Dec launch):**
+    - **Launch: Option A.** Payload has its own `users` auth collection (email + password) for the few content editors. It sits behind Cloudflare Access on `cms.<domain>`, which is the second factor. Each user carries a role key from the same matrix (`content_seo`, `writer`, `owner`, `manager`), and the access functions read the `content.*` keys for that role from `packages/permissions/default-matrix.json`, so roles are defined once. Offboarding = disable in Medusa **and** in Payload (one checklist line, #127).
+    - **After launch: Option B** (single identity from Medusa), once the spike below passes. The design is kept here.
 
 ```mermaid
 sequenceDiagram
@@ -70,8 +72,8 @@ sequenceDiagram
 - `staff_users` is a Payload auth collection with `disableLocalStrategy: true` and one custom strategy. It holds no passwords.
 - 2FA, lockout and offboarding happen once, in Medusa (#288–#290). Cloudflare Access in front of `cms.<domain>` adds a second gate.
 - Payload writes its changes to the Medusa audit log by calling `POST /admin/audit/ingest` from an `afterChange` hook, with a service token (#292, #294). `source: payload`.
-- **Spike first (S1, before #577 is closed):** prove the strategy plus session cookie with Payload 3.94. If it fails, fall back to Option A for launch, with Payload users mirroring the same role keys, and record that in #292.
-- #577's line "Users collection for editors (separate from Medusa staff)" should be changed to point at this ADR. That is for the lead and owner to approve; it is not edited here.
+- **Spike (after launch):** prove the strategy plus session cookie with Payload 3.94. If it fails, fall back to Option A for launch, with Payload users mirroring the same role keys, and record that in #292.
+- #577 (separate Payload users) matches the launch stage. #292 (same identity) becomes the post-launch stage.
 
 ## Consequences
 - One Node process serves both the storefront and the CMS. A heavy CMS action (bulk upload) uses the storefront's memory. That is acceptable at our size; the storefront container gets 1.5 GB (ADR 0006).
@@ -85,7 +87,7 @@ sequenceDiagram
 - Payload GraphQL.
 - Payload 4 beta.
 - Per-locale publish status.
-- Payload's own users and passwords (unless the spike fails).
+- Payload 2FA: Cloudflare Access provides the second factor at launch.
 - Payload as the product catalogue: products stay in Medusa only.
 
 ## Sources (checked 3 Dec 2026)
