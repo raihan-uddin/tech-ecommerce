@@ -106,10 +106,14 @@ export default defineConfig({
     { resolve: "./src/modules/brand" },
     { resolve: "./src/modules/attribute" },
     { resolve: "./src/modules/pricing-extras" },
+    // Notify me and product requests (data-model.md §2.6)
+    { resolve: "./src/modules/demand" },
     // Staff roles and permissions (data-model.md §2.9); our own, not Medusa Enterprise RBAC.
     { resolve: "./src/modules/staff-rbac" },
     // Append-only audit log (data-model.md §2.10); our own, not Medusa Enterprise audit.
     { resolve: "./src/modules/audit-log" },
+    // Business details and store rules (data-model.md §2.8).
+    { resolve: "./src/modules/shop-settings" },
     {
       // COD = Medusa's built-in pp_system_default; pay at showroom = pp_showroom_default (#625).
       resolve: "@medusajs/medusa/payment",

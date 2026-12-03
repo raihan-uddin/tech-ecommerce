@@ -44,7 +44,7 @@ const PROBES: Probe[] = [
   { key: "refunds.create", method: "post", path: () => "/admin/payments/pay_missing/refund" },
   { key: "customers.view", method: "get", path: () => "/admin/customers" },
   { key: "settings.view", method: "get", path: () => "/admin/tax-regions" },
-  { key: "settings.edit", method: "post", path: () => "/admin/tax-regions", body: {} },
+  { key: "settings.edit", method: "post", path: () => "/admin/shipping-profiles", body: {} },
   {
     key: "payments.mark_paid",
     method: "post",
@@ -187,6 +187,25 @@ medusaIntegrationTestRunner({
         );
       });
 
+      it("core tax-rate and tax-region writes are blocked for everyone, the Owner too: use Settings → Tax", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        for (const path of ["/admin/tax-rates", "/admin/tax-regions"]) {
+          expect((await call("get", path, owner.headers)).status).toBe(200);
+        }
+        const rate = await call("post", "/admin/tax-rates", owner.headers, {
+          name: "VAT",
+          code: "vat2",
+          rate: 5,
+        });
+        const region = await call("post", "/admin/tax-regions", owner.headers, {
+          country_code: "in",
+        });
+        for (const res of [rate, region]) {
+          expect(res.status).toBe(403);
+          expect(res.data.message).toBe("Tax is managed in Settings → Tax.");
+        }
+      });
+
       it("no role, disabled accounts and core /rbac routes are refused; public routes still work", async () => {
         const none = await staffUser(getContainer());
         const res = await call("get", "/admin/products", none.headers);
@@ -265,6 +284,117 @@ medusaIntegrationTestRunner({
             const status = (await call("post", path, sales.headers)).status;
             expect([path, status >= 400]).toEqual([path, true]);
           }
+        });
+
+        it("export files: only roles with the export key get a download URL", async () => {
+          const files = getContainer().resolve(Modules.FILE);
+          const [file] = await files.createFiles([
+            {
+              filename: `${Date.now()}-customer-exports.csv`,
+              mimeType: "text/csv",
+              content: Buffer.from("email\na@b.c").toString("base64"),
+            },
+          ]);
+          const path = `/admin/uploads/${file!.id}`;
+          for (const r of ["sales_showroom", "writer"]) {
+            const u = await staffUser(getContainer(), r);
+            expect([r, (await call("get", path, u.headers)).status]).toEqual([r, 403]);
+          }
+          const accounts = await staffUser(getContainer(), "accounts");
+          const ok = await call("get", path, accounts.headers);
+          expect(ok.status).toBe(200);
+          expect(ok.data.file.url).toBeTruthy();
+        });
+
+        it("private files: GET /admin/uploads/private%2F… works, authorised by export key", async () => {
+          const files = getContainer().resolve(Modules.FILE);
+          const [file] = await files.createFiles([
+            {
+              filename: `private/${Date.now()}-customer-exports.csv`,
+              mimeType: "text/csv",
+              content: Buffer.from("email\na@b.c").toString("base64"),
+            },
+          ]);
+          expect(file!.id.startsWith("private/")).toBe(true);
+          const path = `/admin/uploads/${encodeURIComponent(file!.id)}`;
+          const sales = await staffUser(getContainer(), "sales_showroom");
+          expect((await call("get", path, sales.headers)).status).toBe(403);
+          const accounts = await staffUser(getContainer(), "accounts");
+          const ok = await call("get", path, accounts.headers);
+          expect(ok.status).toBe(200);
+          expect(ok.data.file.id).toBe(file!.id);
+          // DELETE with an encoded slash is still refused.
+          expect(
+            (await api.delete(path, { headers: accounts.headers, validateStatus: () => true }))
+              .status,
+          ).toBe(400);
+        });
+
+        it("export download link: export key checked, then a fresh URL (302)", async () => {
+          const files = getContainer().resolve(Modules.FILE);
+          const [file] = await files.createFiles([
+            {
+              filename: `private/${Date.now()}-order-exports.csv`,
+              mimeType: "text/csv",
+              content: Buffer.from("email\na@b.c").toString("base64"),
+            },
+          ]);
+          const link = `/admin/files/download?id=${encodeURIComponent(file!.id)}`;
+          const get = (headers: object, path = link) =>
+            api.get(path, { headers, maxRedirects: 0, validateStatus: () => true });
+          const sales = await staffUser(getContainer(), "sales_showroom");
+          const denied = await get(sales.headers);
+          expect(denied.status).toBe(403);
+          expect(denied.data.required).toEqual(["customers.export"]);
+          const accounts = await staffUser(getContainer(), "accounts");
+          const ok = await get(accounts.headers);
+          expect(ok.status).toBe(302);
+          expect(ok.headers.location).toContain(file!.id.replace("private/", ""));
+          for (const bad of ["products/cam.jpg", "private/../x", "private/a/b", ""]) {
+            const res = await get(
+              accounts.headers,
+              `/admin/files/download?id=${encodeURIComponent(bad)}`,
+            );
+            expect([bad, res.status]).toEqual([bad, 400]);
+          }
+          expect((await get({}, link)).status).toBe(401);
+        });
+
+        it("notifications: other channels (customer emails) need customers.view + orders.view", async () => {
+          // An order email as #688 stores it (no email provider in tests: insert the row).
+          const email = { id: `noti_test_${Date.now()}` };
+          await getContainer()
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .table("notification")
+            .insert({
+              id: email.id,
+              to: "buyer@example.test",
+              channel: "email",
+              template: "order-placed",
+              data: JSON.stringify({ phone: "01700000000" }),
+              status: "success",
+            });
+          const writer = await staffUser(getContainer(), "writer");
+          const owner = await staffUser(getContainer(), "owner");
+          expect(
+            (await call("get", "/admin/notifications?channel=email", writer.headers)).status,
+          ).toBe(403);
+          expect(
+            (await call("get", "/admin/notifications?$or[0][channel]=email", writer.headers))
+              .status,
+          ).toBe(403);
+          // No channel: filtered to the writer's own feed.
+          const mine = await call("get", "/admin/notifications", writer.headers);
+          expect(mine.status).toBe(200);
+          expect(JSON.stringify(mine.data)).not.toMatch(/buyer@example|01700000000/);
+          expect(
+            (await call("get", "/admin/notifications?channel=email", owner.headers)).status,
+          ).toBe(200);
+          const ownerList = await call("get", "/admin/notifications?channel=email", owner.headers);
+          expect(ownerList.data.notifications.map((n: { id: string }) => n.id)).toContain(email.id);
+          const one = `/admin/notifications/${email.id}`;
+          expect((await call("get", one, writer.headers)).status).toBe(403);
+          expect((await call("get", one, owner.headers)).status).toBe(200);
         });
 
         it("every denial logs one [rbac] denied line, without bodies or query strings", async () => {

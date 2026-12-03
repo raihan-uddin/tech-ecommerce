@@ -9,7 +9,7 @@ import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import type { StaffAccess } from "../../modules/staff-rbac/service";
 import { OWNER_ROLE } from "./matrix";
-import { findRule, paramsOf, resolveNeed, type ResolvedNeed } from "./route-table";
+import { fileNeed, findRule, paramsOf, resolveNeed, type ResolvedNeed } from "./route-table";
 
 /**
  * Response fields that carry cost price or margin. They are removed from every admin response
@@ -26,6 +26,9 @@ export const LIST_PAGE_CAP = 50;
 export const LIST_DEPTH_CAP = 200;
 const CAPPED_LISTS = ["/admin/customers", "/admin/orders", "/admin/draft-orders"];
 
+/** Reading notifications on channels other than `feed` (customer emails) needs both. */
+export const NON_FEED_KEYS = ["customers.view", "orders.view"];
+
 /** Admin paths Medusa serves without a signed-in user; anything else without one is refused. */
 export const PUBLIC_ADMIN_PATHS = ["/admin/invites/accept", "/admin/feature-flags"];
 
@@ -41,12 +44,59 @@ export function stripCost(value: unknown): unknown {
   return value;
 }
 
+/** The `private/…` key inside a stored file URL (presigned, `r2-private://` or local), or null. */
+export function privateKeyFromUrl(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  let pathname: string;
+  try {
+    pathname = new URL(url).pathname;
+  } catch {
+    return null;
+  }
+  const at = pathname.indexOf("/private/");
+  if (at < 0) return null;
+  try {
+    return decodeURIComponent(pathname.slice(at + 1));
+  } catch {
+    return null;
+  }
+}
+
+/** Stable link for a private file: presigns a fresh URL on every click, after the key check. */
+export const fileDownloadLink = (key: string) =>
+  `/admin/files/download?id=${encodeURIComponent(key)}`;
+
+/**
+ * Notification payloads (at any depth): a `file` the user may not read is removed. Medusa's
+ * export workflows notify every admin with the file's URL from creation time, which for a private
+ * file expires after minutes; so for users who may read it, the URL becomes a stable admin link
+ * that checks the export key and presigns a fresh URL when clicked.
+ */
+export function stripFiles(value: unknown, access: StaffAccess): unknown {
+  if (Array.isArray(value)) return value.map((v) => stripFiles(v, access));
+  if (!value || typeof value !== "object" || value instanceof Date) return value;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (k === "file" && v && typeof v === "object") {
+      const f = v as { id?: unknown; filename?: unknown; url?: unknown };
+      const name = [f.id, f.filename, f.url].filter((x) => typeof x === "string").join(" ");
+      if (!satisfies(access, fileNeed(name))) continue;
+      const key = privateKeyFromUrl(f.url);
+      out[k] = key ? { ...f, url: fileDownloadLink(key) } : f;
+      continue;
+    }
+    out[k] = stripFiles(v, access);
+  }
+  return out;
+}
+
 export function can(access: StaffAccess, key: string): boolean {
   return access.role === OWNER_ROLE || access.permissions.includes(key);
 }
 
 /** Whether `access` satisfies a resolved requirement. */
 export function satisfies(access: StaffAccess, need: ResolvedNeed): boolean {
+  if ("blocked" in need) return false;
   if (access.role === OWNER_ROLE) return true;
   if ("owner" in need) return false;
   if ("signedIn" in need) return true;
@@ -75,7 +125,7 @@ export function peekStaffAccess(req: MedusaRequest): StaffAccess | undefined {
  * bursts of it). Only ids, the role, the method, the path (no query string) and the keys: never
  * request bodies or personal data.
  */
-function deny(
+export function deny(
   req: MedusaRequest,
   res: MedusaResponse,
   message: string,
@@ -107,6 +157,9 @@ function requiredKeys(need: ResolvedNeed): string[] {
   return [];
 }
 
+/** `GET /admin/uploads/private%2F<name>`: a private file id, safe characters only. */
+export const PRIVATE_UPLOAD_PATH = /^\/admin\/uploads\/private%2f[a-z0-9_-][a-z0-9._-]*$/i;
+
 /**
  * The request path as the router sees it, or null when it is ambiguous. Encoded slashes or
  * dots, backslashes, `;` parameters and empty segments are refused, so the rule table and
@@ -114,6 +167,8 @@ function requiredKeys(need: ResolvedNeed): string[] {
  */
 export function requestPath(req: MedusaRequest): string | null {
   const raw = (req.originalUrl ?? req.url).split("?")[0]!;
+  // One exception: reading a private file by its id, which contains one encoded "/" (#22).
+  if (req.method === "GET" && PRIVATE_UPLOAD_PATH.test(raw)) return raw;
   if (/%2f|%2e|%5c|\\|;|\/\//i.test(raw)) return null;
   return raw.replace(/\/+$/, "") || "/";
 }
@@ -160,6 +215,7 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
       })
     : { owner: true };
   if (!satisfies(access, need)) {
+    if ("blocked" in need) return deny(req, res, need.blocked);
     return "owner" in need
       ? deny(req, res, "Only the Owner can do this.")
       : deny(req, res, `Your role (${access.role}) does not allow this.`, requiredKeys(need));
@@ -187,6 +243,34 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
   if (!can(access, "cost.view")) {
     const json = res.json.bind(res);
     res.json = (body: unknown) => json(stripCost(body));
+  }
+  if (req.method === "GET" && /^\/admin\/notifications(\/|$)/i.test(path)) {
+    // Core returns every non-feed notification (emails: recipient + data) to any admin, so other
+    // channels need customer and order access; everyone else sees their feed only.
+    if (!NON_FEED_KEYS.every((k) => can(access, k))) {
+      const id = paramsOf("/admin/notifications/:id", path).id;
+      if (id) {
+        const row = await req.scope
+          .resolve(Modules.NOTIFICATION)
+          .retrieveNotification(id, { select: ["channel"] })
+          .catch(() => null);
+        if (row && row.channel !== "feed") {
+          return deny(req, res, "Only staff with customer access can read this.", NON_FEED_KEYS);
+        }
+      } else {
+        const query = req.query as Record<string, unknown>;
+        if (
+          (query.channel !== undefined && query.channel !== "feed") ||
+          "$or" in query ||
+          "$and" in query
+        ) {
+          return deny(req, res, "Only staff with customer access can read these.", NON_FEED_KEYS);
+        }
+        query.channel = "feed";
+      }
+    }
+    const json = res.json.bind(res);
+    res.json = (body: unknown) => json(stripFiles(body, access));
   }
   next();
 }

@@ -53,6 +53,7 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - Product `metadata` is public (Store API), so it holds storefront keys only (`PUBLIC_METADATA_KEYS`: model_number, mpn, warranty, key_specs, features, unit, sell_by_length, needs_photo, seo_noindex, import_status). The ERP id is `external_id`; ERP name, `needs_check` and research confidence are report columns only. A re-import removes those keys from products imported by an earlier version.
 - Stock is **not** taken from the ERP: every variant gets a level of 0 at the showroom until the go-live count.
 - Report: `data/<id>/.out/import-report-<date>.csv` (git-ignored) with one row per product (create / update / unchanged / skip, ERP name, needs_check, research confidence, notes such as invalid attribute values).
+- **Photos (#65):** after `media build` + `media upload` (packages/catalogue-import), `CLIENT=<id> S3_FILE_URL=<public media URL> pnpm --filter @technova/backend import:images [dry-run] [file=<path>] [base=<url>]` attaches `data/<id>/.out/media-manifest.json` to the products (matched by `external_id`): images in rank order with `metadata.alt`, the smallest JPEG as `thumbnail`, and `metadata.needs_photo: false`. Idempotent. Images under `<media URL>/products/` are the loader's and are replaced when the photo changes; a product with **any other image or thumbnail (staff upload) is left alone** and listed as `kept`.
 
 ## Tests
 
@@ -70,9 +71,18 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - **New admin route?** Add an exact rule to `ROUTE_TABLE`; the unit test `route-table.unit.spec.ts` fails CI for any route file under `src/api/admin` without one.
 - **Cost price and margin:** only roles with `cost.view` get them; every admin JSON response is filtered (`COST_FIELDS`) for other roles. Without `customers.export`, the customer, order and draft-order lists return at most 50 rows a page and nothing past row 200 (`offset + limit ≤ 200`, else 403). By design, search and sort still find any single customer or order: the cap stops bulk copying, not lookups. Exports (`/admin/customers/export`, `/admin/orders/export`) need `customers.export`, because an order export holds every customer's email and addresses.
 - **Draft orders:** setting a price (`unit_price`, `compare_at_unit_price`, `is_custom_price`, `custom_amount`, or a shipping `amount`) also needs `prices.edit`. Draft orders accept existing promotion codes; only the Owner creates codes (promotions are Owner only).
+- **Export files:** `GET /admin/uploads/:id` returns a fresh download URL, so it needs the key of the export that made the file (customer and order exports `customers.export`, product exports `prices.view` (they contain prices), inventory exports `stock.view`; any other `private/` file or export `customers.export`). Export notifications (`/admin/notifications*`) lose their `file` link for roles that may not download it; for the others the stored URL (which expires after minutes) is replaced by the stable link `GET /admin/files/download?id=private/<name>`, which re-checks the export key and redirects to a freshly presigned URL. Product import chunks (`*.json`) are private too, and public uploads keep only their base name (no public key under `private/`). **Notifications on other channels than `feed`** (customer emails: recipient and data) need `customers.view` + `orders.view`; for everyone else the list is forced to `channel=feed` (`$or`/`$and` filters refused) and a single non-feed notification is 403. Medusa's export steps upload without `access`, so the R2 provider sends every file named `…-exports.<ext>` to the **private** bucket (`private/` key, presigned URLs only). Private ids contain one `/`: `GET /admin/uploads/private%2F<name>` is the only admin path where the guard accepts an encoded slash (safe characters only); everywhere else it stays 400.
 - **Developer / our support:** assigning the Developer role switches the account off; the Owner switches it on (`POST /admin/users/:id/enable`) for a support session and off again afterwards.
 - **Medusa Enterprise RBAC/audit** (`@medusajs/rbac`, `@medusajs/audit`) are proprietary and not used; their module keys `rbac` and `audit` are reserved, so ours are `staff_rbac` and `audit_log`. Core `/rbac/*` routes answer 404.
 - **Core route map:** `route-table.unit.spec.ts` snapshots the requirement of every core Medusa admin route. After a Medusa upgrade, review the snapshot diff before updating it (`jest -u`).
+
+## Shop settings (#367, #627)
+
+- Module `shop_settings` (service `getSetting(key)` → the validated value or `null`): keys `business`, `stock`, `demand`, `checkout`, `tax`, `order_alerts`. Schemas and seed defaults: `packages/clients/src/settings.ts`; contract: data-model.md §2.8.
+- `pnpm seed` writes the first values from `clients/<id>/client.json`; existing keys are never overwritten.
+- Admin: `GET /admin/settings/:key` → `{key, value}`, `POST /admin/settings/:key {value}` (whole value, validated, audited). `tax` is Owner only and updates Medusa's VAT rate and the BDT tax-inclusive preference in the same workflow; Content & SEO may save `business` when only `highlights` change.
+- Store: `GET /store/settings/business` → `{business}` (all public: never put secrets there); `GET /store/settings/storefront` → delivery fees from the shipping options.
+- A save of a storefront-visible key calls the storefront's `/api/revalidate` with tag `settings` (needs `STOREFRONT_URL` and `REVALIDATE_SECRET`; skipped with a warning otherwise).
 
 ## Audit log (#294)
 
@@ -83,6 +93,12 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - Secrets are masked before storage: any key containing a word such as key, secret, token, pass…, credential, auth, signature, private, otp, pin, cvv, cookie or session (`isSecretKey`, split on `-`, `_` and camelCase). NUL characters are removed. `before` / `after` over 16 KB are cut and flagged `_truncated`.
 - Append-only: there is no update or delete route, and DB triggers reject `UPDATE`, `DELETE` and `TRUNCATE` on `audit_entry` (TRUNCATE only with the session setting `technova.audit_allow_truncate = on`, which only the integration-test cleanup sets). The migration's `down()` refuses to drop a log that has entries.
 - Read: `GET /admin/audit?action=price.&entity_id=…&from=…&to=…&limit=…&offset=…` (`audit.view`), newest first.
+
+## Orders: COD calls, courier name, customer privacy (#343, #624)
+
+- **COD confirmation calls:** `POST /admin/orders/:id/cod-call {outcome, note}` (`orders.edit`; outcome `confirmed` | `no_answer` | `call_again` | `cancel_requested`, note up to 500 characters). The server appends `{note, outcome, staff_id, staff_email, at}` to `metadata.cod_call` under a per-order lock (no client read-modify-write) and writes an `order.cod_call` audit entry in the same workflow (fail-closed).
+- **Courier name:** Medusa's shipment workflow drops `metadata`, so `POST /admin/orders/:id/fulfillments/:fid/shipments` takes `additional_data: {courier}` (string, trimmed, max 60, optional; `orders.fulfil`) and the `shipmentCreated` hook (`src/workflows/hooks/shipment-courier.ts`) saves it as the fulfilment's `metadata.courier`.
+- **Customers never see staff metadata:** the Store order routes (`/store/orders*`, `/store/customers/me/orders*`) keep only allowlisted `metadata` keys at any depth (`src/lib/order-privacy.ts`): `courier`, and `pickup_ready` reduced to `{at}`. Everything else (`cod_call`, future keys) is removed. Add a key there only if customers may see it.
 
 ## Migrations and rollback
 

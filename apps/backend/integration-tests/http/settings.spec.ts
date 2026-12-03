@@ -1,0 +1,291 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedSettings } from "../../src/lib/settings/seed-settings";
+import { seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+const clients = loadAllClients();
+const client = clients[0]!;
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("shop settings (#367, #627)", () => {
+      let store: { "x-publishable-api-key": string };
+      let regionId: string;
+      let settings: ShopSettingsModuleService;
+      const opts = (headers: object) => ({ headers, validateStatus: () => true });
+      const getSetting = (key: string, headers: object) =>
+        api.get(`/admin/settings/${key}`, opts(headers));
+      const postSetting = (key: string, value: unknown, headers: object) =>
+        api.post(`/admin/settings/${key}`, { value }, opts(headers));
+
+      /** A cart in the BD region holding one new product priced `amount` BDT. */
+      const cartWithItem = async (amount: number) => {
+        const container = getContainer();
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: `VAT camera ${amount}`,
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                sales_channels: [
+                  {
+                    id: (await container.resolve(Modules.STORE).listStores({}))[0]!
+                      .default_sales_channel_id!,
+                  },
+                ],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const cart = await api.post(
+          "/store/carts",
+          { region_id: regionId, shipping_address: { country_code: "bd" } },
+          { headers: store },
+        );
+        const withItem = await api.post(
+          `/store/carts/${cart.data.cart.id}/line-items`,
+          { variant_id: result[0]!.variants[0]!.id, quantity: 1 },
+          { headers: store },
+        );
+        return withItem.data.cart;
+      };
+
+      beforeEach(async () => {
+        const container = getContainer();
+        const seeded = await seedStore(container, client);
+        store = { "x-publishable-api-key": seeded.publishableKey };
+        regionId = seeded.regionId;
+        await seedRoles(container);
+        await seedSettings(container, client);
+        settings = container.resolve(SHOP_SETTINGS_MODULE);
+      });
+
+      it.each(clients.map((c) => [c.id, c]))(
+        "%s: seeded from client.json; re-seeding never overwrites",
+        async (_id, c) => {
+          const container = getContainer();
+          await settings.deleteShopSettings((await settings.listShopSettings({})).map((s) => s.id));
+          expect((await seedSettings(container, c)).created).toEqual([
+            "business",
+            "stock",
+            "demand",
+            "checkout",
+            "tax",
+            "order_alerts",
+            "couriers",
+          ]);
+          const business = (await settings.getSetting("business")) as Record<string, unknown>;
+          expect(business).toMatchObject({
+            legal_name: c.legalName,
+            hotline: (c.seed as unknown as { contact: { phone: string } }).contact.phone,
+            highlights: [],
+          });
+          const [row] = await settings.listShopSettings({ key: "stock" });
+          await settings.updateShopSettings({ id: row!.id, value: { in_stock_min: 9 } });
+          expect((await seedSettings(container, c)).created).toEqual([]);
+          expect(await settings.getSetting("stock")).toEqual({ in_stock_min: 9 });
+        },
+      );
+
+      it("store: GET /store/settings/business returns the business value", async () => {
+        const res = await api.get("/store/settings/business", { headers: store });
+        expect(res.data.business).toEqual(await settings.getSetting("business"));
+      });
+
+      it("store: GET /store/settings/storefront gives the delivery fees before a cart exists", async () => {
+        const res = await api.get("/store/settings/storefront", { headers: store });
+        const { delivery } = client.seed as {
+          delivery: { insideDhaka: number; outsideDhaka: number };
+        };
+        expect(res.data).toEqual({
+          storefront: {
+            delivery: {
+              inside_dhaka: delivery.insideDhaka,
+              outside_dhaka: delivery.outsideDhaka,
+              pickup: 0,
+            },
+          },
+        });
+      });
+
+      it("admin: owner edits business (validated, audited); view/edit per matrix", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const accounts = await staffUser(container, "accounts");
+        const sales = await staffUser(container, "sales_showroom");
+        const business = (await getSetting("business", owner.headers)).data.value;
+
+        const changed = { ...business, hotline: "01700-000000" };
+        const ok = await postSetting("business", changed, owner.headers);
+        expect(ok.status).toBe(200);
+        expect(
+          (await api.get("/store/settings/business", { headers: store })).data.business.hotline,
+        ).toBe("01700-000000");
+
+        const bad = await postSetting("business", { ...business, hotline: "12345" }, owner.headers);
+        expect(bad.status).toBe(400);
+        expect(bad.data.message).toMatch(/hotline/);
+        expect((await postSetting("nope", {}, owner.headers)).status).toBe(400);
+        expect((await postSetting("stock", undefined, owner.headers)).status).toBe(400);
+
+        expect((await getSetting("business", accounts.headers)).status).toBe(200);
+        expect((await postSetting("business", changed, accounts.headers)).status).toBe(403);
+        expect((await getSetting("business", sales.headers)).status).toBe(403);
+
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.business.update" });
+        expect(entry).toMatchObject({
+          actor_user_id: owner.user.id,
+          before: expect.objectContaining({ hotline: business.hotline }),
+          after: expect.objectContaining({ hotline: "01700-000000" }),
+        });
+      });
+
+      it("admin: Content & SEO may change only the highlights", async () => {
+        const seo = await staffUser(getContainer(), "content_seo");
+        const business = (await getSetting("business", seo.headers)).data.value;
+        const highlights = [{ en: "Official warranty", bn: "অফিসিয়াল ওয়ারেন্টি" }];
+        expect(
+          (await postSetting("business", { ...business, highlights }, seo.headers)).status,
+        ).toBe(200);
+        expect(
+          ((await settings.getSetting("business")) as { highlights: unknown }).highlights,
+        ).toEqual(highlights);
+        expect(
+          (
+            await postSetting(
+              "business",
+              { ...business, highlights, hotline: "01700-000000" },
+              seo.headers,
+            )
+          ).status,
+        ).toBe(403);
+        expect((await getSetting("stock", seo.headers)).status).toBe(403);
+      });
+
+      it("tax: Owner only; 7.5 % keeps the displayed price and shows the VAT part (#627)", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        for (const role of ["accounts", "sales_showroom", "developer", "manager"]) {
+          const user = await staffUser(container, role);
+          expect([
+            role,
+            (await postSetting("tax", { vat_rate_pct: 5, prices_include_tax: true }, user.headers))
+              .status,
+          ]).toEqual([role, 403]);
+        }
+        const res = await postSetting(
+          "tax",
+          { vat_rate_pct: 7.5, prices_include_tax: true },
+          owner.headers,
+        );
+        expect(res.status).toBe(200);
+        const [rate] = await container.resolve(Modules.TAX).listTaxRates({ code: "vat" });
+        expect(Number(rate!.rate)).toBe(7.5);
+
+        const cart = await cartWithItem(1075);
+        expect(cart.total).toBe(1075);
+        expect(cart.tax_total).toBeCloseTo(75, 0);
+      });
+
+      it("tax: prices_include_tax=false adds 7.5 % on top (region and currency preferences follow)", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const res = await postSetting(
+          "tax",
+          { vat_rate_pct: 7.5, prices_include_tax: false },
+          owner.headers,
+        );
+        expect(res.status).toBe(200);
+        const prefs = await container
+          .resolve(Modules.PRICING)
+          .listPricePreferences({ attribute: ["region_id", "currency_code"] });
+        expect(prefs.filter((p) => p.value === regionId || p.value === "bdt")).toEqual([
+          expect.objectContaining({ is_tax_inclusive: false }),
+          expect.objectContaining({ is_tax_inclusive: false }),
+        ]);
+        const cart = await cartWithItem(1000);
+        expect(cart.total).toBe(1075);
+        expect(cart.tax_total).toBeCloseTo(75, 0);
+      });
+
+      it("fail-closed: if the audit entry cannot be written, the setting and the VAT rate stay", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValueOnce(new Error("down"));
+        const res = await postSetting(
+          "tax",
+          { vat_rate_pct: 15, prices_include_tax: true },
+          owner.headers,
+        );
+        spy.mockRestore();
+        expect(res.status).toBeGreaterThanOrEqual(400);
+        expect(await settings.getSetting("tax")).toMatchObject({ vat_rate_pct: 0 });
+        const [rate] = await container.resolve(Modules.TAX).listTaxRates({ code: "vat" });
+        expect(Number(rate!.rate)).toBe(0);
+      });
+
+      it("order alerts: owner sets the recipient emails", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        expect(
+          (await postSetting("order_alerts", { emails: ["orders@example.test"] }, owner.headers))
+            .data,
+        ).toEqual({ key: "order_alerts", value: { emails: ["orders@example.test"] } });
+        expect(
+          (await postSetting("order_alerts", { emails: ["not-an-email"] }, owner.headers)).status,
+        ).toBe(400);
+      });
+
+      it("couriers: seeded empty; settings.edit sets https tracking templates (#624)", async () => {
+        const container = getContainer();
+        expect(await settings.getSetting("couriers")).toEqual({ tracking_url_templates: {} });
+        const developer = await staffUser(container, "developer");
+        const orders = await staffUser(container, "order_manager");
+        const value = {
+          tracking_url_templates: { pathao: "https://track.example.test/p?id={tracking_number}" },
+        };
+        expect((await postSetting("couriers", value, orders.headers)).status).toBe(403);
+        expect((await postSetting("couriers", value, developer.headers)).status).toBe(200);
+        expect(await settings.getSetting("couriers")).toEqual(value);
+        const bad = await postSetting(
+          "couriers",
+          { tracking_url_templates: { pathao: "http://track.example.test/p" } },
+          developer.headers,
+        );
+        expect(bad.status).toBe(400);
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.couriers.update" });
+        // The audit log strips query strings from URLs (#663 A1).
+        expect(entry).toMatchObject({
+          actor_user_id: developer.user.id,
+          after: { tracking_url_templates: { pathao: "https://track.example.test/p" } },
+        });
+      });
+    });
+  },
+});

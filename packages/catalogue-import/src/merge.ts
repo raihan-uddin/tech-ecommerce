@@ -7,6 +7,7 @@ import {
 } from "./category.ts";
 import type { SnapshotProduct } from "./extract.ts";
 import type { ProductOverride } from "./overrides.ts";
+import { isBlockedHost } from "./photos.ts";
 import { assignHandles } from "./slug.ts";
 import { compactForm, slugify } from "./text.ts";
 
@@ -68,6 +69,7 @@ export type MergedProduct = {
     /** Research or owner: the maker discontinued it. Still sold while the shop has stock (lead, 3 Dec). */
     manufacturer_discontinued?: true;
   };
+  /** Months (ERP days converted, see warrantyMonths). */
   warranty: number | null;
   stock: SnapshotProduct["stock"];
   sold_120d: number;
@@ -115,6 +117,11 @@ export type StorePolicy = {
   skuFallbackPrefix: string;
   /** Launch gate flag (#66): also require a photo to publish. Owner rule 3 Dec: false. */
   publishRequiresPhoto: boolean;
+  /**
+   * Hosts we never fetch from (import.json `neverFetchHosts` + hosts logged as blocked). A
+   * manufacturer image there can never be hosted by us, so it is not a photo (owner, 3 Dec).
+   */
+  blockedImageHosts?: Set<string>;
 };
 
 /** Flags that mark a product as needing a human check (`needs_check`); they no longer block publishing. */
@@ -169,6 +176,34 @@ export function parseAttributes(row: Record<string, string>): {
   else if (power) flags.push("attribute_unparsed:power");
   if (get("needs_check").toLowerCase() === "yes") flags.push("attributes_need_check");
   return { values, flags };
+}
+
+/** Warranty periods accepted as months; ERP values in days that map to months (lead, 3 Dec). */
+const WARRANTY_MONTHS = new Set([6, 12, 18, 24, 36, 48, 60]);
+const WARRANTY_DAYS: Record<number, number> = { 365: 12, 730: 24 };
+
+/**
+ * ERP warranty in months (lead, 3 Dec). Only the usual periods are accepted as months, and 365/730
+ * as days; anything else (for example a day-style 7, 15 or 30) is unclear: no warranty shown, and
+ * the product is listed in the report for the shop to check.
+ */
+export function warrantyMonths(value: number | null): { months: number | null; unclear: boolean } {
+  if (value === null) return { months: null, unclear: false };
+  if (WARRANTY_MONTHS.has(value)) return { months: value, unclear: false };
+  const fromDays = WARRANTY_DAYS[value];
+  if (fromDays !== undefined) return { months: fromDays, unclear: false };
+  return { months: null, unclear: true };
+}
+
+/** Hostname of an http(s) URL, or null when it cannot be parsed or is not a web URL. */
+function hostOf(url: string): string | null {
+  try {
+    const u = new URL(url);
+    // Only web image links count: javascript:, data: and the like are invalid.
+    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname ? u.hostname : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Same model when one compact form contains the other (`LC3100B` vs `CAB-LC3100B-IN`). */
@@ -324,8 +359,18 @@ export function mergeProduct(
     }
   }
   const manufacturerUrl = r?.image_url || null;
-  if (!local && !manufacturerUrl) flags.push("missing_photo");
-  else if (!local && manufacturerUrl && !trusted) flags.push("photo_unverified");
+  // An unparseable URL is unusable (flagged), never a reason to stop the merge.
+  const imageHost = manufacturerUrl ? hostOf(manufacturerUrl) : null;
+  const imageUrlInvalid = !!manufacturerUrl && imageHost === null;
+  const imageHostBlocked =
+    !!imageHost &&
+    !!inputs.policy.blockedImageHosts &&
+    isBlockedHost(imageHost, inputs.policy.blockedImageHosts);
+  const usableManufacturerUrl = imageHostBlocked || imageUrlInvalid ? null : manufacturerUrl;
+  if (imageUrlInvalid) flags.push("manufacturer_image_url_invalid");
+  if (imageHostBlocked && !local) flags.push("manufacturer_image_host_blocked");
+  if (!local && !usableManufacturerUrl) flags.push("missing_photo");
+  else if (!local && usableManufacturerUrl && !trusted) flags.push("photo_unverified");
 
   // Prices: round decimals up to whole taka; decimal-priced cables are sold per metre (owner, 3 Dec)
   const cashErp = p.prices.cash;
@@ -357,6 +402,8 @@ export function mergeProduct(
     flags.push("discontinued");
     metadata.manufacturer_discontinued = true;
   }
+  const warranty = warrantyMonths(p.warranty);
+  if (warranty.unclear) flags.push("warranty_unclear");
   if (r && !trusted && Object.keys(r.key_specs).length > 0)
     flags.push("low_confidence_specs_dropped");
   const excluded =
@@ -365,7 +412,7 @@ export function mergeProduct(
   const blocking = flags.filter((f) => BLOCKING_FLAGS.has(f));
   const needsCheck = blocking.length > 0 || flags.includes("attributes_need_check");
   // A manufacturer image from low-confidence research may show the wrong product: not a photo.
-  const hasPhoto = !!local || (!!manufacturerUrl && trusted);
+  const hasPhoto = !!local || (!!usableManufacturerUrl && trusted);
   // Launch gate (owner rule, 3 Dec): leaf category + name + (brand or real model number); a missing
   // price means call for price. A known or researched-generic brand counts as a brand.
   const draftReasons: string[] = [];
@@ -400,7 +447,7 @@ export function mergeProduct(
     prices: { ...p.prices, cash, cash_erp: cashErp },
     call_for_price: status === "call_for_price",
     metadata,
-    warranty: p.warranty,
+    warranty: warranty.months,
     stock: p.stock,
     sold_120d: p.sold_120d,
     content: r
