@@ -4,11 +4,12 @@ import type {
   MedusaRequest,
   MedusaResponse,
 } from "@medusajs/framework/http";
+import { Modules } from "@medusajs/framework/utils";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import type { StaffAccess } from "../../modules/staff-rbac/service";
 import { OWNER_ROLE } from "./matrix";
-import { findRule, resolveNeed } from "./route-table";
+import { findRule, paramsOf, resolveNeed, type ResolvedNeed } from "./route-table";
 
 /**
  * Response fields that carry cost price or margin. They are removed from every admin response
@@ -17,8 +18,16 @@ import { findRule, resolveNeed } from "./route-table";
  */
 export const COST_FIELDS = new Set(["cost_amount", "margin_pct", "margin", "variant_cost"]);
 
-/** Customer list page size for roles without `customers.export` (#285). */
-export const CUSTOMER_LIST_CAP = 50;
+/**
+ * List limits for roles without `customers.export` (#285, product-owner decision M2): at most
+ * 50 rows a page and no rows past the first 200, on the customer and order lists.
+ */
+export const LIST_PAGE_CAP = 50;
+export const LIST_DEPTH_CAP = 200;
+const CAPPED_LISTS = ["/admin/customers", "/admin/orders"];
+
+/** Admin paths Medusa serves without a signed-in user; anything else without one is refused. */
+export const PUBLIC_ADMIN_PATHS = ["/admin/invites/accept", "/admin/feature-flags"];
 
 export function stripCost(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripCost);
@@ -36,6 +45,16 @@ export function can(access: StaffAccess, key: string): boolean {
   return access.role === OWNER_ROLE || access.permissions.includes(key);
 }
 
+/** Whether `access` satisfies a resolved requirement. */
+export function satisfies(access: StaffAccess, need: ResolvedNeed): boolean {
+  if (access.role === OWNER_ROLE) return true;
+  if ("owner" in need) return false;
+  if ("signedIn" in need) return true;
+  if ("all" in need) return need.all.every((k) => can(access, k));
+  if ("any" in need) return need.any.some((k) => can(access, k));
+  return need.anyOf.some((group) => group.every((k) => can(access, k)));
+}
+
 const ACCESS = Symbol("staffAccess");
 type WithAccess = { [ACCESS]?: StaffAccess };
 
@@ -51,21 +70,52 @@ export function peekStaffAccess(req: MedusaRequest): StaffAccess | undefined {
   return (req as unknown as WithAccess)[ACCESS];
 }
 
-function deny(res: MedusaResponse, message: string, required: string[] = []) {
-  res.status(403).json({ type: "not_allowed", message, required });
+function deny(res: MedusaResponse, message: string, required: string[] = [], status = 403) {
+  res
+    .status(status)
+    .json({ type: status === 403 ? "not_allowed" : "invalid_data", message, required });
+}
+
+function requiredKeys(need: ResolvedNeed): string[] {
+  if ("all" in need) return need.all;
+  if ("any" in need) return need.any;
+  if ("anyOf" in need) return need.anyOf.flat();
+  return [];
+}
+
+/**
+ * The request path as the router sees it, or null when it is ambiguous. Encoded slashes or
+ * dots, backslashes, `;` parameters and empty segments are refused, so the rule table and
+ * Medusa's router can never disagree about which route a path is.
+ */
+export function requestPath(req: MedusaRequest): string | null {
+  const raw = (req.originalUrl ?? req.url).split("?")[0]!;
+  if (/%2f|%2e|%5c|\\|;|\/\//i.test(raw)) return null;
+  return raw.replace(/\/+$/, "") || "/";
 }
 
 /**
  * Deny-by-default permission check on every /admin/* request (#284). Runs after Medusa's own
- * authentication. Requests without a user (routes Medusa leaves public, such as accepting an
- * invite) pass through to Medusa's own checks.
+ * authentication and before any route validation or handler.
  */
 export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const path = requestPath(req);
+  if (!path) return deny(res, "Malformed path", [], 400);
+
   const actor = (req as AuthenticatedMedusaRequest).auth_context;
-  if (!actor?.actor_id) return next();
-  // Secret API keys can only be created by the Owner (api-keys is an Owner-only route).
-  if (actor.actor_type === "api-key") return next();
+  if (!actor?.actor_id) {
+    // Only the routes Medusa itself serves without a login; everything else is refused.
+    if (PUBLIC_ADMIN_PATHS.includes(path.toLowerCase())) return next();
+    return deny(res, "Sign in first", [], 401);
+  }
+  // Secret API keys: nothing needs them at launch (security review L1).
   if (actor.actor_type !== "user") return deny(res, "Only staff accounts can use the admin API");
+
+  // A deleted user's token must stop working at once (security review H1).
+  const [user] = await req.scope
+    .resolve(Modules.USER)
+    .listUsers({ id: actor.actor_id }, { select: ["id"], take: 1 });
+  if (!user) return deny(res, "This staff account no longer exists.");
 
   const access = await req.scope
     .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
@@ -75,26 +125,37 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
   if (access.disabled) return deny(res, "This staff account is switched off. Ask the Owner.");
   if (!access.role) return deny(res, "This account has no role yet. Ask the Owner to assign one.");
 
-  const path = (req.originalUrl ?? req.url).split("?")[0]!;
   const rule = findRule(req.method, path);
-  const need = rule ? resolveNeed(rule.need, req.body) : { owner: true as const };
-  const isOwner = access.role === OWNER_ROLE;
-  if (!isOwner) {
-    if ("owner" in need) return deny(res, "Only the Owner can do this.");
-    if ("all" in need && !need.all.every((k) => can(access, k))) {
-      return deny(res, `Your role (${access.role}) does not allow this.`, need.all);
-    }
-    if ("any" in need && !need.any.some((k) => can(access, k))) {
-      return deny(res, `Your role (${access.role}) does not allow this.`, need.any);
-    }
+  const need: ResolvedNeed = rule
+    ? await resolveNeed(rule.need, {
+        body: req.body,
+        params: paramsOf(rule.path, path),
+        scope: req.scope,
+      })
+    : { owner: true };
+  if (!satisfies(access, need)) {
+    return "owner" in need
+      ? deny(res, "Only the Owner can do this.")
+      : deny(res, `Your role (${access.role}) does not allow this.`, requiredKeys(need));
   }
 
   if (
-    !can(access, "customers.export") &&
     req.method === "GET" &&
-    /^\/admin\/customers\/?$/.test(path)
+    !can(access, "customers.export") &&
+    CAPPED_LISTS.includes(path.toLowerCase())
   ) {
-    capListLimit(req, CUSTOMER_LIST_CAP);
+    const query = req.query as Record<string, unknown>;
+    const limit = Number(query.limit ?? LIST_PAGE_CAP);
+    const capped = limit > 0 && limit <= LIST_PAGE_CAP ? limit : LIST_PAGE_CAP;
+    const offset = Number(query.offset ?? 0);
+    if (!(offset >= 0) || offset + capped > LIST_DEPTH_CAP) {
+      return deny(
+        res,
+        `Your role sees the first ${LIST_DEPTH_CAP} rows of this list only. Use search or filters.`,
+        ["customers.export"],
+      );
+    }
+    query.limit = String(capped);
   }
   if (!can(access, "cost.view")) {
     const json = res.json.bind(res);
@@ -103,11 +164,18 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
   next();
 }
 
-/** Caps `limit` before Medusa's query validation reads it. */
-function capListLimit(req: MedusaRequest, cap: number) {
-  const query = req.query as Record<string, unknown>;
-  const limit = Number(query.limit ?? cap);
-  if (!(limit > 0 && limit <= cap)) query.limit = String(cap);
+/**
+ * Defence in depth for money and data-export routes (security review C1): a middleware on the
+ * exact route (Medusa matches it case-insensitively, like the handler) re-checks the key.
+ */
+export function requireKeys(...keys: string[]) {
+  return (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+    const access = peekStaffAccess(req);
+    if (!access || !keys.every((k) => can(access, k))) {
+      return deny(res, "Your role does not allow this.", keys);
+    }
+    next();
+  };
 }
 
 /** Medusa core's Enterprise RBAC routes (/rbac/*) are not used: the module is not installed. */

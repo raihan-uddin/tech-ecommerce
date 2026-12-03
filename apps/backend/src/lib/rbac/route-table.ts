@@ -5,16 +5,27 @@
  * resource's catch-all. A `:param` matches one segment; a trailing `/*` matches the rest.
  * **Anything that matches no rule is Owner only (deny by default).** Our own routes are listed
  * one by one: a unit test fails when a route file under src/api/admin has no exact rule.
+ * Literal segments match **case-insensitively**, as Medusa's router does (`/EXPORT` = `/export`).
  */
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+/** What a body- or data-dependent rule can look at. `params` keep their original case. */
+export type CheckContext = {
+  body: unknown;
+  params: Record<string, string>;
+  scope: MedusaContainer;
+};
 
 export type Need =
   | { all: string[] } // every key
   | { any: string[] } // at least one key
+  | { anyOf: string[][] } // every key of at least one group
   | { signedIn: true } // any active staff account (admin shell data)
   | { owner: true } // Owner role only
-  | { check: (body: unknown) => Need }; // decided from the request body
+  | { check: (ctx: CheckContext) => Need | Promise<Need> }; // decided from the request
 
 export type Rule = { methods: Method[] | "*"; path: string; need: Need };
 
@@ -22,9 +33,69 @@ const READ: Method[] = ["GET"];
 const WRITE: Method[] = ["POST", "PUT", "PATCH", "DELETE"];
 
 const key = (k: string): Need => ({ all: [k] });
+const all = (...keys: string[]): Need => ({ all: keys });
 const any = (...keys: string[]): Need => ({ any: keys });
 const SIGNED_IN: Need = { signedIn: true };
 const OWNER: Need = { owner: true };
+
+/** True when `body` has any of `keys` at any depth. */
+export function hasKeyDeep(body: unknown, keys: readonly string[]): boolean {
+  if (Array.isArray(body)) return body.some((v) => hasKeyDeep(v, keys));
+  if (body && typeof body === "object") {
+    return Object.entries(body).some(([k, v]) => keys.includes(k) || hasKeyDeep(v, keys));
+  }
+  return false;
+}
+
+/** Fields that set a price on an order line or shipping method (product-owner decision B3). */
+export const ORDER_PRICE_FIELDS = [
+  "unit_price",
+  "compare_at_unit_price",
+  "is_custom_price",
+  "custom_amount",
+];
+
+/** Draft-order and order-edit writes: `base`, plus `prices.edit` when the body sets a price. */
+const orderWrite = (base: string): Need => ({
+  check: ({ body }) =>
+    hasKeyDeep(body, ORDER_PRICE_FIELDS) ? all(base, "prices.edit") : key(base),
+});
+
+/** Cancelling an order whose payment was captured means a refund: `refunds.create` too. */
+const orderCancel: Need = {
+  check: async ({ params, scope }) => {
+    const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "order",
+      fields: ["id", "payment_collections.captured_amount"],
+      filters: { id: params.id },
+    });
+    const collections =
+      (data[0] as { payment_collections?: { captured_amount?: unknown }[] } | undefined)
+        ?.payment_collections ?? [];
+    const captured = collections.some((c) => Number(c?.captured_amount ?? 0) > 0);
+    return captured ? all("orders.edit", "refunds.create") : key("orders.edit");
+  },
+};
+
+/** View configurations: personal ones are open to any staff; system defaults need settings.edit. */
+const viewWrite: Need = {
+  check: async ({ body, params, scope }) => {
+    if ((body as { is_system_default?: unknown } | null)?.is_system_default === true) {
+      return key("settings.edit");
+    }
+    if (params.id && params.id !== "active") {
+      const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+        entity: "view_configuration",
+        fields: ["id", "is_system_default"],
+        filters: { id: params.id },
+      });
+      if ((data[0] as { is_system_default?: boolean } | undefined)?.is_system_default) {
+        return key("settings.edit");
+      }
+    }
+    return SIGNED_IN;
+  },
+};
 
 /** GET on `prefix` and below → read; any write → write. */
 function resource(prefix: string, read: Need, write: Need): Rule[] {
@@ -35,28 +106,38 @@ function resource(prefix: string, read: Need, write: Need): Rule[] {
 }
 
 /**
- * Product fields that count as content (text, media, SEO) for `catalogue.edit_content`, so a
- * Writer or Content & SEO editor can save them through the core product route. Any other field
- * (status, categories, variants, prices, sales channels, brand via additional_data …) needs
- * `catalogue.edit`.
+ * Product fields that count as content (text, media) for `catalogue.edit_content`, so a Writer or
+ * Content & SEO editor can save them through the core product route. Any other field (handle =
+ * the URL, status, categories, variants, prices, sales channels, brand …) needs `catalogue.edit`.
  */
 export const PRODUCT_CONTENT_FIELDS = new Set([
   "title",
   "subtitle",
   "description",
-  "handle",
   "thumbnail",
   "images",
-  "metadata",
   "material",
 ]);
+/** Metadata keys content editors may set; `seo_noindex` only with `content.publish` too. */
+export const PRODUCT_SEO_METADATA = new Set(["seo_title", "seo_description"]);
 
-const productUpdate: Need = {
-  check: (body) => {
-    const fields = body && typeof body === "object" ? Object.keys(body) : [];
-    return fields.length > 0 && fields.every((f) => PRODUCT_CONTENT_FIELDS.has(f))
-      ? any("catalogue.edit_content", "catalogue.edit")
-      : key("catalogue.edit");
+export const productUpdate: Need = {
+  check: ({ body }) => {
+    const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+    const fields = Object.keys(b);
+    const meta = b.metadata;
+    const metaKeys =
+      meta && typeof meta === "object" && !Array.isArray(meta) ? Object.keys(meta) : null;
+    const contentOnly =
+      fields.length > 0 &&
+      fields.every((f) => PRODUCT_CONTENT_FIELDS.has(f) || f === "metadata") &&
+      (!("metadata" in b) ||
+        (metaKeys !== null &&
+          metaKeys.every((k) => PRODUCT_SEO_METADATA.has(k) || k === "seo_noindex")));
+    if (!contentOnly) return key("catalogue.edit");
+    return metaKeys?.includes("seo_noindex")
+      ? { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] }
+      : any("catalogue.edit_content", "catalogue.edit");
   },
 };
 
@@ -78,7 +159,7 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
-  { methods: ["GET", "POST"], path: "/admin/users/me", need: SIGNED_IN },
+  { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },
   { methods: READ, path: "/admin/stores/*", need: SIGNED_IN },
   { methods: READ, path: "/admin/feature-flags", need: SIGNED_IN },
   { methods: READ, path: "/admin/plugins", need: SIGNED_IN },
@@ -86,7 +167,10 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: READ, path: "/admin/currencies/*", need: SIGNED_IN },
   { methods: READ, path: "/admin/locales/*", need: SIGNED_IN },
   { methods: READ, path: "/admin/regions/*", need: SIGNED_IN },
-  { methods: "*", path: "/admin/views/*", need: SIGNED_IN }, // personal table column settings
+  // Personal table column settings; system-default views need settings.edit (viewWrite).
+  { methods: READ, path: "/admin/views/*", need: SIGNED_IN },
+  { methods: WRITE, path: "/admin/views/:entity/configurations/:id", need: viewWrite },
+  { methods: WRITE, path: "/admin/views/*", need: viewWrite },
 
   // --- Catalogue ---
   // Literal paths before /admin/products/:id (which would also match "export").
@@ -139,15 +223,21 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/orders/export", need: key("orders.view") },
   { methods: ["POST"], path: "/admin/orders/:id/fulfillments/*", need: key("orders.fulfil") },
   { methods: ["POST"], path: "/admin/orders/:id/credit-lines", need: key("refunds.create") },
+  { methods: ["POST"], path: "/admin/orders/:id/cancel", need: orderCancel },
   ...resource("/admin/orders", key("orders.view"), key("orders.edit")),
   ...resource("/admin/order-changes", key("orders.view"), key("orders.edit")),
-  ...resource("/admin/order-edits", key("orders.view"), key("orders.edit")),
-  ...resource("/admin/draft-orders", key("orders.view"), key("orders.create")),
+  ...resource("/admin/order-edits", key("orders.view"), orderWrite("orders.edit")),
+  ...resource("/admin/draft-orders", key("orders.view"), orderWrite("orders.create")),
   ...resource("/admin/fulfillments", key("orders.view"), key("orders.fulfil")),
   { methods: READ, path: "/admin/fulfillment-providers/*", need: key("orders.view") },
   { methods: READ, path: "/admin/shipping-options/*", need: key("orders.view") },
   { methods: ["POST"], path: "/admin/payments/:id/refund", need: key("refunds.create") },
   ...resource("/admin/payments", key("orders.view"), key("orders.edit")),
+  {
+    methods: ["POST"],
+    path: "/admin/payment-collections/:id/mark-as-paid",
+    need: key("payments.mark_paid"),
+  },
   ...resource("/admin/payment-collections", key("orders.view"), key("orders.edit")),
   // Returns, claims and exchanges move money back: post-launch, Owner only until then.
   ...resource("/admin/returns", key("orders.view"), key("refunds.create")),
@@ -190,13 +280,23 @@ export const ROUTE_TABLE: Rule[] = [
   // layouts, modules, audit-logs of Medusa Enterprise …) falls through: Owner only.
 ];
 
+/** Splits a request path; literal pattern segments compare case-insensitively. */
 export function matches(pattern: string, path: string): boolean {
   const p = pattern.split("/").filter(Boolean);
   const s = path.split("/").filter(Boolean);
   const wildcard = p[p.length - 1] === "*";
   const fixed = wildcard ? p.slice(0, -1) : p;
   if (wildcard ? s.length < fixed.length : s.length !== fixed.length) return false;
-  return fixed.every((seg, i) => seg.startsWith(":") || seg === s[i]);
+  return fixed.every((seg, i) => seg.startsWith(":") || seg === s[i]!.toLowerCase());
+}
+
+/** The `:param` values of `path` for `pattern` (original case). */
+export function paramsOf(pattern: string, path: string): Record<string, string> {
+  const p = pattern.split("/").filter(Boolean);
+  const s = path.split("/").filter(Boolean);
+  return Object.fromEntries(
+    p.flatMap((seg, i) => (seg.startsWith(":") && s[i] ? [[seg.slice(1), s[i]!]] : [])),
+  );
 }
 
 /** The first rule for this request, or undefined (→ Owner only). */
@@ -208,7 +308,9 @@ export function findRule(method: string, path: string): Rule | undefined {
   );
 }
 
-/** Resolves body-dependent rules to a concrete requirement. */
-export function resolveNeed(need: Need, body: unknown): Exclude<Need, { check: unknown }> {
-  return "check" in need ? resolveNeed(need.check(body), body) : need;
+export type ResolvedNeed = Exclude<Need, { check: unknown }>;
+
+/** Resolves request-dependent rules to a concrete requirement. */
+export async function resolveNeed(need: Need, ctx: CheckContext): Promise<ResolvedNeed> {
+  return "check" in need ? resolveNeed(await need.check(ctx), ctx) : need;
 }

@@ -1,34 +1,56 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
-import { stripCost } from "../guard";
-import { findRule, resolveNeed, ROUTE_TABLE } from "../route-table";
+import { dirname, join, relative, sep } from "node:path";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { satisfies, stripCost } from "../guard";
+import { MATRIX } from "../matrix";
+import { findRule, paramsOf, resolveNeed, ROUTE_TABLE, type Need } from "../route-table";
 
 const ADMIN_API = join(__dirname, "../../../api/admin");
+const CORE_ADMIN_API = join(dirname(require.resolve("@medusajs/medusa")), "api/admin");
 
-/** Every route file under src/api/admin as `METHOD /admin/path` (Medusa's file routing). */
-function customAdminRoutes(dir = ADMIN_API): string[] {
+/** Every route file under `root` as `METHOD /admin/path` (Medusa's file routing). */
+function adminRoutes(root: string, file: RegExp, methodRe: RegExp, dir = root): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = join(dir, name);
-    if (statSync(full).isDirectory()) return customAdminRoutes(full);
-    if (!/^route\.[jt]s$/.test(name)) return [];
-    const path =
-      "/admin/" +
-      relative(ADMIN_API, dir)
-        .split(sep)
-        .map((s) => s.replace(/^\[(.+)\]$/, ":$1"))
-        .join("/");
-    const methods = [
-      ...readFileSync(full, "utf8").matchAll(
-        /export (?:async )?(?:function|const) (GET|POST|PUT|PATCH|DELETE)\b/g,
-      ),
-    ].map((m) => m[1]);
-    return methods.map((m) => `${m} ${path}`);
+    if (statSync(full).isDirectory()) return adminRoutes(root, file, methodRe, full);
+    if (!file.test(name)) return [];
+    const path = ["/admin", ...relative(root, dir).split(sep).filter(Boolean)]
+      .map((s) => s.replace(/^\[(.+)\]$/, ":$1"))
+      .join("/");
+    const methods = [...readFileSync(full, "utf8").matchAll(methodRe)].map((m) => m[1]);
+    return [...new Set(methods)].map((m) => `${m} ${path}`);
   });
+}
+
+const ctx = (body: unknown = {}, params: Record<string, string> = {}) => ({
+  body,
+  params,
+  scope: {} as MedusaContainer, // only the async order/view rules read the DB
+});
+const need = (m: string, p: string, body?: unknown) => resolveNeed(findRule(m, p)!.need, ctx(body));
+const role = (r: string) => ({
+  role: r,
+  permissions: MATRIX.roles[r]!.permissions,
+  disabled: false,
+});
+
+function describeNeed(n: Need | undefined): string {
+  if (!n) return "OWNER (no rule)";
+  if ("all" in n) return n.all.join(" + ");
+  if ("any" in n) return n.any.join(" | ");
+  if ("anyOf" in n) return n.anyOf.map((g) => g.join(" + ")).join(" | ");
+  if ("signedIn" in n) return "signed in";
+  if ("owner" in n) return "OWNER";
+  return "checked per request";
 }
 
 describe("admin route table (#284)", () => {
   it("CI check: every custom admin route has its own exact rule", () => {
-    const routes = customAdminRoutes();
+    const routes = adminRoutes(
+      ADMIN_API,
+      /^route\.[jt]s$/,
+      /export (?:async )?(?:function|const) (GET|POST|PUT|PATCH|DELETE)\b/g,
+    );
     expect(routes.length).toBeGreaterThan(0);
     const unmapped = routes.filter((r) => {
       const [method, path] = r.split(" ") as [string, string];
@@ -40,40 +62,112 @@ describe("admin route table (#284)", () => {
     expect(unmapped).toEqual([]);
   });
 
+  it("core Medusa admin routes: mapped requirement or Owner only (snapshot, review on upgrade)", () => {
+    const routes = adminRoutes(
+      CORE_ADMIN_API,
+      /^route\.js$/,
+      /exports\.(GET|POST|PUT|PATCH|DELETE) =/g,
+    ).sort();
+    expect(routes.length).toBeGreaterThan(200);
+    const table = Object.fromEntries(
+      routes.map((r) => {
+        const [method, path] = r.split(" ") as [string, string];
+        return [r, describeNeed(findRule(method, path)?.need)];
+      }),
+    );
+    expect(table).toMatchSnapshot();
+  });
+
   it("unmapped routes have no rule (the guard then allows the Owner only)", () => {
     expect(findRule("GET", "/admin/api-keys")).toBeUndefined();
+    expect(findRule("GET", "/admin/API-KEYS")).toBeUndefined();
     expect(findRule("POST", "/admin/promotions")).toBeUndefined();
     expect(findRule("GET", "/admin/workflows-executions/x")).toBeUndefined();
     expect(findRule("GET", "/admin/something-new")).toBeUndefined();
   });
 
-  it("maps core routes to the matrix keys", () => {
-    const need = (m: string, p: string, body?: unknown) => resolveNeed(findRule(m, p)!.need, body);
-    expect(need("GET", "/admin/products")).toEqual({ all: ["catalogue.view"] });
-    expect(need("GET", "/admin/products/prod_1/variants")).toEqual({ all: ["catalogue.view"] });
-    expect(need("DELETE", "/admin/products/prod_1")).toEqual({ all: ["catalogue.edit"] });
-    expect(need("POST", "/admin/products/export")).toEqual({ all: ["catalogue.view"] });
-    expect(need("POST", "/admin/orders/o_1/fulfillments/f_1/shipments")).toEqual({
+  it("maps core routes to the matrix keys, case-insensitively (security review C1)", async () => {
+    expect(await need("GET", "/admin/products")).toEqual({ all: ["catalogue.view"] });
+    expect(await need("GET", "/admin/products/prod_1/variants")).toEqual({
+      all: ["catalogue.view"],
+    });
+    expect(await need("DELETE", "/admin/products/prod_1")).toEqual({ all: ["catalogue.edit"] });
+    expect(await need("POST", "/admin/products/export")).toEqual({ all: ["catalogue.view"] });
+    for (const p of [
+      "/admin/customers/export",
+      "/admin/customers/EXPORT",
+      "/admin/Customers/Export",
+    ]) {
+      expect(await need("POST", p)).toEqual({ all: ["customers.export"] });
+    }
+    for (const p of ["/admin/payments/p_1/refund", "/admin/payments/p_1/REFUND"]) {
+      expect(await need("POST", p)).toEqual({ all: ["refunds.create"] });
+    }
+    expect(await need("POST", "/admin/orders/o_1/CREDIT-LINES")).toEqual({
+      all: ["refunds.create"],
+    });
+    expect(await need("POST", "/admin/orders/o_1/FULFILLMENTS")).toEqual({
       all: ["orders.fulfil"],
     });
-    expect(need("POST", "/admin/orders/o_1/cancel")).toEqual({ all: ["orders.edit"] });
-    expect(need("POST", "/admin/payments/p_1/refund")).toEqual({ all: ["refunds.create"] });
-    expect(need("POST", "/admin/customers/export")).toEqual({ all: ["customers.export"] });
-    expect(need("DELETE", "/admin/customers/c_1")).toEqual({ owner: true });
-    expect(need("POST", "/admin/tax-rates/t_1")).toEqual({ all: ["settings.edit"] });
-    expect(need("GET", "/admin/users/me")).toEqual({ signedIn: true });
-    expect(need("GET", "/admin/users/me/")).toEqual({ signedIn: true });
+    expect(await need("POST", "/admin/payment-collections/pc_1/mark-as-paid")).toEqual({
+      all: ["payments.mark_paid"],
+    });
+    expect(await need("DELETE", "/admin/customers/c_1")).toEqual({ owner: true });
+    expect(await need("POST", "/admin/tax-rates/t_1")).toEqual({ all: ["settings.edit"] });
+    expect(await need("GET", "/admin/users/me")).toEqual({ signedIn: true });
+    expect(await need("POST", "/admin/users/me")).toEqual({ all: ["staff.manage"] });
+    expect(paramsOf("/admin/orders/:id/cancel", "/admin/orders/order_01AbC/CANCEL")).toEqual({
+      id: "order_01AbC",
+    });
   });
 
-  it("product text and media need edit_content; anything else needs catalogue.edit", () => {
-    const rule = findRule("POST", "/admin/products/prod_1")!;
-    expect(resolveNeed(rule.need, { description: "x", title: "y" })).toEqual({
-      any: ["catalogue.edit_content", "catalogue.edit"],
+  it("product edits: text and media need edit_content; handle, status and other metadata need catalogue.edit (B2)", async () => {
+    const p = "/admin/products/prod_1";
+    const content = { any: ["catalogue.edit_content", "catalogue.edit"] };
+    expect(await need("POST", p, { description: "x", title: "y" })).toEqual(content);
+    expect(await need("POST", p, { metadata: { seo_title: "t", seo_description: "d" } })).toEqual(
+      content,
+    );
+    for (const body of [
+      { handle: "new-slug" },
+      { status: "published" },
+      { description: "x", status: "published" },
+      { metadata: { import_status: "published" } },
+      { metadata: "x" },
+      {},
+    ]) {
+      expect(await need("POST", p, body)).toEqual({ all: ["catalogue.edit"] });
+    }
+    const noindex = await need("POST", p, { metadata: { seo_noindex: true } });
+    expect(satisfies(role("content_seo"), noindex)).toBe(true);
+    expect(satisfies(role("writer"), noindex)).toBe(false);
+    expect(satisfies(role("manager"), noindex)).toBe(true);
+  });
+
+  it("order money: a price in a draft order or order edit also needs prices.edit (B3)", async () => {
+    expect(await need("POST", "/admin/draft-orders", { email: "a@b.c" })).toEqual({
+      all: ["orders.create"],
     });
-    expect(resolveNeed(rule.need, { description: "x", status: "published" })).toEqual({
-      all: ["catalogue.edit"],
+    expect(
+      await need("POST", "/admin/draft-orders/d_1/edit/items", {
+        items: [{ variant_id: "v", quantity: 1, unit_price: 1 }],
+      }),
+    ).toEqual({ all: ["orders.create", "prices.edit"] });
+    expect(
+      await need("POST", "/admin/draft-orders/d_1/edit/shipping-methods", { custom_amount: 0 }),
+    ).toEqual({ all: ["orders.create", "prices.edit"] });
+    expect(
+      await need("POST", "/admin/order-edits/o_1/items/item/i_1", { is_custom_price: true }),
+    ).toEqual({ all: ["orders.edit", "prices.edit"] });
+  });
+
+  it("views: personal views for any staff, system defaults need settings.edit (L4)", async () => {
+    expect(await need("POST", "/admin/views/products/configurations", { name: "Mine" })).toEqual({
+      signedIn: true,
     });
-    expect(resolveNeed(rule.need, {})).toEqual({ all: ["catalogue.edit"] });
+    expect(
+      await need("POST", "/admin/views/products/configurations", { is_system_default: true }),
+    ).toEqual({ all: ["settings.edit"] });
   });
 });
 

@@ -7,12 +7,14 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
-import { DEVELOPER_ROLE } from "../../lib/rbac/matrix";
+import { DEVELOPER_ROLE, OWNER_ROLE } from "../../lib/rbac/matrix";
+import { assertNotLastActiveOwner, withOwnerLock } from "../../lib/rbac/owners";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 
-// Role and account switches for staff (#282). Each ends with the audit entry (#294): if it
-// cannot be written, the change is compensated (fail-closed for our modules).
+// Role and account switches for staff (#282). Changes that could leave the shop without an
+// active Owner are refused; the check and the write run under one lock. Each ends with the
+// audit entry (#294): if it cannot be written, the change is compensated (fail-closed).
 
 type AssignInput = { user_id: string; role: string; actor: AuditActor };
 
@@ -21,7 +23,10 @@ const assignRoleStep = createStep(
   async ({ user_id, role }: AssignInput, { container }) => {
     await container.resolve(Modules.USER).retrieveUser(user_id); // 404 for an unknown user
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
-    const previous = await rbac.setUserRole(user_id, role);
+    const previous = await withOwnerLock(container, async () => {
+      if (role !== OWNER_ROLE) await assertNotLastActiveOwner(container, user_id);
+      return rbac.setUserRole(user_id, role);
+    });
     // Developer / our support accounts start switched off; the Owner enables them when needed.
     const wasDisabled =
       role === DEVELOPER_ROLE && previous !== DEVELOPER_ROLE
@@ -66,7 +71,10 @@ const setDisabledStep = createStep(
   async ({ user_id, disabled }: DisableInput, { container }) => {
     await container.resolve(Modules.USER).retrieveUser(user_id);
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
-    const previous = await rbac.setUserDisabled(user_id, disabled);
+    const previous = await withOwnerLock(container, async () => {
+      if (disabled) await assertNotLastActiveOwner(container, user_id);
+      return rbac.setUserDisabled(user_id, disabled);
+    });
     return new StepResponse({ user_id, disabled, previous }, { user_id, previous });
   },
   async (undo, { container }) => {
