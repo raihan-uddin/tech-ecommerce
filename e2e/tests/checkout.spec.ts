@@ -106,7 +106,7 @@ test("delivery inside Dhaka: ৳60, cash on delivery, confirmation", async ({ pa
 
   const orders = await ordersFor(page, phone);
   expect(orders).toHaveLength(1);
-  expect(orders[0]!.metadata).toMatchObject({ locale: "en" });
+  expect(orders[0]!.metadata).toEqual({ locale: "en", note: "" });
   // The cart is emptied once the order is placed.
   await page.goto("/cart");
   await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
@@ -139,6 +139,7 @@ test("store pickup: free, no address, pay at showroom", async ({ page, isMobile 
   await expect(page.getByLabel("Division")).toHaveCount(0);
   await expect(page.getByRole("radio", { name: /Pay at showroom/ })).toBeChecked();
   await expect(page.getByText(/ready to collect/).first()).toBeVisible();
+  await page.getByLabel("Special instructions").fill("Call before 5 PM");
   await page.getByLabel(/I agree to the/).check();
   await placeOrder(page);
 
@@ -150,6 +151,11 @@ test("store pickup: free, no address, pay at showroom", async ({ page, isMobile 
     page.getByText(`We'll call ${phone} when your order is ready to collect.`),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Our showroom" })).toBeVisible();
+  // Only the allowed keys reach the cart (#720).
+  expect((await ordersFor(page, phone))[0]!.metadata).toEqual({
+    locale: "en",
+    note: "Call before 5 PM",
+  });
 });
 
 test("/bn checkout: Bangla UI, confirmation in Bangla, order locale bn", async ({
@@ -172,7 +178,7 @@ test("/bn checkout: Bangla UI, confirmation in Bangla, order locale bn", async (
   await expect(page).toHaveURL(/\/bn\/order-confirmed$/);
   await expect(page.getByText("পণ্য হাতে পেয়ে নগদে ৳3,260 পরিশোধ করুন।")).toBeVisible();
   const orders = await ordersFor(page, phone);
-  expect(orders[0]!.metadata).toMatchObject({ locale: "bn" });
+  expect(orders[0]!.metadata).toEqual({ locale: "bn", note: "" });
 });
 
 test("an empty cart cannot check out; no order shows no confirmation", async ({ page }) => {
