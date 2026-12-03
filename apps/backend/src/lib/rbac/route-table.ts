@@ -41,6 +41,7 @@ const all = (...keys: string[]): Need => ({ all: keys });
 const any = (...keys: string[]): Need => ({ any: keys });
 const SIGNED_IN: Need = { signedIn: true };
 const OWNER: Need = { owner: true };
+const TAX_BLOCKED: Need = { blocked: "Tax is managed in Settings → Tax." };
 
 /** True when `body` has any of `keys` at any depth. */
 export function hasKeyDeep(body: unknown, keys: readonly string[]): boolean {
@@ -309,10 +310,8 @@ export const ROUTE_TABLE: Rule[] = [
   ...resource("/admin/shipping-option-types", key("settings.view"), key("settings.edit")),
   ...resource("/admin/fulfillment-sets", key("settings.view"), key("settings.edit")),
   // VAT has one way in: Settings → Tax (shop_settings `tax`, audited, syncs Medusa; #367).
-  ...resource("/admin/tax-rates", key("settings.view"), {
-    blocked: "Tax rates are managed in Settings → Tax.",
-  }),
-  ...resource("/admin/tax-regions", key("settings.view"), key("settings.edit")),
+  ...resource("/admin/tax-rates", key("settings.view"), TAX_BLOCKED),
+  ...resource("/admin/tax-regions", key("settings.view"), TAX_BLOCKED),
   ...resource("/admin/tax-providers", key("settings.view"), key("settings.edit")),
   { methods: WRITE, path: "/admin/regions/*", need: key("settings.edit") },
   { methods: WRITE, path: "/admin/stores/*", need: key("settings.edit") },
