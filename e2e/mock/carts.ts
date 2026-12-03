@@ -51,6 +51,8 @@ type Order = Json & {
 
 const carts = new Map<string, Cart>();
 const orders = new Map<string, Order>();
+/** Failed guest lookups per order number (#710). */
+const lookupMisses = new Map<string, number>();
 let seq = 0;
 const nextId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${(seq++).toString(36)}`;
 
@@ -299,6 +301,32 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       }),
       true
     );
+  }
+
+  // Guest lookup (#710, apps/backend src/api/store/orders/lookup): order number + the checkout
+  // phone; one 404 for every miss; 5 misses for one order number, then 429. No order id in it.
+  if (path === "/store/orders/lookup" && method === "POST") {
+    return run((body) => {
+      const number = String(body.display_id ?? "");
+      if ((lookupMisses.get(number) ?? 0) >= 5) {
+        res.setHeader("Retry-After", "900");
+        return json(res, 429, { type: "too_many_requests", message: "Too many requests." });
+      }
+      const o = [...orders.values()].find(
+        (x) =>
+          String(x.display_id) === number &&
+          (x.shipping_address as Json | null)?.phone === body.phone,
+      );
+      if (!o) {
+        lookupMisses.set(number, (lookupMisses.get(number) ?? 0) + 1);
+        return json(res, 404, { type: "not_found", message: "Order not found" });
+      }
+      const ready = (o.metadata?.pickup_ready as { at?: string } | undefined)?.at;
+      const { id: _id, ...view } = tracking(o);
+      json(res, 200, {
+        order: { ...view, placed_at: o.created_at, pickup_ready_at: ready ?? null },
+      });
+    });
   }
 
   const track = /^\/store\/orders\/([^/]+)\/tracking$/.exec(path);

@@ -3,6 +3,8 @@ import {
   formatDateTime,
   orderStatus,
   pageOrders,
+  parseLookup,
+  parseOrderNumber,
   parseQuery,
   parseTab,
   progressOf,
@@ -188,5 +190,41 @@ describe("display helpers", () => {
     expect(bn).toMatch(/ডিসে/);
     expect(bn).toMatch(/3:05/);
     expect(bn).not.toMatch(/[০-৯]/);
+  });
+});
+
+describe("guest order lookup form (#710)", () => {
+  const form = (display_id: string, phone: string) => {
+    const f = new FormData();
+    f.set("display_id", display_id);
+    f.set("phone", phone);
+    return f;
+  };
+
+  it("reads the order number as digits, with # and Bangla digits accepted", () => {
+    expect(parseOrderNumber(" #1024 ")).toBe("1024");
+    expect(parseOrderNumber("০০১২")).toBe("12");
+    for (const bad of ["", "0", "12a", "1 2", "-5", "1.5", "1234567890"]) {
+      expect(parseOrderNumber(bad), bad).toBeNull();
+    }
+  });
+
+  it("normalises both fields for the backend", () => {
+    expect(parseLookup(form("#1024", "+880 1712-345678"))).toEqual({
+      ok: true,
+      value: { display_id: "1024", phone: "01712345678" },
+    });
+  });
+
+  it("reports each field on its own", () => {
+    expect(parseLookup(form("", ""))).toEqual({
+      ok: false,
+      errors: { display_id: "required", phone: "required" },
+    });
+    expect(parseLookup(form("abc", "12345"))).toEqual({
+      ok: false,
+      errors: { display_id: "invalid", phone: "invalid" },
+    });
+    expect(parseLookup(form("1024", "0171"))).toEqual({ ok: false, errors: { phone: "invalid" } });
   });
 });

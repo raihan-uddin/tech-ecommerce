@@ -3,19 +3,21 @@ title: Order tracking help
 slug: track-order
 locale: en
 status: approved
-seo_title: "How to track your order"
-seo_description: "Sign in to see the status of your {{business.tradingName}} order and its courier tracking number."
+seo_title: "Track your order"
+seo_description: "See the status of your {{business.tradingName}} order and its courier tracking number with your order number and mobile number."
 ---
 
-# How to track your order
+## Track with your order number
 
-## Track it online
+1. Enter your **order number** in the form above. It is in your order confirmation.
+2. Enter the **mobile number** you gave when you placed the order.
+3. Select **Track order** to see the current status and, once the order ships, the courier tracking number.
 
-1. Sign in to your account with your mobile number and password.
-2. Open **My account → My orders**.
-3. Select an order to see its current status and, once it ships, the courier tracking number.
+You do not need an account for this.
 
-Orders placed without signing in are not listed in an account. For those, call us with your order number.
+## Track from your account
+
+If you ordered while signed in, open **My account → My orders** and select an order. Orders placed without signing in are not listed in an account: use the form above for those.
 
 ## What the status means
 

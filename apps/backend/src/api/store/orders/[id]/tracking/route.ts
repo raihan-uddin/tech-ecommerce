@@ -20,8 +20,7 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     filters: { id: req.params.id },
   });
   const order = data[0] as unknown as
-    | (TrackingOrderRow & { customer_id: string | null })
-    | undefined;
+    (TrackingOrderRow & { customer_id: string | null }) | undefined;
   if (!order || !order.customer_id || order.customer_id !== req.auth_context.actor_id) {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "Order not found");
   }
