@@ -1,0 +1,38 @@
+# Order emails do not arrive
+
+Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `apps/backend/src/jobs/retry-failed-emails.ts`, `apps/backend/README.md`.
+
+**First: orders are safe.** Sending never blocks checkout. An order without an email is still in the admin. Staff confirm cash-on-delivery orders by phone anyway, so keep doing that while you look.
+
+## How it works
+- The **worker** (`medusa-worker`) sends order placed, staff new-order alert, shipped, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day).
+- The Brevo API key, the sender and the **mode** are set in admin → Integrations → Transactional email. They are not in the env file.
+- A failed email is retried every 10 minutes, at most 6 times, for one day. After that it stays failed. An email that was sent is never sent twice.
+- Password-reset emails go straight to Brevo and are **not** retried: the customer asks for a new link.
+
+## Checks, in order
+1. **Is it one customer or everyone?** One: ask them to look in spam, and check the address on the order. Everyone: go on.
+2. **Is the worker running?** (helper `dc`: [README.md](README.md))
+   ```sh
+   dc ps medusa-worker
+   dc logs --since 2h medusa-worker | grep '\[email\]'
+   ```
+   `[email] … not sent yet, will retry: <reason>` gives Brevo's error code. `[email] retried N failed email(s)` shows the retry job is alive.
+3. **Mode.** In admin → Integrations → Transactional email, production must be **live**. In **sandbox**, Brevo accepts every email and delivers none, with no error. Staging stays in sandbox.
+4. **Key and sender.** Was the key deleted or replaced at Brevo? Is the sender address still verified? Paste a new key if in doubt ([rotate-secrets.md](rotate-secrets.md)).
+5. **Brevo dashboard** (client's account): transactional logs show each email as delivered, bounced or blocked; check the daily limit (300) has not been reached and the account is not suspended.
+6. **DNS.** Brevo → Domains must show the shop domain as authenticated. Send a test order to a Gmail inbox and open *Show original*: SPF, DKIM and DMARC must all say PASS (`infra/email-dns.md` §2–§3). A second SPF record on the domain breaks every sender.
+7. **Staff alerts only missing?** The addresses come from the `order_alerts` setting in admin.
+8. **Links in the email point to the wrong place?** They are built from `STOREFRONT_URL` in the backend's environment. See "Known problem".
+
+## After it is fixed
+- Emails that failed in the last day and have attempts left go out by themselves within 10 minutes.
+- Emails past 6 attempts or older than a day are **not** sent again and there is no resend button. List the orders placed during the outage in the admin and have staff call or message those customers.
+- If the cause was the daily limit, the owner decides whether the client needs a bigger plan (a cost for the client's business, HANDOFF §2).
+
+## Known problem (4 Dec 2026)
+`infra/compose.prod.yaml` sets `STOREFRONT_URL` twice for the backend: once as the public address for email links, once as the internal address `http://storefront:3000` for cache revalidation. Docker Compose refuses the file because of the duplicate key, and whichever value is kept breaks the other use. This needs a fix before the first deploy; check a real order email on staging for correct links.
+
+## Unverified
+- Where failed emails can be listed in the admin UI. The data is in Medusa's notification records (`/admin/notifications`, needs customer and order view rights).
+- Brevo's dashboard labels.
