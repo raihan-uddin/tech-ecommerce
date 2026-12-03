@@ -37,6 +37,8 @@ done
 touch "$WORK/logs"
 
 grep -F '[audit] ALERT' "$WORK/logs" > "$WORK/audit" || true
+# TODO once #659 (RBAC) is merged: the backend logs one "[rbac] denied" line per deny; match
+# exactly that: grep -F '[rbac] denied'.
 grep -Ei 'rbac' "$WORK/logs" | grep -Ei 'den(y|ied)|forbidden' > "$WORK/rbac" || true
 audit=$(wc -l < "$WORK/audit" | tr -d ' ')
 rbac=$(wc -l < "$WORK/rbac" | tr -d ' ')
