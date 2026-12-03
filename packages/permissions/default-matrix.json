@@ -39,11 +39,11 @@
   "key_labels": {
     "audit.export": {
       "en": "Export the activity log",
-      "bn": "কার্যকলাপের লগ এক্সপোর্ট করা"
+      "bn": "অ্যাক্টিভিটি লগ এক্সপোর্ট করা"
     },
     "audit.view": {
       "en": "View the activity log",
-      "bn": "কার্যকলাপের লগ দেখা"
+      "bn": "অ্যাক্টিভিটি লগ দেখা"
     },
     "catalogue.edit": {
       "en": "Create and delete products, categories, brands and attributes",
@@ -51,7 +51,7 @@
     },
     "catalogue.edit_content": {
       "en": "Edit product text, specs, photos and SEO fields",
-      "bn": "পণ্যের লেখা, স্পেসিফিকেশন, ছবি ও SEO তথ্য সম্পাদনা করা"
+      "bn": "পণ্যের লেখা, স্পেসিফিকেশন, ছবি ও SEO তথ্য এডিট করা"
     },
     "catalogue.view": {
       "en": "View products and categories",
@@ -59,7 +59,7 @@
     },
     "content.edit": {
       "en": "Write and edit draft pages and posts",
-      "bn": "খসড়া পেজ ও পোস্ট লেখা ও সম্পাদনা করা"
+      "bn": "ড্রাফট পেজ ও পোস্ট লেখা ও এডিট করা"
     },
     "content.publish": {
       "en": "Publish pages and posts",
@@ -71,11 +71,11 @@
     },
     "cost.edit": {
       "en": "Change cost prices",
-      "bn": "ক্রয়মূল্য পরিবর্তন করা"
+      "bn": "কেনা দাম বদলানো"
     },
     "cost.view": {
       "en": "View cost prices and margins",
-      "bn": "ক্রয়মূল্য ও মার্জিন দেখা"
+      "bn": "কেনা দাম ও মার্জিন দেখা"
     },
     "customers.export": {
       "en": "Export customer lists",
@@ -87,11 +87,11 @@
     },
     "demand.edit": {
       "en": "Update the call-back status of requests",
-      "bn": "অনুরোধের কল-ব্যাক অবস্থা হালনাগাদ করা"
+      "bn": "অনুরোধের কল-ব্যাক স্ট্যাটাস আপডেট করা"
     },
     "demand.view": {
       "en": "View Notify me alerts and product requests",
-      "bn": "\"জানাবেন\" অনুরোধ ও পণ্যের অনুরোধ দেখা"
+      "bn": "\"স্টকে এলে জানান\" অনুরোধ ও পণ্যের অনুরোধ দেখা"
     },
     "integrations.keys.edit": {
       "en": "Enter and change integration keys",
@@ -107,11 +107,11 @@
     },
     "orders.edit": {
       "en": "Confirm COD orders, cancel orders, add notes and tracking numbers",
-      "bn": "ক্যাশ অন ডেলিভারি অর্ডার নিশ্চিত ও বাতিল করা, নোট ও ট্র্যাকিং নম্বর যোগ করা"
+      "bn": "ক্যাশ অন ডেলিভারি অর্ডার কনফার্ম ও বাতিল করা, নোট ও ট্র্যাকিং নম্বর যোগ করা"
     },
     "orders.fulfil": {
       "en": "Pack, ship and hand over orders",
-      "bn": "অর্ডার প্যাক করা, পাঠানো ও হস্তান্তর করা"
+      "bn": "অর্ডার প্যাক করা, কুরিয়ারে দেওয়া ও গ্রাহককে বুঝিয়ে দেওয়া"
     },
     "orders.view": {
       "en": "View orders",
@@ -119,19 +119,19 @@
     },
     "payments.mark_paid": {
       "en": "Mark payments as received",
-      "bn": "পেমেন্ট গৃহীত হিসেবে চিহ্নিত করা"
+      "bn": "পেমেন্ট পাওয়া গেছে বলে মার্ক করা"
     },
     "prices.edit": {
       "en": "Change selling prices",
-      "bn": "বিক্রয়মূল্য পরিবর্তন করা"
+      "bn": "বিক্রির দাম বদলানো"
     },
     "prices.view": {
       "en": "View selling prices",
-      "bn": "বিক্রয়মূল্য দেখা"
+      "bn": "বিক্রির দাম দেখা"
     },
     "refunds.create": {
       "en": "Issue refunds",
-      "bn": "টাকা ফেরত দেওয়া"
+      "bn": "রিফান্ড দেওয়া"
     },
     "settings.edit": {
       "en": "Change business, stock, checkout and tax settings",
@@ -159,7 +159,7 @@
     },
     "theme.edit": {
       "en": "Edit the theme and layout",
-      "bn": "থিম ও লেআউট সম্পাদনা করা"
+      "bn": "থিম ও লেআউট এডিট করা"
     },
     "theme.publish": {
       "en": "Publish theme changes",
@@ -178,7 +178,7 @@
       },
       "description": {
         "en": "Full control of the shop, including staff, cost prices and refunds.",
-        "bn": "স্টাফ, ক্রয়মূল্য ও রিফান্ডসহ দোকানের পূর্ণ নিয়ন্ত্রণ।"
+        "bn": "স্টাফ, কেনা দাম ও রিফান্ডসহ দোকানের পূর্ণ নিয়ন্ত্রণ।"
       },
       "permissions": [
         "audit.export",
@@ -259,7 +259,7 @@
       },
       "description": {
         "en": "Handles orders from confirmation to delivery, and customer requests.",
-        "bn": "নিশ্চিত করা থেকে ডেলিভারি পর্যন্ত অর্ডার এবং গ্রাহকের অনুরোধ সামলান।"
+        "bn": "কনফার্ম থেকে ডেলিভারি পর্যন্ত অর্ডার এবং গ্রাহকের অনুরোধ সামলান।"
       },
       "permissions": [
         "catalogue.view",
@@ -281,7 +281,7 @@
       },
       "description": {
         "en": "Serves customers in the showroom and by phone; creates and confirms orders. Never sees cost prices.",
-        "bn": "শোরুমে ও ফোনে গ্রাহকদের সেবা দেন; অর্ডার তৈরি ও নিশ্চিত করেন। ক্রয়মূল্য কখনো দেখতে পান না।"
+        "bn": "শোরুমে ও ফোনে গ্রাহকদের সেবা দেন; অর্ডার তৈরি ও কনফার্ম করেন। কেনা দাম কখনো দেখতে পান না।"
       },
       "permissions": [
         "catalogue.view",
@@ -321,7 +321,7 @@
       },
       "description": {
         "en": "Sees orders, prices, cost and margin for bookkeeping; changes nothing.",
-        "bn": "হিসাব রাখার জন্য অর্ডার, দাম, ক্রয়মূল্য ও মার্জিন দেখেন; কিছু পরিবর্তন করেন না।"
+        "bn": "হিসাব রাখার জন্য অর্ডার, দাম, কেনা দাম ও মার্জিন দেখেন; কিছু পরিবর্তন করেন না।"
       },
       "permissions": [
         "audit.view",
@@ -396,7 +396,7 @@
       },
       "description": {
         "en": "Our technical support. The account stays off until the Owner switches it on for a support session.",
-        "bn": "আমাদের কারিগরি সাপোর্ট। মালিক সাপোর্টের জন্য চালু না করা পর্যন্ত অ্যাকাউন্টটি বন্ধ থাকে।"
+        "bn": "আমাদের টেকনিক্যাল সাপোর্ট। মালিক সাপোর্টের জন্য চালু না করা পর্যন্ত অ্যাকাউন্টটি বন্ধ থাকে।"
       },
       "permissions": [
         "audit.view",
