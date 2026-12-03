@@ -7,6 +7,7 @@
   "scripts": {
     "import": "node src/cli.ts",
     "photos": "node src/photos-cli.ts",
+    "media": "node src/media-cli.ts",
     "price-check": "node src/price-check-cli.ts",
     "stock": "node src/stock-cli.ts",
     "lint": "eslint .",
@@ -14,10 +15,12 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1184.0",
     "@technova/clients": "workspace:*",
     "exceljs": "4.4.0",
     "mysql2": "3.15.3",
-    "prettier": "3.10.1"
+    "prettier": "3.10.1",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@technova/config": "workspace:*",
