@@ -45,6 +45,8 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 10. **CMS (3 Dec 2026):** Payload runs inside the storefront Next.js app.
 
 ### Owner decisions, 3 Dec 2026 (supersede older notes where they differ)
+**Owner handover (3 Dec 2026):** the owner delegated product ownership, all decisions and merging to the lead (main Claude session). The lead decides and records decisions here; the owner keeps final say on business matters.
+
 **Launch: live public launch of TMEBD on 10 Dec 2026** (7 days from 3 Dec). Full process (issues, PRs, QA, review; the owner merges every PR), up to 5 agents in parallel.
 
 | Topic | Decision |
