@@ -1,0 +1,63 @@
+# Catalogue import config
+
+Reviewable config for the one-time ERP import (#57: #60–#63), read by `packages/catalogue-import`. No prices or business secrets live here; the import output with prices and cost goes to `data/tmebd/.out/` (git-ignored).
+
+| File                 | What                                                                                                   | Issue    |
+| -------------------- | ------------------------------------------------------------------------------------------------------ | -------- |
+| `import.json`        | ERP database name, placeholder-code pattern, input and output paths                                    | #60      |
+| `categories.csv`     | The launch category tree: handle, parent, English name, and which research category lands on each leaf | #61      |
+| `category-map.csv`   | Every ERP category (`prod_brands.brand_name`) → a store category; `refine=yes` marks mixed ERP buckets | #61      |
+| `category-rules.csv` | Ordered keyword rules (first match wins) that pick the leaf inside a mixed ERP bucket                  | #61      |
+| `brands.csv`         | Curated brand list: canonical name, aliases found in `model_name`, and model-number prefixes           | #59, #62 |
+| `REPORT.md`          | Generated data-quality report (counts and ERP ids only)                                                | #60–#63  |
+
+## Run
+
+```sh
+export PATH=/opt/homebrew/bin:$PATH
+pnpm --filter @technova/catalogue-import import -- --client tmebd --dry-run   # nothing written
+pnpm --filter @technova/catalogue-import import -- --client tmebd             # writes .out/ + REPORT.md
+```
+
+- MySQL defaults: `127.0.0.1`, user `root`, no password, database from `import.json`. Override with `ERP_DB_HOST`, `ERP_DB_PORT`, `ERP_DB_USER`, `ERP_DB_PASSWORD`, `ERP_DB_NAME`. The script runs one SELECT inside a `READ ONLY` transaction.
+- `--from-snapshot` re-runs the merge from the last `erp_snapshot.json` without MySQL.
+- `--photo-dir <dir>` (repeatable) overrides `photoDirs`, e.g. when the git-ignored `data/tmebd/web/` lives in another checkout.
+- Re-running on the same data gives the same output (only `extractedAt` and the 120-day sales window move). Use it again for the pre-launch price refresh (#67).
+
+## Category tree (decision by the data engineer, for owner sign-off)
+
+Nine top-level groups as in ADR 0008 §1. The research categories (`RESEARCH_BRIEF.md`) are the leaves, so researched products drop straight in.
+
+| Top level                           | Leaves                                                                | Why                                                                                                                       |
+| ----------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `cctv-camera` CCTV Camera           | ip-camera, hd-analog-camera, wifi-camera, 4g-solar-camera, ptz-camera | The core range; shoppers choose by camera technology first                                                                |
+| `recorder` Recorder (NVR / DVR)     | nvr, dvr-xvr                                                          | NVR goes with IP cameras, DVR/XVR with HD analog                                                                          |
+| `network` Network                   | poe-switch, network-switch, router-wifi                               | PoE switches are a CCTV purchase, so they get their own leaf                                                              |
+| `storage` Storage                   | hard-disk-storage                                                     | Surveillance HDDs, SSDs, memory cards, pen drives                                                                         |
+| `power` Power                       | ups-power                                                             | UPS, IPS, batteries, adapters, power strips                                                                               |
+| `access-intercom` Access & Intercom | access-control, intercom-telephone                                    | Research "Intercom & Doorbell" is mostly PABX and telephones in this catalogue, so the leaf is named Intercom & Telephone |
+| `display-media` Display & Media     | monitor, smart-tv-media, projector, pa-sound-system                   | Screens and sound sold alongside installations                                                                            |
+| `office` Office & Computer          | computer-accessories, printer-toner, laptop-desktop                   | The small IT range; laptop-desktop has no research category (4 ERP items)                                                 |
+| `accessories` Accessories           | cctv-accessories, cable-connectors, other                             | Install material: racks, pipes, baluns, cables, connectors                                                                |
+
+Rules for resolving a product's category (in this order):
+
+1. Research category, when research confidence is **high or medium**.
+2. For an ERP category marked `refine=yes` (CCTV, IP CAMERA, POE, NETWORKING, COMPUTER ACCESSORIES, CCTV ACCESSORIES …): the first matching rule in `category-rules.csv`.
+3. Otherwise the ERP category's default in `category-map.csv`.
+
+A product that ends on a top-level group (no leaf found) is flagged `category_not_leaf` and stays a draft. An ERP category missing from the map stops the import with a list.
+
+## Merge rules (#62)
+
+- **ERP wins** for prices (cash = `prod_models.sell_price`), cost (`purchase_price`), code (= SKU) and stock (kept, but `trusted: false`).
+- **Research wins** for copy and specs (any confidence; low-confidence rows are drafts). For name, brand, model number and category only at high/medium confidence.
+- Brand: research brand (canonicalised through `brands.csv`), else the earliest curated alias in `model_name`, else a curated model prefix (`DH-` = Dahua). Unknown brands are reported, never guessed. Research "Generic" = no brand.
+- Conflicts (brand, model number, category) are listed per product and counted in the report. Price drift since research is flagged.
+- `discontinued: true` → status `discontinued`, never published.
+
+## Handles (#63)
+
+- Handle = brand + model number (no repeat when the model already starts with the brand), else the product name; lowercase, hyphens, ASCII; no ids or query strings.
+- Category handles and storefront paths (`brand`, `bn`, `price-list`, `compare`, `guides`) win. A clashing product gets its real ERP code as a suffix, then `-2`, `-3` … in ERP id order (stable across runs).
+- Same brand + model on two ERP rows is flagged `possible_duplicate` for the owner to merge or retire.

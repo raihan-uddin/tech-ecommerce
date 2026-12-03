@@ -1,0 +1,150 @@
+// One-time catalogue import, steps #60–#63: ERP extract → category map → research merge → handles → report.
+// Usage: pnpm --filter @technova/catalogue-import import -- --client <id> [--dry-run] [--from-snapshot]
+//        [--photo-dir <dir> …]
+// Reads MySQL with SELECT only, inside a READ ONLY transaction. Writes JSON to the client's outDir
+// (git-ignored: it holds prices and cost) and the counts-only report into clients/<id>/import/.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { loadBrands } from "./brand.ts";
+import { loadCategoryConfig, unmappedErpCategories } from "./category.ts";
+import { parseCsv, parseTsv } from "./csv.ts";
+import { buildSnapshot, ERP_QUERY, type ErpRow, type Snapshot } from "./extract.ts";
+import { mergeCatalogue, type Research } from "./merge.ts";
+import { renderReport } from "./report.ts";
+
+type ImportConfig = {
+  erpDatabase: string;
+  excludeItemIds: number[];
+  placeholderCodePattern: string;
+  rawExport: string;
+  research: string;
+  attributes: string;
+  photoDirs: string[];
+  outDir: string;
+  report: string;
+};
+
+const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+const abs = (p: string) => (isAbsolute(p) ? p : join(repoRoot, p));
+const read = (p: string) => readFileSync(abs(p), "utf8");
+
+async function readErp(cfg: ImportConfig): Promise<ErpRow[]> {
+  const mysql = await import("mysql2/promise");
+  const db = await mysql.createConnection({
+    host: process.env.ERP_DB_HOST ?? "127.0.0.1",
+    port: Number(process.env.ERP_DB_PORT ?? 3306),
+    user: process.env.ERP_DB_USER ?? "root",
+    password: process.env.ERP_DB_PASSWORD ?? "",
+    database: process.env.ERP_DB_NAME ?? cfg.erpDatabase,
+  });
+  try {
+    await db.query("START TRANSACTION READ ONLY");
+    const [rows] = await db.query(ERP_QUERY, [cfg.excludeItemIds]);
+    await db.query("ROLLBACK");
+    return rows as ErpRow[];
+  } finally {
+    await db.end();
+  }
+}
+
+function write(path: string, content: string, dryRun: boolean) {
+  const rel = relative(repoRoot, abs(path));
+  if (dryRun) {
+    console.log(`[dry-run] would write ${rel} (${content.length} bytes)`);
+    return;
+  }
+  mkdirSync(dirname(abs(path)), { recursive: true });
+  writeFileSync(abs(path), content);
+  console.log(`wrote ${rel}`);
+}
+
+async function main() {
+  const { values } = parseArgs({
+    options: {
+      client: { type: "string", default: process.env.CLIENT },
+      "dry-run": { type: "boolean", default: false },
+      "from-snapshot": { type: "boolean", default: false },
+      "photo-dir": { type: "string", multiple: true },
+    },
+  });
+  const client = values.client;
+  if (!client) throw new Error("Pass --client <id> (or set CLIENT)");
+  const dryRun = values["dry-run"];
+  const importDir = `clients/${client}/import`;
+  const cfg = JSON.parse(read(`${importDir}/import.json`)) as ImportConfig;
+  const snapshotPath = `${cfg.outDir}/erp_snapshot.json`;
+
+  // Category config first: an unmapped ERP category must fail before anything is written.
+  const categories = loadCategoryConfig(
+    parseCsv(read(`${importDir}/categories.csv`)),
+    parseCsv(read(`${importDir}/category-map.csv`)),
+    parseCsv(read(`${importDir}/category-rules.csv`)),
+  );
+
+  // #60 extract
+  let snapshot: Snapshot;
+  if (values["from-snapshot"]) {
+    snapshot = JSON.parse(read(snapshotPath)) as Snapshot;
+  } else {
+    const rows = await readErp(cfg);
+    snapshot = buildSnapshot(rows, {
+      database: process.env.ERP_DB_NAME ?? cfg.erpDatabase,
+      placeholder: new RegExp(cfg.placeholderCodePattern),
+      rawRows: existsSync(abs(cfg.rawExport)) ? parseTsv(read(cfg.rawExport)) : null,
+      now: new Date(),
+    });
+  }
+  const unmapped = unmappedErpCategories(
+    categories,
+    snapshot.products.map((p) => p.erp_category),
+  );
+  if (unmapped.length > 0) {
+    throw new Error(
+      `Unmapped ERP categories (add them to ${importDir}/category-map.csv):\n  ${unmapped.join("\n  ")}`,
+    );
+  }
+  if (!values["from-snapshot"])
+    write(snapshotPath, JSON.stringify(snapshot, null, 1) + "\n", dryRun);
+
+  // #61–#63 merge, categories, handles
+  const photoDirs = values["photo-dir"] ?? cfg.photoDirs;
+  const merged = mergeCatalogue({
+    products: snapshot.products,
+    research: JSON.parse(read(cfg.research)) as Research[],
+    attributes: parseCsv(read(cfg.attributes)),
+    brands: loadBrands(parseCsv(read(`${importDir}/brands.csv`))),
+    categories,
+    photos: photoDirs.map((dir) => ({
+      dir,
+      files: existsSync(abs(dir)) ? readdirSync(abs(dir)).sort() : [],
+    })),
+  });
+  const handles = new Set(merged.map((m) => m.handle));
+  if (handles.size !== merged.length)
+    throw new Error("Duplicate handles: this is a bug in assignHandles");
+
+  write(
+    `${cfg.outDir}/catalogue_merged.json`,
+    JSON.stringify({ extractedAt: snapshot.extractedAt, products: merged }, null, 1) + "\n",
+    dryRun,
+  );
+  // Format with the repo's Prettier config so `pnpm format:check` passes on the committed report.
+  const prettier = await import("prettier");
+  const report = await prettier.format(renderReport(snapshot, merged, categories), {
+    ...(await prettier.resolveConfig(abs(cfg.report))),
+    filepath: abs(cfg.report),
+  });
+  write(cfg.report, report, dryRun);
+
+  const by = (s: string) => merged.filter((m) => m.status === s).length;
+  console.log(
+    `${merged.length} products: ${by("ready")} ready, ${by("draft")} draft, ${by("discontinued")} discontinued`,
+  );
+}
+
+main().catch((err: unknown) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});
