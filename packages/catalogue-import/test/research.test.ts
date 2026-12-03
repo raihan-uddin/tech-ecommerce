@@ -4,7 +4,6 @@ import { research } from "./fixtures.ts";
 
 describe("research batches", () => {
   const ok = { ...research({ id: 7 }) } as Record<string, unknown>;
-  delete ok.erp_sell_price;
 
   it("accepts a row that follows RESEARCH_BRIEF.md", () => {
     expect(researchProblems(ok, ["shop.example"])).toEqual([]);

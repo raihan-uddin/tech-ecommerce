@@ -13,22 +13,41 @@
 	header -Server
 }
 
-# admin. and cms. sit behind Cloudflare Access. Access adds Cf-Access-Jwt-Assertion to every
-# request it lets through; a request without it did not pass Access, so it is refused here.
-# (Presence check only: the origin is reachable through the tunnel alone, and Cloudflare
-# validates the token. Full JWT validation would need a Caddy plugin.)
+# Every upstream sees the real client IP (for the audit log and rate limits): Cloudflare sets
+# CF-Connecting-IP and overwrites any client-supplied value; X-Forwarded-For and X-Real-IP from
+# the client are replaced, never trusted. Medusa is reachable only through Caddy (no published
+# ports), so nothing can bypass this. Every public request is HTTPS at Cloudflare, so upstreams
+# are told https (secure cookies) although the tunnel hop is plain HTTP.
+(upstream) {
+	reverse_proxy {args[0]} {
+		header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+		header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+		header_up X-Forwarded-Proto https
+	}
+}
+
+# admin. and cms. sit behind Cloudflare Access. Access adds Cf-Access-Jwt-Assertion (a JWT) to
+# every request it lets through; a request without a JWT-shaped value did not pass Access, so
+# it is refused here. (Shape check only: the origin is reachable through the tunnel alone, and
+# Cloudflare validates the token. Verifying the signature would need a Caddy plugin.)
 (cloudflare_access) {
-	@no_access not header Cf-Access-Jwt-Assertion *
+	@no_access not header_regexp Cf-Access-Jwt-Assertion ^[\w-]+\.[\w-]+\.[\w-]+$
 	handle @no_access {
 		respond 403
 	}
 }
 
-# Shop (storefront). The Payload admin is served on cms. only.
+# Shop (storefront). Payload's admin (/admin) and its REST/GraphQL API (/api, incl.
+# /api/users/login) are served on cms. only. /api/revalidate is called over the Docker network
+# (http://storefront:3000), never through this host.
+# When the storefront needs a PUBLIC /api route, allow-list that exact path here.
 http://{$DOMAIN}:8080, http://www.{$DOMAIN}:8080 {
 	import common
-	respond /admin* 404
-	reverse_proxy storefront:3000
+	# Exact segments only: product/category handles like /apiary or /administrator-… must reach
+	# the storefront.
+	@not_public path /admin /admin/* /api /api/*
+	respond @not_public 404
+	import upstream storefront:3000
 }
 
 # Payload CMS admin (same storefront app), behind Access.
@@ -36,21 +55,23 @@ http://cms.{$DOMAIN}:8080 {
 	import common
 	import cloudflare_access
 	handle {
-		reverse_proxy storefront:3000
+		import upstream storefront:3000
 	}
 }
 
 # Public API: Medusa store routes, customer auth, payment/courier webhooks, liveness, and the
 # two Meilisearch search paths (the public key can only search the products index).
+# Medusa's local-file paths (/static/*, incl. /static/private-* exports) are never proxied on any
+# host: private files live in the private R2 bucket and are reached only by presigned URLs.
 http://api.{$DOMAIN}:8080 {
 	import common
 	@search path /indexes/products/search /multi-search
 	handle @search {
-		reverse_proxy meilisearch:7700
+		import upstream meilisearch:7700
 	}
 	@medusa path /store/* /auth/customer/* /hooks/* /health
 	handle @medusa {
-		reverse_proxy medusa-server:9000
+		import upstream medusa-server:9000
 	}
 	handle {
 		respond 404
@@ -63,10 +84,10 @@ http://admin.{$DOMAIN}:8080 {
 	import cloudflare_access
 	@medusa_admin path /app /app/* /admin/* /auth/user/*
 	handle @medusa_admin {
-		reverse_proxy medusa-server:9000
+		import upstream medusa-server:9000
 	}
 	handle / {
-		redir /app 302
+		redir * /app 302
 	}
 	handle {
 		respond 404

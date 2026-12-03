@@ -36,6 +36,15 @@ x-backend-env: &backend-env
   AUTH_CORS: ${AUTH_CORS:?}
   MEILISEARCH_HOST: http://meilisearch:7700
   MEILISEARCH_API_KEY: ${MEILI_ADMIN_KEY:-}
+  # R2 (S3 API). Public media bucket + a PRIVATE bucket for exports and private files, served
+  # only through short-lived presigned URLs (security review M4). Token scoped to these buckets.
+  S3_ENDPOINT: ${S3_ENDPOINT:-}
+  S3_REGION: auto
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_FILE_URL: ${S3_FILE_URL:-}
+  S3_PRIVATE_BUCKET: ${S3_PRIVATE_BUCKET:-}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
 
 services:
   postgres:
