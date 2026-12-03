@@ -9,15 +9,24 @@ const handle = z
   .max(100)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use lower-case letters, digits and single dashes");
 
+/** An absolute http(s) URL only: no javascript:, data: or other schemes (#689 review). */
+const httpUrl = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .url()
+    .refine((v) => /^https?:\/\//i.test(v), "Use an http:// or https:// address");
+
 const fields = {
   name: z.string().trim().min(1).max(100),
   handle,
-  logo_url: z.string().trim().url().max(1000).nullable(),
+  logo_url: httpUrl(1000).nullable(),
   description: z
     .object({ en: z.string().max(5000), bn: z.string().max(5000) })
     .strict()
     .nullable(),
-  website: z.string().trim().url().max(500).nullable(),
+  website: httpUrl(500).nullable(),
   is_active: z.boolean(),
   rank: z.number().int().min(0).max(1_000_000),
 };

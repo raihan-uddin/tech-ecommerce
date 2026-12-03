@@ -112,6 +112,26 @@ medusaIntegrationTestRunner({
         expect((await post("/admin/brands", {})).status).toBe(400);
         expect((await post("/admin/brands", { name: "X", handle: "Bad Handle" })).status).toBe(400);
         expect((await post("/admin/brands", { name: "X", website: "not a url" })).status).toBe(400);
+        for (const bad of [
+          "javascript:alert(1)",
+          "JAVASCRIPT:alert(1)",
+          "data:text/html;base64,PHNjcmlwdD4=",
+          "ftp://example.com/logo.png",
+          "//example.com/logo.png",
+        ]) {
+          expect((await post("/admin/brands", { name: "X", website: bad })).status).toBe(400);
+          expect((await post("/admin/brands", { name: "X", logo_url: bad })).status).toBe(400);
+        }
+        const okUrls = await post("/admin/brands", {
+          name: "Imou",
+          website: "HTTPS://www.imoulife.com",
+          logo_url: "http://cdn.example.com/imou.png",
+        });
+        expect(okUrls.status).toBe(201);
+        expect(
+          (await post(`/admin/brands/${okUrls.data.brand.id}`, { logo_url: "javascript:x" }))
+            .status,
+        ).toBe(400);
         expect((await post("/admin/brands", { name: "X", description: { en: "x" } })).status).toBe(
           400,
         );

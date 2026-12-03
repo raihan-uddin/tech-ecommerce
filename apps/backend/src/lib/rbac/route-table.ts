@@ -295,6 +295,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: WRITE, path: "/admin/stores/*", need: key("settings.edit") },
 
   // --- Staff ---
+  // Core invite creation carries no role check: staff.manage only. Managers invite through
+  // /admin/staff/invites, which checks the role (#286 review).
+  { methods: ["POST"], path: "/admin/invites", need: key("staff.manage") },
   ...resource(
     "/admin/invites",
     any("staff.manage", "staff.invite_limited"),

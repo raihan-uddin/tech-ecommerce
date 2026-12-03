@@ -22,7 +22,8 @@ function refuse(res: MedusaResponse, status: 400 | 403, message: string) {
  * POST /admin/staff/invites {email, role} (`staff.manage` or `staff.invite_limited`, #286).
  * `staff.invite_limited` (Manager) may invite Sales / Showroom or Warehouse / Stock only. Nobody
  * is invited as Owner: invite with another role, then the Owner changes it. The role is kept on
- * our side and given when the invite is accepted. Audited.
+ * our side and given when the invite is accepted. Audited. The answer has no token: the invite
+ * email carries it.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof CreateStaffInviteBody>>,
