@@ -18,7 +18,8 @@ const MAX_QUANTITY = 999;
 export type AddToCartState =
   { status: "idle" | "error" } | { status: "added"; cart: CartView; at: number };
 
-export type LineState = { status: "idle" | "error" | "stock" };
+/** `at` changes on every refusal, so the stepper resets to the cart's quantity each time. */
+export type LineState = { status: "idle" | "error" | "stock"; at?: number };
 
 async function newCart(headers: Record<string, string>): Promise<string> {
   const region = await getRegion();
@@ -89,9 +90,9 @@ async function lineCall(
     refresh();
     return { status: "idle" };
   } catch (err) {
-    if (isStockError(err)) return { status: "stock" };
+    if (isStockError(err)) return { status: "stock", at: Date.now() };
     console.error("cart line update failed", err);
-    return { status: "error" };
+    return { status: "error", at: Date.now() };
   }
 }
 

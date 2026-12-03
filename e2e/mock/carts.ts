@@ -1,0 +1,325 @@
+// Cart, checkout and order routes of the mock Store API (#199, #204-#209, #233), in memory.
+// Mirrors what the storefront relies on in Medusa v2 + our backend:
+// - add / update refuse more than the stock, and call-for-price variants (no cash price);
+// - shipping options are the seeded three (inside Dhaka, outside Dhaka, store pickup) with fees
+//   from the storefront settings fixture; pickup options sit in a "pickup" fulfilment set;
+// - GET /store/carts/:id/payment-methods and the complete-time rule follow #625 (delivery → COD,
+//   pickup → pay at showroom);
+// - completing a completed cart returns the same order (Medusa's idempotent complete).
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { products, region, storefront } from "./fixtures.ts";
+
+type Json = Record<string, unknown>;
+type Line = { id: string; variant_id: string; quantity: number };
+type Cart = {
+  id: string;
+  items: Line[];
+  shipping_option_id?: string;
+  provider_id?: string;
+  payment_collection_id?: string;
+  email?: string;
+  shipping_address?: Json;
+  metadata?: Json;
+  completed_order_id?: string;
+};
+type Order = Json & { id: string };
+
+const carts = new Map<string, Cart>();
+const orders = new Map<string, Order>();
+let seq = 0;
+const nextId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+const COD = "pp_system_default";
+const SHOWROOM = "pp_showroom_default";
+
+export const shippingOptions = [
+  {
+    id: "so_dhaka",
+    name: "Delivery inside Dhaka",
+    code: "delivery-dhaka",
+    set: "shipping",
+    amount: storefront.delivery.inside_dhaka,
+  },
+  {
+    id: "so_outside",
+    name: "Delivery outside Dhaka",
+    code: "delivery-outside-dhaka",
+    set: "shipping",
+    amount: storefront.delivery.outside_dhaka,
+  },
+  {
+    id: "so_pickup",
+    name: "Store pickup: Showroom",
+    code: "store-pickup",
+    set: "pickup",
+    amount: storefront.delivery.pickup,
+  },
+].map((o) => ({
+  id: o.id,
+  name: o.name,
+  price_type: "flat",
+  amount: o.amount,
+  type: { id: `sotype_${o.code}`, label: o.name, description: o.name, code: o.code },
+  service_zone: { fulfillment_set: { type: o.set } },
+}));
+
+/** Stock per variant, from the fixture's shopper-facing state (out 0, low = shown count, in 12). */
+function stockOf(variantId: string) {
+  const p = products.find((x) => x.variants[0]!.id === variantId);
+  if (!p) return null;
+  const stock = p.stock_state === "out" ? 0 : p.stock_state === "low" ? (p.low_stock_qty ?? 1) : 12;
+  return { p, v: p.variants[0]!, stock };
+}
+
+function serialize(c: Cart) {
+  const items = c.items.map((l) => {
+    const { p, v } = stockOf(l.variant_id)!;
+    const unit = v.calculated_price.calculated_amount;
+    return {
+      id: l.id,
+      title: "Default",
+      variant_id: l.variant_id,
+      product_id: p.id,
+      product_title: p.title,
+      product_handle: p.handle,
+      variant_title: "Default",
+      thumbnail: p.thumbnail,
+      unit_price: unit,
+      quantity: l.quantity,
+      subtotal: unit * l.quantity,
+      total: unit * l.quantity,
+    };
+  });
+  const option = shippingOptions.find((o) => o.id === c.shipping_option_id);
+  const item_total = items.reduce((s, i) => s + i.total, 0);
+  const shipping_total = option?.amount ?? 0;
+  return {
+    id: c.id,
+    region_id: region.id,
+    currency_code: "bdt",
+    email: c.email ?? null,
+    shipping_address: c.shipping_address ?? null,
+    metadata: c.metadata ?? null,
+    items,
+    shipping_methods: option
+      ? [
+          {
+            id: `sm_${c.id}`,
+            shipping_option_id: option.id,
+            name: option.name,
+            amount: option.amount,
+          },
+        ]
+      : [],
+    payment_collection: c.payment_collection_id
+      ? {
+          id: c.payment_collection_id,
+          payment_sessions: c.provider_id
+            ? [{ provider_id: c.provider_id, status: "pending" }]
+            : [],
+        }
+      : null,
+    item_total,
+    subtotal: item_total,
+    shipping_total,
+    tax_total: 0,
+    discount_total: 0,
+    total: item_total + shipping_total,
+    completed_at: c.completed_order_id ? new Date().toISOString() : null,
+  };
+}
+
+const json = (res: ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+};
+const invalid = (res: ServerResponse, message: string) =>
+  json(res, 400, { type: "invalid_data", message });
+
+function readBody(req: IncomingMessage): Promise<Json> {
+  return new Promise((resolve) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => resolve(raw ? (JSON.parse(raw) as Json) : {}));
+  });
+}
+
+/** Orders placed since start: the e2e checks that a double click places one order. */
+export const orderCount = () => orders.size;
+
+/** Handles a cart/checkout/order route; returns false for any other path. */
+export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL): boolean {
+  const path = url.pathname;
+  const method = req.method ?? "GET";
+  const run = (fn: (body: Json) => void) => {
+    void readBody(req).then(fn);
+    return true;
+  };
+
+  if (path === "/__mock/orders") return (json(res, 200, { count: orderCount() }), true);
+
+  if (path === "/store/carts" && method === "POST") {
+    return run(() => {
+      const c: Cart = { id: nextId("cart"), items: [] };
+      carts.set(c.id, c);
+      json(res, 200, { cart: serialize(c) });
+    });
+  }
+
+  if (path === "/store/shipping-options" && method === "GET") {
+    if (!carts.has(url.searchParams.get("cart_id") ?? "")) return (invalid(res, "cart_id"), true);
+    return (json(res, 200, { shipping_options: shippingOptions }), true);
+  }
+
+  const pc = /^\/store\/payment-collections(?:\/([^/]+)\/payment-sessions)?$/.exec(path);
+  if (pc && method === "POST") {
+    return run((body) => {
+      if (!pc[1]) {
+        const c = carts.get(String(body.cart_id));
+        if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+        c.payment_collection_id ??= nextId("pay_col");
+        return json(res, 200, { payment_collection: { id: c.payment_collection_id } });
+      }
+      const c = [...carts.values()].find((x) => x.payment_collection_id === pc[1]);
+      if (!c) return json(res, 404, { type: "not_found", message: "payment collection" });
+      c.provider_id = String(body.provider_id);
+      json(res, 200, { payment_collection: { id: pc[1] } });
+    });
+  }
+
+  const order = /^\/store\/orders\/([^/]+)$/.exec(path);
+  if (order && method === "GET") {
+    const o = orders.get(order[1]!);
+    return (
+      o ? json(res, 200, { order: o }) : json(res, 404, { type: "not_found", message: "order" }),
+      true
+    );
+  }
+
+  const m =
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|shipping-methods|payment-methods|complete)(?:\/([^/]+))?)?$/.exec(
+      path,
+    );
+  if (!m) return false;
+  const c = carts.get(m[1]!);
+  if (!c)
+    return (json(res, 404, { type: "not_found", message: `Cart id ${m[1]} not found` }), true);
+  const [, , sub, lineId] = m;
+
+  if (!sub && method === "GET") return (json(res, 200, { cart: serialize(c) }), true);
+  if (!sub && method === "POST") {
+    return run((body) => {
+      for (const k of ["email", "shipping_address", "metadata"] as const) {
+        if (body[k] !== undefined) (c as Json)[k] = body[k];
+      }
+      json(res, 200, { cart: serialize(c) });
+    });
+  }
+
+  if (c.completed_order_id && sub !== "complete") {
+    return (invalid(res, "Cart is already completed"), true);
+  }
+
+  if (sub === "line-items" && method === "POST") {
+    return run((body) => {
+      // Add: the variant comes in the body; update (…/line-items/:id): from the line.
+      const existing = lineId ? c.items.find((l) => l.id === lineId) : undefined;
+      if (lineId && !existing) return json(res, 404, { type: "not_found", message: "line item" });
+      const found = stockOf(existing?.variant_id ?? String(body.variant_id));
+      if (!found) return invalid(res, "Variant not found");
+      if (found.v.price_info.call_for_price) {
+        return invalid(res, `Variants with IDs ${found.v.id} do not have a price`);
+      }
+      const line = existing ?? c.items.find((l) => l.variant_id === found.v.id);
+      const quantity = Number(body.quantity) + (lineId ? 0 : (line?.quantity ?? 0));
+      if (quantity > found.stock) {
+        return invalid(res, `Variant ${found.v.id} does not have the required inventory`);
+      }
+      if (line) line.quantity = quantity;
+      else c.items.push({ id: nextId("cali"), variant_id: found.v.id, quantity });
+      json(res, 200, { cart: serialize(c) });
+    });
+  }
+  if (sub === "line-items" && lineId && method === "DELETE") {
+    c.items = c.items.filter((l) => l.id !== lineId);
+    return (
+      json(res, 200, { id: lineId, object: "line-item", deleted: true, parent: serialize(c) }),
+      true
+    );
+  }
+
+  if (sub === "shipping-methods" && method === "POST") {
+    return run((body) => {
+      if (!shippingOptions.some((o) => o.id === body.option_id)) return invalid(res, "option_id");
+      c.shipping_option_id = String(body.option_id);
+      json(res, 200, { cart: serialize(c) });
+    });
+  }
+
+  if (sub === "payment-methods" && method === "GET") {
+    const set = shippingOptions.find((o) => o.id === c.shipping_option_id)?.service_zone
+      .fulfillment_set.type;
+    const shipping = set ? (set === "pickup" ? "pickup" : "delivery") : null;
+    const by_shipping = {
+      delivery: [{ provider_id: COD, code: "cod" }],
+      pickup: [{ provider_id: SHOWROOM, code: "showroom" }],
+    };
+    return (
+      json(res, 200, {
+        shipping,
+        payment_methods: shipping ? by_shipping[shipping] : [],
+        by_shipping,
+      }),
+      true
+    );
+  }
+
+  if (sub === "complete" && method === "POST") {
+    return run(() => {
+      if (c.completed_order_id) {
+        return json(res, 200, { type: "order", order: orders.get(c.completed_order_id) });
+      }
+      const pickup =
+        shippingOptions.find((o) => o.id === c.shipping_option_id)?.service_zone.fulfillment_set
+          .type === "pickup";
+      const error = !c.items.length
+        ? "Cart is empty"
+        : !c.shipping_option_id
+          ? "No shipping method selected"
+          : !c.provider_id
+            ? "Payment sessions are required to complete cart"
+            : c.provider_id === SHOWROOM && !pickup
+              ? "Pay at showroom is only available with store pickup."
+              : c.provider_id === COD && pickup
+                ? "Cash on delivery is only available with home delivery."
+                : null;
+      if (error) return json(res, 400, { type: "not_allowed", message: error });
+      for (const l of c.items) {
+        if (l.quantity > stockOf(l.variant_id)!.stock) {
+          return invalid(res, `Variant ${l.variant_id} does not have the required inventory`);
+        }
+      }
+      const cart = serialize(c);
+      const o: Order = {
+        id: nextId("order"),
+        display_id: 1000 + orders.size + 1,
+        email: cart.email,
+        currency_code: "bdt",
+        items: cart.items,
+        shipping_address: cart.shipping_address,
+        shipping_methods: cart.shipping_methods,
+        metadata: cart.metadata,
+        item_total: cart.item_total,
+        shipping_total: cart.shipping_total,
+        total: cart.total,
+        payment_collections: [{ payment_sessions: [{ provider_id: c.provider_id }] }],
+        created_at: new Date().toISOString(),
+      };
+      orders.set(o.id, o);
+      c.completed_order_id = o.id;
+      json(res, 200, { type: "order", order: o });
+    });
+  }
+
+  return (json(res, 405, { type: "not_allowed", message: `${method} ${path}` }), true);
+}
