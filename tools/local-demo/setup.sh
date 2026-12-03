@@ -1,0 +1,102 @@
+#!/bin/zsh
+# Local demo of one client's full stack (backend + Medusa admin + storefront) with the real
+# catalogue, on its own database so nothing shared is touched. Run from a checkout of main
+# (a git worktree is ideal). See tools/local-demo/README.md.
+#
+#   CATALOGUE=<path to catalogue_merged.json> tools/local-demo/setup.sh
+#
+# Then: tools/local-demo/start.sh   (backend :9200, admin :9200/app, storefront :3200)
+set -euo pipefail
+export PATH=/opt/homebrew/bin:$PATH # Homebrew Node; the nvm Node 14 on this Mac is broken
+
+ROOT=${0:A:h:h:h}
+cd "$ROOT"
+CLIENT=${CLIENT:-tmebd}
+DB=${DEMO_DB:-demo_store}
+REDIS_DB=${DEMO_REDIS_DB:-5}
+BACKEND_PORT=${DEMO_BACKEND_PORT:-9200}
+STORE_PORT=${DEMO_STORE_PORT:-3200}
+PG=${DEMO_PG_CONTAINER:-technova-postgres-1}
+CATALOGUE=${CATALOGUE:-data/$CLIENT/.out/catalogue_merged.json}
+
+[[ -f "$CATALOGUE" ]] || {
+  echo "No catalogue at $CATALOGUE. Build it with packages/catalogue-import (needs the local ERP DB)"
+  echo "or pass CATALOGUE=<path> (e.g. a copy from another worktree)."
+  exit 1
+}
+
+echo "== services (compose Postgres, Redis, Meilisearch)"
+pnpm services:up >/dev/null 2>&1 || true
+
+echo "== .env (repo root) for the backend"
+SECRET=$(openssl rand -hex 24)
+KEY=$(openssl rand -base64 32)
+sed -e "s#^CLIENT=.*#CLIENT=$CLIENT#" \
+    -e "s#/medusa\$#/$DB#" \
+    -e "s#^REDIS_URL=.*#REDIS_URL=redis://localhost:6379/$REDIS_DB#" \
+    -e "s#^STORE_CORS=.*#STORE_CORS=http://localhost:$STORE_PORT#" \
+    -e "s#^ADMIN_CORS=.*#ADMIN_CORS=http://localhost:$BACKEND_PORT#" \
+    -e "s#^AUTH_CORS=.*#AUTH_CORS=http://localhost:$STORE_PORT,http://localhost:$BACKEND_PORT#" \
+    -e "s#^STOREFRONT_URL=.*#STOREFRONT_URL=http://localhost:$STORE_PORT#" \
+    -e "s#^SETTINGS_ENCRYPTION_KEY=.*#SETTINGS_ENCRYPTION_KEY=$KEY#" \
+    .env.example > .env
+echo "PORT=$BACKEND_PORT" >> .env
+echo "REVALIDATE_SECRET=$SECRET" >> .env
+
+echo "== database $DB"
+docker exec "$PG" psql -U technova -d postgres -tc "SELECT 1 FROM pg_database WHERE datname='$DB'" | grep -q 1 \
+  || docker exec "$PG" createdb -U technova "$DB"
+
+echo "== install"
+pnpm install --frozen-lockfile --silent
+
+echo "== migrate, first admin, seed"
+pnpm --filter @technova/backend db:migrate >/dev/null
+pnpm --filter @technova/backend user:bootstrap >/dev/null
+SEED_LOG=$(mktemp)
+pnpm --filter @technova/backend seed 2>&1 | tee "$SEED_LOG" | grep -E "Seeded|Publishable|Roles|Owner" || true
+PK=$(grep -o 'pk_[0-9a-f]*' "$SEED_LOG" | head -1 || true)
+if [[ -z "$PK" ]]; then
+  # The seed is idempotent and prints the key only when it creates it: read it from the DB.
+  PK=$(docker exec "$PG" psql -U technova -d "$DB" -tAc "SELECT token FROM api_key WHERE type='publishable' AND deleted_at IS NULL LIMIT 1")
+fi
+
+echo "== catalogue import"
+mkdir -p "data/$CLIENT/.out"
+[[ "$CATALOGUE" -ef "data/$CLIENT/.out/catalogue_merged.json" ]] || cp "$CATALOGUE" "data/$CLIENT/.out/catalogue_merged.json"
+CLIENT=$CLIENT pnpm --filter @technova/backend import:catalogue 2>&1 | grep -E "products:|Report" || true
+
+echo "== demo stock (about 55% in stock, some low, the rest out)"
+docker exec "$PG" psql -U technova -d "$DB" -c "UPDATE inventory_level SET stocked_quantity = CASE
+  WHEN random() < 0.55 THEN 10 + floor(random() * 40)
+  WHEN random() < 0.6 THEN 1 + floor(random() * 3)
+  ELSE 0 END WHERE deleted_at IS NULL;" >/dev/null
+
+echo "== search index"
+CLIENT=$CLIENT pnpm --filter @technova/backend search:reindex 2>&1 | grep -E "indexed" || true
+
+echo "== storefront env (apps/storefront/.env.local)"
+# No SITE_URL: in production mode it must be a client domain (hosts.ts assertSiteUrl), and a
+# foreign host also makes the locale proxy redirect in a loop. Pages use relative links.
+cat > apps/storefront/.env.local <<ENV
+CLIENT=$CLIENT
+MEDUSA_BACKEND_URL=http://localhost:$BACKEND_PORT
+MEDUSA_PUBLISHABLE_KEY=$PK
+REVALIDATE_SECRET=$SECRET
+MEILISEARCH_HOST=http://localhost:7700
+MEILISEARCH_SEARCH_KEY=$(grep ^MEILI_MASTER_KEY .env | cut -d= -f2)
+ENV
+
+echo "== storefront build"
+# Build tokens on their own first: an incomplete tokens build has left dist/ without
+# tailwind.css before, and Turbopack then caches the failed lookup in .next.
+(cd packages/tokens && CLIENT=$CLIENT pnpm build >/dev/null)
+[[ -f packages/tokens/dist/tailwind.css ]] || { echo "tokens build incomplete"; exit 1; }
+if [[ -d apps/storefront/.next ]]; then
+  mv apps/storefront/.next "apps/storefront/.next-old-$(date +%s)"
+fi
+(cd apps/storefront && CLIENT=$CLIENT pnpm build >/dev/null)
+
+echo
+echo "SETUP DONE. Start with: tools/local-demo/start.sh"
+echo "Admin login: $(grep ^BOOTSTRAP_ADMIN_EMAIL .env | cut -d= -f2) / password from BOOTSTRAP_ADMIN_PASSWORD in .env"
