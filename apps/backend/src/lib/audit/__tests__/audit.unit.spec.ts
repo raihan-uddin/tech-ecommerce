@@ -1,4 +1,4 @@
-import { fieldNames, findSnapshot, genericAction } from "../core-writes";
+import { auditBody, fieldNames, findSnapshot, genericAction, levels } from "../core-writes";
 import { isSecretKey, MASK, maskSecrets } from "../record";
 
 describe("audit secrets mask (#294, security review M3)", () => {
@@ -26,16 +26,33 @@ describe("audit secrets mask (#294, security review M3)", () => {
     "cookie",
     "key",
     "credentials",
+    // #663 A1: fragments inside words
+    "clientsecret",
+    "accessToken",
+    "refreshtoken",
+    "xapikey",
+    "privatekeypem",
+    "oauth",
+    "oauth_code",
+    "db_pwd",
+    "bearer",
+    "bearertoken",
   ])("masks %s", (key) => {
     expect(isSecretKey(key)).toBe(true);
   });
 
-  it.each(["email", "shipping_address", "shipping_methods", "title", "rate", "opinion", "monkey"])(
-    "keeps %s",
-    (key) => {
-      expect(isSecretKey(key)).toBe(false);
-    },
-  );
+  it.each([
+    "email",
+    "shipping_address",
+    "shipping_methods",
+    "shipping_option_id",
+    "title",
+    "rate",
+    "opinion",
+    "monkey",
+  ])("keeps %s", (key) => {
+    expect(isSecretKey(key)).toBe(false);
+  });
 
   it("masks at any depth, keeps empty values, strips NUL characters", () => {
     expect(
@@ -54,6 +71,20 @@ describe("audit secrets mask (#294, security review M3)", () => {
       badkey: "v",
       empty_secret: "",
       rate: 7.5,
+    });
+  });
+
+  it("strips query strings and fragments from URL values (A1)", () => {
+    expect(
+      maskSecrets({
+        callback: "https://shop.example.test/cb?token=abc&x=1#frag",
+        thumbnail: "HTTPS://cdn.example.test/a.jpg?sig=zzz",
+        note: "see ?not a url",
+      }),
+    ).toEqual({
+      callback: "https://shop.example.test/cb",
+      thumbnail: "HTTPS://cdn.example.test/a.jpg",
+      note: "see ?not a url",
     });
   });
 });
@@ -88,6 +119,47 @@ describe("audit action names and snapshots", () => {
     expect(at("/admin/products/prod_1/variants/batch")).toBe("price.batch");
     expect(at("/admin/price-lists/pl_1/prices/batch")).toBe("price_list.prices");
     expect(at("/admin/orders/export")).toBeNull();
+  });
+
+  it("personal data keeps field names only: draft orders, transfers, PII keys anywhere (A2)", () => {
+    const names = (path: string, body: unknown) =>
+      (auditBody(path, body) as { fields?: string[] }).fields;
+    expect(names("/admin/draft-orders", { region_id: "r", items: [] })).toEqual([
+      "region_id",
+      "items",
+    ]);
+    expect(names("/admin/draft-orders/d_1/edit/items", { items: [] })).toEqual(["items"]);
+    expect(names("/admin/orders/o_1/transfer", { customer_id: "c" })).toEqual(["customer_id"]);
+    expect(
+      names("/admin/stock-locations", { name: "Showroom", address: { city: "Dhaka" } }),
+    ).toEqual(["name", "address", "address.city"]);
+    expect(names("/admin/x", { list: [{ meta: { contact_phone: "017" } }] })).toEqual(["list"]);
+    expect(names("/admin/x", { first_name: "R" })).toEqual(["first_name"]);
+    expect(auditBody("/admin/product-categories", { name: "Cameras" })).toEqual({
+      name: "Cameras",
+    });
+  });
+
+  it("stock batch snapshots read every level with one query (A3)", async () => {
+    const graph = jest.fn().mockResolvedValue({
+      data: [
+        { inventory_item_id: "i1", location_id: "l1", stocked_quantity: 3 },
+        { inventory_item_id: "i2", location_id: "l2", stocked_quantity: 5 },
+        { inventory_item_id: "i1", location_id: "l2", stocked_quantity: 9 },
+      ],
+    });
+    const container = { resolve: () => ({ graph }) } as never;
+    const pairs = Array.from({ length: 300 }, (_, n) => [`i${n}`, "l1"] as [string, string]);
+    pairs.push(["i2", "l2"]);
+    const out = await levels(container, pairs);
+    expect(graph).toHaveBeenCalledTimes(1);
+    expect(graph.mock.calls[0][0].filters.location_id).toEqual(["l1", "l2"]);
+    expect(out["i1:l1"]).toEqual({ stocked_quantity: 3 });
+    expect(out["i2:l2"]).toEqual({ stocked_quantity: 5 });
+    expect(out["i5:l1"]).toBeNull();
+    expect(out).not.toHaveProperty("i1:l2"); // fetched but not asked for
+    expect(await levels(container, [])).toEqual({});
+    expect(graph).toHaveBeenCalledTimes(1);
   });
 
   it("customer routes keep field names only", () => {
