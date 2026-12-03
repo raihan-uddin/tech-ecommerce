@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk";
 import { syncSearchProducts } from "../../lib/search/sync";
+import { revalidateProducts } from "../../lib/storefront-revalidate";
 
 export type SyncSearchInput = {
   product_ids?: string[];
@@ -38,6 +39,7 @@ export const syncSearchStep = createStep(
         );
       }
       await syncSearchProducts(container, ids);
+      await revalidateProducts(container, ids); // storefront pages too (#737)
     } catch (err) {
       container
         .resolve(ContainerRegistrationKeys.LOGGER)
