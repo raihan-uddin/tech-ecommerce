@@ -1,11 +1,13 @@
-import { loadClient } from "@technova/clients";
+import { listClients, loadClient } from "@technova/clients";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import { toSiteConfig } from "./src/lib/site-config.ts";
 
 // The client is chosen at build time (CLIENT=<id>). Only the public subset is inlined into the
 // app; business details (phone, address) come from admin settings at runtime (issue 367).
-const site = toSiteConfig(loadClient());
+// `pnpm typecheck` sets TN_TYPEGEN: route types do not depend on the client, so any one will do.
+const id = process.env.CLIENT ?? (process.env.TN_TYPEGEN ? listClients()[0] : undefined);
+const site = toSiteConfig(loadClient(id));
 
 const nextConfig: NextConfig = {
   env: { TN_SITE: JSON.stringify(site) },
