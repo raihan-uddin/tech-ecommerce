@@ -157,6 +157,12 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/cost", need: key("cost.edit") },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
+  // Demand board (#322): lists hold customer contact details.
+  { methods: ["GET"], path: "/admin/demand/summary", need: key("demand.view") },
+  { methods: ["GET"], path: "/admin/demand/alerts", need: key("demand.view") },
+  { methods: ["GET"], path: "/admin/demand/requests", need: key("demand.view") },
+  { methods: ["POST"], path: "/admin/demand/alerts/:id", need: key("demand.edit") },
+  { methods: ["POST"], path: "/admin/demand/requests/:id", need: key("demand.edit") },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
   { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },

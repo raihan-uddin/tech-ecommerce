@@ -201,6 +201,8 @@ export const SELF_AUDITED = [
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
   "/admin/variants/:id/cost",
+  "/admin/demand/alerts/:id",
+  "/admin/demand/requests/:id",
 ];
 
 /** Customer data: only field names reach the audit log, never values (decision M5). */

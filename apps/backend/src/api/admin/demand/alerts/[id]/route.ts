@@ -1,0 +1,25 @@
+import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { z } from "@medusajs/framework/zod";
+import { auditActor } from "../../../../../lib/audit/actor";
+import { updateStockAlertWorkflow } from "../../../../../workflows/demand/admin-demand";
+
+export const UpdateAlertBody = z
+  .object({ status: z.enum(["active", "notified", "cancelled"]) })
+  .strict();
+
+/**
+ * POST /admin/demand/alerts/:id {status} (`demand.edit`): cancel an alert, re-activate it, or
+ * mark it notified by hand (e.g. after a phone call). Audited.
+ */
+export async function POST(
+  req: MedusaRequest<z.infer<typeof UpdateAlertBody>>,
+  res: MedusaResponse,
+) {
+  const { result } = await updateStockAlertWorkflow(req.scope).run({
+    input: { id: req.params.id!, status: req.validatedBody.status, actor: auditActor(req) },
+  });
+  const { id, variant_id, product_id, email, phone, status, created_at, notified_at } = result;
+  res.json({
+    alert: { id, variant_id, product_id, email, phone, status, created_at, notified_at },
+  });
+}

@@ -1,8 +1,16 @@
-import { defineMiddlewares, validateAndTransformBody } from "@medusajs/framework/http";
+import {
+  authenticate,
+  defineMiddlewares,
+  validateAndTransformBody,
+} from "@medusajs/framework/http";
+import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
+import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
+import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
+import { rateLimit } from "../lib/rate-limit";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { protectLastOwner } from "../lib/rbac/owners";
 
@@ -81,6 +89,54 @@ export default defineMiddlewares({
       matcher: "/admin/variants/:id/cost",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetCostBody)],
+    },
+    {
+      matcher: "/admin/demand/alerts/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateAlertBody)],
+    },
+    {
+      matcher: "/admin/demand/requests/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateRequestBody)],
+    },
+    // Public demand forms (#185, #186): no account needed (a signed-in customer is linked),
+    // validated, then rate-limited per IP and per contact. Limits allow a shared mobile IP.
+    {
+      matcher: "/store/demand/alerts",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(StoreCreateAlert),
+        rateLimit({
+          name: "demand-alert",
+          windowSec: 600,
+          perIp: 30,
+          perIdentifier: 10,
+          identifiers: (req) => {
+            const b = req.validatedBody as { email?: string; phone?: string };
+            return [b.email, b.phone];
+          },
+        }),
+      ],
+    },
+    {
+      matcher: "/store/demand/requests",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(StoreCreateRequest),
+        rateLimit({
+          name: "demand-request",
+          windowSec: 600,
+          perIp: 20,
+          perIdentifier: 5,
+          identifiers: (req) => {
+            const b = req.validatedBody as { email?: string; phone?: string };
+            return [b.email, b.phone];
+          },
+        }),
+      ],
     },
     { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields] },
     { matcher: "/store/products/:id", methods: ["GET"], middlewares: [addLinkedFields] },
