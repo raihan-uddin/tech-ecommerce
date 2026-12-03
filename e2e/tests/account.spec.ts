@@ -11,6 +11,8 @@ test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_UR
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 /** Test-only password for mock accounts (matches the 10+ characters with a digit rule). */
 const PASSWORD = `camera-${"pass"}1`;
+/** The publishable key matters on a real backend (the mock ignores it). */
+const PK = { "x-publishable-api-key": process.env.MEDUSA_PUBLISHABLE_KEY ?? "pk_mock" };
 const newPhone = () => `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 type Json = Record<string, unknown>;
@@ -28,7 +30,7 @@ async function customer(
   });
   const { token: registration } = (await reg.json()) as { token: string };
   await request.post(`${MOCK}/store/customers`, {
-    headers: { authorization: `Bearer ${registration}` },
+    headers: { ...PK, authorization: `Bearer ${registration}` },
     data: { first_name: first, last_name: "Ahmed", ...(email ? { email } : {}) },
   });
   const login = await request.post(`${MOCK}/auth/customer/phonepass`, {
@@ -511,7 +513,7 @@ test("checkout starts from the default saved address", async ({ page, request, i
   const token = await customer(request, phone);
   const save = (line: string, city: string, is_default_shipping: boolean) =>
     request.post(`${MOCK}/store/customers/me/addresses`, {
-      headers: { authorization: `Bearer ${token}` },
+      headers: { ...PK, authorization: `Bearer ${token}` },
       data: {
         address_name: "home",
         first_name: "Karim Ahmed",
