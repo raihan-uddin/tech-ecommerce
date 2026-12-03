@@ -82,7 +82,11 @@ function SearchForm({ locale, t, compact }: { locale: Locale; t: HeaderT; compac
   );
 }
 
-/** Desktop category bar with a mega menu per top category (F-07b 252:44870). SSR links, CSS open. */
+/**
+ * Desktop category bar with a mega menu per top category (F-07b 252:44870). SSR links, CSS open.
+ * Spacing as in the master header (45:16830): no gap between items and a small arrow, so the
+ * launch category list fits one row from 1280 up (issue 762). A longer list still wraps.
+ */
 function CategoryBar({
   locale,
   t,
@@ -98,19 +102,21 @@ function CategoryBar({
       aria-label={t("mainNav")}
       className="border-b border-line-default bg-surface-card"
     >
-      <ul className="relative mx-auto flex max-w-page flex-wrap items-center gap-x-1 px-gutter">
+      <ul className="relative mx-auto flex max-w-page flex-wrap items-center px-gutter">
         {categories.map((c) => (
           <li key={c.id} data-menu className="group">
             <a
               href={href(c.path, locale)}
               className={cx(
-                "flex items-center gap-1 border-b-3 border-transparent px-1.5 py-3 text-body font-medium text-fg-primary",
+                "flex items-center gap-0.5 border-b-3 border-transparent px-1.5 py-3 text-body font-medium whitespace-nowrap text-fg-primary",
                 "group-hover:border-brand-primary group-focus-within:border-brand-primary",
                 focus,
               )}
             >
               {c.name}
-              {c.children.length ? <IconChevronDown size={16} className="text-fg-muted" /> : null}
+              {c.children.length ? (
+                <IconChevronDown size={16} className="size-3 text-fg-muted" />
+              ) : null}
             </a>
             {c.children.length ? (
               <div

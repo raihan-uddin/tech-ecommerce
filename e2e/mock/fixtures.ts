@@ -20,15 +20,30 @@ const tree: [string, string, string | null, Record<string, unknown> | null][] = 
   ["ip-camera", "IP Camera", "cctv-camera", { icon: "camera", featured: true }],
   ["hd-analog-camera", "HD Analog Camera", "cctv-camera", { icon: "camera", featured: true }],
   ["wifi-camera", "Wi-Fi Camera", "cctv-camera", { icon: "router", featured: true }],
-  ["recorder", "Recorder (NVR / DVR)", null, { icon: "hdd", featured: true }],
+  [
+    "recorder",
+    "Recorder (NVR / DVR)",
+    null,
+    { icon: "hdd", featured: true, name_bn: "রেকর্ডার (NVR / DVR)" },
+  ],
   ["nvr", "NVR", "recorder", { icon: "hdd", featured: true }],
   ["dvr-xvr", "DVR / XVR", "recorder", null],
-  ["network", "Network", null, { icon: "network-switch" }],
+  ["network", "Network", null, { icon: "network-switch", name_bn: "নেটওয়ার্ক" }],
   ["poe-switch", "PoE Switch", "network", { icon: "network-switch", featured: true }],
-  ["storage", "Storage", null, { icon: "hdd" }],
+  ["storage", "Storage", null, { icon: "hdd", name_bn: "স্টোরেজ" }],
   ["hard-disk-storage", "Hard Disk & Memory", "storage", null],
-  ["power", "Power", null, { icon: "ups" }],
-  ["access-intercom", "Access & Intercom", null, { icon: "door" }],
+  ["power", "Power", null, { icon: "ups", name_bn: "পাওয়ার" }],
+  ["ups-power", "UPS & Power Supply", "power", null],
+  ["access-intercom", "Access & Intercom", null, { icon: "door", name_bn: "অ্যাক্সেস ও ইন্টারকম" }],
+  ["access-control", "Access Control & Attendance", "access-intercom", null],
+  // The rest of the launch top level, each with a child (so each has a menu arrow): the desktop
+  // category bar is then as full as a real store's.
+  ["display-media", "Display & Media", null, { name_bn: "ডিসপ্লে ও মিডিয়া" }],
+  ["monitor", "Monitor", "display-media", null],
+  ["office", "Office & Computer", null, { name_bn: "অফিস ও কম্পিউটার" }],
+  ["computer-accessories", "Computer Accessories", "office", null],
+  ["accessories", "Accessories", null, { name_bn: "অ্যাক্সেসরিজ" }],
+  ["cable-connectors", "Cable & Connectors", "accessories", null],
 ];
 
 export const categories: Cat[] = tree.map(([handle, name, parent, metadata], i) => ({

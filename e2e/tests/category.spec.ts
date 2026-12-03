@@ -74,6 +74,70 @@ test("changing the sort submits the form and keeps allowlisted params only", asy
   await expect(page.getByLabel("Sort by")).toHaveValue("price_asc");
 });
 
+// Issue 762. The mock has the launch store's nine top categories, each with a menu arrow.
+test("desktop: the category bar is one row at 1440 and 1280", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop header");
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/cctv-camera/ip-camera");
+    const tops = await page
+      .getByRole("navigation", { name: "Product categories" })
+      .locator("ul")
+      .first()
+      .locator(":scope > li")
+      .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(tops).toHaveLength(9);
+    expect(new Set(tops).size, `rows at ${width}`).toBe(1);
+  }
+});
+
+test("mobile: the first products are on the first screen; chips are one scrolling row", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "mobile listing");
+  for (const path of ["/cctv-camera/ip-camera", "/bn/cctv-camera/ip-camera"]) {
+    await page.goto(path);
+    // Whole card visible (the bottom navigation covers the last 64 px of the screen).
+    const box = await page.getByTestId("product-grid").locator(":scope > li").first().boundingBox();
+    expect(box!.y + box!.height, path).toBeLessThanOrEqual(page.viewportSize()!.height - 64);
+    const chipTops = await page
+      .locator("main header nav li")
+      .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(new Set(chipTops).size, path).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      page.viewportSize()!.width,
+    );
+  }
+});
+
+test("mobile filter sheet: result count, sort and availability, Clear all", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "mobile sheet");
+  await page.goto("/cctv-camera/ip-camera");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Filters" });
+  // The count of the current results, until a choice changes.
+  await expect(sheet.getByRole("button", { name: "Show 30 results" })).toBeVisible();
+  await sheet.getByLabel("Sort by").selectOption("price_asc");
+  await sheet.getByRole("checkbox", { name: "In stock only" }).check();
+  await sheet.getByRole("button", { name: "Show results", exact: true }).click();
+  await expect(page).toHaveURL(/in_stock=1/);
+  await expect(page).toHaveURL(/sort=price_asc/);
+  await expect(
+    page.getByTestId("product-grid").locator('li[data-stock="out_of_stock"]'),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Filters (1)" }).click();
+  await page
+    .getByRole("dialog", { name: "Filters" })
+    .getByRole("link", { name: "Clear all" })
+    .click();
+  await expect(page).not.toHaveURL(/in_stock/);
+  await expect(page).toHaveURL(/sort=price_asc/);
+});
+
 test("wrong parent path redirects to the one canonical URL", async ({ request }) => {
   const res = await request.get("/ip-camera", { maxRedirects: 0 });
   expect(res.status()).toBe(308);

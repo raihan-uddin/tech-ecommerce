@@ -58,17 +58,26 @@ export default async function SearchPage({ params, searchParams }: Props) {
   // Kept on filter changes: the query, sort, size and availability (page resets).
   const keep: [string, string][] = [["q", q], ...new URLSearchParams(listingQuery(state))];
   const pageQuery = new URLSearchParams([...keep, ...filterEntries(filters)]).toString();
-  const { sidebar, chips } = result?.indexed
+  const sortOptions = (Object.keys(sortLabels) as ListingState["sort"][]).map((s) => ({
+    value: s,
+    label: sortLabels[s],
+  }));
+  const { sidebar, sheet, chips } = result
     ? await listingFilters({
         locale,
         basePath,
         keep,
         filters,
-        facets: result.facets,
+        // Facets only when the results came from the index (the fallback has no counts).
+        facets: result.indexed ? result.facets : {},
         definitions: [],
-        brands: await listBrands(),
+        brands: result.indexed ? await listBrands() : [],
+        sort: state.sort,
+        sortOptions,
+        inStock: state.inStock,
+        total: result.total,
       })
-    : { sidebar: null, chips: null };
+    : { sidebar: null, sheet: null, chips: null };
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5">
@@ -112,17 +121,15 @@ export default async function SearchPage({ params, searchParams }: Props) {
           {sidebar}
           <section aria-label={t("heading")} className="flex flex-col gap-4 lg:col-span-3">
             {chips}
-            <div className="rounded-card border border-line-default bg-surface-card p-4">
+            <div className="flex items-stretch gap-2 lg:justify-end lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-4">
+              {sheet}
               <ListingControls
                 action={basePath}
                 hidden={[["q", q], ...filterEntries(filters)]}
                 sort={state.sort}
                 limit={String(state.limit)}
                 inStock={state.inStock}
-                sortOptions={(Object.keys(sortLabels) as ListingState["sort"][]).map((s) => ({
-                  value: s,
-                  label: sortLabels[s],
-                }))}
+                sortOptions={sortOptions}
                 limitOptions={["20", "40", "60"].map((v) => ({ value: v, label: v }))}
                 labels={{
                   filters: tCategory("filters"),

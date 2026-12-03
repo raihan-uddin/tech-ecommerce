@@ -173,20 +173,31 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const to = listing.from + listing.items.length - 1;
   // Kept on filter changes: sort, size and availability (page resets).
   const keep: [string, string][] = [...new URLSearchParams(listingQuery(state))];
-  const { sidebar, chips: filterChips } = listing.indexed
-    ? await listingFilters({
-        locale,
-        basePath,
-        keep,
-        filters,
-        facets: listing.facets,
-        definitions,
-        brands: await listBrands(),
-      })
-    : { sidebar: null, chips: null };
+  const sortOptions = (Object.keys(sortLabels) as ListingState["sort"][]).map((s) => ({
+    value: s,
+    label: sortLabels[s],
+  }));
+  const {
+    sidebar,
+    sheet,
+    chips: filterChips,
+  } = await listingFilters({
+    locale,
+    basePath,
+    keep,
+    filters,
+    // Facets only when the listing came from the index (the fallback has no counts).
+    facets: listing.indexed ? listing.facets : {},
+    definitions,
+    brands: listing.indexed ? await listBrands() : [],
+    sort: state.sort,
+    sortOptions,
+    inStock: state.inStock,
+    total: listing.total,
+  });
 
   return (
-    <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5">
+    <main id="main" className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-5 md:gap-6">
       {jsonLd({
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
@@ -214,23 +225,27 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         items={crumbs.map(({ label, href }) => ({ label, href }))}
       />
 
-      <header className="flex flex-col gap-3.5 rounded-card border border-line-default bg-surface-card p-6">
-        <h1 className="text-h1 text-fg-primary">{t("title", { category: node.name })}</h1>
+      {/* Phones (M03 27:15015): no card, smaller title and one row of chips, so the first products
+          are on the first screen (issue 762). */}
+      <header className="flex flex-col gap-2 md:gap-3.5 md:rounded-card md:border md:border-line-default md:bg-surface-card md:p-6">
+        <h1 className="text-h2 text-fg-primary md:text-h1">
+          {t("title", { category: node.name })}
+        </h1>
         <p className="text-body text-fg-secondary">
           {t("count", { count: total, n: formatNumber(total) })}
         </p>
         {chips.length ? (
           <nav aria-label={t("subcategories")}>
-            <ul className="flex flex-wrap gap-2">
+            <ul className="flex gap-2 max-md:-mx-gutter max-md:overflow-x-auto max-md:px-gutter max-md:py-1 md:flex-wrap">
               {chips.map((c) => {
                 const current = c.id === node.id;
                 return (
-                  <li key={c.id}>
+                  <li key={c.id} className="shrink-0">
                     <a
                       href={href(c.path, locale)}
                       aria-current={current ? "page" : undefined}
                       className={cx(
-                        "inline-flex min-h-11 items-center rounded-full border px-3.5 text-body font-medium md:min-h-9",
+                        "inline-flex min-h-11 items-center rounded-full border px-3.5 text-body font-medium whitespace-nowrap md:min-h-9",
                         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                         current
                           ? "border-brand-primary bg-brand-primary-soft text-brand-primary-text"
@@ -255,8 +270,12 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         {sidebar}
         <section aria-labelledby="listing-heading" className="flex flex-col gap-4 lg:col-span-3">
           {filterChips}
-          <div className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-4">
-            <h2 id="listing-heading" className="text-body text-fg-secondary" aria-live="polite">
+          <div className="flex items-stretch gap-2 lg:items-center lg:justify-between lg:gap-5 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-4">
+            <h2
+              id="listing-heading"
+              className="text-body text-fg-secondary max-lg:sr-only"
+              aria-live="polite"
+            >
               {listing.total
                 ? t("showing", {
                     from: formatNumber(listing.from),
@@ -265,16 +284,14 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                   })
                 : t("count", { count: 0, n: "0" })}
             </h2>
+            {sheet}
             <ListingControls
               action={basePath}
               hidden={filterEntries(filters)}
               sort={state.sort}
               limit={String(state.limit)}
               inStock={state.inStock}
-              sortOptions={(Object.keys(sortLabels) as ListingState["sort"][]).map((s) => ({
-                value: s,
-                label: sortLabels[s],
-              }))}
+              sortOptions={sortOptions}
               limitOptions={["20", "40", "60"].map((v) => ({ value: v, label: v }))}
               labels={{
                 filters: t("filters"),
