@@ -102,7 +102,12 @@ describe("R2 file provider (#22)", () => {
 
   it("public uploads keep only the base name, so no public key starts with private/ (B1)", async () => {
     const { service, pub, priv } = setup();
-    for (const filename of ["private/a.png", "x/private/a.png"]) {
+    for (const filename of [
+      "private/a.png",
+      "x/private/a.png",
+      "private\\a.png",
+      "x\\private\\a.png",
+    ]) {
       await service.upload({ filename, mimeType: "image/png", content: "", access: "public" });
       await service.getUploadStream({ filename, mimeType: "image/png" } as never);
       await service.getPresignedUploadUrl({ filename, mimeType: "image/png", access: "public" });
@@ -112,7 +117,7 @@ describe("R2 file provider (#22)", () => {
       ...pub.getUploadStream.mock.calls,
       ...pub.getPresignedUploadUrl.mock.calls,
     ].map((c) => (c as unknown as [{ filename: string }])[0].filename);
-    expect(names).toEqual(Array(6).fill("a.png"));
+    expect(names).toEqual(Array(12).fill("a.png"));
     expect(priv.upload).not.toHaveBeenCalled();
   });
 

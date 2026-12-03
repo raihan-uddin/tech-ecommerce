@@ -58,7 +58,8 @@ export function isPrivateUpload(file: {
  * private one. Only the base name is used; the private bucket adds its own `private/` prefix.
  */
 function baseName<T extends { filename: string }>(file: T): T {
-  return { ...file, filename: path.posix.basename(file.filename) };
+  // file-s3 turns "\\" into "/", so treat backslashes as separators too.
+  return { ...file, filename: path.posix.basename(file.filename.replace(/\\/g, "/")) };
 }
 
 type PresignedUpload = {
