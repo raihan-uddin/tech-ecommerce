@@ -151,6 +151,13 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/users/:id/role",
     need: any("staff.manage", "staff.invite_limited"),
   },
+  { methods: ["GET"], path: "/admin/staff", need: any("staff.manage", "staff.invite_limited") },
+  // staff.invite_limited may invite with Sales / Warehouse only; nobody as Owner: in the route.
+  {
+    methods: ["POST"],
+    path: "/admin/staff/invites",
+    need: any("staff.manage", "staff.invite_limited"),
+  },
   { methods: ["POST"], path: "/admin/users/:id/disable", need: key("staff.manage") },
   { methods: ["POST"], path: "/admin/users/:id/enable", need: key("staff.manage") },
   // Cost and margin are added only with cost.view (in the route and by the response filter).
