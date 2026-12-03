@@ -13,6 +13,19 @@
 	header -Server
 }
 
+# Every upstream sees the real client IP (for the audit log and rate limits): Cloudflare sets
+# CF-Connecting-IP and overwrites any client-supplied value; X-Forwarded-For and X-Real-IP from
+# the client are replaced, never trusted. Medusa is reachable only through Caddy (no published
+# ports), so nothing can bypass this. Every public request is HTTPS at Cloudflare, so upstreams
+# are told https (secure cookies) although the tunnel hop is plain HTTP.
+(upstream) {
+	reverse_proxy {args[0]} {
+		header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+		header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+		header_up X-Forwarded-Proto https
+	}
+}
+
 # admin. and cms. sit behind Cloudflare Access. Access adds Cf-Access-Jwt-Assertion (a JWT) to
 # every request it lets through; a request without a JWT-shaped value did not pass Access, so
 # it is refused here. (Shape check only: the origin is reachable through the tunnel alone, and
@@ -32,7 +45,7 @@ http://{$DOMAIN}:8080, http://www.{$DOMAIN}:8080 {
 	import common
 	@not_public path /admin* /api*
 	respond @not_public 404
-	reverse_proxy storefront:3000
+	import upstream storefront:3000
 }
 
 # Payload CMS admin (same storefront app), behind Access.
@@ -40,7 +53,7 @@ http://cms.{$DOMAIN}:8080 {
 	import common
 	import cloudflare_access
 	handle {
-		reverse_proxy storefront:3000
+		import upstream storefront:3000
 	}
 }
 
@@ -52,11 +65,11 @@ http://api.{$DOMAIN}:8080 {
 	import common
 	@search path /indexes/products/search /multi-search
 	handle @search {
-		reverse_proxy meilisearch:7700
+		import upstream meilisearch:7700
 	}
 	@medusa path /store/* /auth/customer/* /hooks/* /health
 	handle @medusa {
-		reverse_proxy medusa-server:9000
+		import upstream medusa-server:9000
 	}
 	handle {
 		respond 404
@@ -69,7 +82,7 @@ http://admin.{$DOMAIN}:8080 {
 	import cloudflare_access
 	@medusa_admin path /app /app/* /admin/* /auth/user/*
 	handle @medusa_admin {
-		reverse_proxy medusa-server:9000
+		import upstream medusa-server:9000
 	}
 	handle / {
 		redir * /app 302
