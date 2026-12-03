@@ -336,7 +336,8 @@ export function mergeProduct(
   if (excluded) flags.push("excluded_by_owner");
   const blocking = flags.filter((f) => BLOCKING_FLAGS.has(f));
   const needsCheck = blocking.length > 0 || flags.includes("attributes_need_check");
-  const hasPhoto = !!local || !!manufacturerUrl;
+  // A manufacturer image from low-confidence research may show the wrong product: not a photo.
+  const hasPhoto = !!local || (!!manufacturerUrl && trusted);
   // Launch gate (owner rule, 3 Dec): leaf category + name + (brand or real model number); a missing
   // price means call for price. A known or researched-generic brand counts as a brand.
   const draftReasons: string[] = [];
