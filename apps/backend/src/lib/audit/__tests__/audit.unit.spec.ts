@@ -149,6 +149,8 @@ describe("audit action names and snapshots", () => {
       "national_id",
       "nid",
       "nid-number",
+      "customer_nid",
+      "nid_no",
     ]) {
       expect([key, names("/admin/x", { [key]: "v" })]).toEqual([key, [key]]);
     }
@@ -169,6 +171,14 @@ describe("audit action names and snapshots", () => {
     expect(names("/admin/order-changes/oc_1", { carry_over_promotions: true })).toEqual([
       "carry_over_promotions",
     ]);
+    for (const path of [
+      "/admin/returns/r_1/request",
+      "/admin/claims",
+      "/admin/exchanges/e_1/inbound/items",
+      "/admin/fulfillments/f_1/shipment",
+    ]) {
+      expect([path, names(path, { internal_note: "n" })]).toEqual([path, ["internal_note"]]);
+    }
     expect(auditBody("/admin/product-categories", { name: "Cameras" })).toEqual({
       name: "Cameras",
     });
