@@ -3,6 +3,7 @@
   "excludeItemIds": [1],
   "placeholderCodePattern": "^TME-\\d+$",
   "skuFallbackPrefix": "TME-",
+  "stockLocation": "showroom",
   "publishRequiresPhoto": false,
   "excludeErpCategories": ["MULTIMEDIA PROJECTOR RENT", "MULTIMEDIA PROJECTOR WITH SCREEN RENT"],
   "metreNamePattern": "\\bCABLE\\b|\\bCAT[ -]?6\\b|\\bUTP\\b|\\bFIBER\\b",

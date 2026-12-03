@@ -74,11 +74,14 @@ export function paginationRange(page: number, total: number): Array<number | nul
 
 /** Default URLs: "?page=n", and the bare path for page 1 (self-canonical, technical-seo-spec §3). */
 export function pageHref(basePath: string, page: number, query?: string): string {
+  // Same-origin absolute path only ("/c/nvr"), never "//host" or a full URL.
+  if (!/^\/(?!\/)/.test(basePath))
+    throw new Error(`pageHref: basePath must start with a single "/", got "${basePath}"`);
   const params = new URLSearchParams(query);
   if (page > 1) params.set("page", String(page));
   else params.delete("page");
   const qs = params.toString();
-  return qs ? `${basePath}?${qs}` : basePath || "?";
+  return qs ? `${basePath}?${qs}` : basePath;
 }
 
 export interface PaginationProps {
