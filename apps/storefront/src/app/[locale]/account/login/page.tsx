@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { LoginForm } from "../../../../components/auth/AuthForms.tsx";
 import { AuthShell } from "../../../../components/auth/AuthShell.tsx";
+import { ClearSignedIn } from "../../../../components/shell/SignedIn.tsx";
 import { safeNext } from "../../../../lib/auth.ts";
 import { currentCustomer } from "../../../../lib/account.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
@@ -49,6 +50,7 @@ export default async function LoginPage({ params, searchParams }: Props) {
         </>
       }
     >
+      <ClearSignedIn />
       <LoginForm next={next} phone={phone} />
     </AuthShell>
   );

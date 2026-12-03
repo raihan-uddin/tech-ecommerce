@@ -17,6 +17,7 @@ import { hasContentPage } from "../../lib/content.ts";
 import { accountsLive, routes } from "../../lib/routes.ts";
 import { MegaMenuEscape } from "./MegaMenuEscape.tsx";
 import { MenuButton } from "./MenuButton.tsx";
+import { SignedIn } from "./SignedIn.tsx";
 
 export type HeaderT = Awaited<ReturnType<typeof getTranslations<"header">>>;
 
@@ -70,11 +71,16 @@ function SearchForm({ locale, t, compact }: { locale: Locale; t: HeaderT; compac
       </span>
       <button
         type="submit"
-        className={cx(
-          "min-h-11 bg-brand-primary px-5 text-body font-semibold text-brand-on-primary hover:brightness-95",
-          focus,
-          compact && "sr-only",
-        )}
+        // Phones submit from the keyboard: the button is for screen readers only there, with no
+        // size of its own (issue 761: its padding used to leave a clipped 40 px box).
+        className={
+          compact
+            ? "sr-only"
+            : cx(
+                "min-h-11 bg-brand-primary px-5 text-body font-semibold text-brand-on-primary hover:brightness-95",
+                focus,
+              )
+        }
       >
         {t("searchButton")}
       </button>
@@ -219,7 +225,9 @@ export function Header(p: HeaderProps) {
               <IconUser />
               <span className="flex flex-col">
                 <span className="text-body font-semibold">{t("account")}</span>
-                <span className="text-caption text-fg-inverse/75">{t("signIn")}</span>
+                <span className="text-caption text-fg-inverse/75">
+                  <SignedIn yes={t("myAccount")} no={t("signIn")} />
+                </span>
               </span>
             </a>
           ) : null}
@@ -261,7 +269,10 @@ export function Header(p: HeaderProps) {
           >
             <IconMenu />
           </MenuButton>
-          <a href={href(routes.home, locale)} className={cx("min-w-0 rounded-sm", focus)}>
+          <a
+            href={href(routes.home, locale)}
+            className={cx("tap-target min-w-0 rounded-sm", focus)}
+          >
             <Logo logo={p.logo} name={p.name} height={32} />
           </a>
           <span className="flex-1" />
