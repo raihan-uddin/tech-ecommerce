@@ -117,6 +117,19 @@ export default defineConfig({
     // Business details and store rules (data-model.md §2.8).
     { resolve: "./src/modules/shop-settings" },
     {
+      // Order emails (#487): Brevo free tier; the key comes from the integrations store.
+      resolve: "@medusajs/medusa/notification",
+      options: {
+        providers: [
+          {
+            resolve: "./src/modules/notification-brevo",
+            id: "brevo",
+            options: { channels: ["email"] },
+          },
+        ],
+      },
+    },
+    {
       // COD = Medusa's built-in pp_system_default; pay at showroom = pp_showroom_default (#625).
       resolve: "@medusajs/medusa/payment",
       options: {
