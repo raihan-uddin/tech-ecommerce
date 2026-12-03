@@ -94,6 +94,16 @@ export function upsertSource(rows: PhotoSource[], row: PhotoSource): string {
 }
 
 /**
+ * Is `host` one of the blocked domains or a subdomain of one? A brand that blocks bots on its main
+ * site is not fetched from its other hosts either (`hikvision.com` covers `assets.hikvision.com`).
+ */
+export function isBlockedHost(host: string, blocked: Set<string>): boolean {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  for (const d of blocked) if (h === d || h.endsWith(`.${d}`)) return true;
+  return false;
+}
+
+/**
  * Hosts we never send a request to again: the client's configured list (hosts known to forbid
  * automated access), every host logged as `blocked`, and every image host whose robots.txt
  * disallowed an image.
@@ -264,7 +274,7 @@ export class GuardedFetcher {
         note: "client's own website: never a source",
       };
     }
-    if (this.opts.blockedHosts.has(url.hostname.toLowerCase())) {
+    if (isBlockedHost(url.hostname, this.opts.blockedHosts)) {
       return { ok: false, status: "blocked_host", url, note: "host already recorded as blocked" };
     }
     return null;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MergedProduct } from "../src/merge.ts";
 import {
   blockedHostsOf,
+  isBlockedHost,
   findImage,
   findModelImage,
   imageExt,
@@ -126,6 +127,15 @@ describe("worklist", () => {
 });
 
 describe("hosts that forbid automated access", () => {
+  it("blocks a domain and all its subdomains, nothing else", () => {
+    const blocked = new Set(["hikvision.com"]);
+    expect(isBlockedHost("hikvision.com", blocked)).toBe(true);
+    expect(isBlockedHost("assets.hikvision.com", blocked)).toBe(true);
+    expect(isBlockedHost("WWW.Hikvision.com.", blocked)).toBe(true);
+    expect(isBlockedHost("nothikvision.com", blocked)).toBe(false);
+    expect(isBlockedHost("hikvision.com.evil.example", blocked)).toBe(false);
+  });
+
   const src = (over: Partial<PhotoSource>): PhotoSource => ({
     erp_id: 1,
     brand: "B",

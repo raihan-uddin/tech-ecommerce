@@ -18,6 +18,7 @@ import { loadClient } from "@technova/clients";
 import type { MergedProduct } from "./merge.ts";
 import {
   blockedHostsOf,
+  isBlockedHost,
   findImage,
   findModelImage,
   imageExt,
@@ -163,7 +164,7 @@ async function main() {
     for (const p of list) {
       const url = new URL(p.photo.manufacturer_url!);
       // A host that forbids automated access is skipped without a request, and logged once.
-      if (blockedHosts.has(url.hostname.toLowerCase())) {
+      if (isBlockedHost(url.hostname, blockedHosts)) {
         // No source page: only the image host is blocked, not the maker's product pages.
         save(
           p,
