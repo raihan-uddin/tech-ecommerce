@@ -3,6 +3,8 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { MATRIX } from "../../src/lib/rbac/matrix";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
@@ -516,9 +518,9 @@ medusaIntegrationTestRunner({
           const b = await staffUser(container, "owner");
           // Slow the core delete down, so both requests overlap between check and delete.
           const users = container.resolve(Modules.USER);
-          const original = users.deleteUsers.bind(users);
+          const original = users.softDeleteUsers.bind(users);
           const slow = jest
-            .spyOn(users, "deleteUsers")
+            .spyOn(users, "softDeleteUsers")
             .mockImplementation(async (...args: Parameters<typeof original>) => {
               await new Promise((r) => setTimeout(r, 500));
               return original(...args);
@@ -530,6 +532,65 @@ medusaIntegrationTestRunner({
           expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
           const left = await users.listUsers({ id: [a.user.id, b.user.id] });
           expect(left).toHaveLength(1);
+        });
+
+        it("#659: a failed core delete releases the Owner lock at once", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const other = await staffUser(container, "support_readonly");
+          // Medusa answers 200 for an unknown id, so force the core delete itself to fail
+          // (its workflow soft-deletes the user).
+          const users = container.resolve(Modules.USER);
+          const broken = jest
+            .spyOn(users, "softDeleteUsers")
+            .mockRejectedValueOnce(new Error("forced"));
+          const del = await api.delete(`/admin/users/${other.user.id}`, {
+            headers: owner.headers,
+            validateStatus: () => true,
+          });
+          broken.mockRestore();
+          expect(del.status).toBeGreaterThanOrEqual(400);
+          expect(await users.listUsers({ id: other.user.id })).toHaveLength(1);
+          const started = Date.now();
+          const res = await call("post", `/admin/users/${other.user.id}/role`, owner.headers, {
+            role: "manager",
+          });
+          expect(res.status).toBe(200);
+          expect(Date.now() - started).toBeLessThan(2000);
+        });
+
+        it("#659: a rollback that would leave no active Owner keeps the change and logs it", async () => {
+          const container = getContainer();
+          const a = await staffUser(container, "owner");
+          const x = await staffUser(container, "manager");
+          const warn = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "warn");
+          // While X is being made Owner, A is switched off; then the audit write fails.
+          const fail = jest
+            .spyOn(container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE), "createAuditEntries")
+            .mockImplementationOnce(async () => {
+              await rbac.setUserDisabled(a.user.id, true);
+              throw new Error("audit down");
+            });
+          const res = await call("post", `/admin/users/${x.user.id}/role`, a.headers, {
+            role: "owner",
+          });
+          fail.mockRestore();
+          expect(res.status).toBeGreaterThanOrEqual(400);
+          expect((await rbac.getAccess(x.user.id)).role).toBe("owner");
+          expect(warn.mock.calls.flat().join(" ")).toMatch(/rollback of role\.change .* skipped/);
+          warn.mockRestore();
+
+          // With another active Owner, the same failure is rolled back as usual.
+          const y = await staffUser(container, "manager");
+          const fail2 = jest
+            .spyOn(container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE), "createAuditEntries")
+            .mockRejectedValueOnce(new Error("audit down"));
+          const res2 = await call("post", `/admin/users/${y.user.id}/role`, x.headers, {
+            role: "owner",
+          });
+          fail2.mockRestore();
+          expect(res2.status).toBeGreaterThanOrEqual(400);
+          expect((await rbac.getAccess(y.user.id)).role).toBe("manager");
         });
 
         it("#659 P1: list caps hold at the layer the core handler reads (rows, not just metadata)", async () => {
