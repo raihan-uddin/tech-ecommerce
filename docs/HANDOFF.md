@@ -289,3 +289,14 @@ Issues link to Figma frames (no embedded images, to keep design files out of Git
 - The Build Plan doc still lists the B · Modern shell, old repo folders and the prototype in Sprint 0; HANDOFF and WORKFLOW override it.
 - GitHub: create issues with ~3 s spacing; a sub-issue link can succeed even when the call times out (re-link returns HTTP 422, which is harmless).
 - Figma MCP screenshots are rate-limited; exports of hundreds of frames take hours.
+
+### Backend gotchas (backend4, 3 Dec)
+- **Medusa 2.23 middleware order:** our route middlewares run **after** core body validation, so a change to the request must go on `req.validatedBody` as well as `req.body` (see `staffOwnsNoindex`).
+- **Events:** use the inventory **module** events (`inventory.inventory-level.*`, `inventory.reservation-item.*`). They fire on every path (admin, checkout reservations, the stock-count import); the workflow names (`inventory-level.*`) do not. Our own modules emit no product events, so their workflows end with `syncSearchStep` (re-index, plus storefront revalidation once #749 lands).
+- **Meilisearch v1.59:** `filterableAttributes: ["attrs"]` makes every nested `attrs.<key>` filterable; the pattern `"attrs.*"` does **not** match nested keys. The backend key is limited to `products`, so a reindex updates in place (no swap to a temp index).
+- **Stock in the Store API:** only `stock_state` (`in` | `low` | `out`) plus `low_stock_qty` when low; `inventory_quantity` is always stripped. If the stock lookup fails the answer is 503, never a list without states.
+- **Private files:** exports and product-import chunks go to the private R2 bucket by filename. Staff download them through `GET /admin/files/download?id=private/<name>`, which checks the export key on every click. `GET /admin/uploads/private%2F…` is the only admin path where the guard accepts an encoded `/`.
+- **Notifications:** for roles without `customers.view` + `orders.view`, the list is forced to `channel=feed`, because core returns customer emails on other channels to any admin.
+- **Admin shell reads** (`/admin/modules`, `layouts/*` GET, `search-indexes`, `cloud/announcements`) are open to all staff. Denying them made the dashboard retry in a loop (#739).
+- **Tests locally:** `DATABASE_URL=postgres://technova:technova@localhost:5432/medusa CLIENT=tmebd pnpm --filter @technova/backend test:integration` with the compose services up. The suite needs the 4 GB heap now set in the script (CI ran out of memory at 2 GB). `search.spec.ts` creates and deletes its own Meilisearch index.
+- **#749 (held):** merge `main` into it before marking it ready.
