@@ -20,6 +20,17 @@ function flatten(tree: Tree, prefix = ""): Map<string, string> {
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)/g)].map((m) => m[1]).sort();
 
+// Text pasted from Bijoy/SutonnyMJ arrives as Latin look-alikes ("Avgvi †`k" = আমার দেশ) instead of
+// U+0980-U+09FF. Best effort: cp1252 glyphs Bijoy uses for vowel signs (© ® × · ° allowed), or a
+// string with no Bangla at all that has Bijoy's ASCII letters (` \ | ~ ^) inside words.
+const bijoySymbols = /[\u0080-¨ª-­¯±-¶¸-ÖØ-ÿŒœŠšŸƒˆ˜†‡‰‹›]/u;
+const looksLikeBijoy = (s: string) =>
+  bijoySymbols.test(s) || (!/[ঀ-৿]/u.test(s) && /\w[`\\|~^]|[`\\|~^]\w/.test(s));
+
+// next-intl formats numbers and dates for "bn" with Bangla digits unless the latn format is named.
+const nonLatnFormat = /\{\s*\w+\s*,\s*(?:number|date|time)\s*(?:\}|,(?!\s*latn\s*\}))/;
+const pluralPound = /\b(?:plural|selectordinal)\b[^]*#/;
+
 const enMap = flatten(en);
 const bnMap = flatten(bn);
 
@@ -44,20 +55,40 @@ describe("message catalogues", () => {
 
   it("bn strings are Unicode NFC Bangla, not Bijoy/ANSI text", () => {
     for (const [key, value] of bnMap) {
-      expect(value, key).toBe(value.normalize("NFC"));
-      // Text pasted from Bijoy/SutonnyMJ arrives as Latin look-alikes ("Avgvi †`k") instead of
-      // U+0980-U+09FF: Latin-1/cp1252 symbols (© is allowed), or Latin words with no Bangla at all.
-      expect(value, key).not.toMatch(/[\u0080-\u00A8\u00AA-\u00FF\u0152\u0153\u0160\u0161\u0178\u0192\u02C6\u02DC\u2020\u2021\u2030\u2039\u203A\u2122]/u);
-      const text = value.replace(/\{[^}]*\}/g, "");
-      if (/[a-z]{4,}/.test(text)) expect(text, key).toMatch(/[\u0980-\u09FF]/u);
+      expect(value, `${key}: retype য়/ড়/ঢ় as letter + nukta (NFC)`).toBe(value.normalize("NFC"));
+      expect(looksLikeBijoy(value), key).toBe(false);
     }
+  });
+
+  it("the Bijoy and latn-format checks catch what they should", () => {
+    expect(looksLikeBijoy("Avgvi †`k")).toBe(true);
+    expect(looksLikeBijoy("Avgvi `k")).toBe(true);
+    for (const ok of [
+      "আমার দেশ",
+      "Hikvision",
+      "WhatsApp",
+      "© {year} {name}।",
+      "NVR — PoE…",
+      "TMEBD®",
+    ])
+      expect(looksLikeBijoy(ok), ok).toBe(false);
+    expect(nonLatnFormat.test("{count, number, latn}টি")).toBe(false);
+    expect(nonLatnFormat.test("{date, date, latn}")).toBe(false);
+    for (const bad of [
+      "{count, number}",
+      "{count, number, integer}",
+      "{d, date, long}",
+      "{d,time}",
+    ])
+      expect(nonLatnFormat.test(bad), bad).toBe(true);
+    expect(pluralPound.test("{count, plural, other {#টি পণ্য}}")).toBe(true);
+    expect(pluralPound.test("অর্ডার #{id}")).toBe(false);
   });
 
   it("bn numbers and dates in messages use the latn formats (no Bangla digits)", () => {
     for (const [key, value] of bnMap) {
-      expect(value, `${key}: use {count, number, latn} instead of #`).not.toContain("#");
-      expect(value, key).not.toMatch(/\{\s*\w+\s*,\s*(number|date|time)\s*\}/);
-      expect(value, key).not.toMatch(/\{\s*\w+\s*,\s*(number|date|time)\s*,\s*(?!latn\s*\})/);
+      expect(value, `${key}: use {count, number, latn} instead of #`).not.toMatch(pluralPound);
+      expect(value, `${key}: add the latn format`).not.toMatch(nonLatnFormat);
     }
     const t = createTranslator({
       locale: "bn",
