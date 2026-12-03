@@ -20,7 +20,13 @@ export type ProductCardProps = CompareAtProps & {
   image: ProductCardImage | ReactNode;
   /** Up to 3 key specs, one line each. */
   specs?: readonly string[];
-  price: number;
+  /**
+   * Cash price, or null for a call-for-price product (ADR 0008 §4): the card then shows
+   * `priceOnRequestLabel` instead, and no discount signals. The app passes no Add to cart action.
+   */
+  price: number | null;
+  /** Translated "Call for price" text; required when `price` is null. */
+  priceOnRequestLabel?: ReactNode;
   stock: StockState;
   /** Translated stock text ("In stock · official warranty", "Only 2 left — order soon"…). Required. */
   stockLabel: ReactNode;
@@ -57,6 +63,7 @@ export function ProductCard({
   image,
   specs = [],
   price,
+  priceOnRequestLabel,
   compareAt,
   compareAtLabel,
   stock,
@@ -70,7 +77,7 @@ export function ProductCard({
   className,
 }: ProductCardProps) {
   const out = stock === "out_of_stock";
-  const discounted = !out && compareAt !== undefined && compareAt > price;
+  const discounted = !out && price !== null && compareAt !== undefined && compareAt > price;
   const showBadges = !out && ((discounted && discountLabel) || badges);
   const H = `h${headingLevel}` as "h2" | "h3" | "h4";
   return (
@@ -127,8 +134,10 @@ export function ProductCard({
       ) : null}
 
       <div className="mt-auto flex flex-col gap-1">
-        {discounted ? (
-          <Price amount={price} compareAt={compareAt} compareAtLabel={compareAtLabel ?? ""} />
+        {price === null ? (
+          <span className="text-body font-semibold text-fg-primary">{priceOnRequestLabel}</span>
+        ) : discounted ? (
+          <Price amount={price} compareAt={compareAt!} compareAtLabel={compareAtLabel ?? ""} />
         ) : (
           <Price amount={price} muted={out} />
         )}

@@ -62,9 +62,19 @@ export function renderReport(
         ["Researched", researched.length],
         ["… high confidence", count((p) => p.research?.confidence === "high")],
         ["… medium confidence", count((p) => p.research?.confidence === "medium")],
-        ["… low confidence (draft, needs check)", count((p) => p.research?.confidence === "low")],
+        [
+          "… low confidence (inferred: noindex, specs dropped)",
+          count((p) => p.research?.confidence === "low"),
+        ],
         ["Not researched", n - researched.length],
-        ["Discontinued (not published)", count((p) => p.status === "discontinued")],
+        [
+          "Discontinued by the maker (sold while in stock)",
+          count((p) => !!p.metadata.manufacturer_discontinued),
+        ],
+        [
+          "… of them published",
+          count((p) => p.published && !!p.metadata.manufacturer_discontinued),
+        ],
         ["Excluded by the owner (e.g. rental services)", count((p) => p.status === "excluded")],
       ],
     ),
@@ -77,7 +87,9 @@ export function renderReport(
     "- `published`: leaf category, name, a brand (or researched generic) or a real model number, and a valid price. A photo is not required.",
     "- `call_for_price`: the same, with no cash price. Imported with `call_for_price = true`.",
     "- Published without a photo: `metadata.needs_photo = true` (placeholder shown). Published without a photo **or** without checked (high/medium) research copy: `metadata.seo_noindex = true`.",
-    "- `draft`: fails the gate. `discontinued` and `excluded` (rentals) never go live.",
+    "- `draft`: fails the gate. `excluded` (rentals, ERP placeholders) never goes live.",
+    "- Discontinued by the maker (lead, 3 Dec): a flag, not a status (`metadata.manufacturer_discontinued`). The product stays published while the shop has stock; after the go-live count, discontinued products with 0 stock are unpublished (`stock count`, `unpublish: true`).",
+    "- Low-confidence research is inferred (RESEARCH_BRIEF.md): its `key_specs` are dropped, so they never reach a page.",
     "",
     table(["Status", "Products"], tally(products.map((p) => p.status))),
     "",
@@ -132,7 +144,15 @@ export function renderReport(
         ["Photo (no own photo and no manufacturer image)", count(has("missing_photo"))],
         ["Name (ERP and research both empty)", count(has("missing_name"))],
         ["Photo only from low-confidence research", count(has("photo_unverified"))],
+        [
+          "… manufacturer image on a never-fetched host (not a photo)",
+          count(has("manufacturer_image_host_blocked")),
+        ],
         ["Specs and copy (not researched)", count((p) => !p.content)],
+        [
+          "Specs dropped: low-confidence (inferred) research",
+          count(has("low_confidence_specs_dropped")),
+        ],
       ],
     ),
     "",
@@ -155,12 +175,31 @@ export function renderReport(
     "",
     `- Brand conflicts (ERP ids): ${ids((p) => p.conflicts.some((c) => c.field === "brand"))}`,
     `- Model number conflicts (ERP ids): ${ids((p) => p.conflicts.some((c) => c.field === "model_number"))}`,
-    `- Cash price changed since research (ERP price used): ${count(has("price_changed_since_research"))} products`,
     `- Research category not in \`categories.csv\`: ${ids(has("research_category_unmapped"))}`,
+    "",
+    "## Owner overrides",
+    "Product-owner decisions from `overrides.csv`, applied over ERP and research. The SKU keeps the ERP code.",
+    "",
+    table(
+      ["Override", "Products", "ERP ids"],
+      ["exclude", "discontinued", "category", "model_number"].map((f) => [
+        f,
+        count(has(`override_${f}`)),
+        ids(has(`override_${f}`)),
+      ]),
+    ),
     "",
     "## Products per category",
     table(
-      ["Category", "Products", "Published", "From research", "From rule", "From ERP map"],
+      [
+        "Category",
+        "Products",
+        "Published",
+        "From research",
+        "From rule",
+        "From ERP map",
+        "From override",
+      ],
       [...cfg.tree.values()].map((c) => {
         const inCat = products.filter((p) => p.category.handle === c.handle);
         const src = (s: string) => inCat.filter((p) => p.category.source === s).length;
@@ -171,6 +210,7 @@ export function renderReport(
           src("research"),
           src("rule"),
           src("erp_map"),
+          src("override"),
         ];
       }),
     ),
@@ -223,16 +263,23 @@ export function renderReport(
         .map((p) => [p.erp_id, p.handle, p.erp_name]),
     ),
     "",
-    "ERP codes with the letter O typed for a zero:",
+    "ERP codes with the letter O typed for a zero (the store model number is corrected only by an owner override; the rest need the shop to check the box label):",
     "",
     table(
-      ["ERP id", "ERP code", "Suggested code"],
+      ["ERP id", "ERP code", "Suggested code", "Store model number"],
       products
         .filter((p) => p.code_typo)
-        .map((p) => [p.erp_id, p.code_typo!.erp, p.code_typo!.suggested]),
+        .map((p) => [
+          p.erp_id,
+          p.code_typo!.erp,
+          p.code_typo!.suggested,
+          has("override_model_number")(p) ? `${p.model_number} (override)` : "the shop to check",
+        ]),
     ),
     "",
     `Decimal price but not a cable (check the selling unit): ${ids(has("decimal_price_not_metre"))}`,
+    "",
+    `Warranty is converted to months (365 days = 12). Values that are neither months (1–60) nor whole years in days are left empty: ${ids(has("warranty_unclear"))}`,
     "",
     "## Attributes",
     table(
