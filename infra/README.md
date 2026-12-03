@@ -12,6 +12,7 @@ One Docker Compose stack per client installation and environment, on any Ubuntu 
 | `scripts/bootstrap-server.sh` | One-time host hardening + Docker |
 | `scripts/deploy.sh` | Deploy a release: backup → pull → migrate → up → smoke test → rollback on failure |
 | `scripts/backup.sh` / `restore.sh` | Encrypted `pg_dump` to R2, env file backed up separately / restore one DB |
+| `scripts/log-alerts.sh` | Every 5 min (cron): emails the owner on `[audit] ALERT` log lines and on bulk RBAC denies from medusa-server/worker (any free SMTP account) |
 | `scripts/lib.sh` | Shared env-file loader: refuses a file that is not mode 600 and never executes it |
 
 Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` and `/srv/tmebd-staging`: own env file, Compose project, volumes, tunnel, R2 buckets and keys. Nothing is shared between them but the host.
@@ -27,11 +28,12 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
 
 ## 2. New installation (once per client and environment)
 1. Cloudflare (client's account): zone, a **tunnel** for this environment (public hostnames `DOMAIN`, `www`, `api`, `admin`, `cms` → `http://caddy:8080`), **Access** policies on `admin.` and `cms.` (and on everything for staging). Caddy refuses `admin.`/`cms.` requests that did not pass Access.
-2. R2: bucket for backups with a **write-only** token (Object Write only, this bucket), and lifecycle rules: `*/db/daily/` 7 days, `*/db/weekly/` 28 days, `*/db/monthly/` 180 days, `*/db/predeploy-*` 30 days. Also add an R2 **bucket lock** (retention rule) on the `db/` prefixes, at least as long as each lifecycle period, so a leaked token or a mistake cannot delete or overwrite recent backups.
+2. R2: a **public** media bucket (custom domain `media.`), a **private** bucket for exports and private files (no public access, no custom domain, no r2.dev URL: R2 ignores per-object ACLs, so anything in a public bucket is public), and a bucket for backups with a **write-only** token (Object Write only, this bucket), and lifecycle rules: `*/db/daily/` 7 days, `*/db/weekly/` 28 days, `*/db/monthly/` 180 days, `*/db/predeploy-*` 30 days. Also add an R2 **bucket lock** (retention rule) on the `db/` prefixes, at least as long as each lifecycle period, so a leaked token or a mistake cannot delete or overwrite recent backups.
 3. `age-keygen -o owner.key` **on the owner's machine**; the public key goes into `BACKUP_AGE_RECIPIENT`, the private key goes into the vault, never onto the server.
 4. `mkdir -p /srv/tmebd-prod && cp ~/tech-ecommerce/infra/production.env.example /srv/tmebd-prod/.env && chmod 600 /srv/tmebd-prod/.env`, then fill it from the vault (`openssl rand -hex 32` per secret).
 5. `~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-prod v0.1.0 --first-install`
    - creates the first admin from `BOOTSTRAP_ADMIN_*` (then delete those two lines) and installs the nightly backup cron (02:00 Asia/Dhaka).
+   - installs the log watch (every 5 minutes; set the `ALERT_*` SMTP values first).
    - prints two new Meilisearch keys, both limited to the `products` index: a **search-only** public key (`MEILI_SEARCH_KEY`) and a backend indexing key (`MEILI_ADMIN_KEY`). Put them into the env file and the vault, then run the same deploy again.
    - Env file values must not contain spaces, quotes, backslashes or `$`; the scripts refuse the file otherwise.
 

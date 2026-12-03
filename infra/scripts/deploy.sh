@@ -67,8 +67,26 @@ smoke_test() {
   # The admin must never be reachable on the public API host, nor without Cloudflare Access.
   expect "$v" 404 "api.$DOMAIN" /app || ok=1
   expect "$v" 404 "api.$DOMAIN" /admin/users || ok=1
+  expect "$v" 404 "api.$DOMAIN" /auth/user/emailpass || ok=1
   expect "$v" 403 "admin.$DOMAIN" /app || ok=1
+  expect "$v" 403 "cms.$DOMAIN" / || ok=1
+  # Local-file exports are never public, even with a (fake) Access token (security review M4).
+  expect "$v" 404 "api.$DOMAIN" /static/private-smoke-test.csv || ok=1
+  expect "$v" 404 "admin.$DOMAIN" /static/private-smoke-test.csv \
+    --header "Cf-Access-Jwt-Assertion: smoke.test.token" || ok=1
+  # An unsigned GET on the private R2 bucket must be refused (only presigned URLs work).
+  if [ -n "${S3_PRIVATE_BUCKET:-}" ]; then
+    if compose "$v" exec -T medusa-server node -e \
+      "fetch(process.env.S3_ENDPOINT+'/'+process.env.S3_PRIVATE_BUCKET+'/smoke-test.csv').then(r=>process.exit([400,401,403,404].includes(r.status)?0:1)).catch(()=>process.exit(1))"; then
+      log "  ✔ private bucket refuses unsigned GET"
+    else
+      log "  ✖ private bucket answered an unsigned GET"; ok=1
+    fi
+  fi
+  # Payload's admin and REST/GraphQL API are never served on the shop host.
   expect "$v" 404 "$DOMAIN" /admin || ok=1
+  expect "$v" 404 "$DOMAIN" /api/users/login || ok=1
+  expect "$v" 404 "$DOMAIN" /api/graphql || ok=1
   # Readiness (Postgres + Redis) is internal only: checked inside the medusa-server container.
   if compose "$v" exec -T medusa-server node -e \
     "fetch('http://127.0.0.1:9000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
@@ -144,10 +162,15 @@ echo "$VERSION" > "$ENV_DIR/current-release"
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
 
 if [ "$FIRST_INSTALL" = true ]; then
-  # Nightly backup at 02:00 server time (Asia/Dhaka), installed once, idempotent.
-  line="0 2 * * * $SCRIPTS/backup.sh $ENV_DIR nightly >> $ENV_DIR/backup.log 2>&1"
-  ( crontab -l 2>/dev/null | grep -vF "$SCRIPTS/backup.sh $ENV_DIR " ; echo "$line" ) | crontab -
-  log "nightly backup cron installed"
+  # Nightly backup at 02:00 server time (Asia/Dhaka) and the 5-minute log watch (#29).
+  # Installed once per installation, idempotent (existing lines for this env dir are replaced).
+  backup="0 2 * * * $SCRIPTS/backup.sh $ENV_DIR nightly >> $ENV_DIR/backup.log 2>&1"
+  alerts="*/5 * * * * $SCRIPTS/log-alerts.sh $ENV_DIR >> $ENV_DIR/log-alerts.log 2>&1"
+  # (|| true: with no crontab yet, or nothing left after filtering, grep exits 1.)
+  ( { crontab -l 2>/dev/null | grep -vF "$SCRIPTS/backup.sh $ENV_DIR " \
+      | grep -vF "$SCRIPTS/log-alerts.sh $ENV_DIR "; } || true
+    echo "$backup"; echo "$alerts" ) | crontab -
+  log "cron installed: nightly backup, log alerts every 5 minutes"
 fi
 
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
