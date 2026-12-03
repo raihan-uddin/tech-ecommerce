@@ -165,12 +165,7 @@
       ]
     },
     "writer": {
-      "permissions": [
-        "catalogue.edit_content",
-        "catalogue.view",
-        "content.edit",
-        "content.view"
-      ]
+      "permissions": ["catalogue.edit_content", "catalogue.view", "content.edit", "content.view"]
     },
     "support_readonly": {
       "permissions": [
