@@ -1,0 +1,143 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Button, IconButton } from "../Button.tsx";
+import { PriceBlock } from "../Price.tsx";
+import { StockBadge } from "../StockBadge.tsx";
+import { ProductCard, ProductCardSkeleton } from "../ProductCard.tsx";
+import { SectionTitle, CategoryTile } from "../sections.tsx";
+import { IconCamera, IconCompare, IconHeart, IconHdd, IconRouter } from "../icons/generated.tsx";
+
+const meta: Meta = { title: "Commerce" };
+export default meta;
+type Story = StoryObj;
+
+/** Neutral image stand-in (stories ship no product photos). */
+const Placeholder = () => (
+  <div className="flex size-full items-center justify-center bg-surface-page text-fg-muted">
+    <IconCamera size={24} />
+  </div>
+);
+
+const cards = [
+  {
+    stock: "in_stock" as const,
+    title: "Uniview IPC3612LB-AF28K-DL 2MP ColorHunter Turret IP Camera",
+    specs: ['2MP @30 fps, 1/2.9" CMOS', "2.8 mm, F1.6, 101° FOV", "Dual light, mic, PoE"],
+    price: 2850,
+    compareAt: 3100,
+  },
+  {
+    stock: "low_stock" as const,
+    qty: 2,
+    title: "Dahua DH-IPC-HDW1239V-A-IL 2MP Smart Dual Light Eyeball IP Camera",
+    specs: ["2MP (1920×1080)", "2.8 / 3.6 mm, F1.6", "Smart dual light, mic"],
+    price: 3600,
+  },
+  {
+    stock: "out_of_stock" as const,
+    title: "Dahua DH-HAC-T1A21P-U-IL-A 2MP Smart Dual Light HDCVI Eyeball",
+    specs: ["2MP (1920×1080)", "2.8 / 3.6 mm, F2.0", "Smart dual light, IR 25 m"],
+    price: 1550,
+    compareAt: 1700,
+  },
+];
+
+const bnStock = {
+  in_stock: "স্টকে আছে · অফিসিয়াল ওয়ারেন্টি",
+  low_stock: "মাত্র ২টি বাকি — দ্রুত অর্ডার করুন",
+  out_of_stock: "স্টক নেই",
+};
+
+/** Launch stock states (S-01 235:9416, without "Expected"), in the 232 px desktop column. */
+export const ProductCards: Story = {
+  render: (_, { globals }) => {
+    const bn = globals.locale === "bn";
+    return (
+      <div className="grid max-w-page grid-cols-2 gap-2.5 md:grid-cols-5">
+        {cards.map((c) => (
+          <ProductCard
+            key={c.title}
+            href="#"
+            title={c.title}
+            image={<Placeholder />}
+            specs={c.specs}
+            price={c.price}
+            compareAt={c.compareAt}
+            discountLabel={bn ? "৮% ছাড়" : "-8%"}
+            stock={c.stock}
+            stockQty={c.qty}
+            stockLabel={
+              bn
+                ? bnStock[c.stock]
+                : c.stock === "in_stock"
+                  ? "In stock · official warranty"
+                  : undefined
+            }
+            action={
+              c.stock === "out_of_stock" ? (
+                <Button variant="secondary">{bn ? "জানান" : "Notify me"}</Button>
+              ) : (
+                <Button>{bn ? "কার্টে যোগ করুন" : "Add to Cart"}</Button>
+              )
+            }
+            secondaryActions={
+              <>
+                <IconButton label={bn ? "তুলনা করুন" : "Compare"} icon={<IconCompare size={18} />} />
+                <IconButton label={bn ? "উইশলিস্ট" : "Wishlist"} icon={<IconHeart size={18} />} />
+              </>
+            }
+          />
+        ))}
+        <ProductCardSkeleton />
+      </div>
+    );
+  },
+};
+
+export const PricesAndStock: Story = {
+  render: (_, { globals }) => {
+    const bn = globals.locale === "bn";
+    return (
+      <div className="grid gap-6">
+        <PriceBlock
+          cash={2850}
+          compareAt={3100}
+          card={2990}
+          cashLabel={bn ? "নগদ / অনলাইন মূল্য" : undefined}
+          cardLabel={bn ? "নিয়মিত মূল্য" : undefined}
+        />
+        <div className="flex flex-col gap-2">
+          <StockBadge state="in_stock">{bn ? bnStock.in_stock : undefined}</StockBadge>
+          <StockBadge state="low_stock" qty={2}>
+            {bn ? bnStock.low_stock : undefined}
+          </StockBadge>
+          <StockBadge state="out_of_stock">{bn ? bnStock.out_of_stock : undefined}</StockBadge>
+        </div>
+      </div>
+    );
+  },
+};
+
+export const SectionsAndTiles: Story = {
+  render: (_, { globals }) => {
+    const bn = globals.locale === "bn";
+    return (
+      <div className="grid gap-6">
+        <SectionTitle
+          title={bn ? "আইপি ক্যামেরা" : "IP Cameras"}
+          subtitle={bn ? "সবচেয়ে বেশি বিক্রি" : "Best sellers this month"}
+          link={{ href: "#", label: bn ? "সব দেখুন" : "View all" }}
+        />
+        <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
+          <CategoryTile
+            href="#"
+            name={bn ? "আইপি ক্যামেরা" : "IP Camera"}
+            count={bn ? "১২৪টি পণ্য" : "124 products"}
+            icon={<IconCamera />}
+          />
+          <CategoryTile href="#" name="NVR & DVR" count="58 products" icon={<IconHdd />} />
+          <CategoryTile href="#" name="PoE Switch" count="31 products" icon={<IconRouter />} />
+        </div>
+      </div>
+    );
+  },
+};

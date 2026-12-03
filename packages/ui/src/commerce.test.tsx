@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { Price, PriceBlock } from "./Price.tsx";
+import { StockBadge } from "./StockBadge.tsx";
+import { ProductCard, ProductCardSkeleton } from "./ProductCard.tsx";
+import { SectionTitle, CategoryTile } from "./sections.tsx";
+import { Button } from "./Button.tsx";
+import { IconCamera } from "./icons/generated.tsx";
+import { axeViolations } from "../test/axe.ts";
+
+describe("Price", () => {
+  it("shows ৳ with Latin digits and lakh grouping, old price only when higher", () => {
+    render(<Price amount={118500} compareAt={125000} />);
+    expect(screen.getByText("৳1,18,500")).toBeInTheDocument();
+    const old = screen.getByText(/1,25,000/);
+    expect(old.closest("s")).toHaveTextContent("Previous price: ৳1,25,000");
+  });
+  it("hides a former price that is not higher", () => {
+    render(<Price amount={2850} compareAt={2850} />);
+    expect(document.querySelector("s")).toBeNull();
+  });
+  it("uses Latin digits on /bn too", () => {
+    render(<Price amount={2850} />);
+    expect(screen.getByText("৳2,850")).toBeInTheDocument();
+  });
+  it("PriceBlock shows cash and card price with labels", () => {
+    render(
+      <PriceBlock
+        cash={2850}
+        card={2990}
+        compareAt={3100}
+        cashLabel="নগদ / অনলাইন মূল্য"
+        cardLabel="নিয়মিত মূল্য"
+      />,
+    );
+    expect(screen.getByText("নগদ / অনলাইন মূল্য")).toBeInTheDocument();
+    expect(screen.getByText("৳2,990")).toBeInTheDocument();
+  });
+});
+
+describe("StockBadge (no Expected state)", () => {
+  it("renders the three launch states with text, not colour alone", () => {
+    render(
+      <>
+        <StockBadge state="in_stock" />
+        <StockBadge state="low_stock" qty={2} />
+        <StockBadge state="out_of_stock">স্টক নেই</StockBadge>
+      </>,
+    );
+    expect(screen.getByText("In stock").parentElement?.className).toContain(
+      "text-status-success-text",
+    );
+    expect(screen.getByText("Only 2 left — order soon")).toBeInTheDocument();
+    expect(screen.getByText("স্টক নেই").parentElement?.className).toContain(
+      "text-status-danger-text",
+    );
+  });
+});
+
+const base = {
+  href: "/p/uniview-ipc3612lb-af28k-dl",
+  title: "Uniview IPC3612LB-AF28K-DL 2MP ColorHunter Turret IP Camera",
+  image: { src: "/img.webp", alt: "Uniview IPC3612LB-AF28K-DL" },
+  specs: ['2MP @30 fps, 1/2.9" CMOS', "2.8 mm, F1.6, 101° FOV", "Dual light, mic, PoE"],
+  price: 2850,
+  compareAt: 3100,
+  discountLabel: "-8%",
+};
+
+describe("ProductCard", () => {
+  it("is one link target with a separate accessible action", async () => {
+    const { container } = render(
+      <ProductCard {...base} stock="in_stock" action={<Button>Add to Cart</Button>} />,
+    );
+    const card = screen.getByRole("article");
+    const links = within(card).getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAccessibleName(base.title);
+    expect(links[0]).toHaveAttribute("href", base.href);
+    expect(within(card).getByRole("heading", { level: 3 })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Add to Cart" })).toBeInTheDocument();
+    expect(screen.getByText("-8%")).toBeInTheDocument();
+    expect(screen.getByAltText("Uniview IPC3612LB-AF28K-DL")).toHaveAttribute("width");
+    expect(await axeViolations(container)).toEqual([]);
+  });
+  it("out of stock: muted price, no discount badge or former price", () => {
+    render(
+      <ProductCard
+        {...base}
+        stock="out_of_stock"
+        action={<Button variant="secondary">Notify me</Button>}
+      />,
+    );
+    expect(screen.queryByText("-8%")).toBeNull();
+    expect(document.querySelector("s")).toBeNull();
+    expect(screen.getByText("৳2,850").className).toContain("text-fg-muted");
+    expect(screen.getByText("Out of stock")).toBeInTheDocument();
+  });
+  it("renders on the server with a custom image node and Bangla stock text", () => {
+    const html = renderToString(
+      <ProductCard
+        {...base}
+        image={<span>img</span>}
+        stock="low_stock"
+        stockQty={2}
+        stockLabel="মাত্র ২টি বাকি"
+      />,
+    );
+    expect(html).toContain("মাত্র ২টি বাকি");
+    expect(html).toContain("৳2,850");
+  });
+  it("skeleton is hidden from assistive tech", () => {
+    const { container } = render(<ProductCardSkeleton />);
+    expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
+  });
+});
+
+describe("SectionTitle and CategoryTile", () => {
+  it("SectionTitle renders a heading and a link", async () => {
+    const { container } = render(
+      <SectionTitle
+        title="IP Cameras"
+        subtitle="Best sellers"
+        link={{ href: "/c/ip-camera", label: "View all" }}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 2, name: "IP Cameras" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View all" })).toHaveAttribute("href", "/c/ip-camera");
+    expect(await axeViolations(container)).toEqual([]);
+  });
+  it("CategoryTile is one link with name and count", () => {
+    render(
+      <CategoryTile href="/c/nvr" name="NVR & DVR" count="124 products" icon={<IconCamera />} />,
+    );
+    expect(screen.getByRole("link")).toHaveAccessibleName(/NVR & DVR\s*124 products/);
+  });
+});

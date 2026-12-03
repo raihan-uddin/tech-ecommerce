@@ -22,6 +22,15 @@ Shared React components for the storefront (and later the B · Modern admin), bu
 | `Badge`                                                               | 2:243                               | discount, new, info, accent                                                                                                                                 |
 | `Logo`                                                                | 17:5188                             | `logo={{ light, dark }}` from `clients/<id>/` (never hard-coded here); `name` = business name from settings (alt text).                                     |
 
+### Commerce
+
+| Export                                                       | Figma                    | Notes                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------ | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Price`, `PriceBlock`, `formatPrice` (`@technova/ui/format`) | card 2:244, PDP 198:3333 | ৳ with Latin digits and lakh grouping on both locales. `PriceBlock` shows the cash/online price and the card (regular) price; the card price is display-only until online payments launch.                                                                 |
+| `StockBadge`                                                 | S-01 235:9416            | `state`: `in_stock`, `low_stock` (with `qty`), `out_of_stock`. No "Expected" at launch. Pass translated text as children.                                                                                                                                  |
+| `ProductCard`, `ProductCardSkeleton`                         | 2:244, 47:19601          | One link target (stretched title link) plus separate `action` / `secondaryActions` slots. Out of stock: muted price and image, no discount badge or former price. `image` takes `{ src, alt }` or a node (next/image). `emi` only when the EMI flag is on. |
+| `SectionTitle`, `CategoryTile`                               | 3:323, 3:317             | Heading with "View all" link; category link tile with icon, name and count.                                                                                                                                                                                |
+
 ## Commands
 
 ```
