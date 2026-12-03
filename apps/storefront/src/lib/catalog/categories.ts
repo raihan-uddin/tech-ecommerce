@@ -1,0 +1,67 @@
+import type { Locale } from "next-intl";
+import { localePath } from "../../i18n/alternates.ts";
+
+/** The category fields the storefront reads (Medusa product_category). */
+export interface CategoryRecord {
+  id: string;
+  name: string;
+  handle: string;
+  parent_category_id: string | null;
+  rank?: number | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+/** A node of the menu tree: top-level categories with their children, ordered by rank. */
+export interface CategoryNode {
+  id: string;
+  handle: string;
+  name: string;
+  /** Locale-free path: "/cctv-camera" or "/cctv-camera/ip-camera" (technical-seo-spec §2). */
+  path: string;
+  /** Icon name from @technova/ui/icons (category metadata `icon`), if set in admin. */
+  icon?: string;
+  /** Home tile flag (category metadata `featured`). */
+  featured: boolean;
+  children: CategoryNode[];
+}
+
+const byRank = (a: CategoryRecord, b: CategoryRecord) =>
+  (a.rank ?? 0) - (b.rank ?? 0) || a.name.localeCompare(b.name);
+
+/**
+ * Category name in `locale`: Bangla from metadata `name_bn` when set (until Medusa translations
+ * are wired, ADR 0008 §6), else the English name.
+ */
+export function categoryName(c: CategoryRecord, locale: Locale): string {
+  const bn = c.metadata?.name_bn;
+  return locale === "bn" && typeof bn === "string" && bn.trim() ? bn : c.name;
+}
+
+/** Two-level menu tree. Children whose parent is missing are dropped (they have no URL). */
+export function buildCategoryTree(all: readonly CategoryRecord[], locale: Locale): CategoryNode[] {
+  const node = (c: CategoryRecord, path: string): CategoryNode => ({
+    id: c.id,
+    handle: c.handle,
+    name: categoryName(c, locale),
+    path,
+    icon: typeof c.metadata?.icon === "string" ? c.metadata.icon : undefined,
+    featured: c.metadata?.featured === true,
+    children: [],
+  });
+  return all
+    .filter((c) => !c.parent_category_id)
+    .sort(byRank)
+    .map((top) => {
+      const n = node(top, `/${top.handle}`);
+      n.children = all
+        .filter((c) => c.parent_category_id === top.id)
+        .sort(byRank)
+        .map((child) => node(child, `/${top.handle}/${child.handle}`));
+      return n;
+    });
+}
+
+/** Locale-aware href for a locale-free path ("/cctv-camera" → "/bn/cctv-camera"). */
+export function href(path: string, locale: Locale): string {
+  return localePath(path, locale);
+}
