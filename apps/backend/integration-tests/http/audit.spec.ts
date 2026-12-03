@@ -23,6 +23,7 @@ type Entry = {
   entity_type: string;
   entity_id: string | null;
   actor_user_id: string | null;
+  actor_email: string | null;
   actor_role: string | null;
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
@@ -102,7 +103,11 @@ medusaIntegrationTestRunner({
           ["user.disable", { disabled: false }, { disabled: true }],
           ["user.enable", { disabled: true }, { disabled: false }],
         ]);
-        expect(entries[0]).toMatchObject({ actor_user_id: owner.user.id, actor_role: "owner" });
+        expect(entries[0]).toMatchObject({
+          actor_user_id: owner.user.id,
+          actor_email: owner.user.email,
+          actor_role: "owner",
+        });
       });
 
       it("cost change is audited; if the entry cannot be written the change is rolled back", async () => {

@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk";
 import { AUDIT_LOG_MODULE } from "../../modules/audit-log";
 import type AuditLogModuleService from "../../modules/audit-log/service";
@@ -87,10 +87,20 @@ function storable(v: unknown): Record<string, unknown> | null {
   return (typeof masked === "object" ? masked : { value: masked }) as Record<string, unknown>;
 }
 
+/** The staff member's email at write time; null for the system or a user that is gone. */
+async function actorEmail(container: MedusaContainer, userId: string | null) {
+  if (!userId) return null;
+  const [user] = await container
+    .resolve(Modules.USER)
+    .listUsers({ id: userId }, { select: ["email"], take: 1 });
+  return user?.email ?? null;
+}
+
 /** Writes one entry (secrets masked). Throws on failure: callers decide fail-closed or retry. */
 export async function recordAudit(container: MedusaContainer, input: AuditInput) {
   return container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE).createAuditEntries({
     actor_user_id: input.actor.user_id,
+    actor_email: await actorEmail(container, input.actor.user_id),
     actor_role: input.actor.role,
     ip: input.actor.ip ?? null,
     user_agent: input.actor.user_agent?.slice(0, 512) ?? null,
