@@ -1,4 +1,4 @@
-import { hasAll, hasAny, menuCss } from "../permissions";
+import { hasAll, hasAny, menuCss, settingsLanding } from "../permissions";
 
 const accounts = { role: "accounts", permissions: ["cost.view", "audit.view", "orders.view"] };
 
@@ -17,6 +17,15 @@ describe("permission helpers", () => {
     expect(menuCss(["/promotions", '/x"]{}body{display:none}'])).toBe(
       'a[href="/app/promotions"],:is(div, li):has(> div > a[href="/app/promotions"]){display:none!important}',
     );
+  });
+  it("Settings opens on a page the role can read: Store, else our first open page, else Profile", () => {
+    const ours = ["/settings/business", "/settings/staff-roles", "/settings/activity-log"];
+    expect(settingsLanding(undefined)).toBeNull();
+    expect(settingsLanding(["/promotions"])).toBeNull(); // may read the Store page
+    expect(settingsLanding(["/settings/store", "/settings/staff-roles"])).toBe(
+      "/settings/business",
+    );
+    expect(settingsLanding(["/settings/store", ...ours])).toBe("/settings/profile");
   });
   it("nothing is granted before permissions load", () => {
     expect(hasAll(undefined, "orders.view")).toBe(false);
