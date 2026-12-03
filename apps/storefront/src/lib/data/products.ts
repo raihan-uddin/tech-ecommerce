@@ -18,8 +18,6 @@ export interface ListProductsInput {
   categoryIds?: readonly string[];
   /** Medusa order, e.g. "-created_at" (newest first). */
   order?: string;
-  /** Free-text match (Medusa core `q`): the search page until Meilisearch (lib/search.ts). */
-  q?: string;
 }
 
 export async function listProducts({
@@ -27,7 +25,6 @@ export async function listProducts({
   offset = 0,
   categoryIds,
   order,
-  q,
 }: ListProductsInput = {}) {
   const region = await getRegion();
   const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
@@ -38,11 +35,23 @@ export async function listProducts({
       offset,
       ...(categoryIds?.length ? { category_id: [...categoryIds] } : {}),
       ...(order ? { order } : {}),
-      ...(q ? { q } : {}),
     },
     tags: [tags.listing],
   });
   return { products: res?.products ?? [], count: res?.count ?? 0 };
+}
+
+/**
+ * Free-text match (Medusa core `q`) for the search page until Meilisearch (lib/search.ts).
+ * Never cached: every query string would otherwise add a data-cache entry.
+ */
+export async function searchProductsByText(q: string, limit: number) {
+  const region = await getRegion();
+  const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
+    query: { fields: PRODUCT_FIELDS, region_id: region.id, limit, q },
+    noStore: true,
+  });
+  return res?.products ?? [];
 }
 
 // Product page: card fields plus text, photos, categories, brand, typed specs, SKU and card price.
