@@ -6,7 +6,7 @@ import crypto from "node:crypto";
  *
  * Envelope: `enc:v<version>:<iv>:<tag>:<ciphertext>` (base64url). The version names the key that
  * encrypted the value, so the key can be rotated:
- * - `SETTINGS_ENCRYPTION_KEY`          current key: 32 bytes, base64 (`openssl rand -base64 32`)
+ * - `SETTINGS_ENCRYPTION_KEY`          current key: 32 bytes, hex (`openssl rand -hex 32`) or base64
  * - `SETTINGS_ENCRYPTION_KEY_VERSION`  its version number (default 1)
  * - `SETTINGS_ENCRYPTION_KEY_V<n>`     older keys, kept only until every value is re-encrypted
  *
@@ -19,8 +19,9 @@ const PREFIX = "enc";
 type Env = Record<string, string | undefined>;
 
 function decodeKey(raw: string, name: string): Buffer {
-  const key = Buffer.from(raw, "base64");
-  if (key.length !== 32) throw new Error(`${name} must be 32 bytes, base64-encoded`);
+  // 64 hex characters (`openssl rand -hex 32`, the server env file convention) or base64.
+  const key = /^[0-9a-f]{64}$/i.test(raw) ? Buffer.from(raw, "hex") : Buffer.from(raw, "base64");
+  if (key.length !== 32) throw new Error(`${name} must be 32 bytes, hex or base64`);
   return key;
 }
 
