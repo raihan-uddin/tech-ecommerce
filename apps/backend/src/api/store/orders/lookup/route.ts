@@ -37,7 +37,8 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "order",
       fields: [...TRACKING_FIELDS, "created_at", "shipping_address.phone"],
-      filters: { display_id: displayId },
+      // The generated filter type takes display_id as text; the column is an integer.
+      filters: { display_id: displayId as unknown as string },
     });
     order = (data as unknown as Row[]).find(
       (o) => normalizeBdMobile(o.shipping_address?.phone ?? "") === phone,
