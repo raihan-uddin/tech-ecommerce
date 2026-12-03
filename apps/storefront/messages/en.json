@@ -234,5 +234,20 @@
     "emptyText": "Check the spelling, try a shorter model number, or ask us to source it for you.",
     "request": "Request this product",
     "bestMatch": "Best match"
+  },
+  "filters": {
+    "title": "Filters",
+    "open": "Filters",
+    "openCount": "Filters ({n})",
+    "brand": "Brand",
+    "applied": "Applied filters",
+    "clearAll": "Clear all",
+    "remove": "Remove filter: {label}",
+    "showResults": "Show results",
+    "apply": "Apply",
+    "close": "Close",
+    "yes": "Yes",
+    "no": "No",
+    "count": "{label} ({n})"
   }
 }

@@ -27,7 +27,12 @@ test("sort and availability keep the query", async ({ page }) => {
   await page.goto("/search?q=dahua&in_stock=1&sort=price_asc");
   const grid = page.getByTestId("product-grid");
   await expect(grid.locator('li[data-stock="out_of_stock"]')).toHaveCount(0);
-  await expect(page.locator('input[type="hidden"][name="q"]')).toHaveValue("dahua");
+  // Every listing form (toolbar, and the filter sidebar with Meilisearch) keeps q.
+  const kept = page.locator('input[type="hidden"][name="q"]');
+  expect(await kept.evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toEqual(
+    expect.arrayContaining(["dahua"]),
+  );
+  expect(await kept.count()).toBeGreaterThan(0);
 });
 
 test("zero results: message and Request this product with the query", async ({ page }) => {

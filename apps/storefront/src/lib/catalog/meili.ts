@@ -1,0 +1,166 @@
+import type { ListingState } from "./listing.ts";
+import { productStock, type ApiStockState, type CardProduct } from "./products.ts";
+
+// Meilisearch `products` index queries (modules-and-apis §2.1, set 3 Dec). Pure: builds the
+// request body and maps hits; lib/search.ts sends it server side with the search-only key.
+
+/** Applied filters from the URL (already allowlisted by lib/catalog/filters.ts). */
+export interface ListingFilters {
+  /** `brand_handle` values. */
+  brands: string[];
+  /** `attrs.<key>` values per attribute key (keys come from the facet definitions). */
+  attrs: Record<string, string[]>;
+}
+
+export const NO_FILTERS: ListingFilters = { brands: [], attrs: {} };
+
+/** The index document fields the listing reads (never cost or stock counts: not indexed). */
+export interface IndexDoc {
+  id: string;
+  handle: string;
+  title: string;
+  thumbnail?: string | null;
+  price?: number | null;
+  call_for_price?: boolean;
+  stock_state?: ApiStockState;
+  seo_noindex?: boolean;
+  created_at?: number;
+}
+
+const FIELDS = [
+  "id",
+  "handle",
+  "title",
+  "thumbnail",
+  "price",
+  "call_for_price",
+  "stock_state",
+  "seo_noindex",
+  "created_at",
+] as const satisfies readonly (keyof IndexDoc)[];
+
+/** Caller sorts from §2.1; `recommended` is relevance (stock_rank is already a ranking rule). */
+const SORTS: Record<ListingState["sort"], string[] | undefined> = {
+  recommended: undefined,
+  price_asc: ["stock_rank:asc", "price:asc"],
+  price_desc: ["stock_rank:asc", "price:desc"],
+  newest: ["stock_rank:asc", "created_at:desc"],
+};
+
+/** Attribute keys are safe identifiers only; anything else never reaches a filter. */
+export const ATTR_KEY = /^[a-z0-9_]+$/;
+
+/** A filter value in double quotes, with `"` and `\` escaped (§2.1). */
+export function quote(value: string): string {
+  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+export interface IndexQuery {
+  q?: string;
+  state: ListingState;
+  /** Category page: products in this category or any of its children (`category_handles`). */
+  category?: string;
+  filters: ListingFilters;
+  /** Attributes whose values are numbers (from the facet definitions): compared unquoted. */
+  numericAttrs?: ReadonlySet<string>;
+  facets: string[];
+}
+
+/** Body for `POST /indexes/products/search`. Filters are ANDed; values within one are ORed. */
+export function searchBody({ q, state, category, filters, numericAttrs, facets }: IndexQuery) {
+  const filter: string[] = [];
+  if (state.inStock) filter.push("in_stock = true");
+  if (category) filter.push(`category_handles = ${quote(category)}`);
+  if (filters.brands.length) {
+    filter.push(`brand_handle IN [${filters.brands.map(quote).join(", ")}]`);
+  }
+  for (const [key, values] of Object.entries(filters.attrs)) {
+    if (!ATTR_KEY.test(key) || !values.length) continue;
+    const numeric = numericAttrs?.has(key);
+    const list = numeric ? values.filter((v) => /^-?\d+(\.\d+)?$/.test(v)) : values.map(quote);
+    if (list.length) filter.push(`attrs.${key} IN [${list.join(", ")}]`);
+  }
+  const sort = SORTS[state.sort];
+  return {
+    q: q ?? "",
+    page: state.page,
+    hitsPerPage: state.limit,
+    attributesToRetrieve: [...FIELDS],
+    ...(filter.length ? { filter } : {}),
+    ...(sort ? { sort } : {}),
+    ...(facets.length ? { facets } : {}),
+  };
+}
+
+/**
+ * Disjunctive faceting: for each facet group with an applied value, the same query without that
+ * group's own filter, asking only for that facet. Its counts replace the main query's, so the
+ * other brands (or values) stay selectable after one is checked. Sent with the main query in one
+ * `POST /multi-search`.
+ */
+export function facetQueries(query: IndexQuery) {
+  const { filters } = query;
+  const out: { facet: string; body: Record<string, unknown> }[] = [];
+  const minimal = (facet: string, f: ListingFilters) => ({
+    facet,
+    body: { ...searchBody({ ...query, filters: f, facets: [facet] }), hitsPerPage: 0, page: 1 },
+  });
+  if (filters.brands.length && query.facets.includes("brand_handle")) {
+    out.push(minimal("brand_handle", { ...filters, brands: [] }));
+  }
+  for (const key of Object.keys(filters.attrs)) {
+    const facet = `attrs.${key}`;
+    if (!query.facets.includes(facet)) continue;
+    const attrs = { ...filters.attrs };
+    delete attrs[key];
+    out.push(minimal(facet, { ...filters, attrs }));
+  }
+  return out;
+}
+
+export function hitToCard(d: IndexDoc): CardProduct {
+  const { stock, quantity } = productStock(d);
+  const price = d.call_for_price || typeof d.price !== "number" ? null : d.price;
+  return {
+    id: d.id,
+    path: `/${d.handle}`,
+    title: d.title,
+    image: d.thumbnail || null,
+    price,
+    stock,
+    ...(quantity !== undefined ? { quantity } : {}),
+    specs: [],
+    noindex: d.seo_noindex === true,
+    featured: false,
+    createdAt: d.created_at ? new Date(d.created_at * 1000).toISOString() : "",
+  };
+}
+
+export interface IndexResult {
+  items: CardProduct[];
+  total: number;
+  totalPages: number;
+  from: number;
+  /** facetDistribution: facet → value → count. */
+  facets: Record<string, Record<string, number>>;
+}
+
+/** Response of a page-based search (`page` + `hitsPerPage` give exact `totalHits`). */
+export function toIndexResult(
+  res: {
+    hits: IndexDoc[];
+    totalHits?: number;
+    totalPages?: number;
+    facetDistribution?: Record<string, Record<string, number>>;
+  },
+  state: ListingState,
+): IndexResult {
+  const total = res.totalHits ?? res.hits.length;
+  return {
+    items: res.hits.map(hitToCard),
+    total,
+    totalPages: Math.max(1, res.totalPages ?? Math.ceil(total / state.limit)),
+    from: (state.page - 1) * state.limit + 1,
+    facets: res.facetDistribution ?? {},
+  };
+}
