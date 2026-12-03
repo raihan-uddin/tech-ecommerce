@@ -335,6 +335,27 @@ test("order detail: store pickup becomes ready; a cancelled order says so", asyn
   await expect(main.getByRole("region", { name: "Store pickup" })).toContainText("Sample Tower");
   await expect(main.getByRole("region", { name: "Payment" })).toContainText("Pay at showroom");
 
+  // Picked up at the counter: delivered without ever being shipped.
+  await staff(request, pickup.id, {
+    shipments: [
+      {
+        courier: null,
+        tracking_number: null,
+        tracking_url: null,
+        shipped_at: null,
+        delivered_at: "2026-12-03T05:00:00.000Z",
+      },
+    ],
+  });
+  await page.reload();
+  await expect(badge).toHaveText("Delivered");
+  await expect(steps.nth(2)).toHaveAttribute("data-done", "true");
+  await expect(steps.nth(2).locator("time")).toHaveAttribute(
+    "datetime",
+    "2026-12-03T05:00:00.000Z",
+  );
+  await expect(main.getByTestId("shipment")).toHaveCount(0);
+
   await page.goto(`/account/orders/${cancelled.id}`);
   await expect(badge).toHaveText("Cancelled");
   await expect(main.getByText(/This order was cancelled/)).toBeVisible();

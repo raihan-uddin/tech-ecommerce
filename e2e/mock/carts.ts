@@ -9,7 +9,7 @@
 // - GET /store/orders lists the signed-in customer's own orders (401 without a session), newest
 //   first, with `fulfillment_status`; GET /store/orders/:id is open to whoever has the id (core);
 // - GET /store/orders/:id/tracking (#624) answers only for the customer's own order (404 for
-//   anyone else) with {id, display_id, status, fulfilment, shipments};
+//   anyone else) with {id, display_id, status, fulfilment, delivered_at, shipments};
 // - customers see only the public metadata keys (`courier`, `pickup_ready.at`, #624).
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { customerFor } from "./auth.ts";
@@ -117,10 +117,17 @@ function publicOrder(o: Order) {
 /** The tracking route's answer (apps/backend src/api/store/orders/[id]/tracking). */
 function tracking(o: Order) {
   const shipments = o._shipments.filter((s) => s.shipped_at);
+  // Any fulfilment counts: a collected pickup is delivered but never shipped.
+  const delivered_at =
+    o._shipments
+      .map((s) => s.delivered_at)
+      .filter((d): d is string => !!d)
+      .sort()
+      .at(-1) ?? null;
   const status =
     o.status === "canceled"
       ? "canceled"
-      : shipments.some((s) => s.delivered_at)
+      : delivered_at
         ? "delivered"
         : shipments.length
           ? "shipped"
@@ -132,6 +139,7 @@ function tracking(o: Order) {
     display_id: o.display_id,
     status,
     fulfilment: o._pickup ? "pickup" : "delivery",
+    delivered_at,
     shipments,
   };
 }

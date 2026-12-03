@@ -230,7 +230,7 @@ medusaIntegrationTestRunner({
         expect((await api.get("/admin/couriers", opts(writer.headers))).status).toBe(403);
       });
 
-      it("pickup order marked ready → one ready-for-pickup email and status", async () => {
+      it("pickup order: ready → one email and status; picked up → delivered with its time", async () => {
         const container = getContainer();
         const first = await placeOrder(api, container, {
           option: STORE_PICKUP,
@@ -257,11 +257,55 @@ medusaIntegrationTestRunner({
         await new Promise((r) => setTimeout(r, 1000));
         expect(sent.filter((s) => s.subject.includes("ready for pickup"))).toHaveLength(1);
 
-        const res = await api.get(
-          `/store/orders/${order.id}/tracking`,
-          opts({ "x-publishable-api-key": first.seeded.publishableKey, authorization: customer }),
+        const track = () =>
+          api.get(
+            `/store/orders/${order.id}/tracking`,
+            opts({ "x-publishable-api-key": first.seeded.publishableKey, authorization: customer }),
+          );
+        expect((await track()).data.order).toMatchObject({
+          status: "ready_for_pickup",
+          fulfilment: "pickup",
+          delivered_at: null,
+        });
+
+        // The Order manager hands the order over (#796): a pickup is delivered, never shipped.
+        const query = container.resolve(ContainerRegistrationKeys.QUERY);
+        const { data: rows } = await query.graph({
+          entity: "order",
+          fields: ["items.id", "items.quantity"],
+          filters: { id: order.id },
+        });
+        const items = (
+          rows[0] as unknown as { items: { id: string; quantity: number }[] }
+        ).items.map((i) => ({ id: i.id, quantity: Number(i.quantity) }));
+        const fulfilled = await api.post(
+          `/admin/orders/${order.id}/fulfillments`,
+          { items },
+          opts(manager.headers),
         );
-        expect(res.data.order).toMatchObject({ status: "ready_for_pickup", fulfilment: "pickup" });
+        expect(fulfilled.status).toBe(200);
+        const { data: withF } = await query.graph({
+          entity: "order",
+          fields: ["fulfillments.id"],
+          filters: { id: order.id },
+        });
+        const fulfillmentId = (withF[0] as unknown as { fulfillments: { id: string }[] })
+          .fulfillments[0]!.id;
+        expect((await track()).data.order.status).toBe("ready_for_pickup");
+
+        const pickedUp = await api.post(
+          `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/mark-as-delivered`,
+          {},
+          opts(manager.headers),
+        );
+        expect(pickedUp.status).toBe(200);
+        const collected = (await track()).data.order;
+        expect(collected).toMatchObject({
+          status: "delivered",
+          fulfilment: "pickup",
+          shipments: [],
+        });
+        expect(new Date(collected.delivered_at).getTime()).toBeGreaterThan(0);
       });
     });
   },

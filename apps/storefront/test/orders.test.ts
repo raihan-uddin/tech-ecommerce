@@ -112,6 +112,7 @@ const tracking = (t: Partial<Tracking>): Tracking => ({
   display_id: 1001,
   status: "placed",
   fulfilment: "delivery",
+  delivered_at: null,
   shipments: [],
   ...t,
 });
@@ -126,6 +127,7 @@ describe("timeline", () => {
     ]);
     const two = tracking({
       status: "delivered",
+      delivered_at: "2026-12-04T00:00:00.000Z",
       shipments: [
         shipment({ shipped_at: "2026-12-03T00:00:00.000Z" }),
         shipment({
@@ -151,6 +153,16 @@ describe("timeline", () => {
       true,
       false,
       false,
+    ]);
+    // Picked up: there is no shipment, the time is the order's delivered_at.
+    const collected = tracking({
+      fulfilment: "pickup",
+      status: "delivered",
+      delivered_at: "2026-12-03T05:00:00.000Z",
+    });
+    expect(timeline(collected, PLACED, "2026-12-02T04:00:00.000Z").slice(1)).toEqual([
+      { key: "ready", at: "2026-12-02T04:00:00.000Z", done: true },
+      { key: "collected", at: "2026-12-03T05:00:00.000Z", done: true },
     ]);
   });
 
