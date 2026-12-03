@@ -1,5 +1,7 @@
 import {
   businessSettingsSchema,
+  COURIER_SLUGS,
+  couriersSettingsSchema,
   orderAlertsSettingsSchema,
   taxSettingsSchema,
   type BusinessSettings,
@@ -110,4 +112,33 @@ export function integrationBody(fields: IntegrationField[], edits: Record<string
     values[f.key] = v;
   }
   return Object.keys(values).length ? { values } : null;
+}
+
+export type Couriers = ShopSettings["couriers"];
+export type CourierSlug = (typeof COURIER_SLUGS)[number];
+
+/** Couriers that can have a tracking link (the server's list; "other" has no tracking page). */
+export function trackableCouriers<T extends { code: string }>(couriers: T[]): T[] {
+  return couriers.filter((c) => (COURIER_SLUGS as readonly string[]).includes(c.code));
+}
+
+/**
+ * The `couriers` setting from the form: trimmed, and an empty box means "no link" for that
+ * courier (left out of the saved value).
+ */
+export function couriersValue(edits: Record<string, string>): Couriers {
+  const tracking_url_templates: Record<string, string> = {};
+  for (const [code, raw] of Object.entries(edits)) {
+    const v = raw.trim();
+    if (v) tracking_url_templates[code] = v;
+  }
+  return { tracking_url_templates } as Couriers;
+}
+
+/** Courier code → true when its link breaks the server's rule (https, has {tracking_number}). */
+export function courierErrors(value: Couriers): Record<string, true> {
+  const r = couriersSettingsSchema.safeParse(value);
+  const out: Record<string, true> = {};
+  if (!r.success) for (const i of r.error.issues) out[String(i.path[1] ?? i.path[0])] = true;
+  return out;
 }

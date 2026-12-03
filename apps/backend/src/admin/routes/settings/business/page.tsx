@@ -27,6 +27,10 @@ import {
   setPath,
   settingsAccess,
   taxErrors,
+  courierErrors,
+  couriersValue,
+  trackableCouriers,
+  type Couriers,
   type BusinessSettings,
   type IntegrationField,
   type OrderAlerts,
@@ -711,6 +715,107 @@ function TaxSection() {
   );
 }
 
+type Courier = { code: string; name: string };
+
+/** Courier list from GET /admin/couriers (backend #702); "not yet" while it is not deployed. */
+async function loadCouriers(): Promise<{ couriers: Courier[]; pending: boolean }> {
+  try {
+    const { couriers } = await apiGet<{ couriers: Courier[] }>("/admin/couriers");
+    return { couriers: trackableCouriers(couriers), pending: false };
+  } catch (err) {
+    if (!isApiMissing(err)) throw err;
+    return { couriers: [], pending: true };
+  }
+}
+
+function CouriersSection({ canEdit }: { canEdit: boolean }) {
+  const { t } = useLang();
+  const qc = useQueryClient();
+  const list = useQuery({ queryKey: ["couriers"], queryFn: loadCouriers });
+  const saved = useQuery({
+    queryKey: ["settings", "couriers"],
+    queryFn: () => apiGet<{ value: Couriers }>("/admin/settings/couriers"),
+  });
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (saved.data) setEdits({ ...saved.data.value.tracking_url_templates });
+  }, [saved.data]);
+  const value = couriersValue(edits);
+  const errors = courierErrors(value);
+  const save = useMutation({
+    mutationFn: () => apiPost("/admin/settings/couriers", { value }),
+    onSuccess: () => {
+      toast.success(t({ en: "Tracking links saved", bn: "ট্র্যাকিং লিংক সেভ হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["settings", "couriers"] });
+      qc.invalidateQueries({ queryKey: ["couriers"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const error = list.error ?? saved.error;
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "Couriers", bn: "কুরিয়ার" }}
+        help={{
+          en: "Tracking link for each courier, so customers can follow their parcel. Use the courier's https link with {tracking_number} where the number goes. Leave a box empty if the courier has no tracking page.",
+          bn: "প্রতিটি কুরিয়ারের ট্র্যাকিং লিংক, যাতে গ্রাহক পার্সেল ট্র্যাক করতে পারেন। কুরিয়ারের https লিংক দিন, নম্বরের জায়গায় {tracking_number} লিখুন। কুরিয়ারের ট্র্যাকিং পেজ না থাকলে ঘরটি ফাঁকা রাখুন।",
+        }}
+        langSwitch={false}
+      />
+      {list.data?.pending && <ApiPending api="GET /admin/couriers" />}
+      {error ? (
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(error))}</Text>
+      ) : (
+        list.data &&
+        saved.data &&
+        list.data.couriers.length > 0 && (
+          <div className="flex flex-col gap-y-3 px-6 py-4">
+            {list.data.couriers.map((c) => (
+              <div key={c.code} className="flex flex-col gap-y-1">
+                <Label htmlFor={`courier-${c.code}`}>{c.name}</Label>
+                {canEdit ? (
+                  <Input
+                    id={`courier-${c.code}`}
+                    type="url"
+                    placeholder="https://…{tracking_number}"
+                    value={edits[c.code] ?? ""}
+                    aria-invalid={!!errors[c.code]}
+                    onChange={(e) => setEdits({ ...edits, [c.code]: e.target.value })}
+                  />
+                ) : (
+                  <Text size="small">
+                    {edits[c.code] || t({ en: "No tracking link", bn: "ট্র্যাকিং লিংক নেই" })}
+                  </Text>
+                )}
+                {errors[c.code] && (
+                  <Text size="xsmall" className="text-ui-fg-error">
+                    {t({
+                      en: "Use an https link that contains {tracking_number}.",
+                      bn: "https লিংক দিন, যার মধ্যে {tracking_number} আছে।",
+                    })}
+                  </Text>
+                )}
+              </div>
+            ))}
+            {canEdit && (
+              <div className="flex justify-end">
+                <Button
+                  size="small"
+                  disabled={Object.keys(errors).length > 0}
+                  isLoading={save.isPending}
+                  onClick={() => save.mutate()}
+                >
+                  {t({ en: "Save tracking links", bn: "ট্র্যাকিং লিংক সেভ করুন" })}
+                </Button>
+              </div>
+            )}
+          </div>
+        )
+      )}
+    </Container>
+  );
+}
+
 type Integration = {
   slug: string;
   name: string;
@@ -855,6 +960,7 @@ const BusinessSettingsPage = () => {
       )}
       {me?.permissions.includes("settings.view") && <OrderAlertsSection canEdit={access.edit} />}
       {access.tax && <TaxSection />}
+      {me?.permissions.includes("settings.view") && <CouriersSection canEdit={access.edit} />}
       {access.integrations && <IntegrationsSection canEdit={access.integrationsEdit} />}
     </div>
   );

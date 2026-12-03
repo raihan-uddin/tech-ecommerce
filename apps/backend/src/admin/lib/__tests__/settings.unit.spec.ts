@@ -3,6 +3,8 @@ import path from "node:path";
 import { defaultSettings } from "@technova/clients/settings";
 import {
   businessErrors,
+  courierErrors,
+  couriersValue,
   fullWeek,
   integrationBody,
   orderAlertErrors,
@@ -10,6 +12,7 @@ import {
   setPath,
   settingsAccess,
   taxErrors,
+  trackableCouriers,
   type IntegrationField,
 } from "../settings";
 
@@ -117,5 +120,30 @@ describe("integrationBody", () => {
     expect(integrationBody(fields, { api_key: " xkeysib-new ", reply_to: "o@x.com" })).toEqual({
       values: { api_key: "xkeysib-new", reply_to: "o@x.com" },
     });
+  });
+});
+
+describe("courier tracking links", () => {
+  const PATHAO = "https://merchant.pathao.com/tracking?consignment_id={tracking_number}";
+  it("an empty box means no link for that courier", () => {
+    expect(couriersValue({ pathao: ` ${PATHAO} `, redx: "  " })).toEqual({
+      tracking_url_templates: { pathao: PATHAO },
+    });
+    expect(courierErrors(couriersValue({ pathao: "", redx: "" }))).toEqual({});
+  });
+  it("accepts an https link with {tracking_number}", () => {
+    expect(courierErrors(couriersValue({ pathao: PATHAO }))).toEqual({});
+  });
+  it("flags http links and links without {tracking_number}, per courier", () => {
+    const v = couriersValue({
+      pathao: PATHAO,
+      redx: "http://redx.com.bd/track/{tracking_number}",
+      steadfast: "https://steadfast.com.bd/t/",
+    });
+    expect(courierErrors(v)).toEqual({ redx: true, steadfast: true });
+  });
+  it("offers only couriers that can have a tracking link", () => {
+    const list = [{ code: "pathao" }, { code: "redx" }, { code: "other" }];
+    expect(trackableCouriers(list).map((c) => c.code)).toEqual(["pathao", "redx"]);
   });
 });
