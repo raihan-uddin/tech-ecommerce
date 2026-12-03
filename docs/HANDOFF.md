@@ -84,6 +84,7 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | Audit rule | Audit-write failure blocks our own module changes; core Medusa changes go through, the entry retries and alerts. |
 | Git content | Client logo SVGs live in git (small, used by code). Raw ERP data exports are **not** kept in git from now on. |
 | Card price | Display-only until online payments launch. |
+| Lead decisions (3 Dec, issue #1) | Desktop screens without a mobile frame: build responsive from desktop. No installation pricing at launch ("Installation available, we'll call you"). No coupons, returns/refunds, WhatsApp, "Shop by place", X-vs-Y pages at launch. Notify me by email. Launch header = master 283:1159 only; login style C only. Untranslated `/bn` documents 301 to English; product pages English + notice + noindex. Slugs: category wins, product = brand + model, suffix on collision. |
 | Design-system calls (lead) | Contrast fixes ship in code tokens now (designer copies them to Figma later); `border/strong` contrast advisory only; theme ids `tmebd` / `arvex`; dark mode via `data-appearance`; Inter at launch (Hind Siliguri for বাংলা and ৳); off-scale spacing/radius snap to the scale; no "Arvex Option 3". |
 
 ## 3. Where everything is
