@@ -238,6 +238,8 @@ medusaIntegrationTestRunner({
           await configureEmail(getContainer());
           await signUp("01712345678", "rahim@example.test");
           const before = (await login("01712345678")).data.token as string;
+          // Core compares whole seconds (token iat vs password change): change it a second later.
+          await new Promise((r) => setTimeout(r, 1100));
 
           const res = await api.post(
             "/auth/customer/phonepass/reset-password",
@@ -270,7 +272,6 @@ medusaIntegrationTestRunner({
 
           // Tokens issued before the change cannot be refreshed (core checks this on refresh only,
           // as for emailpass; they still work until they expire).
-          await new Promise((r) => setTimeout(r, 1100));
           const refresh = await api.post(
             "/auth/token/refresh",
             {},
