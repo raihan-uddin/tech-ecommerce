@@ -12,6 +12,7 @@ import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { CURRENCY } from "../../lib/seed-store";
 import { PRICING_EXTRAS_MODULE } from "../../modules/pricing-extras";
 import type PricingExtrasModuleService from "../../modules/pricing-extras/service";
+import { syncSearchStep } from "../search/sync-search-step";
 
 // Card price and "call for price" of one variant (#301, `prices.edit`). As in the catalogue
 // import, a call-for-price variant has no sellable (cash) price: switching it on removes the
@@ -123,6 +124,7 @@ export const updateVariantPriceInfoWorkflow = createWorkflow(
         after: result.after,
       })),
     );
+    syncSearchStep(transform({ input }, ({ input }) => ({ variant_ids: [input.variant_id] })));
     return new WorkflowResponse(result);
   },
 );
