@@ -10,6 +10,9 @@ import crypto from "node:crypto";
  * - `SETTINGS_ENCRYPTION_KEY_VERSION`  its version number (default 1)
  * - `SETTINGS_ENCRYPTION_KEY_V<n>`     older keys, kept only until every value is re-encrypted
  *
+ * `aad` binds a value to where it is stored (GCM additional data, e.g. `email.api_key`): an
+ * envelope copied to another row or field does not decrypt. Pass the same `aad` to decrypt.
+ *
  * New values are always encrypted with the current key. In development and test only, a fixed
  * local key is used when none is set; any other NODE_ENV without the key fails closed.
  */
@@ -17,6 +20,7 @@ import crypto from "node:crypto";
 const PREFIX = "enc";
 
 type Env = Record<string, string | undefined>;
+export type CryptoOptions = { aad?: string; env?: Env };
 
 function decodeKey(raw: string, name: string): Buffer {
   // 64 hex characters (`openssl rand -hex 32`, the server env file convention) or base64.
@@ -47,10 +51,11 @@ function keyFor(version: number, env: Env): Buffer {
   return decodeKey(raw, name);
 }
 
-export function encryptSecret(plain: string, env: Env = process.env): string {
+export function encryptSecret(plain: string, { aad, env = process.env }: CryptoOptions = {}) {
   const version = currentVersion(env);
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", keyFor(version, env), iv);
+  if (aad) cipher.setAAD(Buffer.from(aad, "utf8"));
   const ct = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
   return [PREFIX, `v${version}`, iv, tag, ct]
@@ -58,8 +63,8 @@ export function encryptSecret(plain: string, env: Env = process.env): string {
     .join(":");
 }
 
-/** Throws when the value was tampered with, or its key is unknown. */
-export function decryptSecret(envelope: string, env: Env = process.env): string {
+/** Throws when the value was tampered with, its `aad` differs, or its key is unknown. */
+export function decryptSecret(envelope: string, { aad, env = process.env }: CryptoOptions = {}) {
   const parts = envelope.split(":");
   const m = /^v(\d+)$/.exec(parts[1] ?? "");
   if (parts.length !== 5 || parts[0] !== PREFIX || !m) throw new Error("Not an encrypted value");
@@ -69,6 +74,7 @@ export function decryptSecret(envelope: string, env: Env = process.env): string 
     Buffer,
   ];
   const decipher = crypto.createDecipheriv("aes-256-gcm", keyFor(Number(m[1]), env), iv);
+  if (aad) decipher.setAAD(Buffer.from(aad, "utf8"));
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(ct), decipher.final()]).toString("utf8");
 }
@@ -79,6 +85,7 @@ export function keyVersionOf(envelope: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-export const encryptJson = (value: unknown, env?: Env) => encryptSecret(JSON.stringify(value), env);
-export const decryptJson = <T>(envelope: string, env?: Env) =>
-  JSON.parse(decryptSecret(envelope, env)) as T;
+export const encryptJson = (value: unknown, opts?: CryptoOptions) =>
+  encryptSecret(JSON.stringify(value), opts);
+export const decryptJson = <T>(envelope: string, opts?: CryptoOptions) =>
+  JSON.parse(decryptSecret(envelope, opts)) as T;

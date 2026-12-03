@@ -54,7 +54,7 @@
         },
         "credentials": {
           "name": "credentials",
-          "type": "text",
+          "type": "jsonb",
           "unsigned": false,
           "autoincrement": false,
           "primary": false,
@@ -66,7 +66,7 @@
           "default": null,
           "comment": null,
           "enumItems": [],
-          "mappedType": "text"
+          "mappedType": "json"
         },
         "last_test_at": {
           "name": "last_test_at",

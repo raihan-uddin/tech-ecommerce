@@ -3,10 +3,12 @@ import { MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../lib/audit/actor";
 import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
+import { connectorDef } from "../../../../modules/integrations/catalog";
 import type IntegrationsModuleService from "../../../../modules/integrations/service";
+import { prepareValues } from "../../../../modules/integrations/service";
 import { updateConnectorWorkflow } from "../../../../workflows/integrations/update-connector";
 
-/** Field keys and values are checked by the workflow against catalog.ts. */
+/** Field keys and values are checked against catalog.ts by `prepareValues`. */
 export const UpdateConnectorBody = z
   .object({ values: z.record(z.string(), z.string().max(1000)) })
   .strict();
@@ -26,14 +28,21 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 
 /**
  * POST /admin/integrations/:slug {values} (`integrations.keys.edit`). A blank secret keeps the
- * stored value; a blank non-secret field clears it. Audited without secret values.
+ * stored value; a blank non-secret field clears it. Secrets are encrypted here, before the
+ * workflow. Audited by the workflow with field names only (self-audited: core-writes skips it).
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof UpdateConnectorBody>>,
   res: MedusaResponse,
 ) {
+  const slug = req.params.slug!;
+  const def = connectorDef(slug);
+  if (!def) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Unknown integration");
+  const { settings, secrets, errors } = prepareValues(slug, def, req.validatedBody.values);
+  if (errors.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, errors.join("; "));
+
   await updateConnectorWorkflow(req.scope).run({
-    input: { slug: req.params.slug!, values: req.validatedBody.values, actor: auditActor(req) },
+    input: { slug, settings, secrets, actor: auditActor(req) },
   });
   res.json({ integration: await view(req) });
 }

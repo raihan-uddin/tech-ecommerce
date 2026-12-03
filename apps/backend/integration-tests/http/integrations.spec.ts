@@ -8,8 +8,8 @@ import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
 
-// Dummy test value; no real key is ever used in tests.
-const API_KEY = "xkeysib-test-0000000000000000-ABCD";
+// Obviously fake test value (no provider prefix); no real key is ever used in tests.
+const API_KEY = "test-api-key-0000000000000000-ABCD";
 const VALUES = {
   provider: "brevo",
   mode: "sandbox",
@@ -56,16 +56,23 @@ medusaIntegrationTestRunner({
         // Stored as ciphertext; the server-side reader decrypts it.
         const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
         const row = await service.getRow("email");
-        expect(row!.credentials).toMatch(/^enc:v1:/);
+        expect(row!.credentials!.api_key).toMatch(/^enc:v1:/);
         expect(JSON.stringify(row)).not.toContain(API_KEY);
         expect((await service.getConfig("email"))!.values.api_key).toBe(API_KEY);
 
-        const [entry] = await container
+        // Exactly one audit entry: ours (names only). The core-write middleware skips this route.
+        await new Promise((r) => setTimeout(r, 500)); // core-write entries are written after the response
+        const entries = await container
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-          .listAuditEntries({ action: "integration.update", entity_id: "email" });
+          .listAuditEntries({});
+        const ours = entries.filter((e) => JSON.stringify(e).includes("integration"));
+        expect(ours).toHaveLength(1);
+        const entry = ours[0];
+        expect(entry).toMatchObject({ action: "integration.update", entity_id: "email" });
         expect(entry).toMatchObject({ actor_user_id: user.id, actor_role: "owner" });
         expect(entry!.after).toMatchObject({ mode: "sandbox", rotated_fields: ["api_key"] });
-        expect(JSON.stringify(entry)).not.toContain("0000000000000000");
+        expect(JSON.stringify(entries)).not.toContain("0000000000000000");
+        expect(JSON.stringify(entries)).not.toContain("enc:v");
       });
 
       it("keeps the key when the secret is blank", async () => {

@@ -201,6 +201,7 @@ export const SELF_AUDITED = [
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
   "/admin/variants/:id/cost",
+  "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)
 ];
 
 /** Customer data: only field names reach the audit log, never values (decision M5). */
