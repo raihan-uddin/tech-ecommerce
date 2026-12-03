@@ -17292,5 +17292,1922 @@
   "confidence": "medium",
   "discontinued": false,
   "notes": "Facts from HP's product pages for the M22f (2E2Y3AA) and retailer listings, as shown in search results; HP's page returned an error when read directly. It has no speakers and no VESA mount."
+ },
+ {
+  "id": 870,
+  "brand": "D-Link",
+  "model_number": null,
+  "name": "D-Link Cat6 Patch Cord, 1 m",
+  "category": "Cable & Connectors",
+  "subcategory": "Patch Cord",
+  "short_description": "A 1-metre Cat6 network patch cord for linking a device to a switch, router or patch panel.",
+  "key_specs": {},
+  "features": [
+   "Cat6 network cable",
+   "1 m length",
+   "RJ45 plugs fitted at both ends"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 871,
+  "brand": "Oraimo",
+  "model_number": null,
+  "name": "Oraimo Headphone",
+  "category": "Computer Accessories",
+  "subcategory": "Headphone",
+  "short_description": "A headphone from Oraimo.",
+  "key_specs": {},
+  "features": [
+   "Headphone"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 881,
+  "brand": "Uniview",
+  "model_number": "NVR308-64X",
+  "name": "Uniview NVR308-64X 64-Channel 4K NVR with 8 Hard-Disk Bays",
+  "category": "NVR",
+  "subcategory": "64 Channel",
+  "short_description": "A 64-channel network video recorder with eight hard-disk bays and RAID, for large IP camera systems in factories, campuses and buildings.",
+  "key_specs": {
+   "Channels": "64 IP cameras",
+   "Incoming bandwidth": "384 Mbps",
+   "Video output": "HDMI up to 4K (3840×2160) + VGA",
+   "HDD": "8 SATA bays",
+   "RAID": "0, 1, 5, 6, 10",
+   "Decoding formats": "Ultra 265, H.265, H.264",
+   "Network": "2 × Gigabit RJ45",
+   "Power": "AC 100–240 V"
+  },
+  "features": [
+   "Records up to 64 IP cameras",
+   "Eight hard-disk bays with RAID protection",
+   "4K HDMI output",
+   "Two gigabit network ports"
+  ],
+  "image_url": null,
+  "source_url": "https://global.uniview.com/res/202405/11/20240511_1902276_%E3%80%90Datasheet%E3%80%91UNV%20NVR308-X%20Series%20Network%20Video%20Recorder20240206%EF%BC%88Public%EF%BC%89_990901_168459_0.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's datasheet as shown in search results (not read directly). Maximum disk size and maximum recording resolution differ between listings, so not recorded."
+ },
+ {
+  "id": 883,
+  "brand": "Gigasonic",
+  "model_number": "RGS-121D",
+  "name": "Gigasonic RGS-121D Keyboard",
+  "category": "Computer Accessories",
+  "subcategory": "Keyboard",
+  "short_description": "A computer keyboard from Gigasonic.",
+  "key_specs": {},
+  "features": [
+   "Keyboard for desktop PCs"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Obscure local brand, not searched; connection type (USB or wireless) not stated in the ERP name. Copy from the ERP name only."
+ },
+ {
+  "id": 884,
+  "brand": "Toshiba",
+  "model_number": null,
+  "name": "Toshiba 500 GB Hard Drive",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Hard Disk",
+  "short_description": "A 500 GB Toshiba hard drive for a PC or a small recorder.",
+  "key_specs": {},
+  "features": [
+   "500 GB capacity"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; drive size (2.5 or 3.5 inch) and type not stated. Copy from the ERP name only."
+ },
+ {
+  "id": 885,
+  "brand": "Uniview",
+  "model_number": "IPC3614LR3-PF28",
+  "name": "Uniview IPC3614LR3-PF28 4MP IR Fixed Dome IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Dome",
+  "short_description": "A 4MP network (IP) dome camera with infrared night vision up to 30 m. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "4MP (2592×1520)",
+   "Lens": "2.8 mm fixed, F2.0",
+   "Night vision": "IR, up to 30 m",
+   "Protection": "IP67",
+   "Power": "12 V DC or PoE (802.3af), up to 4 W",
+   "Sensor": "1/3\" progressive scan CMOS",
+   "Compression": "Ultra 265, H.265, H.264, MJPEG"
+  },
+  "features": [
+   "4MP video",
+   "Infrared night vision up to 30 m",
+   "IP67 weatherproof",
+   "Powered over the network cable (PoE)",
+   "ONVIF compatible"
+  ],
+  "image_url": null,
+  "source_url": "https://global.uniview.com/us/res/202007/09/20200709_1776947_UNV%20IPC3614LR3-PF28(40)-D%204MP%20Fixed%20Dome%20Network%20Camera%20V1.9_804405_168459_0.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's datasheet for IPC3614LR3-PF28(40)-D as shown in search results (not read directly); the ERP name has no -D suffix. Datasheet revisions differ on aperture (F2.0 / F1.8) and temperature range; temperature not recorded."
+ },
+ {
+  "id": 889,
+  "brand": "Hikvision",
+  "model_number": "DS-7108HGHI-K1",
+  "name": "Hikvision DS-7108HGHI-K1 8-Channel 1080p Lite Turbo HD DVR",
+  "category": "DVR / XVR",
+  "subcategory": "8 Channel",
+  "short_description": "An 8-channel mini 1U DVR for analog HD cameras, recording at up to 1080p Lite with H.265 compression. Suits small shop and home systems.",
+  "key_specs": {
+   "Channels": "8 analog",
+   "Recording": "Up to 1080p Lite",
+   "Compression": "H.265 family and H.264 family",
+   "Power": "12 V DC",
+   "Operating temperature": "-10 °C to 55 °C",
+   "Dimensions": "200 × 200 × 45 mm"
+  },
+  "features": [
+   "Records 8 analog HD cameras",
+   "H.265 compression saves disk space",
+   "Compact mini 1U case",
+   "One hard-disk bay"
+  ],
+  "image_url": null,
+  "source_url": "https://www.sourcesecurity.com/hikvision-ds-7108hghi-k1-digital-video-recorder-dvr-technical-details.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a trade-directory page for the exact model, as shown in search results. IP-channel count and power draw were only found on a sheet for the /R variant, so not recorded."
+ },
+ {
+  "id": 891,
+  "brand": "Net-Link",
+  "model_number": null,
+  "name": "Net-Link Cat6 Outdoor Network Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Cat6 Cable",
+  "short_description": "A Cat6 network cable with an outdoor-grade jacket, for cable runs outside the building to IP cameras and access points.",
+  "key_specs": {},
+  "features": [
+   "Cat6 network cable",
+   "Outdoor jacket"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model or box length in the ERP name; conductor material (copper or CCA) not stated. Copy from the ERP name only."
+ },
+ {
+  "id": 892,
+  "brand": "Generic",
+  "model_number": "LS-RT811",
+  "name": "LS-RT811 10-Port PoE Switch with 8 PoE Ports and 2 Uplinks",
+  "category": "PoE Switch",
+  "subcategory": "8 Port",
+  "short_description": "A PoE switch with eight PoE ports and two uplink ports, for powering and connecting up to eight IP cameras.",
+  "key_specs": {
+   "PoE ports": "8",
+   "Uplink ports": "2"
+  },
+  "features": [
+   "Powers up to eight PoE cameras",
+   "Two uplink ports for recorder and network"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only. A search for LS-RT811 found nothing; port speed and PoE budget not known."
+ },
+ {
+  "id": 895,
+  "brand": "Dahua",
+  "model_number": "DHI-SSD-C900N256G",
+  "name": "Dahua C900 256GB NVMe M.2 PCIe Gen3x4 SSD",
+  "category": "Hard Disk & Storage",
+  "subcategory": "NVMe SSD",
+  "short_description": "A 256 GB M.2 2280 NVMe solid-state drive for desktops and laptops with an M.2 PCIe slot, much faster than a SATA hard disk.",
+  "key_specs": {
+   "Capacity": "256 GB",
+   "Form factor": "M.2 2280",
+   "Interface": "PCIe Gen 3.0 × 4 (NVMe)",
+   "Sequential read": "Up to 2000 MB/s",
+   "Sequential write": "Up to 1050 MB/s",
+   "Memory": "3D NAND",
+   "Endurance (TBW)": "128 TB",
+   "MTBF": "1,500,000 hours",
+   "Operating temperature": "0 °C to 70 °C",
+   "Dimensions": "80 × 22 × 2.25 mm",
+   "Warranty (maker)": "3-year limited"
+  },
+  "features": [
+   "256 GB NVMe storage",
+   "Up to 2000 MB/s read",
+   "M.2 2280 size fits most laptops and motherboards",
+   "TRIM and S.M.A.R.T. supported"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/All-Products/Dahua-Memory/Internal-SSD/C900/SSD-C900N256G",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from Dahua's product page (256 GB column of the C900 table). The ERP code 'GEN3X4' is the interface, not a model."
+ },
+ {
+  "id": 896,
+  "brand": "TP-Link",
+  "model_number": "TL-WR820N",
+  "name": "TP-Link TL-WR820N 300 Mbps Wi-Fi Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 4 Router",
+  "short_description": "A basic 2.4 GHz N300 router with two fixed antennas, for a small flat or as a low-cost access point or range extender.",
+  "key_specs": {
+   "Wi-Fi standard": "Wi-Fi 4 (802.11n/b/g), 2.4 GHz",
+   "Wi-Fi speed": "300 Mbps",
+   "Antennas": "2 fixed",
+   "Ethernet ports": "1 × 10/100 Mbps WAN + 2 × 10/100 Mbps LAN",
+   "Modes": "Router, Access Point, Range Extender, WISP",
+   "Security": "WPA / WPA2 / WPA3",
+   "Power": "5 V / 0.6 A"
+  },
+  "features": [
+   "300 Mbps Wi-Fi on 2.4 GHz",
+   "Works as router, access point, extender or WISP client",
+   "Guest network and parental controls",
+   "IPTV support (IGMP, tag VLAN)",
+   "Setup in the Tether app"
+  ],
+  "image_url": null,
+  "source_url": "https://www.tp-link.com/en/home-networking/wifi-router/tl-wr820n/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from TP-Link's product page (current hardware version)."
+ },
+ {
+  "id": 897,
+  "brand": "K-Star",
+  "model_number": null,
+  "name": "K-Star 1000VA UPS",
+  "category": "UPS & Power",
+  "subcategory": "Offline UPS",
+  "short_description": "A 1000 VA UPS that keeps a PC, recorder or network equipment running through short power cuts.",
+  "key_specs": {},
+  "features": [
+   "1000 VA capacity",
+   "Battery backup during power cuts"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 899,
+  "brand": "Cudy",
+  "model_number": null,
+  "name": "Cudy N300 4G LTE Wi-Fi Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "4G Router",
+  "short_description": "A 4G LTE router that takes a SIM card and shares the mobile connection over N300 Wi-Fi.",
+  "key_specs": {},
+  "features": [
+   "Works with a 4G SIM card",
+   "N300 Wi-Fi (2.4 GHz)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 900,
+  "brand": "Tenda",
+  "model_number": "F6",
+  "name": "Tenda F6 N300 Wi-Fi Router with 4 Antennas",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 4 Router",
+  "short_description": "A basic 2.4 GHz N300 router with four external antennas, for small and medium flats on a connection up to 100 Mbps.",
+  "key_specs": {
+   "Wi-Fi standard": "Wi-Fi 4 (802.11n), 2.4 GHz",
+   "Wi-Fi speed": "300 Mbps",
+   "Antennas": "4 external, 5 dBi",
+   "Ethernet ports": "1 × 10/100 Mbps WAN + 3 × 10/100 Mbps LAN"
+  },
+  "features": [
+   "300 Mbps Wi-Fi on 2.4 GHz",
+   "Four 5 dBi antennas",
+   "Can work as a wireless repeater",
+   "Wi-Fi schedule and bandwidth control"
+  ],
+  "image_url": null,
+  "source_url": "https://static.tenda.com.cn/tdeweb/download/F6V4.0/F6V4.0_Datasheet.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Tenda's F6 V4.0 datasheet and retailer listings as shown in search results; Tenda's product page could not be read (it redirects to a search page). Hardware differs between versions (V3/V4/V5); the version in stock is not known."
+ },
+ {
+  "id": 901,
+  "brand": "IKE",
+  "model_number": null,
+  "name": "IKE 24-Port PABX",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "A PABX exchange with 24 extension ports for office intercom and telephone lines.",
+  "key_specs": {},
+  "features": [
+   "24 extension ports",
+   "For office intercom and telephone systems"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Obscure local brand, not searched; number of outside (CO) lines not stated in the ERP name. Copy from the ERP name only."
+ },
+ {
+  "id": 902,
+  "brand": "Hellotel",
+  "model_number": "TS-150",
+  "name": "Hellotel TS-150 Telephone Set",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Telephone Set",
+  "short_description": "A corded telephone set from Hellotel for intercom and PABX extensions.",
+  "key_specs": {},
+  "features": [
+   "Corded telephone set",
+   "For intercom / PABX extensions"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Obscure local brand, not searched. Copy from the ERP name only."
+ },
+ {
+  "id": 903,
+  "brand": "Panasonic",
+  "model_number": "KX-T7730",
+  "name": "Panasonic KX-T7730 Master Telephone for PABX",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Telephone Set",
+  "short_description": "A proprietary desk telephone with a display, used as the operator (master) phone on Panasonic PABX systems.",
+  "key_specs": {},
+  "features": [
+   "Desk telephone with display",
+   "Operator phone for Panasonic PABX systems",
+   "Speakerphone"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "The ERP name says 'TS-7730'; Panasonic's master phone is the KX-T7730 (analogue proprietary telephone), so that model is assumed. Search results disagree on the display and number of programmable keys, so no specs are recorded."
+ },
+ {
+  "id": 906,
+  "brand": "Jovision",
+  "model_number": null,
+  "name": "Jovision 256 GB Memory Card",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Memory Card",
+  "short_description": "A 256 GB memory card for recording inside Wi-Fi and IP cameras.",
+  "key_specs": {},
+  "features": [
+   "256 GB capacity"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name; card type (microSD assumed from the usual use) and speed class not stated. Copy from the ERP name only."
+ },
+ {
+  "id": 907,
+  "brand": "TP-Link",
+  "model_number": "EC220-G5",
+  "name": "TP-Link EC220-G5 AC1200 Dual-Band Gigabit Wi-Fi Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 5 Router",
+  "short_description": "A dual-band AC1200 router with gigabit ports and four antennas, made for internet providers and suited to fibre connections in a mid-size home.",
+  "key_specs": {
+   "Wi-Fi standard": "Wi-Fi 5 (802.11ac), dual band",
+   "Wi-Fi speed": "5 GHz 867 Mbps + 2.4 GHz 300 Mbps",
+   "Antennas": "4 external",
+   "Ethernet ports": "1 × Gigabit WAN + 3 × Gigabit LAN",
+   "Security": "WPA / WPA2 / WPA3",
+   "Mesh": "EasyMesh compatible",
+   "Remote management": "TR-069, Aginet ACS",
+   "Power": "12 V / 1 A",
+   "Dimensions": "230 × 144 × 37 mm"
+  },
+  "features": [
+   "AC1200 dual-band Wi-Fi",
+   "Gigabit WAN and LAN ports",
+   "EasyMesh compatible",
+   "Managed in the Aginet app",
+   "Remote management for ISPs (TR-069)"
+  ],
+  "image_url": null,
+  "source_url": "https://service-provider.tp-link.com/wifi-router/ec220-g5/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from TP-Link's service-provider product page. The page does not say which hardware version it describes; the ERP name says V3."
+ },
+ {
+  "id": 909,
+  "brand": "Cisco",
+  "model_number": "RV042",
+  "name": "Cisco RV042 Dual WAN VPN Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "VPN Router",
+  "short_description": "A wired small-business router with two WAN ports for a backup or load-shared internet line, a 4-port switch and IPsec VPN. It has no Wi-Fi.",
+  "key_specs": {
+   "WAN ports": "2 × 10/100 Mbps (load balancing or failover)",
+   "LAN ports": "4 × 10/100 Mbps",
+   "VPN": "IPsec (DES, 3DES, AES)",
+   "Power": "12 V / 1 A adapter",
+   "Dimensions": "130 × 38.5 × 200 mm"
+  },
+  "features": [
+   "Two internet lines: load balancing or automatic failover",
+   "IPsec VPN for branch offices and remote staff",
+   "Built-in 4-port switch",
+   "Wired only (no Wi-Fi)"
+  ],
+  "image_url": null,
+  "source_url": "https://www.cisco.com/c/en/us/products/collateral/routers/rv042-dual-wan-vpn-router/data_sheet_c78-501225.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Cisco's data sheet as shown in search results (not read directly). Throughput figures came from a third-party listing only, so not recorded. An older model; a reseller lists it as discontinued, but Cisco's own end-of-life notice was not seen."
+ },
+ {
+  "id": 910,
+  "brand": "Innovtech",
+  "model_number": null,
+  "name": "Innovtech 18.5-inch LED Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "19 inch",
+  "short_description": "An 18.5-inch LED monitor for a PC or for viewing a CCTV recorder.",
+  "key_specs": {},
+  "features": [
+   "18.5-inch LED screen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 913,
+  "brand": "Long",
+  "model_number": null,
+  "name": "Long 12V 18Ah Sealed Lead-Acid Battery",
+  "category": "UPS & Power",
+  "subcategory": "Battery",
+  "short_description": "An 18 Ah sealed lead-acid battery from Long (Kung Long), used in UPS units, alarm panels and backup power supplies.",
+  "key_specs": {},
+  "features": [
+   "18 Ah capacity",
+   "Sealed lead-acid, maintenance-free"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name (voltage of 12 V assumed from the usual 18 Ah type, not stated). Copy from the ERP name only."
+ },
+ {
+  "id": 914,
+  "brand": "Long",
+  "model_number": "WPS7-12",
+  "name": "Long WPS7-12 12V 7Ah Sealed Lead-Acid Battery",
+  "category": "UPS & Power",
+  "subcategory": "Battery",
+  "short_description": "A 12 V 7 Ah sealed lead-acid battery, the common size used in small UPS units, alarm panels and CCTV power backup.",
+  "key_specs": {
+   "Voltage": "12 V",
+   "Capacity": "7 Ah (20-hour rate)",
+   "Type": "Sealed lead-acid (VRLA)"
+  },
+  "features": [
+   "12 V, 7 Ah",
+   "Sealed and maintenance-free",
+   "Fits most 600–1000 VA UPS units"
+  ],
+  "image_url": null,
+  "source_url": "https://powerhouseexpress.com.pk/collections/batteries/products/long-wps7-12-12v-7ah-sealed-lead-acid-battery",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a retailer page for the exact model, as shown in search results. Datasheets disagree on capacity at other discharge rates and no Kung Long datasheet for WPS7-12 was found, so only the basic figures are recorded."
+ },
+ {
+  "id": 918,
+  "brand": "Uniview",
+  "model_number": "MW3224-V",
+  "name": "Uniview MW3224-V 24-inch Full HD LED Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "24 inch",
+  "short_description": "A 24-inch-class Full HD monitor made for round-the-clock CCTV viewing, with HDMI and VGA inputs.",
+  "key_specs": {
+   "Resolution": "1920×1080 (Full HD), 16:9",
+   "Brightness": "250 cd/m²",
+   "Viewing angle": "178° horizontal / 178° vertical",
+   "Inputs": "HDMI, VGA, 3.5 mm audio",
+   "Power": "12 V DC, 2 A"
+  },
+  "features": [
+   "Full HD picture",
+   "Built for 24/7 operation",
+   "HDMI and VGA inputs",
+   "Built-in speakers"
+  ],
+  "image_url": null,
+  "source_url": "https://global.uniview.com/it/res/202112/14/20211214_1817372_UNV%20MW3224-V%20LED%20Monitor%20V2.2_858237_251196_0.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's datasheet and retailer listings as shown in search results (not read directly). Sources disagree on exact screen size (23.6 or 23.8 inch), contrast, response time and speaker power, so those are not recorded."
+ },
+ {
+  "id": 920,
+  "brand": "Uniview",
+  "model_number": "XVR301-04G3",
+  "name": "Uniview XVR301-04G3 4-Channel Hybrid XVR",
+  "category": "DVR / XVR",
+  "subcategory": "4 Channel",
+  "short_description": "A 4-channel hybrid recorder for analog HD cameras that also accepts a few IP cameras. One hard-disk bay; suits small home and shop systems.",
+  "key_specs": {
+   "Channels": "4 analog (BNC) + 2 IP, up to 6 IP in total",
+   "Camera signals": "TVI / AHD / CVI / CVBS / IP",
+   "Recording": "Up to 5MP Lite",
+   "Compression": "H.265 / H.264",
+   "Bandwidth": "16 Mbps incoming / 48 Mbps outgoing",
+   "Video output": "HDMI + VGA",
+   "HDD": "1 SATA bay",
+   "Power": "12 V DC, ≤ 8 W without HDD",
+   "Dimensions": "260 × 226 × 47 mm"
+  },
+  "features": [
+   "Records 4 analog HD cameras, plus IP cameras",
+   "Accepts TVI, AHD, CVI and CVBS signals",
+   "H.265 compression saves disk space",
+   "One hard-disk bay"
+  ],
+  "image_url": null,
+  "source_url": "https://global.uniview.com/id/res/202403/26/20240326_1900638_UNV%20XVR301-G3%20Series%20Digital%20Video%20Recorder_958086_168459_0.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's XVR301-G3 datasheet as shown in search results (not read directly). Maximum disk size (8 or 16 TB) and output resolution differ between datasheet revisions, so not recorded."
+ },
+ {
+  "id": 923,
+  "brand": "D-Tech",
+  "model_number": "DT-7142",
+  "name": "D-Tech DT-7142 HDMI Splitter, 1 In 2 Out, 4K",
+  "category": "CCTV Accessories",
+  "subcategory": "HDMI Splitter",
+  "short_description": "An HDMI splitter that shows one source, such as a DVR or NVR, on two screens at the same time.",
+  "key_specs": {},
+  "features": [
+   "One HDMI input, two HDMI outputs",
+   "4K×2K support (per ERP name)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No page found for DT-7142; only the DT-7142A was found on a retailer site, and its details are not copied. HDMI version and 4K refresh rate not known."
+ },
+ {
+  "id": 924,
+  "brand": "Uniview",
+  "model_number": "NSW2010-6T-PoE-IN",
+  "name": "Uniview NSW2010-6T-PoE-IN 6-Port Switch with 4 PoE Ports",
+  "category": "PoE Switch",
+  "subcategory": "4 Port",
+  "short_description": "A small fanless desktop PoE switch with four PoE ports and two uplink ports, enough to power and connect up to four IP cameras.",
+  "key_specs": {
+   "Ports": "6 × 10/100 Mbps RJ45, 4 of them PoE",
+   "PoE standard": "IEEE 802.3af/at",
+   "PoE budget": "65 W total, up to 30 W per port",
+   "Extend mode": "PoE up to 250 m",
+   "Switching capacity": "1.2 Gbps",
+   "MAC table": "2K",
+   "Cooling": "Fanless",
+   "Power input": "AC 100–240 V",
+   "Dimensions": "160 × 93 × 32 mm"
+  },
+  "features": [
+   "Powers up to four PoE cameras",
+   "Two uplink ports for recorder and network",
+   "Extend mode reaches cameras up to 250 m away",
+   "Silent fanless design"
+  ],
+  "image_url": null,
+  "source_url": "https://global.uniview.com/Products/Transmission/Switches/Access_Switches/NSW2010-6T-PoE-IN",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's product page as shown in search results (not read directly). The ERP code is shortened to NSW2010-6T. 65 W is the PoE budget; the page's 70 W is the whole switch's maximum power."
+ },
+ {
+  "id": 929,
+  "brand": "D-Tech",
+  "model_number": "DT-7054A",
+  "name": "D-Tech DT-7054A HDMI USB KVM Extender, 100 m, with IR",
+  "category": "Computer Accessories",
+  "subcategory": "KVM Extender",
+  "short_description": "An HDMI extender with KVM: it sends the picture from a PC or recorder to a screen up to 100 m away over one network cable and brings keyboard and mouse control back.",
+  "key_specs": {
+   "Range": "Up to 100 m",
+   "Cable": "Single Cat5e / Cat6",
+   "Video": "1080p at 60 Hz"
+  },
+  "features": [
+   "Extends HDMI up to 100 m over one network cable",
+   "Keyboard and mouse (USB) control at the far end",
+   "IR remote pass-through (per product name)"
+  ],
+  "image_url": null,
+  "source_url": "https://bam.ae/?p=3536",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a reseller page for the exact model, as shown in search results; no maker datasheet found. IR details, USB port count and power not stated."
+ },
+ {
+  "id": 931,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE10DF0T-FS",
+  "name": "Hikvision DS-2CE10DF0T-FS 2MP ColorVu Audio Turbo HD Mini Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD mini bullet camera from the ColorVu range, which gives colour video at night with a white light, and has a built-in microphone. It records to a DVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Night vision": "ColorVu (full-colour with white light)",
+   "Audio": "Built-in microphone"
+  },
+  "features": [
+   "2MP video",
+   "Colour video day and night",
+   "Built-in microphone records sound",
+   "Compact mini bullet body"
+  ],
+  "image_url": null,
+  "source_url": "https://manualsfile.com/product/k4n6t7asxgb.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Only the model's title (2MP ColorVu Audio Fixed Mini Bullet) was found, on a manuals directory. Lens, light distance, IP rating and video output were found only for sister models (DS-2CE10DF0T-F, -LFS, DF3T-FS), so they are not recorded. Lens version not in the ERP name."
+ },
+ {
+  "id": 932,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD3T47G2E-LUF",
+  "name": "Hikvision DS-2CD3T47G2E-LUF 4MP ColorVu Bullet IP Camera with Mic",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 4MP network (IP) bullet camera with a warm-white light for colour video at night, reaching about 50 m and a built-in microphone. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "4MP (2560×1440)",
+   "Lens": "4 mm or 6 mm fixed (by version)",
+   "Night vision": "Full-colour (warm light), up to 50 m",
+   "Audio": "Built-in microphone",
+   "Protection": "IP67",
+   "Sensor": "1/3\" progressive scan CMOS",
+   "WDR": "120 dB",
+   "Compression": "H.265+ / H.265 / H.264+ / H.264",
+   "Storage": "microSD up to 256 GB"
+  },
+  "features": [
+   "4MP video",
+   "Colour video day and night",
+   "Built-in microphone records sound",
+   "IP67 weatherproof",
+   "120 dB WDR for strong backlight",
+   "microSD card slot"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/hk/products/IP-Products/Network-Cameras/Ultra-Series-SmartIP-/ds-2cd3t47g2e-luf/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product pages (HK and TR) as shown in search results (the site is not read automatically). Lens version not in the ERP name."
+ },
+ {
+  "id": 935,
+  "brand": "PC Power",
+  "model_number": "PCG24F100W",
+  "name": "PC Power PCG24F100W 23.8-inch IPS Gaming Monitor (White)",
+  "category": "Monitor & Display",
+  "subcategory": "24 inch",
+  "short_description": "A 23.8-inch IPS monitor in white from PC Power, sold as a gaming monitor.",
+  "key_specs": {},
+  "features": [
+   "23.8-inch IPS screen",
+   "White body"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No source found for PCG24F100W; resolution, refresh rate (the code suggests 100 Hz) and ports not confirmed. Copy from the ERP name only."
+ },
+ {
+  "id": 936,
+  "brand": "PC Power",
+  "model_number": null,
+  "name": "PC Power Mini UPS",
+  "category": "UPS & Power",
+  "subcategory": "Mini UPS",
+  "short_description": "A mini UPS that keeps a router, ONU or small camera running during power cuts.",
+  "key_specs": {},
+  "features": [
+   "Battery backup for low-voltage devices"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name; output voltages and capacity not stated. Copy from the ERP name only."
+ },
+ {
+  "id": 937,
+  "brand": "D-Tech",
+  "model_number": null,
+  "name": "D-Tech VGA Cable, 5 m",
+  "category": "Cable & Connectors",
+  "subcategory": "VGA Cable",
+  "short_description": "A 5-metre VGA cable for connecting a PC or recorder to a monitor.",
+  "key_specs": {},
+  "features": [
+   "5 m length",
+   "VGA plugs at both ends"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "ERP name says 'VGZ', read as VGA. No model number; copy from the ERP name only."
+ },
+ {
+  "id": 939,
+  "brand": "Hikvision",
+  "model_number": null,
+  "name": "Hikvision Video Balun",
+  "category": "CCTV Accessories",
+  "subcategory": "Video Balun",
+  "short_description": "A video balun that lets an analog HD camera send its picture over twisted-pair (UTP) network cable instead of coaxial cable. Used in pairs, one at each end.",
+  "key_specs": {},
+  "features": [
+   "Carries analog camera video over UTP cable",
+   "Passive: needs no power"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name (Hikvision's usual passive balun is DS-1H18S, not confirmed for this item). Supported resolution and distance not recorded."
+ },
+ {
+  "id": 941,
+  "brand": "Toten",
+  "model_number": null,
+  "name": "Toten 32U Server Rack, 600 × 600 × 1600 mm",
+  "category": "CCTV Accessories",
+  "subcategory": "Server Rack",
+  "short_description": "A 32U floor-standing rack cabinet, 600 mm wide, 600 mm deep and 1600 mm high, for recorders, switches and patch panels.",
+  "key_specs": {},
+  "features": [
+   "32U of rack space",
+   "600 × 600 × 1600 mm (per ERP name)",
+   "Floor-standing cabinet"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model/series in the ERP name, so not searched; size taken from the ERP name. Door type, load rating and included accessories not known."
+ },
+ {
+  "id": 942,
+  "brand": "Dahua",
+  "model_number": "PFS4218-16ET-190",
+  "name": "Dahua PFS4218-16ET-190 16-Port Managed PoE Switch with 2 Gigabit Combo Uplinks",
+  "category": "PoE Switch",
+  "subcategory": "16 Port",
+  "short_description": "A Layer 2 managed PoE switch with 16 fast-Ethernet PoE ports and two gigabit combo uplinks, for mid-size IP camera installations.",
+  "key_specs": {
+   "PoE ports": "16 × 10/100 Mbps RJ45",
+   "Uplink": "2 × Gigabit combo (RJ45 or SFP)",
+   "PoE standard": "IEEE 802.3af / at / Hi-PoE / 802.3bt",
+   "PoE budget": "190 W total; ports 1–2 up to 90 W, ports 3–16 up to 30 W",
+   "Long-distance PoE": "Up to 250 m",
+   "Management": "Layer 2 managed",
+   "Switching capacity": "8.8 Gbps",
+   "MAC table": "4K",
+   "Power input": "AC 100–240 V",
+   "Operating temperature": "-10 °C to 55 °C"
+  },
+  "features": [
+   "Powers up to 16 PoE cameras",
+   "Two high-power ports (up to 90 W) for PTZ cameras",
+   "Gigabit uplinks, copper or fibre",
+   "PoE watchdog restarts a frozen camera",
+   "VLAN, link aggregation and port mirroring"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/in/products/Transmission/PoE-Switches/Desktop-PoE-Switch/PFS4218-16ET-190",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from Dahua's product page. One retailer lists a later V3 revision with a 240 W figure; the maker's page for this model gives 190 W."
+ },
+ {
+  "id": 946,
+  "brand": "Canon",
+  "model_number": "LBP6030",
+  "name": "Canon imageCLASS LBP6030 Mono Laser Printer",
+  "category": "Printer & Toner",
+  "subcategory": "Laser Printer",
+  "short_description": "A compact black-and-white laser printer for a home office or shop counter, printing up to 18 pages a minute.",
+  "key_specs": {
+   "Type": "Mono laser, print only",
+   "Print speed (A4)": "Up to 18 ppm",
+   "Recommended monthly volume": "200–800 pages",
+   "Toner": "Canon Cartridge 325",
+   "Printer language": "UFR II LT"
+  },
+  "features": [
+   "Up to 18 pages per minute",
+   "Compact body",
+   "All-in-one toner cartridge (Cartridge 325)",
+   "Sleep mode and auto shutdown save power"
+  ],
+  "image_url": null,
+  "source_url": "https://asia.canon/en/business/imageclass-lbp6030/specification",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from Canon Asia's product page. Paper capacity and resolution were only seen for the LBP6030w/LBP6030B variants, so not recorded. ERP name is just 'CANON IMAGE CLASS' with code LBP6030."
+ },
+ {
+  "id": 947,
+  "brand": "D-Tech",
+  "model_number": "DT-5037",
+  "name": "D-Tech DT-5037 USB 2.0 Extension Cable, 10 m",
+  "category": "Cable & Connectors",
+  "subcategory": "USB Cable",
+  "short_description": "A 10-metre USB 2.0 extension cable for placing a USB device, such as a printer, mouse or webcam, further from the computer.",
+  "key_specs": {},
+  "features": [
+   "10 m length",
+   "USB 2.0"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No page found for DT-5037; whether it has a built-in signal booster is not confirmed. Copy from the ERP name only."
+ },
+ {
+  "id": 948,
+  "brand": "D-Tech",
+  "model_number": "DT-V005",
+  "name": "D-Tech DT-V005 VGA Cable, Male to Male, 10 m",
+  "category": "Cable & Connectors",
+  "subcategory": "VGA Cable",
+  "short_description": "A 10-metre male-to-male VGA cable for connecting a PC or recorder to a monitor some distance away.",
+  "key_specs": {},
+  "features": [
+   "10 m length",
+   "VGA male to male"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Accessory cable, not searched. Copy from the ERP name only."
+ },
+ {
+  "id": 949,
+  "brand": "TP-Link",
+  "model_number": null,
+  "name": "USB 2.0 Printer Cable, 1.5 m",
+  "category": "Cable & Connectors",
+  "subcategory": "USB Cable",
+  "short_description": "A 1.5-metre USB 2.0 cable for connecting a printer or scanner to a computer.",
+  "key_specs": {},
+  "features": [
+   "1.5 m length",
+   "USB 2.0"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name. TP-Link is not known to sell printer cables under its own name, so the brand in the ERP name may be wrong; check the pack. Copy from the ERP name only."
+ },
+ {
+  "id": 953,
+  "brand": "Excelltel",
+  "model_number": null,
+  "name": "Excelltel 48-Port PABX System",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "A PABX telephone exchange from Excelltel with 48 extension ports, for office or building intercom systems.",
+  "key_specs": {},
+  "features": [
+   "48 extension ports (per the ERP name)",
+   "Internal calls between extensions"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact model in the ERP name. Copy written from the ERP name only; number of outside lines not recorded."
+ },
+ {
+  "id": 955,
+  "brand": "Tiandy",
+  "model_number": "TC-R3104",
+  "name": "Tiandy TC-R3104 4-Channel NVR",
+  "category": "NVR",
+  "subcategory": "4 Channel",
+  "short_description": "A compact 4-channel network video recorder with one hard-disk bay, for small IP camera systems in homes and shops.",
+  "key_specs": {
+   "Channels": "4 IP cameras",
+   "Bandwidth": "60 Mbps incoming / 40 Mbps outgoing",
+   "Compression": "S+265 / H.265 / S+264 / H.264",
+   "HDD": "1 SATA bay",
+   "Video output": "HDMI up to 1080p",
+   "Protocols": "ONVIF, RTSP"
+  },
+  "features": [
+   "Records up to 4 IP cameras",
+   "S+265 compression saves disk space",
+   "One hard-disk bay",
+   "Works with ONVIF cameras from other brands"
+  ],
+  "image_url": null,
+  "source_url": "https://rovision.ro/wp-content/uploads/2025/03/Fisa_tehnica_TC-R3104.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Tiandy datasheets hosted by distributors, as shown in search results. TC-R3104 is sold in several versions (the datasheets found describe the 4-port PoE version, spec I/B/P4); the ERP name does not say which, so PoE is not recorded. Maximum disk size differs by datasheet revision (6 TB or 8 TB), so not recorded."
+ },
+ {
+  "id": 958,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE16D0T-EXIPF",
+  "name": "Hikvision DS-2CE16D0T-EXIPF 2MP IR Turbo HD Mini Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD mini bullet camera with infrared night vision up to 20 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 3.6 mm fixed (by version)",
+   "Night vision": "IR, up to 20 m",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC ±25%, max 3.3 W",
+   "Operating temperature": "-40 °C to 60 °C"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 20 m",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/my/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce16d0t-exipf/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product page as shown in search results (the site is not read automatically). Some third-party listings give IP66; Hikvision's page and datasheet give IP67. Lens version not in the ERP name. ERP code has letter O for zero."
+ },
+ {
+  "id": 959,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE76D0T-EXIPF",
+  "name": "Hikvision DS-2CE76D0T-EXIPF 2MP IR Turbo HD Turret Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Turret",
+  "short_description": "A 2MP analog HD turret camera with infrared night vision up to 20 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 3.6 mm fixed (by version)",
+   "Night vision": "IR, up to 20 m",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Power": "12 V DC ±25%, max 3.3 W",
+   "Housing": "Plastic",
+   "Operating temperature": "-40 °C to 60 °C"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 20 m",
+   "Works with CVI, TVI, AHD and CVBS recorders",
+   "For indoor use"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/ph/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce76d0t-exipf/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product page and distributor spec pages for this exact model, as shown in search results. Listed as an indoor camera; no IP rating found for it (IP66/IP67 belong to the sister EXIMF), so none recorded. Lens version not in the ERP name. ERP code has letter O for zero."
+ },
+ {
+  "id": 960,
+  "brand": "Hikvision",
+  "model_number": "DS-7108NI-Q1/M",
+  "name": "Hikvision DS-7108NI-Q1/M 8-Channel Mini 1U NVR",
+  "category": "NVR",
+  "subcategory": "8 Channel",
+  "short_description": "An 8-channel network video recorder in a small metal case with one hard-disk bay, for IP camera systems in homes and small shops.",
+  "key_specs": {
+   "Channels": "8 IP cameras",
+   "Camera resolution": "Up to 6MP",
+   "Bandwidth": "60 Mbps incoming / 60 Mbps outgoing",
+   "Compression": "H.265+ / H.265 / H.264+ / H.264",
+   "Video output": "HDMI + VGA (simultaneous)",
+   "HDD": "1 SATA bay, up to 6 TB",
+   "Network": "1 × RJ45 10/100 Mbps",
+   "Power": "12 V DC, 1.5 A, ≤10 W without HDD",
+   "Dimensions": "265 × 223 × 48 mm"
+  },
+  "features": [
+   "Records up to 8 IP cameras, up to 6MP each",
+   "H.265+ compression saves disk space",
+   "HDMI and VGA outputs",
+   "One hard-disk bay",
+   "Remote viewing through Hik-Connect"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/sg/products/IP-Products/Network-Video-Recorders/Value-Series/ds-7108ni-q1-m/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product page as shown in search results (the site is not read automatically). The ERP code is typed DS-7108NQ1/M; the real model is DS-7108NI-Q1/M. Regional pages list (C)/(D) revisions. No PoE ports on this model (the PoE version is DS-7108NI-Q1/8P/M)."
+ },
+ {
+  "id": 961,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD1023G2-LIU(F)",
+  "name": "Hikvision DS-2CD1023G2-LIU(F) 2MP Smart Hybrid Light Bullet IP Camera with Mic",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP network (IP) bullet camera with both infrared and white light, so it can record in colour at night when needed and a built-in microphone. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 4 mm fixed (by version)",
+   "Night vision": "Smart dual light (IR + white light)",
+   "Audio": "Built-in microphone",
+   "Power": "PoE (IEEE 802.3af), max 6.5 W",
+   "Sensor": "1/2.9\" progressive scan CMOS",
+   "Compression": "H.265+",
+   "Storage": "microSD up to 512 GB (-F version only)",
+   "Operating temperature": "-30 °C to 60 °C"
+  },
+  "features": [
+   "2MP video",
+   "Smart dual light: infrared or colour at night",
+   "Built-in microphone records sound",
+   "Powered over the network cable (PoE)"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/hu/products/IP-Products/Network-Cameras/value-series/ds-2cd1023g2-liu-f-",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product page as shown in search results (the site is not read automatically). The (F) in the code marks the version with a memory-card slot; the ERP name does not say which version is stocked. Light range and IP rating were not confirmed by the maker's text, so not recorded. Lens version not in the ERP name."
+ },
+ {
+  "id": 963,
+  "brand": "PCV",
+  "model_number": "V22CW",
+  "name": "PCV V22CW 22-inch LED Wide Monitor (Black)",
+  "category": "Monitor & Display",
+  "subcategory": "22 Inch",
+  "short_description": "A 22-inch widescreen LED monitor from PCV, for a desktop PC or for viewing a DVR/NVR.",
+  "key_specs": {},
+  "features": [
+   "22-inch widescreen (per the ERP name)",
+   "Black case"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Local brand, not searched. Copy written from the ERP name only; resolution and inputs not recorded."
+ },
+ {
+  "id": 974,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD1347G0-L",
+  "name": "Hikvision DS-2CD1347G0-L 4MP ColorVu Turret IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Turret",
+  "short_description": "A 4MP network (IP) turret camera with a warm-white light for colour video at night, reaching about 30 m. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "4MP (2560×1440)",
+   "Lens": "2.8 mm or 4 mm fixed, F1.0 (by version)",
+   "Night vision": "Full-colour (warm light), up to 30 m",
+   "Protection": "IP67",
+   "Sensor": "1/2.7\" progressive scan CMOS",
+   "Compression": "H.265+ / H.265 / H.264+ / H.264",
+   "Wide dynamic range": "120 dB"
+  },
+  "features": [
+   "4MP video",
+   "Colour video day and night",
+   "IP67 weatherproof"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/my/products/IP-Products/Network-Cameras/Value-Series/ds-2cd1347g0-l",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Facts from Hikvision's product page as shown in search results (the site is not read automatically). Hikvision's page marks this model as discontinued. IP67 is from a distributor-hosted datasheet. The ERP name says dome; Hikvision calls this body a turret. Lens version not in the ERP name."
+ },
+ {
+  "id": 975,
+  "brand": "ZKTeco",
+  "model_number": "F22",
+  "name": "ZKTeco F22 Fingerprint Access Control and Time Attendance Terminal",
+  "category": "Access Control & Attendance",
+  "subcategory": "Fingerprint Terminal",
+  "short_description": "A slim fingerprint terminal with a colour screen that controls a door lock and records staff attendance. It connects over Wi-Fi or a network cable.",
+  "key_specs": {
+   "Display": "2.4-inch colour TFT",
+   "Fingerprint sensor": "Optical, ZKFinger V10.0",
+   "Fingerprint capacity": "3,000 templates",
+   "Verification": "Fingerprint, card (optional reader), PIN and combinations",
+   "Communication": "Wi-Fi, TCP/IP, RS485, USB host",
+   "Door connections": "Electric lock, door sensor, exit button, alarm, Wiegand in/out",
+   "Power": "12 V DC, 3 A",
+   "Operating temperature": "0 °C to 45 °C",
+   "Dimensions": "158 × 78 × 19 mm"
+  },
+  "features": [
+   "Opens the door by fingerprint, card or PIN",
+   "Records attendance",
+   "Built-in Wi-Fi",
+   "Connects to electric locks and exit buttons",
+   "Slim wall-mount body"
+  ],
+  "image_url": null,
+  "source_url": "https://www.scribd.com/document/450115183/F22",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a copy of ZKTeco's F22 datasheet (2016) as shown in search results; ZKTeco's own page returned no content. Sources disagree on the log capacity (30,000 / 50,000 / 100,000), so it is not recorded. The card reader is optional."
+ },
+ {
+  "id": 976,
+  "brand": "Net-Link",
+  "model_number": null,
+  "name": "Net-Link Cat 6 Indoor Network Cable (Grey)",
+  "category": "Cable & Connectors",
+  "subcategory": "Cat 6 Cable",
+  "short_description": "Cat 6 network cable for indoor wiring of IP cameras, computers and other network devices. Grey jacket.",
+  "key_specs": {},
+  "features": [
+   "Cat 6",
+   "For indoor use",
+   "Grey jacket"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact model in the ERP name. Copy written from the ERP name only; box length and conductor material not recorded."
+ },
+ {
+  "id": 979,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD1143G2-I",
+  "name": "Hikvision DS-2CD1143G2-I 4MP IR Dome IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Dome",
+  "short_description": "A 4MP network (IP) dome camera with infrared night vision up to 30 m. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "4MP (2560×1440)",
+   "Lens": "2.8 mm or 4 mm fixed, F2.0 (by version)",
+   "Night vision": "IR, up to 30 m",
+   "Protection": "IP67",
+   "Sensor": "1/3\" progressive scan CMOS",
+   "Vandal protection": "IK10",
+   "Wide dynamic range": "120 dB",
+   "Compression": "H.265+"
+  },
+  "features": [
+   "4MP video",
+   "Infrared night vision up to 30 m",
+   "IP67 weatherproof",
+   "IK10 vandal-resistant dome",
+   "Human and vehicle detection"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1143g2-i/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product page as shown in search results (the site is not read automatically). Lens version not in the ERP name."
+ },
+ {
+  "id": 981,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD2143G2-IU",
+  "name": "Hikvision DS-2CD2143G2-IU 4MP AcuSense Dome IP Camera with Mic",
+  "category": "IP Camera",
+  "subcategory": "Dome",
+  "short_description": "A 4MP network (IP) dome camera with infrared night vision and a built-in microphone. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "4MP (2688×1520)",
+   "Lens": "2.8 mm or 4 mm fixed (by version)",
+   "Night vision": "IR",
+   "Audio": "Built-in microphone",
+   "Sensor": "1/3\" progressive scan CMOS",
+   "Vandal protection": "IK10",
+   "Storage": "microSD card slot",
+   "Operating temperature": "-30 °C to 60 °C"
+  },
+  "features": [
+   "4MP video",
+   "Infrared night vision",
+   "Built-in microphone records sound",
+   "AcuSense human and vehicle detection",
+   "IK10 vandal-resistant dome"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/ca-en/products/IP-Products/Network-Cameras/Pro-Series-EasyIP-/ds-2cd2143g2-iu/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product page as shown in search results (the site is not read automatically). IR distance and IP rating were not in the text found, so not recorded. Lens version not in the ERP name."
+ },
+ {
+  "id": 983,
+  "brand": "Jovision",
+  "model_number": "JVS-N916-KDL-PE",
+  "name": "Jovision JVS-N916-KDL-PE 3MP Dual-Light PoE IP Camera with Mic",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 3MP network camera with a built-in microphone and both infrared and warm-white lights, so it can record in colour at night. It can be powered over the network cable.",
+  "key_specs": {
+   "Resolution": "3MP (2304×1296)",
+   "Sensor": "1/2.9\" CMOS",
+   "Lens": "4 mm or 8 mm fixed (by version)",
+   "Night vision": "Infrared and warm light, up to 40 m",
+   "Audio": "Built-in microphone",
+   "Compression": "H.265 / H.264",
+   "Network": "1 × RJ45 10/100 Mbps",
+   "Protocols": "ONVIF"
+  },
+  "features": [
+   "3MP video",
+   "Infrared or colour video at night",
+   "Built-in microphone records sound",
+   "Motion and person detection",
+   "ONVIF compatible"
+  ],
+  "image_url": null,
+  "source_url": "https://computervision.com.bd/jovision-jvs-n916-kdl-pe-3mp-poe-ip-camera",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Bangladeshi retailer listings of this exact model, as shown in search results; no Jovision datasheet found. Only one listing states IP67, so the rating is not recorded. Body shape (bullet) is taken from the N916 series listings; check the box. Lens version not in the ERP name."
+ },
+ {
+  "id": 984,
+  "brand": "Net-Link",
+  "model_number": null,
+  "name": "Net-Link Cat 6 Indoor Network Cable (Black)",
+  "category": "Cable & Connectors",
+  "subcategory": "Cat 6 Cable",
+  "short_description": "Cat 6 network cable for indoor wiring of IP cameras, computers and other network devices. Black jacket.",
+  "key_specs": {},
+  "features": [
+   "Cat 6",
+   "For indoor use",
+   "Black jacket"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact model in the ERP name. Copy written from the ERP name only; box length and conductor material not recorded."
+ },
+ {
+  "id": 985,
+  "brand": "Dahua",
+  "model_number": "DHI-LM22-B200",
+  "name": "Dahua DHI-LM22-B200 21.5-inch Full HD LED Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "22 Inch",
+  "short_description": "A 21.5-inch Full HD monitor with HDMI and VGA inputs, for a desktop PC or for viewing a DVR/NVR.",
+  "key_specs": {
+   "Screen size": "21.5 inch, 16:9",
+   "Resolution": "Full HD 1920 × 1080",
+   "Backlight": "LED",
+   "Colours": "16.7 million (8-bit)",
+   "Inputs": "HDMI + VGA",
+   "Operating temperature": "0 °C to 40 °C"
+  },
+  "features": [
+   "Full HD picture",
+   "HDMI and VGA inputs",
+   "HDMI cable included"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/asset/upload/uploads/soft/20200812/DHI-LM22-B200_Datasheet_20200729.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Dahua's datasheet for DHI-LM22-B200 as shown in search results (not read directly). Two Dahua sheets for this model number disagree on brightness (200 / 250 cd/m²) and contrast (1000:1 / 3000:1), so those are not recorded."
+ },
+ {
+  "id": 989,
+  "brand": "Seagate",
+  "model_number": null,
+  "name": "Seagate 2TB Surveillance Hard Drive",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Surveillance HDD",
+  "short_description": "A 2 TB Seagate hard disk made for round-the-clock recording in DVRs and NVRs.",
+  "key_specs": {},
+  "features": [
+   "2 TB capacity",
+   "Made for continuous CCTV recording"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact model in the ERP name (likely a SkyHawk drive, not confirmed). Copy written from the ERP name only."
+ },
+ {
+  "id": 991,
+  "brand": "True Trust",
+  "model_number": "166A",
+  "name": "True Trust 166A Compatible Black Laser Toner Cartridge",
+  "category": "Printer & Toner",
+  "subcategory": "Toner Cartridge",
+  "short_description": "A compatible black toner cartridge for laser printers that take the 166A cartridge.",
+  "key_specs": {},
+  "features": [
+   "Compatible replacement for the 166A cartridge",
+   "Black toner"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Compatible-toner brand, not searched. Copy written from the ERP name only; printer compatibility list and page yield not recorded."
+ },
+ {
+  "id": 992,
+  "brand": "Tenda",
+  "model_number": "F3",
+  "name": "Tenda F3 N300 Wi-Fi Router with 3 Antennas",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 4 Router",
+  "short_description": "A basic single-band N300 router with three external antennas, suited to small and mid-size homes on connections up to 100 Mbps.",
+  "key_specs": {
+   "Wi-Fi standard": "Wi-Fi 4 (802.11b/g/n), 2.4 GHz",
+   "Wi-Fi speed": "Up to 300 Mbps",
+   "Antennas": "3 external, 5 dBi",
+   "Ethernet ports": "1 × 10/100 Mbps WAN + 3 × 10/100 Mbps LAN",
+   "Modes": "Router, Universal Repeater, WISP, Access Point"
+  },
+  "features": [
+   "300 Mbps Wi-Fi on 2.4 GHz",
+   "Three external 5 dBi antennas",
+   "Can also work as a repeater or access point",
+   "WPS button"
+  ],
+  "image_url": null,
+  "source_url": "https://www.tendacn.com/product/specification/F3",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Tenda's specification page as shown in search results; the page could not be read directly (it redirected to the site search). Ports are 100 Mbps, not gigabit."
+ },
+ {
+  "id": 993,
+  "brand": "Uniview",
+  "model_number": "MW-LC22-P",
+  "name": "Uniview MW-LC22-P 21.45-inch Full HD Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "22 Inch",
+  "short_description": "A 21.45-inch Full HD monitor with HDMI and VGA inputs and a built-in speaker, for a desktop PC or for viewing a DVR/NVR.",
+  "key_specs": {
+   "Screen size": "21.45 inch",
+   "Resolution": "Full HD 1920 × 1080",
+   "Refresh rate": "75 Hz",
+   "Brightness": "250 cd/m²",
+   "Colours": "16.7 million",
+   "Inputs": "1 × HDMI + 1 × VGA",
+   "Speaker": "Built-in"
+  },
+  "features": [
+   "Full HD picture",
+   "75 Hz refresh rate",
+   "HDMI and VGA inputs",
+   "Built-in speaker"
+  ],
+  "image_url": null,
+  "source_url": "https://rootitsupport.com/product/MW-LC22-P",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a retailer listing of this exact model, as shown in search results; Uniview's own pages cover the sister MW-LC22 (100 Hz), not the -P. Contrast and response time differ between sources, so not recorded. The VA panel in the ERP name is not confirmed by the listing text found."
+ },
+ {
+  "id": 994,
+  "brand": "Cisco",
+  "model_number": "CBS110-24T-EU",
+  "name": "Cisco CBS110-24T-EU 24-Port Gigabit Unmanaged Switch with 2 SFP Combo Ports",
+  "category": "Network Switch",
+  "subcategory": "24 Port Gigabit",
+  "short_description": "A rack-mount unmanaged gigabit switch with 24 copper ports and two combo ports that take either a cable or an SFP fibre module. Plug and play, for office networks and larger camera systems.",
+  "key_specs": {
+   "Ports": "24 × 10/100/1000 Mbps RJ45 + 2 × Gigabit combo (RJ45 / SFP)",
+   "Switching capacity": "48 Gbps",
+   "Forwarding rate": "35.7 Mpps",
+   "MAC table": "8K",
+   "Jumbo frames": "9,216 bytes",
+   "QoS": "802.1p, 4 queues",
+   "Management": "Unmanaged"
+  },
+  "features": [
+   "24 gigabit ports",
+   "Two combo ports for copper or fibre uplinks",
+   "Unmanaged: plug and play",
+   "Loop detection and cable diagnostics",
+   "Rack mountable"
+  ],
+  "image_url": null,
+  "source_url": "https://www.cisco.com/c/en/us/products/collateral/switches/business-110-series-unmanaged-switches/datasheet-c78-744158.html",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from Cisco's Business 110 Series datasheet (CBS110-24T row), read directly; -EU is the regional power-cord version. No PoE on this model."
+ },
+ {
+  "id": 996,
+  "brand": "Generic",
+  "model_number": "TX20 Pro",
+  "name": "TX20 Pro Android TV Box",
+  "category": "Smart TV & Media",
+  "subcategory": "Android TV Box",
+  "short_description": "An Android TV box that plugs into a television's HDMI port to add apps and streaming.",
+  "key_specs": {},
+  "features": [
+   "Turns an ordinary TV into a smart TV",
+   "Connects by HDMI"
+  ],
+  "image_url": null,
+  "source_url": "https://www.startech.com.bd/tx20-pro-android-tv-box",
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Retailer listings in Bangladesh identify this name as an unbranded Android TV box (search results). The memory, storage and resolution figures in those listings vary from seller to seller, so no specs are recorded. The ERP name gives nothing but the model; check the box."
+ },
+ {
+  "id": 997,
+  "brand": "Generic",
+  "model_number": "TX10 Pro",
+  "name": "TX10 Pro Android TV Box",
+  "category": "Smart TV & Media",
+  "subcategory": "Android TV Box",
+  "short_description": "An Android TV box that plugs into a television's HDMI port to add apps and streaming.",
+  "key_specs": {},
+  "features": [
+   "Turns an ordinary TV into a smart TV",
+   "Connects by HDMI"
+  ],
+  "image_url": null,
+  "source_url": "https://www.startech.com.bd/tx10-pro-android-tv-box",
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Retailer listings in Bangladesh identify this name as an unbranded Android TV box (search results). The memory, storage and resolution figures in those listings vary from seller to seller, so no specs are recorded. The ERP name gives nothing but the model; check the box."
+ },
+ {
+  "id": 1001,
+  "brand": "Giga Link",
+  "model_number": null,
+  "name": "Giga Link 4-Port PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "4 Port",
+  "short_description": "A small PoE switch from Giga Link that powers and connects up to four IP cameras.",
+  "key_specs": {},
+  "features": [
+   "Four PoE ports (per the ERP name)",
+   "Power and data over one cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Local brand with no exact model in the ERP name, not searched. Copy written from the ERP name only; uplink ports, speed and power budget not recorded."
+ },
+ {
+  "id": 1002,
+  "brand": "Giga Link",
+  "model_number": null,
+  "name": "Giga Link 16-Port PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "16 Port",
+  "short_description": "A PoE switch from Giga Link that powers and connects up to sixteen IP cameras.",
+  "key_specs": {},
+  "features": [
+   "Sixteen PoE ports (per the ERP name)",
+   "Power and data over one cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Local brand with no exact model in the ERP name, not searched. Copy written from the ERP name only; uplink ports, speed and power budget not recorded."
+ },
+ {
+  "id": 1003,
+  "brand": "Netgear",
+  "model_number": "GS108LP",
+  "name": "Netgear GS108LP 8-Port Gigabit PoE+ Unmanaged Switch (60 W)",
+  "category": "PoE Switch",
+  "subcategory": "8 Port",
+  "short_description": "An unmanaged gigabit switch whose eight ports all supply PoE+, with a 60 W total budget that can be raised later by fitting a larger Netgear power supply.",
+  "key_specs": {
+   "Ports": "8 × Gigabit RJ45, all PoE+",
+   "PoE standard": "IEEE 802.3af/at",
+   "PoE budget": "60 W total (expandable to 90 W or 130 W with a separately sold power supply)",
+   "Management": "Unmanaged"
+  },
+  "features": [
+   "Eight gigabit PoE+ ports",
+   "60 W PoE budget",
+   "Budget can be upgraded with a bigger power supply",
+   "Unmanaged: plug and play"
+  ],
+  "image_url": null,
+  "source_url": "https://www.netgear.com/business/wired/switches/unmanaged/gs108lp/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from Netgear's product page, read directly."
+ },
+ {
+  "id": 1006,
+  "brand": "Panasonic",
+  "model_number": "KX-TS101MX",
+  "name": "Panasonic KX-TS101MX Corded Telephone",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Telephone Set",
+  "short_description": "A basic corded telephone set for a landline or a PABX/intercom extension.",
+  "key_specs": {},
+  "features": [
+   "Corded desk telephone",
+   "For landline or PABX extensions"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No source found for KX-TS101MX; search only returned other Panasonic models (KX-TS500MX and others), whose details are not copied here. Check the box."
+ },
+ {
+  "id": 1007,
+  "brand": "Dahua",
+  "model_number": "DHI-LM22-B201SW",
+  "name": "Dahua DHI-LM22-B201SW 21.45-inch 100 Hz Full HD IPS Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "22 Inch",
+  "short_description": "A 21.45-inch Full HD monitor with an IPS panel, 100 Hz refresh rate and thin borders, for a desktop PC or for viewing a DVR/NVR.",
+  "key_specs": {
+   "Screen size": "21.45 inch, 16:9",
+   "Resolution": "Full HD 1920 × 1080",
+   "Panel": "IPS",
+   "Refresh rate": "100 Hz",
+   "Brightness": "250 cd/m² (max)",
+   "Contrast": "1000:1",
+   "Response time": "5 ms (OD)",
+   "Viewing angle": "178° / 178°",
+   "Colour gamut": "72% NTSC"
+  },
+  "features": [
+   "Full HD IPS panel with wide viewing angles",
+   "100 Hz refresh rate",
+   "Thin borders",
+   "Low blue light mode"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/in/products/Display--Control/Monitors/Commercial-Series/LM22-B201S",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Dahua has no page for DHI-LM22-B201SW. Facts are from Dahua's page for DHI-LM22-B201S, read directly; its size, panel, resolution and refresh rate match the ERP name. The W suffix is taken to be a colour (white) version of the same monitor, which is not confirmed: check the box. Ports and speakers are not recorded for that reason."
+ },
+ {
+  "id": 1008,
+  "brand": "PC Power",
+  "model_number": "PCM-936",
+  "name": "PC Power PCM-936 Wireless Mouse",
+  "category": "Computer Accessories",
+  "subcategory": "Mouse",
+  "short_description": "A simple three-button wireless mouse with a small USB receiver, for everyday desktop or laptop use.",
+  "key_specs": {
+   "Connection": "2.4 GHz wireless, USB nano receiver",
+   "Sensor": "Optical, 1200 DPI",
+   "Buttons": "3 (including scroll wheel)",
+   "Battery": "1 × AA"
+  },
+  "features": [
+   "Wireless with a small USB receiver",
+   "1200 DPI optical sensor",
+   "Runs on one AA battery"
+  ],
+  "image_url": null,
+  "source_url": "https://www.startech.com.bd/pc-power-pcm-936-wireless-mouse",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Bangladeshi retailer listings of this exact model, as shown in search results. Listings differ on working range (8 to 10 m), so it is not recorded."
+ },
+ {
+  "id": 1009,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-B1A21P-U-IL",
+  "name": "Dahua DH-HAC-B1A21P-U-IL 2MP Smart Dual Light HDCVI Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with both infrared (up to 30 m) and warm white light (up to 20 m), so it can record in colour at night when needed. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm, 3.6 mm or 6 mm fixed (by version)",
+   "Night vision": "Smart dual light: IR up to 30 m, warm light up to 20 m",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Power": "12 V DC ±30%, max 3.3 W",
+   "Operating temperature": "-40 °C to 60 °C"
+  },
+  "features": [
+   "2MP video",
+   "Smart dual light: infrared or colour at night",
+   "Works with CVI, TVI, AHD and CVBS recorders",
+   "Quick-to-install body"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/in/products/All-Products/HDCVI-Cameras/Cooper-Series/1080P/HAC-B1A21-U-IL",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Page is for HAC-B1A21-U-IL, read directly; the P in the ERP code marks the PAL version. The IP rating was not in the part of the page read, so not recorded. Lens version not in the ERP name. No microphone on this model (the -IL-A version has one)."
+ },
+ {
+  "id": 1018,
+  "brand": "TVT",
+  "model_number": null,
+  "name": "TVT IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Fixed",
+  "short_description": "A network (IP) camera from TVT that records to an NVR over the network.",
+  "key_specs": {},
+  "features": [
+   "Network (IP) camera"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name. Copy written from the ERP name only; resolution, shape and lens not recorded."
+ },
+ {
+  "id": 1022,
+  "brand": "Dahua",
+  "model_number": null,
+  "name": "Dahua 8-Port Unmanaged Ethernet Switch (3008 series)",
+  "category": "Network Switch",
+  "subcategory": "8 Port",
+  "short_description": "An 8-port unmanaged desktop Ethernet switch from Dahua for linking recorders, cameras and computers.",
+  "key_specs": {},
+  "features": [
+   "Eight Ethernet ports",
+   "Unmanaged: plug and play"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "The ERP name gives only '3008', which fits several Dahua models (PFS3008-8ET-L fast Ethernet, PFS3008-8GT gigabit and others). Speed not recorded; check the label."
+ },
+ {
+  "id": 1024,
+  "brand": "Panasonic",
+  "model_number": "TCS-101",
+  "name": "Telephone Set TCS-101",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Telephone Set",
+  "short_description": "A basic corded telephone set for a landline or a PABX/intercom extension.",
+  "key_specs": {},
+  "features": [
+   "Corded desk telephone",
+   "For landline or PABX extensions"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "TCS-101 is not a known Panasonic model number and was not searched; the brand in the ERP name may be wrong. Copy written from the ERP name only. Check the box."
+ },
+ {
+  "id": 1025,
+  "brand": "Huawei",
+  "model_number": "F316",
+  "name": "Huawei F316 SIM Card Desk Telephone (Fixed Wireless Terminal)",
+  "category": "Intercom & Doorbell",
+  "subcategory": "SIM Telephone",
+  "short_description": "A desk telephone that takes a mobile SIM card instead of a landline, for offices and shops without a wired phone line.",
+  "key_specs": {},
+  "features": [
+   "Works with a mobile SIM card",
+   "Desk telephone with handset"
+  ],
+  "image_url": null,
+  "source_url": "https://www.manualslib.com/manual/1216270/Huawei-F316.html",
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Huawei's user guide (mirrored on manual sites, seen in search results) names the F316 a Fixed Wireless Terminal; no specification table was found, and figures seen were for the sister F317, so no specs are recorded."
+ },
+ {
+  "id": 1026,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE16K0T-LPFS",
+  "name": "Hikvision DS-2CE16K0T-LPFS 3K Smart Hybrid Light Turbo HD Mini Bullet Camera with Mic",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 3K analog HD bullet camera for outdoor use with a built-in microphone and both infrared and white light, so it can record in colour at night when needed. It records to a DVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "3K (2960 × 1665)",
+   "Lens": "2.8 mm or 3.6 mm fixed (by version)",
+   "Night vision": "Smart hybrid light: IR up to 25 m, white light up to 20 m",
+   "Audio": "Built-in microphone (audio over coax)",
+   "Video output": "TVI / AHD / CVI / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC ±25%",
+   "Operating temperature": "-40 °C to 60 °C"
+  },
+  "features": [
+   "3K video",
+   "Smart hybrid light: infrared or colour at night",
+   "Built-in microphone, sound travels over the coax cable",
+   "IP67 weatherproof",
+   "Works with TVI, AHD, CVI and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/sg/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce16k0t-lpfs/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product page as shown in search results (the site is not read automatically). Power draw differs between the page (3.3 W) and a datasheet (2.9 W), so not recorded. Lens version not in the ERP name. ERP code has letter O for zero."
+ },
+ {
+  "id": 1032,
+  "brand": "D-Link",
+  "model_number": null,
+  "name": "D-Link RJ45 Connector",
+  "category": "Cable & Connectors",
+  "subcategory": "RJ45 Connector",
+  "short_description": "RJ45 plugs from D-Link for terminating network cable.",
+  "key_specs": {},
+  "features": [
+   "RJ45 network plug",
+   "Fitted with a crimping tool"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact model in the ERP name. Copy written from the ERP name only; cable category (Cat 5e / Cat 6) and pack size not recorded."
+ },
+ {
+  "id": 1036,
+  "brand": "Innovtech",
+  "model_number": null,
+  "name": "Innovtech 22-inch LED Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "22 Inch",
+  "short_description": "A 22-inch LED monitor from Innovtech, for a desktop PC or for viewing a DVR/NVR.",
+  "key_specs": {},
+  "features": [
+   "22-inch screen (per the ERP name)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact model in the ERP name. Copy written from the ERP name only; resolution and inputs not recorded."
+ },
+ {
+  "id": 1037,
+  "brand": "Pentanik",
+  "model_number": null,
+  "name": "Pentanik 24-inch Smart Android TV",
+  "category": "Smart TV & Media",
+  "subcategory": "24 inch",
+  "short_description": "A 24-inch Android smart TV from Pentanik.",
+  "key_specs": {},
+  "features": [
+   "24-inch screen",
+   "Android smart TV"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact model in the ERP name. Copy written from the ERP name only; resolution and ports not recorded."
+ },
+ {
+  "id": 1038,
+  "brand": "Uniview",
+  "model_number": "NSW2020-16T1GT1GC-POE-IN",
+  "name": "Uniview NSW2020-16T1GT1GC-POE-IN 16-Port PoE Switch with 2 Gigabit Uplinks",
+  "category": "PoE Switch",
+  "subcategory": "16 Port",
+  "short_description": "An unmanaged rack-mount PoE switch with sixteen 100 Mbps PoE ports and two gigabit uplinks, one of them a combo port, for IP camera systems of up to 16 cameras.",
+  "key_specs": {
+   "PoE ports": "16 × 10/100 Mbps",
+   "Uplink": "1 × Gigabit RJ45 + 1 × Gigabit combo",
+   "PoE standard": "IEEE 802.3af/at, up to 30 W per port",
+   "MAC table": "16K",
+   "Power input": "AC 100–240 V",
+   "Dimensions": "440 × 189.8 × 44 mm",
+   "Weight": "2.12 kg"
+  },
+  "features": [
+   "Powers up to 16 PoE cameras",
+   "Gigabit uplinks, one of them combo (copper or fibre)",
+   "Surveillance mode reaches cameras up to 250 m away",
+   "Unmanaged: plug and play"
+  ],
+  "image_url": null,
+  "source_url": "https://global.uniview.com/Products/Transmission/Switches/Access_Switches/NSW2020-16T1GT1GC-POE-IN/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's product page and datasheet as shown in search results. Total PoE budget is 250 W on Uniview's current page and 225 W in its older datasheet and at retailers, so it is not recorded. The ERP name has no suffix: a low-power version (-LPOE-IN, 150 W) also exists; check the label."
+ },
+ {
+  "id": 1039,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD1047G2-L",
+  "name": "Hikvision DS-2CD1047G2-L 4MP ColorVu Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 4MP network (IP) bullet camera with a warm-white light for colour video at night, reaching about 30 m. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "4MP (2560×1440)",
+   "Lens": "2.8 mm or 4 mm fixed, F1.0 (by version)",
+   "Night vision": "Full-colour (warm light), up to 30 m",
+   "Protection": "IP67",
+   "Power": "PoE (IEEE 802.3af), max about 6.5 W",
+   "Sensor": "1/3\" progressive scan CMOS",
+   "Wide dynamic range": "120 dB",
+   "Compression": "H.265+",
+   "Housing": "Aluminium alloy"
+  },
+  "features": [
+   "4MP video",
+   "Colour video day and night",
+   "IP67 weatherproof",
+   "Human and vehicle detection",
+   "Powered over the network cable (PoE)"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/korean/products/IP-Products/Network-Cameras/value-series/ds-2cd1047g2-l-uf-",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product page as shown in search results (the site is not read automatically). The page covers DS-2CD1047G2-L and its (UF) versions; microphone and card slot are only on those versions. Lens version not in the ERP name."
+ },
+ {
+  "id": 1041,
+  "brand": "Gigabyte",
+  "model_number": "GA-H81M-H",
+  "name": "Gigabyte GA-H81M-H Intel H81 LGA1150 DDR3 Motherboard",
+  "category": "Computer Accessories",
+  "subcategory": "Motherboard",
+  "short_description": "A micro-size desktop motherboard for 4th-generation Intel Core, Pentium and Celeron processors (LGA1150 socket) with DDR3 memory.",
+  "key_specs": {
+   "Socket": "LGA1150",
+   "Chipset": "Intel H81 Express",
+   "Memory": "2 × DDR3 DIMM, up to 16 GB, 1600 / 1333 MHz",
+   "Display outputs": "1 × D-Sub (VGA) + 1 × HDMI",
+   "LAN": "Realtek Gigabit Ethernet",
+   "Audio": "Realtek codec, up to 7.1 channel",
+   "Storage": "2 × SATA 6 Gb/s + 2 × SATA 3 Gb/s",
+   "Rear USB": "2 × USB 3.0 + 2 × USB 2.0"
+  },
+  "features": [
+   "For LGA1150 Intel processors",
+   "Two DDR3 memory slots, up to 16 GB",
+   "VGA and HDMI outputs",
+   "Gigabit network port"
+  ],
+  "image_url": null,
+  "source_url": "https://www.gigabyte.com/eu/Motherboard/GA-H81M-H-rev-21/sp",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Gigabyte's specification pages for GA-H81M-H as shown in search results. The ERP name adds 'M.2': Gigabyte also lists a separate H81M-H M.2 board with an M.2 slot and fewer PCIe slots, so expansion slots and M.2 are not recorded. Check the board's printed name and revision."
  }
 ]
