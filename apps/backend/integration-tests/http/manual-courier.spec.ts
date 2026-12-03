@@ -315,6 +315,7 @@ medusaIntegrationTestRunner({
           code: "pathao",
           name: "Pathao",
           tracking_url_template: TEMPLATE,
+          api: false, // no courier API is switched on
         });
         expect((await api.get("/admin/couriers", opts(writer.headers))).status).toBe(403);
       });
