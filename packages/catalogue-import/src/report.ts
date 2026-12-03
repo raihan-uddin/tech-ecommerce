@@ -2,6 +2,15 @@ import { categoryPath, type CategoryConfig } from "./category.ts";
 import type { Snapshot } from "./extract.ts";
 import { BLOCKING_FLAGS, type MergedProduct } from "./merge.ts";
 
+/** #66 spot check: published products whose cash price was re-read from the ERP. */
+export type SpotCheck = { checked: number; mismatches: number[] };
+
+/** A fixed pseudo-random sample (by hashed ERP id), so the same data gives the same sample. */
+export function spotCheckSample<T extends { erp_id: number }>(products: T[], n: number): T[] {
+  const key = (id: number) => Math.imul(id, 2654435761) >>> 0;
+  return [...products].sort((a, b) => key(a.erp_id) - key(b.erp_id)).slice(0, n);
+}
+
 /**
  * Data-quality report in Markdown. Counts and ERP ids only: never prices, costs or stock values,
  * so it can live in git. No timestamps, so re-running on the same data gives the same file.
@@ -11,6 +20,7 @@ export function renderReport(
   products: MergedProduct[],
   cfg: CategoryConfig,
   photoFolders: { dir: string; found: boolean; files: number }[],
+  spotCheck: SpotCheck | null = null,
 ): string {
   const count = (pred: (p: MergedProduct) => boolean) => products.filter(pred).length;
   const has = (flag: string) => (p: MergedProduct) => p.flags.includes(flag);
@@ -60,32 +70,45 @@ export function renderReport(
     ),
     "",
     "## Publish status",
-    `**Published at launch: ${count((p) => p.published)}** (owner decision, 3 Dec 2026).`,
+    `**Published at launch: ${count((p) => p.published)}**: ${count((p) => p.indexed)} indexed (photo + checked copy), ${count((p) => p.published && !p.indexed)} noindex.`,
     "",
-    "- `ready`: researched (high/medium), priced, known or generic brand, leaf category.",
-    "- `call_for_price`: no cash price but otherwise sellable (would be published with a price; leaf category, name, and a brand, model number or research). Imported with `call_for_price = true`.",
-    "- `draft` with a valid price **and** a photo is also published; other drafts stay unpublished.",
-    "- `discontinued` and `excluded` are never published.",
+    "Launch gate (#66, product owner, 3 Dec 2026):",
+    "",
+    "- `published`: leaf category, name, a brand (or researched generic) or a real model number, and a valid price. A photo is not required.",
+    "- `call_for_price`: the same, with no cash price. Imported with `call_for_price = true`.",
+    "- Published without a photo: `metadata.needs_photo = true` (placeholder shown). Published without a photo **or** without checked (high/medium) research copy: `metadata.seo_noindex = true`.",
+    "- `draft`: fails the gate. `discontinued` and `excluded` (rentals) never go live.",
+    "",
+    table(["Status", "Products"], tally(products.map((p) => p.status))),
     "",
     table(
-      ["Status", "Products", "Published"],
-      tally(products.map((p) => p.status)).map(([s, c]) => [
-        s,
-        c,
-        products.filter((p) => p.status === s && p.published).length,
-      ]),
+      ["Published", "Products"],
+      [
+        ["Indexed (photo + checked copy)", count((p) => p.indexed)],
+        ["Noindex: no photo", count((p) => p.published && !!p.metadata.needs_photo)],
+        [
+          "Noindex: photo but no checked copy",
+          count((p) => p.published && !p.indexed && !p.metadata.needs_photo),
+        ],
+      ],
     ),
     "",
     "Why drafts are drafts (one product can have several reasons):",
     "",
-    table(
-      ["Reason", "Products"],
+    table(["Reason", "Products"], tally(products.flatMap((p) => p.draft_reasons))),
+    "",
+    "Published products that still need a human check: " +
       tally(
         products
-          .filter((p) => p.status === "draft")
+          .filter((p) => p.published)
           .flatMap((p) => p.flags.filter((f) => BLOCKING_FLAGS.has(f))),
-      ),
-    ),
+      )
+        .map(([f, c]) => `${f} ${c}`)
+        .join(", "),
+    "",
+    spotCheck
+      ? `Spot check (#66): ${spotCheck.checked} published products re-read from the ERP, ${spotCheck.mismatches.length} cash-price mismatches${spotCheck.mismatches.length ? ` (ERP ids ${spotCheck.mismatches.join(", ")})` : ""}.`
+      : "Spot check (#66): not run (merged from a saved snapshot).",
     "",
     "## Missing data",
     table(
@@ -137,14 +160,14 @@ export function renderReport(
     "",
     "## Products per category",
     table(
-      ["Category", "Products", "Ready", "From research", "From rule", "From ERP map"],
+      ["Category", "Products", "Published", "From research", "From rule", "From ERP map"],
       [...cfg.tree.values()].map((c) => {
         const inCat = products.filter((p) => p.category.handle === c.handle);
         const src = (s: string) => inCat.filter((p) => p.category.source === s).length;
         return [
           c.parent ? categoryPath(cfg, c.handle) : `**${c.handle}**`,
           inCat.length,
-          inCat.filter((p) => p.status === "ready").length,
+          inCat.filter((p) => p.published).length,
           src("research"),
           src("rule"),
           src("erp_map"),
@@ -156,13 +179,12 @@ export function renderReport(
     "",
     "## Products per brand",
     table(
-      ["Brand", "Products", "Ready"],
+      ["Brand", "Products", "Published"],
       tally(products.map((p) => p.brand?.name ?? `(${p.brand_status})`)).map(([b, c]) => [
         b,
         c,
-        products.filter(
-          (p) => (p.brand?.name ?? `(${p.brand_status})`) === b && p.status === "ready",
-        ).length,
+        products.filter((p) => (p.brand?.name ?? `(${p.brand_status})`) === b && p.published)
+          .length,
       ]),
     ),
     "",

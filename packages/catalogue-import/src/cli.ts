@@ -12,7 +12,7 @@ import { loadCategoryConfig, unmappedErpCategories } from "./category.ts";
 import { parseCsv, parseTsv } from "./csv.ts";
 import { buildSnapshot, ERP_QUERY, excludeParam, type ErpRow, type Snapshot } from "./extract.ts";
 import { mergeCatalogue, type Research } from "./merge.ts";
-import { renderReport } from "./report.ts";
+import { renderReport, spotCheckSample, type SpotCheck } from "./report.ts";
 
 type ImportConfig = {
   erpDatabase: string;
@@ -22,6 +22,7 @@ type ImportConfig = {
   metreNamePattern: string;
   codeTypoPattern: string | null;
   skuFallbackPrefix: string;
+  publishRequiresPhoto: boolean;
   rawExport: string;
   research: string;
   attributes: string;
@@ -34,7 +35,8 @@ const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const abs = (p: string) => (isAbsolute(p) ? p : join(repoRoot, p));
 const read = (p: string) => readFileSync(abs(p), "utf8");
 
-async function readErp(cfg: ImportConfig): Promise<ErpRow[]> {
+/** One SELECT inside a READ ONLY transaction. */
+async function readErp<T>(cfg: ImportConfig, sql: string, params: unknown[]): Promise<T[]> {
   const mysql = await import("mysql2/promise");
   const db = await mysql.createConnection({
     host: process.env.ERP_DB_HOST ?? "127.0.0.1",
@@ -45,9 +47,9 @@ async function readErp(cfg: ImportConfig): Promise<ErpRow[]> {
   });
   try {
     await db.query("START TRANSACTION READ ONLY");
-    const [rows] = await db.query(ERP_QUERY, [excludeParam(cfg.excludeItemIds ?? [])]);
+    const [rows] = await db.query(sql, params);
     await db.query("ROLLBACK");
-    return rows as ErpRow[];
+    return rows as T[];
   } finally {
     await db.end();
   }
@@ -92,7 +94,7 @@ async function main() {
   if (values["from-snapshot"]) {
     snapshot = JSON.parse(read(snapshotPath)) as Snapshot;
   } else {
-    const rows = await readErp(cfg);
+    const rows = await readErp<ErpRow>(cfg, ERP_QUERY, [excludeParam(cfg.excludeItemIds ?? [])]);
     snapshot = buildSnapshot(rows, {
       database: process.env.ERP_DB_NAME ?? cfg.erpDatabase,
       placeholder: new RegExp(cfg.placeholderCodePattern),
@@ -130,6 +132,7 @@ async function main() {
       excludeErpCategories: cfg.excludeErpCategories.map((c) => c.trim().toUpperCase()),
       metreName: new RegExp(cfg.metreNamePattern, "i"),
       codeTypo: cfg.codeTypoPattern ? new RegExp(cfg.codeTypoPattern) : null,
+      publishRequiresPhoto: cfg.publishRequiresPhoto,
     },
   });
   const handles = new Set(merged.map((m) => m.handle));
@@ -141,6 +144,27 @@ async function main() {
     JSON.stringify({ extractedAt: snapshot.extractedAt, products: merged }, null, 1) + "\n",
     dryRun,
   );
+  // #66 spot check: re-read the cash price of a fixed sample of published products from the ERP.
+  let spotCheck: SpotCheck | null = null;
+  if (!values["from-snapshot"]) {
+    const sample = spotCheckSample(
+      merged.filter((m) => m.published),
+      20,
+    );
+    const live = await readErp<{ id: number; sell_price: string | null }>(
+      cfg,
+      "SELECT id, sell_price FROM prod_models WHERE id IN (?)",
+      [sample.length ? sample.map((m) => m.erp_id) : [-1]],
+    );
+    const erp = new Map(live.map((r) => [r.id, Number(r.sell_price ?? 0) || null]));
+    spotCheck = {
+      checked: sample.length,
+      mismatches: sample
+        .filter((m) => erp.get(m.erp_id) !== m.prices.cash_erp)
+        .map((m) => m.erp_id),
+    };
+  }
+
   // Format with the repo's Prettier config so `pnpm format:check` passes on the committed report.
   const prettier = await import("prettier");
   // Folder names only (from the last `data/` segment), so the report is the same on every machine.
@@ -149,16 +173,19 @@ async function main() {
     found: p.found,
     files: p.files.length,
   }));
-  const report = await prettier.format(renderReport(snapshot, merged, categories, photoSummary), {
-    ...(await prettier.resolveConfig(abs(cfg.report))),
-    filepath: abs(cfg.report),
-  });
+  const report = await prettier.format(
+    renderReport(snapshot, merged, categories, photoSummary, spotCheck),
+    {
+      ...(await prettier.resolveConfig(abs(cfg.report))),
+      filepath: abs(cfg.report),
+    },
+  );
   write(cfg.report, report, dryRun);
 
   const by = (s: string) => merged.filter((m) => m.status === s).length;
   console.log(
     `${merged.length} products: ${merged.filter((m) => m.published).length} published at launch; ` +
-      `${by("ready")} ready, ${by("call_for_price")} call for price, ${by("draft")} draft, ` +
+      `${by("published")} priced, ${by("call_for_price")} call for price, ${by("draft")} draft, ` +
       `${by("discontinued")} discontinued, ${by("excluded")} excluded`,
   );
 }
