@@ -45,6 +45,16 @@ The VAT rate and the fees are then edited in Medusa admin (Settings → Tax Regi
 | `pnpm --filter @technova/backend test`             | unit tests (`src/**/__tests__/*.unit.spec.ts`), no DB                                                                                                                                                                                                       |
 | `pnpm --filter @technova/backend test:integration` | `@medusajs/test-utils` HTTP and module tests (`integration-tests/**`, `src/**/__tests__/*.spec.ts`). Each run creates and drops its own throwaway DB (`medusa-integration-*`) on the compose Postgres; it never touches `medusa`. Needs `pnpm services:up`. |
 
+## Staff roles and permissions (#281–#285)
+
+- **Roles:** the ten default roles come from `packages/permissions/default-matrix.json` (owner-confirmed, data-model.md §2.9). `pnpm seed` creates or updates them (custom roles are never touched) and gives the **Owner** role to the first admin user, so run `user:bootstrap` before `seed` (re-run `seed` if the order was wrong). One role per user.
+- **Enforcement:** `src/lib/rbac/guard.ts` runs on every `/admin/*` request after Medusa's login check. The route table (`src/lib/rbac/route-table.ts`) maps `METHOD path` to permission keys; **a route with no rule is Owner only**. A user with no role, or a switched-off account, gets 403 everywhere. Denials are `403 {type: "not_allowed", message, required}`.
+- **New admin route?** Add an exact rule to `ROUTE_TABLE`; the unit test `route-table.unit.spec.ts` fails CI for any route file under `src/api/admin` without one.
+- **Cost price and margin:** only roles with `cost.view` get them; every admin JSON response is filtered (`COST_FIELDS`) for other roles. Customer lists are capped at 50 per page without `customers.export`.
+- **Developer / our support:** assigning the Developer role switches the account off; the Owner switches it on (`POST /admin/users/:id/enable`) for a support session and off again afterwards.
+- **Medusa Enterprise RBAC/audit** (`@medusajs/rbac`, `@medusajs/audit`) are proprietary and not used; their module keys `rbac` and `audit` are reserved, so ours are `staff_rbac` and `audit_log`. Core `/rbac/*` routes answer 404.
+- Secret API keys (Owner-only to create) act with full access.
+
 ## Migrations and rollback
 
 - Every custom module (`src/modules/*/migrations`) has a reversible migration: `npx medusa db:rollback <module>` (e.g. `brand`) runs its `down()` and drops that module's tables.
@@ -52,5 +62,5 @@ The VAT rate and the fees are then edited in Medusa admin (Settings → Tax Regi
 
 ## Notes
 
-- `@technova/clients` is TypeScript ESM. Medusa runs it through Node 26's native type stripping (`ts-node` ignores `/packages/`), so the production image must include `packages/clients` and `clients/`.
+- `@technova/clients` is TypeScript ESM. Medusa runs it through Node 26's native type stripping (`ts-node` ignores `/packages/`), so the production image must include `packages/clients` and `clients/`. Likewise `packages/permissions` (its JSON is read at runtime).
 - The admin build needs `@medusajs/*`, `@tanstack/react-query`, `react-i18next` and `react-router-dom` hoisted; the patterns are in the root `.npmrc`.
