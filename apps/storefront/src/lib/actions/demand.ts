@@ -1,5 +1,6 @@
 "use server";
 
+import { backendClientHeaders } from "../backend-headers.ts";
 import { medusa } from "../medusa.ts";
 import { parseProductRequest, parseStockAlert, type FieldError } from "../demand.ts";
 
@@ -18,7 +19,12 @@ const HONEYPOT = "website";
 
 async function post(path: string, body: object): Promise<boolean> {
   try {
-    const res = await medusa().client.fetch<{ ok?: boolean }>(path, { method: "POST", body });
+    // The shopper's IP (per-shopper rate limit) and customer session, not the server's.
+    const res = await medusa().client.fetch<{ ok?: boolean }>(path, {
+      method: "POST",
+      body,
+      headers: await backendClientHeaders(),
+    });
     return res?.ok === true;
   } catch (err) {
     console.error(`demand POST ${path} failed`, err);
