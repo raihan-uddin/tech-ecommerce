@@ -16,7 +16,7 @@ HANDOFF fixes two things: every client is a **separate installation** (own datab
 ## Decision
 ### 1. What an installation is
 One installation = one client × one environment (staging or production). Each has its own:
-- VPS (production) or isolated Compose project (staging, see `environments.md`)
+- host (production; VPS or free ARM host, decided later) or an isolated Compose project (staging, see `environments.md`)
 - PostgreSQL databases and DB users (`medusa`, `payload`), Redis, Meilisearch index and keys
 - R2 buckets (`<client>-media`, `<client>-backups`) and bucket-scoped tokens
 - Cloudflare zone, API tokens, Access policy
@@ -57,7 +57,7 @@ Example: TMEBD installs, Arvex supplies only. That is `flags.installation` (#355
 
 ## Consequences
 - Isolation is strong and simple: a bug or breach in one installation cannot read another's data (#128 tests prove it).
-- Costs scale per client (one VPS each, HANDOFF §2.5). Arvex may share TMEBD's VPS as separate Compose projects (Build Plan option, #128); see `environments.md`.
+- Hosts scale per client (one each; free tiers only, owner rule 3 Dec 2026). Arvex may share TMEBD's host as separate Compose projects (Build Plan option, #128); see `environments.md`.
 - Upgrades are a deploy loop, not a single deploy. Schema migrations run per installation; the deploy script runs them before switching traffic.
 - No cross-client reporting or super-admin. That is deliberate (HANDOFF §7 decision 4). If we later sell billing/plans (admin-panel-spec §5.12), it is a separate small service, not a shared DB.
 

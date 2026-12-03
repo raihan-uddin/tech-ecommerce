@@ -41,10 +41,10 @@ Facts (ADR 0002):
 | Payments, couriers, integrations | settings routes `Settings → Payments`, `→ Couriers`, `→ Integrations` | #432, #434, #494, #497, #492 |
 | Roles, staff invite, activity log, break-glass | settings routes `Settings → Roles`, `→ Activity log` | #286–#291, #295 |
 | Order notes, stock source, customer card, invoice | widgets on `order.details` | #343–#345 |
-| Content, hero, menus, blog | **Payload admin** at `cms.<domain>`, opened from a Medusa sidebar link through single sign-on (ADR 0003) | #328, #513, #533 |
+| Content, hero, menus, blog | **Payload admin** at `cms.<domain>`, opened from a Medusa sidebar link; own Payload login at launch, single sign-on after launch (ADR 0003) | #328, #513, #533 |
 
 ### 3. Hosting the admin
-- The Medusa admin is served by the Medusa **server** process at `admin.<domain>`. Caddy maps the host to the backend, and Cloudflare Access sits in front (#125). The worker has the admin disabled.
+- The Medusa admin is served by the Medusa **server** process at `admin.<domain>`. Cloudflare Tunnel and Caddy map the host to the backend, and Cloudflare Access sits in front (#125). The worker has the admin disabled.
 - The Admin API (`/admin/*`) is reachable on `api.<domain>` for the admin bundle. It is blocked at the edge unless the request carries the Access session or a service token (#125).
 
 ### 4. B · Modern (P4): how it plugs in
@@ -58,7 +58,7 @@ flowchart LR
       BM["apps/admin<br/>Next.js B · Modern"]
     end
     API["Medusa Admin API<br/>core + our /admin/* routes<br/>permission middleware"]
-    PL["Payload REST /cms-api<br/>(same SSO token)"]
+    PL["Payload REST /cms-api<br/>(own login at launch, SSO later)"]
     MA --> API
     BM --> API
     PA --> PL
