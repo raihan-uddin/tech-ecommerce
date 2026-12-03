@@ -20,11 +20,11 @@ export const COST_FIELDS = new Set(["cost_amount", "margin_pct", "margin", "vari
 
 /**
  * List limits for roles without `customers.export` (#285, product-owner decision M2): at most
- * 50 rows a page and no rows past the first 200, on the customer and order lists.
+ * 50 rows a page and no rows past the first 200, on the customer, order and draft-order lists.
  */
 export const LIST_PAGE_CAP = 50;
 export const LIST_DEPTH_CAP = 200;
-const CAPPED_LISTS = ["/admin/customers", "/admin/orders"];
+const CAPPED_LISTS = ["/admin/customers", "/admin/orders", "/admin/draft-orders"];
 
 /** Admin paths Medusa serves without a signed-in user; anything else without one is refused. */
 export const PUBLIC_ADMIN_PATHS = ["/admin/invites/accept", "/admin/feature-flags"];

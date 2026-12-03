@@ -53,6 +53,7 @@ export const ORDER_PRICE_FIELDS = [
   "compare_at_unit_price",
   "is_custom_price",
   "custom_amount",
+  "amount", // shipping method amount on a draft order (security re-test G1)
 ];
 
 /** Draft-order and order-edit writes: `base`, plus `prices.edit` when the body sets a price. */
@@ -238,7 +239,8 @@ export const ROUTE_TABLE: Rule[] = [
   ...resource("/admin/stock-locations", key("stock.view"), key("settings.edit")),
 
   // --- Orders, fulfilment, payments (no refunds at launch: refunds.create is Owner only) ---
-  { methods: ["POST"], path: "/admin/orders/export", need: key("orders.view") },
+  // An order export holds every customer's email and addresses (security re-test G2).
+  { methods: ["POST"], path: "/admin/orders/export", need: all("orders.view", "customers.export") },
   { methods: ["POST"], path: "/admin/orders/:id/fulfillments/*", need: key("orders.fulfil") },
   { methods: ["POST"], path: "/admin/orders/:id/credit-lines", need: key("refunds.create") },
   { methods: ["POST"], path: "/admin/orders/:id/cancel", need: orderCancel },
