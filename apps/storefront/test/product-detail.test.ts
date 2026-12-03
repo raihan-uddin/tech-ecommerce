@@ -39,7 +39,6 @@ describe("toProductDetail", () => {
       price: 2850,
       card: 2990,
       stock: "in_stock",
-      quantity: 10,
       sku: "TME-1437",
       model: "IPC3612LB-AF28K-DL",
       warrantyMonths: 24,

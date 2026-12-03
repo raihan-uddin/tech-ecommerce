@@ -96,12 +96,13 @@ export const products = Array.from({ length: 36 }, (_, i) => {
         : { Resolution: `${(i % 3) + 2}MP`, Lens: "2.8 mm" },
     },
     categories: [{ id: `pcat_${cat}` }],
+    // Computed by the backend (#182): shoppers get no exact counts, only a count when low.
+    stock_state: stock === 0 ? "out" : stock <= 3 ? "low" : "in",
+    ...(stock > 0 && stock <= 3 ? { low_stock_qty: stock } : {}),
     variants: [
       {
         id: `variant_${i}`,
         sku: `SKU-${1000 + i}`,
-        inventory_quantity: stock,
-        manage_inventory: true,
         price_info: {
           call_for_price: callForPrice,
           card_amount: i % 3 === 0 ? 1500 + i * 850 + 140 : null,
