@@ -134,3 +134,82 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm --filter @technova/backend test:integration
+
+  e2e:
+    # Playwright (desktop 1440 + mobile 390) against the storefront PRODUCTION build and the mock
+    # Store API in e2e/mock: no backend, no database. Pull requests only (free minutes).
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
+    name: e2e (storefront + mock API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLIENT: tmebd
+      MEDUSA_BACKEND_URL: http://127.0.0.1:9100
+      MEDUSA_PUBLISHABLE_KEY: pk_mock
+      E2E_BASE_URL: http://127.0.0.1:3000
+      E2E_MOCK: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - id: pw
+        run: echo "version=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
+
+      - name: Playwright Chromium cache
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
+
+      - name: Chromium (downloaded only on a cache miss) and its OS packages
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = true ]; then
+            pnpm --filter @technova/e2e exec playwright install-deps chromium
+          else
+            pnpm --filter @technova/e2e exec playwright install --with-deps chromium
+          fi
+
+      - name: Turborepo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-e2e-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-e2e-${{ runner.os }}-
+
+      - name: CI-only revalidate secret
+        run: |
+          secret=$(openssl rand -hex 32)
+          echo "::add-mask::$secret"
+          echo "REVALIDATE_SECRET=$secret" >> "$GITHUB_ENV"
+
+      - name: Mock Store API, production build, start
+        run: |
+          nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
+          pnpm turbo run build --filter "@technova/storefront..."
+          nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
+          for i in $(seq 60); do curl -fsS -o /dev/null "$E2E_BASE_URL/" && exit 0; sleep 1; done
+          echo "storefront did not start"; tail -50 storefront.log; exit 1
+
+      - run: pnpm test:e2e
+
+      - name: Report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+            storefront.log
+            mock.log
+          retention-days: 3
