@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AttributeFixError, loadAttributeFixes } from "../src/attribute-fixes.ts";
 import { parseCsv } from "../src/csv.ts";
-import { mergeCatalogue, NUMBER_ATTRS, type MergeInputs } from "../src/merge.ts";
+import { mergeCatalogue, NUMBER_ATTRS, TEXT_ATTR_FORMATS, type MergeInputs } from "../src/merge.ts";
 import { brands, categories, policy, snap } from "./fixtures.ts";
 
 const load = (csv: string, ids = [1, 2]) =>
@@ -25,6 +25,32 @@ describe("loadAttributeFixes", () => {
     expect(fixes.get(1)).toEqual({ poe_ports: 8, poe_budget_w: null });
     expect(fixes.get(2)).toEqual({ poe_ports: 4 });
   });
+
+  it("a text attribute takes a value in its filter format", () => {
+    const fixes = loadAttributeFixes(
+      parseCsv(
+        "erp_id,attribute,value,source\n1,lens,2.8 mm,maker page\n1,ip_rating,IP67,maker page",
+      ),
+      NUMBER_ATTRS,
+      new Set([1]),
+      TEXT_ATTR_FORMATS,
+    );
+    expect(fixes.get(1)).toEqual({ lens: "2.8 mm", ip_rating: "IP67" });
+  });
+
+  it.each(["1,lens,4.0 mm,x", "1,lens,4mm,x", "1,ip_rating,ip67,x", "1,ip_rating,Weatherproof,x"])(
+    "rejects a text value outside the filter format: %s",
+    (csv) => {
+      expect(() =>
+        loadAttributeFixes(
+          parseCsv(`erp_id,attribute,value,source\n${csv}`),
+          NUMBER_ATTRS,
+          new Set([1]),
+          TEXT_ATTR_FORMATS,
+        ),
+      ).toThrow(/is not a valid/);
+    },
+  );
 
   it.each([
     ["9,poe_ports,8,stale", /not in the ERP extract/],

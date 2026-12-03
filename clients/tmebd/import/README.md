@@ -79,7 +79,7 @@ A product that ends on a top-level group (no leaf found) is flagged `category_no
 The attribute sheet (`builder_attributes.csv`) is not in git because it carries ERP prices, so its corrections live in two reviewable places:
 
 - **`attributesNotFor` in `import.json`:** category handle → attribute keys that are dropped for that category and everything under it. `network` drops the camera and recorder attributes, so a switch never gets a resolution.
-- **`attribute-fixes.csv`:** one row per product and number attribute. A number sets the value (also for a product with no sheet row); an empty value removes a wrong one. `source` is required and says where the value comes from. The import stops on an unknown ERP id, a non-number attribute, a repeated pair or a missing source.
+- **`attribute-fixes.csv`:** one row per product and attribute: a number attribute, or the text filters `lens` (`2.8 mm`, `2.8-12 mm`) and `ip_rating` (`IP67`). A value sets it (also for a product with no sheet row, which is how researched filter values are added); an empty value removes a wrong one. `source` is required and says where the value comes from. The import stops on an unknown ERP id, a non-number attribute, a repeated pair or a missing source.
 
 Rule for PoE ports and PoE budget: fill only from data in this repo, and only with two things that agree or one that is explicit:
 

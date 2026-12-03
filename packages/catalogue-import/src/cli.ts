@@ -13,7 +13,7 @@ import { loadCategoryConfig, unmappedErpCategories } from "./category.ts";
 import { parseCsv, parseTsv } from "./csv.ts";
 import { liveCashPrices, readErp } from "./erp.ts";
 import { buildSnapshot, ERP_QUERY, excludeParam, type ErpRow, type Snapshot } from "./extract.ts";
-import { mergeCatalogue, NUMBER_ATTRS, type Research } from "./merge.ts";
+import { mergeCatalogue, NUMBER_ATTRS, TEXT_ATTR_FORMATS, type Research } from "./merge.ts";
 import { loadOverrides } from "./overrides.ts";
 import { blockedHostsOf, readSources } from "./photos.ts";
 import { renderReport, spotCheckSample, type SpotCheck } from "./report.ts";
@@ -119,6 +119,7 @@ async function main() {
         parseCsv(read(fixesPath)),
         NUMBER_ATTRS,
         new Set(snapshot.products.map((p) => p.erp_id)),
+        TEXT_ATTR_FORMATS,
       )
     : new Map();
   const unknownCategory = Object.keys(cfg.attributesNotFor ?? {}).find(

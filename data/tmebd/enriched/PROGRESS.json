@@ -1,0 +1,9 @@
+{
+ "note": "Research run for products without content (issues #69-#71). done = ids written to a rest_NN.json batch; skipped = id -> reason; blocked_hosts = host -> why (never fetched again).",
+ "done": [],
+ "skipped": {},
+ "blocked_hosts": {
+  "www.cudy.com": "HTTP 429 on 3 Dec 2026 (photo-sources.csv)",
+  "www.panasonic.com": "HTTP 403 / bot challenge"
+ }
+}
