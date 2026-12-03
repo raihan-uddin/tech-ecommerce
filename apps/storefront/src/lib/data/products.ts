@@ -12,10 +12,11 @@ const PRODUCT_FIELDS =
 export interface ListProductsInput {
   limit?: number;
   offset?: number;
-  categoryId?: string;
+  /** Products in any of these categories (a parent category passes its children too). */
+  categoryIds?: readonly string[];
 }
 
-export async function listProducts({ limit = 12, offset = 0, categoryId }: ListProductsInput = {}) {
+export async function listProducts({ limit = 12, offset = 0, categoryIds }: ListProductsInput = {}) {
   const region = await getRegion();
   const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
     query: {
@@ -23,7 +24,7 @@ export async function listProducts({ limit = 12, offset = 0, categoryId }: ListP
       region_id: region.id,
       limit,
       offset,
-      ...(categoryId ? { category_id: [categoryId] } : {}),
+      ...(categoryIds?.length ? { category_id: [...categoryIds] } : {}),
     },
     tags: [tags.listing],
   });
