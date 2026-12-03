@@ -22,7 +22,11 @@ async function customer(request: APIRequestContext, phone: string, email?: strin
   });
   const { token } = (await reg.json()) as { token: string };
   await request.post(`${MOCK}/store/customers`, {
-    headers: { authorization: `Bearer ${token}` },
+    // The publishable key matters on a real backend (the mock ignores it).
+    headers: {
+      authorization: `Bearer ${token}`,
+      "x-publishable-api-key": process.env.MEDUSA_PUBLISHABLE_KEY ?? "pk_mock",
+    },
     data: { first_name: "Karim", last_name: "", ...(email ? { email } : {}) },
   });
 }

@@ -102,8 +102,9 @@ async function post<T>(path: string, body: object, headers: Record<string, strin
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new BackendError(res.status, waitMinutes(res.headers.get("retry-after")));
-  const text = await res.text();
-  return (text ? JSON.parse(text) : {}) as T;
+  // Not every answer is JSON: reset-password answers 201 with the text "Created".
+  const json = res.headers.get("content-type")?.includes("application/json");
+  return (json ? await res.json() : {}) as T;
 }
 
 /** Shopper IP for the backend's rate limit, without any (old) customer session. */

@@ -193,7 +193,9 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       if (c?.email) {
         resets.set(nextId("rst"), { customer: c.id, locale: b.locale === "bn" ? "bn" : "en" });
       }
-      json(res, 201, {});
+      // Like the backend (res.sendStatus(201)): plain text, not JSON.
+      res.writeHead(201, { "content-type": "text/plain; charset=utf-8" });
+      res.end("Created");
     });
   }
 

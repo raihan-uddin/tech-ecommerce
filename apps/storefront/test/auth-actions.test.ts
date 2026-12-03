@@ -42,7 +42,13 @@ beforeEach(() => {
       headers: init.headers as Record<string, string>,
     });
     const [status, body, headers] = answers[path] ?? [200, {}];
-    return new Response(JSON.stringify(body), { status, headers });
+    // A string body is plain text (the backend's 201 "Created"), anything else JSON.
+    return typeof body === "string"
+      ? new Response(body, { status, headers: { "content-type": "text/plain", ...headers } })
+      : new Response(JSON.stringify(body), {
+          status,
+          headers: { "content-type": "application/json", ...headers },
+        });
   });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -131,7 +137,7 @@ describe("auth server actions", () => {
   });
 
   it("forgot: {identifier, locale}, same answer for any email", async () => {
-    answers["/auth/customer/phonepass/reset-password"] = [201, {}];
+    answers["/auth/customer/phonepass/reset-password"] = [201, "Created"]; // the real answer: plain text
     expect(await requestReset({ status: "idle" }, form({ email: "A@B.co", locale: "bn" }))).toEqual(
       { status: "sent" },
     );
