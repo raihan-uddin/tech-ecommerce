@@ -156,6 +156,17 @@ medusaIntegrationTestRunner({
         );
         expect(badTime.status).toBe(400);
         expect(badTime.data.message).toMatch(/opening_hours/);
+        // An open day needs both times (lead decision on #760).
+        const oneTime = await postSetting(
+          "business",
+          {
+            ...business,
+            opening_hours: [{ day: "mon", open: null, close: "20:00", closed: false }],
+          },
+          owner.headers,
+        );
+        expect(oneTime.status).toBe(400);
+        expect(oneTime.data.message).toMatch(/opening_hours.*open/s);
         expect((await postSetting("nope", {}, owner.headers)).status).toBe(400);
         expect((await postSetting("stock", undefined, owner.headers)).status).toBe(400);
 

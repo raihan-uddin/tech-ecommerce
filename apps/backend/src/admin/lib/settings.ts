@@ -64,10 +64,28 @@ function issuesByPath(issues: Issue[]): Record<string, string> {
   return out;
 }
 
+type Hours = BusinessSettings["opening_hours"][number];
+/** A day row nobody filled in (the form shows all seven days); it is not saved. */
+const blankDay = (h: Hours) => !h.closed && h.open === null && h.close === null;
+
+/**
+ * The value to save: untouched day rows are left out, because the schema needs both times for
+ * an open day (#760). A day with only one time is kept, so the server refuses it too.
+ */
+export function businessToSave(b: BusinessSettings): BusinessSettings {
+  return { ...b, opening_hours: b.opening_hours.filter((h) => !blankDay(h)) };
+}
+
 /** Field path → message, from the shared schema plus "closes after it opens". */
 export function businessErrors(b: BusinessSettings): Record<string, string> {
   const r = businessSettingsSchema.safeParse(b);
   const e = r.success ? {} : issuesByPath(r.error.issues);
+  // Untouched rows are dropped on save (businessToSave), so they are not errors.
+  b.opening_hours?.forEach((h, i) => {
+    if (!blankDay(h)) return;
+    delete e[`opening_hours.${i}.open`];
+    delete e[`opening_hours.${i}.close`];
+  });
   b.opening_hours?.forEach((h, i) => {
     if (!h.closed && h.open && h.close && h.open >= h.close) {
       e[`opening_hours.${i}`] ??= "Closing time must be after opening time";

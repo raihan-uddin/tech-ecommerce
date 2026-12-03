@@ -20,6 +20,7 @@ import { usePermissions } from "../../../lib/permissions";
 import { apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
 import {
   businessErrors,
+  businessToSave,
   fullWeek,
   integrationBody,
   orderAlertErrors,
@@ -195,7 +196,7 @@ function BusinessForm(props: {
   const save = useMutation({
     // The whole value is saved; for Content & SEO the server accepts it only if nothing but the
     // highlights changed.
-    mutationFn: () => apiPost("/admin/settings/business", { value }),
+    mutationFn: () => apiPost("/admin/settings/business", { value: businessToSave(value) }),
     onSuccess: () => {
       toast.success(
         t({
