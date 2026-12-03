@@ -1,0 +1,173 @@
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { axeViolations } from "./helpers.ts";
+
+// Guest order lookup on /track-order (#710) on the mock Store API (E2E_MOCK=1): order number +
+// the mobile number given when ordering, no account. The mock follows the backend's
+// POST /store/orders/lookup: one 404 for every miss, 429 + Retry-After after 5 misses for one
+// order number, and an answer without the order id. EN and /bn; desktop and mobile.
+test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
+const newPhone = () => `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+
+type Json = Record<string, unknown>;
+
+/** A guest order placed on the mock API (the checkout page has its own spec). */
+async function guestOrder(request: APIRequestContext, phone: string, pickup = false) {
+  const post = async (path: string, data: Json = {}) =>
+    (await (await request.post(`${MOCK}${path}`, { data })).json()) as Json;
+  const { cart } = (await post("/store/carts")) as { cart: { id: string } };
+  await post(`/store/carts/${cart.id}/line-items`, { variant_id: "variant_2", quantity: 1 });
+  await post(`/store/carts/${cart.id}`, {
+    shipping_address: {
+      first_name: "Rahima Khatun",
+      phone,
+      address_1: "House 7, Road 2",
+      city: "Dhaka",
+      country_code: "bd",
+    },
+    metadata: { locale: "en" },
+  });
+  await post(`/store/carts/${cart.id}/shipping-methods`, {
+    option_id: pickup ? "so_pickup" : "so_dhaka",
+  });
+  const { payment_collection } = (await post("/store/payment-collections", {
+    cart_id: cart.id,
+  })) as { payment_collection: { id: string } };
+  await post(`/store/payment-collections/${payment_collection.id}/payment-sessions`, {
+    provider_id: pickup ? "pp_showroom_default" : "pp_system_default",
+  });
+  const done = (await post(`/store/carts/${cart.id}/complete`)) as {
+    order: { id: string; display_id: number };
+  };
+  return done.order;
+}
+
+test("a guest finds an order by number + phone: status, timeline, courier tracking", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const order = await guestOrder(request, phone);
+  await page.goto("/track-order");
+  const main = page.locator("main");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Track your order");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveCount(1);
+
+  // Empty and malformed input: errors in the browser, nothing sent.
+  const submit = main.getByRole("button", { name: "Track order" });
+  await submit.click();
+  await expect(main.getByText("This field is required.")).toHaveCount(2);
+  const number = main.getByRole("textbox", { name: "Order number" });
+  await expect(number).toBeFocused();
+  await number.fill("abc");
+  await main.getByRole("textbox", { name: "Mobile number" }).fill("12345");
+  await submit.click();
+  await expect(main.getByText("Please enter the order number in digits only.")).toBeVisible();
+  await expect(main.getByText("Please enter a valid 11-digit mobile number")).toBeVisible();
+
+  // Placed, not shipped yet. "#1001" and "+880…" are accepted.
+  await number.fill(`#${order.display_id}`);
+  await main.getByRole("textbox", { name: "Mobile number" }).fill(`+88${phone}`);
+  await submit.click();
+  const result = main.getByTestId("track-result");
+  await expect(result.getByRole("heading", { level: 2 })).toContainText(
+    `Order #${order.display_id}`,
+  );
+  await expect(result.getByTestId("order-status")).toHaveText("Processing");
+  await expect(result.getByTestId("timeline-step")).toHaveCount(3);
+  await expect(result.getByText(/tracking number appear here when your order ships/)).toBeVisible();
+  // What the shopper typed is still there, and nothing personal is shown.
+  await expect(number).toHaveValue(`#${order.display_id}`);
+  await expect(result).not.toContainText("Rahima");
+  await expect(result).not.toContainText("House 7");
+  expect(await axeViolations(page)).toEqual([]);
+
+  // Staff book a courier: the same lookup now shows it.
+  await request.post(`${MOCK}/__mock/orders/${order.id}`, {
+    data: {
+      shipments: [
+        {
+          courier: "Pathao",
+          tracking_number: "PX-710",
+          tracking_url: "https://courier.example.com/track/PX-710",
+          shipped_at: "2026-12-04T06:00:00.000Z",
+          delivered_at: null,
+        },
+      ],
+    },
+  });
+  await submit.click();
+  await expect(result.getByTestId("order-status")).toHaveText("Shipped");
+  const shipment = result.getByTestId("shipment");
+  await expect(shipment).toContainText("Courier: Pathao");
+  await expect(shipment).toContainText("Tracking number: PX-710");
+  await expect(
+    shipment.getByRole("link", { name: /Track on the courier's website/ }),
+  ).toHaveAttribute("href", "https://courier.example.com/track/PX-710");
+});
+
+test("a wrong phone and a wrong number get the same message; then a rate-limit message", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const order = await guestOrder(request, phone);
+  await page.goto("/track-order");
+  const main = page.locator("main");
+  const number = main.getByRole("textbox", { name: "Order number" });
+  const mobile = main.getByRole("textbox", { name: "Mobile number" });
+  const submit = main.getByRole("button", { name: "Track order" });
+  const notFound = main.getByText(
+    "We could not find an order with this order number and mobile number.",
+    { exact: false },
+  );
+
+  await number.fill(String(order.display_id));
+  await mobile.fill("01811111111");
+  await submit.click();
+  await expect(notFound).toBeVisible();
+  await expect(main.getByTestId("track-result")).toHaveCount(0);
+
+  await number.fill("999999");
+  await mobile.fill(phone);
+  await submit.click();
+  await expect(notFound).toBeVisible();
+
+  // Five misses for one order number (the mock's limit, like the backend's), then "wait".
+  await number.fill(String(order.display_id));
+  await mobile.fill("01811111111");
+  for (let i = 0; i < 4; i++) {
+    await submit.click();
+    await expect(submit).not.toHaveAttribute("aria-busy", "true");
+  }
+  await submit.click();
+  await expect(
+    main.getByText(
+      "Too many attempts. Please wait 15 minutes and try again, sign in to see your orders, or call us.",
+    ),
+  ).toBeVisible();
+});
+
+test("/bn: the form and a store-pickup order in Bangla, Latin digits", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const order = await guestOrder(request, phone, true);
+  await request.post(`${MOCK}/__mock/orders/${order.id}`, {
+    data: { pickup_ready: "2026-12-04T05:00:00.000Z" },
+  });
+  await page.goto("/bn/track-order");
+  const main = page.locator("main");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("আপনার অর্ডার ট্র্যাক করুন");
+  await main.getByRole("textbox", { name: "অর্ডার নম্বর" }).fill(String(order.display_id));
+  await main.getByRole("textbox", { name: "মোবাইল নম্বর" }).fill(phone);
+  await main.getByRole("button", { name: "অর্ডার ট্র্যাক করুন" }).click();
+  const result = main.getByTestId("track-result");
+  await expect(result.getByTestId("order-status")).toHaveText("শোরুম থেকে নেওয়ার জন্য প্রস্তুত");
+  await expect(result.getByTestId("timeline-step")).toHaveCount(3);
+  await expect(result.locator('[data-testid="timeline-step"][data-done="true"]')).toHaveCount(2);
+  await expect(main).not.toContainText(/[০-৯]/);
+  expect(await axeViolations(page)).toEqual([]);
+});

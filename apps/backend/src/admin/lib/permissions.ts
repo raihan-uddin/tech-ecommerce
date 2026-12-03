@@ -38,6 +38,25 @@ export function menuCss(hidden: string[] | undefined): string {
   );
 }
 
+/** Settings pages in the order we offer them; Profile is open to every staff member. */
+const SETTINGS_PAGES = [
+  "/settings/store",
+  "/settings/business",
+  "/settings/staff-roles",
+  "/settings/activity-log",
+];
+const PROFILE_PAGE = "/settings/profile";
+
+/**
+ * Where the "Settings" link should take this role, or null to leave it alone. The dashboard
+ * always opens Settings on the Store page, which answers "Access Denied" for a role that cannot
+ * read it; those roles go to the first settings page of ours they can open, else their profile.
+ */
+export function settingsLanding(hidden: string[] | undefined): string | null {
+  if (!hidden?.includes(SETTINGS_PAGES[0]!)) return null;
+  return SETTINGS_PAGES.find((p) => !hidden.includes(p)) ?? PROFILE_PAGE;
+}
+
 /** The signed-in staff member's role and keys (`GET /admin/me/permissions`). */
 export function usePermissions() {
   const { data, isLoading } = useQuery({

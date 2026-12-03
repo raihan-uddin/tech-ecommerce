@@ -1,4 +1,5 @@
 import type { HttpTypes } from "@medusajs/types";
+import { normalizeBdMobile, toLatinDigits } from "@technova/ui";
 
 // Order rules for the account pages (#221, #238), pure: the status a customer sees, the list's
 // tabs, search and pages, and the shipment timeline. No Medusa calls here.
@@ -144,7 +145,7 @@ const first = (dates: (string | null)[]) => dates.filter((d): d is string => !!d
  * handed to the courier, delivered; for store pickup: placed, ready, collected.
  */
 export function timeline(
-  t: Tracking,
+  t: Omit<Tracking, "id">,
   placedAt: string,
   pickupReadyAt: string | null,
 ): TimelineStep[] {
@@ -183,3 +184,53 @@ export function formatDateTime(date: string, locale: "en" | "bn"): string {
 export const PROGRESS_STEPS = 3;
 export const progressOf = (s: OrderStatus) =>
   s === "delivered" ? 3 : s === "shipped" || s === "ready_for_pickup" ? 2 : 1;
+
+/** `order` in the answer of POST /store/orders/lookup (#710): tracking without any order id. */
+export interface GuestTracking extends Omit<Tracking, "id"> {
+  placed_at: string;
+  pickup_ready_at: string | null;
+}
+
+/** The "account" messages the guest lookup result needs (TrackingTimeline + its heading). */
+export const TRACKING_MESSAGE_KEYS = [
+  "orderTitle",
+  "status",
+  "cancelledNotice",
+  "step",
+  "pending",
+  "done",
+  "shipments",
+  "courier",
+  "trackingNumber",
+  "trackOnCourier",
+  "newTab",
+  "noShipmentYet",
+  "pickupNote",
+] as const;
+
+/** "Order number" field of the guest lookup: digits only ("#12" and Bangla digits accepted). */
+export function parseOrderNumber(v: string): string | null {
+  const s = toLatinDigits(v).trim().replace(/^#/, "");
+  return /^\d{1,9}$/.test(s) && Number(s) > 0 ? String(Number(s)) : null;
+}
+
+export type LookupErrors = Partial<Record<"display_id" | "phone", "required" | "invalid">>;
+
+/** The guest lookup form: order number + the mobile number given at checkout. */
+export function parseLookup(
+  form: FormData,
+):
+  { ok: true; value: { display_id: string; phone: string } } | { ok: false; errors: LookupErrors } {
+  const text = (k: string) => {
+    const v = form.get(k);
+    return typeof v === "string" ? v.trim().slice(0, 40) : "";
+  };
+  const errors: LookupErrors = {};
+  const display_id = parseOrderNumber(text("display_id"));
+  const phone = normalizeBdMobile(text("phone"));
+  if (!text("display_id")) errors.display_id = "required";
+  else if (!display_id) errors.display_id = "invalid";
+  if (!text("phone")) errors.phone = "required";
+  else if (!phone) errors.phone = "invalid";
+  return display_id && phone ? { ok: true, value: { display_id, phone } } : { ok: false, errors };
+}

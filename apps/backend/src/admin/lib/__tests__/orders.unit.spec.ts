@@ -9,6 +9,7 @@ import {
   customerNote,
   isCodOrder,
   isPickupOrder,
+  isShowroomOrder,
   pickupReady,
   shipmentBody,
   trackingUrlError,
@@ -61,6 +62,8 @@ describe("order kind", () => {
   it("COD = Medusa system provider; pickup = store-pickup option type", () => {
     expect(isCodOrder(["pp_system_default"])).toBe(true);
     expect(isCodOrder(["pp_showroom_default"])).toBe(false);
+    expect(isShowroomOrder(["pp_showroom_default"])).toBe(true);
+    expect(isShowroomOrder(["pp_system_default", null])).toBe(false);
     expect(isPickupOrder(["store-pickup"])).toBe(true);
     expect(isPickupOrder(["delivery-dhaka", undefined])).toBe(false);
   });

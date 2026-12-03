@@ -290,3 +290,20 @@ Brand and product names stay Latin here too: WhatsApp, Google, Google Maps, Path
 - Explaining what happens next: use the polite future, _করবেন_ (_পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।_). Keep _করুন_ for buttons and direct requests.
 - Each sentence needs its subject, and a sentence must not turn the English meaning round. "If you did not ask for this" is _আপনি যদি অর্ডারটি বাতিল করতে না বলে থাকেন_, not _আপনি বাতিল করতে না চাইলে_.
 - Contact details, the showroom address and opening hours come from business settings (#367), never from the template text.
+
+## 11. Invoice (PDF)
+
+Printed from the admin order page (#345), `apps/backend/src/lib/invoice/pdf.ts`. Order, delivery and payment words are the ones in §4.
+
+| English                                        | বাংলা                                     |
+| ---------------------------------------------- | ----------------------------------------- |
+| invoice / invoice no.                          | ইনভয়েস / ইনভয়েস নম্বর                      |
+| date                                           | তারিখ                                     |
+| customer                                       | গ্রাহক                                     |
+| product (column)                               | পণ্য                                       |
+| discount                                       | ছাড়                                       |
+| VAT (N%) / VAT (N%, included in prices)        | ভ্যাট (N%) / ভ্যাট (N%, দামে অন্তর্ভুক্ত)      |
+| trade licence                                  | ট্রেড লাইসেন্স                              |
+| please keep this invoice for warranty service  | ওয়ারেন্টি সার্ভিসের জন্য ইনভয়েসটি রেখে দিন |
+
+SKU, TIN, BIN and DBID stay Latin. The VAT line is printed only when the shop's VAT rate is above 0.

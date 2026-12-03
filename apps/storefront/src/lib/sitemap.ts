@@ -1,6 +1,7 @@
 import type { Locale } from "next-intl";
 import { getAlternates, localeUrl } from "../i18n/alternates.ts";
 import type { CategoryNode } from "./catalog/categories.ts";
+import { filterPagePath, type FilterPage } from "./catalog/filter-pages.ts";
 import { contentIndexable, type ContentDoc } from "./content-doc.ts";
 import { indexableLocales, productNoindex } from "./catalog/products.ts";
 
@@ -8,7 +9,7 @@ import { indexableLocales, productNoindex } from "./catalog/products.ts";
 // sitemaps below; every URL is indexable, with its hreflang set (xhtml:link) when the page exists
 // indexable in more than one locale. Pure functions; the routes fetch the data.
 
-export const SITEMAPS = ["pages", "categories", "products"] as const;
+export const SITEMAPS = ["pages", "categories", "brands", "products"] as const;
 export type SitemapName = (typeof SITEMAPS)[number];
 
 export interface SitemapUrl {
@@ -114,8 +115,39 @@ export function categoryUrls(
     .flatMap((c) => inEveryLocale(c.path, origin, locales, lastmod(c.id)));
 }
 
+/**
+ * The curated filter landing pages (technical-seo-spec §5) that have products, in every locale;
+ * they belong to the categories sitemap. `hasProducts(category id, brand)` is the page's own
+ * noindex rule: an empty one is left out.
+ */
+export function filterPageUrls(
+  pages: readonly FilterPage[],
+  tree: readonly CategoryNode[],
+  origin: string,
+  locales: readonly Locale[],
+  hasProducts: (categoryId: string, brand: string) => boolean,
+): SitemapUrl[] {
+  const nodes = tree.flatMap((top) => [top, ...top.children]);
+  return pages.flatMap((p) => {
+    const node = nodes.find((n) => n.handle === p.category);
+    return node && hasProducts(node.id, p.brand)
+      ? inEveryLocale(filterPagePath(node.path, p.brand), origin, locales)
+      : [];
+  });
+}
+
+/** Brand pages /brand/{handle} (§2) of the brands that have products, in every locale. */
+export function brandUrls(
+  handles: readonly string[],
+  origin: string,
+  locales: readonly Locale[],
+): SitemapUrl[] {
+  return handles.flatMap((h) => inEveryLocale(`/brand/${h}`, origin, locales));
+}
+
 export interface SitemapProduct {
   handle: string;
+  brand?: { handle?: string | null } | null;
   updated_at?: string | null;
   thumbnail?: string | null;
   metadata?: Record<string, unknown> | null;

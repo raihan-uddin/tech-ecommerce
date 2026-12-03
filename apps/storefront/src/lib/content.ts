@@ -53,6 +53,8 @@ export function getContentDoc(slug: ContentSlug, locale: Locale): ContentDoc | u
  * English); a client with no file for the page gets no link.
  */
 export function hasContentPage(slug: ContentSlug, locale: Locale): boolean {
+  // /track-order always exists: it carries the guest order lookup (#710), with or without text.
+  if (slug === "track-order") return true;
   return !!(getContentDoc(slug, locale) ?? getContentDoc(slug, "en"));
 }
 
