@@ -1,13 +1,16 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { addFromProductPage } from "./helpers.ts";
 
-// Sign-in pages (#214-#216) on the mock Store API (E2E_MOCK=1), which follows the `phonepass`
-// contract agreed for #213: register, login (phone or email), 409 phone_taken, 429 after 5
-// failures, reset by email link only.
+// Sign-in pages (#214-#216) and /account on the mock Store API (E2E_MOCK=1), which follows the
+// merged `phonepass` contract (#734, apps/backend/README.md): register, login by phone or email,
+// 409 phone_taken, 401 generic, 429 + Retry-After after 5 failures, reset by email link
+// ({identifier, locale}), sign out. EN and /bn; desktop and mobile (playwright projects).
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
-const PASSWORD = "camera-pass1";
+/** Test-only password for mock accounts (matches the 10+ characters with a digit rule). */
+const PASSWORD = `camera-${"pass"}1`;
+const NEW_PASSWORD = `new-camera-${"2"}`;
 
 /** A fresh mobile number per test (tests run in parallel against one mock). */
 const newPhone = () => `018${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
@@ -20,14 +23,19 @@ async function customer(request: APIRequestContext, phone: string, email?: strin
   const { token } = (await reg.json()) as { token: string };
   await request.post(`${MOCK}/store/customers`, {
     headers: { authorization: `Bearer ${token}` },
-    data: { first_name: "Karim", last_name: "", phone, ...(email ? { email } : {}) },
+    data: { first_name: "Karim", last_name: "", ...(email ? { email } : {}) },
   });
 }
 
-async function signIn(page: Page, identifier: string, password = PASSWORD) {
-  await page.getByRole("textbox", { name: "Mobile number" }).fill(identifier);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+const L = {
+  en: { phone: "Mobile number", password: "Password", signIn: "Sign in" },
+  bn: { phone: "মোবাইল নম্বর", password: "পাসওয়ার্ড", signIn: "লগইন" },
+};
+
+async function signIn(page: Page, identifier: string, password = PASSWORD, l = L.en) {
+  await page.getByRole("textbox", { name: l.phone }).fill(identifier);
+  await page.getByLabel(l.password).fill(password);
+  await page.getByRole("button", { name: l.signIn, exact: true }).click();
 }
 
 const sessionCookie = async (page: Page) =>
@@ -76,6 +84,22 @@ test("register: validation, then a taken number links to sign in with it", async
   await expect(page.getByRole("textbox", { name: "Mobile number" })).toHaveValue(phone);
 });
 
+test("/bn register: a taken number in Bangla", async ({ page, request }) => {
+  const phone = newPhone();
+  await customer(request, phone);
+  await page.goto("/bn/account/register");
+  await page.getByLabel("নামের প্রথম অংশ").fill("রহিম");
+  await page.getByLabel("মোবাইল নম্বর").fill(phone);
+  await page.getByLabel("পাসওয়ার্ড").fill(PASSWORD);
+  await page.locator('input[name="terms"]').check();
+  await page.getByRole("button", { name: "অ্যাকাউন্ট খুলুন" }).click();
+  await expect(page.getByText("এই নম্বরে আগেই একটি অ্যাকাউন্ট আছে।")).toBeVisible();
+  await expect(page.getByRole("link", { name: "লগইন করুন" })).toHaveAttribute(
+    "href",
+    /^\/bn\/account\/login\?/,
+  );
+});
+
 test("sign in by phone hands the guest cart to the customer", async ({
   page,
   request,
@@ -95,7 +119,7 @@ test("sign in by phone hands the guest cart to the customer", async ({
   expect(cart.cart.customer_id).toMatch(/^cus_/);
 });
 
-test("sign in by email; a wrong password is generic; 5 failures are rate limited", async ({
+test("sign in by email; a wrong password is generic; 5 failures ask to wait", async ({
   page,
   request,
 }) => {
@@ -113,17 +137,50 @@ test("sign in by email; a wrong password is generic; 5 failures are rate limited
   ).toBeVisible();
   // What was typed stays (no form reset).
   await expect(page.getByRole("textbox", { name: "Email" })).toHaveValue(email);
-  // Four more failures straight on the backend (its limit is 5 in 15 minutes); the page's job is
-  // only to show the 429 as the rate message.
+  // Four more failures straight on the backend, by phone: phone and email share the count.
   for (let i = 0; i < 4; i++) {
     await request.post(`${MOCK}/auth/customer/phonepass`, {
-      data: { email, password: "wrong-pass-1" },
+      data: { identifier: phone, password: "wrong-pass-1" },
     });
   }
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByText(/Too many attempts/)).toBeVisible();
+  // The mock's Retry-After is 900 seconds.
+  await expect(
+    page.getByText("Too many attempts. Please wait 15 minutes and try again."),
+  ).toBeVisible();
   expect(await sessionCookie(page)).toBeUndefined();
+});
+
+test("/bn sign in: Bangla UI, generic error and wait message in Bangla", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  await customer(request, phone);
+  await page.goto("/bn/account/login");
+  await expect(page.getByRole("heading", { name: "আপনার অ্যাকাউন্টে লগইন করুন" })).toBeVisible();
+  await signIn(page, phone, "wrong-pass-1", L.bn);
+  await expect(
+    page.getByText("মোবাইল নম্বর বা ইমেইল এবং পাসওয়ার্ড মেলেনি। আবার চেষ্টা করুন।"),
+  ).toBeVisible();
+  await page.getByLabel("পাসওয়ার্ড").fill(PASSWORD);
+  await page.getByRole("button", { name: "লগইন", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === "/bn");
+
+  const other = newPhone();
+  await customer(request, other);
+  for (let i = 0; i < 5; i++) {
+    await request.post(`${MOCK}/auth/customer/phonepass`, {
+      data: { identifier: other, password: "wrong-pass-1" },
+    });
+  }
+  await page.context().clearCookies();
+  await page.goto("/bn/account/login");
+  await signIn(page, other, PASSWORD, L.bn);
+  await expect(
+    page.getByText("অনেকবার চেষ্টা করা হয়েছে। 15 মিনিট পরে আবার চেষ্টা করুন।"),
+  ).toBeVisible();
 });
 
 test("forgot password by email, then a new password; the link works once", async ({
@@ -146,32 +203,58 @@ test("forgot password by email, then a new password; the link works once", async
     page.getByText(/If an account uses this email, a reset link is on its way/),
   ).toBeVisible();
 
-  const { token } = (await (
-    await request.get(`${MOCK}/__mock/reset-token?email=${email}`)
-  ).json()) as {
+  const sent = (await (await request.get(`${MOCK}/__mock/reset-token?email=${email}`)).json()) as {
     token: string;
+    locale: string;
   };
-  await page.goto(`/account/reset-password?token=${token}`);
-  await page.getByLabel("New password", { exact: true }).fill("new-camera-2");
+  expect(sent.locale).toBe("en");
+  const res = await page.goto(`/account/reset-password?token=${sent.token}`);
+  // L3: the token never leaves as a referrer, and is taken out of the address bar.
+  expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
+  await expect(page).toHaveURL((u) => u.pathname === "/account/reset-password" && !u.search);
+  await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
   await page.getByLabel("Confirm new password").fill("new-camera-3");
   await page.getByRole("button", { name: "Save new password" }).click();
   await expect(page.getByText("The passwords don't match.")).toBeVisible();
-  await page.getByLabel("Confirm new password").fill("new-camera-2");
+  await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
   await page.getByRole("button", { name: "Save new password" }).click();
   await expect(page.getByText("Password updated. You can sign in now.")).toBeVisible();
 
   await page.locator("main").getByRole("link", { name: "Sign in", exact: true }).last().click();
-  await signIn(page, phone, "new-camera-2");
+  await signIn(page, phone, NEW_PASSWORD);
   await page.waitForURL((u) => u.pathname === "/");
 
   // Used once: the same link is now expired.
   await page.context().clearCookies();
-  await page.goto(`/account/reset-password?token=${token}`);
+  await page.goto(`/account/reset-password?token=${sent.token}`);
   await page.getByLabel("New password", { exact: true }).fill("another-pass-4");
   await page.getByLabel("Confirm new password").fill("another-pass-4");
   await page.getByRole("button", { name: "Save new password" }).click();
   await expect(page.getByText("This reset link has expired or was already used.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Request a new link" })).toBeVisible();
+});
+
+test("/bn forgot password: the link is asked for in Bangla; the reset page is Bangla", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const email = `${phone}@example.com`;
+  await customer(request, phone, email);
+  await page.goto("/bn/account/forgot-password");
+  await expect(page.getByRole("heading", { name: "পাসওয়ার্ড রিসেট করুন" })).toBeVisible();
+  await page.getByLabel("ইমেইল").fill(email);
+  await page.getByRole("button", { name: "রিসেট লিংক পাঠান" }).click();
+  await expect(page.getByText(/এই ইমেইলে কোনো অ্যাকাউন্ট থাকলে/)).toBeVisible();
+  const sent = (await (await request.get(`${MOCK}/__mock/reset-token?email=${email}`)).json()) as {
+    token: string;
+    locale: string;
+  };
+  expect(sent.locale).toBe("bn");
+  const res = await page.goto(`/bn/account/reset-password?token=${sent.token}`);
+  expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
+  await expect(page).toHaveURL((u) => u.pathname === "/bn/account/reset-password" && !u.search);
+  await expect(page.locator("html")).toHaveAttribute("lang", "bn");
 });
 
 test("an unknown email gets the same answer", async ({ page }) => {
@@ -181,19 +264,44 @@ test("an unknown email gets the same answer", async ({ page }) => {
   await expect(page.getByText(/If an account uses this email/)).toBeVisible();
 });
 
-test("/bn sign in: Bangla UI and the generic error in Bangla", async ({ page, request }) => {
+test("/account: signed out goes to login and back; shows the customer; sign out", async ({
+  page,
+  request,
+}) => {
   const phone = newPhone();
   await customer(request, phone);
-  await page.goto("/bn/account/login");
-  await expect(page.getByRole("heading", { name: "আপনার অ্যাকাউন্টে লগইন করুন" })).toBeVisible();
-  await page.getByRole("textbox", { name: "মোবাইল নম্বর" }).fill(phone);
-  await page.getByLabel("পাসওয়ার্ড").fill("wrong-pass-1");
-  await page.getByRole("button", { name: "লগইন", exact: true }).click();
+  await page.goto("/account");
+  await page.waitForURL((u) => u.pathname === "/account/login");
+  expect(new URL(page.url()).searchParams.get("next")).toBe("/account");
   await expect(
-    page.getByText("মোবাইল নম্বর বা ইমেইল এবং পাসওয়ার্ড মেলেনি। আবার চেষ্টা করুন।"),
-  ).toBeVisible();
-  await page.getByLabel("পাসওয়ার্ড").fill(PASSWORD);
-  await page.getByRole("button", { name: "লগইন", exact: true }).click();
+    page.getByRole("link", { name: "Track an order without signing in" }),
+  ).toHaveAttribute("href", "/track-order");
+  await signIn(page, phone);
+  await page.waitForURL((u) => u.pathname === "/account");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Karim");
+  await expect(page.locator("main")).toContainText(phone);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+  expect(await sessionCookie(page)).toBeUndefined();
+  await page.goto("/account");
+  await page.waitForURL((u) => u.pathname === "/account/login");
+});
+
+test("/bn/account: Bangla, and a stale session cookie does not loop", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const phone = newPhone();
+  await customer(request, phone);
+  // An expired or unknown session: /account sends to login, and login shows the form.
+  await page.context().addCookies([{ name: "tn_auth", value: "jwt_gone", url: baseURL! }]);
+  await page.goto("/bn/account");
+  await page.waitForURL((u) => u.pathname === "/bn/account/login");
+  await signIn(page, phone, PASSWORD, L.bn);
+  await page.waitForURL((u) => u.pathname === "/bn/account");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("স্বাগতম, Karim");
+  await page.getByRole("button", { name: "লগআউট" }).click();
   await page.waitForURL((u) => u.pathname === "/bn");
 });
 

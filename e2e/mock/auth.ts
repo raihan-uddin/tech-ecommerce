@@ -1,7 +1,13 @@
-// Customer auth routes of the mock Store API, in memory: the `phonepass` contract agreed for #213
-// (lead, 3 Dec). Register → POST /store/customers with the registration token → login; 409
-// `phone_taken`; 5 failed logins for one phone/email → 429; reset by email only:
-// reset-password {identifier} always 201, then update {token, password}.
+// Customer auth routes of the mock Store API, in memory, following the merged `phonepass`
+// contract (#213 / #734, apps/backend/README.md "Customer login"):
+// - register {phone, password, email?} → 200 {token} | 409 {code: "phone_taken"};
+// - POST /store/customers with that token (no phone needed: it comes from the login; email
+//   optional, null when left out);
+// - login {identifier (phone in any format, or email), password} → 200 {token} | 401 (same for
+//   every failure) | 429 + Retry-After after 5 failures on one account (its phone and email share
+//   the count);
+// - reset-password {identifier, locale?} → always 201; a link only for accounts with an email;
+// - update {token, password} → 200 | 401 (unknown or used token).
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 type Json = Record<string, unknown>;
@@ -17,21 +23,38 @@ type Customer = {
 
 const PROVIDER = "/auth/customer/phonepass";
 const MAX_FAILURES = 5;
+const WINDOW_SECONDS = 900;
 
 const customers = new Map<string, Customer>();
 const registrations = new Map<string, { phone: string; email?: string; password: string }>();
 const failures = new Map<string, number>();
-const resets = new Map<string, string>();
+const resets = new Map<string, { customer: string; locale: string }>();
 let seq = 0;
 const nextId = (p: string) => `${p}_${Date.now().toString(36)}${(seq++).toString(36)}`;
 
-const json = (res: ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { "content-type": "application/json" });
+const json = (res: ServerResponse, status: number, body: unknown, headers = {}) => {
+  res.writeHead(status, { "content-type": "application/json", ...headers });
   res.end(JSON.stringify(body));
 };
 
+/** "01XXXXXXXXX" from 01…, +8801…, 8801…, spaces and dashes; null for anything else. */
+function bdMobile(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  let d = raw.replace(/[\s-]/g, "").replace(/^\+/, "");
+  if (d.startsWith("880")) d = `0${d.slice(3)}`;
+  return /^01[3-9]\d{8}$/.test(d) ? d : null;
+}
+
 const byEmail = (email: unknown) =>
-  typeof email === "string" ? [...customers.values()].find((c) => c.email === email) : undefined;
+  typeof email === "string"
+    ? [...customers.values()].find((c) => c.email === email.trim().toLowerCase())
+    : undefined;
+
+/** The account for a phone (any format) or an email. */
+const byIdentifier = (id: unknown) => {
+  const phone = bdMobile(id);
+  return phone ? customers.get(phone) : byEmail(id);
+};
 
 const bearer = (req: IncomingMessage) => /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
 
@@ -56,6 +79,9 @@ function publicCustomer(c: Customer) {
   return copy;
 }
 
+const strong = (p: unknown) =>
+  typeof p === "string" && p.length >= 10 && p.length <= 128 && /\d/.test(p);
+
 /** Handles an auth or customer route; returns false for any other path. */
 export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL): boolean {
   const path = url.pathname;
@@ -65,27 +91,31 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     return true;
   };
 
-  // Test hook: the latest reset token sent to an email (stands in for reading the inbox).
+  // Test hook: the latest reset link sent to an email (stands in for reading the inbox).
   if (path === "/__mock/reset-token") {
     const c = byEmail(url.searchParams.get("email"));
-    const token = [...resets].reverse().find(([, id]) => id === c?.id)?.[0] ?? null;
-    return (json(res, 200, { token }), true);
+    const hit = [...resets].reverse().find(([, r]) => r.customer === c?.id);
+    return (json(res, 200, { token: hit?.[0] ?? null, locale: hit?.[1].locale ?? null }), true);
   }
 
   if (path === `${PROVIDER}/register` && method === "POST") {
     return run((b) => {
-      const phone = String(b.phone ?? "");
-      if (customers.has(phone) || (b.email && byEmail(b.email))) {
+      const phone = bdMobile(b.phone);
+      if (!phone || !strong(b.password)) {
+        return json(res, 400, { type: "invalid_data", message: "Invalid phone or password" });
+      }
+      if (customers.has(phone)) {
         return json(res, 409, {
-          type: "phone_taken",
-          message: "This number already has an account",
+          type: "conflict",
+          code: "phone_taken",
+          message: "This mobile number is already registered.",
         });
       }
       const token = nextId("reg");
       registrations.set(token, {
         phone,
         password: String(b.password),
-        ...(b.email ? { email: String(b.email) } : {}),
+        ...(b.email ? { email: String(b.email).toLowerCase() } : {}),
       });
       json(res, 200, { token });
     });
@@ -95,12 +125,21 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     return run((b) => {
       const reg = registrations.get(bearer(req) ?? "");
       if (!reg) return json(res, 401, { type: "unauthorized", message: "Unauthorized" });
-      if (customers.has(reg.phone))
-        return json(res, 409, { type: "phone_taken", message: "taken" });
+      // The number is the login: another one is refused.
+      if (b.phone !== undefined && bdMobile(b.phone) !== reg.phone) {
+        return json(res, 400, {
+          type: "invalid_data",
+          message: "The mobile number is your login.",
+        });
+      }
+      if (customers.has(reg.phone)) {
+        return json(res, 409, { type: "conflict", code: "phone_taken", message: "taken" });
+      }
+      const email = typeof b.email === "string" ? b.email.toLowerCase() : null;
       const c: Customer = {
         id: nextId("cus"),
         phone: reg.phone,
-        email: reg.email ?? null,
+        email,
         first_name: String(b.first_name ?? ""),
         last_name: String(b.last_name ?? ""),
         password: reg.password,
@@ -122,16 +161,26 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     );
   }
 
+  if (path === PROVIDER && method === "GET") {
+    return (json(res, 405, { message: "Method not allowed" }), true);
+  }
+
   if (path === PROVIDER && method === "POST") {
     return run((b) => {
-      const key = String(b.phone ?? b.email ?? "");
+      const c = byIdentifier(b.identifier);
+      // One count per account (phone and email share it), else per what was typed.
+      const key = c?.phone ?? String(b.identifier ?? "");
       if ((failures.get(key) ?? 0) >= MAX_FAILURES) {
-        return json(res, 429, { type: "too_many_requests", message: "Too many attempts" });
+        return json(
+          res,
+          429,
+          { type: "too_many_requests", message: "Too many requests. Try later." },
+          { "retry-after": String(WINDOW_SECONDS) },
+        );
       }
-      const c = b.phone ? customers.get(String(b.phone)) : byEmail(b.email);
       if (!c || c.password !== b.password) {
         failures.set(key, (failures.get(key) ?? 0) + 1);
-        return json(res, 401, { type: "unauthorized", message: "Invalid credentials" });
+        return json(res, 401, { type: "unauthorized", message: "Wrong phone/email or password" });
       }
       failures.delete(key);
       json(res, 200, { token: `jwt_${c.id}` });
@@ -140,16 +189,19 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
 
   if (path === `${PROVIDER}/reset-password` && method === "POST") {
     return run((b) => {
-      const c = byEmail(b.identifier);
-      if (c) resets.set(nextId("rst"), c.id);
+      const c = byIdentifier(b.identifier);
+      if (c?.email) {
+        resets.set(nextId("rst"), { customer: c.id, locale: b.locale === "bn" ? "bn" : "en" });
+      }
       json(res, 201, {});
     });
   }
 
   if (path === `${PROVIDER}/update` && method === "POST") {
     return run((b) => {
-      const id = resets.get(String(b.token ?? ""));
-      const c = [...customers.values()].find((x) => x.id === id);
+      if (!strong(b.password)) return json(res, 400, { type: "invalid_data", message: "Weak" });
+      const r = resets.get(String(b.token ?? ""));
+      const c = [...customers.values()].find((x) => x.id === r?.customer);
       if (!c) return json(res, 401, { type: "unauthorized", message: "Invalid or expired token" });
       c.password = String(b.password);
       resets.delete(String(b.token));
