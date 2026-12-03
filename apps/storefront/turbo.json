@@ -2,6 +2,13 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
+    "build": {
+      // The build reads clients/<CLIENT>/ (client.json, brand, content) and copies the brand files
+      // to public/brand (git-ignored): both must be part of the cache, or a cache hit replays a
+      // build without its logos and favicon (404) or with another version of the client's files.
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/clients/**"],
+      "outputs": [".next/**", "!.next/cache/**", "public/brand/**"]
+    },
     "lint": {
       "dependsOn": ["^build"]
     },
