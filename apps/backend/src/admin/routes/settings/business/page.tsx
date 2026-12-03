@@ -17,7 +17,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ApiPending, NoAccess, PageHeader } from "../../../components/notices";
 import { useLang, type Text as Pair } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
-import { apiGet, apiPost, errorMessage, isApiMissing } from "../../../lib/sdk";
+import { apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
 import {
   businessErrors,
   fullWeek,
@@ -199,7 +199,7 @@ function BusinessForm(props: {
       );
       qc.invalidateQueries({ queryKey: ["settings", "business"] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
   const phones = value.phones;
   const hours = value.opening_hours;
@@ -594,7 +594,7 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
       );
       qc.invalidateQueries({ queryKey: ["settings", "order_alerts"] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
   return (
     <Container className="divide-y p-0">
@@ -607,7 +607,7 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
         langSwitch={false}
       />
       {q.isError ? (
-        <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
         <div className="flex flex-col gap-y-2 px-6 py-4">
           <Textarea
@@ -656,7 +656,7 @@ function TaxSection() {
       toast.success(t({ en: "VAT saved", bn: "VAT সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["settings", "tax"] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
   return (
     <Container className="divide-y p-0">
@@ -669,7 +669,7 @@ function TaxSection() {
         langSwitch={false}
       />
       {q.isError ? (
-        <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
         <div className="flex flex-wrap items-end gap-4 px-6 py-4">
           <div className="flex flex-col gap-y-1">
@@ -730,7 +730,7 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
       setEdits({});
       qc.invalidateQueries({ queryKey: ["integrations"] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
   return (
     <div className="flex flex-col gap-y-3 px-6 py-4">
@@ -799,6 +799,7 @@ async function loadIntegrations(): Promise<{ integrations: Integration[]; pendin
 }
 
 function IntegrationsSection({ canEdit }: { canEdit: boolean }) {
+  const { t } = useLang();
   const q = useQuery({ queryKey: ["integrations"], queryFn: loadIntegrations });
   return (
     <Container className="divide-y p-0">
@@ -812,7 +813,7 @@ function IntegrationsSection({ canEdit }: { canEdit: boolean }) {
       />
       {q.data?.pending && <ApiPending api="GET /admin/integrations" />}
       {q.isError ? (
-        <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
         q.data?.integrations.map((i) => <IntegrationCard key={i.slug} item={i} canEdit={canEdit} />)
       )}
@@ -822,6 +823,7 @@ function IntegrationsSection({ canEdit }: { canEdit: boolean }) {
 
 /** Business & legal settings (#367): one place for every contact and legal detail. */
 const BusinessSettingsPage = () => {
+  const { t } = useLang();
   const { me, isLoading } = usePermissions();
   const access = settingsAccess(me);
   const q = useQuery({
@@ -842,7 +844,7 @@ const BusinessSettingsPage = () => {
             bn: "যোগাযোগ, ঠিকানা, সময় ও আইনি নম্বর। ওয়েবসাইট, ইমেইল ও ইনভয়েস এখান থেকেই নেয়।",
           }}
         />
-        {q.isError && <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>}
+        {q.isError && <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>}
       </Container>
       {q.data && (
         <BusinessForm
