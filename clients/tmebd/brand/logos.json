@@ -1,6 +1,5 @@
 {
-  "$comment": "Header logo options A-D (Figma Logo set 17:5188, \"tmebd\" variants) and favicon, exported read-only from Figma by packages/ui/scripts/export-logos.figma.js. Option = Theme & Layout setting (default A). Files are served by the app from this folder.",
-  "default": "A",
+  "$comment": "Header logo options A-D (Figma Logo set 17:5188, \"tmebd\" variants) and favicon, exported read-only from Figma by packages/ui/scripts/export-logos.figma.js. The option shown is client.json theme.logo (A-D). Files are served by the app from this folder.",
   "options": {
     "A": {
       "label": "One-line (current)",

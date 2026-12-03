@@ -83,6 +83,16 @@
             "dynamic"
           ]
         },
+        "logo": {
+          "default": "A",
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
         "header": {
           "default": "default",
           "type": "string",
@@ -297,6 +307,52 @@
             ],
             "additionalProperties": false
           }
+        },
+        "tax": {
+          "default": {
+            "vatRatePct": 0,
+            "pricesIncludeTax": true
+          },
+          "type": "object",
+          "properties": {
+            "vatRatePct": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "pricesIncludeTax": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "vatRatePct",
+            "pricesIncludeTax"
+          ],
+          "additionalProperties": false
+        },
+        "delivery": {
+          "default": {
+            "insideDhaka": 60,
+            "outsideDhaka": 120
+          },
+          "type": "object",
+          "properties": {
+            "insideDhaka": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "outsideDhaka": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "insideDhaka",
+            "outsideDhaka"
+          ],
+          "additionalProperties": false
         },
         "legal": {
           "default": {},

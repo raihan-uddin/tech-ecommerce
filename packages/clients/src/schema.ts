@@ -48,6 +48,8 @@ export const clientSchema = z.strictObject({
     appearance: z.enum(["light", "dark"]).default("light"),
     homeLayout: z.string().min(1).default("default"),
     hero: z.enum(["A", "B", "C", "dynamic"]).default("A"),
+    /** Header logo option from clients/<id>/brand/logos.json (issue 51). */
+    logo: z.enum(["A", "B", "C", "D"]).default("A"),
     header: z.string().min(1).default("default"),
     loginStyle: z.enum(["A", "B", "C"]).default("A"),
     cardStyle: z.string().min(1).default("default"),
@@ -60,6 +62,20 @@ export const clientSchema = z.strictObject({
       address,
     }),
     showrooms: z.array(showroom).min(1),
+    // VAT is configurable (owner decision 3 Dec 2026): 0 % and tax-inclusive prices until confirmed.
+    tax: z
+      .strictObject({
+        vatRatePct: z.number().min(0).max(100),
+        pricesIncludeTax: z.boolean(),
+      })
+      .default({ vatRatePct: 0, pricesIncludeTax: true }),
+    // Home-delivery fees in whole BDT; store pickup is free. Editable in admin after seeding.
+    delivery: z
+      .strictObject({
+        insideDhaka: z.number().int().min(0),
+        outsideDhaka: z.number().int().min(0),
+      })
+      .default({ insideDhaka: 60, outsideDhaka: 120 }),
     legal: z
       .strictObject({
         tradeLicence: z.string().optional(),

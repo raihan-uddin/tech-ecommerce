@@ -38,7 +38,9 @@ export function Tabs({
 }: TabsProps) {
   const base = useId();
   const [inner, setInner] = useState(defaultTab ?? items[0]?.id);
-  const selected = value ?? inner;
+  const wanted = value ?? inner;
+  // Fall back to the first tab when the requested id does not exist.
+  const selected = items.some((t) => t.id === wanted) ? wanted : items[0]?.id;
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const select = (i: number) => {
