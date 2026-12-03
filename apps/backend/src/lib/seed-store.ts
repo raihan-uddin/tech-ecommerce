@@ -37,17 +37,21 @@ export type SeedClient = {
 /**
  * Store set-up for one client installation (#275, #276, #627, #625), from clients/<id>/client.json.
  *
- * Idempotent and non-destructive: every record carries a `seed_key` (in metadata, or a fixed
- * name where the model has no metadata) and is created only when missing. A second run changes
- * nothing, and staff edits made in the admin (names, fees, VAT rate) are never overwritten.
+ * Idempotent, crash-safe and rename-safe: records are found by `metadata.seed_key` (the API key
+ * by its link to Web), links and shipping options are checked on every run, and only what is
+ * missing is created. Staff edits made in the admin (names, fees, VAT rate) are never overwritten.
  */
 
 export const CURRENCY = "bdt";
 export const COUNTRY = "bd";
-export const PAYMENT_PROVIDERS = ["pp_system_default", "pp_showroom_default"]; // COD, pay at showroom
+export const COD_PROVIDER = "pp_system_default";
+export const SHOWROOM_PROVIDER = "pp_showroom_default";
+export const PAYMENT_PROVIDERS = [COD_PROVIDER, SHOWROOM_PROVIDER];
+export const DELIVERY_DHAKA = "delivery-dhaka";
+export const DELIVERY_OUTSIDE = "delivery-outside-dhaka";
+export const STORE_PICKUP = "store-pickup";
 const FULFILLMENT_PROVIDER = "manual_manual";
-const DELIVERY_SET = "Home delivery";
-const PICKUP_SET_PREFIX = "Store pickup";
+const DELIVERY_SET_KEY = "delivery";
 const PUBLISHABLE_KEY_TITLE = "Web storefront";
 
 export type SeedStoreResult = {
@@ -139,6 +143,15 @@ export async function seedStore(
     created.push("tax_region:bd");
   }
 
+  // Links are checked on every run (not only when the parent is created), so a run that
+  // crashed half-way is completed by the next one.
+  const query = container.resolve(ContainerRegistrationKeys.QUERY);
+  const linkedIds = async (entity: string, id: string, relation: string) => {
+    const { data } = await query.graph({ entity, fields: [`${relation}.id`], filters: { id } });
+    const row = data[0] as Record<string, { id: string }[] | undefined> | undefined;
+    return (row?.[relation] ?? []).map((r) => r.id);
+  };
+
   // Stock locations (showrooms), linked to the Web channel and the manual fulfilment provider.
   const existingLocations = await locations.listStockLocations({});
   const locationIds: string[] = [];
@@ -168,14 +181,21 @@ export async function seedStore(
         },
       });
       location = result[0]!;
+      created.push(key);
+    }
+    if (!(await linkedIds("stock_location", location.id, "sales_channels")).includes(web.id)) {
       await linkSalesChannelsToStockLocationWorkflow(container).run({
         input: { id: location.id, add: [web.id] },
       });
+      created.push(`${key}↔sales_channel:web`);
+    }
+    const providers = await linkedIds("stock_location", location.id, "fulfillment_providers");
+    if (!providers.includes(FULFILLMENT_PROVIDER)) {
       await link.create({
         [Modules.STOCK_LOCATION]: { stock_location_id: location.id },
         [Modules.FULFILLMENT]: { fulfillment_provider_id: FULFILLMENT_PROVIDER },
       });
-      created.push(key);
+      created.push(`${key}↔${FULFILLMENT_PROVIDER}`);
     }
     locationIds.push(location.id);
   }
@@ -205,7 +225,7 @@ export async function seedStore(
   }
 
   // Shipping: home delivery (inside / outside Dhaka) from the first location; free pickup per
-  // pickup location. Customers pick the option; the fee is editable in the admin.
+  // pickup location. Customers pick the option; fees are editable in the admin afterwards.
   let [profile] = await fulfillment.listShippingProfiles({ type: "default" });
   if (!profile) {
     const { result } = await createShippingProfilesWorkflow(container).run({
@@ -215,62 +235,92 @@ export async function seedStore(
     created.push("shipping_profile:default");
   }
 
-  const storeRules = [
-    { attribute: "enabled_in_store", value: "true", operator: "eq" as const },
-    { attribute: "is_return", value: "false", operator: "eq" as const },
-  ];
-  const option = (serviceZoneId: string, name: string, code: string, amount: number) => ({
-    name,
-    price_type: "flat" as const,
-    provider_id: FULFILLMENT_PROVIDER,
-    service_zone_id: serviceZoneId,
-    shipping_profile_id: profile!.id,
-    type: { label: name, description: name, code },
-    prices: [
-      { currency_code: CURRENCY, amount },
-      { region_id: region!.id, amount },
-    ],
-    rules: storeRules,
-  });
+  type OptionSpec = { name: string; code: string; amount: number };
+  const allSets = await fulfillment.listFulfillmentSets({}, { relations: ["service_zones"] });
 
   const ensureSet = async (
+    seedKey: string,
     name: string,
     type: "shipping" | "pickup",
     locationId: string,
-    options: (zoneId: string) => ReturnType<typeof option>[],
+    specs: OptionSpec[],
   ) => {
-    const [existing] = await fulfillment.listFulfillmentSets({ name });
-    if (existing) return;
-    const set = await fulfillment.createFulfillmentSets({
-      name,
-      type,
-      service_zones: [
-        { name: `${name} · Bangladesh`, geo_zones: [{ type: "country", country_code: COUNTRY }] },
-      ],
-    });
-    await link.create({
-      [Modules.STOCK_LOCATION]: { stock_location_id: locationId },
-      [Modules.FULFILLMENT]: { fulfillment_set_id: set.id },
-    });
-    await createShippingOptionsWorkflow(container).run({
-      input: options(set.service_zones[0]!.id),
-    });
-    created.push(`fulfillment_set:${name}`);
+    let set = allSets.find(hasKey(seedKey));
+    if (!set) {
+      // `metadata` is a column on fulfillment_set but missing from CreateFulfillmentSetDTO.
+      set = await fulfillment.createFulfillmentSets({
+        name,
+        type,
+        metadata: { seed_key: seedKey },
+      } as { name: string; type: string });
+      created.push(`fulfillment_set:${seedKey}`);
+    }
+    let zone = set.service_zones?.[0];
+    if (!zone) {
+      zone = await fulfillment.createServiceZones({
+        fulfillment_set_id: set.id,
+        name: `${name} · Bangladesh`,
+        geo_zones: [{ type: "country", country_code: COUNTRY }],
+      });
+      created.push(`service_zone:${seedKey}`);
+    }
+    if (!(await linkedIds("stock_location", locationId, "fulfillment_sets")).includes(set.id)) {
+      await link.create({
+        [Modules.STOCK_LOCATION]: { stock_location_id: locationId },
+        [Modules.FULFILLMENT]: { fulfillment_set_id: set.id },
+      });
+      created.push(`fulfillment_set:${seedKey}↔location`);
+    }
+    const existing = await fulfillment.listShippingOptions(
+      { service_zone: { id: zone.id } },
+      { relations: ["type"] },
+    );
+    const missing = specs.filter((s) => !existing.some((o) => o.type?.code === s.code));
+    if (missing.length) {
+      await createShippingOptionsWorkflow(container).run({
+        input: missing.map((s) => ({
+          name: s.name,
+          price_type: "flat" as const,
+          provider_id: FULFILLMENT_PROVIDER,
+          service_zone_id: zone!.id,
+          shipping_profile_id: profile!.id,
+          type: { label: s.name, description: s.name, code: s.code },
+          prices: [
+            { currency_code: CURRENCY, amount: s.amount },
+            { region_id: region!.id, amount: s.amount },
+          ],
+          rules: [
+            { attribute: "enabled_in_store", value: "true", operator: "eq" as const },
+            { attribute: "is_return", value: "false", operator: "eq" as const },
+          ],
+        })),
+      });
+      created.push(...missing.map((s) => `shipping_option:${s.code}`));
+    }
   };
 
-  await ensureSet(DELIVERY_SET, "shipping", locationIds[0]!, (zone) => [
-    option(zone, "Delivery inside Dhaka", "delivery-dhaka", delivery.insideDhaka),
-    option(zone, "Delivery outside Dhaka", "delivery-outside-dhaka", delivery.outsideDhaka),
+  await ensureSet(DELIVERY_SET_KEY, "Home delivery", "shipping", locationIds[0]!, [
+    { name: "Delivery inside Dhaka", code: DELIVERY_DHAKA, amount: delivery.insideDhaka },
+    { name: "Delivery outside Dhaka", code: DELIVERY_OUTSIDE, amount: delivery.outsideDhaka },
   ]);
   for (const [i, showroom] of showrooms.entries()) {
     if (!showroom.pickup) continue;
-    await ensureSet(`${PICKUP_SET_PREFIX}: ${showroom.name}`, "pickup", locationIds[i]!, (zone) => [
-      option(zone, `Store pickup: ${showroom.name}`, "store-pickup", 0),
-    ]);
+    await ensureSet(
+      `pickup:${locationKey(showroom.name)}`,
+      `Store pickup: ${showroom.name}`,
+      "pickup",
+      locationIds[i]!,
+      [{ name: `Store pickup: ${showroom.name}`, code: STORE_PICKUP, amount: 0 }],
+    );
   }
 
-  // Publishable API key for the storefront, linked to Web.
-  let [key] = await apiKeys.listApiKeys({ type: "publishable", title: PUBLISHABLE_KEY_TITLE });
+  // Publishable API key for the storefront: whichever active key is linked to Web (so a
+  // renamed key is still found), else a new one.
+  const keys = (await apiKeys.listApiKeys({ type: "publishable" })).filter((k) => !k.revoked_at);
+  let key: (typeof keys)[number] | undefined;
+  for (const k of keys) {
+    if ((await linkedIds("api_key", k.id, "sales_channels")).includes(web.id)) key = k;
+  }
   if (!key) {
     const { result } = await createApiKeysWorkflow(container).run({
       input: { api_keys: [{ title: PUBLISHABLE_KEY_TITLE, type: "publishable", created_by: "" }] },
