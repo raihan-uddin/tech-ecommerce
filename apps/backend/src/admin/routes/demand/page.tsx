@@ -20,7 +20,7 @@ import {
 } from "../../lib/demand";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
-import { apiGet, apiPost, errorMessage } from "../../lib/sdk";
+import { apiGet, apiPost, errorText } from "../../lib/sdk";
 
 type Summary = {
   alerts_active: number;
@@ -104,7 +104,7 @@ function Kpis() {
     queryFn: () => apiGet<Summary>("/admin/demand/summary"),
   });
   if (q.isError) {
-    return <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>;
+    return <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>;
   }
   const s = q.data;
   const tiles = [
@@ -171,7 +171,7 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
       toast.success(t({ en: "Status saved", bn: "অবস্থা সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["demand"] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
 
   return (
@@ -213,7 +213,7 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
         />
       </div>
       {q.isError ? (
-        <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
         <Table>
           <Table.Header>
@@ -336,7 +336,7 @@ function AlertsTable({ contacts }: { contacts: boolean }) {
         />
       </div>
       {q.isError ? (
-        <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
         <Table>
           <Table.Header>
