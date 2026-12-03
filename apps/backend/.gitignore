@@ -1,0 +1,4 @@
+# Medusa build output, generated types and local uploads
+.medusa/
+static/
+uploads/

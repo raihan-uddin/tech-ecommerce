@@ -21,6 +21,11 @@ node_modules/
 data/tmebd/images/
 data/tmebd/web/
 
+# Raw ERP exports hold prices and cost: kept on disk, never in git (HANDOFF §2, 3 Dec 2026)
+data/tmebd/products_raw.tsv
+data/tmebd/builder_attributes.csv
+data/tmebd/batches/*.tsv
+
 # Catalogue import output: holds prices and cost, never committed (#60)
 data/*/.out/
 
@@ -35,6 +40,7 @@ design-backup*/
 # Build and test output
 dist/
 .turbo/
+.medusa/
 coverage/
 playwright-report/
 test-results/
