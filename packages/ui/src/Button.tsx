@@ -87,10 +87,13 @@ export function Button({
     <button
       type={type}
       className={buttonClasses({ variant, size, block, className })}
+      {...rest}
       disabled={disabled}
       aria-busy={loading || undefined}
-      onClick={loading ? undefined : onClick}
-      {...rest}
+      aria-disabled={loading || undefined}
+      // While loading: no handler and no form submit (implicit Enter submit also
+      // dispatches a click on the submit button, so preventDefault covers it).
+      onClick={loading ? (e) => e.preventDefault() : onClick}
     >
       <span className={cx("inline-flex items-center gap-2", loading && "invisible")}>
         {icon}
@@ -118,14 +121,16 @@ export function ButtonLink({
   href,
   className,
   children,
+  onClick,
   ...rest
 }: ButtonLinkProps) {
   return (
     <a
+      {...rest}
       href={disabled ? undefined : href}
       aria-disabled={disabled || undefined}
+      onClick={disabled ? undefined : onClick}
       className={buttonClasses({ variant, size, block, className })}
-      {...rest}
     >
       {icon}
       {children}
