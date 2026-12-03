@@ -28,7 +28,9 @@ import {
   codStatus,
   CORE_SHIP_LABEL,
   courierName,
+  courierStatus,
   courierToSave,
+  defaultCourier,
   customerNote,
   isCodOrder,
   isPickupOrder,
@@ -207,13 +209,18 @@ function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
 function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; couriers: Courier[] }) {
   const { t } = useLang();
   const qc = useQueryClient();
-  const [code, setCode] = useState<string>(couriers[0]?.code ?? "");
+  const [code, setCode] = useState<string>(defaultCourier(couriers));
   const [otherName, setOtherName] = useState("");
   const [tracking, setTracking] = useState("");
   const [url, setUrl] = useState("");
   const courier = couriers.find((c) => c.code === code);
   const name = courierToSave(courier, otherName);
   const urlError = trackingUrlError(url);
+  const done = () => {
+    toast.success(t({ en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" }));
+    qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+    qc.invalidateQueries({ queryKey: ["orders"] });
+  };
   const ship = useMutation({
     // One core call (orders.fulfil): labels + the courier name for the fulfilment's metadata.
     mutationFn: () =>
@@ -221,15 +228,38 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
         `/admin/orders/${data.order.id}/fulfillments/${f.id}/shipments`,
         shipmentBody(f, name, tracking, url),
       ),
-    onSuccess: () => {
-      toast.success(t({ en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" }));
-      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
-      qc.invalidateQueries({ queryKey: ["orders"] });
-    },
+    onSuccess: done,
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  // Courier API (#468, #471): the server books the parcel and fills in the tracking number.
+  const book = useMutation({
+    mutationFn: () =>
+      apiPost(`/admin/orders/${data.order.id}/fulfillments/${f.id}/courier-booking`, {
+        courier: code,
+      }),
+    onSuccess: done,
     onError: (e) => toast.error(t(errorText(e))),
   });
   return (
     <div className="flex flex-col gap-y-2 rounded-md border p-3">
+      {courier?.api && (
+        <div className="flex flex-col gap-y-1">
+          <Button
+            size="small"
+            className="self-start"
+            data-courier-ship
+            isLoading={book.isPending}
+            disabled={ship.isPending}
+            onClick={() => book.mutate()}
+          >
+            {t({ en: `Book with ${courier.name}`, bn: `${courier.name}-এ বুক করুন` })}
+          </Button>
+          <Help
+            en="Books the parcel with the courier and fills in the tracking number. If it fails, book on the courier's website and enter the tracking number below."
+            bn="কুরিয়ারে পার্সেল বুক হবে এবং ট্র্যাকিং নম্বর নিজে থেকেই বসবে। বুকিং না হলে কুরিয়ারের ওয়েবসাইটে বুক করে নিচে ট্র্যাকিং নম্বর লিখুন।"
+          />
+        </div>
+      )}
       <div className="flex flex-col gap-y-1">
         <Label>{t({ en: "Courier", bn: "কুরিয়ার" })}</Label>
         <Select value={code} onValueChange={setCode}>
@@ -278,7 +308,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
         <Button
           size="small"
           data-courier-ship
-          disabled={!name || !tracking.trim() || !!urlError}
+          disabled={!name || !tracking.trim() || !!urlError || book.isPending}
           isLoading={ship.isPending}
           onClick={() => ship.mutate()}
         >
@@ -300,6 +330,11 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
     enabled: canFulfil && waiting.length > 0,
     staleTime: 5 * 60_000,
   });
+  // The courier's own status of a parcel booked by API, e.g. " · In transit (In_Transit)".
+  const statusText = (f: Fulfillment) => {
+    const s = courierStatus(f);
+    return s ? ` · ${t(s.label)}${s.raw ? ` (${s.raw})` : ""}` : "";
+  };
   return (
     <div lang={lang} className="flex flex-col gap-y-3 px-6 py-4">
       <Text weight="plus">{t({ en: "Courier booking (manual)", bn: "কুরিয়ার বুকিং (হাতে)" })}</Text>
@@ -312,6 +347,7 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
           <Text key={`${f.id}-${l.tracking_number}`} size="small">
             {t({ en: "Shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" })} ·{" "}
             {courierName(f) ?? t({ en: "Courier", bn: "কুরিয়ার" })} · {l.tracking_number}
+            {statusText(f)}
             {l.tracking_url && (
               <>
                 {" · "}
