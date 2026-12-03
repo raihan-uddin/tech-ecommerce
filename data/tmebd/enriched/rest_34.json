@@ -1,0 +1,680 @@
+[
+ {
+  "id": 675,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "2 inch Plastic Channel",
+  "category": "CCTV Accessories",
+  "subcategory": "Cable Channel",
+  "short_description": "A plastic channel (trunking) for running and covering cables.",
+  "key_specs": {
+   "Size": "2 inch"
+  },
+  "features": [
+   "2 inch plastic channel"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 676,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Royal Plug, Screw, Cable Tie, Tape, Van, Socket, L, T and Similar Fittings",
+  "category": "Cable & Connectors",
+  "subcategory": "Installation Fittings",
+  "short_description": "A set of small installation fittings such as plugs, screws, cable ties, tape and sockets used when fitting cabling.",
+  "key_specs": {},
+  "features": [
+   "Mixed small installation fittings"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 677,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Rack Dismantling Service (with Patch Panel, Cable Manager, Switch etc.)",
+  "category": "Other",
+  "subcategory": "Service",
+  "short_description": "An installation service entry for dismantling a rack together with its accessories such as the patch panel, cable manager and switch.",
+  "key_specs": {},
+  "features": [
+   "Service item, not a physical product"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 678,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Cabling and Installation Service for 98 Nodes",
+  "category": "Other",
+  "subcategory": "Service",
+  "short_description": "An installation service entry covering physical cabling, channeling, connector crimping, camera fixing, patch panel setup, module punching, numbering and testing for 98 nodes.",
+  "key_specs": {
+   "Nodes": "98"
+  },
+  "features": [
+   "Service item, not a physical product"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 687,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Plastic MK Box",
+  "category": "CCTV Accessories",
+  "subcategory": "Junction Box",
+  "short_description": "A plastic box used to mount or enclose wiring accessories.",
+  "key_specs": {
+   "Material": "Plastic"
+  },
+  "features": [
+   "Plastic body"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 706,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "5 Volt Adapter",
+  "category": "UPS & Power",
+  "subcategory": "Power Adapter",
+  "short_description": "A power adapter rated 5 volts.",
+  "key_specs": {
+   "Voltage": "5 V"
+  },
+  "features": [
+   "5 V output"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 715,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "60 Amplifier",
+  "category": "PA & Sound System",
+  "subcategory": "Amplifier",
+  "short_description": "An amplifier for a PA / sound system. The name gives only the number 60, without a unit.",
+  "key_specs": {},
+  "features": [
+   "Amplifier"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 732,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 15 m",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "An HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "15 m"
+  },
+  "features": [
+   "15 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 733,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI to VGA Converter",
+  "category": "Computer Accessories",
+  "subcategory": "Video Converter",
+  "short_description": "A converter that lets an HDMI source drive a VGA display.",
+  "key_specs": {
+   "Input": "HDMI",
+   "Output": "VGA"
+  },
+  "features": [
+   "HDMI input, VGA output"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 734,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "VGA to HDMI Converter",
+  "category": "Computer Accessories",
+  "subcategory": "Video Converter",
+  "short_description": "A converter that lets a VGA source drive an HDMI display.",
+  "key_specs": {
+   "Input": "VGA",
+   "Output": "HDMI"
+  },
+  "features": [
+   "VGA input, HDMI output"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 742,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "USB LAN Card",
+  "category": "Computer Accessories",
+  "subcategory": "Network Adapter",
+  "short_description": "A USB network adapter that adds a LAN port to a computer.",
+  "key_specs": {
+   "Interface": "USB"
+  },
+  "features": [
+   "USB network adapter"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 749,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "VGA Cable 1.5 m",
+  "category": "Cable & Connectors",
+  "subcategory": "VGA Cable",
+  "short_description": "A VGA cable for connecting a monitor or projector.",
+  "key_specs": {
+   "Length": "1.5 m"
+  },
+  "features": [
+   "1.5 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 752,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "TP HDMI Cable 5 m",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "An HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "5 m"
+  },
+  "features": [
+   "5 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 754,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Cable Tester",
+  "category": "Cable & Connectors",
+  "subcategory": "Cable Tester",
+  "short_description": "A tool for checking network or other cables.",
+  "key_specs": {},
+  "features": [
+   "Cable testing tool"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 755,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "VGA Cable 1.8 m",
+  "category": "Cable & Connectors",
+  "subcategory": "VGA Cable",
+  "short_description": "A VGA cable for connecting a monitor or projector.",
+  "key_specs": {
+   "Length": "1.8 m"
+  },
+  "features": [
+   "1.8 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 760,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "UTP Cat 6 Patch Cable 5 m",
+  "category": "Cable & Connectors",
+  "subcategory": "Patch Cable",
+  "short_description": "A Cat 6 UTP network patch cable.",
+  "key_specs": {
+   "Length": "5 m",
+   "Category": "Cat 6 UTP"
+  },
+  "features": [
+   "5 m long",
+   "Cat 6 UTP"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 761,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "3 kVA UPS Power Cable 1.8 m",
+  "category": "UPS & Power",
+  "subcategory": "Power Cable",
+  "short_description": "A power cable for a 3 kVA UPS.",
+  "key_specs": {
+   "Length": "1.8 m",
+   "UPS rating": "3 kVA"
+  },
+  "features": [
+   "1.8 m long",
+   "For 3 kVA UPS"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 765,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Headband Microphone",
+  "category": "PA & Sound System",
+  "subcategory": "Microphone",
+  "short_description": "A microphone worn on a headband.",
+  "key_specs": {},
+  "features": [
+   "Headband style"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 784,
+  "brand": "Cosfox",
+  "model_number": null,
+  "name": "Cosfox Premium Laser Toner",
+  "category": "Printer & Toner",
+  "subcategory": "Toner",
+  "short_description": "A laser printer toner from Cosfox. The ERP name does not give the printer model it fits.",
+  "key_specs": {},
+  "features": [
+   "Cosfox Premium Laser Toner"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 787,
+  "brand": "Fujita",
+  "model_number": null,
+  "name": "Fujita 32 inch Basic TV",
+  "category": "Smart TV & Media",
+  "subcategory": "Television",
+  "short_description": "A 32 inch basic (non-smart) television from Fujita.",
+  "key_specs": {},
+  "features": [
+   "32 inch",
+   "Basic TV"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 795,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "USB Hub Port",
+  "category": "Computer Accessories",
+  "subcategory": "USB Hub",
+  "short_description": "A USB hub that adds extra USB ports to a computer.",
+  "key_specs": {},
+  "features": [
+   "USB hub"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 800,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Fiber Optic Media Converter A&B Pair",
+  "category": "Cable & Connectors",
+  "subcategory": "Media Converter",
+  "short_description": "A pair (A and B units) of fibre-optic media converters for linking two network points over fibre.",
+  "key_specs": {
+   "Supplied": "A and B pair"
+  },
+  "features": [
+   "A and B pair"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 810,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "USB Extension Cable 10 m",
+  "category": "Computer Accessories",
+  "subcategory": "USB Extension",
+  "short_description": "A USB extension cable.",
+  "key_specs": {
+   "Length": "10 m"
+  },
+  "features": [
+   "10 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 817,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "BNC Connector",
+  "category": "Cable & Connectors",
+  "subcategory": "BNC Connector",
+  "short_description": "A BNC connector for coaxial cable, as used with analog CCTV cameras.",
+  "key_specs": {},
+  "features": [
+   "BNC connector"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 834,
+  "brand": "Kston",
+  "model_number": null,
+  "name": "Kston SSD 128GB",
+  "category": "Hard Disk & Storage",
+  "subcategory": "SSD",
+  "short_description": "A 128 GB solid-state drive from Kston.",
+  "key_specs": {},
+  "features": [
+   "128 GB"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 839,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "USB 3.0 to 2.5-inch External Enclosure",
+  "category": "Computer Accessories",
+  "subcategory": "Drive Enclosure",
+  "short_description": "An external enclosure that turns a 2.5-inch drive into a USB 3.0 drive.",
+  "key_specs": {
+   "Interface": "USB 3.0",
+   "Drive size": "2.5 inch"
+  },
+  "features": [
+   "USB 3.0",
+   "Fits 2.5 inch drives"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 857,
+  "brand": "Star Ink",
+  "model_number": null,
+  "name": "Star Ink 79A Black China Toner Cartridge",
+  "category": "Printer & Toner",
+  "subcategory": "Toner Cartridge",
+  "short_description": "A black compatible toner cartridge marked 79A, sold under the Star Ink name.",
+  "key_specs": {},
+  "features": [
+   "Black",
+   "79A"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 860,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Laptop Adapter with Power Cable",
+  "category": "Computer Accessories",
+  "subcategory": "Laptop Adapter",
+  "short_description": "A laptop power adapter supplied with its power cable.",
+  "key_specs": {},
+  "features": [
+   "Includes power cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 872,
+  "brand": "Hamim",
+  "model_number": null,
+  "name": "Hamim Smart 32 inch Android TV",
+  "category": "Smart TV & Media",
+  "subcategory": "Smart TV",
+  "short_description": "A 32 inch smart television from Hamim running Android.",
+  "key_specs": {},
+  "features": [
+   "32 inch",
+   "Android smart TV"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 878,
+  "brand": "Imou",
+  "model_number": null,
+  "name": "Imou Smart Light",
+  "category": "CCTV Accessories",
+  "subcategory": "Smart Light",
+  "short_description": "A smart light from Imou.",
+  "key_specs": {},
+  "features": [
+   "Imou Smart Light"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 898,
+  "brand": "Jovision",
+  "model_number": null,
+  "name": "Jovision JVS-N815-YWS",
+  "category": "Other",
+  "subcategory": "Jovision Product",
+  "short_description": "A Jovision product with the code JVS-N815-YWS. The ERP name does not say what type of device it is.",
+  "key_specs": {},
+  "features": [
+   "Jovision JVS-N815-YWS"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 904,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Telephone Box",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Telephone Box",
+  "short_description": "A box for housing telephone wiring or connections.",
+  "key_specs": {},
+  "features": [
+   "Telephone box"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 905,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Telephone Cable",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Telephone Cable",
+  "short_description": "A cable for telephone connections.",
+  "key_specs": {},
+  "features": [
+   "Telephone cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 917,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "12V 2A Waterproof AC/DC Power Adapter Box for CCTV Camera",
+  "category": "UPS & Power",
+  "subcategory": "Power Adapter",
+  "short_description": "A boxed, waterproof AC to DC power adapter for powering a CCTV camera.",
+  "key_specs": {
+   "Output": "12 V, 2 A"
+  },
+  "features": [
+   "12 V 2 A output",
+   "Waterproof box"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 921,
+  "brand": "Osaka",
+  "model_number": null,
+  "name": "Osaka 43 inch Smart Android LED TV",
+  "category": "Smart TV & Media",
+  "subcategory": "Smart TV",
+  "short_description": "A 43 inch smart LED television from Osaka running Android.",
+  "key_specs": {},
+  "features": [
+   "43 inch",
+   "Android smart TV",
+   "LED"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ }
+]

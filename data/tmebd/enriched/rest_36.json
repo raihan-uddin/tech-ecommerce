@@ -1,0 +1,790 @@
+[
+ {
+  "id": 1156,
+  "brand": "Picoo",
+  "model_number": null,
+  "name": "Picoo A2 5MP",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Wi-Fi Camera",
+  "short_description": "A 5MP Wi-Fi camera from Picoo.",
+  "key_specs": {},
+  "features": [
+   "5MP"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1159,
+  "brand": "Speed",
+  "model_number": null,
+  "name": "Speed Power Strip MTS-B545 3 m 3 Square Pin",
+  "category": "UPS & Power",
+  "subcategory": "Power Strip",
+  "short_description": "A 3 m power strip from Speed with 3 square-pin plug.",
+  "key_specs": {},
+  "features": [
+   "3 m cable",
+   "3 square pin"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1166,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "24 inch Smart TV",
+  "category": "Smart TV & Media",
+  "subcategory": "Smart TV",
+  "short_description": "A 24 inch smart television.",
+  "key_specs": {
+   "Screen size": "24 inch"
+  },
+  "features": [
+   "24 inch",
+   "Smart TV"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1173,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Router Stand",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Stand",
+  "short_description": "A stand for holding a router.",
+  "key_specs": {},
+  "features": [
+   "Router stand"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1177,
+  "brand": "Ranger",
+  "model_number": null,
+  "name": "Ranger RC 3MP (2K) Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Wi-Fi Camera",
+  "short_description": "A 3MP (2K) camera from Ranger.",
+  "key_specs": {},
+  "features": [
+   "3MP (2K)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Obscure brand; no model number in the ERP name. Copy from the ERP name only."
+ },
+ {
+  "id": 1178,
+  "brand": "Imou",
+  "model_number": null,
+  "name": "Imou Bulb Camera 5MP (3K)",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Bulb Camera",
+  "short_description": "A bulb-style camera from Imou, listed as 5MP (3K).",
+  "key_specs": {},
+  "features": [
+   "Bulb style",
+   "5MP (3K)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name. Copy from the ERP name only."
+ },
+ {
+  "id": 1179,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "RJ6 Cable with Power",
+  "category": "Cable & Connectors",
+  "subcategory": "Siamese Cable",
+  "short_description": "An RJ6 coaxial cable with a power cable attached, as used for CCTV cameras.",
+  "key_specs": {},
+  "features": [
+   "RJ6 coaxial with power cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1180,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Video BNC Connector",
+  "category": "Cable & Connectors",
+  "subcategory": "BNC Connector",
+  "short_description": "A BNC connector for video cable.",
+  "key_specs": {},
+  "features": [
+   "BNC connector"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1181,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Male Female Extension",
+  "category": "CCTV Accessories",
+  "subcategory": "Extension Connector",
+  "short_description": "A male-to-female extension connector.",
+  "key_specs": {},
+  "features": [
+   "Male to female"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1182,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "VGA to HDMI Converter",
+  "category": "Cable & Connectors",
+  "subcategory": "Video Converter",
+  "short_description": "A converter that lets a VGA source drive an HDMI display.",
+  "key_specs": {
+   "Input": "VGA",
+   "Output": "HDMI"
+  },
+  "features": [
+   "VGA input, HDMI output"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1183,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Smart Android TV 55 inch",
+  "category": "Smart TV & Media",
+  "subcategory": "Smart TV",
+  "short_description": "A 55 inch smart television running Android.",
+  "key_specs": {
+   "Screen size": "55 inch"
+  },
+  "features": [
+   "55 inch",
+   "Android smart TV"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1188,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "298 Crimper",
+  "category": "CCTV Accessories",
+  "subcategory": "Crimping Tool",
+  "short_description": "A hand crimping tool listed as 298.",
+  "key_specs": {},
+  "features": [
+   "Crimping tool"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1191,
+  "brand": "TP-Link",
+  "model_number": null,
+  "name": "TP-Link Deco Whole Home Mesh Wi-Fi Unit AC1300",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Mesh Wi-Fi",
+  "short_description": "A single unit of a whole-home mesh Wi-Fi system rated AC1300. The exact Deco model is not in the ERP name.",
+  "key_specs": {},
+  "features": [
+   "AC1300",
+   "Whole-home mesh Wi-Fi"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1197,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "32U Server Rack",
+  "category": "CCTV Accessories",
+  "subcategory": "Rack",
+  "short_description": "A 32U rack for housing recorders, switches and other equipment.",
+  "key_specs": {
+   "Height": "32U"
+  },
+  "features": [
+   "32U"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1201,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDD 2.5 inch SATA Casing",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Drive Enclosure",
+  "short_description": "A casing for a 2.5 inch SATA hard drive.",
+  "key_specs": {
+   "Drive size": "2.5 inch",
+   "Interface": "SATA"
+  },
+  "features": [
+   "2.5 inch SATA"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1203,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "M.2 SSD to USB 3.1 Case",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Drive Enclosure",
+  "short_description": "A case that turns an M.2 SSD into a USB 3.1 drive.",
+  "key_specs": {
+   "Drive type": "M.2 SSD",
+   "Interface": "USB 3.1"
+  },
+  "features": [
+   "M.2 SSD",
+   "USB 3.1"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1211,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Rack Tray 600 mm x 600 mm",
+  "category": "CCTV Accessories",
+  "subcategory": "Rack Tray",
+  "short_description": "A shelf tray for a server rack.",
+  "key_specs": {
+   "Size": "600 mm x 600 mm"
+  },
+  "features": [
+   "600 x 600 mm"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1213,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "14/76 ft Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Cable",
+  "short_description": "A cable listed as 14/76 ft; the name does not say what the figures mean.",
+  "key_specs": {},
+  "features": [
+   "14/76 ft cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1233,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "NVR 5864 Power Supply",
+  "category": "UPS & Power",
+  "subcategory": "Power Adapter",
+  "short_description": "A power supply for an NVR listed as 5864.",
+  "key_specs": {},
+  "features": [
+   "NVR power supply"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1256,
+  "brand": "Skyview",
+  "model_number": null,
+  "name": "Skyview Networking Cable Outdoor",
+  "category": "Cable & Connectors",
+  "subcategory": "Network Cable",
+  "short_description": "An outdoor network cable from Skyview.",
+  "key_specs": {},
+  "features": [
+   "Outdoor"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1264,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Server Rack 6U (600 x 600 x 350)",
+  "category": "CCTV Accessories",
+  "subcategory": "Rack",
+  "short_description": "A 6U server rack.",
+  "key_specs": {
+   "Height": "6U",
+   "Dimensions": "600 x 600 x 350"
+  },
+  "features": [
+   "6U",
+   "600 x 600 x 350"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1284,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Display, No Brand, 15.6 inch LED 40-Pin (Old)",
+  "category": "Computer Accessories",
+  "subcategory": "Laptop Display",
+  "short_description": "An unbranded 15.6 inch LED display panel with a 40-pin connector, listed as an old item.",
+  "key_specs": {
+   "Size": "15.6 inch",
+   "Connector": "40-pin"
+  },
+  "features": [
+   "15.6 inch LED",
+   "40-pin"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1301,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Trolley Speaker with Microphone, Rechargeable, Bluetooth, 12 inch",
+  "category": "PA & Sound System",
+  "subcategory": "Trolley Speaker",
+  "short_description": "A rechargeable wireless trolley speaker with microphone and Bluetooth, size 12 inch.",
+  "key_specs": {
+   "Size": "12 inch",
+   "Wireless": "Bluetooth"
+  },
+  "features": [
+   "Rechargeable",
+   "Bluetooth",
+   "Microphone included"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1315,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "24 Line Connector Amphenol",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Connector",
+  "short_description": "A 24-line Amphenol-type connector.",
+  "key_specs": {
+   "Lines": "24"
+  },
+  "features": [
+   "24 lines"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1338,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Medium Camera Housing",
+  "category": "CCTV Accessories",
+  "subcategory": "Camera Housing",
+  "short_description": "A medium-size housing for a camera.",
+  "key_specs": {
+   "Size": "Medium"
+  },
+  "features": [
+   "Medium size"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1343,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Intercom Connector RJ45",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Connector",
+  "short_description": "An RJ45 connector for intercom wiring.",
+  "key_specs": {
+   "Connector": "RJ45"
+  },
+  "features": [
+   "RJ45"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1344,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Intercom 4 Port TNT Card",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Intercom Card",
+  "short_description": "A 4-port card for an intercom system.",
+  "key_specs": {
+   "Ports": "4"
+  },
+  "features": [
+   "4 ports"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1345,
+  "brand": "Pentanic",
+  "model_number": null,
+  "name": "Pentanic 24 inch Basic TV",
+  "category": "Smart TV & Media",
+  "subcategory": "Television",
+  "short_description": "A 24 inch basic television from Pentanic.",
+  "key_specs": {},
+  "features": [
+   "24 inch",
+   "Basic TV"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1371,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "UTP Cat 6 Cable (per metre)",
+  "category": "Cable & Connectors",
+  "subcategory": "Network Cable",
+  "short_description": "A Cat 6 UTP network cable sold by the metre.",
+  "key_specs": {
+   "Category": "Cat 6 UTP",
+   "Sold by": "Metre"
+  },
+  "features": [
+   "Cat 6 UTP",
+   "Sold per metre"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1381,
+  "brand": "TRM",
+  "model_number": null,
+  "name": "TRM Internal SSD S100 256 GB SATA",
+  "category": "Hard Disk & Storage",
+  "subcategory": "SSD",
+  "short_description": "A 256 GB internal SATA solid-state drive from TRM.",
+  "key_specs": {},
+  "features": [
+   "256 GB",
+   "SATA"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1408,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "RJ45 LAN Joiner",
+  "category": "Cable & Connectors",
+  "subcategory": "Coupler",
+  "short_description": "A coupler for joining two network cables with RJ45 ends.",
+  "key_specs": {
+   "Connector": "RJ45"
+  },
+  "features": [
+   "RJ45 joiner"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1426,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Software and Centralization",
+  "category": "Other",
+  "subcategory": "Software",
+  "short_description": "A software and centralization item, listed under access control; the ERP name gives no more detail.",
+  "key_specs": {},
+  "features": [
+   "Software item"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1445,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "650 VA Voltage Stabilizer",
+  "category": "UPS & Power",
+  "subcategory": "Voltage Stabilizer",
+  "short_description": "A voltage stabilizer rated 650 VA.",
+  "key_specs": {
+   "Rating": "650 VA"
+  },
+  "features": [
+   "650 VA"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1450,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "1 1/2 inch Hose Pipe",
+  "category": "CCTV Accessories",
+  "subcategory": "Hose Pipe",
+  "short_description": "A hose pipe used to protect cables.",
+  "key_specs": {
+   "Size": "1 1/2 inch"
+  },
+  "features": [
+   "1 1/2 inch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1454,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "1 inch Hose Pipe",
+  "category": "CCTV Accessories",
+  "subcategory": "Hose Pipe",
+  "short_description": "A hose pipe used to protect cables.",
+  "key_specs": {
+   "Size": "1 inch"
+  },
+  "features": [
+   "1 inch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1455,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "1/2 inch PVC Elbow",
+  "category": "CCTV Accessories",
+  "subcategory": "PVC Fitting",
+  "short_description": "A PVC elbow fitting for conduit.",
+  "key_specs": {
+   "Size": "1/2 inch"
+  },
+  "features": [
+   "1/2 inch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1456,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "1/2 inch PVC Socket",
+  "category": "CCTV Accessories",
+  "subcategory": "PVC Fitting",
+  "short_description": "A PVC socket fitting for conduit.",
+  "key_specs": {
+   "Size": "1/2 inch"
+  },
+  "features": [
+   "1/2 inch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1457,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "1/2 inch PVC Pipe",
+  "category": "CCTV Accessories",
+  "subcategory": "PVC Pipe",
+  "short_description": "A PVC pipe for cable conduit.",
+  "key_specs": {
+   "Size": "1/2 inch"
+  },
+  "features": [
+   "1/2 inch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1458,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "3/4 inch PVC Pipe",
+  "category": "CCTV Accessories",
+  "subcategory": "PVC Pipe",
+  "short_description": "A PVC pipe for cable conduit.",
+  "key_specs": {
+   "Size": "3/4 inch"
+  },
+  "features": [
+   "3/4 inch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1459,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "3/4 inch PVC Elbow",
+  "category": "CCTV Accessories",
+  "subcategory": "PVC Fitting",
+  "short_description": "A PVC elbow fitting for conduit.",
+  "key_specs": {
+   "Size": "3/4 inch"
+  },
+  "features": [
+   "3/4 inch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ }
+]

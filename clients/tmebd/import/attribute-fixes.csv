@@ -353,3 +353,8 @@ erp_id,attribute,value,source
 1411,resolution_mp,2,"Dahua datasheet (search result): 2MP (1920×1080)"
 1467,resolution_mp,6,"retailer listing (search result): 6MP (3200×1800)"
 1467,ip_rating,IP67,"retailer listing (search result): IP67"
+1177,resolution_mp,3,"ERP name: RANGER RC 3MP (2K) CAMERA"
+1178,resolution_mp,5,"ERP name: IMOU BULB CAMERA 5MP (3K)"
+1671,resolution_mp,3,"ERP name: HERO H3JS 3MP INDOOR FIXED-FOCAL WI-FI PAN & TILT STRIKE NETWORK CAMERA"
+1673,resolution_mp,5,"ERP name: HERO H5JS 5MP INDOOR FIXED-FOCAL WI-FI PAN & TILT STRIKE NETWORK CAMERA"
+1675,resolution_mp,5,"ERP name: H5D-5F 5+5MP INDOOR WI-FI DUAL-LENS PAN & TILT CAMERA"
