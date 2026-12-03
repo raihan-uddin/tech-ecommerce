@@ -56,7 +56,13 @@ export type ImportProduct = {
   published: boolean;
 };
 
-export type ImportCategory = { handle: string; parent: string | null; name: string };
+export type ImportCategory = {
+  handle: string;
+  parent: string | null;
+  name: string;
+  /** Bangla name, stored as metadata `name_bn` (read by the storefront menu for /bn). */
+  name_bn?: string;
+};
 
 export type ImportAction = "create" | "update" | "unchanged" | "skip";
 export type ImportReportRow = {
@@ -208,6 +214,7 @@ export async function importCatalogue(
             handle: c.handle,
             is_active: true,
             parent_category_id: c.parent ? categoryId.get(c.parent)! : null,
+            ...(c.name_bn ? { metadata: { name_bn: c.name_bn } } : {}),
           })),
         },
       });
