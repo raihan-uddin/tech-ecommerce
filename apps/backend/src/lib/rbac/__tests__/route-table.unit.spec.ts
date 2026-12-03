@@ -4,6 +4,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { BigNumber } from "@medusajs/framework/utils";
 import { privateKeyFromUrl, requestPath, satisfies, stripCost, stripFiles } from "../guard";
 import { MATRIX } from "../matrix";
+import { KEYS_WITHOUT_BACKEND_ROUTE } from "./keys-without-route";
 import { findRule, paramsOf, resolveNeed, ROUTE_TABLE, type Need } from "../route-table";
 
 const ADMIN_API = join(__dirname, "../../../api/admin");
@@ -328,5 +329,56 @@ describe("cost filter (#285)", () => {
       inventory: [{ available_quantity: 0 }],
     });
     expect(JSON.stringify(out)).not.toMatch(/numeric_|raw_/);
+  });
+});
+
+describe("matrix and route table agree, role by role (#296)", () => {
+  // Route rules, plus the response filter in guard.ts (cost.view hides cost and margin).
+  const source = ["../route-table.ts", "../guard.ts"]
+    .map((f) => readFileSync(join(__dirname, f), "utf8"))
+    .join("\n");
+  const keysIn = (text: string) => new Set(MATRIX.keys.filter((k) => text.includes(`"${k}"`)));
+
+  it("every matrix key is used by a route rule or the response filter, except the listed keys that have no route yet", () => {
+    const used = keysIn(source);
+    const none = new Set<string>(KEYS_WITHOUT_BACKEND_ROUTE);
+    expect(MATRIX.keys.filter((k) => !used.has(k) && !none.has(k))).toEqual([]);
+    expect(MATRIX.keys.filter((k) => used.has(k) && none.has(k))).toEqual([]);
+  });
+
+  // The same rule worked out from the matrix JSON alone, not through `satisfies`.
+  const holds = (r: string, k: string) => r === "owner" || MATRIX.roles[r]!.permissions.includes(k);
+  const expected = (r: string, n: Need): boolean | undefined => {
+    if ("all" in n) return n.all.every((k) => holds(r, k));
+    if ("any" in n) return n.any.some((k) => holds(r, k));
+    if ("anyOf" in n) return n.anyOf.some((g) => g.every((k) => holds(r, k)));
+    if ("signedIn" in n) return true;
+    if ("owner" in n) return r === "owner";
+    if ("blocked" in n) return false;
+    return undefined; // decided per request: covered by the HTTP tests
+  };
+
+  it("every fixed rule lets exactly the roles in that the matrix says, for all ten roles", () => {
+    const wrong: string[] = [];
+    let cells = 0;
+    for (const rule of ROUTE_TABLE) {
+      for (const r of Object.keys(MATRIX.roles)) {
+        const want = expected(r, rule.need);
+        if (want === undefined) continue;
+        cells++;
+        if (satisfies(role(r), rule.need as Exclude<Need, { check: unknown }>) !== want) {
+          wrong.push(`${r} ${String(rule.methods)} ${rule.path}`);
+        }
+      }
+    }
+    expect(cells).toBeGreaterThan(300);
+    expect(wrong).toEqual([]);
+  });
+
+  it("every key is held by at least one role, and by the Owner", () => {
+    for (const k of MATRIX.keys) {
+      expect([k, holds("owner", k)]).toEqual([k, true]);
+      expect([k, Object.keys(MATRIX.roles).some((r) => holds(r, k))]).toEqual([k, true]);
+    }
   });
 });

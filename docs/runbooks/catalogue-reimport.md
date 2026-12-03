@@ -1,0 +1,49 @@
+# Catalogue re-import before launch (price refresh)
+
+Source: `apps/backend/README.md` "Catalogue import", `packages/catalogue-import` (CLI headers), issue #67. Owner of this step: the data engineer.
+
+## The one rule
+**Run the last re-import before staff start editing prices or specs in the admin, and never after.**
+
+The loader treats the ERP file as the truth for existing products:
+- **cash price**: replaced by the file's price, and **removed** when the file has none (the product then cannot be bought);
+- **cost** and **call for price**: replaced;
+- **attribute values (specs)**: written again for every product in the file (step 8 of `apps/backend/src/lib/import-catalogue.ts`). **Unverified** whether a value staff changed survives; assume it does not.
+
+Kept: names, descriptions, handles, a status staff changed, a brand staff changed, staff-uploaded photos, stock levels.
+
+So the order on the launch timeline is: **final re-import → tell staff the admin is now the source → staff edit prices and specs → stock count → launch.** After that point the ERP and the shop are independent (HANDOFF §2): a later re-import would undo staff price changes. If one is ever needed, take a backup first ([restore.md](restore.md)) and read the dry-run report line by line.
+
+## Steps
+All commands run from a checkout of the repo, with Homebrew Node (`export PATH=/opt/homebrew/bin:$PATH`). The files under `data/<id>/` are git-ignored: they hold prices and cost. Never commit them.
+
+1. **See what will change** (read-only; compares the last import with live ERP prices):
+   ```sh
+   pnpm --filter @technova/catalogue-import run price-check --client tmebd
+   ```
+   It writes `price-check-<date>.csv` into the client's output folder and prints counts. Have the client's owner look at large changes.
+2. **Rebuild the import file** from the ERP (reads MySQL with SELECT only):
+   ```sh
+   pnpm --filter @technova/catalogue-import run import --client tmebd --dry-run   # plan
+   pnpm --filter @technova/catalogue-import run import --client tmebd             # writes catalogue_merged.json
+   ```
+3. **Dry-run the load** against the target database. It writes nothing and produces the report:
+   ```sh
+   CLIENT=tmebd pnpm --filter @technova/backend import:catalogue dry-run
+   ```
+   Read `data/tmebd/.out/import-report-<date>.csv`: every row says create / update / unchanged / skip, with notes such as `price 4500 → 4700`. Stop if products would lose their price unexpectedly.
+4. **Take a manual backup** of the target installation: `infra/scripts/backup.sh /srv/<project> manual`.
+5. **Load:**
+   ```sh
+   CLIENT=tmebd pnpm --filter @technova/backend import:catalogue
+   ```
+   A second run must report nothing to create and nothing changed.
+6. **Rebuild search:** [search-reindex.md](search-reindex.md).
+7. **Spot-check** ten products on the shop against the ERP price, including one call-for-price product and one that had no price.
+8. **Tell staff in writing** that from now on prices and specs are edited in the admin only.
+
+Price and cost changes made by the loader are in the audit log as `source: system` (`price.update`, `cost.update`).
+
+## Unverified
+- **How the loader reaches the staging or production database.** The commands above read `DATABASE_URL` from the checkout's `.env`; the installation's Postgres is not published on any port. Whether to run from a checkout through an SSH tunnel, or inside the backend container with the file mounted, is **not decided and not tested**. Settle it on staging first.
+- Photos (`import:images`) and the stock count (`pnpm --filter @technova/catalogue-import run stock …`) are separate steps with their own notes in `apps/backend/README.md` and the CLI headers; they are not part of this runbook.

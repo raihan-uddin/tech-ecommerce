@@ -51,12 +51,13 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 | `REDIS_URL` | medusa | password-protected Redis |
 | `MEILI_MASTER_KEY` | meilisearch, deploy script | ≥ 16 bytes; only used to create the admin and search keys |
 | `MEILI_ADMIN_KEY` | medusa-worker | server only |
-| `MEILI_SEARCH_KEY` | storefront | public by design; limited to index `products` |
+| `MEILI_SEARCH_KEY` | storefront (Compose hands it over as `MEILISEARCH_SEARCH_KEY`, the name the app reads) | public by design; limited to index `products` |
 | `JWT_SECRET`, `COOKIE_SECRET` | medusa | rotate before launch (#124) |
 | `AUTH_MFA_ENCRYPTION_KEY` | medusa | core MFA |
 | `SETTINGS_ENCRYPTION_KEY` (64 hex), `SETTINGS_ENCRYPTION_KEY_VERSION` (+ `SETTINGS_ENCRYPTION_KEY_V<n>` during rotation) | medusa | AES-256-GCM for integration keys and secret settings (`src/lib/secrets/encryption.ts`, #432). **The owner keeps an encrypted offline copy**; if it is lost, every stored key must be re-entered |
 | `PAYLOAD_SECRET` | storefront | Payload session signing |
 | `REVALIDATE_SECRET` | worker, storefront | HMAC for `/api/revalidate` |
+| `STOREFRONT_URL` (public, `https://<DOMAIN>`), `STOREFRONT_INTERNAL_URL` (`http://storefront:3000`) | medusa | set by Compose, not in the env file: the public one goes into email and reset links, the internal one is where the backend calls `/api/revalidate` |
 | `MEDUSA_PUBLISHABLE_KEY` | storefront | created by the seed; not secret, but environment-specific |
 | `MEDUSA_BACKEND_URL` (internal `http://medusa-server:9000`), `NEXT_PUBLIC_BASE_URL`, `NEXT_PUBLIC_MEDIA_URL` | storefront | `NEXT_PUBLIC_*` are baked at build time per client (ADR 0004) |
 | `ADMIN_CORS`, `STORE_CORS`, `AUTH_CORS` | medusa | exact hostnames |
@@ -66,7 +67,7 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 | `CLOUDFLARED_TOKEN` | cloudflared | tunnel for this environment only |
 | `BACKUP_R2_*`, `BACKUP_AGE_RECIPIENT` | backup cron | write-only token on `tmebd-backups`; the age **private** key is held by the owner off-server |
 | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | first install only | used once by `medusa user` (§4.2), then removed from the file |
-| `SENTRY_DSN` or `GLITCHTIP_DSN`, `HEARTBEAT_URL` | apps, backup | free tiers (§6) |
+| `SENTRY_DSN` (Sentry or GlitchTip; empty = off), `HEARTBEAT_URL` | apps, backup | free tiers (§6) |
 
 `.env.example` in git lists every variable with a dummy value (#2). gitleaks runs in CI and as a pre-commit hook (#124).
 
@@ -121,7 +122,7 @@ flowchart LR
 | Need | Tool | Notes |
 |---|---|---|
 | Uptime + heartbeat | a free uptime service (e.g. UptimeRobot or Better Stack free) | home, PDP, `/health`, backup heartbeat. **Free-tier limits unverified.** |
-| Errors | Sentry free tier, or self-hosted GlitchTip if the free tier is too small | storefront + backend. **Unverified** quota. |
+| Errors | Sentry free tier (any Sentry-compatible service works: GlitchTip if the free tier is too small) | storefront + backend, server side, no personal data (`infra/README.md` "Error tracking"). **Unverified** quota. |
 | Host metrics + logs | `docker stats`, Compose logs with rotation, a small cron that alerts on disk > 80 % and on container restarts | Prometheus/Grafana left out at launch |
 | Job failures | the worker logs failed jobs and emails the Owner via the email connector | #31 |
 

@@ -91,6 +91,20 @@ describe("loadContent (clients/<id>/content)", () => {
     expect(loadContent("no-such-client")).toEqual({});
   });
 
+  it("an approved page has no review note left, and Bangla pages use Latin digits", () => {
+    for (const id of listClients()) {
+      for (const [slug, locales] of Object.entries(loadContent(id))) {
+        for (const [locale, doc] of Object.entries(locales)) {
+          const where = `${id}/${slug}.${locale}.md`;
+          // Drafts mark open points as "[<client> to confirm …]" / "[<client> নিশ্চিত করবে …]".
+          if (doc!.status === "approved")
+            expect(doc!.body, where).not.toMatch(/\[[^\]]*(to confirm|নিশ্চিত করবে)/i);
+          expect(doc!.body, where).not.toMatch(/[০-৯]/);
+        }
+      }
+    }
+  });
+
   it("pages use placeholders, not typed-in contact details", () => {
     for (const id of listClients()) {
       for (const [slug, locales] of Object.entries(loadContent(id))) {

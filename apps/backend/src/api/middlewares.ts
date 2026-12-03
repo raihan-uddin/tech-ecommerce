@@ -31,6 +31,7 @@ import {
   tokenFromBody,
   UpdateBody,
 } from "../lib/phonepass";
+import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
 import { rateLimit } from "../lib/rate-limit";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { protectLastOwner } from "../lib/rbac/owners";
@@ -208,6 +209,19 @@ export default defineMiddlewares({
       middlewares: [requireKeys("refunds.create")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    // Customer phone numbers: search by local or +880 form, and save staff-typed numbers the
+    // same way the store does ("01XXXXXXXXX", #333).
+    { matcher: "/admin/customers", methods: ["GET"], middlewares: [normaliseCustomerSearch] },
+    {
+      matcher: "/admin/customers",
+      methods: ["POST"],
+      middlewares: [normaliseCustomerPhoneBody],
+    },
+    {
+      matcher: "/admin/customers/:id",
+      methods: ["POST"],
+      middlewares: [normaliseCustomerPhoneBody],
+    },
     { matcher: "/admin/products/:id", methods: ["POST"], middlewares: [staffOwnsNoindex] },
     {
       matcher: "/admin/users/:id/role",

@@ -76,7 +76,7 @@
 | Workflows | `update-shop-setting` (save + Medusa tax sync for `tax` + audit step, fail-closed); `seedSettings` in `pnpm seed` (from `clients/<id>/client.json`, never overwrites) |
 | Admin API | `GET /admin/settings/:key` → `{key, value}` (`settings.view`; `business` also `content.publish`); `POST /admin/settings/:key {value}` → whole value, 400 with readable errors (`settings.edit`; `tax` Owner only; a `business` save that changes only `highlights` also `content.publish`) |
 | Store API | `GET /store/settings/business` → `{business}` (the whole value: it is public; never put secrets in it); `GET /store/settings/storefront` → `{storefront: {delivery: {inside_dhaka, outside_dhaka, pickup}, demand: {notify_me, product_requests}}}`: delivery read live from the seeded shipping options, `demand` from the `demand` setting (off = the storefront hides the button and the store route answers 400, #323). Cache tag `settings` |
-| Revalidation | after a save of `business`, `stock`, `demand`, `checkout` or `tax`: signed `POST <STOREFRONT_URL>/api/revalidate {tags: ["settings"]}` (best effort). Cloudflare purge-everything for header/footer changes is post-launch |
+| Revalidation | after a save of `business`, `stock`, `demand`, `checkout` or `tax`: signed `POST <STOREFRONT_INTERNAL_URL>/api/revalidate {tags: ["settings"]}` (best effort). Cloudflare purge-everything for header/footer changes is post-launch |
 | Admin UI | settings route `Business & legal` with tabs (details, order alerts, `Stock` = threshold + demand switches, VAT, couriers, integrations) |
 
 ### 1.7 `staff_rbac` (minimal; not `rbac`, which Medusa 2.23 core reserves for its Enterprise RBAC module): backend-engineer, security-engineer review · #281, #282, #284, #285

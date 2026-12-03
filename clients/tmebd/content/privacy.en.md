@@ -2,14 +2,12 @@
 title: Privacy policy
 slug: privacy
 locale: en
-status: draft
+status: approved
 seo_title: "Privacy policy | {{business.tradingName}}"
 seo_description: "What personal data {{business.tradingName}} collects, why, and how to contact us about it."
 ---
 
 # Privacy policy
-
-**[TMEBD to confirm: the whole page. This draft describes how the website works at launch; it is not legal advice and TMEBD should have it checked.]**
 
 This policy explains what information {{business.legalName}} ("we") collects on {{site.url}} and how we use it.
 
@@ -17,39 +15,46 @@ This policy explains what information {{business.legalName}} ("we") collects on 
 
 - **When you order or create an account:** your name, mobile number, delivery address and, if you give it, your email address.
 - **When you ask to be notified or request a product:** your email or mobile number and the product.
-- **When you use the website:** pages visited and device information, through cookies, **only if you accept analytics cookies** in the cookie banner.
+- **When you use the website:** pages visited and device information, through Google Analytics, **only if you accept analytics cookies** in the cookie banner.
 
 We do not collect card or bank details on this website.
 
 ## Why we use it
 
 - To confirm, deliver and support your order (we call you to confirm orders).
+- To send you emails about your order and your account, such as an order confirmation or a password reset link.
 - To tell you when a product you asked about is back in stock.
-- To answer your questions and handle returns and warranty claims.
+- To answer your questions and handle product problems and warranty claims.
 - To understand how the website is used and improve it (Google Analytics, with your consent).
+
+## Where it is kept
+
+Your order and account information is kept in our own store system, on a server that runs only our shop. It is not held on a marketplace or shared with other shops.
 
 ## Who we share it with
 
 - **Courier services**, only the name, phone number and address needed to deliver your parcel.
-- **Service providers** that run the website for us (hosting, email sending, analytics), only as needed to provide their service.
+- **Brevo**, the email service that sends our emails: your email address and the content of the email.
+- **Google Analytics**, only if you accept analytics cookies: how you use the website. We do not send it your name, phone number, email or address.
+- **An error-monitoring service**: when the website has a technical error, a report about the error is sent so that we can fix it. Personal data is removed from these reports.
 - When the law requires it.
 
-We do not sell your personal information. **[TMEBD to confirm]**
+We do not sell your personal information.
 
 ## Cookies
 
-We use necessary cookies to keep your cart and login working. Analytics cookies are used only if you accept them; you can change your choice at any time in the cookie settings.
+We use necessary cookies to keep your cart and your sign-in working. Your cookie choice is saved in your browser. Google Analytics cookies are set only if you choose **Accept** in the cookie banner. You can change your choice at any time with the **Cookie settings** link at the bottom of the page.
 
 ## How long we keep it
 
-**[TMEBD to confirm: how long order and account data are kept]**
+We keep your order and account information for as long as you have an account with us and for as long as we need it for warranty support, our accounts and legal duties. A stock alert request is used only to tell you about that product.
 
 ## Your choices
 
-You can ask us to see, correct or delete your personal information. Contact {{contact.email}} or call {{contact.hotline}}. **[TMEBD to confirm: contact for privacy requests]**
+You can ask us to see, correct or delete your personal information. Contact {{contact.email}} or call {{contact.hotline}}. We will delete what we are not required to keep.
 
 ## Changes
 
 We may update this policy. The date below shows the latest version.
 
-Last updated: **[TMEBD to confirm]**
+Last updated: 4 December 2026

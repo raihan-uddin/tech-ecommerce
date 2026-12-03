@@ -5,6 +5,7 @@
   "skuFallbackPrefix": "TME-",
   "stockLocation": "showroom",
   "publishRequiresPhoto": false,
+  "copyApproved": true,
   "excludeErpCategories": ["MULTIMEDIA PROJECTOR RENT", "MULTIMEDIA PROJECTOR WITH SCREEN RENT"],
   "metreNamePattern": "\\bCABLE\\b|\\bCAT[ -]?6\\b|\\bUTP\\b|\\bFIBER\\b",
   "codeTypoPattern": "(?<=^DS-2C[ED]\\w*[A-Z])O(?=T)",

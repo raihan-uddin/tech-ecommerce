@@ -355,6 +355,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: READ, path: "/admin/fulfillment-providers/*", need: key("orders.view") },
   { methods: READ, path: "/admin/shipping-options/*", need: key("orders.view") },
   { methods: ["POST"], path: "/admin/payments/:id/refund", need: key("refunds.create") },
+  // Capturing a payment is marking it received, the same as mark-as-paid: payments.mark_paid.
+  { methods: ["POST"], path: "/admin/payments/:id/capture", need: key("payments.mark_paid") },
   ...resource("/admin/payments", key("orders.view"), key("orders.edit")),
   {
     methods: ["POST"],

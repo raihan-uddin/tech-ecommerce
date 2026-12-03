@@ -18,7 +18,10 @@ let cached: ServerEnv | undefined;
 
 export function serverEnv(): ServerEnv {
   if (!cached) {
-    const result = schema.safeParse(process.env);
+    // Compose passes variables that are not set in the env file as "": the same as unset.
+    const result = schema.safeParse(
+      Object.fromEntries(Object.entries(process.env).filter(([, value]) => value !== "")),
+    );
     if (!result.success) {
       throw new Error(`Invalid storefront environment:\n${z.prettifyError(result.error)}`);
     }

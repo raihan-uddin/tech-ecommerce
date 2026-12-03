@@ -26,8 +26,10 @@
 - GA4 id: Admin → Settings → Business & legal → Integrations → Google Analytics 4. GA4 loads only after consent, only on the production domain, never on `/account/reset-password`. Keep "Page changes based on browser history events" on in GA4.
 - Storefront building blocks: `tap-target` utility (44 px hit area via pseudo-element); `tn_signed_in` = readable flag cookie (no PII) beside the httpOnly `tn_auth`, used only to label the header.
 
+**Owner decisions, 4 Dec:** the 8 info/policy pages are final launch content (`status: approved`, indexable, in the sitemap; the owner edits them later). TMEBD **does not charge VAT**; **no refunds** at launch, returns case by case through the showroom; manufacturer warranty through TMEBD. All researched product copy is approved: `copyApproved: true` in `clients/tmebd/import/import.json` drops the `unchecked_copy` noindex reason on the next `import:catalogue` (products stay noindex only while they have no photo).
+
 **Next, in order:**
-1. Go-live content (#777, blocked on TMEBD approval #671): remove "[TMEBD to confirm]", set `status: approved`, fix the track-order status table, add approved pages to the sitemap.
+1. Go-live content (#777): done on 4 Dec (see the owner decisions above). Re-run `import:catalogue` on each installation so `copyApproved` takes effect.
 2. Data follow-ups (#775): category tile icons, PoE switch specs, lens re-import, Bangla label review. Admin leftovers (#783).
 3. **Launch ops, once hosting is chosen:** deploy (#670 stack), DNS cut-over, R2 upload, catalogue load, price re-import (#67), stock count (#629), Cloudflare rate limit on search (#709), staging check that GET bodies through Cloudflare get 405 on `/auth/customer/*`.
 4. Final QA on the real stack (incl. an order with items and a shipment on the account order page), security and performance passes, launch SEO (#535).

@@ -20,6 +20,18 @@ test("index lists the pages, categories and products sitemaps", async ({ request
   ]);
 });
 
+test("pages: approved info and policy pages in English and Bangla with hreflang", async ({
+  request,
+}) => {
+  const xml = await (await request.get("/sitemaps/pages.xml")).text();
+  const paths = locs(xml);
+  for (const p of ["/about", "/delivery", "/warranty", "/privacy", "/terms", "/track-order"]) {
+    expect(paths).toContain(p);
+    expect(paths).toContain(`/bn${p}`);
+  }
+  expect(xml).toMatch(/hreflang="bn" href="[^"]+\/bn\/privacy"/);
+});
+
 test("categories: every category with products in English and Bangla with hreflang", async ({
   request,
 }) => {
