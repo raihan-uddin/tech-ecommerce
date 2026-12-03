@@ -1,0 +1,74 @@
+import type { HttpTypes } from "@medusajs/types";
+import { describe, expect, it } from "vitest";
+import { toCartView } from "../src/lib/cart-view.ts";
+
+const line = (over: Partial<HttpTypes.StoreCartLineItem>) =>
+  ({
+    id: "li_1",
+    title: "Default",
+    variant_id: "variant_1",
+    product_title: "Dahua IPC2101 IP Camera",
+    variant_title: "Default",
+    product_handle: "dahua-ipc2101",
+    thumbnail: "https://media.example.com/a.webp",
+    unit_price: 2350,
+    quantity: 2,
+    total: 4700,
+    ...over,
+  }) as HttpTypes.StoreCartLineItem;
+
+describe("toCartView", () => {
+  it("maps lines, counts units and reads Medusa's totals", () => {
+    const view = toCartView({
+      id: "cart_1",
+      items: [line({}), line({ id: "li_2", unit_price: 900, quantity: 1, total: 900 })],
+      item_total: 5600,
+      shipping_total: 60,
+      total: 5660,
+      shipping_methods: [{ id: "sm_1" }],
+    } as HttpTypes.StoreCart);
+    expect(view).toEqual({
+      id: "cart_1",
+      count: 3,
+      subtotal: 5600,
+      shipping: 60,
+      total: 5660,
+      items: [
+        {
+          id: "li_1",
+          variantId: "variant_1",
+          title: "Dahua IPC2101 IP Camera",
+          handle: "dahua-ipc2101",
+          thumbnail: "https://media.example.com/a.webp",
+          unitPrice: 2350,
+          quantity: 2,
+          total: 4700,
+        },
+        expect.objectContaining({ id: "li_2", quantity: 1, total: 900 }),
+      ],
+    });
+  });
+
+  it("no delivery fee before a method is chosen; a real variant name is kept", () => {
+    const view = toCartView({
+      id: "cart_2",
+      items: [line({ variant_title: "4 mm · white", thumbnail: null as unknown as string })],
+      item_total: 4700,
+      shipping_total: 0,
+      total: 4700,
+      shipping_methods: [],
+    } as unknown as HttpTypes.StoreCart);
+    expect(view.shipping).toBeNull();
+    expect(view.items[0]).toMatchObject({ variantTitle: "4 mm · white" });
+    expect(view.items[0]).not.toHaveProperty("thumbnail");
+  });
+
+  it("an empty cart", () => {
+    expect(toCartView({ id: "c", items: [] } as unknown as HttpTypes.StoreCart)).toMatchObject({
+      count: 0,
+      subtotal: 0,
+      total: 0,
+      items: [],
+    });
+  });
+});

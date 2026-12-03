@@ -54,7 +54,7 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 | `MEILI_SEARCH_KEY` | storefront | public by design; limited to index `products` |
 | `JWT_SECRET`, `COOKIE_SECRET` | medusa | rotate before launch (#124) |
 | `AUTH_MFA_ENCRYPTION_KEY` | medusa | core MFA |
-| `APP_ENCRYPTION_KEY` (+ `APP_ENCRYPTION_KEY_PREV` during rotation) | medusa | AES-256-GCM for integration keys and secret settings |
+| `SETTINGS_ENCRYPTION_KEY` (64 hex), `SETTINGS_ENCRYPTION_KEY_VERSION` (+ `SETTINGS_ENCRYPTION_KEY_V<n>` during rotation) | medusa | AES-256-GCM for integration keys and secret settings (`src/lib/secrets/encryption.ts`, #432). **The owner keeps an encrypted offline copy**; if it is lost, every stored key must be re-entered |
 | `PAYLOAD_SECRET` | storefront | Payload session signing |
 | `REVALIDATE_SECRET` | worker, storefront | HMAC for `/api/revalidate` |
 | `MEDUSA_PUBLISHABLE_KEY` | storefront | created by the seed; not secret, but environment-specific |
@@ -71,7 +71,7 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 `.env.example` in git lists every variable with a dummy value (#2). gitleaks runs in CI and as a pre-commit hook (#124).
 
 ### 3.2 In the admin, encrypted in the DB (owner decision)
-Email provider API key at launch. Later: payment gateways, couriers, SMS, social login keys. They are entered in Admin → Integrations, encrypted with `APP_ENCRYPTION_KEY`, shown masked, and every change is audited (modules-and-apis §1.10). **Sandbox keys only on staging; live keys only on production.**
+Email provider API key at launch. Later: payment gateways, couriers, SMS, social login keys. They are entered in Admin → Integrations, encrypted with `SETTINGS_ENCRYPTION_KEY`, shown masked, and every change is audited (modules-and-apis §1.10). **Sandbox keys only on staging; live keys only on production.**
 
 ### 3.3 Where secrets are kept off-server
 In the team password manager (a free tier such as Bitwarden Free or the client's own), one vault per installation: the env file, the age private key, the Cloudflare and R2 tokens. Rotation: on offboarding, on a suspected leak, and yearly (#124).
@@ -100,7 +100,7 @@ flowchart LR
 
 ### 4.2 First install (one bootstrap path)
 1. Create the host, the Cloudflare zone and tunnel, the R2 buckets and tokens (all in TMEBD's name, #119–#121).
-2. Write the env file from the vault. `deploy.sh vX.Y.Z --first-install` runs the migrations, then **`seed`**: store, BDT region, VAT setting, sales channel `web`, the **showroom stock location**, store pickup and delivery options, the 10 roles, business settings and theme preset from `clients/tmebd/`, the publishable key, and the Meilisearch keys and index settings.
+2. Write the env file from the vault. Generate `SETTINGS_ENCRYPTION_KEY` once (`openssl rand -hex 32`) and give the owner an encrypted offline copy (HANDOFF §2 "Secrets backup") before any key is entered in admin. `deploy.sh vX.Y.Z --first-install` runs the migrations, then **`seed`**: store, BDT region, VAT setting, sales channel `web`, the **showroom stock location**, store pickup and delivery options, the 10 roles, business settings and theme preset from `clients/tmebd/`, the publishable key, and the Meilisearch keys and index settings.
 3. `npx medusa user -e $BOOTSTRAP_ADMIN_EMAIL -p $BOOTSTRAP_ADMIN_PASSWORD`. The seed assigns that user the **Owner** role. The owner signs in, changes the password, and the bootstrap variables are deleted from the env file. The wrapper is `pnpm --filter @technova/backend user:bootstrap` (it reads the env, never sources the env file as a shell script). **The Medusa user CLI only accepts the password as a command-line argument, so it is visible in the process list (`ps`) while the command runs:** run it once on the fresh host with no other users logged in, and treat that password as temporary (changed at first login).
 4. Create the first Payload editor user (a CLI script) for the Content & SEO person.
 5. Import the catalogue (#64), reindex search, and enter the stock count (#78, due 9 Dec).
@@ -133,7 +133,7 @@ flowchart LR
 | Release tags and the deploy script | Postgres DBs and DB users, Redis, Meilisearch keys and index |
 | Our team's tooling and runbooks | Cloudflare zone, tunnel, Access policy, purge token |
 | | R2 buckets and bucket-scoped tokens |
-| | Env file, `APP_ENCRYPTION_KEY`, JWT/cookie secrets |
+| | Env file, `SETTINGS_ENCRYPTION_KEY`, JWT/cookie secrets |
 | | Medusa admin users, Payload users, integration keys |
 | | Backups and the age key |
 | | Accounts in the client's name (#119–#122) |

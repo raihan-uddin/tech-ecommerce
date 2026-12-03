@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { MedusaError, Modules } from "@medusajs/framework/utils";
@@ -33,18 +34,50 @@ export async function assertNotLastActiveOwner(container: MedusaContainer, userI
   }
 }
 
-/** DELETE /admin/users/:id (core route): refuse deleting the last active Owner. */
+/** Longest a user delete may hold the Owner lock if its response never comes (seconds). */
+export const DELETE_LOCK_SECONDS = 30;
+
+/**
+ * DELETE /admin/users/:id (core route): refuse deleting the last active Owner. The Owner lock
+ * is held from the check until the core handler has responded, so two overlapping deletes of
+ * the last two Owners cannot both pass the check (#659 P1).
+ */
 export async function protectLastOwner(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
+  const locking = req.scope.resolve(Modules.LOCKING);
+  const ownerId = `delete-user:${randomUUID()}`;
+  // Wait up to 10 s for a running Owner change (acquire() throws while the key is taken).
+  for (let waited = 0; ; waited += 100) {
+    try {
+      await locking.acquire(OWNER_LOCK, { ownerId, expire: DELETE_LOCK_SECONDS });
+      break;
+    } catch (err) {
+      if (waited >= 10_000) throw err;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  let held = true;
+  const release = () => {
+    if (!held) return;
+    held = false;
+    void locking.release(OWNER_LOCK, { ownerId }).catch(() => undefined);
+  };
   try {
-    await withOwnerLock(req.scope, () => assertNotLastActiveOwner(req.scope, req.params.id!));
+    await assertNotLastActiveOwner(req.scope, req.params.id!);
   } catch (err) {
+    release();
     res.status(400).json({ type: "not_allowed", message: (err as Error).message });
     return;
   }
+  const end = res.end.bind(res) as (...args: unknown[]) => MedusaResponse;
+  res.end = ((...args: unknown[]) => {
+    const out = end(...args);
+    release();
+    return out;
+  }) as typeof res.end;
   next();
 }
 

@@ -10,6 +10,7 @@ import {
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import productBrandLink from "../../links/product-brand";
 import { BRAND_MODULE } from "../../modules/brand";
+import { syncSearchStep } from "../search/sync-search-step";
 import type BrandModuleService from "../../modules/brand/service";
 
 // Brands admin (#299, `catalogue.edit`). Each write ends with a fail-closed audit entry (#294).
@@ -114,6 +115,7 @@ export const updateBrandWorkflow = createWorkflow("update-brand", (input: Update
       after: result.after,
     })),
   );
+  syncSearchStep(transform({ input }, ({ input }) => ({ brand_ids: [input.id] })));
   return new WorkflowResponse(transform({ result }, ({ result }) => result.after));
 });
 
@@ -154,5 +156,6 @@ export const deleteBrandWorkflow = createWorkflow("delete-brand", (input: Delete
       before,
     })),
   );
+  syncSearchStep(transform({ input }, ({ input }) => ({ brand_ids: [input.id] })));
   return new WorkflowResponse(before);
 });

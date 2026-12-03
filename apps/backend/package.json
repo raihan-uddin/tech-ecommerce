@@ -14,12 +14,15 @@
     "db:migrate": "medusa db:migrate",
     "seed": "medusa exec ./src/scripts/seed-store.ts",
     "import:catalogue": "medusa exec ./src/scripts/import-catalogue.ts",
+    "import:images": "medusa exec ./src/scripts/attach-images.ts",
+    "search:reindex": "medusa exec ./src/scripts/search-reindex.ts",
     "user:bootstrap": "node scripts/bootstrap-admin.mjs"
   },
   "engines": {
     "node": ">=26 <27"
   },
   "dependencies": {
+    "@fontsource/hind-siliguri": "5.3.0",
     "@medusajs/admin-sdk": "2.23.1",
     "@medusajs/cli": "2.23.1",
     "@medusajs/framework": "2.23.1",
@@ -30,7 +33,9 @@
     "@tanstack/react-query": "5.107.1",
     "@technova/clients": "workspace:*",
     "@technova/permissions": "workspace:*",
-    "ioredis": "6.1.1"
+    "@technova/ui": "workspace:*",
+    "ioredis": "6.1.1",
+    "react-router-dom": "7.18.5"
   },
   "devDependencies": {
     "@medusajs/test-utils": "2.23.1",

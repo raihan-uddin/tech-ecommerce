@@ -47,7 +47,7 @@
 | Links | `product_category` 1—* `category_attribute`; `product` 1—* `product_attribute_value` |
 | Workflows | `upsert-attribute`, `set-category-attributes` (order, facet on/off), `set-product-attribute-values` (typed validation against the attribute) |
 | Admin API | Built (#302): `GET /admin/attributes` (`?category_id=` → that category's attributes in facet order with `{rank, is_facet, display}`) (`catalogue.view`); `GET /admin/products/:id/attributes` → `{attributes, values}` (the categories' attributes plus any the product already has a value for) (`catalogue.view`); `POST /admin/products/:id/attributes {values:[{attribute_id, value}]}` = full replace, typed validation, audited `product.attributes.update`, emits `attribute.product.updated {product_id}` (`catalogue.edit_content` or `catalogue.edit`). Not built yet: `POST /admin/attributes`, `POST /admin/attributes/:id`, `GET/POST /admin/categories/:id/attributes` (`catalogue.edit`) |
-| Store API | `GET /store/categories/:handle/facets`: facet definitions (labels `{en,bn}`, type, unit, order). Counts come from Meilisearch. Product reads accept `fields=+attributes.*`. |
+| Store API | `GET /store/categories/:handle/facets` (publishable key) → `{category: {id, handle}, facets: [{key, label: {en, bn}, type, unit, display: "checkbox" \| "range", options: [{value, label: {en, bn}}] \| null}]}`: the category's `is_facet` attributes in `rank` order; `key` = Meilisearch `attrs.<key>`. Brand, price and stock facets are generic (not listed). 404 for an unknown or inactive category. Counts come from Meilisearch. Product reads accept `fields=+attribute_values.*,+attribute_values.attribute.*` (incl. `options`). |
 | Events | `attribute.category.updated` → update Meilisearch `filterableAttributes`; `attribute.product.updated` → batch |
 | Admin UI | route `Catalogue → Attributes`; widgets `product_category.details.after` (facets), `product.details.after` (spec values) |
 
@@ -55,7 +55,7 @@
 | Kind | Items |
 |---|---|
 | Logic | a `getStockState(variantIds)` helper in `apps/backend/src/lib/stock-state.ts`: sums `available_quantity` over the `web` channel's locations and applies the `shop_settings.stock` thresholds (`in_stock_min` default 4) → `in_stock` / `low_stock` (with N) / `out_of_stock` |
-| Store API | product reads return `stock_state` and `available_qty` (capped for display) via a route middleware on `/store/products*` |
+| Store API | `/store/products` and `/store/products/:id` return `stock_state` (`in` | `low` | `out`) on each product and variant, plus `low_stock_qty` **only when low**; `inventory_quantity` is removed even when requested (`src/lib/store-stock.ts`) |
 | Events | `inventory-level.updated`, `reservation-item.created/deleted` → batch; if the state changed → reindex + revalidate + PDP purge; `out_of_stock → in/low` → emits `stock.restocked {variant_id}` for `demand` |
 
 ### 1.5 `demand` (notify me, request this product): backend-engineer (API) + storefront-engineer (forms) + admin-engineer (board) · #321–#324, #185, #186
@@ -112,7 +112,7 @@
 | Kind | Items |
 |---|---|
 | Launch use | the email provider (Brevo or Resend free tier) for order emails, demand notices and staff invites. Later: social login keys, gateways, couriers, SMS. |
-| Service | `getConfig(slug)` (server-only, decrypted with `APP_ENCRYPTION_KEY`), `setConfig`, `testConnection` |
+| Service | `getConfig(slug)` (server-only, decrypted with `SETTINGS_ENCRYPTION_KEY`); writes through the `update-integration-connector` workflow (secrets encrypted in the route, so only ciphertext reaches the workflow) |
 | Admin API | `GET /admin/integrations` (`integrations.keys.view_status`: status only, secrets masked `••••1234`); `POST /admin/integrations/:slug` (`integrations.keys.edit`; write-only secret fields; audited without the values); `POST /admin/integrations/:slug/test` |
 | Notification provider | a Medusa notification provider `email-brevo` (or `email-resend`) that reads its key from this store at send time. Order emails: `order.placed`, `order.canceled`, `order.fulfillment_created` (tracking number), COD confirmation; templates are code (React Email or MJML) with EN + বাংলা |
 | Admin UI | settings route `Integrations` (email card only at launch) |
@@ -136,7 +136,7 @@
 | Home delivery, manual courier | a manual fulfilment provider with delivery options and fees per zone (Dhaka / outside Dhaka) from seed; staff create the fulfilment and enter the courier name + tracking number (core fulfilment labels) → `order.fulfillment_created` email | backend-engineer |
 | VAT | the Medusa tax region `bd` default rate, seeded from `client.json` `seed.tax` and edited in Medusa admin (product-owner decision 3 Dec 2026; a `shop_settings` sync may come later) | backend-engineer |
 | One stock location | seed "Showroom" linked to the `web` sales channel | backend-engineer |
-| Search sync | `search` module (Meilisearch client) + `sync-search-products` workflow + nightly reindex job (ADR 0007) | backend-engineer |
+| Search sync | `src/lib/search/*` (small HTTP client, document builder, settings) + subscriber `search-sync` + `pnpm --filter @technova/backend search:reindex` (ADR 0007; contract in §2.1) + nightly job `src/jobs/search-reindex.ts` | backend-engineer |
 | Revalidation | worker subscriber → storefront `/api/revalidate` (HMAC) + Cloudflare URL purge (ADR 0006) | backend-engineer + storefront-engineer |
 | Import | `import-erp-catalogue` workflow (idempotent per `external_id`) + `pnpm --filter backend import:tmebd` script (#57, #64, #67) | data-engineer |
 
@@ -152,6 +152,52 @@ Rules:
 - Locale comes from the route (`/` or `/bn`) and is passed to every read (Medusa translations, Payload `locale`, Meilisearch `*_bn` fields).
 - No component calls `fetch` directly; everything goes through `lib/data` (one place for tags and errors).
 - Errors: network → 503 page; not found → `notFound()`.
+
+### 2.1 Search index contract (#161, #155; ADR 0007), set 3 Dec 2026
+The storefront queries Meilisearch **directly** (server: `lib/search.ts`; browser autocomplete via Caddy), with the search-only key limited to index `products`. There is **no** backend search route. The backend only writes the index (`MEILISEARCH_HOST` + `MEILISEARCH_API_KEY` = the backend-scoped key).
+
+**Index** `products`, primary key `id`, one document per **published** product (drafts, deleted and unpublished products are removed).
+
+| Field | Type | Search | Filter | Sort | Notes |
+|---|---|---|---|---|---|
+| `id`, `handle` | string | | | | link: `/{handle}` |
+| `title` | string | yes (3rd) | | | English at launch |
+| `model_number` | string \| null | yes (1st) | | | from product `metadata.model_number` |
+| `model_compact` | string \| null | yes (2nd, no typos) | | | lower case, `-` `/` `.` `_` spaces removed: `ipc3612` finds `IPC3612LB-AF28K-DL` |
+| `brand`, `brand_handle` | string \| null | `brand` yes | `brand_handle` | | facet on `brand_handle`; names from `/store/brands` |
+| `category_ids`, `category_handles` | string[] | | yes | | the product's categories **and all ancestors** (a parent facet works) |
+| `category_names_en`, `category_names_bn` | string[] | yes | | | `name_bn` from category metadata |
+| `category_paths` | string[] | | | | `"CCTV > IP Camera"`, one per assigned category (display) |
+| `attrs.<key>` | string \| string[] \| number \| boolean | | yes (any key) | | typed attribute values: `enum`/`text` string, `enum_multi` string[], `number` number (use `>=`, `<=`, `TO`), `boolean`. Keys and labels `{en,bn}` from the attribute definitions |
+| `price` | number \| null | | yes | yes | lowest base price, whole BDT; `null` when call for price or unpriced (sorts last) |
+| `call_for_price` | boolean | | yes | | hide price and Add to cart |
+| `stock_state` | `in` \| `low` \| `out` | | yes | | same values as the Store API; from stock summed over locations vs `shop_settings.stock.in_stock_min` (default 4) |
+| `in_stock` | boolean | | yes | | `stock_state != out` ("In stock only" toggle) |
+| `stock_rank` | 0 \| 1 \| 2 | | | yes | in, low, out; last ranking rule, so out of stock sorts last |
+| `seo_noindex` | boolean | | yes | | |
+| `thumbnail` | string \| null | | | | |
+| `created_at` | number | | | yes | Unix seconds ("Newest") |
+
+**Never in the index:** cost, margin, supplier, the exact stock quantity (no `inventory_quantity`, no counts; `low_stock_qty` only on the Store API).
+
+**Settings:** ranking rules `words, sort, typo, proximity, attribute, exactness, stock_rank:asc` (relevance first, exact model wins; a caller `sort` applies right after word matching). Typo tolerance on, off for numbers (`4MP` ≠ `8MP`) and for `model_compact`. Synonyms: common CCTV/IT terms in English, Banglish and বাংলা (`src/lib/search/settings.ts`) plus optional `clients/<id>/search/synonyms.json`. `faceting.maxValuesPerFacet` 100; `pagination.maxTotalHits` 5000.
+
+**Queries the storefront sends** (`POST /indexes/products/search`):
+| Listing state | Meilisearch parameter |
+|---|---|
+| `?q=` | `q` |
+| `page`, `limit` (20/40/60) | `page`, `hitsPerPage` (gives `totalHits`, `totalPages`) |
+| sort `recommended` | no `sort` |
+| sort `price_asc` / `price_desc` / `newest` | `sort: ["stock_rank:asc", "price:asc"]` / `["stock_rank:asc", "price:desc"]` / `["stock_rank:asc", "created_at:desc"]` |
+| `in_stock=1` | `filter: "in_stock = true"` |
+| category page | `filter: 'category_handles = "<handle>"'` |
+| brand | `filter: 'brand_handle IN ["a", "b"]'` |
+| spec filters | `filter: 'attrs.<key> = "<value>"'`, numbers `attrs.<key> >= n` |
+| facets | `facets: ["brand_handle", "stock_state", "attrs.<key>", …]` (the category's facet attributes) → `facetDistribution` counts; `facetStats.price` for the price slider |
+
+Quote filter values with `"` and escape `"` and `\` inside them; take attribute keys only from the facet definitions (`[a-z0-9_]+`).
+
+**Freshness:** subscriber `search-sync` re-indexes the affected products on `product.*`, `product-variant.*` (incl. price edits), `product-category.updated`, `inventory-item.updated` and inventory module level/reservation events; usually within a second or two. Our own workflows (brand, attribute values, price info) end with `syncSearchStep({brand_ids | product_ids | variant_ids})` (`src/workflows/search/sync-search-step.ts`). A **nightly job** (`src/jobs/search-reindex.ts`, 03:00 Dhaka) runs the full reindex; run `search:reindex` by hand after the catalogue import.
 
 ## 3. Payload (in the storefront): storefront-engineer (collections) + admin-engineer (admin theme) · #574–#589
 | Kind | Items |
