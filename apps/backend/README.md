@@ -111,6 +111,29 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - **Courier name:** Medusa's shipment workflow drops `metadata`, so `POST /admin/orders/:id/fulfillments/:fid/shipments` takes `additional_data: {courier}` (string, trimmed, max 60, optional; `orders.fulfil`) and the `shipmentCreated` hook (`src/workflows/hooks/shipment-courier.ts`) saves it as the fulfilment's `metadata.courier`.
 - **Customers never see staff metadata:** the Store order routes (`/store/orders*`, `/store/customers/me/orders*`) keep only allowlisted `metadata` keys at any depth (`src/lib/order-privacy.ts`): `courier`, and `pickup_ready` reduced to `{at}`. Everything else (`cod_call`, future keys) is removed. Add a key there only if customers may see it.
 
+## Customer login (phonepass, #213)
+
+Customers sign in with a Bangladesh mobile number (or their email) and a password. The auth provider `phonepass` (`src/modules/auth-phonepass`) runs alongside core's `emailpass`; the routes and middlewares are in `src/lib/phonepass.ts` and `src/api/auth/customer/phonepass/`.
+
+- **One account per number.** Numbers are stored as `01XXXXXXXXX` (`src/lib/bd-mobile.ts`; `01…`, `+8801…`, `8801…`, spaces, dashes and Bangla digits all normalise to it). The login is the provider identity's `entity_id`, and core's unique index on `provider_identity (entity_id, provider)` allows one login per number. A phonepass customer's phone is set from the login and cannot be changed in the store (`POST /store/customers/me` with another number → 400). Other accounts (emailpass) may add a number that no account has (409 `phone_taken` otherwise).
+- **Password:** 10–128 characters with at least one digit. Hashed with Node's scrypt (N=2^15, r=8, p=1, as emailpass) and a random salt, compared in constant time.
+- **API** (no publishable key needed on `/auth/*`):
+
+  | Call                                                                                   | Answer                                                                           |
+  | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+  | `POST /auth/customer/phonepass/register {phone, password, email?}`                     | 200 `{token}` (registration token), 409 `{code: "phone_taken"}`, 400             |
+  | `POST /store/customers {first_name, last_name, email?, …}` with that token             | 200 `{customer}`; email is optional for phonepass logins                         |
+  | `POST /auth/customer/phonepass {identifier, password}` (phone in any format, or email) | 200 `{token}`, 401 "Wrong phone/email or password" (same for every failure), 429 |
+  | `POST /auth/session` with the token                                                    | session cookie, as emailpass                                                     |
+  | `POST /auth/customer/phonepass/reset-password {identifier, locale?: "en" \| "bn"}`     | always 201, before any lookup                                                    |
+  | `POST /auth/customer/phonepass/update {token, password}`                               | 200, 401 (expired, used or not a reset token), 400                               |
+
+- **Rate limits** (15-minute windows, `src/lib/rate-limit.ts`): login 5 failed attempts per number/email and 30 per IP (only 401s count; many mobile users share one IP); register 5 per number, 20 per IP; reset 3 per identifier, 10 per IP; update 10 per IP.
+- **Reset by email:** only accounts with an email get a link. It is valid for 30 minutes and works once (core's `auth_password_reset_token`, consumed on use). It is sent straight through Brevo (the `email` connector) to `/account/reset-password` or `/bn/account/reset-password`, so the link is never stored in a notification row or an event and never logged. Without a configured email connector, nothing is sent (a warning is logged).
+- **Phone-only accounts at the showroom** (no SMS at launch): a staff member allowed to edit customers (`orders.create`: Owner, Manager, Order manager, Sales/Showroom) checks the customer's identity in person (NID or a call to the number), then adds the customer's email in Medusa admin (Customers → the customer → Edit). The customer then uses "Forgot password" with that email. The edit goes through the RBAC guard and is written to the audit log (field names only). Staff never see or set the password. Do not change a phonepass customer's phone in admin: the login stays on the old number.
+
+**Threat assumptions:** an attacker can script the public routes and use many IPs; customers reuse weak passwords. The register route says when a number is taken (the design asks for "Sign in instead"), so it can confirm that a number has an account; it is rate-limited. Login and reset answers do not reveal whether an account exists. Tokens are Medusa JWTs (1 day): after a password change, older tokens can no longer be refreshed but stay valid until they expire (core behaviour, same as emailpass). Staff who can edit customers are trusted to verify identity before adding an email.
+
 ## Migrations and rollback
 
 - Every custom module (`src/modules/*/migrations`) has a reversible migration: `npx medusa db:rollback <module>` (e.g. `brand`) runs its `down()` and drops that module's tables.

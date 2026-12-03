@@ -3,12 +3,16 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
 import { BREVO_API } from "../../src/lib/email/brevo";
 import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PHONEPASS, WRONG_CREDENTIALS } from "../../src/modules/auth-phonepass/policy";
 import { CONNECTORS } from "../../src/modules/integrations/catalog";
 import { prepareValues } from "../../src/modules/integrations/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
 import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
 
@@ -288,6 +292,54 @@ medusaIntegrationTestRunner({
           }
           await new Promise((r) => setTimeout(r, 500));
           expect(sent).toHaveLength(0);
+        });
+
+        it("showroom: staff add an email to a phone-only account, audited; then the link works", async () => {
+          const container = getContainer();
+          await configureEmail(container);
+          await seedRoles(container);
+          const customer = await signUp("01712345678");
+
+          // Deny by default: a role without orders.create cannot edit customers.
+          const warehouse = await staffUser(container, "warehouse_stock");
+          const denied = await api.post(
+            `/admin/customers/${customer.id}`,
+            { email: "rahim@example.test" },
+            { headers: warehouse.headers, ...ok },
+          );
+          expect(denied.status).toBe(403);
+
+          const showroom = await staffUser(container, "sales_showroom");
+          const edit = await api.post(
+            `/admin/customers/${customer.id}`,
+            { email: "rahim@example.test" },
+            { headers: showroom.headers, ...ok },
+          );
+          expect(edit.status).toBe(200);
+
+          const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          let entries: { after: unknown }[] = [];
+          for (const end = Date.now() + 5000; !entries.length && Date.now() < end;) {
+            entries = (await audit.listAuditEntries({ entity_id: customer.id })) as typeof entries;
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          expect(entries).toHaveLength(1);
+          expect(JSON.stringify(entries[0]!.after)).not.toContain("rahim@example.test");
+
+          await api.post(
+            "/auth/customer/phonepass/reset-password",
+            { identifier: "rahim@example.test" },
+            ok,
+          );
+          const [email] = await waitForEmails(1);
+          expect(email!.to).toBe("rahim@example.test");
+          const update = await api.post(
+            "/auth/customer/phonepass/update",
+            { token: tokenIn(email!.text), password: "new-password-42" },
+            ok,
+          );
+          expect(update.status).toBe(200);
+          expect((await login("01712345678", "new-password-42")).status).toBe(200);
         });
 
         it("refuses a weak new password (400) and an expired or session token (401)", async () => {
