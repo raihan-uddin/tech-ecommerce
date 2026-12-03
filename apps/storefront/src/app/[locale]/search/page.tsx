@@ -132,7 +132,6 @@ export default async function SearchPage({ params, searchParams }: Props) {
                 sortOptions={sortOptions}
                 limitOptions={["20", "40", "60"].map((v) => ({ value: v, label: v }))}
                 labels={{
-                  filters: tCategory("filters"),
                   availability: tCategory("availability"),
                   inStockOnly: tCategory("inStockOnly"),
                   sort: tCategory("sort"),
@@ -147,6 +146,8 @@ export default async function SearchPage({ params, searchParams }: Props) {
                 locale={locale}
                 t={tProduct}
                 priorityCount={2}
+                // No section heading above the results here: cards follow the page's h1.
+                headingLevel={2}
                 columns={sidebar ? 4 : 5}
               />
             ) : (

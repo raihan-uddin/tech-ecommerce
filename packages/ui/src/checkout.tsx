@@ -107,7 +107,7 @@ export function RadioCardGroup({
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-body font-semibold text-fg-primary">{o.title}</span>
               {o.description ? (
-                <span className="text-caption text-fg-muted">{o.description}</span>
+                <span className="text-caption text-fg-secondary">{o.description}</span>
               ) : null}
             </span>
             {o.meta ? (

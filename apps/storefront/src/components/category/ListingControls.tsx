@@ -3,7 +3,6 @@
 import { Button, Checkbox, Select, type SelectOption } from "@technova/ui";
 
 export interface ListingControlsLabels {
-  filters: string;
   availability: string;
   inStockOnly: string;
   sort: string;
@@ -42,7 +41,6 @@ export function ListingControls({
     <form
       method="get"
       action={action}
-      aria-label={labels.filters}
       onChange={(e) => e.currentTarget.requestSubmit()}
       className="flex min-w-0 flex-1 items-end gap-5 lg:flex-none"
     >
