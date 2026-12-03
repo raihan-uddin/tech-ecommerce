@@ -1,0 +1,3 @@
+# False positives only. Each line: <commit>:<file>:<rule>:<line>
+# Figma file key (public id that appears in every Figma URL, not a secret)
+6162d2a40ccd2551cca697805251ca5b668c6787:tools/backlog/BRIEF.md:generic-api-key:9
