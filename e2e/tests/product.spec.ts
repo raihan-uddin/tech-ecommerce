@@ -22,10 +22,8 @@ test("in-stock product: title, breadcrumb, price, Product + Offer JSON-LD, canon
     "href",
     /\/uniview-ipc2101-3mp$/,
   );
-  await expect(page.locator('link[rel="alternate"][hreflang="bn"]')).toHaveAttribute(
-    "href",
-    /\/bn\/uniview-ipc2101-3mp$/,
-  );
+  // /bn product pages are noindex until translated, so no hreflang set (#258).
+  await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
   await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
   const ld = await ldTypes(page);
   expect(ld.map((x) => x["@type"])).toEqual(["BreadcrumbList", "Product"]);
@@ -90,7 +88,9 @@ test("stock_state in, no inventory_quantity in the payload: Add to cart is shown
   await expect(page.getByRole("button", { name: "Add to cart" }).first()).toBeVisible();
 });
 
-test("call for price: no price, no Add to cart, hotline CTA, no Offer", async ({ page }) => {
+test("call for price: no price, no Add to cart, hotline CTA, no Product JSON-LD", async ({
+  page,
+}) => {
   await page.goto("/hikvision-ipc2107-3mp");
   await expect(page.getByText("Call for price").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Add to cart" })).toHaveCount(0);
@@ -98,8 +98,8 @@ test("call for price: no price, no Add to cart, hotline CTA, no Offer", async ({
     "href",
     /^tel:/,
   );
-  const ld = await ldTypes(page);
-  expect(ld[1]).not.toHaveProperty("offers");
+  // No Offer means no valid Product (Rich Results error): breadcrumb only.
+  expect((await ldTypes(page)).map((x) => x["@type"])).toEqual(["BreadcrumbList"]);
 });
 
 test("no photo: placeholder and noindex", async ({ page }) => {
