@@ -12,6 +12,7 @@ seo_description: "Call {{business.tradingName}} on {{contact.hotline}} or visit 
 Call us, email us or visit the showroom. We are happy to help you choose the right CCTV or security product.
 
 ## Phone
+
 - Hotline: {{contact.hotline}}
 - {{contact.phones}}
 
@@ -27,9 +28,11 @@ Call us, email us or visit the showroom. We are happy to help you choose the rig
 {{hours}}
 
 ## About an order
+
 Please have your **order number** and the **mobile number** you ordered with ready. You can also check your order yourself on the [order tracking page](/track-order).
 
 ## Business details
+
 - Legal name: {{business.legalName}}
 - Trade licence: {{legal.tradeLicence}}
 - TIN: {{legal.tin}}

@@ -379,5 +379,8 @@
     "accept": "Accept",
     "reject": "Reject",
     "settings": "Cookie settings"
+  },
+  "content": {
+    "pages": "Help and policies"
   }
 }

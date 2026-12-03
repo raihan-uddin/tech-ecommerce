@@ -20,6 +20,7 @@ import {
   type ServiceHighlight,
   type Weekday,
 } from "../../lib/data/settings.ts";
+import { hasContentPage } from "../../lib/content.ts";
 import { routes } from "../../lib/routes.ts";
 
 export type FooterT = Awaited<ReturnType<typeof getTranslations<"footer">>>;
@@ -116,6 +117,23 @@ export function Footer({
     : [];
   const social = SOCIAL.filter((k) => s?.social?.[k]);
   const hours = s?.opening_hours ?? [];
+  // Info pages: a client without the page's text gets no link (lib/content.ts).
+  const careLinks = (
+    [
+      ["trackOrder", routes.trackOrder, "track-order"],
+      ["howToBuy", routes.howToBuy, "how-to-buy"],
+      ["delivery", routes.delivery, "delivery"],
+      ["warranty", routes.warranty, "warranty"],
+    ] as const
+  ).filter(([, , slug]) => hasContentPage(slug, locale));
+  const companyLinks = (
+    [
+      ["about", routes.about, "about"],
+      ["contact", routes.contact, "contact"],
+      ["terms", routes.terms, "terms"],
+      ["privacy", routes.privacy, "privacy"],
+    ] as const
+  ).filter(([, , slug]) => hasContentPage(slug, locale));
 
   return (
     <footer className="bg-surface-dark text-fg-inverse">
@@ -204,14 +222,7 @@ export function Footer({
         </Column>
 
         <Column title={t("customerCare")}>
-          {(
-            [
-              ["trackOrder", routes.trackOrder],
-              ["howToBuy", routes.howToBuy],
-              ["delivery", routes.delivery],
-              ["warranty", routes.warranty],
-            ] as const
-          ).map(([key, path]) => (
+          {careLinks.map(([key, path]) => (
             <li key={key}>
               <a href={href(path, locale)} className={link}>
                 {t(key)}
@@ -240,22 +251,17 @@ export function Footer({
           ) : null}
         </Column>
 
-        <Column title={t("company")}>
-          {(
-            [
-              ["about", routes.about],
-              ["contact", routes.contact],
-              ["terms", routes.terms],
-              ["privacy", routes.privacy],
-            ] as const
-          ).map(([key, path]) => (
-            <li key={key}>
-              <a href={href(path, locale)} className={link}>
-                {t(key)}
-              </a>
-            </li>
-          ))}
-        </Column>
+        {companyLinks.length ? (
+          <Column title={t("company")}>
+            {companyLinks.map(([key, path]) => (
+              <li key={key}>
+                <a href={href(path, locale)} className={link}>
+                  {t(key)}
+                </a>
+              </li>
+            ))}
+          </Column>
+        ) : null}
       </div>
 
       <div className="border-t border-line-strong">

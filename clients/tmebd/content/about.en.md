@@ -14,6 +14,7 @@ seo_description: "{{business.tradingName}} sells CCTV cameras, recorders, networ
 **[TMEBD to confirm: a short history, e.g. when the shop started and what it is known for.]**
 
 ## Why buy from us
+
 - **Visit our showroom.** See the products and talk to our team at {{address.full}}.
 - **Delivery across Bangladesh** by courier, or pick up your order from the showroom for free.
 - **Pay when you receive it.** Cash on delivery, or pay at the showroom.
@@ -21,6 +22,7 @@ seo_description: "{{business.tradingName}} sells CCTV cameras, recorders, networ
 - **Installation available** for CCTV systems: ask us and we'll call you. **[TMEBD to confirm]**
 
 ## Visit or call us
+
 - Showroom: {{address.full}} ([Get directions]({{address.mapUrl}}))
 - Hotline: {{contact.hotline}}
 - Opening hours: {{hours}}

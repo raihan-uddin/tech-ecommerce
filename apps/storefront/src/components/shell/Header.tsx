@@ -13,7 +13,8 @@ import type { Locale } from "next-intl";
 import type { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
-import { routes } from "../../lib/routes.ts";
+import { hasContentPage } from "../../lib/content.ts";
+import { accountsLive, routes } from "../../lib/routes.ts";
 import { MegaMenuEscape } from "./MegaMenuEscape.tsx";
 import { MenuButton } from "./MenuButton.tsx";
 
@@ -183,16 +184,18 @@ export function Header(p: HeaderProps) {
             {p.tagline ? <span className="truncate">{p.tagline}</span> : null}
             {phone}
           </p>
-          <a
-            href={href(routes.trackOrder, locale)}
-            className={cx(
-              "inline-flex items-center gap-1.5 font-semibold text-fg-secondary hover:text-brand-primary-text",
-              focus,
-            )}
-          >
-            <IconTruck size={16} />
-            {t("trackOrder")}
-          </a>
+          {hasContentPage("track-order", locale) ? (
+            <a
+              href={href(routes.trackOrder, locale)}
+              className={cx(
+                "inline-flex items-center gap-1.5 font-semibold text-fg-secondary hover:text-brand-primary-text",
+                focus,
+              )}
+            >
+              <IconTruck size={16} />
+              {t("trackOrder")}
+            </a>
+          ) : null}
           {p.localeSwitch}
         </div>
       </div>
@@ -202,16 +205,18 @@ export function Header(p: HeaderProps) {
             <Logo logo={p.logo} name={p.name} surface="dark" height={40} />
           </a>
           <SearchForm locale={locale} t={t} />
-          <a
-            href={href(routes.account, locale)}
-            className={cx("flex shrink-0 items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
-          >
-            <IconUser />
-            <span className="flex flex-col">
-              <span className="text-body font-semibold">{t("account")}</span>
-              <span className="text-caption text-fg-inverse/75">{t("signIn")}</span>
-            </span>
-          </a>
+          {accountsLive ? (
+            <a
+              href={href(routes.account, locale)}
+              className={cx("flex shrink-0 items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
+            >
+              <IconUser />
+              <span className="flex flex-col">
+                <span className="text-body font-semibold">{t("account")}</span>
+                <span className="text-caption text-fg-inverse/75">{t("signIn")}</span>
+              </span>
+            </a>
+          ) : null}
           <a
             href={href(routes.cart, locale)}
             className={cx("flex shrink-0 items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
