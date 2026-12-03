@@ -110,6 +110,8 @@ export default defineConfig({
     { resolve: "./src/modules/staff-rbac" },
     // Append-only audit log (data-model.md §2.10); our own, not Medusa Enterprise audit.
     { resolve: "./src/modules/audit-log" },
+    // Business details and store rules (data-model.md §2.8).
+    { resolve: "./src/modules/shop-settings" },
     {
       // COD = Medusa's built-in pp_system_default; pay at showroom = pp_showroom_default (#625).
       resolve: "@medusajs/medusa/payment",

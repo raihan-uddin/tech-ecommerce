@@ -214,6 +214,7 @@ export const SELF_AUDITED = [
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
   "/admin/variants/:id/cost",
+  "/admin/settings/:key",
 ];
 
 /**
