@@ -18,7 +18,7 @@ labels: ["type:client-input"]
 
 ## Details
 
-<!-- Format we need it in, where it goes (never commit secrets: credentials go to the vault). -->
+<!-- Format we need it in, where it goes (never commit secrets: integration keys go in admin settings, server secrets in the server env file). -->
 
 ## Acceptance criteria
 

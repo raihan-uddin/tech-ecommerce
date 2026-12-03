@@ -12,7 +12,7 @@ Read `docs/HANDOFF.md` (decisions) and `docs/WORKFLOW.md` (how we work) first. T
 - Work comes from GitHub issues. Set `status:in-progress` when you start, `status:blocked` when stuck, `status:in-review` when the PR is open.
 - Branch: `feat|fix|chore|docs|test|refactor|perf|ci/<issue#>-<slug>`, from `main`.
 - Commits: Conventional Commits with the issue, e.g. `feat(store): category filters (#42)`. Small commits; push after each deliverable.
-- PR to `main` with the template filled and `Closes #n`. **Never commit to or merge into `main`; only the owner merges.**
+- PR to `main` with the template filled and `Closes #n`. **Never commit to or merge into `main` yourself; the lead merges after guardrails, CI and review pass.**
 - Simplest code that meets the issue; no unrequested scope (WORKFLOW §9).
 
 ## Code rules
@@ -24,7 +24,7 @@ Read `docs/HANDOFF.md` (decisions) and `docs/WORKFLOW.md` (how we work) first. T
 
 ## Never commit
 
-- Secrets or env files (only `.env.example`, with dummy values). Integration keys go in admin settings; server secrets in the server env file and the vault.
+- Secrets or env files (only `.env.example`, with dummy values). Integration keys go in admin settings; server secrets in the server env file (owner keeps an encrypted offline copy).
 - Design exports (`.fig`, PDFs, image exports, zips): they go on GitHub Releases (WORKFLOW §8).
 - Files over 5 MB.
 
