@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vitest";
+import {
+  formatDateTime,
+  orderStatus,
+  pageOrders,
+  parseQuery,
+  parseTab,
+  progressOf,
+  timeline,
+  trackingStatus,
+  type OrderRow,
+  type Shipment,
+  type Tracking,
+} from "../src/lib/orders.ts";
+
+// Account order rules (#221, #238): the status a customer sees, tabs, search, pages, timeline.
+
+describe("orderStatus", () => {
+  it("follows the tracking route's order of checks", () => {
+    expect(orderStatus({ status: "canceled", fulfillment_status: "delivered" })).toBe("cancelled");
+    expect(orderStatus({ status: "pending", fulfillment_status: "delivered" })).toBe("delivered");
+    expect(orderStatus({ fulfillment_status: "partially_delivered" })).toBe("delivered");
+    expect(orderStatus({ fulfillment_status: "shipped" })).toBe("shipped");
+    expect(orderStatus({ fulfillment_status: "partially_shipped" })).toBe("shipped");
+    expect(
+      orderStatus({ fulfillment_status: "not_fulfilled", metadata: { pickup_ready: { at: "x" } } }),
+    ).toBe("ready_for_pickup");
+    // Packed but not handed over yet is still "processing" for the customer.
+    expect(orderStatus({ status: "pending", fulfillment_status: "fulfilled" })).toBe("processing");
+    expect(orderStatus({})).toBe("processing");
+  });
+});
+
+const row = (displayId: number, status: OrderRow["status"], title = "IP Camera"): OrderRow => ({
+  id: `order_${displayId}`,
+  displayId,
+  placedAt: "2026-12-01T00:00:00.000Z",
+  status,
+  total: 1000,
+  itemCount: 1,
+  titles: [title],
+});
+
+describe("pageOrders", () => {
+  const all = [
+    ...Array.from({ length: 11 }, (_, i) => row(1001 + i, "processing")),
+    row(1012, "ready_for_pickup"),
+    row(1013, "shipped", "Dahua NVR 8 channel"),
+    row(1014, "delivered"),
+    row(2013, "cancelled"),
+  ];
+
+  it("counts every tab over all orders; ready for pickup counts as processing", () => {
+    const { counts } = pageOrders(all, { tab: "shipped", q: "nvr", page: 1 });
+    expect(counts).toEqual({ all: 15, processing: 12, shipped: 1, delivered: 1, cancelled: 1 });
+  });
+
+  it("filters by tab and pages by 10", () => {
+    const p1 = pageOrders(all, { tab: "processing", q: "", page: 1 });
+    expect([p1.rows.length, p1.totalPages, p1.matches]).toEqual([10, 2, 12]);
+    const p2 = pageOrders(all, { tab: "processing", q: "", page: 2 });
+    expect(p2.rows.map((r) => r.displayId)).toEqual([1011, 1012]);
+  });
+
+  it("clamps a page that does not exist", () => {
+    expect(pageOrders(all, { tab: "all", q: "", page: 99 }).page).toBe(2);
+    expect(pageOrders(all, { tab: "all", q: "", page: Number.NaN }).page).toBe(1);
+    expect(pageOrders(all, { tab: "all", q: "", page: -3 }).page).toBe(1);
+    expect(pageOrders([], { tab: "all", q: "", page: 1 })).toMatchObject({
+      rows: [],
+      page: 1,
+      totalPages: 1,
+    });
+  });
+
+  it("searches the order number and product names, inside the tab", () => {
+    const find = (q: string, tab: "all" | "cancelled" = "all") =>
+      pageOrders(all, { tab, q, page: 1 }).rows.map((r) => r.displayId);
+    expect(find("1013")).toEqual([1013]);
+    expect(find("013")).toEqual([1013, 2013]);
+    expect(find("013", "cancelled")).toEqual([2013]);
+    expect(find("dahua nvr")).toEqual([1013]);
+    expect(find("zzz")).toEqual([]);
+  });
+});
+
+describe("query parsing", () => {
+  it("accepts only known tabs", () => {
+    expect(parseTab("shipped")).toBe("shipped");
+    expect(parseTab("returns")).toBe("all");
+    expect(parseTab(undefined)).toBe("all");
+    expect(parseTab(["shipped"])).toBe("all");
+  });
+
+  it("trims the search and drops the # of an order number", () => {
+    expect(parseQuery("  #1042 ")).toBe("1042");
+    expect(parseQuery(undefined)).toBe("");
+    expect(parseQuery("x".repeat(100))).toHaveLength(60);
+  });
+});
+
+const shipment = (s: Partial<Shipment>): Shipment => ({
+  courier: "Pathao",
+  tracking_number: "PX1",
+  tracking_url: null,
+  shipped_at: null,
+  delivered_at: null,
+  ...s,
+});
+const tracking = (t: Partial<Tracking>): Tracking => ({
+  id: "order_1",
+  display_id: 1001,
+  status: "placed",
+  fulfilment: "delivery",
+  shipments: [],
+  ...t,
+});
+const PLACED = "2026-12-01T10:00:00.000Z";
+
+describe("timeline", () => {
+  it("delivery: placed, handed to the courier, delivered", () => {
+    expect(timeline(tracking({}), PLACED, null)).toEqual([
+      { key: "placed", at: PLACED, done: true },
+      { key: "shipped", at: null, done: false },
+      { key: "delivered", at: null, done: false },
+    ]);
+    const two = tracking({
+      status: "delivered",
+      shipments: [
+        shipment({ shipped_at: "2026-12-03T00:00:00.000Z" }),
+        shipment({
+          shipped_at: "2026-12-02T00:00:00.000Z",
+          delivered_at: "2026-12-04T00:00:00.000Z",
+        }),
+      ],
+    });
+    // First hand-over and last delivery when an order ships in parts.
+    expect(timeline(two, PLACED, null).slice(1)).toEqual([
+      { key: "shipped", at: "2026-12-02T00:00:00.000Z", done: true },
+      { key: "delivered", at: "2026-12-04T00:00:00.000Z", done: true },
+    ]);
+  });
+
+  it("pickup: placed, ready, collected", () => {
+    const ready = tracking({ fulfilment: "pickup", status: "ready_for_pickup" });
+    expect(timeline(ready, PLACED, "2026-12-02T04:00:00.000Z").slice(1)).toEqual([
+      { key: "ready", at: "2026-12-02T04:00:00.000Z", done: true },
+      { key: "collected", at: null, done: false },
+    ]);
+    expect(timeline(tracking({ fulfilment: "pickup" }), PLACED, null).map((s) => s.done)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it("maps the tracking status to the customer's status", () => {
+    expect(trackingStatus({ status: "placed" })).toBe("processing");
+    expect(trackingStatus({ status: "canceled" })).toBe("cancelled");
+    expect(trackingStatus({ status: "ready_for_pickup" })).toBe("ready_for_pickup");
+  });
+});
+
+describe("display helpers", () => {
+  it("fills the dashboard bar by status", () => {
+    expect(
+      ["processing", "shipped", "ready_for_pickup", "delivered"].map((s) =>
+        progressOf(s as OrderRow["status"]),
+      ),
+    ).toEqual([1, 2, 2, 3]);
+  });
+
+  it("formats times in Dhaka with Latin digits on both locales", () => {
+    expect(formatDateTime("2026-12-02T09:05:00.000Z", "en")).toMatch(/^Dec 2, 3:05\sPM$/i);
+    const bn = formatDateTime("2026-12-02T09:05:00.000Z", "bn");
+    expect(bn).toMatch(/ডিসে/);
+    expect(bn).toMatch(/3:05/);
+    expect(bn).not.toMatch(/[০-৯]/);
+  });
+});

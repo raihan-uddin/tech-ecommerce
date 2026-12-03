@@ -1,15 +1,25 @@
 import "server-only";
 import { FetchError } from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/types";
+import type { Locale } from "next-intl";
 import { cookies } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
+import { localePath } from "../i18n/alternates.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "./backend-headers.ts";
 import { medusa } from "./medusa.ts";
+import { toOrderRow, type OrderRow, type Tracking } from "./orders.ts";
+import { routes } from "./routes.ts";
+
+const gone = (err: unknown) =>
+  err instanceof FetchError && (err.status === 401 || err.status === 403);
 
 /**
  * The signed-in customer (session cookie → GET /store/customers/me), or null when there is no
  * session or the backend no longer accepts it (expired, password changed). Other failures throw.
+ * Read once per request.
  */
-export async function currentCustomer(): Promise<HttpTypes.StoreCustomer | null> {
+export const currentCustomer = cache(async (): Promise<HttpTypes.StoreCustomer | null> => {
   if (!(await cookies()).has(AUTH_COOKIE)) return null;
   try {
     const { customer } = await medusa().store.customer.retrieve(
@@ -18,7 +28,79 @@ export async function currentCustomer(): Promise<HttpTypes.StoreCustomer | null>
     );
     return customer;
   } catch (err) {
-    if (err instanceof FetchError && (err.status === 401 || err.status === 403)) return null;
+    if (gone(err)) return null;
     throw err;
   }
+});
+
+/** The login page, which sends the shopper back to `path` (locale-free) after signing in. */
+function toLogin(locale: Locale, path: string): never {
+  redirect(
+    `${localePath(routes.login, locale)}?next=${encodeURIComponent(localePath(path, locale))}`,
+  );
+}
+
+/** The signed-in customer; signed-out visitors go to login and come back to `path`. */
+export async function requireCustomer(locale: Locale, path: string) {
+  return (await currentCustomer()) ?? toLogin(locale, path);
+}
+
+/** A session that ended between two calls is a signed-out visit, not an error page. */
+async function signedIn<T>(locale: Locale, path: string, call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (err) {
+    if (gone(err)) toLogin(locale, path);
+    throw err;
+  }
+}
+
+/**
+ * Tabs, counts and search work on the whole list in memory (lib/orders.ts): the Store API filters
+ * by Medusa's order status, not by shipment state. A customer with more orders than this sees the
+ * newest ones.
+ */
+export const MAX_ORDERS = 200;
+
+/** The customer's own orders, newest first (GET /store/orders). */
+export const listOrders = cache(async (locale: Locale, path: string): Promise<OrderRow[]> => {
+  const { orders } = await signedIn(locale, path, async () =>
+    medusa().store.order.list(
+      { limit: MAX_ORDERS, order: "-created_at", fields: "+fulfillment_status,*items" },
+      await backendClientHeaders(),
+    ),
+  );
+  return orders.map(toOrderRow);
+});
+
+export interface OrderDetail {
+  order: HttpTypes.StoreOrder;
+  tracking: Tracking;
+}
+
+/**
+ * One of the customer's own orders with its tracking (#238). The tracking route (#624) answers 404
+ * for anyone else's order and is asked first: core's GET /store/orders/:id shows an order to
+ * whoever has its id.
+ */
+export async function getOrderDetail(
+  locale: Locale,
+  path: string,
+  id: string,
+): Promise<OrderDetail> {
+  if (!/^[\w-]{1,64}$/.test(id)) notFound();
+  return signedIn(locale, path, async () => {
+    const headers = await backendClientHeaders();
+    try {
+      const { order: tracking } = await medusa().client.fetch<{ order: Tracking }>(
+        `/store/orders/${id}/tracking`,
+        { method: "GET", headers },
+      );
+      const { order } = await medusa().store.order.retrieve(id, {}, headers);
+      return { order, tracking };
+    } catch (err) {
+      if (err instanceof FetchError && err.status === 404) notFound();
+      throw err;
+    }
+  });
 }

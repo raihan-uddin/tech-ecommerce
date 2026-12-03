@@ -1,0 +1,198 @@
+import { Breadcrumb, cx } from "@technova/ui";
+import {
+  IconChevronLeft,
+  IconChevronRight,
+  IconHome,
+  IconLogout,
+  IconPackage,
+} from "@technova/ui/icons";
+import type { HttpTypes } from "@medusajs/types";
+import type { Locale } from "next-intl";
+import { getTranslations } from "next-intl/server";
+import type { ReactNode } from "react";
+import { signOut } from "../../lib/actions/auth.ts";
+import { href } from "../../lib/catalog/categories.ts";
+import { routes } from "../../lib/routes.ts";
+
+// Account area frame (#220, #224): breadcrumb, side menu from tablet up (F-25 sidebar 252:49782,
+// TT-05), the page on the right. Phones (M10 30:15192) get the menu as a list on the dashboard
+// and a "My account" back link on the other pages. Menu entries for features that are off at
+// launch (wishlist, alerts, points, warranty, quotations) are left out.
+
+export type AccountSection = "dashboard" | "orders";
+
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+
+const SECTIONS = [
+  { id: "dashboard", path: routes.account, Icon: IconHome },
+  { id: "orders", path: routes.accountOrders, Icon: IconPackage },
+] as const;
+
+export const customerName = (c: HttpTypes.StoreCustomer) =>
+  [c.first_name, c.last_name].filter(Boolean).join(" ");
+
+/** "Rahim Ahmed" → "RA"; the last two digits of the number when there is no name. */
+const initials = (c: HttpTypes.StoreCustomer) =>
+  [c.first_name, c.last_name]
+    .map((n) => [...(n ?? "").trim()][0] ?? "")
+    .join("")
+    .toUpperCase() || (c.phone ?? "").slice(-2);
+
+export function Avatar({
+  customer,
+  className,
+}: {
+  customer: HttpTypes.StoreCustomer;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cx(
+        "flex size-12 shrink-0 items-center justify-center rounded-full text-body font-semibold",
+        className,
+      )}
+    >
+      {initials(customer)}
+    </span>
+  );
+}
+
+/**
+ * The account menu. `side`: the desktop / tablet sidebar; `list`: the phone menu (M10) with
+ * chevrons. Sign out is a form, so it works without JavaScript.
+ */
+export async function AccountMenu({
+  locale,
+  active,
+  variant,
+  className,
+}: {
+  locale: Locale;
+  active?: AccountSection;
+  variant: "side" | "list";
+  className?: string;
+}) {
+  const [t, tAuth] = await Promise.all([
+    getTranslations({ locale, namespace: "account" }),
+    getTranslations({ locale, namespace: "auth" }),
+  ]);
+  const list = variant === "list";
+  const row = cx(
+    "flex w-full items-center gap-3 rounded-md px-3 text-body font-medium",
+    list ? "min-h-11 py-2.5" : "py-2.5",
+    focus,
+  );
+  const chevron = list ? <IconChevronRight size={16} className="text-fg-muted" /> : null;
+  return (
+    <nav aria-label={t("nav")} className={className}>
+      <ul className="flex flex-col gap-0.5">
+        {/* The phone list is shown on the dashboard itself. */}
+        {SECTIONS.filter((s) => !list || s.id !== "dashboard").map(({ id, path, Icon }) => (
+          <li key={id}>
+            <a
+              href={href(path, locale)}
+              aria-current={id === active ? "page" : undefined}
+              className={cx(
+                row,
+                id === active
+                  ? "bg-brand-primary-soft font-semibold text-brand-primary-text"
+                  : "text-fg-primary hover:bg-surface-page",
+              )}
+            >
+              <Icon size={18} />
+              <span className="flex-1">{t(id)}</span>
+              {chevron}
+            </a>
+          </li>
+        ))}
+        <li>
+          <form action={signOut}>
+            <input type="hidden" name="next" value={href(routes.home, locale)} />
+            <button
+              type="submit"
+              className={cx(row, "text-left text-status-danger-text hover:bg-surface-page")}
+            >
+              <IconLogout size={18} />
+              <span className="flex-1">{tAuth("signOut")}</span>
+              {chevron}
+            </button>
+          </form>
+        </li>
+      </ul>
+    </nav>
+  );
+}
+
+export async function AccountShell({
+  locale,
+  customer,
+  active,
+  crumbs = [],
+  children,
+}: {
+  locale: Locale;
+  customer: HttpTypes.StoreCustomer;
+  active: AccountSection;
+  /** Breadcrumb items after "My account" on pages below a section, e.g. one order. */
+  crumbs?: { label: string; href?: string }[];
+  children: ReactNode;
+}) {
+  const [t, tAuth, tCommon, tCategory] = await Promise.all([
+    getTranslations({ locale, namespace: "account" }),
+    getTranslations({ locale, namespace: "auth" }),
+    getTranslations({ locale, namespace: "common" }),
+    getTranslations({ locale, namespace: "category" }),
+  ]);
+  const home = active === "dashboard" && !crumbs.length;
+  const trail = home ? [] : crumbs.length ? crumbs : [{ label: t(active) }];
+  // Phones: one step up (the section's list from a detail page, else the dashboard menu).
+  const up = crumbs.find((c) => c.href) ?? {
+    label: tAuth("accountTitle"),
+    href: href(routes.account, locale),
+  };
+  return (
+    <main id="main" className="mx-auto flex max-w-page flex-col gap-5 px-gutter pt-5 pb-20">
+      <Breadcrumb
+        className="max-md:hidden"
+        label={tCategory("breadcrumb")}
+        items={[
+          { label: tCommon("home"), href: href(routes.home, locale) },
+          home
+            ? { label: tAuth("accountTitle") }
+            : { label: tAuth("accountTitle"), href: href(routes.account, locale) },
+          ...trail,
+        ]}
+      />
+      {home ? null : (
+        <a
+          href={up.href}
+          className={cx(
+            "inline-flex min-h-11 items-center gap-1.5 self-start rounded-sm text-body font-semibold text-brand-primary-text md:hidden",
+            focus,
+          )}
+        >
+          <IconChevronLeft size={18} />
+          {up.label}
+        </a>
+      )}
+      <div className="flex items-start gap-6">
+        <aside className="flex w-60 shrink-0 flex-col gap-0.5 rounded-card border border-line-default bg-surface-card p-3 max-md:hidden lg:w-70">
+          <div className="flex items-center gap-3 px-2 py-3">
+            <Avatar customer={customer} className="bg-brand-primary text-brand-on-primary" />
+            <p className="flex min-w-0 flex-col gap-0.5">
+              <span className="truncate text-body font-semibold text-fg-primary">
+                {customerName(customer)}
+              </span>
+              <span className="text-caption tabular-nums text-fg-secondary">{customer.phone}</span>
+            </p>
+          </div>
+          <hr className="border-line-default" />
+          <AccountMenu locale={locale} active={active} variant="side" />
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col gap-5">{children}</div>
+      </div>
+    </main>
+  );
+}
