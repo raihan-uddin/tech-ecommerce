@@ -169,6 +169,14 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/brands", need: key("catalogue.edit") },
   { methods: ["GET"], path: "/admin/brands/:id", need: key("catalogue.view") },
   { methods: ["POST", "DELETE"], path: "/admin/brands/:id", need: key("catalogue.edit") },
+  // Spec attributes (#302): values are product content (Writer, Content & SEO may edit).
+  { methods: ["GET"], path: "/admin/attributes", need: key("catalogue.view") },
+  { methods: ["GET"], path: "/admin/products/:id/attributes", need: key("catalogue.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/products/:id/attributes",
+    need: any("catalogue.edit_content", "catalogue.edit"),
+  },
   // Demand board (#322): lists hold customer contact details.
   { methods: ["GET"], path: "/admin/demand/summary", need: key("demand.view") },
   { methods: ["GET"], path: "/admin/demand/alerts", need: key("demand.view") },

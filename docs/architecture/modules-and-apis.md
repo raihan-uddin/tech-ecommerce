@@ -46,7 +46,7 @@
 |---|---|
 | Links | `product_category` 1—* `category_attribute`; `product` 1—* `product_attribute_value` |
 | Workflows | `upsert-attribute`, `set-category-attributes` (order, facet on/off), `set-product-attribute-values` (typed validation against the attribute) |
-| Admin API | `GET/POST /admin/attributes`, `POST /admin/attributes/:id` (`catalogue.edit`); `GET/POST /admin/categories/:id/attributes` (`catalogue.edit`); `GET/POST /admin/products/:id/attributes` (`catalogue.edit_content`) |
+| Admin API | Built (#302): `GET /admin/attributes` (`?category_id=` → that category's attributes in facet order with `{rank, is_facet, display}`) (`catalogue.view`); `GET /admin/products/:id/attributes` → `{attributes, values}` (the categories' attributes plus any the product already has a value for) (`catalogue.view`); `POST /admin/products/:id/attributes {values:[{attribute_id, value}]}` = full replace, typed validation, audited `product.attributes.update`, emits `attribute.product.updated {product_id}` (`catalogue.edit_content` or `catalogue.edit`). Not built yet: `POST /admin/attributes`, `POST /admin/attributes/:id`, `GET/POST /admin/categories/:id/attributes` (`catalogue.edit`) |
 | Store API | `GET /store/categories/:handle/facets`: facet definitions (labels `{en,bn}`, type, unit, order). Counts come from Meilisearch. Product reads accept `fields=+attributes.*`. |
 | Events | `attribute.category.updated` → update Meilisearch `filterableAttributes`; `attribute.product.updated` → batch |
 | Admin UI | route `Catalogue → Attributes`; widgets `product_category.details.after` (facets), `product.details.after` (spec values) |

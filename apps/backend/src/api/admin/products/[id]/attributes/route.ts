@@ -1,0 +1,115 @@
+import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { z } from "@medusajs/framework/zod";
+import { auditActor } from "../../../../../lib/audit/actor";
+import { ATTRIBUTE_MODULE } from "../../../../../modules/attribute";
+import type AttributeModuleService from "../../../../../modules/attribute/service";
+import { setProductAttributesWorkflow } from "../../../../../workflows/attribute/set-product-attributes";
+
+export const ATTRIBUTE_FIELDS = ["id", "key", "label", "type", "unit", "options"] as const;
+
+/**
+ * The attributes a product can have (those of its categories, in facet order, then any other
+ * attribute it already has a value for, so a full replace never drops a value the editor did not
+ * show) and its current values.
+ */
+async function productAttributes(container: MedusaContainer, productId: string) {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product",
+    fields: ["id", "categories.id"],
+    filters: { id: productId },
+  });
+  const product = data[0] as { categories?: { id: string }[] } | undefined;
+  if (!product) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Product not found");
+
+  const service = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+  const categoryIds = (product.categories ?? []).map((c) => c.id);
+  const [links, values] = await Promise.all([
+    categoryIds.length
+      ? service.listCategoryAttributes(
+          { category_id: categoryIds },
+          { select: ["attribute_id", "rank"], order: { rank: "ASC" } },
+        )
+      : [],
+    service.listProductAttributeValues({ product_id: productId }),
+  ]);
+  const ids = [
+    ...new Set([...links.map((l) => l.attribute_id), ...values.map((v) => v.attribute_id)]),
+  ];
+  const attributes = ids.length
+    ? await service.listAttributes({ id: ids }, { select: [...ATTRIBUTE_FIELDS] })
+    : [];
+  const order = new Map(ids.map((id, i) => [id, i]));
+  attributes.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+  return {
+    attributes,
+    values: values.map((v) => ({
+      attribute_id: v.attribute_id,
+      value_text: v.value_text,
+      value_list: v.value_list,
+      value_number: v.value_number === null ? null : Number(v.value_number),
+      value_bool: v.value_bool,
+    })),
+  };
+}
+
+/** GET /admin/products/:id/attributes (`catalogue.view`, #302). */
+export async function GET(req: MedusaRequest, res: MedusaResponse) {
+  res.json(await productAttributes(req.scope, req.params.id!));
+}
+
+export const SetProductAttributesBody = z
+  .object({
+    values: z
+      .array(
+        z
+          .object({
+            attribute_id: z.string().min(1).max(100),
+            // Typed per attribute: enum/text string, enum_multi string list, number, boolean.
+            value: z.union([z.string(), z.array(z.string()), z.number(), z.boolean()]),
+          })
+          .strict(),
+      )
+      .max(500),
+  })
+  .strict();
+
+/**
+ * POST /admin/products/:id/attributes {values:[{attribute_id, value}]} (`catalogue.edit_content`):
+ * **full replace**: attributes not in the list are cleared. Each value is checked against its
+ * attribute's type and options; any error is a 400 and nothing changes. Audited; emits
+ * `attribute.product.updated`. Answers like GET.
+ */
+export async function POST(
+  req: MedusaRequest<z.infer<typeof SetProductAttributesBody>>,
+  res: MedusaResponse,
+) {
+  const productId = req.params.id!;
+  const { values } = req.validatedBody;
+  const ids = values.map((v) => v.attribute_id);
+  if (new Set(ids).size !== ids.length) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Each attribute may appear once");
+  }
+  const attributes = ids.length
+    ? await req.scope
+        .resolve<AttributeModuleService>(ATTRIBUTE_MODULE)
+        .listAttributes({ id: ids }, { select: ["id", "key"] })
+    : [];
+  const keyOf = new Map(attributes.map((a) => [a.id, a.key]));
+  const unknown = ids.filter((id) => !keyOf.has(id));
+  if (unknown.length) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `Unknown attribute: ${unknown.join(", ")}`,
+    );
+  }
+  await setProductAttributesWorkflow(req.scope).run({
+    input: {
+      product_id: productId,
+      values: Object.fromEntries(values.map((v) => [keyOf.get(v.attribute_id)!, v.value])),
+      actor: auditActor(req),
+    },
+  });
+  res.json(await productAttributes(req.scope, productId));
+}
