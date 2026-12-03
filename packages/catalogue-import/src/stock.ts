@@ -80,6 +80,11 @@ export type CountLevel = {
    */
   status: "counted" | "not_counted" | "problem";
   quantity: number | null;
+  /**
+   * Discontinued by the maker and 0 after the count: the importer unpublishes it (lead, 3 Dec).
+   * Never set for a `problem` row: its stock is unknown until the recount.
+   */
+  unpublish: boolean;
 };
 
 export type CountResult = {
@@ -89,6 +94,8 @@ export type CountResult = {
   notCounted: string[];
   /** SKUs with a rejected row: recount before loading. */
   recount: string[];
+  /** Discontinued by the maker with 0 stock: unpublished at load. */
+  unpublishDiscontinued: string[];
 };
 
 type Row = { line: number; sku: string; location: string; quantity: string };
@@ -153,13 +160,15 @@ export function validateCount(
           : "not_counted";
       const quantity =
         status === "counted" ? counted.get(p.sku)! : status === "not_counted" ? 0 : null;
-      return { sku: p.sku, erp_id: p.erp_id, location, status, quantity };
+      const unpublish = !!p.metadata.manufacturer_discontinued && quantity === 0;
+      return { sku: p.sku, erp_id: p.erp_id, location, status, quantity, unpublish };
     });
   return {
     levels,
     issues,
     notCounted: levels.filter((l) => l.status === "not_counted").map((l) => l.sku),
     recount: levels.filter((l) => l.status === "problem").map((l) => l.sku),
+    unpublishDiscontinued: levels.filter((l) => l.unpublish).map((l) => l.sku),
   };
 }
 

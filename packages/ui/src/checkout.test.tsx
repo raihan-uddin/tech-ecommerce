@@ -36,7 +36,12 @@ describe("BD divisions and districts", () => {
     for (const p of [...BD_DIVISIONS, ...all]) {
       expect(p.en).toMatch(/^[A-Z][A-Za-z' ]+$/);
       expect(p.bn).toMatch(/^(?:[\u0980-\u09FF ]|\u200C|\u200D)+$/);
+      expect(p.bn).toBe(p.bn.normalize("NFC"));
     }
+    // Official spellings (district portals), not the common variants \u09AE\u09C1\u09A8\u09CD\u09B8\u09BF\u0997\u099E\u09CD\u099C / \u09A8\u09C7\u09A4\u09CD\u09B0\u0995\u09CB\u09A8\u09BE.
+    const bn = (id: string) => all.find((d) => d.id === id)?.bn;
+    expect(bn("munshiganj")).toBe("\u09AE\u09C1\u09A8\u09CD\u09B8\u09C0\u0997\u099E\u09CD\u099C");
+    expect(bn("netrokona")).toBe("\u09A8\u09C7\u09A4\u09CD\u09B0\u0995\u09CB\u09A3\u09BE");
     expect(districtsOf("dhaka").map((d) => d.id)).toContain("gazipur");
     expect(districtsOf("nowhere")).toEqual([]);
   });

@@ -1,0 +1,55 @@
+import { isLeaf, type CategoryConfig } from "./category.ts";
+
+/** Product-owner decisions for one ERP row (`clients/<id>/import/overrides.csv`). No prices. */
+export type ProductOverride = {
+  exclude?: true;
+  discontinued?: true;
+  /** A leaf category handle from categories.csv. */
+  category?: string;
+  /** The corrected model number (MPN). The SKU keeps the ERP code. */
+  model_number?: string;
+};
+
+export class OverrideError extends Error {
+  override name = "OverrideError";
+}
+
+const FIELDS = ["exclude", "discontinued", "category", "model_number"] as const;
+
+/**
+ * Parse overrides.csv (`erp_id,field,value,reason`). Fails on anything it cannot apply exactly:
+ * an unknown field, a category that is not a leaf, a field given twice, a missing reason, or an
+ * ERP id not in the extract (a stale override).
+ */
+export function loadOverrides(
+  rows: Record<string, string>[],
+  categories: CategoryConfig,
+  erpIds: Set<number>,
+): Map<number, ProductOverride> {
+  const out = new Map<number, ProductOverride>();
+  rows.forEach((row, i) => {
+    const where = `overrides.csv line ${i + 2}`;
+    const id = Number(row.erp_id);
+    const field = row.field?.trim() as (typeof FIELDS)[number];
+    const value = row.value?.trim() ?? "";
+    if (!Number.isInteger(id) || !erpIds.has(id))
+      throw new OverrideError(`${where}: ERP id "${row.erp_id}" is not in the ERP extract`);
+    if (!FIELDS.includes(field)) throw new OverrideError(`${where}: unknown field "${row.field}"`);
+    if (!row.reason?.trim()) throw new OverrideError(`${where}: a reason is required`);
+    const o = out.get(id) ?? {};
+    if (o[field] !== undefined) throw new OverrideError(`${where}: ${field} given twice for ${id}`);
+    if (field === "exclude" || field === "discontinued") {
+      if (value !== "yes") throw new OverrideError(`${where}: ${field} takes "yes"`);
+      o[field] = true;
+    } else if (field === "category") {
+      if (!categories.tree.has(value) || !isLeaf(categories, value))
+        throw new OverrideError(`${where}: "${value}" is not a leaf category`);
+      o.category = value;
+    } else {
+      if (!value) throw new OverrideError(`${where}: model_number is empty`);
+      o.model_number = value;
+    }
+    out.set(id, o);
+  });
+  return out;
+}
