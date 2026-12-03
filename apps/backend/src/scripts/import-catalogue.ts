@@ -39,7 +39,12 @@ export default async function importCatalogueScript({ container, args }: ExecArg
   };
   const categories: ImportCategory[] = parseCsv(
     readFileSync(path.join(importDir, "categories.csv"), "utf8"),
-  ).map((r) => ({ handle: r.handle!, parent: r.parent || null, name: r.name_en! }));
+  ).map((r) => ({
+    handle: r.handle!,
+    parent: r.parent || null,
+    name: r.name_en!,
+    name_bn: r.name_bn?.trim() || undefined,
+  }));
   const { products } = JSON.parse(readFileSync(file, "utf8")) as { products: ImportProduct[] };
 
   const started = Date.now();
