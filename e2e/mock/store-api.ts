@@ -55,5 +55,25 @@ createServer((req, res) => {
   if (req.method === "POST" && lineItems) {
     return json(res, 200, { cart: { id: lineItems[1], items: [] } });
   }
+  // Demand module (#321/#324): notify me and request this product. A name or email starting with
+  // "fail" gets a 503, so the storefront's failure state can be tested.
+  if (
+    req.method === "POST" &&
+    (url.pathname === "/store/stock-alerts" || url.pathname === "/store/product-requests")
+  ) {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = JSON.parse(raw || "{}") as { name?: string; email?: string };
+      if (/^fail/i.test(body.name ?? body.email ?? "")) {
+        return json(res, 503, { type: "unavailable", message: "mock failure" });
+      }
+      if (url.pathname === "/store/stock-alerts") {
+        return json(res, 200, { stock_alert: { id: `salert_${Date.now()}`, ...body } });
+      }
+      json(res, 200, { product_request: { id: `preq_${Date.now()}`, number: "TME-R-0001" } });
+    });
+    return;
+  }
   return json(res, 404, { type: "not_found", message: `${url.pathname} not found` });
 }).listen(port, () => console.log(`mock store api on http://localhost:${port}`));

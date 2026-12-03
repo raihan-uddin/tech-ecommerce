@@ -36,6 +36,8 @@ test("in-stock product: title, breadcrumb, price, Product + Offer JSON-LD, canon
   });
   // Typed specs with unit, then key specs.
   await expect(page.getByRole("row", { name: /Resolution 3 MP/ })).toBeVisible();
+  const width = page.viewportSize()!.width;
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   // Delivery fees come from the storefront settings.
   await expect(page.getByText(/By courier · ৳60/)).toBeVisible();
 });
