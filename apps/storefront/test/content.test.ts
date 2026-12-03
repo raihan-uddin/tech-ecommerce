@@ -74,11 +74,15 @@ describe("placeholders", () => {
 });
 
 describe("loadContent (clients/<id>/content)", () => {
-  it("TMEBD has every launch page in English and Bangla", () => {
-    const set = loadContent("tmebd");
-    for (const page of PAGES) {
-      expect(set[page]?.en?.title, `${page}.en.md`).toBeTruthy();
-      expect(set[page]?.bn?.title, `${page}.bn.md`).toBeTruthy();
+  it("a client with content has every launch page in English and Bangla", () => {
+    const withContent = listClients().filter((id) => Object.keys(loadContent(id)).length > 0);
+    expect(withContent.length).toBeGreaterThan(0);
+    for (const id of withContent) {
+      const set = loadContent(id);
+      for (const page of PAGES) {
+        expect(set[page]?.en?.title, `${id}/${page}.en.md`).toBeTruthy();
+        expect(set[page]?.bn?.title, `${id}/${page}.bn.md`).toBeTruthy();
+      }
     }
   });
 

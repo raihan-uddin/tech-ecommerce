@@ -3,7 +3,7 @@ import { addFromProductPage } from "./helpers.ts";
 
 // No dead ends (#757): every link in the header, top bar, mobile menu, bottom bar and footer, and
 // the checkout's terms / privacy links, resolves (EN and /bn, desktop and mobile). Info pages are
-// the client's Markdown (clients/<id>/content); CI builds TMEBD, which has all of them.
+// the client's Markdown (clients/<id>/content); the e2e client build has all of them.
 test.skip(!process.env.E2E_BASE_URL, "set E2E_BASE_URL to a running storefront");
 const mock = !!process.env.E2E_MOCK;
 
@@ -37,7 +37,7 @@ test("info page: heading, canonical, hreflang, Bangla text at /bn", async ({ pag
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Terms and conditions");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/terms$/);
   await expect(page.locator('link[hreflang="bn"]')).toHaveAttribute("href", /\/bn\/terms$/);
-  // Drafts (TMEBD has not approved the text yet, #671) are kept out of search.
+  // Drafts (the client has not approved the text yet, #671) are kept out of search.
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await page.goto("/bn/terms");
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
