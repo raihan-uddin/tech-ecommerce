@@ -26,6 +26,22 @@ describe("storefront revalidation (#367, ADR 0006)", () => {
     expect(headers["x-revalidate-signature"]).toBe(expected);
   });
 
+  it("calls the internal address when one is set; the public one is for links only", async () => {
+    const fetchFn = jest.fn(async () => new Response(null, { status: 200 }));
+    await revalidateStorefront(
+      ["settings"],
+      logger,
+      {
+        STOREFRONT_URL: "https://shop.example",
+        STOREFRONT_INTERNAL_URL: "http://storefront:3000",
+        REVALIDATE_SECRET: "s3cret",
+      },
+      fetchFn as never,
+    );
+    const [url] = fetchFn.mock.calls[0] as unknown as [URL];
+    expect(String(url)).toBe("http://storefront:3000/api/revalidate");
+  });
+
   it("skips without config and never throws on network errors", async () => {
     expect(await revalidateStorefront(["settings"], logger, {}, jest.fn() as never)).toBe(false);
     const failing = jest.fn(async () => {

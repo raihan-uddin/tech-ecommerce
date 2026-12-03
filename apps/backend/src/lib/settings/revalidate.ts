@@ -2,10 +2,14 @@ import { createHmac } from "node:crypto";
 import type { Logger } from "@medusajs/framework/types";
 
 /**
- * Tells the storefront to drop cached data for `tags` (ADR 0006): `POST <STOREFRONT_URL>/api/
+ * Tells the storefront to drop cached data for `tags` (ADR 0006): `POST <storefront>/api/
  * revalidate` signed as apps/storefront/src/lib/revalidate.ts expects (HMAC-SHA256 of
  * "<timestamp>.<body>" with REVALIDATE_SECRET). Best effort: a failure is logged, never thrown;
  * the storefront's own cache lifetime then applies.
+ *
+ * The call goes to STOREFRONT_INTERNAL_URL (production: http://storefront:3000 on the Docker
+ * network; the public host does not serve /api). STOREFRONT_URL is the public address for
+ * links in emails; it is used here only when no internal address is set (local development).
  */
 export async function revalidateStorefront(
   tags: string[],
@@ -13,10 +17,12 @@ export async function revalidateStorefront(
   env: NodeJS.ProcessEnv = process.env,
   fetchFn: typeof fetch = fetch,
 ): Promise<boolean> {
-  const base = env.STOREFRONT_URL;
+  const base = env.STOREFRONT_INTERNAL_URL || env.STOREFRONT_URL;
   const secret = env.REVALIDATE_SECRET;
   if (!base || !secret) {
-    logger.warn("[revalidate] STOREFRONT_URL or REVALIDATE_SECRET not set: skipped");
+    logger.warn(
+      "[revalidate] STOREFRONT_INTERNAL_URL (or STOREFRONT_URL) or REVALIDATE_SECRET not set: skipped",
+    );
     return false;
   }
   const body = JSON.stringify({ tags });
