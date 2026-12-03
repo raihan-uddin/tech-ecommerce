@@ -58,8 +58,9 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
       {
         ...(v.email ? { email: v.email } : {}),
         shipping_address: toShippingAddress(v),
-        // The order email's language (#487) and the shopper's note for staff.
-        metadata: { ...cart.metadata, locale: v.locale, ...(v.note ? { note: v.note } : {}) },
+        // Exactly the keys the backend allows on store carts (#720): the order email's language
+        // (#487) and the shopper's note for staff ("" when none). Nothing else is passed through.
+        metadata: { locale: v.locale, note: v.note ?? "" },
       },
       {},
       headers,
