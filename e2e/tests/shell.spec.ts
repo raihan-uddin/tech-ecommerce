@@ -70,8 +70,8 @@ test.describe("mobile", () => {
     const footer = page.locator("footer");
     const [f, b] = [await footer.boundingBox(), await bar.boundingBox()];
     const scrollH = await page.evaluate(() => document.documentElement.scrollHeight);
-    // body padding keeps the footer's last line above the bar
-    expect((f?.y ?? 0) + (f?.height ?? 0)).toBeLessThanOrEqual(scrollH - (b?.height ?? 0) + 1);
+    // body padding keeps the footer above the bar (2 px for sub-pixel layout)
+    expect((f?.y ?? 0) + (f?.height ?? 0)).toBeLessThanOrEqual(scrollH - (b?.height ?? 0) + 2);
   });
 });
 

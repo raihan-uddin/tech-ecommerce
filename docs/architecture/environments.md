@@ -61,6 +61,7 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 | `MEDUSA_BACKEND_URL` (internal `http://medusa-server:9000`), `NEXT_PUBLIC_BASE_URL`, `NEXT_PUBLIC_MEDIA_URL` | storefront | `NEXT_PUBLIC_*` are baked at build time per client (ADR 0004) |
 | `ADMIN_CORS`, `STORE_CORS`, `AUTH_CORS` | medusa | exact hostnames |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FILE_URL` | medusa, storefront | R2 token scoped to `tmebd-media` only |
+| `S3_PRIVATE_BUCKET`, `S3_PRIVATE_ACCESS_KEY_ID`, `S3_PRIVATE_SECRET_ACCESS_KEY` (+ optional `S3_PRIVATE_URL_SECONDS`, default 300) | medusa | private bucket `tmebd-private` for exports (R2 has no per-object ACLs); token scoped to that bucket only; files are reached only through presigned URLs (`apps/backend/src/modules/file-r2`). Medusa refuses to start if it is the media bucket |
 | `CF_ZONE_ID`, `CF_PURGE_TOKEN` | worker | API token with **Cache Purge** on this zone only |
 | `CLOUDFLARED_TOKEN` | cloudflared | tunnel for this environment only |
 | `BACKUP_R2_*`, `BACKUP_AGE_RECIPIENT` | backup cron | write-only token on `tmebd-backups`; the age **private** key is held by the owner off-server |
