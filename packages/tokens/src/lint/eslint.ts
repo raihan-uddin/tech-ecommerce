@@ -1,7 +1,7 @@
 // ESLint flat-config plugin wrapping the same check (no eslint dependency).
 //   import tokens from '@technova/tokens/eslint';
 //   export default [...base, tokens.configs.recommended];
-import { findHardcoded } from './check.ts';
+import { findHardcoded } from "./check.ts";
 
 interface RuleContext {
   sourceCode?: { getText(): string };
@@ -11,13 +11,16 @@ interface RuleContext {
 
 export const noHardcodedValues = {
   meta: {
-    type: 'problem' as const,
-    docs: { description: 'Disallow hard-coded colours and arbitrary Tailwind values; use @technova/tokens.' },
+    type: "problem" as const,
+    docs: {
+      description:
+        "Disallow hard-coded colours and arbitrary Tailwind values; use @technova/tokens.",
+    },
     schema: [],
   },
   create(context: RuleContext) {
     return {
-      'Program:exit'() {
+      "Program:exit"() {
         const code = context.sourceCode ?? context.getSourceCode?.();
         if (!code) return;
         for (const f of findHardcoded(code.getText())) {
@@ -29,13 +32,13 @@ export const noHardcodedValues = {
 };
 
 const plugin = {
-  meta: { name: '@technova/tokens' },
-  rules: { 'no-hardcoded-values': noHardcodedValues },
+  meta: { name: "@technova/tokens" },
+  rules: { "no-hardcoded-values": noHardcodedValues },
   configs: {} as Record<string, unknown>,
 };
 plugin.configs.recommended = {
   plugins: { tokens: plugin },
-  rules: { 'tokens/no-hardcoded-values': 'error' },
+  rules: { "tokens/no-hardcoded-values": "error" },
 };
 
 export default plugin;

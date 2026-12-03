@@ -12,7 +12,7 @@
 // Runtime CSS variable: `--tn-<name>`. Tailwind colour name: `tailwind`
 // (e.g. bg-brand-primary, text-fg-muted, border-line-strong).
 
-export type Appearance = 'light' | 'dark';
+export type Appearance = "light" | "dark";
 
 export type Source =
   | { figma: string }
@@ -30,68 +30,283 @@ export interface ColorTokenDef {
   note?: string;
 }
 
-const FIX = 'not in Figma: contrast fix, see docs/design/design-system.md §8';
-const NEW = 'not in Figma yet: see docs/design/design-system.md §3.2';
+const FIX = "not in Figma: contrast fix, see docs/design/design-system.md §8";
+const NEW = "not in Figma yet: see docs/design/design-system.md §3.2";
 
 export const COLOR_TOKENS: readonly ColorTokenDef[] = [
   // brand
-  { name: 'brand-primary', tailwind: 'brand-primary', source: { figma: 'brand/primary' }, use: 'Primary button, selected states, active pagination' },
-  { name: 'brand-primary-dark', tailwind: 'brand-primary-dark', source: { figma: 'brand/primary-dark' }, use: 'Header bar background' },
-  { name: 'brand-primary-soft', tailwind: 'brand-primary-soft', source: { figma: 'brand/primary-soft' }, use: 'Info badge, selected chip, icon circles' },
-  { name: 'brand-primary-text', tailwind: 'brand-primary-text', source: { figma: 'brand/primary-text' }, use: 'Links, ghost button, text on primary-soft' },
-  { name: 'brand-on-primary', tailwind: 'brand-on-primary', source: { figma: 'brand/on-primary' }, use: 'Text and icons on primary' },
-  { name: 'brand-accent', tailwind: 'brand-accent', source: { figma: 'brand/accent' }, use: 'Buy / commit buttons only (rule G1)' },
-  { name: 'brand-accent-soft', tailwind: 'brand-accent-soft', source: { figma: 'brand/accent-soft' }, use: 'Accent badge background' },
-  { name: 'brand-accent-text', tailwind: 'brand-accent-text', source: { figma: 'brand/accent-text' }, use: 'Product price, accent badge text' },
-  { name: 'brand-on-accent', tailwind: 'brand-on-accent', source: { figma: 'brand/on-accent' }, use: 'Text on accent' },
-  { name: 'brand-highlight', tailwind: 'brand-highlight', source: { figma: 'brand/highlight' }, use: 'CTA / count badge on the dark header bar' },
-  { name: 'brand-on-highlight', tailwind: 'brand-on-highlight', source: { figma: 'brand/on-highlight' }, use: 'Text on highlight' },
-  // surfaces
-  { name: 'surface-page', tailwind: 'surface-page', source: { figma: 'surface/page' }, use: 'Page background, disabled inputs' },
-  { name: 'surface-card', tailwind: 'surface-card', source: { figma: 'surface/card' }, use: 'Cards, inputs, modals, secondary button' },
-  { name: 'surface-dark', tailwind: 'surface-dark', source: { figma: 'surface/dark' }, use: 'Footer, tooltip' },
-  { name: 'surface-dark-2', tailwind: 'surface-dark-2', source: { figma: 'surface/dark-2' }, use: 'Footer bottom row' },
-  // text (Tailwind: fg-*, so classes read text-fg-muted rather than text-text-muted)
-  { name: 'text-primary', tailwind: 'fg-primary', source: { figma: 'text/primary' }, use: 'Body text, headings' },
-  { name: 'text-secondary', tailwind: 'fg-secondary', source: { figma: 'text/secondary' }, use: 'Specs, breadcrumb links, rating count' },
   {
-    name: 'text-muted',
-    tailwind: 'fg-muted',
-    source: { light: { value: '#5B6B80' }, dark: { figma: 'text/muted' } },
-    use: 'Captions, helper text, EMI line, placeholders',
+    name: "brand-primary",
+    tailwind: "brand-primary",
+    source: { figma: "brand/primary" },
+    use: "Primary button, selected states, active pagination",
+  },
+  {
+    name: "brand-primary-dark",
+    tailwind: "brand-primary-dark",
+    source: { figma: "brand/primary-dark" },
+    use: "Header bar background",
+  },
+  {
+    name: "brand-primary-soft",
+    tailwind: "brand-primary-soft",
+    source: { figma: "brand/primary-soft" },
+    use: "Info badge, selected chip, icon circles",
+  },
+  {
+    name: "brand-primary-text",
+    tailwind: "brand-primary-text",
+    source: { figma: "brand/primary-text" },
+    use: "Links, ghost button, text on primary-soft",
+  },
+  {
+    name: "brand-on-primary",
+    tailwind: "brand-on-primary",
+    source: { figma: "brand/on-primary" },
+    use: "Text and icons on primary",
+  },
+  {
+    name: "brand-accent",
+    tailwind: "brand-accent",
+    source: { figma: "brand/accent" },
+    use: "Buy / commit buttons only (rule G1)",
+  },
+  {
+    name: "brand-accent-soft",
+    tailwind: "brand-accent-soft",
+    source: { figma: "brand/accent-soft" },
+    use: "Accent badge background",
+  },
+  {
+    name: "brand-accent-text",
+    tailwind: "brand-accent-text",
+    source: { figma: "brand/accent-text" },
+    use: "Product price, accent badge text",
+  },
+  {
+    name: "brand-on-accent",
+    tailwind: "brand-on-accent",
+    source: { figma: "brand/on-accent" },
+    use: "Text on accent",
+  },
+  {
+    name: "brand-highlight",
+    tailwind: "brand-highlight",
+    source: { figma: "brand/highlight" },
+    use: "CTA / count badge on the dark header bar",
+  },
+  {
+    name: "brand-on-highlight",
+    tailwind: "brand-on-highlight",
+    source: { figma: "brand/on-highlight" },
+    use: "Text on highlight",
+  },
+  // surfaces
+  {
+    name: "surface-page",
+    tailwind: "surface-page",
+    source: { figma: "surface/page" },
+    use: "Page background, disabled inputs",
+  },
+  {
+    name: "surface-card",
+    tailwind: "surface-card",
+    source: { figma: "surface/card" },
+    use: "Cards, inputs, modals, secondary button",
+  },
+  {
+    name: "surface-dark",
+    tailwind: "surface-dark",
+    source: { figma: "surface/dark" },
+    use: "Footer, tooltip",
+  },
+  {
+    name: "surface-dark-2",
+    tailwind: "surface-dark-2",
+    source: { figma: "surface/dark-2" },
+    use: "Footer bottom row",
+  },
+  // text (Tailwind: fg-*, so classes read text-fg-muted rather than text-text-muted)
+  {
+    name: "text-primary",
+    tailwind: "fg-primary",
+    source: { figma: "text/primary" },
+    use: "Body text, headings",
+  },
+  {
+    name: "text-secondary",
+    tailwind: "fg-secondary",
+    source: { figma: "text/secondary" },
+    use: "Specs, breadcrumb links, rating count",
+  },
+  {
+    name: "text-muted",
+    tailwind: "fg-muted",
+    source: { light: { value: "#5B6B80" }, dark: { figma: "text/muted" } },
+    use: "Captions, helper text, EMI line, placeholders",
     note: `${FIX} (Figma #64748B is 4.36:1 on surface-page)`,
   },
-  { name: 'text-inverse', tailwind: 'fg-inverse', source: { figma: 'text/inverse' }, use: 'Text on dark surfaces' },
+  {
+    name: "text-inverse",
+    tailwind: "fg-inverse",
+    source: { figma: "text/inverse" },
+    use: "Text on dark surfaces",
+  },
   // borders (Tailwind: line-*)
-  { name: 'border-default', tailwind: 'line-default', source: { figma: 'border/default' }, use: 'Card borders, dividers' },
-  { name: 'border-strong', tailwind: 'line-strong', source: { figma: 'border/strong' }, use: 'Input, secondary button, stepper borders' },
+  {
+    name: "border-default",
+    tailwind: "line-default",
+    source: { figma: "border/default" },
+    use: "Card borders, dividers",
+  },
+  {
+    name: "border-strong",
+    tailwind: "line-strong",
+    source: { figma: "border/strong" },
+    use: "Input, secondary button, stepper borders",
+  },
   // status
   {
-    name: 'status-success',
-    tailwind: 'status-success',
-    source: { value: '#15803D' },
+    name: "status-success",
+    tailwind: "status-success",
+    source: { value: "#15803D" },
     use: 'Success fill: "New" badge, in-stock dot, success alert border',
     note: `${FIX} (Figma #16A34A gives 3.30:1 with white text)`,
   },
-  { name: 'status-success-text', tailwind: 'status-success-text', source: { light: { value: '#166534' }, dark: { value: '#4ADE80' } }, use: 'In-stock and success text', note: `${FIX} (Figma #16A34A is 3.30:1 as text)` },
-  { name: 'status-success-soft', tailwind: 'status-success-soft', source: { light: { mix: { of: 'status-success', over: 'surface-card', amount: 0.1 } }, dark: { mix: { of: 'status-success', over: 'surface-card', amount: 0.18 } } }, use: 'Success alert / chip background', note: NEW },
-  { name: 'status-on-success', tailwind: 'status-on-success', source: { ref: 'text-inverse' }, use: 'Text on success fill', note: NEW },
-  { name: 'status-warning', tailwind: 'status-warning', source: { figma: 'status/warning' }, use: 'Warning fill, rating stars, low-stock dot' },
-  { name: 'status-warning-text', tailwind: 'status-warning-text', source: { light: { value: '#B45309' }, dark: { value: '#FBBF24' } }, use: 'Low stock, expected, warning text', note: `${FIX} (Figma #F59E0B is 2.15:1 as text)` },
-  { name: 'status-warning-soft', tailwind: 'status-warning-soft', source: { light: { mix: { of: 'status-warning', over: 'surface-card', amount: 0.1 } }, dark: { mix: { of: 'status-warning', over: 'surface-card', amount: 0.18 } } }, use: 'Warning alert / chip background', note: NEW },
-  { name: 'status-on-warning', tailwind: 'status-on-warning', source: { value: '#0F172A' }, use: 'Text on warning fill', note: NEW },
-  { name: 'status-danger', tailwind: 'status-danger', source: { figma: 'status/danger' }, use: 'Discount badge, error border, out-of-stock dot' },
-  { name: 'status-danger-text', tailwind: 'status-danger-text', source: { light: { value: '#B91C1C' }, dark: { value: '#F87171' } }, use: 'Out of stock and error text', note: `${FIX} (Figma #DC2626 is 4.42:1 on page, 3.60:1 on dark card)` },
-  { name: 'status-danger-soft', tailwind: 'status-danger-soft', source: { light: { mix: { of: 'status-danger', over: 'surface-card', amount: 0.1 } }, dark: { mix: { of: 'status-danger', over: 'surface-card', amount: 0.18 } } }, use: 'Error alert / chip background', note: NEW },
-  { name: 'status-on-danger', tailwind: 'status-on-danger', source: { ref: 'text-inverse' }, use: 'Text on danger fill', note: NEW },
-  { name: 'status-info', tailwind: 'status-info', source: { ref: 'brand-primary' }, use: 'Info alert (Figma uses brand/primary)', note: NEW },
-  { name: 'status-info-soft', tailwind: 'status-info-soft', source: { ref: 'brand-primary-soft' }, use: 'Info alert background', note: NEW },
-  { name: 'status-info-text', tailwind: 'status-info-text', source: { ref: 'brand-primary-text' }, use: 'Info text', note: NEW },
+  {
+    name: "status-success-text",
+    tailwind: "status-success-text",
+    source: { light: { value: "#166534" }, dark: { value: "#4ADE80" } },
+    use: "In-stock and success text",
+    note: `${FIX} (Figma #16A34A is 3.30:1 as text)`,
+  },
+  {
+    name: "status-success-soft",
+    tailwind: "status-success-soft",
+    source: {
+      light: { mix: { of: "status-success", over: "surface-card", amount: 0.1 } },
+      dark: { mix: { of: "status-success", over: "surface-card", amount: 0.18 } },
+    },
+    use: "Success alert / chip background",
+    note: NEW,
+  },
+  {
+    name: "status-on-success",
+    tailwind: "status-on-success",
+    source: { ref: "text-inverse" },
+    use: "Text on success fill",
+    note: NEW,
+  },
+  {
+    name: "status-warning",
+    tailwind: "status-warning",
+    source: { figma: "status/warning" },
+    use: "Warning fill, rating stars, low-stock dot",
+  },
+  {
+    name: "status-warning-text",
+    tailwind: "status-warning-text",
+    source: { light: { value: "#B45309" }, dark: { value: "#FBBF24" } },
+    use: "Low stock, expected, warning text",
+    note: `${FIX} (Figma #F59E0B is 2.15:1 as text)`,
+  },
+  {
+    name: "status-warning-soft",
+    tailwind: "status-warning-soft",
+    source: {
+      light: { mix: { of: "status-warning", over: "surface-card", amount: 0.1 } },
+      dark: { mix: { of: "status-warning", over: "surface-card", amount: 0.18 } },
+    },
+    use: "Warning alert / chip background",
+    note: NEW,
+  },
+  {
+    name: "status-on-warning",
+    tailwind: "status-on-warning",
+    source: { value: "#0F172A" },
+    use: "Text on warning fill",
+    note: NEW,
+  },
+  {
+    name: "status-danger",
+    tailwind: "status-danger",
+    source: { figma: "status/danger" },
+    use: "Discount badge, error border, out-of-stock dot",
+  },
+  {
+    name: "status-danger-text",
+    tailwind: "status-danger-text",
+    source: { light: { value: "#B91C1C" }, dark: { value: "#F87171" } },
+    use: "Out of stock and error text",
+    note: `${FIX} (Figma #DC2626 is 4.42:1 on page, 3.60:1 on dark card)`,
+  },
+  {
+    name: "status-danger-soft",
+    tailwind: "status-danger-soft",
+    source: {
+      light: { mix: { of: "status-danger", over: "surface-card", amount: 0.1 } },
+      dark: { mix: { of: "status-danger", over: "surface-card", amount: 0.18 } },
+    },
+    use: "Error alert / chip background",
+    note: NEW,
+  },
+  {
+    name: "status-on-danger",
+    tailwind: "status-on-danger",
+    source: { ref: "text-inverse" },
+    use: "Text on danger fill",
+    note: NEW,
+  },
+  {
+    name: "status-info",
+    tailwind: "status-info",
+    source: { ref: "brand-primary" },
+    use: "Info alert (Figma uses brand/primary)",
+    note: NEW,
+  },
+  {
+    name: "status-info-soft",
+    tailwind: "status-info-soft",
+    source: { ref: "brand-primary-soft" },
+    use: "Info alert background",
+    note: NEW,
+  },
+  {
+    name: "status-info-text",
+    tailwind: "status-info-text",
+    source: { ref: "brand-primary-text" },
+    use: "Info text",
+    note: NEW,
+  },
   // misc
-  { name: 'rating', tailwind: 'rating', source: { ref: 'status-warning' }, use: 'Rating stars', note: NEW },
-  { name: 'overlay', tailwind: 'overlay', source: { value: '#050B1A8C' }, use: 'Modal / drawer scrim', note: NEW },
-  { name: 'focus-ring', tailwind: 'focus-ring', source: { ref: 'brand-primary-text' }, use: 'Focus outline (2px); primary-text so it stays >= 3:1 in every theme and in dark', note: NEW },
-  { name: 'focus-ring-soft', tailwind: 'focus-ring-soft', source: { alpha: { of: 'brand-primary', amount: 0.18 } }, use: 'Focus halo on inputs (Figma: 3px at 18%)', note: NEW },
+  {
+    name: "rating",
+    tailwind: "rating",
+    source: { ref: "status-warning" },
+    use: "Rating stars",
+    note: NEW,
+  },
+  {
+    name: "overlay",
+    tailwind: "overlay",
+    source: { value: "#050B1A8C" },
+    use: "Modal / drawer scrim",
+    note: NEW,
+  },
+  {
+    name: "focus-ring",
+    tailwind: "focus-ring",
+    source: { ref: "brand-primary-text" },
+    use: "Focus outline (2px); primary-text so it stays >= 3:1 in every theme and in dark",
+    note: NEW,
+  },
+  {
+    name: "focus-ring-soft",
+    tailwind: "focus-ring-soft",
+    source: { alpha: { of: "brand-primary", amount: 0.18 } },
+    use: "Focus halo on inputs (Figma: 3px at 18%)",
+    note: NEW,
+  },
 ] as const;
 
 export const COLOR_TOKEN_NAMES = COLOR_TOKENS.map((t) => t.name);

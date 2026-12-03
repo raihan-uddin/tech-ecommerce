@@ -348,6 +348,25 @@ The status-colour, muted-on-page and border failures repeat in every palette bec
 
 ## 9. Proposed token architecture for code
 
+> **As built (#39, #40, #42; see `packages/tokens/README.md`).** This section is the proposal; the shipped package differs in a few names, and the code is the reference.
+> - Runtime CSS variables use a `--tn-` prefix, not `--color-` (`--tn-brand-primary`, `--tn-text-muted`, `--tn-radius-card`). The prefix is needed because Tailwind v4 owns `--color-*` inside `@theme`.
+> - Tailwind is v4: the "preset" is `dist/tailwind.css` (`@theme inline`) and there is no JS preset. Text colours are `fg-*` and borders are `line-*` (`text-fg-muted`, `border-line-strong`).
+> - Lead decisions (3 Dec 2026):
+>   - Theme ids are `tmebd` and `arvex`, defined in `clients/<id>/theme.json`.
+>   - `data-appearance` controls dark mode. It is off for shoppers at launch.
+>   - Inter is used at launch.
+>   - Off-scale values are snapped.
+>   - `border-strong` and the other non-text pairs are advisory.
+>   - Arvex Option 3 is dropped.
+> - Contrast fixes shipped:
+>   - In `src/semantic.ts`:
+>     - `text-muted` light #5B6B80.
+>     - `status-success` #15803D.
+>     - `status-*-text` (success #166534 / #4ADE80, warning #B45309 / #FBBF24, danger #B91C1C / #F87171).
+>   - In the theme files: lighter dark `brand-primary-text` / `brand-accent-text` per theme.
+>   - The focus ring uses `brand-primary-text`.
+>   - All 10 themes pass every AA text pair in light and dark.
+
 ### 9.1 Layers
 
 1. **Primitive** (generated, never used by apps): the raw hex per palette straight from `variables.json`, e.g. `--tn-tmebd-brand-primary: #1769E0`. Spacing, radius, shadow and type primitives come from sections 4–5 (hand-maintained in `packages/tokens/src/scale.json` until Figma has number variables).

@@ -25,27 +25,27 @@ export interface FontFile {
 }
 
 export const INTER_LATIN_RANGE =
-  'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD';
+  "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD";
 export const BENGALI_RANGE =
-  'U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+25CC, U+A8F1';
-export const TAKA = '৳';
+  "U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+25CC, U+A8F1";
+export const TAKA = "৳";
 
 /** Hind Siliguri weights used in Figma (Regular, SemiBold, Bold). */
 export const BANGLA_WEIGHTS = [400, 600, 700] as const;
 
 export const FONT_FILES: FontFile[] = [
   {
-    file: 'inter-latin-wght.woff2',
-    from: 'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
-    family: 'Inter',
-    weight: '100 900',
+    file: "inter-latin-wght.woff2",
+    from: "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
+    family: "Inter",
+    weight: "100 900",
     unicodeRange: INTER_LATIN_RANGE,
     preload: true,
   },
   ...BANGLA_WEIGHTS.map((w) => ({
     file: `hind-siliguri-bengali-${w}.woff2`,
     from: `node_modules/@fontsource/hind-siliguri/files/hind-siliguri-bengali-${w}-normal.woff2`,
-    family: 'Hind Siliguri',
+    family: "Hind Siliguri",
     weight: String(w),
     unicodeRange: BENGALI_RANGE,
   })),
@@ -53,28 +53,28 @@ export const FONT_FILES: FontFile[] = [
   ...BANGLA_WEIGHTS.map((w) => ({
     file: `hind-siliguri-taka-${w}.woff2`,
     from: `node_modules/@fontsource/hind-siliguri/files/hind-siliguri-bengali-${w}-normal.woff2`,
-    family: 'Hind Siliguri',
+    family: "Hind Siliguri",
     weight: String(w),
-    unicodeRange: 'U+09F3',
+    unicodeRange: "U+09F3",
     subset: TAKA,
   })),
 ];
 
 export const FONT_LICENSES = [
-  { file: 'LICENSE-Inter-OFL.txt', from: 'node_modules/@fontsource-variable/inter/LICENSE' },
-  { file: 'LICENSE-HindSiliguri-OFL.txt', from: 'node_modules/@fontsource/hind-siliguri/LICENSE' },
+  { file: "LICENSE-Inter-OFL.txt", from: "node_modules/@fontsource-variable/inter/LICENSE" },
+  { file: "LICENSE-HindSiliguri-OFL.txt", from: "node_modules/@fontsource/hind-siliguri/LICENSE" },
 ];
 
 /** fonts.css, with urls relative to the css file (dist/fonts.css -> dist/fonts/*). */
-export function fontsCss(files: FontFile[] = FONT_FILES, base = './fonts/'): string {
+export function fontsCss(files: FontFile[] = FONT_FILES, base = "./fonts/"): string {
   const faces = files.map(
     (f) =>
       `@font-face {\n  font-family: "${f.family}";\n  font-style: normal;\n  font-weight: ${f.weight};\n  font-display: swap;\n` +
       `  src: url("${base}${f.file}") format("woff2");\n  unicode-range: ${f.unicodeRange};\n}`,
   );
   return (
-    '/* @technova/tokens: self-hosted fonts (SIL OFL 1.1, licences in ./fonts/). Generated; do not edit. */\n' +
-    faces.join('\n\n') +
-    '\n'
+    "/* @technova/tokens: self-hosted fonts (SIL OFL 1.1, licences in ./fonts/). Generated; do not edit. */\n" +
+    faces.join("\n\n") +
+    "\n"
   );
 }
