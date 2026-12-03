@@ -32,6 +32,7 @@ We do not collect card or bank details on this website.
 
 - **Courier services**, only the name, phone number and address needed to deliver your parcel.
 - **Service providers** that run the website for us (hosting, email sending, analytics), only as needed to provide their service.
+- **Error monitoring:** when the website has a technical error, a report about the error is sent to an error-monitoring service so that we can fix it. Personal data is removed from these reports.
 - When the law requires it.
 
 We do not sell your personal information. **[TMEBD to confirm]**
