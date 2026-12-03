@@ -604,5 +604,163 @@
   "confidence": "low",
   "discontinued": false,
   "notes": "No model number in the ERP name; resolution and inputs not recorded. Copy written from the ERP name only."
+ },
+ {
+  "id": 1281,
+  "brand": "Hikvision",
+  "model_number": "DS-1LN6U-SC0",
+  "name": "Hikvision DS-1LN6U-SC0 CAT6 UTP Network Cable, 305 m (Solid Copper)",
+  "category": "Cable & Connectors",
+  "subcategory": "CAT6 Cable",
+  "short_description": "A 305 m box of Cat 6 unshielded network cable with solid copper conductors, for wiring IP cameras, PoE switches and office networks.",
+  "key_specs": {
+   "Category": "Cat 6 U/UTP",
+   "Conductor": "Solid bare copper, 0.55 mm (23 AWG)",
+   "Length": "305 m",
+   "Jacket": "PVC, orange, 6.0 mm outer diameter",
+   "Insulation": "HDPE",
+   "Standards": "ISO/IEC 11801, ANSI/TIA-568-C.2",
+   "Operating temperature": "-20 °C to 75 °C"
+  },
+  "features": [
+   "Solid copper conductors, not copper-clad aluminium",
+   "305 m per box",
+   "Cat 6 rated for gigabit networks",
+   "Suitable for PoE cameras",
+   "Rip-cord for easy stripping"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/es-co/products/display-and-control/cables/network-cables/ds-1ln6u-sc0/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product pages as shown in search results (the site is not read automatically)."
+ },
+ {
+  "id": 1283,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE70KF0T-LMFS",
+  "name": "Hikvision DS-2CE70KF0T-LMFS 3K ColorVu Smart Hybrid Light Turret Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 3K analog HD turret camera from Hikvision's ColorVu range with a wide F1.0 lens for colour video in low light. It records to a DVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "3K (2960×1665)",
+   "Lens": "2.8 mm or 3.6 mm fixed (by version), F1.0",
+   "Dimensions": "Ø 85.1 × 77.62 mm",
+   "Weight": "About 330 g"
+  },
+  "features": [
+   "3K video, sharper than 2MP",
+   "F1.0 lens for colour video in low light",
+   "Smart hybrid light",
+   "Compact turret body"
+  ],
+  "image_url": null,
+  "source_url": "https://assets.hikvision.com/prd/normal/all/doc/m000104681/fr-fr/DS-2CE70KF0T-LMFS_Datasheet_20250304.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's datasheet and distributor listings as shown in search results (the site is not read automatically). Built-in microphone, IP rating, light distance and power were found only for the sister model DS-2CE70KF0T-MFS, so they are not recorded. Lens version not in the ERP name."
+ },
+ {
+  "id": 1285,
+  "brand": "EZVIZ",
+  "model_number": "CS-H6c-R105-1J5WF",
+  "name": "EZVIZ H6c Pro 3K Indoor Pan & Tilt Wi-Fi Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Indoor Pan & Tilt",
+  "short_description": "An indoor pan-and-tilt Wi-Fi camera with 3K video, for watching a room, a child or a pet from the phone. It connects by dual-band Wi-Fi or a network cable.",
+  "key_specs": {
+   "Resolution": "3K (2880×1620)",
+   "Sensor": "1/2.7\" CMOS",
+   "Lens": "4 mm F1.6, 87° horizontal view",
+   "Night vision": "IR up to 10 m",
+   "Wi-Fi": "2.4 GHz and 5 GHz (802.11a/b/g/n)",
+   "Wired network": "1 × RJ45 10/100 Mbps",
+   "Storage": "microSD up to 512 GB",
+   "Power": "5 V / 2 A, USB Type-C, 8 W max",
+   "Operating temperature": "-10 °C to 45 °C",
+   "Dimensions": "88 × 88.2 × 119 mm",
+   "Weight": "213 g"
+  },
+  "features": [
+   "3K video",
+   "Pans and tilts to cover the whole room",
+   "Human shape and loud-noise detection",
+   "Dual-band Wi-Fi or wired network",
+   "Records to a microSD card or the cloud"
+  ],
+  "image_url": null,
+  "source_url": "https://www.ezviz.com/inter/product/h6c-pro-3k/58943",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from EZVIZ's international product page. Some regional EZVIZ pages list 2.4 GHz Wi-Fi only; check the box. The page gives no megapixel figure, so no resolution filter value is recorded."
+ },
+ {
+  "id": 1286,
+  "brand": "EZVIZ",
+  "model_number": "CS-CB2-R100-2D2WF",
+  "name": "EZVIZ CB2 1080p Wi-Fi Battery Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Battery Camera",
+  "short_description": "A palm-sized, battery-powered Wi-Fi camera on a magnetic base, with 1080p video and two-way talk. It suits indoor use such as a baby or pet monitor.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080), 15 fps",
+   "Sensor": "1/2.8\" CMOS",
+   "Lens": "4 mm F1.6, 46° horizontal view",
+   "Night vision": "IR up to 5 m",
+   "Battery": "2,000 mAh rechargeable",
+   "Wi-Fi": "2.4 GHz (802.11b/g/n)",
+   "Storage": "microSD up to 512 GB, optional cloud",
+   "Charging": "5 V / 1 A (adapter not included)",
+   "Operating temperature": "-10 °C to 45 °C",
+   "Dimensions": "50.5 × 39.1 × 39.1 mm",
+   "Weight": "86.8 g"
+  },
+  "features": [
+   "No wiring: runs on a rechargeable battery",
+   "Magnetic base for quick placement",
+   "Human motion detection",
+   "Two-way talk",
+   "Records to a microSD card or the cloud"
+  ],
+  "image_url": null,
+  "source_url": "https://www.ezviz.com/my/product/cb2/64101",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from EZVIZ's product page for the Wi-Fi CB2. A separate CB2 4G version exists with different specs; the ERP name does not say 4G."
+ },
+ {
+  "id": 1287,
+  "brand": "EZVIZ",
+  "model_number": "CS-CB3 (1080P)",
+  "name": "EZVIZ CB3 2MP Wire-Free Battery Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Battery Camera",
+  "short_description": "A wire-free outdoor Wi-Fi camera with a rechargeable battery, 1080p video and colour night vision. It needs no power cable and can be topped up from an EZVIZ solar panel.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080), up to 15 fps",
+   "Sensor": "1/2.9\" CMOS",
+   "Lens": "2.8 mm F2.0, 108° horizontal view",
+   "Night vision": "IR 15 m, colour 15 m",
+   "Battery": "5,200 mAh rechargeable",
+   "Wi-Fi": "2.4 GHz (802.11b/g/n)",
+   "Storage": "microSD up to 256 GB, optional cloud",
+   "Charging": "5 V / 2 A (adapter not included)",
+   "Operating temperature": "-20 °C to 50 °C",
+   "Dimensions": "105.9 × 62.8 × 62.8 mm",
+   "Weight": "480 g"
+  },
+  "features": [
+   "No wiring: runs on a rechargeable battery",
+   "Colour night vision with two spotlights",
+   "Human motion detection",
+   "Two-way talk, siren and strobe light",
+   "Works with EZVIZ solar panels (sold separately)"
+  ],
+  "image_url": null,
+  "source_url": "https://www.ezviz.com/my/product/CB3/47981",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from EZVIZ's product page for the 1080p CB3. The page says 'weatherproof design' without an IP code, so no IP rating is recorded. The 3MP CB3 (AOV) is ERP id 1288."
  }
 ]

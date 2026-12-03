@@ -1,0 +1,473 @@
+[
+ {
+  "id": 1397,
+  "brand": "Cudy",
+  "model_number": "WR6500",
+  "name": "Cudy WR6500 BE6500 Dual-Band Wi-Fi 7 Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 7 Router",
+  "short_description": "A dual-band Wi-Fi 7 router with mesh support, for homes with a fast fibre connection and many devices.",
+  "key_specs": {
+   "Wi-Fi standard": "Wi-Fi 7 (802.11be), dual band",
+   "Wi-Fi speed": "5 GHz 5760 Mbps + 2.4 GHz 688 Mbps",
+   "Channel width": "Up to 160 MHz",
+   "Processor": "2 GHz quad-core",
+   "Security": "WPA / WPA2 / WPA3",
+   "VPN": "WireGuard, OpenVPN, ZeroTier"
+  },
+  "features": [
+   "Wi-Fi 7 with MLO",
+   "Dual band, BE6500 class",
+   "Mesh support",
+   "VPN client/server support",
+   "Managed from the Cudy app"
+  ],
+  "image_url": null,
+  "source_url": "https://www.cudy.com/products/wr6500-1-0",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Cudy's product page as shown in search results (the site is not read automatically). Sources disagree on the WAN port (2.5G on some pages, all-gigabit on others; the WR6500H variant has 2.5G), so ports are not recorded."
+ },
+ {
+  "id": 1415,
+  "brand": "Dahua",
+  "model_number": "HAC-HFW1249XP-A-PRO",
+  "name": "Dahua HAC-HFW1249XP-A-PRO 2MP WizColor Full-Color HDCVI Bullet Camera with Dual Mic",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera that records in colour day and night, with built-in microphones. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Image sensor": "2 MP CMOS",
+   "Lens": "Fixed focal",
+   "Night vision": "Full-colour, illumination up to 50 m",
+   "Audio": "Built-in dual microphone",
+   "WDR": "130 dB",
+   "Video output": "Selectable by DIP switch",
+   "Protection": "IP67"
+  },
+  "features": [
+   "1080p video",
+   "Colour video day and night",
+   "Light reaches up to 50 m",
+   "Built-in dual microphone records sound",
+   "130 dB WDR for strong backlight",
+   "IP67 weatherproof"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/HDCVI-Cameras/Lite-Series/1080P/WizColor/HAC-HFW1249X-A-PRO",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Page is for HAC-HFW1249X-A-PRO, read directly; the P in the ERP code marks the PAL version. Lens version not in the ERP name."
+ },
+ {
+  "id": 1416,
+  "brand": "Dahua",
+  "model_number": "HAC-HDW1249XP-A-PRO",
+  "name": "Dahua HAC-HDW1249XP-A-PRO 2MP WizColor Full-Color HDCVI Eyeball Camera with Dual Mic",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP analog HD eyeball camera that records in colour day and night, with built-in microphones. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Image sensor": "2 MP CMOS",
+   "Lens": "Fixed focal",
+   "Night vision": "Full-colour, illumination up to 50 m",
+   "Audio": "Built-in dual microphone",
+   "WDR": "130 dB",
+   "Video output": "Selectable by DIP switch",
+   "Protection": "IP67"
+  },
+  "features": [
+   "1080p video",
+   "Colour video day and night",
+   "Light reaches up to 50 m",
+   "Built-in dual microphone records sound",
+   "130 dB WDR for strong backlight",
+   "IP67 weatherproof"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/HDCVI-Cameras/Lite-Series/1080P/WizColor/HAC-HDW1249X-A-PRO",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Page is for HAC-HDW1249X-A-PRO, read directly; the P in the ERP code marks the PAL version. Lens version not in the ERP name."
+ },
+ {
+  "id": 1483,
+  "brand": "TP-Link",
+  "model_number": "TL-SG1016D",
+  "name": "TP-Link TL-SG1016D 16-Port Gigabit Desktop/Rackmount Switch",
+  "category": "Network Switch",
+  "subcategory": "16 Port Gigabit",
+  "short_description": "An unmanaged 16-port gigabit switch that can sit on a desk or mount in a rack, for small offices and CCTV networks. Plug and play.",
+  "key_specs": {
+   "Ports": "16 × 10/100/1000 Mbps RJ45",
+   "Switching capacity": "32 Gbps",
+   "MAC table": "8K",
+   "Jumbo frame": "10 KB",
+   "Cooling": "Fanless",
+   "Power": "100–240 V AC, 10.68 W max",
+   "Dimensions": "294 × 140 × 44 mm",
+   "Operating temperature": "0 °C to 40 °C"
+  },
+  "features": [
+   "Sixteen gigabit ports",
+   "Desktop or rack mounting (kit included)",
+   "Silent fanless operation",
+   "Port isolation and loop prevention",
+   "Unmanaged: plug and play"
+  ],
+  "image_url": null,
+  "source_url": "https://www.tp-link.com/en/business-networking/unmanaged-switch/tl-sg1016d/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from TP-Link's product page, read directly (current hardware version)."
+ },
+ {
+  "id": 1484,
+  "brand": "TP-Link",
+  "model_number": "LS1008",
+  "name": "TP-Link LS1008 8-Port 10/100 Mbps Desktop Switch",
+  "category": "Network Switch",
+  "subcategory": "8 Port",
+  "short_description": "A small plastic-cased 8-port fast-Ethernet switch for adding wired ports at home or in a small office. Plug and play.",
+  "key_specs": {
+   "Ports": "8 × 10/100 Mbps RJ45",
+   "Cooling": "Fanless",
+   "Power": "External adapter, 5 V DC / 0.6 A; 2.64 W max",
+   "Dimensions": "124.6 × 48.7 × 22.8 mm",
+   "Operating temperature": "0 °C to 40 °C"
+  },
+  "features": [
+   "Eight 10/100 Mbps ports",
+   "Silent fanless operation",
+   "Flow control (802.3x)",
+   "Unmanaged: plug and play"
+  ],
+  "image_url": null,
+  "source_url": "https://www.tp-link.com/en/home-networking/soho-switch/ls1008/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from TP-Link's product page, read directly."
+ },
+ {
+  "id": 1402,
+  "brand": "Giga Link",
+  "model_number": "RR-GQ82BSF",
+  "name": "Giga Link RR-GQ82BSF 8-Port Gigabit PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "8 Port",
+  "short_description": "An 8-port gigabit PoE switch from Giga Link for powering and connecting IP cameras.",
+  "key_specs": {},
+  "features": [
+   "Eight PoE ports",
+   "Gigabit ports"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Local brand with no product page known; not searched (web search budget was used up). Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1476,
+  "brand": "Giga Link",
+  "model_number": "RR-GB2421A",
+  "name": "Giga Link RR-GB2421A 24-Port PoE Switch with 2 Gigabit Uplinks",
+  "category": "PoE Switch",
+  "subcategory": "24 Port",
+  "short_description": "A 24-port PoE switch from Giga Link with two gigabit uplink ports, for larger IP camera installations.",
+  "key_specs": {},
+  "features": [
+   "24 PoE ports",
+   "Two gigabit uplink ports"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Local brand with no product page known; not searched (web search budget was used up). Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1477,
+  "brand": "Giga Link",
+  "model_number": "RR-FS82A",
+  "name": "Giga Link RR-FS82A 8-Port Outdoor PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "8 Port",
+  "short_description": "An 8-port PoE switch from Giga Link made for outdoor installation.",
+  "key_specs": {},
+  "features": [
+   "Eight PoE ports",
+   "For outdoor installation"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Local brand with no product page known; not searched (web search budget was used up). Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1405,
+  "brand": "D-Tech",
+  "model_number": null,
+  "name": "D-Tech 10 m HDMI 2.0 4K Fiber Optic Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "A 10-metre fibre-optic HDMI 2.0 cable for carrying 4K video over a long run, for example from a recorder to a distant screen.",
+  "key_specs": {},
+  "features": [
+   "10 m length",
+   "HDMI 2.0, 4K",
+   "Fibre-optic (active) cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1421,
+  "brand": "A4Tech",
+  "model_number": null,
+  "name": "A4Tech USB Extension Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "USB Cable",
+  "short_description": "A USB extension cable from A4Tech.",
+  "key_specs": {},
+  "features": [
+   "USB extension"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact model or length in the ERP name. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1425,
+  "brand": "Digital X",
+  "model_number": null,
+  "name": "Digital X 650VA Offline UPS",
+  "category": "UPS & Power",
+  "subcategory": "Offline UPS",
+  "short_description": "A 650 VA offline UPS that keeps a desktop PC, recorder or router running through short power cuts.",
+  "key_specs": {},
+  "features": [
+   "650 VA capacity",
+   "Offline (standby) type",
+   "Battery backup during power cuts"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1428,
+  "brand": "Pixel",
+  "model_number": null,
+  "name": "Pixel Wireless Mouse",
+  "category": "Computer Accessories",
+  "subcategory": "Mouse",
+  "short_description": "A wireless mouse from Pixel.",
+  "key_specs": {},
+  "features": [
+   "Wireless connection"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1431,
+  "brand": "D-Tech",
+  "model_number": null,
+  "name": "D-Tech 3 m USB Extension Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "USB Cable",
+  "short_description": "A 3-metre USB extension cable from D-Tech.",
+  "key_specs": {},
+  "features": [
+   "3 m length",
+   "USB extension"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1452,
+  "brand": "BRB",
+  "model_number": null,
+  "name": "BRB Power Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Power Cable",
+  "short_description": "Electrical power cable from BRB Cables.",
+  "key_specs": {},
+  "features": [
+   "Power cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No size or type in the ERP name. Copy written from the ERP name only; no specs recorded. Same ERP name as id 1453 (possible duplicate, or a different size)."
+ },
+ {
+  "id": 1453,
+  "brand": "BRB",
+  "model_number": null,
+  "name": "BRB Power Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Power Cable",
+  "short_description": "Electrical power cable from BRB Cables.",
+  "key_specs": {},
+  "features": [
+   "Power cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No size or type in the ERP name. Copy written from the ERP name only; no specs recorded. Same ERP name as id 1452 (possible duplicate, or a different size)."
+ },
+ {
+  "id": 1465,
+  "brand": "SanDisk",
+  "model_number": null,
+  "name": "SanDisk 128 GB Memory Card",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Memory Card",
+  "short_description": "A 128 GB memory card from SanDisk, used for recording in Wi-Fi cameras and other devices.",
+  "key_specs": {},
+  "features": [
+   "128 GB capacity"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact model in the ERP name (card type, series and speed class not stated). Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1472,
+  "brand": "Pentanik",
+  "model_number": null,
+  "name": "Pentanik 75-inch 4K Frameless Voice Control Android TV",
+  "category": "Smart TV & Media",
+  "subcategory": "75 inch",
+  "short_description": "A 75-inch 4K Android smart TV with a frameless design and voice control.",
+  "key_specs": {},
+  "features": [
+   "75-inch screen",
+   "4K resolution",
+   "Android smart TV",
+   "Voice control"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1485,
+  "brand": "IKE",
+  "model_number": null,
+  "name": "IKE 12-Port PABX",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "A 12-port PABX exchange for office intercom and telephone extensions.",
+  "key_specs": {},
+  "features": [
+   "12 ports",
+   "For intercom and telephone extensions"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1505,
+  "brand": "Tenda",
+  "model_number": null,
+  "name": "Tenda AC1200 MU-MIMO Dual-Band Gigabit Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 5 Router",
+  "short_description": "A dual-band AC1200 Wi-Fi router from Tenda with gigabit ports and MU-MIMO.",
+  "key_specs": {},
+  "features": [
+   "AC1200 dual-band Wi-Fi",
+   "Gigabit ports",
+   "MU-MIMO"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact model in the ERP name (Tenda sells several AC1200 gigabit routers). Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1506,
+  "brand": "Solitine",
+  "model_number": null,
+  "name": "Solitine 2 m Patch Cord",
+  "category": "Cable & Connectors",
+  "subcategory": "Patch Cord",
+  "short_description": "A 2-metre network patch cord from Solitine.",
+  "key_specs": {},
+  "features": [
+   "2 m length"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Cable category (Cat5e/Cat6) not stated in the ERP name. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1507,
+  "brand": "Solitine",
+  "model_number": null,
+  "name": "Solitine Face Plate (Dual)",
+  "category": "Cable & Connectors",
+  "subcategory": "Face Plate",
+  "short_description": "A wall face plate from Solitine for network or telephone outlets.",
+  "key_specs": {},
+  "features": [
+   "Wall face plate"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "The '(D)' in the ERP name is read as dual-port; not confirmed. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1508,
+  "brand": "Solitine",
+  "model_number": null,
+  "name": "Solitine Modular Jack",
+  "category": "Cable & Connectors",
+  "subcategory": "Keystone / Modular Jack",
+  "short_description": "A modular jack from Solitine that fits into a face plate for a network or telephone outlet.",
+  "key_specs": {},
+  "features": [
+   "Modular jack"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Type (RJ45/RJ11, category) not stated in the ERP name. Copy written from the ERP name only; no specs recorded."
+ }
+]
