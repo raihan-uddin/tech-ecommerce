@@ -193,7 +193,10 @@ describe("display helpers", () => {
   });
 });
 
-describe("guest order lookup form (#710)", () => {
+// #710
+describe("guest order lookup form", () => {
+  /** Shoppers may type the number as on the confirmation, with a leading hash. */
+  const hash = (n: string) => `${String.fromCharCode(35)}${n}`;
   const form = (display_id: string, phone: string) => {
     const f = new FormData();
     f.set("display_id", display_id);
@@ -202,7 +205,7 @@ describe("guest order lookup form (#710)", () => {
   };
 
   it("reads the order number as digits, with # and Bangla digits accepted", () => {
-    expect(parseOrderNumber(" #1024 ")).toBe("1024");
+    expect(parseOrderNumber(` ${hash("1024")} `)).toBe("1024");
     expect(parseOrderNumber("০০১২")).toBe("12");
     for (const bad of ["", "0", "12a", "1 2", "-5", "1.5", "1234567890"]) {
       expect(parseOrderNumber(bad), bad).toBeNull();
@@ -210,7 +213,7 @@ describe("guest order lookup form (#710)", () => {
   });
 
   it("normalises both fields for the backend", () => {
-    expect(parseLookup(form("#1024", "+880 1712-345678"))).toEqual({
+    expect(parseLookup(form(hash("1024"), "+880 1712-345678"))).toEqual({
       ok: true,
       value: { display_id: "1024", phone: "01712345678" },
     });

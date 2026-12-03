@@ -322,7 +322,8 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
         return json(res, 404, { type: "not_found", message: "Order not found" });
       }
       const ready = (o.metadata?.pickup_ready as { at?: string } | undefined)?.at;
-      const { id: _id, ...view } = tracking(o);
+      const view: Json = { ...tracking(o) };
+      delete view.id;
       json(res, 200, {
         order: { ...view, placed_at: o.created_at, pickup_ready_at: ready ?? null },
       });
