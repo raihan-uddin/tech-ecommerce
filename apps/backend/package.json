@@ -12,7 +12,7 @@
     "test": "TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules jest --silent --runInBand --forceExit --passWithNoTests",
     "test:integration": "TEST_TYPE=integration NODE_OPTIONS=--experimental-vm-modules jest --silent=false --runInBand --forceExit",
     "db:migrate": "medusa db:migrate",
-    "user:bootstrap": "bash scripts/bootstrap-admin.sh"
+    "user:bootstrap": "node scripts/bootstrap-admin.mjs"
   },
   "engines": {
     "node": ">=26 <27"

@@ -6,12 +6,15 @@ loadEnv(process.env.NODE_ENV || "development", path.resolve(__dirname, "../.."))
 
 const redisUrl = process.env.REDIS_URL;
 
-// Boot secrets come from the server env file; the local fallback is refused in production.
+// Boot secrets come from the server env file. Fail closed: the fallback exists only for
+// NODE_ENV development or test; any other (or unset) NODE_ENV without the secret stops boot.
 function secret(name: "JWT_SECRET" | "COOKIE_SECRET"): string {
   const value = process.env[name];
   if (value) return value;
-  if (process.env.NODE_ENV === "production") throw new Error(`${name} must be set in production`);
-  return "local-dev-only";
+  if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") {
+    return "local-dev-only";
+  }
+  throw new Error(`${name} is not set (NODE_ENV=${process.env.NODE_ENV ?? "unset"})`);
 }
 
 // Redis-backed infrastructure modules (ADR 0002 §2). Without REDIS_URL (integration
