@@ -1,0 +1,129 @@
+# ADR 0006: Caching, revalidation and performance budgets
+
+- **Status:** Proposed (3 Dec 2026), for owner review
+- **Issues:** #23 (revalidation + purge), #130 (data layer), #586 (Payload hooks), #25 (worker split), #14 (Lighthouse CI), #20 (Cloudflare cache rules), #22 (images), technical-seo-spec §1 and §8
+- **Owner agents:** performance-engineer (budgets, load tests), devops-engineer (Cloudflare, VPS), storefront-engineer (Next cache tags)
+
+## Context
+- Catalogue pages must be server-rendered and cached at Cloudflare, and revalidated on demand when price, stock or content changes (technical-seo-spec §1).
+- #23 acceptance: a price change shows on the product page within **60 s**, a 500-row stock CSV causes **≤ 5 purge calls**, and the revalidate endpoint rejects bad secrets.
+- Everything for one client runs on **one host** (an 8 GB VPS or Oracle Cloud Always Free ARM, 24 GB; to be decided). The customers are in Bangladesh. **Only free services and free tiers** (owner rule, 3 Dec 2026).
+- Core Web Vitals targets on mobile 4G: LCP < 2.5 s, INP < 200 ms, CLS < 0.1 (technical-seo-spec §8).
+
+Facts from current docs (see Sources):
+- **Next.js 16.5:** Cache Components (`use cache`, `cacheTag`, `cacheLife`) is stable, but Payload 3.94 does not guarantee compatibility with it. `revalidateTag(tag, profile)` now takes a second argument. From a Route Handler, `{ expire: 0 }` expires the tag at once.
+- **Next.js on a single `next start` instance:** the filesystem ISR cache works as long as `.next` sits on a persistent disk. Several instances would need a shared cache handler.
+- **Cloudflare:** URL, prefix, tag, hostname and purge-everything work on every plan, Free included. Free allows 5 tag/prefix/hostname/everything purges per minute (bucket 25), and URL purges of 800 URLs/s. One request carries up to 100 items.
+- **Cloudflare and `s-maxage`:** when the origin sends `s-maxage`, Cloudflare will not serve stale content. Next.js ISR sends `s-maxage`, so we set the Edge TTL in a Cache Rule rather than relying on origin headers.
+
+## Options
+| Option | Summary | Verdict |
+|---|---|---|
+| A. Next.js cache only, Cloudflare caches no HTML | Simple, always fresh | Every page view reaches Singapore. Slower TTFB for Dhaka users, more VPS load. Misses technical-seo-spec §1. |
+| B. Long Cloudflare TTL + precise purge of every affected URL | Fastest | One price change touches the PDP, its categories, every listing page, brand, price list, home and `/bn` copies. Tracking all of them is fragile, and tag purges are limited to 5/min on Free. |
+| **C. Two layers: tag-based Next.js cache at the origin (exact) + short Cloudflare Edge TTL (bounded staleness) + URL purge for the PDP only** | Simple, meets the 60 s rule | **Chosen** |
+
+## Decision
+### 1. Origin layer: Next.js data cache with tags (exact)
+- Every data read in the storefront goes through `apps/storefront/lib/data/*` (the data layer from #130). Medusa reads use `fetch` with `next: { tags: [...] }` (the Medusa JS SDK accepts fetch options). Payload Local API reads are wrapped in `unstable_cache(fn, key, { tags })`. There are no time-based expiries: data changes only when an event says so.
+- **Cache Components (`cacheComponents`, `use cache`) stays off at launch.** Payload 3.94 states that compatibility with `cacheComponents` is not guaranteed (Payload installation docs). The tag model is the same, so moving the data layer to `use cache` + `cacheTag` later is a local change in `lib/data/*`. We revisit when Payload supports it.
+- Tags: `product:{handle}`, `category:{handle}`, `brand:{handle}`, `listing` (every product list and grid), `settings` (business, stock and demand settings), `theme`, `menu`, `cms:{collection}:{slug}`, `home`.
+- `POST /api/revalidate` in the storefront checks an HMAC signature (`REVALIDATE_SECRET`), calls `revalidateTag(tag, { expire: 0 })` for each tag, and returns the list of URLs to purge at the edge. Callers:
+  - Medusa subscribers in the **worker** (product, variant, price, inventory, category, brand, attribute, settings, theme events), batched (§3)
+  - Payload `afterChange` / `afterDelete` hooks (#586), which run in-process and call `revalidateTag` directly
+- **One storefront instance** per installation, with `.next/cache` on a named volume. We add no Redis cache handler until we run two instances (left out below).
+
+### 2. Edge layer: Cloudflare (bounded staleness)
+Cache Rules per zone (#20):
+| Path | Cloudflare | Edge TTL | Browser TTL |
+|---|---|---|---|
+| `/_next/static/*`, fonts, `media.<domain>` | cache | 1 year (immutable, hashed names) | 1 year |
+| Catalogue HTML: `/`, `/{category}…`, `/{product}`, `/brand/*`, `/price-list/*`, `/compare/*`, the same under `/bn` | **eligible for cache, override origin** | **60 s** | 0 (revalidate) |
+| Content HTML: `/guides/*`, `/blog/*`, policies, pages | eligible, override origin | 10 min | 0 |
+| `sitemap*.xml`, `robots.txt`, feeds | eligible | 10 min | 0 |
+| `/cart`, `/checkout/*`, `/account/*`, `/track/*`, `/api/*`, search results, any request with a session cookie | **bypass** | — | — |
+| `api.<domain>` (Medusa), `admin.<domain>` | bypass (Access in front of admin) | — | — |
+
+So the worst case after a change is: origin fresh within seconds (tag revalidation), edge fresh within 60 s. That meets #23 with no list of affected URLs.
+
+On top of that, for the one page where a stale price hurts most, the revalidate route **purges by URL**: the product page and its `/bn` twin, after a price, stock or content change. A theme publish or a business-settings change (header and footer on every page) triggers **one purge-everything**.
+
+### 3. Batching (CSV imports and bulk edits)
+The worker collects changed handles for 10 s (Redis set + scheduled flush), then makes **one** revalidate call (all tags) and **one** URL purge (≤ 100 URLs per request, chunked). A 500-row stock CSV touches ≤ 500 products → ≤ 10 URL-purge requests at the edge. To meet "≤ 5 purge calls", bulk operations above 100 products skip the per-URL purge and rely on the 60 s Edge TTL. That is still within the 60 s promise.
+
+### 4. What is never cached
+- Prices in the cart and checkout. Medusa recalculates them on every cart change, so a stale PDP can never charge a stale price.
+- Anything personal: cart count, login state, wishlist, "recently viewed", hero personalisation by audience (#328). These load in the browser after the cached HTML, from small uncached endpoints. **Rule: cached HTML must be identical for every visitor of the same URL and locale.** Pages that read cookies are dynamic and bypassed.
+
+### 5. Images
+- Product and CMS media live in R2, served from `media.<domain>` through Cloudflare (#22).
+- Resizing: **self-hosted `next/image` with sharp** at launch. It needs no extra service or bill, and its output is cached by Cloudflare on the `/_next/image` route (cache rule on that path, 30 days). Cloudflare Image Transformations is not used: the free plan stops transforming after 5,000 unique images a month (error 9422), and paid use is excluded by the owner's no-paid rule. The decision is recorded in #22.
+- AVIF/WebP, explicit sizes, LCP image preloaded (technical-seo-spec §8).
+
+### 6. Performance budgets (starting values; the performance-engineer confirms them in S0)
+| Budget | Target |
+|---|---|
+| LCP / INP / CLS (mobile 4G, field and Lighthouse) | < 2.5 s / < 200 ms / < 0.1 |
+| Lighthouse (performance, SEO) on home, category, PDP, brand, guide | ≥ 90 / ≥ 95 (fails CI, #14) |
+| JS per page, compressed (first load) | ≤ 170 KB on PDP and category, ≤ 120 KB on content pages |
+| TTFB, edge hit, from Dhaka | < 200 ms |
+| TTFB, origin with Next cache hit | < 300 ms |
+| Store API p95 (product list, cart ops) | < 500 ms, also during a running import job (#25) |
+| Meilisearch autocomplete p95 | < 100 ms at the origin |
+| Load test (k6, before launch) | 50 concurrent shoppers browsing + 5 checkouts/min for 15 min with p95 inside the budgets above and no error rate > 0.5 % |
+
+### 7. Memory budget (host to be decided: 8 GB VPS or Oracle Cloud Always Free ARM 4 cores / 24 GB)
+Hosting is decided later (owner, 3 Dec 2026). The stack is one Docker Compose project with multi-arch images (amd64 + arm64), so the same `mem_limit` values work anywhere. Images are **built in CI** (GitHub Actions, free for this repo's usage) and pulled by the server. The server never runs `next build` or the Medusa admin build, the most memory-hungry steps.
+
+| Service | 8 GB host (`mem_limit`) | 24 GB host (`mem_limit`) | Notes |
+|---|---|---|---|
+| PostgreSQL 17 (Medusa + Payload DBs) | 1.5 GB | 4 GB | `shared_buffers` 512 MB / 1 GB; `effective_cache_size` 2 GB / 8 GB; `max_connections` 60 |
+| Medusa **server** | 1.0 GB | 1.5 GB | `--max-old-space-size` 768 / 1024 |
+| Medusa **worker** | 768 MB | 1.5 GB | subscribers, jobs, imports (#25) |
+| Storefront (Next.js + Payload) | 1.5 GB | 3 GB | `--max-old-space-size` 1024 / 2048 |
+| Meilisearch | 512 MB | 1 GB | `MEILI_MAX_INDEXING_MEMORY` 256Mb / 512Mb |
+| Redis (or Valkey) | 256 MB | 512 MB | `maxmemory` 192 / 384 MB, `noeviction` (queues must not be evicted) |
+| Caddy | 64 MB | 128 MB | |
+| Monitoring agent + backup cron | 256 MB | 512 MB | |
+| **Total limits** | **≈ 5.9 GB** | **≈ 12 GB** | |
+| OS, page cache, headroom | ≈ 2.1 GB | ≈ 12 GB | Postgres relies on the page cache; on 24 GB there is room for a staging stack on the same host if the owner accepts that |
+
+ARM notes: official images for Node, PostgreSQL, Redis/Valkey, Meilisearch and Caddy all publish arm64. `sharp` ships prebuilt linux-arm64 binaries. CI builds with `docker buildx --platform linux/amd64,linux/arm64`. **Unverified:** real memory use of Medusa 2.23 and Payload 3.94 under load. The performance-engineer measures it on the first real host.
+
+If Arvex later shares the host (#128 option), the 8 GB column does not fit twice; the 24 GB host fits two stacks at the 8 GB limits.
+
+### 8. Medusa and Redis
+- Medusa runs as two containers from one image: `server` (HTTP, admin static files) and `worker` (subscribers, scheduled jobs, workflows). This follows #25 and Medusa's worker-mode guidance (ADR 0002).
+- Redis carries the Medusa event bus, the workflow engine, locking and cache modules (ADR 0002 lists which), the batching set from §3 and rate-limit counters. One Redis per installation, with no persistence needs beyond AOF `everysec` for queues.
+
+## Consequences
+- Simple to reason about: "origin exact, edge ≤ 60 s, PDP purged at once". No URL dependency graph.
+- Popular pages are served from Cloudflare's Dhaka/Singapore edge, and the VPS sees about one request per URL per minute per PoP.
+- Free-plan purge limits are never the bottleneck.
+- A single storefront instance is a single point of failure. A crash restarts it in seconds (`restart: always`), and Cloudflare keeps serving cached pages meanwhile. Two instances would need the Redis cache handler; we add it only if the load test or uptime needs it.
+
+## Left out on purpose
+- A Redis/shared Next.js cache handler and several storefront instances.
+- Cloudflare `Cache-Tag` headers and tag purges (5/min on Free, and we would have to emit tags at the proxy).
+- Cloudflare Workers, KV or APO.
+- A separate CDN or image service.
+- Edge rendering. Pages render on Node in Singapore; Payload and the Medusa SDK need Node.
+
+## Sources (checked 3 Dec 2026)
+| Claim | Source | Version / date |
+|---|---|---|
+| Next.js latest stable 16.5.0 | https://github.com/vercel/next.js/releases/latest | 16.5.0, 2 Dec 2026 |
+| Cache Components stable (`cacheComponents`) | https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheComponents | page updated 12 Oct 2026 |
+| Payload 3.94.2 supports Next.js ≥ 16.4.5 < 17; `cacheComponents` compatibility not guaranteed | https://payloadcms.com/docs/v3/getting-started/installation.md | Payload 3.94.2, 24 Nov 2026 |
+| `revalidateTag(tag, profile)`, `{ expire: 0 }` from route handlers | https://nextjs.org/docs/app/api-reference/functions/revalidateTag | updated 16 Nov 2026 |
+| Single-instance filesystem cache, multi-instance cache handler | https://nextjs.org/docs/app/guides/self-hosting | updated 3 Dec 2026 |
+| Memory levers, Turbopack default build | https://nextjs.org/docs/app/guides/memory-usage, https://nextjs.org/docs/app/api-reference/turbopack | 28 Apr 2026, 25 Nov 2026 |
+| Cache Rules, Edge TTL override, serve stale | https://developers.cloudflare.com/cache/how-to/cache-rules/settings/ | 15 Oct 2026 |
+| `s-maxage` prevents stale serving | https://developers.cloudflare.com/cache/concepts/cache-control/ | 30 Jun 2026 |
+| Purge types on all plans; Free 5/min tag/prefix/everything; URL purge 800/s | https://developers.cloudflare.com/cache/how-to/purge-cache/ | 29 Sep 2026 |
+| Image Transformations 5,000/month free | https://developers.cloudflare.com/images/pricing/ | 19 Oct 2026 |
+| Meilisearch minimum 256 MB RAM | https://www.meilisearch.com/docs/resources/self_hosting/overview | v1.59 docs |
+| PostgreSQL 17 supported (19 is newest) | https://www.postgresql.org/support/versioning/ | Dec 2026 |
+| Medusa worker mode | see ADR 0002 sources | |
+
+**Unverified:** the memory limits and the k6 targets are starting estimates, not vendor figures. They are confirmed by the performance-engineer's S0 load test on the staging VPS. There is no official Meilisearch RAM figure for ~2k documents.
