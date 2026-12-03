@@ -1,0 +1,162 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The sign-in server actions (#214-#216) against a stubbed backend: every call carries the
+// shopper's IP in x-forwarded-for (M2, #734 review: the backend rate-limits per IP), never an old
+// session, and the request bodies follow the phonepass contract (apps/backend/README.md).
+
+const incoming = { headers: new Headers(), cookies: new Map<string, string>() };
+const setCookies = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  headers: async () => incoming.headers,
+  cookies: async () => ({
+    get: (name: string) =>
+      incoming.cookies.has(name) ? { name, value: incoming.cookies.get(name) } : undefined,
+    set: (name: string, value: string) => setCookies.set(name, value),
+    delete: (name: string) => setCookies.set(name, ""),
+  }),
+}));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw Object.assign(new Error("NEXT_REDIRECT"), { to });
+  },
+}));
+
+type Call = { url: string; body: Record<string, unknown>; headers: Record<string, string> };
+let calls: Call[] = [];
+/** Answers per path: [status, body, headers]. Unlisted paths answer 200 {}. */
+let answers: Record<string, [number, unknown, Record<string, string>?]> = {};
+
+beforeEach(() => {
+  process.env.MEDUSA_BACKEND_URL = "http://backend.test";
+  incoming.headers = new Headers({ "x-forwarded-for": "1.2.3.4, 203.0.113.9" });
+  // An old session cookie must not be sent with the auth calls.
+  incoming.cookies = new Map([["tn_auth", "old-session"]]);
+  setCookies.clear();
+  calls = [];
+  answers = {};
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const path = new URL(url).pathname;
+    calls.push({
+      url: path,
+      body: JSON.parse(String(init.body)) as Record<string, unknown>,
+      headers: init.headers as Record<string, string>,
+    });
+    const [status, body, headers] = answers[path] ?? [200, {}];
+    // A string body is plain text (the backend's 201 "Created"), anything else JSON.
+    return typeof body === "string"
+      ? new Response(body, { status, headers: { "content-type": "text/plain", ...headers } })
+      : new Response(JSON.stringify(body), {
+          status,
+          headers: { "content-type": "application/json", ...headers },
+        });
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const { register, requestReset, resetPassword, signIn } =
+  await import("../src/lib/actions/auth.ts");
+
+const form = (fields: Record<string, string>) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) f.set(k, v);
+  return f;
+};
+const pass = `${"x".repeat(9)}1`;
+const redirected = (p: Promise<unknown>) =>
+  p.then(
+    () => null,
+    (e: { to?: string }) => e.to ?? Promise.reject(e),
+  );
+
+function expectShopperIp() {
+  expect(calls.length).toBeGreaterThan(0);
+  for (const c of calls) {
+    expect(c.headers["x-forwarded-for"], c.url).toBe("203.0.113.9");
+    if (c.url.startsWith("/auth/")) expect(c.headers.authorization, c.url).toBeUndefined();
+  }
+}
+
+describe("auth server actions", () => {
+  it("sign in: {identifier, password}, shopper IP, session cookie, then next", async () => {
+    answers["/auth/customer/phonepass"] = [200, { token: "jwt-1" }];
+    const to = await redirected(
+      signIn(
+        { status: "idle" },
+        form({ identifier: "+8801712345678", password: pass, next: "/cart" }),
+      ),
+    );
+    expect(to).toBe("/cart");
+    expect(calls[0]).toMatchObject({
+      url: "/auth/customer/phonepass",
+      body: { identifier: "01712345678", password: pass },
+    });
+    expect(setCookies.get("tn_auth")).toBe("jwt-1");
+    expectShopperIp();
+  });
+
+  it("sign in: 401 is the generic denial; 429 tells the wait from Retry-After", async () => {
+    answers["/auth/customer/phonepass"] = [401, { message: "Wrong phone/email or password" }];
+    const f = form({ by: "email", identifier: "a@b.co", password: pass });
+    expect(await signIn({ status: "idle" }, f)).toEqual({ status: "denied" });
+    expect(calls[0]!.body).toEqual({ identifier: "a@b.co", password: pass });
+    answers["/auth/customer/phonepass"] = [429, {}, { "retry-after": "900" }];
+    expect(await signIn({ status: "idle" }, f)).toEqual({ status: "rate", minutes: 15 });
+    expectShopperIp();
+  });
+
+  it("register: registration token → customer (no phone, email optional) → login", async () => {
+    answers["/auth/customer/phonepass/register"] = [200, { token: "reg-1" }];
+    answers["/auth/customer/phonepass"] = [200, { token: "jwt-2" }];
+    const to = await redirected(
+      register(
+        { status: "idle" },
+        form({ first_name: "Rahim", phone: "01712345678", password: pass, terms: "on" }),
+      ),
+    );
+    expect(to).toBe("/");
+    expect(calls.map((c) => c.url)).toEqual([
+      "/auth/customer/phonepass/register",
+      "/store/customers",
+      "/auth/customer/phonepass",
+    ]);
+    expect(calls[0]!.body).toEqual({ phone: "01712345678", password: pass });
+    expect(calls[1]!.headers.authorization).toBe("Bearer reg-1");
+    expect(calls[1]!.body).not.toHaveProperty("email");
+    expect(calls[1]!.body).not.toHaveProperty("phone");
+    expectShopperIp();
+  });
+
+  it("register: 409 phone_taken offers sign in with the number", async () => {
+    answers["/auth/customer/phonepass/register"] = [409, { code: "phone_taken" }];
+    const state = await register(
+      { status: "idle" },
+      form({ first_name: "Rahim", phone: "01712345678", password: pass, terms: "on" }),
+    );
+    expect(state).toEqual({ status: "taken", phone: "01712345678" });
+    expectShopperIp();
+  });
+
+  it("forgot: {identifier, locale}, same answer for any email", async () => {
+    answers["/auth/customer/phonepass/reset-password"] = [201, "Created"]; // the real answer: plain text
+    expect(await requestReset({ status: "idle" }, form({ email: "A@B.co", locale: "bn" }))).toEqual(
+      { status: "sent" },
+    );
+    expect(calls[0]!.body).toEqual({ identifier: "a@b.co", locale: "bn" });
+    // Anything but bn is English.
+    await requestReset({ status: "idle" }, form({ email: "a@b.co", locale: "xx" }));
+    expect(calls[1]!.body).toMatchObject({ locale: "en" });
+    expectShopperIp();
+  });
+
+  it("reset: {token, password}; 401 is an expired link", async () => {
+    expect(
+      await resetPassword({ status: "idle" }, form({ token: "t1", password: pass, confirm: pass })),
+    ).toEqual({ status: "done" });
+    expect(calls[0]!.body).toEqual({ token: "t1", password: pass });
+    answers["/auth/customer/phonepass/update"] = [401, {}];
+    expect(
+      await resetPassword({ status: "idle" }, form({ token: "t1", password: pass, confirm: pass })),
+    ).toEqual({ status: "expired" });
+    expectShopperIp();
+  });
+});

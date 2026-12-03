@@ -7,6 +7,7 @@
 //   pickup → pay at showroom);
 // - completing a completed cart returns the same order (Medusa's idempotent complete).
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { customerFor } from "./auth.ts";
 import { products, region, storefront } from "./fixtures.ts";
 
 type Json = Record<string, unknown>;
@@ -22,6 +23,7 @@ type Cart = {
   shipping_address?: Json;
   metadata?: Json;
   completed_order_id?: string;
+  customer_id?: string;
 };
 type Order = Json & { id: string };
 
@@ -99,6 +101,7 @@ function serialize(c: Cart) {
     region_id: region.id,
     currency_code: "bdt",
     email: c.email ?? null,
+    customer_id: c.customer_id ?? null,
     shipping_address: c.shipping_address ?? null,
     metadata: c.metadata ?? null,
     items,
@@ -202,7 +205,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
   }
 
   const m =
-    /^\/store\/carts\/([^/]+)(?:\/(line-items|shipping-methods|payment-methods|complete)(?:\/([^/]+))?)?$/.exec(
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|shipping-methods|payment-methods|complete|customer)(?:\/([^/]+))?)?$/.exec(
       path,
     );
   if (!m) return false;
@@ -261,6 +264,14 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       c.shipping_option_id = String(body.option_id);
       json(res, 200, { cart: serialize(c) });
     });
+  }
+
+  // Sign-in hands the guest cart to the customer (core POST /store/carts/:id/customer).
+  if (sub === "customer" && method === "POST") {
+    const customer = customerFor(req);
+    if (!customer) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
+    c.customer_id = customer.id;
+    return (json(res, 200, { cart: serialize(c) }), true);
   }
 
   if (sub === "payment-methods" && method === "GET") {

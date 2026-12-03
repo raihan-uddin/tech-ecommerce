@@ -27,9 +27,14 @@ for (const prefix of ["", "/bn"]) {
   });
 }
 
-test("account links stay hidden until the account pages exist (#736)", async ({ page }) => {
+test("account links are shown and lead to sign in (#736)", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator('a[href^="/account"]')).toHaveCount(0);
+  const links = page.locator('a[href^="/account"]');
+  expect(await links.count()).toBeGreaterThan(0);
+  // Signed out: /account sends you to sign in, and back afterwards.
+  await page.goto("/account");
+  await expect(page).toHaveURL((u) => u.pathname === "/account/login");
+  expect(new URL(page.url()).searchParams.get("next")).toBe("/account");
 });
 
 test("info page: heading, canonical, hreflang, Bangla text at /bn", async ({ page }) => {

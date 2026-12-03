@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, cx } from "@technova/ui";
+import { usePathname } from "next/navigation";
 import Script from "next/script";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -8,6 +9,7 @@ import {
   CONSENT_EVENT,
   CONSENT_OPEN_EVENT,
   gtagQueue,
+  isTagFreePath,
   readConsent,
   shouldLoadGa,
   writeConsent,
@@ -107,7 +109,10 @@ export function Consent({
     return () => window.removeEventListener(CONSENT_OPEN_EVENT, open);
   }, []);
 
+  const pathname = usePathname();
   if (!measurementId) return null;
+  // No banner and no tag where the URL can hold a secret (reset token).
+  if (isTagFreePath(pathname)) return null;
 
   const decide = (next: ConsentChoice) => {
     writeConsent(storage(), next);
