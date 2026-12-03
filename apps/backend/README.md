@@ -97,6 +97,12 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - Every custom module (`src/modules/*/migrations`) has a reversible migration: `npx medusa db:rollback <module>` (e.g. `brand`) runs its `down()` and drops that module's tables.
 - **Module link tables are not part of a module's migrations.** `db:rollback brand` leaves the link table (`product_product_brand_brand`) and its rows in place; Medusa manages link tables with `db:sync-links` / `db:migrate`. To remove a link completely, delete its file in `src/links/`, then run `npx medusa db:sync-links` (it asks before dropping the table). Do this only on purpose: it deletes every product ↔ brand assignment.
 
+## Files (R2, #22)
+
+With `S3_BUCKET` set, files go to Cloudflare R2 through `src/modules/file-r2`: public media in the media bucket (served from `S3_FILE_URL`), **private files** (uploads with `access: "private"`, e.g. exports) in a separate private bucket under `private/`, reached only through presigned URLs valid `S3_PRIVATE_URL_SECONDS` (default 300). R2 has no per-object ACLs, so no ACL headers are sent. Without `S3_BUCKET` (local, tests) Medusa's local file provider is used. Env vars: `docs/architecture/environments.md` §3.1.
+
+**Proxy:** Medusa sets Express `trust proxy` to `1` itself (`@medusajs/framework` express loader), which matches the single Caddy hop: `req.ip` (audit IP) comes from the `X-Forwarded-For` that Caddy sets from `CF-Connecting-IP`, and `req.secure` from `X-Forwarded-Proto`. If another proxy hop is ever added in front of Medusa, this must change.
+
 ## Notes
 
 - `@technova/clients` is TypeScript ESM. Medusa runs it through Node 26's native type stripping (`ts-node` ignores `/packages/`), so the production image must include `packages/clients` and `clients/`. Likewise `packages/permissions` (its JSON is read at runtime).

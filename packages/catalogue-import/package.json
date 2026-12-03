@@ -7,6 +7,7 @@
   "scripts": {
     "import": "node src/cli.ts",
     "photos": "node src/photos-cli.ts",
+    "price-check": "node src/price-check-cli.ts",
     "stock": "node src/stock-cli.ts",
     "lint": "eslint .",
     "typecheck": "tsc",
