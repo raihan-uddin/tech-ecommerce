@@ -35,7 +35,7 @@
 |---|---|
 | Links | `product_variant` 1—1 `variant_cost`; `product_variant` 1—1 `variant_price_info` |
 | Workflows | `update-variant-prices`: Medusa price + `card_amount` + `call_for_price` + `price_updated_at` + audit, in one workflow. `set-variant-cost`: cost + audit. |
-| Admin API | `GET /admin/variants/:id/pricing` (`prices.view`; adds `cost`, `margin_pct` only with `cost.view`). `POST /admin/variants/:id/pricing {card_amount, call_for_price}` (`prices.edit`; workflow `update-variant-price-info`, audited `price.update`; call for price removes the cash price as the import does; the cash price itself is edited through core Medusa variant prices; answers like GET). `POST /admin/variants/:id/cost` (`cost.edit`). |
+| Admin API | `GET /admin/variants/:id/pricing` (`prices.view`; adds `cost`, `margin_pct` only with `cost.view`). `POST /admin/variants/:id/pricing {card_amount, call_for_price}` (`prices.edit`; a card price needs a cash price and must lie between it and 1.5 × it; workflow `update-variant-price-info`, audited `price.update`; call for price removes the cash price as the import does; the cash price itself is edited through core Medusa variant prices; answers like GET). `POST /admin/variants/:id/cost` (`cost.edit`). |
 | Store API | none of our own. `card_amount` and `call_for_price` are added to product reads through a read-only link field. **Cost is never on any store route.** |
 | Events | `pricing.variant.updated` → batch (reindex + revalidate + PDP purge) |
 | Field stripping | a response serializer on every admin route that can return variants (core product routes included) removes `variant_cost` fields unless the user has `cost.view`. CSV export goes through our export route, which applies the same rule. |

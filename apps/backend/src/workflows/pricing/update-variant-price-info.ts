@@ -25,6 +25,29 @@ type Input = {
   actor: AuditActor;
 };
 
+/** The card price may be at most this many times the cash price (#696 review). */
+export const CARD_MAX_FACTOR = 1.5;
+
+/**
+ * A card price only makes sense next to a cash price, and lies between the cash price and
+ * 1.5 × the cash price (a typo guard: 95000 for 9500). `cash` is null when there is none.
+ */
+export function assertSaneCardAmount(card: number, cash: number | null) {
+  if (cash === null) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "A card price needs a cash price. Set the cash price first (call for price has none).",
+    );
+  }
+  if (card < cash || card > cash * CARD_MAX_FACTOR) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `The card price must be between the cash price (${cash}) and ${CARD_MAX_FACTOR} × it ` +
+        `(${Math.floor(cash * CARD_MAX_FACTOR)}); got ${card}.`,
+    );
+  }
+}
+
 type Info = { card_amount: number | null; call_for_price: boolean; price_updated_at: Date | null };
 
 const setInfoStep = createStep(
@@ -38,6 +61,7 @@ const setInfoStep = createStep(
     const variant = data[0] as { prices?: { amount: number; currency_code: string }[] } | undefined;
     if (!variant) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Variant not found");
     const amount = variant.prices?.find((p) => p.currency_code === CURRENCY)?.amount ?? null;
+    if (card_amount !== null) assertSaneCardAmount(card_amount, call_for_price ? null : amount);
 
     const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
     const [current] = await pricing.listVariantPriceInfos({ variant_id });
