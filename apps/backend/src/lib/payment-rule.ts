@@ -18,3 +18,20 @@ export function paymentShippingError(
   }
   return null;
 }
+
+export type Shipping = "delivery" | "pickup";
+
+/**
+ * Launch payment methods per shipping choice (#625): the rule above as a list the storefront
+ * shows. Online gateways are never offered at launch, even if a region has them enabled.
+ */
+export const LAUNCH_PAYMENT_METHODS: Record<Shipping, { provider_id: string; code: string }[]> = {
+  delivery: [{ provider_id: COD_PROVIDER, code: "cod" }],
+  pickup: [{ provider_id: SHOWROOM_PROVIDER, code: "showroom" }],
+};
+
+/** "pickup" when every shipping method is a store pickup, "delivery" otherwise, null if none. */
+export function shippingChoice(fulfillmentTypes: string[]): Shipping | null {
+  if (!fulfillmentTypes.length) return null;
+  return fulfillmentTypes.every((t) => t === "pickup") ? "pickup" : "delivery";
+}
