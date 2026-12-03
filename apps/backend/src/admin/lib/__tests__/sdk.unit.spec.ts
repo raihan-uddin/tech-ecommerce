@@ -14,7 +14,7 @@ describe("errorText (server errors in the chosen language)", () => {
     const err = new FetchError("Your role (writer) does not allow this.", "Forbidden", 403);
     expect(errorText(err)).toEqual({
       en: "Your role (writer) does not allow this.",
-      bn: "আপনার ভূমিকায় এটি করা যায় না।",
+      bn: "আপনার রোলে এটি করা যায় না।",
     });
     expect(errorText(new FetchError("Boom", "Server Error", 502)).bn).toMatch(/সার্ভারে/);
   });
