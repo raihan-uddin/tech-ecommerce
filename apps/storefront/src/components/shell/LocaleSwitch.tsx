@@ -46,8 +46,13 @@ export function LocaleSwitch({
                 lang={l}
                 hrefLang={l}
                 aria-current={active ? "true" : undefined}
+                // Full name for screen readers; it starts with the visible text (WCAG 2.5.3).
+                aria-label={NAMES[l].long}
                 className={cx(
-                  "flex items-center text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                  "flex items-center text-caption focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                  // Bangla at regular weight: English pages then load one Hind Siliguri file
+                  // (400, also used by ৳ fallbacks) and stay inside the 120 KB font budget.
+                  l === "bn" ? "font-normal" : "font-semibold",
                   variant === "segment"
                     ? "px-2 py-0.5"
                     : "min-h-11 rounded-full border px-3 md:min-h-8",
@@ -56,9 +61,7 @@ export function LocaleSwitch({
                     : "border-line-default bg-surface-card text-fg-secondary hover:text-brand-primary-text",
                 )}
               >
-                <abbr title={NAMES[l].long} className="no-underline">
-                  {NAMES[l].short}
-                </abbr>
+                {NAMES[l].short}
               </Link>
             </li>
           );
