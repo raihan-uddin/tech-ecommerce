@@ -66,6 +66,7 @@ export const products = Array.from({ length: 36 }, (_, i) => {
     created_at: new Date(Date.UTC(2026, 10, 1 + i)).toISOString(),
     metadata: {
       ...(needsPhoto ? { needs_photo: true, seo_noindex: true } : {}),
+      ...(i === 6 || i === 30 ? { featured: true } : {}),
       key_specs: nvr
         ? { Channels: i % 2 ? "8" : "16", PoE: "Yes" }
         : { Resolution: `${(i % 3) + 2}MP`, Lens: "2.8 mm" },
@@ -76,12 +77,12 @@ export const products = Array.from({ length: 36 }, (_, i) => {
         id: `variant_${i}`,
         inventory_quantity: stock,
         manage_inventory: true,
-        calculated_price: callForPrice
-          ? null
-          : {
-              calculated_amount: 1500 + i * 850,
-              original_amount: i % 6 === 2 ? 1500 + i * 850 + 400 : 1500 + i * 850,
-            },
+        price_info: { call_for_price: callForPrice },
+        // Call-for-price variants keep a price in Medusa: the flag must hide it.
+        calculated_price: {
+          calculated_amount: 1500 + i * 850,
+          original_amount: i % 6 === 2 ? 1500 + i * 850 + 400 : 1500 + i * 850,
+        },
       },
     ],
   };
