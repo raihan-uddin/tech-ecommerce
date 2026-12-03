@@ -144,6 +144,14 @@ export function renderReport(
         ["Photo (no own photo and no manufacturer image)", count(has("missing_photo"))],
         ["Name (ERP and research both empty)", count(has("missing_name"))],
         ["Photo only from low-confidence research", count(has("photo_unverified"))],
+        [
+          "… manufacturer image on a never-fetched host (not a photo)",
+          count(has("manufacturer_image_host_blocked")),
+        ],
+        [
+          "… manufacturer image URL cannot be parsed (not a photo)",
+          count(has("manufacturer_image_url_invalid")),
+        ],
         ["Specs and copy (not researched)", count((p) => !p.content)],
         [
           "Specs dropped: low-confidence (inferred) research",
@@ -274,6 +282,8 @@ export function renderReport(
     ),
     "",
     `Decimal price but not a cable (check the selling unit): ${ids(has("decimal_price_not_metre"))}`,
+    "",
+    `Warranty in months: 6, 12, 18, 24, 36, 48 or 60 are taken as months, 365 and 730 as days (12 and 24 months). Any other value is left empty for the shop to check: ${ids(has("warranty_unclear"))}`,
     "",
     "## Attributes",
     table(

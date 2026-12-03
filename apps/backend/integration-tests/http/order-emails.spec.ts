@@ -13,6 +13,8 @@ import {
 import { CONNECTORS } from "../../src/modules/integrations/catalog";
 import { prepareValues } from "../../src/modules/integrations/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
+import { seedSettings } from "../../src/lib/settings/seed-settings";
+import { loadAllClients } from "../helpers/clients";
 import { placeOrder } from "../helpers/checkout";
 
 jest.setTimeout(180 * 1000);
@@ -59,11 +61,14 @@ medusaIntegrationTestRunner({
   env: {},
   testSuite: ({ api, getContainer }) => {
     describe("order emails (#487)", () => {
+      let realSettings: unknown;
+
       beforeEach(() => {
         sent = [];
         brevoDown = false;
         alertEmails = [];
-        // Stand-in for backend2's shop_settings module (contract: getSetting(key) → value | null).
+        realSettings ??= getContainer().resolve("shop_settings");
+        // Stand-in for the shop_settings module (contract: getSetting(key) → value | null).
         getContainer().register(
           "shop_settings",
           asValue({
@@ -134,6 +139,26 @@ medusaIntegrationTestRunner({
           .emit({ name: "order.placed", data: { id: order.id } });
         await new Promise((r) => setTimeout(r, 1000));
         expect(sent).toHaveLength(2);
+      });
+
+      it("real seeded settings: hotline, and the English address when the বাংলা one is empty", async () => {
+        const container = getContainer();
+        container.register("shop_settings", asValue(realSettings));
+        // Same client as placeOrder (the first in clients/); the seed leaves address.bn empty (#684).
+        const [client] = loadAllClients() as unknown as {
+          seed: { contact: { phone: string; address: { street: string; locality: string } } };
+        }[];
+        await seedSettings(container, client);
+        await configureEmail(container);
+        await placeOrder(api, container, {
+          option: STORE_PICKUP,
+          provider: SHOWROOM_PROVIDER,
+          locale: "bn",
+        });
+        await waitForNotifications(container, 1);
+        const { phone, address } = client!.seed.contact;
+        expect(sent[0]!.text).toContain(`হটলাইন: ${phone}`);
+        expect(sent[0]!.text).toContain(`শোরুমের ঠিকানা: ${address.street}, ${address.locality}`);
       });
 
       it("pickup order says we'll tell you when it's ready", async () => {

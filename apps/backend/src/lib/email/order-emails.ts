@@ -91,12 +91,14 @@ async function business(container: MedusaContainer): Promise<Business | null> {
 
 /** Address and opening hours in the email's language; exported for tests. */
 export function contactLines(b: Business | null, locale: Locale) {
-  const a = b?.address?.[locale] ?? b?.address?.en;
-  const address = a
-    ? [a.shop, a.floor, a.building, a.street, a.area, a.city, a.postcode]
-        .filter((x) => x && x.trim())
-        .join(", ")
-    : "";
+  const join = (a: AddressText | undefined) =>
+    a
+      ? [a.shop, a.floor, a.building, a.street, a.area, a.city, a.postcode]
+          .filter((x) => x && x.trim())
+          .join(", ")
+      : "";
+  // The seed writes an empty Bangla address (#684): fall back to the English one.
+  const address = join(b?.address?.[locale]) || join(b?.address?.en);
   const hours = (b?.opening_hours ?? [])
     .map((h) => {
       const day = DAYS[locale][h.day] ?? h.day;
