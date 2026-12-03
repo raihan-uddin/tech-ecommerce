@@ -187,6 +187,18 @@ medusaIntegrationTestRunner({
         );
       });
 
+      it("core tax-rate writes are blocked for everyone, the Owner too: use Settings → Tax", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        expect((await call("get", "/admin/tax-rates", owner.headers)).status).toBe(200);
+        const res = await call("post", "/admin/tax-rates", owner.headers, {
+          name: "VAT",
+          code: "vat2",
+          rate: 5,
+        });
+        expect(res.status).toBe(403);
+        expect(res.data.message).toMatch(/Settings → Tax/);
+      });
+
       it("no role, disabled accounts and core /rbac routes are refused; public routes still work", async () => {
         const none = await staffUser(getContainer());
         const res = await call("get", "/admin/products", none.headers);

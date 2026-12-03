@@ -8,6 +8,8 @@ import {
   reportCsv,
 } from "../../src/lib/import-catalogue";
 import { seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
 import { loadAllClients } from "../helpers/clients";
@@ -17,9 +19,14 @@ jest.setTimeout(120 * 1000);
 const [client] = loadAllClients();
 
 const categories: ImportCategory[] = [
-  { handle: "cctv-camera", parent: null, name: "CCTV Camera" },
-  { handle: "ip-camera", parent: "cctv-camera", name: "IP Camera" },
+  { handle: "cctv-camera", parent: null, name: "CCTV Camera", name_bn: "সিসিটিভি ক্যামেরা" },
+  { handle: "ip-camera", parent: "cctv-camera", name: "IP Camera", name_bn: "আইপি ক্যামেরা" },
 ];
+
+async function categoryMeta(container: MedusaContainer) {
+  const cats = await container.resolve(Modules.PRODUCT).listProductCategories({});
+  return Object.fromEntries(cats.map((c) => [c.handle, c.metadata ?? null]));
+}
 
 function product(erpId: number, overrides: Partial<ImportProduct> = {}): ImportProduct {
   return {
@@ -193,6 +200,24 @@ medusaIntegrationTestRunner({
           variant_id: after.get("1")!.variants[0]!.id,
         });
         expect(Number(cost!.cost_amount)).toBe(4300);
+        // The refresh is audited as the system, before → after (#294, #67); the first import
+        // and the unchanged second run are not.
+        const entries = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ source: "system" }, { order: { action: "ASC" } });
+        const variantId = after.get("1")!.variants[0]!.id;
+        expect(
+          entries.map((e) => [e.action, e.entity_id, e.actor_user_id, e.before, e.after]),
+        ).toEqual([
+          ["cost.update", variantId, null, { cost_amount: 4200 }, { cost_amount: 4300 }],
+          [
+            "price.update",
+            variantId,
+            null,
+            { amount: 5000, currency_code: "bdt" },
+            { amount: 5500, currency_code: "bdt" },
+          ],
+        ]);
         // Levels are not duplicated by re-runs.
         const levels = await container.resolve(Modules.INVENTORY).listInventoryLevels({});
         expect(levels).toHaveLength(3);
@@ -313,6 +338,32 @@ medusaIntegrationTestRunner({
         await products.updateProducts(after.get("1")!.id, { status: ProductStatus.DRAFT });
         await importCatalogue(container, { categories, products: nowPublished });
         expect((await productRows(container)).get("1")!.status).toBe("draft");
+      });
+
+      it("categories get their Bangla name; existing ones are filled, never overwritten", async () => {
+        const container = getContainer();
+        await importCatalogue(container, { categories, products: [] });
+        expect(await categoryMeta(container)).toEqual({
+          "cctv-camera": { name_bn: "সিসিটিভি ক্যামেরা" },
+          "ip-camera": { name_bn: "আইপি ক্যামেরা" },
+        });
+
+        // Staff renamed one in Bangla; the other lost its name and has other metadata.
+        const products = container.resolve(Modules.PRODUCT);
+        const cats = await products.listProductCategories({});
+        const id = (h: string) => cats.find((c) => c.handle === h)!.id;
+        await products.updateProductCategories(id("cctv-camera"), {
+          metadata: { name_bn: "স্টাফের নাম" },
+        });
+        await products.updateProductCategories(id("ip-camera"), {
+          metadata: { name_bn: "", icon: "camera" },
+        });
+        const result = await importCatalogue(container, { categories, products: [] });
+        expect(result.counts).toMatchObject({ categories: 0, categories_bn: 1 });
+        expect(await categoryMeta(container)).toEqual({
+          "cctv-camera": { name_bn: "স্টাফের নাম" },
+          "ip-camera": { name_bn: "আইপি ক্যামেরা", icon: "camera" },
+        });
       });
 
       it("fails clearly when the store seed has not run", async () => {
