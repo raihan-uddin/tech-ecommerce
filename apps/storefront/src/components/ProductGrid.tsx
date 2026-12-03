@@ -76,8 +76,8 @@ function ProductItem({
       priceOnRequestLabel={t("callForPrice")}
       {...compare}
       {...(discount ? { discountLabel: discount } : {})}
-      stock={p.stock}
-      stockLabel={stockLabel}
+      // Unknown stock (no stock_state): the card shows no stock line.
+      {...(p.stock ? { stock: p.stock, stockLabel } : {})}
       headingLevel={headingLevel}
     />
   );
@@ -94,6 +94,7 @@ export function ProductGrid({
   t,
   priorityCount = 0,
   headingLevel = 3,
+  columns = 5,
   className,
 }: {
   products: readonly CardProduct[];
@@ -102,12 +103,15 @@ export function ProductGrid({
   /** First N images load eagerly (above the fold on the page that uses the grid). */
   priorityCount?: number;
   headingLevel?: 2 | 3;
+  /** Columns from xl up: 5 full width (T-01/T-02), 4 next to the filter sidebar. */
+  columns?: 4 | 5;
   className?: string;
 }) {
   return (
     <ul
       className={cx(
-        "grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5",
+        "grid grid-cols-2 gap-2.5 md:grid-cols-3",
+        columns === 5 ? "lg:grid-cols-4 xl:grid-cols-5" : "lg:grid-cols-3 xl:grid-cols-4",
         className,
       )}
       data-testid="product-grid"

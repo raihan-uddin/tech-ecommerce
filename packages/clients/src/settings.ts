@@ -61,12 +61,21 @@ export const businessSettingsSchema = z.strictObject({
   }),
   opening_hours: z
     .array(
-      z.strictObject({
-        day: z.enum(["sat", "sun", "mon", "tue", "wed", "thu", "fri"]),
-        open: nullable(time),
-        close: nullable(time),
-        closed: z.boolean(),
-      }),
+      z
+        .strictObject({
+          day: z.enum(["sat", "sun", "mon", "tue", "wed", "thu", "fri"]),
+          open: nullable(time),
+          close: nullable(time),
+          closed: z.boolean(),
+        })
+        // A day that is open needs both times (#760, lead decision 3 Dec 2026).
+        .superRefine((h, ctx) => {
+          if (h.closed) return;
+          for (const k of ["open", "close"] as const) {
+            if (h[k] === null)
+              ctx.addIssue({ code: "custom", path: [k], message: "HH:MM time needed when open" });
+          }
+        }),
     )
     .max(7),
   holiday_note: text(300),

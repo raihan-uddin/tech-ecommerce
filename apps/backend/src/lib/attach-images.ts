@@ -27,6 +27,19 @@ type Existing = {
   metadata: Record<string, unknown> | null;
 };
 
+/**
+ * `seo_noindex` set by the loader carries its reasons in `seo_noindex_auto` (`no_photo`,
+ * `unchecked_copy`). Once photos are attached, `no_photo` no longer applies: the flag is cleared
+ * when it was the only reason. A flag without `seo_noindex_auto` was set by staff: untouched.
+ * An empty string removes a key (Medusa merges metadata).
+ */
+export function noindexAfterPhoto(meta: Record<string, unknown> | null): Record<string, unknown> {
+  const auto = meta?.seo_noindex_auto;
+  if (meta?.seo_noindex !== true || !Array.isArray(auto) || !auto.includes("no_photo")) return {};
+  const rest = auto.filter((r) => r !== "no_photo");
+  return rest.length ? { seo_noindex_auto: rest } : { seo_noindex: "", seo_noindex_auto: "" };
+}
+
 export function mediaUrl(base: string, key: string) {
   return `${base.replace(/\/+$/, "")}/${key.replace(/^\/+/, "")}`;
 }
@@ -72,7 +85,9 @@ export async function attachManifestImages(
     }));
     const thumbnail = mediaUrl(mediaBase, sorted[0]!.thumbnail_key);
     const current = [...p.images].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0)).map((i) => i.url);
+    const noindex = noindexAfterPhoto(p.metadata);
     const same =
+      !Object.keys(noindex).length &&
       p.thumbnail === thumbnail &&
       current.length === images.length &&
       current.every((u, n) => u === images[n]!.url) &&
@@ -82,7 +97,7 @@ export async function attachManifestImages(
       continue;
     }
     rows.push({ external_id: entry.external_id, product_id: p.id, action: "attached" });
-    updates.push({ id: p.id, images, thumbnail, metadata: { needs_photo: false } });
+    updates.push({ id: p.id, images, thumbnail, metadata: { needs_photo: false, ...noindex } });
   }
   if (!dryRun) {
     for (const u of updates) {

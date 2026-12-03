@@ -1,0 +1,130 @@
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  transform,
+  when,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk";
+import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
+import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { CURRENCY } from "../../lib/seed-store";
+import { PRICING_EXTRAS_MODULE } from "../../modules/pricing-extras";
+import type PricingExtrasModuleService from "../../modules/pricing-extras/service";
+import { syncSearchStep } from "../search/sync-search-step";
+
+// Card price and "call for price" of one variant (#301, `prices.edit`). As in the catalogue
+// import, a call-for-price variant has no sellable (cash) price: switching it on removes the
+// variant's price; switching it off does not invent one (staff enter the cash price in Medusa).
+// Audited fail-closed (#294) as `price.update`.
+
+type Input = {
+  variant_id: string;
+  card_amount: number | null;
+  call_for_price: boolean;
+  actor: AuditActor;
+};
+
+/** The card price may be at most this many times the cash price (#696 review). */
+export const CARD_MAX_FACTOR = 1.5;
+
+/**
+ * A card price only makes sense next to a cash price, and lies between the cash price and
+ * 1.5 × the cash price (a typo guard: 95000 for 9500). `cash` is null when there is none.
+ */
+export function assertSaneCardAmount(card: number, cash: number | null) {
+  if (cash === null) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "A card price needs a cash price. Set the cash price first (call for price has none).",
+    );
+  }
+  if (card < cash || card > cash * CARD_MAX_FACTOR) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `The card price must be between the cash price (${cash}) and ${CARD_MAX_FACTOR} × it ` +
+        `(${Math.floor(cash * CARD_MAX_FACTOR)}); got ${card}.`,
+    );
+  }
+}
+
+type Info = { card_amount: number | null; call_for_price: boolean; price_updated_at: Date | null };
+
+const setInfoStep = createStep(
+  "update-variant-price-info",
+  async ({ variant_id, card_amount, call_for_price }: Input, { container }) => {
+    const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "product_variant",
+      fields: ["id", "prices.amount", "prices.currency_code"],
+      filters: { id: variant_id },
+    });
+    const variant = data[0] as { prices?: { amount: number; currency_code: string }[] } | undefined;
+    if (!variant) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Variant not found");
+    const amount = variant.prices?.find((p) => p.currency_code === CURRENCY)?.amount ?? null;
+    if (card_amount !== null) assertSaneCardAmount(card_amount, call_for_price ? null : amount);
+
+    const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+    const [current] = await pricing.listVariantPriceInfos({ variant_id });
+    const previous: Info | null = current
+      ? {
+          card_amount: current.card_amount,
+          call_for_price: current.call_for_price,
+          price_updated_at: current.price_updated_at,
+        }
+      : null;
+    const next = { card_amount, call_for_price, price_updated_at: new Date() };
+    if (current) await pricing.updateVariantPriceInfos({ id: current.id, ...next });
+    else await pricing.createVariantPriceInfos({ variant_id, ...next });
+
+    return new StepResponse(
+      {
+        before: {
+          amount,
+          card_amount: previous?.card_amount ?? null,
+          call_for_price: previous?.call_for_price ?? false,
+        },
+        after: { amount: call_for_price ? null : amount, card_amount, call_for_price },
+      },
+      { variant_id, previous },
+    );
+  },
+  async (undo, { container }) => {
+    if (!undo) return;
+    const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+    const [row] = await pricing.listVariantPriceInfos({ variant_id: undo.variant_id });
+    if (!row) return;
+    if (undo.previous) await pricing.updateVariantPriceInfos({ id: row.id, ...undo.previous });
+    else await pricing.deleteVariantPriceInfos(row.id);
+  },
+);
+
+export const updateVariantPriceInfoWorkflow = createWorkflow(
+  "update-variant-price-info",
+  (input: Input) => {
+    const result = setInfoStep(input);
+    when(
+      { result },
+      ({ result }) => result.before.amount !== null && result.after.amount === null,
+    ).then(() => {
+      updateProductVariantsWorkflow.runAsStep({
+        input: transform({ input }, ({ input }) => ({
+          selector: { id: input.variant_id },
+          update: { prices: [] },
+        })),
+      });
+    });
+    recordAuditStep(
+      transform({ input, result }, ({ input, result }) => ({
+        actor: input.actor,
+        action: "price.update",
+        entity_type: "product_variant",
+        entity_id: input.variant_id,
+        before: result.before,
+        after: result.after,
+      })),
+    );
+    syncSearchStep(transform({ input }, ({ input }) => ({ variant_ids: [input.variant_id] })));
+    return new WorkflowResponse(result);
+  },
+);

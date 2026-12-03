@@ -1,0 +1,245 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import {
+  createProductCategoriesWorkflow,
+  createProductsWorkflow,
+} from "@medusajs/medusa/core-flows";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
+import type AttributeModuleService from "../../src/modules/attribute/service";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { ATTRIBUTE_PRODUCT_UPDATED } from "../../src/workflows/attribute/set-product-attributes";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+const ok = { validateStatus: () => true };
+const options = (values: string[]) =>
+  values.map((value) => ({ value, label: { en: value, bn: value } })) as unknown as Record<
+    string,
+    unknown
+  >;
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("attribute admin: definitions and product spec values (#302)", () => {
+      let service: AttributeModuleService;
+      let productId: string;
+      let categoryId: string;
+      let ids: Record<string, string>;
+      let writer: { headers: Record<string, string>; user: { id: string } };
+
+      beforeEach(async () => {
+        const container = getContainer();
+        await seedRoles(container);
+        service = container.resolve(ATTRIBUTE_MODULE);
+        writer = await staffUser(container, "writer"); // catalogue.view + catalogue.edit_content
+        const { result: cats } = await createProductCategoriesWorkflow(container).run({
+          input: { product_categories: [{ name: "IP Camera", is_active: true }] },
+        });
+        categoryId = cats[0]!.id;
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Bullet 4MP",
+                status: ProductStatus.PUBLISHED,
+                category_ids: [categoryId],
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 3000 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        productId = result[0]!.id;
+        const created = await service.createAttributes([
+          {
+            key: "resolution_mp",
+            label: { en: "Resolution", bn: "রেজোলিউশন" },
+            type: "number",
+            unit: "MP",
+            is_filter: true,
+          },
+          {
+            key: "power",
+            label: { en: "Power", bn: "পাওয়ার" },
+            type: "enum_multi",
+            options: options(["poe", "12v"]),
+          },
+          {
+            key: "lens",
+            label: { en: "Lens", bn: "লেন্স" },
+            type: "enum",
+            options: options(["2.8mm", "3.6mm"]),
+          },
+          { key: "audio", label: { en: "Audio", bn: "অডিও" }, type: "boolean" },
+          { key: "nvr_bays", label: { en: "HDD bays", bn: "HDD বে" }, type: "number" }, // not in the category
+        ]);
+        ids = Object.fromEntries(created.map((a) => [a.key, a.id]));
+        await service.createCategoryAttributes([
+          { category_id: categoryId, attribute_id: ids.lens!, rank: 2 },
+          { category_id: categoryId, attribute_id: ids.resolution_mp!, rank: 1, display: "range" },
+          { category_id: categoryId, attribute_id: ids.power!, rank: 3 },
+          { category_id: categoryId, attribute_id: ids.audio!, rank: 4, is_facet: false },
+        ]);
+      });
+
+      const path = () => `/admin/products/${productId}/attributes`;
+      const set = (values: object[], h = writer.headers) =>
+        api.post(path(), { values }, { headers: h, ...ok });
+
+      it("GET /admin/attributes: all, or one category's in facet order with facet settings", async () => {
+        const all = await api.get("/admin/attributes", { headers: writer.headers, ...ok });
+        expect(all.status).toBe(200);
+        expect(all.data.attributes.map((a: { key: string }) => a.key)).toEqual([
+          "audio",
+          "lens",
+          "nvr_bays",
+          "power",
+          "resolution_mp",
+        ]);
+        const cat = await api.get(`/admin/attributes?category_id=${categoryId}`, {
+          headers: writer.headers,
+          ...ok,
+        });
+        expect(cat.data.attributes.map((a: { key: string }) => a.key)).toEqual([
+          "resolution_mp",
+          "lens",
+          "power",
+          "audio",
+        ]);
+        expect(cat.data.attributes[0]).toMatchObject({
+          unit: "MP",
+          is_filter: true,
+          category: { rank: 1, is_facet: true, display: "range" },
+        });
+        expect(cat.data.attributes[3].category.is_facet).toBe(false);
+      });
+
+      it("GET/POST product attributes: typed full replace, audited, event emitted", async () => {
+        const empty = await api.get(path(), { headers: writer.headers, ...ok });
+        expect(empty.status).toBe(200);
+        expect(empty.data.values).toEqual([]);
+        expect(empty.data.attributes.map((a: { key: string }) => a.key)).toEqual([
+          "resolution_mp",
+          "lens",
+          "power",
+          "audio",
+        ]);
+        expect(Object.keys(empty.data.attributes[0]).sort()).toEqual(
+          ["id", "key", "label", "options", "type", "unit"].sort(),
+        );
+
+        const eventBus = getContainer().resolve(Modules.EVENT_BUS);
+        const emit = jest.spyOn(eventBus, "emit");
+        const res = await set([
+          { attribute_id: ids.resolution_mp, value: 4 },
+          { attribute_id: ids.power, value: ["poe", "12v"] },
+          { attribute_id: ids.lens, value: "2.8mm" },
+          { attribute_id: ids.audio, value: false },
+        ]);
+        expect(res.status).toBe(200);
+        const byAttr = Object.fromEntries(
+          res.data.values.map((v: { attribute_id: string }) => [v.attribute_id, v]),
+        );
+        expect(byAttr[ids.resolution_mp!]).toMatchObject({ value_number: 4, value_text: null });
+        expect(byAttr[ids.power!].value_list.sort()).toEqual(["12v", "poe"]);
+        expect(byAttr[ids.lens!]).toMatchObject({ value_text: "2.8mm" });
+        expect(byAttr[ids.audio!]).toMatchObject({ value_bool: false });
+        const events = emit.mock.calls
+          .flatMap(([m]) => (Array.isArray(m) ? m : [m]))
+          .filter((m) => (m as { name: string }).name === ATTRIBUTE_PRODUCT_UPDATED);
+        expect(events.map((e) => (e as { data: object }).data)).toEqual([
+          { product_id: productId },
+        ]);
+        emit.mockRestore();
+
+        // Full replace: only lens stays.
+        const replaced = await set([{ attribute_id: ids.lens, value: "3.6mm" }]);
+        expect(replaced.data.values).toEqual([
+          {
+            attribute_id: ids.lens,
+            value_text: "3.6mm",
+            value_list: null,
+            value_number: null,
+            value_bool: null,
+          },
+        ]);
+
+        const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries(
+          { entity_id: productId, action: "product.attributes.update" },
+          { order: { created_at: "ASC" } },
+        );
+        expect(entries).toHaveLength(2);
+        expect(entries[1]).toMatchObject({
+          actor_user_id: writer.user.id,
+          actor_role: "writer",
+          before: { resolution_mp: 4, lens: "2.8mm", audio: false },
+          after: { lens: "3.6mm" },
+        });
+      });
+
+      it("a value for an attribute outside the product's categories is listed, so it is kept", async () => {
+        await set([{ attribute_id: ids.nvr_bays, value: 2 }]);
+        const res = await api.get(path(), { headers: writer.headers, ...ok });
+        expect(res.data.attributes.map((a: { key: string }) => a.key)).toContain("nvr_bays");
+      });
+
+      it("validation: wrong type, unknown option, unknown or repeated attribute → 400, no change", async () => {
+        await set([{ attribute_id: ids.lens, value: "2.8mm" }]);
+        const bad = [
+          [{ attribute_id: ids.resolution_mp, value: "four" }],
+          [{ attribute_id: ids.lens, value: "12mm" }],
+          [{ attribute_id: ids.power, value: [] }],
+          [{ attribute_id: ids.audio, value: "yes" }],
+          [{ attribute_id: "attr_missing", value: 1 }],
+          [
+            { attribute_id: ids.lens, value: "2.8mm" },
+            { attribute_id: ids.lens, value: "3.6mm" },
+          ],
+          [{ attribute_id: ids.lens, value: { nested: true } }],
+        ];
+        for (const values of bad) expect((await set(values)).status).toBe(400);
+        expect((await api.post(path(), {}, { headers: writer.headers, ...ok })).status).toBe(400);
+        const after = await api.get(path(), { headers: writer.headers, ...ok });
+        expect(after.data.values).toEqual([
+          expect.objectContaining({ attribute_id: ids.lens, value_text: "2.8mm" }),
+        ]);
+        expect(
+          (
+            await api.get("/admin/products/prod_missing/attributes", {
+              headers: writer.headers,
+              ...ok,
+            })
+          ).status,
+        ).toBe(404);
+      });
+
+      it("permissions: catalogue.view reads, catalogue.edit_content writes", async () => {
+        const container = getContainer();
+        const sales = await staffUser(container, "sales_showroom"); // catalogue.view only
+        expect((await api.get(path(), { headers: sales.headers, ...ok })).status).toBe(200);
+        expect((await api.get("/admin/attributes", { headers: sales.headers, ...ok })).status).toBe(
+          200,
+        );
+        expect(
+          (await set([{ attribute_id: ids.lens, value: "2.8mm" }], sales.headers)).status,
+        ).toBe(403);
+        const content = await staffUser(container, "content_seo");
+        expect(
+          (await set([{ attribute_id: ids.lens, value: "2.8mm" }], content.headers)).status,
+        ).toBe(200);
+      });
+    });
+  },
+});

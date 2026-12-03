@@ -10,6 +10,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { products, region, storefront } from "./fixtures.ts";
 
 type Json = Record<string, unknown>;
+const LINE_UPDATE_DELAY_MS = 800;
 type Line = { id: string; variant_id: string; quantity: number };
 type Cart = {
   id: string;
@@ -225,7 +226,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
   }
 
   if (sub === "line-items" && method === "POST") {
-    return run((body) => {
+    const addOrUpdate = (body: Json) => {
       // Add: the variant comes in the body; update (…/line-items/:id): from the line.
       const existing = lineId ? c.items.find((l) => l.id === lineId) : undefined;
       if (lineId && !existing) return json(res, 404, { type: "not_found", message: "line item" });
@@ -242,7 +243,9 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       if (line) line.quantity = quantity;
       else c.items.push({ id: nextId("cali"), variant_id: found.v.id, quantity });
       json(res, 200, { cart: serialize(c) });
-    });
+    };
+    // A quantity update lands late, like the ~1 s QA measured on Medusa (#758).
+    return run((body) => setTimeout(addOrUpdate, lineId ? LINE_UPDATE_DELAY_MS : 0, body));
   }
   if (sub === "line-items" && lineId && method === "DELETE") {
     c.items = c.items.filter((l) => l.id !== lineId);

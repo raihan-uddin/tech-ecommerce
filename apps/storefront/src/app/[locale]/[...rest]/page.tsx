@@ -4,6 +4,7 @@ import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
 import { ListingControls } from "../../../components/category/ListingControls.tsx";
+import { listingFilters } from "../../../components/listing/listingFilters.tsx";
 import {
   findProduct,
   ProductPage,
@@ -13,41 +14,22 @@ import { ProductGrid } from "../../../components/ProductGrid.tsx";
 import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../../lib/catalog/categories.ts";
+import { filterEntries, hasFilters, parseFilters } from "../../../lib/catalog/filters.ts";
 import {
-  applyListing,
   listingQuery,
   listingSeo,
   parseListing,
   type ListingState,
 } from "../../../lib/catalog/listing.ts";
-import { toCardProduct, type ProductRecord } from "../../../lib/catalog/products.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
-import { listProducts } from "../../../lib/data/products.ts";
+import { getCategoryFacets, listBrands } from "../../../lib/data/facets.ts";
+import { listCategory } from "../../../lib/search.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 
 // Category listing: /{category} and /{category}/{sub} (technical-seo-spec §2; T-02 198:1875,
-// M03 27:15015). Products sort and page in the app until Meilisearch (issue 161) takes over, so
-// in-stock-first holds across pages. Product pages (/{product}) resolve here too, after the
-// category check (components/product/ProductPage.tsx).
-
-/** Products per Store API call while loading a whole category for in-app sorting. */
-const PAGE = 200;
-/** Above this, in-app sorting gets heavy: log it so Meilisearch (issue 161) is prioritised. */
-const WARN_ABOVE = 500;
-
-async function loadCategoryProducts(categoryIds: string[]): Promise<ProductRecord[]> {
-  const all: ProductRecord[] = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const { products, count } = await listProducts({ categoryIds, limit: PAGE, offset });
-    all.push(...products);
-    if (offset === 0 && count > WARN_ABOVE) {
-      console.warn(
-        `category listing: ${count} products in [${categoryIds.join(",")}], sorted in app`,
-      );
-    }
-    if (!products.length || all.length >= count) return all;
-  }
-}
+// M03 27:15015). Products, counts and facets come from Meilisearch (lib/search.ts, §2.1), with
+// the Store API (whole category, sorted in the app, no facets) as the fallback. Product pages
+// (/{product}) resolve here too, after the category check (components/product/ProductPage.tsx).
 
 type Props = PageProps<"/[locale]/[...rest]">;
 
@@ -79,12 +61,32 @@ async function load(params: Props["params"], searchParams: Props["searchParams"]
   const state = parseListing(query);
   const resolved = await resolve(rest, locale as Locale);
   if (!state || !resolved) notFound();
-  const ids = [resolved.node.id, ...resolved.node.children.map((c) => c.id)];
-  const products = await loadCategoryProducts(ids);
-  const listing = applyListing(products.map(toCardProduct), state);
+  const { node } = resolved;
+  // Spec facets of this category (§1.3); only their keys are read from the URL.
+  const definitions = await getCategoryFacets(node.handle);
+  const filters = parseFilters(
+    query,
+    definitions.map((d) => d.key),
+  );
+  const listing = await listCategory({
+    handle: node.handle,
+    categoryIds: [node.id, ...node.children.map((c) => c.id)],
+    state,
+    filters,
+    attrKeys: definitions.map((d) => d.key),
+    numericAttrs: new Set(definitions.filter((d) => d.type === "number").map((d) => d.key)),
+  });
   // Out-of-range page: 404 (page 1 of an empty category is fine).
   if (state.page > listing.totalPages) notFound();
-  return { locale: locale as Locale, state, ...resolved, listing, total: products.length };
+  return {
+    locale: locale as Locale,
+    state,
+    filters,
+    definitions,
+    ...resolved,
+    listing,
+    total: listing.total,
+  };
 }
 
 async function productFor(params: Props["params"]) {
@@ -95,9 +97,11 @@ async function productFor(params: Props["params"]) {
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const product = await productFor(params);
   if (product) return productMetadata(product, (await params).locale as Locale);
-  const { locale, node, state, total } = await load(params, searchParams);
+  const { locale, node, state, filters, total } = await load(params, searchParams);
   const t = await getTranslations({ locale, namespace: "category" });
   const seo = listingSeo(state);
+  // Any facet filter is noindex,follow too (#159; whitelisted filter pages are post-launch).
+  if (hasFilters(filters)) seo.noindex = true;
   return {
     // No "(Month Year)" until there is a real "prices updated" stamp (product owner).
     title: t("title", { category: node.name }),
@@ -128,7 +132,10 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     setRequestLocale(locale);
     return <ProductPage found={product} locale={locale} />;
   }
-  const { locale, state, node, parent, listing, total } = await load(params, searchParams);
+  const { locale, state, filters, definitions, node, parent, listing, total } = await load(
+    params,
+    searchParams,
+  );
   setRequestLocale(locale);
   const [t, tCommon, tProduct] = await Promise.all([
     getTranslations({ locale, namespace: "category" }),
@@ -152,6 +159,19 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     newest: t("sortNewest"),
   };
   const to = listing.from + listing.items.length - 1;
+  // Kept on filter changes: sort, size and availability (page resets).
+  const keep: [string, string][] = [...new URLSearchParams(listingQuery(state))];
+  const { sidebar, chips: filterChips } = listing.indexed
+    ? await listingFilters({
+        locale,
+        basePath,
+        keep,
+        filters,
+        facets: listing.facets,
+        definitions,
+        brands: await listBrands(),
+      })
+    : { sidebar: null, chips: null };
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5">
@@ -215,56 +235,73 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         ) : null}
       </header>
 
-      <section aria-labelledby="listing-heading" className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-4">
-          <h2 id="listing-heading" className="text-body text-fg-secondary" aria-live="polite">
-            {listing.total
-              ? t("showing", {
-                  from: formatNumber(listing.from),
-                  to: formatNumber(to),
-                  total: formatNumber(listing.total),
-                })
-              : t("count", { count: 0, n: "0" })}
-          </h2>
-          <ListingControls
-            action={basePath}
-            sort={state.sort}
-            limit={String(state.limit)}
-            inStock={state.inStock}
-            sortOptions={(Object.keys(sortLabels) as ListingState["sort"][]).map((s) => ({
-              value: s,
-              label: sortLabels[s],
-            }))}
-            limitOptions={["20", "40", "60"].map((v) => ({ value: v, label: v }))}
-            labels={{
-              filters: t("filters"),
-              availability: t("availability"),
-              inStockOnly: t("inStockOnly"),
-              sort: t("sort"),
-              show: t("show"),
-              apply: t("apply"),
-            }}
+      <div
+        className={
+          sidebar ? "flex flex-col gap-4 lg:grid lg:grid-cols-4 lg:items-start lg:gap-6" : ""
+        }
+      >
+        {sidebar}
+        <section aria-labelledby="listing-heading" className="flex flex-col gap-4 lg:col-span-3">
+          {filterChips}
+          <div className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-4">
+            <h2 id="listing-heading" className="text-body text-fg-secondary" aria-live="polite">
+              {listing.total
+                ? t("showing", {
+                    from: formatNumber(listing.from),
+                    to: formatNumber(to),
+                    total: formatNumber(listing.total),
+                  })
+                : t("count", { count: 0, n: "0" })}
+            </h2>
+            <ListingControls
+              action={basePath}
+              hidden={filterEntries(filters)}
+              sort={state.sort}
+              limit={String(state.limit)}
+              inStock={state.inStock}
+              sortOptions={(Object.keys(sortLabels) as ListingState["sort"][]).map((s) => ({
+                value: s,
+                label: sortLabels[s],
+              }))}
+              limitOptions={["20", "40", "60"].map((v) => ({ value: v, label: v }))}
+              labels={{
+                filters: t("filters"),
+                availability: t("availability"),
+                inStockOnly: t("inStockOnly"),
+                sort: t("sort"),
+                show: t("show"),
+                apply: t("apply"),
+              }}
+            />
+          </div>
+
+          {listing.items.length ? (
+            <ProductGrid
+              products={listing.items}
+              locale={locale}
+              t={tProduct}
+              priorityCount={2}
+              columns={sidebar ? 4 : 5}
+            />
+          ) : (
+            <p className="text-fg-secondary">
+              {state.inStock || hasFilters(filters) ? t("emptyFiltered") : t("empty")}
+            </p>
+          )}
+
+          <Pagination
+            page={state.page}
+            totalPages={listing.totalPages}
+            basePath={basePath}
+            query={new URLSearchParams([...keep, ...filterEntries(filters)]).toString()}
+            label={t("pagination")}
+            previousLabel={t("previous")}
+            nextLabel={t("next")}
+            pageLabel={t("page")}
+            className="self-center"
           />
-        </div>
-
-        {listing.items.length ? (
-          <ProductGrid products={listing.items} locale={locale} t={tProduct} priorityCount={2} />
-        ) : (
-          <p className="text-fg-secondary">{state.inStock ? t("emptyFiltered") : t("empty")}</p>
-        )}
-
-        <Pagination
-          page={state.page}
-          totalPages={listing.totalPages}
-          basePath={basePath}
-          query={listingQuery(state)}
-          label={t("pagination")}
-          previousLabel={t("previous")}
-          nextLabel={t("next")}
-          pageLabel={t("page")}
-          className="self-center"
-        />
-      </section>
+        </section>
+      </div>
     </main>
   );
 }

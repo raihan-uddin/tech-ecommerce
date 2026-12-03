@@ -170,7 +170,9 @@ export function parseAttributes(row: Record<string, string>): {
   if (audio === "yes") values.audio = true;
   else if (audio === "no") values.audio = false;
   else if (audio) flags.push("attribute_unparsed:audio");
-  for (const key of ["ip_rating", "lens"]) if (get(key)) values[key] = get(key);
+  if (get("ip_rating")) values.ip_rating = get("ip_rating");
+  // "4.0 mm" and "4 mm" are one filter value (#759): drop a zero-only decimal part.
+  if (get("lens")) values.lens = get("lens").replace(/(\d)\.0+(?!\d)/g, "$1");
   const power = get("power").toLowerCase();
   if (["12v", "poe", "ac"].includes(power)) values.power = power;
   else if (power) flags.push("attribute_unparsed:power");

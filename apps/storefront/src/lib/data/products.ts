@@ -5,11 +5,13 @@ import { getRegion } from "./regions.ts";
 import { storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
 
-// Variants with their region price and stock; product text stays English at launch (HANDOFF §2).
+// Variants with their region price; product text stays English at launch (HANDOFF §2).
+// stock_state / low_stock_qty are added to every product by the backend (#182); exact stock
+// counts are never requested (product-owner decision 3 Dec).
 // metadata: needs_photo, seo_noindex, key_specs, featured (ADR 0008).
 // variants.price_info.call_for_price: read-only link field from pricing_extras (issue 301).
 const PRODUCT_FIELDS =
-  "id,handle,title,thumbnail,created_at,metadata,*variants.calculated_price,+variants.inventory_quantity,+variants.manage_inventory,+variants.price_info.call_for_price";
+  "id,handle,title,thumbnail,created_at,metadata,*variants.calculated_price,+variants.price_info.call_for_price";
 
 export interface ListProductsInput {
   limit?: number;
@@ -55,9 +57,10 @@ export async function searchProductsByText(q: string, limit: number) {
 }
 
 // Product page: card fields plus text, photos, categories, brand, typed specs, SKU and card price.
+// Categories must be `*categories`: Medusa 2.23.1 silently drops `categories.id` (#735).
 const DETAIL_FIELDS = [
   PRODUCT_FIELDS,
-  "description,*images,categories.id",
+  "description,*images,*categories",
   "+brand.name,+brand.handle",
   "+attribute_values.*,+attribute_values.attribute.*",
   "+variants.sku,+variants.price_info.card_amount",

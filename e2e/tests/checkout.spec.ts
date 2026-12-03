@@ -181,6 +181,59 @@ test("/bn checkout: Bangla UI, confirmation in Bangla, order locale bn", async (
   expect(orders[0]!.metadata).toEqual({ locale: "bn", note: "" });
 });
 
+// #758: a quantity change still saving must not be ordered without being shown. The mock delays
+// line updates (~1 s on Medusa), so Checkout is tapped while "+" is still saving.
+for (const bn of [false, true]) {
+  test(`${bn ? "/bn " : ""}+ then Checkout at once: checkout and order show the new quantity`, async ({
+    page,
+    isMobile,
+  }) => {
+    const prefix = bn ? "/bn" : "";
+    const phone = newPhone();
+    await addFromProductPage(
+      page,
+      `${prefix}${PRODUCT}`,
+      isMobile,
+      bn ? "কার্টে যোগ করুন" : "Add to cart",
+    );
+    await page.goto(`${prefix}/cart`);
+    await page.getByRole("button", { name: bn ? "পরিমাণ বাড়ান" : "Increase quantity" }).click();
+    // Pending: the stepper and Checkout are disabled until the update is saved.
+    await expect(
+      page.getByRole("button", { name: bn ? "পরিমাণ বাড়ান" : "Increase quantity" }),
+    ).toBeDisabled();
+    const checkoutLabel = isMobile
+      ? bn
+        ? "চেকআউট"
+        : "Checkout"
+      : bn
+        ? "চেকআউটে যান"
+        : "Proceed to checkout";
+    await expect(
+      page.locator("a[aria-disabled=true]", { hasText: checkoutLabel }).filter({ visible: true }),
+    ).toHaveCount(1);
+    // While saving the link has no href (no link role); Playwright waits for it, then follows it.
+    await page.getByRole("link", { name: checkoutLabel, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${prefix}/checkout$`));
+    await expect(
+      page.getByRole("heading", { name: bn ? "আপনার অর্ডার (2)" : "Your order (2)" }),
+    ).toBeVisible();
+    if (bn) return;
+
+    await contact(page, phone);
+    await page.getByRole("radio", { name: /Store pickup/ }).check();
+    await expect(page.getByText("৳6,400").first()).toBeVisible();
+    await page.getByLabel(/I agree to the/).check();
+    await placeOrder(page);
+    await expect(page).toHaveURL(/\/order-confirmed$/);
+    await expect(
+      page.getByText("Please pay ৳6,400 at the showroom when you collect your order."),
+    ).toBeVisible();
+    const orders = (await ordersFor(page, phone)) as unknown as { total: number }[];
+    expect(orders.map((o) => o.total)).toEqual([6400]);
+  });
+}
+
 test("an empty cart cannot check out; no order shows no confirmation", async ({ page }) => {
   await page.goto("/checkout");
   await expect(page).toHaveURL(/\/cart$/);
