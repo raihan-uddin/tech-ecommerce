@@ -9,12 +9,12 @@ const mock = !!process.env.E2E_MOCK;
 test.describe("desktop", () => {
   test.skip(({ isMobile }) => isMobile, "desktop only");
 
-  test("header: search, account, cart, language switch", async ({ page }) => {
+  test("header: search, cart, language switch", async ({ page }) => {
     await page.goto("/");
     const search = page.getByRole("search").filter({ visible: true });
     await expect(search.getByRole("searchbox")).toBeVisible();
     await expect(search).toHaveAttribute("action", "/search");
-    await expect(page.locator("header").getByRole("link", { name: /Account/ })).toBeVisible();
+    // Account link hidden until the account pages exist (accountsLive, #757 / #736).
     await page.getByRole("link", { name: "বাংলা" }).first().click();
     await expect(page).toHaveURL(/\/bn$/);
     await expect(page.locator("html")).toHaveAttribute("lang", "bn");
@@ -56,7 +56,7 @@ test.describe("mobile", () => {
     await opener.click();
     const dialog = page.locator("dialog#mobile-menu");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("link", { name: "Login / Register" })).toBeVisible();
+    await expect(dialog.getByRole("navigation", { name: "Product categories" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();

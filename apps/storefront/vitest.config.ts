@@ -1,13 +1,13 @@
 import { listClients } from "@technova/clients";
 import { defineConfig } from "vitest/config";
-import { loadSite } from "./src/lib/site-load.ts";
+import { loadContent, loadSite } from "./src/lib/site-load.ts";
 
 // Same build-time client config as next.config.ts (CLIENT, else the first client folder).
 const site = loadSite(process.env.CLIENT ?? listClients()[0]);
 
 export default defineConfig({
   test: {
-    env: { TN_SITE: JSON.stringify(site) },
+    env: { TN_SITE: JSON.stringify(site), TN_CONTENT: JSON.stringify(loadContent(site.id)) },
   },
   resolve: {
     // "server-only" throws outside a React Server environment; tests run server code in Node.

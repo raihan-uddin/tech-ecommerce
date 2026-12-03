@@ -1,0 +1,98 @@
+import "server-only";
+import { formatPrice } from "@technova/ui";
+import { marked } from "marked";
+import type { Locale } from "next-intl";
+import { getTranslations } from "next-intl/server";
+import {
+  fillMarkdown,
+  type ContentDoc,
+  type ContentSet,
+  type Placeholders,
+} from "./content-doc.ts";
+import {
+  addressLine,
+  getBusinessSettings,
+  getStorefrontSettings,
+  pickL10n,
+  type BusinessSettings,
+  type Weekday,
+} from "./data/settings.ts";
+import { routes } from "./routes.ts";
+import { site, siteUrl } from "./site.ts";
+
+// Info and policy pages at launch (#757, lead decision 3 Dec 2026): Markdown from
+// clients/<CLIENT>/content, inlined at build (next.config.ts TN_CONTENT). Business details are
+// {{placeholders}} filled from admin settings (#367), never typed into the text. Payload (#574)
+// replaces this after launch.
+
+const content: ContentSet = JSON.parse(process.env.TN_CONTENT ?? "{}");
+
+/** Content pages with a route, keyed by their file slug. */
+export const contentPaths = {
+  about: routes.about,
+  contact: routes.contact,
+  delivery: routes.delivery,
+  "how-to-buy": routes.howToBuy,
+  warranty: routes.warranty,
+  terms: routes.terms,
+  privacy: routes.privacy,
+  "track-order": routes.trackOrder,
+} as const;
+
+export type ContentSlug = keyof typeof contentPaths;
+
+export function getContentDoc(slug: ContentSlug, locale: Locale): ContentDoc | undefined {
+  return content[slug]?.[locale];
+}
+
+/**
+ * Whether to link to the page in `locale`. A missing Bangla text is fine (the /bn URL 301s to
+ * English); a client with no file for the page gets no link.
+ */
+export function hasContentPage(slug: ContentSlug, locale: Locale): boolean {
+  return !!(getContentDoc(slug, locale) ?? getContentDoc(slug, "en"));
+}
+
+/** The values for the {{placeholders}} (README in clients/<id>/content), from admin settings. */
+export async function contentValues(
+  locale: Locale,
+): Promise<{ values: Placeholders; settings: BusinessSettings | null }> {
+  const [s, storefront, days, t] = await Promise.all([
+    getBusinessSettings(),
+    getStorefrontSettings(),
+    getTranslations({ locale, namespace: "days" }),
+    getTranslations({ locale, namespace: "footer" }),
+  ]);
+  const fee = (n: number | undefined) => (n === undefined ? undefined : formatPrice(n));
+  const map = s?.address?.maps_url;
+  return {
+    settings: s,
+    values: {
+      "business.tradingName": pickL10n(s?.trading_name, locale) || site.name,
+      "business.legalName": s?.legal_name,
+      "contact.hotline": s?.hotline,
+      "contact.phones": s?.phones?.map((p) => `${p.label}: ${p.number}`).join(", "),
+      "contact.email": s?.emails?.info ?? s?.emails?.support,
+      "address.full": s ? addressLine(s, locale) : undefined,
+      "address.mapUrl": map && /^https?:\/\//i.test(map) ? map : undefined,
+      hours: s?.opening_hours
+        ?.map(
+          (h) =>
+            `${days(h.day as Weekday)} ${h.closed ? t("closed") : `${h.open ?? ""}–${h.close ?? ""}`}`,
+        )
+        .join(", "),
+      "legal.tradeLicence": s?.legal?.trade_licence,
+      "legal.tin": s?.legal?.tin,
+      "legal.bin": s?.legal?.bin,
+      "legal.dbid": s?.legal?.dbid,
+      "delivery.insideDhaka": fee(storefront?.delivery?.inside_dhaka),
+      "delivery.outsideDhaka": fee(storefront?.delivery?.outside_dhaka),
+      "site.url": new URL(siteUrl()).host,
+    },
+  };
+}
+
+/** HTML of the page body. The Markdown is ours (repo); setting values are escaped when filled. */
+export function renderContent(doc: ContentDoc, values: Placeholders): string {
+  return marked.parse(fillMarkdown(doc.body, values), { async: false });
+}

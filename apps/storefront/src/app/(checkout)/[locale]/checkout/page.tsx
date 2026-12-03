@@ -8,6 +8,7 @@ import { getCart } from "../../../../lib/cart.ts";
 import { toCartView } from "../../../../lib/cart-view.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { getPaymentMethods, listShippingChoices } from "../../../../lib/checkout-data.ts";
+import { hasContentPage } from "../../../../lib/content.ts";
 import { DELIVERY_DHAKA, DELIVERY_OUTSIDE } from "../../../../lib/checkout.ts";
 import { addressLine, getBusinessSettings } from "../../../../lib/data/settings.ts";
 import { routes } from "../../../../lib/routes.ts";
@@ -58,6 +59,10 @@ export default async function CheckoutPage({ params }: Props) {
         payment={{
           delivery: payment.by_shipping.delivery[0]?.code,
           pickup: payment.by_shipping.pickup[0]?.code,
+        }}
+        legalPages={{
+          terms: hasContentPage("terms", locale),
+          privacy: hasContentPage("privacy", locale),
         }}
       />
     </main>
