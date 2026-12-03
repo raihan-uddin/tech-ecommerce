@@ -12,5 +12,9 @@ if (process.env.DATABASE_URL) {
   process.env.DB_PASSWORD ??= decodeURIComponent(url.password);
 }
 
+// The audit log refuses TRUNCATE unless the session opts in (audit-log migration). The test
+// runner cleans its throwaway DB with TRUNCATE between tests, so test connections opt in.
+process.env.PGOPTIONS = "-c technova.audit_allow_truncate=on";
+
 // Tests run on Medusa's in-memory event bus, workflow engine and locking.
 delete process.env.REDIS_URL;
