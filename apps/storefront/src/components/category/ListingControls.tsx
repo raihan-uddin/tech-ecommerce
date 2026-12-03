@@ -25,7 +25,7 @@ export function ListingControls({
   sortOptions,
   limitOptions,
   labels,
-  hidden = {},
+  hidden = [],
 }: {
   action: string;
   sort: string;
@@ -35,7 +35,7 @@ export function ListingControls({
   limitOptions: readonly SelectOption[];
   labels: ListingControlsLabels;
   /** Extra GET fields kept on change, e.g. the search query `q`. */
-  hidden?: Record<string, string>;
+  hidden?: readonly (readonly [string, string])[];
 }) {
   return (
     <form
@@ -45,8 +45,8 @@ export function ListingControls({
       onChange={(e) => e.currentTarget.requestSubmit()}
       className="grid grid-cols-3 items-end gap-x-3 gap-y-3 md:flex md:gap-x-5"
     >
-      {Object.entries(hidden).map(([name, value]) => (
-        <input key={name} type="hidden" name={name} value={value} />
+      {hidden.map(([name, value], i) => (
+        <input key={`${name}-${i}`} type="hidden" name={name} value={value} />
       ))}
       <fieldset className="col-span-3 flex items-center md:mr-auto">
         <legend className="sr-only">{labels.availability}</legend>
