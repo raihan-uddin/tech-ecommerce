@@ -26,13 +26,13 @@ These terms apply when you use {{site.url}} or buy from {{business.legalName}} (
 - Product photos are for illustration. Specifications come from the manufacturer and may change. Please check the model before buying. **[TMEBD to confirm]**
 
 ## Delivery and payment
-See [Delivery and store pickup](/delivery) and [Payment](/payment).
+See [Delivery and store pickup](/delivery) and [How to buy](/how-to-buy).
 
 ## Cancellation
 **[TMEBD to confirm: whether and until when a customer can cancel (before confirmation, before handing to the courier)]**
 
 ## Returns and warranty
-See [Returns and warranty](/returns-warranty).
+See [Returns and warranty](/warranty).
 
 ## Your account
 Keep your password private. One account per mobile number. **[TMEBD to confirm]**

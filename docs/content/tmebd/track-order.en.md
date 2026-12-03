@@ -1,6 +1,6 @@
 ---
 title: Order tracking help
-slug: order-tracking-help
+slug: track-order
 locale: en
 status: draft
 seo_title: "How to track your order | {{business.tradingName}}"
@@ -10,7 +10,7 @@ seo_description: "Track your {{business.tradingName}} order with your order numb
 # How to track your order
 
 ## Track it online
-1. Open the [Track order](/track-order) page.
+1. Use the order tracking form on this page.
 2. Enter your **order number** and the **mobile number** you ordered with.
 3. You will see the current status of your order.
 

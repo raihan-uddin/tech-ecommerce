@@ -1,6 +1,6 @@
 ---
 title: Returns and warranty
-slug: returns-warranty
+slug: warranty
 locale: en
 status: draft
 seo_title: "Returns and warranty | {{business.tradingName}}"

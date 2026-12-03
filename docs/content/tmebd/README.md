@@ -4,16 +4,18 @@
 
 These are drafts of the info and policy pages for the 10 Dec 2026 launch. They go into Payload (Pages collection, #530) once TMEBD approves them. **Unapproved pages block go-live** (#626).
 
+Files are named `<slug>.<locale>.md` so they load into Payload unchanged. The slugs are fixed (product-owner decision, 3 Dec 2026) and the footer links to them.
+
 | Page | English | বাংলা | Slug |
 |---|---|---|---|
-| About us | [en/about.md](en/about.md) | [bn/about.md](bn/about.md) | `/about` |
-| Contact | [en/contact.md](en/contact.md) | [bn/contact.md](bn/contact.md) | `/contact` |
-| Delivery and store pickup | [en/delivery.md](en/delivery.md) | [bn/delivery.md](bn/delivery.md) | `/delivery` |
-| Payment | [en/payment.md](en/payment.md) | [bn/payment.md](bn/payment.md) | `/payment` |
-| Returns and warranty | [en/returns-warranty.md](en/returns-warranty.md) | [bn/returns-warranty.md](bn/returns-warranty.md) | `/returns-warranty` |
-| Privacy policy | [en/privacy.md](en/privacy.md) | [bn/privacy.md](bn/privacy.md) | `/privacy` |
-| Terms and conditions | [en/terms.md](en/terms.md) | [bn/terms.md](bn/terms.md) | `/terms` |
-| Order tracking help | [en/order-tracking.md](en/order-tracking.md) | [bn/order-tracking.md](bn/order-tracking.md) | `/order-tracking-help` |
+| About us | [about.en.md](about.en.md) | [about.bn.md](about.bn.md) | `/about` |
+| Contact | [contact.en.md](contact.en.md) | [contact.bn.md](contact.bn.md) | `/contact` |
+| Delivery and store pickup | [delivery.en.md](delivery.en.md) | [delivery.bn.md](delivery.bn.md) | `/delivery` |
+| How to buy (ordering + payment: COD, pay at showroom) | [how-to-buy.en.md](how-to-buy.en.md) | [how-to-buy.bn.md](how-to-buy.bn.md) | `/how-to-buy` |
+| Returns and warranty | [warranty.en.md](warranty.en.md) | [warranty.bn.md](warranty.bn.md) | `/warranty` |
+| Privacy policy | [privacy.en.md](privacy.en.md) | [privacy.bn.md](privacy.bn.md) | `/privacy` |
+| Terms and conditions | [terms.en.md](terms.en.md) | [terms.bn.md](terms.bn.md) | `/terms` |
+| Order tracking help (text shown with the tracking form) | [track-order.en.md](track-order.en.md) | [track-order.bn.md](track-order.bn.md) | `/track-order` |
 
 Bangla pages use the same English slug under `/bn` (`/bn/delivery`), per `docs/l10n/glossary.md` §7.
 
@@ -52,4 +54,4 @@ Bangla pages use the same English slug under `/bn` (`/bn/delivery`), per `docs/l
 9. Cancellation rules after an order is confirmed or handed to the courier.
 10. Company history and facts for About us (founding year, services, brands they are authorised for).
 
-Not drafted here (in #626 but not in this brief): FAQ and a separate Store pickup page (pickup is part of the Delivery page). Add them if the lead wants them as separate pages.
+Not drafted here (in #626 but not in the fixed slug list): FAQ and a separate Store pickup page. Pickup is covered on the Delivery page and payment on How to buy.

@@ -1,6 +1,6 @@
 ---
 title: রিটার্ন ও ওয়ারেন্টি
-slug: returns-warranty
+slug: warranty
 locale: bn
 status: draft
 seo_title: "রিটার্ন ও ওয়ারেন্টি | {{business.tradingName}}"
