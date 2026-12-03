@@ -122,7 +122,7 @@ pnpm --filter @technova/catalogue-import run photos research-images --client tme
   - hikvision.com serves a JavaScript captcha challenge.
   - Dahua's image host `material.dahuasecurity.com` disallows all paths in robots.txt.
   - Uniview disallows `/Products/Dedicated/` (the "-A1"/regional models).
-- **Never-fetch hosts:** `neverFetchHosts` in `import.json` (Dahua's image hosts, hikvision.com), every host logged `blocked`, and every image host whose robots.txt disallowed an image. No request goes to them again, not even for robots.txt (`--retry-blocked-host` lifts only the logged ones, never the configured list).
+- **Never-fetch hosts:** `neverFetchHosts` in `import.json` (Dahua's image hosts, hikvision.com), every host logged `blocked`, and every image host whose robots.txt disallowed an image. Each entry covers the domain and all its subdomains (`hikvision.com` also blocks `assets.hikvision.com`: a brand that blocks bots on its main site is not used through another host, owner 3 Dec). No request goes to them again, not even for robots.txt (`--retry-blocked-host` lifts only the logged ones, never the configured list).
 - **research-images** fetches the `image_url` of trusted (high/medium) research for products with no own photo, once per URL: a URL already in `photo-sources.csv` is never tried again. Images on a never-fetch host are logged `blocked` without a request. Every download still gets the visual check.
 
 ## Photos to R2 (#65)
