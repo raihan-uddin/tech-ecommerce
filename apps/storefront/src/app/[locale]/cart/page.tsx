@@ -156,9 +156,13 @@ export default async function CartPage({ params }: Props) {
           total={cart.subtotal}
           className="lg:sticky lg:top-4"
         >
-          <ButtonLink href={checkoutHref} size="lg" block className="hidden lg:inline-flex">
-            {t("checkout")}
-          </ButtonLink>
+          {/* Desktop only (phones use the sticky bar). A wrapper: the button's own inline-flex
+              would beat `hidden`. */}
+          <div className="hidden lg:block">
+            <ButtonLink href={checkoutHref} size="lg" block>
+              {t("checkout")}
+            </ButtonLink>
+          </div>
           <p className="flex items-center justify-center gap-1.5 text-caption text-fg-muted">
             <IconLock size={16} />
             {t("secure")}

@@ -64,6 +64,10 @@ test("two products, then the checkout link; no horizontal scroll", async ({ page
     exact: true,
   });
   await expect(checkout).toHaveAttribute("href", "/checkout");
+  // One checkout button per layout: the summary's on desktop, the sticky bar's on phones.
+  await expect(
+    page.getByRole("link", { name: isMobile ? "Proceed to checkout" : "Checkout", exact: true }),
+  ).toBeHidden();
 });
 
 test("/bn cart: Bangla UI, Latin-digit prices", async ({ page, isMobile }) => {
