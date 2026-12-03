@@ -45,6 +45,8 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 10. **CMS (3 Dec 2026):** Payload runs inside the storefront Next.js app.
 
 ### Owner decisions, 3 Dec 2026 (supersede older notes where they differ)
+**Owner handover (3 Dec 2026):** the owner delegated product ownership, all decisions and merging to the lead (main Claude session). The lead decides and records decisions here; the owner keeps final say on business matters.
+
 **Launch: live public launch of TMEBD on 10 Dec 2026** (7 days from 3 Dec). Full process (issues, PRs, QA, review; the owner merges every PR), up to 5 agents in parallel.
 
 | Topic | Decision |
@@ -58,7 +60,7 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | Roles | **10 default roles**: Owner, Manager, Order manager, Sales/Showroom, Warehouse/Stock, Accounts, Content & SEO, Writer, Support (read-only), Developer/our support (break-glass). |
 | Admin protection | **Cloudflare Access** in front of Medusa admin and Payload admin. |
 | Secrets | Integration keys (payments, couriers, SMS, email) are entered in **admin settings**, stored encrypted in the DB. Server boot secrets (DB password, encryption key, JWT/cookie secrets) live only in the server env file. |
-| Hosting ownership | Accounts in the **client's name and card**; we manage with delegated access. |
+| Hosting ownership | Accounts in the **client's name**; we manage with delegated access. |
 | Cost price | Imported from the ERP, visible only to roles allowed to see it. |
 | Prices | Imported from the ERP; **re-import shortly before launch**; admin is the source after launch. |
 | Product photos | Manufacturer images may be used (TMEBD accepts the licence risk); download and host them ourselves, no hot-linking. |
@@ -67,6 +69,21 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | Theme colours | Designed palettes only (no free hex). New palette = new Figma mode + release. |
 | Dark mode | Off for shoppers at launch (tokens support it). |
 | Client inputs | Owner collects from TMEBD by **Day 2 (5 Dec)**: domain/DNS access, server account + card, legal details, policy texts; **stock count by Day 6 (9 Dec)**. |
+| **No paid services** | Free and open-source software and free tiers only (Cloudflare free + Access ≤50 users, R2 free tier, GitHub free, Brevo/Resend free email tier, UptimeRobot free). No paid licences (e.g. no Medusa Enterprise: we build our own roles layer). Unavoidable usage costs belong to TMEBD's business (payment and courier fees, SMS later). |
+| Hosting | **Decided later** (options: Oracle Cloud Always Free ARM, cheap VPS, planned VPS). Build must be host-independent: one Docker Compose production stack, multi-arch images (amd64 + arm64). Needed by ~7 Dec for a 10 Dec launch. |
+| Cloudflare Access login | **One-time code by email** (free). Google sign-in optional later. |
+| Secrets backup | Owner keeps an **encrypted offline copy** of the server boot secrets and the settings encryption key (own device + one printed/USB copy); used only if the server is lost. |
+| Medusa licence | Build our own minimal RBAC + audit; never buy Enterprise. |
+| Role matrix | 10 roles per `docs/architecture/data-model.md` §2.9 (branch docs/system-design). Accounts sees cost; **no refunds at launch** (`refunds.create` Owner only; refund feature post-launch); Order manager no refunds; Writer edits product text + content; Content & SEO publishes directly. |
+| `/bn` content | UI, menus, categories, policies in Bangla; **product names/specs/descriptions stay English** at launch. `/bn` product pages without a Bangla description show English with a notice and are `noindex` until translated. **Latin digits** in prices. |
+| Delivery | **৳60 inside Dhaka, ৳120 outside**, store pickup free (editable in admin). |
+| COD | **No limit**; staff phone the customer to confirm before shipping (no SMS/OTP at launch). |
+| Analytics | **GA4 + Search Console** at launch (Google account in TMEBD's name), with a cookie consent banner. |
+| Order alerts | Recipients set in admin settings before launch. |
+| Merging | Owner merges PRs **whenever ready** (no fixed windows); bundled PRs per feature slice are fine. |
+| Audit rule | Audit-write failure blocks our own module changes; core Medusa changes go through, the entry retries and alerts. |
+| Git content | Client logo SVGs live in git (small, used by code). Raw ERP data exports are **not** kept in git from now on. |
+| Card price | Display-only until online payments launch. |
 | Design-system calls (lead) | Contrast fixes ship in code tokens now (designer copies them to Figma later); `border/strong` contrast advisory only; theme ids `tmebd` / `arvex`; dark mode via `data-appearance`; Inter at launch (Hind Siliguri for বাংলা and ৳); off-scale spacing/radius snap to the scale; no "Arvex Option 3". |
 
 ## 3. Where everything is
