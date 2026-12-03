@@ -48,20 +48,47 @@ const SECRET_WORDS = new Set([
   "session",
 ]);
 
+/**
+ * Fragments that mark a key as secret wherever they appear in a word (#663 re-test A1):
+ * `clientsecret`, `accesstoken`, `oauth`, `dbpwd`, `bearertoken`, `jwt`. Short words like `key` and
+ * `pin` stay whole-word only, so `monkey` and `shipping_*` are kept.
+ */
+const SECRET_FRAGMENTS = [
+  "secret",
+  "token",
+  "apikey",
+  "privatekey",
+  "auth",
+  "pwd",
+  "bearer",
+  "jwt",
+];
+
 export function isSecretKey(key: string): boolean {
   const words = key
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase()
     .split(/[-_\s.]+/)
     .filter(Boolean);
-  return words.some((w) => SECRET_WORDS.has(w) || w.startsWith("pass"));
+  return words.some(
+    (w) =>
+      SECRET_WORDS.has(w) || w.startsWith("pass") || SECRET_FRAGMENTS.some((f) => w.includes(f)),
+  );
 }
 
 const NUL = String.fromCharCode(0);
 
-/** Masks secret values and strips NUL characters (Postgres json cannot store them, H2). */
+/** `https://x/cb?token=…#frag` → `https://x/cb`: query strings often carry tokens (A1). */
+function stripUrlQuery(value: string): string {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value.replace(/[?#].*$/s, "") : value;
+}
+
+/**
+ * Masks secret values, strips query strings from URL values and NUL characters (Postgres json
+ * cannot store them, H2).
+ */
 export function maskSecrets(value: unknown): unknown {
-  if (typeof value === "string") return value.replaceAll(NUL, "");
+  if (typeof value === "string") return stripUrlQuery(value.replaceAll(NUL, ""));
   if (Array.isArray(value)) return value.map(maskSecrets);
   if (value && typeof value === "object" && !(value instanceof Date)) {
     return Object.fromEntries(

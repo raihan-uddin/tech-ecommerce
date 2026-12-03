@@ -1,0 +1,101 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+/**
+ * Common CCTV/IT terms customers type in English, Banglish and Bangla. Shared by every client;
+ * a client can add its own in `clients/<id>/search/synonyms.json` (same shape: term → terms).
+ */
+export const DEFAULT_SYNONYMS: Record<string, string[]> = {
+  cctv: ["cc camera", "cc tv", "security camera", "সিসি ক্যামেরা", "সিসিটিভি"],
+  "cc camera": ["cctv"],
+  "সিসি ক্যামেরা": ["cctv"],
+  সিসিটিভি: ["cctv"],
+  camera: ["cam", "ক্যামেরা"],
+  ক্যামেরা: ["camera"],
+  "ip camera": ["network camera", "ipc"],
+  ipc: ["ip camera"],
+  dvr: ["xvr", "ডিভিআর"],
+  xvr: ["dvr"],
+  ডিভিআর: ["dvr"],
+  nvr: ["network video recorder", "এনভিআর"],
+  এনভিআর: ["nvr"],
+  hdd: ["hard disk", "hard drive", "হার্ডডিস্ক"],
+  "hard disk": ["hdd"],
+  হার্ডডিস্ক: ["hdd"],
+  poe: ["power over ethernet"],
+  "poe switch": ["poe hub"],
+  ptz: ["speed dome"],
+  bullet: ["bullet camera"],
+  dome: ["dome camera"],
+  "wifi camera": ["wireless camera", "wi-fi camera"],
+  "wireless camera": ["wifi camera"],
+  "access control": ["attendance machine", "biometric"],
+  intercom: ["video door phone", "door phone"],
+  smps: ["power supply", "psu"],
+  "power supply": ["smps", "psu"],
+  balun: ["video balun"],
+  rack: ["server rack", "network rack"],
+  "night vision": ["ir", "color vu", "colorvu", "full color"],
+};
+
+/** Default synonyms plus `clients/<CLIENT>/search/synonyms.json` when it exists. */
+export function loadSynonyms(
+  client = process.env.CLIENT,
+  // clients/ next to @technova/clients (as its defaultClientsDir), in dev and in the image.
+  root = path.resolve(path.dirname(require.resolve("@technova/clients")), "../../../clients"),
+): Record<string, string[]> {
+  const file = client && path.join(root, client, "search", "synonyms.json");
+  if (!file || !existsSync(file)) return DEFAULT_SYNONYMS;
+  const extra = JSON.parse(readFileSync(file, "utf8")) as Record<string, string[]>;
+  const merged: Record<string, string[]> = { ...DEFAULT_SYNONYMS };
+  for (const [k, v] of Object.entries(extra)) {
+    merged[k] = [...new Set([...(merged[k] ?? []), ...v])];
+  }
+  return merged;
+}
+
+/** Index settings (ADR 0007 §2). Facets and filters are the contract in modules-and-apis §2.1. */
+export function indexSettings(synonyms = loadSynonyms()) {
+  return {
+    searchableAttributes: [
+      "model_number",
+      "model_compact",
+      "title",
+      "brand",
+      "category_names_en",
+      "category_names_bn",
+    ],
+    filterableAttributes: [
+      "brand_handle",
+      "category_ids",
+      "category_handles",
+      "price",
+      "call_for_price",
+      "stock_state",
+      "in_stock",
+      "seo_noindex",
+      "attrs", // every attrs.<key> (nested fields)
+    ],
+    sortableAttributes: ["price", "created_at", "stock_rank"],
+    // Relevance first (exact model wins), then in stock before low before out of stock. A `sort`
+    // from the caller applies right after word matching.
+    rankingRules: [
+      "words",
+      "sort",
+      "typo",
+      "proximity",
+      "attribute",
+      "exactness",
+      "stock_rank:asc",
+    ],
+    displayedAttributes: ["*"],
+    typoTolerance: {
+      enabled: true,
+      disableOnNumbers: true, // 4MP must never match 8MP
+      disableOnAttributes: ["model_compact"],
+    },
+    faceting: { maxValuesPerFacet: 100 },
+    pagination: { maxTotalHits: 5000 },
+    synonyms,
+  };
+}

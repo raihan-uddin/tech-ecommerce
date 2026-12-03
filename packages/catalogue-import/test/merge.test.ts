@@ -235,6 +235,28 @@ describe("merge precedence (#62)", () => {
     expect(high!.content!.key_specs).toEqual({ Resolution: "2MP" });
   });
 
+  it("an unparseable manufacturer image URL is flagged and not a photo; the merge goes on", () => {
+    const [m] = run({
+      research: [research({ image_url: "not a url" })],
+      policy: { ...policy, blockedImageHosts: new Set(["example.com"]) },
+    });
+    expect(m!.flags).toEqual(
+      expect.arrayContaining(["manufacturer_image_url_invalid", "missing_photo"]),
+    );
+    expect(m).toMatchObject({ status: "published", indexed: false });
+  });
+
+  it.each(["javascript:alert(1)", "data:image/png;base64,AAAA", "ftp://example.org/a.png"])(
+    "a non-web image URL (%s) is invalid and not a photo",
+    (url) => {
+      const [m] = run({ research: [research({ image_url: url })] });
+      expect(m!.flags).toEqual(
+        expect.arrayContaining(["manufacturer_image_url_invalid", "missing_photo"]),
+      );
+      expect(m!.indexed).toBe(false);
+    },
+  );
+
   it("a trusted manufacturer image on a never-fetched host is not a photo (owner, 3 Dec)", () => {
     const blocked = { ...policy, blockedImageHosts: new Set(["example.com"]) };
     const [m] = run({ research: [research()], policy: blocked });
@@ -296,13 +318,14 @@ describe("merge precedence (#62)", () => {
 });
 
 describe("warranty (lead, 3 Dec)", () => {
-  it("keeps months, converts whole years in days, and flags anything else", () => {
+  it("accepts the usual month periods and 365/730 days; anything else is unclear", () => {
     expect(warrantyMonths(null)).toEqual({ months: null, unclear: false });
-    expect(warrantyMonths(12)).toEqual({ months: 12, unclear: false });
-    expect(warrantyMonths(60)).toEqual({ months: 60, unclear: false });
+    for (const m of [6, 12, 18, 24, 36, 48, 60])
+      expect(warrantyMonths(m)).toEqual({ months: m, unclear: false });
     expect(warrantyMonths(365)).toEqual({ months: 12, unclear: false });
     expect(warrantyMonths(730)).toEqual({ months: 24, unclear: false });
-    for (const odd of [0, -1, 90, 400, 1.5])
+    // Day-style values must never go live as months.
+    for (const odd of [7, 15, 30, 0, -1, 1, 3, 90, 400, 1095, 1.5])
       expect(warrantyMonths(odd)).toEqual({ months: null, unclear: true });
   });
 

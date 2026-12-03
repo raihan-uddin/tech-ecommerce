@@ -1,0 +1,112 @@
+"use server";
+
+import { FetchError } from "@medusajs/js-sdk";
+import { refresh } from "next/cache";
+import { cookies } from "next/headers";
+import { backendClientHeaders } from "../backend-headers.ts";
+import { CART_COOKIE } from "../cart.ts";
+import { toCartView, type CartView } from "../cart-view.ts";
+import { getRegion } from "../data/regions.ts";
+import { medusa } from "../medusa.ts";
+
+// Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
+// Medusa checks stock and price on every call: a quantity above stock, or a call-for-price variant
+// (refused by the backend's cart hooks with "This item is call for price", #719, even if it still
+// has a cash price), is refused there and shown as an error here.
+
+const MAX_QUANTITY = 999;
+
+export type AddToCartState =
+  { status: "idle" | "error" } | { status: "added"; cart: CartView; at: number };
+
+/** `at` changes on every refusal, so the stepper resets to the cart's quantity each time. */
+export type LineState = { status: "idle" | "error" | "stock"; at?: number };
+
+async function newCart(headers: Record<string, string>): Promise<string> {
+  const region = await getRegion();
+  const { cart } = await medusa().store.cart.create({ region_id: region.id }, {}, headers);
+  (await cookies()).set(CART_COOKIE, cart.id, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 30,
+  });
+  return cart.id;
+}
+
+const quantityOf = (form: FormData, min: number) => {
+  const q = Number(form.get("quantity") ?? 1);
+  return Number.isInteger(q) && q >= min && q <= MAX_QUANTITY ? q : null;
+};
+
+/** Medusa's 400 for "not enough stock" (core message: "… does not have the required inventory"). */
+const isStockError = (err: unknown) =>
+  err instanceof FetchError && err.status === 400 && /inventory|stock/i.test(err.message);
+
+export async function addToCart(_prev: AddToCartState, form: FormData): Promise<AddToCartState> {
+  const variantId = form.get("variant_id");
+  const quantity = quantityOf(form, 1);
+  if (typeof variantId !== "string" || !variantId || quantity === null) return { status: "error" };
+  const item = { variant_id: variantId, quantity };
+  try {
+    // The shopper's IP (per-shopper rate limit) and customer session, not the server's.
+    const headers = await backendClientHeaders();
+    const existing = (await cookies()).get(CART_COOKIE)?.value;
+    let cart;
+    try {
+      ({ cart } = await medusa().store.cart.createLineItem(
+        existing ?? (await newCart(headers)),
+        item,
+        {},
+        headers,
+      ));
+    } catch (err) {
+      // A cart that was completed or deleted: start a new one once.
+      if (!(existing && err instanceof FetchError && err.status === 404)) throw err;
+      ({ cart } = await medusa().store.cart.createLineItem(
+        await newCart(headers),
+        item,
+        {},
+        headers,
+      ));
+    }
+    // `at` makes every add a new state, so the drawer reopens on a second add of the same item.
+    return { status: "added", cart: toCartView(cart), at: Date.now() };
+  } catch (err) {
+    console.error("add to cart failed", err);
+    return { status: "error" };
+  }
+}
+
+async function lineCall(
+  form: FormData,
+  call: (cartId: string, lineId: string, h: Record<string, string>) => Promise<unknown>,
+): Promise<LineState> {
+  const cartId = (await cookies()).get(CART_COOKIE)?.value;
+  const lineId = form.get("line_id");
+  if (!cartId || typeof lineId !== "string" || !lineId) return { status: "error" };
+  try {
+    await call(cartId, lineId, await backendClientHeaders());
+    refresh();
+    return { status: "idle" };
+  } catch (err) {
+    if (isStockError(err)) return { status: "stock", at: Date.now() };
+    console.error("cart line update failed", err);
+    return { status: "error", at: Date.now() };
+  }
+}
+
+export async function updateLine(_prev: LineState, form: FormData): Promise<LineState> {
+  const quantity = quantityOf(form, 1);
+  if (quantity === null) return { status: "error" };
+  return lineCall(form, (cartId, lineId, h) =>
+    medusa().store.cart.updateLineItem(cartId, lineId, { quantity }, {}, h),
+  );
+}
+
+export async function removeLine(_prev: LineState, form: FormData): Promise<LineState> {
+  return lineCall(form, (cartId, lineId, h) =>
+    medusa().store.cart.deleteLineItem(cartId, lineId, {}, h),
+  );
+}

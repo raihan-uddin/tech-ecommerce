@@ -3,6 +3,8 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { MATRIX } from "../../src/lib/rbac/matrix";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
@@ -44,7 +46,7 @@ const PROBES: Probe[] = [
   { key: "refunds.create", method: "post", path: () => "/admin/payments/pay_missing/refund" },
   { key: "customers.view", method: "get", path: () => "/admin/customers" },
   { key: "settings.view", method: "get", path: () => "/admin/tax-regions" },
-  { key: "settings.edit", method: "post", path: () => "/admin/tax-regions", body: {} },
+  { key: "settings.edit", method: "post", path: () => "/admin/shipping-profiles", body: {} },
   {
     key: "payments.mark_paid",
     method: "post",
@@ -187,16 +189,23 @@ medusaIntegrationTestRunner({
         );
       });
 
-      it("core tax-rate writes are blocked for everyone, the Owner too: use Settings → Tax", async () => {
+      it("core tax-rate and tax-region writes are blocked for everyone, the Owner too: use Settings → Tax", async () => {
         const owner = await staffUser(getContainer(), "owner");
-        expect((await call("get", "/admin/tax-rates", owner.headers)).status).toBe(200);
-        const res = await call("post", "/admin/tax-rates", owner.headers, {
+        for (const path of ["/admin/tax-rates", "/admin/tax-regions"]) {
+          expect((await call("get", path, owner.headers)).status).toBe(200);
+        }
+        const rate = await call("post", "/admin/tax-rates", owner.headers, {
           name: "VAT",
           code: "vat2",
           rate: 5,
         });
-        expect(res.status).toBe(403);
-        expect(res.data.message).toMatch(/Settings → Tax/);
+        const region = await call("post", "/admin/tax-regions", owner.headers, {
+          country_code: "in",
+        });
+        for (const res of [rate, region]) {
+          expect(res.status).toBe(403);
+          expect(res.data.message).toBe("Tax is managed in Settings → Tax.");
+        }
       });
 
       it("no role, disabled accounts and core /rbac routes are refused; public routes still work", async () => {
@@ -279,6 +288,117 @@ medusaIntegrationTestRunner({
           }
         });
 
+        it("export files: only roles with the export key get a download URL", async () => {
+          const files = getContainer().resolve(Modules.FILE);
+          const [file] = await files.createFiles([
+            {
+              filename: `${Date.now()}-customer-exports.csv`,
+              mimeType: "text/csv",
+              content: Buffer.from("email\na@b.c").toString("base64"),
+            },
+          ]);
+          const path = `/admin/uploads/${file!.id}`;
+          for (const r of ["sales_showroom", "writer"]) {
+            const u = await staffUser(getContainer(), r);
+            expect([r, (await call("get", path, u.headers)).status]).toEqual([r, 403]);
+          }
+          const accounts = await staffUser(getContainer(), "accounts");
+          const ok = await call("get", path, accounts.headers);
+          expect(ok.status).toBe(200);
+          expect(ok.data.file.url).toBeTruthy();
+        });
+
+        it("private files: GET /admin/uploads/private%2F… works, authorised by export key", async () => {
+          const files = getContainer().resolve(Modules.FILE);
+          const [file] = await files.createFiles([
+            {
+              filename: `private/${Date.now()}-customer-exports.csv`,
+              mimeType: "text/csv",
+              content: Buffer.from("email\na@b.c").toString("base64"),
+            },
+          ]);
+          expect(file!.id.startsWith("private/")).toBe(true);
+          const path = `/admin/uploads/${encodeURIComponent(file!.id)}`;
+          const sales = await staffUser(getContainer(), "sales_showroom");
+          expect((await call("get", path, sales.headers)).status).toBe(403);
+          const accounts = await staffUser(getContainer(), "accounts");
+          const ok = await call("get", path, accounts.headers);
+          expect(ok.status).toBe(200);
+          expect(ok.data.file.id).toBe(file!.id);
+          // DELETE with an encoded slash is still refused.
+          expect(
+            (await api.delete(path, { headers: accounts.headers, validateStatus: () => true }))
+              .status,
+          ).toBe(400);
+        });
+
+        it("export download link: export key checked, then a fresh URL (302)", async () => {
+          const files = getContainer().resolve(Modules.FILE);
+          const [file] = await files.createFiles([
+            {
+              filename: `private/${Date.now()}-order-exports.csv`,
+              mimeType: "text/csv",
+              content: Buffer.from("email\na@b.c").toString("base64"),
+            },
+          ]);
+          const link = `/admin/files/download?id=${encodeURIComponent(file!.id)}`;
+          const get = (headers: object, path = link) =>
+            api.get(path, { headers, maxRedirects: 0, validateStatus: () => true });
+          const sales = await staffUser(getContainer(), "sales_showroom");
+          const denied = await get(sales.headers);
+          expect(denied.status).toBe(403);
+          expect(denied.data.required).toEqual(["customers.export"]);
+          const accounts = await staffUser(getContainer(), "accounts");
+          const ok = await get(accounts.headers);
+          expect(ok.status).toBe(302);
+          expect(ok.headers.location).toContain(file!.id.replace("private/", ""));
+          for (const bad of ["products/cam.jpg", "private/../x", "private/a/b", ""]) {
+            const res = await get(
+              accounts.headers,
+              `/admin/files/download?id=${encodeURIComponent(bad)}`,
+            );
+            expect([bad, res.status]).toEqual([bad, 400]);
+          }
+          expect((await get({}, link)).status).toBe(401);
+        });
+
+        it("notifications: other channels (customer emails) need customers.view + orders.view", async () => {
+          // An order email as #688 stores it (no email provider in tests: insert the row).
+          const email = { id: `noti_test_${Date.now()}` };
+          await getContainer()
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .table("notification")
+            .insert({
+              id: email.id,
+              to: "buyer@example.test",
+              channel: "email",
+              template: "order-placed",
+              data: JSON.stringify({ phone: "01700000000" }),
+              status: "success",
+            });
+          const writer = await staffUser(getContainer(), "writer");
+          const owner = await staffUser(getContainer(), "owner");
+          expect(
+            (await call("get", "/admin/notifications?channel=email", writer.headers)).status,
+          ).toBe(403);
+          expect(
+            (await call("get", "/admin/notifications?$or[0][channel]=email", writer.headers))
+              .status,
+          ).toBe(403);
+          // No channel: filtered to the writer's own feed.
+          const mine = await call("get", "/admin/notifications", writer.headers);
+          expect(mine.status).toBe(200);
+          expect(JSON.stringify(mine.data)).not.toMatch(/buyer@example|01700000000/);
+          expect(
+            (await call("get", "/admin/notifications?channel=email", owner.headers)).status,
+          ).toBe(200);
+          const ownerList = await call("get", "/admin/notifications?channel=email", owner.headers);
+          expect(ownerList.data.notifications.map((n: { id: string }) => n.id)).toContain(email.id);
+          const one = `/admin/notifications/${email.id}`;
+          expect((await call("get", one, writer.headers)).status).toBe(403);
+          expect((await call("get", one, owner.headers)).status).toBe(200);
+        });
+
         it("every denial logs one [rbac] denied line, without bodies or query strings", async () => {
           const logger = getContainer().resolve(ContainerRegistrationKeys.LOGGER);
           const warn = jest.spyOn(logger, "warn");
@@ -354,6 +474,171 @@ medusaIntegrationTestRunner({
             (await call("post", `/admin/users/${a.user.id}/role`, c.headers, { role: "manager" }))
               .status,
           ).toBe(200);
+        });
+
+        it("#659 P1: a failed Developer assignment never leaves an active Developer", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const toDev = (id: string) =>
+            call("post", `/admin/users/${id}/role`, owner.headers, { role: "developer" });
+
+          // Switching off fails: the role is not changed.
+          const a = await staffUser(container, "support_readonly");
+          const off = jest
+            .spyOn(rbac, "setUserDisabled")
+            .mockRejectedValueOnce(new Error("forced"));
+          expect((await toDev(a.user.id)).status).toBeGreaterThanOrEqual(400);
+          off.mockRestore();
+          expect(await rbac.getAccess(a.user.id)).toMatchObject({
+            role: "support_readonly",
+            disabled: false,
+          });
+
+          // Setting the role fails after the switch-off: the switch is put back, role unchanged.
+          const b = await staffUser(container, "support_readonly");
+          const set = jest.spyOn(rbac, "setUserRole").mockRejectedValueOnce(new Error("forced"));
+          expect((await toDev(b.user.id)).status).toBeGreaterThanOrEqual(400);
+          set.mockRestore();
+          expect(await rbac.getAccess(b.user.id)).toMatchObject({
+            role: "support_readonly",
+            disabled: false,
+          });
+
+          // The happy path still gives a switched-off Developer.
+          expect((await toDev(b.user.id)).status).toBe(200);
+          expect(await rbac.getAccess(b.user.id)).toMatchObject({
+            role: "developer",
+            disabled: true,
+          });
+        });
+
+        it("#659 P1: two parallel deletes of the last two Owners: exactly one succeeds", async () => {
+          const container = getContainer();
+          const a = await staffUser(container, "owner");
+          const b = await staffUser(container, "owner");
+          // Slow the core delete down, so both requests overlap between check and delete.
+          const users = container.resolve(Modules.USER);
+          const original = users.softDeleteUsers.bind(users);
+          const slow = jest
+            .spyOn(users, "softDeleteUsers")
+            .mockImplementation(async (...args: Parameters<typeof original>) => {
+              await new Promise((r) => setTimeout(r, 500));
+              return original(...args);
+            });
+          const del = (target: string, headers: object) =>
+            api.delete(`/admin/users/${target}`, { headers, validateStatus: () => true });
+          const results = await Promise.all([del(b.user.id, a.headers), del(a.user.id, b.headers)]);
+          slow.mockRestore();
+          expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+          const left = await users.listUsers({ id: [a.user.id, b.user.id] });
+          expect(left).toHaveLength(1);
+        });
+
+        it("#659: a failed core delete releases the Owner lock at once", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const other = await staffUser(container, "support_readonly");
+          // Medusa answers 200 for an unknown id, so force the core delete itself to fail
+          // (its workflow soft-deletes the user).
+          const users = container.resolve(Modules.USER);
+          const broken = jest
+            .spyOn(users, "softDeleteUsers")
+            .mockRejectedValueOnce(new Error("forced"));
+          const del = await api.delete(`/admin/users/${other.user.id}`, {
+            headers: owner.headers,
+            validateStatus: () => true,
+          });
+          broken.mockRestore();
+          expect(del.status).toBeGreaterThanOrEqual(400);
+          expect(await users.listUsers({ id: other.user.id })).toHaveLength(1);
+          const started = Date.now();
+          const res = await call("post", `/admin/users/${other.user.id}/role`, owner.headers, {
+            role: "manager",
+          });
+          expect(res.status).toBe(200);
+          expect(Date.now() - started).toBeLessThan(2000);
+        });
+
+        it("#659: a rollback that would leave no active Owner keeps the change and logs it", async () => {
+          const container = getContainer();
+          const a = await staffUser(container, "owner");
+          const x = await staffUser(container, "manager");
+          const warn = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "warn");
+          // While X is being made Owner, A is switched off; then the audit write fails.
+          const fail = jest
+            .spyOn(container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE), "createAuditEntries")
+            .mockImplementationOnce(async () => {
+              await rbac.setUserDisabled(a.user.id, true);
+              throw new Error("audit down");
+            });
+          const res = await call("post", `/admin/users/${x.user.id}/role`, a.headers, {
+            role: "owner",
+          });
+          fail.mockRestore();
+          expect(res.status).toBeGreaterThanOrEqual(400);
+          expect((await rbac.getAccess(x.user.id)).role).toBe("owner");
+          expect(warn.mock.calls.flat().join(" ")).toMatch(/rollback of role\.change .* skipped/);
+          warn.mockRestore();
+
+          // With another active Owner, the same failure is rolled back as usual.
+          const y = await staffUser(container, "manager");
+          const fail2 = jest
+            .spyOn(container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE), "createAuditEntries")
+            .mockRejectedValueOnce(new Error("audit down"));
+          const res2 = await call("post", `/admin/users/${y.user.id}/role`, x.headers, {
+            role: "owner",
+          });
+          fail2.mockRestore();
+          expect(res2.status).toBeGreaterThanOrEqual(400);
+          expect((await rbac.getAccess(y.user.id)).role).toBe("manager");
+        });
+
+        it("#659 P1: list caps hold at the layer the core handler reads (rows, not just metadata)", async () => {
+          const container = getContainer();
+          const sales = await staffUser(container, "sales_showroom");
+          const accounts = await staffUser(container, "accounts");
+          await container
+            .resolve(Modules.CUSTOMER)
+            .createCustomers(
+              Array.from({ length: 60 }, (_, n) => ({ email: `cap${n}@example.test` })),
+            );
+          await container.resolve(Modules.ORDER).createOrders(
+            Array.from({ length: 60 }, (_, n) => ({
+              currency_code: "bdt",
+              email: `cap${n}@example.test`,
+              items: [{ title: "Camera", quantity: 1, unit_price: 100 }],
+            })),
+          );
+          await container.resolve(Modules.ORDER).createOrders(
+            Array.from({ length: 60 }, (_, n) => ({
+              currency_code: "bdt",
+              email: `draft${n}@example.test`,
+              status: "draft" as const,
+              is_draft_order: true,
+              items: [{ title: "Camera", quantity: 1, unit_price: 100 }],
+            })),
+          );
+          for (const [list, rows] of [
+            ["/admin/customers", "customers"],
+            ["/admin/orders", "orders"],
+            ["/admin/draft-orders", "draft_orders"],
+          ] as const) {
+            for (const q of ["limit=1000", "limit=1000&limit=1000", "limit=-1", "limit=0"]) {
+              const res = await call("get", `${list}?${q}`, sales.headers);
+              expect([list, q, res.status]).toEqual([list, q, 200]);
+              expect(res.data[rows].length).toBeLessThanOrEqual(50);
+              expect(res.data[rows].length).toBeGreaterThan(0);
+            }
+            for (const q of ["offset=500", "offset=200", "offset=0&offset=500", "offset=-1"]) {
+              expect([list, q, (await call("get", `${list}?${q}`, sales.headers)).status]).toEqual([
+                list,
+                q,
+                403,
+              ]);
+            }
+            const all = await call("get", `${list}?limit=1000`, accounts.headers);
+            expect(all.data[rows].length).toBeGreaterThanOrEqual(60);
+          }
         });
 
         it("B2: Writer edits text and SEO title only; not status, handle or noindex", async () => {

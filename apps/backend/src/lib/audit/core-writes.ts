@@ -12,8 +12,9 @@ import { recordAuditWithRetry, type AuditInput } from "./record";
  * never fires: security review H1). Fail-open: retried, then a minimal entry, then an alert.
  *
  * Routes that change prices, stock, order/payment status or tax take a **before → after**
- * snapshot (SNAPSHOTS, read before the handler runs). Customer routes record only the names of
- * the changed fields (product-owner decision M5). Any other write records its validated body.
+ * snapshot (SNAPSHOTS, read before the handler runs). Customer and draft-order routes, and any
+ * body with personal-data keys, record only the names of the changed fields (product-owner
+ * decision M5, #663 A2). Any other write records its validated body.
  * Paths are normalised and matched exactly as the RBAC guard does (shared helpers).
  */
 
@@ -52,18 +53,30 @@ async function variantPrices(c: MedusaContainer, ids: string[]) {
   return Object.fromEntries((data as { id: string }[]).map((v) => [v.id, v]));
 }
 
-/** Inventory levels for these `item:location` pairs, keyed by the pair. */
-async function levels(c: MedusaContainer, pairs: [string, string][]) {
-  const out: Record<string, unknown> = {};
-  for (const [inventory_item_id, location_id] of pairs) {
-    const { data } = await query(c).graph({
-      entity: "inventory_level",
-      fields: ["stocked_quantity", "reserved_quantity", "incoming_quantity"],
-      filters: { inventory_item_id, location_id },
-    });
-    out[`${inventory_item_id}:${location_id}`] = data[0] ?? null;
-  }
-  return out;
+/** Inventory levels for these `item:location` pairs, keyed by the pair: one query (A3). */
+export async function levels(c: MedusaContainer, pairs: [string, string][]) {
+  if (!pairs.length) return {};
+  const { data } = await query(c).graph({
+    entity: "inventory_level",
+    fields: [
+      "inventory_item_id",
+      "location_id",
+      "stocked_quantity",
+      "reserved_quantity",
+      "incoming_quantity",
+    ],
+    filters: {
+      inventory_item_id: [...new Set(pairs.map((p) => p[0]))],
+      location_id: [...new Set(pairs.map((p) => p[1]))],
+    },
+  });
+  const byPair = new Map(
+    (data as Record<string, unknown>[]).map(
+      ({ inventory_item_id, location_id, ...rest }) =>
+        [`${inventory_item_id}:${location_id}`, rest] as const,
+    ),
+  );
+  return Object.fromEntries(pairs.map(([i, l]) => [`${i}:${l}`, byPair.get(`${i}:${l}`) ?? null]));
 }
 
 /** `item:location` pairs named in an inventory batch body (create and update entries). */
@@ -201,14 +214,51 @@ export const SELF_AUDITED = [
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
   "/admin/variants/:id/cost",
+  "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)
   "/admin/settings/:key",
   "/admin/demand/alerts/:id",
   "/admin/demand/requests/:id",
+  "/admin/orders/:id/cod-call",
   "/admin/staff/invites",
 ];
 
-/** Customer data: only field names reach the audit log, never values (decision M5). */
-const NAMES_ONLY = "/admin/customers/*";
+/**
+ * Personal data: only field names reach the audit log, never values (decision M5; #663 A2).
+ * Customers, draft orders (phone and showroom orders) and every order-side write (orders,
+ * edits, changes, returns, claims, exchanges, fulfilments: metadata and notes; #711) always;
+ * order routes with a status snapshot store that snapshot and no body. Any other body as soon as a key at any depth looks like
+ * contact details, an address, a national ID or a person's name (`first_name`, `company_name`,
+ * `username`; a bare `name`, as on categories, is not personal).
+ */
+const NAMES_ONLY = [
+  "/admin/customers/*",
+  "/admin/draft-orders/*",
+  "/admin/orders/*",
+  "/admin/order-edits/*",
+  "/admin/order-changes/*",
+  "/admin/returns/*",
+  "/admin/claims/*",
+  "/admin/exchanges/*",
+  "/admin/fulfillments/*",
+];
+/** `nid` only as its own word (`nid`, `customer_nid`, `nid_no`), not inside `nidhi`. */
+const PII_KEY =
+  /email|phone|mobile|whatsapp|contact|address|national_id|(^|[^a-z])nid([^a-z]|$)|.name$/i;
+
+function hasPiiKey(body: unknown): boolean {
+  if (Array.isArray(body)) return body.some(hasPiiKey);
+  if (body && typeof body === "object") {
+    return Object.entries(body).some(([k, v]) => PII_KEY.test(k) || hasPiiKey(v));
+  }
+  return false;
+}
+
+/** The request body as it may be stored: field names only for personal data. */
+export function auditBody(path: string, body: unknown): unknown {
+  return NAMES_ONLY.some((p) => matches(p, path)) || hasPiiKey(body)
+    ? { fields: fieldNames(body) }
+    : body;
+}
 
 /** `orders.cancel`, `products.update`, `customers.export` … from the method and path. */
 export function genericAction(method: string, path: string) {
@@ -304,13 +354,15 @@ export async function auditCoreWrites(
         entity_type: found.snap.entity_type,
         entity_id: found.snap.entityId(ctx),
         before,
-        after: found.snap.withRequest ? { state: after, request: ctx.body } : after,
+        after: found.snap.withRequest
+          ? { state: after, request: auditBody(path, ctx.body) }
+          : after,
       };
     } else {
       input = {
         actor,
         ...genericAction(req.method, path),
-        after: matches(NAMES_ONLY, path) ? { fields: fieldNames(ctx.body) } : ctx.body,
+        after: auditBody(path, ctx.body),
       };
     }
     await recordAuditWithRetry(container, input);

@@ -1,0 +1,59 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { courierName, trackingLink, trackingTemplates } from "./couriers";
+
+export type ShipmentView = {
+  courier: string | null;
+  tracking_number: string | null;
+  tracking_url: string | null;
+  shipped_at: string | null;
+  delivered_at: string | null;
+};
+
+type FulfillmentRow = {
+  id: string;
+  metadata?: Record<string, unknown> | null;
+  shipped_at?: string | Date | null;
+  delivered_at?: string | Date | null;
+  canceled_at?: string | Date | null;
+  labels?: { tracking_number?: string | null; tracking_url?: string | null }[];
+};
+
+export const FULFILLMENT_FIELDS = [
+  "id",
+  "metadata",
+  "shipped_at",
+  "delivered_at",
+  "canceled_at",
+  "labels.tracking_number",
+  "labels.tracking_url",
+];
+
+const iso = (d: string | Date | null | undefined) => (d ? new Date(d).toISOString() : null);
+
+/** Courier, tracking number and link for one fulfilment (manual courier, #624). */
+export function shipmentView(f: FulfillmentRow, templates: Record<string, string>): ShipmentView {
+  const label = (f.labels ?? []).find((l) => l.tracking_number) ?? f.labels?.[0];
+  const number = label?.tracking_number ?? null;
+  return {
+    courier: courierName(f.metadata?.courier),
+    tracking_number: number,
+    tracking_url: number
+      ? trackingLink(f.metadata?.courier, number, label?.tracking_url, templates)
+      : null,
+    shipped_at: iso(f.shipped_at),
+    delivered_at: iso(f.delivered_at),
+  };
+}
+
+/** One fulfilment with its order id, for the shipped email. */
+export async function readShipment(container: MedusaContainer, fulfillmentId: string) {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "fulfillment",
+    fields: [...FULFILLMENT_FIELDS, "order.id"],
+    filters: { id: fulfillmentId },
+  });
+  const f = data[0] as (FulfillmentRow & { order?: { id: string } | null }) | undefined;
+  if (!f?.order?.id) return null;
+  return { orderId: f.order.id, shipment: shipmentView(f, await trackingTemplates(container)) };
+}
