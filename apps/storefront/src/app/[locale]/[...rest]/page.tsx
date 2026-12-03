@@ -1,4 +1,4 @@
-import { Breadcrumb, cx, Pagination } from "@technova/ui";
+import { Breadcrumb, cx, formatNumber, Pagination } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -15,7 +15,7 @@ import {
   parseListing,
   type ListingState,
 } from "../../../lib/catalog/listing.ts";
-import { toCardProduct } from "../../../lib/catalog/products.ts";
+import { toCardProduct, type ProductRecord } from "../../../lib/catalog/products.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { listProducts } from "../../../lib/data/products.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
@@ -24,8 +24,24 @@ import { site, siteUrl } from "../../../lib/site.ts";
 // M03 27:15015). Products sort and page in the app until Meilisearch (issue 161) takes over, so
 // in-stock-first holds across pages. Product pages (/{product}) resolve here too from Day 3.
 
-/** Whole category for in-app sorting; well above the largest launch category. */
-const CATEGORY_MAX = 500;
+/** Products per Store API call while loading a whole category for in-app sorting. */
+const PAGE = 200;
+/** Above this, in-app sorting gets heavy: log it so Meilisearch (issue 161) is prioritised. */
+const WARN_ABOVE = 500;
+
+async function loadCategoryProducts(categoryIds: string[]): Promise<ProductRecord[]> {
+  const all: ProductRecord[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const { products, count } = await listProducts({ categoryIds, limit: PAGE, offset });
+    all.push(...products);
+    if (offset === 0 && count > WARN_ABOVE) {
+      console.warn(
+        `category listing: ${count} products in [${categoryIds.join(",")}], sorted in app`,
+      );
+    }
+    if (!products.length || all.length >= count) return all;
+  }
+}
 
 type Props = PageProps<"/[locale]/[...rest]">;
 
@@ -58,20 +74,11 @@ async function load(params: Props["params"], searchParams: Props["searchParams"]
   const resolved = await resolve(rest, locale as Locale);
   if (!state || !resolved) notFound();
   const ids = [resolved.node.id, ...resolved.node.children.map((c) => c.id)];
-  const { products } = await listProducts({ categoryIds: ids, limit: CATEGORY_MAX });
+  const products = await loadCategoryProducts(ids);
   const listing = applyListing(products.map(toCardProduct), state);
   // Out-of-range page: 404 (page 1 of an empty category is fine).
   if (state.page > listing.totalPages) notFound();
   return { locale: locale as Locale, state, ...resolved, listing, total: products.length };
-}
-
-function month(locale: Locale): string {
-  // Latin digits in Bangla too (owner decision).
-  return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD-u-nu-latn" : "en-GB", {
-    month: "long",
-    year: "numeric",
-    timeZone: "Asia/Dhaka",
-  }).format(new Date());
 }
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
@@ -79,8 +86,13 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const t = await getTranslations({ locale, namespace: "category" });
   const seo = listingSeo(state);
   return {
-    title: t("metaTitle", { category: node.name, month: month(locale) }),
-    description: t("metaDescription", { category: node.name, store: site.name, count: total }),
+    // No "(Month Year)" until there is a real "prices updated" stamp (product owner).
+    title: t("title", { category: node.name }),
+    description: t("metaDescription", {
+      category: node.name,
+      store: site.name,
+      count: formatNumber(total),
+    }),
     alternates: pageAlternates(node.path, locale, siteUrl(), routing.locales, seo.canonicalQuery),
     ...(seo.noindex ? { robots: { index: false, follow: true } } : {}),
   };
@@ -115,7 +127,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const chipsOf = parent ?? node;
   const chips = chipsOf.children.length ? [chipsOf, ...chipsOf.children] : [];
   const sortLabels: Record<ListingState["sort"], string> = {
-    best: t("sortBest"),
+    recommended: t("sortRecommended"),
     price_asc: t("sortPriceAsc"),
     price_desc: t("sortPriceDesc"),
     newest: t("sortNewest"),
@@ -153,7 +165,9 @@ export default async function CategoryPage({ params, searchParams }: Props) {
 
       <header className="flex flex-col gap-3.5 rounded-card border border-line-default bg-surface-card p-6">
         <h1 className="text-h1 text-fg-primary">{t("title", { category: node.name })}</h1>
-        <p className="text-body text-fg-secondary">{t("count", { count: total })}</p>
+        <p className="text-body text-fg-secondary">
+          {t("count", { count: total, n: formatNumber(total) })}
+        </p>
         {chips.length ? (
           <nav aria-label={t("subcategories")}>
             <ul className="flex flex-wrap gap-2">
@@ -186,8 +200,12 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         <div className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-4">
           <h2 id="listing-heading" className="text-body text-fg-secondary" aria-live="polite">
             {listing.total
-              ? t("showing", { from: listing.from, to, total: listing.total })
-              : t("count", { count: 0 })}
+              ? t("showing", {
+                  from: formatNumber(listing.from),
+                  to: formatNumber(to),
+                  total: formatNumber(listing.total),
+                })
+              : t("count", { count: 0, n: "0" })}
           </h2>
           <ListingControls
             action={basePath}

@@ -23,6 +23,7 @@ const p = (
   stock,
   specs: [],
   noindex: false,
+  featured: false,
   createdAt,
 });
 

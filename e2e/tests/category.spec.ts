@@ -9,6 +9,8 @@ test("sub-category page: H1, breadcrumb, JSON-LD, in-stock first, self-canonical
 }) => {
   const res = await page.goto("/cctv-camera/ip-camera");
   expect(res?.status()).toBe(200);
+  // No "(Month Year)" until a real "prices updated" stamp exists.
+  await expect(page).toHaveTitle(/^IP Camera Price in Bangladesh \| /);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("IP Camera Price in Bangladesh");
   await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link")).toHaveCount(
     2,
@@ -66,6 +68,7 @@ test("filter = noindex,follow; sort is canonical to the plain URL; unknown param
 
 test("changing the sort submits the form and keeps allowlisted params only", async ({ page }) => {
   await page.goto("/cctv-camera/ip-camera");
+  await expect(page.getByLabel("Sort by")).toHaveValue("recommended");
   await page.getByLabel("Sort by").selectOption("price_asc");
   await expect(page).toHaveURL(/sort=price_asc/);
   await expect(page.getByLabel("Sort by")).toHaveValue("price_asc");

@@ -3,7 +3,7 @@ import { inStockFirst, type CardProduct } from "./products.ts";
 // Category listing state from the URL. Only allowlisted keys and values are read; anything else
 // in the query string is ignored and never echoed back into links (technical-seo-spec §5).
 
-export const SORTS = ["best", "price_asc", "price_desc", "newest"] as const;
+export const SORTS = ["recommended", "price_asc", "price_desc", "newest"] as const;
 export type Sort = (typeof SORTS)[number];
 export const LIMITS = [20, 40, 60] as const;
 export type Limit = (typeof LIMITS)[number];
@@ -16,7 +16,12 @@ export interface ListingState {
   inStock: boolean;
 }
 
-export const DEFAULT_STATE: ListingState = { page: 1, sort: "best", limit: 20, inStock: false };
+export const DEFAULT_STATE: ListingState = {
+  page: 1,
+  sort: "recommended",
+  limit: 20,
+  inStock: false,
+};
 
 type Params = Record<string, string | string[] | undefined>;
 
