@@ -371,5 +371,13 @@
     "yes": "Yes",
     "no": "No",
     "count": "{label} ({n})"
+  },
+  "consent": {
+    "label": "Cookie consent",
+    "text": "We use Google Analytics cookies to see how the site is used and to improve it. They are set only if you accept.",
+    "privacy": "Privacy policy",
+    "accept": "Accept",
+    "reject": "Reject",
+    "settings": "Cookie settings"
   }
 }

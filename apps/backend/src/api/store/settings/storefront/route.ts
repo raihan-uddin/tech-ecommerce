@@ -34,9 +34,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     const price = option?.prices?.find((p) => p.currency_code === CURRENCY);
     return price ? Number(price.amount) : null;
   };
-  const ga4 = await req.scope
-    .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
-    .getRow("ga4");
+  const ga4 = await req.scope.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE).getRow("ga4");
   res.json({
     storefront: {
       analytics: { ga4_measurement_id: ga4?.settings?.measurement_id ?? null },

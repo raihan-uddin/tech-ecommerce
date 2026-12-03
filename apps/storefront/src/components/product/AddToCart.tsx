@@ -87,7 +87,10 @@ export function AddToCart({
       <CartDrawer state={state} />
 
       {/* Phones: sticky CTA above the bottom navigation (h-16). */}
-      <div className="fixed inset-x-0 bottom-16 z-30 flex items-center gap-3 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
+      <div
+        data-sticky-cta
+        className="fixed inset-x-0 bottom-16 z-30 flex items-center gap-3 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden"
+      >
         <div className="min-w-0 flex-1">{stickyPrice}</div>
         <Button
           type="submit"

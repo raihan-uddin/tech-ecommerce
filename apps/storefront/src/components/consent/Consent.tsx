@@ -1,0 +1,174 @@
+"use client";
+
+import { Button, cx } from "@technova/ui";
+import Script from "next/script";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  CONSENT_ACCEPTED,
+  CONSENT_EVENT,
+  CONSENT_OPEN_EVENT,
+  gtagQueue,
+  readConsent,
+  shouldLoadGa,
+  writeConsent,
+  type ConsentChoice,
+} from "../../lib/consent.ts";
+import { site } from "../../lib/site.ts";
+
+type GtagWindow = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
+
+const storage = () => {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+};
+
+function subscribe(onChange: () => void) {
+  window.addEventListener(CONSENT_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(CONSENT_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+// Server render and hydration: "unknown", so the cached HTML never contains the banner or a tag.
+const useChoice = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => readConsent(storage()),
+    () => "unknown" as const,
+  );
+
+const noSubscribe = () => () => {};
+const useHost = () =>
+  useSyncExternalStore(
+    noSubscribe,
+    () => window.location.host,
+    () => null,
+  );
+
+/** gtag.js with Consent Mode v2, queued once; a later reject switches analytics storage off. */
+function GoogleAnalytics({ id }: { id: string }) {
+  useEffect(() => {
+    const w = window as GtagWindow;
+    if (w.gtag) {
+      w.gtag("consent", "update", CONSENT_ACCEPTED);
+      return;
+    }
+    const dataLayer = (w.dataLayer ??= []);
+    // gtag.js only reads `arguments` objects from the queue, not arrays.
+    w.gtag = function gtag() {
+      // eslint-disable-next-line prefer-rest-params
+      dataLayer.push(arguments);
+    };
+    for (const command of gtagQueue(id)) w.gtag(...command);
+  }, [id]);
+  return (
+    <Script
+      id="ga4"
+      src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}
+      strategy="afterInteractive"
+    />
+  );
+}
+
+export interface ConsentLabels {
+  label: string;
+  text: string;
+  privacy: string;
+  accept: string;
+  reject: string;
+}
+
+/**
+ * Cookie banner + GA4 (#269, #549). Shown only when the store has a GA4 id (admin Integrations)
+ * and the visitor has not chosen yet, or reopened it from the footer. Non-modal, above the bottom
+ * navigation and the product page's sticky bar on phones. Without consent no tag loads.
+ */
+export function Consent({
+  measurementId,
+  privacyHref,
+  labels,
+}: {
+  measurementId: string | null;
+  privacyHref: string;
+  labels: ConsentLabels;
+}) {
+  const choice = useChoice();
+  const host = useHost();
+  const [reopened, setReopened] = useState(false);
+
+  useEffect(() => {
+    const open = () => setReopened(true);
+    window.addEventListener(CONSENT_OPEN_EVENT, open);
+    return () => window.removeEventListener(CONSENT_OPEN_EVENT, open);
+  }, []);
+
+  if (!measurementId) return null;
+
+  const decide = (next: ConsentChoice) => {
+    writeConsent(storage(), next);
+    const w = window as GtagWindow;
+    if (next === "denied") w.gtag?.("consent", "update", { analytics_storage: "denied" });
+    setReopened(false);
+    window.dispatchEvent(new Event(CONSENT_EVENT));
+  };
+
+  const current = choice === "unknown" ? null : choice;
+  const open = choice !== "unknown" && (choice === null || reopened);
+
+  return (
+    <>
+      {shouldLoadGa(measurementId, current, host, site.domains) ? (
+        <GoogleAnalytics id={measurementId} />
+      ) : null}
+      {open ? (
+        <section
+          aria-label={labels.label}
+          data-consent-banner
+          className={cx(
+            "fixed inset-x-0 bottom-16 z-50 px-gutter pb-2 lg:bottom-0 lg:pb-4",
+            // Product page on phones: sit above its sticky add-to-cart bar too.
+            "max-lg:[body:has([data-sticky-cta])_&]:bottom-32",
+          )}
+        >
+          <div className="mx-auto flex max-w-page flex-col gap-3 rounded-card border border-line-default bg-surface-card p-4 shadow-overlay md:flex-row md:items-center md:gap-6">
+            <p className="flex-1 text-body text-fg-secondary">
+              {labels.text}{" "}
+              <a
+                href={privacyHref}
+                className="font-medium text-brand-primary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+              >
+                {labels.privacy}
+              </a>
+            </p>
+            <div className="flex shrink-0 gap-2.5">
+              <Button variant="secondary" className="flex-1" onClick={() => decide("denied")}>
+                {labels.reject}
+              </Button>
+              <Button variant="primary" className="flex-1" onClick={() => decide("granted")}>
+                {labels.accept}
+              </Button>
+            </div>
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+/** Footer link that reopens the banner (change or withdraw consent). */
+export function CookieSettingsButton({ label, className }: { label: string; className?: string }) {
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={() => window.dispatchEvent(new Event(CONSENT_OPEN_EVENT))}
+    >
+      {label}
+    </button>
+  );
+}
