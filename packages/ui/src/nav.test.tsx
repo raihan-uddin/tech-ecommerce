@@ -10,6 +10,7 @@ describe("Breadcrumb", () => {
   it("is a nav landmark with an ordered list and the current page marked", async () => {
     const { container } = render(
       <Breadcrumb
+        label="Breadcrumb"
         items={[
           { label: "Home", href: "/" },
           { label: "IP Camera", href: "/c/ip-camera" },
@@ -38,19 +39,49 @@ describe("Pagination", () => {
     expect(paginationRange(12, 12)).toEqual([1, null, 9, 10, 11, 12]);
   });
   it("renders crawlable anchors with aria-current and prev/next rels (server-rendered)", async () => {
-    const { container } = render(<Pagination page={2} totalPages={8} basePath="/c/nvr" />);
+    const { container } = render(
+      <Pagination
+        page={2}
+        totalPages={8}
+        basePath="/c/nvr"
+        label="Pagination"
+        previousLabel="Previous page"
+        nextLabel="Next page"
+        pageLabel="Page"
+      />,
+    );
     const links = screen.getAllByRole("link");
     expect(links.every((a) => a.getAttribute("href")?.startsWith("/c/nvr"))).toBe(true);
     expect(screen.getByRole("link", { name: "Page 2" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Previous page" })).toHaveAttribute("href", "/c/nvr");
     expect(screen.getByRole("link", { name: "Next page" })).toHaveAttribute("rel", "next");
     expect(await axeViolations(container)).toEqual([]);
-    expect(renderToString(<Pagination page={1} totalPages={3} basePath="/c/x" />)).toContain(
-      'href="/c/x?page=2"',
-    );
+    expect(
+      renderToString(
+        <Pagination
+          page={1}
+          totalPages={3}
+          basePath="/c/x"
+          label="Pagination"
+          previousLabel="Previous page"
+          nextLabel="Next page"
+          pageLabel="Page"
+        />,
+      ),
+    ).toContain('href="/c/x?page=2"');
   });
   it("renders nothing for a single page", () => {
-    const { container } = render(<Pagination page={1} totalPages={1} basePath="/c/x" />);
+    const { container } = render(
+      <Pagination
+        page={1}
+        totalPages={1}
+        basePath="/c/x"
+        label="Pagination"
+        previousLabel="Previous page"
+        nextLabel="Next page"
+        pageLabel="Page"
+      />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 });

@@ -14,7 +14,7 @@ export interface BreadcrumbItem {
 export interface BreadcrumbProps {
   items: readonly BreadcrumbItem[];
   /** Accessible name of the nav landmark ("Breadcrumb" / "ব্রেডক্রাম্ব"). */
-  label?: string;
+  label: string;
   className?: string;
 }
 
@@ -22,7 +22,7 @@ export interface BreadcrumbProps {
  * Breadcrumb (Figma 3:291): nav > ol, chevron separators, last item is the
  * current page. The app renders BreadcrumbList JSON-LD from the same items.
  */
-export function Breadcrumb({ items, label = "Breadcrumb", className }: BreadcrumbProps) {
+export function Breadcrumb({ items, label, className }: BreadcrumbProps) {
   return (
     <nav aria-label={label} className={className}>
       <ol className="flex flex-wrap items-center gap-1.5 text-caption">
@@ -88,11 +88,11 @@ export interface PaginationProps {
   basePath: string;
   /** Other query params to keep (filters, sort), e.g. "brand=dahua&sort=price". */
   query?: string;
-  label?: string;
-  previousLabel?: string;
-  nextLabel?: string;
+  label: string;
+  previousLabel: string;
+  nextLabel: string;
   /** Screen-reader text before each number ("Page" / "পৃষ্ঠা"). */
-  pageLabel?: string;
+  pageLabel: string;
   className?: string;
 }
 
@@ -105,10 +105,10 @@ export function Pagination({
   totalPages,
   basePath,
   query,
-  label = "Pagination",
-  previousLabel = "Previous page",
-  nextLabel = "Next page",
-  pageLabel = "Page",
+  label,
+  previousLabel,
+  nextLabel,
+  pageLabel,
   className,
 }: PaginationProps) {
   if (totalPages <= 1) return null;

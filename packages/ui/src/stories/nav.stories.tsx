@@ -34,7 +34,12 @@ export const PaginationStory: Story = {
           nextLabel: "পরের পৃষ্ঠা",
           pageLabel: "পৃষ্ঠা",
         }
-      : {};
+      : {
+          label: "Pagination",
+          previousLabel: "Previous page",
+          nextLabel: "Next page",
+          pageLabel: "Page",
+        };
     return (
       <div className="grid gap-4">
         <Pagination page={1} totalPages={5} basePath="/c/ip-camera" {...labels} />
