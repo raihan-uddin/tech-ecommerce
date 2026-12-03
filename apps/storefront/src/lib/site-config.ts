@@ -13,7 +13,7 @@ export interface SiteConfig {
   defaultLocale: Client["defaultLocale"];
   theme: string;
   appearance: Client["theme"]["appearance"];
-  /** Header logo option. Becomes client.json `theme.logo` once issue 653 lands; "A" until then. */
+  /** Header logo option (client.json `theme.logo`). */
   logo: LogoOption;
   /** clients/<id>/brand/logos.json; the files are copied to public/brand/ at build. */
   logos: LogoManifest;
@@ -34,7 +34,7 @@ export function toSiteConfig(client: Client, logos: LogoManifest): SiteConfig {
     theme: client.theme.preset,
     // Dark mode for shoppers is off at launch (HANDOFF §2): only the darkMode flag allows it.
     appearance: client.features.darkMode ? client.theme.appearance : "light",
-    logo: "A",
+    logo: client.theme.logo,
     logos,
     features: {
       packageBuilder: client.features.packageBuilder,

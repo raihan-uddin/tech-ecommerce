@@ -33,8 +33,15 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
     metadataBase: new URL(siteUrl()),
     title: { default: site.name, template: `%s | ${site.name}` },
     description: t("description", { store: site.name }),
-    // apple-icon.tsx and opengraph-image.tsx (this folder) are generated from favicon.svg.
-    icons: { icon: { url: `/brand/${site.logos.favicon}`, type: "image/svg+xml" } },
+    // icon.tsx (48 px PNG, also /favicon.ico) and apple-icon.tsx in this folder are generated from
+    // favicon.svg at build. Listed explicitly: a config `icons` replaces the file-based links.
+    icons: {
+      icon: [
+        { url: `/brand/${site.logos.favicon}`, type: "image/svg+xml" },
+        { url: "/favicon.ico", sizes: "48x48", type: "image/png" },
+      ],
+      apple: { url: "/apple-icon", sizes: "180x180", type: "image/png" },
+    },
   };
 }
 
