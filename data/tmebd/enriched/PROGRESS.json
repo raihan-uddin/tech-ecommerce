@@ -509,5 +509,20 @@
   "www.bdcom.cn": "HTTP 403 / bot challenge",
   "bdcom.cn": "HTTP 403 / bot challenge"
  },
- "resume": "Stopped 4 Dec 2026 after 500 new records (rest_01..rest_13, rest_21). Not yet researched: 303 products = the ids in no rest_NN.json batch and not in catalogue_researched.json (64 published, 239 draft). Next in order: 1250, 1251, 1279, 1296, 1299, 1300, 1302, 1401, 1404, 1407, 1411, 1440, 1441, 1444, 1467, 1471, 1486, 1490, 1491, 1510, 1511, 1517, 1519, 1521, 1523, then 1527 onward, then the drafts. Web search still worked when the run stopped."
+ "resume": "Stopped 4 Dec 2026 after 500 new records (rest_01..rest_13, rest_21). Not yet researched: 303 products = the ids in no rest_NN.json batch and not in catalogue_researched.json (64 published, 239 draft). Next in order: 1250, 1251, 1279, 1296, 1299, 1300, 1302, 1401, 1404, 1407, 1411, 1440, 1441, 1444, 1467, 1471, 1486, 1490, 1491, 1510, 1511, 1517, 1519, 1521, 1523, then 1527 onward, then the drafts. Web search still worked when the run stopped. Web search budget: 200 calls per session shared by all agents, refilling at about 100 an hour; run at most one helper at a time (model sonnet), about 40 products an hour, and prefer reading known maker URLs before searching.",
+ "unusable_hosts": {
+  "hp.com": "fetch failed on toner pages (not a block)",
+  "imoulife.com": "product URLs redirect to the home page",
+  "tendacn.com": "product URLs redirect to its search page",
+  "zkteco.com": "pages carry little spec text"
+ },
+ "review_flags": {
+  "557": "read as IPC-HFW2441T-AS from a loosely typed ERP name",
+  "577": "maker page was for the -A variant; IP rating and lens left out",
+  "558": "probably the same camera as id 13",
+  "191": "HP 80A page yield not confirmed",
+  "144": "HP 05A yield from one retailer only",
+  "580": "generic compatible toner, low",
+  "665": "ERP name says 2MP, Uniview lists UAC-T115-F28-W as 5MP; recorded as 5MP"
+ }
 }
