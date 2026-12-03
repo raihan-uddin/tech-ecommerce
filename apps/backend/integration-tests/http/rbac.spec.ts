@@ -10,6 +10,7 @@ import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
 import { staffUser } from "../helpers/staff";
+import { KEYS_WITHOUT_BACKEND_ROUTE } from "../../src/lib/rbac/__tests__/keys-without-route";
 
 jest.setTimeout(180 * 1000);
 
@@ -18,7 +19,15 @@ const has = (role: string, key: string) =>
   role === "owner" || MATRIX.roles[role]!.permissions.includes(key);
 
 type Ids = { productId: string; variantId: string; targetUserId: string };
-type Probe = { key: string; method: "get" | "post"; path: (ids: Ids) => string; body?: object };
+type Has = (key: string) => boolean;
+type Probe = {
+  key: string;
+  method: "get" | "post";
+  path: (ids: Ids) => string;
+  body?: object;
+  /** For a route that opens on more than one key: when the matrix lets the role in. */
+  allowed?: (has: Has) => boolean;
+};
 
 /** One request per permission key with a route at launch; allowed ⇔ the role has the key. */
 const PROBES: Probe[] = [
@@ -58,7 +67,56 @@ const PROBES: Probe[] = [
     method: "post",
     path: (i) => `/admin/users/${i.targetUserId}/disable`,
   },
+  // The keys the first 17 probes leave out (#296).
+  {
+    key: "cost.edit",
+    method: "post",
+    path: (i) => `/admin/variants/${i.variantId}/cost`,
+    body: { cost_amount: 100 },
+  },
+  { key: "audit.view", method: "get", path: () => "/admin/audit" },
+  { key: "customers.export", method: "post", path: () => "/admin/customers/export", body: {} },
+  { key: "demand.view", method: "get", path: () => "/admin/demand/summary" },
+  {
+    key: "demand.edit",
+    method: "post",
+    path: () => "/admin/demand/alerts/alert_missing",
+    body: { status: "cancelled" },
+  },
+  { key: "integrations.keys.view_status", method: "get", path: () => "/admin/integrations" },
+  {
+    key: "integrations.keys.edit",
+    method: "post",
+    path: () => "/admin/integrations/email",
+    body: { values: {} },
+  },
+  // Manager invites with `staff.invite_limited`; the Owner has `staff.manage`. Either opens it.
+  {
+    key: "staff.invite_limited",
+    method: "get",
+    path: () => "/admin/roles",
+    allowed: (has) => has("staff.manage") || has("staff.invite_limited"),
+  },
+  // Publishing: hiding a product from search engines needs catalogue.edit, or content
+  // editing together with content.publish. Business highlights open to content.publish too.
+  {
+    key: "content.publish",
+    method: "post",
+    path: (i) => `/admin/products/${i.productId}`,
+    body: { metadata: { seo_noindex: true } },
+    allowed: (has) =>
+      has("catalogue.edit") || (has("catalogue.edit_content") && has("content.publish")),
+  },
+  {
+    key: "content.publish",
+    method: "get",
+    path: () => "/admin/settings/business",
+    allowed: (has) => has("settings.view") || has("content.publish"),
+  },
 ];
+
+/** Keys proved by their own test below, not by a probe. */
+const DEDICATED_TESTS = ["cost.view"];
 
 medusaIntegrationTestRunner({
   env: {},
@@ -141,6 +199,15 @@ medusaIntegrationTestRunner({
         expect((await rbac.getAccess(first!.id)).role).toBe("owner");
       });
 
+      it("every matrix key has a probe, its own test, or is listed as having no backend route yet", () => {
+        const probed = new Set([...PROBES.map((p) => p.key), ...DEDICATED_TESTS]);
+        const none = new Set<string>(KEYS_WITHOUT_BACKEND_ROUTE);
+        expect(MATRIX.keys.filter((k) => !probed.has(k) && !none.has(k))).toEqual([]);
+        // A key with a probe is not also "without a route": the list shrinks when routes arrive.
+        expect(MATRIX.keys.filter((k) => probed.has(k) && none.has(k))).toEqual([]);
+        expect([...probed, ...none].filter((k) => !MATRIX.keys.includes(k))).toEqual([]);
+      });
+
       it.each(ROLES)(
         "%s: each probe is allowed exactly when the matrix grants it",
         async (role) => {
@@ -149,7 +216,9 @@ medusaIntegrationTestRunner({
           for (const p of PROBES) {
             const res = await call(p.method, p.path(ids), headers, p.body);
             const allowed = res.status !== 403;
-            if (allowed !== has(role, p.key)) wrong.push(`${p.key}: ${res.status}`);
+            const expected = p.allowed ? p.allowed((k) => has(role, k)) : has(role, p.key);
+            if (allowed !== expected)
+              wrong.push(`${p.method} ${p.path(ids)} (${p.key}): ${res.status}`);
           }
           // Unmapped routes are Owner only.
           const unmapped = await call("get", "/admin/api-keys", headers);
