@@ -35,17 +35,23 @@ Agent definitions live in `.claude/agents/`. Each one reads HANDOFF and this fil
 |---|---|---|---|
 | **Owner** | you | Scope approval, decisions (#1), browser check, **merging PRs** | all |
 | **Lead** | main Claude session | Picks the slice, splits work, briefs agents, reviews results, keeps HANDOFF current | all |
+| Solution architect | `solution-architect` | System design: architecture, ADRs, data model, API map, tech checks against current docs | `type:research`, design reviews |
+| Product analyst | `product-analyst` | Refines epics before work: testable criteria, splits, open questions into #1 | before each epic |
+| Design-system engineer | `design-system-engineer` | Figma variables → tokens, client themes, fonts, `packages/ui` + Storybook | `area:design` |
 | Backend engineer | `backend-engineer` | Medusa modules, workflows, APIs, RBAC, audit log, settings | `area:backend` |
 | Storefront engineer | `storefront-engineer` | Customer pages from Figma 283:1159/283:1160, `/bn`, page SEO, performance | `area:storefront` |
 | Admin engineer | `admin-engineer` | Medusa admin extensions + Payload admin (launch); B · Modern admin (P4) | `area:admin` |
 | Integrations engineer | `integrations-engineer` | Payments, couriers, SMS/email, analytics, Package Builder engine | `area:integration`, `area:builder` |
 | Data engineer | `data-engineer` | ERP import, catalogue cleanup and research, photos, stock count | `area:data` |
 | DevOps engineer | `devops-engineer` | Monorepo, Docker, CI/CD, VPS, Cloudflare, R2, backups, secrets, access | `area:infra` |
+| Security engineer | `security-engineer` (read-only) | Threat models; reviews of auth, roles, checkout, webhooks, isolation, privacy | auth/payment/access work |
+| Performance engineer | `performance-engineer` | Budgets, k6 load tests, Lighthouse, caching, memory per service | every milestone |
+| Localization specialist | `localization-specialist` | বাংলা strings and glossary, ৳/numerals, `/bn` SEO, Bangla review | any Bangla text |
 | QA engineer | `qa-engineer` | Playwright end-to-end, Figma visual check, accessibility, performance (tests only) | before review |
 | Reviewer | `project-reviewer` (read-only), plus `ecc:security-reviewer` for auth/checkout/payments | PR review against issue and project rules | every PR |
 | SEO | `claude-seo:*` agents | Audits per public page type once pages exist | `area:seo` |
 
-**How a slice runs:** Lead picks the milestone's epic → backend-engineer (API first) → storefront-engineer and/or admin-engineer in parallel worktrees → qa-engineer → project-reviewer → fixes → PR → **Owner merges**. At most 3 code-writing agents at once.
+**How a slice runs:** Lead picks the milestone's epic → product-analyst refines it → (solution-architect for design questions) → backend-engineer (API first) → storefront-engineer and/or admin-engineer in parallel worktrees → qa-engineer (+ performance/security/localization checks when relevant) → project-reviewer → fixes → PR → **Owner merges**. At most 3 code-writing agents at once.
 
 Tech stack: `docs/TECH-STACK.md`.
 
