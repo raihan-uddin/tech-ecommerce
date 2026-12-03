@@ -69,6 +69,8 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | Client inputs | Owner collects from TMEBD by **Day 2 (5 Dec)**: domain/DNS access, server account + card, legal details, policy texts; **stock count by Day 6 (9 Dec)**. |
 | **No paid services** | Free and open-source software and free tiers only (Cloudflare free + Access ≤50 users, R2 free tier, GitHub free, Brevo/Resend free email tier, UptimeRobot free). No paid licences (e.g. no Medusa Enterprise: we build our own roles layer). Unavoidable usage costs belong to TMEBD's business (payment and courier fees, SMS later). |
 | Hosting | **Decided later** (options: Oracle Cloud Always Free ARM, cheap VPS, planned VPS). Build must be host-independent: one Docker Compose production stack, multi-arch images (amd64 + arm64). Needed by ~7 Dec for a 10 Dec launch. |
+| Cloudflare Access login | **One-time code by email** (free). Google sign-in optional later. |
+| Secrets backup | Owner keeps an **encrypted offline copy** of the server boot secrets and the settings encryption key (own device + one printed/USB copy); used only if the server is lost. |
 | Medusa licence | Build our own minimal RBAC + audit; never buy Enterprise. |
 | Design-system calls (lead) | Contrast fixes ship in code tokens now (designer copies them to Figma later); `border/strong` contrast advisory only; theme ids `tmebd` / `arvex`; dark mode via `data-appearance`; Inter at launch (Hind Siliguri for বাংলা and ৳); off-scale spacing/radius snap to the scale; no "Arvex Option 3". |
 
