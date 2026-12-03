@@ -1,0 +1,330 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
+import {
+  importCatalogue,
+  type ImportCategory,
+  type ImportProduct,
+  reportCsv,
+} from "../../src/lib/import-catalogue";
+import { seedStore } from "../../src/lib/seed-store";
+import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
+import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
+import { loadAllClients } from "../helpers/clients";
+
+jest.setTimeout(120 * 1000);
+
+const [client] = loadAllClients();
+
+const categories: ImportCategory[] = [
+  { handle: "cctv-camera", parent: null, name: "CCTV Camera" },
+  { handle: "ip-camera", parent: "cctv-camera", name: "IP Camera" },
+];
+
+function product(erpId: number, overrides: Partial<ImportProduct> = {}): ImportProduct {
+  return {
+    erp_id: erpId,
+    external_id: String(erpId),
+    sku: `SKU-${erpId}`,
+    handle: `test-camera-${erpId}`,
+    name: `Test camera ${erpId}`,
+    erp_name: `TEST CAMERA ${erpId}`,
+    model_number: `TC-${erpId}`,
+    mpn: `TC-${erpId}`,
+    brand: { name: "Uniview", handle: "uniview" },
+    category: { handle: "ip-camera", path: "cctv-camera/ip-camera", is_leaf: true },
+    prices: { cash: 5000, card: null, cost: 4200.4 },
+    call_for_price: false,
+    metadata: {},
+    warranty: 2,
+    content: { short_description: "A camera.", key_specs: { Lens: "2.8 mm" }, features: [] },
+    research: { confidence: "high" },
+    attributes: { resolution_mp: 4, signal: "ip" },
+    needs_check: false,
+    status: "published",
+    published: true,
+    ...overrides,
+  };
+}
+
+const fixture: ImportProduct[] = [
+  product(1, { attributes: { resolution_mp: 4, power: "PoE/12V" } }),
+  product(2, {
+    prices: { cash: null, card: null, cost: null },
+    call_for_price: true,
+    status: "call_for_price",
+  }),
+  product(3, { status: "draft", published: false, brand: null, attributes: { channels: "many" } }),
+  product(4, { status: "excluded", published: false }),
+];
+
+async function productRows(container: MedusaContainer) {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product",
+    fields: [
+      "id",
+      "external_id",
+      "status",
+      "handle",
+      "categories.handle",
+      "brand.handle",
+      "attribute_values.value_number",
+      "attribute_values.value_list",
+      "attribute_values.attribute.key",
+      "variants.id",
+      "variants.sku",
+      "variants.allow_backorder",
+      "variants.manage_inventory",
+      "variants.prices.amount",
+      "variants.inventory_items.inventory.location_levels.stocked_quantity",
+    ],
+  });
+  type Row = {
+    id: string;
+    external_id: string;
+    status: string;
+    categories: { handle: string }[];
+    brand: { handle: string } | null;
+    attribute_values: {
+      value_number: number | null;
+      value_list: string[] | null;
+      attribute: { key: string };
+    }[];
+    variants: {
+      id: string;
+      allow_backorder: boolean;
+      manage_inventory: boolean;
+      prices: { amount: number }[];
+      inventory_items: { inventory: { location_levels: { stocked_quantity: number }[] } }[];
+    }[];
+  };
+  return new Map((data as unknown as Row[]).map((r) => [r.external_id, r]));
+}
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("import-catalogue (#64)", () => {
+      beforeEach(async () => {
+        await seedStore(getContainer(), client!);
+      });
+
+      it("dry run reports the plan and writes nothing", async () => {
+        const container = getContainer();
+        const result = await importCatalogue(
+          container,
+          { categories, products: fixture },
+          { dryRun: true },
+        );
+        expect(result.counts).toMatchObject({ create: 3, skip: 1, categories: 2, brands: 1 });
+        expect((await productRows(container)).size).toBe(0);
+      });
+
+      it("imports products, categories, brands, prices, cost, attributes and stock levels", async () => {
+        const container = getContainer();
+        const result = await importCatalogue(container, { categories, products: fixture });
+        expect(result.counts).toMatchObject({ create: 3, update: 0, skip: 1 });
+
+        const rows = await productRows(container);
+        expect([...rows.keys()].sort()).toEqual(["1", "2", "3"]); // excluded row skipped
+
+        const p1 = rows.get("1")!;
+        expect(p1.status).toBe("published");
+        expect(p1.categories.map((c) => c.handle)).toEqual(["ip-camera"]);
+        expect(p1.brand?.handle).toBe("uniview");
+        expect(p1.variants[0]!.prices.map((p) => p.amount)).toEqual([5000]);
+        expect(p1.variants[0]!.allow_backorder).toBe(false);
+        expect(p1.variants[0]!.manage_inventory).toBe(true);
+        // Stock is not imported from the ERP: 0 at the showroom until the go-live count.
+        expect(
+          p1.variants[0]!.inventory_items[0]!.inventory.location_levels.map(
+            (l) => l.stocked_quantity,
+          ),
+        ).toEqual([0]);
+        const attrs = Object.fromEntries(
+          p1.attribute_values.map((v) => [v.attribute.key, v.value_number ?? v.value_list]),
+        );
+        expect(attrs).toEqual({ resolution_mp: 4, power: ["poe", "12v"] }); // enum_multi
+
+        // Call for price: no price, flagged; draft stays draft and has no brand.
+        expect(rows.get("2")!.variants[0]!.prices).toEqual([]);
+        expect(rows.get("3")!.status).toBe("draft");
+        expect(rows.get("3")!.brand ?? null).toBeNull();
+
+        const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+        const infos = await pricing.listVariantPriceInfos({});
+        expect(
+          infos.find((i) => i.variant_id === rows.get("2")!.variants[0]!.id)?.call_for_price,
+        ).toBe(true);
+        const costs = await pricing.listVariantCosts({});
+        expect(costs.map((c) => Number(c.cost_amount)).sort()).toEqual([4200, 4200]); // whole taka
+
+        // An invalid attribute value is reported; the product is still imported.
+        expect(result.rows.find((r) => r.erp_id === 3)?.notes).toMatch(
+          /channels.*must be a number/,
+        );
+      });
+
+      it("a second run creates nothing; a changed price is updated", async () => {
+        const container = getContainer();
+        await importCatalogue(container, { categories, products: fixture });
+        const before = await productRows(container);
+
+        const again = await importCatalogue(container, { categories, products: fixture });
+        expect(again.counts).toMatchObject({
+          create: 0,
+          update: 0,
+          unchanged: 3,
+          categories: 0,
+          brands: 0,
+        });
+
+        const changed = fixture.map((p) =>
+          p.erp_id === 1 ? { ...p, prices: { ...p.prices, cash: 5500, cost: 4300 } } : p,
+        );
+        const refresh = await importCatalogue(container, { categories, products: changed });
+        expect(refresh.counts).toMatchObject({ create: 0, update: 1, unchanged: 2 });
+
+        const after = await productRows(container);
+        expect(after.size).toBe(before.size);
+        expect(after.get("1")!.variants[0]!.prices.map((p) => p.amount)).toEqual([5500]);
+        const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+        const [cost] = await pricing.listVariantCosts({
+          variant_id: after.get("1")!.variants[0]!.id,
+        });
+        expect(Number(cost!.cost_amount)).toBe(4300);
+        // Levels are not duplicated by re-runs.
+        const levels = await container.resolve(Modules.INVENTORY).listInventoryLevels({});
+        expect(levels).toHaveLength(3);
+      });
+
+      it("re-import with no cash price removes the price: no calculated price, add-to-cart fails", async () => {
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        const headers = { "x-publishable-api-key": seeded.publishableKey };
+        const one = [product(1)];
+        await importCatalogue(container, { categories, products: one });
+        const row = (await productRows(container)).get("1")!;
+        const variantId = row.variants[0]!.id;
+
+        // Give it stock, so the only reason add-to-cart can fail is the missing price.
+        const inventory = container.resolve(Modules.INVENTORY);
+        const [level] = await inventory.listInventoryLevels({});
+        await inventory.updateInventoryLevels([
+          {
+            inventory_item_id: level!.inventory_item_id,
+            location_id: level!.location_id,
+            stocked_quantity: 5,
+          },
+        ]);
+        const addToCart = async () => {
+          const cart = await api.post("/store/carts", { region_id: seeded.regionId }, { headers });
+          return api.post(
+            `/store/carts/${cart.data.cart.id}/line-items`,
+            { variant_id: variantId, quantity: 1 },
+            { headers, validateStatus: () => true },
+          );
+        };
+        expect((await addToCart()).status).toBe(200);
+
+        const result = await importCatalogue(container, {
+          categories,
+          products: [product(1, { prices: { cash: null, card: null, cost: null } })],
+        });
+        expect(result.rows[0]).toMatchObject({ action: "update", notes: "price 5000 → none" });
+
+        const res = await api.get(
+          `/store/products/${row.id}?region_id=${seeded.regionId}&fields=*variants.calculated_price`,
+          { headers, validateStatus: () => true },
+        );
+        expect(res.status).toBe(200);
+        const storeVariant = res.data.product.variants[0];
+        expect(storeVariant.id).toBe(variantId);
+        expect(storeVariant.calculated_price?.calculated_amount ?? null).toBeNull();
+        expect((await addToCart()).status).toBeGreaterThanOrEqual(400);
+      });
+
+      it("public metadata only: ERP name, review flags and confidence stay in the report", async () => {
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        const headers = { "x-publishable-api-key": seeded.publishableKey };
+        const p1 = product(1, {
+          needs_check: true,
+          metadata: { unit: "m", sell_by_length: true, seo_noindex: true },
+        });
+        const result = await importCatalogue(container, { categories, products: [p1] });
+        expect(result.rows[0]).toMatchObject({
+          erp_name: "TEST CAMERA 1",
+          needs_check: true,
+          research_confidence: "high",
+        });
+        expect(reportCsv(result.rows)).toContain("TEST CAMERA 1");
+
+        const id = (await productRows(container)).get("1")!.id;
+        const res = await api.get(`/store/products/${id}?fields=+metadata`, { headers });
+        expect(Object.keys(res.data.product.metadata).sort()).toEqual(
+          [
+            "features",
+            "import_status",
+            "key_specs",
+            "model_number",
+            "mpn",
+            "sell_by_length",
+            "seo_noindex",
+            "unit",
+            "warranty",
+          ].sort(),
+        );
+        expect(JSON.stringify(res.data)).not.toMatch(/TEST CAMERA|needs_check|research_confidence/);
+
+        // Products from an earlier loader version lose their non-public keys on re-import.
+        await container
+          .resolve(Modules.PRODUCT)
+          .updateProducts(id, { metadata: { erp_name: "TEST CAMERA 1", needs_check: true } });
+        const again = await importCatalogue(container, { categories, products: [p1] });
+        expect(again.rows[0]!.notes).toBe("removed metadata: erp_name needs_check");
+        const after = await api.get(`/store/products/${id}?fields=+metadata`, { headers });
+        expect(after.data.product.metadata).not.toHaveProperty("erp_name");
+        expect(after.data.product.metadata).not.toHaveProperty("needs_check");
+        expect(after.data.product.metadata.model_number).toBe("TC-1");
+      });
+
+      it("re-import promotes an imported draft, but never overrides a status staff changed", async () => {
+        const container = getContainer();
+        const drafts = [1, 2, 3].map((n) => product(n, { status: "draft", published: false }));
+        await importCatalogue(container, { categories, products: drafts });
+        const ids = await productRows(container);
+        const products = container.resolve(Modules.PRODUCT);
+        // Staff edits: #2 published by hand, #3 moved to "proposed". Both differ from
+        // import_status ("draft"), so the loader leaves them alone.
+        await products.updateProducts(ids.get("2")!.id, { status: ProductStatus.PUBLISHED });
+        await products.updateProducts(ids.get("3")!.id, { status: ProductStatus.PROPOSED });
+
+        const nowPublished = [1, 2, 3].map((n) => product(n));
+        const result = await importCatalogue(container, { categories, products: nowPublished });
+        const after = await productRows(container);
+        expect(after.get("1")!.status).toBe("published"); // promoted
+        expect(after.get("2")!.status).toBe("published");
+        expect(after.get("3")!.status).toBe("proposed"); // staff edit kept
+        expect(result.rows.find((r) => r.erp_id === 1)!.notes).toBe("draft → published");
+        expect(result.rows.find((r) => r.erp_id === 3)!.action).toBe("unchanged");
+
+        // Staff unpublish #1 (back to draft, import_status says published) → not re-promoted.
+        await products.updateProducts(after.get("1")!.id, { status: ProductStatus.DRAFT });
+        await importCatalogue(container, { categories, products: nowPublished });
+        expect((await productRows(container)).get("1")!.status).toBe("draft");
+      });
+
+      it("fails clearly when the store seed has not run", async () => {
+        const container = getContainer();
+        const [store] = await container.resolve(Modules.STORE).listStores({});
+        await container
+          .resolve(Modules.STORE)
+          .updateStores(store!.id, { default_location_id: null });
+        await expect(importCatalogue(container, { categories, products: fixture })).rejects.toThrow(
+          /run the store seed first/,
+        );
+      });
+    });
+  },
+});

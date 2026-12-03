@@ -13,6 +13,7 @@
     "test:integration": "TEST_TYPE=integration NODE_OPTIONS=--experimental-vm-modules jest --silent=false --runInBand --forceExit",
     "db:migrate": "medusa db:migrate",
     "seed": "medusa exec ./src/scripts/seed-store.ts",
+    "import:catalogue": "medusa exec ./src/scripts/import-catalogue.ts",
     "user:bootstrap": "node scripts/bootstrap-admin.mjs"
   },
   "engines": {
