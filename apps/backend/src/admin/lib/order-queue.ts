@@ -1,0 +1,122 @@
+import type { Text } from "./i18n";
+import { COD_OUTCOMES, type CodOutcome } from "./orders";
+
+// Order queue screen (#342): the row and filter shapes of GET /admin/order-queue and the labels
+// the screen shows. All filtering and counting is done by the server.
+
+export type QueueStatus =
+  "new" | "paid" | "packed" | "shipped" | "delivered" | "cancelled" | "returns";
+export type QueueTab = "all" | QueueStatus;
+export type QueuePayment = "cod" | "showroom" | "other";
+export type QueueDelivery = "inside_dhaka" | "outside_dhaka" | "pickup" | "other";
+
+export type QueueRow = {
+  id: string;
+  display_id: number;
+  created_at: string;
+  customer: string | null;
+  phone: string | null;
+  district: string | null;
+  items: { title: string; quantity: number }[];
+  total: number;
+  payment: QueuePayment;
+  paid: boolean;
+  cod_call: CodOutcome | null;
+  delivery: QueueDelivery;
+  courier: string | null;
+  tracking_number: string | null;
+  status: QueueStatus;
+  to_pack: { id: string; quantity: number }[];
+};
+
+export type QueueResponse = {
+  orders: QueueRow[];
+  count: number;
+  counts: Record<QueueTab, number>;
+  districts: string[];
+  capped: boolean;
+};
+
+type Color = "grey" | "green" | "orange" | "red" | "blue" | "purple";
+
+/** Tabs in working order. Returns are not handled in the shop yet, so there is no Returns tab. */
+export const QUEUE_TABS: { tab: QueueTab; label: Text }[] = [
+  { tab: "all", label: { en: "All", bn: "সব" } },
+  { tab: "new", label: { en: "New", bn: "নতুন" } },
+  { tab: "paid", label: { en: "Paid", bn: "পেইড" } },
+  { tab: "packed", label: { en: "Packed", bn: "প্যাক হয়েছে" } },
+  { tab: "shipped", label: { en: "Shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" } },
+  { tab: "delivered", label: { en: "Delivered", bn: "ডেলিভারি হয়েছে" } },
+  { tab: "cancelled", label: { en: "Cancelled", bn: "বাতিল" } },
+];
+
+export const STATUS: Record<QueueStatus, { label: Text; color: Color }> = {
+  new: { label: { en: "New", bn: "নতুন" }, color: "orange" },
+  paid: { label: { en: "Paid", bn: "পেইড" }, color: "blue" },
+  packed: { label: { en: "Packed", bn: "প্যাক হয়েছে" }, color: "purple" },
+  shipped: { label: { en: "Shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" }, color: "blue" },
+  delivered: { label: { en: "Delivered", bn: "ডেলিভারি হয়েছে" }, color: "green" },
+  cancelled: { label: { en: "Cancelled", bn: "বাতিল" }, color: "red" },
+  returns: { label: { en: "Return", bn: "রিটার্ন" }, color: "grey" },
+};
+
+export const PAYMENT: Record<QueuePayment, Text> = {
+  cod: { en: "Cash on delivery", bn: "ক্যাশ অন ডেলিভারি" },
+  showroom: { en: "Pay at showroom", bn: "শোরুমে পেমেন্ট" },
+  other: { en: "Other", bn: "অন্যান্য" },
+};
+
+export const DELIVERY: Record<QueueDelivery, Text> = {
+  inside_dhaka: { en: "Inside Dhaka", bn: "ঢাকার ভেতরে" },
+  outside_dhaka: { en: "Outside Dhaka", bn: "ঢাকার বাইরে" },
+  pickup: { en: "Store pickup", bn: "শোরুম থেকে পিকআপ" },
+  other: { en: "Other", bn: "অন্যান্য" },
+};
+
+/** COD call filter: "not called yet" plus the results of the Order handling box. */
+export const COD_CALL_FILTER: { value: "none" | CodOutcome; label: Text }[] = [
+  { value: "none", label: { en: "Not called yet", bn: "এখনো কল করা হয়নি" } },
+  ...(Object.keys(COD_OUTCOMES) as CodOutcome[]).map((value) => ({
+    value,
+    label: COD_OUTCOMES[value].label,
+  })),
+];
+
+export type QueueFilters = {
+  tab: QueueTab;
+  payment: string;
+  cod_call: string;
+  delivery: string;
+  district: string;
+  from: string;
+  to: string;
+};
+export const NO_FILTERS: QueueFilters = {
+  tab: "all",
+  payment: "",
+  cod_call: "",
+  delivery: "",
+  district: "",
+  from: "",
+  to: "",
+};
+
+/** The CSV of the list as filtered now (GET, behind the staff session: a plain download link). */
+export function exportUrl(f: QueueFilters): string {
+  const query = new URLSearchParams(
+    Object.entries(f).filter(([k, v]) => v && !(k === "tab" && v === "all")),
+  ).toString();
+  return `/admin/order-queue/export${query ? `?${query}` : ""}`;
+}
+
+/** The chosen rows that still have lines to pack. */
+export function packable(rows: QueueRow[], selected: ReadonlySet<string>): QueueRow[] {
+  return rows.filter((r) => selected.has(r.id) && r.to_pack.length > 0);
+}
+
+/** "2 x Camera, 1 x Cable", cut after `max` lines with "+N". */
+export function itemsLine(items: QueueRow["items"], max = 2): string {
+  const shown = items.slice(0, max).map((i) => `${i.quantity} x ${i.title}`);
+  const more = items.length - shown.length;
+  return shown.join(", ") + (more > 0 ? ` +${more}` : "");
+}

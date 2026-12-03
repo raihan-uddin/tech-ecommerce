@@ -1,0 +1,295 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { Modules } from "@medusajs/framework/utils";
+import { getOrdersListWorkflow } from "@medusajs/medusa/core-flows";
+import { COD_OUTCOMES, type CodOutcome } from "../workflows/orders/append-cod-call";
+import { courierName } from "./couriers";
+import { getStoreStatus, STORE_STATUSES, type StoreStatus } from "./order-status";
+import {
+  COD_PROVIDER,
+  DELIVERY_DHAKA,
+  DELIVERY_OUTSIDE,
+  SHOWROOM_PROVIDER,
+  STORE_PICKUP,
+} from "./seed-store";
+
+/**
+ * Order queue (#342): the order list staff work from, with the filters a Bangladeshi shop needs
+ * (payment method, COD call result, inside / outside Dhaka, pickup, district). Most of these live
+ * in metadata or behind links, so the newest QUEUE_CAP orders of the date range are read and
+ * filtered here. Statuses are the store statuses of lib/order-status.ts.
+ */
+export const QUEUE_CAP = 1000;
+
+export const PAYMENTS = ["cod", "showroom", "other"] as const;
+export const DELIVERIES = ["inside_dhaka", "outside_dhaka", "pickup", "other"] as const;
+/** `none` = a COD order nobody has phoned yet. */
+export const COD_CALLS = ["none", ...COD_OUTCOMES] as const;
+export const TABS = ["all", ...STORE_STATUSES] as const;
+export type Tab = (typeof TABS)[number];
+
+export type QueueRow = {
+  id: string;
+  display_id: number;
+  created_at: string;
+  customer: string | null;
+  phone: string | null;
+  district: string | null;
+  address: string | null;
+  items: { title: string; quantity: number }[];
+  total: number;
+  payment: (typeof PAYMENTS)[number];
+  paid: boolean;
+  /** Latest COD call result; null when nobody called (or the order is not COD). */
+  cod_call: CodOutcome | null;
+  delivery: (typeof DELIVERIES)[number];
+  courier: string | null;
+  tracking_number: string | null;
+  status: StoreStatus;
+  /** Lines still to pack, as the core fulfilment route takes them; empty once packed. */
+  to_pack: { id: string; quantity: number }[];
+};
+
+export type QueueFilters = {
+  payment?: (typeof PAYMENTS)[number];
+  cod_call?: (typeof COD_CALLS)[number];
+  delivery?: (typeof DELIVERIES)[number];
+  district?: string;
+};
+
+export const QUEUE_ORDER_FIELDS = [
+  "id",
+  "display_id",
+  "created_at",
+  "status",
+  "metadata",
+  "total",
+  "items.id",
+  "items.title",
+  "items.product_title",
+  "items.quantity",
+  "items.detail.fulfilled_quantity",
+  "shipping_address.first_name",
+  "shipping_address.last_name",
+  "shipping_address.phone",
+  "shipping_address.address_1",
+  "shipping_address.address_2",
+  "shipping_address.city",
+  "shipping_address.province",
+  "shipping_methods.shipping_option_id",
+  "payment_collections.payment_sessions.provider_id",
+  "fulfillments.metadata",
+  "fulfillments.canceled_at",
+  "fulfillments.labels.tracking_number",
+  "returns.status",
+  "returns.canceled_at",
+];
+
+export type QueueOrder = {
+  id: string;
+  display_id: number;
+  created_at: string | Date;
+  status?: string | null;
+  payment_status?: string | null;
+  fulfillment_status?: string | null;
+  metadata?: Record<string, unknown> | null;
+  total: number;
+  items?: {
+    id: string;
+    title: string;
+    product_title?: string | null;
+    quantity: number;
+    detail?: { fulfilled_quantity?: number | null } | null;
+  }[];
+  shipping_address?: Record<string, string | null> | null;
+  shipping_methods?: { shipping_option_id?: string | null }[];
+  payment_collections?: { payment_sessions?: { provider_id: string }[] }[];
+  fulfillments?: {
+    metadata?: Record<string, unknown> | null;
+    canceled_at?: unknown;
+    labels?: { tracking_number?: string | null }[];
+  }[];
+  returns?: { status?: string | null; canceled_at?: unknown }[] | null;
+};
+
+const PAID = new Set(["captured", "partially_refunded", "refunded"]);
+const DELIVERY_BY_CODE: Record<string, QueueRow["delivery"]> = {
+  [DELIVERY_DHAKA]: "inside_dhaka",
+  [DELIVERY_OUTSIDE]: "outside_dhaka",
+  [STORE_PICKUP]: "pickup",
+};
+
+/** One queue row from an order; `optionCodes` maps shipping option id → its type code. */
+export function toRow(order: QueueOrder, optionCodes: Map<string, string>): QueueRow {
+  const a = order.shipping_address ?? {};
+  const providers = (order.payment_collections ?? []).flatMap((c) =>
+    (c.payment_sessions ?? []).map((s) => s.provider_id),
+  );
+  const payment = providers.includes(COD_PROVIDER)
+    ? "cod"
+    : providers.includes(SHOWROOM_PROVIDER)
+      ? "showroom"
+      : "other";
+  const codes = (order.shipping_methods ?? []).map((m) =>
+    optionCodes.get(m.shipping_option_id ?? ""),
+  );
+  const delivery =
+    codes.map((c) => DELIVERY_BY_CODE[c ?? ""]).find((d) => d !== undefined) ?? "other";
+  const calls = order.metadata?.cod_call;
+  const lastCall = Array.isArray(calls) ? (calls.at(-1) as { outcome?: unknown }) : undefined;
+  const shipments = (order.fulfillments ?? []).filter((f) => !f.canceled_at);
+  const status = getStoreStatus(order);
+  return {
+    id: order.id,
+    display_id: order.display_id,
+    created_at: new Date(order.created_at).toISOString(),
+    customer: [a.first_name, a.last_name].filter(Boolean).join(" ") || null,
+    phone: a.phone || null,
+    district: delivery === "pickup" ? null : a.city || null,
+    address:
+      delivery === "pickup"
+        ? null
+        : [a.address_1, a.address_2, a.city, a.province].filter(Boolean).join(", ") || null,
+    items: (order.items ?? []).map((i) => ({
+      title: i.product_title ?? i.title,
+      quantity: Number(i.quantity),
+    })),
+    total: Number(order.total),
+    payment,
+    paid: PAID.has(order.payment_status ?? ""),
+    cod_call:
+      payment === "cod" && COD_OUTCOMES.includes(lastCall?.outcome as CodOutcome)
+        ? (lastCall!.outcome as CodOutcome)
+        : null,
+    delivery,
+    courier: shipments.map((f) => courierName(f.metadata?.courier)).find(Boolean) ?? null,
+    tracking_number:
+      shipments.flatMap((f) => f.labels ?? []).find((l) => l.tracking_number)?.tracking_number ??
+      null,
+    status,
+    to_pack:
+      status === "new" || status === "paid"
+        ? (order.items ?? [])
+            .map((i) => ({
+              id: i.id,
+              quantity: Number(i.quantity) - Number(i.detail?.fulfilled_quantity ?? 0),
+            }))
+            .filter((i) => i.quantity > 0)
+        : [],
+  };
+}
+
+/** Every filter but the status tab (tab counts are shown for the other filters' result). */
+export function matchesFilters(row: QueueRow, f: QueueFilters): boolean {
+  if (f.payment && row.payment !== f.payment) return false;
+  if (f.delivery && row.delivery !== f.delivery) return false;
+  if (f.district && row.district !== f.district) return false;
+  if (f.cod_call) {
+    if (row.payment !== "cod") return false;
+    if ((row.cod_call ?? "none") !== f.cod_call) return false;
+  }
+  return true;
+}
+
+export function tabCounts(rows: QueueRow[]): Record<Tab, number> {
+  const counts = Object.fromEntries(TABS.map((t) => [t, 0])) as Record<Tab, number>;
+  counts.all = rows.length;
+  for (const r of rows) counts[r.status]++;
+  return counts;
+}
+
+/** A day (YYYY-MM-DD) in Dhaka time as an instant; `end` gives the start of the next day. */
+export function dhakaDay(day: string | undefined, end = false): Date | null {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const start = new Date(`${day}T00:00:00+06:00`);
+  if (Number.isNaN(start.getTime())) return null;
+  return end ? new Date(start.getTime() + 24 * 60 * 60 * 1000) : start;
+}
+
+/** The newest orders placed in the date range (Dhaka days, both included), as queue rows. */
+export async function loadQueue(
+  container: MedusaContainer,
+  range: { from?: string; to?: string },
+): Promise<{ rows: QueueRow[]; capped: boolean }> {
+  const from = dhakaDay(range.from);
+  const to = dhakaDay(range.to, true);
+  const created = { ...(from && { $gte: from }), ...(to && { $lt: to }) };
+  const { result } = await getOrdersListWorkflow(container).run({
+    input: {
+      fields: QUEUE_ORDER_FIELDS,
+      variables: {
+        filters: { is_draft_order: false, ...((from || to) && { created_at: created }) },
+        order: { created_at: "DESC" },
+        skip: 0,
+        take: QUEUE_CAP,
+      },
+    },
+  });
+  const { rows: orders, metadata } = result as unknown as {
+    rows: QueueOrder[];
+    metadata: { count: number };
+  };
+  const options = await container
+    .resolve(Modules.FULFILLMENT)
+    .listShippingOptions({}, { relations: ["type"], take: null });
+  const codes = new Map(options.map((o) => [o.id, o.type?.code ?? ""]));
+  return { rows: orders.map((o) => toRow(o, codes)), capped: metadata.count > orders.length };
+}
+
+/** Starts with a character a spreadsheet would run as a formula. */
+const FORMULA = /^[=+\-@\t\r]/;
+const csvCell = (value: string | number | null) => {
+  const raw = value === null ? "" : String(value);
+  const v = typeof value === "string" && FORMULA.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+};
+
+/** "2026-12-10 14:05" in Dhaka time: sorts as text and reads the same in any spreadsheet. */
+const dhakaTime = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Dhaka",
+  dateStyle: "short",
+  timeStyle: "short",
+});
+
+export const CSV_HEADER = [
+  "Order",
+  "Date",
+  "Status",
+  "Customer",
+  "Phone",
+  "District",
+  "Address",
+  "Items",
+  "Total",
+  "Payment",
+  "Paid",
+  "COD call",
+  "Delivery",
+  "Courier",
+  "Tracking number",
+];
+
+/** The rows as CSV (UTF-8 with BOM, so Excel reads Bangla names). Text cells cannot be formulas. */
+export function queueCsv(rows: QueueRow[]): string {
+  const lines = rows.map((r) =>
+    [
+      r.display_id,
+      dhakaTime.format(new Date(r.created_at)),
+      r.status,
+      r.customer,
+      r.phone,
+      r.district,
+      r.address,
+      r.items.map((i) => `${i.quantity} x ${i.title}`).join("; "),
+      r.total,
+      r.payment,
+      r.paid ? "yes" : "no",
+      r.cod_call,
+      r.delivery,
+      r.courier,
+      r.tracking_number,
+    ]
+      .map(csvCell)
+      .join(","),
+  );
+  return "﻿" + [CSV_HEADER.join(","), ...lines].join("\r\n") + "\r\n";
+}
