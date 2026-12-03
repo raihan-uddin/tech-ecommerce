@@ -24,15 +24,28 @@ export async function readErp<T>(database: string, sql: string, params: unknown[
 export const importedCash = (sellPrice: string | number | null): number | null =>
   Number(sellPrice ?? 0) > 0 ? Math.ceil(Number(sellPrice)) : null;
 
-/** Live ERP cash prices for these ERP ids, rounded the way the import rounds them. */
+export type LivePrice = { cash: number | null; active: boolean };
+
+/** Live ERP cash price (rounded the way the import rounds) and active status for these ERP ids. */
+export async function liveErpPrices(
+  database: string,
+  ids: number[],
+): Promise<Map<number, LivePrice>> {
+  const rows = await readErp<{ id: number; sell_price: string | null; status: number | null }>(
+    database,
+    "SELECT id, sell_price, status FROM prod_models WHERE id IN (?)",
+    [ids.length ? ids : [-1]],
+  );
+  return new Map(
+    rows.map((r) => [r.id, { cash: importedCash(r.sell_price), active: Number(r.status) === 1 }]),
+  );
+}
+
+/** Live ERP cash prices only (the import's spot check). */
 export async function liveCashPrices(
   database: string,
   ids: number[],
 ): Promise<Map<number, number | null>> {
-  const rows = await readErp<{ id: number; sell_price: string | null }>(
-    database,
-    "SELECT id, sell_price FROM prod_models WHERE id IN (?)",
-    [ids.length ? ids : [-1]],
-  );
-  return new Map(rows.map((r) => [r.id, importedCash(r.sell_price)]));
+  const live = await liveErpPrices(database, ids);
+  return new Map([...live].map(([id, l]) => [id, l.cash]));
 }
