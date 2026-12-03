@@ -1,7 +1,11 @@
 // Photo enrichment CLI (#65 data part).
 //   pnpm --filter @technova/catalogue-import run photos worklist --client <id>
 //   pnpm --filter @technova/catalogue-import run photos fetch --client <id> --id <erp_id> --page <url> [--image <url>] [--retry-blocked-host]
-// Never the client's own website (client.json domains); hosts already logged as blocked are refused.
+//   pnpm --filter @technova/catalogue-import run photos research-images --client <id> [--limit <n>]
+// Never the client's own website (client.json domains). Never a host that forbids automated
+// access: `neverFetchHosts` in import.json, hosts logged as blocked, image hosts whose robots.txt
+// disallowed an image. research-images fetches trusted research `image_url`s once each (a logged
+// attempt is never repeated); every download still needs the visual check.
 //   pnpm --filter @technova/catalogue-import run photos record --client <id> --id <erp_id> --status <status> [--page <url>] --note "…"
 // The worklist is published products that need a photo and have a brand + model number, ordered by
 // ERP sales (120 days), then category leaders. Images go to the client's git-ignored photo folder;
@@ -13,12 +17,15 @@ import { parseArgs } from "node:util";
 import { loadClient } from "@technova/clients";
 import type { MergedProduct } from "./merge.ts";
 import {
+  blockedHostsOf,
+  isBlockedHost,
   findImage,
   findModelImage,
   imageExt,
   looksBlocked,
   pageHasModel,
   readSources,
+  researchImageWorklist,
   GuardedFetcher,
   upsertSource,
   worklist,
@@ -50,6 +57,7 @@ async function main() {
   const cfg = JSON.parse(readFileSync(abs(`clients/${client}/import/import.json`), "utf8")) as {
     outDir: string;
     photoDirs: string[];
+    neverFetchHosts?: string[];
   };
   const photoDir = abs(values["photo-dir"] ?? cfg.photoDirs[0]!);
   const sourcesPath = abs(`clients/${client}/import/photo-sources.csv`);
@@ -77,7 +85,10 @@ async function main() {
       retrieved_on: today,
       note,
     };
-    writeFileSync(sourcesPath, upsertSource(sources, row));
+    const text = upsertSource(sources, row);
+    writeFileSync(sourcesPath, text);
+    // Keep the in-memory log current: research-images saves many rows in one run.
+    sources.splice(0, sources.length, ...readSources(text));
     console.log(`${p.erp_id} ${p.model_number}: ${status}${note ? ` (${note})` : ""}`);
   };
 
@@ -99,30 +110,14 @@ async function main() {
     return;
   }
 
-  const p = byId.get(Number(values.id));
-  if (!p) throw new Error(`Unknown --id ${values.id}`);
-  if (command === "record") {
-    if (!values.status) throw new Error("record needs --status");
-    save(p, values.status as PhotoStatus, values.page ?? "", "", values.note);
-    return;
-  }
-  if (command !== "fetch") throw new Error("Command: worklist | fetch | record");
-  if (!values.page) throw new Error("fetch needs --page <product page url>");
-  if (!p.model_number) throw new Error("Product has no model number");
-  const page = new URL(values.page);
-  // Hosts already recorded as blocked are refused unless --retry-blocked-host (B3).
-  const blockedHosts = new Set(
-    values["retry-blocked-host"]
-      ? []
-      : sources
-          .filter((s) => s.status === "blocked")
-          .flatMap((s) => [s.source_page, s.image_url])
-          .filter(Boolean)
-          .map((u) => new URL(u).hostname.toLowerCase()),
-  );
+  // Hosts that forbid automated access are refused before any request, unless
+  // --retry-blocked-host (B3); the configured list always applies.
+  const blockedHosts = values["retry-blocked-host"]
+    ? new Set((cfg.neverFetchHosts ?? []).map((h) => h.toLowerCase()))
+    : blockedHostsOf(sources, cfg.neverFetchHosts ?? []);
   const fetcher = new GuardedFetcher({ clientDomains: loadClient(client).domains, blockedHosts });
   // Refusals that are operator errors (client site, known-blocked host) are not logged as attempts.
-  const guarded = async (url: string, image: string) => {
+  const guarded = async (p: MergedProduct, page: string, url: string, image: string) => {
     const r = await fetcher.get(url);
     if (r.ok) return r;
     if (r.status === "client_domain" || r.status === "blocked_host") {
@@ -131,13 +126,79 @@ async function main() {
     save(
       p,
       r.status === "redirect_limit" ? "blocked" : "robots_disallowed",
-      page.toString(),
+      page,
       image,
       `${r.url.hostname}: ${r.note}`,
     );
     return null;
   };
-  const pageRes = await guarded(page.toString(), "");
+  /** Download one image to `<erp_id>.<ext>` in the photo folder and log it. */
+  const download = async (p: MergedProduct, page: string, imageUrl: string, note: string) => {
+    const imgRes = await guarded(p, page, imageUrl, imageUrl);
+    if (!imgRes) return;
+    const img = imgRes.res;
+    const bytes = new Uint8Array(await img.arrayBuffer());
+    const ext = img.ok ? imageExt(bytes) : null;
+    if (!ext || bytes.length < 5000) {
+      save(
+        p,
+        looksBlocked(img.status, "") ? "blocked" : "no_image",
+        page,
+        imageUrl,
+        `image HTTP ${img.status}`,
+      );
+      return;
+    }
+    mkdirSync(photoDir, { recursive: true });
+    for (const f of readdirSync(photoDir)) {
+      if (f.replace(/\.[^.]+$/, "") === String(p.erp_id))
+        throw new Error(`Photo exists already: ${f}`);
+    }
+    writeFileSync(join(photoDir, `${p.erp_id}.${ext}`), bytes);
+    save(p, "downloaded", page, imageUrl, note);
+  };
+
+  if (command === "research-images") {
+    const list = researchImageWorklist(merged.products, sources).slice(0, Number(values.limit));
+    let skipped = 0;
+    for (const p of list) {
+      const url = new URL(p.photo.manufacturer_url!);
+      // A host that forbids automated access is skipped without a request, and logged once.
+      if (isBlockedHost(url.hostname, blockedHosts)) {
+        // No source page: only the image host is blocked, not the maker's product pages.
+        save(
+          p,
+          "blocked",
+          "",
+          url.toString(),
+          `${url.hostname} forbids automated access: skipped, not fetched`,
+        );
+        skipped++;
+        continue;
+      }
+      await download(
+        p,
+        p.content?.source_url ?? "",
+        url.toString(),
+        "research image_url; visual check pending",
+      );
+    }
+    console.log(`${list.length} research images: ${skipped} skipped (blocked host)`);
+    return;
+  }
+
+  const p = byId.get(Number(values.id));
+  if (!p) throw new Error(`Unknown --id ${values.id}`);
+  if (command === "record") {
+    if (!values.status) throw new Error("record needs --status");
+    save(p, values.status as PhotoStatus, values.page ?? "", "", values.note);
+    return;
+  }
+  if (command !== "fetch") throw new Error("Command: worklist | fetch | record | research-images");
+  if (!values.page) throw new Error("fetch needs --page <product page url>");
+  if (!p.model_number) throw new Error("Product has no model number");
+  const page = new URL(values.page);
+  const pageRes = await guarded(p, page.toString(), page.toString(), "");
   if (!pageRes) return;
   const res = pageRes.res;
   const html = await res.text();
@@ -158,28 +219,7 @@ async function main() {
     save(p, "no_image", page.toString(), imageUrl ?? "", "no product image in page metadata");
     return;
   }
-  const imgRes = await guarded(imageUrl, imageUrl);
-  if (!imgRes) return;
-  const img = imgRes.res;
-  const bytes = new Uint8Array(await img.arrayBuffer());
-  const ext = img.ok ? imageExt(bytes) : null;
-  if (!ext || bytes.length < 5000) {
-    save(
-      p,
-      looksBlocked(img.status, "") ? "blocked" : "no_image",
-      page.toString(),
-      imageUrl,
-      `image HTTP ${img.status}`,
-    );
-    return;
-  }
-  mkdirSync(photoDir, { recursive: true });
-  for (const f of readdirSync(photoDir)) {
-    if (f.replace(/\.[^.]+$/, "") === String(p.erp_id))
-      throw new Error(`Photo exists already: ${f}`);
-  }
-  writeFileSync(join(photoDir, `${p.erp_id}.${ext}`), bytes);
-  save(p, "downloaded", page.toString(), imageUrl, values.note);
+  await download(p, page.toString(), imageUrl, values.note);
 }
 
 main().catch((err: unknown) => {
