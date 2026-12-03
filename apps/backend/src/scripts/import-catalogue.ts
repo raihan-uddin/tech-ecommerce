@@ -1,7 +1,9 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { CATALOGUE_ATTRIBUTES } from "../lib/catalogue-attributes";
+import { parseCategoryFacets } from "../lib/category-facets";
 import { loadClient } from "../lib/client";
 import {
   importCatalogue,
@@ -14,7 +16,8 @@ const repoRoot = path.resolve(__dirname, "../../../..");
 
 /**
  * `CLIENT=<id> pnpm --filter @technova/backend import:catalogue [dry-run] [file=<path>]`
- * (#64; `medusa exec` takes positional arguments only). Reads clients/<id>/import/categories.csv and the data engineer's catalogue_merged.json
+ * (#64; `medusa exec` takes positional arguments only). Reads clients/<id>/import/categories.csv,
+ * the optional category-facets.csv (#759) and the data engineer's catalogue_merged.json
  * (default: `<outDir>/catalogue_merged.json` from clients/<id>/import/import.json), loads them
  * into Medusa, and writes `<outDir>/import-report-<date>.csv` (git-ignored: it sits next to the
  * merged file, which holds prices and cost).
@@ -45,15 +48,24 @@ export default async function importCatalogueScript({ container, args }: ExecArg
     name: r.name_en!,
     name_bn: r.name_bn?.trim() || undefined,
   }));
+  // Spec filters per category (#759); a client without the file gets brand filters only.
+  const facetsFile = path.join(importDir, "category-facets.csv");
+  const facets = existsSync(facetsFile)
+    ? parseCategoryFacets(parseCsv(readFileSync(facetsFile, "utf8")), {
+        categories: categories.map((c) => c.handle),
+        attributes: CATALOGUE_ATTRIBUTES.map((a) => a.key),
+      })
+    : [];
   const { products } = JSON.parse(readFileSync(file, "utf8")) as { products: ImportProduct[] };
 
   const started = Date.now();
-  const result = await importCatalogue(container, { categories, products }, { dryRun });
+  const result = await importCatalogue(container, { categories, products, facets }, { dryRun });
   const { counts } = result;
   logger.info(
     `${dryRun ? "[dry run] " : ""}${products.length} products: ${counts.create} create, ` +
       `${counts.update} update, ${counts.unchanged} unchanged, ${counts.skip} skip; ` +
       `${counts.categories} new categories, ${counts.brands} new brands, ` +
+      `${counts.category_facets} new category facets, ${counts.attributes_bn} attribute Bangla labels, ` +
       `${counts.shipping_profiles} given the default shipping profile ` +
       `(${Math.round((Date.now() - started) / 1000)} s)`,
   );
