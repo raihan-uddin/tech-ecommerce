@@ -16,11 +16,10 @@ export default async function shipmentCreatedEmail({
   if (!found?.shipment.tracking_number) return;
   const email = await buildOrderEmailData(container, found.orderId);
   if (!email) return;
-  const { courier, tracking_number, tracking_url } = found.shipment;
   await queueEmail(container, {
     to: email.order.email,
     template: "order-shipped",
-    data: { ...email, shipment: { courier, tracking_number, tracking_url } },
+    ref: { order_id: found.orderId, locale: email.locale, fulfillment_id: data.id },
     idempotency_key: `order-shipped:${data.id}`,
     trigger: name,
   });

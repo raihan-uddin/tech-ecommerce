@@ -161,6 +161,11 @@ medusaIntegrationTestRunner({
         expect(missing.status).toBe(400);
         expect(missing.data.message).toMatch(/tracking number/);
         expect((await ship([])).status).toBe(400);
+        const evil = await ship([
+          { tracking_number: "PA123", tracking_url: "javascript:alert(1)", label_url: "" },
+        ]);
+        expect(evil.status).toBe(400);
+        expect(evil.data.message).toMatch(/http/);
 
         const shipped = await api.post(
           `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`,
@@ -174,6 +179,15 @@ medusaIntegrationTestRunner({
         expect(email!.text).toContain("Courier: Pathao");
         expect(email!.text).toContain("Tracking number: PA123");
         expect(email!.text).toContain("https://track.example.test/pathao?id=PA123");
+        // The notification row keeps ids only; courier and tracking are read at send time.
+        const [row] = await container
+          .resolve(Modules.NOTIFICATION)
+          .listNotifications({ template: "order-shipped" });
+        expect(row!.data).toEqual({
+          order_id: order.id,
+          locale: "en",
+          fulfillment_id: fulfillmentId,
+        });
 
         expect((await track(customer)).data.order).toMatchObject({
           status: "shipped",

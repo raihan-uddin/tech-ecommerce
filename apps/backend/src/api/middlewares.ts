@@ -55,7 +55,8 @@ export function requireTrackingNumber(
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  const labels = (req.body as { labels?: { tracking_number?: unknown }[] } | undefined)?.labels;
+  type Label = { tracking_number?: unknown; tracking_url?: unknown };
+  const labels = (req.body as { labels?: Label[] } | undefined)?.labels;
   const ok =
     Array.isArray(labels) &&
     labels.length > 0 &&
@@ -64,6 +65,20 @@ export function requireTrackingNumber(
     res.status(400).json({
       type: "invalid_data",
       message: "Enter the courier's tracking number before marking the order shipped.",
+    });
+    return;
+  }
+  // Only http(s) tracking links are stored (they end up in emails and the account page).
+  const unsafe = labels.some(
+    (l) =>
+      typeof l.tracking_url === "string" &&
+      l.tracking_url.trim() !== "" &&
+      !/^https?:\/\//i.test(l.tracking_url.trim()),
+  );
+  if (unsafe) {
+    res.status(400).json({
+      type: "invalid_data",
+      message: "The tracking URL must start with http:// or https://.",
     });
     return;
   }

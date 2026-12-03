@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
+import { readShipment } from "../shipments";
 import type { Locale, OrderEmailData, TemplateId } from "./templates";
 
 /**
@@ -161,7 +162,11 @@ export async function orderAlertRecipients(container: MedusaContainer): Promise<
  * What a notification row stores: ids only (review B1, PII). The provider rebuilds the email
  * from the order at send time, so no name, phone, address or items sit in the notification table.
  */
-export type EmailRef = { order_id: string; locale: Locale };
+export type EmailRef = {
+  order_id: string;
+  locale: Locale;
+  fulfillment_id?: string; // shipped email (#624): courier + tracking read at send time
+};
 
 export type QueuedEmail = {
   to: string;
@@ -200,5 +205,10 @@ export async function emailDataFor(
   if (!ref?.order_id) throw new Error("Email has no order_id");
   const data = await buildOrderEmailData(container, ref.order_id);
   if (!data) throw new Error(`Order ${ref.order_id} has no email address`);
-  return ref.locale === "bn" || ref.locale === "en" ? { ...data, locale: ref.locale } : data;
+  const locale = ref.locale === "bn" || ref.locale === "en" ? ref.locale : data.locale;
+  if (!ref.fulfillment_id) return { ...data, locale };
+  const found = await readShipment(container, ref.fulfillment_id);
+  if (!found?.shipment.tracking_number) throw new Error("Shipment has no tracking number");
+  const { courier, tracking_number, tracking_url } = found.shipment;
+  return { ...data, locale, shipment: { courier, tracking_number, tracking_url } };
 }

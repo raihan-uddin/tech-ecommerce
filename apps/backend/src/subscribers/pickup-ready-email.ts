@@ -14,7 +14,7 @@ export default async function pickupReadyEmail({
   await queueEmail(container, {
     to: email.order.email,
     template: "order-ready-for-pickup",
-    data: email,
+    ref: { order_id: data.id, locale: email.locale },
     idempotency_key: `order-ready-for-pickup:${data.id}`,
     trigger: name,
   });
