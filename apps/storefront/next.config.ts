@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import { securityHeaders } from "./src/lib/security-headers.ts";
-import { loadContent, loadSite } from "./src/lib/site-load.ts";
+import { loadContent, loadFilterPages, loadSite } from "./src/lib/site-load.ts";
 
 // The client is chosen at build time (CLIENT=<id>). Only the public subset is inlined into the
 // app; business details (phone, address) come from admin settings at runtime (issue 367).
@@ -10,7 +10,12 @@ const site = loadSite();
 
 const nextConfig: NextConfig = {
   // TN_CONTENT: the client's info and policy pages (Markdown), read on the server (lib/content.ts).
-  env: { TN_SITE: JSON.stringify(site), TN_CONTENT: JSON.stringify(loadContent(site.id)) },
+  // TN_FILTER_PAGES: the indexable filter landing pages (lib/catalog/filter-pages.ts).
+  env: {
+    TN_SITE: JSON.stringify(site),
+    TN_CONTENT: JSON.stringify(loadContent(site.id)),
+    TN_FILTER_PAGES: JSON.stringify(loadFilterPages(site.id)),
+  },
   transpilePackages: ["@technova/ui"],
   poweredByHeader: false,
   // infra/ Docker image: a self-contained server traced from the monorepo root.
