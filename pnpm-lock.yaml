@@ -169,6 +169,9 @@ importers:
 
   packages/catalogue-import:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: 3.1184.0
+        version: 3.1184.0
       '@technova/clients':
         specifier: workspace:*
         version: link:../clients
@@ -181,6 +184,9 @@ importers:
       prettier:
         specifier: 3.10.1
         version: 3.10.1
+      sharp:
+        specifier: 0.35.6
+        version: 0.35.6(@types/node@26.6.11)
     devDependencies:
       '@technova/config':
         specifier: workspace:*
@@ -9519,7 +9525,7 @@ snapshots:
     dependencies:
       '@graphql-codegen/plugin-helpers': 8.0.0(graphql@17.1.0)
       graphql: 17.1.0
-      tslib: 2.8.1
+      tslib: 2.9.1
 
   '@graphql-codegen/typescript@7.0.1(graphql@17.1.0)':
     dependencies:
@@ -9542,7 +9548,7 @@ snapshots:
       graphql: 17.1.0
       graphql-tag: 2.12.7(graphql@17.1.0)
       parse-filepath: 1.0.2
-      tslib: 2.8.1
+      tslib: 2.9.1
 
   '@graphql-tools/apollo-engine-loader@9.0.10(graphql@17.1.0)':
     dependencies:
@@ -9561,14 +9567,14 @@ snapshots:
   '@graphql-tools/optimize@3.0.0(graphql@17.1.0)':
     dependencies:
       graphql: 17.1.0
-      tslib: 2.8.1
+      tslib: 2.9.1
 
   '@graphql-tools/relay-operation-optimizer@8.0.10(graphql@17.1.0)':
     dependencies:
       '@ardatan/relay-compiler': 13.0.4(graphql@17.1.0)
       '@graphql-tools/utils': 13.2.3(graphql@17.1.0)
       graphql: 17.1.0
-      tslib: 2.8.1
+      tslib: 2.9.1
 
   '@graphql-tools/schema@11.0.10(graphql@17.1.0)':
     dependencies:
@@ -9631,8 +9637,7 @@ snapshots:
 
   '@humanwhocodes/retry@0.4.3': {}
 
-  '@img/colour@1.1.0':
-    optional: true
+  '@img/colour@1.1.0': {}
 
   '@img/sharp-darwin-arm64@0.35.6':
     optionalDependencies:
@@ -14808,7 +14813,7 @@ snapshots:
   graphql-tag@2.12.7(graphql@17.1.0):
     dependencies:
       graphql: 17.1.0
-      tslib: 2.8.1
+      tslib: 2.9.1
 
   graphql@17.1.0: {}
 
@@ -17025,7 +17030,6 @@ snapshots:
       '@img/sharp-win32-ia32': 0.35.6
       '@img/sharp-win32-x64': 0.35.6
       '@types/node': 26.6.11
-    optional: true
 
   shebang-command@2.0.0:
     dependencies:

@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { MergedProduct } from "../src/merge.ts";
 import {
+  blockedHostsOf,
   findImage,
   findModelImage,
   imageExt,
   looksBlocked,
   pageHasModel,
   readSources,
+  researchImageWorklist,
   robotsAllows,
   upsertSource,
   worklist,
+  type PhotoSource,
 } from "../src/photos.ts";
 
 describe("robots.txt", () => {
@@ -119,5 +122,62 @@ describe("worklist", () => {
       new Set([6]),
     );
     expect(list.map((x) => x.erp_id)).toEqual([2, 3, 1]);
+  });
+});
+
+describe("hosts that forbid automated access", () => {
+  const src = (over: Partial<PhotoSource>): PhotoSource => ({
+    erp_id: 1,
+    brand: "B",
+    model_number: "M",
+    status: "downloaded",
+    source_page: "https://maker.example/p",
+    image_url: "",
+    retrieved_on: "2026-12-03",
+    note: "",
+    ...over,
+  });
+  it("joins the configured list, blocked hosts and robots-disallowed image hosts", () => {
+    const hosts = blockedHostsOf(
+      [
+        src({ status: "blocked", source_page: "https://www.shield.example/p" }),
+        src({ status: "robots_disallowed", image_url: "https://img.nobots.example/a.png" }),
+        // A page disallowed by path does not block its whole host.
+        src({ status: "robots_disallowed", source_page: "https://www.paths.example/x/" }),
+        src({ image_url: "https://cdn.ok.example/a.png" }),
+      ],
+      ["Material.Example"],
+    );
+    expect([...hosts].sort()).toEqual([
+      "img.nobots.example",
+      "material.example",
+      "www.shield.example",
+    ]);
+  });
+
+  it("research images: trusted, no own photo, not excluded, and never a URL tried before", () => {
+    const p = (erp_id: number, over: Partial<MergedProduct> = {}): MergedProduct =>
+      ({
+        erp_id,
+        status: "published",
+        sold_120d: 0,
+        photo: { local: null, manufacturer_url: `https://cdn.x/${erp_id}.png`, erp_image: null },
+        research: { confidence: "high" },
+        ...over,
+      }) as MergedProduct;
+    const list = researchImageWorklist(
+      [
+        p(1),
+        p(2, { sold_120d: 9 }),
+        p(3, { research: { confidence: "low" } as MergedProduct["research"] }),
+        p(4, { status: "excluded" }),
+        p(5, {
+          photo: { local: "web/5.png", manufacturer_url: "https://cdn.x/5.png", erp_image: null },
+        }),
+        p(6),
+      ],
+      [src({ erp_id: 6, status: "robots_disallowed", image_url: "https://cdn.x/6.png" })],
+    );
+    expect(list.map((x) => x.erp_id)).toEqual([2, 1]);
   });
 });

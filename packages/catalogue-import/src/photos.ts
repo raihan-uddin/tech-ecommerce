@@ -93,6 +93,47 @@ export function upsertSource(rows: PhotoSource[], row: PhotoSource): string {
   );
 }
 
+/**
+ * Hosts we never send a request to again: the client's configured list (hosts known to forbid
+ * automated access), every host logged as `blocked`, and every image host whose robots.txt
+ * disallowed an image.
+ */
+export function blockedHostsOf(sources: PhotoSource[], configured: string[]): Set<string> {
+  const host = (u: string) => new URL(u).hostname.toLowerCase();
+  return new Set([
+    ...configured.map((h) => h.toLowerCase()),
+    ...sources
+      .filter((s) => s.status === "blocked")
+      .flatMap((s) => [s.source_page, s.image_url])
+      .filter(Boolean)
+      .map(host),
+    ...sources
+      .filter((s) => s.status === "robots_disallowed" && s.image_url)
+      .map((s) => host(s.image_url)),
+  ]);
+}
+
+/**
+ * Trusted research images still to fetch: not excluded, no own photo, high/medium research with an
+ * `image_url`, and that URL never tried before (a logged attempt is never repeated).
+ */
+export function researchImageWorklist(
+  products: MergedProduct[],
+  sources: PhotoSource[],
+): MergedProduct[] {
+  const tried = new Set(sources.map((s) => `${s.erp_id} ${s.image_url}`));
+  return products
+    .filter(
+      (p) =>
+        p.status !== "excluded" &&
+        !p.photo.local &&
+        !!p.photo.manufacturer_url &&
+        (p.research?.confidence === "high" || p.research?.confidence === "medium") &&
+        !tried.has(`${p.erp_id} ${p.photo.manufacturer_url}`),
+    )
+    .sort((a, b) => b.sold_120d - a.sold_120d || a.erp_id - b.erp_id);
+}
+
 /** Our product token for robots.txt matching (RFC 9309 §2.2.1). */
 export const PRODUCT_TOKEN = "technova-catalogue-import";
 
