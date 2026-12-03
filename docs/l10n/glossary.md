@@ -55,6 +55,14 @@ Use these words everywhere we write Bangla: storefront strings (`apps/storefront
 | memory card                        | মেমোরি কার্ড                 |                                              |
 | storage                            | স্টোরেজ                      |                                              |
 | UPS / power supply                 | UPS / পাওয়ার সাপ্লাই         |                                              |
+| signal (spec label)                | সিগন্যাল                     | values stay Latin: _IP_, _HD analog_         |
+| bitrate (estimate) (spec label)    | বিটরেট (আনুমানিক)            |                                              |
+| compression (spec label)           | কম্প্রেশন                    | values stay Latin: _H.265_                   |
+| protection (spec label)            | সুরক্ষা                      | weather / impact rating, e.g. _IP67_         |
+| audio (spec label)                 | অডিও                        |                                              |
+| power (spec label)                 | পাওয়ার                      | values stay Latin: _12V DC_, _PoE_           |
+| max HDD per bay (spec label)       | প্রতি বে-তে সর্বোচ্চ HDD      |                                              |
+| colour at night (spec label)       | কালার নাইট ভিশন             | same term as colour night vision             |
 | access control                     | অ্যাক্সেস কন্ট্রোল              |                                              |
 | attendance machine                 | হাজিরা মেশিন                |                                              |
 | intercom / doorbell                | ইন্টারকম / ডোরবেল            |                                              |
@@ -112,6 +120,7 @@ Category names for TMEBD are in `clients/tmebd/import/categories.csv` (`name_bn`
 | quantity                        | পরিমাণ                               |
 | remove                          | সরিয়ে ফেলুন                           |
 | continue shopping               | কেনাকাটা চালিয়ে যান                  |
+| added to your cart (drawer)     | কার্টে যোগ হয়েছে                    |
 | subtotal / total                | সাবটোটাল / মোট                       |
 | checkout (page title)           | চেকআউট                               |
 | proceed to checkout             | অর্ডার করতে এগিয়ে যান                 |
@@ -178,6 +187,7 @@ Place names: `packages/ui/src/data/bd-geo.ts` (official Bangla spellings of the 
 | search / search products                  | খুঁজুন / পণ্য খুঁজুন                      |
 | no products found                         | কোনো পণ্য পাওয়া যায়নি               |
 | filter / clear all                        | ফিল্টার / সব মুছুন                    |
+| show results / show 17 results            | ফলাফল দেখুন / 17টি ফলাফল দেখুন     |
 | sort by                                   | সাজান                              |
 | price: low to high / high to low          | দাম: কম থেকে বেশি / বেশি থেকে কম   |
 | newest                                    | নতুন                                |
