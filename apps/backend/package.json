@@ -26,6 +26,7 @@
     "@medusajs/medusa": "2.23.1",
     "@technova/clients": "workspace:*",
     "@technova/permissions": "workspace:*",
+    "@technova/ui": "workspace:*",
     "ioredis": "6.1.1"
   },
   "devDependencies": {

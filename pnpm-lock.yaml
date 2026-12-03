@@ -38,6 +38,9 @@ importers:
       '@technova/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
+      '@technova/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       ioredis:
         specifier: 6.1.1
         version: 6.1.1
