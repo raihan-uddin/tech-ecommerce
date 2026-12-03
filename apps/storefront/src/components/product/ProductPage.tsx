@@ -18,8 +18,9 @@ import {
   IconCard,
 } from "@technova/ui/icons";
 import type { Metadata } from "next";
-import type { Locale } from "next-intl";
-import { getTranslations } from "next-intl/server";
+import { NextIntlClientProvider, type Locale } from "next-intl";
+import { getMessages, getTranslations } from "next-intl/server";
+import Image from "next/image";
 import type { ReactNode } from "react";
 import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
@@ -38,6 +39,8 @@ import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/setti
 import { routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { NoPhoto, ProductGrid } from "../ProductGrid.tsx";
+import { NothingSimilar, OutOfStockPanel } from "../stock/Demand.tsx";
+import { QuickAdd } from "../stock/QuickAdd.tsx";
 import { AddToCart } from "./AddToCart.tsx";
 import { Gallery } from "./Gallery.tsx";
 
@@ -47,6 +50,8 @@ import { Gallery } from "./Gallery.tsx";
 /** Products checked for "similar in stock" (same category). */
 const SIMILAR_POOL = 40;
 const SIMILAR_SHOWN = 5;
+/** Rows in the out-of-stock panel (#184: max 3). */
+const SIMILAR_IN_PANEL = 3;
 
 /**
  * The product for a single-segment path, or null. Categories win over products (lead decision:
@@ -128,14 +133,18 @@ function Line({ icon, title, text }: { icon: ReactNode; title: ReactNode; text?:
 
 export async function ProductPage({ found, locale }: { found: Found; locale: Locale }) {
   const { product: p, tree } = found;
-  const [t, tProduct, tCommon, business, storefront, similar] = await Promise.all([
-    getTranslations({ locale, namespace: "pdp" }),
-    getTranslations({ locale, namespace: "product" }),
-    getTranslations({ locale, namespace: "common" }),
-    getBusinessSettings(),
-    getStorefrontSettings(),
-    loadSimilar(found.product),
-  ]);
+  const [t, tProduct, tCommon, tStock, messages, business, storefront, similar] = await Promise.all(
+    [
+      getTranslations({ locale, namespace: "pdp" }),
+      getTranslations({ locale, namespace: "product" }),
+      getTranslations({ locale, namespace: "common" }),
+      getTranslations({ locale, namespace: "stock" }),
+      getMessages({ locale }),
+      getBusinessSettings(),
+      getStorefrontSettings(),
+      loadSimilar(found.product),
+    ],
+  );
   const origin = siteUrl();
   const trail = categoryTrail(p, tree);
   const crumbs = [
@@ -214,7 +223,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
 
       {locale !== "en" ? <Alert variant="info">{t("englishNotice")}</Alert> : null}
 
-      <section className="grid gap-8 rounded-card border border-line-default bg-surface-card p-4 md:p-7 lg:grid-cols-2 lg:gap-10">
+      <section className="grid grid-cols-1 gap-8 rounded-card border border-line-default bg-surface-card p-4 md:p-7 lg:grid-cols-2 lg:gap-10">
         {total ? (
           <Gallery
             images={p.images}
@@ -236,7 +245,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           </div>
         )}
 
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
             {p.brand ? (
               <a
@@ -339,6 +348,78 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             />
           ) : null}
 
+          {out && p.variantId ? (
+            // Out of stock (#184-#187): Notify me + Request this product + similar in stock.
+            <NextIntlClientProvider messages={{ stock: messages.stock }}>
+              <OutOfStockPanel
+                variantId={p.variantId}
+                product={{
+                  title: p.title,
+                  ...(p.price !== null
+                    ? { lastPrice: tStock("lastPrice", { price: formatPrice(p.price) }) }
+                    : {}),
+                }}
+              >
+                {similar.length ? (
+                  <section
+                    aria-labelledby="similar-now"
+                    className="flex flex-col gap-2.5 rounded-xl bg-brand-primary-soft p-5"
+                  >
+                    <h2 id="similar-now" className="text-body-lg font-bold text-brand-primary-text">
+                      {tStock("similarTitle")}
+                    </h2>
+                    <ul className="flex flex-col gap-2.5">
+                      {similar.slice(0, SIMILAR_IN_PANEL).map((s) => (
+                        <li
+                          key={s.id}
+                          className="flex items-center gap-3 rounded-lg bg-surface-card p-2.5"
+                        >
+                          <span className="size-13 shrink-0 overflow-hidden rounded-md border border-line-default bg-surface-card">
+                            {s.image ? (
+                              <Image
+                                src={s.image}
+                                alt=""
+                                width={104}
+                                height={104}
+                                sizes="52px"
+                                unoptimized={s.image.endsWith(".svg")}
+                                className="size-full object-contain"
+                              />
+                            ) : (
+                              <NoPhoto label="" />
+                            )}
+                          </span>
+                          <a
+                            lang="en"
+                            href={href(s.path, locale)}
+                            className="min-w-0 flex-1 truncate text-body font-semibold text-fg-primary hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring"
+                          >
+                            {s.title}
+                          </a>
+                          {s.price !== null ? (
+                            <span className="shrink-0 text-body font-bold text-fg-primary tabular-nums">
+                              {formatPrice(s.price)}
+                            </span>
+                          ) : null}
+                          {s.price !== null && s.variantId ? (
+                            <QuickAdd
+                              variantId={s.variantId}
+                              label={tStock("add")}
+                              addedLabel={tStock("added")}
+                              ariaLabel={tStock("addTo", { title: s.title })}
+                            />
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : (
+                  <NothingSimilar variantId={p.variantId} product={{ title: p.title }} />
+                )}
+              </OutOfStockPanel>
+            </NextIntlClientProvider>
+          ) : null}
+
           {site.features.installation ? (
             <p className="flex items-center gap-2 text-body text-fg-secondary">
               <IconWrench size={16} className="shrink-0 text-brand-primary-text" />
@@ -348,7 +429,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         </div>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
         <section
           id={specsId}
           aria-label={t("details")}

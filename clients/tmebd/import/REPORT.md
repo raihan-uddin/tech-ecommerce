@@ -74,6 +74,7 @@ Spot check (#66): 20 published products re-read from the ERP, 0 cash-price misma
 | Name (ERP and research both empty)                              | 0        |
 | Photo only from low-confidence research                         | 0        |
 | … manufacturer image on a never-fetched host (not a photo)      | 11       |
+| … manufacturer image URL cannot be parsed (not a photo)         | 0        |
 | Specs and copy (not researched)                                 | 805      |
 | Specs dropped: low-confidence (inferred) research               | 106      |
 
@@ -328,7 +329,7 @@ ERP codes with the letter O typed for a zero (the store model number is correcte
 
 Decimal price but not a cable (check the selling unit): 270, 988, 1117
 
-Warranty is converted to months (365 days = 12). Values that are neither months (1–60) nor whole years in days are left empty: none
+Warranty in months: 6, 12, 18, 24, 36, 48 or 60 are taken as months, 365 and 730 as days (12 and 24 months). Any other value is left empty for the shop to check: none
 
 ## Attributes
 

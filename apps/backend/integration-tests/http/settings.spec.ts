@@ -280,7 +280,11 @@ medusaIntegrationTestRunner({
         const [entry] = await container
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "settings.couriers.update" });
-        expect(entry).toMatchObject({ actor_user_id: developer.user.id, after: value });
+        // The audit log strips query strings from URLs (#663 A1).
+        expect(entry).toMatchObject({
+          actor_user_id: developer.user.id,
+          after: { tracking_url_templates: { pathao: "https://track.example.test/p" } },
+        });
       });
     });
   },
