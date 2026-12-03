@@ -5,7 +5,12 @@
 //   from the storefront settings fixture; pickup options sit in a "pickup" fulfilment set;
 // - GET /store/carts/:id/payment-methods and the complete-time rule follow #625 (delivery → COD,
 //   pickup → pay at showroom);
-// - completing a completed cart returns the same order (Medusa's idempotent complete).
+// - completing a completed cart returns the same order (Medusa's idempotent complete);
+// - GET /store/orders lists the signed-in customer's own orders (401 without a session), newest
+//   first, with `fulfillment_status`; GET /store/orders/:id is open to whoever has the id (core);
+// - GET /store/orders/:id/tracking (#624) answers only for the customer's own order (404 for
+//   anyone else) with {id, display_id, status, fulfilment, shipments};
+// - customers see only the public metadata keys (`courier`, `pickup_ready.at`, #624).
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { customerFor } from "./auth.ts";
 import { products, region, storefront } from "./fixtures.ts";
@@ -25,7 +30,24 @@ type Cart = {
   completed_order_id?: string;
   customer_id?: string;
 };
-type Order = Json & { id: string };
+type Shipment = {
+  courier: string | null;
+  tracking_number: string | null;
+  tracking_url: string | null;
+  shipped_at: string | null;
+  delivered_at: string | null;
+};
+type Order = Json & {
+  id: string;
+  display_id: number;
+  customer_id: string | null;
+  status: string;
+  created_at: string;
+  metadata: Json | null;
+  /** Mock-only: what staff did (manual courier booking). Never sent as is. */
+  _shipments: Shipment[];
+  _pickup: boolean;
+};
 
 const carts = new Map<string, Cart>();
 const orders = new Map<string, Order>();
@@ -72,6 +94,48 @@ function stockOf(variantId: string) {
   if (!p) return null;
   const stock = p.stock_state === "out" ? 0 : p.stock_state === "low" ? (p.low_stock_qty ?? 1) : 12;
   return { p, v: p.variants[0]!, stock };
+}
+
+/** Medusa's fulfilment status for the list, from the mock's shipments. */
+const fulfillmentStatus = (o: Order) =>
+  o._shipments.some((s) => s.delivered_at)
+    ? "delivered"
+    : o._shipments.some((s) => s.shipped_at)
+      ? "shipped"
+      : "not_fulfilled";
+
+/** An order as the Store API returns it: public metadata only, no mock fields. */
+function publicOrder(o: Order) {
+  const { _shipments, _pickup, metadata, ...rest } = o;
+  (void _shipments, _pickup);
+  const ready = (metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
+  return {
+    ...rest,
+    fulfillment_status: fulfillmentStatus(o),
+    metadata: ready ? { pickup_ready: { at: ready } } : {},
+  };
+}
+
+/** The tracking route's answer (apps/backend src/api/store/orders/[id]/tracking). */
+function tracking(o: Order) {
+  const shipments = o._shipments.filter((s) => s.shipped_at);
+  const status =
+    o.status === "canceled"
+      ? "canceled"
+      : shipments.some((s) => s.delivered_at)
+        ? "delivered"
+        : shipments.length
+          ? "shipped"
+          : o._pickup && o.metadata?.pickup_ready
+            ? "ready_for_pickup"
+            : "placed";
+  return {
+    id: o.id,
+    display_id: o.display_id,
+    status,
+    fulfilment: o._pickup ? "pickup" : "delivery",
+    shipments,
+  };
 }
 
 function serialize(c: Cart) {
@@ -195,11 +259,62 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
     });
   }
 
+  // Test hook: what staff do in admin (#624). Body: {canceled?, pickup_ready?, created_at?,
+  // shipments?: [{courier, tracking_number, tracking_url, shipped_at, delivered_at}]}.
+  const staff = /^\/__mock\/orders\/([^/]+)$/.exec(path);
+  if (staff && method === "POST") {
+    return run((body) => {
+      const o = orders.get(staff[1]!);
+      if (!o) return json(res, 404, { type: "not_found", message: "order" });
+      if (body.canceled) o.status = "canceled";
+      if (body.pickup_ready) {
+        o.metadata = { ...o.metadata, pickup_ready: { at: body.pickup_ready, staff_id: "user_1" } };
+      }
+      if (typeof body.created_at === "string") o.created_at = body.created_at;
+      if (Array.isArray(body.shipments)) o._shipments = body.shipments as Shipment[];
+      json(res, 200, { ok: true });
+    });
+  }
+
+  if (path === "/store/orders" && method === "GET") {
+    const customer = customerFor(req);
+    if (!customer) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
+    const limit = Number(url.searchParams.get("limit") ?? 50);
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const own = [...orders.values()]
+      .filter((o) => o.customer_id === customer.id)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.display_id - a.display_id);
+    return (
+      json(res, 200, {
+        orders: own.slice(offset, offset + limit).map(publicOrder),
+        count: own.length,
+        offset,
+        limit,
+      }),
+      true
+    );
+  }
+
+  const track = /^\/store\/orders\/([^/]+)\/tracking$/.exec(path);
+  if (track && method === "GET") {
+    const customer = customerFor(req);
+    if (!customer) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
+    const o = orders.get(track[1]!);
+    return (
+      o && o.customer_id === customer.id
+        ? json(res, 200, { order: tracking(o) })
+        : json(res, 404, { type: "not_found", message: "Order not found" }),
+      true
+    );
+  }
+
   const order = /^\/store\/orders\/([^/]+)$/.exec(path);
   if (order && method === "GET") {
     const o = orders.get(order[1]!);
     return (
-      o ? json(res, 200, { order: o }) : json(res, 404, { type: "not_found", message: "order" }),
+      o
+        ? json(res, 200, { order: publicOrder(o) })
+        : json(res, 404, { type: "not_found", message: "order" }),
       true
     );
   }
@@ -295,7 +410,10 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
   if (sub === "complete" && method === "POST") {
     return run(() => {
       if (c.completed_order_id) {
-        return json(res, 200, { type: "order", order: orders.get(c.completed_order_id) });
+        return json(res, 200, {
+          type: "order",
+          order: publicOrder(orders.get(c.completed_order_id)!),
+        });
       }
       const pickup =
         shippingOptions.find((o) => o.id === c.shipping_option_id)?.service_zone.fulfillment_set
@@ -321,6 +439,10 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       const o: Order = {
         id: nextId("order"),
         display_id: 1000 + orders.size + 1,
+        customer_id: c.customer_id ?? null,
+        status: "pending",
+        _shipments: [],
+        _pickup: pickup,
         email: cart.email,
         currency_code: "bdt",
         items: cart.items,
@@ -335,7 +457,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       };
       orders.set(o.id, o);
       c.completed_order_id = o.id;
-      json(res, 200, { type: "order", order: o });
+      json(res, 200, { type: "order", order: publicOrder(o) });
     });
   }
 

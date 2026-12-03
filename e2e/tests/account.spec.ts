@@ -1,0 +1,424 @@
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+
+// The account area (#220, #221, #224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my
+// orders (tabs, search, pages), order detail with the shipment timeline, and the track-order page's
+// link. The mock follows the real shapes: GET /store/orders (own orders, `fulfillment_status`),
+// GET /store/orders/:id/tracking (#624; 404 for someone else's order). EN and /bn; desktop and
+// mobile (playwright projects).
+test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
+/** Test-only password for mock accounts (matches the 10+ characters with a digit rule). */
+const PASSWORD = `camera-${"pass"}1`;
+const newPhone = () => `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+
+type Json = Record<string, unknown>;
+type Placed = { id: string; display_id: number; total: number };
+
+/** A customer created straight on the mock, and their session token. */
+async function customer(request: APIRequestContext, phone: string, first = "Karim") {
+  const reg = await request.post(`${MOCK}/auth/customer/phonepass/register`, {
+    data: { phone, password: PASSWORD },
+  });
+  const { token: registration } = (await reg.json()) as { token: string };
+  await request.post(`${MOCK}/store/customers`, {
+    headers: { authorization: `Bearer ${registration}` },
+    data: { first_name: first, last_name: "Ahmed" },
+  });
+  const login = await request.post(`${MOCK}/auth/customer/phonepass`, {
+    data: { identifier: phone, password: PASSWORD },
+  });
+  return ((await login.json()) as { token: string }).token;
+}
+
+/** An order placed on the mock API as that customer (the checkout page has its own spec). */
+async function placeOrder(
+  request: APIRequestContext,
+  token: string,
+  o: { variants?: string[]; pickup?: boolean } = {},
+): Promise<Placed> {
+  const post = async (path: string, data: Json = {}) =>
+    (await (await request.post(`${MOCK}${path}`, { data })).json()) as Json;
+  const { cart } = (await post("/store/carts")) as { cart: { id: string } };
+  for (const variant_id of o.variants ?? ["variant_2"]) {
+    await post(`/store/carts/${cart.id}/line-items`, { variant_id, quantity: 1 });
+  }
+  await request.post(`${MOCK}/store/carts/${cart.id}/customer`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  await post(`/store/carts/${cart.id}`, {
+    shipping_address: {
+      first_name: "Karim Ahmed",
+      phone: "01700000000",
+      address_1: "House 12, Road 4",
+      address_2: "Mirpur",
+      city: "Dhaka",
+      province: "Dhaka",
+      country_code: "bd",
+    },
+    metadata: { locale: "en", note: "ring the bell" },
+  });
+  await post(`/store/carts/${cart.id}/shipping-methods`, {
+    option_id: o.pickup ? "so_pickup" : "so_dhaka",
+  });
+  const { payment_collection } = (await post("/store/payment-collections", {
+    cart_id: cart.id,
+  })) as { payment_collection: { id: string } };
+  await post(`/store/payment-collections/${payment_collection.id}/payment-sessions`, {
+    provider_id: o.pickup ? "pp_showroom_default" : "pp_system_default",
+  });
+  const done = (await post(`/store/carts/${cart.id}/complete`)) as { order: Placed };
+  return done.order;
+}
+
+/** What staff do in admin: cancel, mark ready for pickup, book a courier (#624). */
+const staff = (request: APIRequestContext, orderId: string, data: Json) =>
+  request.post(`${MOCK}/__mock/orders/${orderId}`, { data });
+
+async function signIn(page: Page, phone: string, next: string, bn = false) {
+  await page.goto(`${bn ? "/bn" : ""}/account/login?next=${encodeURIComponent(next)}`);
+  await page.getByRole("textbox", { name: bn ? "মোবাইল নম্বর" : "Mobile number" }).fill(phone);
+  await page.getByLabel(bn ? "পাসওয়ার্ড" : "Password").fill(PASSWORD);
+  await page.getByRole("button", { name: bn ? "লগইন" : "Sign in", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === next);
+}
+
+const noindex = (page: Page) =>
+  expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+
+test("dashboard: a new customer sees empty states and the account menu", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  const phone = newPhone();
+  await customer(request, phone);
+  await signIn(page, phone, "/account");
+  await noindex(page);
+  const main = page.locator("main");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Hello, Karim");
+  await expect(main).toContainText(phone);
+  await expect(main.getByText("Total orders")).toBeVisible();
+  await expect(main.getByRole("heading", { name: "No orders yet" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Start shopping" })).toHaveAttribute("href", "/");
+  // One menu is shown: the sidebar from tablet up, the list on phones (M10).
+  const menu = main.getByRole("navigation", { name: "Account menu" });
+  await expect(menu).toHaveCount(1);
+  if (!isMobile) {
+    await expect(menu.getByRole("link", { name: "Dashboard" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  }
+  await menu.getByRole("link", { name: "My orders" }).click();
+  await page.waitForURL((u) => u.pathname === "/account/orders");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("My orders");
+  await expect(main.getByRole("heading", { name: "No orders yet" })).toBeVisible();
+  if (isMobile) {
+    // Phones: back to the account menu.
+    await main.getByRole("link", { name: "My account" }).click();
+    await page.waitForURL((u) => u.pathname === "/account");
+  }
+});
+
+test("dashboard: order tiles and the active order link to its tracking", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const token = await customer(request, phone);
+  const delivered = await placeOrder(request, token);
+  await staff(request, delivered.id, {
+    created_at: "2026-11-20T08:00:00.000Z",
+    shipments: [
+      {
+        courier: "Pathao",
+        tracking_number: "PX1",
+        tracking_url: null,
+        shipped_at: "2026-11-21T08:00:00.000Z",
+        delivered_at: "2026-11-22T08:00:00.000Z",
+      },
+    ],
+  });
+  const active = await placeOrder(request, token, { variants: ["variant_2", "variant_6"] });
+  await signIn(page, phone, "/account");
+  const main = page.locator("main");
+  const tile = (label: string) => main.locator("dl > div").filter({ hasText: label }).locator("dd");
+  await expect(tile("Total orders")).toHaveText("2");
+  await expect(tile("In progress")).toHaveText("1");
+  const card = main.getByRole("region", { name: "Active order" });
+  await expect(card).toContainText(`#${active.display_id}`);
+  await expect(card).toContainText("+ 1 more");
+  await card.getByRole("link", { name: "Track", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === `/account/orders/${active.id}`);
+});
+
+test("my orders: status tabs with counts, search by order number, 10 per page", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const token = await customer(request, phone);
+  const placed: Placed[] = [];
+  for (let i = 0; i < 12; i++) {
+    placed.push(
+      await placeOrder(request, token, { variants: [i === 0 ? "variant_6" : "variant_2"] }),
+    );
+    // Distinct, increasing times, so "newest first" is the order they were placed in.
+    await staff(request, placed[i]!.id, {
+      created_at: new Date(Date.UTC(2026, 10, 1 + i)).toISOString(),
+    });
+  }
+  const [first, shipped, cancelled] = placed as [Placed, Placed, Placed];
+  await staff(request, shipped.id, {
+    shipments: [
+      {
+        courier: "Steadfast",
+        tracking_number: "SF123",
+        tracking_url: null,
+        shipped_at: "2026-11-03T08:00:00.000Z",
+        delivered_at: null,
+      },
+    ],
+  });
+  await staff(request, cancelled.id, { canceled: true });
+
+  await signIn(page, phone, "/account/orders");
+  await noindex(page);
+  const main = page.locator("main");
+  const cards = main.getByTestId("order-card");
+  const tabs = main.getByRole("navigation", { name: "Filter orders by status" });
+  await expect(main.getByText("12 orders", { exact: true })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "All (12)" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  // Newest first, 10 per page.
+  await expect(cards).toHaveCount(10);
+  await expect(cards.first()).toContainText(`#${placed[11]!.display_id}`);
+  await main.getByRole("link", { name: "Page 2" }).click();
+  await page.waitForURL((u) => u.searchParams.get("page") === "2");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.last()).toContainText(`#${first.display_id}`);
+
+  await tabs.getByRole("link", { name: "Shipped (1)" }).click();
+  await page.waitForURL((u) => u.searchParams.get("status") === "shipped");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText(`#${shipped.display_id}`);
+  await expect(cards.first().getByTestId("order-status")).toHaveText("Shipped");
+  await tabs.getByRole("link", { name: "Cancelled (1)" }).click();
+  await expect(cards.first()).toContainText(`#${cancelled.display_id}`);
+  await expect(tabs.getByRole("link", { name: "Processing (10)" })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Delivered (0)" })).toBeVisible();
+
+  // Search by order number (with or without "#"), then by product name.
+  await page.goto("/account/orders");
+  await main
+    .getByRole("searchbox", { name: "Search by order number or product" })
+    .fill(`#${first.display_id}`);
+  await main.getByRole("button", { name: "Search" }).click();
+  await page.waitForURL((u) => u.searchParams.get("q") === `#${first.display_id}`);
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText(`#${first.display_id}`);
+  // Prices keep Latin digits and the BD grouping.
+  await expect(cards.first()).toContainText(`৳${first.total.toLocaleString("en-IN")}`);
+  await page.goto("/account/orders?q=no-such-product");
+  await expect(main.getByRole("heading", { name: "No orders match" })).toBeVisible();
+  await main.getByRole("link", { name: "Show all orders" }).click();
+  await expect(cards).toHaveCount(10);
+});
+
+test("order detail: timeline, courier and tracking link once shipped, then delivered", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const token = await customer(request, phone);
+  const order = await placeOrder(request, token, { variants: ["variant_2", "variant_6"] });
+  await signIn(page, phone, "/account/orders");
+  const main = page.locator("main");
+  await main.getByRole("link", { name: `Details of order #${order.display_id}` }).click();
+  await page.waitForURL((u) => u.pathname === `/account/orders/${order.id}`);
+  await noindex(page);
+  await expect(main.getByRole("heading", { level: 1 })).toContainText(`Order #${order.display_id}`);
+  await expect(main.getByRole("heading", { level: 1 }).getByTestId("order-status")).toHaveText(
+    "Processing",
+  );
+  const steps = main.getByTestId("timeline-step");
+  await expect(steps).toHaveCount(3);
+  await expect(steps.nth(0)).toContainText("Order placed");
+  await expect(steps.nth(0)).toHaveAttribute("data-done", "true");
+  await expect(steps.nth(1)).toContainText("Handed to courier");
+  await expect(steps.nth(1)).toHaveAttribute("data-done", "false");
+  await expect(main.getByText(/tracking number appear here when your order ships/)).toBeVisible();
+  await expect(main.getByTestId("order-item")).toHaveCount(2);
+  await expect(main.getByTestId("order-total")).toHaveText(
+    `৳${order.total.toLocaleString("en-IN")}`,
+  );
+  await expect(main.getByRole("region", { name: "Delivery address" })).toContainText(
+    "House 12, Road 4, Mirpur, Dhaka",
+  );
+  await expect(main.getByRole("region", { name: "Payment" })).toContainText("Cash on delivery");
+  // The shopper's note for staff and other private metadata never reach the page.
+  await expect(main).not.toContainText("ring the bell");
+
+  await staff(request, order.id, {
+    shipments: [
+      {
+        courier: "Pathao",
+        tracking_number: "PX-88213345",
+        tracking_url: "https://courier.example.com/track/PX-88213345",
+        shipped_at: "2026-12-02T09:05:00.000Z",
+        delivered_at: null,
+      },
+    ],
+  });
+  await page.reload();
+  await expect(main.getByRole("heading", { level: 1 }).getByTestId("order-status")).toHaveText(
+    "Shipped",
+  );
+  await expect(steps.nth(1)).toHaveAttribute("data-done", "true");
+  // Dhaka time (UTC+6), Latin digits.
+  await expect(steps.nth(1).locator("time")).toHaveText(/Dec 2, 3:05\sPM/i);
+  const shipment = main.getByTestId("shipment");
+  await expect(shipment).toContainText("Courier: Pathao");
+  await expect(shipment).toContainText("Tracking number: PX-88213345");
+  const link = shipment.getByRole("link", { name: /Track on the courier's website/ });
+  await expect(link).toHaveAttribute("href", "https://courier.example.com/track/PX-88213345");
+  await expect(link).toHaveAttribute("rel", /noopener/);
+
+  await staff(request, order.id, {
+    shipments: [
+      {
+        courier: "Pathao",
+        tracking_number: "PX-88213345",
+        tracking_url: null,
+        shipped_at: "2026-12-02T09:05:00.000Z",
+        delivered_at: "2026-12-03T05:00:00.000Z",
+      },
+    ],
+  });
+  await page.reload();
+  await expect(steps.nth(2)).toContainText("Delivered");
+  await expect(steps.nth(2)).toHaveAttribute("data-done", "true");
+  await expect(shipment.getByRole("link")).toHaveCount(0);
+});
+
+test("order detail: store pickup becomes ready; a cancelled order says so", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const token = await customer(request, phone);
+  const pickup = await placeOrder(request, token, { pickup: true });
+  const cancelled = await placeOrder(request, token);
+  await staff(request, pickup.id, { pickup_ready: "2026-12-02T04:00:00.000Z" });
+  await staff(request, cancelled.id, { canceled: true });
+  await signIn(page, phone, `/account/orders/${pickup.id}`);
+  const main = page.locator("main");
+  const badge = main.getByRole("heading", { level: 1 }).getByTestId("order-status");
+  await expect(badge).toHaveText("Ready for pickup");
+  const steps = main.getByTestId("timeline-step");
+  await expect(steps.nth(1)).toContainText("Ready for pickup");
+  await expect(steps.nth(1)).toHaveAttribute("data-done", "true");
+  await expect(steps.nth(2)).toContainText("Collected");
+  await expect(steps.nth(2)).toHaveAttribute("data-done", "false");
+  // The showroom address comes from business settings.
+  await expect(main.getByRole("region", { name: "Store pickup" })).toContainText("Sample Tower");
+  await expect(main.getByRole("region", { name: "Payment" })).toContainText("Pay at showroom");
+
+  await page.goto(`/account/orders/${cancelled.id}`);
+  await expect(badge).toHaveText("Cancelled");
+  await expect(main.getByText(/This order was cancelled/)).toBeVisible();
+});
+
+test("someone else's order is not found; signed out goes to login and back", async ({
+  page,
+  request,
+}) => {
+  const owner = await customer(request, newPhone());
+  const order = await placeOrder(request, owner);
+  const phone = newPhone();
+  await customer(request, phone, "Rahim");
+
+  // Signed out: login, then back to the page that was asked for (here: not this customer's).
+  await page.goto(`/account/orders/${order.id}`);
+  await page.waitForURL((u) => u.pathname === "/account/login");
+  expect(new URL(page.url()).searchParams.get("next")).toBe(`/account/orders/${order.id}`);
+  await page.getByRole("textbox", { name: "Mobile number" }).fill(phone);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === `/account/orders/${order.id}`);
+  await expect(page.locator("main")).not.toContainText(`#${order.display_id}`);
+  const res = await page.goto(`/account/orders/${order.id}`);
+  expect(res?.status()).toBe(404);
+  // And it is not in their list.
+  await page.goto("/account/orders");
+  await expect(page.locator("main").getByTestId("order-card")).toHaveCount(0);
+
+  await page.context().clearCookies();
+  await page.goto("/account/orders?status=shipped");
+  await page.waitForURL((u) => u.pathname === "/account/login");
+  expect(new URL(page.url()).searchParams.get("next")).toBe("/account/orders");
+});
+
+test("/bn: dashboard, orders and order detail in Bangla with Latin digits", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const token = await customer(request, phone);
+  const order = await placeOrder(request, token);
+  await staff(request, order.id, {
+    shipments: [
+      {
+        courier: "Pathao",
+        tracking_number: "PX-1",
+        tracking_url: "https://courier.example.com/track/PX-1",
+        shipped_at: "2026-12-02T09:05:00.000Z",
+        delivered_at: null,
+      },
+    ],
+  });
+  await signIn(page, phone, "/bn/account", true);
+  await expect(page.locator("html")).toHaveAttribute("lang", "bn");
+  const main = page.locator("main");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("স্বাগতম, Karim");
+  await expect(main.getByRole("region", { name: "চলমান অর্ডার" })).toContainText(
+    `#${order.display_id}`,
+  );
+  await main
+    .getByRole("navigation", { name: "অ্যাকাউন্ট মেনু" })
+    .getByRole("link", {
+      name: "আমার অর্ডার",
+    })
+    .click();
+  await page.waitForURL((u) => u.pathname === "/bn/account/orders");
+  await expect(main.getByText("1টি অর্ডার", { exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: "কুরিয়ারে (1)" })).toBeVisible();
+  const card = main.getByTestId("order-card");
+  await expect(card.getByTestId("order-status")).toHaveText("কুরিয়ারে দেওয়া হয়েছে");
+  await expect(card).toContainText(`৳${order.total.toLocaleString("en-IN")}`);
+  await card.getByRole("link", { name: "বিস্তারিত" }).click();
+  await page.waitForURL((u) => u.pathname === `/bn/account/orders/${order.id}`);
+  await expect(main.getByRole("heading", { level: 1 })).toContainText(`অর্ডার #${order.display_id}`);
+  await expect(main.getByTestId("shipment")).toContainText("ট্র্যাকিং নম্বর: PX-1");
+  // No Bangla digits anywhere on the page (owner decision).
+  await expect(main).not.toContainText(/[০-৯]/);
+});
+
+test("track-order page links to my orders (signed out: via login)", async ({ page, request }) => {
+  const phone = newPhone();
+  await customer(request, phone);
+  await page.goto("/track-order");
+  await page.locator("main").getByRole("link", { name: "See your orders" }).click();
+  await page.waitForURL((u) => u.pathname === "/account/login");
+  await page.getByRole("textbox", { name: "Mobile number" }).fill(phone);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === "/account/orders");
+  await page.goto("/bn/track-order");
+  await expect(
+    page.locator("main").getByRole("link", { name: "আপনার অর্ডার দেখুন" }),
+  ).toHaveAttribute("href", "/bn/account/orders");
+});
