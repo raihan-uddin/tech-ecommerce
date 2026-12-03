@@ -157,6 +157,7 @@ export const ROUTE_TABLE: Rule[] = [
   // Cost and margin are added only with cost.view (in the route and by the response filter).
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/cost", need: key("cost.edit") },
+  { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---

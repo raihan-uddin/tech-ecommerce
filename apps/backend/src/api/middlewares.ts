@@ -1,6 +1,9 @@
 import { defineMiddlewares, validateAndTransformBody } from "@medusajs/framework/http";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
+import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
+import { z } from "@medusajs/framework/zod";
+import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
@@ -82,6 +85,22 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetCostBody)],
     },
+    {
+      matcher: "/admin/orders/:id/cod-call",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CodCallBody)],
+    },
+    // Manual courier name for the shipment hook (workflows/hooks/shipment-courier.ts, #624).
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
+      methods: ["POST"],
+      additionalDataValidator: { courier: z.string().trim().max(60).optional() },
+    },
+    // Customers never see staff metadata (COD call notes …) on their orders: allowlist only.
+    { matcher: "/store/orders", middlewares: [stripPrivateOrderMetadata] },
+    { matcher: "/store/orders/*", middlewares: [stripPrivateOrderMetadata] },
+    { matcher: "/store/customers/me/orders", middlewares: [stripPrivateOrderMetadata] },
+    { matcher: "/store/customers/me/orders/*", middlewares: [stripPrivateOrderMetadata] },
     { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields] },
     { matcher: "/store/products/:id", methods: ["GET"], middlewares: [addLinkedFields] },
   ],
