@@ -4,12 +4,12 @@ import { Badge, Container, Heading, Input, Select, Table, Tabs, Text, toast } fr
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiPending, NoAccess, PageHeader } from "../../components/notices";
+import { NoAccess, PageHeader } from "../../components/notices";
+import { shortDate } from "../../lib/dates";
 import {
   ALERT_STATUS,
   productHref,
   requestStatusFilter,
-  shortDate,
   showContacts,
   stageOf,
   STAGES,
@@ -18,8 +18,9 @@ import {
   type RequestStatus,
   type Stage,
 } from "../../lib/demand";
+import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
-import { apiGet, apiPost, errorMessage, isApiMissing } from "../../lib/sdk";
+import { apiGet, apiPost, errorMessage } from "../../lib/sdk";
 
 type Summary = {
   alerts_active: number;
@@ -48,7 +49,6 @@ type Request = ProductRef & {
   created_at: string;
 };
 const PAGE = 50;
-const noRetryOn404 = (n: number, e: unknown) => !isApiMissing(e) && n < 2;
 
 function ProductCell({ row, text }: { row: ProductRef; text?: string | null }) {
   const href = productHref(row.product_id);
@@ -98,27 +98,33 @@ function Contact({
 }
 
 function Kpis() {
+  const { t } = useLang();
   const q = useQuery({
     queryKey: ["demand", "summary"],
     queryFn: () => apiGet<Summary>("/admin/demand/summary"),
-    retry: noRetryOn404,
   });
-  if (q.isError) return isApiMissing(q.error) ? <ApiPending api="/admin/demand" /> : null;
+  if (q.isError) {
+    return <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>;
+  }
   const s = q.data;
   const tiles = [
-    { label: "People waiting · অপেক্ষায়", value: s?.alerts_active },
-    { label: "New requests · নতুন অনুরোধ", value: s?.requests_open },
-    { label: "Called back · কল করা হয়েছে", value: s?.requests_called },
-    { label: "New in 7 days · 7 দিনে নতুন", value: s?.created_last_7d },
+    {
+      key: "waiting",
+      label: { en: "People waiting", bn: "অপেক্ষায় আছেন" },
+      value: s?.alerts_active,
+    },
+    { key: "new", label: { en: "New requests", bn: "নতুন অনুরোধ" }, value: s?.requests_open },
+    { key: "called", label: { en: "Called back", bn: "কল করা হয়েছে" }, value: s?.requests_called },
+    { key: "week", label: { en: "New in 7 days", bn: "7 দিনে নতুন" }, value: s?.created_last_7d },
   ];
   return (
     <div className="grid grid-cols-2 gap-3 px-6 py-4 md:grid-cols-4">
-      {tiles.map((t) => (
-        <div key={t.label} className="rounded-md border px-4 py-3">
+      {tiles.map((tile) => (
+        <div key={tile.key} className="rounded-md border px-4 py-3">
           <Text size="xsmall" className="text-ui-fg-subtle">
-            {t.label}
+            {t(tile.label)}
           </Text>
-          <Heading level="h2">{t.value ?? "—"}</Heading>
+          <Heading level="h2">{tile.value ?? "—"}</Heading>
         </div>
       ))}
     </div>
@@ -143,6 +149,7 @@ function Pager(props: { count: number; offset: number; setOffset: (n: number) =>
 }
 
 function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: boolean }) {
+  const { lang, t } = useLang();
   const qc = useQueryClient();
   const [stage, setStage] = useState<Stage | "all">("new");
   const [search, setSearch] = useState("");
@@ -156,13 +163,12 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
         limit: PAGE,
         offset,
       }),
-    retry: noRetryOn404,
   });
   const update = useMutation({
     mutationFn: (v: { id: string; stage: Stage }) =>
       apiPost(`/admin/demand/requests/${v.id}`, { status: statusFor(v.stage) }),
     onSuccess: () => {
-      toast.success("Status saved");
+      toast.success(t({ en: "Status saved", bn: "অবস্থা সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["demand"] });
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -178,14 +184,14 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
             setOffset(0);
           }}
         >
-          <Select.Trigger className="w-48" aria-label="Status">
+          <Select.Trigger className="w-48" aria-label={t({ en: "Status", bn: "অবস্থা" })}>
             <Select.Value />
           </Select.Trigger>
           <Select.Content>
-            <Select.Item value="all">All statuses</Select.Item>
+            <Select.Item value="all">{t({ en: "All statuses", bn: "সব অবস্থা" })}</Select.Item>
             {STAGES.map((s) => (
               <Select.Item key={s.stage} value={s.stage}>
-                {s.label.en} · {s.label.bn}
+                {t(s.label)}
               </Select.Item>
             ))}
           </Select.Content>
@@ -194,7 +200,11 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
           type="search"
           size="small"
           className="w-64"
-          placeholder={contacts ? "Search product, name or phone" : "Search product"}
+          placeholder={
+            contacts
+              ? t({ en: "Search product, name or phone", bn: "পণ্য, নাম বা ফোন নম্বর খুঁজুন" })
+              : t({ en: "Search product", bn: "পণ্য খুঁজুন" })
+          }
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
@@ -203,21 +213,19 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
         />
       </div>
       {q.isError ? (
-        isApiMissing(q.error) ? (
-          <ApiPending api="GET /admin/demand/requests" />
-        ) : (
-          <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
-        )
+        <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
       ) : (
         <Table>
           <Table.Header>
             <Table.Row>
-              <Table.HeaderCell>Product</Table.HeaderCell>
-              <Table.HeaderCell>Qty</Table.HeaderCell>
-              {contacts && <Table.HeaderCell>Contact</Table.HeaderCell>}
-              <Table.HeaderCell>Note</Table.HeaderCell>
-              <Table.HeaderCell>Asked on</Table.HeaderCell>
-              <Table.HeaderCell>Status</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Qty", bn: "পরিমাণ" })}</Table.HeaderCell>
+              {contacts && (
+                <Table.HeaderCell>{t({ en: "Contact", bn: "যোগাযোগ" })}</Table.HeaderCell>
+              )}
+              <Table.HeaderCell>{t({ en: "Note", bn: "নোট" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Asked on", bn: "অনুরোধের তারিখ" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Status", bn: "অবস্থা" })}</Table.HeaderCell>
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -235,7 +243,7 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
                     </Table.Cell>
                   )}
                   <Table.Cell className="max-w-64 whitespace-normal">{r.note ?? ""}</Table.Cell>
-                  <Table.Cell>{shortDate(r.created_at)}</Table.Cell>
+                  <Table.Cell>{shortDate(r.created_at, lang)}</Table.Cell>
                   <Table.Cell>
                     {canEdit ? (
                       <Select
@@ -243,20 +251,23 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
                         value={current.stage}
                         onValueChange={(v) => update.mutate({ id: r.id, stage: v as Stage })}
                       >
-                        <Select.Trigger className="w-40" aria-label="Change status">
+                        <Select.Trigger
+                          className="w-40"
+                          aria-label={t({ en: "Change status", bn: "অবস্থা বদলান" })}
+                        >
                           <Select.Value />
                         </Select.Trigger>
                         <Select.Content>
                           {STAGES.map((s) => (
                             <Select.Item key={s.stage} value={s.stage}>
-                              {s.label.en} · {s.label.bn}
+                              {t(s.label)}
                             </Select.Item>
                           ))}
                         </Select.Content>
                       </Select>
                     ) : (
                       <Badge size="2xsmall" color={current.color}>
-                        {current.label.en}
+                        {t(current.label)}
                       </Badge>
                     )}
                   </Table.Cell>
@@ -272,6 +283,7 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
 }
 
 function AlertsTable({ contacts }: { contacts: boolean }) {
+  const { lang, t } = useLang();
   const [status, setStatus] = useState<AlertStatus | "all">("active");
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
@@ -284,7 +296,6 @@ function AlertsTable({ contacts }: { contacts: boolean }) {
         limit: PAGE,
         offset,
       }),
-    retry: noRetryOn404,
   });
   return (
     <>
@@ -296,14 +307,14 @@ function AlertsTable({ contacts }: { contacts: boolean }) {
             setOffset(0);
           }}
         >
-          <Select.Trigger className="w-48" aria-label="Status">
+          <Select.Trigger className="w-48" aria-label={t({ en: "Status", bn: "অবস্থা" })}>
             <Select.Value />
           </Select.Trigger>
           <Select.Content>
-            <Select.Item value="all">All statuses</Select.Item>
+            <Select.Item value="all">{t({ en: "All statuses", bn: "সব অবস্থা" })}</Select.Item>
             {(Object.keys(ALERT_STATUS) as AlertStatus[]).map((s) => (
               <Select.Item key={s} value={s}>
-                {ALERT_STATUS[s].label.en} · {ALERT_STATUS[s].label.bn}
+                {t(ALERT_STATUS[s].label)}
               </Select.Item>
             ))}
           </Select.Content>
@@ -312,7 +323,11 @@ function AlertsTable({ contacts }: { contacts: boolean }) {
           type="search"
           size="small"
           className="w-64"
-          placeholder={contacts ? "Search product, phone or email" : "Search product"}
+          placeholder={
+            contacts
+              ? t({ en: "Search product, phone or email", bn: "পণ্য, ফোন নম্বর বা ইমেইল খুঁজুন" })
+              : t({ en: "Search product", bn: "পণ্য খুঁজুন" })
+          }
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
@@ -321,19 +336,17 @@ function AlertsTable({ contacts }: { contacts: boolean }) {
         />
       </div>
       {q.isError ? (
-        isApiMissing(q.error) ? (
-          <ApiPending api="GET /admin/demand/alerts" />
-        ) : (
-          <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
-        )
+        <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
       ) : (
         <Table>
           <Table.Header>
             <Table.Row>
-              <Table.HeaderCell>Product</Table.HeaderCell>
-              {contacts && <Table.HeaderCell>Contact</Table.HeaderCell>}
-              <Table.HeaderCell>Asked on</Table.HeaderCell>
-              <Table.HeaderCell>Status</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
+              {contacts && (
+                <Table.HeaderCell>{t({ en: "Contact", bn: "যোগাযোগ" })}</Table.HeaderCell>
+              )}
+              <Table.HeaderCell>{t({ en: "Asked on", bn: "অনুরোধের তারিখ" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Status", bn: "অবস্থা" })}</Table.HeaderCell>
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -347,14 +360,14 @@ function AlertsTable({ contacts }: { contacts: boolean }) {
                     <Contact phone={a.phone} email={a.email} />
                   </Table.Cell>
                 )}
-                <Table.Cell>{shortDate(a.created_at)}</Table.Cell>
+                <Table.Cell>{shortDate(a.created_at, lang)}</Table.Cell>
                 <Table.Cell>
                   <Badge size="2xsmall" color={ALERT_STATUS[a.status].color}>
-                    {ALERT_STATUS[a.status].label.en}
+                    {t(ALERT_STATUS[a.status].label)}
                   </Badge>
                   {a.notified_at && (
                     <Text size="xsmall" className="text-ui-fg-muted">
-                      {shortDate(a.notified_at)}
+                      {shortDate(a.notified_at, lang)}
                     </Text>
                   )}
                 </Table.Cell>
@@ -370,6 +383,7 @@ function AlertsTable({ contacts }: { contacts: boolean }) {
 
 /** Demand board (#322 launch part): who asked for out-of-stock products, and call-back status. */
 const DemandPage = () => {
+  const { t } = useLang();
   const { me, can, isLoading } = usePermissions();
   if (isLoading) return null;
   if (!can("demand.view")) return <NoAccess />;
@@ -377,15 +391,19 @@ const DemandPage = () => {
   return (
     <Container className="divide-y p-0">
       <PageHeader
-        title="Demand"
-        en="Customers asking for products that are out of stock. Call them back and mark the status."
-        bn="স্টকে নেই এমন পণ্যের জন্য গ্রাহকদের অনুরোধ। কল করে অবস্থা হালনাগাদ করুন।"
+        title={{ en: "Demand", bn: "চাহিদা" }}
+        help={{
+          en: "Customers asking for products that are out of stock. Call them back and mark the status.",
+          bn: "স্টকে নেই এমন পণ্যের জন্য গ্রাহকদের অনুরোধ। কল করে অবস্থা হালনাগাদ করুন।",
+        }}
       />
       <Kpis />
       <Tabs defaultValue="requests">
         <Tabs.List className="px-6 pt-3">
-          <Tabs.Trigger value="requests">Product requests · পণ্যের অনুরোধ</Tabs.Trigger>
-          <Tabs.Trigger value="alerts">Notify me · স্টকে এলে জানান</Tabs.Trigger>
+          <Tabs.Trigger value="requests">
+            {t({ en: "Product requests", bn: "পণ্যের অনুরোধ" })}
+          </Tabs.Trigger>
+          <Tabs.Trigger value="alerts">{t({ en: "Notify me", bn: "স্টকে এলে জানান" })}</Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="requests">
           <RequestsTable contacts={contacts} canEdit={can("demand.edit")} />
