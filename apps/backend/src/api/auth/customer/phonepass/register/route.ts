@@ -1,0 +1,42 @@
+import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import { generateJwtTokenForAuthIdentity } from "@medusajs/medusa/api/auth/utils/generate-jwt-token";
+import type { RegisterBody } from "../../../../../lib/phonepass";
+import { PHONE_TAKEN, PHONEPASS } from "../../../../../modules/auth-phonepass/policy";
+
+/**
+ * POST /auth/customer/phonepass/register {phone, password, email?} → {token} (#213).
+ *
+ * Replaces core's generic register route for this one provider (a static route wins over
+ * `/auth/:actor_type/:auth_provider/register`) only to answer 409 `phone_taken`; core's route
+ * turns every provider error into 401. The token has no actor yet: the storefront creates the
+ * customer with it (POST /store/customers), then logs in.
+ */
+export const POST = async (req: MedusaRequest<RegisterBody>, res: MedusaResponse) => {
+  const { success, error, authIdentity } = await req.scope
+    .resolve(Modules.AUTH)
+    .register(PHONEPASS, {
+      url: req.url,
+      headers: req.headers as Record<string, string>,
+      query: req.query as Record<string, string>,
+      body: req.validatedBody,
+      protocol: req.protocol,
+    });
+  if (!success || !authIdentity) {
+    if (error === PHONE_TAKEN) {
+      res.status(409).json({
+        type: "conflict",
+        code: PHONE_TAKEN,
+        message: "This mobile number is already registered.",
+      });
+      return;
+    }
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Could not register with these details.");
+  }
+  const { http } = req.scope.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
+  const token = await generateJwtTokenForAuthIdentity(
+    { authIdentity, actorType: "customer", authProvider: PHONEPASS, container: req.scope },
+    { secret: http.jwtSecret!, expiresIn: http.jwtExpiresIn, options: http.jwtOptions },
+  );
+  res.status(200).json({ token });
+};

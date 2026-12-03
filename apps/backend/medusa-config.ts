@@ -90,6 +90,9 @@ export default defineConfig({
       storeCors: process.env.STORE_CORS || "http://localhost:3000",
       adminCors: process.env.ADMIN_CORS || "http://localhost:9000",
       authCors: process.env.AUTH_CORS || "http://localhost:3000,http://localhost:9000",
+      // Customers log in with phone + password (#213); emailpass stays for email-only accounts.
+      // Staff use emailpass only.
+      authMethodsPerActor: { user: ["emailpass"], customer: ["phonepass", "emailpass"] },
       jwtSecret: secret("JWT_SECRET"),
       cookieSecret: secret("COOKIE_SECRET"),
     },
@@ -114,6 +117,18 @@ export default defineConfig({
     { resolve: "./src/modules/audit-log" },
     // Business details and store rules (data-model.md §2.8).
     { resolve: "./src/modules/shop-settings" },
+    {
+      // Core auth with its default emailpass and MFA options, plus our phonepass (#213).
+      key: Modules.AUTH,
+      resolve: "@medusajs/medusa/auth",
+      options: {
+        mfa: { encryption_key: process.env.AUTH_MFA_ENCRYPTION_KEY },
+        providers: [
+          { resolve: "@medusajs/medusa/auth-emailpass", id: "emailpass" },
+          { resolve: "./src/modules/auth-phonepass", id: "phonepass" },
+        ],
+      },
+    },
     {
       // COD = Medusa's built-in pp_system_default; pay at showroom = pp_showroom_default (#625).
       resolve: "@medusajs/medusa/payment",
