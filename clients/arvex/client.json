@@ -44,6 +44,14 @@
         "phone": "01609-254301",
         "pickup": true
       }
-    ]
+    ],
+    "tax": {
+      "vatRatePct": 0,
+      "pricesIncludeTax": true
+    },
+    "delivery": {
+      "insideDhaka": 60,
+      "outsideDhaka": 120
+    }
   }
 }
