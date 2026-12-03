@@ -164,7 +164,17 @@ New/changed files: `docs/WORKFLOW.md` (how we build: roles, slice loop, git, iss
 - Full index: `docs/BACKLOG.md`. Source of all issue text: `tools/backlog/merged.json`. Issue numbers: `tools/backlog/state_all.json`.
 - How it was made: 4 drafting agents (one per area) from HANDOFF/WORKFLOW/specs/Figma → merged (placeholders mapped, `/bn` and robots duplicates removed) → `create_issues.py` (3 parallel workers).
 
-### Still in progress at the time of writing
+### Design backups (done 3 Dec 2026)
+| What | Where |
+|---|---|
+| Editable `.fig` (63 MB) | GitHub release `design-backup-2026-12` + owner's Mac `~/Downloads/FIgma/TechNova-design-backup-2026-12-03/1-figma-source/` |
+| 16 page PDFs, high quality, sRGB (739 pages, 1.3 GB) | Release + `…/2-page-pdfs/` |
+| Brand assets TMEBD + Arvex: logos, web logos, header options, visiting cards (print artwork + proof with guides), colour boards in SVG/PDF/PNG 4000 px/JPG (637 files) | Release `technova-brand-assets-2026-12-03.zip` + `…/3-brand-assets/` |
+| JPG of every frame on all 16 pages (817) + `INDEX.md` | Branch `design-screens`; embedded in the GitHub issues |
+
+⚠️ Both clients' visiting cards still show **placeholder contact details** (phone, email, website, address). Fix them in Figma before printing.
+
+### Formerly in progress
 - **Figma screenshots** of the 275 frames the issues reference → `design-screens` branch; then `tools/backlog/finalize.py` embeds them in the issues and turns epic ids into links. Figma rate-limits the export.
 - **Full design backup**: JPG of every frame on all 14 pages + `INDEX.md` on `design-screens`.
 - **`.fig` local copy** → GitHub Release `design-backup-2026-12` (via the browser).
