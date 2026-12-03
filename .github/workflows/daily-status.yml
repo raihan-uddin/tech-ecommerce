@@ -1,0 +1,27 @@
+name: Daily status
+on:
+  schedule:
+    - cron: "0 2 * * *"      # 08:00 Dhaka
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update the pinned "Project status" issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 tools/status/status.py --markdown > status.md
+          num=$(gh issue list --repo "$GITHUB_REPOSITORY" --label "status:report" --state open --json number --jq '.[0].number')
+          if [ -z "$num" ]; then
+            gh label create "status:report" --repo "$GITHUB_REPOSITORY" --color 0e8a16 --force
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "📊 Project status (updated daily)" --label "status:report" --body-file status.md
+          else
+            gh issue edit "$num" --repo "$GITHUB_REPOSITORY" --body-file status.md
+          fi

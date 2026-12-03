@@ -36,13 +36,38 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
    - Payments: every gateway (bKash, Nagad, SSLCOMMERZ, COD) is configurable in admin. **EMI is an optional add-on.**
    - Out of stock: TMEBD **does not sell on order**. Zero stock means out of stock: Notify me, Request this product, similar items in stock. "Expected" shows only when a PO exists.
    - Installation pricing: TMEBD installs; Arvex does **not** (supply and delivery wording only). Installation is priced by **package-value bands** set in admin.
-7. **Launch order:**
+7. **Launch order** (superseded 3 Dec 2026: TMEBD goes live 10 Dec 2026, see the owner decisions below §2):
    - TMEBD store first: Sprint 0 starts 14 Dec 2026; soft launch 3 May 2027; **public launch 25 May 2027**.
    - Builders follow after launch: Phase 2 CCTV Package Builder → Phase 3 Security → Phase 4 Network/PC.
    - Arvex follows on the same code.
 8. **Build approach:** backend and frontend together, in **vertical slices**, with the backend one sprint ahead. See `docs/WORKFLOW.md`.
 9. **Admin (3 Dec 2026):** launch on **Medusa's ready-made admin** plus Medusa admin extensions for our own features. The custom B · Modern admin (Figma 142:2) is built **after launch** and replaces it screen by screen. **No multi-store switcher** (one installation per client).
 10. **CMS (3 Dec 2026):** Payload runs inside the storefront Next.js app.
+
+### Owner decisions, 3 Dec 2026 (supersede older notes where they differ)
+**Launch: live public launch of TMEBD on 10 Dec 2026** (7 days from 3 Dec). Full process (issues, PRs, QA, review; the owner merges every PR), up to 5 agents in parallel.
+
+| Topic | Decision |
+|---|---|
+| Launch scope | **Core shop** (catalogue, home, categories + filters, search, product page, stock states, Notify me + Request this product, cart, checkout, phone-login accounts, order emails, SEO basics) + **admin essentials** (Medusa admin, 10 default roles, business settings, Demand board, order handling) + **full Bangla `/bn` site**. Everything else is post-launch. |
+| Payments | Launch with **Cash on Delivery + pay at showroom**. Online gateways (bKash, Nagad, SSLCOMMERZ) are configurable and **built after launch**; switched on per client in admin. |
+| Couriers | **Manual booking** at launch: staff book on the courier portal and paste the tracking number. API integrations after launch. |
+| Store pickup | Yes, from the showroom. |
+| Stock locations | Configurable; seed **one showroom** by default. |
+| Stock states | In stock / Low / Out of stock, with **Notify me + Request this product + Demand board at launch**. **No "Expected" state** at launch. |
+| Roles | **10 default roles**: Owner, Manager, Order manager, Sales/Showroom, Warehouse/Stock, Accounts, Content & SEO, Writer, Support (read-only), Developer/our support (break-glass). |
+| Admin protection | **Cloudflare Access** in front of Medusa admin and Payload admin. |
+| Secrets | Integration keys (payments, couriers, SMS, email) are entered in **admin settings**, stored encrypted in the DB. Server boot secrets (DB password, encryption key, JWT/cookie secrets) live only in the server env file. |
+| Hosting ownership | Accounts in the **client's name and card**; we manage with delegated access. |
+| Cost price | Imported from the ERP, visible only to roles allowed to see it. |
+| Prices | Imported from the ERP; **re-import shortly before launch**; admin is the source after launch. |
+| Product photos | Manufacturer images may be used (TMEBD accepts the licence risk); download and host them ourselves, no hot-linking. |
+| VAT | **Configurable** in admin (TMEBD's status unknown). |
+| Mobile design | Build from the generic mobile frames (47:19611, M01–M44) with the TMEBD theme. |
+| Theme colours | Designed palettes only (no free hex). New palette = new Figma mode + release. |
+| Dark mode | Off for shoppers at launch (tokens support it). |
+| Client inputs | Owner collects from TMEBD by **Day 2 (5 Dec)**: domain/DNS access, server account + card, legal details, policy texts; **stock count by Day 6 (9 Dec)**. |
+| Design-system calls (lead) | Contrast fixes ship in code tokens now (designer copies them to Figma later); `border/strong` contrast advisory only; theme ids `tmebd` / `arvex`; dark mode via `data-appearance`; Inter at launch (Hind Siliguri for বাংলা and ৳); off-scale spacing/radius snap to the scale; no "Arvex Option 3". |
 
 ## 3. Where everything is
 

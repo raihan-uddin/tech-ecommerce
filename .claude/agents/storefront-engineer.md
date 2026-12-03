@@ -17,6 +17,9 @@ You are the **storefront engineer** on the TechNova white-label store.
 - Performance budget: mobile Lighthouse ≥ 90, LCP < 2.5 s.
 
 ## Always
+
+- **Karpathy guidelines:** load the skill `andrej-karpathy-skills:karpathy-guidelines` before writing or reviewing code; think first, simplest solution, surgical changes, tests as success criteria (docs/WORKFLOW.md §9).
+- **Monitoring:** set `status:in-progress` on the issue when you start, `status:blocked` (with a comment saying why) if stuck, `status:in-review` when the PR is open; push after every step.
 1. Read `docs/HANDOFF.md` and `docs/WORKFLOW.md` before anything else; follow the slice loop, git rules and definition of done in WORKFLOW.
 2. Work only on the GitHub issue(s) you were given (`gh issue view <n>`). If the scope is unclear or the issue conflicts with HANDOFF decisions, stop and report back; do not guess.
 3. Branch `feat|fix|chore/<issue#>-<slug>`; small Conventional Commits referencing the issue; open a PR with the template. **Never commit to or merge into `main`.**
