@@ -9,7 +9,8 @@ process.env.MEDUSA_PUBLISHABLE_KEY = "pk_test";
 
 const { storeGet, MedusaUnavailableError } = await import("../src/lib/data/store.ts");
 const { getRegion } = await import("../src/lib/data/regions.ts");
-const { getProduct, listProducts } = await import("../src/lib/data/products.ts");
+const { getProduct, listProducts, searchProductsByText } =
+  await import("../src/lib/data/products.ts");
 const { getCategory } = await import("../src/lib/data/categories.ts");
 
 const bd = { id: "reg_bd", currency_code: "bdt", countries: [{ iso_2: "bd" }] };
@@ -38,6 +39,24 @@ describe("storeGet", () => {
       cache: "force-cache",
       next: { tags: ["listing"], revalidate: 600 },
     });
+  });
+
+  it("noStore: no data-cache entry and no tags (free-text search)", async () => {
+    fetchMock.mockResolvedValue({ ok: 1 });
+    await storeGet("/store/x", { query: { q: "dahua" }, noStore: true });
+    expect(fetchMock).toHaveBeenCalledWith("/store/x", {
+      method: "GET",
+      query: { q: "dahua" },
+      cache: "no-store",
+    });
+  });
+
+  it("search by text is never cached, whatever the query", async () => {
+    respond({ "/store/regions": { regions: [bd] }, "/store/products": { products: [] } });
+    await searchProductsByText("random-q-123", 200);
+    const [, init] = fetchMock.mock.calls.find(([path]) => path === "/store/products")!;
+    expect(init).toMatchObject({ cache: "no-store", query: { q: "random-q-123", limit: 200 } });
+    expect(init).not.toHaveProperty("next");
   });
 
   it("maps 404 to null", async () => {
