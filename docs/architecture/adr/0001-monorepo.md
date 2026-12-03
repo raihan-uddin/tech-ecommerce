@@ -57,8 +57,15 @@ Rules:
 ## Left out on purpose
 - Nx, Changesets-based package publishing (packages are internal, never published), remote Turbo cache, a separate `apps/cms` (Payload runs inside the storefront: HANDOFF decision 10).
 
-## Sources
-See the version table in [`../README.md` § Versions and sources](../README.md#versions-and-sources). Specific to this ADR:
-- pnpm workspaces: https://pnpm.io/workspaces
-- Turborepo docs: https://turborepo.com/docs
-- Medusa monorepo/pnpm notes: verify at scaffold time (#3); see the Medusa row in the version table.
+## Sources (checked 3 Dec 2026)
+| Claim | Source | Version / date |
+|---|---|---|
+| pnpm 12 is the current line (Node 18–26 supported) | https://pnpm.io/installation, https://github.com/pnpm/pnpm/releases | 12.25.1, 29 Nov 2026 |
+| pnpm workspaces | https://pnpm.io/workspaces | pnpm 12 docs |
+| Turborepo (docs moved to turborepo.dev) | https://turborepo.dev/docs/getting-started/installation, GitHub releases | 2.11.13, 18 Nov 2026 |
+| Node 26 is Active LTS (EOL 30 Apr 2029); Node 24 in maintenance | https://github.com/nodejs/Release/blob/main/schedule.json | Dec 2026 |
+| Medusa needs Node ≥ 22.22.0; Payload needs `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | ADR 0002 and ADR 0003 sources | Medusa 2.23.1, Payload 3.94.2 |
+
+**Choice:** Node **26 LTS** (≥ 26.13.1, satisfies both Medusa and Payload) from Homebrew locally and `node:26-bookworm-slim` in images; pnpm 12 pinned via `packageManager`; Turborepo 2.11.x.
+
+**Unverified:** Medusa's pnpm workspace notes (check at scaffold time, #3); Turborepo's own Node requirement.
