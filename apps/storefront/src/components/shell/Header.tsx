@@ -199,7 +199,7 @@ export function Header(p: HeaderProps) {
       <header className="sticky top-0 z-40 bg-brand-primary-dark max-lg:hidden">
         <div className="mx-auto flex max-w-page items-center gap-7 px-gutter py-4">
           <a href={href(routes.home, locale)} className={cx("shrink-0 rounded-sm", focus)}>
-            <Logo logo={p.logo} name={p.name} surface="dark" height={40} fetchPriority="high" />
+            <Logo logo={p.logo} name={p.name} surface="dark" height={40} />
           </a>
           <SearchForm locale={locale} t={t} />
           <a
@@ -251,7 +251,7 @@ export function Header(p: HeaderProps) {
             <IconMenu />
           </MenuButton>
           <a href={href(routes.home, locale)} className={cx("min-w-0 rounded-sm", focus)}>
-            <Logo logo={p.logo} name={p.name} height={32} fetchPriority="high" />
+            <Logo logo={p.logo} name={p.name} height={32} />
           </a>
           <span className="flex-1" />
           <a

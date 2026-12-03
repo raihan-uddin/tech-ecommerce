@@ -2,6 +2,7 @@ import matrix from "@technova/permissions/default-matrix.json";
 import {
   assignableRoles,
   canCant,
+  inviteRoles,
   isLastActiveOwner,
   rowActions,
   type RoleInfo,
@@ -52,6 +53,11 @@ describe("assignableRoles", () => {
         .map((r) => r.key)
         .sort(),
     ).toEqual(["sales_showroom", "warehouse_stock"]);
+  });
+  it("nobody is invited as Owner", () => {
+    const keys = inviteRoles(assignableRoles(ownerMe, roles)).map((r) => r.key);
+    expect(keys).not.toContain("owner");
+    expect(keys).toHaveLength(roles.length - 1);
   });
   it("other roles may give none", () => {
     expect(assignableRoles(supportMe, roles)).toEqual([]);

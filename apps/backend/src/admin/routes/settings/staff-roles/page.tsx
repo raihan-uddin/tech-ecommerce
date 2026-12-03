@@ -20,12 +20,15 @@ import { EllipsisHorizontal } from "@medusajs/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiPending, Help, NoAccess, PageHeader } from "../../../components/notices";
+import { shortDay } from "../../../lib/dates";
+import { useLang } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorMessage, isApiMissing } from "../../../lib/sdk";
 import {
   assignableRoles,
   canCant,
   displayName,
+  inviteRoles,
   rowActions,
   type RoleInfo,
   type StaffRow,
@@ -63,34 +66,32 @@ async function sendInvite(email: string, role: string) {
 }
 
 function RolePreview({ role }: { role: RoleInfo }) {
-  const en = canCant(role, "en");
-  const bn = canCant(role, "bn");
+  const { lang, t } = useLang();
+  const { can, cannot } = canCant(role, lang);
   return (
-    <div className="flex flex-col gap-y-3">
-      <Help en={role.description.en} bn={role.description.bn} />
+    <div lang={lang} className="flex flex-col gap-y-3">
+      <Help {...role.description} />
       <div>
         <Text size="small" weight="plus">
-          Can · পারবেন
+          {t({ en: "Can", bn: "পারবেন" })}
         </Text>
         <ul className="list-disc pl-5">
-          {en.can.map((s, i) => (
+          {can.map((s) => (
             <li key={s}>
-              <Text size="small">
-                {s} <span className="text-ui-fg-muted">· {bn.can[i]}</span>
-              </Text>
+              <Text size="small">{s}</Text>
             </li>
           ))}
         </ul>
       </div>
       <div>
         <Text size="small" weight="plus">
-          Can’t · পারবেন না
+          {t({ en: "Can’t", bn: "পারবেন না" })}
         </Text>
         <ul className="list-disc pl-5">
-          {en.cannot.map((s, i) => (
+          {cannot.map((s) => (
             <li key={s}>
               <Text size="small" className="text-ui-fg-subtle">
-                {s} <span className="text-ui-fg-muted">· {bn.cannot[i]}</span>
+                {s}
               </Text>
             </li>
           ))}
@@ -101,15 +102,16 @@ function RolePreview({ role }: { role: RoleInfo }) {
 }
 
 function RoleSelect(props: { roles: RoleInfo[]; value: string; onChange: (v: string) => void }) {
+  const { t } = useLang();
   return (
     <Select value={props.value} onValueChange={props.onChange}>
       <Select.Trigger>
-        <Select.Value placeholder="Pick a role · ভূমিকা বেছে নিন" />
+        <Select.Value placeholder={t({ en: "Pick a role", bn: "ভূমিকা বেছে নিন" })} />
       </Select.Trigger>
       <Select.Content>
         {props.roles.map((r) => (
           <Select.Item key={r.key} value={r.key}>
-            {r.name.en} · {r.name.bn}
+            {t(r.name)}
           </Select.Item>
         ))}
       </Select.Content>
@@ -118,6 +120,7 @@ function RoleSelect(props: { roles: RoleInfo[]; value: string; onChange: (v: str
 }
 
 function InviteDrawer({ roles }: { roles: RoleInfo[] }) {
+  const { t } = useLang();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -126,7 +129,7 @@ function InviteDrawer({ roles }: { roles: RoleInfo[] }) {
   const invite = useMutation({
     mutationFn: () => sendInvite(email.trim(), roleKey),
     onSuccess: () => {
-      toast.success(`Invite sent to ${email}`);
+      toast.success(t({ en: `Invite sent to ${email}`, bn: `${email}-এ আমন্ত্রণ পাঠানো হয়েছে` }));
       qc.invalidateQueries({ queryKey: ["invites"] });
       setOpen(false);
       setEmail("");
@@ -137,15 +140,15 @@ function InviteDrawer({ roles }: { roles: RoleInfo[] }) {
   return (
     <Drawer open={open} onOpenChange={setOpen}>
       <Drawer.Trigger asChild>
-        <Button size="small">Invite staff</Button>
+        <Button size="small">{t({ en: "Invite staff", bn: "কর্মী আমন্ত্রণ করুন" })}</Button>
       </Drawer.Trigger>
       <Drawer.Content>
         <Drawer.Header>
-          <Drawer.Title>Invite staff · কর্মী আমন্ত্রণ</Drawer.Title>
+          <Drawer.Title>{t({ en: "Invite staff", bn: "কর্মী আমন্ত্রণ" })}</Drawer.Title>
         </Drawer.Header>
         <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
           <div className="flex flex-col gap-y-1">
-            <Label htmlFor="invite-email">Email · ইমেইল</Label>
+            <Label htmlFor="invite-email">{t({ en: "Email", bn: "ইমেইল" })}</Label>
             <Input
               id="invite-email"
               type="email"
@@ -154,21 +157,21 @@ function InviteDrawer({ roles }: { roles: RoleInfo[] }) {
             />
           </div>
           <div className="flex flex-col gap-y-1">
-            <Label>Role · ভূমিকা</Label>
+            <Label>{t({ en: "Role", bn: "ভূমিকা" })}</Label>
             <RoleSelect roles={roles} value={roleKey} onChange={setRoleKey} />
           </div>
           {role && <RolePreview role={role} />}
         </Drawer.Body>
         <Drawer.Footer>
           <Drawer.Close asChild>
-            <Button variant="secondary">Cancel</Button>
+            <Button variant="secondary">{t({ en: "Cancel", bn: "বাতিল" })}</Button>
           </Drawer.Close>
           <Button
             disabled={!email.includes("@") || !role}
             isLoading={invite.isPending}
             onClick={() => invite.mutate()}
           >
-            Send invite
+            {t({ en: "Send invite", bn: "আমন্ত্রণ পাঠান" })}
           </Button>
         </Drawer.Footer>
       </Drawer.Content>
@@ -182,13 +185,14 @@ function ChangeRoleDrawer(props: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
+  const { t } = useLang();
   const qc = useQueryClient();
   const [roleKey, setRoleKey] = useState(props.row.role ?? "");
   const role = props.roles.find((r) => r.key === roleKey);
   const save = useMutation({
     mutationFn: () => apiPost(`/admin/users/${props.row.id}/role`, { role: roleKey }),
     onSuccess: () => {
-      toast.success("Role changed");
+      toast.success(t({ en: "Role changed", bn: "ভূমিকা বদলানো হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["staff"] });
       props.onOpenChange(false);
     },
@@ -198,7 +202,9 @@ function ChangeRoleDrawer(props: {
     <Drawer open={props.open} onOpenChange={props.onOpenChange}>
       <Drawer.Content>
         <Drawer.Header>
-          <Drawer.Title>Change role: {displayName(props.row)}</Drawer.Title>
+          <Drawer.Title>
+            {t({ en: "Change role", bn: "ভূমিকা বদলান" })}: {displayName(props.row)}
+          </Drawer.Title>
         </Drawer.Header>
         <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
           {roleKey === "developer" && (
@@ -212,10 +218,10 @@ function ChangeRoleDrawer(props: {
         </Drawer.Body>
         <Drawer.Footer>
           <Drawer.Close asChild>
-            <Button variant="secondary">Cancel</Button>
+            <Button variant="secondary">{t({ en: "Cancel", bn: "বাতিল" })}</Button>
           </Drawer.Close>
           <Button disabled={!role} isLoading={save.isPending} onClick={() => save.mutate()}>
-            Save
+            {t({ en: "Save", bn: "সেভ করুন" })}
           </Button>
         </Drawer.Footer>
       </Drawer.Content>
@@ -231,6 +237,7 @@ function StaffTableRow(props: {
   pending: boolean;
 }) {
   const { row } = props;
+  const { t } = useLang();
   const { me } = usePermissions();
   const { data: current } = useQuery({
     queryKey: ["users-me"],
@@ -245,7 +252,11 @@ function StaffTableRow(props: {
   const toggle = useMutation({
     mutationFn: (on: boolean) => apiPost(`/admin/users/${row.id}/${on ? "enable" : "disable"}`, {}),
     onSuccess: (_d, on) => {
-      toast.success(on ? "Account switched on" : "Account switched off");
+      toast.success(
+        on
+          ? t({ en: "Account switched on", bn: "অ্যাকাউন্ট চালু হয়েছে" })
+          : t({ en: "Account switched off", bn: "অ্যাকাউন্ট বন্ধ হয়েছে" }),
+      );
       qc.invalidateQueries({ queryKey: ["staff"] });
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -254,11 +265,16 @@ function StaffTableRow(props: {
   async function setActive(on: boolean) {
     if (!on) {
       const ok = await prompt({
-        title: `Switch off ${displayName(row)}?`,
-        description:
-          "They are signed out at once and cannot use the admin until switched on again. · সঙ্গে সঙ্গে সাইন আউট হবেন।",
-        confirmText: "Switch off",
-        cancelText: "Cancel",
+        title: t({
+          en: `Switch off ${displayName(row)}?`,
+          bn: `${displayName(row)}-এর অ্যাকাউন্ট বন্ধ করবেন?`,
+        }),
+        description: t({
+          en: "They are signed out at once and cannot use the admin until switched on again.",
+          bn: "সঙ্গে সঙ্গে সাইন আউট হবেন এবং আবার চালু না করা পর্যন্ত অ্যাডমিন ব্যবহার করতে পারবেন না।",
+        }),
+        confirmText: t({ en: "Switch off", bn: "বন্ধ করুন" }),
+        cancelText: t({ en: "Cancel", bn: "বাতিল" }),
       });
       if (!ok) return;
     }
@@ -272,24 +288,26 @@ function StaffTableRow(props: {
           <Text size="small" weight="plus">
             {displayName(row)}
           </Text>
-          <Text size="small" className="text-ui-fg-subtle">
-            {row.email}
-          </Text>
+          {displayName(row) !== row.email && (
+            <Text size="small" className="text-ui-fg-subtle">
+              {row.email}
+            </Text>
+          )}
         </div>
       </Table.Cell>
       <Table.Cell>
         {role ? (
-          `${role.name.en} · ${role.name.bn}`
+          t(role.name)
         ) : props.pending ? (
           "—"
         ) : (
           <Badge color="orange" size="2xsmall">
-            No role yet · ভূমিকা নেই
+            {t({ en: "No role yet", bn: "এখনো ভূমিকা নেই" })}
           </Badge>
         )}
         {actions.note && (
           <Text size="xsmall" className="text-ui-fg-muted">
-            {actions.note.en}
+            {t(actions.note)}
           </Text>
         )}
       </Table.Cell>
@@ -301,11 +319,11 @@ function StaffTableRow(props: {
             checked={!row.disabled}
             disabled={toggle.isPending}
             onCheckedChange={setActive}
-            aria-label={`Account on for ${row.email}`}
+            aria-label={t({ en: `Account on for ${row.email}`, bn: `${row.email}-এর অ্যাকাউন্ট চালু` })}
           />
         ) : (
           <Badge color={row.disabled ? "grey" : "green"} size="2xsmall">
-            {row.disabled ? "Off · বন্ধ" : "On · চালু"}
+            {row.disabled ? t({ en: "Off", bn: "বন্ধ" }) : t({ en: "On", bn: "চালু" })}
           </Badge>
         )}
       </Table.Cell>
@@ -313,19 +331,25 @@ function StaffTableRow(props: {
         {(actions.changeRole || (props.pending && actions.toggleActive)) && (
           <DropdownMenu>
             <DropdownMenu.Trigger asChild>
-              <IconButton size="small" variant="transparent" aria-label="Actions">
+              <IconButton size="small" variant="transparent" aria-label={t({ en: "Actions", bn: "কাজ" })}>
                 <EllipsisHorizontal />
               </IconButton>
             </DropdownMenu.Trigger>
             <DropdownMenu.Content>
               {actions.changeRole && (
-                <DropdownMenu.Item onClick={() => setEditing(true)}>Change role</DropdownMenu.Item>
+                <DropdownMenu.Item onClick={() => setEditing(true)}>
+                  {t({ en: "Change role", bn: "ভূমিকা বদলান" })}
+                </DropdownMenu.Item>
               )}
               {/* While the staff API is pending the on/off state is unknown: offer both. */}
               {props.pending && actions.toggleActive && (
                 <>
-                  <DropdownMenu.Item onClick={() => setActive(true)}>Switch on</DropdownMenu.Item>
-                  <DropdownMenu.Item onClick={() => setActive(false)}>Switch off</DropdownMenu.Item>
+                  <DropdownMenu.Item onClick={() => setActive(true)}>
+                    {t({ en: "Switch on", bn: "চালু করুন" })}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item onClick={() => setActive(false)}>
+                    {t({ en: "Switch off", bn: "বন্ধ করুন" })}
+                  </DropdownMenu.Item>
                 </>
               )}
             </DropdownMenu.Content>
@@ -345,6 +369,7 @@ function StaffTableRow(props: {
 }
 
 function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: boolean }) {
+  const { lang, t } = useLang();
   const qc = useQueryClient();
   const { data } = useQuery({
     queryKey: ["invites"],
@@ -357,7 +382,11 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
         ? apiPost(`/admin/invites/${id}/resend`, {})
         : apiDelete(`/admin/invites/${id}`),
     onSuccess: (_d, v) => {
-      toast.success(v.kind === "resend" ? "Invite sent again" : "Invite cancelled");
+      toast.success(
+        v.kind === "resend"
+          ? t({ en: "Invite sent again", bn: "আমন্ত্রণ আবার পাঠানো হয়েছে" })
+          : t({ en: "Invite cancelled", bn: "আমন্ত্রণ বাতিল হয়েছে" }),
+      );
       qc.invalidateQueries({ queryKey: ["invites"] });
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -366,9 +395,12 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
   return (
     <Container className="divide-y p-0">
       <PageHeader
-        title="Waiting invites"
-        en="People who have not accepted yet. After they accept, give them their role above."
-        bn="যাঁরা এখনো আমন্ত্রণ গ্রহণ করেননি। গ্রহণের পর ওপরে তাঁদের ভূমিকা দিন।"
+        title={{ en: "Waiting invites", bn: "অপেক্ষায় থাকা আমন্ত্রণ" }}
+        help={{
+          en: "People who have not accepted yet. They get the chosen role when they accept; check it above afterwards.",
+          bn: "যাঁরা এখনো আমন্ত্রণ গ্রহণ করেননি। গ্রহণ করলে বেছে নেওয়া ভূমিকা পাবেন; পরে ওপরে মিলিয়ে দেখুন।",
+        }}
+        langSwitch={false}
       />
       <Table>
         <Table.Body>
@@ -378,14 +410,14 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
             return (
               <Table.Row key={i.id}>
                 <Table.Cell>{i.email}</Table.Cell>
-                <Table.Cell>{role ? role.name.en : "—"}</Table.Cell>
+                <Table.Cell>{role ? t(role.name) : "—"}</Table.Cell>
                 <Table.Cell>
                   {expired ? (
                     <Badge color="red" size="2xsmall">
-                      Expired
+                      {t({ en: "Expired", bn: "মেয়াদ শেষ" })}
                     </Badge>
                   ) : (
-                    new Date(i.expires_at).toLocaleDateString("en-GB")
+                    shortDay(i.expires_at, lang)
                   )}
                 </Table.Cell>
                 <Table.Cell className="text-right">
@@ -396,14 +428,14 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
                         variant="secondary"
                         onClick={() => act.mutate({ id: i.id, kind: "resend" })}
                       >
-                        Resend
+                        {t({ en: "Resend", bn: "আবার পাঠান" })}
                       </Button>
                       <Button
                         size="small"
                         variant="transparent"
                         onClick={() => act.mutate({ id: i.id, kind: "revoke" })}
                       >
-                        Cancel invite
+                        {t({ en: "Cancel invite", bn: "আমন্ত্রণ বাতিল করুন" })}
                       </Button>
                     </div>
                   )}
@@ -418,6 +450,7 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
 }
 
 const StaffRolesPage = () => {
+  const { t } = useLang();
   const { me, canAny, isLoading } = usePermissions();
   const allowed = canAny("staff.manage", "staff.invite_limited");
   const staffQ = useQuery({ queryKey: ["staff"], queryFn: loadStaff, enabled: allowed });
@@ -437,10 +470,12 @@ const StaffRolesPage = () => {
     <div className="flex flex-col gap-y-3">
       <Container className="divide-y p-0">
         <PageHeader
-          title="Roles & staff"
-          en="Each person has one role. The role decides what they can see and change."
-          bn="প্রত্যেকের একটি ভূমিকা থাকে। ভূমিকা অনুযায়ী তিনি কী দেখতে ও বদলাতে পারবেন তা ঠিক হয়।"
-          actions={assignable.length > 0 && <InviteDrawer roles={assignable} />}
+          title={{ en: "Roles & staff", bn: "ভূমিকা ও কর্মী" }}
+          help={{
+            en: "Each person has one role. The role decides what they can see and change.",
+            bn: "প্রত্যেকের একটি ভূমিকা থাকে। ভূমিকা অনুযায়ী তিনি কী দেখতে ও বদলাতে পারবেন তা ঠিক হয়।",
+          }}
+          actions={assignable.length > 0 && <InviteDrawer roles={inviteRoles(assignable)} />}
         />
         {staffQ.data?.pending && <ApiPending api="GET /admin/staff" />}
         {staffQ.isError && (
@@ -451,9 +486,9 @@ const StaffRolesPage = () => {
         <Table>
           <Table.Header>
             <Table.Row>
-              <Table.HeaderCell>Name</Table.HeaderCell>
-              <Table.HeaderCell>Role</Table.HeaderCell>
-              <Table.HeaderCell>Account on</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Name", bn: "নাম" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Role", bn: "ভূমিকা" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Account on", bn: "অ্যাকাউন্ট চালু" })}</Table.HeaderCell>
               <Table.HeaderCell />
             </Table.Row>
           </Table.Header>
