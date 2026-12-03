@@ -1,0 +1,28 @@
+{
+  "$comment": "Colour themes for this client. figmaMode = mode name in the Figma 'Theme Colors' collection (packages/tokens/figma/variables.json). overrides = code-side contrast fixes per appearance, see docs/design/design-system.md §8.",
+  "themes": [
+    {
+      "id": "arvex",
+      "label": "Arvex",
+      "figmaMode": "Client · Arvex Technologies",
+      "overrides": {
+        "dark": {
+          "brand-primary-text": "#6E8DEB",
+          "brand-accent-text": "#6E8DEB"
+        }
+      },
+      "notes": "Dark overrides: brand text lightened to reach 4.5:1 on its -soft background (Figma dark values fail). Copy to Figma _dark/brand/*."
+    },
+    {
+      "id": "arvex-opt2",
+      "label": "Arvex option 2 · Navy + Amber",
+      "figmaMode": "Arvex · Option 2 · Navy + Amber",
+      "overrides": {
+        "dark": {
+          "brand-primary-text": "#6E8DEB"
+        }
+      },
+      "notes": "Dark overrides: brand text lightened to reach 4.5:1 on its -soft background (Figma dark values fail). Copy to Figma _dark/brand/*."
+    }
+  ]
+}

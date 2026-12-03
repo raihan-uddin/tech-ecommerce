@@ -1,0 +1,108 @@
+// Pure generators for the CSS outputs. The build script writes them to dist/.
+import { COLOR_TOKENS } from './semantic.ts';
+import { BREAKPOINT, COMPONENT_RADIUS, FONT, LAYOUT, RADIUS, SHADOW, TEXT, rem } from './scales.ts';
+import type { ResolvedTheme } from './model.ts';
+
+const HEADER = (what: string) =>
+  `/* @technova/tokens: ${what}. Generated from packages/tokens/figma/variables.json; do not edit. */\n`;
+
+/** Runtime CSS variable for a token name. */
+export const cssVar = (name: string) => `--tn-${name}`;
+
+const decls = (entries: [string, string][], indent = '  ') => entries.map(([k, v]) => `${indent}${k}: ${v};`).join('\n');
+
+/** base.css: everything that does not depend on the theme. */
+export function baseCss(): string {
+  const vars: [string, string][] = [
+    ['--tn-font-sans', FONT.sans],
+    ['--tn-font-display', FONT.display],
+    ['--tn-font-bangla', FONT.bangla],
+    ['--tn-font-mono', FONT.mono],
+    ...Object.entries(RADIUS).map(([k, v]): [string, string] => [`--tn-radius-${k}`, v === 9999 ? '9999px' : rem(v)]),
+    ...Object.entries(COMPONENT_RADIUS).map(([k, v]): [string, string] => [`--tn-radius-${k}`, v]),
+    ...Object.entries(SHADOW).map(([k, v]): [string, string] => [`--tn-shadow-${k}`, v]),
+    ...TEXT.flatMap((t): [string, string][] => [
+      [`--tn-text-${t.name}-size`, rem(t.size)],
+      [`--tn-text-${t.name}-leading`, rem(t.leading)],
+      [`--tn-text-${t.name}-weight`, String(t.weight)],
+    ]),
+    ['--tn-container', rem(LAYOUT.container)],
+    ['--tn-gutter', rem(LAYOUT.gutterMobile)],
+    ['--tn-section-gap', rem(LAYOUT.sectionGap)],
+  ];
+  const bangla: [string, string][] = TEXT.map((t) => [`--tn-text-${t.name}-leading`, rem(t.bn)]);
+  return (
+    HEADER('base tokens (fonts, radius, shadows, type scale, layout)') +
+    `:root {\n${decls(vars)}\n}\n\n` +
+    `@media (min-width: ${BREAKPOINT.md}px) {\n  :root {\n    --tn-gutter: ${rem(LAYOUT.gutterTablet)};\n  }\n}\n\n` +
+    '/* Bangla (design-system.md §4.3): taller line heights for Hind Siliguri. Never add letter-spacing or text-transform to Bangla text. */\n' +
+    `:lang(bn) {\n${decls(bangla)}\n}\n`
+  );
+}
+
+/** One theme file: light values, dark overrides, and "follow the system" dark. */
+export function themeCss(theme: ResolvedTheme): string {
+  const sel = `[data-theme="${theme.id}"]`;
+  const light = Object.entries(theme.colors.light).map(([k, v]): [string, string] => [cssVar(k), v]);
+  const darkDiff = Object.entries(theme.colors.dark)
+    .filter(([k, v]) => theme.colors.light[k] !== v)
+    .map(([k, v]): [string, string] => [cssVar(k), v]);
+  const darkBlock = decls(darkDiff, '    ');
+  return (
+    HEADER(`theme "${theme.id}" (${theme.label}; Figma mode "${theme.figmaMode}")`) +
+    `${sel} {\n  color-scheme: light;\n${decls(light)}\n}\n\n` +
+    `${sel}[data-appearance="dark"] {\n  color-scheme: dark;\n${decls(darkDiff)}\n}\n\n` +
+    `@media (prefers-color-scheme: dark) {\n  ${sel}[data-appearance="system"] {\n    color-scheme: dark;\n${darkBlock}\n  }\n}\n`
+  );
+}
+
+/**
+ * Tailwind v4 theme ("preset"). Import after tailwindcss:
+ *   @import "tailwindcss";
+ *   @import "@technova/tokens/tailwind.css";
+ * Default palettes, radii, shadows, fonts, type sizes and breakpoints are
+ * removed so only token utilities exist (bg-blue-500 does not compile).
+ */
+export function tailwindCss(): string {
+  const colors = COLOR_TOKENS.map((t): [string, string] => [`--color-${t.tailwind}`, `var(${cssVar(t.name)})`]);
+  const text = TEXT.flatMap((t): [string, string][] => [
+    [`--text-${t.name}`, `var(--tn-text-${t.name}-size)`],
+    [`--text-${t.name}--line-height`, `var(--tn-text-${t.name}-leading)`],
+    [`--text-${t.name}--font-weight`, `var(--tn-text-${t.name}-weight)`],
+  ]);
+  const entries: [string, string][] = [
+    ['--color-*', 'initial'],
+    ['--color-transparent', 'transparent'],
+    ['--color-current', 'currentColor'],
+    ...colors,
+    ['--font-*', 'initial'],
+    ['--font-sans', 'var(--tn-font-sans)'],
+    ['--font-display', 'var(--tn-font-display)'],
+    ['--font-bangla', 'var(--tn-font-bangla)'],
+    ['--font-mono', 'var(--tn-font-mono)'],
+    ['--default-font-family', 'var(--tn-font-sans)'],
+    ['--default-mono-font-family', 'var(--tn-font-mono)'],
+    ['--text-*', 'initial'],
+    ...text,
+    ['--radius-*', 'initial'],
+    ...Object.keys(RADIUS).map((k): [string, string] => [`--radius-${k}`, `var(--tn-radius-${k})`]),
+    ...Object.keys(COMPONENT_RADIUS).map((k): [string, string] => [`--radius-${k}`, `var(--tn-radius-${k})`]),
+    ['--shadow-*', 'initial'],
+    ...Object.keys(SHADOW).map((k): [string, string] => [`--shadow-${k}`, `var(--tn-shadow-${k})`]),
+    ['--breakpoint-*', 'initial'],
+    ...Object.entries(BREAKPOINT).map(([k, v]): [string, string] => [`--breakpoint-${k}`, rem(v)]),
+    ['--container-page', 'var(--tn-container)'],
+    ['--spacing', '0.25rem'],
+    ['--spacing-gutter', 'var(--tn-gutter)'],
+    ['--spacing-section', 'var(--tn-section-gap)'],
+  ];
+  return (
+    HEADER('Tailwind v4 theme') +
+    '/* Dark utilities follow data-appearance on <html> (lead decision 3 Dec 2026). */\n' +
+    '@custom-variant dark {\n' +
+    '  &:where([data-appearance="dark"], [data-appearance="dark"] *) {\n    @slot;\n  }\n' +
+    '  @media (prefers-color-scheme: dark) {\n' +
+    '    &:where([data-appearance="system"], [data-appearance="system"] *) {\n      @slot;\n    }\n  }\n}\n\n' +
+    `@theme inline {\n${decls(entries)}\n}\n`
+  );
+}

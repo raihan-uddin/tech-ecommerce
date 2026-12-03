@@ -1,0 +1,40 @@
+{
+  "$comment": "Colour themes for this client. figmaMode = mode name in the Figma 'Theme Colors' collection (packages/tokens/figma/variables.json). overrides = code-side contrast fixes per appearance, see docs/design/design-system.md §8.",
+  "themes": [
+    {
+      "id": "tmebd",
+      "label": "TMEBD",
+      "figmaMode": "Client · The Mihan Engineer’s",
+      "overrides": {
+        "dark": {
+          "brand-primary-text": "#5D97E9",
+          "brand-accent-text": "#5D97E9"
+        }
+      },
+      "notes": "Dark overrides: brand text lightened to reach 4.5:1 on its -soft background (Figma dark values fail). Copy to Figma _dark/brand/*."
+    },
+    {
+      "id": "tmebd-opt2",
+      "label": "TMEBD option 2 · Blue + Amber",
+      "figmaMode": "Mihan · Option 2 · Blue + Amber",
+      "overrides": {
+        "dark": {
+          "brand-primary-text": "#5D97E9"
+        }
+      },
+      "notes": "Dark overrides: brand text lightened to reach 4.5:1 on its -soft background (Figma dark values fail). Copy to Figma _dark/brand/*."
+    },
+    {
+      "id": "tmebd-opt3",
+      "label": "TMEBD option 3 · Navy + Green",
+      "figmaMode": "Mihan · Option 3 · Navy + Green",
+      "overrides": {
+        "dark": {
+          "brand-primary-text": "#5D97E9",
+          "brand-accent-text": "#50A18A"
+        }
+      },
+      "notes": "Dark overrides: brand text lightened to reach 4.5:1 on its -soft background (Figma dark values fail). Copy to Figma _dark/brand/*."
+    }
+  ]
+}
