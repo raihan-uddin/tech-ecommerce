@@ -1,0 +1,57 @@
+{
+  "$comment": "Template themes (white-label demo palettes). Same format as clients/<id>/theme.json.",
+  "themes": [
+    {
+      "id": "blue-orange",
+      "label": "Blue + Orange",
+      "figmaMode": "Theme 1 · Blue + Orange",
+      "overrides": {
+        "dark": {
+          "brand-primary-text": "#6C8DE6",
+          "brand-accent-text": "#D47954"
+        }
+      },
+      "notes": "Dark overrides: brand text lightened to reach 4.5:1 on its -soft background (Figma dark values fail). Copy to Figma _dark/brand/*."
+    },
+    {
+      "id": "emerald-amber",
+      "label": "Emerald + Amber",
+      "figmaMode": "Theme 2 · Emerald + Amber",
+      "overrides": {
+        "dark": {
+          "brand-primary-text": "#50A18A"
+        }
+      },
+      "notes": "Dark overrides: brand text lightened to reach 4.5:1 on its -soft background (Figma dark values fail). Copy to Figma _dark/brand/*."
+    },
+    {
+      "id": "crimson-sky",
+      "label": "Crimson + Sky",
+      "figmaMode": "Theme 3 · Crimson + Sky",
+      "overrides": {
+        "dark": {
+          "brand-primary-text": "#D66882",
+          "brand-accent-text": "#549AC0"
+        }
+      },
+      "notes": "Dark overrides: brand text lightened to reach 4.5:1 on its -soft background (Figma dark values fail). Copy to Figma _dark/brand/*."
+    },
+    {
+      "id": "yellow-black",
+      "label": "Yellow + Black",
+      "figmaMode": "Theme 4 · Yellow + Black"
+    },
+    {
+      "id": "violet-pink",
+      "label": "Violet + Pink",
+      "figmaMode": "Theme 5 · Violet + Pink",
+      "overrides": {
+        "dark": {
+          "brand-primary-text": "#A377E7",
+          "brand-accent-text": "#E5659E"
+        }
+      },
+      "notes": "Dark overrides: brand text lightened to reach 4.5:1 on its -soft background (Figma dark values fail). Copy to Figma _dark/brand/*."
+    }
+  ]
+}
