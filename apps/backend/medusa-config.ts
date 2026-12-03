@@ -17,6 +17,43 @@ function secret(name: "JWT_SECRET" | "COOKIE_SECRET"): string {
   throw new Error(`${name} is not set (NODE_ENV=${process.env.NODE_ENV ?? "unset"})`);
 }
 
+// Media on Cloudflare R2 (#22): public bucket for media, separate private bucket for exports
+// (R2 has no per-object ACLs). Without S3_BUCKET (local dev, tests) Medusa's local file
+// provider is used. Each bucket has its own token, scoped to that bucket only.
+const r2Endpoint = { endpoint: process.env.S3_ENDPOINT, region: process.env.S3_REGION || "auto" };
+const fileModules = process.env.S3_BUCKET
+  ? [
+      {
+        key: Modules.FILE,
+        resolve: "@medusajs/medusa/file",
+        options: {
+          providers: [
+            {
+              resolve: "./src/modules/file-r2",
+              id: "r2",
+              options: {
+                public: {
+                  ...r2Endpoint,
+                  bucket: process.env.S3_BUCKET,
+                  access_key_id: process.env.S3_ACCESS_KEY_ID,
+                  secret_access_key: process.env.S3_SECRET_ACCESS_KEY,
+                  file_url: process.env.S3_FILE_URL,
+                },
+                private: {
+                  ...r2Endpoint,
+                  bucket: process.env.S3_PRIVATE_BUCKET,
+                  access_key_id: process.env.S3_PRIVATE_ACCESS_KEY_ID,
+                  secret_access_key: process.env.S3_PRIVATE_SECRET_ACCESS_KEY,
+                },
+                private_url_seconds: Number(process.env.S3_PRIVATE_URL_SECONDS || 300),
+              },
+            },
+          ],
+        },
+      },
+    ]
+  : [];
+
 // Redis-backed infrastructure modules (ADR 0002 §2). Without REDIS_URL (integration
 // tests) Medusa falls back to its in-memory event bus, workflow engine and locking.
 const redisModules = redisUrl
@@ -64,10 +101,13 @@ export default defineConfig({
   },
   modules: [
     ...redisModules,
+    ...fileModules,
     // Catalogue modules (data-model.md §2.1–2.3)
     { resolve: "./src/modules/brand" },
     { resolve: "./src/modules/attribute" },
     { resolve: "./src/modules/pricing-extras" },
+    // Staff roles and permissions (data-model.md §2.9); our own, not Medusa Enterprise RBAC.
+    { resolve: "./src/modules/staff-rbac" },
     {
       // COD = Medusa's built-in pp_system_default; pay at showroom = pp_showroom_default (#625).
       resolve: "@medusajs/medusa/payment",

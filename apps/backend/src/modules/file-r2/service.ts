@@ -1,0 +1,120 @@
+import type { Logger } from "@medusajs/framework/types";
+import { AbstractFileProviderService } from "@medusajs/framework/utils";
+import S3Provider from "@medusajs/medusa/file-s3";
+
+/**
+ * File provider for Cloudflare R2 (#22). R2 has no per-object ACLs, so private files (exports)
+ * go to a **separate private bucket**, read only through short-lived presigned URLs; public
+ * media stays in the public bucket served from `media.<domain>`.
+ *
+ * Routing: uploads with `access: "private"` go to the private bucket under the key prefix
+ * `private/`; every other call on a `private/…` key goes to the private bucket too.
+ */
+
+type S3Options = {
+  endpoint: string;
+  region?: string;
+  bucket: string;
+  access_key_id: string;
+  secret_access_key: string;
+  file_url: string;
+  prefix?: string;
+  download_file_duration?: number;
+  acl?: false;
+};
+
+export type R2FileOptions = {
+  public: Omit<S3Options, "prefix" | "acl">;
+  private: Omit<S3Options, "prefix" | "acl" | "file_url">;
+  /** Presigned download lifetime for private files, seconds (default 300). */
+  private_url_seconds?: number;
+};
+
+export const PRIVATE_PREFIX = "private/";
+
+type PresignedUpload = {
+  filename: string;
+  mimeType?: string;
+  access?: "public" | "private";
+  expiresIn?: number;
+};
+type FileService = InstanceType<typeof AbstractFileProviderService> & {
+  getPresignedUploadUrl(file: PresignedUpload): Promise<{ url: string; key: string }>;
+};
+type S3Ctor = new (deps: { logger: Logger }, options: S3Options) => FileService;
+const S3FileService = (S3Provider as unknown as { services: S3Ctor[] }).services[0]!;
+
+type Upload = Parameters<FileService["upload"]>[0];
+type Key = { fileKey: string };
+
+class R2FileProviderService extends AbstractFileProviderService {
+  static identifier = "r2";
+  protected public_: FileService;
+  protected private_: FileService;
+
+  constructor(
+    deps: { logger: Logger },
+    options: R2FileOptions,
+    make: (o: S3Options) => FileService = (o) => new S3FileService(deps, o),
+  ) {
+    super();
+    // R2 rejects ACL headers: omit them (acl: false).
+    this.public_ = make({ ...options.public, acl: false });
+    this.private_ = make({
+      ...options.private,
+      // Never a public address: private files are reached only by presigned URL.
+      file_url: `r2-private://${options.private.bucket}`,
+      prefix: PRIVATE_PREFIX,
+      acl: false,
+      download_file_duration: options.private_url_seconds ?? 300,
+    });
+  }
+
+  static validateOptions(options: Record<string, unknown>) {
+    const o = options as Partial<R2FileOptions>;
+    if (!o.public?.bucket || !o.private?.bucket) {
+      throw new Error("file-r2: both a public and a private bucket are required");
+    }
+    if (o.public.bucket === o.private.bucket) {
+      throw new Error("file-r2: the private bucket must not be the public bucket");
+    }
+  }
+
+  protected for(key: string): FileService {
+    return key.startsWith(PRIVATE_PREFIX) ? this.private_ : this.public_;
+  }
+
+  upload(file: Upload) {
+    return (file.access === "private" ? this.private_ : this.public_).upload(file);
+  }
+
+  async delete(files: Key | Key[]) {
+    const list = Array.isArray(files) ? files : [files];
+    const priv = list.filter((f) => f.fileKey.startsWith(PRIVATE_PREFIX));
+    const pub = list.filter((f) => !f.fileKey.startsWith(PRIVATE_PREFIX));
+    if (priv.length) await this.private_.delete(priv);
+    if (pub.length) await this.public_.delete(pub);
+  }
+
+  getPresignedDownloadUrl(file: Key) {
+    return this.for(file.fileKey).getPresignedDownloadUrl(file);
+  }
+
+  getPresignedUploadUrl(file: PresignedUpload) {
+    return (file.access === "private" ? this.private_ : this.public_).getPresignedUploadUrl(file);
+  }
+
+  getUploadStream(file: Parameters<FileService["getUploadStream"]>[0]) {
+    return (file.access === "private" ? this.private_ : this.public_).getUploadStream(file);
+  }
+
+  getDownloadStream(file: Key) {
+    return this.for(file.fileKey).getDownloadStream(file);
+  }
+
+  getAsBuffer(file: Key) {
+    return this.for(file.fileKey).getAsBuffer(file);
+  }
+}
+
+export default R2FileProviderService;

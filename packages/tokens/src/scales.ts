@@ -12,6 +12,11 @@ export const FONT = {
   /** Theme display font (G6). Inter at launch; a theme can override --tn-font-display. */
   display: "var(--tn-font-sans)",
   bangla: '"Hind Siliguri", "Inter", ui-sans-serif, system-ui, sans-serif',
+  /**
+   * Bangla UI labels shown on English pages (the "বাং" / "বাংলা" language switch): a tiny subset
+   * family first, so English pages never download the full Bengali file (see fonts.ts).
+   */
+  banglaUi: '"Hind Siliguri UI", "Hind Siliguri", "Inter", ui-sans-serif, system-ui, sans-serif',
   mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
 } as const;
 
