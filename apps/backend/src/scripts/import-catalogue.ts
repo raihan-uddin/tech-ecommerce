@@ -47,6 +47,7 @@ export default async function importCatalogueScript({ container, args }: ExecArg
     parent: r.parent || null,
     name: r.name_en!,
     name_bn: r.name_bn?.trim() || undefined,
+    icon: r.icon?.trim() || undefined,
   }));
   // Spec filters per category (#759); a client without the file gets brand filters only.
   const facetsFile = path.join(importDir, "category-facets.csv");
@@ -64,7 +65,8 @@ export default async function importCatalogueScript({ container, args }: ExecArg
   logger.info(
     `${dryRun ? "[dry run] " : ""}${products.length} products: ${counts.create} create, ` +
       `${counts.update} update, ${counts.unchanged} unchanged, ${counts.skip} skip; ` +
-      `${counts.categories} new categories, ${counts.brands} new brands, ` +
+      `${counts.categories} new categories, ${counts.categories_bn} category Bangla names, ` +
+      `${counts.categories_icon} category icons, ${counts.brands} new brands, ` +
       `${counts.category_facets} new category facets, ${counts.attributes_bn} attribute Bangla labels, ` +
       `${counts.shipping_profiles} given the default shipping profile ` +
       `(${Math.round((Date.now() - started) / 1000)} s)`,
