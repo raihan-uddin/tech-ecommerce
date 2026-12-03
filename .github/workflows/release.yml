@@ -1,0 +1,101 @@
+name: Release images
+# On a version tag (vX.Y.Z): build multi-arch images and push them to GHCR (private; GHCR
+# container storage and bandwidth are currently not billed). Servers pull them in
+# infra/scripts/deploy.sh. Tags only, so routine PRs cost no minutes here.
+# Platforms default to amd64 + arm64 (host undecided). Once the host is chosen, set the repo
+# variable IMAGE_PLATFORMS (e.g. "linux/arm64") to stop building the unused one.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build, e.g. v0.1.0
+        required: true
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io/${{ github.repository }}
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  PLATFORMS: ${{ vars.IMAGE_PLATFORMS || 'linux/amd64,linux/arm64' }}
+
+jobs:
+  backend:
+    name: backend image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "refs/tags/${{ env.TAG }}" }
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/backend.Dockerfile
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: ${{ env.REGISTRY }}/backend:${{ env.TAG }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
+  clients:
+    name: list clients
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ids: ${{ steps.ids.outputs.ids }}
+      storefront: ${{ steps.ids.outputs.storefront }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "refs/tags/${{ env.TAG }}" }
+      - id: ids
+        run: |
+          echo "ids=$(ls -d clients/*/ | xargs -n1 basename | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+          if [ -f apps/storefront/package.json ]; then s=true; else s=false; fi
+          echo "storefront=$s" >> "$GITHUB_OUTPUT"
+
+  storefront:
+    # One image per client: NEXT_PUBLIC_* values and the theme are baked at build time (ADR 0004).
+    # Skipped until apps/storefront exists.
+    name: storefront image (${{ matrix.client }})
+    needs: clients
+    if: needs.clients.outputs.storefront == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        client: ${{ fromJSON(needs.clients.outputs.ids) }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "refs/tags/${{ env.TAG }}" }
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/storefront.Dockerfile
+          platforms: ${{ env.PLATFORMS }}
+          build-args: CLIENT=${{ matrix.client }}
+          push: true
+          tags: ${{ env.REGISTRY }}/storefront-${{ matrix.client }}:${{ env.TAG }}
+          cache-from: type=gha,scope=storefront-${{ matrix.client }}
+          cache-to: type=gha,scope=storefront-${{ matrix.client }},mode=max
