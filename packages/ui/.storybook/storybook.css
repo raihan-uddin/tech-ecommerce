@@ -1,0 +1,12 @@
+@import "tailwindcss";
+@import "@technova/tokens/tailwind.css";
+@import "@technova/tokens/fonts.css";
+/* all themes (tokens built without CLIENT) + base tokens */
+@import "@technova/tokens/tokens.css";
+@source "../src";
+
+body {
+  background: var(--tn-surface-page);
+  color: var(--tn-text-primary);
+  font-family: var(--tn-font-sans);
+}
