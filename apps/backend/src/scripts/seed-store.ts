@@ -1,6 +1,7 @@
 import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { loadClient } from "../lib/client";
+import { seedRoles } from "../lib/rbac/seed-roles";
 import { seedStore } from "../lib/seed-store";
 
 /**
@@ -20,4 +21,15 @@ export default async function seedStoreScript({ container }: ExecArgs) {
   // Not a secret (it is sent by every browser), but environment-specific: put it in the
   // storefront's env for this installation.
   logger.info(`Publishable key (MEDUSA_PUBLISHABLE_KEY): ${result.publishableKey}`);
+
+  // Staff roles (#282). Run after `user:bootstrap` so the first admin becomes the Owner.
+  const roles = await seedRoles(container);
+  logger.info(
+    `Roles: created ${roles.created.join(", ") || "none"}; updated ${roles.updated.join(", ") || "none"}`,
+  );
+  logger.info(
+    roles.ownerAssigned
+      ? `Owner role given to the first admin: ${roles.ownerAssigned}`
+      : "Owner: unchanged (already set, or no admin user yet: run user:bootstrap, then seed again)",
+  );
 }
