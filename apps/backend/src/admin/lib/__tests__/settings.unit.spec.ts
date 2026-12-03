@@ -1,69 +1,72 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { defaultSettings } from "@technova/clients/settings";
 import {
   businessErrors,
   fullWeek,
   integrationBody,
+  orderAlertErrors,
+  parseEmails,
   setPath,
   settingsAccess,
   taxErrors,
   type IntegrationField,
 } from "../settings";
 
-describe("businessErrors", () => {
-  it("accepts good BD values", () => {
-    expect(
-      businessErrors({
-        hotline: "01832-298761",
-        whatsapp: "+8801832298761",
-        emails: { info: "info@example.com" },
-        social: { facebook: "https://facebook.com/x" },
-        domain: "example.com",
-        address: { lat: 23.75, lng: 90.39, maps_url: "https://maps.google.com/?q=1" },
-        opening_hours: [{ day: "sat", open: "10:00", close: "20:00" }],
-      }),
-    ).toEqual({});
+type Client = Parameters<typeof defaultSettings>[0];
+/** A client's first settings, as the seed writes them (optional seed blocks default to {}). */
+function seeded(id: string) {
+  const file = path.resolve(__dirname, `../../../../../../clients/${id}/client.json`);
+  const raw = JSON.parse(readFileSync(file, "utf8"));
+  return defaultSettings({ ...raw, seed: { social: {}, legal: {}, ...raw.seed } } as Client);
+}
+
+describe("businessErrors (shared schema)", () => {
+  it.each(["tmebd", "arvex"])("the seeded %s values have no errors", (id) => {
+    expect(businessErrors(seeded(id).business)).toEqual({});
   });
-  it("flags typos with plain messages", () => {
-    const e = businessErrors({
-      whatsapp: "1832298761",
-      emails: { sales: "sales@" },
-      social: { youtube: "youtube.com/x" },
-      domain: "https://example.com",
-      phones: [{ label: "Sales", number: "12" }],
-      opening_hours: [{ day: "fri", open: "20:00", close: "10:00" }],
-    });
-    expect(Object.keys(e).sort()).toEqual([
-      "domain",
-      "emails.sales",
-      "opening_hours.0",
-      "phones.0.number",
-      "social.youtube",
-      "whatsapp",
-    ]);
+  it("maps schema errors to form paths", () => {
+    const b = seeded("tmebd").business;
+    const bad = setPath(setPath(b, "whatsapp", "1832298761"), "emails.sales", "sales@");
+    const e = businessErrors(setPath(bad, "highlights", Array(5).fill({ en: "x", bn: "" })));
     expect(e.whatsapp).toMatch(/01XXXXXXXXX/);
+    expect(Object.keys(e)).toEqual(
+      expect.arrayContaining(["whatsapp", "emails.sales", "highlights"]),
+    );
   });
-  it("closed days need no times", () => {
-    expect(businessErrors({ opening_hours: [{ day: "fri", closed: true }] })).toEqual({});
+  it("closing time must be after opening time", () => {
+    const b = setPath(seeded("tmebd").business, "opening_hours", [
+      { day: "fri", open: "20:00", close: "10:00", closed: false },
+    ]);
+    expect(businessErrors(b)["opening_hours.0"]).toMatch(/after/);
   });
 });
 
 describe("form helpers", () => {
   it("fullWeek keeps saved days in BD week order", () => {
-    const w = fullWeek([{ day: "fri", closed: true }]);
+    const w = fullWeek([{ day: "fri", open: null, close: null, closed: true }]);
     expect(w.map((h) => h.day)).toEqual(["sat", "sun", "mon", "tue", "wed", "thu", "fri"]);
-    expect(w[6]).toEqual({ day: "fri", closed: true });
+    expect(w[6]!.closed).toBe(true);
+    expect(w[0]).toEqual({ day: "sat", open: null, close: null, closed: false });
   });
-  it("setPath copies on write and clears empty strings", () => {
-    const a = { address: { en: { city: "Dhaka" } } };
-    const b = setPath(a, "address.en.street", "Elephant Road");
+  it("setPath copies objects and arrays on write", () => {
+    const a = { address: { en: { city: "Dhaka" } }, phones: [{ number: "1" }, { number: "2" }] };
+    const b = setPath(setPath(a, "address.en.street", "Elephant Road"), "phones.1.number", "3");
     expect(b.address.en).toEqual({ city: "Dhaka", street: "Elephant Road" });
+    expect(b.phones).toEqual([{ number: "1" }, { number: "3" }]);
     expect(a.address.en).toEqual({ city: "Dhaka" });
-    expect(setPath({ hotline: "x" }, "hotline", "").hotline).toBeUndefined();
+    expect(a.phones[1]!.number).toBe("2");
   });
   it("VAT rate must be 0–100", () => {
     expect(taxErrors({ vat_rate_pct: 7.5, prices_include_tax: true })).toEqual({});
     expect(taxErrors({ vat_rate_pct: 120, prices_include_tax: true })).toHaveProperty(
       "vat_rate_pct",
     );
+  });
+  it("order alert emails", () => {
+    expect(parseEmails("a@x.com, b@x.com\nc@x.com")).toEqual(["a@x.com", "b@x.com", "c@x.com"]);
+    expect(orderAlertErrors({ emails: ["a@x.com"] })).toBeNull();
+    expect(orderAlertErrors({ emails: ["nope"] })).not.toBeNull();
   });
 });
 
@@ -89,10 +92,15 @@ describe("settingsAccess", () => {
     expect(settingsAccess(acc)).toEqual({
       view: true,
       edit: false,
+      highlightsOnly: false,
       tax: false,
       integrations: true,
       integrationsEdit: false,
     });
+  });
+  it("Content & SEO sees business details and edits highlights only", () => {
+    const seo = { role: "content_seo", permissions: ["content.publish", "content.view"] };
+    expect(settingsAccess(seo)).toMatchObject({ view: true, edit: false, highlightsOnly: true });
   });
 });
 
@@ -100,14 +108,14 @@ describe("integrationBody", () => {
   const fields: IntegrationField[] = [
     { key: "api_key", label: "API key", secret: true, required: true, value: "••••1234" },
     { key: "from_email", label: "Sender", secret: false, required: true, value: "a@x.com" },
-    { key: "staff_recipients", label: "Alerts", secret: false, required: false, value: null },
+    { key: "reply_to", label: "Reply-to", secret: false, required: false, value: null },
   ];
   it("never sends a blank secret (keeps the stored key) or unchanged fields", () => {
     expect(integrationBody(fields, { api_key: "", from_email: "a@x.com" })).toBeNull();
   });
   it("sends a new secret and changed fields only", () => {
-    expect(
-      integrationBody(fields, { api_key: " xkeysib-new ", staff_recipients: "o@x.com" }),
-    ).toEqual({ values: { api_key: "xkeysib-new", staff_recipients: "o@x.com" } });
+    expect(integrationBody(fields, { api_key: " xkeysib-new ", reply_to: "o@x.com" })).toEqual({
+      values: { api_key: "xkeysib-new", reply_to: "o@x.com" },
+    });
   });
 });

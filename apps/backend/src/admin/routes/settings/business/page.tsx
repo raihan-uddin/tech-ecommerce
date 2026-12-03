@@ -22,12 +22,14 @@ import {
   businessErrors,
   fullWeek,
   integrationBody,
+  orderAlertErrors,
+  parseEmails,
   setPath,
   settingsAccess,
   taxErrors,
   type BusinessSettings,
-  type Highlight,
   type IntegrationField,
+  type OrderAlerts,
   type TaxSettings,
 } from "../../../lib/settings";
 
@@ -41,6 +43,8 @@ const DAY_NAMES = {
   thu: "Thursday · বৃহস্পতিবার",
   fri: "Friday · শুক্রবার",
 } as const;
+const PHONE_LABELS = ["sales", "support", "installation", "accounts", "other"] as const;
+const MAX_HIGHLIGHTS = 4;
 
 function get(obj: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], obj);
@@ -65,24 +69,34 @@ type FormCtx = {
   disabled: boolean;
 };
 
+/**
+ * One input bound to a dotted path. `optional` fields are saved as null when empty (the schema's
+ * nullable fields); required text stays an empty string.
+ */
 function Field(props: {
   ctx: FormCtx;
   path: string;
   label: string;
-  type?: string;
+  type?: "text" | "email" | "url" | "number";
+  optional?: boolean;
   lang?: string;
   placeholder?: string;
   multiline?: boolean;
+  disabled?: boolean;
 }) {
   const { ctx, path } = props;
   const id = `f-${path}`;
-  const v = (get(ctx.value, path) as string | number | undefined) ?? "";
+  const v = get(ctx.value, path) as string | number | null | undefined;
   const err = ctx.errors[path];
+  const toValue = (s: string) => {
+    if (s === "") return props.optional ? null : "";
+    return props.type === "number" ? Number(s) : s;
+  };
   const common = {
     id,
     lang: props.lang,
-    value: String(v),
-    disabled: ctx.disabled,
+    value: v === null || v === undefined ? "" : String(v),
+    disabled: props.disabled ?? ctx.disabled,
     placeholder: props.placeholder,
     "aria-invalid": !!err,
   };
@@ -90,21 +104,12 @@ function Field(props: {
     <div className="flex flex-col gap-y-1">
       <Label htmlFor={id}>{props.label}</Label>
       {props.multiline ? (
-        <Textarea {...common} rows={3} onChange={(e) => ctx.set(path, e.target.value)} />
+        <Textarea {...common} rows={3} onChange={(e) => ctx.set(path, toValue(e.target.value))} />
       ) : (
         <Input
           {...common}
           type={props.type ?? "text"}
-          onChange={(e) =>
-            ctx.set(
-              path,
-              props.type === "number"
-                ? e.target.value === ""
-                  ? ""
-                  : Number(e.target.value)
-                : e.target.value,
-            )
-          }
+          onChange={(e) => ctx.set(path, toValue(e.target.value))}
         />
       )}
       {err && (
@@ -117,7 +122,13 @@ function Field(props: {
 }
 
 /** One text in English and বাংলা. */
-function L10nField(props: { ctx: FormCtx; path: string; label: string; multiline?: boolean }) {
+function L10nField(props: {
+  ctx: FormCtx;
+  path: string;
+  label: string;
+  multiline?: boolean;
+  disabled?: boolean;
+}) {
   return (
     <>
       <Field {...props} path={`${props.path}.en`} label={`${props.label} (English)`} />
@@ -137,7 +148,12 @@ function AddressField({ ctx, part }: { ctx: FormCtx; part: string }) {
   );
 }
 
-function BusinessForm({ initial, canEdit }: { initial: BusinessSettings; canEdit: boolean }) {
+function BusinessForm(props: {
+  initial: BusinessSettings;
+  canEdit: boolean;
+  highlightsOnly: boolean;
+}) {
+  const { initial, canEdit, highlightsOnly } = props;
   const qc = useQueryClient();
   // Seven rows in week order from the start, so error indexes match the rows shown.
   const withWeek = (b: BusinessSettings) => ({ ...b, opening_hours: fullWeek(b.opening_hours) });
@@ -151,6 +167,8 @@ function BusinessForm({ initial, canEdit }: { initial: BusinessSettings; canEdit
     disabled: !canEdit,
   };
   const save = useMutation({
+    // The whole value is saved; for Content & SEO the server accepts it only if nothing but the
+    // highlights changed.
     mutationFn: () => apiPost("/admin/settings/business", { value }),
     onSuccess: () => {
       toast.success("Business details saved. The website updates within a minute.");
@@ -158,10 +176,11 @@ function BusinessForm({ initial, canEdit }: { initial: BusinessSettings; canEdit
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
-  const phones = value.phones ?? [];
-  const hours = value.opening_hours ?? [];
-  const highlights = value.highlights ?? [];
-  const setHighlights = (h: Highlight[]) => ctx.set("highlights", h);
+  const phones = value.phones;
+  const hours = value.opening_hours;
+  const highlights = value.highlights;
+  const canEditHighlights = canEdit || highlightsOnly;
+  const errorCount = Object.keys(errors).length;
 
   return (
     <div className="flex flex-col gap-y-3">
@@ -181,16 +200,32 @@ function BusinessForm({ initial, canEdit }: { initial: BusinessSettings; canEdit
         en="Phone numbers, WhatsApp and emails customers see."
         bn="গ্রাহকরা যে ফোন নম্বর, হোয়াটসঅ্যাপ ও ইমেইল দেখেন।"
       >
-        <Field ctx={ctx} path="hotline" label="Hotline" placeholder="01XXXXXXXXX" />
-        <Field ctx={ctx} path="whatsapp" label="WhatsApp" placeholder="01XXXXXXXXX" />
-        <Field ctx={ctx} path="emails.info" label="Email: general" type="email" />
-        <Field ctx={ctx} path="emails.sales" label="Email: sales" type="email" />
-        <Field ctx={ctx} path="emails.support" label="Email: support" type="email" />
+        <Field ctx={ctx} path="hotline" label="Hotline (mobile)" placeholder="01XXXXXXXXX" />
+        <Field ctx={ctx} path="whatsapp" label="WhatsApp" placeholder="01XXXXXXXXX" optional />
+        <Field ctx={ctx} path="emails.info" label="Email: general" type="email" optional />
+        <Field ctx={ctx} path="emails.sales" label="Email: sales" type="email" optional />
+        <Field ctx={ctx} path="emails.support" label="Email: support" type="email" optional />
         <Field ctx={ctx} path="domain" label="Website domain" placeholder="example.com" />
         {phones.map((p, i) => (
           <div key={i} className="flex items-end gap-x-2 md:col-span-2">
-            <div className="flex-1">
-              <Field ctx={ctx} path={`phones.${i}.label`} label="Phone label (e.g. Installation)" />
+            <div className="flex w-48 flex-col gap-y-1">
+              <Label>Phone for</Label>
+              <Select
+                value={p.label}
+                disabled={!canEdit}
+                onValueChange={(v) => ctx.set(`phones.${i}.label`, v)}
+              >
+                <Select.Trigger aria-label="Phone for">
+                  <Select.Value />
+                </Select.Trigger>
+                <Select.Content>
+                  {PHONE_LABELS.map((l) => (
+                    <Select.Item key={l} value={l}>
+                      {l[0]!.toUpperCase() + l.slice(1)}
+                    </Select.Item>
+                  ))}
+                </Select.Content>
+              </Select>
             </div>
             <div className="flex-1">
               <Field ctx={ctx} path={`phones.${i}.number`} label="Number" />
@@ -216,7 +251,7 @@ function BusinessForm({ initial, canEdit }: { initial: BusinessSettings; canEdit
             <Button
               variant="secondary"
               size="small"
-              onClick={() => ctx.set("phones", [...phones, { label: "", number: "" }])}
+              onClick={() => ctx.set("phones", [...phones, { label: "sales", number: "" }])}
             >
               Add phone number
             </Button>
@@ -232,10 +267,10 @@ function BusinessForm({ initial, canEdit }: { initial: BusinessSettings; canEdit
         {(["shop", "floor", "building", "street", "area", "city", "postcode"] as const).map((k) => (
           <AddressField key={k} ctx={ctx} part={k} />
         ))}
-        <Field ctx={ctx} path="address.country" label="Country" />
-        <Field ctx={ctx} path="address.maps_url" label="Google Maps link" type="url" />
-        <Field ctx={ctx} path="address.lat" label="Latitude" type="number" />
-        <Field ctx={ctx} path="address.lng" label="Longitude" type="number" />
+        <Field ctx={ctx} path="address.country" label="Country code" placeholder="BD" />
+        <Field ctx={ctx} path="address.maps_url" label="Google Maps link" type="url" optional />
+        <Field ctx={ctx} path="address.lat" label="Latitude" type="number" optional />
+        <Field ctx={ctx} path="address.lng" label="Longitude" type="number" optional />
       </Section>
 
       <Section
@@ -260,14 +295,16 @@ function BusinessForm({ initial, canEdit }: { initial: BusinessSettings; canEdit
                 onCheckedChange={(open) => set({ closed: !open })}
                 aria-label={`Open on ${h.day}`}
               />
-              {!h.closed && (
+              {h.closed ? (
+                <Badge size="2xsmall">Closed · বন্ধ</Badge>
+              ) : (
                 <>
                   <Input
                     type="time"
                     className="w-32"
                     value={h.open ?? ""}
                     disabled={!canEdit}
-                    onChange={(e) => set({ open: e.target.value })}
+                    onChange={(e) => set({ open: e.target.value || null })}
                     aria-label={`Opens on ${h.day}`}
                   />
                   <Input
@@ -275,12 +312,11 @@ function BusinessForm({ initial, canEdit }: { initial: BusinessSettings; canEdit
                     className="w-32"
                     value={h.close ?? ""}
                     disabled={!canEdit}
-                    onChange={(e) => set({ close: e.target.value })}
+                    onChange={(e) => set({ close: e.target.value || null })}
                     aria-label={`Closes on ${h.day}`}
                   />
                 </>
               )}
-              {h.closed && <Badge size="2xsmall">Closed · বন্ধ</Badge>}
               {errors[`opening_hours.${i}`] && (
                 <Text size="xsmall" className="text-ui-fg-error">
                   {errors[`opening_hours.${i}`]}
@@ -304,6 +340,7 @@ function BusinessForm({ initial, canEdit }: { initial: BusinessSettings; canEdit
             path={`social.${k}`}
             label={k[0]!.toUpperCase() + k.slice(1)}
             type="url"
+            optional
           />
         ))}
       </Section>
@@ -313,10 +350,10 @@ function BusinessForm({ initial, canEdit }: { initial: BusinessSettings; canEdit
         en="Printed on invoices and the website footer."
         bn="ইনভয়েস ও ওয়েবসাইটের ফুটারে ছাপা হয়।"
       >
-        <Field ctx={ctx} path="legal.trade_licence" label="Trade licence no." />
-        <Field ctx={ctx} path="legal.tin" label="TIN" />
-        <Field ctx={ctx} path="legal.bin" label="BIN (VAT registration)" />
-        <Field ctx={ctx} path="legal.dbid" label="DBID" />
+        <Field ctx={ctx} path="legal.trade_licence" label="Trade licence no." optional />
+        <Field ctx={ctx} path="legal.tin" label="TIN (12 digits)" optional />
+        <Field ctx={ctx} path="legal.bin" label="BIN, VAT registration (9 or 13 digits)" optional />
+        <Field ctx={ctx} path="legal.dbid" label="DBID" optional />
       </Section>
 
       <Section
@@ -341,54 +378,41 @@ function BusinessForm({ initial, canEdit }: { initial: BusinessSettings; canEdit
 
       <Section
         title="Highlights"
-        en="Short promises in the footer, e.g. delivery and warranty. Only write what the shop really offers."
-        bn="ফুটারে ছোট প্রতিশ্রুতি, যেমন ডেলিভারি ও ওয়ারেন্টি। দোকান যা সত্যিই দেয় শুধু তা-ই লিখুন।"
+        en="Up to 4 short promises in the footer, e.g. “Official warranty”. Only write what the shop really offers."
+        bn="ফুটারে সর্বোচ্চ ৪টি ছোট প্রতিশ্রুতি। দোকান যা সত্যিই দেয় শুধু তা-ই লিখুন।"
       >
-        {highlights.map((h, i) => (
-          <div
-            key={i}
-            className="grid grid-cols-1 gap-2 rounded-md border p-3 md:col-span-2 md:grid-cols-2"
-          >
-            <Select
-              value={h.kind ?? "support"}
-              disabled={!canEdit}
-              onValueChange={(v) => ctx.set(`highlights.${i}.kind`, v)}
-            >
-              <Select.Trigger aria-label="Kind">
-                <Select.Value />
-              </Select.Trigger>
-              <Select.Content>
-                <Select.Item value="delivery">Delivery</Select.Item>
-                <Select.Item value="warranty">Warranty</Select.Item>
-                <Select.Item value="installation">
-                  Installation (only if the shop installs)
-                </Select.Item>
-                <Select.Item value="support">Support</Select.Item>
-              </Select.Content>
-            </Select>
-            {canEdit ? (
-              <div className="flex justify-end">
-                <Button
-                  size="small"
-                  variant="transparent"
-                  onClick={() => setHighlights(highlights.filter((_, j) => j !== i))}
-                >
-                  Remove
-                </Button>
-              </div>
-            ) : (
-              <div />
+        {highlights.map((_, i) => (
+          <div key={i} className="flex items-end gap-x-2 md:col-span-2">
+            <div className="grid flex-1 grid-cols-1 gap-2 md:grid-cols-2">
+              <L10nField
+                ctx={ctx}
+                path={`highlights.${i}`}
+                label={`Highlight ${i + 1}`}
+                disabled={!canEditHighlights}
+              />
+            </div>
+            {canEditHighlights && (
+              <Button
+                size="small"
+                variant="transparent"
+                onClick={() =>
+                  ctx.set(
+                    "highlights",
+                    highlights.filter((_, j) => j !== i),
+                  )
+                }
+              >
+                Remove
+              </Button>
             )}
-            <L10nField ctx={ctx} path={`highlights.${i}.title`} label="Title" />
-            <L10nField ctx={ctx} path={`highlights.${i}.text`} label="Text" />
           </div>
         ))}
-        {canEdit && (
+        {canEditHighlights && highlights.length < MAX_HIGHLIGHTS && (
           <div className="md:col-span-2">
             <Button
               size="small"
               variant="secondary"
-              onClick={() => setHighlights([...highlights, { kind: "support", title: {} }])}
+              onClick={() => ctx.set("highlights", [...highlights, { en: "", bn: "" }])}
             >
               Add highlight
             </Button>
@@ -396,18 +420,15 @@ function BusinessForm({ initial, canEdit }: { initial: BusinessSettings; canEdit
         )}
       </Section>
 
-      {canEdit && (
+      {canEditHighlights && (
         <Container className="flex items-center justify-between px-6 py-4">
-          <Text
-            size="small"
-            className={Object.keys(errors).length ? "text-ui-fg-error" : "text-ui-fg-subtle"}
-          >
-            {Object.keys(errors).length
-              ? `Fix ${Object.keys(errors).length} field(s) above before saving.`
+          <Text size="small" className={errorCount ? "text-ui-fg-error" : "text-ui-fg-subtle"}>
+            {errorCount
+              ? `Fix ${errorCount} field(s) above before saving.`
               : "Changes show on the website within a minute."}
           </Text>
           <Button
-            disabled={Object.keys(errors).length > 0}
+            disabled={errorCount > 0}
             isLoading={save.isPending}
             onClick={() => save.mutate()}
           >
@@ -416,6 +437,68 @@ function BusinessForm({ initial, canEdit }: { initial: BusinessSettings; canEdit
         </Container>
       )}
     </div>
+  );
+}
+
+function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["settings", "order_alerts"],
+    queryFn: () => apiGet<{ value: OrderAlerts }>("/admin/settings/order_alerts"),
+    retry: noRetryOn404,
+  });
+  const [text, setText] = useState("");
+  useEffect(() => q.data && setText(q.data.value.emails.join("\n")), [q.data]);
+  const value = { emails: parseEmails(text) };
+  const error = orderAlertErrors(value);
+  const save = useMutation({
+    mutationFn: () => apiPost("/admin/settings/order_alerts", { value }),
+    onSuccess: () => {
+      toast.success("Order alert recipients saved");
+      qc.invalidateQueries({ queryKey: ["settings", "order_alerts"] });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Container className="divide-y p-0">
+      <div className="px-6 py-4">
+        <Heading level="h2">New-order alerts</Heading>
+        <Help
+          en="Staff emails that get a message for every new order (one per line, up to 10)."
+          bn="প্রতিটি নতুন অর্ডারে যে কর্মীদের ইমেইল যাবে (প্রতি লাইনে একটি, সর্বোচ্চ ১০টি)।"
+        />
+      </div>
+      {q.isError && isApiMissing(q.error) ? (
+        <ApiPending api="/admin/settings/order_alerts" />
+      ) : (
+        <div className="flex flex-col gap-y-2 px-6 py-4">
+          <Textarea
+            aria-label="Order alert emails"
+            rows={4}
+            value={text}
+            disabled={!canEdit}
+            onChange={(e) => setText(e.target.value)}
+          />
+          {error && text.trim() !== "" && (
+            <Text size="xsmall" className="text-ui-fg-error">
+              {error}
+            </Text>
+          )}
+          {canEdit && (
+            <div className="flex justify-end">
+              <Button
+                size="small"
+                disabled={!!error}
+                isLoading={save.isPending}
+                onClick={() => save.mutate()}
+              >
+                Save alert emails
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Container>
   );
 }
 
@@ -562,10 +645,10 @@ function IntegrationsSection({ canEdit }: { canEdit: boolean }) {
   return (
     <Container className="divide-y p-0">
       <div className="px-6 py-4">
-        <Heading level="h2">Integrations and order alerts</Heading>
+        <Heading level="h2">Integrations</Heading>
         <Help
-          en="Keys are stored encrypted and never shown again. Order alert emails go to the staff listed here."
-          bn="কী এনক্রিপ্ট করে রাখা হয় এবং আর দেখানো হয় না। নতুন অর্ডারের ইমেইল এখানে দেওয়া কর্মীদের কাছে যায়।"
+          en="Keys are stored encrypted and never shown again. Leave a key blank to keep it."
+          bn="কী এনক্রিপ্ট করে রাখা হয় এবং আর দেখানো হয় না। আগের কী রাখতে ঘরটি ফাঁকা রাখুন।"
         />
       </div>
       {q.isError ? (
@@ -609,7 +692,14 @@ const BusinessSettingsPage = () => {
             <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
           ))}
       </Container>
-      {q.data && <BusinessForm initial={q.data.value ?? {}} canEdit={access.edit} />}
+      {q.data && (
+        <BusinessForm
+          initial={q.data.value}
+          canEdit={access.edit}
+          highlightsOnly={access.highlightsOnly}
+        />
+      )}
+      {me?.permissions.includes("settings.view") && <OrderAlertsSection canEdit={access.edit} />}
       {access.tax && <TaxSection />}
       {access.integrations && <IntegrationsSection canEdit={access.integrationsEdit} />}
     </div>

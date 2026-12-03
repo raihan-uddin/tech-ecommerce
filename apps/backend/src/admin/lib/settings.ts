@@ -1,133 +1,86 @@
+import {
+  businessSettingsSchema,
+  orderAlertsSettingsSchema,
+  taxSettingsSchema,
+  type BusinessSettings,
+  type ShopSettings,
+} from "@technova/clients/settings";
 import type { MyPermissions } from "./permissions";
 
-// Business settings screen (#367). Shape = data-model §2.8 `business` as the storefront reads it
-// (apps/storefront/src/lib/data/settings.ts), plus `highlights`. The server validates with its
-// zod schema; these checks only flag obvious typos before saving.
+// Business settings screen (#367). Values are validated with the same zod schemas the backend
+// uses on save (`@technova/clients/settings`), so the form shows the server's own messages.
 
-export type L10n = { en?: string; bn?: string };
-export type AddressLines = {
-  street?: string;
-  building?: string;
-  floor?: string;
-  shop?: string;
-  area?: string;
-  city?: string;
-  postcode?: string;
-};
-export type Weekday = "sat" | "sun" | "mon" | "tue" | "wed" | "thu" | "fri";
-export type OpeningHours = { day: Weekday; open?: string; close?: string; closed?: boolean };
-export type Highlight = {
-  kind?: "delivery" | "warranty" | "installation" | "support";
-  title: L10n;
-  text?: L10n;
-};
-export type BusinessSettings = {
-  trading_name?: L10n;
-  legal_name?: string;
-  short_name?: string;
-  tagline?: L10n;
-  hotline?: string;
-  phones?: { label: string; number: string }[];
-  whatsapp?: string;
-  emails?: { info?: string; sales?: string; support?: string };
-  domain?: string;
-  address?: {
-    en?: AddressLines;
-    bn?: AddressLines;
-    country?: string;
-    lat?: number;
-    lng?: number;
-    maps_url?: string;
-  };
-  opening_hours?: OpeningHours[];
-  holiday_note?: L10n;
-  social?: Partial<Record<"facebook" | "youtube" | "instagram" | "tiktok" | "linkedin", string>>;
-  legal?: { trade_licence?: string; tin?: string; bin?: string; dbid?: string };
-  support?: { hours?: string; return_policy_summary?: L10n };
-  highlights?: Highlight[];
-};
-export type TaxSettings = { vat_rate_pct: number; prices_include_tax: boolean };
+export type { BusinessSettings };
+export type TaxSettings = ShopSettings["tax"];
+export type OrderAlerts = ShopSettings["order_alerts"];
+export type Weekday = BusinessSettings["opening_hours"][number]["day"];
 
 /** Bangladesh week order (the weekend is Friday). */
 export const WEEK: Weekday[] = ["sat", "sun", "mon", "tue", "wed", "thu", "fri"];
 
 /** Always seven rows, in week order, keeping what is saved. */
-export function fullWeek(hours: OpeningHours[] | undefined): OpeningHours[] {
-  return WEEK.map((day) => hours?.find((h) => h.day === day) ?? { day, closed: false });
+export function fullWeek(hours: BusinessSettings["opening_hours"] | undefined) {
+  return WEEK.map(
+    (day) => hours?.find((h) => h.day === day) ?? { day, open: null, close: null, closed: false },
+  );
 }
 
-/** Sets a value at a dotted path, copying objects on the way (for form state). */
-export function setPath<T extends object>(obj: T, path: string, value: unknown): T {
+/** Sets a value at a dotted path, copying objects and arrays on the way (form state). */
+export function setPath<T>(obj: T, path: string, value: unknown): T {
   const [head, ...rest] = path.split(".");
-  const current = (obj as Record<string, unknown>)[head!];
-  return {
-    ...obj,
-    [head!]: rest.length
-      ? setPath((current as object) ?? {}, rest.join("."), value)
-      : value === ""
-        ? undefined
-        : value,
-  } as T;
+  const key = Array.isArray(obj) ? Number(head) : head!;
+  const current = (obj as Record<string | number, unknown>)[key];
+  const next = rest.length ? setPath(current ?? {}, rest.join("."), value) : value;
+  if (Array.isArray(obj)) return obj.map((v, i) => (i === key ? next : v)) as T;
+  return { ...(obj as object), [key]: next } as T;
 }
 
-const BD_MOBILE = /^(?:\+?88)?01[3-9]\d{8}$/;
-const BD_PHONE = /^(?:\+?88)?0\d{6,10}$/; // landlines and mobiles, e.g. 02-9123456
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const DIGITS = (s: string) => s.replace(/[\s-]/g, "");
-
-function isUrl(s: string): boolean {
-  try {
-    return ["http:", "https:"].includes(new URL(s).protocol);
-  } catch {
-    return false;
-  }
+type Issue = { path: PropertyKey[]; message: string };
+function issuesByPath(issues: Issue[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const i of issues) out[i.path.map(String).join(".")] ??= i.message;
+  return out;
 }
 
-/** Field path → message, for values that are filled in but look wrong. */
+/** Field path → message, from the shared schema plus "closes after it opens". */
 export function businessErrors(b: BusinessSettings): Record<string, string> {
-  const e: Record<string, string> = {};
-  const phone = (path: string, v: string | undefined, mobile = false) => {
-    if (v && !(mobile ? BD_MOBILE : BD_PHONE).test(DIGITS(v))) {
-      e[path] = mobile ? "Use a BD mobile number: 01XXXXXXXXX" : "Use a BD phone number";
-    }
-  };
-  phone("hotline", b.hotline);
-  phone("whatsapp", b.whatsapp, true);
-  b.phones?.forEach((p, i) => phone(`phones.${i}.number`, p.number));
-  for (const k of ["info", "sales", "support"] as const) {
-    const v = b.emails?.[k];
-    if (v && !EMAIL.test(v)) e[`emails.${k}`] = "Enter a valid email";
-  }
-  for (const [k, v] of Object.entries(b.social ?? {})) {
-    if (v && !isUrl(v)) e[`social.${k}`] = "Enter a full link starting with https://";
-  }
-  if (b.address?.maps_url && !isUrl(b.address.maps_url))
-    e["address.maps_url"] = "Enter a full link";
-  if (b.domain && /^https?:|\//.test(b.domain)) e.domain = "Domain only, e.g. tmebd.com";
-  const { lat, lng } = b.address ?? {};
-  if (lat !== undefined && (Number.isNaN(lat) || Math.abs(lat) > 90)) e["address.lat"] = "Latitude";
-  if (lng !== undefined && (Number.isNaN(lng) || Math.abs(lng) > 180))
-    e["address.lng"] = "Longitude";
+  const r = businessSettingsSchema.safeParse(b);
+  const e = r.success ? {} : issuesByPath(r.error.issues);
   b.opening_hours?.forEach((h, i) => {
     if (!h.closed && h.open && h.close && h.open >= h.close) {
-      e[`opening_hours.${i}`] = "Closing time must be after opening time";
+      e[`opening_hours.${i}`] ??= "Closing time must be after opening time";
     }
   });
   return e;
 }
 
 export function taxErrors(t: TaxSettings): Record<string, string> {
-  return Number.isFinite(t.vat_rate_pct) && t.vat_rate_pct >= 0 && t.vat_rate_pct <= 100
-    ? {}
-    : { vat_rate_pct: "Enter a rate from 0 to 100" };
+  const r = taxSettingsSchema.safeParse(t);
+  return r.success ? {} : issuesByPath(r.error.issues);
+}
+
+/** Order-alert emails typed one per line or comma-separated. */
+export function parseEmails(text: string): string[] {
+  return text
+    .split(/[\s,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function orderAlertErrors(a: OrderAlerts): string | null {
+  const r = orderAlertsSettingsSchema.safeParse(a);
+  return r.success ? null : (r.error.issues[0]?.message ?? "Check the email addresses");
 }
 
 /** Which parts of the screen the signed-in role sees and may change (the server enforces). */
 export function settingsAccess(me: MyPermissions | undefined) {
   const has = (k: string) => !!me?.permissions.includes(k);
+  const edit = has("settings.edit");
   return {
-    view: has("settings.view"),
-    edit: has("settings.edit"),
+    // Content & SEO (content.publish) may read business details and edit only the highlights.
+    view: has("settings.view") || has("content.publish"),
+    edit,
+    highlightsOnly: !edit && has("content.publish"),
     // VAT is Owner-only (lead brief, 3 Dec); Developer has settings.edit but not tax.
     tax: me?.role === "owner",
     integrations: has("integrations.keys.view_status"),
