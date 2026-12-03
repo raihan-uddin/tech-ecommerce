@@ -366,7 +366,7 @@ function CashSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
       title: t({ en: `Cash received: ${amount}?`, bn: `${amount} ক্যাশ পেয়েছেন?` }),
       description: t({
         en: "Confirm only when the shop has the money. This marks the order as paid and cannot be undone here.",
-        bn: "টাকা দোকানে পৌঁছালে তবেই নিশ্চিত করুন। অর্ডারটি পেইড হিসেবে মার্ক হবে, এখান থেকে আর বদলানো যাবে না।",
+        bn: "টাকা দোকানে পৌঁছালে তবেই কনফার্ম করুন। অর্ডারটি পেইড বলে মার্ক হবে, এখান থেকে আর বদলানো যাবে না।",
       }),
       confirmText: t({ en: "Cash received", bn: "ক্যাশ পেয়েছি" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
