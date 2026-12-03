@@ -23371,5 +23371,406 @@
   "confidence": "high",
   "discontinued": false,
   "notes": "Facts read from Ahuja's product page for the SSB-120 (base model, without the built-in player of the DP/DPM versions)."
+ },
+ {
+  "id": 1250,
+  "brand": "Meari",
+  "model_number": "N1",
+  "name": "Meari N1 3MP Outdoor Smart Wi-Fi Camera with Built-in Battery",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Battery Wi-Fi Camera",
+  "short_description": "A 3MP battery-powered outdoor Wi-Fi camera with colour night video and motion detection, for places without a power socket.",
+  "key_specs": {
+   "Resolution": "3MP (2304×1296)",
+   "Sensor": "1/2.8\" CMOS",
+   "Lens": "3.2 mm, F2.0, 135°",
+   "Night vision": "Colour, up to 30 m",
+   "Power": "Built-in 5200 mAh rechargeable battery",
+   "Protection": "IP65",
+   "Wi-Fi": "2.4 GHz",
+   "PIR detection": "Up to 9 m, 120°",
+   "Storage": "microSD up to 256 GB, or cloud"
+  },
+  "features": [
+   "3MP video",
+   "Battery powered, no power cable",
+   "PIR motion alerts",
+   "IP65 weatherproof"
+  ],
+  "image_url": null,
+  "source_url": "https://www.startech.com.bd/meari-n1-outdoor-wifi-camera",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Bangladeshi retailer listings (Star Tech and others) as shown in search results; no Meari spec sheet found. Listings disagree on warranty; the lens figure came from one listing only, so not used as a filter value."
+ },
+ {
+  "id": 1251,
+  "brand": "Meari",
+  "model_number": "N2",
+  "name": "Meari N2 3MP Outdoor Smart PTZ Wi-Fi Camera with Solar Panel",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Solar PTZ Wi-Fi Camera",
+  "short_description": "A 3MP outdoor pan-tilt Wi-Fi camera that runs on built-in batteries topped up by a solar panel, for places without a mains socket nearby.",
+  "key_specs": {
+   "Resolution": "3MP",
+   "Power": "2 × 5200 mAh batteries plus solar panel",
+   "PIR detection": "Up to about 10 m, 120°"
+  },
+  "features": [
+   "3MP video",
+   "Pan-tilt control from the phone app",
+   "Solar charging",
+   "PIR motion detection"
+  ],
+  "image_url": null,
+  "source_url": "https://www.startech.com.bd/meari-n2-ptz-camera",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Only the Star Tech Bangladesh listing names the N2 and it lacks full specs. Pan/tilt range, Wi-Fi band and IP rating not confirmed, so left out."
+ },
+ {
+  "id": 1279,
+  "brand": "PC Power",
+  "model_number": "P64",
+  "name": "PC Power P64 64GB USB 3.2 Gen1 Type-C Dual Flash Drive",
+  "category": "Hard Disk & Storage",
+  "subcategory": "USB Flash Drive",
+  "short_description": "A 64GB dual-connector USB flash drive with a Type-C plug for phones and laptops, USB 3.2 Gen1.",
+  "key_specs": {},
+  "features": [
+   "64GB capacity",
+   "USB 3.2 Gen1",
+   "Type-C dual connector"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1296,
+  "brand": "D-Tech",
+  "model_number": "DT-HF-2050",
+  "name": "D-Tech DT-HF-2050 50 m HDMI to HDMI Fiber Optic Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "A 50-metre HDMI cable with fibre-optic core for long runs between a source and a display.",
+  "key_specs": {},
+  "features": [
+   "50 m long fibre-optic HDMI run",
+   "Suited to long TV or monitor links"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No page for DT-HF-2050 found; search showed only other D-Tech fibre HDMI models (e.g. DT-HF705) with conflicting resolution claims, so no resolution or bandwidth recorded. Length and type from the ERP name."
+ },
+ {
+  "id": 1299,
+  "brand": "Ahuja",
+  "model_number": "SCM-15XT",
+  "name": "Ahuja SCM-15XT 10W/100V PA Column Speaker",
+  "category": "PA & Sound System",
+  "subcategory": "Column Speaker",
+  "short_description": "A 10 W column speaker for 100 V line public-address systems, used in halls, shops and corridors.",
+  "key_specs": {
+   "Power": "10 W RMS (15 W max)",
+   "Line": "100 V (8 ohm version also exists)",
+   "Drivers": "2 × 6\"×4\"",
+   "Frequency response": "150-10,000 Hz",
+   "Sensitivity": "92 dB at 1 kHz, 1 W, 1 m"
+  },
+  "features": [
+   "100 V line operation",
+   "Power taps 10 / 7.5 / 5 W",
+   "Metal cabinet with mounting clamps"
+  ],
+  "image_url": null,
+  "source_url": "https://ahujaradios.com/speakers/pa-column-speakers/scm-15-15t.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Specs from Ahuja's page for the SCM-15/15T family as shown in search results; no Ahuja page names SCM-15XT exactly. Weight conflicts between sources, so not recorded."
+ },
+ {
+  "id": 1300,
+  "brand": "Sony",
+  "model_number": "ECM 738",
+  "name": "Sony ECM 738 Conference Gooseneck Condenser Microphone",
+  "category": "PA & Sound System",
+  "subcategory": "Microphone",
+  "short_description": "A gooseneck condenser microphone for conference tables and lecterns.",
+  "key_specs": {},
+  "features": [
+   "Gooseneck condenser microphone",
+   "For conference use"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact Sony page found for ECM 738 and not searched (unclear model). Copy from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1302,
+  "brand": "Cudy",
+  "model_number": "WR1300 V3",
+  "name": "Cudy WR1300 V3 AC1200 Gigabit Dual Band Wi-Fi Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 5 Router",
+  "short_description": "A dual-band AC1200 Wi-Fi router with gigabit ports and mesh support, for homes and small offices.",
+  "key_specs": {
+   "Wi-Fi speed": "AC1200: 867 Mbps (5 GHz) + 300 Mbps (2.4 GHz)",
+   "Ethernet ports": "1 × Gigabit WAN + 4 × Gigabit LAN",
+   "Antennas": "4 high-gain",
+   "CPU": "MediaTek MT7621, dual core 880 MHz",
+   "Memory": "16 MB flash, 128 MB DDR",
+   "Power": "12 V / 1 A"
+  },
+  "features": [
+   "Dual-band Wi-Fi 5",
+   "Gigabit WAN and LAN ports",
+   "Cudy Mesh and VPN support",
+   "Supported by OpenWrt"
+  ],
+  "image_url": null,
+  "source_url": "https://cudy.com/products/wr1300-3-0",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Cudy's WR1300 3.0 page and datasheet as shown in search results (cudy.com not fetched)."
+ },
+ {
+  "id": 1401,
+  "brand": "Cudy",
+  "model_number": "WR300S",
+  "name": "Cudy WR300S N300 Wi-Fi Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 4 Router",
+  "short_description": "A basic 2.4 GHz N300 router with five Fast Ethernet ports and several operating modes, for small homes with modest internet speed.",
+  "key_specs": {
+   "Wi-Fi speed": "N300, 2.4 GHz, up to 300 Mbps",
+   "Ethernet ports": "5 × Fast Ethernet",
+   "Antennas": "4 fixed",
+   "Coverage": "About 90 m²",
+   "Modes": "Router / AP / Repeater / WISP / Client / Mesh"
+  },
+  "features": [
+   "N300 Wi-Fi",
+   "Multi-mode operation",
+   "VPN client (WireGuard, PPTP, L2TP)"
+  ],
+  "image_url": null,
+  "source_url": "https://www.cudy.com/products/wr300s-1-0",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Cudy's listing as shown in search results; retailers disagree on port layout, so Cudy's figure is used."
+ },
+ {
+  "id": 1404,
+  "brand": "Panasonic",
+  "model_number": "KX-DT543X",
+  "name": "Panasonic KX-DT543X Digital Proprietary Telephone",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PBX Telephone",
+  "short_description": "A 3-line display executive phone for Panasonic PBX systems, with programmable keys and a speakerphone.",
+  "key_specs": {
+   "Display": "3 lines × 16 characters, backlit LCD",
+   "Keys": "24 programmable CO keys",
+   "Speakerphone": "Full duplex",
+   "Colours": "Black, white (base KX-DT543)"
+  },
+  "features": [
+   "Backlit 3-line display",
+   "24 programmable keys",
+   "Full-duplex speakerphone",
+   "Headset port (per retailer)"
+  ],
+  "image_url": null,
+  "source_url": "https://docs.connect.panasonic.com/office/products/pbx/products/terminals/kx_dt543/specifications/index.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Panasonic's spec page for the base KX-DT543 (listed as discontinued) as shown in search results; no page for the X suffix itself. Works only with a compatible Panasonic PBX."
+ },
+ {
+  "id": 1407,
+  "brand": "Uniview",
+  "model_number": "IPC2314SB-ADF40KM-I0",
+  "name": "Uniview IPC2314SB-ADF40KM-I0 4MP IR Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 4MP network (IP) bullet camera with infrared night vision up to 80 m and a built-in microphone. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "4MP (2560×1440)",
+   "Lens": "4.0 mm fixed, F1.6",
+   "Night vision": "IR, up to 80 m",
+   "Audio": "Built-in microphone",
+   "Protection": "IP67",
+   "Sensor": "1/2.7\" progressive CMOS",
+   "Main stream": "2688×1520 up to 30 fps",
+   "Compression": "Ultra 265 / H.265 / H.264 / MJPEG",
+   "WDR": "120 dB",
+   "Storage": "microSD card slot"
+  },
+  "features": [
+   "4MP video",
+   "Infrared night vision up to 80 m",
+   "Built-in microphone records sound",
+   "IP67 weatherproof"
+  ],
+  "image_url": null,
+  "source_url": "https://global.uniview.com/us/Products/Network_Cameras/SmartSense/1.0/IPC2314SB-ADF40KM-I0",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's product page and retailer listings as shown in search results (page not read directly). Minimum-light and SNR figures differ between sources, so not recorded."
+ },
+ {
+  "id": 1440,
+  "brand": "Tiandy",
+  "model_number": "TC-R3120",
+  "name": "Tiandy TC-R3120 20-Channel 1-HDD NVR",
+  "category": "NVR",
+  "subcategory": "20-Channel NVR",
+  "short_description": "A 20-channel network video recorder with one hard-disk bay, for mid-size IP camera systems.",
+  "key_specs": {
+   "Channels": "20 IP channels",
+   "Hard disk bays": "1 SATA",
+   "Incoming bandwidth": "80 Mbps (I/B/V3.0 datasheet)"
+  },
+  "features": [
+   "20 IP camera channels",
+   "One SATA drive bay",
+   "H.265 / H.264 recording"
+  ],
+  "image_url": null,
+  "source_url": "https://static.nadzor.ua/uploads/products/17696/9773/datasheet-35930526.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Tiandy TC-R3120 datasheets for the I/B/V3.0 version, as shown in search results; the ERP name has no version suffix and other variants (4HA, Lite-K) differ in bandwidth and alarm I/O, so only channels, bay and 80 Mbps are recorded. Channels and bay also stated in the ERP name."
+ },
+ {
+  "id": 1441,
+  "brand": "Tiandy",
+  "model_number": "TC-R3120",
+  "name": "Tiandy TC-R3120 20-Channel 1-HDD NVR",
+  "category": "NVR",
+  "subcategory": "20-Channel NVR",
+  "short_description": "A 20-channel network video recorder with one hard-disk bay, for mid-size IP camera systems.",
+  "key_specs": {
+   "Channels": "20 IP channels",
+   "Hard disk bays": "1 SATA",
+   "Incoming bandwidth": "80 Mbps (I/B/V3.0 datasheet)"
+  },
+  "features": [
+   "20 IP camera channels",
+   "One SATA drive bay",
+   "H.265 / H.264 recording"
+  ],
+  "image_url": null,
+  "source_url": "https://static.nadzor.ua/uploads/products/17696/9773/datasheet-35930526.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Tiandy TC-R3120 datasheets for the I/B/V3.0 version, as shown in search results; the ERP name has no version suffix and other variants (4HA, Lite-K) differ in bandwidth and alarm I/O, so only channels, bay and 80 Mbps are recorded. Channels and bay also stated in the ERP name. Same product as ERP id 1440 (possible duplicate)."
+ },
+ {
+  "id": 1585,
+  "brand": "Safenet",
+  "model_number": null,
+  "name": "Safenet Cat6A RJ45 Shielded Connector",
+  "category": "Cable & Connectors",
+  "subcategory": "RJ45 Connector",
+  "short_description": "A shielded RJ45 plug for terminating Cat6A network cable.",
+  "key_specs": {},
+  "features": [
+   "Cat6A rated",
+   "Shielded metal body"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; copy from the ERP name only, no specs recorded."
+ },
+ {
+  "id": 1411,
+  "brand": "Dahua",
+  "model_number": "DH-IPC-HDW1239V-PV",
+  "name": "Dahua DH-IPC-HDW1239V-PV 2MP Smart Dual Light Active Deterrence Eyeball IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP network (IP) eyeball camera with both infrared and white light, so it can record in colour at night when needed. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Night vision": "Smart dual light (IR + white light)",
+   "Protocols": "ONVIF (Profile S, Profile T)",
+   "Weight": "0.32 kg"
+  },
+  "features": [
+   "2MP video",
+   "Smart dual light: infrared or colour at night",
+   "Active deterrence with light and sound warning"
+  ],
+  "image_url": null,
+  "source_url": "https://materialfile.dahuasecurity.com/uploads/soft/20250809/DH-IPC-HDW1239V-PV2.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Dahua's 2025 datasheet as shown in search results (the file host is not read automatically): 2MP entry smart dual light active deterrence fixed-focal eyeball. Lens, light distance and IP rating were not in the result text, so not recorded."
+ },
+ {
+  "id": 1444,
+  "brand": "Panasonic",
+  "model_number": "KX-T7703",
+  "name": "Panasonic KX-T7703 Corded Display Telephone",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Corded Telephone",
+  "short_description": "A corded two-line-display telephone for office use, with caller ID memory. Panasonic lists it as discontinued.",
+  "key_specs": {
+   "Display": "2 lines, 16 digits, with date",
+   "Caller ID memory": "30 numbers",
+   "Redial": "5 numbers",
+   "Dialling": "Tone / pulse switchable",
+   "Speakerphone": "No",
+   "Power": "Taken from the phone line",
+   "Mounting": "Desk or wall"
+  },
+  "features": [
+   "Caller ID with 30-number memory",
+   "Display shows number and date",
+   "Tone/pulse switch and programmable flash time",
+   "Wall-mountable"
+  ],
+  "image_url": null,
+  "source_url": "https://docs.connect.panasonic.com/office/products/pbx/products/terminals/kx_t77/specifications/index.html",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Facts from Panasonic's KX-T77 specifications page as shown in search results (not read directly). Weight omitted: the page's footnote mentions a battery, which looks carried over from another model."
+ },
+ {
+  "id": 1467,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD1167G2H-LIU",
+  "name": "Hikvision DS-2CD1167G2H-LIU 6MP Smart Dual Light Dome IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Dome",
+  "short_description": "A 6MP network (IP) dome camera with both infrared and white light, so it can record in colour at night when needed. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "6MP (3200×1800)",
+   "Lens": "2.8 mm or 4 mm fixed (by version)",
+   "Night vision": "Smart dual light (IR + white light)",
+   "Protection": "IP67",
+   "Sensor": "1/2.4\" progressive scan CMOS",
+   "Max resolution": "3200 × 1800",
+   "Compression": "H.265 / H.264"
+  },
+  "features": [
+   "6MP video",
+   "Smart dual light: infrared or colour at night",
+   "IP67 weatherproof"
+  ],
+  "image_url": null,
+  "source_url": "https://hubtechonlineshop.co.ke/hikvision-ds-2cd1167g2h-liu-6-mp-colorvu-dome-ip-camera/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a retailer listing for this exact model, as shown in search results; no Hikvision datasheet found. Lens version is not in the ERP name. Illumination range not recorded."
  }
 ]
