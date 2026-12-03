@@ -41,6 +41,11 @@ export function assignableRoles(me: MyPermissions | undefined, roles: RoleInfo[]
   return [];
 }
 
+/** Roles offered when inviting: nobody is invited as Owner (invite, then change the role). */
+export function inviteRoles(assignable: RoleInfo[]): RoleInfo[] {
+  return assignable.filter((r) => r.key !== OWNER_ROLE);
+}
+
 /** The only Owner whose account is on: cannot be switched off or lose the Owner role. */
 export function isLastActiveOwner(row: StaffRow, staff: StaffRow[]): boolean {
   if (row.role !== OWNER_ROLE || row.disabled) return false;

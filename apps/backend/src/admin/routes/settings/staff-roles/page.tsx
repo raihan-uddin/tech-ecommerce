@@ -26,6 +26,7 @@ import {
   assignableRoles,
   canCant,
   displayName,
+  inviteRoles,
   rowActions,
   type RoleInfo,
   type StaffRow,
@@ -440,7 +441,7 @@ const StaffRolesPage = () => {
           title="Roles & staff"
           en="Each person has one role. The role decides what they can see and change."
           bn="প্রত্যেকের একটি ভূমিকা থাকে। ভূমিকা অনুযায়ী তিনি কী দেখতে ও বদলাতে পারবেন তা ঠিক হয়।"
-          actions={assignable.length > 0 && <InviteDrawer roles={assignable} />}
+          actions={assignable.length > 0 && <InviteDrawer roles={inviteRoles(assignable)} />}
         />
         {staffQ.data?.pending && <ApiPending api="GET /admin/staff" />}
         {staffQ.isError && (
