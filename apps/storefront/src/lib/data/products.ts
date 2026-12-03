@@ -22,6 +22,8 @@ export interface ListProductsInput {
   categoryIds?: readonly string[];
   /** Medusa order, e.g. "-created_at" (newest first). */
   order?: string;
+  /** Also read `brand.handle` (the listing fallback filters a brand in the app). */
+  withBrand?: boolean;
 }
 
 export async function listProducts({
@@ -29,11 +31,12 @@ export async function listProducts({
   offset = 0,
   categoryIds,
   order,
+  withBrand,
 }: ListProductsInput = {}) {
   const region = await getRegion();
   const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
     query: {
-      fields: PRODUCT_FIELDS,
+      fields: withBrand ? `${PRODUCT_FIELDS},+brand.handle` : PRODUCT_FIELDS,
       region_id: region.id,
       limit,
       offset,
@@ -87,7 +90,7 @@ const SITEMAP_PAGE = 200;
 
 /**
  * Every published product's handle, last change, photo and metadata (the noindex rule) and
- * categories (which categories have products), for the sitemaps: pages of 200, no prices
+ * categories and brand (which categories and brands have products), for the sitemaps: pages of 200, no prices
  * (~1,200 products = 6 cached requests). Categories must be `*categories` (#735).
  */
 export async function listProductsForSitemap(): Promise<SitemapProduct[]> {
@@ -95,7 +98,7 @@ export async function listProductsForSitemap(): Promise<SitemapProduct[]> {
   for (let offset = 0; ; offset += SITEMAP_PAGE) {
     const res = await storeGet<{ products: SitemapProduct[]; count: number }>("/store/products", {
       query: {
-        fields: "handle,updated_at,thumbnail,metadata,*categories",
+        fields: "handle,updated_at,thumbnail,metadata,*categories,+brand.handle",
         limit: SITEMAP_PAGE,
         offset,
       },

@@ -1,13 +1,17 @@
 import { connection } from "next/server";
 import { routing } from "../../../i18n/routing.ts";
 import { buildCategoryTree, categoriesWithProducts } from "../../../lib/catalog/categories.ts";
+import { filterPages } from "../../../lib/catalog/filter-pages.ts";
 import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/content.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
+import { listBrands } from "../../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../../lib/data/products.ts";
 import { MedusaUnavailableError } from "../../../lib/data/store.ts";
 import { siteUrl } from "../../../lib/site.ts";
 import {
+  brandUrls,
   categoryUrls,
+  filterPageUrls,
   pageUrls,
   productUrls,
   SITEMAPS,
@@ -16,7 +20,7 @@ import {
   type SitemapUrl,
 } from "../../../lib/sitemap.ts";
 
-// Child sitemaps /sitemaps/{pages,categories,products}.xml (technical-seo-spec §6). Built from the
+// Child sitemaps /sitemaps/{pages,categories,brands,products}.xml (technical-seo-spec §6). Built from the
 // cached Store API data (tag `listing`), so a product or category change refreshes them too.
 
 export const dynamicParams = false;
@@ -48,12 +52,36 @@ async function urls(name: SitemapName): Promise<SitemapUrl[]> {
       categories,
       products.flatMap((p) => (p.categories ?? []).map((c) => c.id)),
     );
-    return categoryUrls(
-      buildCategoryTree(categories, "en"),
+    const tree = buildCategoryTree(categories, "en");
+    // Curated filter landing pages: listed while the brand has a product in the category.
+    const byBrand = new Map<string, Set<string>>();
+    const hasProducts = (categoryId: string, brand: string) => {
+      if (!byBrand.has(brand)) {
+        byBrand.set(
+          brand,
+          categoriesWithProducts(
+            categories,
+            products
+              .filter((p) => p.brand?.handle === brand)
+              .flatMap((p) => (p.categories ?? []).map((c) => c.id)),
+          ),
+        );
+      }
+      return byBrand.get(brand)!.has(categoryId);
+    };
+    return [
+      ...categoryUrls(tree, origin, locales, withProducts, lastmod),
+      ...filterPageUrls(filterPages, tree, origin, locales, hasProducts),
+    ];
+  }
+  if (name === "brands") {
+    // Active brands with at least one product (an empty brand page is a 404).
+    const used = new Set(products.map((p) => p.brand?.handle));
+    const brands = (await listBrands()).filter((b) => used.has(b.handle));
+    return brandUrls(
+      brands.map((b) => b.handle),
       origin,
       locales,
-      withProducts,
-      lastmod,
     );
   }
   return productUrls(products, origin, locales, new Set(categories.map((c) => c.handle)));

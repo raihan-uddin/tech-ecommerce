@@ -23,6 +23,8 @@ export interface FacetDefinition {
 export interface Brand {
   name: string;
   handle: string;
+  /** Shown on the brand page when the admin filled it in. */
+  description?: L10nLabel | null;
 }
 
 /** Active brands (handle → name), or an empty list when Medusa is down. */

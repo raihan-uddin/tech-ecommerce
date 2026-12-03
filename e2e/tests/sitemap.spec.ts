@@ -8,7 +8,7 @@ const api = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 const locs = (xml: string) =>
   [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]!).pathname);
 
-test("index lists the pages, categories and products sitemaps", async ({ request }) => {
+test("index lists the pages, categories, brands and products sitemaps", async ({ request }) => {
   const res = await request.get("/sitemap.xml");
   expect(res.headers()["content-type"]).toContain("xml");
   const xml = await res.text();
@@ -16,6 +16,7 @@ test("index lists the pages, categories and products sitemaps", async ({ request
   expect(locs(xml)).toEqual([
     "/sitemaps/pages.xml",
     "/sitemaps/categories.xml",
+    "/sitemaps/brands.xml",
     "/sitemaps/products.xml",
   ]);
 });

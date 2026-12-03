@@ -1,0 +1,34 @@
+[
+  {
+    "category": "cctv-camera",
+    "brand": "hikvision",
+    "intro": {
+      "en": "Hikvision CCTV cameras for homes, shops and offices, with the manufacturer's warranty. See today's prices in Bangladesh and check stock before you order.",
+      "bn": "বাসা, দোকান ও অফিসের জন্য Hikvision সিসিটিভি ক্যামেরা, প্রস্তুতকারকের ওয়ারেন্টিসহ। বাংলাদেশে আজকের দাম দেখুন এবং অর্ডারের আগে স্টক দেখে নিন।"
+    }
+  },
+  {
+    "category": "cctv-camera",
+    "brand": "dahua",
+    "intro": {
+      "en": "Dahua CCTV cameras with the manufacturer's warranty. Compare models by price, see which ones are in stock and order with cash on delivery or store pickup.",
+      "bn": "প্রস্তুতকারকের ওয়ারেন্টিসহ Dahua সিসিটিভি ক্যামেরা। দাম অনুযায়ী মডেল তুলনা করুন, কোনগুলো স্টকে আছে দেখুন এবং ক্যাশ অন ডেলিভারি বা শোরুম থেকে নেওয়ার সুবিধায় অর্ডার করুন।"
+    }
+  },
+  {
+    "category": "cctv-camera",
+    "brand": "uniview",
+    "intro": {
+      "en": "Uniview (UNV) CCTV cameras with the manufacturer's warranty. Browse the models we stock and their current prices in Bangladesh.",
+      "bn": "প্রস্তুতকারকের ওয়ারেন্টিসহ Uniview (UNV) সিসিটিভি ক্যামেরা। আমাদের স্টকে থাকা মডেল এবং বাংলাদেশে সেগুলোর বর্তমান দাম দেখুন।"
+    }
+  },
+  {
+    "category": "nvr",
+    "brand": "hikvision",
+    "intro": {
+      "en": "Hikvision network video recorders (NVR) for IP camera systems, with the manufacturer's warranty. See current prices and stock.",
+      "bn": "IP ক্যামেরা সিস্টেমের জন্য Hikvision নেটওয়ার্ক ভিডিও রেকর্ডার (NVR), প্রস্তুতকারকের ওয়ারেন্টিসহ। বর্তমান দাম ও স্টক দেখুন।"
+    }
+  }
+]

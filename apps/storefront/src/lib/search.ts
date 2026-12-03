@@ -82,12 +82,20 @@ export async function searchProducts(
   return { ...applyListing(products.map(toCardProduct), state), facets: {}, indexed: false };
 }
 
-async function loadCategoryProducts(categoryIds: string[]): Promise<ProductRecord[]> {
+/** Fallback: every product of the categories (all products without them), one brand if given. */
+async function loadProducts(categoryIds?: string[], brand?: string): Promise<ProductRecord[]> {
   const all: ProductRecord[] = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const { products, count } = await listProducts({ categoryIds, limit: PAGE, offset });
-    all.push(...products);
-    if (!products.length || all.length >= count) return all;
+  for (let offset = 0, seen = 0; ; offset += PAGE) {
+    const { products, count } = await listProducts({
+      ...(categoryIds ? { categoryIds } : {}),
+      limit: PAGE,
+      offset,
+      withBrand: !!brand,
+    });
+    seen += products.length;
+    const page: ProductRecord[] = products;
+    all.push(...(brand ? page.filter((p) => p.brand?.handle === brand) : page));
+    if (!products.length || seen >= count) return all;
   }
 }
 
@@ -103,19 +111,29 @@ export async function listCategory(input: {
   filters: ListingFilters;
   attrKeys: readonly string[];
   numericAttrs: ReadonlySet<string>;
+  /** Filter landing page (lib/catalog/filter-pages.ts): this brand only, in the fallback too. */
+  brand?: string;
 }): Promise<ListingResult> {
   const hit = await queryIndex({
     state: input.state,
     category: input.handle,
-    filters: input.filters,
+    filters: input.brand ? { ...input.filters, brands: [input.brand] } : input.filters,
     numericAttrs: input.numericAttrs,
     facets: ["brand_handle", ...input.attrKeys.map((k) => `attrs.${k}`)],
   });
   if (hit) return { ...hit, indexed: true };
-  const products = await loadCategoryProducts(input.categoryIds);
+  const products = await loadProducts(input.categoryIds, input.brand);
   return {
     ...applyListing(products.map(toCardProduct), input.state),
     facets: {},
     indexed: false,
   };
+}
+
+/** A brand page (/brand/{handle}): every product of the brand, from the index or Medusa. */
+export async function listBrand(handle: string, state: ListingState): Promise<ListingResult> {
+  const hit = await queryIndex({ state, filters: { brands: [handle], attrs: {} }, facets: [] });
+  if (hit) return { ...hit, indexed: true };
+  const products = await loadProducts(undefined, handle);
+  return { ...applyListing(products.map(toCardProduct), state), facets: {}, indexed: false };
 }

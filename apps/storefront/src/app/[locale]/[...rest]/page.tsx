@@ -21,6 +21,7 @@ import {
   type CategoryNode,
   type CategoryRecord,
 } from "../../../lib/catalog/categories.ts";
+import { filterPagePath, findFilterPage } from "../../../lib/catalog/filter-pages.ts";
 import { filterEntries, hasFilters, parseFilters } from "../../../lib/catalog/filters.ts";
 import {
   listingQuery,
@@ -37,6 +38,8 @@ import { site, siteUrl } from "../../../lib/site.ts";
 // M03 27:15015). Products, counts and facets come from Meilisearch (lib/search.ts, §2.1), with
 // the Store API (whole category, sorted in the app, no facets) as the fallback. Product pages
 // (/{product}) resolve here too, after the category check (components/product/ProductPage.tsx).
+// A curated filter landing page /{category path}/{brand} (§5, lib/catalog/filter-pages.ts) is the
+// category listing with that brand applied: indexable, self-canonical, with its own intro.
 
 type Props = PageProps<"/[locale]/[...rest]">;
 
@@ -67,6 +70,24 @@ function resolve(
   return null;
 }
 
+/** A curated landing page: `segments` = a category's path + a brand that is on the list. */
+function resolveLanding(
+  categories: readonly CategoryRecord[],
+  segments: string[],
+  locale: Locale,
+): (Resolved & { brand: string }) | null {
+  if (segments.length < 2 || segments.length > 3) return null;
+  const all: Resolved[] = buildCategoryTree(categories, locale).flatMap((top) => [
+    { node: top },
+    ...top.children.map((node) => ({ node, parent: top })),
+  ]);
+  // A real category path always wins.
+  if (all.some((r) => r.node.path === `/${segments.join("/")}`)) return null;
+  const base = all.find((r) => r.node.path === `/${segments.slice(0, -1).join("/")}`);
+  const brand = segments.at(-1)!;
+  return base && findFilterPage(base.node.handle, brand) ? { ...base, brand } : null;
+}
+
 // One load per request: generateMetadata and the page share the result, so the index (never in
 // the data cache) is queried once instead of twice (issue 750). cache() compares arguments by
 // identity, hence the string key.
@@ -74,15 +95,30 @@ const loadListing = cache(async (locale: Locale, key: string) => {
   const [rest, query] = JSON.parse(key) as [string[], Awaited<Props["searchParams"]>];
   const state = parseListing(query);
   const categories = await listCategories();
-  const resolved = resolve(categories, rest, locale);
+  const landingAt = resolveLanding(categories, rest, locale);
+  const resolved = landingAt ?? resolve(categories, rest, locale);
   if (!state || !resolved) notFound();
   const { node } = resolved;
+  // The landing page's brand must be an active brand (its name is the heading).
+  const brand = landingAt
+    ? (await listBrands()).find((b) => b.handle === landingAt.brand)
+    : undefined;
+  if (landingAt && !brand) notFound();
+  const landing = brand
+    ? {
+        brand,
+        path: filterPagePath(node.path, brand.handle),
+        intro: findFilterPage(node.handle, brand.handle)!.intro[locale],
+      }
+    : undefined;
   // Spec facets of this category (§1.3); only their keys are read from the URL.
   const definitions = await getCategoryFacets(node.handle);
-  const filters = parseFilters(
+  const parsed = parseFilters(
     query,
     definitions.map((d) => d.key),
   );
+  // On a landing page the brand comes from the path, never from `?brand=`.
+  const filters = landing ? { ...parsed, brands: [landing.brand.handle] } : parsed;
   const listing = await listCategory({
     handle: node.handle,
     categoryIds: descendantIds(categories, node.id),
@@ -90,10 +126,22 @@ const loadListing = cache(async (locale: Locale, key: string) => {
     filters,
     attrKeys: definitions.map((d) => d.key),
     numericAttrs: new Set(definitions.filter((d) => d.type === "number").map((d) => d.key)),
+    ...(landing ? { brand: landing.brand.handle } : {}),
   });
   // Out-of-range page: 404 (page 1 of an empty category is fine).
   if (state.page > listing.totalPages) notFound();
-  return { locale, state, filters, definitions, ...resolved, listing, total: listing.total };
+  return {
+    locale,
+    state,
+    filters,
+    // Filters beyond the page's own: any of them makes the page noindex.
+    extra: landing ? { ...filters, brands: [] } : filters,
+    definitions,
+    ...resolved,
+    landing,
+    listing,
+    total: listing.total,
+  };
 });
 
 async function load(params: Props["params"], searchParams: Props["searchParams"]) {
@@ -109,25 +157,34 @@ async function productFor(params: Props["params"]) {
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const product = await productFor(params);
   if (product) return productMetadata(product, (await params).locale as Locale);
-  const { locale, node, state, filters, total } = await load(params, searchParams);
+  const { locale, node, state, extra, landing, total } = await load(params, searchParams);
   const t = await getTranslations({ locale, namespace: "category" });
   const seo = listingSeo(state);
-  // Any facet filter is noindex,follow too (#159; whitelisted filter pages are post-launch).
-  if (hasFilters(filters)) seo.noindex = true;
+  // Any facet filter is noindex,follow too (#159), except a curated landing page's own brand.
+  if (hasFilters(extra)) seo.noindex = true;
   // A category without products is a thin page: noindex until it has some, and the sitemap
   // leaves it out (issue 798).
   if (total === 0) seo.noindex = true;
   return {
     // No "(Month Year)" until there is a real "prices updated" stamp (product owner).
-    title: t("title", { category: node.name }),
-    description: t("metaDescription", {
-      category: node.name,
-      store: site.name,
-      count: formatNumber(total),
-    }),
+    title: landing
+      ? t("brandTitle", { brand: landing.brand.name, category: node.name })
+      : t("title", { category: node.name }),
+    description: landing
+      ? t("brandMetaDescription", {
+          brand: landing.brand.name,
+          category: node.name,
+          store: site.name,
+          count: formatNumber(total),
+        })
+      : t("metaDescription", {
+          category: node.name,
+          store: site.name,
+          count: formatNumber(total),
+        }),
     // No hreflang set on a noindex page.
     alternates: pageAlternates(
-      node.path,
+      landing?.path ?? node.path,
       locale,
       siteUrl(),
       seo.noindex ? [] : routing.locales,
@@ -154,10 +211,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     setRequestLocale(locale);
     return <ProductPage found={product} locale={locale} />;
   }
-  const { locale, state, filters, definitions, node, parent, listing, total } = await load(
-    params,
-    searchParams,
-  );
+  const { locale, state, filters, extra, definitions, node, parent, landing, listing, total } =
+    await load(params, searchParams);
   setRequestLocale(locale);
   const [t, tCommon, tProduct, messages] = await Promise.all([
     getTranslations({ locale, namespace: "category" }),
@@ -166,11 +221,18 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     getMessages({ locale }),
   ]);
   const origin = siteUrl();
-  const basePath = href(node.path, locale);
-  const crumbs = [
+  // Paging and sorting stay on this page (a landing page keeps its clean URL).
+  const basePath = href(landing?.path ?? node.path, locale);
+  const title = landing
+    ? t("brandTitle", { brand: landing.brand.name, category: node.name })
+    : t("title", { category: node.name });
+  const crumbs: { label: string; href?: string; path: string }[] = [
     { label: tCommon("home"), href: href("/", locale), path: "/" },
     ...(parent ? [{ label: parent.name, href: href(parent.path, locale), path: parent.path }] : []),
-    { label: node.name, path: node.path },
+    landing
+      ? { label: node.name, href: href(node.path, locale), path: node.path }
+      : { label: node.name, path: node.path },
+    ...(landing ? [{ label: landing.brand.name, path: landing.path }] : []),
   ];
   // Chips: sub-categories of this category, or the siblings of a sub-category.
   const chipsOf = parent ?? node;
@@ -194,9 +256,12 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     chips: filterChips,
   } = await listingFilters({
     locale,
-    basePath,
+    // A landing page's brand is a ticked facet when the index gave facets: filter changes then
+    // go to the category's query URLs. In the fallback (no facets) the sheet has sort and
+    // availability only and stays on this page, without a chip for the brand.
+    basePath: !landing || listing.indexed ? href(node.path, locale) : basePath,
     keep,
-    filters,
+    filters: !landing || listing.indexed ? filters : extra,
     // Facets only when the listing came from the index (the fallback has no counts).
     facets: listing.indexed ? listing.facets : {},
     definitions,
@@ -239,9 +304,12 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       {/* Phones (M03 27:15015): no card, smaller title and one row of chips, so the first products
           are on the first screen (issue 762). */}
       <header className="flex flex-col gap-2 md:gap-3.5 md:rounded-card md:border md:border-line-default md:bg-surface-card md:p-6">
-        <h1 className="text-h2 text-fg-primary md:text-h1">
-          {t("title", { category: node.name })}
-        </h1>
+        <h1 className="text-h2 text-fg-primary md:text-h1">{title}</h1>
+        {landing ? (
+          <p data-testid="listing-intro" className="max-w-prose text-body text-fg-secondary">
+            {landing.intro}
+          </p>
+        ) : null}
         <p className="text-body text-fg-secondary">
           {t("count", { count: total, n: formatNumber(total) })}
         </p>
@@ -249,7 +317,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           <nav aria-label={t("subcategories")}>
             <ul className="flex gap-2 max-md:-mx-gutter max-md:overflow-x-auto max-md:px-gutter max-md:py-1 md:flex-wrap">
               {chips.map((c) => {
-                const current = c.id === node.id;
+                const current = c.id === node.id && !landing;
                 return (
                   <li key={c.id} className="shrink-0">
                     <a
@@ -298,7 +366,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             {sheet}
             <ListingControls
               action={basePath}
-              hidden={filterEntries(filters)}
+              hidden={filterEntries(extra)}
               sort={state.sort}
               limit={String(state.limit)}
               inStock={state.inStock}
@@ -325,7 +393,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             />
           ) : (
             <p className="text-fg-secondary">
-              {state.inStock || hasFilters(filters) ? t("emptyFiltered") : t("empty")}
+              {state.inStock || hasFilters(extra) ? t("emptyFiltered") : t("empty")}
             </p>
           )}
 
@@ -333,7 +401,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             page={state.page}
             totalPages={listing.totalPages}
             basePath={basePath}
-            query={new URLSearchParams([...keep, ...filterEntries(filters)]).toString()}
+            query={new URLSearchParams([...keep, ...filterEntries(extra)]).toString()}
             label={t("pagination")}
             previousLabel={t("previous")}
             nextLabel={t("next")}

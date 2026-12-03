@@ -32,3 +32,6 @@ export const routes = {
   terms: "/terms",
   privacy: "/privacy",
 } as const;
+
+/** Brand page (technical-seo-spec §2): /brand/{handle}. */
+export const brandPath = (handle: string) => `/brand/${handle}`;

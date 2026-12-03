@@ -14,6 +14,8 @@ export interface ProductRecord {
    */
   stock_state?: ApiStockState | null;
   low_stock_qty?: number | null;
+  /** Only when asked for (`withBrand`): the brand link's handle. */
+  brand?: { handle?: string | null } | null;
   variants?:
     | {
         id?: string;

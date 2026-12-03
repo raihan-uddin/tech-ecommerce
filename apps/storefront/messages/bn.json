@@ -104,7 +104,16 @@
     "discontinued": "এই মডেলের উৎপাদন বন্ধ — স্টক থাকা পর্যন্ত পাওয়া যাবে",
     "discontinuedOut": "এই মডেলের উৎপাদন বন্ধ — আর স্টকে আসবে না"
   },
+  "brand": {
+    "title": "বাংলাদেশে {brand}-এর দাম",
+    "metaDescription": "{store} থেকে বাংলাদেশে সেরা দামে {brand} পণ্য কিনুন: অফিশিয়াল ওয়ারেন্টিসহ {count}টি পণ্য।",
+    "byCategory": "ক্যাটাগরি অনুযায়ী {brand}",
+    "inCategory": "{brand} {category}",
+    "empty": "এই মুহূর্তে {brand}-এর কোনো পণ্য স্টকে নেই। সব পণ্য দেখতে ফিল্টার সরিয়ে দিন।"
+  },
   "category": {
+    "brandTitle": "বাংলাদেশে {brand} {category}-এর দাম",
+    "brandMetaDescription": "{store} থেকে বাংলাদেশে সেরা দামে {brand} {category} কিনুন: অফিশিয়াল ওয়ারেন্টিসহ {count}টি পণ্য।",
     "title": "বাংলাদেশে {category}-এর দাম",
     "metaDescription": "{store} থেকে বাংলাদেশে সেরা দামে {category} কিনুন: অফিশিয়াল ওয়ারেন্টিসহ {count}টি পণ্য।",
     "count": "{count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}}",
