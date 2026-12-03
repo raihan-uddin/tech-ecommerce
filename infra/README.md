@@ -57,10 +57,23 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
   4. Delete the key file from the host, start the apps (`deploy.sh` with the current version) and check the shop.
 - Meilisearch and Redis are not backed up: reindex from Postgres.
 
-## 5. Later (post-launch tickets)
+## 5. Security headers (#34)
+Each header is set in one place only:
+
+| Header | Where | Why there |
+|---|---|---|
+| `Strict-Transport-Security: max-age=31536000` | Caddy, `(common)`: every host | One line covers the shop, `api.`, `admin.` and `cms.`, and it is in git. **Leave Cloudflare's own HSTS setting off** (it would replace this value). No `includeSubDomains`/`preload` until the owner confirms that every sub-domain of the client's domain is HTTPS. `media.` is served by R2, not Caddy: it has no HSTS. |
+| Storefront (`DOMAIN`, `www`, `cms.`): `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` (`no-referrer` on the reset-password page), `Permissions-Policy` | `apps/storefront/next.config.ts` (`src/lib/security-headers.ts`) | The policy depends on the app (client media domain, GA4 hosts, `eval` in development only), and CI tests it on the production build without Caddy (`e2e/tests/security-headers.spec.ts`). |
+| `api.` and `admin.`: the same four headers with `Referrer-Policy: no-referrer`, and a small CSP | Caddy, `(security_headers)` | Medusa sets none. `api.` (JSON): `default-src 'none'; frame-ancestors 'none'`. `admin.`: `frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`. |
+
+**Storefront CSP trade-off.** The policy is static and allows inline scripts (`'unsafe-inline'`): Next.js puts its page data in inline scripts, and page HTML is cached at Cloudflare, so a per-request nonce would be replayed to every visitor. It still blocks scripts, frames, form posts and connections to any host not listed (own domain, `media.`, and for GA4 after consent `googletagmanager.com` / `google-analytics.com`). A new third-party script, embed or font host must be added to `security-headers.ts`, or the browser blocks it.
+
+**Not yet verified (needs staging):** that Cloudflare passes Caddy's HSTS header through unchanged; the `admin.` policy in a browser against the real Medusa admin; real GA4 hits under the CSP (GA4 only loads on the production domain: check the browser console once after go-live, with cookies accepted); the securityheaders.com grade.
+
+## 6. Later (post-launch tickets)
 - Audit table owned by a separate DB role; the app role keeps only INSERT and SELECT on `audit_entry` (today the append-only trigger is the guard, and the app role owns the table).
 
-## 6. Rules
+## 7. Rules
 - Secrets live only in `/srv/<project>/.env` (mode 600) and the vault. Never in git, never in images.
 - Sandbox integration keys on staging, live keys on production only.
 - Never run destructive commands on production without the owner's go-ahead (`restore.sh`, `docker volume rm`, `down -v`).

@@ -8,9 +8,30 @@
 	http_port 8080
 }
 
+# HSTS is set here, once, for every host (#34): browsers only ever see HTTPS (Cloudflare ends
+# TLS), and the header then lives in git instead of a dashboard setting (keep Cloudflare's own
+# HSTS setting off). One year, this host only: includeSubDomains and preload wait until every
+# sub-domain of the client's domain is known to be HTTPS (owner's call; slow to undo).
 (common) {
 	encode zstd gzip
-	header -Server
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+	}
+}
+
+# Security headers for the hosts that do not serve the storefront (the storefront sets its own
+# in next.config.ts, with its Content-Security-Policy). Deferred, so they replace anything the
+# upstream sent. {args[0]} = this host's Content-Security-Policy.
+(security_headers) {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Content-Security-Policy "{args[0]}"
+		defer
+	}
 }
 
 # Every upstream sees the real client IP (for the audit log and rate limits): Cloudflare sets
@@ -65,6 +86,8 @@ http://cms.{$DOMAIN}:8080 {
 # host: private files live in the private R2 bucket and are reached only by presigned URLs.
 http://api.{$DOMAIN}:8080 {
 	import common
+	# JSON only: nothing on this host may load or run anything in a browser.
+	import security_headers "default-src 'none'; frame-ancestors 'none'"
 	@search path /indexes/products/search /multi-search
 	handle @search {
 		import upstream meilisearch:7700
@@ -91,6 +114,9 @@ http://api.{$DOMAIN}:8080 {
 # Medusa admin UI and admin API, behind Access.
 http://admin.{$DOMAIN}:8080 {
 	import common
+	# Medusa's admin is a single-page app with its own inline script and styles: this policy
+	# stops framing, plugins, <base> and form posts elsewhere without limiting what the app loads.
+	import security_headers "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
 	import cloudflare_access
 	@medusa_admin path /app /app/* /admin/* /auth/user/*
 	handle @medusa_admin {
