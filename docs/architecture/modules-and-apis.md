@@ -1,0 +1,194 @@
+# Modules and APIs
+
+- **Status:** Proposed (3 Dec 2026). **Launch modules first** (TMEBD live on 10 Dec 2026). Post-launch modules are listed briefly at the end.
+- **Related:** [data-model.md](data-model.md), [ADR 0002](adr/0002-medusa-commerce-engine.md), [ADR 0005](adr/0005-admin-api-first.md)
+
+## Conventions (all modules)
+- **Code lives in `apps/backend/src/`:**
+  - `modules/<name>/` (models, service)
+  - `links/<name>-*.ts`
+  - `workflows/<name>/`
+  - `api/store/...` and `api/admin/...`
+  - `subscribers/`
+  - `jobs/`
+  - `admin/` (widgets, UI routes)
+- **Writes go through workflows.** Every write is a workflow, so it gets compensation. Our own writes record their audit entry as a step of the same workflow (**fail-closed**). Core Medusa routes are audited by middleware and subscribers (**fail-open + Redis retry + alert**). The owner approves this rule (#294).
+- **Admin routes** sit behind Cloudflare Access (`admin.<domain>`), the Medusa user session, and the permission middleware (§1.7). Every route below names its permission key. A CI check fails on any `/admin/*` route with no mapping.
+- **Store routes** use the publishable key header. Public `POST` routes are rate-limited (Redis counter per IP + identifier) and checked with a honeypot field. Captcha is post-launch unless abuse appears.
+- **Events:** our modules emit `<module>.<entity>.<action>`. Subscribers run in the **worker**.
+- **Revalidation:** every catalogue-affecting event goes through the worker's 10 s batch, which reindexes Meilisearch, calls storefront `/api/revalidate`, and purges the PDP URL (ADR 0006).
+
+## 1. Launch modules
+
+### 1.1 `brand`: backend-engineer · #299, #59
+| Kind | Items |
+|---|---|
+| Links | `product` *—1 `brand` |
+| Workflows | `create-brand`, `update-brand`, `delete-brand` (blocked while products are linked), `link-product-brand` |
+| Admin API | `GET/POST /admin/brands`, `GET/POST/DELETE /admin/brands/:id` (`catalogue.view` / `catalogue.edit`); brand id accepted on `POST /admin/products/:id` through `additional_data` (`catalogue.edit`) |
+| Store API | `GET /store/brands`, `GET /store/brands/:handle`; product reads accept `fields=+brand.*` |
+| Events → subscribers | `brand.updated` → revalidate `brand:{handle}`, reindex the brand's products |
+| Admin UI | route `Catalogue → Brands`; widget `product.details.side.after` (brand picker) |
+
+### 1.2 `pricing_extras` (cost and card price): backend-engineer · #300, #301, #285
+| Kind | Items |
+|---|---|
+| Links | `product_variant` 1—1 `variant_cost`; `product_variant` 1—1 `variant_price_info` |
+| Workflows | `update-variant-prices`: Medusa price + `card_amount` + `call_for_price` + `price_updated_at` + audit, in one workflow. `set-variant-cost`: cost + audit. |
+| Admin API | `GET /admin/variants/:id/pricing` (`prices.view`; adds `cost`, `margin_pct` only with `cost.view`). `POST /admin/variants/:id/pricing` (`prices.edit`). `POST /admin/variants/:id/cost` (`cost.edit`). |
+| Store API | none of our own. `card_amount` and `call_for_price` are added to product reads through a read-only link field. **Cost is never on any store route.** |
+| Events | `pricing.variant.updated` → batch (reindex + revalidate + PDP purge) |
+| Field stripping | a response serializer on every admin route that can return variants (core product routes included) removes `variant_cost` fields unless the user has `cost.view`. CSV export goes through our export route, which applies the same rule. |
+| Admin UI | widget `product_variant.details.after`: cash price, card price, call for price; cost and margin only with `cost.view` |
+
+### 1.3 `attribute` (filters and specs): backend-engineer · #302, #310, #155
+| Kind | Items |
+|---|---|
+| Links | `product_category` 1—* `category_attribute`; `product` 1—* `product_attribute_value` |
+| Workflows | `upsert-attribute`, `set-category-attributes` (order, facet on/off), `set-product-attribute-values` (typed validation against the attribute) |
+| Admin API | `GET/POST /admin/attributes`, `POST /admin/attributes/:id` (`catalogue.edit`); `GET/POST /admin/categories/:id/attributes` (`catalogue.edit`); `GET/POST /admin/products/:id/attributes` (`catalogue.edit_content`) |
+| Store API | `GET /store/categories/:handle/facets`: facet definitions (labels `{en,bn}`, type, unit, order). Counts come from Meilisearch. Product reads accept `fields=+attributes.*`. |
+| Events | `attribute.category.updated` → update Meilisearch `filterableAttributes`; `attribute.product.updated` → batch |
+| Admin UI | route `Catalogue → Attributes`; widgets `product_category.details.after` (facets), `product.details.after` (spec values) |
+
+### 1.4 Stock state (no module at launch): backend-engineer · #182, #183
+| Kind | Items |
+|---|---|
+| Logic | a `getStockState(variantIds)` helper in `apps/backend/src/lib/stock-state.ts`: sums `available_quantity` over the `web` channel's locations and applies the `settings.stock` thresholds (`in_stock_min` default 4) → `in_stock` / `low_stock` (with N) / `out_of_stock` |
+| Store API | product reads return `stock_state` and `available_qty` (capped for display) via a route middleware on `/store/products*` |
+| Events | `inventory-level.updated`, `reservation-item.created/deleted` → batch; if the state changed → reindex + revalidate + PDP purge; `out_of_stock → in/low` → emits `stock.restocked {variant_id}` for `demand` |
+
+### 1.5 `demand` (notify me, request this product): backend-engineer (API) + storefront-engineer (forms) + admin-engineer (board) · #321–#324, #185, #186
+| Kind | Items |
+|---|---|
+| Links | `product_variant` 1—* `stock_alert`, `product_request`; `customer` 1—* `stock_alert` |
+| Workflows | `create-stock-alert` (dedupe per contact + variant), `create-product-request`, `update-request-status`, `notify-restock` (on `stock.restocked`: send in the order people asked, stamp `notified_at`, idempotent per restock) |
+| Store API | `POST /store/stock-alerts`, `POST /store/product-requests` (rate-limited); `GET /store/customers/me/stock-alerts`, `DELETE /store/customers/me/stock-alerts/:id` |
+| Admin API | `GET /admin/demand/summary` (KPIs), `GET /admin/demand/alerts`, `GET /admin/demand/requests` (`demand.view`); `POST /admin/demand/requests/:id` (`demand.edit`) |
+| Events | `demand.alert.created`, `demand.request.created` → email to staff (Order manager) |
+| Jobs | none at launch |
+| Admin UI | route `Demand` (KPIs + table); settings in `Settings → Stock & demand` |
+
+### 1.6 `settings` (business details and store rules): backend-engineer + admin-engineer · #367, #323, #369
+| Kind | Items |
+|---|---|
+| Keys at launch | `business` (#367), `stock` (thresholds, listing rules), `demand` (switches), `accounts` (phone required/unique locked on; email verification), `checkout` (COD on, pay-at-showroom on, store pickup on, COD max amount, allowed districts), `tax` (VAT rate, inclusive or not: owner decision "configurable") |
+| Workflows | `update-setting` (zod validation per key + audit), `seed-settings` (from `clients/<id>/client.json`, never overwrites) |
+| Admin API | `GET /admin/settings/:key` (`settings.view`); `POST /admin/settings/:key` (`settings.edit`) |
+| Store API | `GET /store/settings/business` (public subset), `GET /store/settings/storefront` (stock, demand and checkout switches the storefront needs) |
+| Events | `settings.updated {key}` → revalidate tag `settings`; `business` or `storefront` → one Cloudflare purge-everything (header and footer change on every page) |
+| Admin UI | settings routes `Business & legal`, `Stock & demand`, `Checkout`, `Tax` |
+
+### 1.7 `rbac` (minimal): backend-engineer, security-engineer review · #281, #282, #284, #285
+| Kind | Items |
+|---|---|
+| Links | `user` 1—1 `user_role`; `user` 1—1 `staff_security` |
+| Source of truth | `packages/permissions/default-matrix.json` (proposal, data-model.md §2.9) |
+| Workflows | `seed-roles` (10 roles; updates default roles, never custom), `assign-role` (+ audit), `disable-user` (+ revoke sessions + audit) |
+| Middleware | `apps/backend/src/api/middlewares.ts`: route table `METHOD path → key` for **all** core and custom `/admin/*` routes, deny by default (unmapped → Owner only), 403 with a readable reason. A login-lockout check on `POST /auth/user/emailpass` (5 failures → 15 min lock). A disabled-user check. |
+| Admin API | `GET /admin/me/permissions` (any signed-in user); `GET /admin/roles` (`staff.manage`); `POST /admin/users/:id/role` (`staff.manage`, or `staff.invite_limited` for the Sales/Warehouse roles); `POST /admin/users/:id/disable` (`staff.manage`) |
+| Admin UI | settings route `Roles & staff` (list, assign role, disable); `usePermission(key)` hook so our widgets hide what a role cannot use |
+| Tests | matrix-driven: for each of the 10 roles × each mapped route, the expected 200/403 (#296) |
+| Post-launch | location scope, break-glass grants, custom-role editor, invite preview, Payload SSO |
+
+### 1.8 `audit`: backend-engineer · #294, #295
+| Kind | Items |
+|---|---|
+| Service | `audit.record({actor, action, entity, before, after, source})` with secrets masked; append-only (no update/delete; the DB grant is revoked by migration) |
+| Capture | (a) a step `record-audit` inside our workflows (fail-closed); (b) middleware on non-GET core `/admin/*` routes, writing after the response via a Redis queue (fail-open, retry, alert); (c) subscribers for `auth` login success/failure/lockout, `order.canceled`, `refund.created`, `inventory-level.updated` |
+| Admin API | `GET /admin/audit` with filters (`audit.view`); `GET /admin/audit/export.csv` (`audit.export`); `POST /admin/audit/ingest` (service token, for Payload hooks) |
+| Admin UI | settings route `Activity log` |
+
+### 1.9 `theme`: backend-engineer + admin-engineer + storefront-engineer · #354, #355, #358
+| Kind | Items |
+|---|---|
+| Workflows | `save-theme-draft`, `publish-theme` (validate with the zod schema from `packages/config`, archive the old version, audit), `reset-theme-draft` |
+| Admin API | `GET/PUT /admin/theme/draft` (`theme.view` / `theme.edit`); `POST /admin/theme/publish` (`theme.publish`) |
+| Store API | `GET /store/theme` (published config + flags); `GET /store/theme/preview?token=` (signed, short-lived) |
+| Events | `theme.published` → revalidate tag `theme` + purge-everything |
+| Admin UI | route `Theme & Layout` (curated presets only, preview link) |
+
+### 1.10 `integrations` (minimal: encrypted keys): integrations-engineer · #432
+| Kind | Items |
+|---|---|
+| Launch use | the email provider (Brevo or Resend free tier) for order emails, demand notices and staff invites. Later: social login keys, gateways, couriers, SMS. |
+| Service | `getConfig(slug)` (server-only, decrypted with `APP_ENCRYPTION_KEY`), `setConfig`, `testConnection` |
+| Admin API | `GET /admin/integrations` (`integrations.keys.view_status`: status only, secrets masked `••••1234`); `POST /admin/integrations/:slug` (`integrations.keys.edit`; write-only secret fields; audited without the values); `POST /admin/integrations/:slug/test` |
+| Notification provider | a Medusa notification provider `email-brevo` (or `email-resend`) that reads its key from this store at send time. Order emails: `order.placed`, `order.canceled`, `order.fulfillment_created` (tracking number), COD confirmation; templates are code (React Email or MJML) with EN + বাংলা |
+| Admin UI | settings route `Integrations` (email card only at launch) |
+
+### 1.11 `identity` + `phonepass` auth provider: backend-engineer, security-engineer review · #213, #214–#216
+| Kind | Items |
+|---|---|
+| Module | `customer_phone` (unique `phone_e164`), linked to `customer` |
+| Auth provider | `phonepass` (extends `AbstractAuthModuleProvider`): register/authenticate with **phone or email + password**; normalises BD numbers to `+8801XXXXXXXXX`; error `phone_taken`. `http.authMethodsPerActor`: customer → `phonepass` (+ `emailpass` for reset), user → `emailpass` only. `requireActorAssociation: true`. |
+| Workflows | `register-customer-with-phone` (create customer + phone row + auth identity in one workflow, compensated) |
+| Store API | core `POST /auth/customer/phonepass/register`, `POST /auth/customer/phonepass`; ours `POST /store/customers/phone-available` (rate-limited, returns a boolean only) |
+| Password reset | email link via core `emailpass` reset (#216); SMS reset after launch |
+| Post-launch | Google/Facebook/Apple + add-mobile step (#217), OTP (#536) |
+
+### 1.12 Core Medusa used as-is at launch (configuration, no module)
+| Need | How | Owner |
+|---|---|---|
+| COD | `pp_system_default`; order lands as "COD – awaiting confirmation"; staff confirm by phone (`orders.edit`) | backend-engineer |
+| Pay at showroom | a second manual payment provider (`pp_showroom`, ~20 lines), shown only with store pickup | integrations-engineer |
+| Store pickup | a shipping option on the showroom location (price 0) | backend-engineer |
+| Home delivery, manual courier | a manual fulfilment provider with delivery options and fees per zone (Dhaka / outside Dhaka) from seed; staff create the fulfilment and enter the courier name + tracking number (core fulfilment labels) → `order.fulfillment_created` email | backend-engineer |
+| VAT | a tax region `bd` with a rate from `settings.tax`, synced by workflow | backend-engineer |
+| One stock location | seed "Showroom" linked to the `web` sales channel | backend-engineer |
+| Search sync | `search` module (Meilisearch client) + `sync-search-products` workflow + nightly reindex job (ADR 0007) | backend-engineer |
+| Revalidation | worker subscriber → storefront `/api/revalidate` (HMAC) + Cloudflare URL purge (ADR 0006) | backend-engineer + storefront-engineer |
+| Import | `import-erp-catalogue` workflow (idempotent per `external_id`) + `pnpm --filter backend import:tmebd` script (#57, #64, #67) | data-engineer |
+
+## 2. Storefront data layer (`apps/storefront/lib/data/*`): storefront-engineer · #129, #130
+| Source | Used for | How | Cache tags |
+|---|---|---|---|
+| **Medusa Store API** (JS SDK, publishable key, region `bd`) | categories, products, prices, `stock_state`, brands, facet definitions, settings, theme, cart, checkout, customer account, demand forms | server components via `lib/data/*.ts`; cart, checkout and account calls are uncached server actions or route handlers | `product:{handle}`, `category:{handle}`, `brand:{handle}`, `listing`, `settings`, `theme` |
+| **Meilisearch** | search page, autocomplete, category listings + facet counts | server: `lib/search.ts` with the search key; browser: autocomplete via `/search/*` (Caddy allows two paths only) | `listing` (server reads) |
+| **Payload Local API** (in-process) | pages, blog, FAQ, hero, menus | `getPayload()` with `overrideAccess: false`, `draft: false`, wrapped in `unstable_cache` | `cms:{collection}:{slug}`, `menu`, `home` |
+| **Own route handlers** | `POST /api/revalidate` (HMAC), `GET /api/me/cart-count`, `/checkout/payment/return` (post-launch gateways) | | none |
+
+Rules:
+- Locale comes from the route (`/` or `/bn`) and is passed to every read (Medusa translations, Payload `locale`, Meilisearch `*_bn` fields).
+- No component calls `fetch` directly; everything goes through `lib/data` (one place for tags and errors).
+- Errors: network → 503 page; not found → `notFound()`.
+
+## 3. Payload (in the storefront): storefront-engineer (collections) + admin-engineer (admin theme) · #574–#589
+| Kind | Items |
+|---|---|
+| Collections | `pages`, `posts`, `authors`, `faqs`, `hero_slides`, `media`, `users` (launch: own editor accounts); globals `menus`, `hero_settings` |
+| Hooks | `afterChange`/`afterDelete` → `revalidateTag` + URL purge; audit to `POST /admin/audit/ingest` |
+| Access | `users.roles` hold the `content.*` keys from the matrix (Writer: view + edit; Content & SEO: + publish; Owner/Manager: all) |
+| Routes | admin `/cms`, REST `/cms-api` on `cms.<domain>` only |
+
+## 4. Issue coverage (launch)
+| Part | Issues served |
+|---|---|
+| brand | #59, #299, #164 |
+| pricing_extras | #300, #301, #285 |
+| attribute | #302, #310, #155, #156–#158 |
+| stock state | #182, #183, #184 |
+| demand | #181, #185, #186, #320–#324 |
+| settings | #366, #367, #323, #369 (accounts part) |
+| rbac + audit | #280, #281, #282, #284, #285, #290, #294, #295, #296 |
+| theme | #353–#356, #358 |
+| integrations (min) | #432, #487 |
+| identity / phonepass | #212–#216 |
+| core config | #5, #274–#276, #341, #346, #509 (COD), #524 (showroom), #22, #25 |
+| search | #160–#163 |
+| storefront data layer | #129, #130, #23 |
+| Payload | #574, #577, #580, #583, #586 |
+
+## 5. Post-launch modules (design kept, not built this week)
+| Module / feature | Main items | Owner | Issues |
+|---|---|---|---|
+| Online payments | providers `pp_bkash`, `pp_nagad`, `pp_sslcommerz`; `payment_method_config`; eligible-methods route `GET /store/carts/:id/payment-methods`; callback routes `/payments/{provider}/callback`; webhooks `/hooks/payment/{id}`; `webhook_event` idempotency; reconciliation job every 5 min; refunds | integrations-engineer | #491–#528 |
+| Couriers | `shipping` module; fulfilment providers per courier; status maps; webhooks + polling job (15 min); auto-pick rules; labels; COD settlement; `GET /store/track/:id` | integrations-engineer | #462–#508 |
+| `availability` | discontinued + successor; `expected_restock` and the Expected state | backend-engineer | #314, #319 |
+| `seo` | overrides, category content, title templates, redirects, IndexNow job, robots | backend-engineer + storefront | #304, #309, #311, #511–#529 |
+| `installation` | bands, extras, `POST /store/installation/quote` | backend-engineer | #336–#338 |
+| `pricing_extras.price_history` + margin guard | 30-day strike-through rule | backend-engineer | #301, #352 |
+| `notification_template` | template editor | admin-engineer | #368 |
+| rbac extras | location scope, break-glass, custom roles, invite preview, Payload SSO (ADR 0003) | backend-engineer | #283, #286, #287, #291, #292, #293 |
+| Social login, OTP | providers + add-mobile step; SMS gateway | backend + integrations | #217, #218, #531–#543 |
+| Reviews/Q&A, warranty, promotions, Package Builder, B · Modern | own design notes when scheduled | various | #325, #349, #350, #545+, #374+ |
