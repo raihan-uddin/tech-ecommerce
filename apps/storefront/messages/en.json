@@ -86,7 +86,9 @@
     "previousPrice": "Previous price",
     "discount": "-{percent}%",
     "noPhoto": "Photo coming soon",
-    "lowStockShort": "Low stock — order soon"
+    "lowStockShort": "Low stock — order soon",
+    "discontinued": "Discontinued model — available while stock lasts",
+    "discontinuedOut": "Discontinued model — will not be restocked"
   },
   "category": {
     "title": "{category} Price in Bangladesh",

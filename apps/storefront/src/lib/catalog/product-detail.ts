@@ -71,6 +71,11 @@ export interface ProductDetail {
   quantity?: number;
   /** Sold by the metre (`metadata.unit = "m"`): price is per metre, quantity in metres. */
   perMetre: boolean;
+  /**
+   * The maker stopped this model (`metadata.manufacturer_discontinued`, issue 314): sold while
+   * stock lasts, then no "Notify me" because it is not restocked.
+   */
+  discontinued: boolean;
   noindex: boolean;
   categoryIds: string[];
 }
@@ -199,6 +204,7 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
     stock: card.stock,
     ...(card.quantity !== undefined ? { quantity: card.quantity } : {}),
     perMetre: meta.unit === "m",
+    discontinued: meta.manufacturer_discontinued === true,
     noindex: productNoindex(p),
     categoryIds: (p.categories ?? []).map((c) => c.id),
   };
@@ -231,9 +237,13 @@ export function similarInStock(
     .slice(0, limit);
 }
 
-/** schema.org availability for the Offer (technical-seo-spec §4). Low stock is still InStock. */
-export function availability(stock: StockState): string {
-  return stock === "out_of_stock" ? "https://schema.org/OutOfStock" : "https://schema.org/InStock";
+/**
+ * schema.org availability for the Offer (technical-seo-spec §4). Low stock is still InStock; a
+ * discontinued model that has sold out is Discontinued.
+ */
+export function availability(stock: StockState, discontinued = false): string {
+  if (stock !== "out_of_stock") return "https://schema.org/InStock";
+  return discontinued ? "https://schema.org/Discontinued" : "https://schema.org/OutOfStock";
 }
 
 /**
@@ -263,7 +273,7 @@ export function productJsonLd(
       price: p.price,
       priceCurrency: "BDT",
       // Unknown stock (no stock_state): no availability claim.
-      ...(p.stock ? { availability: availability(p.stock) } : {}),
+      ...(p.stock ? { availability: availability(p.stock, p.discontinued) } : {}),
       itemCondition: "https://schema.org/NewCondition",
       seller: { "@type": "Organization", name: seller },
     },

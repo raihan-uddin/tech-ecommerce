@@ -252,6 +252,18 @@ describe("productJsonLd", () => {
     );
   });
 
+  it("discontinued by the maker: flagged; Discontinued availability only once sold out", () => {
+    const meta = { metadata: { manufacturer_discontinued: true } };
+    const selling = toProductDetail(base(meta), "en");
+    expect(selling.discontinued).toBe(true);
+    expect(productJsonLd(selling, opts)?.offers.availability).toBe("https://schema.org/InStock");
+    const soldOut = toProductDetail(base({ ...meta, stock_state: "out" }), "en");
+    expect(productJsonLd(soldOut, opts)?.offers.availability).toBe(
+      "https://schema.org/Discontinued",
+    );
+    expect(toProductDetail(base(), "en").discontinued).toBe(false);
+  });
+
   it("call for price: no Product JSON-LD at all (no Offer = Rich Results error)", () => {
     const r = base();
     r.variants![0]!.price_info = { call_for_price: true };

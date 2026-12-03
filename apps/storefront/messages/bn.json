@@ -86,7 +86,9 @@
     "previousPrice": "আগের দাম",
     "discount": "{percent}% ছাড়",
     "noPhoto": "ছবি শীঘ্রই আসছে",
-    "lowStockShort": "স্টক সীমিত — দ্রুত অর্ডার করুন"
+    "lowStockShort": "স্টক সীমিত — দ্রুত অর্ডার করুন",
+    "discontinued": "এই মডেলের উৎপাদন বন্ধ — স্টক থাকা পর্যন্ত পাওয়া যাবে",
+    "discontinuedOut": "এই মডেলের উৎপাদন বন্ধ — আর স্টকে আসবে না"
   },
   "category": {
     "title": "বাংলাদেশে {category}-এর দাম",

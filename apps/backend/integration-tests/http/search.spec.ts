@@ -4,6 +4,8 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { meili, meiliConfig, searchIndex, type MeiliConfig } from "../../src/lib/search/meili";
 import { reindexSearch } from "../../src/lib/search/sync";
 import { BRAND_MODULE } from "../../src/modules/brand";
@@ -325,6 +327,73 @@ medusaIntegrationTestRunner({
         expect(res.data.product).not.toHaveProperty("inventory_quantity");
         for (const v of res.data.product.variants)
           expect(v).not.toHaveProperty("inventory_quantity");
+      });
+
+      it("admin low-stock threshold: changes the store state and the search index; Owner only, audited (#314)", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const manager = await staffUser(container, "manager");
+        const headers = { "x-publishable-api-key": seeded.publishableKey };
+        const product = async () =>
+          (await api.get(`/store/products/${productId}`, { headers })).data.product;
+        const save = (min: number, staff: { headers: object }) =>
+          api.post(
+            "/admin/settings/stock",
+            { value: { in_stock_min: min } },
+            { headers: staff.headers, validateStatus: () => true },
+          );
+        await setStock(container, 3);
+        expect(await product()).toMatchObject({ stock_state: "low", low_stock_qty: 3 });
+        await waitFor(async () =>
+          (await doc(productId))?.stock_state === "low" ? true : undefined,
+        );
+
+        expect((await save(2, manager)).status).toBe(403);
+        expect((await save(0, owner)).status).toBe(400);
+        expect((await save(2, owner)).status).toBe(200);
+        expect((await product()).stock_state).toBe("in");
+        expect(await product()).not.toHaveProperty("low_stock_qty");
+        await waitFor(async () =>
+          (await doc(productId))?.stock_state === "in" ? true : undefined,
+        );
+
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.stock.update" });
+        expect(entry).toMatchObject({
+          actor_user_id: owner.user.id,
+          before: null,
+          after: { in_stock_min: 2 },
+        });
+      });
+
+      it("discontinued by the maker: set with catalogue.edit, audited, reaches the store API (#314)", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const sales = await staffUser(container, "sales_showroom");
+        const flag = (staff: { headers: object }) =>
+          api.post(
+            `/admin/products/${productId}`,
+            { metadata: { manufacturer_discontinued: true } },
+            { headers: staff.headers, validateStatus: () => true },
+          );
+        expect((await flag(sales)).status).toBe(403);
+        expect((await flag(manager)).status).toBe(200);
+        const res = await api.get(`/store/products/${productId}?fields=+metadata`, {
+          headers: { "x-publishable-api-key": seeded.publishableKey },
+        });
+        expect(res.data.product.metadata).toMatchObject({
+          manufacturer_discontinued: true,
+          model_number: "IPC3612LB-AF28K-DL", // other keys are kept
+        });
+        expect(res.data.product.stock_state).toBe("in"); // a flag, not a state: still on sale
+        const entry = await waitFor(async () => {
+          const [e] = await container
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action: "products.update", entity_id: productId });
+          return e;
+        });
+        expect(entry.actor_user_id).toBe(manager.user.id);
       });
 
       it("GET /store/categories/:handle/facets: facet definitions in order, with option labels", async () => {
