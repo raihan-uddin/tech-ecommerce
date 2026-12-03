@@ -7,7 +7,8 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
  * (default 4): ≥ min → in stock; 1 … min−1 → low (with the count); 0 → out of stock.
  * The exact quantity never leaves the API: customers see the state, and the count only when low.
  */
-export type StockState = "in_stock" | "low_stock" | "out_of_stock";
+/** Store API and search index values (storefront contract, product-owner decision 3 Dec). */
+export type StockState = "in" | "low" | "out";
 export type Stock = { stock_state: StockState; low_stock_qty?: number };
 
 export const DEFAULT_IN_STOCK_MIN = 4;
@@ -15,9 +16,9 @@ const SHOP_SETTINGS_MODULE = "shop_settings"; // #367; optional until that modul
 
 /** `null` quantity = stock not tracked (manage_inventory off): always in stock. */
 export function stockOf(qty: number | null, inStockMin = DEFAULT_IN_STOCK_MIN): Stock {
-  if (qty === null || qty >= inStockMin) return { stock_state: "in_stock" };
-  if (qty <= 0) return { stock_state: "out_of_stock" };
-  return { stock_state: "low_stock", low_stock_qty: qty };
+  if (qty === null || qty >= inStockMin) return { stock_state: "in" };
+  if (qty <= 0) return { stock_state: "out" };
+  return { stock_state: "low", low_stock_qty: qty };
 }
 
 /** `in_stock_min` from shop settings, or the default when unset or the module is absent. */
@@ -85,7 +86,7 @@ export async function getStockState(
   const totals: Record<string, number | null> = {};
   for (const v of data as VariantRow[]) {
     const qty = variantQty(v);
-    out[v.product_id] ??= { stock_state: "out_of_stock", variants: {} };
+    out[v.product_id] ??= { stock_state: "out", variants: {} };
     out[v.product_id]!.variants[v.id] = stockOf(qty, min);
     const prev = totals[v.product_id];
     totals[v.product_id] = prev === null || qty === null ? null : (prev ?? 0) + qty;

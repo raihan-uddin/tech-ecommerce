@@ -37,7 +37,7 @@ export function withStock(products: Product[], states: Record<string, ProductSto
 
 /**
  * Store product reads (`/store/products`, `/store/products/:id`): every product and variant gets
- * its `stock_state` (`in_stock` | `low_stock` | `out_of_stock`) and, only when low,
+ * its `stock_state` (`in` | `low` | `out`) and, only when low,
  * `low_stock_qty`. The exact `inventory_quantity` is never returned, even when requested.
  */
 export function addStoreStock(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {

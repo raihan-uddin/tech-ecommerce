@@ -9,14 +9,14 @@ import { DEFAULT_SYNONYMS, indexSettings, loadSynonyms } from "../settings";
 
 describe("stock state (#182)", () => {
   it("in ≥ min, low 1 … min−1 with the count, out at 0; untracked is in stock", () => {
-    expect(stockOf(10)).toEqual({ stock_state: "in_stock" });
-    expect(stockOf(4)).toEqual({ stock_state: "in_stock" });
-    expect(stockOf(3)).toEqual({ stock_state: "low_stock", low_stock_qty: 3 });
-    expect(stockOf(1)).toEqual({ stock_state: "low_stock", low_stock_qty: 1 });
-    expect(stockOf(0)).toEqual({ stock_state: "out_of_stock" });
-    expect(stockOf(-2)).toEqual({ stock_state: "out_of_stock" });
-    expect(stockOf(null)).toEqual({ stock_state: "in_stock" });
-    expect(stockOf(5, 6)).toEqual({ stock_state: "low_stock", low_stock_qty: 5 });
+    expect(stockOf(10)).toEqual({ stock_state: "in" });
+    expect(stockOf(4)).toEqual({ stock_state: "in" });
+    expect(stockOf(3)).toEqual({ stock_state: "low", low_stock_qty: 3 });
+    expect(stockOf(1)).toEqual({ stock_state: "low", low_stock_qty: 1 });
+    expect(stockOf(0)).toEqual({ stock_state: "out" });
+    expect(stockOf(-2)).toEqual({ stock_state: "out" });
+    expect(stockOf(null)).toEqual({ stock_state: "in" });
+    expect(stockOf(5, 6)).toEqual({ stock_state: "low", low_stock_qty: 5 });
   });
 
   it("store responses: inventory_quantity removed at any depth; state added to product and variants", () => {
@@ -24,16 +24,16 @@ describe("stock state (#182)", () => {
     expect(JSON.stringify(stripQuantity(body))).not.toContain("inventory_quantity");
     const [p] = withStock([{ id: "p", variants: [{ id: "v" }] }], {
       p: {
-        stock_state: "low_stock",
+        stock_state: "low",
         low_stock_qty: 2,
-        variants: { v: { stock_state: "low_stock", low_stock_qty: 2 } },
+        variants: { v: { stock_state: "low", low_stock_qty: 2 } },
       },
     });
     expect(p).toEqual({
       id: "p",
-      stock_state: "low_stock",
+      stock_state: "low",
       low_stock_qty: 2,
-      variants: [{ id: "v", stock_state: "low_stock", low_stock_qty: 2 }],
+      variants: [{ id: "v", stock_state: "low", low_stock_qty: 2 }],
     });
   });
 });

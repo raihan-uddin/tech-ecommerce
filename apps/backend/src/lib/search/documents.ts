@@ -38,7 +38,7 @@ export type SearchDocument = {
   created_at: number;
 };
 
-const STOCK_RANK: Record<StockState, number> = { in_stock: 0, low_stock: 1, out_of_stock: 2 };
+const STOCK_RANK: Record<StockState, number> = { in: 0, low: 1, out: 2 };
 
 export function compactModel(model: string | null): string | null {
   const c = model?.replace(/[-/.\s_]+/g, "").toLowerCase();
@@ -199,7 +199,7 @@ export async function buildSearchDocuments(
       price: callForPrice || !amounts.length ? null : Math.min(...amounts),
       call_for_price: callForPrice,
       stock_state: s,
-      in_stock: s !== "out_of_stock",
+      in_stock: s !== "out",
       stock_rank: STOCK_RANK[s],
       seo_noindex: meta.seo_noindex === true || meta.seo_noindex === "true",
       thumbnail: p.thumbnail ?? null,

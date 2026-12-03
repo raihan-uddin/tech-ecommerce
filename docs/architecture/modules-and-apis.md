@@ -55,7 +55,7 @@
 | Kind | Items |
 |---|---|
 | Logic | a `getStockState(variantIds)` helper in `apps/backend/src/lib/stock-state.ts`: sums `available_quantity` over the `web` channel's locations and applies the `shop_settings.stock` thresholds (`in_stock_min` default 4) → `in_stock` / `low_stock` (with N) / `out_of_stock` |
-| Store API | `/store/products` and `/store/products/:id` return `stock_state` on each product and variant, plus `low_stock_qty` **only when low**; `inventory_quantity` is removed even when requested (`src/lib/store-stock.ts`) |
+| Store API | `/store/products` and `/store/products/:id` return `stock_state` (`in` | `low` | `out`) on each product and variant, plus `low_stock_qty` **only when low**; `inventory_quantity` is removed even when requested (`src/lib/store-stock.ts`) |
 | Events | `inventory-level.updated`, `reservation-item.created/deleted` → batch; if the state changed → reindex + revalidate + PDP purge; `out_of_stock → in/low` → emits `stock.restocked {variant_id}` for `demand` |
 
 ### 1.5 `demand` (notify me, request this product): backend-engineer (API) + storefront-engineer (forms) + admin-engineer (board) · #321–#324, #185, #186
@@ -171,8 +171,8 @@ The storefront queries Meilisearch **directly** (server: `lib/search.ts`; browse
 | `attrs.<key>` | string \| string[] \| number \| boolean | | yes (any key) | | typed attribute values: `enum`/`text` string, `enum_multi` string[], `number` number (use `>=`, `<=`, `TO`), `boolean`. Keys and labels `{en,bn}` from the attribute definitions |
 | `price` | number \| null | | yes | yes | lowest base price, whole BDT; `null` when call for price or unpriced (sorts last) |
 | `call_for_price` | boolean | | yes | | hide price and Add to cart |
-| `stock_state` | `in_stock` \| `low_stock` \| `out_of_stock` | | yes | | from stock summed over locations vs `shop_settings.stock.in_stock_min` (default 4) |
-| `in_stock` | boolean | | yes | | `stock_state != out_of_stock` ("In stock only" toggle) |
+| `stock_state` | `in` \| `low` \| `out` | | yes | | same values as the Store API; from stock summed over locations vs `shop_settings.stock.in_stock_min` (default 4) |
+| `in_stock` | boolean | | yes | | `stock_state != out` ("In stock only" toggle) |
 | `stock_rank` | 0 \| 1 \| 2 | | | yes | in, low, out; last ranking rule, so out of stock sorts last |
 | `seo_noindex` | boolean | | yes | | |
 | `thumbnail` | string \| null | | | | |

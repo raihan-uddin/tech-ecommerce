@@ -197,7 +197,7 @@ medusaIntegrationTestRunner({
           attrs: { resolution_mp: 4, power: ["PoE", "12V"], night_vision: true },
           price: 5200,
           call_for_price: false,
-          stock_state: "in_stock",
+          stock_state: "in",
           in_stock: true,
           stock_rank: 0,
           seo_noindex: false,
@@ -220,7 +220,7 @@ medusaIntegrationTestRunner({
         expect(faceted.hits.map((h) => h.id)).toEqual([productId]);
         expect(faceted.facetDistribution).toMatchObject({
           brand_handle: { uniview: 1 },
-          stock_state: { in_stock: 1 },
+          stock_state: { in: 1 },
           "attrs.power": { PoE: 1, "12V": 1 },
         });
       });
@@ -240,12 +240,12 @@ medusaIntegrationTestRunner({
         const container = getContainer();
         await setStock(container, 2);
         await waitFor(async () =>
-          (await doc(productId))?.stock_state === "low_stock" ? true : undefined,
+          (await doc(productId))?.stock_state === "low" ? true : undefined,
         );
         await setStock(container, 0);
         const out = await waitFor(async () => {
           const d = await doc(productId);
-          return d?.stock_state === "out_of_stock" ? d : undefined;
+          return d?.stock_state === "out" ? d : undefined;
         });
         expect(out).toMatchObject({ in_stock: false, stock_rank: 2 });
 
@@ -284,9 +284,9 @@ medusaIntegrationTestRunner({
             { headers },
           );
         let res = await get();
-        expect(res.data.product.stock_state).toBe("in_stock");
+        expect(res.data.product.stock_state).toBe("in");
         expect(res.data.product.low_stock_qty).toBeUndefined();
-        expect(res.data.product.variants[0].stock_state).toBe("in_stock");
+        expect(res.data.product.variants[0].stock_state).toBe("in");
         expect(JSON.stringify(res.data)).not.toContain("inventory_quantity");
         const power = res.data.product.attribute_values.find(
           (v: { attribute: { key: string } }) => v.attribute.key === "power",
@@ -295,13 +295,13 @@ medusaIntegrationTestRunner({
 
         await setStock(container, 3);
         res = await get();
-        expect(res.data.product).toMatchObject({ stock_state: "low_stock", low_stock_qty: 3 });
+        expect(res.data.product).toMatchObject({ stock_state: "low", low_stock_qty: 3 });
         await setStock(container, 0);
         const list = await api.get(`/store/products?fields=+variants.inventory_quantity`, {
           headers,
         });
         const p = list.data.products.find((x: { id: string }) => x.id === productId);
-        expect(p.stock_state).toBe("out_of_stock");
+        expect(p.stock_state).toBe("out");
         expect(JSON.stringify(list.data)).not.toContain("inventory_quantity");
       });
     });
