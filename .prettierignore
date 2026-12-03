@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+docs/
+data/
+tools/backlog/
+.claude/
+.turbo/
+dist/
+playwright-report/
+test-results/

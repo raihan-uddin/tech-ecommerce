@@ -1,0 +1,27 @@
+{
+  "name": "technova",
+  "private": true,
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "pnpm --filter @technova/e2e test:e2e",
+    "format": "prettier --write apps packages clients e2e *.json *.yaml",
+    "format:check": "prettier --check apps packages clients e2e *.json *.yaml",
+    "services:up": "docker compose up -d --wait",
+    "services:down": "docker compose down",
+    "services:reset": "bash tools/services/reset.sh"
+  },
+  "prettier": "@technova/config/prettier",
+  "devDependencies": {
+    "@technova/config": "workspace:*",
+    "prettier": "3.10.1",
+    "turbo": "2.11.13"
+  }
+}
