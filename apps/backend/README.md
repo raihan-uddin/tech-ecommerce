@@ -10,8 +10,24 @@ cp .env.example .env                     # repo root; medusa-config.ts loads it
 pnpm services:up                         # compose Postgres (DB "medusa"), Redis, Meilisearch
 pnpm --filter @technova/backend db:migrate
 pnpm --filter @technova/backend user:bootstrap   # first admin from BOOTSTRAP_ADMIN_* (warns and skips if unset)
+pnpm --filter @technova/backend seed     # store set-up for $CLIENT from clients/<id>/client.json
 pnpm --filter @technova/backend dev      # http://localhost:9000, admin at /app
 ```
+
+## Store seed (`pnpm seed`, `src/lib/seed-store.ts`)
+
+Creates what is missing, never overwrites (staff edits in the admin win; a re-run prints "nothing to do"):
+
+| What                                                                                                                             | From `client.json`                        |
+| -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| store name (`legalName`), currency BDT (tax-inclusive), defaults                                                                 | `legalName`, `seed.tax.pricesIncludeTax`  |
+| sales channel **Web** + publishable key (printed; put it in the storefront env)                                                  | —                                         |
+| region **Bangladesh** (`bdt`, country `bd`), payment providers COD `pp_system_default` and pay at showroom `pp_showroom_default` | —                                         |
+| tax region `bd`, default rate **VAT**                                                                                            | `seed.tax.vatRatePct` (0 until confirmed) |
+| one stock location per showroom (phone, hours, `is_pickup_point` in metadata), linked to Web                                     | `seed.showrooms[]`                        |
+| shipping: "Delivery inside Dhaka" / "Delivery outside Dhaka" from the first location; free "Store pickup" per pickup showroom    | `seed.delivery`, `showrooms[].pickup`     |
+
+The VAT rate and the fees are then edited in Medusa admin (Settings → Tax Regions, Locations & Shipping). Each record is found again by `metadata.seed_key` (or its fixed name), so renaming it in the admin does not cause a duplicate.
 
 | Endpoint      | Meaning                                                                                                                                            |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -25,6 +25,10 @@ import type {
 class ShowroomPaymentProvider extends AbstractPaymentProvider {
   static identifier = "showroom";
 
+  constructor(container: Record<string, unknown>, options: Record<string, unknown> = {}) {
+    super(container, options);
+  }
+
   async initiatePayment(): Promise<InitiatePaymentOutput> {
     return { id: crypto.randomUUID(), data: {} };
   }
