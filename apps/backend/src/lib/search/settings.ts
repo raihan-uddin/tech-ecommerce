@@ -41,7 +41,8 @@ export const DEFAULT_SYNONYMS: Record<string, string[]> = {
 /** Default synonyms plus `clients/<CLIENT>/search/synonyms.json` when it exists. */
 export function loadSynonyms(
   client = process.env.CLIENT,
-  root = path.resolve(__dirname, "../../../../../clients"),
+  // clients/ next to @technova/clients (as its defaultClientsDir), in dev and in the image.
+  root = path.resolve(path.dirname(require.resolve("@technova/clients")), "../../../clients"),
 ): Record<string, string[]> {
   const file = client && path.join(root, client, "search", "synonyms.json");
   if (!file || !existsSync(file)) return DEFAULT_SYNONYMS;
@@ -73,7 +74,7 @@ export function indexSettings(synonyms = loadSynonyms()) {
       "stock_state",
       "in_stock",
       "seo_noindex",
-      "attrs.*",
+      "attrs", // every attrs.<key> (nested fields)
     ],
     sortableAttributes: ["price", "created_at", "stock_rank"],
     // Relevance first (exact model wins), then in stock before low before out of stock. A `sort`

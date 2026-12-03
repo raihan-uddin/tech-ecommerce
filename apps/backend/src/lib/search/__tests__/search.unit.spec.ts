@@ -1,0 +1,90 @@
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { stockOf } from "../../stock-state";
+import { stripQuantity, withStock } from "../../store-stock";
+import { attrValue, compactModel } from "../documents";
+import { meiliConfig } from "../meili";
+import { DEFAULT_SYNONYMS, indexSettings, loadSynonyms } from "../settings";
+
+describe("stock state (#182)", () => {
+  it("in ≥ min, low 1 … min−1 with the count, out at 0; untracked is in stock", () => {
+    expect(stockOf(10)).toEqual({ stock_state: "in_stock" });
+    expect(stockOf(4)).toEqual({ stock_state: "in_stock" });
+    expect(stockOf(3)).toEqual({ stock_state: "low_stock", low_stock_qty: 3 });
+    expect(stockOf(1)).toEqual({ stock_state: "low_stock", low_stock_qty: 1 });
+    expect(stockOf(0)).toEqual({ stock_state: "out_of_stock" });
+    expect(stockOf(-2)).toEqual({ stock_state: "out_of_stock" });
+    expect(stockOf(null)).toEqual({ stock_state: "in_stock" });
+    expect(stockOf(5, 6)).toEqual({ stock_state: "low_stock", low_stock_qty: 5 });
+  });
+
+  it("store responses: inventory_quantity removed at any depth; state added to product and variants", () => {
+    const body = { product: { id: "p", variants: [{ id: "v", inventory_quantity: 7 }] } };
+    expect(JSON.stringify(stripQuantity(body))).not.toContain("inventory_quantity");
+    const [p] = withStock([{ id: "p", variants: [{ id: "v" }] }], {
+      p: {
+        stock_state: "low_stock",
+        low_stock_qty: 2,
+        variants: { v: { stock_state: "low_stock", low_stock_qty: 2 } },
+      },
+    });
+    expect(p).toEqual({
+      id: "p",
+      stock_state: "low_stock",
+      low_stock_qty: 2,
+      variants: [{ id: "v", stock_state: "low_stock", low_stock_qty: 2 }],
+    });
+  });
+});
+
+describe("search documents (#161)", () => {
+  it("model_compact drops separators and case", () => {
+    expect(compactModel("IPC3612LB-AF28K-DL")).toBe("ipc3612lbaf28kdl");
+    expect(compactModel("DS-2CD1023G0E-I / 2.8mm")).toBe("ds2cd1023g0ei28mm");
+    expect(compactModel(null)).toBeNull();
+    expect(compactModel(" - ")).toBeNull();
+  });
+
+  it("typed attribute values", () => {
+    const a = (type: string) => ({ key: "k", type });
+    expect(attrValue({ attribute: a("enum"), value_text: "4MP" })).toBe("4MP");
+    expect(attrValue({ attribute: a("enum_multi"), value_list: ["PoE", "12V"] })).toEqual([
+      "PoE",
+      "12V",
+    ]);
+    expect(attrValue({ attribute: a("enum_multi"), value_list: [] })).toBeNull();
+    expect(attrValue({ attribute: a("number"), value_number: "2.8" })).toBe(2.8);
+    expect(attrValue({ attribute: a("boolean"), value_bool: false })).toBe(false);
+    expect(attrValue({ attribute: a("boolean"), value_bool: null })).toBeNull();
+  });
+
+  it("settings never make cost or quantity fields searchable, filterable or sortable", () => {
+    const s = indexSettings({});
+    const all = [...s.searchableAttributes, ...s.filterableAttributes, ...s.sortableAttributes];
+    expect(all.join(" ")).not.toMatch(/cost|margin|quantity|qty/);
+    expect(s.rankingRules.at(-1)).toBe("stock_rank:asc");
+  });
+
+  it("synonyms: defaults plus the client's file, merged", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "syn-"));
+    mkdirSync(path.join(root, "acme", "search"), { recursive: true });
+    writeFileSync(
+      path.join(root, "acme", "search", "synonyms.json"),
+      JSON.stringify({ cctv: ["cc cam"], kvm: ["kvm switch"] }),
+    );
+    const merged = loadSynonyms("acme", root);
+    expect(merged.cctv).toEqual([...DEFAULT_SYNONYMS.cctv!, "cc cam"]);
+    expect(merged.kvm).toEqual(["kvm switch"]);
+    expect(loadSynonyms("none", root)).toBe(DEFAULT_SYNONYMS);
+  });
+
+  it("config: off without a host; index defaults to products", () => {
+    expect(meiliConfig({})).toBeNull();
+    expect(meiliConfig({ MEILISEARCH_HOST: "http://m:7700/", MEILISEARCH_API_KEY: "k" })).toEqual({
+      host: "http://m:7700",
+      key: "k",
+      index: "products",
+    });
+  });
+});

@@ -74,6 +74,14 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - **Medusa Enterprise RBAC/audit** (`@medusajs/rbac`, `@medusajs/audit`) are proprietary and not used; their module keys `rbac` and `audit` are reserved, so ours are `staff_rbac` and `audit_log`. Core `/rbac/*` routes answer 404.
 - **Core route map:** `route-table.unit.spec.ts` snapshots the requirement of every core Medusa admin route. After a Medusa upgrade, review the snapshot diff before updating it (`jest -u`).
 
+## Search index (#161, ADR 0007)
+
+- The backend **writes** the Meilisearch `products` index; the storefront reads it directly with the search-only key. Contract (fields, filters, facets, sorts): `docs/architecture/modules-and-apis.md` §2.1.
+- Env: `MEILISEARCH_HOST`, `MEILISEARCH_API_KEY` (the backend key from `infra/scripts/deploy.sh`, limited to `products`). Without a host, syncing is skipped (dev without search).
+- `CLIENT=<id> pnpm --filter @technova/backend search:reindex` applies the settings (synonyms: `src/lib/search/settings.ts` + optional `clients/<id>/search/synonyms.json`) and rebuilds every document; idempotent. Run it after the catalogue import.
+- Subscriber `src/subscribers/search-sync.ts` re-indexes affected products on product, variant (price), category and inventory events. Failures are logged (`[search] sync failed`), never thrown.
+- Never indexed: cost, margin, exact stock counts. Store product reads return `stock_state` (+ `low_stock_qty` only when low) and never `inventory_quantity` (`src/lib/store-stock.ts`).
+
 ## Migrations and rollback
 
 - Every custom module (`src/modules/*/migrations`) has a reversible migration: `npx medusa db:rollback <module>` (e.g. `brand`) runs its `down()` and drops that module's tables.

@@ -3,6 +3,7 @@ import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { protectLastOwner } from "../lib/rbac/owners";
+import { addStoreStock } from "../lib/store-stock";
 
 /**
  * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
@@ -17,7 +18,7 @@ import { protectLastOwner } from "../lib/rbac/owners";
 export const STORE_PRODUCT_LINK_FIELDS: Record<string, readonly string[]> = {
   brand: ["id", "name", "handle", "logo_url"],
   attribute_values: ["value_text", "value_list", "value_number", "value_bool"],
-  "attribute_values.attribute": ["key", "label", "unit", "type"],
+  "attribute_values.attribute": ["key", "label", "unit", "type", "options"],
   "variants.price_info": ["call_for_price", "card_amount"],
 };
 
@@ -74,7 +75,12 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AssignRoleBody)],
     },
-    { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields] },
-    { matcher: "/store/products/:id", methods: ["GET"], middlewares: [addLinkedFields] },
+    // Stock state instead of the exact quantity (#182): stock_state, low_stock_qty when low.
+    { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields, addStoreStock] },
+    {
+      matcher: "/store/products/:id",
+      methods: ["GET"],
+      middlewares: [addLinkedFields, addStoreStock],
+    },
   ],
 });
