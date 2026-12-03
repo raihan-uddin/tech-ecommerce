@@ -3,7 +3,7 @@ title: গোপনীয়তা নীতি
 slug: privacy
 locale: bn
 status: approved
-seo_title: "গোপনীয়তা নীতি | {{business.tradingName}}"
+seo_title: "গোপনীয়তা নীতি"
 seo_description: "{{business.tradingName}} কোন ব্যক্তিগত তথ্য নেয়, কেন নেয় এবং এ বিষয়ে কীভাবে যোগাযোগ করবেন।"
 ---
 

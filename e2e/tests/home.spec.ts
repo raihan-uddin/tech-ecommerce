@@ -49,3 +49,19 @@ test("featured: indexable only, in stock first, out-of-stock without discount ba
   await expect(grid.getByText("Photo coming soon")).toHaveCount(0);
   await expect(grid.locator('li[data-stock="out_of_stock"]').getByText(/^-\d+%$/)).toHaveCount(0);
 });
+
+test("info pages end their title with the same shop name as every other page (issue 800)", async ({
+  page,
+}) => {
+  await page.goto("/search?q=camera");
+  await expect(page).toHaveTitle(/ \| \S/);
+  const name = (await page.title()).split(" | ").at(-1)!;
+  for (const [path, start] of [
+    ["/about", "About us"],
+    ["/terms", "Terms and conditions"],
+    ["/bn/about", "আমাদের সম্পর্কে"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page).toHaveTitle(`${start} | ${name}`);
+  }
+});

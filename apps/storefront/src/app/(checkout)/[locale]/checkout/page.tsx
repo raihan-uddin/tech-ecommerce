@@ -14,8 +14,13 @@ import { href } from "../../../../lib/catalog/categories.ts";
 import { getPaymentMethods, listShippingChoices } from "../../../../lib/checkout-data.ts";
 import { hasContentPage } from "../../../../lib/content.ts";
 import { DELIVERY_DHAKA, DELIVERY_OUTSIDE } from "../../../../lib/checkout.ts";
-import { addressLine, getBusinessSettings } from "../../../../lib/data/settings.ts";
+import {
+  addressLine,
+  getBusinessSettings,
+  getStorefrontSettings,
+} from "../../../../lib/data/settings.ts";
 import { routes } from "../../../../lib/routes.ts";
+import { vatNote } from "../../../../lib/vat.ts";
 
 // Checkout /checkout (#204-#209; T-07 198:7688, M08 30:15107, M40 171:1251). Guests can check
 // out; a signed-in customer's details and default saved address are filled in (#222). Delivery
@@ -57,16 +62,19 @@ export default async function CheckoutPage({ params }: Props) {
   const raw = await getCart();
   if (!raw?.items?.length) redirect(href(routes.cart, locale));
   const cart = toCartView(raw);
-  const [t, tCart, choices, payment, settings, defaults] = await Promise.all([
+  const [t, tCart, tCommon, choices, payment, settings, storefront, defaults] = await Promise.all([
     getTranslations({ locale, namespace: "checkout" }),
     getTranslations({ locale, namespace: "cart" }),
+    getTranslations({ locale, namespace: "common" }),
     listShippingChoices(cart.id),
     getPaymentMethods(cart.id),
     getBusinessSettings(),
+    getStorefrontSettings(),
     customerDefaults(locale),
   ]);
   const inside = choices.find((c) => c.code === DELIVERY_DHAKA);
   const outside = choices.find((c) => c.code === DELIVERY_OUTSIDE);
+  const vat = vatNote(storefront?.tax);
 
   return (
     <main id="main" className="mx-auto flex w-full max-w-page flex-col gap-5 px-gutter py-5">
@@ -89,6 +97,7 @@ export default async function CheckoutPage({ params }: Props) {
           pickup: payment.by_shipping.pickup[0]?.code,
         }}
         defaults={defaults}
+        vatNote={vat ? tCommon(vat.key, { rate: vat.rate }) : undefined}
         legalPages={{
           terms: hasContentPage("terms", locale),
           privacy: hasContentPage("privacy", locale),

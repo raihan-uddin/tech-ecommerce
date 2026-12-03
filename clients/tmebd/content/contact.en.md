@@ -3,7 +3,7 @@ title: Contact us
 slug: contact
 locale: en
 status: approved
-seo_title: "Contact us | {{business.tradingName}}"
+seo_title: "Contact us"
 seo_description: "Call {{business.tradingName}} on {{contact.hotline}} or visit our showroom at {{address.full}}."
 ---
 

@@ -1,7 +1,8 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { MedusaError } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../lib/audit/actor";
+import productBrandLink from "../../../links/product-brand";
 import { BRAND_MODULE } from "../../../modules/brand";
 import type BrandModuleService from "../../../modules/brand/service";
 import { BRAND_FIELDS, createBrandWorkflow } from "../../../workflows/brand/brand-admin";
@@ -15,7 +16,8 @@ const ListQuery = z.object({
 
 /**
  * GET /admin/brands?q&limit&offset (`catalogue.view`, #299): active and inactive brands in
- * display order (rank, then name). `q` matches the name or handle.
+ * display order (rank, then name). `q` matches the name or handle. Each brand carries
+ * `product_count`, so staff see which brands are in use before deleting one.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const parsed = ListQuery.safeParse(req.query);
@@ -35,7 +37,21 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         skip: offset,
       },
     );
-  res.json({ brands, count, limit, offset });
+  const { data: links } = brands.length
+    ? await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+        entity: productBrandLink.entryPoint,
+        fields: ["brand_id"],
+        filters: { brand_id: brands.map((b) => b.id) },
+      })
+    : { data: [] };
+  const used = new Map<string, number>();
+  for (const l of links) used.set(l.brand_id, (used.get(l.brand_id) ?? 0) + 1);
+  res.json({
+    brands: brands.map((b) => ({ ...b, product_count: used.get(b.id) ?? 0 })),
+    count,
+    limit,
+    offset,
+  });
 }
 
 /** POST /admin/brands (`catalogue.edit`): handle defaults to a slug of the name. Audited. */

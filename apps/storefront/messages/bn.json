@@ -6,7 +6,9 @@
   "common": {
     "skipToContent": "মূল অংশে যান",
     "language": "ভাষা",
-    "home": "হোম"
+    "home": "হোম",
+    "vatIncluded": "দামে {rate}% ভ্যাট অন্তর্ভুক্ত",
+    "vatExcluded": "দামের সাথে {rate}% ভ্যাট যোগ হবে"
   },
   "home": {
     "heroEyebrow": "আসল পণ্য · অফিশিয়াল ওয়ারেন্টি",

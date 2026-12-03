@@ -3,7 +3,7 @@ title: অর্ডার ট্র্যাকিং সহায়তা
 slug: track-order
 locale: bn
 status: approved
-seo_title: "অর্ডার ট্র্যাক করবেন যেভাবে | {{business.tradingName}}"
+seo_title: "অর্ডার ট্র্যাক করবেন যেভাবে"
 seo_description: "লগইন করে আপনার {{business.tradingName}} অর্ডারের স্ট্যাটাস ও কুরিয়ারের ট্র্যাকিং নম্বর দেখুন।"
 ---
 

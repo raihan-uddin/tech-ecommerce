@@ -96,7 +96,8 @@ export function contentRoute(slug: ContentSlug) {
     const title = doc.seoTitle && fillText(doc.seoTitle, values);
     const description = doc.seoDescription && fillText(doc.seoDescription, values);
     return {
-      title: title ? { absolute: title } : doc.title,
+      // The layout template adds the shop's display name, as on every other page.
+      title: title || doc.title,
       ...(description ? { description } : {}),
       // hreflang only between approved (indexable) versions, as in the sitemap; none on a draft.
       alternates: pageAlternates(

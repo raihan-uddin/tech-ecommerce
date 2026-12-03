@@ -3,7 +3,7 @@ title: Delivery and store pickup
 slug: delivery
 locale: en
 status: approved
-seo_title: "Delivery and store pickup | {{business.tradingName}}"
+seo_title: "Delivery and store pickup"
 seo_description: "Courier delivery across Bangladesh: {{delivery.insideDhaka}} inside Dhaka, {{delivery.outsideDhaka}} outside Dhaka. Free pickup from our showroom."
 ---
 

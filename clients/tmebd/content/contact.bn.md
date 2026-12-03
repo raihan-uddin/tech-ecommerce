@@ -3,7 +3,7 @@ title: যোগাযোগ করুন
 slug: contact
 locale: bn
 status: approved
-seo_title: "যোগাযোগ | {{business.tradingName}}"
+seo_title: "যোগাযোগ"
 seo_description: "{{business.tradingName}}-এ কল করুন {{contact.hotline}} নম্বরে, অথবা আমাদের শোরুমে আসুন: {{address.full}}।"
 ---
 

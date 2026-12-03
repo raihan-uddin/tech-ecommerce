@@ -12,6 +12,8 @@ export const GA4_ID = /^G-[A-Z0-9]{4,20}$/;
 export type FieldDef = {
   key: string;
   label: string;
+  /** The same label in বাংলা, for the admin's language switch. */
+  label_bn: string;
   secret?: boolean;
   required?: boolean;
   schema: z.ZodType<string>;
@@ -28,29 +30,49 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
     name: "Transactional email (Brevo)",
     category: "messaging",
     fields: [
-      { key: "provider", label: "Provider", required: true, schema: z.enum(["brevo"]) },
+      {
+        key: "provider",
+        label: "Provider",
+        label_bn: "প্রোভাইডার",
+        required: true,
+        schema: z.enum(["brevo"]),
+      },
       // sandbox = Brevo validates but delivers nothing (X-Sib-Sandbox: drop); live = real mail.
       {
         key: "mode",
         label: "Mode (sandbox or live)",
+        label_bn: "মোড (স্যান্ডবক্স বা লাইভ)",
         required: true,
         schema: z.enum(["sandbox", "live"]),
       },
       {
         key: "api_key",
         label: "API key",
+        label_bn: "API কী",
         secret: true,
         required: true,
         schema: z.string().min(8).max(500),
       },
-      { key: "from_email", label: "Sender email", required: true, schema: z.email() },
+      {
+        key: "from_email",
+        label: "Sender email",
+        label_bn: "প্রেরকের ইমেইল",
+        required: true,
+        schema: z.email(),
+      },
       {
         key: "from_name",
         label: "Sender name",
+        label_bn: "প্রেরকের নাম",
         required: true,
         schema: z.string().min(1).max(100),
       },
-      { key: "reply_to", label: "Reply-to email", schema: z.email() },
+      {
+        key: "reply_to",
+        label: "Reply-to email",
+        label_bn: "উত্তর পাঠানোর ইমেইল",
+        schema: z.email(),
+      },
     ],
   },
   // GA4 (#549): the measurement id is public (it ships in every page's script), so it is a plain
@@ -62,6 +84,7 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
       {
         key: "measurement_id",
         label: "Measurement ID (G-XXXXXXXXXX)",
+        label_bn: "মেজারমেন্ট আইডি (G-XXXXXXXXXX)",
         required: true,
         schema: z.string().regex(GA4_ID, "a GA4 measurement id looks like G-XXXXXXXXXX"),
       },

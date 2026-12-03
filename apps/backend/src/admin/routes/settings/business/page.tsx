@@ -1079,7 +1079,7 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
         {item.fields.map((f) => (
           <div key={f.key} className="flex flex-col gap-y-1">
             <Label htmlFor={`i-${item.slug}-${f.key}`}>
-              {f.label}
+              {t({ en: f.label, bn: f.label_bn ?? f.label })}
               {f.required ? " *" : ""}
             </Label>
             {f.options?.length === 1 ? (

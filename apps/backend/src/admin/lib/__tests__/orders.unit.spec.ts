@@ -1,5 +1,6 @@
 import {
   callBy,
+  cashToRecord,
   codCallBody,
   codCalls,
   codStatus,
@@ -110,6 +111,27 @@ describe("manual courier", () => {
   it("reads the courier name from the fulfilment", () => {
     expect(courierName({ id: "f", metadata: { courier: "RedX" } })).toBe("RedX");
     expect(courierName({ id: "f" })).toBeNull();
+  });
+});
+
+describe("cashToRecord", () => {
+  const pay = { id: "pay_1", amount: 1500 };
+  const delivered = [{ id: "ful_1", delivered_at: "2026-12-10T05:00:00Z" }];
+  it("asks for nothing before a delivery, or when only a cancelled fulfilment was delivered", () => {
+    expect(cashToRecord([{ id: "ful_1", shipped_at: "2026-12-10T05:00:00Z" }], [pay])).toEqual([]);
+    expect(
+      cashToRecord([{ ...delivered[0]!, canceled_at: "2026-12-11T05:00:00Z" }], [pay]),
+    ).toEqual([]);
+    expect(cashToRecord(undefined, undefined)).toEqual([]);
+  });
+  it("after delivery lists the payments not captured or cancelled", () => {
+    expect(
+      cashToRecord(delivered, [
+        pay,
+        { id: "pay_2", amount: 10, captured_at: "2026-12-10T06:00:00Z" },
+        { id: "pay_3", amount: 10, canceled_at: "2026-12-10T06:00:00Z" },
+      ]),
+    ).toEqual([pay]);
   });
 });
 

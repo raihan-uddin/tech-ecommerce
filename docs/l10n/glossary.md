@@ -100,6 +100,7 @@ Category names for TMEBD are in `clients/tmebd/import/categories.csv` (`name_bn`
 | selling price (admin)                  | বিক্রির দাম                             | not _বিক্রয়মূল্য_                               |
 | margin                                 | মার্জিন                                 |                                              |
 | VAT                                    | ভ্যাট                                   | BIN / TIN stay Latin                         |
+| prices include / exclude N% VAT        | দামে N% ভ্যাট অন্তর্ভুক্ত / দামের সাথে N% ভ্যাট যোগ হবে | shown only when the shop's VAT rate is above 0 |
 | warranty                               | ওয়ারেন্টি                               | never _গ্যারান্টি_ (different legal meaning)   |
 | 1 year warranty                        | 1 বছরের ওয়ারেন্টি                       |                                              |
 | official warranty                      | অফিশিয়াল ওয়ারেন্টি                      | claim needs TMEBD approval                   |
@@ -275,6 +276,9 @@ Our admin extensions show one language at a time (EN / বাংলা switch). 
 | enter a valid … (form error) | সঠিক … দিন (_সঠিক ইমেইল ঠিকানা দিন_) | বৈধ |
 | must be … or more / or less | … বা তার বেশি / কম হতে হবে | |
 | up to … (limit) | সর্বোচ্চ … | |
+| cash received (COD order, staff button) | ক্যাশ পেয়েছি | |
+| provider / sender / reply-to email (integration fields) | প্রোভাইডার / প্রেরক / উত্তর পাঠানোর ইমেইল | |
+| API key / Measurement ID (integration fields) | API কী / মেজারমেন্ট আইডি | |
 
 Brand and product names stay Latin here too: WhatsApp, Google, Google Maps, Pathao, Steadfast. Medusa's own button names stay in English and are quoted: _আগে ওপরে "Fulfill items" দিয়ে পণ্য প্যাক করুন_.
 

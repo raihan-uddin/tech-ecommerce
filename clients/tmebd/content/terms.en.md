@@ -3,7 +3,7 @@ title: Terms and conditions
 slug: terms
 locale: en
 status: approved
-seo_title: "Terms and conditions | {{business.tradingName}}"
+seo_title: "Terms and conditions"
 seo_description: "Terms for buying from {{business.tradingName}}: orders, prices, delivery, payment, returns and warranty."
 ---
 

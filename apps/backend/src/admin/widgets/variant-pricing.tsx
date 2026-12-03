@@ -92,7 +92,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
 
   return (
     <Container className="divide-y p-0">
-      <PageHeader title={{ en: "Price info", bn: "দামের তথ্য" }} />
+      <PageHeader title={{ en: "Price info", bn: "দামের তথ্য" }} level="h2" />
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : !p ? null : (

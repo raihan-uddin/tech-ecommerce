@@ -141,6 +141,8 @@ export const storefront = {
   delivery: { inside_dhaka: 60, outside_dhaka: 120, pickup: 0 },
   analytics: { ga4_measurement_id: "G-TEST000001" },
   demand: { notify_me: true, product_requests: true },
+  // 0 %: the shop charges no VAT, so no page mentions VAT (issue 627).
+  tax: { vat_rate_pct: 0, prices_include_tax: true },
 };
 
 export const settings = {

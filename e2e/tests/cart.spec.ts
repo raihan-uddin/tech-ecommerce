@@ -182,3 +182,17 @@ test("empty cart for a new visitor", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Start shopping" })).toHaveAttribute("href", "/");
 });
+
+test("a shop with 0 % VAT says nothing about VAT on the product page or in the cart (issue 627)", async ({
+  page,
+  isMobile,
+}) => {
+  const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await expect(drawer).toBeVisible();
+  // <main> only: the footer may name the shop's BIN, which is a registration number, not a price.
+  const main = page.getByRole("main");
+  await expect(main.getByText(/VAT|ভ্যাট/)).toHaveCount(0);
+  await page.goto("/cart");
+  await expect(main.getByText("Subtotal (1 item)")).toBeVisible();
+  await expect(main.getByText(/VAT|ভ্যাট/)).toHaveCount(0);
+});

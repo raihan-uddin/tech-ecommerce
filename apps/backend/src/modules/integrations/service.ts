@@ -93,6 +93,7 @@ export function publicView(slug: string, def: ConnectorDef, row: ConnectorRow | 
     fields: def.fields.map((f) => ({
       key: f.key,
       label: f.label,
+      label_bn: f.label_bn,
       secret: !!f.secret,
       required: !!f.required,
       value: f.secret ? maskSecret(values[f.key]) : (values[f.key] ?? null),

@@ -41,6 +41,7 @@ const ProductBrandWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) 
   return (
     <Container className="divide-y p-0">
       <PageHeader
+        level="h2"
         title={{ en: "Brand", bn: "ব্র্যান্ড" }}
         help={{
           en: "Shown on the product page and used for brand filters.",
