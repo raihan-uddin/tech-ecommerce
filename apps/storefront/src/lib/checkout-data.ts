@@ -1,5 +1,6 @@
 import "server-only";
 import { backendClientHeaders } from "./backend-headers.ts";
+import type { PaymentCode } from "./checkout.ts";
 import { medusa } from "./medusa.ts";
 
 // Per-cart checkout reads, uncached. Fees are the shipping options' live prices (seeded from
@@ -38,14 +39,17 @@ export async function listShippingChoices(cartId: string): Promise<ShippingChoic
   }));
 }
 
-export type PaymentCode = "cod" | "showroom";
+export type { PaymentCode };
 export interface PaymentMethods {
   shipping: "delivery" | "pickup" | null;
   payment_methods: { provider_id: string; code: PaymentCode }[];
   by_shipping: Record<"delivery" | "pickup", { provider_id: string; code: PaymentCode }[]>;
 }
 
-/** `GET /store/carts/:id/payment-methods` (#625, #691): COD for delivery, showroom for pickup. */
+/**
+ * `GET /store/carts/:id/payment-methods` (#625, #691): COD for delivery, showroom for pickup,
+ * then any online gateway the client has switched on (#494). The first one is the default.
+ */
 export async function getPaymentMethods(cartId: string): Promise<PaymentMethods> {
   return medusa().client.fetch<PaymentMethods>(`/store/carts/${cartId}/payment-methods`, {
     method: "GET",

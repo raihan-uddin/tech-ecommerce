@@ -35,6 +35,8 @@ x-backend-env: &backend-env
   SETTINGS_ENCRYPTION_KEY_V3: ${SETTINGS_ENCRYPTION_KEY_V3:-}
   # Public address: links in customer emails and password-reset links (#487, #213).
   STOREFRONT_URL: https://${DOMAIN:?}
+  # Public API address: where a payment gateway posts its server notification (#506).
+  BACKEND_PUBLIC_URL: https://api.${DOMAIN:?}
   STORE_CORS: ${STORE_CORS:?}
   ADMIN_CORS: ${ADMIN_CORS:?}
   AUTH_CORS: ${AUTH_CORS:?}

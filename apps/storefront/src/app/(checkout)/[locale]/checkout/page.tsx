@@ -13,7 +13,7 @@ import { toCartView } from "../../../../lib/cart-view.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { getPaymentMethods, listShippingChoices } from "../../../../lib/checkout-data.ts";
 import { hasContentPage } from "../../../../lib/content.ts";
-import { DELIVERY_DHAKA, DELIVERY_OUTSIDE } from "../../../../lib/checkout.ts";
+import { DELIVERY_DHAKA, DELIVERY_OUTSIDE, isPaymentCode } from "../../../../lib/checkout.ts";
 import {
   addressLine,
   getBusinessSettings,
@@ -93,8 +93,8 @@ export default async function CheckoutPage({ params }: Props) {
         pickups={choices.filter((c) => c.pickup)}
         pickupAddress={settings ? addressLine(settings, locale) : undefined}
         payment={{
-          delivery: payment.by_shipping.delivery[0]?.code,
-          pickup: payment.by_shipping.pickup[0]?.code,
+          delivery: payment.by_shipping.delivery.map((m) => m.code).filter(isPaymentCode),
+          pickup: payment.by_shipping.pickup.map((m) => m.code).filter(isPaymentCode),
         }}
         defaults={defaults}
         vatNote={vat ? tCommon(vat.key, { rate: vat.rate }) : undefined}

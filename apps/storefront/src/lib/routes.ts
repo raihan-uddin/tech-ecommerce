@@ -12,6 +12,8 @@ export const routes = {
   search: "/search",
   cart: "/cart",
   checkout: "/checkout",
+  /** Where a payment gateway sends the shopper back to (#210); the backend builds the same path. */
+  paymentReturn: "/checkout/payment/return",
   orderConfirmed: "/order-confirmed",
   account: "/account",
   accountOrders: "/account/orders",

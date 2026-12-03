@@ -8,7 +8,7 @@ import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
 import { storedAddressText } from "../../../lib/addresses.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { addressLine, getBusinessSettings, type Weekday } from "../../../lib/data/settings.ts";
-import { getPlacedOrder } from "../../../lib/order.ts";
+import { getPlacedOrder, paidOnline } from "../../../lib/order.ts";
 
 // Order confirmation /order-confirmed (#233; F-20 252:47189, M09 30:15163). The order comes from
 // the httpOnly cookie set when it was placed (lib/order.ts). Launch content: order number, what
@@ -58,6 +58,7 @@ export default async function OrderConfirmedPage({ params }: Props) {
   }
 
   const { order, pickup } = placed;
+  const paid = paidOnline(order);
   const a = order.shipping_address;
   const phone = a?.phone ?? "";
   const shipping = order.shipping_total ?? 0;
@@ -86,9 +87,11 @@ export default async function OrderConfirmedPage({ params }: Props) {
           {t("number", { number: String(order.display_id) })}
         </p>
         <p className="max-w-prose text-body text-fg-secondary">
-          {pickup
-            ? t("showroomPay", { amount: formatPrice(order.total) })
-            : t("codPay", { amount: formatPrice(order.total) })}
+          {paid
+            ? t("paidText", { amount: formatPrice(order.total) })
+            : pickup
+              ? t("showroomPay", { amount: formatPrice(order.total) })
+              : t("codPay", { amount: formatPrice(order.total) })}
         </p>
         <Alert variant="info" className="max-w-prose text-left">
           {pickup ? t("pickupCall", { phone }) : t("codCall", { phone })}
@@ -107,7 +110,9 @@ export default async function OrderConfirmedPage({ params }: Props) {
             <Row label={t("phone")}>{phone}</Row>
             {!pickup && address ? <Row label={t("address")}>{address}</Row> : null}
             <Row label={t("method")}>{pickup ? t("pickup") : t("homeDelivery")}</Row>
-            <Row label={t("payment")}>{pickup ? t("showroom") : t("cod")}</Row>
+            <Row label={t("payment")}>
+              {paid ? t("paidOnline") : pickup ? t("showroom") : t("cod")}
+            </Row>
           </dl>
         </section>
 
