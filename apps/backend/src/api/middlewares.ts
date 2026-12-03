@@ -11,6 +11,7 @@ import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { z } from "@medusajs/framework/zod";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
+import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
@@ -215,6 +216,9 @@ export default defineMiddlewares({
       additionalDataValidator: { courier: z.string().trim().max(60).optional() },
     },
     // Customers never see staff metadata (COD call notes …) on their orders: allowlist only.
+    // Shoppers may set only locale and note on a cart; it becomes the order's metadata (#720).
+    { matcher: "/store/carts", methods: ["POST"], middlewares: [cartMetadataAllowlist] },
+    { matcher: "/store/carts/:id", methods: ["POST"], middlewares: [cartMetadataAllowlist] },
     { matcher: "/store/orders", middlewares: [stripPrivateOrderMetadata] },
     { matcher: "/store/orders/*", middlewares: [stripPrivateOrderMetadata] },
     { matcher: "/store/customers/me/orders", middlewares: [stripPrivateOrderMetadata] },
