@@ -1,0 +1,40 @@
+import type { SVGProps } from "react";
+import { cx } from "../cx.ts";
+
+export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "children"> {
+  /** Pixel size: 16, 20 or 24 (the design grid is 24). */
+  size?: 16 | 18 | 20 | 24;
+  /** Accessible name. Without it the icon is decorative (aria-hidden). */
+  title?: string;
+}
+
+/** Icons inherit the text colour (stroke = currentColor). */
+export function createIcon(name: string, paths: readonly string[]) {
+  function Icon({ size = 24, title, className, ...rest }: IconProps) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={cx("shrink-0", className)}
+        data-icon={name}
+        {...(title
+          ? { role: "img", "aria-label": title }
+          : { "aria-hidden": true, focusable: false })}
+        {...rest}
+      >
+        {title ? <title>{title}</title> : null}
+        {paths.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </svg>
+    );
+  }
+  Icon.displayName = `Icon(${name})`;
+  return Icon;
+}
