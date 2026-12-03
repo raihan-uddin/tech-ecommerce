@@ -1,10 +1,10 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { BellAlert } from "@medusajs/icons";
-import { Badge, Container, Heading, Input, Select, Table, Tabs, Text, toast } from "@medusajs/ui";
+import { Badge, Container, Heading, Select, Table, Tabs, Text, toast } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { NoAccess, PageHeader } from "../../components/notices";
+import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { shortDate } from "../../lib/dates";
 import {
   ALERT_STATUS,
@@ -49,6 +49,8 @@ type Request = ProductRef & {
   created_at: string;
 };
 const PAGE = 50;
+// 13 px links need 4.5:1: this token is 5.2:1 on white, `text-ui-fg-interactive` only 3.7:1 (#738).
+const LINK = "text-ui-fg-interactive-hover hover:underline";
 
 function ProductCell({ row, text }: { row: ProductRef; text?: string | null }) {
   const href = productHref(row.product_id);
@@ -56,7 +58,7 @@ function ProductCell({ row, text }: { row: ProductRef; text?: string | null }) {
   return (
     <div className="flex flex-col">
       {href ? (
-        <Link to={href} className="text-ui-fg-interactive hover:underline">
+        <Link to={href} className={LINK}>
           {title}
         </Link>
       ) : (
@@ -84,7 +86,7 @@ function Contact({
     <div className="flex flex-col">
       {name && <Text size="small">{name}</Text>}
       {phone && (
-        <a href={`tel:${phone}`} className="text-ui-fg-interactive">
+        <a href={`tel:${phone}`} className={LINK}>
           {phone}
         </a>
       )}
@@ -196,8 +198,7 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
             ))}
           </Select.Content>
         </Select>
-        <Input
-          type="search"
+        <SearchInput
           size="small"
           className="w-64"
           placeholder={
@@ -319,8 +320,7 @@ function AlertsTable({ contacts }: { contacts: boolean }) {
             ))}
           </Select.Content>
         </Select>
-        <Input
-          type="search"
+        <SearchInput
           size="small"
           className="w-64"
           placeholder={

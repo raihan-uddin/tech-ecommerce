@@ -16,7 +16,7 @@ import {
 } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { NoAccess, PageHeader } from "../../components/notices";
+import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { slugify } from "../../lib/catalogue";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
@@ -251,8 +251,7 @@ const BrandsPage = () => {
         }
       />
       <div className="px-6 py-3">
-        <Input
-          type="search"
+        <SearchInput
           size="small"
           placeholder={t({ en: "Search brands", bn: "ব্র্যান্ড খুঁজুন" })}
           value={q}
