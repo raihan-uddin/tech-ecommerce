@@ -6,12 +6,12 @@ Use these words everywhere we write Bangla: storefront strings (`apps/storefront
 
 ## 1. Rules
 
-1. **Plain shop Bangla.** Write the way a customer talks to a shop on the phone, not textbook Bangla. Use the English loan word when that is what people say and search (ক্যামেরা, অর্ডার, ডেলিভারি, ওয়ারেন্টি). Avoid bookish forms: *পণ্যসমূহ*, *প্রদান করুন*, *সম্পন্ন করুন*, *অনুগ্রহপূর্বক*.
+1. **Plain shop Bangla.** Write the way a customer talks to a shop on the phone, not textbook Bangla. Use the English loan word when that is what people say and search (ক্যামেরা, অর্ডার, ডেলিভারি, ওয়ারেন্টি). Avoid bookish forms: _পণ্যসমূহ_, _প্রদান করুন_, _সম্পন্ন করুন_, _অনুগ্রহপূর্বক_.
 2. **English stays English** (Latin script, never transliterated):
    - brand and model names: Hikvision, Dahua, Imou, `DS-2CD1023G0E-I`
    - product names, specs and descriptions (owner decision, HANDOFF §2)
    - acronyms people type in English: NVR, DVR, XVR, PoE, IP, PTZ, Wi-Fi, 4G, UPS, HDD, SSD, LAN, HDMI, MP, TB, GB, OTP
-   - so: *IP ক্যামেরা*, *PoE সুইচ*, *8 চ্যানেল NVR*, *4MP*, *2TB হার্ডডিস্ক*
+   - so: _IP ক্যামেরা_, _PoE সুইচ_, _8 চ্যানেল NVR_, _4MP_, _2TB হার্ডডিস্ক_
    - exception: **সিসিটিভি** in running Bangla text and the category name, because that is how Bangla searchers write it ("সিসিটিভি ক্যামেরার দাম")
 3. **Digits are Latin** on `/bn` (owner decision): `৳12,500`, `8 চ্যানেল`, `10 ডিসেম্বর 2026`. Never ০–৯. CI fails on Bangla digits in `bn.json` (`apps/storefront/test/messages.test.ts`).
 4. **Prices:** `৳` directly before the number, no space, lakh grouping, no decimals: `৳12,500`, `৳1,25,000`. Use `formatPrice` from `@technova/ui`; never format prices inside a message.
@@ -22,200 +22,207 @@ Use these words everywhere we write Bangla: storefront strings (`apps/storefront
 6. **Placeholders** (`{store}`, `{phone}`, `{category}`) stay exactly as in `en.json`. Bangla case endings attach with a hyphen after a Latin or placeholder word: `{store}-এ`, `Hikvision-এর`. With a Bangla word they join directly: `ক্যামেরার`.
 7. **Encoding:** UTF-8, Unicode **NFC**. Never paste from Bijoy/SutonnyMJ or other ANSI fonts (the text looks like `Avgvi` or random Latin). CI checks NFC and the Bengali block in `bn.json`.
 8. **Font:** Bangla text and `৳` use **Hind Siliguri** (token font stack). Line height 1.6 for Bangla body text. Check conjuncts (ক্ষ, ন্ত্র, স্ট, ক্স, ন্ড) at 390 px on a real phone.
-9. **Address the customer as আপনি.** Buttons are short imperatives: *কার্টে যোগ করুন*, *অর্ডার করুন*.
+9. **Address the customer as আপনি.** Buttons are short imperatives: _কার্টে যোগ করুন_, _অর্ডার করুন_.
 10. **Punctuation:** sentences end with `।`; question mark `?`. No full stop on buttons, labels or headings. Ellipsis `…`.
-11. **Spelling:** Bangla Academy standard: *ি* not *ী* in loan words (ক্যাটাগরি, ডেলিভারি, ফ্রি, ওয়ারেন্টি); *অ্যা* for the English "a" sound (অ্যাকাউন্ট, অ্যাক্সেস, অ্যানালগ).
+11. **Spelling:** Bangla Academy standard: _ি_ not _ী_ in loan words (ক্যাটাগরি, ডেলিভারি, ফ্রি, ওয়ারেন্টি); _অ্যা_ for the English "a" sound (অ্যাকাউন্ট, অ্যাক্সেস, অ্যানালগ).
 
 ## 2. Products and categories
 
-| English | বাংলা | Note |
-|---|---|---|
-| CCTV | সিসিটিভি | Latin "CCTV" only inside product names/specs |
-| CCTV camera | সিসিটিভি ক্যামেরা | |
-| IP camera | IP ক্যামেরা | |
-| HD analog camera | HD অ্যানালগ ক্যামেরা | |
-| Wi-Fi camera | Wi-Fi ক্যামেরা | |
-| PTZ camera | PTZ ক্যামেরা | |
-| 4G / solar camera | 4G / সোলার ক্যামেরা | |
-| bullet / dome camera | বুলেট / ডোম ক্যামেরা | |
-| indoor / outdoor | ইনডোর / আউটডোর | |
-| night vision / colour night vision | নাইট ভিশন / কালার নাইট ভিশন | |
-| recorder | রেকর্ডার | |
-| NVR / DVR / XVR | NVR / DVR / XVR | never transliterate |
-| channel (8-channel NVR) | চ্যানেল (8 চ্যানেল NVR) | |
-| PoE | PoE | |
-| PoE switch / network switch | PoE সুইচ / নেটওয়ার্ক সুইচ | |
-| router | রাউটার | |
-| hard disk | হার্ডডিস্ক | one word |
-| memory card | মেমোরি কার্ড | |
-| storage | স্টোরেজ | |
-| UPS / power supply | UPS / পাওয়ার সাপ্লাই | |
-| access control | অ্যাক্সেস কন্ট্রোল | |
-| attendance machine | হাজিরা মেশিন | |
-| intercom / doorbell | ইন্টারকম / ডোরবেল | |
-| monitor / projector | মনিটর / প্রজেক্টর | |
-| smart TV | স্মার্ট টিভি | |
-| sound system | সাউন্ড সিস্টেম | |
-| accessories | অ্যাক্সেসরিজ | |
-| cable & connectors | ক্যাবল ও কানেক্টর | |
-| category | ক্যাটাগরি | |
-| brand | ব্র্যান্ড | |
-| model | মডেল | |
-| specification(s) | স্পেসিফিকেশন | |
-| description | বিবরণ | |
-| other | অন্যান্য | |
+| English                            | বাংলা                       | Note                                         |
+| ---------------------------------- | --------------------------- | -------------------------------------------- |
+| CCTV                               | সিসিটিভি                    | Latin "CCTV" only inside product names/specs |
+| CCTV camera                        | সিসিটিভি ক্যামেরা            |                                              |
+| IP camera                          | IP ক্যামেরা                  |                                              |
+| HD analog camera                   | HD অ্যানালগ ক্যামেরা          |                                              |
+| Wi-Fi camera                       | Wi-Fi ক্যামেরা               |                                              |
+| PTZ camera                         | PTZ ক্যামেরা                 |                                              |
+| 4G / solar camera                  | 4G / সোলার ক্যামেরা          |                                              |
+| bullet / dome camera               | বুলেট / ডোম ক্যামেরা          |                                              |
+| indoor / outdoor                   | ইনডোর / আউটডোর              |                                              |
+| night vision / colour night vision | নাইট ভিশন / কালার নাইট ভিশন |                                              |
+| recorder                           | রেকর্ডার                     |                                              |
+| NVR / DVR / XVR                    | NVR / DVR / XVR             | never transliterate                          |
+| channel (8-channel NVR)            | চ্যানেল (8 চ্যানেল NVR)       |                                              |
+| PoE                                | PoE                         |                                              |
+| resolution (filter)                | রেজোলিউশন                   | values stay Latin: _4 MP_                    |
+| lens (filter)                      | লেন্স                        | values stay Latin: _2.8 mm_                  |
+| IP rating (filter)                 | IP রেটিং                    |                                              |
+| HDD bays (filter)                  | HDD বে                      |                                              |
+| PoE ports / PoE budget (filter)    | PoE পোর্ট / PoE বাজেট        |                                              |
+| PoE switch / network switch        | PoE সুইচ / নেটওয়ার্ক সুইচ      |                                              |
+| router                             | রাউটার                      |                                              |
+| hard disk                          | হার্ডডিস্ক                    | one word                                     |
+| memory card                        | মেমোরি কার্ড                 |                                              |
+| storage                            | স্টোরেজ                      |                                              |
+| UPS / power supply                 | UPS / পাওয়ার সাপ্লাই         |                                              |
+| access control                     | অ্যাক্সেস কন্ট্রোল              |                                              |
+| attendance machine                 | হাজিরা মেশিন                |                                              |
+| intercom / doorbell                | ইন্টারকম / ডোরবেল            |                                              |
+| monitor / projector                | মনিটর / প্রজেক্টর             |                                              |
+| smart TV                           | স্মার্ট টিভি                  |                                              |
+| sound system                       | সাউন্ড সিস্টেম                |                                              |
+| accessories                        | অ্যাক্সেসরিজ                  |                                              |
+| cable & connectors                 | ক্যাবল ও কানেক্টর             |                                              |
+| category                           | ক্যাটাগরি                    |                                              |
+| brand                              | ব্র্যান্ড                      |                                              |
+| model                              | মডেল                        |                                              |
+| specification(s)                   | স্পেসিফিকেশন                 |                                              |
+| description                        | বিবরণ                       |                                              |
+| other                              | অন্যান্য                      |                                              |
 
 Category names for TMEBD are in `clients/tmebd/import/categories.csv` (`name_bn`).
 
 ## 3. Stock, price and warranty
 
-| English | বাংলা | Note |
-|---|---|---|
-| in stock | স্টকে আছে | |
-| low stock | স্টক সীমিত | badge; long form *অল্প কয়েকটি বাকি* |
-| out of stock | স্টকে নেই | |
-| notify me (button) | স্টকে এলে জানান | email at launch |
-| we'll email you when it's back | স্টকে এলে আমরা আপনাকে ইমেইল করব | |
-| request this product | পণ্যটির জন্য অনুরোধ করুন | |
-| similar items in stock | স্টকে থাকা একই ধরনের পণ্য | |
-| price | দাম | not *মূল্য* in UI; *মূল্য* is fine in legal text |
-| call for price | দাম জানতে কল করুন | |
-| price on request | দাম জানতে যোগাযোগ করুন | |
-| regular price / special price | নিয়মিত দাম / বিশেষ দাম | |
-| cash price / card price | ক্যাশে দাম / কার্ডে দাম | |
-| cost price (admin) | কেনা দাম | not *ক্রয়মূল্য* |
-| selling price (admin) | বিক্রির দাম | not *বিক্রয়মূল্য* |
-| margin | মার্জিন | |
-| VAT | ভ্যাট | BIN / TIN stay Latin |
-| warranty | ওয়ারেন্টি | never *গ্যারান্টি* (different legal meaning) |
-| 1 year warranty | 1 বছরের ওয়ারেন্টি | |
-| official warranty | অফিশিয়াল ওয়ারেন্টি | claim needs TMEBD approval |
-| replacement / service warranty | রিপ্লেসমেন্ট / সার্ভিস ওয়ারেন্টি | |
-| genuine product | আসল পণ্য | claim needs TMEBD approval |
-| installation | ইনস্টলেশন | TMEBD only; Arvex: *সাপ্লাই ও ডেলিভারি* |
-| installation available, we'll call you | ইনস্টলেশন সুবিধা আছে, আমরা আপনাকে কল করব | |
-| Package Builder | প্যাকেজ বিল্ডার | post-launch |
+| English                                | বাংলা                                  | Note                                         |
+| -------------------------------------- | -------------------------------------- | -------------------------------------------- |
+| in stock                               | স্টকে আছে                               |                                              |
+| low stock                              | স্টক সীমিত                              | badge; long form _অল্প কয়েকটি বাকি_           |
+| out of stock                           | স্টকে নেই                               |                                              |
+| notify me (button)                     | স্টকে এলে জানান                         | email at launch                              |
+| we'll email you when it's back         | স্টকে এলে আমরা আপনাকে ইমেইল করব         |                                              |
+| request this product                   | পণ্যটির জন্য অনুরোধ করুন                   |                                              |
+| similar items in stock                 | স্টকে থাকা একই ধরনের পণ্য                |                                              |
+| price                                  | দাম                                    | not _মূল্য_ in UI; _মূল্য_ is fine in legal text |
+| call for price                         | দাম জানতে কল করুন                       |                                              |
+| price on request                       | দাম জানতে যোগাযোগ করুন                  |                                              |
+| regular price / special price          | নিয়মিত দাম / বিশেষ দাম                 |                                              |
+| cash price / card price                | ক্যাশে দাম / কার্ডে দাম                  |                                              |
+| cost price (admin)                     | কেনা দাম                               | not _ক্রয়মূল্য_                                 |
+| selling price (admin)                  | বিক্রির দাম                             | not _বিক্রয়মূল্য_                               |
+| margin                                 | মার্জিন                                 |                                              |
+| VAT                                    | ভ্যাট                                   | BIN / TIN stay Latin                         |
+| warranty                               | ওয়ারেন্টি                               | never _গ্যারান্টি_ (different legal meaning)   |
+| 1 year warranty                        | 1 বছরের ওয়ারেন্টি                       |                                              |
+| official warranty                      | অফিশিয়াল ওয়ারেন্টি                      | claim needs TMEBD approval                   |
+| replacement / service warranty         | রিপ্লেসমেন্ট / সার্ভিস ওয়ারেন্টি           |                                              |
+| genuine product                        | আসল পণ্য                                | claim needs TMEBD approval                   |
+| installation                           | ইনস্টলেশন                               | TMEBD only; Arvex: _সাপ্লাই ও ডেলিভারি_       |
+| installation available, we'll call you | ইনস্টলেশন সুবিধা আছে, আমরা আপনাকে কল করব |                                              |
+| Package Builder                        | প্যাকেজ বিল্ডার                          | post-launch                                  |
 
 ## 4. Cart, checkout, delivery and payment
 
-| English | বাংলা |
-|---|---|
-| cart | কার্ট |
-| add to cart | কার্টে যোগ করুন |
-| buy now | এখনই কিনুন |
-| your cart is empty | আপনার কার্ট খালি |
-| quantity | পরিমাণ |
-| remove | সরিয়ে ফেলুন |
-| continue shopping | কেনাকাটা চালিয়ে যান |
-| subtotal / total | সাবটোটাল / মোট |
-| checkout (page title) | চেকআউট |
-| proceed to checkout | অর্ডার করতে এগিয়ে যান |
-| place order | অর্ডার কনফার্ম করুন |
-| order / order number | অর্ডার / অর্ডার নম্বর |
+| English                         | বাংলা                                |
+| ------------------------------- | ------------------------------------ |
+| cart                            | কার্ট                                 |
+| add to cart                     | কার্টে যোগ করুন                        |
+| buy now                         | এখনই কিনুন                            |
+| your cart is empty              | আপনার কার্ট খালি                      |
+| quantity                        | পরিমাণ                               |
+| remove                          | সরিয়ে ফেলুন                           |
+| continue shopping               | কেনাকাটা চালিয়ে যান                  |
+| subtotal / total                | সাবটোটাল / মোট                       |
+| checkout (page title)           | চেকআউট                               |
+| proceed to checkout             | অর্ডার করতে এগিয়ে যান                 |
+| place order                     | অর্ডার কনফার্ম করুন                     |
+| order / order number            | অর্ডার / অর্ডার নম্বর                   |
 | thank you, your order is placed | ধন্যবাদ! আপনার অর্ডারটি গ্রহণ করা হয়েছে |
-| we'll call you to confirm | অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব |
-| delivery | ডেলিভারি |
-| delivery method | ডেলিভারি পদ্ধতি |
-| home delivery | হোম ডেলিভারি |
-| delivery address | ডেলিভারি ঠিকানা |
-| delivery charge | ডেলিভারি চার্জ |
-| inside Dhaka / outside Dhaka | ঢাকার ভেতরে / ঢাকার বাইরে |
-| store pickup | শোরুম থেকে পিকআপ |
-| free | ফ্রি |
-| courier | কুরিয়ার |
-| tracking number | ট্র্যাকিং নম্বর |
-| track order | অর্ডার ট্র্যাক করুন |
-| payment / payment method | পেমেন্ট / পেমেন্ট পদ্ধতি |
-| cash on delivery (COD) | ক্যাশ অন ডেলিভারি |
-| pay at showroom | শোরুমে পেমেন্ট |
-| showroom | শোরুম |
+| we'll call you to confirm       | অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব |
+| delivery                        | ডেলিভারি                             |
+| delivery method                 | ডেলিভারি পদ্ধতি                       |
+| home delivery                   | হোম ডেলিভারি                         |
+| delivery address                | ডেলিভারি ঠিকানা                      |
+| delivery charge                 | ডেলিভারি চার্জ                        |
+| inside Dhaka / outside Dhaka    | ঢাকার ভেতরে / ঢাকার বাইরে            |
+| store pickup                    | শোরুম থেকে পিকআপ                      |
+| free                            | ফ্রি                                  |
+| courier                         | কুরিয়ার                               |
+| tracking number                 | ট্র্যাকিং নম্বর                         |
+| track order                     | অর্ডার ট্র্যাক করুন                      |
+| payment / payment method        | পেমেন্ট / পেমেন্ট পদ্ধতি                |
+| cash on delivery (COD)          | ক্যাশ অন ডেলিভারি                     |
+| pay at showroom                 | শোরুমে পেমেন্ট                         |
+| showroom                        | শোরুম                                 |
 
 ### Order status
-| English | বাংলা |
-|---|---|
-| pending | অপেক্ষমাণ |
-| confirmed | কনফার্ম হয়েছে |
-| processing | প্রস্তুত হচ্ছে |
-| shipped (handed to courier) | কুরিয়ারে দেওয়া হয়েছে |
-| ready for pickup | শোরুম থেকে নেওয়ার জন্য প্রস্তুত |
-| delivered | ডেলিভারি হয়েছে |
-| cancelled | বাতিল |
+
+| English                     | বাংলা                      |
+| --------------------------- | -------------------------- |
+| pending                     | অপেক্ষমাণ                   |
+| confirmed                   | কনফার্ম হয়েছে               |
+| processing                  | প্রস্তুত হচ্ছে                 |
+| shipped (handed to courier) | কুরিয়ারে দেওয়া হয়েছে        |
+| ready for pickup            | শোরুম থেকে নেওয়ার জন্য প্রস্তুত |
+| delivered                   | ডেলিভারি হয়েছে             |
+| cancelled                   | বাতিল                      |
 
 ## 5. Account and address
 
-| English | বাংলা |
-|---|---|
-| login / sign in | লগইন |
-| register | রেজিস্টার |
-| login / register | লগইন / রেজিস্টার |
-| logout | লগআউট |
-| my account | আমার অ্যাকাউন্ট |
-| my orders | আমার অর্ডার |
-| name / full name | নাম / পুরো নাম |
-| mobile number | মোবাইল নম্বর |
-| email (optional) | ইমেইল (ঐচ্ছিক) |
-| password / forgot password? | পাসওয়ার্ড / পাসওয়ার্ড ভুলে গেছেন? |
-| address | ঠিকানা |
+| English                                      | বাংলা                                |
+| -------------------------------------------- | ------------------------------------ |
+| login / sign in                              | লগইন                                 |
+| register                                     | রেজিস্টার                             |
+| login / register                             | লগইন / রেজিস্টার                      |
+| logout                                       | লগআউট                                |
+| my account                                   | আমার অ্যাকাউন্ট                        |
+| my orders                                    | আমার অর্ডার                           |
+| name / full name                             | নাম / পুরো নাম                        |
+| mobile number                                | মোবাইল নম্বর                          |
+| email (optional)                             | ইমেইল (ঐচ্ছিক)                        |
+| password / forgot password?                  | পাসওয়ার্ড / পাসওয়ার্ড ভুলে গেছেন?       |
+| address                                      | ঠিকানা                               |
 | division / district / upazila / thana / area | বিভাগ / জেলা / উপজেলা / থানা / এলাকা |
-| house, road, area | বাসা, রোড, এলাকা |
-| select | নির্বাচন করুন |
-| save | সেভ করুন |
-| required | আবশ্যক |
+| house, road, area                            | বাসা, রোড, এলাকা                     |
+| select                                       | নির্বাচন করুন                          |
+| save                                         | সেভ করুন                              |
+| required                                     | আবশ্যক                                |
 
 Place names: `packages/ui/src/data/bd-geo.ts` (official Bangla spellings of the 8 divisions and 64 districts).
 
 ## 6. Browsing, search and messages
 
-| English | বাংলা |
-|---|---|
-| home | হোম |
-| search / search products | খুঁজুন / পণ্য খুঁজুন |
-| no products found | কোনো পণ্য পাওয়া যায়নি |
-| filter / clear all | ফিল্টার / সব মুছুন |
-| sort by | সাজান |
-| price: low to high / high to low | দাম: কম থেকে বেশি / বেশি থেকে কম |
-| newest | নতুন |
-| show all {category} | সব {category} দেখুন |
-| show more / show less | আরও দেখুন / কম দেখুন |
-| compare | তুলনা করুন |
-| share | শেয়ার করুন |
-| contact us | যোগাযোগ করুন |
-| call {phone} | কল করুন {phone} |
-| opening hours | খোলার সময় |
-| closed | বন্ধ |
-| something went wrong | কিছু একটা সমস্যা হয়েছে |
-| try again | আবার চেষ্টা করুন |
-| page not found | পেজটি পাওয়া যায়নি |
-| this field is required | এই ঘরটি পূরণ করুন |
+| English                                   | বাংলা                              |
+| ----------------------------------------- | ---------------------------------- |
+| home                                      | হোম                                |
+| search / search products                  | খুঁজুন / পণ্য খুঁজুন                      |
+| no products found                         | কোনো পণ্য পাওয়া যায়নি               |
+| filter / clear all                        | ফিল্টার / সব মুছুন                    |
+| sort by                                   | সাজান                              |
+| price: low to high / high to low          | দাম: কম থেকে বেশি / বেশি থেকে কম   |
+| newest                                    | নতুন                                |
+| show all {category}                       | সব {category} দেখুন                 |
+| show more / show less                     | আরও দেখুন / কম দেখুন                 |
+| compare                                   | তুলনা করুন                           |
+| share                                     | শেয়ার করুন                          |
+| contact us                                | যোগাযোগ করুন                        |
+| call {phone}                              | কল করুন {phone}                     |
+| opening hours                             | খোলার সময়                          |
+| closed                                    | বন্ধ                                |
+| something went wrong                      | কিছু একটা সমস্যা হয়েছে               |
+| try again                                 | আবার চেষ্টা করুন                     |
+| page not found                            | পেজটি পাওয়া যায়নি                  |
+| this field is required                    | এই ঘরটি পূরণ করুন                    |
 | enter a valid mobile number (01XXXXXXXXX) | সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX) |
 
 Days: সোমবার, মঙ্গলবার, বুধবার, বৃহস্পতিবার, শুক্রবার, শনিবার, রবিবার.
 Months: জানুয়ারি, ফেব্রুয়ারি, মার্চ, এপ্রিল, মে, জুন, জুলাই, আগস্ট, সেপ্টেম্বর, অক্টোবর, নভেম্বর, ডিসেম্বর.
 
 ### Pages and footer
-| English | বাংলা |
-|---|---|
-| About us | আমাদের সম্পর্কে |
-| Contact | যোগাযোগ |
-| Delivery information | ডেলিভারি তথ্য |
-| Payment | পেমেন্ট |
-| Returns & warranty | রিটার্ন ও ওয়ারেন্টি |
-| Warranty policy | ওয়ারেন্টি নীতি |
-| Privacy policy | গোপনীয়তা নীতি |
-| Terms & conditions | শর্তাবলি |
-| How to buy | কীভাবে কিনবেন |
-| Order tracking help | অর্ডার ট্র্যাকিং সহায়তা |
-| Company | কোম্পানি |
-| Customer care | গ্রাহক সেবা |
-| Follow us | আমাদের সাথে থাকুন |
-| Get directions | ম্যাপে দেখুন |
-| All rights reserved | সর্বস্বত্ব সংরক্ষিত |
+
+| English              | বাংলা                |
+| -------------------- | -------------------- |
+| About us             | আমাদের সম্পর্কে        |
+| Contact              | যোগাযোগ              |
+| Delivery information | ডেলিভারি তথ্য         |
+| Payment              | পেমেন্ট               |
+| Returns & warranty   | রিটার্ন ও ওয়ারেন্টি    |
+| Warranty policy      | ওয়ারেন্টি নীতি        |
+| Privacy policy       | গোপনীয়তা নীতি        |
+| Terms & conditions   | শর্তাবলি              |
+| How to buy           | কীভাবে কিনবেন        |
+| Order tracking help  | অর্ডার ট্র্যাকিং সহায়তা |
+| Company              | কোম্পানি              |
+| Customer care        | গ্রাহক সেবা           |
+| Follow us            | আমাদের সাথে থাকুন     |
+| Get directions       | ম্যাপে দেখুন           |
+| All rights reserved  | সর্বস্বত্ব সংরক্ষিত      |
 
 ## 7. `/bn` SEO
 
 - **Slugs stay English** and identical to the English page: `/bn/cctv-camera/ip-camera` (technical-seo-spec §2). No Bangla slugs.
 - **hreflang:** `bn-BD` ↔ `en-BD` + `x-default` (English) on every translated page (`src/i18n/alternates.ts`). Untranslated pages are not published under `/bn` (#537).
-- **Title patterns** (Latin digits, month name in Bangla, store name from settings). The Bangla possessive (*-এর / -র*) changes with the word, so generated titles avoid it:
+- **Title patterns** (Latin digits, month name in Bangla, store name from settings). The Bangla possessive (_-এর / -র_) changes with the word, so generated titles avoid it:
   - category: `{Category}: বাংলাদেশে দাম ({Month} {Year}) | {Store}` → `সিসিটিভি ক্যামেরা: বাংলাদেশে দাম (ডিসেম্বর 2026) | TMEBD`
   - product: `{Model}: বাংলাদেশে দাম | {Store}`
   - a hand-written SEO title in admin may use the natural form: `সিসিটিভি ক্যামেরার দাম বাংলাদেশে (ডিসেম্বর 2026)`
@@ -229,33 +236,33 @@ Anything that is a promise or a number: prices, delivery charges and times, warr
 
 Our admin extensions show one language at a time (EN / বাংলা switch). Staff Bangla is the same plain shop Bangla as on the website, with a few more loan words that staff actually use. Role names and permission labels are in `packages/permissions/default-matrix.json`.
 
-| English | বাংলা | not |
-|---|---|---|
-| role / roles | রোল | ভূমিকা |
-| staff | স্টাফ | কর্মী |
-| Owner (role) | মালিক | |
-| invite / invite staff | আমন্ত্রণ / স্টাফ আমন্ত্রণ করুন | |
-| page | পেজ | পাতা |
-| status | স্ট্যাটাস | অবস্থা |
-| edit | এডিট করুন | সম্পাদনা করুন |
-| update | আপডেট করা | হালনাগাদ করা |
-| done | হয়ে গেছে | সম্পন্ন |
-| confirm (staff action, e.g. COD call) | কনফার্ম করা | নিশ্চিত করা (fine in customer text: *অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব*) |
-| mark as … | … বলে মার্ক করুন | চিহ্নিত করুন |
-| switch on / off; on / off | চালু করুন / বন্ধ করুন; চালু / বন্ধ | |
-| not set up (integration) | সেট করা হয়নি | চালু হয়নি |
-| delete | মুছে ফেলুন | |
-| activity log | অ্যাক্টিভিটি লগ | কাজের লগ, কার্যকলাপের লগ |
-| refund | রিফান্ড | |
-| order handling | অর্ডার হ্যান্ডলিং | অর্ডার পরিচালনা |
-| button | বাটন | বোতাম |
-| sales | সেলস | বিক্রয় |
-| integration | ইন্টিগ্রেশন | |
+| English                               | বাংলা                        | not                                                                        |
+| ------------------------------------- | ---------------------------- | -------------------------------------------------------------------------- |
+| role / roles                          | রোল                          | ভূমিকা                                                                      |
+| staff                                 | স্টাফ                         | কর্মী                                                                       |
+| Owner (role)                          | মালিক                        |                                                                            |
+| invite / invite staff                 | আমন্ত্রণ / স্টাফ আমন্ত্রণ করুন     |                                                                            |
+| page                                  | পেজ                          | পাতা                                                                       |
+| status                                | স্ট্যাটাস                      | অবস্থা                                                                      |
+| edit                                  | এডিট করুন                     | সম্পাদনা করুন                                                                |
+| update                                | আপডেট করা                    | হালনাগাদ করা                                                               |
+| done                                  | হয়ে গেছে                     | সম্পন্ন                                                                      |
+| confirm (staff action, e.g. COD call) | কনফার্ম করা                   | নিশ্চিত করা (fine in customer text: _অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব_) |
+| mark as …                             | … বলে মার্ক করুন               | চিহ্নিত করুন                                                                 |
+| switch on / off; on / off             | চালু করুন / বন্ধ করুন; চালু / বন্ধ |                                                                            |
+| not set up (integration)              | সেট করা হয়নি                 | চালু হয়নি                                                                   |
+| delete                                | মুছে ফেলুন                     |                                                                            |
+| activity log                          | অ্যাক্টিভিটি লগ                | কাজের লগ, কার্যকলাপের লগ                                                    |
+| refund                                | রিফান্ড                       |                                                                            |
+| order handling                        | অর্ডার হ্যান্ডলিং               | অর্ডার পরিচালনা                                                             |
+| button                                | বাটন                         | বোতাম                                                                      |
+| sales                                 | সেলস                         | বিক্রয়                                                                      |
+| integration                           | ইন্টিগ্রেশন                    |                                                                            |
 
-Brand and product names stay Latin here too: WhatsApp, Google, Google Maps, Pathao, Steadfast. Medusa's own button names stay in English and are quoted: *আগে ওপরে "Fulfill items" দিয়ে পণ্য প্যাক করুন*.
+Brand and product names stay Latin here too: WhatsApp, Google, Google Maps, Pathao, Steadfast. Medusa's own button names stay in English and are quoted: _আগে ওপরে "Fulfill items" দিয়ে পণ্য প্যাক করুন_.
 
 ## 10. Emails and messages to customers
 
-- Explaining what happens next: use the polite future, *করবেন* (*পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।*). Keep *করুন* for buttons and direct requests.
-- Each sentence needs its subject, and a sentence must not turn the English meaning round. "If you did not ask for this" is *আপনি যদি অর্ডারটি বাতিল করতে না বলে থাকেন*, not *আপনি বাতিল করতে না চাইলে*.
+- Explaining what happens next: use the polite future, _করবেন_ (_পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।_). Keep _করুন_ for buttons and direct requests.
+- Each sentence needs its subject, and a sentence must not turn the English meaning round. "If you did not ask for this" is _আপনি যদি অর্ডারটি বাতিল করতে না বলে থাকেন_, not _আপনি বাতিল করতে না চাইলে_.
 - Contact details, the showroom address and opening hours come from business settings (#367), never from the template text.

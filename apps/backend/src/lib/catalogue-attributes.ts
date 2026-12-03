@@ -1,8 +1,9 @@
 import type { AttributeType } from "../modules/attribute/models/attribute";
 
 /**
- * Starting attribute set (ADR 0008 §5), the same for every client. Bangla labels are left empty
- * ("not translated") for the localization specialist; the admin can edit labels later.
+ * Starting attribute set (ADR 0008 §5), the same for every client. Bangla labels exist for the
+ * category facets (#759, docs/l10n/glossary.md); the rest are left empty ("not translated") for the
+ * localization specialist. The admin can edit labels later.
  */
 export type AttributeSeed = {
   key: string;
@@ -29,20 +30,22 @@ const a = (
   ...extra,
 });
 
+const bn = (en: string, bnLabel: string) => ({ label: { en, bn: bnLabel } });
+
 export const CATALOGUE_ATTRIBUTES: AttributeSeed[] = [
   a("signal", "Signal", "enum", {
     options: [opt("hd_analog", "HD analog"), opt("ip", "IP"), opt("hybrid", "Hybrid")],
   }),
-  a("resolution_mp", "Resolution", "number", { unit: "MP" }),
-  a("channels", "Channels", "number"),
-  a("poe_ports", "PoE ports", "number"),
-  a("poe_budget_w", "PoE budget", "number", { unit: "W" }),
-  a("hdd_bays", "HDD bays", "number"),
+  a("resolution_mp", "Resolution", "number", { unit: "MP", ...bn("Resolution", "রেজোলিউশন") }),
+  a("channels", "Channels", "number", bn("Channels", "চ্যানেল")),
+  a("poe_ports", "PoE ports", "number", bn("PoE ports", "PoE পোর্ট")),
+  a("poe_budget_w", "PoE budget", "number", { unit: "W", ...bn("PoE budget", "PoE বাজেট") }),
+  a("hdd_bays", "HDD bays", "number", bn("HDD bays", "HDD বে")),
   a("max_hdd_tb", "Max HDD per bay", "number", { unit: "TB" }),
   a("bitrate_mbps_est", "Bitrate (estimate)", "number", { unit: "Mbps", is_filter: false }),
-  a("ip_rating", "IP rating", "enum"),
+  a("ip_rating", "IP rating", "enum", bn("IP rating", "IP রেটিং")),
   a("audio", "Audio", "boolean"),
-  a("lens", "Lens", "text", { is_filter: false }),
+  a("lens", "Lens", "text", bn("Lens", "লেন্স")),
   // Several power inputs on one product (e.g. PoE + 12V): product-owner decision 3 Dec 2026.
   a("power", "Power", "enum_multi", {
     options: [opt("12v", "12V DC"), opt("poe", "PoE"), opt("ac", "AC")],

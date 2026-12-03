@@ -16,6 +16,7 @@ import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
 import type PricingExtrasModuleService from "../modules/pricing-extras/service";
 import { recordAudit } from "./audit/record";
 import { CATALOGUE_ATTRIBUTES } from "./catalogue-attributes";
+import type { CategoryFacet } from "./category-facets";
 import { CURRENCY } from "./seed-store";
 
 /** Price and cost refreshes by the loader are audited as the system (#294, #67). */
@@ -156,6 +157,10 @@ export type ImportResult = {
     categories: number;
     categories_bn: number;
     brands: number;
+    /** Existing attributes given their missing Bangla label. */
+    attributes_bn: number;
+    /** New category → facet attribute links (#759). */
+    category_facets: number;
     /** Products given the default shipping profile (created, or existing without one). */
     shipping_profiles: number;
   };
@@ -187,7 +192,7 @@ export function toAttributeInput(values: ImportProduct["attributes"]): Record<st
 
 export async function importCatalogue(
   container: MedusaContainer,
-  input: { categories: ImportCategory[]; products: ImportProduct[] },
+  input: { categories: ImportCategory[]; products: ImportProduct[]; facets?: CategoryFacet[] },
   options: { dryRun?: boolean; now?: Date } = {},
 ): Promise<ImportResult> {
   const dryRun = options.dryRun ?? false;
@@ -224,6 +229,8 @@ export async function importCatalogue(
     categories: 0,
     categories_bn: 0,
     brands: 0,
+    attributes_bn: 0,
+    category_facets: 0,
     shipping_profiles: 0,
   };
   const report = (p: ImportProduct, action: ImportAction, notes = "") => {
@@ -319,6 +326,50 @@ export async function importCatalogue(
         options: (a.options ?? null) as Record<string, unknown> | null,
       })),
     );
+  }
+  // 3a. Bangla labels on attributes that already existed: fill a missing `bn`, never overwrite.
+  const missingAttrBn = existingAttrs.flatMap((e) => {
+    const bn = CATALOGUE_ATTRIBUTES.find((a) => a.key === e.key)?.label.bn;
+    const label = (e.label ?? {}) as { en?: string; bn?: string };
+    return bn && !label.bn ? [{ id: e.id, label: { ...label, bn } }] : [];
+  });
+  counts.attributes_bn = missingAttrBn.length;
+  if (!dryRun && missingAttrBn.length) await attributes.updateAttributes(missingAttrBn);
+
+  // 3b. Category facets (#759): link each configured (category, attribute) pair once. Existing
+  //     links are left as they are, so a re-run adds nothing and staff changes are kept.
+  const facets = input.facets ?? [];
+  if (facets.length) {
+    const attrs = await attributes.listAttributes(
+      { key: [...new Set(facets.map((f) => f.attribute))] },
+      { take: null },
+    );
+    const attrId = new Map(attrs.map((a) => [a.key, a.id]));
+    const linked = await attributes.listCategoryAttributes(
+      { category_id: [...categoryId.values()].filter((id) => !id.startsWith("dry:")) },
+      { take: null },
+    );
+    const has = new Set(linked.map((l) => `${l.category_id}/${l.attribute_id}`));
+    const newFacets = facets.filter((f) => {
+      const cat = categoryId.get(f.category);
+      const attr = attrId.get(f.attribute);
+      return !cat || !attr || !has.has(`${cat}/${attr}`);
+    });
+    counts.category_facets = newFacets.length;
+    if (!dryRun && newFacets.length) {
+      await attributes.createCategoryAttributes(
+        newFacets.map((f) => {
+          const category_id = categoryId.get(f.category);
+          const attribute_id = attrId.get(f.attribute);
+          if (!category_id || !attribute_id) {
+            throw new Error(
+              `Category facet ${f.category}/${f.attribute}: category or attribute missing`,
+            );
+          }
+          return { category_id, attribute_id, rank: f.rank, is_facet: true, display: f.display };
+        }),
+      );
+    }
   }
 
   // 4. Products, upserted by external_id.

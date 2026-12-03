@@ -14,6 +14,9 @@ import {
   STORE_PICKUP,
   seedStore,
 } from "../../src/lib/seed-store";
+import type { CategoryFacet } from "../../src/lib/category-facets";
+import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
+import type AttributeModuleService from "../../src/modules/attribute/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
@@ -549,6 +552,69 @@ medusaIntegrationTestRunner({
         expect(await categoryMeta(container)).toEqual({
           "cctv-camera": { name_bn: "স্টাফের নাম" },
           "ip-camera": { name_bn: "আইপি ক্যামেরা", icon: "camera" },
+        });
+      });
+
+      it("#759: links category facets once; the store facets route serves them in rank order", async () => {
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        const facets: CategoryFacet[] = [
+          { category: "ip-camera", attribute: "lens", rank: 2, display: "checkbox" },
+          { category: "ip-camera", attribute: "resolution_mp", rank: 1, display: "checkbox" },
+        ];
+        const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+
+        const dry = await importCatalogue(
+          container,
+          { categories, products: [], facets },
+          { dryRun: true },
+        );
+        expect(dry.counts.category_facets).toBe(2);
+        expect(await attrs.listCategoryAttributes({})).toHaveLength(0);
+
+        expect(
+          (await importCatalogue(container, { categories, products: [], facets })).counts
+            .category_facets,
+        ).toBe(2);
+        const res = await api.get("/store/categories/ip-camera/facets", {
+          headers: { "x-publishable-api-key": seeded.publishableKey },
+        });
+        expect(res.data.facets).toEqual([
+          expect.objectContaining({
+            key: "resolution_mp",
+            label: { en: "Resolution", bn: "রেজোলিউশন" },
+            unit: "MP",
+            display: "checkbox",
+          }),
+          expect.objectContaining({ key: "lens", label: { en: "Lens", bn: "লেন্স" } }),
+        ]);
+
+        // Re-run: nothing new, no duplicates.
+        const again = await importCatalogue(container, { categories, products: [], facets });
+        expect(again.counts.category_facets).toBe(0);
+        expect(await attrs.listCategoryAttributes({})).toHaveLength(2);
+      });
+
+      it("#759: attributes created before their Bangla label get it; staff labels are kept", async () => {
+        const container = getContainer();
+        await importCatalogue(container, { categories, products: [] });
+        const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const [lens] = await attrs.listAttributes({ key: "lens" });
+        const [channels] = await attrs.listAttributes({ key: "channels" });
+        await attrs.updateAttributes([
+          { id: lens!.id, label: { en: "Lens", bn: "" } },
+          { id: channels!.id, label: { en: "Channels", bn: "স্টাফের লেবেল" } },
+        ]);
+        expect(
+          (await importCatalogue(container, { categories, products: [] })).counts.attributes_bn,
+        ).toBe(1);
+        expect((await attrs.listAttributes({ key: "lens" }))[0]!.label).toEqual({
+          en: "Lens",
+          bn: "লেন্স",
+        });
+        expect((await attrs.listAttributes({ key: "channels" }))[0]!.label).toEqual({
+          en: "Channels",
+          bn: "স্টাফের লেবেল",
         });
       });
 
