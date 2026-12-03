@@ -1,0 +1,219 @@
+{
+  "$comment": "Default role matrix for launch, owner-confirmed 3 Dec 2026 (docs/architecture/data-model.md §2.9). Source of truth for seeding the rbac module, admin guards and Payload access. refunds.create is Owner only until the refund feature ships.",
+  "status": "owner-confirmed-2026-12-03",
+  "keys": [
+    "audit.export",
+    "audit.view",
+    "catalogue.edit",
+    "catalogue.edit_content",
+    "catalogue.view",
+    "content.edit",
+    "content.publish",
+    "content.view",
+    "cost.edit",
+    "cost.view",
+    "customers.export",
+    "customers.view",
+    "demand.edit",
+    "demand.view",
+    "integrations.keys.edit",
+    "integrations.keys.view_status",
+    "orders.create",
+    "orders.edit",
+    "orders.fulfil",
+    "orders.view",
+    "prices.edit",
+    "prices.view",
+    "refunds.create",
+    "settings.edit",
+    "settings.view",
+    "staff.invite_limited",
+    "staff.manage",
+    "stock.edit",
+    "stock.view",
+    "theme.edit",
+    "theme.publish",
+    "theme.view"
+  ],
+  "roles": {
+    "owner": {
+      "permissions": [
+        "audit.export",
+        "audit.view",
+        "catalogue.edit",
+        "catalogue.edit_content",
+        "catalogue.view",
+        "content.edit",
+        "content.publish",
+        "content.view",
+        "cost.edit",
+        "cost.view",
+        "customers.export",
+        "customers.view",
+        "demand.edit",
+        "demand.view",
+        "integrations.keys.edit",
+        "integrations.keys.view_status",
+        "orders.create",
+        "orders.edit",
+        "orders.fulfil",
+        "orders.view",
+        "prices.edit",
+        "prices.view",
+        "refunds.create",
+        "settings.edit",
+        "settings.view",
+        "staff.manage",
+        "stock.edit",
+        "stock.view",
+        "theme.edit",
+        "theme.publish",
+        "theme.view"
+      ]
+    },
+    "manager": {
+      "permissions": [
+        "audit.view",
+        "catalogue.edit",
+        "catalogue.edit_content",
+        "catalogue.view",
+        "content.edit",
+        "content.publish",
+        "content.view",
+        "cost.view",
+        "customers.export",
+        "customers.view",
+        "demand.edit",
+        "demand.view",
+        "integrations.keys.view_status",
+        "orders.create",
+        "orders.edit",
+        "orders.fulfil",
+        "orders.view",
+        "prices.edit",
+        "prices.view",
+        "settings.view",
+        "staff.invite_limited",
+        "stock.edit",
+        "stock.view",
+        "theme.view"
+      ]
+    },
+    "order_manager": {
+      "permissions": [
+        "catalogue.view",
+        "customers.view",
+        "demand.edit",
+        "demand.view",
+        "orders.create",
+        "orders.edit",
+        "orders.fulfil",
+        "orders.view",
+        "prices.view",
+        "stock.view"
+      ]
+    },
+    "sales_showroom": {
+      "permissions": [
+        "catalogue.view",
+        "customers.view",
+        "demand.edit",
+        "demand.view",
+        "orders.create",
+        "orders.edit",
+        "orders.view",
+        "prices.view",
+        "stock.view"
+      ]
+    },
+    "warehouse_stock": {
+      "permissions": [
+        "catalogue.view",
+        "demand.view",
+        "orders.fulfil",
+        "orders.view",
+        "prices.view",
+        "stock.edit",
+        "stock.view"
+      ]
+    },
+    "accounts": {
+      "permissions": [
+        "audit.view",
+        "catalogue.view",
+        "cost.view",
+        "customers.export",
+        "customers.view",
+        "integrations.keys.view_status",
+        "orders.view",
+        "prices.view",
+        "settings.view",
+        "stock.view"
+      ]
+    },
+    "content_seo": {
+      "permissions": [
+        "catalogue.edit_content",
+        "catalogue.view",
+        "content.edit",
+        "content.publish",
+        "content.view",
+        "demand.view",
+        "prices.view",
+        "stock.view",
+        "theme.view"
+      ]
+    },
+    "writer": {
+      "permissions": [
+        "catalogue.edit_content",
+        "catalogue.view",
+        "content.edit",
+        "content.view"
+      ]
+    },
+    "support_readonly": {
+      "permissions": [
+        "catalogue.view",
+        "content.view",
+        "customers.view",
+        "demand.view",
+        "orders.view",
+        "prices.view",
+        "stock.view",
+        "theme.view"
+      ]
+    },
+    "developer": {
+      "permissions": [
+        "audit.view",
+        "catalogue.edit",
+        "catalogue.edit_content",
+        "catalogue.view",
+        "content.edit",
+        "content.publish",
+        "content.view",
+        "cost.view",
+        "customers.view",
+        "demand.edit",
+        "demand.view",
+        "integrations.keys.edit",
+        "integrations.keys.view_status",
+        "orders.create",
+        "orders.edit",
+        "orders.fulfil",
+        "orders.view",
+        "prices.edit",
+        "prices.view",
+        "settings.edit",
+        "settings.view",
+        "stock.edit",
+        "stock.view",
+        "theme.edit",
+        "theme.publish",
+        "theme.view"
+      ],
+      "disabled_by_default": true
+    }
+  }
+}
