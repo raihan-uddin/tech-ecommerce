@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { BigNumber } from "@medusajs/framework/utils";
+import { settingsLanding } from "../../../admin/lib/permissions";
 import { privateKeyFromUrl, requestPath, satisfies, stripCost, stripFiles } from "../guard";
 import { MATRIX } from "../matrix";
 import { hiddenMenu, MENU_PAGES } from "../menu";
@@ -334,6 +335,23 @@ describe("menu links hidden per role", () => {
       ]),
     );
     for (const open of ["/orders", "/products", "/customers"]) expect(hidden).not.toContain(open);
+  });
+
+  it("every default role's Settings link leads to a page that role can open", async () => {
+    const landings: Record<string, string> = {};
+    for (const id of Object.keys(MATRIX.roles)) {
+      const hidden = await hiddenMenu(role(id), scope);
+      const landing = settingsLanding(hidden) ?? "/settings/store";
+      expect(hidden).not.toContain(landing);
+      landings[id] = landing;
+    }
+    expect(landings).toMatchObject({
+      owner: "/settings/store",
+      manager: "/settings/store",
+      content_seo: "/settings/business",
+      sales_showroom: "/settings/profile",
+      support_readonly: "/settings/profile",
+    });
   });
 
   it("a page that needs two requests is hidden when either is refused", async () => {

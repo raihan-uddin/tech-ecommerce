@@ -233,6 +233,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/variants/:id/pricing", need: key("prices.edit") },
   { methods: ["POST"], path: "/admin/variants/:id/cost", need: key("cost.edit") },
   { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
+  // Invoice PDFs (#345): whoever may open the order may print it.
+  { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
+  { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
   { methods: ["GET"], path: "/admin/integrations", need: key("integrations.keys.view_status") },
   {
