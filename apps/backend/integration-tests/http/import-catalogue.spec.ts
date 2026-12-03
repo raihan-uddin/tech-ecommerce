@@ -1,10 +1,11 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
   importCatalogue,
   type ImportCategory,
   type ImportProduct,
+  reportCsv,
 } from "../../src/lib/import-catalogue";
 import { seedStore } from "../../src/lib/seed-store";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
@@ -61,6 +62,7 @@ async function productRows(container: MedusaContainer) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product",
     fields: [
+      "id",
       "external_id",
       "status",
       "handle",
@@ -78,6 +80,7 @@ async function productRows(container: MedusaContainer) {
     ],
   });
   type Row = {
+    id: string;
     external_id: string;
     status: string;
     categories: { handle: string }[];
@@ -100,7 +103,7 @@ async function productRows(container: MedusaContainer) {
 
 medusaIntegrationTestRunner({
   env: {},
-  testSuite: ({ getContainer }) => {
+  testSuite: ({ api, getContainer }) => {
     describe("import-catalogue (#64)", () => {
       beforeEach(async () => {
         await seedStore(getContainer(), client!);
@@ -193,6 +196,123 @@ medusaIntegrationTestRunner({
         // Levels are not duplicated by re-runs.
         const levels = await container.resolve(Modules.INVENTORY).listInventoryLevels({});
         expect(levels).toHaveLength(3);
+      });
+
+      it("re-import with no cash price removes the price: no calculated price, add-to-cart fails", async () => {
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        const headers = { "x-publishable-api-key": seeded.publishableKey };
+        const one = [product(1)];
+        await importCatalogue(container, { categories, products: one });
+        const row = (await productRows(container)).get("1")!;
+        const variantId = row.variants[0]!.id;
+
+        // Give it stock, so the only reason add-to-cart can fail is the missing price.
+        const inventory = container.resolve(Modules.INVENTORY);
+        const [level] = await inventory.listInventoryLevels({});
+        await inventory.updateInventoryLevels([
+          {
+            inventory_item_id: level!.inventory_item_id,
+            location_id: level!.location_id,
+            stocked_quantity: 5,
+          },
+        ]);
+        const addToCart = async () => {
+          const cart = await api.post("/store/carts", { region_id: seeded.regionId }, { headers });
+          return api.post(
+            `/store/carts/${cart.data.cart.id}/line-items`,
+            { variant_id: variantId, quantity: 1 },
+            { headers, validateStatus: () => true },
+          );
+        };
+        expect((await addToCart()).status).toBe(200);
+
+        const result = await importCatalogue(container, {
+          categories,
+          products: [product(1, { prices: { cash: null, card: null, cost: null } })],
+        });
+        expect(result.rows[0]).toMatchObject({ action: "update", notes: "price 5000 → none" });
+
+        const res = await api.get(
+          `/store/products/${row.id}?region_id=${seeded.regionId}&fields=*variants.calculated_price`,
+          { headers, validateStatus: () => true },
+        );
+        expect(res.status).toBe(200);
+        const storeVariant = res.data.product.variants[0];
+        expect(storeVariant.id).toBe(variantId);
+        expect(storeVariant.calculated_price?.calculated_amount ?? null).toBeNull();
+        expect((await addToCart()).status).toBeGreaterThanOrEqual(400);
+      });
+
+      it("public metadata only: ERP name, review flags and confidence stay in the report", async () => {
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        const headers = { "x-publishable-api-key": seeded.publishableKey };
+        const p1 = product(1, {
+          needs_check: true,
+          metadata: { unit: "m", sell_by_length: true, seo_noindex: true },
+        });
+        const result = await importCatalogue(container, { categories, products: [p1] });
+        expect(result.rows[0]).toMatchObject({
+          erp_name: "TEST CAMERA 1",
+          needs_check: true,
+          research_confidence: "high",
+        });
+        expect(reportCsv(result.rows)).toContain("TEST CAMERA 1");
+
+        const id = (await productRows(container)).get("1")!.id;
+        const res = await api.get(`/store/products/${id}?fields=+metadata`, { headers });
+        expect(Object.keys(res.data.product.metadata).sort()).toEqual(
+          [
+            "features",
+            "import_status",
+            "key_specs",
+            "model_number",
+            "mpn",
+            "sell_by_length",
+            "seo_noindex",
+            "unit",
+            "warranty",
+          ].sort(),
+        );
+        expect(JSON.stringify(res.data)).not.toMatch(/TEST CAMERA|needs_check|research_confidence/);
+
+        // Products from an earlier loader version lose their non-public keys on re-import.
+        await container
+          .resolve(Modules.PRODUCT)
+          .updateProducts(id, { metadata: { erp_name: "TEST CAMERA 1", needs_check: true } });
+        const again = await importCatalogue(container, { categories, products: [p1] });
+        expect(again.rows[0]!.notes).toBe("removed metadata: erp_name needs_check");
+        const after = await api.get(`/store/products/${id}?fields=+metadata`, { headers });
+        expect(after.data.product.metadata).not.toHaveProperty("erp_name");
+        expect(after.data.product.metadata).not.toHaveProperty("needs_check");
+        expect(after.data.product.metadata.model_number).toBe("TC-1");
+      });
+
+      it("re-import promotes an imported draft, but never overrides a status staff changed", async () => {
+        const container = getContainer();
+        const drafts = [1, 2, 3].map((n) => product(n, { status: "draft", published: false }));
+        await importCatalogue(container, { categories, products: drafts });
+        const ids = await productRows(container);
+        const products = container.resolve(Modules.PRODUCT);
+        // Staff edits: #2 published by hand, #3 moved to "proposed". Both differ from
+        // import_status ("draft"), so the loader leaves them alone.
+        await products.updateProducts(ids.get("2")!.id, { status: ProductStatus.PUBLISHED });
+        await products.updateProducts(ids.get("3")!.id, { status: ProductStatus.PROPOSED });
+
+        const nowPublished = [1, 2, 3].map((n) => product(n));
+        const result = await importCatalogue(container, { categories, products: nowPublished });
+        const after = await productRows(container);
+        expect(after.get("1")!.status).toBe("published"); // promoted
+        expect(after.get("2")!.status).toBe("published");
+        expect(after.get("3")!.status).toBe("proposed"); // staff edit kept
+        expect(result.rows.find((r) => r.erp_id === 1)!.notes).toBe("draft → published");
+        expect(result.rows.find((r) => r.erp_id === 3)!.action).toBe("unchanged");
+
+        // Staff unpublish #1 (back to draft, import_status says published) → not re-promoted.
+        await products.updateProducts(after.get("1")!.id, { status: ProductStatus.DRAFT });
+        await importCatalogue(container, { categories, products: nowPublished });
+        expect((await productRows(container)).get("1")!.status).toBe("draft");
       });
 
       it("fails clearly when the store seed has not run", async () => {

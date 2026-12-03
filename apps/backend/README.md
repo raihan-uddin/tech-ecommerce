@@ -47,11 +47,12 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue dry-run   # plan o
 CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (file=<path> to override)
 ```
 
-- Upsert key `product.external_id` (= ERP id); a second run creates nothing. Existing products only get the cash price, cost and call-for-price refreshed (#67); names, copy, status and handles edited in the admin are kept.
+- Upsert key `product.external_id` (= ERP id); a second run creates nothing. Existing products only get the cash price (**removed** when the file has none, so the product cannot be bought), cost and call-for-price refreshed (#67); names, copy and handles edited in the admin are kept.
 - Creates the category tree from `clients/<id>/import/categories.csv`, brands (by handle), the attribute definitions (`src/lib/catalogue-attributes.ts`), then products with one variant (SKU = ERP code, BDT price, `manage_inventory`, **no backorders**), brand link, typed attribute values, cost (whole taka) and price info.
-- Status: `published` when the file's launch gate says so, otherwise draft; `excluded` rows are skipped.
+- Status: `published` when the file's launch gate says so, otherwise draft; `excluded` rows are skipped. The loader stores the status it set in `metadata.import_status`; a re-import promotes draft → published only while the product's status still equals it, so a status changed by staff is never overridden.
+- Product `metadata` is public (Store API), so it holds storefront keys only (`PUBLIC_METADATA_KEYS`: model_number, mpn, warranty, key_specs, features, unit, sell_by_length, needs_photo, seo_noindex, import_status). The ERP id is `external_id`; ERP name, `needs_check` and research confidence are report columns only. A re-import removes those keys from products imported by an earlier version.
 - Stock is **not** taken from the ERP: every variant gets a level of 0 at the showroom until the go-live count.
-- Report: `data/<id>/.out/import-report-<date>.csv` (git-ignored) with one row per product (create / update / unchanged / skip, notes such as invalid attribute values).
+- Report: `data/<id>/.out/import-report-<date>.csv` (git-ignored) with one row per product (create / update / unchanged / skip, ERP name, needs_check, research confidence, notes such as invalid attribute values).
 
 ## Tests
 

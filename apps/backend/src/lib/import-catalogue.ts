@@ -4,6 +4,7 @@ import {
   createInventoryLevelsWorkflow,
   createProductCategoriesWorkflow,
   createProductsWorkflow,
+  updateProductsWorkflow,
   updateProductVariantsWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { ATTRIBUTE_MODULE } from "../modules/attribute";
@@ -19,8 +20,10 @@ import { CURRENCY } from "./seed-store";
  * Loads `catalogue_merged.json` (packages/catalogue-import, #60–#63) into Medusa (#64).
  *
  * Idempotent per `product.external_id` (= ERP id): a second run creates nothing. Existing
- * products only get price, cost and call-for-price refreshed (pre-launch refresh, #67); names,
- * copy, status and handles that staff may have edited are left alone. Stock is NOT imported from
+ * products only get price (removed when the file has none), cost and call-for-price refreshed
+ * (pre-launch refresh, #67), and a draft is promoted to published only while its status is still
+ * the one the loader set (`metadata.import_status`); names, copy, handles and any status staff
+ * changed are left alone. Stock is NOT imported from
  * the ERP (untrusted, HANDOFF §5): each variant gets a level of 0 at the showroom until the
  * go-live count (N6). Backorders are always off (no selling on order, HANDOFF §2.6).
  */
@@ -61,8 +64,60 @@ export type ImportReportRow = {
   handle: string;
   action: ImportAction;
   status: string;
+  // Staff-only review data: kept in the report, never in public product metadata.
+  erp_name: string;
+  needs_check: boolean;
+  research_confidence: string;
   notes: string;
 };
+
+/**
+ * Product `metadata` is returned by the Store API, so it holds storefront keys only (lead
+ * decision on #654). ERP name, review flags and research confidence go to the import report;
+ * the ERP id is `external_id`. `import_status` is the status the loader last set, so a re-import
+ * can tell whether staff changed it.
+ */
+export const PUBLIC_METADATA_KEYS = [
+  "model_number",
+  "mpn",
+  "warranty",
+  "key_specs",
+  "features",
+  "unit",
+  "sell_by_length",
+  "needs_photo",
+  "seo_noindex",
+  "import_status",
+] as const;
+
+/** Keys earlier loader versions wrote to metadata; removed from existing products on re-import. */
+const NON_PUBLIC_METADATA_KEYS = [
+  "erp_id",
+  "erp_name",
+  "research_confidence",
+  "needs_check",
+  "primary_category_id",
+];
+
+export function publicMetadata(p: ImportProduct, importStatus: ProductStatus) {
+  const extra = Object.fromEntries(
+    Object.entries(p.metadata).filter(([k]) =>
+      (PUBLIC_METADATA_KEYS as readonly string[]).includes(k),
+    ),
+  );
+  return {
+    ...extra,
+    model_number: p.model_number,
+    mpn: p.mpn,
+    warranty: p.warranty,
+    key_specs: p.content?.key_specs ?? {},
+    features: p.content?.features ?? [],
+    import_status: importStatus,
+  };
+}
+
+const statusOf = (p: ImportProduct) =>
+  p.published ? ProductStatus.PUBLISHED : ProductStatus.DRAFT;
 
 export type ImportResult = {
   dryRun: boolean;
@@ -119,7 +174,16 @@ export async function importCatalogue(
   const counts = { create: 0, update: 0, unchanged: 0, skip: 0, categories: 0, brands: 0 };
   const report = (p: ImportProduct, action: ImportAction, notes = "") => {
     counts[action]++;
-    rows.push({ erp_id: p.erp_id, handle: p.handle, action, status: p.status, notes });
+    rows.push({
+      erp_id: p.erp_id,
+      handle: p.handle,
+      action,
+      status: p.status,
+      erp_name: p.erp_name,
+      needs_check: p.needs_check,
+      research_confidence: p.research?.confidence ?? "",
+      notes,
+    });
   };
 
   // 1. Category tree (parents before children; existing categories are left as they are).
@@ -209,25 +273,13 @@ export async function importCatalogue(
         products: batch.map((p) => ({
           title: p.name,
           handle: p.handle,
-          status: p.published ? ProductStatus.PUBLISHED : ProductStatus.DRAFT,
+          status: statusOf(p),
           external_id: p.external_id,
           description: p.content?.short_description || undefined,
           category_ids: [categoryId.get(p.category.handle)!].filter(Boolean),
           sales_channels: [{ id: salesChannelId }],
           options: [{ title: "Default", values: ["Default"] }],
-          metadata: {
-            ...p.metadata,
-            erp_id: p.erp_id,
-            erp_name: p.erp_name,
-            model_number: p.model_number,
-            mpn: p.mpn,
-            warranty: p.warranty,
-            key_specs: p.content?.key_specs ?? {},
-            features: p.content?.features ?? [],
-            research_confidence: p.research?.confidence ?? null,
-            needs_check: p.needs_check,
-            primary_category_id: categoryId.get(p.category.handle) ?? null,
-          },
+          metadata: publicMetadata(p, statusOf(p)),
           variants: [
             {
               title: "Default",
@@ -249,34 +301,72 @@ export async function importCatalogue(
     }
   }
 
-  // 5. Refresh price on products that already existed.
+  // 5. Refresh products that already existed: price (removed when the file has none), draft →
+  //    published promotion while staff have not changed the status, non-public metadata cleanup.
   const updates = toImport.filter((p) => !creates.includes(p));
   for (const batch of chunks(updates)) {
     const { data } = await query.graph({
-      entity: "product_variant",
-      fields: ["id", "prices.amount", "prices.currency_code"],
-      filters: { id: batch.map((p) => existing.get(p.external_id)!.variantId) },
+      entity: "product",
+      fields: ["id", "status", "metadata", "variants.id", "variants.prices.*"],
+      filters: { id: batch.map((p) => existing.get(p.external_id)!.id) },
     });
-    const priceOf = new Map(
-      (
-        data as unknown as { id: string; prices?: { amount: number; currency_code: string }[] }[]
-      ).map((v) => [v.id, v.prices?.find((x) => x.currency_code === CURRENCY)?.amount ?? null]),
-    );
+    type Current = {
+      id: string;
+      status: ProductStatus;
+      metadata: Record<string, unknown> | null;
+      variants: { id: string; prices?: { amount: number; currency_code: string }[] }[];
+    };
+    const byId = new Map((data as unknown as Current[]).map((d) => [d.id, d]));
     for (const p of batch) {
-      const variantId = existing.get(p.external_id)!.variantId;
-      if ((priceOf.get(variantId) ?? null) === p.prices.cash) {
-        report(p, "unchanged");
-        continue;
+      const { id, variantId } = existing.get(p.external_id)!;
+      const current = byId.get(id)!;
+      const variant = current.variants.find((v) => v.id === variantId);
+      const price = variant?.prices?.find((x) => x.currency_code === CURRENCY)?.amount ?? null;
+      const metadata = current.metadata ?? {};
+      const notes: string[] = [];
+
+      if (price !== p.prices.cash) {
+        notes.push(`price ${price ?? "none"} → ${p.prices.cash ?? "none"}`);
+        if (!dryRun) {
+          await updateProductVariantsWorkflow(container).run({
+            input: {
+              selector: { id: variantId },
+              update: {
+                prices:
+                  p.prices.cash === null
+                    ? []
+                    : [{ currency_code: CURRENCY, amount: p.prices.cash }],
+              },
+            },
+          });
+        }
       }
-      if (!dryRun && p.prices.cash !== null) {
-        await updateProductVariantsWorkflow(container).run({
-          input: {
-            selector: { id: variantId },
-            update: { prices: [{ currency_code: CURRENCY, amount: p.prices.cash }] },
-          },
+
+      const productUpdate: { status?: ProductStatus; metadata?: Record<string, unknown> } = {};
+      const promote =
+        p.published &&
+        current.status === ProductStatus.DRAFT &&
+        metadata.import_status === ProductStatus.DRAFT;
+      if (promote) {
+        productUpdate.status = ProductStatus.PUBLISHED;
+        notes.push("draft → published");
+      }
+      const stale = NON_PUBLIC_METADATA_KEYS.filter((k) => k in metadata);
+      if (promote || stale.length) {
+        // An empty string removes a key (Medusa's metadata merge).
+        productUpdate.metadata = {
+          ...Object.fromEntries(stale.map((k) => [k, ""])),
+          ...(promote ? { import_status: ProductStatus.PUBLISHED } : {}),
+        };
+        if (stale.length) notes.push(`removed metadata: ${stale.join(" ")}`);
+      }
+      if (!dryRun && Object.keys(productUpdate).length) {
+        await updateProductsWorkflow(container).run({
+          input: { selector: { id }, update: productUpdate },
         });
       }
-      report(p, "update", `price ${priceOf.get(variantId) ?? "none"} → ${p.prices.cash ?? "none"}`);
+
+      report(p, notes.length ? "update" : "unchanged", notes.join("; "));
     }
   }
   if (dryRun) return { dryRun, counts, rows };
@@ -423,8 +513,21 @@ export function reportCsv(rows: ImportReportRow[]): string {
   };
   return (
     [
-      "erp_id,handle,action,status,notes",
-      ...rows.map((r) => [r.erp_id, r.handle, r.action, r.status, r.notes].map(cell).join(",")),
+      "erp_id,handle,action,status,erp_name,needs_check,research_confidence,notes",
+      ...rows.map((r) =>
+        [
+          r.erp_id,
+          r.handle,
+          r.action,
+          r.status,
+          r.erp_name,
+          String(r.needs_check),
+          r.research_confidence,
+          r.notes,
+        ]
+          .map(cell)
+          .join(","),
+      ),
     ].join("\n") + "\n"
   );
 }
