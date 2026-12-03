@@ -23275,5 +23275,101 @@
   "confidence": "low",
   "discontinued": false,
   "notes": "Type (RJ45/RJ11, category) not stated in the ERP name. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1289,
+  "brand": "EZVIZ",
+  "model_number": "CS-H7c-R100-8G44WF",
+  "name": "EZVIZ H7c Dual 2K+ Dual-Lens Indoor Pan & Tilt Wi-Fi Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Indoor Pan & Tilt",
+  "short_description": "An indoor Wi-Fi camera with two lenses: a fixed 2.8 mm lens for a constant wide view and a 6 mm lens that pans and tilts to follow movement. Suited to watching a whole room at home or in a small shop.",
+  "key_specs": {
+   "Resolution": "2 × 2K+ (2560×1440 each)",
+   "Sensor": "1/3\" progressive scan CMOS",
+   "Fixed lens": "2.8 mm F1.6, 108° diagonal",
+   "Pan-tilt lens": "6 mm F1.6, 60° diagonal",
+   "Compression": "H.264 / H.265",
+   "Storage": "microSD up to 512 GB",
+   "Wi-Fi": "Dual band 2.4 GHz / 5 GHz, Wi-Fi 6 (802.11ax)",
+   "Wired network": "1 × RJ45 10/100 Mbps",
+   "Power": "USB Type-C",
+   "Operating temperature": "-10 °C to 45 °C"
+  },
+  "features": [
+   "Two lenses: fixed overview plus a pan-and-tilt view",
+   "Human shape detection with auto tracking",
+   "Two-way calling with a touch button",
+   "Colour night vision",
+   "Loud noise detection and patrol modes"
+  ],
+  "image_url": null,
+  "source_url": "https://www.ezviz.com/product/H7c-Dual-2K%E2%81%BA/53812",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from EZVIZ's product page. EZVIZ states 2560×1440 per lens and calls it 2K+; the ERP name (and EZVIZ Japan) calls the same resolution 4MP. The page lists two model codes (CS-H7c-R100-8G44WF and CS-H7c-R101-8H44WF); which one is stocked is not in the ERP name."
+ },
+ {
+  "id": 1291,
+  "brand": "Lenovo",
+  "model_number": "L22e-40",
+  "name": "Lenovo L22e-40 21.45-inch Full HD VA Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "22 inch",
+  "short_description": "A 21.45-inch Full HD office monitor with a VA panel, thin bezels on three sides and HDMI and VGA inputs. Suits desk work or viewing a recorder's output.",
+  "key_specs": {
+   "Screen size": "21.45 inch",
+   "Panel": "VA, WLED backlight",
+   "Resolution": "1920×1080 (Full HD)",
+   "Brightness": "250 cd/m²",
+   "Refresh rate": "75 Hz (per retailer listings)",
+   "Inputs": "1 × HDMI 1.4, 1 × VGA",
+   "Audio": "3.5 mm audio out"
+  },
+  "features": [
+   "Full HD VA panel",
+   "Thin bezels on three sides",
+   "HDMI and VGA inputs",
+   "AMD FreeSync (per retailer listings)",
+   "Kensington lock slot"
+  ],
+  "image_url": null,
+  "source_url": "https://psref.lenovo.com/Product/Lenovo%20Monitors/Lenovo_L22e_40",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Lenovo's PSREF spec sheet as shown in search results; the 75 Hz and FreeSync figures come from retailer listings (and the ERP name), not the PSREF text seen."
+ },
+ {
+  "id": 1298,
+  "brand": "Ahuja",
+  "model_number": "SSB-120",
+  "name": "Ahuja SSB-120 120W PA Mixer Amplifier",
+  "category": "PA & Sound System",
+  "subcategory": "Mixer Amplifier",
+  "short_description": "A 120 W public-address mixer amplifier with five microphone inputs and two auxiliary inputs. It runs on mains or a 12 V battery, so announcements continue during a power cut; suits mosques, schools and halls.",
+  "key_specs": {
+   "Power output": "120 W RMS at 10% THD (160 W max.)",
+   "Inputs": "5 × microphone, 2 × aux",
+   "Frequency response": "50–15,000 Hz ±3 dB",
+   "Signal-to-noise ratio": "60 dB",
+   "Speaker outputs": "4 Ω, 8 Ω, 16 Ω, 70 V and 100 V",
+   "Other outputs": "Preamp 200 mV/600 Ω, line 1 V/1 kΩ",
+   "Power supply": "AC 220–240 V 50/60 Hz or 12 V DC battery",
+   "Power consumption": "AC 250 VA / DC 5.5 A",
+   "Dimensions": "420 × 135 × 295 mm",
+   "Weight": "11.3 kg"
+  },
+  "features": [
+   "120 W RMS output",
+   "Five microphone and two aux inputs",
+   "Works on mains or a 12 V battery",
+   "70 V / 100 V line outputs for long speaker runs",
+   "Bass and treble controls"
+  ],
+  "image_url": null,
+  "source_url": "https://ahujaradios.com/mixer-amplifiers/medium-wattage-pa-mixer-amplifiers/ssb-120supsup.html",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from Ahuja's product page for the SSB-120 (base model, without the built-in player of the DP/DPM versions)."
  }
 ]
