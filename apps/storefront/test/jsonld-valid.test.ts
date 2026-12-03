@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+import { productJsonLd, toProductDetail } from "../src/lib/catalog/product-detail.ts";
+import { organizationJsonLd, websiteJsonLd } from "../src/lib/structured-data.ts";
+import { jsonLdProblems } from "./jsonld-rules.ts";
+
+// JSON-LD validity (#178, #263): every builder's output meets the required fields (test/jsonld-rules).
+// Google's Rich Results Test itself needs the live domain (go-live step).
+
+const opts = { url: "https://shop.test/x", imageBase: "https://shop.test", seller: "Shop" };
+const record = (stock_state?: "in" | "low" | "out") => ({
+  id: "prod_1",
+  handle: "cam",
+  title: "Uniview IPC3612LB 2MP Camera",
+  thumbnail: "https://media.shop.test/a.webp",
+  images: [{ url: "https://media.shop.test/a.webp" }],
+  description: "A camera.",
+  categories: [{ id: "pcat_ip" }],
+  brand: { name: "Uniview", handle: "uniview" },
+  metadata: { model_number: "IPC3612LB" },
+  ...(stock_state ? { stock_state } : {}),
+  variants: [
+    {
+      id: "v1",
+      sku: "TME-1",
+      calculated_price: { calculated_amount: 2850, original_amount: 2850 },
+      price_info: { call_for_price: false },
+    },
+  ],
+});
+
+describe("Product + Offer", () => {
+  it.each([["in"], ["low"], ["out"], [undefined]] as const)("stock state %s is valid", (state) => {
+    const ld = productJsonLd(toProductDetail(record(state), "en"), opts);
+    expect(jsonLdProblems(ld)).toEqual([]);
+  });
+
+  it("the checker catches a Product with no Offer and a bad currency", () => {
+    expect(
+      jsonLdProblems({ "@context": "https://schema.org", "@type": "Product", name: "X" }),
+    ).toContain("Product needs offers, review or aggregateRating");
+    const ld = productJsonLd(toProductDetail(record("in"), "en"), opts)!;
+    const bad = { ...ld, offers: { ...ld.offers, priceCurrency: "Tk", availability: "InStock" } };
+    expect(jsonLdProblems(bad)).toEqual([
+      "Product.offers[0].priceCurrency must be an ISO 4217 code",
+      "Product.offers[0].availability is not a schema.org ItemAvailability URL",
+    ]);
+  });
+});
+
+describe("Organization and WebSite", () => {
+  const base = { name: "Shop", origin: "https://shop.test", logo: "https://shop.test/logo.svg" };
+
+  it("with and without admin settings", () => {
+    expect(jsonLdProblems(organizationJsonLd({ ...base, settings: null }))).toEqual([]);
+    const full = organizationJsonLd({
+      ...base,
+      settings: {
+        legal_name: "Shop Ltd.",
+        hotline: "01700-000000",
+        emails: { info: "info@example.com" },
+        social: { facebook: "https://facebook.com/shop" },
+      },
+    });
+    expect(jsonLdProblems(full)).toEqual([]);
+  });
+
+  it("WebSite in both locales", () => {
+    for (const home of ["https://shop.test", "https://shop.test/bn"])
+      expect(jsonLdProblems(websiteJsonLd({ name: "Shop", home }))).toEqual([]);
+  });
+});
+
+describe("BreadcrumbList and ItemList shapes the pages emit", () => {
+  it("accepts the page shape, rejects wrong positions and relative URLs", () => {
+    const crumb = (item: string, position: number) => ({
+      "@type": "ListItem",
+      position,
+      name: "N",
+      item,
+    });
+    const ok = {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [crumb("https://shop.test", 1), crumb("https://shop.test/a", 2)],
+    };
+    expect(jsonLdProblems(ok)).toEqual([]);
+    const bad = { ...ok, itemListElement: [crumb("/a", 1), crumb("https://shop.test/a", 3)] };
+    expect(jsonLdProblems(bad)).toEqual([
+      "breadcrumb[0].item must be absolute",
+      "breadcrumb[1].position must be 2",
+    ]);
+    const list = {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      numberOfItems: 1,
+      itemListElement: [
+        { "@type": "ListItem", position: 1, url: "https://shop.test/a", name: "A" },
+      ],
+    };
+    expect(jsonLdProblems(list)).toEqual([]);
+  });
+});
