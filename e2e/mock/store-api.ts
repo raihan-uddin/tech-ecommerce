@@ -28,10 +28,13 @@ createServer((req, res) => {
     }
     case "/store/products": {
       const handle = q.get("handle");
-      const catIds = q.getAll("category_id[]").concat(q.getAll("category_id"));
+      // The JS SDK sends arrays as category_id[0]=…; accept every category_id key form.
+      const catIds = [...q].filter(([k]) => k.startsWith("category_id")).map(([, v]) => v);
       let list = products;
       if (handle) list = list.filter((p) => p.handle === handle);
       if (catIds.length) list = list.filter((p) => p.categories.some((c) => catIds.includes(c.id)));
+      if (q.get("order") === "-created_at")
+        list = [...list].sort((a, b) => b.created_at.localeCompare(a.created_at));
       return json(res, 200, {
         products: list.slice(offset, offset + limit),
         count: list.length,
