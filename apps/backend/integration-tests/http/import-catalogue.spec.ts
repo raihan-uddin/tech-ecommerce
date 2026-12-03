@@ -184,15 +184,13 @@ medusaIntegrationTestRunner({
         });
         const itemId = (variants[0] as { inventory_items: { inventory_item_id: string }[] })
           .inventory_items[0]!.inventory_item_id;
-        await container
-          .resolve(Modules.INVENTORY)
-          .updateInventoryLevels([
-            {
-              inventory_item_id: itemId,
-              location_id: seeded.locationIds[0]!,
-              stocked_quantity: 10,
-            },
-          ]);
+        await container.resolve(Modules.INVENTORY).updateInventoryLevels([
+          {
+            inventory_item_id: itemId,
+            location_id: seeded.locationIds[0]!,
+            stocked_quantity: 10,
+          },
+        ]);
 
         const headers = { "x-publishable-api-key": seeded.publishableKey };
         const options = await container
