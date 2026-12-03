@@ -225,7 +225,7 @@ Seeded from `clients/<id>/client.json`; the admin edits it; `GET /store/settings
 | | name, description | json `{en,bn}` | |
 | | is_default | bool | default roles are updated by the seed; custom ones never |
 | | base_role_key | text, null | for duplicated roles |
-| | refund_limit | int, null | Manager's limit set by Owner |
+| | refund_limit | int, null | post-launch (Manager's refund limit when refunds ship) |
 | `role_permission` | role_id | fk | |
 | | permission_key | text | from `packages/permissions` |
 | `user_role` | user_id | text | linked 1–1 to `user` (one role per user) |
@@ -251,7 +251,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 - 10 roles seeded; one role per user
 - Developer accounts are created **disabled**. The Owner enables one when support is needed (audited). This manual step stands in for the break-glass flow until after launch.
 
-#### Default role matrix (proposal for the owner to confirm)
+#### Default role matrix (owner-confirmed 3 Dec 2026)
 ✔ = granted. Keys follow #281. Launch-relevant keys only; post-launch keys (promotions, reviews, purchasing) are added with their features.
 
 | Permission key | Owner | Manager | Order mgr | Sales/Showroom | Warehouse/Stock | Accounts | Content & SEO | Writer | Support (RO) | Developer* |
@@ -269,7 +269,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `orders.create` (draft/phone/showroom orders) | ✔ | ✔ | ✔ | ✔ | | | | | | ✔ |
 | `orders.edit` (confirm COD, cancel, notes, tracking no.) | ✔ | ✔ | ✔ | ✔ | | | | | | ✔ |
 | `orders.fulfil` (pack, ship, pickup) | ✔ | ✔ | ✔ | | ✔ | | | | | ✔ |
-| `refunds.create` | ✔ | ✔ (limit) | | | | ✔ | | | | |
+| `refunds.create` (post-launch feature; Owner only until then) | ✔ | | | | | | | | | |
 | `customers.view` | ✔ | ✔ | ✔ | ✔ | | ✔ | | | ✔ | ✔ |
 | `customers.export` | ✔ | ✔ | | | | ✔ | | | | |
 | `demand.view` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | | ✔ | ✔ |
@@ -290,12 +290,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 
 \* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`.
 
-Questions for the owner on this table:
-- Does Accounts see cost price?
-- What is Manager's refund limit?
-- May Order manager issue refunds?
-- May Writer edit product text, or only Payload content?
-- Does Content & SEO publish without approval?
+Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refunds at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
 
 ### 2.10 `audit` (#294) · LAUNCH
 | Field | Type | Notes |

@@ -1,6 +1,6 @@
 {
-  "$comment": "PROPOSED default role matrix for launch (ADR 0002, docs/architecture/data-model.md §2.9). Owner to confirm. Source of truth for seeding the rbac module, admin guards and Payload access.",
-  "status": "proposed-2026-12-03",
+  "$comment": "Default role matrix for launch, owner-confirmed 3 Dec 2026 (docs/architecture/data-model.md §2.9). Source of truth for seeding the rbac module, admin guards and Payload access. refunds.create is Owner only until the refund feature ships.",
+  "status": "owner-confirmed-2026-12-03",
   "keys": [
     "audit.export",
     "audit.view",
@@ -92,14 +92,12 @@
         "orders.view",
         "prices.edit",
         "prices.view",
-        "refunds.create",
         "settings.view",
         "staff.invite_limited",
         "stock.edit",
         "stock.view",
         "theme.view"
-      ],
-      "refund_limit_bdt": null
+      ]
     },
     "order_manager": {
       "permissions": [
@@ -149,7 +147,6 @@
         "integrations.keys.view_status",
         "orders.view",
         "prices.view",
-        "refunds.create",
         "settings.view",
         "stock.view"
       ]
