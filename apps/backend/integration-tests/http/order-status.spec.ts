@@ -27,7 +27,7 @@ medusaIntegrationTestRunner({
         return { order: res.data.order, status: getStoreStatus(res.data.order) as StoreStatus };
       }
 
-      it("a COD order goes New, Paid, Packed, Shipped, Delivered with the Order manager role", async () => {
+      it("a COD order goes New, Paid, Packed, Shipped, Delivered with the Order manager and Accounts roles", async () => {
         const container = getContainer();
         const { order } = await placeOrder(api, container, {
           option: DELIVERY_DHAKA,
@@ -48,7 +48,14 @@ medusaIntegrationTestRunner({
 
         // 2. Payment captured ("mark as paid").
         const payment = placed.order.payment_collections[0].payments[0];
-        const captured = await post(`/admin/payments/${payment.id}/capture`);
+        // Marking cash received is Accounts' job (payments.mark_paid), not the Order manager's.
+        expect((await post(`/admin/payments/${payment.id}/capture`)).status).toBe(403);
+        const accounts = await staffUser(container, "accounts");
+        const captured = await api.post(
+          `/admin/payments/${payment.id}/capture`,
+          {},
+          { headers: accounts.headers, ...ok },
+        );
         expect(captured.status).toBe(200);
         const paid = await statusOf(order.id, manager.headers);
         expect(paid.order.payment_status).toBe("captured");
