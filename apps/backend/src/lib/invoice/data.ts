@@ -66,6 +66,7 @@ export type InvoiceOrder = {
   tax_total: number;
   total: number;
   items?: {
+    id: string;
     title: string;
     product_title?: string | null;
     variant_title?: string | null;
@@ -90,6 +91,7 @@ export const INVOICE_ORDER_FIELDS = [
   "shipping_total",
   "tax_total",
   "total",
+  "items.id",
   "items.title",
   "items.product_title",
   "items.variant_title",
@@ -163,18 +165,21 @@ export function invoiceOf(
       : providers.includes(SHOWROOM_PROVIDER)
         ? "showroom"
         : "other",
-    items: (order.items ?? []).map((i) => ({
-      title: [
-        i.product_title ?? i.title,
-        i.variant_title && i.variant_title !== "Default" ? i.variant_title : null,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      sku: text(i.variant_sku),
-      quantity: Number(i.quantity),
-      unit_price: Number(i.unit_price),
-      total: Number(i.total),
-    })),
+    // By line id (a time-ordered ULID), so an invoice prints its lines in the same order every time.
+    items: [...(order.items ?? [])]
+      .sort((x, y) => x.id.localeCompare(y.id))
+      .map((i) => ({
+        title: [
+          i.product_title ?? i.title,
+          i.variant_title && i.variant_title !== "Default" ? i.variant_title : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        sku: text(i.variant_sku),
+        quantity: Number(i.quantity),
+        unit_price: Number(i.unit_price),
+        total: Number(i.total),
+      })),
     subtotal: Number(order.item_subtotal),
     discount: Number(order.discount_total),
     shipping: Number(order.shipping_total),
