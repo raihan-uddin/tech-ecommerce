@@ -28,6 +28,16 @@ export interface ProductRequestBody {
   locale: DemandLocale;
 }
 
+/**
+ * Which demand forms the shop offers (admin settings `demand`, issue 323). Both are on until
+ * the shop turns one off; the backend refuses the form too.
+ */
+export function demandFlags(
+  demand: { notify_me?: boolean; product_requests?: boolean } | null | undefined,
+): { notify: boolean; request: boolean } {
+  return { notify: demand?.notify_me !== false, request: demand?.product_requests !== false };
+}
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_TEXT = 500;
 

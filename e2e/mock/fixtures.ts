@@ -140,6 +140,7 @@ export const products = Array.from({ length: 36 }, (_, i) => {
 export const storefront = {
   delivery: { inside_dhaka: 60, outside_dhaka: 120, pickup: 0 },
   analytics: { ga4_measurement_id: "G-TEST000001" },
+  demand: { notify_me: true, product_requests: true },
 };
 
 export const settings = {
