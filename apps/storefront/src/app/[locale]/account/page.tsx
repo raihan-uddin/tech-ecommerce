@@ -152,6 +152,9 @@ export default async function AccountPage({ params }: Props) {
               {t("trackingHelp")}
             </ButtonLink>
           ) : null}
+          <ButtonLink href={`${href(routes.accountAddresses, locale)}?add=1`} variant="secondary">
+            {t("addAddress")}
+          </ButtonLink>
           <ButtonLink href={href(routes.home, locale)} variant="secondary">
             {t("continueShopping")}
           </ButtonLink>

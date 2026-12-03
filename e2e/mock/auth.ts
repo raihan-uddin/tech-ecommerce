@@ -25,7 +25,28 @@ const PROVIDER = "/auth/customer/phonepass";
 const MAX_FAILURES = 5;
 const WINDOW_SECONDS = 900;
 
+/** Body keys core accepts (StoreUpdateCustomer, StoreCreateCustomerAddress): anything else → 400. */
+const CUSTOMER_KEYS = ["company_name", "first_name", "last_name", "phone", "metadata"];
+const ADDRESS_KEYS = [
+  "address_name",
+  "is_default_shipping",
+  "is_default_billing",
+  "first_name",
+  "last_name",
+  "phone",
+  "company",
+  "address_1",
+  "address_2",
+  "city",
+  "country_code",
+  "province",
+  "postal_code",
+  "metadata",
+];
+
 const customers = new Map<string, Customer>();
+/** Saved addresses per customer id. */
+const addresses = new Map<string, Json[]>();
 const registrations = new Map<string, { phone: string; email?: string; password: string }>();
 const failures = new Map<string, number>();
 const resets = new Map<string, { customer: string; locale: string }>();
@@ -159,6 +180,70 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         : json(res, 401, { type: "unauthorized", message: "Unauthorized" }),
       true
     );
+  }
+
+  // Core validates strictly: `email` is not a field a customer can change, and a phonepass
+  // customer's phone is the login (another number, null or "" → 400).
+  if (path === "/store/customers/me" && method === "POST") {
+    return run((b) => {
+      const c = customerFor(req);
+      if (!c) return json(res, 401, { type: "unauthorized", message: "Unauthorized" });
+      const unknown = Object.keys(b).filter((k) => !CUSTOMER_KEYS.includes(k));
+      if (unknown.length) {
+        return json(res, 400, { type: "invalid_data", message: `Unrecognized fields: ${unknown}` });
+      }
+      if ("phone" in b && bdMobile(b.phone) !== c.phone) {
+        return json(res, 400, {
+          type: "invalid_data",
+          message: "The mobile number is your login.",
+        });
+      }
+      if (typeof b.first_name === "string") c.first_name = b.first_name;
+      if (typeof b.last_name === "string") c.last_name = b.last_name;
+      json(res, 200, { customer: publicCustomer(c) });
+    });
+  }
+
+  // Saved addresses (core): only the signed-in customer's own; one default shipping address.
+  const addr = /^\/store\/customers\/me\/addresses(?:\/([^/]+))?$/.exec(path);
+  if (addr) {
+    const c = customerFor(req);
+    if (!c) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
+    const own = (addresses.get(c.id) ?? []) as Json[];
+    addresses.set(c.id, own);
+    const id = addr[1];
+    if (!id && method === "GET") {
+      return (json(res, 200, { addresses: own, count: own.length, offset: 0, limit: 50 }), true);
+    }
+    if (method === "POST") {
+      return run((b) => {
+        const unknown = Object.keys(b).filter((k) => !ADDRESS_KEYS.includes(k));
+        if (unknown.length) {
+          return json(res, 400, {
+            type: "invalid_data",
+            message: `Unrecognized fields: ${unknown}`,
+          });
+        }
+        const target = id ? own.find((a) => a.id === id) : { id: nextId("cuaddr") };
+        if (target) {
+          if (b.is_default_shipping) for (const a of own) a.is_default_shipping = false;
+          Object.assign(target, b);
+          if (!id) own.push({ is_default_shipping: false, ...target });
+        }
+        // An unknown id changes nothing and still answers with the customer (core's selector).
+        json(res, 200, { customer: publicCustomer(c) });
+      });
+    }
+    if (id && method === "DELETE") {
+      addresses.set(
+        c.id,
+        own.filter((a) => a.id !== id),
+      );
+      return (
+        json(res, 200, { id, object: "address", deleted: true, parent: publicCustomer(c) }),
+        true
+      );
+    }
   }
 
   if (path === PROVIDER && method === "GET") {

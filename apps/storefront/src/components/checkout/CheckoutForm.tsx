@@ -42,6 +42,15 @@ export interface CheckoutFormProps {
   payment: { delivery: PaymentCode | undefined; pickup: PaymentCode | undefined };
   /** Whether the client has a terms / privacy page to link to (lib/content.ts). */
   legalPages: { terms: boolean; privacy: boolean };
+  /** A signed-in customer's details and default saved address (#222): starting values only. */
+  defaults?: CheckoutDefaults | undefined;
+}
+
+export interface CheckoutDefaults {
+  name: string;
+  phone: string;
+  email: string;
+  address?: { division: string; district: string; area: string; line: string } | undefined;
 }
 
 const FORM_ID = "checkout-form";
@@ -93,7 +102,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
   });
   const [clientErrors, setClientErrors] = useState<CheckoutErrors | null>(null);
   const [method, setMethod] = useState(p.pickups.length && !p.delivery ? p.pickups[0]!.id : "");
-  const [district, setDistrict] = useState("");
+  const [district, setDistrict] = useState(p.defaults?.address?.district ?? "");
 
   const errors = clientErrors ?? (state.status === "invalid" ? state.errors : {});
   const message = (f: CheckoutField) => {
@@ -212,15 +221,23 @@ export function CheckoutForm(p: CheckoutFormProps) {
               name="name"
               autoComplete="name"
               required
+              defaultValue={p.defaults?.name}
               error={message("name")}
             />
-            <PhoneInput label={t("phone")} name="phone" required error={message("phone")} />
+            <PhoneInput
+              label={t("phone")}
+              name="phone"
+              required
+              defaultValue={p.defaults?.phone}
+              error={message("phone")}
+            />
             <Input
               className="md:col-span-2"
               label={t("email")}
               name="email"
               type="email"
               autoComplete="email"
+              defaultValue={p.defaults?.email}
               helper={t("emailHelp")}
               error={message("email")}
             />
@@ -259,6 +276,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
                 choose: t("choose"),
               }}
               linePlaceholder={t("linePlaceholder")}
+              {...(p.defaults?.address ? { defaultValue: p.defaults.address } : {})}
               errors={{
                 division: message("division"),
                 district: message("district"),

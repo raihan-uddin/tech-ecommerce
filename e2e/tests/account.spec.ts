@@ -1,29 +1,37 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-// The account area (#220, #221, #224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my
-// orders (tabs, search, pages), order detail with the shipment timeline, and the track-order page's
-// link. The mock follows the real shapes: GET /store/orders (own orders, `fulfillment_status`),
-// GET /store/orders/:id/tracking (#624; 404 for someone else's order). EN and /bn; desktop and
+// The account area (#220-#224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my orders
+// (tabs, search, pages), order detail with the shipment timeline, address book, profile and
+// security, and the track-order page's link. The mock follows the real shapes: GET /store/orders
+// (own orders, `fulfillment_status`), GET /store/orders/:id/tracking (#624; 404 for someone else's
+// order), core's customer address routes and POST /store/customers/me (no `email`, no new phone). EN and /bn; desktop and
 // mobile (playwright projects).
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 /** Test-only password for mock accounts (matches the 10+ characters with a digit rule). */
 const PASSWORD = `camera-${"pass"}1`;
+/** The publishable key matters on a real backend (the mock ignores it). */
+const PK = { "x-publishable-api-key": process.env.MEDUSA_PUBLISHABLE_KEY ?? "pk_mock" };
 const newPhone = () => `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 type Json = Record<string, unknown>;
 type Placed = { id: string; display_id: number; total: number };
 
 /** A customer created straight on the mock, and their session token. */
-async function customer(request: APIRequestContext, phone: string, first = "Karim") {
+async function customer(
+  request: APIRequestContext,
+  phone: string,
+  first = "Karim",
+  email?: string,
+) {
   const reg = await request.post(`${MOCK}/auth/customer/phonepass/register`, {
-    data: { phone, password: PASSWORD },
+    data: { phone, password: PASSWORD, ...(email ? { email } : {}) },
   });
   const { token: registration } = (await reg.json()) as { token: string };
   await request.post(`${MOCK}/store/customers`, {
-    headers: { authorization: `Bearer ${registration}` },
-    data: { first_name: first, last_name: "Ahmed" },
+    headers: { ...PK, authorization: `Bearer ${registration}` },
+    data: { first_name: first, last_name: "Ahmed", ...(email ? { email } : {}) },
   });
   const login = await request.post(`${MOCK}/auth/customer/phonepass`, {
     data: { identifier: phone, password: PASSWORD },
@@ -421,4 +429,218 @@ test("track-order page links to my orders (signed out: via login)", async ({ pag
   await expect(
     page.locator("main").getByRole("link", { name: "আপনার অর্ডার দেখুন" }),
   ).toHaveAttribute("href", "/bn/account/orders");
+});
+
+async function fillAddress(page: Page, division: string, district: string, line: string) {
+  const form = page.locator("main form").filter({ hasText: "Save address" });
+  await form.getByLabel("Division").selectOption(division);
+  await form.getByLabel("District").selectOption(district);
+  await form.getByLabel("Upazila / Thana").fill("Sadar");
+  await form.getByLabel("Full address").fill(line);
+  return form;
+}
+
+test("address book: add, set default, edit and delete", async ({ page, request }) => {
+  const phone = newPhone();
+  await customer(request, phone);
+  await signIn(page, phone, "/account");
+  const main = page.locator("main");
+  await main
+    .getByRole("navigation", { name: "Account menu" })
+    .getByRole("link", { name: "Address book" })
+    .click();
+  await page.waitForURL((u) => u.pathname === "/account/addresses");
+  await noindex(page);
+  await expect(main.getByRole("heading", { name: "No saved addresses yet" })).toBeVisible();
+  await main.getByRole("link", { name: "Add new address" }).click();
+  await page.waitForURL((u) => u.searchParams.has("add"));
+
+  // The customer's own name and number are filled in; the rest is checked before saving.
+  const form = main.locator("form").filter({ hasText: "Save address" });
+  await expect(form.getByLabel("Full name")).toHaveValue("Karim Ahmed");
+  await expect(form.getByLabel("Mobile", { exact: true })).toHaveValue(phone);
+  await form.getByRole("button", { name: "Save address" }).click();
+  await expect(form.getByText("This field is required.")).toHaveCount(4);
+  await expect(form.getByLabel("Division")).toBeFocused();
+  await fillAddress(page, "dhaka", "dhaka", "House 12, Road 4");
+  await form.getByRole("radio", { name: "Office" }).check();
+  // The first address is the default unless the customer says otherwise.
+  await expect(form.getByLabel("Use as my default delivery address")).toBeChecked();
+  await form.getByRole("button", { name: "Save address" }).click();
+  await page.waitForURL((u) => u.pathname === "/account/addresses" && !u.search);
+  const cards = main.getByTestId("address-card");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("Office");
+  await expect(cards.first()).toContainText("Default");
+  await expect(cards.first()).toContainText(`Karim Ahmed · ${phone}`);
+  // Dhaka district in Dhaka division is said once.
+  await expect(cards.first()).toContainText("House 12, Road 4, Sadar, Dhaka");
+  await expect(cards.first()).not.toContainText("Dhaka, Dhaka");
+
+  await main.getByRole("link", { name: "Add new address" }).click();
+  await fillAddress(page, "chattogram", "chattogram", "Level 7, Agrabad");
+  await expect(form.getByLabel("Use as my default delivery address")).not.toBeChecked();
+  await form.getByRole("button", { name: "Save address" }).click();
+  await expect(cards).toHaveCount(2);
+  const second = cards.filter({ hasText: "Level 7, Agrabad" });
+  await expect(second).toContainText("Home");
+  await second.getByRole("button", { name: /^Set as default/ }).click();
+  await expect(second).toContainText("Default");
+  // One default at a time, shown first.
+  await expect(main.getByText("Default", { exact: true })).toHaveCount(1);
+  await expect(cards.first()).toContainText("Level 7, Agrabad");
+
+  await second.getByRole("link", { name: /^Edit address/ }).click();
+  await page.waitForURL((u) => u.searchParams.has("edit"));
+  await expect(form.getByLabel("Division")).toHaveValue("chattogram");
+  await expect(form.getByLabel("District")).toHaveValue("chattogram");
+  await form.getByLabel("Full address").fill("Level 9, Agrabad");
+  await form.getByRole("button", { name: "Save address" }).click();
+  await page.waitForURL((u) => u.pathname === "/account/addresses" && !u.search);
+  await expect(cards.first()).toContainText("Level 9, Agrabad, Sadar, Chattogram");
+
+  await page.goto("/account/addresses");
+  await cards
+    .filter({ hasText: "House 12, Road 4" })
+    .getByRole("button", { name: /^Delete address/ })
+    .click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("Level 9, Agrabad");
+});
+
+test("checkout starts from the default saved address", async ({ page, request, isMobile }) => {
+  const phone = newPhone();
+  const token = await customer(request, phone);
+  const save = (line: string, city: string, is_default_shipping: boolean) =>
+    request.post(`${MOCK}/store/customers/me/addresses`, {
+      headers: { ...PK, authorization: `Bearer ${token}` },
+      data: {
+        address_name: "home",
+        first_name: "Karim Ahmed",
+        phone,
+        address_1: line,
+        address_2: "Sadar",
+        city,
+        province: city,
+        country_code: "bd",
+        is_default_shipping,
+      },
+    });
+  await save("House 12, Road 4", "Dhaka", false);
+  await save("Level 9, Agrabad", "Chattogram", true);
+  await signIn(page, phone, "/account");
+  await page.goto("/hikvision-ipc2102-4mp");
+  const add = page.getByRole("button", { name: "Add to cart", exact: true });
+  await (isMobile ? add.last() : add.first()).click();
+  await page.getByRole("dialog").waitFor();
+  await page.goto("/checkout");
+  await expect(page.getByLabel("Full name")).toHaveValue("Karim Ahmed");
+  await expect(page.getByLabel("Mobile number")).toHaveValue(phone);
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  await expect(page.getByLabel("Division")).toHaveValue("chattogram");
+  await expect(page.getByLabel("District")).toHaveValue("chattogram");
+  await expect(page.getByLabel("Full address")).toHaveValue("Level 9, Agrabad");
+  // Outside Dhaka: that fee is already in the total.
+  await expect(page.locator("main")).toContainText("৳3,320");
+});
+
+test("/bn address book: Bangla labels and place names; another customer's list is separate", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  await customer(request, phone);
+  await signIn(page, phone, "/bn/account/addresses", true);
+  const main = page.locator("main");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("ঠিকানা বই");
+  await main.getByRole("link", { name: "নতুন ঠিকানা যোগ করুন" }).click();
+  const form = main.locator("form").filter({ hasText: "ঠিকানা সংরক্ষণ করুন" });
+  await form.getByLabel("বিভাগ", { exact: true }).selectOption("chattogram");
+  await form.getByLabel("জেলা", { exact: true }).selectOption("chattogram");
+  await form.getByLabel("উপজেলা / থানা").fill("সদর");
+  await form.getByLabel("পূর্ণ ঠিকানা").fill("বাড়ি 12");
+  await form.getByRole("button", { name: "ঠিকানা সংরক্ষণ করুন" }).click();
+  await page.waitForURL((u) => u.pathname === "/bn/account/addresses" && !u.search);
+  const card = main.getByTestId("address-card");
+  await expect(card).toContainText("বাসা");
+  await expect(card).toContainText("ডিফল্ট");
+  await expect(card).toContainText("বাড়ি 12, সদর, চট্টগ্রাম");
+  await expect(main).not.toContainText(/[০-৯]/);
+
+  // Someone else signs in on the same browser: none of it is theirs.
+  const other = newPhone();
+  await customer(request, other, "Rahim");
+  await page.context().clearCookies();
+  await signIn(page, other, "/account/addresses");
+  await expect(page.locator("main").getByTestId("address-card")).toHaveCount(0);
+});
+
+test("profile: change the name; mobile and email are read-only; password by emailed link", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const email = `${phone}@example.com`;
+  await customer(request, phone, "Karim", email);
+  await signIn(page, phone, "/account/profile");
+  await noindex(page);
+  const main = page.locator("main");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Profile & security");
+  // The mobile number is the login: shown, not editable, and not sent.
+  const mobile = main.getByLabel("Mobile number");
+  await expect(mobile).toHaveValue(phone);
+  await expect(mobile).not.toBeEditable();
+  await expect(main.getByText(/Your mobile number is your login/)).toBeVisible();
+  await expect(main.getByLabel("Email", { exact: true })).not.toBeEditable();
+  await expect(main.getByLabel("Email", { exact: true })).toHaveValue(email);
+
+  await main.getByLabel("First name").fill("");
+  await main.getByRole("button", { name: "Save changes" }).click();
+  await expect(main.getByText("This field is required.")).toBeVisible();
+  await main.getByLabel("First name").fill("Abdul Karim");
+  await main.getByLabel("Last name (optional)").fill("Mia");
+  await main.getByRole("button", { name: "Save changes" }).click();
+  await expect(main.getByText("Your details are saved.")).toBeVisible();
+  await page.goto("/account");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Hello, Abdul Karim");
+  await expect(main).toContainText("Abdul Karim Mia");
+
+  // No "current password" route on the backend: the single-use link goes to the account's email.
+  await page.goto("/account/profile");
+  await expect(main.getByText(`We email a link to ${email}.`, { exact: false })).toBeVisible();
+  await main.getByRole("button", { name: "Email me a reset link" }).click();
+  await expect(
+    main.getByText(`A reset link is on its way to ${email}.`, { exact: false }),
+  ).toBeVisible();
+  const sent = (await (await request.get(`${MOCK}/__mock/reset-token?email=${email}`)).json()) as {
+    token: string | null;
+    locale: string;
+  };
+  expect(sent.token).toBeTruthy();
+  expect(sent.locale).toBe("en");
+});
+
+test("/bn profile without an email: no reset button, how to add one; signed out goes to login", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  await customer(request, phone);
+  await page.goto("/bn/account/profile");
+  await page.waitForURL((u) => u.pathname === "/bn/account/login");
+  expect(new URL(page.url()).searchParams.get("next")).toBe("/bn/account/profile");
+  await page.getByRole("textbox", { name: "মোবাইল নম্বর" }).fill(phone);
+  await page.getByLabel("পাসওয়ার্ড").fill(PASSWORD);
+  await page.getByRole("button", { name: "লগইন", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === "/bn/account/profile");
+  const main = page.locator("main");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("প্রোফাইল ও নিরাপত্তা");
+  await expect(main.getByText(/পাসওয়ার্ড বদলাতে অ্যাকাউন্টে একটি ইমেইল থাকতে হবে/)).toBeVisible();
+  await expect(main.getByRole("button", { name: "আমাকে রিসেট লিংক ইমেইল করুন" })).toHaveCount(0);
+  await expect(main.getByPlaceholder("এই অ্যাকাউন্টে কোনো ইমেইল নেই")).toBeVisible();
+
+  await page.context().clearCookies();
+  await page.goto("/account/addresses?add=1");
+  await page.waitForURL((u) => u.pathname === "/account/login");
+  expect(new URL(page.url()).searchParams.get("next")).toBe("/account/addresses");
 });

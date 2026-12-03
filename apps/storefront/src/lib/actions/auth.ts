@@ -14,6 +14,7 @@ import {
   type RegisterField,
   type ResetField,
 } from "../auth.ts";
+import { currentCustomer } from "../account.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
 import { CART_COOKIE } from "../cart.ts";
 import { serverEnv } from "../env.ts";
@@ -192,17 +193,11 @@ export async function register(_prev: RegisterState, form: FormData): Promise<Re
   redirect(safeNext(form.get("next")));
 }
 
-export async function requestReset(_prev: ForgotState, form: FormData): Promise<ForgotState> {
-  const parsed = parseForgot(form);
-  if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
-  // The email and its link come in the shopper's language (/bn/account/reset-password).
+/** Ask the backend to email a reset link, in the shopper's language (/bn/account/reset-password). */
+async function sendReset(email: string, form: FormData): Promise<ForgotState> {
   const locale = form.get("locale") === "bn" ? "bn" : "en";
   try {
-    await post(
-      `${PROVIDER}/reset-password`,
-      { identifier: parsed.value.email, locale },
-      await ipHeaders(),
-    );
+    await post(`${PROVIDER}/reset-password`, { identifier: email, locale }, await ipHeaders());
   } catch (err) {
     if (status(err) === 429) return rate(err);
     // Same answer whether or not the email has an account: only real outages are errors.
@@ -212,6 +207,22 @@ export async function requestReset(_prev: ForgotState, form: FormData): Promise<
     }
   }
   return { status: "sent" };
+}
+
+export async function requestReset(_prev: ForgotState, form: FormData): Promise<ForgotState> {
+  const parsed = parseForgot(form);
+  if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
+  return sendReset(parsed.value.email, form);
+}
+
+/**
+ * Change password from the profile page (#223). The backend has no "current password + new
+ * password" route: the only way to set a password is the emailed single-use link, so a signed-in
+ * customer gets that link at the email on their own account (never one from the form).
+ */
+export async function sendPasswordLink(_prev: ForgotState, form: FormData): Promise<ForgotState> {
+  const email = (await currentCustomer())?.email;
+  return email ? sendReset(email, form) : { status: "error" };
 }
 
 export async function resetPassword(_prev: ResetState, form: FormData): Promise<ResetState> {

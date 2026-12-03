@@ -1,0 +1,69 @@
+import type { Metadata } from "next";
+import type { Locale } from "next-intl";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
+import { AccountShell } from "../../../../components/account/AccountShell.tsx";
+import { PasswordLinkForm, ProfileForm } from "../../../../components/account/ProfileForms.tsx";
+import { requireCustomer } from "../../../../lib/account.ts";
+import { routes } from "../../../../lib/routes.ts";
+
+// Profile and security /account/profile (#223; F-36 252:55413, no mobile frame: one column on
+// phones). At launch: the name can be changed; the mobile number is the login and is read-only;
+// the email is read-only too (the Store API has no way for a customer to change it); the password
+// is changed through the emailed single-use link. Photo, date of birth, two-step verification,
+// connected accounts, sessions, preferences and delete account are not available at launch.
+
+type Props = PageProps<"/[locale]/account/profile">;
+
+const card = "flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5";
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale: locale as Locale, namespace: "account" });
+  return { title: t("profile"), robots: { index: false, follow: false } };
+}
+
+export default async function ProfilePage({ params, searchParams }: Props) {
+  const locale = (await params).locale as Locale;
+  setRequestLocale(locale);
+  const customer = await requireCustomer(locale, routes.accountProfile);
+  const [t, tAuth, sp, messages] = await Promise.all([
+    getTranslations({ locale, namespace: "account" }),
+    getTranslations({ locale, namespace: "auth" }),
+    searchParams,
+    getMessages({ locale }),
+  ]);
+  const email = customer.email ?? "";
+
+  return (
+    <AccountShell locale={locale} customer={customer} active="profile">
+      <h1 className="text-h1 text-fg-primary">{t("profile")}</h1>
+      <NextIntlClientProvider messages={{ account: messages.account, auth: messages.auth }}>
+        <section className={card}>
+          <ProfileForm
+            locale={locale}
+            customer={{
+              first_name: customer.first_name ?? "",
+              last_name: customer.last_name ?? "",
+              phone: customer.phone ?? "",
+              email,
+            }}
+            saved={sp.saved !== undefined}
+          />
+        </section>
+        <section aria-labelledby="security" className={card}>
+          <h2 id="security" className="text-h3 text-fg-primary">
+            {t("security")}
+          </h2>
+          <div className="flex flex-col gap-1">
+            <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
+            <p className="max-w-prose text-body text-fg-secondary">
+              {email ? t("passwordText", { email }) : t("passwordNoEmail")}
+            </p>
+          </div>
+          {email ? <PasswordLinkForm locale={locale} email={email} /> : null}
+        </section>
+      </NextIntlClientProvider>
+    </AccountShell>
+  );
+}
