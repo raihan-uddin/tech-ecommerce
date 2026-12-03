@@ -18,9 +18,9 @@ The owner moved the TMEBD public launch to **10 Dec 2026** (HANDOFF §2, "Owner 
 | `brand` (§2.1) | **LAUNCH** | all | — |
 | `pricing_extras` (§2.2) | **LAUNCH** | `variant_cost` (cost price, role-protected), `variant_price_info` (card price, call for price) | `price_history`, margin guard |
 | `attribute` (§2.3) | **LAUNCH** | `attribute`, `category_attribute`, `product_attribute_value` (filters) | `filter_page` |
-| stock state (§2.5) | **LAUNCH**, no module | computed from Medusa inventory + `settings.stock` thresholds: in stock / low / out of stock | `availability` module (`discontinued`, `expected_restock`): no "Expected" state at launch |
+| stock state (§2.5) | **LAUNCH**, no module | computed from Medusa inventory + `shop_settings.stock` thresholds: in stock / low / out of stock | `availability` module (`discontinued`, `expected_restock`): no "Expected" state at launch |
 | `demand` (§2.6) | **LAUNCH** | all | — |
-| `settings` (§2.8) | **LAUNCH** | `setting` keys `business`, `stock`, `demand`, `accounts`, `checkout`, `tax` | `notification_template` (launch emails use code templates) |
+| `shop_settings` (§2.8) | **LAUNCH** | `setting` keys `business`, `stock`, `demand`, `accounts`, `checkout` (VAT is the Medusa tax rate, §1) | `notification_template` (launch emails use code templates) |
 | `rbac` (§2.9) | **LAUNCH** (minimal) | `role`, `role_permission`, `user_role`, `staff_security` (lockout, disabled); 10 seeded roles; deny-by-default middleware; cost stripping | `user_location_scope`, `breakglass_grant` UI, custom-role editor, invite preview |
 | `audit` (§2.10) | **LAUNCH** | all | export screen polish |
 | `theme` (§2.11) | **LAUNCH** | `theme_version` (draft/publish) + flags | logo slots UI, versions list |
@@ -98,14 +98,16 @@ Link: `product` *—1 `brand` (many products, one brand). Brand is parsed from t
 | | amount | int (BDT) | |
 | | valid_from | timestamptz | one row per change; feeds the 30-day strike-through rule (admin-panel-spec §2) and the PDP price history |
 
-Margin is **computed**, never stored: `(cash_price − cost) / cash_price`. The minimum-margin guard value lives in `settings` (`pricing.min_margin_pct`).
+`variant_price_info` is readable on product reads through a read-only link (`fields=+variants.price_info.*`). `variant_cost` deliberately has **no** module link, so it can never be pulled into a product read; only permission-checked routes read it through the module service.
+
+Margin is **computed**, never stored: `(cash_price − cost) / cash_price`. The minimum-margin guard value lives in `shop_settings` (`pricing.min_margin_pct`).
 
 ### 2.3 `attribute`: spec attributes and filter pages (#302, #310, #311, #548) · LAUNCH (`filter_page` post-launch)
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `attribute` | key | text, unique | e.g. `resolution_mp`, `channels`, `poe_budget_w` |
 | | label | json `{en,bn}` | |
-| | type | enum `enum` \| `number` \| `boolean` \| `text` | |
+| | type | enum `enum` \| `enum_multi` \| `number` \| `boolean` \| `text` | `enum_multi`: several allowed values on one product (e.g. `power` = PoE + 12V; product-owner decision 3 Dec 2026) |
 | | unit | text, null | `MP`, `W`, `TB`, `ch` |
 | | options | json, null | allowed values for `enum`, each `{value, label:{en,bn}}` |
 | | is_filter | bool | can be a facet |
@@ -117,8 +119,9 @@ Margin is **computed**, never stored: `(cash_price − cost) / cash_price`. The 
 | | display | enum `checkbox` \| `range` | |
 | `product_attribute_value` | product_id | text | linked to `product` |
 | | attribute_id | fk → attribute | |
-| | value_text | text, null | enum value or text |
-| | value_number | numeric, null | |
+| | value_text | text, null | `enum` value or `text` |
+| | value_list | text[], null | `enum_multi` values |
+| | value_number | numeric, null | exact decimal (Medusa `bigNumber`) |
 | | value_bool | bool, null | |
 | `filter_page` | category_id | text | |
 | | filters | json | `{attribute_key: [values]}` or a price band; max 2 filters |
@@ -162,7 +165,7 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 **At launch** there is no `availability` module: the state is `in_stock` / `low_stock` / `out_of_stock` only.
 
 `stock_state` is **computed** on read, never stored: sum of `inventory_level.available_quantity` over locations in the `web` sales channel, then
-`discontinued` → `discontinued`; qty ≥ `in_stock_min` (default 4) → `in_stock`; 1..3 → `low_stock`; 0 and an open `expected_restock` → `expected`; else `out_of_stock`. Thresholds live in `settings` (`stock.*`). The Meilisearch document stores the computed state so listings can sort out-of-stock last.
+`discontinued` → `discontinued`; qty ≥ `in_stock_min` (default 4) → `in_stock`; 1..3 → `low_stock`; 0 and an open `expected_restock` → `expected`; else `out_of_stock`. Thresholds live in `shop_settings` (`stock.*`). The Meilisearch document stores the computed state so listings can sort out-of-stock last.
 
 ### 2.6 `demand`: notify me and product requests (#321, #324) · LAUNCH
 | Model | Field | Type | Notes |
@@ -193,9 +196,9 @@ Unique active alert per `(variant_id, email|phone)`.
 | | pricing | enum `fixed` \| `per_unit` \| `quote` | |
 | | amount | int, null | |
 
-The pricing method (`bands` \| `per_device` \| `survey_only`) is a `settings` key. Bands must not overlap or leave gaps (validated on save). Arvex: `flags.installation = false`, the module is installed but unused.
+The pricing method (`bands` \| `per_device` \| `survey_only`) is a `shop_settings` key. Bands must not overlap or leave gaps (validated on save). Arvex: `flags.installation = false`, the module is installed but unused.
 
-### 2.8 `settings`: business settings and store rules (#367, #323, #369, #368) · LAUNCH (`notification_template` post-launch)
+### 2.8 `shop_settings`: business settings and store rules (#367, #323, #369, #368) · LAUNCH (`notification_template` post-launch)
 One module for everything that is "one value per store". Every key has a zod schema in `packages/config`.
 | Model | Field | Type | Notes |
 |---|---|---|---|
@@ -325,7 +328,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | environment | enum `sandbox` \| `live` | |
 | | enabled | bool | |
 | | status | enum `connected` \| `sandbox` \| `not_connected` \| `error` | |
-| | credentials | text (AES-256-GCM JSON) | key `APP_ENCRYPTION_KEY` from the server env file (boot secret); never returned in full. The same helper (`packages/config` crypto, key versioned for rotation) encrypts any secret value in `settings` (e.g. social-login secrets); non-secret business settings stay plain JSON |
+| | credentials | text (AES-256-GCM JSON) | key `APP_ENCRYPTION_KEY` from the server env file (boot secret); never returned in full. The same helper (`packages/config` crypto, key versioned for rotation) encrypts any secret value in `shop_settings` (e.g. social-login secrets); non-secret business settings stay plain JSON |
 | | settings | json | public, non-secret settings |
 | | last_test_at, last_test_result | | |
 | `payment_method_config` | connector_id | fk | one per payment connector |

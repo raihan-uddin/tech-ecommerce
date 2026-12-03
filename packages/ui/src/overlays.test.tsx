@@ -1,0 +1,245 @@
+import { describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { useState } from "react";
+import { renderToString } from "react-dom/server";
+import { Modal, Drawer } from "./overlays.tsx";
+import { Alert, Skeleton, EmptyState } from "./feedback.tsx";
+import { ToastProvider, useToast } from "./Toast.tsx";
+import { Tooltip } from "./Tooltip.tsx";
+import { Button } from "./Button.tsx";
+import { axeViolations } from "../test/axe.ts";
+
+function ModalHarness({ drawer = false }: { drawer?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const Comp = drawer ? Drawer : Modal;
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Open</button>
+      <Comp
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Request this product"
+        closeLabel="Close"
+        footer={<Button>Send</Button>}
+      >
+        <input aria-label="Phone" />
+      </Comp>
+    </>
+  );
+}
+
+describe.each([
+  ["Modal", false],
+  ["Drawer", true],
+])("%s (dialog pattern)", (_, drawer) => {
+  it("moves focus in, traps Tab, closes on Esc, returns focus and locks scroll", async () => {
+    const user = userEvent.setup();
+    const { baseElement } = render(<ModalHarness drawer={drawer} />);
+    const opener = screen.getByRole("button", { name: "Open" });
+    await user.click(opener);
+    const dialog = screen.getByRole("dialog", { name: "Request this product" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(document.body.style.overflow).toBe("hidden");
+    // first focusable = close button
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByLabelText("Phone")).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Send" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus(); // wrapped
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Send" })).toHaveFocus();
+    expect(await axeViolations(baseElement)).toEqual([]);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(opener).toHaveFocus();
+    expect(document.body.style.overflow).toBe("");
+  });
+});
+
+describe("Alert, Skeleton, EmptyState", () => {
+  it("Alert is silent when static and announced when live", () => {
+    const { rerender } = render(<Alert variant="info">Returning customer?</Alert>);
+    expect(screen.queryByRole("status")).toBeNull();
+    rerender(
+      <Alert variant="error" live>
+        Payment failed
+      </Alert>,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Payment failed");
+    rerender(
+      <Alert variant="success" live>
+        Saved
+      </Alert>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Saved");
+  });
+  it("Skeleton is hidden and EmptyState renders on the server", () => {
+    const { container } = render(<Skeleton className="h-4 w-20" />);
+    expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
+    const html = renderToString(<EmptyState title="আপনার কার্ট খালি" description="Add products" />);
+    expect(html).toContain("আপনার কার্ট খালি");
+  });
+});
+
+function ToastButton({ variant }: { variant: "success" | "error" }) {
+  const toast = useToast();
+  return (
+    <button onClick={() => toast({ variant, message: `${variant} message`, duration: 1000 })}>
+      {variant}
+    </button>
+  );
+}
+
+describe("Toast", () => {
+  it("announces politely, errors assertively; success auto-dismisses, errors stay", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <ToastProvider regionLabel="Notifications" closeLabel="Dismiss">
+        <ToastButton variant="success" />
+        <ToastButton variant="error" />
+      </ToastProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "success" }));
+    await user.click(screen.getByRole("button", { name: "error" }));
+    const region = screen.getByRole("region", { name: "Notifications" });
+    expect(region.querySelector('[aria-live="polite"]')).toHaveTextContent("success message");
+    expect(region.querySelector('[aria-live="assertive"]')).toHaveTextContent("error message");
+    act(() => vi.advanceTimersByTime(1500));
+    expect(screen.queryByText("success message")).toBeNull();
+    expect(screen.getByText("error message")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("error message")).toBeNull();
+    vi.useRealTimers();
+  });
+});
+
+describe("Tooltip", () => {
+  it("shows on focus with aria-describedby and hides on Esc", async () => {
+    const user = userEvent.setup();
+    render(<Tooltip content="EMI from ৳354/month">{(p) => <button {...p}>EMI</button>}</Tooltip>);
+    await user.tab();
+    const btn = screen.getByRole("button", { name: "EMI" });
+    expect(btn).toHaveAccessibleDescription("EMI from ৳354/month");
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("tooltip", { hidden: true })).not.toBeVisible();
+  });
+});
+
+function Nested() {
+  const [outer, setOuter] = useState(false);
+  const [inner, setInner] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOuter(true)}>Open cart</button>
+      <Drawer open={outer} onClose={() => setOuter(false)} title="Cart" closeLabel="Close cart">
+        <button onClick={() => setInner(true)}>Remove item</button>
+        <Modal
+          open={inner}
+          onClose={() => setInner(false)}
+          title="Remove this item?"
+          closeLabel="Close dialog"
+        >
+          <button>Yes, remove</button>
+        </Modal>
+      </Drawer>
+    </>
+  );
+}
+
+describe("nested dialogs, portal and inert", () => {
+  it("Esc closes only the top dialog; inert and scroll are restored in any order", async () => {
+    document.body.style.overflow = "auto";
+    const user = userEvent.setup();
+    const { container } = render(<Nested />);
+    await user.click(screen.getByRole("button", { name: "Open cart" }));
+    const cart = screen.getByRole("dialog", { name: "Cart" });
+    // portal: the dialog is outside the app container, which is inert
+    expect(container.contains(cart)).toBe(false);
+    expect(container.closest("[inert]")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Remove item" }));
+    const confirm = screen.getByRole("dialog", { name: "Remove this item?" });
+    expect(cart.closest("[inert]")).not.toBeNull(); // parent dialog inert while the child is open
+    expect(confirm.closest("[inert]")).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Remove this item?" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Cart" })).toBeInTheDocument();
+    expect(cart.closest("[inert]")).toBeNull();
+    expect(document.body.style.overflow).toBe("hidden");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(container.closest("[inert]")).toBeNull();
+    expect(document.body.style.overflow).toBe("auto");
+    document.body.style.overflow = "";
+  });
+
+  it("Tab pulls focus back into the top dialog when it escaped", async () => {
+    const user = userEvent.setup();
+    render(<Nested />);
+    await user.click(screen.getByRole("button", { name: "Open cart" }));
+    (document.activeElement as HTMLElement).blur();
+    await user.tab();
+    expect(screen.getByRole("dialog", { name: "Cart" }).contains(document.activeElement)).toBe(
+      true,
+    );
+    await user.keyboard("{Escape}");
+  });
+});
+
+function ActionToast() {
+  const toast = useToast();
+  return (
+    <button
+      onClick={() =>
+        toast({
+          variant: "success",
+          message: "Added to cart",
+          action: <a href="/cart">View cart</a>,
+          duration: 1000,
+        })
+      }
+    >
+      add
+    </button>
+  );
+}
+function PlainToast() {
+  const toast = useToast();
+  return (
+    <button onClick={() => toast({ variant: "info", message: "Saved", duration: 1000 })}>
+      save
+    </button>
+  );
+}
+
+describe("Toast timing (WCAG 2.2.1)", () => {
+  it("toasts with an action stay; plain toasts pause while hovered", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <ToastProvider regionLabel="Notifications" closeLabel="Dismiss">
+        <ActionToast />
+        <PlainToast />
+      </ToastProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "add" }));
+    await user.click(screen.getByRole("button", { name: "save" }));
+    await user.hover(screen.getByText("Saved"));
+    act(() => vi.advanceTimersByTime(3000));
+    expect(screen.getByText("Added to cart")).toBeInTheDocument();
+    expect(screen.getByText("Saved")).toBeInTheDocument();
+    await user.unhover(screen.getByText("Saved"));
+    act(() => vi.advanceTimersByTime(1500));
+    expect(screen.queryByText("Saved")).toBeNull();
+    expect(screen.getByText("Added to cart")).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("Tooltip trigger always has aria-describedby", () => {
+    render(<Tooltip content="EMI from ৳354/month">{(p) => <button {...p}>EMI</button>}</Tooltip>);
+    expect(screen.getByRole("button", { name: "EMI" })).toHaveAttribute("aria-describedby");
+  });
+});
