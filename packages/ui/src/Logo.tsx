@@ -17,6 +17,27 @@ export interface LogoSet {
   dark?: LogoAsset;
 }
 
+/** Shape of clients/<id>/brand/logos.json. */
+export interface LogoManifest {
+  default: LogoOption;
+  options: Record<LogoOption, { label: string; light: LogoAsset; dark: LogoAsset }>;
+  favicon: string;
+}
+
+/**
+ * Pick one option from a client's logos.json and prefix the file names with
+ * the URL the app serves clients/<id>/brand/ from (e.g. "/brand/").
+ */
+export function logoSetFrom(
+  manifest: LogoManifest,
+  baseUrl: string,
+  option: LogoOption = manifest.default,
+): LogoSet {
+  const o = manifest.options[option];
+  const at = (a: LogoAsset): LogoAsset => ({ ...a, src: `${baseUrl}${a.src}` });
+  return { light: at(o.light), dark: at(o.dark) };
+}
+
 export interface LogoProps extends Omit<
   ImgHTMLAttributes<HTMLImageElement>,
   "src" | "width" | "height" | "alt"
