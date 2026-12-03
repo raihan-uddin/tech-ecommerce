@@ -47,6 +47,14 @@ export function shouldLoadGa(
   return !!id && GA4_ID.test(id) && choice === "granted" && isProductionHost(host, domains);
 }
 
+/**
+ * Pages that never get the banner or a tag: the password reset page carries a secret token in its
+ * URL (#736 security review L3), so no third-party script may run there. Any locale prefix.
+ */
+export function isTagFreePath(pathname: string | null | undefined): boolean {
+  return /^(?:\/[a-z]{2})?\/account\/reset-password\/?$/.test(pathname ?? "");
+}
+
 /** Consent Mode v2: everything denied by default; accepting grants analytics storage only. */
 export const CONSENT_DEFAULT = {
   ad_storage: "denied",

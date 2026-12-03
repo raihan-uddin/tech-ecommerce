@@ -14,7 +14,8 @@ test.describe("desktop", () => {
     const search = page.getByRole("search").filter({ visible: true });
     await expect(search.getByRole("searchbox")).toBeVisible();
     await expect(search).toHaveAttribute("action", "/search");
-    // Account link hidden until the account pages exist (accountsLive, #757 / #736).
+    // Account link (accountsLive, #736): /account, which sends a signed-out shopper to login.
+    await expect(page.getByRole("link", { name: /^Account/ })).toHaveAttribute("href", "/account");
     await page.getByRole("link", { name: "বাংলা" }).first().click();
     await expect(page).toHaveURL(/\/bn$/);
     await expect(page.locator("html")).toHaveAttribute("lang", "bn");

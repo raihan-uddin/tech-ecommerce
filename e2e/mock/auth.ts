@@ -1,0 +1,215 @@
+// Customer auth routes of the mock Store API, in memory, following the merged `phonepass`
+// contract (#213 / #734, apps/backend/README.md "Customer login"):
+// - register {phone, password, email?} → 200 {token} | 409 {code: "phone_taken"};
+// - POST /store/customers with that token (no phone needed: it comes from the login; email
+//   optional, null when left out);
+// - login {identifier (phone in any format, or email), password} → 200 {token} | 401 (same for
+//   every failure) | 429 + Retry-After after 5 failures on one account (its phone and email share
+//   the count);
+// - reset-password {identifier, locale?} → always 201; a link only for accounts with an email;
+// - update {token, password} → 200 | 401 (unknown or used token).
+import type { IncomingMessage, ServerResponse } from "node:http";
+
+type Json = Record<string, unknown>;
+type Customer = {
+  id: string;
+  phone: string;
+  email: string | null;
+  first_name: string;
+  last_name: string;
+  password: string;
+  metadata: Json | null;
+};
+
+const PROVIDER = "/auth/customer/phonepass";
+const MAX_FAILURES = 5;
+const WINDOW_SECONDS = 900;
+
+const customers = new Map<string, Customer>();
+const registrations = new Map<string, { phone: string; email?: string; password: string }>();
+const failures = new Map<string, number>();
+const resets = new Map<string, { customer: string; locale: string }>();
+let seq = 0;
+const nextId = (p: string) => `${p}_${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+const json = (res: ServerResponse, status: number, body: unknown, headers = {}) => {
+  res.writeHead(status, { "content-type": "application/json", ...headers });
+  res.end(JSON.stringify(body));
+};
+
+/** "01XXXXXXXXX" from 01…, +8801…, 8801…, spaces and dashes; null for anything else. */
+function bdMobile(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  let d = raw.replace(/[\s-]/g, "").replace(/^\+/, "");
+  if (d.startsWith("880")) d = `0${d.slice(3)}`;
+  return /^01[3-9]\d{8}$/.test(d) ? d : null;
+}
+
+const byEmail = (email: unknown) =>
+  typeof email === "string"
+    ? [...customers.values()].find((c) => c.email === email.trim().toLowerCase())
+    : undefined;
+
+/** The account for a phone (any format) or an email. */
+const byIdentifier = (id: unknown) => {
+  const phone = bdMobile(id);
+  return phone ? customers.get(phone) : byEmail(id);
+};
+
+const bearer = (req: IncomingMessage) => /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
+
+/** The signed-in customer for a `jwt_<id>` bearer token (what login returns), else undefined. */
+export function customerFor(req: IncomingMessage): Customer | undefined {
+  const id = bearer(req)?.replace(/^jwt_/, "");
+  return [...customers.values()].find((c) => c.id === id);
+}
+
+function readBody(req: IncomingMessage): Promise<Json> {
+  return new Promise((resolve) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => resolve(raw ? (JSON.parse(raw) as Json) : {}));
+  });
+}
+
+/** The customer as the Store API returns it: never the password. */
+function publicCustomer(c: Customer) {
+  const copy: Partial<Customer> = { ...c };
+  delete copy.password;
+  return copy;
+}
+
+const strong = (p: unknown) =>
+  typeof p === "string" && p.length >= 10 && p.length <= 128 && /\d/.test(p);
+
+/** Handles an auth or customer route; returns false for any other path. */
+export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL): boolean {
+  const path = url.pathname;
+  const method = req.method ?? "GET";
+  const run = (fn: (body: Json) => void) => {
+    void readBody(req).then(fn);
+    return true;
+  };
+
+  // Test hook: the latest reset link sent to an email (stands in for reading the inbox).
+  if (path === "/__mock/reset-token") {
+    const c = byEmail(url.searchParams.get("email"));
+    const hit = [...resets].reverse().find(([, r]) => r.customer === c?.id);
+    return (json(res, 200, { token: hit?.[0] ?? null, locale: hit?.[1].locale ?? null }), true);
+  }
+
+  if (path === `${PROVIDER}/register` && method === "POST") {
+    return run((b) => {
+      const phone = bdMobile(b.phone);
+      if (!phone || !strong(b.password)) {
+        return json(res, 400, { type: "invalid_data", message: "Invalid phone or password" });
+      }
+      if (customers.has(phone)) {
+        return json(res, 409, {
+          type: "conflict",
+          code: "phone_taken",
+          message: "This mobile number is already registered.",
+        });
+      }
+      const token = nextId("reg");
+      registrations.set(token, {
+        phone,
+        password: String(b.password),
+        ...(b.email ? { email: String(b.email).toLowerCase() } : {}),
+      });
+      json(res, 200, { token });
+    });
+  }
+
+  if (path === "/store/customers" && method === "POST") {
+    return run((b) => {
+      const reg = registrations.get(bearer(req) ?? "");
+      if (!reg) return json(res, 401, { type: "unauthorized", message: "Unauthorized" });
+      // The number is the login: another one is refused.
+      if (b.phone !== undefined && bdMobile(b.phone) !== reg.phone) {
+        return json(res, 400, {
+          type: "invalid_data",
+          message: "The mobile number is your login.",
+        });
+      }
+      if (customers.has(reg.phone)) {
+        return json(res, 409, { type: "conflict", code: "phone_taken", message: "taken" });
+      }
+      const email = typeof b.email === "string" ? b.email.toLowerCase() : null;
+      const c: Customer = {
+        id: nextId("cus"),
+        phone: reg.phone,
+        email,
+        first_name: String(b.first_name ?? ""),
+        last_name: String(b.last_name ?? ""),
+        password: reg.password,
+        metadata: (b.metadata as Json) ?? null,
+      };
+      customers.set(c.phone, c);
+      registrations.delete(bearer(req)!);
+      json(res, 200, { customer: publicCustomer(c) });
+    });
+  }
+
+  if (path === "/store/customers/me" && method === "GET") {
+    const c = customerFor(req);
+    return (
+      c
+        ? json(res, 200, { customer: publicCustomer(c) })
+        : json(res, 401, { type: "unauthorized", message: "Unauthorized" }),
+      true
+    );
+  }
+
+  if (path === PROVIDER && method === "GET") {
+    return (json(res, 405, { message: "Method not allowed" }), true);
+  }
+
+  if (path === PROVIDER && method === "POST") {
+    return run((b) => {
+      const c = byIdentifier(b.identifier);
+      // One count per account (phone and email share it), else per what was typed.
+      const key = c?.phone ?? String(b.identifier ?? "");
+      if ((failures.get(key) ?? 0) >= MAX_FAILURES) {
+        return json(
+          res,
+          429,
+          { type: "too_many_requests", message: "Too many requests. Try later." },
+          { "retry-after": String(WINDOW_SECONDS) },
+        );
+      }
+      if (!c || c.password !== b.password) {
+        failures.set(key, (failures.get(key) ?? 0) + 1);
+        return json(res, 401, { type: "unauthorized", message: "Wrong phone/email or password" });
+      }
+      failures.delete(key);
+      json(res, 200, { token: `jwt_${c.id}` });
+    });
+  }
+
+  if (path === `${PROVIDER}/reset-password` && method === "POST") {
+    return run((b) => {
+      const c = byIdentifier(b.identifier);
+      if (c?.email) {
+        resets.set(nextId("rst"), { customer: c.id, locale: b.locale === "bn" ? "bn" : "en" });
+      }
+      // Like the backend (res.sendStatus(201)): plain text, not JSON.
+      res.writeHead(201, { "content-type": "text/plain; charset=utf-8" });
+      res.end("Created");
+    });
+  }
+
+  if (path === `${PROVIDER}/update` && method === "POST") {
+    return run((b) => {
+      if (!strong(b.password)) return json(res, 400, { type: "invalid_data", message: "Weak" });
+      const r = resets.get(String(b.token ?? ""));
+      const c = [...customers.values()].find((x) => x.id === r?.customer);
+      if (!c) return json(res, 401, { type: "unauthorized", message: "Invalid or expired token" });
+      c.password = String(b.password);
+      resets.delete(String(b.token));
+      json(res, 200, { success: true });
+    });
+  }
+
+  return false;
+}

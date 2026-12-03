@@ -1,0 +1,122 @@
+import { normalizeBdMobile } from "@technova/ui";
+
+// Sign-in form rules (#214-#216), shared by the browser (instant errors) and the server actions
+// (the check that counts). Pure: no Medusa calls here. Backend contract: #213 (phonepass).
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX = 200;
+
+export type FieldError = "required" | "invalid" | "weak" | "mismatch";
+export type Errors<F extends string> = Partial<Record<F, FieldError>>;
+type Parsed<F extends string, V> = { ok: true; value: V } | { ok: false; errors: Errors<F> };
+
+const text = (form: FormData, k: string, max = MAX) => {
+  const v = form.get(k);
+  return typeof v === "string" ? v.trim().slice(0, max) : "";
+};
+/** Passwords are not trimmed: spaces are allowed and count. */
+const raw = (form: FormData, k: string) => {
+  const v = form.get(k);
+  return typeof v === "string" ? v.slice(0, MAX) : "";
+};
+
+/** #213: 10-128 characters with at least one digit. */
+export const strongPassword = (p: string) => p.length >= 10 && p.length <= 128 && /\d/.test(p);
+
+/** The backend's rate-limit windows are 15 minutes. */
+const DEFAULT_WAIT_MINUTES = 15;
+
+/** A 429's Retry-After (seconds) as whole minutes; missing, a date or junk → 15. */
+export function waitMinutes(retryAfter: string | null): number {
+  const s = Number(retryAfter);
+  return retryAfter && Number.isFinite(s) && s > 0 ? Math.ceil(s / 60) : DEFAULT_WAIT_MINUTES;
+}
+
+/**
+ * Where to go after signing in: a same-site path only ("/…", never "//host" or a URL), so the
+ * `next` parameter cannot send people to another site.
+ */
+export function safeNext(next: unknown, fallback = "/"): string {
+  return typeof next === "string" && /^\/(?!\/)[^\s\\]*$/.test(next) ? next : fallback;
+}
+
+export type LoginField = "identifier" | "password";
+export interface LoginInput {
+  /** "01XXXXXXXXX" for the mobile tab, a lowercase email for the email tab. */
+  phone?: string;
+  email?: string;
+  password: string;
+}
+
+export function parseLogin(form: FormData): Parsed<LoginField, LoginInput> {
+  const errors: Errors<LoginField> = {};
+  const byEmail = form.get("by") === "email";
+  const identifier = text(form, "identifier");
+  const password = raw(form, "password");
+  let id: { phone: string } | { email: string } | null = null;
+  if (!identifier) errors.identifier = "required";
+  else if (byEmail) {
+    if (EMAIL.test(identifier)) id = { email: identifier.toLowerCase() };
+    else errors.identifier = "invalid";
+  } else {
+    const phone = normalizeBdMobile(identifier);
+    if (phone) id = { phone };
+    else errors.identifier = "invalid";
+  }
+  if (!password) errors.password = "required";
+  if (!id || Object.keys(errors).length) return { ok: false, errors };
+  return { ok: true, value: { ...id, password } };
+}
+
+export type RegisterField = "first_name" | "last_name" | "phone" | "email" | "password" | "terms";
+export interface RegisterInput {
+  first_name: string;
+  last_name: string;
+  phone: string;
+  email?: string;
+  password: string;
+}
+
+export function parseRegister(form: FormData): Parsed<RegisterField, RegisterInput> {
+  const errors: Errors<RegisterField> = {};
+  const first_name = text(form, "first_name");
+  const last_name = text(form, "last_name");
+  const rawPhone = text(form, "phone", 40);
+  const phone = normalizeBdMobile(rawPhone);
+  const email = text(form, "email").toLowerCase();
+  const password = raw(form, "password");
+  if (!first_name) errors.first_name = "required";
+  if (!rawPhone) errors.phone = "required";
+  else if (!phone) errors.phone = "invalid";
+  if (email && !EMAIL.test(email)) errors.email = "invalid";
+  if (!password) errors.password = "required";
+  else if (!strongPassword(password)) errors.password = "weak";
+  if (form.get("terms") !== "on") errors.terms = "required";
+  if (Object.keys(errors).length) return { ok: false, errors };
+  return {
+    ok: true,
+    value: { first_name, last_name, phone: phone!, ...(email ? { email } : {}), password },
+  };
+}
+
+export function parseForgot(form: FormData): Parsed<"email", { email: string }> {
+  const email = text(form, "email").toLowerCase();
+  if (!email) return { ok: false, errors: { email: "required" } };
+  if (!EMAIL.test(email)) return { ok: false, errors: { email: "invalid" } };
+  return { ok: true, value: { email } };
+}
+
+export type ResetField = "password" | "confirm";
+export function parseReset(
+  form: FormData,
+): Parsed<ResetField | "token", { token: string; password: string }> {
+  const errors: Errors<ResetField | "token"> = {};
+  const token = text(form, "token", 2000);
+  const password = raw(form, "password");
+  if (!token) errors.token = "required";
+  if (!password) errors.password = "required";
+  else if (!strongPassword(password)) errors.password = "weak";
+  if (password && raw(form, "confirm") !== password) errors.confirm = "mismatch";
+  if (Object.keys(errors).length) return { ok: false, errors };
+  return { ok: true, value: { token, password } };
+}
