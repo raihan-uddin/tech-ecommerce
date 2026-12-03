@@ -1,0 +1,58 @@
+import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { z } from "@medusajs/framework/zod";
+import { normalizeBdMobile } from "../../../../lib/bd-mobile";
+import {
+  lookupInput,
+  TRACKING_FIELDS,
+  trackingView,
+  type TrackingOrderRow,
+} from "../../../../lib/order-tracking";
+
+/** Loose on purpose: a value that cannot match gets the same 404 as a wrong one. */
+export const OrderLookupBody = z.object({
+  display_id: z.union([z.string().max(20), z.number()]),
+  phone: z.string().max(40),
+});
+
+type Row = TrackingOrderRow & {
+  created_at: string | Date;
+  shipping_address?: { phone?: string | null } | null;
+};
+
+/**
+ * POST /store/orders/lookup {display_id, phone} (#710): a guest's order status and courier
+ * tracking, by order number + the phone given at checkout. Rate-limited in middlewares.ts.
+ *
+ * - One answer for every failure (unknown number, wrong phone, unusable input): 404, so the route
+ *   does not tell which order numbers exist.
+ * - No personal data: status, courier, tracking number and link, dates. No name, address, email
+ *   or items, and **no order id** (core `GET /store/orders/:id` answers anyone who has the id).
+ */
+export async function POST(req: MedusaRequest, res: MedusaResponse) {
+  res.setHeader("Cache-Control", "no-store");
+  const { displayId, phone } = lookupInput(req.validatedBody);
+  let order: Row | undefined;
+  if (displayId && phone) {
+    const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "order",
+      fields: [...TRACKING_FIELDS, "created_at", "shipping_address.phone"],
+      filters: { display_id: displayId },
+    });
+    order = (data as unknown as Row[]).find(
+      (o) => normalizeBdMobile(o.shipping_address?.phone ?? "") === phone,
+    );
+  }
+  if (!order) {
+    res.status(404).json({ type: "not_found", message: "Order not found" });
+    return;
+  }
+  const ready = (order.metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
+  res.json({
+    order: {
+      ...(await trackingView(req.scope, order)),
+      placed_at: new Date(order.created_at).toISOString(),
+      pickup_ready_at: typeof ready === "string" ? ready : null,
+    },
+  });
+}

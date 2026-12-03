@@ -13,9 +13,11 @@ import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
+import { OrderLookupBody } from "./store/orders/lookup/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
+import { lookupInput } from "../lib/order-tracking";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators";
@@ -281,6 +283,36 @@ export default defineMiddlewares({
       matcher: "/store/orders/:id/tracking",
       methods: ["GET"],
       middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).
+    // 15 min: 30 per IP (shared mobile IPs) and 5 per order number, so a phone cannot be guessed
+    // for a known order. 24 h: 10 per phone, so the (sequential) order numbers of a known phone
+    // cannot be walked through from many IPs.
+    {
+      matcher: "/store/orders/lookup",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({
+          name: "order-lookup",
+          windowSec: 900,
+          perIp: 30,
+          perIdentifier: 5,
+          countStatuses: [400, 404],
+          identifiers: (req) => {
+            const { displayId } = lookupInput(req.body);
+            return [displayId ? String(displayId) : null];
+          },
+        }),
+        rateLimit({
+          name: "order-lookup-phone",
+          windowSec: 86400,
+          perIp: 200,
+          perIdentifier: 10,
+          countStatuses: [400, 404],
+          identifiers: (req) => [lookupInput(req.body).phone],
+        }),
+        validateAndTransformBody(OrderLookupBody),
+      ],
     },
     {
       matcher: "/admin/demand/alerts/:id",
