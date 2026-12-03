@@ -1,11 +1,22 @@
 erp_id,brand,model_number,status,source_page,image_url,retrieved_on,note
+6,D-Link,DIR-615,downloaded,https://www.dlink.com/uk/en/products/dir-615-wireless-n-300-router,https://www.dlink.com/uk/en/-/media/product-pages/dir/615/dir615h2imagelfrontgb.png,2026-12-03,
 304,Imou,IPC-A22EP,model_not_on_page,https://www.imou.com/en/product/specs/ranger2,,2026-12-03,
+610,ZKTeco,EX-802,downloaded,https://zkteco.com/en/ExitButton/EX-802,https://s3.zktecoip.com/images/20211214/9493ab00475657af1d5b0ba15aa94b25.jpg,2026-12-03,research image_url; visual check OK
+614,Hikvision,DS-2CE12DF0T-FS,downloaded,https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce12df0t-fs/,https://assets.hikvision.com/prd/normal/all/image/m000063555/%E7%AD%92%E6%9C%BA74-%E5%B8%A6mic-%E5%B7%A6%E4%BE%A7-%E6%A0%87%E6%B8%85.png,2026-12-03,research image_url; visual check OK
 662,Uniview,XVR301-16G3,model_not_on_page,https://www.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-16G3/,,2026-12-03,
+707,Hikvision,DS-2CD1323G2-LIU,downloaded,https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1323g2-liu-f---ab-/,https://assets.hikvision.com/prd/normal/all/image/m000064176/DS-2CD1323G2-LI-%E6%B5%B7%E8%9E%BA51-%E5%8F%8C%E5%85%89-%E5%B7%A6%E4%BE%A7.png,2026-12-03,research image_url; visual check OK
 719,D-Link,DES-1008C,downloaded,https://www.dlink.com/en/products/des-1008c-8-port-fast-ethernet-unmanaged-switch,https://www.dlink.com/en/-/media/product-pages/des/1008c/product-image-d1/des1008cf.png,2026-12-03,
 778,EZVIZ,CS-H8C,no_image,https://www.ezviz.com/product/h8c/43162,,2026-12-03,no product image in page metadata
+779,EZVIZ,CS-H3c-R100-1K2WF,no_image,https://www.ezviz.com/product/h3c/42661,https://mfs.ezvizlife.com/79b1b460b7f71fae1acd8b5277db7094.jpg,2026-12-03,"research image_url is a lifestyle scene, not a product photo (visual check)"
+783,D-Link,NCB-C6UORGR-305/INX,not_found,,,2026-12-03,D-Link MEA lists the cable only in PDF catalogues; no product page with this exact code
+813,Uniview,UAC-T114-AF28G-W,not_found,,,2026-12-03,no Uniview page for the exact UAC-T114-AF28G-W code
 822,TP-Link,TL-WR845N,downloaded,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr845n/,https://static.tp-link.com/TL-WR845N_UN_4.0_01_large_1524030547272u.jpg,2026-12-03,
 826,Uniview,IPC3614LE-ADF28KC-WL,downloaded,https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyStar_Series/IPC3614LE-ADF28KC-WL/,https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/4f09ae77-23f8-4077-832f-8db20a4f170d.png,2026-12-03,
+829,Uniview,IPC2122LE-ADF28,not_found,,,2026-12-03,IPC2122LE-ADF28: no exact official page (only -KMC-DL variant)
 843,TP-Link,TL-WR841N,downloaded,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr841n/,https://static.tp-link.com/TL-WR841N_EU_14.0_01_large_1524475416205c.jpg,2026-12-03,
+849,Uniview,NVR301-16S3,model_not_on_page,https://global.uniview.com/Products/NVR/Easy/NVR301-S3/,,2026-12-03,
+859,TP-Link,Archer C54,downloaded,https://www.tp-link.com/bd/products/details/archer-c54.html,https://static.tp-link.com/Archer-C54_UN_1.0_01_normal_1593402529208o.jpg,2026-12-03,research image_url; visual check OK
+886,Uniview,IPC3614LR3-PF28-D,not_found,,,2026-12-03,IPC3614LR3-PF28-D: only in a 2019 product guide table; no product page
 896,TP-Link,TL-WR820N,downloaded,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr820n/,https://static.tp-link.com/TL-WR820N(EU)2.0_01_large_1578644739626v.jpg,2026-12-03,
 907,TP-Link,EC220-G5,model_not_on_page,https://www.tp-link.com/en/home-networking/wifi-router/ec220-g5/,,2026-12-03,
 919,D-Link,DGS-1008A,downloaded,https://www.dlink.com/en/products/dgs-1008a-8-port-gigabit-easy-desktop-switch,https://www.dlink.com/en/-/media/product-pages/dgs/1008a/assets/dgs1008a1.png,2026-12-03,
@@ -14,12 +25,31 @@ erp_id,brand,model_number,status,source_page,image_url,retrieved_on,note
 933,Netgear,GS324,no_image,https://www.netgear.com/business/wired/switches/unmanaged/gs324v2/,,2026-12-03,"Page og:image shows a GS305 (5-port), not the GS324; rejected on visual check"
 951,Uniview,IPC2122LB-ASF40-EZG,not_found,,,2026-12-03,No exact IPC2122LB-ASF40-EZG page on uniview.com (search 3 Dec)
 952,Uniview,IPC3612LB-ASF28-EZG,not_found,,,2026-12-03,No exact IPC3612LB-ASF28-EZG page on uniview.com (search 3 Dec)
+990,Uniview,MW3222-X,robots_disallowed,https://global.uniview.com/Products/Dedicated/Display_Control/MW3222-X/,,2026-12-03,Uniview robots.txt disallows /Products/Dedicated/; not requested
 1003,Netgear,GS108LP,no_image,https://www.netgear.com/business/wired/switches/unmanaged/gs108lp/,,2026-12-03,"Page og:image shows a GS105, not the GS108LP; rejected on visual check (NETGEAR og:image is generic)"
+1014,Hikvision,DS-2CD1T43G2-LIU,downloaded,https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1t43g2-liu-f-/,https://assets.hikvision.com/prd/normal/all/image/m000064171/DS-2CD1T23G2-LI-%E7%AD%92%E6%9C%BA97-%E5%9F%BA%E7%BA%BF-%E5%8F%8C%E5%85%89-%E6%B5%B7%E5%BA%B7%E7%99%BD-%E5%B7%A6%E4%BE%A7.png,2026-12-03,research image_url; visual check OK
 1046,TP-Link,TL-WR850N,model_not_on_page,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr850n/,,2026-12-03,
+1070,Uniview,NVR301-04S2,not_found,,,2026-12-03,NVR301-04S2 is end of life; no official page found
+1080,Hikvision,DS-7764NI-M4,downloaded,https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Ultra-Series/ds-7764ni-m4/,https://assets.hikvision.com/prd/normal/all/image/m000067968/main_mainview/MB-202Y-P-HIKVISION.png,2026-12-03,research image_url; visual check OK
+1087,Hikvision,DS-7632NXI-K2,downloaded,https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7632nxi-k2-d-/,https://assets.hikvision.com/prd/normal/all/image/m000141850/main_mainview/%E6%B8%B2%E6%9F%93%E5%9B%BE.png,2026-12-03,research image_url; visual check OK
+1124,Hikvision,DS-2CD1327G2H-LIU,downloaded,https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1327g2h-liu-f-/,https://assets.hikvision.com/prd/normal/all/image/m000108249/%E6%B5%B7%E8%9E%BA51B-%E5%8F%8C%E5%85%89-%E5%9F%BA%E7%BA%BF-%E6%B5%B7%E5%BA%B7%E7%99%BD-%E5%85%A8%E5%BD%A9-%E6%B5%B7%E5%A4%96-%E5%8F%B3%E4%BE%A7.png,2026-12-03,research image_url; visual check OK
 1149,Uniview,XVR301-08Q3,model_not_on_page,https://www.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-08Q3/,,2026-12-03,
 1154,TP-Link,TL-WR840N,downloaded,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr840n/,https://static.tp-link.com/TL-WR840N_UN_6.20_01_large_1533102945398q.jpg,2026-12-03,
+1214,Uniview,NSW2010-10GT-POE-IN,downloaded,https://www.uniview.com/us/Products/Transmission/Switches/Access_Switches/NSW2010-10GT-POE-IN/,https://www.uniview.com/us/res/202611/04/20261104_2688691_NSW2010-10GT-POE-IN_1022160_651995_0.png,2026-12-03,research image_url; visual check OK
 1320,Cudy,WR1200,downloaded,https://www.cudy.com/en-us/products/wr1200-3-0,http://www.cudy.com/cdn/shop/files/WR1200_3.0_-1.png?v=1779260089,2026-12-03,Hardware revision not in ERP; image of WR1200 3.0
+1330,Uniview,UAC-B124-AF40MG-W,not_found,,,2026-12-03,no Uniview page for the exact -MG-W code (only UAC-B124-AF28(40)LM variants)
+1332,Uniview,UAC-T124-AF28MG-W,not_found,,,2026-12-03,no Uniview page for the exact -MG-W code (only UAC-T124-AF28(40)LM variants)
+1357,TP-Link,TL-SG116,downloaded,https://www.tp-link.com/en/products/details/tl-sg116.html,https://static.tp-link.com/TL_SG116(UN)1.0_01_large_1526630219854w.jpg,2026-12-03,
+1364,Hikvision,DS-7108HGHI-M1/T,downloaded,https://www.hikvision.com/en/products/Turbo-HD-Products/DVR/Value-Series/ds-7108hghi-m1-t/,https://assets.hikvision.com/prd/normal/all/image/m000158988/%E5%B0%8F%E5%9E%8BDVRX1%E5%B0%8F-RP-HIKVISION.png,2026-12-03,research image_url; visual check OK
+1413,Dahua,DHI-ASA2212GL-D,blocked,,https://materialfile.dahuasecurity.com/uploads/cpq/prm-os-srv-res/smart/formal/Product/HQ/1_0_01_25_12380/ProductImage/1_0_01_25_12380_150289015_crop.png,2026-12-03,"materialfile.dahuasecurity.com forbids automated access: skipped, not fetched"
 1446,Uniview,IPC2314LB-AF40-DL-A1,robots_disallowed,https://www.uniview.com/Products/Dedicated/IP_Camera/,,2026-12-03,Uniview robots.txt disallows /Products/Dedicated/ (A1 dedicated models)
+1483,TP-Link,TL-SG1016D,downloaded,https://www.tp-link.com/sg/business-networking/soho-switch-unmanaged/tl-sg1016d/,https://static.tp-link.com/res/images/products/large/TL-SG1016D-01.jpg,2026-12-03,
+1484,TP-Link,LS1008,downloaded,https://www.tp-link.com/bd/products/details/ls1008.html,https://static.tp-link.com/LS1008(UN)1.0_01_large_1563357828318k.jpg,2026-12-03,
 1503,Uniview,2312LB-AF40-DL-A1,robots_disallowed,https://www.uniview.com/Products/Dedicated/IP_Camera/,,2026-12-03,Uniview robots.txt disallows /Products/Dedicated/ (A1 dedicated models)
 1526,Uniview,IPC3612LB-AF28-DL-A1,robots_disallowed,https://www.uniview.com/Products/Dedicated/IP_Camera/,,2026-12-03,Uniview robots.txt disallows /Products/Dedicated/ (A1 dedicated models)
+1547,Uniview,NVR302-16S,not_found,,,2026-12-03,NVR302-16S: no official page found (only third-party tables)
+1573,Dahua,DH-HAC-HDW1200TQP-IL-T,blocked,,https://materialfile.dahuasecurity.com/uploads/cpq/prm-os-srv-res/smart/formal/Product/HQ/1_0_01_12_26603/ProductImage/1_0_01_12_26603_722046852_crop.png,2026-12-03,"materialfile.dahuasecurity.com forbids automated access: skipped, not fetched"
+1574,Dahua,DH-IPC-HFW1639TC-A-IL,blocked,,https://material.dahuasecurity.com/uploads/cpq/prm-os-srv-res/smart/formal/Product/HQ/1_0_01_04_43122/ProductImage/1_0_01_04_43122_544976415_crop.png,2026-12-03,"material.dahuasecurity.com forbids automated access: skipped, not fetched"
+1577,Dahua,DH-S3006-4GT-36,blocked,,https://materialfile.dahuasecurity.com/uploads/cpq/85785/image/1_0_01_20_11851_695394199.png,2026-12-03,"materialfile.dahuasecurity.com forbids automated access: skipped, not fetched"
 1660,Uniview,IPC3622LE-ADF28K-WP-L,downloaded,https://global.uniview.com/Products/Network_Cameras/Owlview_Series/Owlview/IPC3622LE-ADF28K-WP-L/,https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/f3d32079-4f80-4bd2-b5a8-9f61e9dc4927.png,2026-12-03,
+1666,Cudy,WR1500,blocked,https://www.cudy.com/products/wr1500-1-0,,2026-12-03,HTTP 429

@@ -84,7 +84,10 @@ async function main() {
       retrieved_on: today,
       note,
     };
-    writeFileSync(sourcesPath, upsertSource(sources, row));
+    const text = upsertSource(sources, row);
+    writeFileSync(sourcesPath, text);
+    // Keep the in-memory log current: research-images saves many rows in one run.
+    sources.splice(0, sources.length, ...readSources(text));
     console.log(`${p.erp_id} ${p.model_number}: ${status}${note ? ` (${note})` : ""}`);
   };
 
@@ -161,10 +164,11 @@ async function main() {
       const url = new URL(p.photo.manufacturer_url!);
       // A host that forbids automated access is skipped without a request, and logged once.
       if (blockedHosts.has(url.hostname.toLowerCase())) {
+        // No source page: only the image host is blocked, not the maker's product pages.
         save(
           p,
           "blocked",
-          p.content?.source_url ?? "",
+          "",
           url.toString(),
           `${url.hostname} forbids automated access: skipped, not fetched`,
         );
