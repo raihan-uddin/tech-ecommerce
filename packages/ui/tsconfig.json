@@ -1,4 +1,9 @@
 {
   "extends": "@technova/config/tsconfig/base.json",
-  "include": ["src"]
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node", "@testing-library/jest-dom"]
+  },
+  "include": ["src", "scripts", "test", ".storybook", "vitest.config.ts"]
 }

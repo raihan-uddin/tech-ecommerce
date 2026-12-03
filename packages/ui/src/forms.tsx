@@ -1,0 +1,277 @@
+import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { cx } from "./cx.ts";
+import { IconCheck, IconChevronDown } from "./icons/generated.tsx";
+
+const focusRing =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+
+interface FieldProps {
+  /** Visible label (required: placeholders are not labels). */
+  label: ReactNode;
+  /** Help text under the field. */
+  helper?: ReactNode;
+  /** Error message; marks the field invalid and is announced. */
+  error?: ReactNode;
+  /** Hide the label visually but keep it for screen readers. */
+  hideLabel?: boolean;
+}
+
+function useFieldIds(id?: string) {
+  const auto = useId();
+  const fieldId = id ?? auto;
+  return { fieldId, helperId: `${fieldId}-help`, errorId: `${fieldId}-error` };
+}
+
+function describedBy(
+  ids: { helperId: string; errorId: string },
+  helper: unknown,
+  error: unknown,
+  extra?: string,
+) {
+  return (
+    [helper ? ids.helperId : null, error ? ids.errorId : null, extra].filter(Boolean).join(" ") ||
+    undefined
+  );
+}
+
+function FieldText({
+  ids,
+  helper,
+  error,
+}: {
+  ids: { helperId: string; errorId: string };
+  helper?: ReactNode;
+  error?: ReactNode;
+}) {
+  return (
+    <>
+      {helper ? (
+        <p id={ids.helperId} className="text-caption text-fg-muted">
+          {helper}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={ids.errorId} role="alert" className="text-caption text-status-danger-text">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+const boxClasses = (invalid: boolean, disabled?: boolean, padded = true) =>
+  cx(
+    "flex w-full items-center gap-2 rounded-input text-body text-fg-primary",
+    padded && "px-3.5",
+    "focus-within:shadow-focus",
+    // one class per property, so no two utilities compete
+    disabled ? "bg-surface-page" : "bg-surface-card",
+    invalid
+      ? "border-2 border-status-danger"
+      : disabled
+        ? "border border-line-default"
+        : "border border-line-strong focus-within:border-brand-primary",
+  );
+
+export interface InputProps
+  extends FieldProps, Omit<InputHTMLAttributes<HTMLInputElement>, "prefix"> {
+  /** Fixed text or icon before the value, e.g. "+880". */
+  prefix?: ReactNode;
+  suffix?: ReactNode;
+}
+
+/** Text input with label, helper and error (Figma Input 47:19492). Works with react-hook-form via `ref`. */
+export function Input({
+  label,
+  helper,
+  error,
+  hideLabel,
+  prefix,
+  suffix,
+  id,
+  className,
+  disabled,
+  ...rest
+}: InputProps) {
+  const ids = useFieldIds(id);
+  return (
+    <div className={cx("flex flex-col gap-1.5", className)}>
+      <label
+        htmlFor={ids.fieldId}
+        className={cx("text-body font-medium text-fg-primary", hideLabel && "sr-only")}
+      >
+        {label}
+      </label>
+      <div className={boxClasses(Boolean(error), disabled)}>
+        {prefix ? <span className="shrink-0 text-fg-secondary">{prefix}</span> : null}
+        <input
+          id={ids.fieldId}
+          disabled={disabled}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(ids, helper, error, rest["aria-describedby"])}
+          className="min-h-11 w-full min-w-0 bg-transparent py-3 outline-none placeholder:text-fg-muted disabled:cursor-not-allowed md:min-h-0"
+          {...rest}
+        />
+        {suffix ? <span className="shrink-0 text-fg-secondary">{suffix}</span> : null}
+      </div>
+      <FieldText ids={ids} helper={helper} error={error} />
+    </div>
+  );
+}
+
+export interface SelectOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+export interface SelectProps
+  extends FieldProps, Omit<SelectHTMLAttributes<HTMLSelectElement>, "children"> {
+  options: readonly SelectOption[];
+  /** Optional first, empty option ("Choose…"). */
+  placeholder?: string;
+}
+
+/** Native select (keyboard and screen readers for free), styled like Input. */
+export function Select({
+  label,
+  helper,
+  error,
+  hideLabel,
+  options,
+  placeholder,
+  id,
+  className,
+  disabled,
+  ...rest
+}: SelectProps) {
+  const ids = useFieldIds(id);
+  return (
+    <div className={cx("flex flex-col gap-1.5", className)}>
+      <label
+        htmlFor={ids.fieldId}
+        className={cx("text-body font-medium text-fg-primary", hideLabel && "sr-only")}
+      >
+        {label}
+      </label>
+      <div className={cx(boxClasses(Boolean(error), disabled, false), "relative")}>
+        <select
+          id={ids.fieldId}
+          disabled={disabled}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(ids, helper, error)}
+          className="min-h-11 w-full appearance-none bg-transparent py-3 pr-10 pl-3.5 outline-none disabled:cursor-not-allowed md:min-h-0"
+          {...rest}
+        >
+          {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
+          {options.map((o) => (
+            <option key={o.value} value={o.value} disabled={o.disabled}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <IconChevronDown
+          size={18}
+          className="pointer-events-none absolute right-3 text-fg-secondary"
+        />
+      </div>
+      <FieldText ids={ids} helper={helper} error={error} />
+    </div>
+  );
+}
+
+interface ChoiceProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"> {
+  label: ReactNode;
+  /** Secondary text after the label, e.g. a filter count. */
+  meta?: ReactNode;
+}
+
+function ChoiceLabel({ label, meta }: { label: ReactNode; meta?: ReactNode }) {
+  return (
+    <span className="text-body text-fg-secondary peer-checked:text-fg-primary">
+      {label}
+      {meta ? <span className="ml-1 text-fg-muted">{meta}</span> : null}
+    </span>
+  );
+}
+
+/** Checkbox (Figma 3:316): 18 px box, primary when checked. */
+export function Checkbox({ label, meta, className, ...rest }: ChoiceProps) {
+  return (
+    <label
+      className={cx(
+        "inline-flex min-h-11 cursor-pointer items-center gap-2.5 md:min-h-0",
+        rest.disabled && "cursor-not-allowed opacity-50",
+        className,
+      )}
+    >
+      <span className="relative inline-flex size-4.5 shrink-0">
+        <input
+          type="checkbox"
+          className={cx(
+            "peer size-full appearance-none rounded-xs border border-line-strong bg-surface-card",
+            "checked:border-brand-primary checked:bg-brand-primary",
+            focusRing,
+          )}
+          {...rest}
+        />
+        <IconCheck
+          size={16}
+          className="pointer-events-none absolute inset-0 m-auto hidden text-brand-on-primary peer-checked:block"
+        />
+      </span>
+      <ChoiceLabel label={label} meta={meta} />
+    </label>
+  );
+}
+
+/** Radio (Figma 47:19585): 18 px circle, 6 px primary ring when selected. */
+export function Radio({ label, meta, className, ...rest }: ChoiceProps) {
+  return (
+    <label
+      className={cx(
+        "inline-flex min-h-11 cursor-pointer items-center gap-2.5 md:min-h-0",
+        rest.disabled && "cursor-not-allowed opacity-50",
+        className,
+      )}
+    >
+      <input
+        type="radio"
+        className={cx(
+          "peer size-4.5 shrink-0 appearance-none rounded-full border border-line-strong bg-surface-card",
+          "checked:border-6 checked:border-brand-primary",
+          focusRing,
+        )}
+        {...rest}
+      />
+      <ChoiceLabel label={label} meta={meta} />
+    </label>
+  );
+}
+
+/** Toggle switch (Figma 47:19578): a checkbox with role="switch". */
+export function Toggle({ label, meta, className, ...rest }: ChoiceProps) {
+  return (
+    <label
+      className={cx(
+        "inline-flex min-h-11 cursor-pointer items-center gap-2.5 md:min-h-0",
+        rest.disabled && "cursor-not-allowed opacity-50",
+        className,
+      )}
+    >
+      <span className="relative inline-flex h-5.5 w-10 shrink-0">
+        <input
+          type="checkbox"
+          role="switch"
+          className={cx(
+            "peer size-full appearance-none rounded-full bg-line-strong checked:bg-brand-primary",
+            focusRing,
+          )}
+          {...rest}
+        />
+        <span className="pointer-events-none absolute top-0.5 left-0.5 size-4.5 rounded-full bg-surface-card transition-transform peer-checked:translate-x-4.5" />
+      </span>
+      <ChoiceLabel label={label} meta={meta} />
+    </label>
+  );
+}

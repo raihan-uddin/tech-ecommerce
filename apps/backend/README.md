@@ -27,7 +27,9 @@ Creates what is missing, never overwrites (staff edits in the admin win; a re-ru
 | one stock location per showroom (phone, hours, `is_pickup_point` in metadata), linked to Web                                     | `seed.showrooms[]`                        |
 | shipping: "Delivery inside Dhaka" / "Delivery outside Dhaka" from the first location; free "Store pickup" per pickup showroom    | `seed.delivery`, `showrooms[].pickup`     |
 
-The VAT rate and the fees are then edited in Medusa admin (Settings → Tax Regions, Locations & Shipping). Each record is found again by `metadata.seed_key` (or its fixed name), so renaming it in the admin does not cause a duplicate.
+The VAT rate and the fees are then edited in Medusa admin (Settings → Tax Regions, Locations & Shipping). Records are found again by `metadata.seed_key` (the publishable key by its link to Web), so renaming them in the admin causes no duplicate; links and shipping options are checked on every run, so a run that crashed half-way is completed by the next one.
+
+**Checkout rule (#625, `src/workflows/hooks/payment-matches-shipping.ts`):** cart completion refuses pay at showroom without store pickup and COD with store pickup.
 
 | Endpoint      | Meaning                                                                                                                                            |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
