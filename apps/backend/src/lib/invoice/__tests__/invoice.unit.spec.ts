@@ -28,6 +28,7 @@ const order: InvoiceOrder = {
   total: 25060,
   items: [
     {
+      id: "ordli_1",
       title: "Default",
       product_title: "4MP IP camera DS-2CD1043G2",
       variant_title: "Default",
@@ -64,6 +65,24 @@ describe("invoice data", () => {
     const seller = sellerOf(business, "bn");
     expect(seller.name).toBe("উদাহরণ শপ");
     expect(seller.address).toBe("Shop 1, 1 Example Road, Dhaka");
+  });
+
+  it("lists the lines in the same order every time, however the database returns them", () => {
+    const line = order.items![0]!;
+    const inv = invoiceOf(
+      {
+        ...order,
+        items: [
+          { ...line, id: "ordli_2", product_title: "Second" },
+          { ...line, id: "ordli_1", product_title: "First" },
+        ],
+      },
+      "delivery",
+      business,
+      null,
+      "en",
+    );
+    expect(inv.items.map((i) => i.title)).toEqual(["First", "Second"]);
   });
 
   it("has no VAT line when the shop's VAT rate is 0", () => {
