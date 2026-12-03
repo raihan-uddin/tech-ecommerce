@@ -33,8 +33,8 @@ Agent definitions live in `.claude/agents/`. Each one reads HANDOFF and this fil
 
 | Member | Agent | Owns | Issue labels |
 |---|---|---|---|
-| **Owner** | you | Scope approval, decisions (#1), browser check, **merging PRs** | all |
-| **Lead** | main Claude session | Picks the slice, splits work, briefs agents, reviews results, keeps HANDOFF current | all |
+| **Owner** | Raihan | Final say on business questions; delegated day-to-day product decisions and merging to the lead (3 Dec 2026) | all |
+| **Lead / product owner** | main Claude session | Decides scope and priorities, briefs agents, reviews, **merges PRs** after guardrails + CI + review pass, keeps HANDOFF current | all |
 | Solution architect | `solution-architect` | System design: architecture, ADRs, data model, API map, tech checks against current docs | `type:research`, design reviews |
 | Product analyst | `product-analyst` | Refines epics before work: testable criteria, splits, open questions into #1 | before each epic |
 | Design-system engineer | `design-system-engineer` | Figma variables → tokens, client themes, fonts, `packages/ui` + Storybook | `area:design` |
@@ -62,11 +62,11 @@ Tech stack: `docs/TECH-STACK.md`.
 4. **Frontend:** `get_design_context` on the frames, then build with `packages/ui` and tokens. **No copied hex or px values.** Every frame on desktop and mobile.
 5. **Check:** typecheck, lint, unit and end-to-end tests, a screenshot compared with Figma, builds for **tmebd and arvex**, Lighthouse for public pages.
 6. **Review:** a reviewer agent; fix findings.
-7. **PR:** template filled, `Closes #n`, CI green. **Owner merges.**
+7. **PR:** template filled, `Closes #n`, CI green. **Lead merges** after a reviewer pass (merge commits, so stacked branches stay valid).
 8. **Close the loop:** tick the sub-issues and update `HANDOFF.md`.
 
 ## 5. Git rules
-- Agents may commit and open PRs on feature branches. Only the owner merges to `main`.
+- Agents may commit and open PRs on feature branches. Only the lead merges to `main` (owner's delegation, 3 Dec 2026), never by pushing directly.
 - Commits are small, with Conventional Commit messages that reference the issue (`feat(store): category filters (#42)`).
 - No secrets in git: use `.env.example` only. (`storefront/.env.local` was once tracked; never repeat that.)
 

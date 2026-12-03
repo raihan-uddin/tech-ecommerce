@@ -11,5 +11,5 @@ Key rules:
 - In Figma, move frames between pages with `appendChild`. Never clone across pages: it drops tint opacity and breaks links.
 - Never bypass website bot protection. Never use TMEBD’s current (dummy) website as a data source.
 - Master design: Figma 283:1159. Admin at launch: Medusa admin + extensions; custom B · Modern admin (142:2) after launch.
-- Agents may commit and open PRs on feature branches; never commit to `main`; only the user merges.
-- Work comes from GitHub issues (epics → sub-issues). Don't start build work until the user says so.
+- Agents may commit and open PRs on feature branches; never commit to `main`. **The lead (main Claude session) is product owner and merges PRs** (delegated by the owner on 3 Dec 2026) once guardrails + CI are green and a reviewer has passed it.
+- Work comes from GitHub issues (epics → sub-issues). Current goal: TMEBD live launch on 10 Dec 2026 (milestone "Launch · 10 Dec 2026", plan in docs/sprints/launch-plan.md).
