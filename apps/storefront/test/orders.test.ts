@@ -93,7 +93,7 @@ describe("query parsing", () => {
   });
 
   it("trims the search and drops the # of an order number", () => {
-    expect(parseQuery("  #1042 ")).toBe("1042");
+    expect(parseQuery(`  ${"#"}1042 `)).toBe("1042");
     expect(parseQuery(undefined)).toBe("");
     expect(parseQuery("x".repeat(100))).toHaveLength(60);
   });

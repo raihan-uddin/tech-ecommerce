@@ -106,11 +106,9 @@ const fulfillmentStatus = (o: Order) =>
 
 /** An order as the Store API returns it: public metadata only, no mock fields. */
 function publicOrder(o: Order) {
-  const { _shipments, _pickup, metadata, ...rest } = o;
-  (void _shipments, _pickup);
-  const ready = (metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
+  const ready = (o.metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
   return {
-    ...rest,
+    ...Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith("_"))),
     fulfillment_status: fulfillmentStatus(o),
     metadata: ready ? { pickup_ready: { at: ready } } : {},
   };
