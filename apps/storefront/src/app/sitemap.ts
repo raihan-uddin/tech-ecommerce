@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getAlternates, localePath } from "../i18n/alternates.ts";
+import { getAlternates, localeUrl } from "../i18n/alternates.ts";
 import { routing } from "../i18n/routing.ts";
 import { siteUrl } from "../lib/site.ts";
 
@@ -10,7 +10,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const languages =
     routing.locales.length > 1 ? getAlternates("/", origin, routing.locales) : undefined;
   return routing.locales.map((locale) => ({
-    url: origin + localePath("/", locale),
+    url: localeUrl("/", locale, origin),
     alternates: languages ? { languages } : undefined,
   }));
 }

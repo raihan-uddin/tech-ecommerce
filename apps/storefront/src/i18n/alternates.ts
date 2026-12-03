@@ -9,6 +9,15 @@ export function localePath(path: string, locale: Locale): string {
 }
 
 /**
+ * Absolute URL of `path` in `locale`. No trailing slash anywhere, the home page included
+ * ("https://shop.test"), which is also how Next.js prints canonical and hreflang links.
+ */
+export function localeUrl(path: string, locale: Locale, origin: string): string {
+  const p = localePath(path, locale);
+  return p === "/" ? origin : origin + p;
+}
+
+/**
  * Absolute hreflang URLs for one page (technical-seo-spec §3): one per enabled locale plus
  * x-default (English). `path` is the locale-free path, e.g. "/cctv-camera".
  */
@@ -18,8 +27,8 @@ export function getAlternates(
   locales: readonly Locale[],
 ): Record<Locale | "x-default", string> {
   const out = {} as Record<Locale | "x-default", string>;
-  for (const l of locales) out[l] = origin + localePath(path, l);
-  out["x-default"] = origin + localePath(path, "en");
+  for (const l of locales) out[l] = localeUrl(path, l, origin);
+  out["x-default"] = localeUrl(path, "en", origin);
   return out;
 }
 
@@ -31,7 +40,7 @@ export function pageAlternates(
   locales: readonly Locale[],
 ): Metadata["alternates"] {
   return {
-    canonical: origin + localePath(path, locale),
+    canonical: localeUrl(path, locale, origin),
     languages: locales.length > 1 ? getAlternates(path, origin, locales) : undefined,
   };
 }

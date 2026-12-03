@@ -23,9 +23,9 @@ describe("getAlternates", () => {
 
   it("home page", () => {
     expect(getAlternates("/", origin, ["en", "bn"])).toEqual({
-      en: "https://shop.test/",
+      en: "https://shop.test",
       bn: "https://shop.test/bn",
-      "x-default": "https://shop.test/",
+      "x-default": "https://shop.test",
     });
   });
 });

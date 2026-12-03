@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { localePath } from "../i18n/alternates.ts";
+import { localeUrl } from "../i18n/alternates.ts";
 
 // Signed on-demand revalidation (ADR 0006 §1). The caller (Medusa worker) sends:
 //   x-revalidate-timestamp: <unix seconds>
@@ -39,5 +39,5 @@ export function purgeUrls(
 ): string[] {
   return tags
     .filter((t) => t.startsWith("product:"))
-    .flatMap((t) => locales.map((l) => origin + localePath(`/${t.slice("product:".length)}`, l)));
+    .flatMap((t) => locales.map((l) => localeUrl(`/${t.slice("product:".length)}`, l, origin)));
 }
