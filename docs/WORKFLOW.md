@@ -33,8 +33,8 @@ Agent definitions live in `.claude/agents/`. Each one reads HANDOFF and this fil
 
 | Member | Agent | Owns | Issue labels |
 |---|---|---|---|
-| **Owner** | you | Scope approval, decisions (#1), browser check, **merging PRs** | all |
-| **Lead** | main Claude session | Picks the slice, splits work, briefs agents, reviews results, keeps HANDOFF current | all |
+| **Owner** | Raihan | Final say on business questions; delegated day-to-day product decisions and merging to the lead (3 Dec 2026) | all |
+| **Lead / product owner** | main Claude session | Decides scope and priorities, briefs agents, reviews, **merges PRs** after guardrails + CI + review pass, keeps HANDOFF current | all |
 | Solution architect | `solution-architect` | System design: architecture, ADRs, data model, API map, tech checks against current docs | `type:research`, design reviews |
 | Product analyst | `product-analyst` | Refines epics before work: testable criteria, splits, open questions into #1 | before each epic |
 | Design-system engineer | `design-system-engineer` | Figma variables → tokens, client themes, fonts, `packages/ui` + Storybook | `area:design` |
@@ -62,11 +62,11 @@ Tech stack: `docs/TECH-STACK.md`.
 4. **Frontend:** `get_design_context` on the frames, then build with `packages/ui` and tokens. **No copied hex or px values.** Every frame on desktop and mobile.
 5. **Check:** typecheck, lint, unit and end-to-end tests, a screenshot compared with Figma, builds for **tmebd and arvex**, Lighthouse for public pages.
 6. **Review:** a reviewer agent; fix findings.
-7. **PR:** template filled, `Closes #n`, CI green. **Owner merges.**
+7. **PR:** template filled, `Closes #n`, CI green. **Lead merges** after a reviewer pass (merge commits, so stacked branches stay valid).
 8. **Close the loop:** tick the sub-issues and update `HANDOFF.md`.
 
 ## 5. Git rules
-- Agents may commit and open PRs on feature branches. Only the owner merges to `main`.
+- Agents may commit and open PRs on feature branches. Only the lead merges to `main` (owner's delegation, 3 Dec 2026), never by pushing directly.
 - Commits are small, with Conventional Commit messages that reference the issue (`feat(store): category filters (#42)`).
 - No secrets in git: use `.env.example` only. (`storefront/.env.local` was once tracked; never repeat that.)
 
@@ -108,5 +108,14 @@ Every code-writing or reviewing agent loads the skill `andrej-karpathy-skills:ka
 | **Detect** | One-command status: milestones (progress, overdue), PRs (CI, conflicts, waiting > 3 days), branches without PRs, in-progress/blocked issues, recent CI failures, open owner decisions | `python3 tools/status/status.py` |
 | **Detect** | Daily status issue "📊 Project status", updated 08:00 Dhaka | `.github/workflows/daily-status.yml` (runs once merged to `main`) |
 | **Respond** | Status labels `status:in-progress`, `status:blocked`, `status:in-review` set by whoever starts, blocks or opens a PR on an issue | GitHub issues |
+
+### Keeping CI free
+GitHub private repos on a personal account include 2,000 Actions minutes a month; with **no payment method / spending limit $0**, CI stops at the limit and is **never charged**. To stay well inside it:
+- Every workflow uses `concurrency` with `cancel-in-progress` and a `timeout-minutes`.
+- Docs-only changes (`docs/**`, `*.md`) skip build/test CI via `paths-ignore`; heavy jobs (e2e, Lighthouse, both-client matrix) run on pull requests only, not on every branch push.
+- pnpm store and Turborepo caches are restored in CI.
+- Secret scanning uses the free gitleaks CLI, not a licensed action.
+- If minutes ever run short: register a **self-hosted runner** on the dev Mac (free, no minutes used) instead of paying.
+- `python3 tools/status/status.py` shows recent CI runs; check minutes used under GitHub → Settings → Billing.
 
 **Routine.** The lead runs the status script at the start of every session and after every agent report; blocked items and owner questions are asked to the owner in the chat, not left in issues. Agents push after each deliverable so a restart loses nothing.

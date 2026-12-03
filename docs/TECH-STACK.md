@@ -1,6 +1,6 @@
 # Tech stack
 
-**Agreed:** 2–3 Dec 2026 (HANDOFF §2). One codebase for every client. Each client gets its own installation, which differs only in configuration (`clients/<id>/`).
+**Agreed:** 2–3 Dec 2026 (HANDOFF §2). **Rule: free and open-source only; no paid services or licences.** One codebase for every client. Each client gets its own installation, which differs only in configuration (`clients/<id>/`).
 
 ## Overview
 ```
@@ -44,7 +44,7 @@ Staff ─▶ Medusa admin (launch) / apps/admin B · Modern (after launch)
 | Local services | **Docker Compose** (PostgreSQL, Redis, Meilisearch) |
 | CI/CD | **GitHub Actions**: lint, typecheck, tests, build for **every client**, Lighthouse budget |
 | Tests | Unit and integration tests (Medusa test utils), **Playwright** end-to-end, axe accessibility |
-| Hosting | **VPS in Singapore** (4 vCPU / 8 GB) per client, **Cloudflare** in front, **R2** for media, nightly backups (about US$45–75/month for TMEBD) |
+| Hosting | **To be decided** (no paid services rule): any Linux server via one Docker Compose production stack, multi-arch (amd64 + arm64); candidates Oracle Cloud Always Free (ARM, Singapore) or a VPS. **Cloudflare** free plan in front, **R2** free tier for media, nightly backups |
 | Design | **Figma** (file `XlHxTqtXj2tf95Hhx6WPWV`), master design 283:1159; backups on GitHub Release `design-backup-2026-12` |
 | Work tracking | **GitHub issues** (93 epics, 620 issues) and milestones; `docs/BACKLOG.md` |
 | AI team | Claude Code agents in `.claude/agents/` (see `docs/WORKFLOW.md` §3) with ECC, claude-seo and Karpathy plugins |
