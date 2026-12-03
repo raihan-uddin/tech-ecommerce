@@ -10,6 +10,7 @@ import json, os, re, subprocess, sys, time
 
 REPO, SRC, SCREENS = sys.argv[1], sys.argv[2], sys.argv[3]
 DRY = "--dry-run" in sys.argv
+NO_IMAGES = "--no-images" in sys.argv  # links only; also rewrites issues that got images earlier
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMG = f"https://github.com/{REPO}/blob/design-screens/screens/{{}}.jpg?raw=true"
 FIG = re.compile(r"^(\s*)- \[([^\]]+)\]\(https://www\.figma\.com/design/XlHxTqtXj2tf95Hhx6WPWV/\?node-id=(\d+-\d+)\).*$")
@@ -24,9 +25,10 @@ for f in ["state.json", "state_w1.json", "state_w2.json", "state_w3.json"]:
         state["linked"] = sorted(set(state["linked"]) | set(s["linked"]))
 json.dump(state, open(os.path.join(HERE, "state_all.json"), "w"), indent=1)
 
-done_path = os.path.join(HERE, "final_state.json")
+done_path = os.path.join(HERE, "final_state_noimg.json" if NO_IMAGES else "final_state.json")
+had_images = set(json.load(open(os.path.join(HERE, "final_state.json")))) if NO_IMAGES and os.path.exists(os.path.join(HERE, "final_state.json")) else set()
 done = set(json.load(open(done_path))) if os.path.exists(done_path) else set()
-have = {f[:-4] for f in os.listdir(SCREENS) if f.endswith(".jpg")}
+have = set() if NO_IMAGES else {f[:-4] for f in os.listdir(SCREENS) if f.endswith(".jpg")}
 data = json.load(open(SRC))
 idmap = {k: v["number"] for k, v in state["issues"].items() if "/" not in k}
 
@@ -74,7 +76,7 @@ for e in data["epics"]:
             continue
         new, n = render(body, is_epic)
         nimg += n
-        if new != body:
+        if new != body or key in had_images:
             if not DRY:
                 gh_patch(state["issues"][key]["number"], new); time.sleep(1)
             patched += 1

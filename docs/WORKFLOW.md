@@ -70,6 +70,7 @@ At most 3 agents in parallel. Each code-writing agent uses `isolation: "worktree
 ## 8. Design backup
 Figma is the master design, so it must never be the only copy.
 - **Monthly, and after big design changes:** the owner saves a local copy in Figma (*File → Save local copy…*, a `.fig` file). It is attached to a GitHub Release named `design-backup-YYYY-MM`. It is the only editable backup.
-- **Readable copy:** every frame on every page is exported as JPG to the `design-screens` branch (`screens/<node-id>.jpg`, plus `INDEX.md` listing page → section → frame → file). GitHub issues embed these images. Refresh after big changes.
+- **Readable copies:** one high-quality PDF per Figma page, and a JPG of every frame with an `INDEX.md`. The PDFs go on the same GitHub Release; the JPGs stay in the owner's local backup folder.
+- **Never commit design exports to git** (`.fig`, PDFs, PNG/JPG/SVG exports, zips). They make every clone huge. Large files go on **GitHub Releases** (not part of git history) or the local backup folder. GitHub issues link to Figma frames instead of embedding images.
 - **Assets:** components with export settings (logos, icons, visiting cards) are exported with ⇧⌘E and sorted by `tools/figma_export_to_ai.py`.
 - **Tokens:** Figma variables live in code in `packages/tokens` (issue A-06).

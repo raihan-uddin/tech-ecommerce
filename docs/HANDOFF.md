@@ -170,12 +170,12 @@ New/changed files: `docs/WORKFLOW.md` (how we build: roles, slice loop, git, iss
 | Editable `.fig` (63 MB) | GitHub release `design-backup-2026-12` + owner's Mac `~/Downloads/FIgma/TechNova-design-backup-2026-12-03/1-figma-source/` |
 | 16 page PDFs, high quality, sRGB (739 pages, 1.3 GB) | Release + `…/2-page-pdfs/` |
 | Brand assets TMEBD + Arvex: logos, web logos, header options, visiting cards (print artwork + proof with guides), colour boards in SVG/PDF/PNG 4000 px/JPG (637 files) | Release `technova-brand-assets-2026-12-03.zip` + `…/3-brand-assets/` |
-| JPG of every frame on all 16 pages (817) + `INDEX.md` | Branch `design-screens`; embedded in the GitHub issues |
+| JPG of every frame on all 16 pages (817) + `INDEX.md` | Owner's Mac only: `…/4-frame-images/` (kept out of git on purpose) |
 
 ⚠️ Both clients' visiting cards still show **placeholder contact details** (phone, email, website, address). Fix them in Figma before printing.
 
 ### Issue screenshots
-Every issue with Figma frames shows the screenshots inline, and epic ids (A-01…) in issue text are links to the issues (`tools/backlog/finalize.py`).
+Issues link to Figma frames (no embedded images, to keep design files out of GitHub/git). Epic ids (A-01…) in issue text are links to the issues (`tools/backlog/finalize.py --no-images`). A short-lived `design-screens` image branch was deleted on 3 Dec 2026 for repo size.
 
 ### Owner to-dos
 - Answer issue #1.
