@@ -7,6 +7,7 @@ import {
 } from "./category.ts";
 import type { SnapshotProduct } from "./extract.ts";
 import type { ProductOverride } from "./overrides.ts";
+import { isBlockedHost } from "./photos.ts";
 import { assignHandles } from "./slug.ts";
 import { compactForm, slugify } from "./text.ts";
 
@@ -68,6 +69,7 @@ export type MergedProduct = {
     /** Research or owner: the maker discontinued it. Still sold while the shop has stock (lead, 3 Dec). */
     manufacturer_discontinued?: true;
   };
+  /** Months (ERP days converted, see warrantyMonths). */
   warranty: number | null;
   stock: SnapshotProduct["stock"];
   sold_120d: number;
@@ -115,6 +117,11 @@ export type StorePolicy = {
   skuFallbackPrefix: string;
   /** Launch gate flag (#66): also require a photo to publish. Owner rule 3 Dec: false. */
   publishRequiresPhoto: boolean;
+  /**
+   * Hosts we never fetch from (import.json `neverFetchHosts` + hosts logged as blocked). A
+   * manufacturer image there can never be hosted by us, so it is not a photo (owner, 3 Dec).
+   */
+  blockedImageHosts?: Set<string>;
 };
 
 /** Flags that mark a product as needing a human check (`needs_check`); they no longer block publishing. */
@@ -169,6 +176,19 @@ export function parseAttributes(row: Record<string, string>): {
   else if (power) flags.push("attribute_unparsed:power");
   if (get("needs_check").toLowerCase() === "yes") flags.push("attributes_need_check");
   return { values, flags };
+}
+
+/**
+ * ERP warranty in months (lead, 3 Dec). Up to 60 the value is already months; a whole number of
+ * years in days (365, 730 …) becomes months. Anything else is unclear: no warranty shown, and the
+ * product is listed in the report for the shop to check.
+ */
+export function warrantyMonths(value: number | null): { months: number | null; unclear: boolean } {
+  if (value === null) return { months: null, unclear: false };
+  if (Number.isInteger(value) && value > 0 && value <= 60) return { months: value, unclear: false };
+  if (Number.isInteger(value) && value > 0 && value % 365 === 0)
+    return { months: (value / 365) * 12, unclear: false };
+  return { months: null, unclear: true };
 }
 
 /** Same model when one compact form contains the other (`LC3100B` vs `CAB-LC3100B-IN`). */
@@ -324,8 +344,14 @@ export function mergeProduct(
     }
   }
   const manufacturerUrl = r?.image_url || null;
-  if (!local && !manufacturerUrl) flags.push("missing_photo");
-  else if (!local && manufacturerUrl && !trusted) flags.push("photo_unverified");
+  const imageHostBlocked =
+    !!manufacturerUrl &&
+    !!inputs.policy.blockedImageHosts &&
+    isBlockedHost(new URL(manufacturerUrl).hostname, inputs.policy.blockedImageHosts);
+  const usableManufacturerUrl = imageHostBlocked ? null : manufacturerUrl;
+  if (imageHostBlocked && !local) flags.push("manufacturer_image_host_blocked");
+  if (!local && !usableManufacturerUrl) flags.push("missing_photo");
+  else if (!local && usableManufacturerUrl && !trusted) flags.push("photo_unverified");
 
   // Prices: round decimals up to whole taka; decimal-priced cables are sold per metre (owner, 3 Dec)
   const cashErp = p.prices.cash;
@@ -357,6 +383,8 @@ export function mergeProduct(
     flags.push("discontinued");
     metadata.manufacturer_discontinued = true;
   }
+  const warranty = warrantyMonths(p.warranty);
+  if (warranty.unclear) flags.push("warranty_unclear");
   if (r && !trusted && Object.keys(r.key_specs).length > 0)
     flags.push("low_confidence_specs_dropped");
   const excluded =
@@ -365,7 +393,7 @@ export function mergeProduct(
   const blocking = flags.filter((f) => BLOCKING_FLAGS.has(f));
   const needsCheck = blocking.length > 0 || flags.includes("attributes_need_check");
   // A manufacturer image from low-confidence research may show the wrong product: not a photo.
-  const hasPhoto = !!local || (!!manufacturerUrl && trusted);
+  const hasPhoto = !!local || (!!usableManufacturerUrl && trusted);
   // Launch gate (owner rule, 3 Dec): leaf category + name + (brand or real model number); a missing
   // price means call for price. A known or researched-generic brand counts as a brand.
   const draftReasons: string[] = [];
@@ -400,7 +428,7 @@ export function mergeProduct(
     prices: { ...p.prices, cash, cash_erp: cashErp },
     call_for_price: status === "call_for_price",
     metadata,
-    warranty: p.warranty,
+    warranty: warranty.months,
     stock: p.stock,
     sold_120d: p.sold_120d,
     content: r

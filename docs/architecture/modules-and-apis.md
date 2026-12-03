@@ -72,11 +72,11 @@
 ### 1.6 `shop_settings` (business details and store rules; renamed from `settings` because Medusa 2.23 core ships `@medusajs/settings`): backend-engineer + admin-engineer · #367, #323, #369
 | Kind | Items |
 |---|---|
-| Keys at launch | `business` (#367), `stock` (thresholds, listing rules), `demand` (switches), `accounts` (phone required/unique locked on; email verification), `checkout` (COD on, pay-at-showroom on, store pickup on, COD max amount, allowed districts), `tax` (VAT rate, inclusive or not: owner decision "configurable") |
-| Workflows | `update-setting` (zod validation per key + audit), `seed-settings` (from `clients/<id>/client.json`, never overwrites) |
-| Admin API | `GET /admin/settings/:key` (`settings.view`); `POST /admin/settings/:key` (`settings.edit`) |
-| Store API | `GET /store/settings/business` (public subset), `GET /store/settings/storefront` (stock, demand and checkout switches the storefront needs) |
-| Events | `settings.updated {key}` → revalidate tag `settings`; `business` or `storefront` → one Cloudflare purge-everything (header and footer change on every page) |
+| Keys at launch | `business` (#367, contract in data-model.md §2.8), `stock` (`in_stock_min`), `demand` (`notify_me`, `product_requests` switches), `checkout` (`cod_confirm_note` EN/বাংলা), `tax` (`vat_rate_pct`, `prices_include_tax`; kept in sync with Medusa's VAT rate and BDT price preference), `order_alerts` (`emails`; the only place order-alert recipients live), `couriers` (`tracking_url_templates` per courier slug, https with `{tracking_number}`). Schemas: `packages/clients/src/settings.ts` (shared with the storefront) |
+| Workflows | `update-shop-setting` (save + Medusa tax sync for `tax` + audit step, fail-closed); `seedSettings` in `pnpm seed` (from `clients/<id>/client.json`, never overwrites) |
+| Admin API | `GET /admin/settings/:key` → `{key, value}` (`settings.view`; `business` also `content.publish`); `POST /admin/settings/:key {value}` → whole value, 400 with readable errors (`settings.edit`; `tax` Owner only; a `business` save that changes only `highlights` also `content.publish`) |
+| Store API | `GET /store/settings/business` → `{business}` (the whole value: it is public; never put secrets in it); `GET /store/settings/storefront` → `{storefront: {delivery: {inside_dhaka, outside_dhaka, pickup}}}` read live from the seeded shipping options. Cache tag `settings` |
+| Revalidation | after a save of `business`, `stock`, `demand`, `checkout` or `tax`: signed `POST <STOREFRONT_URL>/api/revalidate {tags: ["settings"]}` (best effort). Cloudflare purge-everything for header/footer changes is post-launch |
 | Admin UI | settings routes `Business & legal`, `Stock & demand`, `Checkout`, `Tax` |
 
 ### 1.7 `staff_rbac` (minimal; not `rbac`, which Medusa 2.23 core reserves for its Enterprise RBAC module): backend-engineer, security-engineer review · #281, #282, #284, #285
@@ -94,9 +94,9 @@
 ### 1.8 `audit_log` (not `audit`, reserved by Medusa 2.23 core for its Enterprise audit module): backend-engineer · #294, #295
 | Kind | Items |
 |---|---|
-| Service | `audit.record({actor, action, entity, before, after, source})` with secrets masked; append-only (no update/delete; the DB grant is revoked by migration) |
-| Capture | (a) a step `record-audit` inside our workflows (fail-closed); (b) middleware on non-GET core `/admin/*` routes, writing after the response via a Redis queue (fail-open, retry, alert); (c) subscribers for `auth` login success/failure/lockout, `order.canceled`, `refund.created`, `inventory-level.updated` |
-| Admin API | `GET /admin/audit` with filters (`audit.view`); `GET /admin/audit/export.csv` (`audit.export`); `POST /admin/audit/ingest` (service token, for Payload hooks) |
+| Service | `recordAudit(container, {actor, action, entity_type, entity_id, before, after, source})` (`src/lib/audit/record.ts`) with secrets masked; append-only (no update/delete route; a DB trigger rejects UPDATE and DELETE) |
+| Capture | (a) the step `recordAuditStep` at the end of our workflows (fail-closed: if it fails the change is compensated); (b) middleware on non-GET core `/admin/*` routes (`src/lib/audit/core-writes.ts`), fired when the handler responds: before → after snapshots for prices (incl. batches and price lists), stock levels (incl. batches), order/payment status and tax rates; customer routes store field names only; other routes the validated body; fail-open: 3 in-process retries, a minimal entry, then an `[audit] ALERT` log line without values; (c) the catalogue loader writes `source: system` price/cost entries. Login events, the CSV export and Payload ingest are post-launch. |
+| Admin API | `GET /admin/audit` with filters `actor_user_id`, `action` (exact or prefix ending in "."), `entity_type`, `entity_id`, `source`, `from`, `to`, `limit` ≤ 200, `offset` (`audit.view`). Post-launch: `GET /admin/audit/export.csv` (`audit.export`), `POST /admin/audit/ingest` (Payload) |
 | Admin UI | settings route `Activity log` |
 
 ### 1.9 `theme`: backend-engineer + admin-engineer + storefront-engineer · #354, #355, #358

@@ -47,6 +47,7 @@ export function can(access: StaffAccess, key: string): boolean {
 
 /** Whether `access` satisfies a resolved requirement. */
 export function satisfies(access: StaffAccess, need: ResolvedNeed): boolean {
+  if ("blocked" in need) return false;
   if (access.role === OWNER_ROLE) return true;
   if ("owner" in need) return false;
   if ("signedIn" in need) return true;
@@ -160,6 +161,7 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
       })
     : { owner: true };
   if (!satisfies(access, need)) {
+    if ("blocked" in need) return deny(req, res, need.blocked);
     return "owner" in need
       ? deny(req, res, "Only the Owner can do this.")
       : deny(req, res, `Your role (${access.role}) does not allow this.`, requiredKeys(need));
