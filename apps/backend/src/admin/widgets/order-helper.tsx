@@ -13,7 +13,7 @@ import {
   toast,
 } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
@@ -23,8 +23,10 @@ import {
   COD_OUTCOMES,
   codCalls,
   codStatus,
+  CORE_SHIP_LABEL,
   courierName,
   courierToSave,
+  customerNote,
   isCodOrder,
   isPickupOrder,
   OTHER_COURIER,
@@ -255,6 +257,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
       <div className="flex justify-end">
         <Button
           size="small"
+          data-courier-ship
           disabled={!name || !tracking.trim() || !!urlError}
           isLoading={ship.isPending}
           onClick={() => ship.mutate()}
@@ -363,9 +366,47 @@ function PickupSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
   );
 }
 
+/** The shopper's checkout note, read-only. React renders it as text, never as HTML. */
+function CustomerNoteSection({ note }: { note: string }) {
+  const { lang, t } = useLang();
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4">
+      <Text weight="plus">{t({ en: "Customer's note", bn: "গ্রাহকের নোট" })}</Text>
+      <Text size="small" className="whitespace-pre-wrap break-words">
+        {note}
+      </Text>
+      <Help en="Written by the customer at checkout." bn="চেকআউটের সময় গ্রাহক লিখেছেন।" />
+    </div>
+  );
+}
+
 /**
- * Order helper (#340, #342, #343 launch parts): COD confirmation call log, manual courier booking
- * and "ready for pickup". Every write goes through server routes, checked by the guard.
+ * Hides Medusa's own "Mark as shipped" button while the order page is open (see CORE_SHIP_LABEL),
+ * so the only way to ship is the courier form below. The page re-renders its buttons, hence the
+ * observer. If the label ever changes the button just shows again; the server still demands a
+ * tracking number.
+ */
+function useHideCoreShipButton(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const hide = () => {
+      for (const b of document.querySelectorAll<HTMLButtonElement>(
+        "button:not([data-courier-ship])",
+      )) {
+        if (b.textContent?.trim() === CORE_SHIP_LABEL) b.style.display = "none";
+      }
+    };
+    hide();
+    const observer = new MutationObserver(hide);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [active]);
+}
+
+/**
+ * Order helper (#340, #342, #343 launch parts): the customer's checkout note, COD confirmation
+ * call log, manual courier booking and "ready for pickup". Every write goes through server
+ * routes, checked by the guard.
  */
 const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const { t } = useLang();
@@ -375,8 +416,10 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
     queryFn: () => load(order.id),
     enabled: can("orders.view"),
   });
-  if (!can("orders.view")) return null;
   const d = q.data;
+  useHideCoreShipButton(!!d && !d.pickup);
+  if (!can("orders.view")) return null;
+  const note = d && customerNote(d.order.metadata);
   return (
     <Container className="divide-y p-0">
       <PageHeader title={{ en: "Order handling", bn: "অর্ডার হ্যান্ডলিং" }} />
@@ -387,6 +430,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
           </Text>
         </div>
       )}
+      {note && <CustomerNoteSection note={note} />}
       {d && d.cod && <CodCallSection data={d} canEdit={can("orders.edit")} />}
       {d &&
         (d.pickup ? (

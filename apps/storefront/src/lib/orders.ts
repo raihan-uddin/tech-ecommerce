@@ -122,6 +122,8 @@ export interface Tracking {
   display_id: number;
   status: "placed" | "ready_for_pickup" | "shipped" | "delivered" | "canceled";
   fulfilment: "delivery" | "pickup";
+  /** Latest delivery or pickup time of any fulfilment; a pickup has no shipment. */
+  delivered_at: string | null;
   shipments: Shipment[];
 }
 
@@ -136,11 +138,6 @@ export interface TimelineStep {
 }
 
 const first = (dates: (string | null)[]) => dates.filter((d): d is string => !!d).sort()[0] ?? null;
-const last = (dates: (string | null)[]) =>
-  dates
-    .filter((d): d is string => !!d)
-    .sort()
-    .at(-1) ?? null;
 
 /**
  * Shipment timeline from what the backend records at launch (manual courier booking): placed,
@@ -152,13 +149,12 @@ export function timeline(
   pickupReadyAt: string | null,
 ): TimelineStep[] {
   const delivered = t.status === "delivered";
-  const deliveredAt = last(t.shipments.map((s) => s.delivered_at));
   const placed: TimelineStep = { key: "placed", at: placedAt, done: true };
   if (t.fulfilment === "pickup") {
     return [
       placed,
       { key: "ready", at: pickupReadyAt, done: delivered || t.status === "ready_for_pickup" },
-      { key: "collected", at: deliveredAt, done: delivered },
+      { key: "collected", at: t.delivered_at, done: delivered },
     ];
   }
   return [
@@ -168,7 +164,7 @@ export function timeline(
       at: first(t.shipments.map((s) => s.shipped_at)),
       done: t.shipments.length > 0,
     },
-    { key: "delivered", at: deliveredAt, done: delivered },
+    { key: "delivered", at: t.delivered_at, done: delivered },
   ];
 }
 

@@ -5,6 +5,7 @@ import {
   codStatus,
   courierName,
   courierToSave,
+  customerNote,
   isCodOrder,
   isPickupOrder,
   pickupReady,
@@ -109,6 +110,15 @@ describe("manual courier", () => {
   it("reads the courier name from the fulfilment", () => {
     expect(courierName({ id: "f", metadata: { courier: "RedX" } })).toBe("RedX");
     expect(courierName({ id: "f" })).toBeNull();
+  });
+});
+
+describe("customerNote", () => {
+  it("returns the trimmed checkout note, or null when there is none", () => {
+    expect(customerNote({ note: "  call after 5 pm\n" })).toBe("call after 5 pm");
+    expect(customerNote({ note: "   " })).toBeNull();
+    expect(customerNote({ note: 5, locale: "en" })).toBeNull();
+    expect(customerNote(null)).toBeNull();
   });
 });
 

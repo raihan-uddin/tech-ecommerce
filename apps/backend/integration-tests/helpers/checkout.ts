@@ -23,7 +23,15 @@ export async function placeOrder(
     provider,
     locale = "en",
     authorization,
-  }: { option: string; provider: string; locale?: string; authorization?: string },
+    email = "shopper@example.test",
+  }: {
+    option: string;
+    provider: string;
+    locale?: string;
+    authorization?: string;
+    /** null = a guest who gives a mobile number only. */
+    email?: string | null;
+  },
 ) {
   const seeded = await seedStore(container, client!);
   const {
@@ -59,7 +67,7 @@ export async function placeOrder(
     "/store/carts",
     {
       region_id: seeded.regionId,
-      email: "shopper@example.test",
+      ...(email && { email }),
       metadata: { locale },
       shipping_address: {
         first_name: "Test",
