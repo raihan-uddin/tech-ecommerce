@@ -26,6 +26,9 @@ data/tmebd/products_raw.tsv
 data/tmebd/builder_attributes.csv
 data/tmebd/batches/*.tsv
 
+# Catalogue import output: holds prices and cost, never committed (#60)
+data/*/.out/
+
 # Design exports never go in git (use GitHub Releases / local backup)
 *.fig
 *.sketch
