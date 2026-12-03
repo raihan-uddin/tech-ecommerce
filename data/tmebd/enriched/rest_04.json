@@ -1,0 +1,996 @@
+[
+ {
+  "id": 595,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD1327G0-L",
+  "name": "Hikvision DS-2CD1327G0-L 2MP ColorVu Turret IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP network (IP) turret camera with a warm-white light for colour video at night, reaching about 30 m. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 4 mm fixed (by version)",
+   "Night vision": "Full-colour (warm light), up to 30 m",
+   "Power": "12 V DC or PoE (802.3af)",
+   "Sensor": "1/2.8\" progressive scan CMOS",
+   "Compression": "H.265+ / H.265 / H.264+ / H.264",
+   "Operating temperature": "-30 °C to 60 °C"
+  },
+  "features": [
+   "2MP video",
+   "Colour video day and night",
+   "Powered over the network cable (PoE)"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/id/products/IP-Products/Network-Cameras/Value-Series/ds-2cd1327g0-l",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Facts from Hikvision's product page as shown in search results (the site is not read automatically). The page marks the model as discontinued. Lens version not in the ERP name. IP rating was only seen on a retailer listing, so not recorded."
+ },
+ {
+  "id": 596,
+  "brand": "Hikvision",
+  "model_number": "DS-3E0109P-E/M",
+  "name": "Hikvision DS-3E0109P-E/M 8-Port Fast Ethernet Unmanaged PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "8 Port",
+  "short_description": "An unmanaged PoE switch with eight 100 Mbps PoE ports and one uplink port, for powering and connecting up to eight IP cameras.",
+  "key_specs": {
+   "PoE ports": "8 × 10/100 Mbps",
+   "Uplink": "1 × 10/100 Mbps",
+   "PoE": "Up to 30 W per port",
+   "Management": "Unmanaged"
+  },
+  "features": [
+   "Powers up to eight PoE cameras",
+   "One uplink port for the recorder or network",
+   "Unmanaged: plug and play"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/ph/products/transmission/Network-Switches/Value-Series/ds-3e0109p-e-m",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Facts from Hikvision's product page as shown in search results (the site is not read automatically). The page marks the model as discontinued. Total PoE budget differs by revision (60 W for the (B) revision, other figures for earlier ones), so it is not recorded. ERP code is typed with dashes."
+ },
+ {
+  "id": 600,
+  "brand": "Dahua",
+  "model_number": "DHI-NVR1108HS-8P-S3/H",
+  "name": "Dahua DHI-NVR1108HS-8P-S3/H 8-Channel Compact PoE NVR",
+  "category": "NVR",
+  "subcategory": "8 Channel PoE",
+  "short_description": "A compact 8-channel network video recorder with eight built-in PoE ports, so IP cameras plug straight into the recorder for power and video.",
+  "key_specs": {
+   "Channels": "8 IP cameras",
+   "PoE ports": "8",
+   "PoE power": "72 W total, up to 25.5 W per port",
+   "Compression": "H.265 / H.264",
+   "Case": "Compact 1U",
+   "Dimensions": "260 × 225 × 47.6 mm"
+  },
+  "features": [
+   "Eight PoE ports power the cameras directly",
+   "Records up to 8 IP cameras",
+   "H.265 compression saves disk space",
+   "Remote viewing from a phone (P2P)"
+  ],
+  "image_url": null,
+  "source_url": "https://material.dahuasecurity.com/uploads/soft/20220810/DHI-NVR1108HS-8P-S3H_datasheet.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Dahua's datasheet as shown in search results (not read directly). Number of hard-disk bays and maximum disk size were not in the result text, so not recorded."
+ },
+ {
+  "id": 601,
+  "brand": "Dahua",
+  "model_number": "DH-IPC-HDW1230T1-S5",
+  "name": "Dahua DH-IPC-HDW1230T1-S5 2MP IR Eyeball IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP network (IP) eyeball camera with infrared night vision up to 30 m. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm fixed",
+   "Night vision": "IR, up to 30 m",
+   "Protection": "IP67",
+   "Power": "12 V DC or PoE",
+   "Operating temperature": "-40 °C to 60 °C"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 30 m",
+   "IP67 weatherproof"
+  ],
+  "image_url": null,
+  "source_url": "https://csstbd.com/product/dahua-ipc-hdw1230t1p-2mp-ir-30m-ir-eyeball-camera",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Resolution and IP67 from a copy of Dahua's datasheet for this model, lens and IR distance from a retailer listing, all as shown in search results. Lens also stated in the ERP name. The ERP name says dome; Dahua calls this body an eyeball."
+ },
+ {
+  "id": 603,
+  "brand": "Imou",
+  "model_number": null,
+  "name": "Imou 3MP Wi-Fi Pan/Tilt Bulb Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Bulb Camera",
+  "short_description": "A 3MP Wi-Fi camera from Imou that screws into a light-bulb socket and pans and tilts.",
+  "key_specs": {},
+  "features": [
+   "3MP video",
+   "Wi-Fi connection",
+   "Pan and tilt",
+   "Fits a bulb socket"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 604,
+  "brand": "Imou",
+  "model_number": null,
+  "name": "Imou 300 Mbps Wi-Fi Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 4 Router",
+  "short_description": "A basic 300 Mbps Wi-Fi router from Imou for small homes.",
+  "key_specs": {},
+  "features": [
+   "300 Mbps Wi-Fi"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 605,
+  "brand": "Imou",
+  "model_number": null,
+  "name": "Imou AC1200 Dual-Band Smart Wi-Fi Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 5 Router",
+  "short_description": "A dual-band AC1200 Wi-Fi router from Imou.",
+  "key_specs": {},
+  "features": [
+   "AC1200 dual-band Wi-Fi"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name (typed 'dual-brand', read as dual-band). Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 607,
+  "brand": "ZKTeco",
+  "model_number": "LMB-280L",
+  "name": "ZKTeco LMB-280L L Bracket for 280 kg Magnetic Lock",
+  "category": "Access Control & Attendance",
+  "subcategory": "Lock Bracket",
+  "short_description": "An L-shaped mounting bracket for fitting a ZKTeco 280 kg-class electromagnetic door lock to the door frame.",
+  "key_specs": {
+   "Bracket type": "L",
+   "Fits": "ZKTeco LM-280 series electromagnetic locks"
+  },
+  "features": [
+   "L-shaped bracket for the lock body",
+   "For ZKTeco LM-280 series magnetic locks"
+  ],
+  "image_url": null,
+  "source_url": "https://www.applegadgetsbd.com/product/zkteco-lmb-280l-lock-l-bracket",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from retailer listings as shown in search results. ERP code reads LM-280L; ZKTeco's own name for the L bracket is LMB-280L. Door type and dimensions not recorded."
+ },
+ {
+  "id": 608,
+  "brand": "ZKTeco",
+  "model_number": "LMB-280Z",
+  "name": "ZKTeco LMB-280Z Z Bracket for 280 kg Magnetic Lock",
+  "category": "Access Control & Attendance",
+  "subcategory": "Lock Bracket",
+  "short_description": "A Z-shaped mounting bracket for fitting a ZKTeco 280 kg-class electromagnetic door lock.",
+  "key_specs": {
+   "Bracket type": "Z",
+   "Fits": "ZKTeco LM-280 series electromagnetic locks"
+  },
+  "features": [
+   "Z-shaped bracket for mounting the lock",
+   "For ZKTeco LM-280 series magnetic locks"
+  ],
+  "image_url": null,
+  "source_url": "https://www.techlandbd.com/zkteco-lmb-280z-z-bracket",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from retailer listings as shown in search results. Dimensions not recorded."
+ },
+ {
+  "id": 611,
+  "brand": "ZKTeco",
+  "model_number": "K60",
+  "name": "ZKTeco K60 Fingerprint Time Attendance and Access Control Terminal",
+  "category": "Access Control & Attendance",
+  "subcategory": "Fingerprint Terminal",
+  "short_description": "A fingerprint time-attendance terminal with a simple access-control function: it can release an electric door lock as well as record staff attendance.",
+  "key_specs": {
+   "Display": "2.8-inch TFT colour screen",
+   "Communication": "TCP/IP, USB host",
+   "Power": "12 V DC"
+  },
+  "features": [
+   "Fingerprint time attendance",
+   "Simple access control: can drive an electric lock",
+   "Network (TCP/IP) and USB data transfer",
+   "Attendance reports from the terminal"
+  ],
+  "image_url": null,
+  "source_url": "https://www.startech.com.bd/zkteco-k60-fingerprint-access-control-terminal",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from retailer listings as shown in search results. Fingerprint, card and record capacities differ between sellers (500 to 3,000 fingerprints), so they are not recorded; ZKTeco's leaflet found was for the K60 Pro."
+ },
+ {
+  "id": 612,
+  "brand": "Hikvision",
+  "model_number": "DS-7116HQHI-K1",
+  "name": "Hikvision DS-7116HQHI-K1 16-Channel 1080p Turbo HD DVR",
+  "category": "DVR / XVR",
+  "subcategory": "16 Channel",
+  "short_description": "A 16-channel DVR for analog HD cameras with H.265 compression and one hard-disk bay. Hikvision has discontinued the model.",
+  "key_specs": {
+   "Channels": "16 analog (BNC)",
+   "IP camera inputs": "2",
+   "Compression": "H.265 Pro+ / H.265 Pro / H.265 / H.264+ / H.264",
+   "Video output": "HDMI up to 4K (3840×2160)",
+   "HDD": "1 SATA, up to 6 TB",
+   "Network": "1 × Gigabit Ethernet",
+   "Power": "12 V DC, under 15 W",
+   "Dimensions": "285 × 210 × 45 mm"
+  },
+  "features": [
+   "Records 16 analog HD cameras",
+   "H.265 Pro+ compression saves disk space",
+   "Can add 2 IP cameras",
+   "4K HDMI output"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/my/products/Turbo-HD-Products/DVR/Value-Series/ds-7116hqhi-k1",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Facts from Hikvision's product page and trade-directory spec pages as shown in search results; Hikvision's page marks the model as discontinued."
+ },
+ {
+  "id": 613,
+  "brand": "Dell",
+  "model_number": null,
+  "name": "Dell Mouse",
+  "category": "Computer Accessories",
+  "subcategory": "Mouse",
+  "short_description": "A computer mouse from Dell.",
+  "key_specs": {},
+  "features": [
+   "Computer mouse"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name (wired or wireless not stated). Copy written from the ERP name only."
+ },
+ {
+  "id": 619,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HFW1509TLMP-A-LED",
+  "name": "Dahua DH-HAC-HFW1509TLMP-A-LED 5MP Full-Color HDCVI Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 5MP analog HD bullet camera with a warm-white light for colour video at night, reaching about 40 m and a built-in microphone. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "5MP",
+   "Lens": "3.6 mm fixed (2.8 mm optional)",
+   "Night vision": "Full-colour (warm light), up to 40 m",
+   "Audio": "Built-in microphone",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC",
+   "Sensor": "1/2.7\" CMOS"
+  },
+  "features": [
+   "5MP video",
+   "Colour video day and night",
+   "Built-in microphone records sound",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.tssgroup.cz/buxus/docs/datasheety/Dahua%20HAC-HFW1509TLM-A-LED-0360B-S2%20en%20datasheeet.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Dahua's datasheet for HAC-HFW1509TLM(-A)-LED hosted by a distributor (its order list includes the PAL TLMP-A-LED) and a retailer listing, as shown in search results. Frame rate at 5MP differs between sources, so not recorded. Lens version not in the ERP name."
+ },
+ {
+  "id": 621,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HFW1239TLMP-A-LED",
+  "name": "Dahua DH-HAC-HFW1239TLMP-A-LED 2MP Full-Color HDCVI Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with a warm-white light for colour video at night, reaching about 40 m and a built-in microphone. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "3.6 mm fixed (2.8 mm optional)",
+   "Night vision": "Full-colour (warm light), up to 40 m",
+   "Audio": "Built-in microphone",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC",
+   "Sensor": "1/2.8\" CMOS",
+   "Operating temperature": "-40 °C to 60 °C",
+   "Dimensions": "198.4 × 80.2 × 76.2 mm"
+  },
+  "features": [
+   "2MP video",
+   "Colour video day and night",
+   "Built-in microphone records sound",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.securityinformed.com/dahua-technology-dh-hachfw1239tlmp-a-led-cctv-camera-technical-details.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a trade directory's spec page for this exact model and Dahua's Lite-series datasheet, as shown in search results. Power draw differs between sources, so not recorded. Lens version not in the ERP name. ERP code has a doubled dash."
+ },
+ {
+  "id": 629,
+  "brand": "DBC",
+  "model_number": null,
+  "name": "DBC ONU",
+  "category": "Router & Wi-Fi",
+  "subcategory": "ONU (Fibre)",
+  "short_description": "A fibre ONU from DBC: the customer-side box that connects a fibre internet line to the home or office network.",
+  "key_specs": {},
+  "features": [
+   "Fibre internet terminal (ONU)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name (EPON/GPON and port count not stated). Copy written from the ERP name only."
+ },
+ {
+  "id": 630,
+  "brand": "Hikvision",
+  "model_number": "iDS-7108HQHI-M1/S",
+  "name": "Hikvision iDS-7108HQHI-M1/S 8-Channel 1080p AcuSense Turbo HD DVR",
+  "category": "DVR / XVR",
+  "subcategory": "8 Channel",
+  "short_description": "An 8-channel mini DVR for analog HD cameras with AcuSense human and vehicle detection, H.265 compression and one hard-disk bay.",
+  "key_specs": {
+   "Channels": "8 analog (HDTVI / AHD / CVI / CVBS)",
+   "IP camera inputs": "Up to 12 in total",
+   "Smart analysis": "Human / vehicle analysis on up to 4 channels",
+   "Case": "Mini 1U",
+   "Power": "12 V DC, under 12 W",
+   "Dimensions": "200 × 200 × 45 mm",
+   "Operating temperature": "-10 °C to 55 °C"
+  },
+  "features": [
+   "Records 8 analog HD cameras",
+   "AcuSense tells people and vehicles from other movement",
+   "Can add IP cameras",
+   "Compact mini 1U case"
+  ],
+  "image_url": null,
+  "source_url": "https://sourcesecurity.com/hikvision-ids-7108hqhi-m1-s-digital-video-recorder-dvr-technical-details.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a trade directory's spec page for this exact model and Hikvision's product page, as shown in search results. Top recording resolution differs between sellers, so not recorded."
+ },
+ {
+  "id": 631,
+  "brand": "Dahua",
+  "model_number": "DH-IPC-HFW1230S-S5",
+  "name": "Dahua DH-IPC-HFW1230S-S5 2MP IR Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP network (IP) bullet camera with infrared night vision. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Night vision": "IR",
+   "Protection": "IP67"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision",
+   "IP67 weatherproof"
+  ],
+  "image_url": null,
+  "source_url": "https://www.scribd.com/document/655239781/Fisa-tehnica-IPC-HFW1230S-S5",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "A listing of Dahua's sheet for this model describes a 2MP entry IR fixed-focal bullet with IP67 (search results). Lens, IR distance and power were only found for the older IPC-HFW1230S and sister models, so they are not recorded."
+ },
+ {
+  "id": 633,
+  "brand": "ONV",
+  "model_number": "ONV-H1108PLS",
+  "name": "ONV-H1108PLS 10-Port Fast Ethernet PoE Switch with 8 PoE Ports",
+  "category": "PoE Switch",
+  "subcategory": "8 Port",
+  "short_description": "An unmanaged PoE switch with eight 100 Mbps PoE ports and two uplink ports. A long-range mode carries power and data up to 250 m at 10 Mbps.",
+  "key_specs": {
+   "PoE ports": "8 × 10/100 Mbps",
+   "Uplink": "2 × 10/100 Mbps RJ45",
+   "PoE standard": "IEEE 802.3af/at",
+   "Long-range mode": "10 Mbps up to 250 m",
+   "Management": "Unmanaged"
+  },
+  "features": [
+   "Powers up to eight PoE cameras",
+   "Two uplink ports",
+   "Extend mode reaches cameras up to 250 m away",
+   "Unmanaged: plug and play"
+  ],
+  "image_url": null,
+  "source_url": "https://ubbcentral.com/store/item/PoE-Network-Switch-10-100m-Power-Injector-8-Port-2-Port-Power-Over-Ethernet_384125323093.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a seller listing for ONV-H1108PLS as shown in search results. Total PoE budget was only found for the sister model H1108PL (120 W), so not recorded."
+ },
+ {
+  "id": 634,
+  "brand": "ONV",
+  "model_number": "ONV-H1064PL",
+  "name": "ONV-H1064PL 6-Port Fast Ethernet PoE Switch with 4 PoE Ports",
+  "category": "PoE Switch",
+  "subcategory": "4 Port",
+  "short_description": "A small unmanaged PoE switch with four 100 Mbps PoE ports and two uplink ports. A long-range mode carries power and data up to 250 m at 10 Mbps.",
+  "key_specs": {
+   "PoE ports": "4 × 10/100 Mbps",
+   "Uplink": "2 × 10/100 Mbps RJ45",
+   "PoE standard": "IEEE 802.3af/at, up to 30 W per port",
+   "Power supply": "Built-in, 65 W",
+   "Long-range mode": "10 Mbps up to 250 m (ports 1-4)",
+   "Management": "Unmanaged"
+  },
+  "features": [
+   "Powers up to four PoE cameras",
+   "Two uplink ports",
+   "Extend mode reaches cameras up to 250 m away",
+   "Built-in power supply"
+  ],
+  "image_url": null,
+  "source_url": "https://lanmarket.ua/upload/iblock/24a/24a075d5f2065356f176fdbf8a36c702.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from ONV's datasheet hosted by a distributor and seller listings, as shown in search results. One listing gives 65 W as total PoE output and another as the size of the built-in power supply, so the PoE budget filter value is not recorded."
+ },
+ {
+  "id": 637,
+  "brand": "Logitech",
+  "model_number": "M185",
+  "name": "Logitech M185 Wireless Mouse",
+  "category": "Computer Accessories",
+  "subcategory": "Mouse",
+  "short_description": "A compact wireless mouse that connects through a small USB receiver, for everyday laptop and desktop use.",
+  "key_specs": {
+   "Connection": "2.4 GHz wireless via USB receiver",
+   "Wireless range": "Up to 10 m",
+   "Compatibility": "Windows, macOS, ChromeOS, Linux",
+   "Power saving": "On/off switch and auto-sleep"
+  },
+  "features": [
+   "Plug and play with the USB receiver",
+   "Wireless range up to 10 m",
+   "Works with Windows, macOS, ChromeOS and Linux",
+   "On/off switch and auto-sleep save the battery"
+  ],
+  "image_url": null,
+  "source_url": "https://www.logitech.com/en-us/shop/p/m185-wireless-mouse",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from Logitech's product page. Battery life and sensor resolution were not captured, so not recorded."
+ },
+ {
+  "id": 639,
+  "brand": "DBC",
+  "model_number": null,
+  "name": "DBC EPON ONU",
+  "category": "Router & Wi-Fi",
+  "subcategory": "ONU (Fibre)",
+  "short_description": "An EPON fibre ONU from DBC: the customer-side box that connects a fibre internet line to the home or office network.",
+  "key_specs": {},
+  "features": [
+   "Fibre internet terminal (ONU)",
+   "EPON type"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name (port count and Wi-Fi not stated). Copy written from the ERP name only."
+ },
+ {
+  "id": 641,
+  "brand": "Jovision",
+  "model_number": null,
+  "name": "Jovision 16-Channel 1080N 5-in-1 XVR",
+  "category": "DVR / XVR",
+  "subcategory": "16 Channel",
+  "short_description": "A 16-channel hybrid recorder (XVR) from Jovision that takes analog HD and IP cameras.",
+  "key_specs": {},
+  "features": [
+   "16 channels",
+   "1080N recording",
+   "5-in-1: works with several analog HD formats and IP cameras"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 647,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE16H0T-ITPF",
+  "name": "Hikvision DS-2CE16H0T-ITPF 5MP IR Turbo HD Mini Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 5MP analog HD mini bullet camera with infrared night vision. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "5MP",
+   "Lens": "2.8 mm, 3.6 mm or 6 mm fixed (by version)",
+   "Night vision": "IR",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC"
+  },
+  "features": [
+   "5MP video",
+   "Infrared night vision",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.securityinformed.com/hikvision-ds-2ce16h0t-itpf-cctv-camera-technical-details.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a trade directory's spec page for this exact model, as shown in search results. IR distance was only found on datasheets of the ITPFC / ITPFS variants, so not recorded. Lens version not in the ERP name."
+ },
+ {
+  "id": 648,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE17D0T-IT3F",
+  "name": "Hikvision DS-2CE17D0T-IT3F 2MP IR Turbo HD Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with infrared night vision up to 40 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm, 3.6 mm, 6 mm, 8 mm or 12 mm fixed (by version)",
+   "Night vision": "IR, up to 40 m",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC, 3.9 W",
+   "Operating temperature": "-40 °C to 60 °C",
+   "Dimensions": "78.9 × 75.4 × 216.6 mm"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 40 m",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.montersi.pl/instrukcje/DS-2CE17D0T-IT3F%20-%20karta%20katalogowa.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's datasheet hosted by a distributor and a trade-directory spec page, as shown in search results. Lens version not in the ERP name."
+ },
+ {
+  "id": 655,
+  "brand": "Hikvision",
+  "model_number": "DS-3E0326P-E/M",
+  "name": "Hikvision DS-3E0326P-E/M 24-Port Fast Ethernet Unmanaged PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "24 Port",
+  "short_description": "An unmanaged rack PoE switch with 24 fast-Ethernet PoE ports plus gigabit uplinks, for larger IP camera installations.",
+  "key_specs": {
+   "PoE ports": "24 × 10/100 Mbps",
+   "PoE": "Up to 30 W per port",
+   "Management": "Unmanaged"
+  },
+  "features": [
+   "Powers up to 24 PoE cameras",
+   "Gigabit uplinks to the recorder or network",
+   "Unmanaged: plug and play"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/ph/products/transmission/Network-Switches/Value-Series/ds-3e0326p-e-m",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Facts from Hikvision's product pages as shown in search results (the site is not read automatically); the page marks the model as discontinued. The ERP code is typed without the P (DS-3E0326-E-M) but the name says PoE. Total PoE budget differs between sources (370 W and 230 W) and the uplink layout differs by revision, so neither is recorded."
+ },
+ {
+  "id": 660,
+  "brand": "Uniview",
+  "model_number": "UAC-B115-F40-W",
+  "name": "Uniview UAC-B115-F40-W 5MP ColourHunter HD Analog Mini Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 5MP analog HD mini bullet camera with a warm-white light for colour video at night, reaching about 20 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "5MP",
+   "Lens": "4.0 mm fixed",
+   "Night vision": "Full-colour (warm light), up to 20 m",
+   "Protection": "IP67",
+   "Power": "12 V DC (±25%)",
+   "Sensor": "1/2.7\"",
+   "Video output": "TVI / AHD / CVI / CVBS",
+   "Dimensions": "142 × 63 × 65 mm"
+  },
+  "features": [
+   "5MP video",
+   "Colour video day and night",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.securityinformed.com/uniview-unv-uac-b115-f40-w-cctv-camera-technical-details.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's datasheet and a trade-directory spec page for this exact model, as shown in search results."
+ },
+ {
+  "id": 661,
+  "brand": "Uniview",
+  "model_number": "UAC-B115-F40",
+  "name": "Uniview UAC-B115-F40 5MP IR HD Analog Mini Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 5MP analog HD mini bullet camera with infrared night vision up to 20 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "5MP",
+   "Lens": "4.0 mm fixed",
+   "Night vision": "IR, up to 20 m",
+   "Protection": "IP67",
+   "Power": "12 V DC (±25%)",
+   "Video output": "TVI / AHD / CVI / CVBS"
+  },
+  "features": [
+   "5MP video",
+   "Infrared night vision up to 20 m",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://global.uniview.com/Products/Analog/UAC-B115-F28(40)/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's product page for UAC-B115-F28(40) as shown in search results (the page loads its specs by script, so it is not read directly)."
+ },
+ {
+  "id": 662,
+  "brand": "Uniview",
+  "model_number": "XVR301-16G3",
+  "name": "Uniview XVR301-16G3 16-Channel Hybrid XVR",
+  "category": "DVR / XVR",
+  "subcategory": "16 Channel",
+  "short_description": "A 16-channel hybrid recorder that takes analog HD cameras and can add IP cameras, with H.265 compression and one hard-disk bay.",
+  "key_specs": {
+   "Channels": "16 analog (TVI / AHD / CVI / CVBS)",
+   "IP camera inputs": "8 (up to 16 when analog channels are switched to IP)",
+   "Compression": "H.265 / H.264",
+   "Video output": "HDMI + VGA, up to 1920×1080",
+   "HDD": "1 SATA bay",
+   "Network": "1 × 10/100 Mbps Ethernet",
+   "Power": "12 V DC, 10 W or less without HDD",
+   "Operating temperature": "-10 °C to 55 °C"
+  },
+  "features": [
+   "Records 16 analog HD cameras",
+   "Adds 8 IP cameras",
+   "H.265 compression saves disk space",
+   "HDMI and VGA outputs"
+  ],
+  "image_url": null,
+  "source_url": "https://www.securityinformed.com/uniview-unv-xvr301-16g3-digital-video-recorder-dvr-technical-details.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's datasheet and a trade-directory spec page for this exact model, as shown in search results. Maximum disk size differs between sources (8 TB or 16 TB), so not recorded."
+ },
+ {
+  "id": 663,
+  "brand": "D-Link",
+  "model_number": null,
+  "name": "D-Link AC1200 MU-MIMO Wi-Fi Gigabit Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 5 Router",
+  "short_description": "A dual-band AC1200 Wi-Fi router from D-Link with gigabit ports and MU-MIMO.",
+  "key_specs": {},
+  "features": [
+   "AC1200 dual-band Wi-Fi",
+   "Gigabit ports",
+   "MU-MIMO"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name (D-Link sells several AC1200 gigabit routers). Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 665,
+  "brand": "Uniview",
+  "model_number": "UAC-T115-F28-W",
+  "name": "Uniview UAC-T115-F28-W 5MP ColourHunter HD Analog Turret Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 5MP analog HD turret camera with a warm-white light for colour video at night. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "5MP",
+   "Lens": "2.8 mm fixed",
+   "Night vision": "Full-colour (warm light)",
+   "Protection": "IP67",
+   "Power": "12 V DC (±25%), max 2.4 W",
+   "Sensor": "1/2.7\" CMOS",
+   "Video output": "TVI / AHD / CVI / CVBS",
+   "Operating temperature": "-30 °C to 60 °C",
+   "Dimensions": "Φ118 × 96 mm",
+   "Weight": "205 g"
+  },
+  "features": [
+   "5MP video",
+   "Colour video day and night",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://global.uniview.com/Products/Analog_Cameras/Dolphin_Series/Dolphin_Series/UAC-T115-F28-W",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's product page and datasheet as shown in search results (the page loads its specs by script, so it is not read directly). The ERP name says 2MP, but Uniview lists this model as 5MP; check the box. White-light distance was not in the result text, so not recorded."
+ },
+ {
+  "id": 666,
+  "brand": "Hikvision",
+  "model_number": "DS-7632NI-K2",
+  "name": "Hikvision DS-7632NI-K2 32-Channel 4K NVR",
+  "category": "NVR",
+  "subcategory": "32 Channel",
+  "short_description": "A 32-channel 1U network video recorder with two hard-disk bays and 4K HDMI output, for larger IP camera systems. Hikvision has discontinued the model.",
+  "key_specs": {
+   "Channels": "32 IP cameras",
+   "Bandwidth": "256 Mbps incoming / 160 Mbps outgoing",
+   "Video output": "HDMI up to 4K (3840×2160) + VGA, independent",
+   "HDD": "2 SATA bays",
+   "Audio": "1 × RCA in, 1 × RCA out, two-way audio",
+   "Network": "1 × Gigabit Ethernet",
+   "Case": "1U"
+  },
+  "features": [
+   "Records up to 32 IP cameras",
+   "Two hard-disk bays",
+   "4K HDMI output",
+   "No built-in PoE: cameras need a PoE switch"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7632ni-k2",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Facts from Hikvision's product page as shown in search results (the site is not read automatically); the page marks the model as discontinued. Maximum disk size differs between sources, so not recorded."
+ },
+ {
+  "id": 667,
+  "brand": "Dintek",
+  "model_number": null,
+  "name": "Dintek 24-Port Cat6 Patch Panel with Modules",
+  "category": "Cable & Connectors",
+  "subcategory": "Patch Panel",
+  "short_description": "A 24-port rack patch panel from Dintek, supplied with Cat6 modules, for terminating network cables in a rack.",
+  "key_specs": {},
+  "features": [
+   "24 ports",
+   "Cat6 modules included"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name. Copy written from the ERP name only."
+ },
+ {
+  "id": 679,
+  "brand": "Dintek",
+  "model_number": null,
+  "name": "Dintek Face Plate",
+  "category": "Cable & Connectors",
+  "subcategory": "Face Plate",
+  "short_description": "A wall face plate from Dintek for mounting network outlet modules.",
+  "key_specs": {},
+  "features": [
+   "Wall plate for network modules"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name (number of ports not stated). Copy written from the ERP name only."
+ },
+ {
+  "id": 680,
+  "brand": "Dintek",
+  "model_number": null,
+  "name": "Dintek Cat6 Keystone Module",
+  "category": "Cable & Connectors",
+  "subcategory": "Keystone Module",
+  "short_description": "A Cat6 network module (keystone jack) from Dintek for face plates and patch panels.",
+  "key_specs": {},
+  "features": [
+   "Cat6",
+   "Fits face plates and patch panels"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name (shielded or unshielded not stated). Copy written from the ERP name only."
+ },
+ {
+  "id": 682,
+  "brand": "ONV",
+  "model_number": "ONV-H3024",
+  "name": "ONV-H3024 24-Port Gigabit Switch",
+  "category": "Network Switch",
+  "subcategory": "24 Port Gigabit",
+  "short_description": "A 24-port gigabit Ethernet switch from ONV for office and CCTV networks.",
+  "key_specs": {},
+  "features": [
+   "24 ports",
+   "Gigabit on every port"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No source found for ONV-H3024; search results only cover the PoE model ONV-H3024PF, which is a different product. Port count and gigabit speed are from the ERP name; no specs recorded."
+ },
+ {
+  "id": 689,
+  "brand": "ZKTeco",
+  "model_number": null,
+  "name": "ZKTeco Bio Software with License",
+  "category": "Access Control & Attendance",
+  "subcategory": "Software",
+  "short_description": "ZKTeco management software with a licence, for running ZKTeco attendance and access-control devices from a computer.",
+  "key_specs": {},
+  "features": [
+   "Software licence for ZKTeco devices"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "The ERP name does not say which ZKTeco software or licence size. Copy written from the ERP name only."
+ },
+ {
+  "id": 695,
+  "brand": "ADP",
+  "model_number": null,
+  "name": "ADP Cat5 Network Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Network Cable (Cat5)",
+  "short_description": "Cat5 network cable sold under the ADP name, for LAN and CCTV wiring.",
+  "key_specs": {},
+  "features": [
+   "Cat5"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name (box length and conductor type not stated). Copy written from the ERP name only."
+ },
+ {
+  "id": 697,
+  "brand": "Imou",
+  "model_number": "IPC-S21FP",
+  "name": "Imou Cruiser SE 2MP Outdoor Wi-Fi Pan & Tilt Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Outdoor Pan & Tilt",
+  "short_description": "An outdoor Wi-Fi camera with 1080p video that pans and tilts to cover a yard or driveway, with built-in spotlights for colour video at night.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "3.6 mm fixed",
+   "Pan / tilt": "355° / 90°",
+   "Connection": "2.4 GHz Wi-Fi or Ethernet",
+   "Storage": "microSD up to 256 GB",
+   "Audio": "Built-in microphone",
+   "Protection": "IP66",
+   "Dimensions": "120.7 × 136.2 × 183.3 mm"
+  },
+  "features": [
+   "1080p Full HD video",
+   "Pans and tilts for wide coverage",
+   "Built-in spotlight with smart night-vision modes",
+   "Human detection",
+   "Wi-Fi or wired network connection"
+  ],
+  "image_url": null,
+  "source_url": "https://www.galaxus.it/en/s1/product/imou-wrl-2mp-cruiser-se-ipc-s21fp-1920-x-1080-pixels-network-camera-21481730",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from retailer listings and the user manual for IPC-S21FP as shown in search results. One listing says IP67; the manual and most listings say IP66. Sensor size and weight differ between listings, so not recorded."
+ },
+ {
+  "id": 703,
+  "brand": "Dahua",
+  "model_number": "DH-PFS3005-4ET-36",
+  "name": "Dahua DH-PFS3005-4ET-36 5-Port Fast Ethernet Switch with 4 PoE Ports",
+  "category": "PoE Switch",
+  "subcategory": "4 Port",
+  "short_description": "A small unmanaged desktop PoE switch with four PoE ports and one uplink port, enough to power and connect up to four IP cameras.",
+  "key_specs": {
+   "PoE ports": "4 × 10/100 Mbps",
+   "Uplink": "1 × 10/100 Mbps",
+   "PoE standard": "IEEE 802.3af/at",
+   "PoE budget": "36 W total, up to 30 W per port",
+   "Switching capacity": "1 Gbps",
+   "MAC table": "1K",
+   "Power input": "AC 100–240 V",
+   "Operating temperature": "-10 °C to 55 °C",
+   "Dimensions": "170 × 100 × 35 mm",
+   "Weight": "0.5 kg"
+  },
+  "features": [
+   "Powers up to four PoE cameras",
+   "One uplink port for the recorder or network",
+   "Unmanaged: plug and play",
+   "Compact desktop size"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/Transmission/PoE-Switches/Desktop-PoE-Switch/PFS3005-4ET-36",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from Dahua's product page."
+ },
+ {
+  "id": 704,
+  "brand": "Dahua",
+  "model_number": "DH-PFS3009-8ET-65",
+  "name": "Dahua DH-PFS3009-8ET-65 9-Port Fast Ethernet Switch with 8 PoE Ports",
+  "category": "PoE Switch",
+  "subcategory": "8 Port",
+  "short_description": "An unmanaged desktop PoE switch with eight PoE ports and one uplink port, for powering and connecting up to eight IP cameras.",
+  "key_specs": {
+   "PoE ports": "8 × 10/100 Mbps",
+   "Uplink": "1 × 10/100 Mbps",
+   "PoE standard": "IEEE 802.3af/at",
+   "PoE budget": "65 W total, up to 30 W per port",
+   "Switching capacity": "1.8 Gbps",
+   "MAC table": "2K",
+   "Power input": "AC 100–240 V",
+   "Operating temperature": "-10 °C to 55 °C",
+   "Dimensions": "205 × 115 × 35 mm",
+   "Weight": "0.7 kg"
+  },
+  "features": [
+   "Powers up to eight PoE cameras",
+   "One uplink port for the recorder or network",
+   "Unmanaged: plug and play",
+   "Compact desktop size"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/in/products/Transmission/PoE-Switches/Desktop-PoE-Switch/PFS3009-8ET-65",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from Dahua's product page."
+ }
+]
