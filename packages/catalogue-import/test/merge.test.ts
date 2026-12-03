@@ -70,6 +70,16 @@ describe("owner decisions (3 Dec)", () => {
     expect(m).toMatchObject({ status: "published", indexed: true, metadata: {} });
   });
 
+  it("a manufacturer image from low-confidence research is not a photo", () => {
+    const [m] = run({
+      products: [snap({ erp_category: "NVR" })],
+      research: [research({ confidence: "low" })],
+    });
+    expect(m!.photo.manufacturer_url).toBe("https://example.com/cam.png");
+    expect(m!.metadata).toMatchObject({ needs_photo: true, seo_noindex: true });
+    expect(m!.flags).toContain("photo_unverified");
+  });
+
   it("launch gate: photo but low-confidence copy → published, noindex", () => {
     const [m] = run({
       products: [snap({ erp_category: "NVR" })],
