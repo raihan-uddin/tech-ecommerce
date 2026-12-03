@@ -191,7 +191,7 @@ pnpm --filter @technova/catalogue-import run media upload --client tmebd --dry-r
 ```
 
 - **build** reads only photos already in the photo folders (checked by eye). It never downloads anything.
-  - One image per product the loader creates (excluded products skipped).
+  - Every product the loader creates gets its main photo `<erp_id>.<ext>` (excluded products skipped), then any other angles saved beside it as `<erp_id>-2.<ext>`, `<erp_id>-3.<ext>`… in number order (rank 2, 3…).
   - Each photo is flattened on white and made in AVIF, WebP and JPEG at 400, 800 and 1200 px on the long edge. Sizes are never upscaled, so a 1000 px photo gives 400/800/1000.
   - Files go to `<outDir>/media/`, and `<outDir>/media-manifest.json` is written. Both are git-ignored.
 - **Keys** are `products/{handle}-{n}-{hash8}-{width}.{ext}`, where `hash8` is the first 8 hex digits of the SHA-256 of the source photo.

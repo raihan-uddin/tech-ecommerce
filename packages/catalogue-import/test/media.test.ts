@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   altText,
   objectKey,
+  photoSources,
   productsWithPhotos,
   sourceHash,
   uploadMissing,
@@ -56,6 +57,32 @@ describe("names and sizes", () => {
       product(4, { photo: { local: null, manufacturer_url: "https://x/a.png", erp_image: null } }),
     ]);
     expect(list.map((p) => p.erp_id)).toEqual([1, 3]);
+  });
+});
+
+describe("several photos per product", () => {
+  it("main photo first, then -2, -3… in number order, whatever the extension", () => {
+    const files = [
+      "12-10.jpg",
+      "12-3.webp",
+      "12.png",
+      "12-2.jpg",
+      "1.png",
+      "112-2.png",
+      "12-b.png",
+    ];
+    expect(photoSources("data/x/web/12.png", files)).toEqual([
+      "data/x/web/12.png",
+      "data/x/web/12-2.jpg",
+      "data/x/web/12-3.webp",
+      "data/x/web/12-10.jpg",
+    ]);
+  });
+
+  it("a product with one photo keeps one; -0 and -1 are not extra angles", () => {
+    expect(photoSources("data/x/web/7.jpg", ["7.jpg", "7-0.jpg", "7-1.jpg", "70-2.jpg"])).toEqual([
+      "data/x/web/7.jpg",
+    ]);
   });
 });
 
