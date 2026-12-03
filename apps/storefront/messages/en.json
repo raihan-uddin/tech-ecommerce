@@ -223,5 +223,16 @@
     "addTo": "Add {title} to cart",
     "nothingSimilar": "No similar product in stock right now",
     "nothingSimilarText": "Request this product and we'll call you with options."
+  },
+  "search": {
+    "title": "Search",
+    "resultsFor": "Search results for “{q}”",
+    "heading": "Search results",
+    "count": "{count, plural, one {{n} product for “{q}”} other {{n} products for “{q}”}}",
+    "prompt": "Type a product name, brand or model number in the search box.",
+    "emptyTitle": "No products found for “{q}”",
+    "emptyText": "Check the spelling, try a shorter model number, or ask us to source it for you.",
+    "request": "Request this product",
+    "bestMatch": "Best match"
   }
 }
