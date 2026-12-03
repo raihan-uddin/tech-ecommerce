@@ -62,7 +62,7 @@ export const products = Array.from({ length: 36 }, (_, i) => {
     id: `prod_${i}`,
     handle: `${brand}-${model}`.toLowerCase(),
     title: `${brand} ${model} ${nvr ? "Network Video Recorder" : "IP Camera"}`,
-    thumbnail: needsPhoto ? null : `/mock-photo.svg`,
+    thumbnail: needsPhoto ? null : "/brand/favicon.svg",
     created_at: new Date(Date.UTC(2026, 10, 1 + i)).toISOString(),
     metadata: {
       ...(needsPhoto ? { needs_photo: true, seo_noindex: true } : {}),

@@ -1,0 +1,39 @@
+import { expect, test } from "@playwright/test";
+
+// Home smoke (#136 #137 #140 #143). Data checks need the mock Store API (E2E_MOCK=1).
+test.skip(!process.env.E2E_BASE_URL, "set E2E_BASE_URL to a running storefront");
+const mock = !!process.env.E2E_MOCK;
+
+test("hero is the server-rendered H1 with a category CTA", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  test.skip(!mock, "needs categories");
+  await expect(page.locator("main section").first().getByRole("link").first()).toHaveAttribute(
+    "href",
+    "/cctv-camera",
+  );
+});
+
+test("category tiles link to category URLs", async ({ page }) => {
+  test.skip(!mock, "needs categories");
+  await page.goto("/bn");
+  const tiles = page.getByRole("region", { name: "ক্যাটাগরি অনুযায়ী কিনুন" }).getByRole("link");
+  await expect(tiles.first()).toHaveAttribute("href", /^\/bn\/[a-z0-9-]+(\/[a-z0-9-]+)?$/);
+});
+
+test("featured: indexable only, in stock first, out-of-stock without discount badge", async ({
+  page,
+}) => {
+  test.skip(!mock, "needs products");
+  await page.goto("/");
+  const grid = page.getByRole("region", { name: "Featured products" }).getByTestId("product-grid");
+  const states = await grid
+    .locator(":scope > li")
+    .evaluateAll((els) => els.map((e) => e.getAttribute("data-stock")));
+  expect(states.length).toBeGreaterThan(0);
+  const firstOut = states.indexOf("out_of_stock");
+  if (firstOut >= 0) expect(states.slice(firstOut).every((s) => s === "out_of_stock")).toBe(true);
+  // Mock: products with needs_photo are also seo_noindex, so none shows the placeholder here.
+  await expect(grid.getByText("Photo coming soon")).toHaveCount(0);
+  await expect(grid.locator('li[data-stock="out_of_stock"]').getByText(/^-\d+%$/)).toHaveCount(0);
+});

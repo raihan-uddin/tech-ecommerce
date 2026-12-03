@@ -14,6 +14,14 @@ const nextConfig: NextConfig = {
   // infra/ Docker image: a self-contained server traced from the monorepo root.
   output: "standalone",
   outputFileTracingRoot: fileURLToPath(new URL("../../", import.meta.url)),
+  images: {
+    // Product photos are served from the client's own domains (e.g. media.<domain> on R2), so the
+    // same image works on staging and production; no other host can use the optimiser.
+    remotePatterns: site.domains.flatMap((d) => [
+      { protocol: "https" as const, hostname: d },
+      { protocol: "https" as const, hostname: `**.${d}` },
+    ]),
+  },
   // ADR 0003 / 0006: Cache Components stays off while Payload 3.x does not support it.
   cacheComponents: false,
   turbopack: {

@@ -8,11 +8,17 @@
     "home": "Home"
   },
   "home": {
-    "title": "Welcome to {store}",
-    "products": "Products",
+    "heroEyebrow": "Genuine · official warranty",
+    "heroTitle": "CCTV, security and IT products at {store}",
+    "heroSubtitle": "Cameras, recorders, network and accessories, delivered across Bangladesh.",
+    "heroCta": "Shop {category}",
+    "bannerEyebrow": "Popular category",
+    "bannerCta": "Shop now",
+    "categories": "Shop by category",
+    "featured": "Featured products",
+    "viewAll": "View all",
     "empty": "No products yet.",
-    "unavailable": "Products are temporarily unavailable. Please try again in a few minutes.",
-    "priceOnRequest": "Price on request"
+    "unavailable": "Products are temporarily unavailable. Please try again in a few minutes."
   },
   "header": {
     "search": "Search products",
@@ -59,7 +65,7 @@
     "tin": "TIN",
     "bin": "BIN (VAT)",
     "dbid": "DBID",
-    "rights": "© {year} {name}. All rights reserved.",
+    "rights": "© {year} {name} · All rights reserved.",
     "highlights": "Why shop with us",
     "deliveryTitle": "Nationwide delivery",
     "deliveryText": "Courier delivery to every district",
@@ -69,6 +75,15 @@
     "installText": "By trained technicians",
     "supportTitle": "Expert support",
     "supportText": "Call or visit our showroom"
+  },
+  "product": {
+    "inStock": "In stock",
+    "lowStock": "Only {count} left — order soon",
+    "outOfStock": "Out of stock",
+    "callForPrice": "Call for price",
+    "previousPrice": "Previous price",
+    "discount": "-{percent}%",
+    "noPhoto": "Photo coming soon"
   },
   "days": {
     "mon": "Monday",

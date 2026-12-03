@@ -5,7 +5,9 @@ import { storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
 
 // Variants with their region price and stock; product text stays English at launch (HANDOFF §2).
-const PRODUCT_FIELDS = "id,handle,title,thumbnail,*variants.calculated_price,+variants.inventory_quantity";
+// metadata: needs_photo, seo_noindex, key_specs (ADR 0008).
+const PRODUCT_FIELDS =
+  "id,handle,title,thumbnail,created_at,metadata,*variants.calculated_price,+variants.inventory_quantity,+variants.manage_inventory";
 
 export interface ListProductsInput {
   limit?: number;
