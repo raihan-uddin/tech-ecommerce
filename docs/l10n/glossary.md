@@ -1,6 +1,6 @@
 # বাংলা glossary and style guide
 
-**Owner:** localization specialist · **Started:** 3 Dec 2026 · **Issues:** #54, #256, #257, #537
+**Owner:** localization specialist · **Started:** 3 Dec 2026 · **Issues:** #54, #256, #257, #537, #487, #286
 
 Use these words everywhere we write Bangla: storefront strings (`apps/storefront/messages/bn.json`), category names (`name_bn`), CMS pages, emails, SMS and PDFs. If a term you need is missing, add it here in the same PR as the string that uses it.
 
@@ -82,6 +82,11 @@ Category names for TMEBD are in `clients/tmebd/import/categories.csv` (`name_bn`
 | call for price | দাম জানতে কল করুন | |
 | price on request | দাম জানতে যোগাযোগ করুন | |
 | regular price / special price | নিয়মিত দাম / বিশেষ দাম | |
+| cash price / card price | ক্যাশে দাম / কার্ডে দাম | |
+| cost price (admin) | কেনা দাম | not *ক্রয়মূল্য* |
+| selling price (admin) | বিক্রির দাম | not *বিক্রয়মূল্য* |
+| margin | মার্জিন | |
+| VAT | ভ্যাট | BIN / TIN stay Latin |
 | warranty | ওয়ারেন্টি | never *গ্যারান্টি* (different legal meaning) |
 | 1 year warranty | 1 বছরের ওয়ারেন্টি | |
 | official warranty | অফিশিয়াল ওয়ারেন্টি | claim needs TMEBD approval |
@@ -111,6 +116,8 @@ Category names for TMEBD are in `clients/tmebd/import/categories.csv` (`name_bn`
 | we'll call you to confirm | অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব |
 | delivery | ডেলিভারি |
 | delivery method | ডেলিভারি পদ্ধতি |
+| home delivery | হোম ডেলিভারি |
+| delivery address | ডেলিভারি ঠিকানা |
 | delivery charge | ডেলিভারি চার্জ |
 | inside Dhaka / outside Dhaka | ঢাকার ভেতরে / ঢাকার বাইরে |
 | store pickup | শোরুম থেকে পিকআপ |
@@ -130,7 +137,7 @@ Category names for TMEBD are in `clients/tmebd/import/categories.csv` (`name_bn`
 | confirmed | কনফার্ম হয়েছে |
 | processing | প্রস্তুত হচ্ছে |
 | shipped (handed to courier) | কুরিয়ারে দেওয়া হয়েছে |
-| ready for pickup | শোরুমে নেওয়ার জন্য প্রস্তুত |
+| ready for pickup | শোরুম থেকে নেওয়ার জন্য প্রস্তুত |
 | delivered | ডেলিভারি হয়েছে |
 | cancelled | বাতিল |
 
@@ -217,3 +224,38 @@ Months: জানুয়ারি, ফেব্রুয়ারি, মা�
 ## 8. Needs TMEBD approval
 
 Anything that is a promise or a number: prices, delivery charges and times, warranty terms, return rules, "official warranty", "genuine products", "trained technicians", opening hours, legal IDs. These come from admin settings or TMEBD's texts; we never invent them. Draft policy pages are in `docs/content/tmebd/` and are marked **TMEBD to confirm**.
+
+## 9. Admin (staff screens)
+
+Our admin extensions show one language at a time (EN / বাংলা switch). Staff Bangla is the same plain shop Bangla as on the website, with a few more loan words that staff actually use. Role names and permission labels are in `packages/permissions/default-matrix.json`.
+
+| English | বাংলা | not |
+|---|---|---|
+| role / roles | রোল | ভূমিকা |
+| staff | স্টাফ | কর্মী |
+| Owner (role) | মালিক | |
+| invite / invite staff | আমন্ত্রণ / স্টাফ আমন্ত্রণ করুন | |
+| page | পেজ | পাতা |
+| status | স্ট্যাটাস | অবস্থা |
+| edit | এডিট করুন | সম্পাদনা করুন |
+| update | আপডেট করা | হালনাগাদ করা |
+| done | হয়ে গেছে | সম্পন্ন |
+| confirm (staff action, e.g. COD call) | কনফার্ম করা | নিশ্চিত করা (fine in customer text: *অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব*) |
+| mark as … | … বলে মার্ক করুন | চিহ্নিত করুন |
+| switch on / off; on / off | চালু করুন / বন্ধ করুন; চালু / বন্ধ | |
+| not set up (integration) | সেট করা হয়নি | চালু হয়নি |
+| delete | মুছে ফেলুন | |
+| activity log | অ্যাক্টিভিটি লগ | কাজের লগ, কার্যকলাপের লগ |
+| refund | রিফান্ড | |
+| order handling | অর্ডার হ্যান্ডলিং | অর্ডার পরিচালনা |
+| button | বাটন | বোতাম |
+| sales | সেলস | বিক্রয় |
+| integration | ইন্টিগ্রেশন | |
+
+Brand and product names stay Latin here too: WhatsApp, Google, Google Maps, Pathao, Steadfast. Medusa's own button names stay in English and are quoted: *আগে ওপরে "Fulfill items" দিয়ে পণ্য প্যাক করুন*.
+
+## 10. Emails and messages to customers
+
+- Explaining what happens next: use the polite future, *করবেন* (*পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।*). Keep *করুন* for buttons and direct requests.
+- Each sentence needs its subject, and a sentence must not turn the English meaning round. "If you did not ask for this" is *আপনি যদি অর্ডারটি বাতিল করতে না বলে থাকেন*, not *আপনি বাতিল করতে না চাইলে*.
+- Contact details, the showroom address and opening hours come from business settings (#367), never from the template text.
