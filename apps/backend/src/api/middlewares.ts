@@ -1,4 +1,8 @@
-import { defineMiddlewares, validateAndTransformBody } from "@medusajs/framework/http";
+import {
+  authenticate,
+  defineMiddlewares,
+  validateAndTransformBody,
+} from "@medusajs/framework/http";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
@@ -40,6 +44,30 @@ export function linkedStoreFields(fieldsParam: unknown): string[] {
     }
     return ALLOWED.has(f) ? [f] : [];
   });
+}
+
+/**
+ * Manual courier (#624): a shipment needs the tracking number the courier gave. Core Medusa
+ * accepts a shipment without labels, so it is refused here with a clear message.
+ */
+export function requireTrackingNumber(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const labels = (req.body as { labels?: { tracking_number?: unknown }[] } | undefined)?.labels;
+  const ok =
+    Array.isArray(labels) &&
+    labels.length > 0 &&
+    labels.every((l) => typeof l?.tracking_number === "string" && l.tracking_number.trim());
+  if (!ok) {
+    res.status(400).json({
+      type: "invalid_data",
+      message: "Enter the courier's tracking number before marking the order shipped.",
+    });
+    return;
+  }
+  next();
 }
 
 function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) {
@@ -87,6 +115,17 @@ export default defineMiddlewares({
       matcher: "/admin/integrations/:slug",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateConnectorBody)],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
+      methods: ["POST"],
+      middlewares: [requireTrackingNumber],
+    },
+    {
+      // Own orders only (#624): the route also checks the order's customer.
+      matcher: "/store/orders/:id/tracking",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
     },
     { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields] },
     { matcher: "/store/products/:id", methods: ["GET"], middlewares: [addLinkedFields] },

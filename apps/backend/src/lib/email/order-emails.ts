@@ -64,7 +64,10 @@ async function storeInfo(container: MedusaContainer) {
   };
 }
 
-async function fulfilmentType(container: MedusaContainer, order: OrderRow) {
+export async function fulfilmentType(
+  container: MedusaContainer,
+  order: Pick<OrderRow, "shipping_methods">,
+) {
   const ids = (order.shipping_methods ?? [])
     .map((m) => m.shipping_option_id)
     .filter((id): id is string => !!id);
@@ -112,6 +115,7 @@ export async function buildOrderEmailData(
       customer_name: name,
       phone: a.phone ?? null,
       fulfilment,
+      pickup_ready: !!order.metadata?.pickup_ready,
       payment: providers.includes(COD_PROVIDER)
         ? "cod"
         : providers.includes(SHOWROOM_PROVIDER)

@@ -10,6 +10,7 @@ const base: OrderEmailData = {
     customer_name: "Test Shopper",
     phone: "01700000000",
     fulfilment: "delivery",
+    pickup_ready: false,
     payment: "cod",
     items: [{ title: "Hikvision DS-2CD1023G0E-I", quantity: 2, total: 125000 }],
     subtotal: 125000,

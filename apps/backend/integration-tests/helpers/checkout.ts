@@ -18,7 +18,12 @@ const [client] = loadAllClients();
 export async function placeOrder(
   api: Api,
   container: MedusaContainer,
-  { option, provider, locale = "en" }: { option: string; provider: string; locale?: string },
+  {
+    option,
+    provider,
+    locale = "en",
+    authorization,
+  }: { option: string; provider: string; locale?: string; authorization?: string },
 ) {
   const seeded = await seedStore(container, client!);
   const {
@@ -43,7 +48,11 @@ export async function placeOrder(
       ],
     },
   });
-  const headers = { "x-publishable-api-key": seeded.publishableKey };
+  // With `authorization` (a customer token) the order belongs to that customer.
+  const headers = {
+    "x-publishable-api-key": seeded.publishableKey,
+    ...(authorization && { authorization }),
+  };
   const {
     data: { cart },
   } = await api.post(

@@ -19,6 +19,7 @@ export type OrderEmailData = {
     customer_name: string | null;
     phone: string | null;
     fulfilment: "delivery" | "pickup";
+    pickup_ready: boolean; // order.metadata.pickup_ready (#624)
     payment: "cod" | "showroom" | "other";
     items: { title: string; quantity: number; total: number }[];
     subtotal: number;

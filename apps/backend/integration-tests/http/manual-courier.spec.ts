@@ -1,0 +1,229 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { asValue } from "@medusajs/framework/awilix";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { BREVO_API } from "../../src/lib/email/brevo";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import {
+  COD_PROVIDER,
+  DELIVERY_DHAKA,
+  SHOWROOM_PROVIDER,
+  STORE_PICKUP,
+} from "../../src/lib/seed-store";
+import { CONNECTORS } from "../../src/modules/integrations/catalog";
+import { prepareValues } from "../../src/modules/integrations/service";
+import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
+import { placeOrder } from "../helpers/checkout";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+// Brevo is mocked; test data only. The Pathao URL template is a test value from settings.
+const realFetch = global.fetch;
+let sent: { to: string; subject: string; text: string }[] = [];
+const TEMPLATE = "https://track.example.test/pathao?id={tracking_number}";
+
+async function configureEmail(container: MedusaContainer) {
+  const { settings, secrets } = prepareValues("email", CONNECTORS.email!, {
+    provider: "brevo",
+    mode: "sandbox",
+    api_key: "test-api-key-0000000000000000-ABCD",
+    from_email: "orders@example.test",
+    from_name: "Test Shop",
+  });
+  await updateConnectorWorkflow(container).run({
+    input: { slug: "email", actor: { user_id: null, role: null }, settings, secrets },
+  });
+}
+
+async function waitFor<T>(fn: () => T | Promise<T>, timeoutMs = 8000): Promise<T> {
+  for (const end = Date.now() + timeoutMs; Date.now() < end;) {
+    const v = await fn();
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return fn();
+}
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("manual courier booking (#624)", () => {
+      const opts = (headers: object) => ({ headers, validateStatus: () => true });
+
+      async function customerToken(email: string) {
+        const { data: reg } = await api.post("/auth/customer/emailpass/register", {
+          email,
+          password: "test-password-1",
+        });
+        return reg.token as string;
+      }
+
+      async function signedInCustomer(pk: string, email: string) {
+        const token = await customerToken(email);
+        await api.post(
+          "/store/customers",
+          { email },
+          { headers: { authorization: `Bearer ${token}`, "x-publishable-api-key": pk } },
+        );
+        const { data } = await api.post("/auth/customer/emailpass", {
+          email,
+          password: "test-password-1",
+        });
+        return `Bearer ${data.token as string}`;
+      }
+
+      beforeEach(async () => {
+        sent = [];
+        const container = getContainer();
+        await seedRoles(container);
+        await configureEmail(container);
+        container.register(
+          "shop_settings",
+          asValue({
+            getSetting: async (key: string) =>
+              key === "couriers" ? { tracking_url_templates: { pathao: TEMPLATE } } : null,
+          }),
+        );
+        jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
+          if (!String(url).startsWith(BREVO_API)) return realFetch(url, init);
+          const body = JSON.parse(String(init!.body));
+          sent.push({ to: body.to[0].email, subject: body.subject, text: body.textContent });
+          return new Response(JSON.stringify({ messageId: `<m${sent.length}@test>` }), {
+            status: 201,
+          });
+        });
+      });
+      afterEach(() => jest.restoreAllMocks());
+
+      it("staff ship with Pathao + tracking number → shipped email with link; customer tracks own order only", async () => {
+        const container = getContainer();
+        // A first order seeds the store and gives us the publishable key.
+        const first = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        const pk = first.seeded.publishableKey;
+        const customer = await signedInCustomer(pk, "buyer@example.test");
+        const { order } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+          authorization: customer,
+        });
+        const track = (auth?: string) =>
+          api.get(
+            `/store/orders/${order.id}/tracking`,
+            opts({ "x-publishable-api-key": pk, ...(auth && { authorization: auth }) }),
+          );
+        expect((await track(customer)).data.order).toMatchObject({
+          status: "placed",
+          fulfilment: "delivery",
+          shipments: [],
+        });
+
+        const { data: items } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["items.id", "items.quantity"],
+          filters: { id: order.id },
+        });
+        const lines = (
+          items[0] as unknown as { items: { id: string; quantity: number }[] }
+        ).items.map((i) => ({ id: i.id, quantity: Number(i.quantity) }));
+
+        // Sales/Showroom may not fulfil; Order manager may.
+        const sales = await staffUser(container, "sales_showroom");
+        const manager = await staffUser(container, "order_manager");
+        const fulfil = (headers: object) =>
+          api.post(`/admin/orders/${order.id}/fulfillments`, { items: lines }, opts(headers));
+        expect((await fulfil(sales.headers)).status).toBe(403);
+        const created = await fulfil(manager.headers);
+        expect(created.status).toBe(200);
+        const { data: withF } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["fulfillments.id"],
+          filters: { id: order.id },
+        });
+        const fulfillmentId = (withF[0] as unknown as { fulfillments: { id: string }[] })
+          .fulfillments[0]!.id;
+
+        // Courier on the fulfilment (backend's shipment hook writes it from additional_data).
+        await container
+          .resolve(Modules.FULFILLMENT)
+          .updateFulfillment(fulfillmentId, { metadata: { courier: "pathao" } });
+
+        const ship = (labels: object[]) =>
+          api.post(
+            `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`,
+            { items: lines, labels },
+            opts(manager.headers),
+          );
+        const missing = await ship([{ tracking_number: " ", tracking_url: "", label_url: "" }]);
+        expect(missing.status).toBe(400);
+        expect(missing.data.message).toMatch(/tracking number/);
+        expect((await ship([])).status).toBe(400);
+
+        const shipped = await api.post(
+          `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`,
+          { items: lines, labels: [{ tracking_number: "PA123", tracking_url: "", label_url: "" }] },
+          opts(manager.headers),
+        );
+        expect(shipped.status).toBe(200);
+
+        const email = await waitFor(() => sent.find((s) => s.subject.includes("on its way")));
+        expect(email!.to).toBe("shopper@example.test"); // the checkout email
+        expect(email!.text).toContain("Courier: Pathao");
+        expect(email!.text).toContain("Tracking number: PA123");
+        expect(email!.text).toContain("https://track.example.test/pathao?id=PA123");
+
+        expect((await track(customer)).data.order).toMatchObject({
+          status: "shipped",
+          shipments: [
+            {
+              courier: "Pathao",
+              tracking_number: "PA123",
+              tracking_url: "https://track.example.test/pathao?id=PA123",
+            },
+          ],
+        });
+        // Not signed in → 401; another customer → 404 (the order's existence is not revealed).
+        expect((await track()).status).toBe(401);
+        const other = await signedInCustomer(pk, "other@example.test");
+        expect((await track(other)).status).toBe(404);
+      });
+
+      it("pickup order marked ready → one ready-for-pickup email and status", async () => {
+        const container = getContainer();
+        const first = await placeOrder(api, container, {
+          option: STORE_PICKUP,
+          provider: SHOWROOM_PROVIDER,
+        });
+        const customer = await signedInCustomer(first.seeded.publishableKey, "pick@example.test");
+        const { order } = await placeOrder(api, container, {
+          option: STORE_PICKUP,
+          provider: SHOWROOM_PROVIDER,
+          authorization: customer,
+        });
+        const manager = await staffUser(container, "order_manager");
+        const mark = () =>
+          api.post(
+            `/admin/orders/${order.id}`,
+            { metadata: { pickup_ready: true } },
+            opts(manager.headers),
+          );
+        expect((await mark()).status).toBe(200);
+        const ready = await waitFor(() => sent.find((s) => s.subject.includes("ready for pickup")));
+        expect(ready!.subject).toBe(`Order #${order.display_id} is ready for pickup`);
+
+        await mark(); // saving again sends nothing new
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(sent.filter((s) => s.subject.includes("ready for pickup"))).toHaveLength(1);
+
+        const res = await api.get(
+          `/store/orders/${order.id}/tracking`,
+          opts({ "x-publishable-api-key": first.seeded.publishableKey, authorization: customer }),
+        );
+        expect(res.data.order).toMatchObject({ status: "ready_for_pickup", fulfilment: "pickup" });
+      });
+    });
+  },
+});
