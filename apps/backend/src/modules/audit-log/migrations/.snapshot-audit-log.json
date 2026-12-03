@@ -36,6 +36,22 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "actor_email": {
+          "name": "actor_email",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
         "actor_role": {
           "name": "actor_role",
           "type": "text",
