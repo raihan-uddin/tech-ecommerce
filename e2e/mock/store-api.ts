@@ -1,0 +1,47 @@
+// Minimal Medusa Store API stand-in for local review and Playwright smoke tests of the storefront
+// without a backend: regions, product categories, products, business settings (issue 367 shape).
+// Run: node e2e/mock/store-api.ts [port=9100]; then start the storefront with
+// MEDUSA_BACKEND_URL=http://localhost:9100 MEDUSA_PUBLISHABLE_KEY=pk_mock.
+// Fixture values are sample data (not a client's real details).
+import { createServer } from "node:http";
+import { categories, products, region, settings } from "./fixtures.ts";
+
+const port = Number(process.argv[2] ?? 9100);
+
+function json(res: import("node:http").ServerResponse, status: number, body: unknown) {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+createServer((req, res) => {
+  const url = new URL(req.url ?? "/", `http://localhost:${port}`);
+  const q = url.searchParams;
+  const limit = Number(q.get("limit") ?? 50);
+  const offset = Number(q.get("offset") ?? 0);
+  switch (url.pathname) {
+    case "/store/regions":
+      return json(res, 200, { regions: [region], count: 1, limit, offset });
+    case "/store/product-categories": {
+      const handle = q.get("handle");
+      const list = handle ? categories.filter((c) => c.handle === handle) : categories;
+      return json(res, 200, { product_categories: list, count: list.length, limit, offset });
+    }
+    case "/store/products": {
+      const handle = q.get("handle");
+      const catIds = q.getAll("category_id[]").concat(q.getAll("category_id"));
+      let list = products;
+      if (handle) list = list.filter((p) => p.handle === handle);
+      if (catIds.length) list = list.filter((p) => p.categories.some((c) => catIds.includes(c.id)));
+      return json(res, 200, {
+        products: list.slice(offset, offset + limit),
+        count: list.length,
+        limit,
+        offset,
+      });
+    }
+    case "/store/settings/business":
+      return json(res, 200, { business: settings });
+    default:
+      return json(res, 404, { type: "not_found", message: `${url.pathname} not found` });
+  }
+}).listen(port, () => console.log(`mock store api on http://localhost:${port}`));

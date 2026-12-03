@@ -1,0 +1,579 @@
+[
+  {
+    "id": 696,
+    "brand": "ADP",
+    "model_number": null,
+    "name": "ADP Cat6 UTP Network Cable (Grey)",
+    "category": "Cable & Connectors",
+    "subcategory": "Network Cable (Cat6)",
+    "short_description": "Indoor Cat6 UTP LAN cable in a grey jacket for structured cabling, IP camera and PoE runs.",
+    "key_specs": {
+      "Category": "Cat6 UTP",
+      "Colour": "Grey"
+    },
+    "features": [
+      "Cat6 unshielded twisted pair",
+      "Grey jacket for colour-coded runs",
+      "Suitable for Gigabit Ethernet and PoE camera links"
+    ],
+    "image_url": null,
+    "source_url": "https://www.applegadgetsbd.com/product/adp-cat6-utp-network-cable",
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "Retailer page only confirms a 305 m roll; conductor, gauge and roll length of this exact SKU not confirmed (one ADP 305 m listing elsewhere is aluminium/CCA). Same product line as id 1504 (orange) - colour variant, not a duplicate."
+  },
+  {
+    "id": 1317,
+    "brand": "Uniview",
+    "model_number": "CAB-LC3100B-CCA-IN",
+    "name": "Uniview CAB-LC3100B-CCA-IN Cat6 UTP Cable 305 m (White)",
+    "category": "Cable & Connectors",
+    "subcategory": "Network Cable (Cat6)",
+    "short_description": "305 m reel of white-jacketed Cat6 UTP cable from Uniview, aimed at budget IP camera and LAN installations.",
+    "key_specs": {
+      "Category": "Cat6 U/UTP",
+      "Conductor": "CCA (copper content 19-23%)",
+      "Gauge": "23 AWG",
+      "Length": "305 m ±1 m",
+      "Jacket": "PVC, white",
+      "Operating temperature": "-20 °C to 75 °C",
+      "Test standard": "Fluke test 90 m"
+    },
+    "features": [
+      "White PVC sheath",
+      "305 m reel",
+      "23 AWG conductors",
+      "Wide operating temperature range"
+    ],
+    "image_url": "https://global.uniview.com/res/202610/21/20261021_2651358_CAB-LC3100B-CCA-IN_1000980_651984_0.png",
+    "source_url": "https://global.uniview.com/Products/Transmission/Cables/Network_Cables/CAB-LC3100B-CCA-IN/",
+    "confidence": "medium",
+    "discontinued": false,
+    "notes": "ERP code LC3100B is the family root. The base CAB-LC3100B-IN is blue solid copper, so the white one is most likely the CCA variant (-CCA-IN); a -CCA-W-IN white variant also exists. Confirm the reel label. Image path was relative on the official page and resolved to global.uniview.com."
+  },
+  {
+    "id": 867,
+    "brand": "Usha Martin",
+    "model_number": null,
+    "name": "Usha Martin 4 Core Single-Mode Fiber Optic Cable",
+    "category": "Cable & Connectors",
+    "subcategory": "Fiber Optic Cable",
+    "short_description": "Four-core single-mode optical fibre cable with an HDPE outer jacket, used for network backbone and CCTV links between buildings.",
+    "key_specs": {
+      "Cores": "4",
+      "Fiber mode": "Single mode",
+      "Jacket": "HDPE",
+      "Outer diameter": "6 mm",
+      "Colour": "Black"
+    },
+    "features": [
+      "4 fibre cores",
+      "Single-mode for long-distance runs",
+      "HDPE jacket",
+      "Suits data, voice and video transmission"
+    ],
+    "image_url": null,
+    "source_url": "https://www.computervillage.com.bd/usha-martin-4-core-fiber-optical-cable",
+    "confidence": "medium",
+    "discontinued": false,
+    "notes": "Specs from a Bangladeshi retailer page; no Usha Martin datasheet found. Armouring, fibre grade (e.g. G.652D) and attenuation not confirmed."
+  },
+  {
+    "id": 685,
+    "brand": "ADP",
+    "model_number": null,
+    "name": "ADP Cat6 UTP Outdoor Cable 305 m",
+    "category": "Cable & Connectors",
+    "subcategory": "Network Cable (Cat6)",
+    "short_description": "Outdoor-rated Cat6 UTP cable on a 305 m roll for running IP cameras and network links outside buildings.",
+    "key_specs": {
+      "Category": "Cat6 UTP",
+      "Length": "305 m roll",
+      "Use": "Outdoor",
+      "Jacket": "Black, UV- and moisture-resistant (retailer claim)"
+    },
+    "features": [
+      "Outdoor jacket",
+      "305 m roll",
+      "For outdoor IP camera and PoE runs"
+    ],
+    "image_url": null,
+    "source_url": "https://www.bdstall.com/details/adp-cat6-utp-outdoor-cable-305m-roll-150501/",
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "Only retailer listings found (bdstall blocked automated fetch; details from search snippets and shifttechbd). Conductor material and gauge not confirmed. ERP category CCTV ACCESSORIES."
+  },
+  {
+    "id": 1504,
+    "brand": "ADP",
+    "model_number": null,
+    "name": "ADP Cat6 UTP Network Cable (Orange)",
+    "category": "Cable & Connectors",
+    "subcategory": "Network Cable (Cat6)",
+    "short_description": "Indoor Cat6 UTP LAN cable in an orange jacket for structured cabling and PoE camera runs.",
+    "key_specs": {
+      "Category": "Cat6 UTP",
+      "Colour": "Orange"
+    },
+    "features": [
+      "Cat6 unshielded twisted pair",
+      "Orange jacket for colour-coded runs",
+      "Suitable for Gigabit Ethernet and PoE"
+    ],
+    "image_url": null,
+    "source_url": "https://www.applegadgetsbd.com/product/adp-cat6-utp-network-cable",
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "Colour variant of id 696 (grey). Conductor, gauge and roll length not confirmed for this SKU."
+  },
+  {
+    "id": 534,
+    "brand": "Dahua",
+    "model_number": null,
+    "name": "Dahua Cat6 UTP Network Cable",
+    "category": "Cable & Connectors",
+    "subcategory": "Network Cable (Cat6)",
+    "short_description": "Dahua-branded Cat6 UTP network cable for IP camera, NVR and PoE switch connections.",
+    "key_specs": {
+      "Category": "Cat6 UTP"
+    },
+    "features": [
+      "Cat6 unshielded twisted pair",
+      "Made for Dahua IP CCTV installations",
+      "Supports PoE camera runs"
+    ],
+    "image_url": null,
+    "source_url": "https://www.dahuasecurity.com/bd/products/Accessories/Cabling/Cables/Network-Cable/PFM920-6U=V1",
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "ERP gives no model, colour or length. Dahua sells several 305 m Cat6 UTP cables (e.g. PFM920I-6UN-C indoor OFC, PFM920-6U outdoor black PE, PFM922-6UN outdoor CCA); exact one unknown, so specs left minimal and no image."
+  },
+  {
+    "id": 1016,
+    "brand": "PC Power",
+    "model_number": null,
+    "name": "PC Power Cat6 Networking Cable (Orange)",
+    "category": "Cable & Connectors",
+    "subcategory": "Network Cable (Cat6)",
+    "short_description": "Cat6 LAN cable with an orange jacket for office networking and IP camera cabling.",
+    "key_specs": {
+      "Category": "Cat6",
+      "Colour": "Orange"
+    },
+    "features": [
+      "Cat6 network cable",
+      "Orange jacket",
+      "For LAN and PoE camera runs"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "No manufacturer or retailer page found for PC Power Cat6 cable. Length, conductor and gauge unknown. Colour variant of id 1015 (gray), not a duplicate."
+  },
+  {
+    "id": 1015,
+    "brand": "PC Power",
+    "model_number": null,
+    "name": "PC Power Cat6 Networking Cable (Gray)",
+    "category": "Cable & Connectors",
+    "subcategory": "Network Cable (Cat6)",
+    "short_description": "Cat6 LAN cable with a grey jacket for office networking and IP camera cabling.",
+    "key_specs": {
+      "Category": "Cat6",
+      "Colour": "Gray"
+    },
+    "features": [
+      "Cat6 network cable",
+      "Grey jacket",
+      "For LAN and PoE camera runs"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "No manufacturer or retailer page found. Length, conductor and gauge unknown. Colour variant of id 1016 (orange)."
+  },
+  {
+    "id": 1529,
+    "brand": "Alimoto",
+    "model_number": null,
+    "name": "Alimoto 64GB microSD Card",
+    "category": "Hard Disk & Storage",
+    "subcategory": "Memory Card",
+    "short_description": "64 GB microSD memory card for local recording in Wi-Fi and IP cameras.",
+    "key_specs": {
+      "Capacity": "64 GB",
+      "Form factor": "microSD"
+    },
+    "features": [
+      "64 GB capacity",
+      "microSD format for cameras and phones"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "No page found for an 'Alimoto' brand; brand spelling may be wrong. Speed class and endurance rating unknown."
+  },
+  {
+    "id": 840,
+    "brand": "B-Link",
+    "model_number": null,
+    "name": "B-Link Cat6 UTP Outdoor Cable",
+    "category": "Cable & Connectors",
+    "subcategory": "Network Cable (Cat6)",
+    "short_description": "Outdoor Cat6 UTP cable for running IP cameras and network links outside.",
+    "key_specs": {
+      "Category": "Cat6 UTP",
+      "Use": "Outdoor"
+    },
+    "features": [
+      "Outdoor-use jacket",
+      "Cat6 UTP",
+      "For outdoor IP camera runs"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "Only a classified listing mentions B-Link Cat5/Cat6 indoor/outdoor cable; no spec sheet. Length, conductor and gauge unknown."
+  },
+  {
+    "id": 1306,
+    "brand": "Nexakey",
+    "model_number": "NX-SL48C6",
+    "name": "Nexakey Cat6 UTP Cable 305 m (Gray)",
+    "category": "Cable & Connectors",
+    "subcategory": "Network Cable (Cat6)",
+    "short_description": "Grey Cat6 UTP cable box for indoor LAN and IP camera cabling.",
+    "key_specs": {
+      "Category": "Cat6 UTP",
+      "Length": "305 m",
+      "Bandwidth": "250 MHz",
+      "Conductor": "CCA (per brochure)",
+      "Jacket": "PVC, riser-rated (per brochure)",
+      "Colour": "Gray"
+    },
+    "features": [
+      "250 MHz Cat6 rating",
+      "Gigabit Ethernet up to 100 m",
+      "305 m box"
+    ],
+    "image_url": null,
+    "source_url": "https://www.digimarkbd.com/assets/images/product_brochure/PR01473_20251027080828.pdf",
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "Model NX-SL48C6 and specs come from a search-result summary of a distributor brochure (link now 404, not read directly). Brochure reportedly gives both 23 and 24 AWG. Not confirmed that this is the grey SKU."
+  },
+  {
+    "id": 1323,
+    "brand": "E-Link",
+    "model_number": null,
+    "name": "E-Link AC/DC Adapter Box",
+    "category": "CCTV Accessories",
+    "subcategory": "Power Supply / Junction Box",
+    "short_description": "Power adapter housed in a box, used to supply DC power to CCTV cameras at the installation point.",
+    "key_specs": {},
+    "features": [
+      "Supplies DC power to cameras",
+      "Box enclosure for neat mounting"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "Product not identified; no page found for an 'E-Link AC DC box adapter'. Output voltage/current and channel count unknown."
+  },
+  {
+    "id": 952,
+    "brand": "Uniview",
+    "model_number": "IPC3612LB-ASF28-EZG",
+    "name": "Uniview IPC3612LB-ASF28-EZG 2MP Fixed Turret IP Camera",
+    "category": "IP Camera",
+    "subcategory": "Eyeball / Turret",
+    "short_description": "Entry-level 2MP Uniview turret network camera with a 2.8 mm lens for indoor or outdoor coverage.",
+    "key_specs": {
+      "Resolution": "2MP",
+      "Lens": "2.8 mm fixed"
+    },
+    "features": [
+      "2MP resolution",
+      "2.8 mm wide-angle lens",
+      "Uniview Easy series turret body"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "No official Uniview page or datasheet found for this exact suffix (-EZG); it looks like a regional/distributor variant. Specs below are only what the Uniview model-code convention implies (IPC36 = turret/eyeball, 12 = 2MP, F28 = 2.8 mm); confirm against the box label or the local Uniview distributor's datasheet before publishing. Nearest official relatives: IPC3612LB-ADF28K-H / IPC3612LB-SF28-A."
+  },
+  {
+    "id": 17,
+    "brand": "Generic",
+    "model_number": null,
+    "name": "500GB Hard Disk Drive",
+    "category": "Hard Disk & Storage",
+    "subcategory": "Internal HDD",
+    "short_description": "500 GB hard disk drive for a DVR/NVR or desktop PC.",
+    "key_specs": {
+      "Capacity": "500 GB"
+    },
+    "features": [
+      "500 GB storage",
+      "Fits DVR, NVR or desktop"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "Brand, form factor (3.5\"/2.5\") and interface not given in ERP. Code HDD-500GB is internal. ERP category COMPUTER ACCESSORIES."
+  },
+  {
+    "id": 1503,
+    "brand": "Uniview",
+    "model_number": "IPC2312LB-AF40-DL-A1",
+    "name": "Uniview IPC2312LB-AF40-DL-A1 2MP Dual-Light Bullet IP Camera",
+    "category": "IP Camera",
+    "subcategory": "Bullet",
+    "short_description": "2MP Uniview bullet network camera with a 4 mm lens and dual-light night vision, for outdoor perimeter coverage.",
+    "key_specs": {
+      "Resolution": "2MP",
+      "Lens": "4 mm fixed",
+      "Night vision": "Dual light (IR / white light)"
+    },
+    "features": [
+      "2MP resolution",
+      "4 mm lens",
+      "Dual-light night vision"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "No official Uniview page or datasheet found for this exact suffix (-DL-A1); it looks like a regional/distributor variant. Specs below are only what the Uniview model-code convention implies (IPC23 = bullet, 12 = 2MP, F40 = 4 mm, DL = dual light); confirm against the box label or the local Uniview distributor's datasheet before publishing. ERP code '2312LB-AF40-DL-A1' and name 'UNV IP 2312LB' are missing the 'IPC' prefix."
+  },
+  {
+    "id": 951,
+    "brand": "Uniview",
+    "model_number": "IPC2122LB-ASF40-EZG",
+    "name": "Uniview IPC2122LB-ASF40-EZG 2MP Mini Bullet IP Camera",
+    "category": "IP Camera",
+    "subcategory": "Bullet",
+    "short_description": "Entry-level 2MP Uniview mini bullet network camera with a 4 mm lens.",
+    "key_specs": {
+      "Resolution": "2MP",
+      "Lens": "4 mm fixed"
+    },
+    "features": [
+      "2MP resolution",
+      "4 mm lens",
+      "Compact mini bullet body"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "No official Uniview page or datasheet found for this exact suffix (-EZG); it looks like a regional/distributor variant. Specs below are only what the Uniview model-code convention implies (IPC21 = mini bullet, 22 = 2MP, F40 = 4 mm); confirm against the box label or the local Uniview distributor's datasheet before publishing. Nearest official relative: IPC2122LB-ASF40K-A (2MP, 1/2.9\" sensor, 30 m IR, IP67)."
+  },
+  {
+    "id": 548,
+    "brand": "Toshiba",
+    "model_number": null,
+    "name": "Toshiba 1TB Hard Drive",
+    "category": "Hard Disk & Storage",
+    "subcategory": "Internal HDD",
+    "short_description": "1 TB Toshiba hard drive for DVR/NVR recording or desktop storage.",
+    "key_specs": {
+      "Capacity": "1 TB"
+    },
+    "features": [
+      "1 TB capacity"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "Drive line not stated (could be S300 surveillance, e.g. HDWV110UZSVA, or a desktop model). Specs left minimal until the label is checked."
+  },
+  {
+    "id": 1526,
+    "brand": "Uniview",
+    "model_number": "IPC3612LB-AF28-DL-A1",
+    "name": "Uniview IPC3612LB-AF28-DL-A1 2MP Dual-Light Turret IP Camera with Audio",
+    "category": "IP Camera",
+    "subcategory": "Eyeball / Turret",
+    "short_description": "2MP Uniview turret network camera with a 2.8 mm lens, dual-light colour night vision and a built-in microphone.",
+    "key_specs": {
+      "Resolution": "2MP",
+      "Lens": "2.8 mm fixed",
+      "Night vision": "Dual light, full colour (per ERP name)",
+      "Audio": "Built-in mic (per ERP name)"
+    },
+    "features": [
+      "2MP resolution",
+      "2.8 mm wide-angle lens",
+      "Full-colour night vision with dual light",
+      "Audio recording"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "No official Uniview page or datasheet found for this exact suffix (-DL-A1); it looks like a regional/distributor variant. Specs below are only what the Uniview model-code convention implies (IPC36 = turret, 12 = 2MP, F28 = 2.8 mm, DL = dual light); confirm against the box label or the local Uniview distributor's datasheet before publishing. Audio/full-colour taken from the ERP name. Closest official model: IPC3612LB-AF28K-DL (1/2.9\" CMOS, 30 m dual light, built-in mic, IP67)."
+  },
+  {
+    "id": 164,
+    "brand": "WGP",
+    "model_number": null,
+    "name": "WGP Mini UPS",
+    "category": "UPS & Power",
+    "subcategory": "Mini DC UPS",
+    "short_description": "Portable mini DC UPS that keeps a Wi-Fi router or ONU running during power cuts.",
+    "key_specs": {},
+    "features": [
+      "Backup power for router/ONU",
+      "DC output"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "ERP name is just 'WGP'. WGP is a mini-UPS brand sold in Bangladesh (models with 8000-13500 mAh and 5/9/12 V outputs), but whether this row is a UPS, and which model, is not confirmed. ERP category COMPUTER ACCESSORIES."
+  },
+  {
+    "id": 71,
+    "brand": "Generic",
+    "model_number": null,
+    "name": "CCTV Accessories",
+    "category": "CCTV Accessories",
+    "subcategory": "Miscellaneous",
+    "short_description": "Catch-all ERP line for small CCTV installation accessories.",
+    "key_specs": {},
+    "features": [],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "Not a real product: ERP placeholder (code SRV-005 looks like a service/misc item). Recommend not importing as a storefront product."
+  },
+  {
+    "id": 873,
+    "brand": "Gigasonic",
+    "model_number": null,
+    "name": "Gigasonic 17-inch Monitor",
+    "category": "Monitor & Display",
+    "subcategory": "LED Monitor",
+    "short_description": "17-inch monitor suitable for a CCTV DVR/NVR viewing station or basic office PC.",
+    "key_specs": {
+      "Screen size": "17 inch"
+    },
+    "features": [
+      "17-inch display",
+      "For CCTV viewing or office use"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "No manufacturer or retailer page found for a Gigasonic 17\" monitor; resolution, panel type and inputs unknown."
+  },
+  {
+    "id": 1446,
+    "brand": "Uniview",
+    "model_number": "IPC2314LB-AF40-DL-A1",
+    "name": "Uniview IPC2314LB-AF40-DL-A1 4MP Dual-Light Bullet IP Camera",
+    "category": "IP Camera",
+    "subcategory": "Bullet",
+    "short_description": "4MP Uniview bullet network camera with a 4 mm lens and dual-light night vision for outdoor coverage.",
+    "key_specs": {
+      "Resolution": "4MP",
+      "Lens": "4 mm fixed",
+      "Night vision": "Dual light (IR / white light)"
+    },
+    "features": [
+      "4MP resolution",
+      "4 mm lens",
+      "Dual-light night vision"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "No official Uniview page or datasheet found for this exact suffix (-DL-A1); it looks like a regional/distributor variant. Specs below are only what the Uniview model-code convention implies (IPC23 = bullet, 14 = 4MP, F40 = 4 mm, DL = dual light); confirm against the box label or the local Uniview distributor's datasheet before publishing. 4MP sibling of id 1503 (2MP), not a duplicate."
+  },
+  {
+    "id": 1509,
+    "brand": "Giga Link",
+    "model_number": null,
+    "name": "Giga Link XPON Single-Port ONU",
+    "category": "Router & Wi-Fi",
+    "subcategory": "ONU / Fibre Terminal",
+    "short_description": "Single-port XPON optical network unit that turns an ISP fibre line (GPON or EPON) into one Ethernet port.",
+    "key_specs": {
+      "PON type": "XPON (GPON/EPON)",
+      "Ethernet ports": "1"
+    },
+    "features": [
+      "Works on GPON or EPON fibre networks",
+      "One Ethernet port",
+      "For ISP fibre connections"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "No page found for a 'Giga Link' ONU; port speed, connector type and chipset unknown. ERP category COMPUTER ACCESSORIES."
+  },
+  {
+    "id": 1422,
+    "brand": "Hikvision",
+    "model_number": "DS-2CE70D0T-PTLTS",
+    "name": "Hikvision DS-2CE70D0T-PTLTS 2MP Two-Way Audio Fixed Pan-Tilt Turbo HD Camera (2.8 mm)",
+    "category": "HD Analog Camera",
+    "subcategory": "Pan-Tilt (fixed lens)",
+    "short_description": "Indoor 2MP Turbo HD analog camera that can pan and tilt, with smart hybrid light and two-way talk over coax. Good for shops and homes on an existing DVR.",
+    "key_specs": {
+      "Resolution": "2MP (1920×1080) @25 fps",
+      "Lens": "2.8 mm fixed, F1.6",
+      "Field of view": "105° H / 59° V",
+      "Pan / tilt": "Pan 0-350°, tilt 0-100°",
+      "Night vision": "Smart hybrid light: IR up to 25 m, white light up to 20 m",
+      "Audio": "Built-in mic and speaker, two-way audio over coax",
+      "Power": "12 V DC, max 8.7 W",
+      "Operating temperature": "-40 °C to 60 °C"
+    },
+    "features": [
+      "Remote pan and tilt from a compatible DVR",
+      "Two-way talk over the coax cable",
+      "Switches between IR and white light for colour night images",
+      "Wide 105° view with 2.8 mm lens",
+      "Plastic indoor housing"
+    ],
+    "image_url": null,
+    "source_url": "https://www.senetic.co.uk/product/DS-2CE70D0T-PTLTS_28MM_",
+    "confidence": "high",
+    "discontinued": false,
+    "notes": "hikvision.com not used (blocks automated access); specs from a distributor page for the exact model. ERP name says 'siren', but the source lists no siren; Hikvision's '-X' variant (DS-2CE70D0T-PTLXTS) is the one with strobe/audio alarm. Check which one is stocked."
+  },
+  {
+    "id": 649,
+    "brand": "Toshiba",
+    "model_number": null,
+    "name": "Toshiba 4TB Hard Drive",
+    "category": "Hard Disk & Storage",
+    "subcategory": "Internal HDD",
+    "short_description": "4 TB Toshiba hard drive for DVR/NVR recording or desktop storage.",
+    "key_specs": {
+      "Capacity": "4 TB"
+    },
+    "features": [
+      "4 TB capacity"
+    ],
+    "image_url": null,
+    "source_url": null,
+    "confidence": "low",
+    "discontinued": false,
+    "notes": "Drive line not stated (likely S300 surveillance, e.g. HDWT840UZSVA, but could be desktop). Specs left minimal until the label is checked."
+  }
+]

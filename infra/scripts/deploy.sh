@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# Deploy one release to one installation, on the server, as the deploy user.
+#
+#   infra/scripts/deploy.sh <env-dir> <version> [--first-install]
+#   e.g. ~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-prod v0.1.0
+#
+# <env-dir> holds the env file (.env), and receives releases/<version>/ (the infra/ folder of
+# that tag) and deploy.log. Images come from GHCR (built by .github/workflows/release.yml).
+# Steps: pre-deploy backup -> pull -> migrate -> up --wait -> smoke test; on failure the
+# previous release is started again (database rollback = restore the pre-deploy dump, README).
+# Production needs the owner's approval before this runs.
+set -euo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
+
+usage() { echo "usage: $0 <env-dir> <version> [--first-install]" >&2; exit 2; }
+[ $# -ge 2 ] || usage
+ENV_DIR=$(cd "$1" && pwd)
+VERSION=$2
+FIRST_INSTALL=false
+[ "${3:-}" = "--first-install" ] && FIRST_INSTALL=true
+
+ENV_FILE="$ENV_DIR/.env"
+REPO_DIR=$(cd "$(dirname "$0")/../.." && pwd)
+SCRIPTS="$REPO_DIR/infra/scripts"
+LOG="$ENV_DIR/deploy.log"
+load_env "$ENV_FILE"
+: "${COMPOSE_PROJECT_NAME:?set in $ENV_FILE}" "${DOMAIN:?set in $ENV_FILE}"
+
+log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG"; }
+
+# The infra/ folder of the release itself, so compose files always match the images.
+release_dir() { echo "$ENV_DIR/releases/$1"; }
+fetch_release() {
+  local v=$1 dir
+  dir=$(release_dir "$v")
+  [ -d "$dir/infra" ] && return 0
+  git -C "$REPO_DIR" fetch --quiet --tags origin
+  git -C "$REPO_DIR" rev-parse --verify --quiet "refs/tags/$v" >/dev/null \
+    || { echo "✖ tag $v not found" >&2; exit 1; }
+  mkdir -p "$dir"
+  git -C "$REPO_DIR" archive "refs/tags/$v" infra | tar -x -C "$dir"
+}
+
+compose() {
+  local v=$1; shift
+  RELEASE="$v" docker compose -p "$COMPOSE_PROJECT_NAME" \
+    -f "$(release_dir "$v")/infra/compose.prod.yaml" --env-file "$ENV_FILE" "$@"
+}
+
+# HTTP status of <host><path> through Caddy, inside the Docker network, as the tunnel reaches it.
+http_status() { # <version> <host> <path> [extra wget args]
+  local v=$1 host=$2 path=$3; shift 3
+  compose "$v" exec -T caddy wget -S -q -O /dev/null --header "Host: $host" "$@" \
+    "http://127.0.0.1:8080$path" 2>&1 | awk '/HTTP\/[0-9.]+ [0-9]+/ { for (i = 1; i <= NF; i++) if ($i ~ /^HTTP\//) code = $(i + 1) } END { print code }'
+}
+
+expect() { # <version> <expected status> <host> <path> [extra wget args]
+  local v=$1 want=$2 host=$3 path=$4 got; shift 4
+  got=$(http_status "$v" "$host" "$path" "$@")
+  if [ "$got" = "$want" ]; then log "  ✔ $host$path → $got"; else log "  ✖ $host$path → ${got:-no answer}, expected $want"; return 1; fi
+}
+
+smoke_test() {
+  local v=$1 ok=0
+  expect "$v" 200 "api.$DOMAIN" /health || ok=1
+  # The admin must never be reachable on the public API host, nor without Cloudflare Access.
+  expect "$v" 404 "api.$DOMAIN" /app || ok=1
+  expect "$v" 404 "api.$DOMAIN" /admin/users || ok=1
+  expect "$v" 403 "admin.$DOMAIN" /app || ok=1
+  expect "$v" 404 "$DOMAIN" /admin || ok=1
+  # Readiness (Postgres + Redis) is internal only: checked inside the medusa-server container.
+  if compose "$v" exec -T medusa-server node -e \
+    "fetch('http://127.0.0.1:9000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
+    log "  ✔ medusa-server /ready (internal)"
+  else
+    log "  ✖ medusa-server /ready (internal)"; ok=1
+  fi
+  return $ok
+}
+
+# First install: Meilisearch keys scoped to the products index. The public key can only search.
+create_meili_keys() {
+  local v=$1 name actions
+  for spec in 'search-only key for the storefront (MEILI_SEARCH_KEY)|["search"]' \
+    'indexing key for the backend (MEILI_ADMIN_KEY)|["search","documents.*","indexes.*","settings.*","tasks.get"]'; do
+    name=${spec%%|*}
+    actions=${spec#*|}
+    echo "→ $name:"
+    # The master key goes to curl on stdin (-H @-), not on the command line.
+    printf 'Authorization: Bearer %s\n' "$MEILI_MASTER_KEY" \
+      | compose "$v" exec -T meilisearch curl -fsS -X POST http://127.0.0.1:7700/keys -H @- \
+        -H 'Content-Type: application/json' \
+        --data "{\"description\":\"$name\",\"actions\":$actions,\"indexes\":[\"products\"],\"expiresAt\":null}"
+    echo
+  done
+  echo "Copy the two \"key\" values into $ENV_FILE and the vault, then run this deploy again."
+}
+
+PREVIOUS=$(cat "$ENV_DIR/current-release" 2>/dev/null || true)
+log "deploy $VERSION to $COMPOSE_PROJECT_NAME (previous: ${PREVIOUS:-none}, first install: $FIRST_INSTALL)"
+
+fetch_release "$VERSION"
+compose "$VERSION" config --quiet
+compose "$VERSION" pull --quiet
+
+# Data services first (no-op when already running).
+compose "$VERSION" up -d --wait postgres redis meilisearch
+
+if [ "$FIRST_INSTALL" = false ]; then
+  log "pre-deploy backup"
+  "$SCRIPTS/backup.sh" "$ENV_DIR" "predeploy-$VERSION"
+fi
+
+log "medusa migrations"
+compose "$VERSION" run --rm --no-deps medusa-server medusa db:migrate
+# Payload migrations join here once the storefront image exists (apps/storefront, #15).
+
+if [ "$FIRST_INSTALL" = true ] && [ -z "${MEILI_SEARCH_KEY:-}" ]; then
+  log "creating Meilisearch keys (printed below, not logged)"
+  create_meili_keys "$VERSION"
+fi
+
+if [ "$FIRST_INSTALL" = true ] && [ -n "${BOOTSTRAP_ADMIN_EMAIL:-}" ]; then
+  log "first admin user (then delete BOOTSTRAP_* from $ENV_FILE)"
+  compose "$VERSION" run --rm --no-deps medusa-server \
+    medusa user -e "$BOOTSTRAP_ADMIN_EMAIL" -p "$BOOTSTRAP_ADMIN_PASSWORD"
+fi
+
+rollback() {
+  log "✖ $VERSION failed: $1"
+  if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
+    log "starting previous release $PREVIOUS again"
+    compose "$PREVIOUS" up -d --wait --remove-orphans || log "✖ previous release did not come up either"
+  fi
+  exit 1
+}
+
+compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
+log "smoke test"
+smoke_test "$VERSION" || rollback "smoke test failed"
+
+echo "$VERSION" > "$ENV_DIR/current-release"
+[ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
+
+if [ "$FIRST_INSTALL" = true ]; then
+  # Nightly backup at 02:00 server time (Asia/Dhaka), installed once, idempotent.
+  line="0 2 * * * $SCRIPTS/backup.sh $ENV_DIR nightly >> $ENV_DIR/backup.log 2>&1"
+  ( crontab -l 2>/dev/null | grep -vF "$SCRIPTS/backup.sh $ENV_DIR " ; echo "$line" ) | crontab -
+  log "nightly backup cron installed"
+fi
+
+log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"

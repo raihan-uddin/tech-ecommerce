@@ -1,9 +1,9 @@
-import { listClients, loadClient } from "@technova/clients";
+import { listClients } from "@technova/clients";
 import { defineConfig } from "vitest/config";
-import { toSiteConfig } from "./src/lib/site-config.ts";
+import { loadSite } from "./src/lib/site-load.ts";
 
 // Same build-time client config as next.config.ts (CLIENT, else the first client folder).
-const site = toSiteConfig(loadClient(process.env.CLIENT ?? listClients()[0]));
+const site = loadSite(process.env.CLIENT ?? listClients()[0]);
 
 export default defineConfig({
   test: {
