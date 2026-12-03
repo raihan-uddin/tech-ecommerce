@@ -3,7 +3,7 @@ title: ডেলিভারি ও শোরুম পিকআপ
 slug: delivery
 locale: bn
 status: approved
-seo_title: "ডেলিভারি ও শোরুম পিকআপ | {{business.tradingName}}"
+seo_title: "ডেলিভারি ও শোরুম পিকআপ"
 seo_description: "সারা বাংলাদেশে কুরিয়ারে ডেলিভারি: ঢাকার ভেতরে {{delivery.insideDhaka}}, ঢাকার বাইরে {{delivery.outsideDhaka}}। শোরুম থেকে পিকআপ ফ্রি।"
 ---
 

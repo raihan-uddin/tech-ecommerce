@@ -121,6 +121,7 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
   return (
     <Container className="divide-y p-0">
       <PageHeader
+        level="h2"
         langSwitch={false}
         title={{ en: "Specifications", bn: "স্পেসিফিকেশন" }}
         help={{

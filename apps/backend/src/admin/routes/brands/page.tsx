@@ -29,6 +29,8 @@ type Brand = {
   logo_url: string | null;
   website: string | null;
   is_active: boolean;
+  /** List only; missing from a server older than this screen. */
+  product_count?: number;
   rank: number;
   description: { en: string; bn: string } | null;
 };
@@ -271,6 +273,7 @@ const BrandsPage = () => {
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Brand", bn: "ব্র্যান্ড" })}</Table.HeaderCell>
               <Table.HeaderCell>{t({ en: "Handle", bn: "হ্যান্ডেল" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Products", bn: "পণ্য" })}</Table.HeaderCell>
               <Table.HeaderCell>{t({ en: "Status", bn: "স্ট্যাটাস" })}</Table.HeaderCell>
               <Table.HeaderCell>{t({ en: "Order", bn: "ক্রম" })}</Table.HeaderCell>
               <Table.HeaderCell />
@@ -288,6 +291,7 @@ const BrandsPage = () => {
                   </div>
                 </Table.Cell>
                 <Table.Cell>{b.handle}</Table.Cell>
+                <Table.Cell>{b.product_count ?? "—"}</Table.Cell>
                 <Table.Cell>
                   <Badge size="2xsmall" color={b.is_active ? "green" : "grey"}>
                     {b.is_active

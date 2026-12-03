@@ -191,6 +191,13 @@ medusaIntegrationTestRunner({
         });
         expect(blocked.status).toBe(400);
         expect(blocked.data.message).toMatch(/still has products/);
+        // The list says how many products each brand has.
+        const counts = Object.fromEntries(
+          (await get("/admin/brands")).data.brands.map(
+            (x: { id: string; product_count: number }) => [x.id, x.product_count],
+          ),
+        );
+        expect(counts).toMatchObject({ [a.id]: 1, [b.id]: 0 });
 
         await post(`/admin/products/${productId}`, { additional_data: { brand_id: b.id } });
         expect(await brandOf()).toMatchObject({ id: b.id });

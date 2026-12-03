@@ -3,7 +3,7 @@ title: আমাদের সম্পর্কে
 slug: about
 locale: bn
 status: approved
-seo_title: "আমাদের সম্পর্কে | {{business.tradingName}}"
+seo_title: "আমাদের সম্পর্কে"
 seo_description: "{{business.tradingName}}: ঢাকার শোরুম থেকে সিসিটিভি ক্যামেরা, রেকর্ডার, নেটওয়ার্ক ও সিকিউরিটি পণ্য, সারা বাংলাদেশে ডেলিভারি।"
 ---
 

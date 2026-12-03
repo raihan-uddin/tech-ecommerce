@@ -201,8 +201,11 @@ services:
     user: "65534:65534"
     environment:
       DOMAIN: ${DOMAIN:?}
+      # "on" = the shop hosts show the maintenance page (docs/runbooks/maintenance.md).
+      MAINTENANCE: ${MAINTENANCE:-off}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/maintenance.html:/etc/caddy/maintenance.html:ro
     tmpfs:
       - /data:uid=65534,gid=65534,mode=0700
       - /config:uid=65534,gid=65534,mode=0700

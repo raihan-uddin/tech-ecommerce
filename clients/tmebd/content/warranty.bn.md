@@ -3,7 +3,7 @@ title: রিটার্ন ও ওয়ারেন্টি
 slug: warranty
 locale: bn
 status: approved
-seo_title: "রিটার্ন ও ওয়ারেন্টি | {{business.tradingName}}"
+seo_title: "রিটার্ন ও ওয়ারেন্টি"
 seo_description: "পণ্যে সমস্যা হলে {{business.tradingName}} কী করে এবং প্রস্তুতকারকের ওয়ারেন্টির দাবি করবেন যেভাবে: ফোনে অথবা শোরুমে।"
 ---
 

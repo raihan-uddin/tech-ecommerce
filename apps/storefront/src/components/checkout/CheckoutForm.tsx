@@ -42,6 +42,8 @@ export interface CheckoutFormProps {
   payment: { delivery: PaymentCode | undefined; pickup: PaymentCode | undefined };
   /** Whether the client has a terms / privacy page to link to (lib/content.ts). */
   legalPages: { terms: boolean; privacy: boolean };
+  /** The shop's VAT line (issue 627); absent when it charges no VAT. */
+  vatNote?: string;
   /** A signed-in customer's details and default saved address (#222): starting values only. */
   defaults?: CheckoutDefaults | undefined;
 }
@@ -393,6 +395,9 @@ export function CheckoutForm(p: CheckoutFormProps) {
         {/* Desktop only (phones use the sticky bar); a wrapper, as the button's inline-flex
             would beat `hidden`. */}
         <div className="hidden lg:block">{place("w-full")}</div>
+        {p.vatNote ? (
+          <p className="text-center text-caption text-fg-secondary">{p.vatNote}</p>
+        ) : null}
         <p className="flex items-center justify-center gap-1.5 text-caption text-fg-muted">
           <IconLock size={16} />
           {t("secure")}

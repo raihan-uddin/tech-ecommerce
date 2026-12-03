@@ -11,7 +11,9 @@ import { getCart } from "../../../lib/cart.ts";
 import { lineStockIssue, toCartView } from "../../../lib/cart-view.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { getStockStates } from "../../../lib/data/products.ts";
+import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { routes } from "../../../lib/routes.ts";
+import { vatNote } from "../../../lib/vat.ts";
 
 // Cart page /cart (#201, #202; T-06 198:6717, M07 30:15012, empty F-17 252:45417 / M36 138:2004).
 // Per-shopper, so rendered on every request and never indexed. Launch scope: no coupon, gift
@@ -28,12 +30,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CartPage({ params }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const [t, tCommon, tCategory, raw] = await Promise.all([
+  const [t, tCommon, tCategory, raw, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "cart" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
     getCart(),
+    getStorefrontSettings(),
   ]);
+  const vat = vatNote(storefront?.tax);
   const cart = raw ? toCartView(raw) : null;
 
   const breadcrumb = (
@@ -186,6 +190,11 @@ export default async function CartPage({ params }: Props) {
               {t("checkout")}
             </CheckoutLink>
           </div>
+          {vat ? (
+            <p className="text-center text-caption text-fg-secondary">
+              {tCommon(vat.key, { rate: vat.rate })}
+            </p>
+          ) : null}
           <p className="flex items-center justify-center gap-1.5 text-caption text-fg-muted">
             <IconLock size={16} />
             {t("secure")}

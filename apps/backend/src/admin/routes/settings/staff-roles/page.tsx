@@ -408,6 +408,7 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
           bn: "যাঁরা এখনো আমন্ত্রণ গ্রহণ করেননি। গ্রহণ করলে বেছে নেওয়া রোল পাবেন; পরে ওপরের তালিকায় মিলিয়ে দেখুন।",
         }}
         langSwitch={false}
+        level="h2"
       />
       <Table>
         <Table.Body>

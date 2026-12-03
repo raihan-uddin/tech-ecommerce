@@ -26,6 +26,9 @@ type Option = {
  *
  * `demand {notify_me, product_requests}` (#323): whether the storefront shows the Notify me and
  * Request this product buttons.
+ *
+ * `tax {vat_rate_pct, prices_include_tax}` (#627): the storefront words its VAT line from it and
+ * says nothing at 0 %.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -39,10 +42,17 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     return price ? Number(price.amount) : null;
   };
   const ga4 = await req.scope.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE).getRow("ga4");
+  const tax = (await req.scope
+    .resolve<{ getSetting(key: string): Promise<unknown> }>("shop_settings")
+    .getSetting("tax")) as { vat_rate_pct?: number; prices_include_tax?: boolean } | null;
   res.json({
     storefront: {
       analytics: { ga4_measurement_id: ga4?.settings?.measurement_id ?? null },
       demand: await demandSettings(req.scope),
+      tax: {
+        vat_rate_pct: tax?.vat_rate_pct ?? 0,
+        prices_include_tax: tax?.prices_include_tax !== false,
+      },
       delivery: {
         inside_dhaka: amount(DELIVERY_DHAKA),
         outside_dhaka: amount(DELIVERY_OUTSIDE),

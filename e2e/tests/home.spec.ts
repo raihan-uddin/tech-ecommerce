@@ -122,3 +122,19 @@ test("promo banners link to categories that exist (issue 140)", async ({ page, r
     }
   }
 });
+
+test("info pages end their title with the same shop name as every other page (issue 800)", async ({
+  page,
+}) => {
+  await page.goto("/search?q=camera");
+  await expect(page).toHaveTitle(/ \| \S/);
+  const name = (await page.title()).split(" | ").at(-1)!;
+  for (const [path, start] of [
+    ["/about", "About us"],
+    ["/terms", "Terms and conditions"],
+    ["/bn/about", "আমাদের সম্পর্কে"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page).toHaveTitle(`${start} | ${name}`);
+  }
+});

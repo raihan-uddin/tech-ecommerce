@@ -880,10 +880,16 @@ medusaIntegrationTestRunner({
       it("me/permissions and roles list", async () => {
         const sales = await staffUser(getContainer(), "sales_showroom");
         const me = await call("get", "/admin/me/permissions", sales.headers);
-        expect(me.data).toEqual({
+        expect(me.data).toMatchObject({
           role: "sales_showroom",
           permissions: [...MATRIX.roles.sales_showroom!.permissions].sort(),
         });
+        // Every hidden link really is refused, and an open one is not hidden.
+        expect(me.data.hidden_menu).toEqual(
+          expect.arrayContaining(["/promotions", "/settings/users", "/settings/secret-api-keys"]),
+        );
+        expect(me.data.hidden_menu).not.toContain("/orders");
+        expect((await call("get", "/admin/promotions", sales.headers)).status).toBe(403);
         expect((await call("get", "/admin/roles", sales.headers)).status).toBe(403);
         const owner = await staffUser(getContainer(), "owner");
         const roles = await call("get", "/admin/roles", owner.headers);
@@ -891,6 +897,9 @@ medusaIntegrationTestRunner({
         expect(
           (await call("get", "/admin/me/permissions", owner.headers)).data.permissions,
         ).toEqual(MATRIX.keys);
+        expect(
+          (await call("get", "/admin/me/permissions", owner.headers)).data.hidden_menu,
+        ).toEqual([]);
       });
     });
   },

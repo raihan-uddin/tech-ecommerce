@@ -3,7 +3,7 @@ title: কীভাবে কিনবেন
 slug: how-to-buy
 locale: bn
 status: approved
-seo_title: "কীভাবে কিনবেন | {{business.tradingName}}"
+seo_title: "কীভাবে কিনবেন"
 seo_description: "অনলাইনে অর্ডার করে ক্যাশ অন ডেলিভারিতে পেমেন্ট করুন, অথবা শোরুম থেকে পিকআপ করে শোরুমে পেমেন্ট করুন।"
 ---
 

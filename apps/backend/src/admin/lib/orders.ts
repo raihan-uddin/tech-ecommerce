@@ -102,6 +102,25 @@ export function waitingForCourier(fulfillments: Fulfillment[] | undefined): Fulf
   return (fulfillments ?? []).filter((f) => !f.shipped_at && !f.canceled_at);
 }
 
+export type Payment = {
+  id: string;
+  amount: number;
+  captured_at?: string | null;
+  canceled_at?: string | null;
+};
+
+/**
+ * Cash on Delivery payments nobody has recorded as received, once a parcel was delivered or
+ * collected: until then the courier or the customer still holds the cash (#801).
+ */
+export function cashToRecord(
+  fulfillments: Fulfillment[] | undefined,
+  payments: Payment[] | undefined,
+): Payment[] {
+  const delivered = (fulfillments ?? []).some((f) => f.delivered_at && !f.canceled_at);
+  return delivered ? (payments ?? []).filter((p) => !p.captured_at && !p.canceled_at) : [];
+}
+
 const FULL_LINK: Text = {
   en: "Enter a full link starting with https://",
   bn: "https:// দিয়ে শুরু হওয়া পুরো লিংক দিন",
