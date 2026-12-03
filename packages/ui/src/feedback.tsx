@@ -1,0 +1,118 @@
+import type { HTMLAttributes, ReactNode } from "react";
+import { cx } from "./cx.ts";
+import { IconCheck, IconInfo, IconX } from "./icons/generated.tsx";
+
+export type AlertVariant = "success" | "error" | "warning" | "info";
+
+export const alertTone: Record<AlertVariant, { box: string; icon: string }> = {
+  success: {
+    box: "bg-status-success-soft border-status-success",
+    icon: "text-status-success-text",
+  },
+  error: { box: "bg-status-danger-soft border-status-danger", icon: "text-status-danger-text" },
+  warning: {
+    box: "bg-status-warning-soft border-status-warning",
+    icon: "text-status-warning-text",
+  },
+  info: { box: "bg-status-info-soft border-status-info", icon: "text-status-info-text" },
+};
+
+export function AlertIcon({ variant }: { variant: AlertVariant }) {
+  const cls = cx("mt-0.5", alertTone[variant].icon);
+  if (variant === "success") return <IconCheck size={18} className={cls} />;
+  if (variant === "error") return <IconX size={18} className={cls} />;
+  return <IconInfo size={18} className={cls} />;
+}
+
+export interface AlertProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
+  variant: AlertVariant;
+  title?: ReactNode;
+  children: ReactNode;
+  /** Inline action (e.g. a "Log in" link) on the right. */
+  action?: ReactNode;
+  /**
+   * Announce when it appears after load (form errors, status changes).
+   * Static page notices leave it off.
+   */
+  live?: boolean;
+}
+
+/** Inline alert / notice (Figma Alert 47:19518; checkout "Returning customer?" bar). Server component. */
+export function Alert({
+  variant,
+  title,
+  children,
+  action,
+  live = false,
+  className,
+  ...rest
+}: AlertProps) {
+  const role = live ? (variant === "error" ? "alert" : "status") : undefined;
+  return (
+    <div
+      role={role}
+      className={cx(
+        "flex items-start gap-2.5 rounded-lg border px-4 py-3 text-body text-fg-primary",
+        alertTone[variant].box,
+        className,
+      )}
+      {...rest}
+    >
+      <AlertIcon variant={variant} />
+      <div className="min-w-0 flex-1">
+        {title ? <p className="font-semibold">{title}</p> : null}
+        <div>{children}</div>
+      </div>
+      {action ? <div className="shrink-0">{action}</div> : null}
+    </div>
+  );
+}
+
+/** Loading placeholder block. Decorative (aria-hidden); pulse stops under reduced motion. Server component. */
+export function Skeleton({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      aria-hidden
+      className={cx("rounded-xs bg-line-default motion-safe:animate-pulse", className)}
+      {...rest}
+    />
+  );
+}
+
+export interface EmptyStateProps {
+  /** Large decorative icon, e.g. <IconCart size={24} />. */
+  icon?: ReactNode;
+  title: ReactNode;
+  description?: ReactNode;
+  /** Primary action (e.g. "Continue shopping" ButtonLink). */
+  action?: ReactNode;
+  headingLevel?: 1 | 2 | 3;
+  className?: string;
+}
+
+/** Empty state (empty cart F-17, no search results, empty account lists). Server component. */
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+  headingLevel = 2,
+  className,
+}: EmptyStateProps) {
+  const H = `h${headingLevel}` as "h1" | "h2" | "h3";
+  return (
+    <div className={cx("flex flex-col items-center gap-3 px-4 py-12 text-center", className)}>
+      {icon ? (
+        <span
+          aria-hidden
+          className="flex size-16 items-center justify-center rounded-full bg-brand-primary-soft text-brand-primary-text"
+        >
+          {icon}
+        </span>
+      ) : null}
+      <H className="text-h3 text-fg-primary">{title}</H>
+      {description ? <p className="max-w-100 text-body text-fg-secondary">{description}</p> : null}
+      {action ? <div className="mt-2">{action}</div> : null}
+    </div>
+  );
+}

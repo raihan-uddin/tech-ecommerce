@@ -32,6 +32,11 @@ describe("Pagination", () => {
     expect(pageHref("/c/ip-camera", 2)).toBe("/c/ip-camera?page=2");
     expect(pageHref("/c/ip-camera", 4, "sort=price")).toBe("/c/ip-camera?sort=price&page=4");
   });
+  it("rejects a basePath that is not a same-origin path", () => {
+    expect(() => pageHref("//evil.example/x", 2)).toThrow(/basePath/);
+    expect(() => pageHref("https://evil.example", 2)).toThrow(/basePath/);
+    expect(() => pageHref("c/nvr", 2)).toThrow(/basePath/);
+  });
   it("shows first, last, neighbours and gaps", () => {
     expect(paginationRange(1, 5)).toEqual([1, 2, 3, 4, 5]);
     expect(paginationRange(6, 12)).toEqual([1, null, 5, 6, 7, null, 12]);
@@ -110,5 +115,18 @@ describe("Tabs (WAI-ARIA tabs pattern)", () => {
     await user.keyboard("{ArrowRight}");
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     expect(await axeViolations(container)).toEqual([]);
+  });
+});
+
+describe("Tabs fallback", () => {
+  it("selects the first tab when defaultTab or value does not match", () => {
+    const items = [
+      { id: "a", label: "A", panel: <p>Panel A</p> },
+      { id: "b", label: "B", panel: <p>Panel B</p> },
+    ];
+    const { rerender } = render(<Tabs label="T" items={items} defaultTab="missing" />);
+    expect(screen.getByRole("tab", { name: "A" })).toHaveAttribute("aria-selected", "true");
+    rerender(<Tabs label="T" items={items} value="nope" />);
+    expect(screen.getByRole("tab", { name: "A" })).toHaveAttribute("tabindex", "0");
   });
 });

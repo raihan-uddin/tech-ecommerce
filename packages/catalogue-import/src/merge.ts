@@ -14,7 +14,7 @@ import { compactForm, slugify } from "./text.ts";
 export type Research = {
   id: number;
   brand: string;
-  model_number: string;
+  model_number: string | null;
   name: string;
   category: string;
   subcategory: string;
@@ -22,7 +22,7 @@ export type Research = {
   key_specs: Record<string, string>;
   features: string[];
   image_url: string | null;
-  source_url: string;
+  source_url: string | null;
   confidence: "high" | "medium" | "low";
   discontinued: boolean;
   notes: string;
@@ -69,7 +69,7 @@ export type MergedProduct = {
     short_description: string;
     key_specs: Record<string, string>;
     features: string[];
-    source_url: string;
+    source_url: string | null;
   } | null;
   research: {
     confidence: Research["confidence"];
