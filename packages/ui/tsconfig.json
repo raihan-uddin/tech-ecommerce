@@ -1,4 +1,4 @@
 {
   "extends": "@technova/config/tsconfig/base.json",
-  "include": ["src"]
+  "include": ["src", "test"]
 }
