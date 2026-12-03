@@ -1,0 +1,145 @@
+import type { Context } from "@medusajs/framework/types";
+import {
+  InjectTransactionManager,
+  MedusaContext,
+  MedusaError,
+  MedusaService,
+} from "@medusajs/framework/utils";
+import { Role, RolePermission, StaffSecurity, UserRole } from "./models/rbac";
+
+export type StaffAccess = {
+  role: string | null; // role key; null = no role yet (denied everything)
+  permissions: string[];
+  disabled: boolean;
+};
+
+export type DefaultRoleInput = {
+  key: string;
+  name: Record<string, string>;
+  description: Record<string, string>;
+  permissions: string[];
+};
+
+/** {en, bn} texts are equal (jsonb does not keep key order, so no JSON string compare). */
+function sameText(a: unknown, b: Record<string, string>): boolean {
+  const x = (a ?? {}) as Record<string, unknown>;
+  return Object.keys({ ...x, ...b }).every((k) => x[k] === b[k]);
+}
+
+class StaffRbacModuleService extends MedusaService({
+  Role,
+  RolePermission,
+  UserRole,
+  StaffSecurity,
+}) {
+  /** The user's role, its permission keys and whether the account is disabled. */
+  async getAccess(userId: string): Promise<StaffAccess> {
+    const [[userRole], [security]] = await Promise.all([
+      this.listUserRoles({ user_id: userId }, { relations: ["role", "role.permissions"] }),
+      this.listStaffSecurities({ user_id: userId }),
+    ]);
+    return {
+      role: userRole?.role.key ?? null,
+      permissions: userRole?.role.permissions.map((p) => p.permission_key) ?? [],
+      disabled: security?.disabled ?? false,
+    };
+  }
+
+  /**
+   * Creates or updates the default roles to `roles` (names, descriptions and exact permission
+   * sets). Custom roles (is_default false) are never touched. Idempotent.
+   */
+  @InjectTransactionManager()
+  async upsertDefaultRoles(
+    roles: DefaultRoleInput[],
+    @MedusaContext() sharedContext: Context = {},
+  ): Promise<{ created: string[]; updated: string[] }> {
+    const existing = await this.listRoles(
+      { key: roles.map((r) => r.key) },
+      { relations: ["permissions"] },
+      sharedContext,
+    );
+    const created: string[] = [];
+    const updated: string[] = [];
+    for (const def of roles) {
+      let role = existing.find((r) => r.key === def.key);
+      if (role && !role.is_default) continue; // a custom role that took a default key: leave it
+      if (!role) {
+        role = {
+          ...(await this.createRoles({ ...def, is_default: true }, sharedContext)),
+          permissions: [],
+        };
+        created.push(def.key);
+      } else if (!sameText(role.name, def.name) || !sameText(role.description, def.description)) {
+        await this.updateRoles(
+          { id: role.id, name: def.name, description: def.description },
+          sharedContext,
+        );
+        updated.push(def.key);
+      }
+      const have = new Set(role.permissions.map((p) => p.permission_key));
+      const want = new Set(def.permissions);
+      const remove = role.permissions.filter((p) => !want.has(p.permission_key));
+      const add = def.permissions.filter((k) => !have.has(k));
+      if (remove.length)
+        await this.deleteRolePermissions(
+          remove.map((p) => p.id),
+          sharedContext,
+        );
+      if (add.length) {
+        await this.createRolePermissions(
+          add.map((permission_key) => ({ role_id: role.id, permission_key })),
+          sharedContext,
+        );
+      }
+      if (
+        (remove.length || add.length) &&
+        !created.includes(def.key) &&
+        !updated.includes(def.key)
+      ) {
+        updated.push(def.key);
+      }
+    }
+    return { created, updated };
+  }
+
+  /** Sets the user's one role. Returns the previous role key (for compensation and audit). */
+  @InjectTransactionManager()
+  async setUserRole(
+    userId: string,
+    roleKey: string,
+    @MedusaContext() sharedContext: Context = {},
+  ): Promise<string | null> {
+    const [role] = await this.listRoles({ key: roleKey }, {}, sharedContext);
+    if (!role) throw new MedusaError(MedusaError.Types.INVALID_DATA, `Unknown role: ${roleKey}`);
+    const [current] = await this.listUserRoles(
+      { user_id: userId },
+      { relations: ["role"] },
+      sharedContext,
+    );
+    if (current) {
+      await this.updateUserRoles({ id: current.id, role_id: role.id }, sharedContext);
+    } else {
+      await this.createUserRoles({ user_id: userId, role_id: role.id }, sharedContext);
+    }
+    return current?.role.key ?? null;
+  }
+
+  /** Disables or enables a staff account. Returns the previous value. */
+  @InjectTransactionManager()
+  async setUserDisabled(
+    userId: string,
+    disabled: boolean,
+    @MedusaContext() sharedContext: Context = {},
+  ): Promise<boolean> {
+    const [current] = await this.listStaffSecurities({ user_id: userId }, {}, sharedContext);
+    if (current) {
+      await this.updateStaffSecurities({ id: current.id, disabled }, sharedContext);
+    } else {
+      await this.createStaffSecurities({ user_id: userId, disabled }, sharedContext);
+    }
+    return current?.disabled ?? false;
+  }
+}
+
+export default StaffRbacModuleService;

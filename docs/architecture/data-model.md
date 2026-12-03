@@ -273,6 +273,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `orders.edit` (confirm COD, cancel, notes, tracking no.) | ✔ | ✔ | ✔ | ✔ | | | | | | ✔ |
 | `orders.fulfil` (pack, ship, pickup) | ✔ | ✔ | ✔ | | ✔ | | | | | ✔ |
 | `refunds.create` (post-launch feature; Owner only until then) | ✔ | | | | | | | | | |
+| `payments.mark_paid` (mark a COD / showroom payment as received; lead decision 3 Dec) | ✔ | ✔ | | | | ✔ | | | | |
 | `customers.view` | ✔ | ✔ | ✔ | ✔ | | ✔ | | | ✔ | ✔ |
 | `customers.export` | ✔ | ✔ | | | | ✔ | | | | |
 | `demand.view` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | | ✔ | ✔ |
@@ -308,7 +309,7 @@ Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refunds at
 | source | enum `medusa` \| `payload` \| `system` | |
 | created_at | timestamptz | indexed |
 
-Append-only: no update or delete route, and the DB role used by the app has no `UPDATE`/`DELETE` grant on this table (set by migration).
+Append-only: no update or delete route, and a database trigger (set by migration) rejects every `UPDATE` and `DELETE` on this table, whoever runs it. (The app owns the table, so revoking its own grants would not hold.)
 
 ### 2.11 `theme`: Theme & Layout (#353–#357) · LAUNCH
 | Model | Field | Type | Notes |

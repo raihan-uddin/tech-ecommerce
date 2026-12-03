@@ -1,0 +1,166 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk";
+import { AUDIT_LOG_MODULE } from "../../modules/audit-log";
+import type AuditLogModuleService from "../../modules/audit-log/service";
+
+/** Who did it. Built from the request by `auditActor()` (lib/audit/actor.ts). */
+export type AuditActor = {
+  user_id: string | null; // null = system
+  role: string | null;
+  ip?: string | null;
+  user_agent?: string | null;
+};
+
+export type AuditInput = {
+  actor: AuditActor;
+  action: string; // e.g. price.update, stock.adjust, role.change, order.cancel
+  entity_type: string;
+  entity_id?: string | null;
+  before?: unknown;
+  after?: unknown;
+  source?: "medusa" | "payload" | "system";
+};
+
+export const MASK = "••••";
+
+/**
+ * Words that mark a key as secret (security review M3). Keys are split into words on `-`, `_`
+ * and camelCase, so `api-key`, `access_key_id`, `privateKey`, `signing_key`, `otp` and `pin`
+ * match, while `shipping_address` (which contains "pin") does not.
+ */
+const SECRET_WORDS = new Set([
+  "key",
+  "apikey",
+  "secret",
+  "token",
+  "credential",
+  "credentials",
+  "auth",
+  "authorization",
+  "authorisation",
+  "signature",
+  "private",
+  "otp",
+  "pin",
+  "cvv",
+  "cookie",
+  "session",
+]);
+
+export function isSecretKey(key: string): boolean {
+  const words = key
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .split(/[-_\s.]+/)
+    .filter(Boolean);
+  return words.some((w) => SECRET_WORDS.has(w) || w.startsWith("pass"));
+}
+
+const NUL = String.fromCharCode(0);
+
+/** Masks secret values and strips NUL characters (Postgres json cannot store them, H2). */
+export function maskSecrets(value: unknown): unknown {
+  if (typeof value === "string") return value.replaceAll(NUL, "");
+  if (Array.isArray(value)) return value.map(maskSecrets);
+  if (value && typeof value === "object" && !(value instanceof Date)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [
+        k.replaceAll(NUL, ""),
+        isSecretKey(k) && v !== null && v !== undefined && v !== "" ? MASK : maskSecrets(v),
+      ]),
+    );
+  }
+  return value;
+}
+
+/** Largest stored `before` / `after` (JSON characters); bigger values are cut and flagged. */
+export const MAX_STORED_JSON = 16 * 1024;
+
+function storable(v: unknown): Record<string, unknown> | null {
+  if (v === undefined || v === null) return null;
+  const masked = maskSecrets(v);
+  const json = JSON.stringify(masked);
+  if (json.length > MAX_STORED_JSON) {
+    return { _truncated: true, _size: json.length, head: json.slice(0, MAX_STORED_JSON) };
+  }
+  return (typeof masked === "object" ? masked : { value: masked }) as Record<string, unknown>;
+}
+
+/** The staff member's email at write time; null for the system or a user that is gone. */
+async function actorEmail(container: MedusaContainer, userId: string | null) {
+  if (!userId) return null;
+  const [user] = await container
+    .resolve(Modules.USER)
+    .listUsers({ id: userId }, { select: ["email"], take: 1 });
+  return user?.email ?? null;
+}
+
+/** Writes one entry (secrets masked). Throws on failure: callers decide fail-closed or retry. */
+export async function recordAudit(container: MedusaContainer, input: AuditInput) {
+  return container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE).createAuditEntries({
+    actor_user_id: input.actor.user_id,
+    actor_email: await actorEmail(container, input.actor.user_id),
+    actor_role: input.actor.role,
+    ip: input.actor.ip ?? null,
+    user_agent: input.actor.user_agent?.slice(0, 512) ?? null,
+    action: input.action,
+    entity_type: input.entity_type,
+    entity_id: input.entity_id ?? null,
+    before: storable(input.before),
+    after: storable(input.after),
+    source: input.source ?? "medusa",
+  });
+}
+
+export const AUDIT_RETRY_DELAYS_MS = [200, 1000, 5000];
+
+/**
+ * For core Medusa writes, which have already happened: retries; if the full entry still cannot
+ * be stored (e.g. data Postgres rejects), writes a minimal entry without before/after; only if
+ * that fails too, raises an alert in the log (`[audit] ALERT`, no values) instead of failing the
+ * request (#294 owner rule, security review H2).
+ */
+export async function recordAuditWithRetry(
+  container: MedusaContainer,
+  input: AuditInput,
+  delays = AUDIT_RETRY_DELAYS_MS,
+): Promise<"stored" | "minimal" | "lost"> {
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
+    try {
+      await recordAudit(container, input);
+      return "stored";
+    } catch {
+      if (attempt < delays.length) await new Promise((r) => setTimeout(r, delays[attempt]));
+    }
+  }
+  try {
+    await recordAudit(container, {
+      ...input,
+      before: null,
+      after: { _unstorable: true },
+    });
+    return "minimal";
+  } catch (err) {
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(
+        `[audit] ALERT: entry lost after ${delays.length + 2} attempts: action=${input.action} ` +
+          `entity_type=${input.entity_type} entity_id=${input.entity_id ?? "-"} ` +
+          `actor=${input.actor.user_id ?? "system"} error=${(err as Error).name}`,
+      );
+    return "lost";
+  }
+}
+
+/**
+ * Workflow step for our own modules: the entry is written inside the workflow, so if it cannot
+ * be written the workflow fails and earlier steps are compensated (fail-closed). Put it last.
+ */
+export const recordAuditStep = createStep(
+  "record-audit",
+  async (input: AuditInput, { container }) => {
+    const entry = await recordAudit(container, input);
+    return new StepResponse(entry.id);
+  },
+);

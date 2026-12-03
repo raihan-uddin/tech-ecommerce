@@ -1,0 +1,81 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { canCant, DEFAULT_ROLES, KEY_LABELS, PERMISSION_KEYS, type RoleKey } from "../src/index.ts";
+
+// Column order of the owner-confirmed table in data-model.md §2.9.
+const COLUMNS: RoleKey[] = [
+  "owner",
+  "manager",
+  "order_manager",
+  "sales_showroom",
+  "warehouse_stock",
+  "accounts",
+  "content_seo",
+  "writer",
+  "support_readonly",
+  "developer",
+];
+
+/** Parses the "Default role matrix" markdown table into role → sorted keys. */
+function matrixFromDocs(): Record<string, string[]> {
+  const doc = readFileSync(
+    new URL("../../../docs/architecture/data-model.md", import.meta.url),
+    "utf8",
+  );
+  const section = doc.split("#### Default role matrix")[1]!.split("\n\n")[1]!;
+  const out: Record<string, string[]> = Object.fromEntries(COLUMNS.map((r) => [r, []]));
+  for (const line of section.split("\n").slice(2)) {
+    const cells = line.split("|").slice(1, -1);
+    const keys = [...cells[0]!.matchAll(/`([a-z_.]+)`/g)].map((m) => m[1]!);
+    cells.slice(1).forEach((cell, i) => {
+      if (cell.includes("✔")) out[COLUMNS[i]!]!.push(...keys);
+    });
+  }
+  for (const r of COLUMNS) out[r]!.sort();
+  return out;
+}
+
+describe("default role matrix (#281)", () => {
+  it("matches the owner-confirmed table in data-model.md §2.9", () => {
+    const fromJson = Object.fromEntries(
+      COLUMNS.map((r) => [r, [...DEFAULT_ROLES[r].permissions].sort()]),
+    );
+    expect(fromJson).toEqual(matrixFromDocs());
+  });
+
+  it("has exactly the ten default roles; only Developer is disabled by default", () => {
+    expect(Object.keys(DEFAULT_ROLES).sort()).toEqual([...COLUMNS].sort());
+    expect(COLUMNS.filter((r) => DEFAULT_ROLES[r].disabled_by_default)).toEqual(["developer"]);
+  });
+
+  it("every granted key is a known key, and only the Owner can refund or export the audit log", () => {
+    for (const r of COLUMNS) {
+      for (const k of DEFAULT_ROLES[r].permissions) expect(PERMISSION_KEYS).toContain(k);
+    }
+    const holders = (k: string) => COLUMNS.filter((r) => DEFAULT_ROLES[r].permissions.includes(k));
+    expect(holders("refunds.create")).toEqual(["owner"]);
+    expect(holders("cost.edit")).toEqual(["owner"]);
+    expect(holders("audit.export")).toEqual(["owner"]);
+    expect(holders("cost.view")).toEqual(["owner", "manager", "accounts", "developer"]);
+  });
+
+  it("every role and key has EN and বাংলা texts, and can / can't lists", () => {
+    for (const k of PERMISSION_KEYS) {
+      expect(KEY_LABELS[k]!.en).toBeTruthy();
+      expect(KEY_LABELS[k]!.bn).toMatch(/[ঀ-৿]/);
+    }
+    for (const r of COLUMNS) {
+      const role = DEFAULT_ROLES[r];
+      for (const t of [role.name, role.description]) {
+        expect(t.en).toBeTruthy();
+        expect(t.bn).toMatch(/[ঀ-৿]/);
+      }
+      for (const locale of ["en", "bn"] as const) {
+        const { can, cannot } = canCant(r, locale);
+        expect(can.length + cannot.length).toBe(PERMISSION_KEYS.length);
+        expect(can.length).toBe(role.permissions.length);
+      }
+    }
+    expect(canCant("sales_showroom", "en").cannot).toContain("View cost prices and margins");
+  });
+});
