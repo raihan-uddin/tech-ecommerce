@@ -1,6 +1,6 @@
 # ADR 0002: Medusa v2 as the commerce engine
 
-- **Status:** Proposed (3 Dec 2026), for owner review. Re-checks HANDOFF decision 2.4 against current docs. **The decision holds.** One proposal for the owner, about the RBAC licence, is in §5.
+- **Status:** Proposed (3 Dec 2026), for owner review. Re-checks HANDOFF decision 2.4 against current docs. **The decision holds.** The owner's rule "no paid services or licences" (HANDOFF §2, 3 Dec 2026) rules out Medusa's Enterprise RBAC, so roles and audit are built in-house (§5).
 - **Issues:** #5 (scaffold), #25 (worker), #280–#296 (roles, audit), #213/#217 (customer auth), #491–#528 (payments, D-02), #462–#508 (couriers, D-04), #161 (search), #301 (cash/card price), #279 (Bangla admin)
 
 ## Context
@@ -28,7 +28,7 @@ HANDOFF §2.4 picked Medusa v2 (PostgreSQL) as the backend. The lead asked us to
 ## Findings: Vendure (desk comparison, docs checked 3 Dec 2026)
 | Point | Vendure 3.8.2 (12 Nov 2026) | Medusa 2.23.1 |
 |---|---|---|
-| Licence | **GPL-3.0-or-later** or a paid Vendure Commercial Licence (since 2024; plugins may use other licences via a GPL exception) | MIT core. RBAC, audit and OIDC are Enterprise-licensed. |
+| Licence | **GPL-3.0-or-later** (free) or a paid Vendure Commercial Licence (since 2024; plugins may use other licences via a GPL exception) | MIT core. RBAC, audit and OIDC are Enterprise-licensed. |
 | Roles and permissions | **Built in and free**: Role entity, Permission enum (CRUD per entity), custom permissions (`PermissionDefinition`, `@Allow`), channel-scoped roles. Field restrictions only on custom fields (`requiresPermission`). | Only with the Enterprise licence. Otherwise custom. |
 | Auth | Separate shop and admin strategies; native (email/username + password) only; custom `AuthenticationStrategy`. No built-in 2FA or OTP found. | emailpass/Google/GitHub, custom providers, **built-in MFA**, official phone-OTP tutorial |
 | Payments | `PaymentMethodHandler` (create, settle, cancel, refund); webhooks via a custom NestJS controller | `AbstractPaymentProvider`; built-in webhook route and workflow |
@@ -39,20 +39,32 @@ HANDOFF §2.4 picked Medusa v2 (PostgreSQL) as the backend. The lead asked us to
 | Search | SQL default; Elasticsearch moved to a community package; **Typesense is a paid-plan feature**; Meilisearch only via an unvetted community plugin | Official Meilisearch guide |
 | Community (GitHub stars, 3 Dec 2026) | ~8.6k | ~37.6k |
 
-**Reading of the comparison:** Vendure would save the RBAC module (roughly one sprint of #280's 16 sub-issues) and has permissions that are free and mature. Against that:
+**Reading of the comparison:** under the no-paid-licences rule this comparison matters more, because Vendure's permissions are free and Medusa's are not. Vendure would save the RBAC module (roughly one sprint of #280's 16 sub-issues) and has permissions that are free and mature. Against that:
 - We would switch every API in the backlog to GraphQL. #130, #494, #321, #337 and #367 are all written as REST routes.
 - We would lose Medusa's built-in MFA and the official Meilisearch path.
 - We would accept GPL obligations when the software is installed on client-owned servers (an owner/legal question, #1: who owns each VPS).
 - We would re-plan an S0 that is already broken down for Medusa.
 
-None of the other custom work (payments, couriers, brand, attributes, demand, installation, theme, audit) gets smaller with Vendure. **The evidence does not argue against the HANDOFF decision.**
+None of the other custom work (payments, couriers, brand, attributes, demand, installation, theme, audit) gets smaller with Vendure. With the public launch now on 10 Dec 2026 and engineers already building on Medusa, a switch would cost far more than the RBAC work it saves. **The evidence does not argue against the HANDOFF decision.**
 
 ## Decision
 1. **Keep Medusa v2** (HANDOFF §2.4). Pin `@medusajs/*` to one exact version: **2.23.1** at scaffold time.
+   Stack pins agreed with the lead (3 Dec 2026):
+
+   | Package | Pin |
+   |---|---|
+   | `@medusajs/*` | 2.23.1 exact |
+   | Payload | 3.94.x |
+   | Next.js | ≥ 16.4.5 < 17, Cache Components off |
+   | Node | 26 LTS |
+   | pnpm | 12 |
+   | Turborepo | 2.11 |
+
+   See ADR 0001 and the README version table.
 2. **Run Medusa as two processes** from one image: `server` (HTTP + admin) and `worker` (subscribers, jobs, workflows), with Redis event bus, Redis workflow engine and Redis locking. The Caching Module is off.
 3. **Use what core gives us:** auth module + MFA, payment and fulfilment frameworks, promotions, draft orders, returns, Translation module, S3 file provider on R2, notifications.
 4. **Build custom** (each one is a small Medusa module, provider or workflow; owners in `modules-and-apis.md`):
-   - Access: `rbac` (roles, permission keys, enforcement middleware, field stripping, location scope, break-glass) **unless the owner buys the Enterprise licence (§5)**. We also add the "require MFA for all staff" check and login lockout/password policy.
+   - Access: `rbac` (roles, permission keys, enforcement middleware, field stripping, location scope, break-glass). We also add the "require MFA for all staff" check and login lockout/password policy.
    - `audit` (append-only)
    - Customer identity: `phonepass` auth provider + phone uniqueness (`identity` module); Facebook and Apple providers; phone OTP later
    - Payments: bKash, Nagad, SSLCOMMERZ, COD (with rules), pay at showroom; eligible-methods API, fee lines, amount check, reconciliation job
@@ -62,11 +74,16 @@ None of the other custom work (payments, couriers, brand, attributes, demand, in
    - Search sync to Meilisearch, revalidation calls to the storefront
 5. Admin UI for all of the above = Medusa admin extensions at launch (ADR 0005).
 
-## 5. Proposal for the owner (does not change the decision)
-**Ask Medusa for an Enterprise licence quote that covers RBAC (and audit logs) for self-hosted, per-client installations.**
-- **If affordable per installation:** use the official RBAC. It gives policies, custom roles, scoped assignments, response field filtering and admin guards, and is maintained upstream. Keep only a thin layer of our own: the default role matrix and seeding from `packages/permissions`, the break-glass flow, Payload SSO and the "require MFA" check. Use the official audit logs if they cover our list in #294; otherwise keep our `audit` module. This removes most of #282, #284, #285 and #293 and lowers the security risk of hand-written enforcement.
-- **If not (or no answer by 20 Dec 2026):** build `rbac` + `audit` as #280 describes. To keep a later switch cheap, write our permission keys in Medusa's `resource:operation` style (`product:update`, `variant_cost:read`) rather than `catalogue.edit`. That is a renaming proposal for #281, for the lead and owner.
-- Either way the cost is per client installation, so it also affects the platform pricing model (HANDOFF §5).
+## 5. RBAC: build our own (Enterprise licence rejected)
+Medusa's official RBAC and audit logs need a paid Enterprise licence. The owner's rule (3 Dec 2026) is **free and open-source software and free tiers only**, so that path is closed.
+- **Launch (lead decision, 3 Dec 2026):** a minimal custom layer:
+  - role → permission-key middleware on every `/admin/*` route, deny by default
+  - cost and margin stripping
+  - 10 seeded roles from `packages/permissions/default-matrix.json`
+  - an append-only `audit` module
+  - Cloudflare Access (free) in front of the admin; Medusa core MFA optional per user
+- **After launch:** location scope, break-glass grants, custom-role editor, invite preview, Payload SSO.
+- **Not used:** community RBAC plugins. They are free, but unvetted, and this is a security boundary.
 
 ## Consequences
 - We stay on an MIT core with a large community and REST APIs that the storefront, Medusa admin extensions and the later B · Modern admin can all share (ADR 0005).
@@ -76,7 +93,7 @@ None of the other custom work (payments, couriers, brand, attributes, demand, in
 - No Bangla admin UI at launch; our own extensions can carry Bangla labels.
 
 ## Left out on purpose
-- Medusa Cloud hosting (one VPS per client, HANDOFF §2.5).
+- Medusa Cloud hosting and any Medusa Enterprise feature (paid; owner rule 3 Dec 2026).
 - The Medusa Caching Module (feature-flagged).
 - The Index Module.
 - OIDC SSO.
@@ -112,7 +129,6 @@ None of the other custom work (payments, couriers, brand, attributes, demand, in
 | GitHub stars | GitHub API | 3 Dec 2026 |
 
 **Unverified:**
-- Enterprise licence price and self-hosting terms.
 - Whether RBAC hides core admin pages.
 - A "force MFA for all admins" setting.
 - Whether custom price-rule attributes are accepted in the store pricing context.
