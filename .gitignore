@@ -13,11 +13,18 @@ __pycache__/
 node_modules/
 .next/
 
-# Raw ERP exports (sales/revenue) - kept local only
-data/tmebd/products_raw.tsv
+# Database dumps
 *.sql
 *.dump
 
 # Large raw image downloads (re-creatable; the served set lives in storefront/public/p)
 data/tmebd/images/
 data/tmebd/web/
+
+# Design exports never go in git (use GitHub Releases / local backup)
+*.fig
+*.sketch
+*.xd
+design-backup*/
+*design-exports*/
+.claude/worktrees/

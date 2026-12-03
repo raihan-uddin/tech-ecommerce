@@ -120,7 +120,7 @@ Every automation is a trigger, then optional conditions, then actions, waits and
 
 ## 5. My recommendations as a specialist
 
-1. **Multi-store from day one.** We sell to many clients, so build one admin with a store switcher (B shell) and per-store data, themes and domains. A super-admin view lets *us* push template updates to every client.
+1. *(Superseded 3 Dec 2026: one installation per client, no store switcher; see HANDOFF §2.)* **Multi-store from day one.** We sell to many clients, so build one admin with a store switcher (B shell) and per-store data, themes and domains. A super-admin view lets *us* push template updates to every client.
 2. **Roles and audit log are mandatory.** Showroom staff should never see cost prices or export customers. Log every price change, refund and stock edit.
 3. **AI that drafts, humans who approve.** Copilot writes unique descriptions, Bangla text, SEO meta and Q&A answers. Nothing publishes without approval. This is also our main fix for the duplicate-content risk.
 4. **A margin guard on every price and promotion.** A rule can never push a price below landed cost + X%. The rule builder warns before saving.

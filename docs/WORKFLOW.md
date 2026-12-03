@@ -1,0 +1,121 @@
+# Workflow: how we build
+
+**Agreed:** 3 Dec 2026. This applies to every session and agent. Decisions come from `HANDOFF.md`; this file covers *how* we work.
+
+## 1. Sources of truth
+| Question | Source |
+|---|---|
+| What it looks like | Figma `XlHxTqtXj2tf95Hhx6WPWV`: **283:1159** (desktop master), 283:1160 (mobile/tablet), 142:2 (admin, **B · Modern**), 283:1161 (package builder), 47:19608 (design system) |
+| How it behaves | `docs/*.md` specs |
+| What we build with | `docs/TECH-STACK.md` |
+| What to do next | GitHub issues (epics → sub-issues), milestones = slices |
+| Where we are | `docs/HANDOFF.md` |
+
+## 2. Architecture decisions (3 Dec 2026)
+- **Master design:** 283:1159 for every client. Clients differ only in theme, presets and feature flags (`clients/<id>/`).
+- **One installation per client.** No multi-store switcher. The admin "switcher" (if any) is for showrooms/locations inside one client. "Update all clients" is a release/deploy process, not an admin feature.
+- **Admin at launch: Medusa's ready-made admin** (owner OK'd, 3 Dec 2026). Anything it lacks is added as **Medusa admin extensions** (UI routes and widgets in `apps/backend/src/admin`), styled close to our tokens: installation bands, Theme & Layout, Demand (notify/request), home hero, payment and courier settings, audit log. Content is edited in Payload's admin.
+- **After launch:** our own Next.js admin (`apps/admin`) from Figma 142:2 **B · Modern** replaces it screen by screen (milestone P4). Build launch features API-first so the B screens can reuse them.
+- **CMS:** Payload runs **inside** the storefront Next.js app; its admin is themed and linked from the B icon rail.
+- **Repo layout:**
+  ```
+  apps/storefront   Next.js + Tailwind + Payload
+  apps/admin        Next.js, B · Modern (after launch)
+  apps/backend      Medusa v2 (+ custom modules)
+  packages/ui       shared components
+  packages/tokens   tokens exported from Figma variables
+  clients/<id>/     client.json, theme, logos, presets
+  data/ docs/ tools/
+  ```
+
+## 3. Roles: the team
+Agent definitions live in `.claude/agents/`. Each one reads HANDOFF and this file first, works only on the issues it is given, uses its own branch (and worktree when several run at once), and never merges to `main`.
+
+| Member | Agent | Owns | Issue labels |
+|---|---|---|---|
+| **Owner** | Raihan | Final say on business questions; delegated day-to-day product decisions and merging to the lead (3 Dec 2026) | all |
+| **Lead / product owner** | main Claude session | Decides scope and priorities, briefs agents, reviews, **merges PRs** after guardrails + CI + review pass, keeps HANDOFF current | all |
+| Solution architect | `solution-architect` | System design: architecture, ADRs, data model, API map, tech checks against current docs | `type:research`, design reviews |
+| Product analyst | `product-analyst` | Refines epics before work: testable criteria, splits, open questions into #1 | before each epic |
+| Design-system engineer | `design-system-engineer` | Figma variables → tokens, client themes, fonts, `packages/ui` + Storybook | `area:design` |
+| Backend engineer | `backend-engineer` | Medusa modules, workflows, APIs, RBAC, audit log, settings | `area:backend` |
+| Storefront engineer | `storefront-engineer` | Customer pages from Figma 283:1159/283:1160, `/bn`, page SEO, performance | `area:storefront` |
+| Admin engineer | `admin-engineer` | Medusa admin extensions + Payload admin (launch); B · Modern admin (P4) | `area:admin` |
+| Integrations engineer | `integrations-engineer` | Payments, couriers, SMS/email, analytics, Package Builder engine | `area:integration`, `area:builder` |
+| Data engineer | `data-engineer` | ERP import, catalogue cleanup and research, photos, stock count | `area:data` |
+| DevOps engineer | `devops-engineer` | Monorepo, Docker, CI/CD, VPS, Cloudflare, R2, backups, secrets, access | `area:infra` |
+| Security engineer | `security-engineer` (read-only) | Threat models; reviews of auth, roles, checkout, webhooks, isolation, privacy | auth/payment/access work |
+| Performance engineer | `performance-engineer` | Budgets, k6 load tests, Lighthouse, caching, memory per service | every milestone |
+| Localization specialist | `localization-specialist` | বাংলা strings and glossary, ৳/numerals, `/bn` SEO, Bangla review | any Bangla text |
+| QA engineer | `qa-engineer` | Playwright end-to-end, Figma visual check, accessibility, performance (tests only) | before review |
+| Reviewer | `project-reviewer` (read-only), plus `ecc:security-reviewer` for auth/checkout/payments | PR review against issue and project rules | every PR |
+| SEO | `claude-seo:*` agents | Audits per public page type once pages exist | `area:seo` |
+
+**How a slice runs:** Lead picks the milestone's epic → product-analyst refines it → (solution-architect for design questions) → backend-engineer (API first) → storefront-engineer and/or admin-engineer in parallel worktrees → qa-engineer (+ performance/security/localization checks when relevant) → project-reviewer → fixes → PR → **Owner merges**. At most 3 code-writing agents at once.
+
+Tech stack: `docs/TECH-STACK.md`.
+
+## 4. The slice loop
+1. **Scope:** pick the epic for the current milestone. Confirm the Figma frames and the acceptance criteria in the issue. Owner approves if scope changed.
+2. **Branch:** `feat/<issue#>-<slug>` (or `fix/`, `chore/`). Never commit to `main`.
+3. **Backend first:** model, API and tests.
+4. **Frontend:** `get_design_context` on the frames, then build with `packages/ui` and tokens. **No copied hex or px values.** Every frame on desktop and mobile.
+5. **Check:** typecheck, lint, unit and end-to-end tests, a screenshot compared with Figma, builds for **tmebd and arvex**, Lighthouse for public pages.
+6. **Review:** a reviewer agent; fix findings.
+7. **PR:** template filled, `Closes #n`, CI green. **Lead merges** after a reviewer pass (merge commits, so stacked branches stay valid).
+8. **Close the loop:** tick the sub-issues and update `HANDOFF.md`.
+
+## 5. Git rules
+- Agents may commit and open PRs on feature branches. Only the lead merges to `main` (owner's delegation, 3 Dec 2026), never by pushing directly.
+- Commits are small, with Conventional Commit messages that reference the issue (`feat(store): category filters (#42)`).
+- No secrets in git: use `.env.example` only. (`storefront/.env.local` was once tracked; never repeat that.)
+
+## 6. Issues
+- **Epic** = one vertical feature (label `type:epic`). **Sub-issues** = tasks a single PR can close.
+- Body sections: Summary · Figma · Spec · Details · Acceptance criteria (checkboxes) · Dependencies · Out of scope.
+- Labels: `area:*` (storefront, admin, backend, cms, infra, data, seo, integration, design, builder), `type:*` (epic, feature, chore, client-input, research), `priority:p0|p1|p2`, `platform:mobile`, `client:tmebd|arvex`, `phase:post-launch`.
+- Milestones = slices (S0–S8, then post-launch phases).
+
+## 7. Definition of done
+- Acceptance criteria met on desktop + mobile, EN and বাংলা where in scope
+- Builds and works for both clients with no client-specific code
+- Tests cover the behaviour, CI green, reviewer findings fixed
+- Accessibility: keyboard and contrast checked for new components
+- HANDOFF updated if anything changed that the next session needs
+
+## 8. Design backup
+Figma is the master design, so it must never be the only copy.
+- **Monthly, and after big design changes:** the owner saves a local copy in Figma (*File → Save local copy…*, a `.fig` file). It is attached to a GitHub Release named `design-backup-YYYY-MM`. It is the only editable backup.
+- **Readable copies:** one high-quality PDF per Figma page, and a JPG of every frame with an `INDEX.md`. The PDFs go on the same GitHub Release; the JPGs stay in the owner's local backup folder.
+- **Never commit design exports to git** (`.fig`, PDFs, PNG/JPG/SVG exports, zips). They make every clone huge. Large files go on **GitHub Releases** (not part of git history) or the local backup folder. GitHub issues link to Figma frames instead of embedding images.
+- **Assets:** components with export settings (logos, icons, visiting cards) are exported with ⇧⌘E and sorted by `tools/figma_export_to_ai.py`.
+- **Tokens:** Figma variables live in code in `packages/tokens` (issue A-06).
+
+## 9. How we write code: Karpathy guidelines (mandatory)
+Every code-writing or reviewing agent loads the skill `andrej-karpathy-skills:karpathy-guidelines` first and follows it:
+1. **Think before coding.** State assumptions; if the issue allows two readings, say so in the PR (or ask the lead) instead of picking silently.
+2. **Simplicity first.** Minimum code for the issue: no speculative features, abstractions or config nobody asked for. If 200 lines could be 50, rewrite.
+3. **Surgical changes.** Every changed line traces to the issue. Don't reformat or "improve" neighbouring code; mention unrelated problems instead of fixing them.
+4. **Goal-driven.** Turn acceptance criteria into tests first, then make them pass; write a short plan with a check for each step.
+
+`project-reviewer` rejects PRs that add unrequested scope, speculative abstractions or unrelated changes.
+
+## 10. Monitoring: keeping everything on track
+| Layer | What | Where |
+|---|---|---|
+| **Prevent** | Git hooks block commits/pushes to `main`, design exports, files > 5 MB, `.env` files and obvious secrets; Conventional Commit messages | `.githooks/` (run `tools/guardrails/install.sh` once per clone; worktrees inherit it) |
+| **Prevent** | The same checks + gitleaks + branch-name check on every PR | `.github/workflows/guardrails.yml` |
+| **Detect** | One-command status: milestones (progress, overdue), PRs (CI, conflicts, waiting > 3 days), branches without PRs, in-progress/blocked issues, recent CI failures, open owner decisions | `python3 tools/status/status.py` |
+| **Detect** | Daily status issue "📊 Project status", updated 08:00 Dhaka | `.github/workflows/daily-status.yml` (runs once merged to `main`) |
+| **Respond** | Status labels `status:in-progress`, `status:blocked`, `status:in-review` set by whoever starts, blocks or opens a PR on an issue | GitHub issues |
+
+### Keeping CI free
+GitHub private repos on a personal account include 2,000 Actions minutes a month; with **no payment method / spending limit $0**, CI stops at the limit and is **never charged**. To stay well inside it:
+- Every workflow uses `concurrency` with `cancel-in-progress` and a `timeout-minutes`.
+- Docs-only changes (`docs/**`, `*.md`) skip build/test CI via `paths-ignore`; heavy jobs (e2e, Lighthouse, both-client matrix) run on pull requests only, not on every branch push.
+- pnpm store and Turborepo caches are restored in CI.
+- Secret scanning uses the free gitleaks CLI, not a licensed action.
+- If minutes ever run short: register a **self-hosted runner** on the dev Mac (free, no minutes used) instead of paying.
+- `python3 tools/status/status.py` shows recent CI runs; check minutes used under GitHub → Settings → Billing.
+
+**Routine.** The lead runs the status script at the start of every session and after every agent report; blocked items and owner questions are asked to the owner in the chat, not left in issues. Agents push after each deliverable so a restart loses nothing.

@@ -1,0 +1,32 @@
+name: Guardrails
+on:
+  pull_request:
+concurrency:
+  group: guardrails-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  guardrails:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Files in this PR (design exports, size, secrets)
+        run: |
+          git diff --name-only --diff-filter=ACM origin/${{ github.base_ref }}...HEAD > changed.txt
+          cat changed.txt
+          [ -s changed.txt ] || exit 0
+          tr '\n' '\0' < changed.txt | xargs -0 bash tools/guardrails/check-files.sh
+      - name: Secret scan (gitleaks CLI, free and open source)
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks git --log-opts="origin/${{ github.base_ref }}..HEAD" --redact --no-banner
+      - name: Branch name and issue link
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          echo "$HEAD" | grep -Eq '^(feat|fix|chore|docs|design|test|refactor|perf|ci)/' || { echo "Branch must be type/<issue#>-<slug>"; exit 1; }
+          echo "$BODY" | grep -Eiq '(closes|fixes|resolves|refs|issue:?) *#[0-9]+' || echo "::warning::PR body should reference an issue (Closes #n)"

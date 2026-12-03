@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Guardrails before every commit (humans and agents). Install: tools/guardrails/install.sh
+branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+if [ "$branch" = "main" ]; then
+  echo "✖ Don't commit to main. Create a branch: feat|fix|chore/<issue#>-<slug> (docs/WORKFLOW.md §5)"; exit 1
+fi
+files=$(git diff --cached --name-only --diff-filter=ACM)
+[ -z "$files" ] && exit 0
+root=$(git rev-parse --show-toplevel)
+cd "$root" && echo "$files" | tr '\n' '\0' | xargs -0 bash tools/guardrails/check-files.sh || { echo "Commit blocked by guardrails."; exit 1; }

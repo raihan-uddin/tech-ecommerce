@@ -1,0 +1,1485 @@
+{
+ "area": "A",
+ "epics": [
+  {
+   "id": "A-01",
+   "title": "Monorepo, local dev and client config",
+   "milestone": "S0 · Foundation",
+   "labels": [
+    "type:epic",
+    "area:infra",
+    "priority:p0"
+   ],
+   "depends_on": [],
+   "body": "## Summary\nSet up the one repository every client is built from: apps, packages, clients/<id>/ config, local docker services and the test harness, so every later slice starts from a working skeleton.\n## Figma\n- none (no UI)\n## Spec\n- docs/WORKFLOW.md §2 (repo layout), §5 (git rules), §6 (issues), §7 (definition of done)\n- docs/HANDOFF.md §2.1–2.4, §3 Code\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Sprint 0 Shared/Backend\n## Details\n- Layout: `apps/storefront` (Next.js + Tailwind + Payload), `apps/backend` (Medusa v2), `apps/admin` (placeholder, P4), `packages/ui`, `packages/tokens`, `clients/<id>/`, `data/`, `docs/`, `tools/`.\n- Node from Homebrew (`/opt/homebrew/bin`); nvm Node 14 is broken on the dev Mac.\n- One installation per client: everything client-specific lives in `clients/<id>/`; no client-specific code paths.\n- Note: the Build Plan's Sprint 0 list still names `storefront/ backend/ cms/`; WORKFLOW.md (3 Dec) supersedes it with `apps/*`.\n## Acceptance criteria\n- [ ] `pnpm i && pnpm dev` starts backend, storefront and services locally from a clean clone (README steps)\n- [ ] `CLIENT_ID=tmebd` and `CLIENT_ID=arvex` both build with no code changes\n- [ ] Unit, integration and e2e test commands exist and run green on the skeleton\n- [ ] No secrets in git; `.env.example` documents every variable\n## Dependencies\n- none (first epic)\n## Out of scope\n- Payload collections (D)\n- Storefront pages (B)\n- Medusa admin extensions (C)",
+   "subs": [
+    {
+     "title": "Repo: monorepo scaffold with workspaces",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nCreate the pnpm + Turborepo workspace with the agreed folders and shared TypeScript, ESLint and Prettier config.\n## Figma\n- none (no UI)\n## Spec\n- docs/WORKFLOW.md §2 Repo layout\n## Details\n- pnpm workspaces: `apps/*`, `packages/*`; Turborepo pipelines `build`, `dev`, `lint`, `typecheck`, `test`.\n- `packages/config` (tsconfig base, eslint, prettier) shared by all apps.\n- `.nvmrc`/`engines` pin Node LTS (Homebrew); `packageManager` field pins pnpm.\n- Root README: prerequisites, first run, scripts, folder map.\n- Remove leftovers of the old `storefront/` prototype from the working tree (already deleted, keep history only).\n## Acceptance criteria\n- [ ] `pnpm -w turbo run lint typecheck build` passes on the empty apps\n- [ ] README first-run steps work on a clean Mac with Homebrew Node\n- [ ] Folder layout matches WORKFLOW.md §2\n## Dependencies\n- none\n## Out of scope\n- App code"
+    },
+    {
+     "title": "Repo: docker compose for local services",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nOne `docker compose up` gives PostgreSQL, Redis, Meilisearch and an S3-compatible store (MinIO) for local dev and CI.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Services: postgres 16 (DBs `medusa`, `payload`), redis 7, meilisearch (master key from env), minio (bucket `media-local`) as the R2 stand-in.\n- Named volumes, healthchecks, `.env.example` values, `make`/pnpm scripts `services:up|down|reset`.\n- Same compose file (profile `ci`) is reused by CI e2e jobs.\n- Optional read-only access to local MySQL ERP DBs (`tmebd_prod`, `arvex`) via host network for the import scripts.\n## Acceptance criteria\n- [ ] `pnpm services:up` brings all services healthy in < 60 s\n- [ ] Backend and storefront connect using only `.env.example` defaults\n- [ ] `services:reset` wipes volumes safely (asks for confirmation)\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Backend: Medusa v2 scaffold with BD region and showroom location",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:feature",
+      "area:backend",
+      "priority:p0"
+     ],
+     "body": "## Summary\nInstall Medusa v2 in `apps/backend` with PostgreSQL and Redis, and seed the base store setup: Bangladesh region in BDT, tax/VAT setting, sales channel, showroom stock location and the first admin user.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §2.4, §2.6\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Sprint 0 Backend\n## Details\n- Medusa v2 with Redis event bus, cache and workflow engine modules; server and worker modes split (`MEDUSA_WORKER_MODE`).\n- Seed script (idempotent, reads `clients/<id>/client.json`): store name, default currency BDT (no decimals shown), region Bangladesh (country `bd`), tax region with VAT rate from client config (default 0% until confirmed), sales channel `web`, stock location = showroom address from client config, shipping profile default.\n- First admin user from env (`ADMIN_EMAIL`, `ADMIN_PASSWORD`), never committed.\n- `/health` endpoint for monitoring.\n- Medusa admin served at `/app` (to be fronted by an admin subdomain in A-03).\n## Acceptance criteria\n- [ ] `pnpm --filter backend dev` serves store API, admin and `/health`\n- [ ] Seed run twice leaves one region, one location, one channel (idempotent)\n- [ ] Integration test asserts region currency BDT and country bd\n- [ ] Admin login works locally\n## Dependencies\n- Repo: monorepo scaffold\n- Repo: docker compose for local services\n## Out of scope\n- Payment and courier providers (D)\n- Roles/permissions (C)"
+    },
+    {
+     "title": "Storefront: Next.js app scaffold wired to Medusa",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nCreate `apps/storefront` (Next.js App Router, TypeScript, Tailwind) with the Medusa JS SDK client, env handling and the client-config loader, ready for B to build pages and D to mount Payload.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Next.js (App Router, RSC), Tailwind using the `packages/tokens` preset, `packages/ui` imported.\n- `lib/medusa.ts` SDK client with publishable key; server-only env validation (zod).\n- `lib/client.ts` reads the active `clients/<id>/client.json` at build time (`CLIENT_ID`).\n- Placeholder home page rendering store name and one product from the API to prove the wiring.\n- Leaves a mount point for Payload (D) and the i18n routing from A-08.\n## Acceptance criteria\n- [ ] Storefront renders a product name fetched from the local Medusa\n- [ ] Builds for tmebd and arvex with different store names\n- [ ] Typecheck and lint pass\n## Dependencies\n- Backend: Medusa v2 scaffold with BD region and showroom location\n## Out of scope\n- Real pages (B)\n- Payload install (D)"
+    },
+    {
+     "title": "Clients: client.json schema and loader",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:feature",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nDefine `clients/<id>/client.json` (validated schema) holding everything that differs per client, plus TMEBD and Arvex instances.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §1, §2.2–2.3, §2.6\n- docs/WORKFLOW.md §2\n- old reference: `git show 3829e06:storefront/src/lib/site.ts`\n## Details\n- Fields: id, legal name, display name, domain(s), contact (phone, email, address, geo, opening hours), showroom(s), legal ids (trade licence, TIN, BIN, DBID), default theme preset id, appearance default, fonts, home layout, hero, header/logo option, login style, card style, feature flags (`packageBuilder`, `installation`, `emi`, `quantityPrices`, `dealerMode`, `smsOtp`), locales (`en`, `bn`), currency, social links, analytics ids placeholders.\n- TMEBD: The Mihan Engineer’s, 583 Anamika Concorde 1st floor Shop 243–245, 01832-298761, tmebd.com, installation=true.\n- Arvex: Arvex Technologies, Shop 202, 01609-254301, info@arvextech.com, arvextech.com, installation=false (supply & delivery wording).\n- zod schema in `packages/config`, JSON Schema exported for editor validation; build fails on invalid config.\n- These are defaults; runtime Theme & Layout overrides from admin belong to C.\n## Acceptance criteria\n- [ ] Invalid client.json fails the build with a readable error\n- [ ] Both clients validate\n- [ ] Unit tests cover schema defaults and feature-flag reads\n- [ ] No client name appears in code outside `clients/`\n## Dependencies\n- none\n## Out of scope\n- Admin Theme & Layout switch (C)"
+    },
+    {
+     "title": "Clients: export logo and web icon packs into clients folders",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:design",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nExport the web logo packs from Figma into `clients/tmebd/brand/` and `clients/arvex/brand/` (header, dark header, mobile, footer, square, icon, favicons, apple-touch, android-chrome, maskable, OG image, social avatar, email header).\n## Figma\n- [TMEBD · 00b Web Logo Pack (export-ready sizes)](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=70-19484) (70:19484)\n- [TMEBD · 00 Logo Kit](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=62-18796) (62:18796)\n- [TMEBD · 00c Header Logo Options A–D](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=73-19796) (73:19796)\n- [Arvex · 00b Web Logo Pack](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=71-17926) (71:17926)\n- [Arvex · 00 Logo Kit](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=62-36591) (62:36591)\n- [Arvex · 00c Header Logo Options A–D](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=73-38504) (73:38504)\n- [App icons & avatars](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=62-37151) (62:37151)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Files per client: `logo-header.svg`, `logo-header-dark.svg`, `logo-mobile.svg`, `logo-footer.svg`, `logo-square.svg`, `icon.svg`, `favicon.svg`, `favicon-16/32/48.png`, `apple-touch-icon.png`, `android-chrome-192/512.png`, `maskable-icon-512.png`, `og-image-1200x630.png`, `social-avatar-400.png`, `email-header-600x120.png`.\n- Export via Figma export settings (already on all components) or `tools/figma_export_to_ai.py`; SVGs optimised with SVGO, text outlined.\n- `site.webmanifest` generated per client from client.json (name, theme colour).\n- Header logo option A–D stays a setting (C); all four are exported.\n## Acceptance criteria\n- [ ] All listed files exist for both clients and are referenced from client.json\n- [ ] SVGs render identically to Figma at 1× and 2× (spot check)\n- [ ] Manifest validates in Lighthouse\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Repo: tests harness (unit, integration, e2e)",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nSet up Vitest for packages/storefront, Medusa's integration test runner for the backend and Playwright for end-to-end tests, with one sample test each.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Vitest + Testing Library for `packages/ui` and storefront units.\n- `@medusajs/test-utils` integration tests against a throwaway Postgres DB.\n- Playwright: desktop 1440 and mobile 390 projects, base URL from env, trace on failure; fixtures for seeded products.\n- Test data seed (`pnpm seed:test`): 20 fixture products from the researched catalogue.\n## Acceptance criteria\n- [ ] `pnpm test`, `pnpm test:integration`, `pnpm test:e2e` all pass locally on the skeleton\n- [ ] Playwright runs desktop and mobile projects\n## Dependencies\n- Backend: Medusa v2 scaffold with BD region and showroom location\n- Storefront: Next.js app scaffold wired to Medusa\n## Out of scope\n- none"
+    },
+    {
+     "title": "Repo: GitHub hygiene, templates and branch protection",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nPR and issue templates, labels, milestones, CODEOWNERS, branch protection on `main` and the contributor guide (coding standards, branching, commits).\n## Figma\n- none (no UI)\n## Spec\n- docs/WORKFLOW.md §4–§7\n## Details\n- PR template: summary, `Closes #n`, screenshots desktop/mobile vs Figma, both clients built, tests, checklist from Definition of Done.\n- Issue templates: epic, feature, chore, client-input, research (sections Summary · Figma · Spec · Details · Acceptance criteria · Dependencies · Out of scope).\n- Labels and milestones created by a script from this backlog (idempotent).\n- Branch protection: PR required, CI green, owner review; no direct pushes to `main`.\n- CONTRIBUTING.md: branch names `feat|fix|chore/<issue#>-<slug>`, Conventional Commits with issue ref, no copied hex/px, Homebrew Node.\n- `.gitignore` covers `.env*` except `.env.example` (storefront/.env.local was once tracked; never again); enable GitHub secret scanning.\n## Acceptance criteria\n- [ ] Direct push to main is rejected\n- [ ] New PR shows the template\n- [ ] All labels and milestones from the brief exist\n- [ ] Secret scanning enabled\n## Dependencies\n- none\n## Out of scope\n- none"
+    }
+   ]
+  },
+  {
+   "id": "A-02",
+   "title": "CI/CD pipeline and release process",
+   "milestone": "S0 · Foundation",
+   "labels": [
+    "type:epic",
+    "area:infra",
+    "priority:p0"
+   ],
+   "depends_on": [
+    "A-01"
+   ],
+   "body": "## Summary\nEvery PR is checked automatically (types, lint, tests, both client builds, Lighthouse), and each client deploys with one command (`deploy tmebd`). Shipping the template to all clients is a release process, not an admin feature.\n## Figma\n- none (no UI)\n## Spec\n- docs/WORKFLOW.md §2 (\"Update all clients\" is a release/deploy process), §4.5 Check\n- docs/technical-seo-spec.md §8 (Lighthouse CI on every release)\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Sprint 0 Shared (CI/CD, `deploy tmebd`)\n## Details\n- GitHub Actions; images pushed to GHCR; deploy over SSH to the client's VPS with Docker Compose.\n- Staging auto-deploys from `main`; production deploys a tagged release after manual approval.\n## Acceptance criteria\n- [ ] A PR cannot merge unless CI is green\n- [ ] `pnpm deploy tmebd --env staging` deploys and runs migrations\n- [ ] A failed deploy rolls back to the previous release\n- [ ] Lighthouse thresholds are enforced\n## Dependencies\n- A-01\n## Out of scope\n- none",
+   "subs": [
+    {
+     "title": "CI: typecheck, lint, unit tests and builds for both clients",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nGitHub Actions workflow on every PR: install with cache, typecheck, lint, unit tests, backend integration tests (Postgres service) and storefront builds in a matrix for tmebd and arvex.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Turborepo remote/local cache; only affected packages run.\n- Matrix `CLIENT_ID: [tmebd, arvex]` for the storefront build.\n- Lint includes the no-hard-coded-colour rule from A-06.\n- Job summary lists failing package.\n## Acceptance criteria\n- [ ] Runs in < 10 min on a typical PR\n- [ ] Fails when either client build fails\n- [ ] Required status check on main\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "CI: Playwright end-to-end job",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nRun Playwright e2e against docker services, a seeded backend and the built storefront on every PR touching apps/.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Compose profile `ci`; seed fixtures; desktop + mobile projects.\n- Upload traces, screenshots and videos as artifacts on failure.\n- Flaky test quarantine tag `@flaky` reported but non-blocking.\n## Acceptance criteria\n- [ ] E2E job is a required check\n- [ ] Artifacts are attached on failure\n## Dependencies\n- Repo: tests harness (unit, integration, e2e)\n## Out of scope\n- none"
+    },
+    {
+     "title": "CI: Lighthouse CI budgets for public page types",
+     "milestone": "S2 · Category, filters & search",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "area:seo",
+      "priority:p0"
+     ],
+     "body": "## Summary\nLighthouse CI on home, category, product and checkout (mobile profile) with the launch thresholds; the build fails if scores drop.\n## Figma\n- none (no UI)\n## Spec\n- docs/technical-seo-spec.md §8\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Launch checklist (Performance ≥ 90, SEO 100, Accessibility ≥ 95)\n## Details\n- `lighthouserc` with URLs for both clients; assertions: performance ≥ 90, SEO = 100, accessibility ≥ 95, best practices ≥ 90.\n- Budgets: JS per page (initial ≤ 170 KB gzip, to tune), LCP < 2.5 s, CLS < 0.1, TBT proxy for INP.\n- Starts with home/category in S2, adds product (S3) and checkout (S4) as they exist.\n- Report uploaded to temporary public storage and linked in the PR.\n## Acceptance criteria\n- [ ] Assertion failure fails CI\n- [ ] Report link appears on the PR\n- [ ] Both clients are measured\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Deploy: one-command deploy per client and environment",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:feature",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\n`pnpm deploy <client> --env staging|production` builds images, pushes to GHCR, deploys to the client's server with Docker Compose, runs Medusa migrations and Payload migrations, and health-checks.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Images: `backend` (server), `backend-worker`, `storefront`; tagged with git SHA + client.\n- Per-client env files live on the server (or GitHub environment secrets), never in git.\n- Steps: pull → migrate (with pre-deploy DB snapshot) → start new containers → health check → switch → keep previous images for rollback.\n- `pnpm rollback <client> --env …` restores the previous release (DB restore is manual and documented).\n- Staging: auto on merge to main; production: GitHub environment with required owner approval.\n## Acceptance criteria\n- [ ] Deploying staging twice in a row is a no-op apart from restart\n- [ ] Health check failure aborts and keeps the old release running\n- [ ] Rollback command tested once on staging\n## Dependencies\n- A-03 Hosting: staging VPS provisioned\n## Out of scope\n- none"
+    },
+    {
+     "title": "Release: versioning, changelog and update-all-clients process",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p1"
+     ],
+     "body": "## Summary\nDocument and script how a template release goes to every client: semantic version tags, changelog, staging first, then each client's production in turn.\n## Figma\n- none (no UI)\n## Spec\n- docs/WORKFLOW.md §2 (update all clients is a release process)\n## Details\n- Release Please or changesets for version + CHANGELOG.\n- `pnpm release:rollout` deploys the tag to each client listed in `clients/*` with a pause and health check between them.\n- Migration notes required for breaking data changes.\n- Runbook in `docs/RELEASE.md`.\n## Acceptance criteria\n- [ ] A tag produces a changelog entry\n- [ ] Rollout script deploys to tmebd then arvex staging in sequence\n- [ ] docs/RELEASE.md exists\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "CI: dependency and security scanning",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p1"
+     ],
+     "body": "## Summary\nDependabot (or Renovate) for npm and Docker images, `pnpm audit` and CodeQL on PRs, weekly grouped updates.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Group minor/patch updates weekly; Medusa and Next.js majors manual.\n- Fail CI on high/critical advisories in production deps.\n- Docker base images pinned by digest.\n## Acceptance criteria\n- [ ] Weekly update PRs appear\n- [ ] A known-vulnerable dependency fails CI in a test branch\n## Dependencies\n- none\n## Out of scope\n- none"
+    }
+   ]
+  },
+  {
+   "id": "A-03",
+   "title": "Hosting, Cloudflare and media storage",
+   "milestone": "S0 · Foundation",
+   "labels": [
+    "type:epic",
+    "area:infra",
+    "priority:p0"
+   ],
+   "depends_on": [
+    "A-01",
+    "A-15"
+   ],
+   "body": "## Summary\nRun each client on its own installation: a staging VPS from Sprint 0 and a production VPS in Singapore (4 vCPU / 8 GB) behind Cloudflare, with images on R2. Target cost US$45–75 a month for TMEBD.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §2.1, §2.5\n- docs/technical-seo-spec.md §1 (static generation + Cloudflare cache, on-demand revalidation), §6 robots per client\n- docs/seo-research.md §2.3 infrastructure footprint, §4.10 AI crawler policy\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Sprint 0 Shared, S7, Running costs\n## Details\n- Hostnames per client: `www` (storefront + Payload admin at `/cms`), `api` (Medusa store API), `admin` (Medusa admin), `media` (R2), `staging.*` equivalents.\n- Arvex may share the staging server and, at first, the production server as a separate installation (Build Plan).\n## Acceptance criteria\n- [ ] Staging TMEBD reachable over HTTPS behind auth with noindex\n- [ ] Production server provisioned and load-tested before soft launch\n- [ ] Images served from R2 through Cloudflare\n- [ ] Monthly cost within the Build Plan range\n## Dependencies\n- A-01\n- A-12 Client inputs: domain/DNS control and hosting payment card\n## Out of scope\n- none",
+   "subs": [
+    {
+     "title": "Hosting: staging VPS provisioned and hardened",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nProvision the small staging VPS in Singapore with Docker, a reverse proxy and baseline hardening; deploy the skeleton apps to it.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Provider decided by owner (e.g. Hetzner SG, DigitalOcean SG, Vultr SG); paid with the owner's international card.\n- Ubuntu LTS, non-root deploy user, SSH keys only, password auth off, ufw (80/443/22 from allow-list), fail2ban, unattended-upgrades, swap, timezone Asia/Dhaka for logs.\n- Caddy or Nginx reverse proxy with Cloudflare origin certificates; only Cloudflare IPs allowed on 80/443.\n- Postgres, Redis, Meilisearch not exposed publicly (docker network only).\n- Provisioning as code (Ansible or cloud-init script) in `infra/` so production and Arvex reuse it.\n## Acceptance criteria\n- [ ] Server rebuild from the script works\n- [ ] Port scan shows only 22 (allow-listed) and 80/443 (Cloudflare)\n- [ ] Skeleton apps reachable at staging hostnames\n## Dependencies\n- Client inputs: hosting provider account and payment card\n## Out of scope\n- none"
+    },
+    {
+     "title": "Cloudflare: zone, DNS, SSL and cache rules per client",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "area:seo",
+      "priority:p0"
+     ],
+     "body": "## Summary\nSet up the client's Cloudflare zone: DNS records, Full (strict) SSL, HSTS, cache rules for static catalogue pages, bypass for dynamic paths and canonical host redirects.\n## Figma\n- none (no UI)\n## Spec\n- docs/technical-seo-spec.md §1, §2\n- docs/seo-research.md §2.3\n## Details\n- DNS for www/apex/api/admin/media/staging; apex → www 301 (or the reverse, decided once, matching the trailing-slash/canonical policy).\n- Cache: HTML for catalogue pages cached at edge with `s-maxage` + purge on change; bypass for `/cart`, `/checkout`, `/account`, `/api`, `/payment/*`, `/cms`, admin host, any request with session cookies.\n- Brotli, HTTP/3, Always Use HTTPS, min TLS 1.2.\n- Configuration recorded in `infra/cloudflare.md` (or Terraform) so Arvex repeats it.\n- Any non-canonical host 301s to the canonical domain.\n## Acceptance criteria\n- [ ] `curl -I` shows cache HIT on a category page second load and BYPASS on /cart\n- [ ] SSL Labs grade A\n- [ ] http and apex variants 301 to the canonical URL\n## Dependencies\n- Client inputs: domain and DNS control (tmebd.com)\n## Out of scope\n- none"
+    },
+    {
+     "title": "Cloudflare: AI crawler, bot and staging protection settings",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "area:seo",
+      "priority:p0"
+     ],
+     "body": "## Summary\nMake sure search and AI-search crawlers are allowed (Cloudflare blocks AI crawlers by default on new zones) while staging stays private and noindexed.\n## Figma\n- none (no UI)\n## Spec\n- docs/seo-research.md §2.3, §4.10\n- docs/technical-seo-spec.md §6 (robots per client with AI crawler switches)\n## Details\n- Turn off the default AI-crawler block; allow Googlebot, Bingbot, OAI-SearchBot, PerplexityBot, Claude-SearchBot; training bots per the client's robots.txt setting.\n- Bot Fight Mode off (it blocks verified bots and link previews); WAF managed rules on; rate limiting on `/auth`, `/store/customers`, checkout and payment callbacks.\n- Staging: Cloudflare Access (or HTTP basic auth) + `X-Robots-Tag: noindex, nofollow` on every response.\n- robots.txt content itself is generated by the storefront (B/D); this sub covers the edge settings only.\n## Acceptance criteria\n- [ ] Staging returns 401/Access challenge to anonymous users and noindex headers\n- [ ] Google Rich Results Test and an OAI-SearchBot UA fetch production pages with 200\n- [ ] Rate limit triggers on 30 login attempts/min from one IP\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Media: R2 buckets and Medusa file provider",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:feature",
+      "area:infra",
+      "area:backend",
+      "priority:p0"
+     ],
+     "body": "## Summary\nStore product and CMS images in a per-client Cloudflare R2 bucket via Medusa's S3 file provider, served from `media.<domain>` through Cloudflare.\n## Figma\n- none (no UI)\n## Spec\n- docs/technical-seo-spec.md §8 (AVIF/WebP, srcset)\n- docs/seo-research.md §2.2 image pipeline (per-tenant paths and alt text)\n## Details\n- Buckets: `<client>-media` (public via custom domain), `<client>-backups` (private, separate API token).\n- Medusa `@medusajs/file-s3` provider with R2 endpoint; Payload upload adapter to the same bucket under `cms/` (D wires Payload).\n- Object keys `products/{product-slug}-{n}.{ext}`; tenant-specific names (never share files across clients).\n- Next.js image loader for Cloudflare Images/Image Resizing or a self-hosted sharp loader producing AVIF/WebP with explicit sizes; decision recorded.\n- MinIO locally (A-01) with the same config.\n## Acceptance criteria\n- [ ] Uploading a product image in Medusa admin stores it in R2 and serves it from media host\n- [ ] Storefront gets AVIF with srcset for a product image\n- [ ] Backup bucket is not publicly readable\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Cache: on-demand revalidation and Cloudflare purge on change",
+     "milestone": "S2 · Category, filters & search",
+     "labels": [
+      "type:feature",
+      "area:infra",
+      "area:backend",
+      "priority:p0"
+     ],
+     "body": "## Summary\nWhen price, stock, product content, category or CMS content changes, revalidate the affected Next.js pages and purge them from Cloudflare.\n## Figma\n- none (no UI)\n## Spec\n- docs/technical-seo-spec.md §1, §6 (lastmod, IndexNow on publish/price change)\n## Details\n- Medusa subscribers on `product.updated`, `inventory-level.updated`, `price` changes, `product-category.updated` → call storefront `/api/revalidate` with tags (`product:{handle}`, `category:{handle}`, `home`, `sitemap`).\n- Storefront route verifies a shared secret, calls `revalidateTag`, then Cloudflare purge-by-URL (API token scoped to the zone).\n- Payload `afterChange` hooks call the same endpoint (D wires the hooks).\n- Emits an internal event the IndexNow/sitemap job (D) can listen to.\n- Debounce bulk edits (CSV stock upload) into one purge batch.\n## Acceptance criteria\n- [ ] Changing a price in admin shows on the product page within 60 s without a deploy\n- [ ] Bulk stock CSV of 500 rows triggers ≤ 5 purge calls\n- [ ] Invalid secret returns 401\n## Dependencies\n- Cloudflare: zone, DNS, SSL and cache rules per client\n## Out of scope\n- none"
+    },
+    {
+     "title": "Hosting: production VPS for TMEBD",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nProvision the production server (Singapore, 4 vCPU / 8 GB) from the same scripts, with production secrets, tuned Postgres and separate admin hostname.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §2.5\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · S7 production server, Running costs\n## Details\n- Same provisioning script as staging; bigger disk for DB + logs; Postgres tuned (shared_buffers ~2 GB, work_mem, connection pooling via pgbouncer if needed).\n- Medusa server and worker containers, storefront with 2 replicas behind the proxy.\n- Production env secrets: payment and courier live keys (D) stored only on the server/GitHub environment.\n- Admin host restricted (see A-15).\n## Acceptance criteria\n- [ ] Production deploy works via `pnpm deploy tmebd --env production`\n- [ ] Load test (A-13) passes on this server\n- [ ] Server cost recorded against the Build Plan budget\n## Dependencies\n- Hosting: staging VPS provisioned and hardened\n- Deploy: one-command deploy per client and environment\n## Out of scope\n- none"
+    },
+    {
+     "title": "Medusa: server/worker split, queues and scheduled jobs",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:chore",
+      "area:backend",
+      "area:infra",
+      "priority:p1"
+     ],
+     "body": "## Summary\nRun Medusa's background work (subscribers, scheduled jobs, workflows) in a worker container so storefront API latency is not affected by imports, emails or courier polling.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- `MEDUSA_WORKER_MODE=server|worker`; Redis workflow engine; retries with backoff.\n- Scheduled jobs registry (courier status polling fallback, feed refresh, low-stock alerts) owned by their features; this sub provides the runtime and a sample job.\n- Failed-job alerts go to monitoring (A-04).\n## Acceptance criteria\n- [ ] A long import job does not raise store API p95 above 500 ms in a local test\n- [ ] A failing job is retried and then reported\n## Dependencies\n- none\n## Out of scope\n- none"
+    }
+   ]
+  },
+  {
+   "id": "A-04",
+   "title": "Backups, monitoring and logging",
+   "milestone": "S0 · Foundation",
+   "labels": [
+    "type:epic",
+    "area:infra",
+    "priority:p0"
+   ],
+   "depends_on": [
+    "A-03",
+    "A-15"
+   ],
+   "body": "## Summary\nNever lose data and know about problems before customers do: daily off-site backups with a tested restore, uptime and error monitoring with alerts, and readable logs.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §2.5\n- docs/admin-panel-spec.md §7 rule 11 (daily export/backup)\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Sprint 0 (daily backups), Launch checklist Quality/Operations, Risks (security)\n## Details\n- Free tiers where possible (uptime + error tracking) per the Build Plan running costs.\n## Acceptance criteria\n- [ ] Daily backups for staging from Sprint 0 and production from launch\n- [ ] A full restore has been done once before launch\n- [ ] Downtime and new errors alert the team within 5 minutes\n- [ ] On-call person named for launch week\n## Dependencies\n- A-03\n## Out of scope\n- none",
+   "subs": [
+    {
+     "title": "Backups: daily encrypted database and config backups to R2",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nNightly `pg_dump` of Medusa and Payload databases plus server env/config, encrypted and uploaded to the client's private backup bucket, with retention.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Schedule 02:00 Asia/Dhaka; retention 7 daily, 4 weekly, 6 monthly; age/GPG encryption key held by the owner off-server.\n- R2 media bucket: object versioning or a weekly sync to the backup bucket.\n- Pre-deploy snapshot hook (A-02) uses the same script.\n- Success/failure pings a heartbeat monitor (dead-man switch).\n## Acceptance criteria\n- [ ] Backups appear in R2 nightly with correct retention\n- [ ] Missing backup triggers an alert within 26 h\n- [ ] Backup files are unreadable without the key\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Backups: restore drill and runbook",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nRestore the latest production-like backup onto a fresh server and document the steps and timings.\n## Figma\n- none (no UI)\n## Spec\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Launch checklist: backups restored once as a test\n## Details\n- Restore DBs + media to a scratch VPS; boot apps; verify order count, product count, an image and admin login.\n- Record RTO/RPO achieved; write `docs/runbooks/restore.md`.\n## Acceptance criteria\n- [ ] Restore completed end to end once before soft launch\n- [ ] Runbook reviewed by a second person\n- [ ] RPO ≤ 24 h and RTO ≤ 4 h achieved\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Monitoring: uptime checks and alerting",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nUptime checks for storefront, store API `/health`, admin and CMS on staging and production, alerting the team by email and a chat channel.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Free tier tool (UptimeRobot, Better Stack or similar), 1-minute checks from Asia; keyword check for the home page.\n- SSL expiry and domain expiry alerts.\n- Public status page optional (p2).\n## Acceptance criteria\n- [ ] Stopping the storefront container alerts within 5 minutes\n- [ ] Alerts reach the named on-call person\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Monitoring: error tracking for storefront and backend",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nSentry (or equivalent free tier) in the storefront (server + client) and Medusa backend, with source maps, release tags and PII scrubbing.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Environment and client tags; release = git SHA from deploy.\n- Scrub phone numbers, emails, addresses, payment payloads before send.\n- Alert rules: new issue in production, error spike, failed payment callback (D adds the tag).\n## Acceptance criteria\n- [ ] A thrown test error appears with readable stack trace\n- [ ] No phone/email visible in event payloads (test)\n- [ ] Alert on new production issue reaches on-call\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Monitoring: server metrics, logs and job failure alerts",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p1"
+     ],
+     "body": "## Summary\nCollect container logs with rotation, basic host metrics (CPU, RAM, disk) and alerts for disk > 80%, memory pressure and failed background jobs.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- JSON structured logs (pino) with request id; docker log rotation (max-size/max-file).\n- Lightweight metrics (Netdata or provider monitoring) with thresholds.\n- Medusa worker failures and import job failures post to the alert channel.\n## Acceptance criteria\n- [ ] Logs searchable for the last 7 days on the server\n- [ ] Disk-fill test triggers an alert\n- [ ] Log files do not grow unbounded\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Ops: incident runbook and launch-week on-call",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nWrite the incident runbook (who, how to roll back, how to switch a payment method off, how to put the site in maintenance) and name the on-call person for launch week.\n## Figma\n- none (no UI)\n## Spec\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Launch checklist Operations\n## Details\n- Contacts: team, TMEBD owner, gateway and courier support numbers (from D).\n- Playbooks: site down, payment gateway failing (disable in admin, COD stays), courier API down (manual booking), bad deploy (rollback), data mistake (restore).\n- Maintenance page toggle (B designs the page).\n## Acceptance criteria\n- [ ] `docs/runbooks/incident.md` exists and was walked through once\n- [ ] On-call rota for 3–30 May 2027 agreed\n## Dependencies\n- none\n## Out of scope\n- none"
+    }
+   ]
+  },
+  {
+   "id": "A-05",
+   "title": "Security baseline",
+   "milestone": "S0 · Foundation",
+   "labels": [
+    "type:epic",
+    "area:infra",
+    "priority:p0"
+   ],
+   "depends_on": [
+    "A-03",
+    "A-15"
+   ],
+   "body": "## Summary\nProtect payments and customer data from day one: hardened servers, secure headers, secrets management, protected admin surfaces and a security review before go-live.\n## Figma\n- none (no UI)\n## Spec\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Risks: Security of payments and customer data (HTTPS everywhere, admin roles + 2FA, gateway-hosted card pages, backups, security review)\n- docs/admin-panel-spec.md §7 rule 2 (roles and audit log, owned by C)\n## Details\n- Roles, permissions, cost-price hiding and audit log are C; payment-specific checks are D. This epic is the platform baseline.\n## Acceptance criteria\n- [ ] Security headers score A on securityheaders.com\n- [ ] Admin and CMS cannot be reached without 2FA-protected access\n- [ ] No secrets in repo or images\n- [ ] Pre-launch security review has no open critical/high findings\n## Dependencies\n- A-03\n- A-15 (access, secrets and admin URL protection live there)\n## Out of scope\n- none",
+   "subs": [
+    {
+     "title": "Security: HTTP headers, CSP, CORS and cookies",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nSet HSTS, CSP (report-only first, then enforced), X-Content-Type-Options, Referrer-Policy, Permissions-Policy and frame-ancestors; lock Medusa CORS to the client's hosts; secure cookie flags.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- CSP allow-list: self, media host, payment gateway hosts (D supplies), analytics (D), Cloudflare; nonce for inline scripts.\n- Medusa `STORE_CORS`, `ADMIN_CORS`, `AUTH_CORS` from env per client.\n- Session/auth cookies `Secure`, `HttpOnly`, `SameSite=Lax`.\n- CSP report endpoint to error tracking.\n## Acceptance criteria\n- [ ] securityheaders.com grade A on staging\n- [ ] Cross-origin request from an unknown host is rejected by the store API\n- [ ] No CSP violations on home, product, checkout in report-only mode before enforcing\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Security: pre-launch security review",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nReview auth, checkout, payment callbacks, admin extensions and infra against OWASP Top 10 using the security reviewer agent plus a manual checklist; fix all critical/high findings.\n## Figma\n- none (no UI)\n## Spec\n- docs/WORKFLOW.md §3 (ecc:security-reviewer for auth, checkout, payments)\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · S7 security review, Launch checklist Quality\n## Details\n- Scope: customer auth (phone unique, social login linking), password reset, order lookup/tracking page (no IDOR), payment callbacks (signature/amount verification), admin APIs, file uploads, rate limits, headers.\n- Dependency audit clean; OWASP ZAP baseline scan on staging.\n- Findings tracked as issues with severity.\n## Acceptance criteria\n- [ ] Report written with findings and fixes\n- [ ] No open critical or high findings at soft launch\n- [ ] ZAP baseline has no high alerts\n## Dependencies\n- Payments and checkout epics (D, B) feature-complete\n## Out of scope\n- none"
+    },
+    {
+     "title": "Privacy: customer data handling and retention",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p1"
+     ],
+     "body": "## Summary\nWrite down what personal data each installation stores, where, for how long, and how a customer's data is exported or deleted on request; make sure logs and analytics do not leak it.\n## Figma\n- none (no UI)\n## Spec\n- docs/admin-panel-spec.md §7 rule 11 (customer export and delete)\n- docs/arvex-analysis.md §4.2 (TMEBD/Arvex customer data separation)\n## Details\n- Data map: Medusa customers/orders, Payload users, logs, backups, analytics.\n- No customer data is imported from either ERP (products only).\n- Backups age out per retention; deletion requests honoured in live DB.\n## Acceptance criteria\n- [ ] `docs/privacy-data-map.md` exists\n- [ ] Privacy policy content inputs handed to D/content\n## Dependencies\n- none\n## Out of scope\n- Admin export/delete screens (C)"
+    }
+   ]
+  },
+  {
+   "id": "A-06",
+   "title": "Design tokens from Figma variables",
+   "milestone": "S0 · Foundation",
+   "labels": [
+    "type:epic",
+    "area:design",
+    "area:storefront",
+    "priority:p0"
+   ],
+   "depends_on": [
+    "A-01"
+   ],
+   "body": "## Summary\nTurn the Figma variables (\"Theme Colors\", 10 modes; \"Appearance\" Light/Dark) and text styles into `packages/tokens`: CSS variables and a Tailwind preset, so no app ever uses a copied hex or px value and a client's look is pure configuration.\n## Figma\n- [🎨 Design System · 00 Design System](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=10-355) (10:355)\n- [✨ Variations (layout presets, dark mode, themes)](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=47-19613) (47:19613)\n- [TMEBD · 00e Website Colour Options (logo unchanged)](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=78-20852) (78:20852)\n## Spec\n- docs/HANDOFF.md §2.3 (palette, dark mode, fonts; curated presets; only the selected variant loads)\n- docs/design-review.md G1, G6–G8, §14 (dark mode via Appearance collection)\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Themes and layout switches (tokens in Sprint 0)\n## Details\n- Token groups seen on the Design System page: `brand/*` (primary, primary-dark, primary-soft, primary-text, on-primary, accent, accent-soft, accent-text, on-accent, highlight, on-highlight), `surface/*` (page, card, dark, dark-2), `text/*` (primary, secondary, muted, inverse), `border/*` (default, strong), `status/*` (success, warning, danger).\n- Text styles: Display 40/48 Bold, H2 24/32 Bold, H3 18/26 SemiBold, Body 14/20 (Regular/Medium/SemiBold), Caption 12/16 (Regular/SemiBold).\n- Theme modes: client themes (Mihan, Arvex), their Options 2–3, and template themes (10 modes total).\n## Acceptance criteria\n- [ ] Every Figma variable mode exists as a token set\n- [ ] Switching `data-theme` / `data-appearance` restyles a test page with no rebuild\n- [ ] Contrast check passes AA for all shipped themes in light and dark\n- [ ] Lint blocks raw hex/px colours in apps\n## Dependencies\n- A-01\n## Out of scope\n- Admin Theme & Layout switch and storefront preset application (C, S6)",
+   "subs": [
+    {
+     "title": "Tokens: export Figma variables to a versioned JSON source",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:design",
+      "priority:p0"
+     ],
+     "body": "## Summary\nExport all variable collections, modes and text styles from the Design System into `packages/tokens/src/figma.json` (W3C design-token format) with a repeatable script.\n## Figma\n- [🎨 Design System · 00 Design System](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=10-355) (10:355)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Script `tools/export-figma-tokens` (Figma REST variables endpoint or a read-only plugin export) → DTCG JSON: collections `Theme Colors` (10 modes) and `Appearance` (Light, Dark), plus text styles, radii and spacing used by components.\n- Mode names mapped to stable ids (`mihan`, `mihan-opt2`, `mihan-opt3`, `arvex`, `arvex-opt2`, `arvex-opt3`, template themes…); mapping file reviewed with the designer.\n- Never edit the JSON by hand; re-run the script after Figma changes and review the diff.\n## Acceptance criteria\n- [ ] JSON contains every variable for every mode (count equals Figma)\n- [ ] Script is idempotent (no diff on re-run)\n- [ ] Mode id mapping documented\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Tokens: build CSS variables and Tailwind preset",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:feature",
+      "area:design",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nStyle Dictionary (or equivalent) builds the JSON into per-theme CSS files and a Tailwind preset that references CSS variables, so only the selected theme's CSS loads.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Output: `tokens/base.css` (non-colour tokens), `tokens/themes/{id}.css` scoped to `[data-theme=id]`, each with `[data-appearance=dark]` overrides and a `prefers-color-scheme` variant for \"follow the phone\".\n- Tailwind preset: `colors.brand.primary → var(--brand-primary)` etc.; typography scale from text styles; min font sizes 12 px desktop / 13 px mobile (design-review G8).\n- Storefront loads only the active theme file (from client.json default or admin override later).\n- Typed token names exported for TS (`TokenName`).\n## Acceptance criteria\n- [ ] Tailwind class `bg-brand-primary` resolves to the active theme\n- [ ] Only one theme CSS file is requested per page (network check)\n- [ ] Dark mode and follow-system both work on a test page\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Tokens: fonts for every theme including Bangla",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:feature",
+      "area:design",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nSelf-host and subset Inter (body), Montserrat and Poppins (theme display fonts) and Hind Siliguri (Bangla and the ৳ sign) via next/font, exposed as font tokens per theme.\n## Figma\n- none (no UI)\n## Spec\n- docs/technical-seo-spec.md §8 (font subsets)\n- docs/design-review.md G6\n- docs/HANDOFF.md §4 (Bangla text and ৳ must use Hind Siliguri)\n## Details\n- Latin subset for Inter/Montserrat/Poppins; Bengali subset for Hind Siliguri; `font-display: swap`; preload only the body font.\n- `--font-display` per theme (Mihan → Poppins, Arvex → Montserrat), `--font-body` Inter, `:lang(bn)` and `.currency` use Hind Siliguri.\n- Line-height adjustments for Bangla text per design review §10.\n## Acceptance criteria\n- [ ] ৳ renders in Hind Siliguri everywhere\n- [ ] /bn page text renders in Hind Siliguri with no tofu\n- [ ] Font bytes on first load ≤ 120 KB for an English page\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Tokens: automated contrast check for all themes",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:chore",
+      "area:design",
+      "priority:p1"
+     ],
+     "body": "## Summary\nA test checks WCAG AA contrast for every text/background token pair in every theme × appearance, so a new palette can't ship unreadable.\n## Figma\n- none (no UI)\n## Spec\n- docs/design-review.md G8 (muted text ≥ 4.5:1), §14 dark mode AA\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Rules: contrast check built in\n## Details\n- Pairs: text/* on surface/*, on-primary on primary, on-accent on accent, accent-text on surface, status colours on surface.\n- Exposes a `checkContrast(themeTokens)` function the admin Theme & Layout screen (C) reuses for its warning.\n## Acceptance criteria\n- [ ] CI fails when a pair drops below 4.5:1 (3:1 for large text)\n- [ ] Function exported from packages/tokens with unit tests\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Tokens: lint rule against hard-coded colours and sizes",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p1"
+     ],
+     "body": "## Summary\nESLint/Stylelint rules reject hex/rgb colours and arbitrary Tailwind values (`bg-[#…]`, `text-[13px]`) in apps and packages/ui.\n## Figma\n- none (no UI)\n## Spec\n- docs/WORKFLOW.md §4.4 (no copied hex or px values)\n## Details\n- Allow-list for SVG logo files and token build output.\n- Runs in CI (A-02).\n## Acceptance criteria\n- [ ] A test file with `#1d4ed8` fails lint\n- [ ] Token build output is exempt\n## Dependencies\n- none\n## Out of scope\n- none"
+    }
+   ]
+  },
+  {
+   "id": "A-07",
+   "title": "Shared UI component library (packages/ui)",
+   "milestone": "S1 · Catalogue import & Home",
+   "labels": [
+    "type:epic",
+    "area:design",
+    "area:storefront",
+    "priority:p0"
+   ],
+   "depends_on": [
+    "A-06"
+   ],
+   "body": "## Summary\nBuild the base components of the Design System page in `packages/ui`, on tokens only, accessible and documented, so storefront and admin pages are assembled rather than restyled.\n## Figma\n- [🎨 Design System · 00 Design System](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=10-355) (10:355)\n- [Button (variants × sizes × states)](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=2-234) (2:234)\n- [Input](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=47-19492) (47:19492)\n- [Product Card](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=2-244) (2:244)\n- [Icons](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=2-34) (2:34)\n## Spec\n- docs/design-review.md G1–G4, G8\n- docs/WORKFLOW.md §4.4, §7 (keyboard and contrast for new components)\n## Details\n- Composite layout components (headers, footer, bottom nav, account sidebar) are built by B on top of this library.\n- Each component: props mirror Figma variant properties, RTL not needed, EN/বাংলা text fits, keyboard and screen-reader support, story per variant, unit test.\n## Acceptance criteria\n- [ ] Every base component on 47:19608 exists in packages/ui with a story per variant\n- [ ] axe passes on all stories\n- [ ] Stories render in at least the Mihan and Arvex themes, light and dark\n- [ ] No raw colours or px in the package\n## Dependencies\n- A-06\n## Out of scope\n- Header/Footer/Bottom Nav/Account Sidebar compositions (B)\n- B · Modern admin components (C, P4)",
+   "subs": [
+    {
+     "title": "UI: package setup with Storybook and theme switcher",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:design",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nCreate `packages/ui` with React + Tailwind preset, Storybook (theme and appearance toolbar, viewport presets 390/834/1440, a11y addon) and visual snapshot tests.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Build with tsup; tree-shakeable exports; `\"use client\"` only where needed.\n- Storybook deployed to staging under auth for design QA.\n- Visual regression via Playwright screenshots of stories (optional Chromatic).\n## Acceptance criteria\n- [ ] Storybook runs locally and in CI build\n- [ ] Theme toolbar switches all 10 themes and light/dark\n- [ ] a11y addon reports on each story\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "UI: icon set as React components",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:design",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nConvert the 73 icons on the Design System page into typed React components (24 px grid, `currentColor`).\n## Figma\n- [Icons](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=2-34) (2:34)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Icons: search, cart, user, heart, compare, cpu, gift, menu, chevronDown/Right/Left, phone, star, truck, shield, refresh, headset, mapPin, filter, grid, list, x, plus, minus, trash, check, lock, bell, laptop, monitor, smartphone, camera, gamepad, printer, router, watch, tv, hdd, eye, package, logout, mail, home, bolt, card, chat, share, motherboard, ram, keyboard, mouse, pcCase, ups, ssd, networkSwitch, rack, faceplate, exitButton, bracket, plug, wrench, lightbulb, door, car, briefcase, fileText, film, info, users, calendar, edit.\n- Generated from exported SVGs with SVGR; `aria-hidden` by default, `title` prop for meaningful icons; size prop 16/20/24.\n## Acceptance criteria\n- [ ] All 73 icons exported and shown in one story\n- [ ] Icons inherit text colour\n- [ ] Bundle only includes imported icons\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "UI: Button with variants, sizes and states",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:design",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nButton with Variant (Primary, Accent, Secondary, Ghost) × Size (md 40, lg 48) × State (Default, Hover, Pressed, Disabled, Loading), plus icon and link (`asChild`) forms.\n## Figma\n- [Button](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=2-234) (2:234)\n## Spec\n- docs/design-review.md G1 (accent = buy/commit only; primary = navigation/secondary)\n## Details\n- Loading shows spinner and keeps width, sets `aria-busy`; disabled uses `aria-disabled` for links.\n- Focus ring token; min touch target 44 px on mobile.\n- Usage note documents the CTA colour rule.\n## Acceptance criteria\n- [ ] All 40 Figma variants reproduced in stories\n- [ ] Keyboard focus visible in every theme\n- [ ] Screenshot matches Figma within tolerance\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "UI: form controls (Input, Checkbox, Radio, Toggle, Quantity Stepper)",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:design",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nAccessible form controls matching Input (Default, Focus, Error, Disabled, Filled), Checkbox (Off/On), Radio (Selected true/false), Toggle (On true/false) and Quantity Stepper.\n## Figma\n- [Input](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=47-19492) (47:19492)\n- [Checkbox](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=3-316) (3:316)\n- [Radio](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=47-19585) (47:19585)\n- [Toggle](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=47-19578) (47:19578)\n- [Quantity Stepper](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=47-19565) (47:19565)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Input: label, helper, error message linked by `aria-describedby`, prefix/suffix (e.g. +880), works with react-hook-form.\n- Quantity Stepper: min/max, disabled at limits, keyboard arrows, `aria-live` value; max respects stock (B passes it).\n- Bangla labels and digits fit without overflow.\n## Acceptance criteria\n- [ ] Each state has a story\n- [ ] Controls operable by keyboard and screen reader (axe + manual)\n- [ ] Error state announces the message\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "UI: feedback components (Badge, Alert/Toast, Tooltip, Modal, Skeleton)",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:design",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nBadge (Discount, New, Info, Accent), Alert/Toast (Success, Error, Warning, Info), Tooltip, Modal and generic Skeleton.\n## Figma\n- [Badge](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=2-243) (2:243)\n- [Alert / Toast](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=47-19518) (47:19518)\n- [Tooltip](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=47-19586) (47:19586)\n- [Modal](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=47-19590) (47:19590)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Toast queue with `aria-live=polite` (errors `assertive`), auto-dismiss except errors.\n- Modal: focus trap, Esc closes, scroll lock, becomes a bottom sheet under 640 px.\n- Tooltip on hover and focus, not for essential info on touch.\n## Acceptance criteria\n- [ ] Modal passes focus-trap test\n- [ ] Toast announced by screen reader\n- [ ] Stories for every variant\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "UI: navigation components (Tabs, Pagination, Breadcrumb, Rating)",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:design",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nTabs (Underline, Pill), Pagination, Breadcrumb and Rating stars.\n## Figma\n- [Tabs](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=47-19537) (47:19537)\n- [Pagination](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=47-19538) (47:19538)\n- [Breadcrumb](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=3-291) (3:291)\n- [Rating](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=47-19553) (47:19553)\n## Spec\n- docs/technical-seo-spec.md §3 (pagination self-canonical `?page=n`), §4 (BreadcrumbList)\n## Details\n- Pagination renders real `<a href=\"?page=n\">` links (crawlable), current page `aria-current`.\n- Breadcrumb renders semantic nav/ol; JSON-LD is produced by B from the same data.\n- Rating: read-only display with half stars and accessible label; input variant for reviews (B).\n## Acceptance criteria\n- [ ] Pagination links are crawlable anchors\n- [ ] Tabs follow WAI-ARIA tabs pattern\n- [ ] Stories for each variant\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "UI: commerce primitives (Product Card, Skeleton card, Category Tile, Section Title)",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:design",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nBase Product Card, its Skeleton, Category Tile and Section Title, following the card hierarchy from the design review.\n## Figma\n- [Product Card](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=2-244) (2:244)\n- [Skeleton / Product Card](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=47-19601) (47:19601)\n- [Category Tile](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=3-317) (3:317)\n- [Section Title](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=3-323) (3:323)\n## Spec\n- docs/design-review.md G3 (two-line titles, model number visible), G4 (hierarchy, secondary actions on hover), G1\n## Details\n- Card props: image, title (2-line clamp), price (largest), old price only when a real former price, one line of key specs, badges, stock meta, EMI meta slot (shown only when EMI add-on flag is on), Add to Cart (accent), wishlist/compare (hover on desktop, visible on touch).\n- Stock-state and quantity-price variants are added by B (S3) and C (S6 card style); this sub builds the base.\n- Image uses next/image with fixed aspect ratio to avoid CLS.\n## Acceptance criteria\n- [ ] Card matches Figma at 232 px width\n- [ ] No layout shift while image loads\n- [ ] Card is a single link target with separate accessible buttons\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "UI: Logo component driven by client config",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:design",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nA `<Logo>` component rendering the client's logo by option (A one-line, B small, C compact two-line, D icon only) and surface (light/dark) from `clients/<id>/brand`.\n## Figma\n- [Logo (template + client variants)](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=17-5188) (17:5188)\n- [00b · Client Logos (editable vectors)](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=56-556) (56:556)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Mihan options A–D and Arvex options A–D; dark variants for dark mode and dark headers.\n- Correct `alt` = store name; width/height set to avoid CLS.\n## Acceptance criteria\n- [ ] Both clients render all four options in light and dark\n- [ ] Option comes from client.json (admin override later by C)\n## Dependencies\n- Clients: export logo and web icon packs into clients folders\n## Out of scope\n- none"
+    }
+   ]
+  },
+  {
+   "id": "A-08",
+   "title": "Internationalisation framework (EN and বাংলা)",
+   "milestone": "S1 · Catalogue import & Home",
+   "labels": [
+    "type:epic",
+    "area:storefront",
+    "priority:p0"
+   ],
+   "depends_on": [
+    "A-01"
+   ],
+   "body": "## Summary\nProvide the i18n plumbing every page uses: `/` English and `/bn/` Bangla routing, message catalogues, BDT/Bangla formatting and translatable commerce data, so B and D only add strings and content.\n## Figma\n- [TMEBD — Real Site · Desktop (Bangla B01–B03 inside)](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=283-1159) (283:1159)\n## Spec\n- docs/technical-seo-spec.md §2 (`/bn/…` mirror), §3 (hreflang en, bn, x-default)\n- docs/design-review.md §10 (Bangla versions P0)\n- docs/admin-panel-spec.md §7 rule 9 (Bangla everywhere)\n## Details\n- Payload localization (pages, blog, FAQ) is D; Bangla page designs/strings are B; this epic is the framework.\n## Acceptance criteria\n- [ ] Any route works under `/bn/` with Bangla UI strings\n- [ ] hreflang helper returns en, bn and x-default URLs\n- [ ] Missing translation keys fail CI\n- [ ] Product names/descriptions can carry a Bangla version\n## Dependencies\n- A-01\n- A-06 (Bangla font)\n## Out of scope\n- none",
+   "subs": [
+    {
+     "title": "i18n: locale routing with /bn mirror and hreflang helper",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:storefront",
+      "area:seo",
+      "priority:p0"
+     ],
+     "body": "## Summary\nSet up next-intl (or equivalent) with `en` default at `/` and `bn` at `/bn/…`, no automatic redirect by browser language, a language switcher hook, and helpers for canonical + hreflang URLs.\n## Figma\n- none (no UI)\n## Spec\n- docs/technical-seo-spec.md §2–§3\n## Details\n- Middleware sets locale from path only; `<html lang>` set per locale.\n- `getAlternates(path)` → `{en, bn, x-default}` absolute URLs on the canonical host.\n- Locale-aware `Link` component; switcher keeps the same page.\n- Static generation for both locales.\n## Acceptance criteria\n- [ ] `/bn/cctv-camera` renders with lang=bn\n- [ ] Alternates helper unit-tested\n- [ ] No redirect based on Accept-Language\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "i18n: message catalogues, extraction and CI check",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:chore",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nTyped message catalogues `messages/en.json` and `messages/bn.json` per app with optional client overrides in `clients/<id>/messages/`, plus a CI check for missing/unused keys.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Namespaces per feature (common, nav, product, cart, checkout, account…).\n- Client overrides merge last (e.g. Arvex supply-and-delivery wording instead of installation).\n- ICU plurals; Bangla translations reviewed by a native speaker (TMEBD staff) before launch.\n## Acceptance criteria\n- [ ] Missing `bn` key fails CI\n- [ ] Client override test passes\n- [ ] Type error on unknown key\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "i18n: BDT, number and date formatting for EN and বাংলা",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:storefront",
+      "priority:p0"
+     ],
+     "body": "## Summary\nFormatting helpers: price `৳ 12,500` with BD grouping (lakh/crore, e.g. ৳1,25,000), optional Bangla digits on `/bn`, dates for bn-BD and en-BD.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- `formatPrice(amount, locale)` using Intl `en-IN`-style grouping for BD; no decimals for BDT; ৳ wrapped for Hind Siliguri.\n- Decision on Bangla digits in prices on /bn (open question to owner; default Bangla digits).\n- Unit tests for 0, 85, 1,25,000, 1,00,00,000.\n## Acceptance criteria\n- [ ] Helpers unit-tested in both locales\n- [ ] Same helper used by storefront and admin extensions\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "i18n: translatable product and category data in Medusa",
+     "milestone": "S3 · Product page & stock states",
+     "labels": [
+      "type:feature",
+      "area:backend",
+      "priority:p0"
+     ],
+     "body": "## Summary\nStore Bangla versions of product title, short description, key-spec labels and category names/intros in Medusa and expose them through the store API by locale.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Use Medusa's translation support if available in the pinned version; otherwise a `translation` custom module (entity, locale, field, value) linked to product/category.\n- Store API: `?locale=bn` returns translated fields with English fallback.\n- Admin widget to edit translations is C; bulk import of Bangla summaries via A-10.\n## Acceptance criteria\n- [ ] Product API returns Bangla title when present and English otherwise\n- [ ] Integration tests for fallback\n- [ ] No duplication of prices/stock per locale\n## Dependencies\n- none\n## Out of scope\n- none"
+    }
+   ]
+  },
+  {
+   "id": "A-09",
+   "title": "One-time ERP catalogue import into Medusa (TMEBD)",
+   "milestone": "S1 · Catalogue import & Home",
+   "labels": [
+    "type:epic",
+    "area:data",
+    "area:backend",
+    "priority:p0",
+    "client:tmebd"
+   ],
+   "depends_on": [
+    "A-01",
+    "A-03"
+   ],
+   "body": "## Summary\nImport TMEBD's catalogue once from the Yii/MySQL ERP into Medusa: categories, brands, products, prices, SKUs, opening stock, merged with the researched content and photos. After this, the store admin is the only source of truth (no ERP sync).\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §2.1, §2.6 (stock rules), §3 Data, §5\n- old script: `git show 3829e06:storefront/scripts/import-erp-snapshot.mjs`\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Sprint 0 Backend (data model, import, researched content)\n## Details\n- Source: local MySQL `tmebd_prod` (root, read-only use). Tables: `prod_models` (1,677 rows; 1,232 active products in `data/tmebd/products_raw.tsv`), `prod_brands` (holds **categories**, not brands; brand is inside `model_name`), `sell_price`, `inventory` (stock_in − stock_out).\n- Research: `data/tmebd/catalogue_researched.json` (385: 161 high, 100 medium, 124 low confidence; 158 with image_url), `enriched/` batches pilot + 01–06, photos in `web/` (151) and `trimmed/`.\n- Opening stock is unreliable (849/1,232 zero or negative): import clamped to ≥ 0 and flagged; the real count replaces it before go-live (A-11).\n- Never use TMEBD's current website as a source (dummy data).\n## Acceptance criteria\n- [ ] Staging shows the full TMEBD catalogue with categories, brands, prices and photos\n- [ ] Re-running the import updates in place (no duplicates)\n- [ ] Import report lists every skipped/flagged row with a reason\n- [ ] Only verified products are published; the rest are drafts\n## Dependencies\n- A-01\n- A-03 (R2 media)\n- A-10 (research and cleanup feed the merge)\n## Out of scope\n- Live ERP sync (explicitly not in scope)\n- Customer, order or supplier import",
+   "subs": [
+    {
+     "title": "Data model: catalogue ADR (categories, brands, attributes, variants, locations)",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:research",
+      "area:data",
+      "area:backend",
+      "priority:p0"
+     ],
+     "body": "## Summary\nAgree and record how the catalogue maps onto Medusa v2: category tree, brand as a custom module linked to products, spec attributes for filters, variants/SKUs, inventory at the showroom location, and ERP ids.\n## Figma\n- none (no UI)\n## Spec\n- data/tmebd/RESEARCH_BRIEF.md (category list)\n- docs/package-builder-spec.md (builder attributes, for later)\n- docs/technical-seo-spec.md §2 (product slug with model number, brand URLs)\n## Details\n- Categories: the 23 research categories (HD Analog Camera, IP Camera, Wi-Fi Camera, 4G/Solar Camera, PTZ Camera, NVR, DVR/XVR, PoE Switch, Network Switch, Router & Wi-Fi, Cable & Connectors, Hard Disk & Storage, Monitor & Display, UPS & Power, Intercom & Doorbell, Access Control & Attendance, PA & Sound System, Smart TV & Media, Projector, Printer & Toner, Computer Accessories, CCTV Accessories, Other) grouped into a navigable tree with sub-categories (e.g. CCTV Camera › IP Camera).\n- Brand: custom `brand` module (name, slug, logo, description) linked to product (needed for `/brand/{brand}`).\n- Attributes: typed spec attributes per category (resolution_mp, channels, poe_ports, poe_budget_w, hdd_bays, max_hdd_tb, ip_rating, audio, lens, signal…) stored so filters (B) and builder rules (D) can query them; key_specs for display in metadata.\n- Product: one variant per product by default; `erp_id`, `model_number`, `mpn`, `gtin` (when known), `research_confidence`, `needs_check` in metadata.\n- Write `docs/adr/0001-catalogue-model.md`; reviewed by owner.\n## Acceptance criteria\n- [ ] ADR merged and approved by owner\n- [ ] Filters (B) and builder (D) owners confirm the attribute model fits\n## Dependencies\n- Backend: Medusa v2 scaffold with BD region and showroom location\n## Out of scope\n- none"
+    },
+    {
+     "title": "Import: brand module and spec attribute schema in Medusa",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:feature",
+      "area:data",
+      "area:backend",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nImplement the brand module (linked to products) and the spec attribute definitions per category agreed in the ADR, with migrations and tests.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Brand entity + module link to product; store API returns brand on product and lists brands.\n- Attribute definitions (key, label EN/BN, type number/enum/bool, unit, category scope, filterable flag, indexable flag placeholder for C's whitelist) and product attribute values.\n- Admin editing UIs are C.\n## Acceptance criteria\n- [ ] Migrations run cleanly\n- [ ] Store API filters products by brand and by one numeric attribute (integration test)\n## Dependencies\n- Data model: catalogue ADR (categories, brands, attributes, variants, locations)\n## Out of scope\n- none"
+    },
+    {
+     "title": "Import: ERP extract to a normalised staging file",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:feature",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nA read-only script extracts active products from the ERP (id, model_name, code, category from prod_brands, sell_price, opening stock, recent sales) into `data/tmebd/import/erp_snapshot.json`.\n## Figma\n- none (no UI)\n## Spec\n- old script `import-erp-snapshot.mjs` (query reference)\n## Details\n- Connection from env (`ERP_DB_*`), default database `tmebd_prod`; SELECT only.\n- Filters: `status = 1`, exclude service items (`item_id <> 1` as in the old script; verify).\n- Opening stock = SUM(stock_in − stock_out) of non-deleted inventory rows, clamped at 0, raw value kept; sold_120d kept for ranking/launch-range decisions.\n- Trim and keep raw `model_name`; flag placeholder codes `TME-0123`.\n- Snapshot includes `extractedAt` and row counts.\n## Acceptance criteria\n- [ ] Snapshot row count equals active products (≈1,232) and matches products_raw.tsv\n- [ ] Script never writes to MySQL\n- [ ] Negative/zero stock rows flagged (≈849)\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Import: ERP category to store category mapping",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nMap every ERP category (from `prod_brands`) and every researched `category/subcategory` to the store category tree, in a reviewed mapping file.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- `clients/tmebd/import/category-map.csv`: erp_category → store category handle; research category overrides ERP when confidence is high/medium.\n- Category handles are SEO slugs (`cctv-camera/ip-camera`).\n- Unmapped categories fail the import with a list.\n## Acceptance criteria\n- [ ] 100% of products resolve to a category\n- [ ] Mapping reviewed by TMEBD data owner\n## Dependencies\n- Data model: catalogue ADR (categories, brands, attributes, variants, locations)\n## Out of scope\n- none"
+    },
+    {
+     "title": "Import: merge researched content onto ERP rows",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nMerge the research output (name, brand, model_number, category, short_description, key_specs, features, image, source, confidence, discontinued) onto the ERP snapshot by id, and attach the attribute sheet values.\n## Figma\n- none (no UI)\n## Spec\n- data/tmebd/RESEARCH_BRIEF.md (output schema)\n## Details\n- Inputs: `catalogue_researched.json`, all `enriched/*.json`, `builder_attributes.csv`.\n- Rules: ERP price always wins; research name/brand/specs win when confidence high/medium; low → keep ERP name, mark draft + needs_check.\n- `discontinued: true` → not published.\n- Output `data/tmebd/import/catalogue_merged.json` + a diff report.\n## Acceptance criteria\n- [ ] Every merged row has brand, category, name and price or a flag explaining why not\n- [ ] Low-confidence rows are drafts\n- [ ] Unit tests for merge precedence\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Import: slugs, SKUs and SEO fields",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:data",
+      "area:seo",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nGenerate one stable lowercase hyphenated slug per product with the model number (`/uniview-ipc3612lb-af28k-dl`), SKUs, and default meta title/description inputs.\n## Figma\n- none (no UI)\n## Spec\n- docs/technical-seo-spec.md §2, §3\n## Details\n- Slug = brand + model number (fallback name), deduplicated with a suffix only when needed; stored as Medusa `handle`.\n- SKU = official model number when real, else `TME-{erp_id}`; MPN = model number.\n- Slugs frozen after publish (changes go through Redirects, C).\n## Acceptance criteria\n- [ ] No duplicate handles\n- [ ] No IDs or query strings in slugs\n- [ ] Slug generator unit-tested with messy ERP names\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Import: idempotent Medusa import workflow",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:data",
+      "area:backend",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nA Medusa workflow/CLI (`medusa exec ./src/scripts/import-catalogue.ts`) upserts categories, brands, products, variants, BDT prices, attribute values and inventory levels at the showroom from the merged file, with dry-run and report.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Upsert key: `metadata.erp_id`; dry run prints creates/updates/skips.\n- Prices in BDT on the web sales channel; cost price imported into a restricted field only if C's role model hides it (else not imported) — decision in ADR.\n- Inventory: opening stock at showroom location, `manage_inventory=true`, `allow_backorder=false` (no selling on order).\n- Publish only rows passing the launch-range gate (sub below); others as draft.\n- Report CSV `import-report-{date}.csv`.\n## Acceptance criteria\n- [ ] Full import of ≈1,232 products finishes in < 10 min on staging\n- [ ] Second run produces 0 creates\n- [ ] Backorder disabled on every variant\n- [ ] Report lists skipped rows with reasons\n## Dependencies\n- Import: brand module and spec attribute schema in Medusa\n- Import: merge researched content onto ERP rows\n## Out of scope\n- none"
+    },
+    {
+     "title": "Import: product photos to R2 and attach",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nUpload the trimmed/web product photos to the client's R2 bucket with tenant-specific names and alt text, and attach them to products in order.\n## Figma\n- none (no UI)\n## Spec\n- docs/seo-research.md §2.2 image pipeline\n- docs/HANDOFF.md §3 (photos), §4 (no AI for product photos)\n## Details\n- Source: `data/tmebd/trimmed/` preferred over `web/`; `trim_remap.json`, `figma_hashes.json` for mapping; `image_url` from research only where licence allows (owner decision) else local files only.\n- Names `products/{slug}-{n}.webp`, max 2000 px, white background preserved.\n- Alt text `{Brand} {Model} {type}`; English + Bangla alt later.\n- Products without a photo get a neutral placeholder and are listed in the coverage report (A-10).\n## Acceptance criteria\n- [ ] All available photos attached; count reported\n- [ ] Re-run does not duplicate images\n- [ ] No AI-generated images used as product photos\n## Dependencies\n- Media: R2 buckets and Medusa file provider\n## Out of scope\n- none"
+    },
+    {
+     "title": "Import: launch-range gate and verification report",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:feature",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nDecide which products are published at launch (checked core range) and produce a verification report comparing ERP, import and store counts with spot checks.\n## Figma\n- none (no UI)\n## Spec\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Risks: launch with the checked core range first\n## Details\n- Publish when: confidence high/medium (or staff-verified), price > 0, category mapped, at least one photo (or approved placeholder), not discontinued.\n- Report: totals by category, published vs draft, missing price, missing photo, duplicate suspects, zero/negative stock.\n- 20-product random spot check against ERP prices.\n## Acceptance criteria\n- [ ] Report shared with owner and TMEBD data owner\n- [ ] Spot check finds 0 price mismatches\n- [ ] Gate rules are configurable flags in the script\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Import: final pre-launch refresh of prices and stock",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nBefore soft launch, load the counted stock (A-11) and, if the owner approves, a last price refresh from the ERP, then freeze: from launch day the admin is the only source.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Price refresh only touches products whose price was not edited in the admin since import (audit-log check) — owner decides.\n- Stock comes only from the count sheet, never from ERP opening stock.\n- Freeze recorded in HANDOFF.\n## Acceptance criteria\n- [ ] Online stock equals the count sheet for every listed product\n- [ ] Refresh report signed off by owner\n## Dependencies\n- Stock: physical count import and reconciliation\n## Out of scope\n- none"
+    }
+   ]
+  },
+  {
+   "id": "A-10",
+   "title": "Catalogue research, cleanup and product content (TMEBD)",
+   "milestone": "S2 · Category, filters & search",
+   "labels": [
+    "type:epic",
+    "area:data",
+    "priority:p0",
+    "client:tmebd"
+   ],
+   "depends_on": [
+    "A-09"
+   ],
+   "body": "## Summary\nFinish researching the ~850 unresearched TMEBD products, fix names, categories and duplicates, verify the attribute sheet, and prepare unique store copy and photos for the launch range.\n## Figma\n- none (no UI)\n## Spec\n- data/tmebd/RESEARCH_BRIEF.md\n- docs/technical-seo-spec.md §7 (unique copy per store; never copy manufacturer text)\n- docs/HANDOFF.md §4 (web research limits, bot protection), §5\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Risks: data quality (124 low-confidence items), duplicate content\n## Details\n- Batches `data/tmebd/batches/batch_07…batch_21.tsv` are not yet enriched (pilot and 01–06 are done).\n- Never bypass bot protection (no spoofed UAs, no extensions to scrape Hikvision); never use TMEBD's current site.\n## Acceptance criteria\n- [ ] Every active product has research output or an explicit 'generic/unknown' record\n- [ ] Low-confidence items reviewed by staff\n- [ ] Attribute sheet checked by TMEBD\n- [ ] Launch range has unique descriptions and photos\n## Dependencies\n- A-09\n## Out of scope\n- none",
+   "subs": [
+    {
+     "title": "Research: enrich remaining batches, part one",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:research",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nResearch batches 07–11 following RESEARCH_BRIEF.md and write `enriched/batch_NN.json`.\n## Figma\n- none (no UI)\n## Spec\n- data/tmebd/RESEARCH_BRIEF.md\n## Details\n- One session per batch; official manufacturer sites first, then known distributors; own-words descriptions; never invent specs.\n- Report per batch: count, high/medium/low, image_url count, suspected duplicates.\n- Respect web-search limits; stop and resume rather than scrape.\n## Acceptance criteria\n- [ ] 5 JSON files valid with one object per input row, same order\n- [ ] Summary counts posted on the issue\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Research: enrich remaining batches, part two",
+     "milestone": "S2 · Category, filters & search",
+     "labels": [
+      "type:research",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nResearch batches 12–16 (`batch_12`…`batch_16`) following RESEARCH_BRIEF.md.\n## Figma\n- none (no UI)\n## Spec\n- data/tmebd/RESEARCH_BRIEF.md\n## Details\n- Same rules and report as part one.\n## Acceptance criteria\n- [ ] 5 JSON files valid\n- [ ] Summary counts posted\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Research: enrich remaining batches, part three",
+     "milestone": "S2 · Category, filters & search",
+     "labels": [
+      "type:research",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nResearch batches 17–21 (`batch_17`…`batch_21`) following RESEARCH_BRIEF.md.\n## Figma\n- none (no UI)\n## Spec\n- data/tmebd/RESEARCH_BRIEF.md\n## Details\n- Same rules and report as part one.\n## Acceptance criteria\n- [ ] 5 JSON files valid\n- [ ] All ≈1,232 products now have research output\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Data: review low-confidence products with TMEBD staff",
+     "milestone": "S2 · Category, filters & search",
+     "labels": [
+      "type:chore",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nResolve the 124 (and new) low-confidence items: confirm brand/model with staff (box labels, invoices), correct, mark generic, or mark not-for-web.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Review sheet exported from the merged file with ERP name, guess, notes, photo link.\n- Outcome per row: verified / generic / hide.\n- Re-run merge and import after review.\n## Acceptance criteria\n- [ ] 0 rows left unreviewed\n- [ ] Changes re-imported to staging\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Data: duplicates, typos and category fixes",
+     "milestone": "S2 · Category, filters & search",
+     "labels": [
+      "type:chore",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nFind products typed twice in the ERP, normalise names (case, typos), and correct wrong categories before they become URLs.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Duplicate detection by normalised model number + fuzzy name; research reports' duplicate lists.\n- Merge rule: keep the row with sales history; other row hidden (store both erp_ids).\n- Fix list goes to TMEBD so they can fix their ERP too (optional).\n## Acceptance criteria\n- [ ] Duplicate list reviewed and resolved\n- [ ] No two published products share a model number\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Data: attribute sheet check and filter values",
+     "milestone": "S2 · Category, filters & search",
+     "labels": [
+      "type:chore",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nComplete and verify `builder_attributes.csv` (363 rows, 204 marked to check) and extend it to every filterable category so category filters show correct values.\n## Figma\n- none (no UI)\n## Spec\n- docs/package-builder-spec.md (builder attributes)\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · What we need from TMEBD: check the attribute sheet by 24 Jan 2027\n## Details\n- Columns: signal, resolution_mp, channels, poe_ports, poe_budget_w, hdd_bays, max_hdd_tb, bitrate_mbps_est, ip_rating, audio, lens, power.\n- Normalised units and enum values (e.g. lens `2.8 mm`, IP `IP67`).\n- TMEBD checks the flagged rows (client input A-12); values loaded via import.\n## Acceptance criteria\n- [ ] 0 rows with needs_check left\n- [ ] Attribute values imported and visible as filters on staging\n## Dependencies\n- Client input: attribute sheet check\n## Out of scope\n- none"
+    },
+    {
+     "title": "Data: photo coverage report and gap plan",
+     "milestone": "S2 · Category, filters & search",
+     "labels": [
+      "type:chore",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nList products without a usable photo, by category and sales, and plan how each gap is filled (official image, distributor pack, own photo session, placeholder).\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §5 (Hikvision photos from distributor), §4 (Figma AI only for illustrations)\n## Details\n- Prioritise by sold_120d.\n- Hikvision gap filled from the distributor pack (client input).\n- Own photos for best-sellers (3–5 each) recommended by seo-research §2.2.\n## Acceptance criteria\n- [ ] Coverage % reported for the launch range\n- [ ] Every gap has an owner and a date\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Content: unique TMEBD product descriptions for the launch range",
+     "milestone": "S7 · CMS, content & Bangla",
+     "labels": [
+      "type:feature",
+      "area:data",
+      "area:seo",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nDraft store-specific long descriptions (who it's for, pros and cons, what's in the box, warranty) for the launch range with AI, have staff approve them, and load them into Medusa.\n## Figma\n- none (no UI)\n## Spec\n- docs/technical-seo-spec.md §7\n- docs/design-review.md P2\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Launch checklist: unique descriptions on the launch range\n## Details\n- TMEBD angle: CCTV systems and installation; Arvex copy will differ (A-14).\n- Never copy manufacturer text verbatim; specs as stated by source.\n- Review sheet with approve/edit; only approved text is imported.\n- The in-admin Copilot is post-launch (C/P4); this is a batch process.\n## Acceptance criteria\n- [ ] 100% of launch-range products have approved unique descriptions\n- [ ] Plagiarism spot check (10 products) shows no verbatim manufacturer copy\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Content: Bangla product summaries for the launch range",
+     "milestone": "S7 · CMS, content & Bangla",
+     "labels": [
+      "type:feature",
+      "area:data",
+      "priority:p1",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nPrepare Bangla title and short summary for launch-range products (Figma shows a Bangla summary block on the product page) and load them via the translation model.\n## Figma\n- none (no UI)\n## Spec\n- docs/design-review.md §14 (Bangla summary; long descriptions still English)\n## Details\n- AI draft + native-speaker review; technical terms and model numbers stay in Latin script.\n## Acceptance criteria\n- [ ] Launch-range products have reviewed Bangla summaries\n- [ ] /bn product pages show them\n## Dependencies\n- i18n: translatable product and category data in Medusa\n## Out of scope\n- none"
+    }
+   ]
+  },
+  {
+   "id": "A-11",
+   "title": "Stock count and go-live stock",
+   "milestone": "S8 · Hardening & launch",
+   "labels": [
+    "type:epic",
+    "area:data",
+    "priority:p0",
+    "client:tmebd"
+   ],
+   "depends_on": [
+    "A-09"
+   ],
+   "body": "## Summary\nMake the stock online match the shelves on launch day: a physical count of every listed product, loaded into Medusa, with a reconciliation report and a named owner who keeps it right afterwards.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §2.6 (no selling on order), §5 (ERP opening stock unreliable: 849/1,232 zero or negative)\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · What we need from TMEBD (real stock count by 25 Apr 2027), Risks (stock drift), Launch checklist\n## Details\n- Bulk stock edit screen and CSV upload in admin are C; this epic is the one-off launch count and its process.\n## Acceptance criteria\n- [ ] Count sheet covers every product listed online\n- [ ] Counted values loaded and reconciled\n- [ ] Daily stock-check routine agreed with the named owner\n## Dependencies\n- A-09\n- C bulk stock edit / CSV upload\n## Out of scope\n- none",
+   "subs": [
+    {
+     "title": "Stock: count sheet export and counting guide",
+     "milestone": "S7 · CMS, content & Bangla",
+     "labels": [
+      "type:chore",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nExport a printable/CSV count sheet (SKU, model, name, category, shelf, photo thumbnail, system qty hidden) and a one-page counting guide for TMEBD staff.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Grouped by category/shelf; blind count (system qty not shown).\n- Same CSV columns as the admin stock upload (C) so it can be uploaded directly.\n## Acceptance criteria\n- [ ] Sheet covers all published + launch-candidate products\n- [ ] Guide approved by TMEBD data owner\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Stock: physical count import and reconciliation",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nLoad the counted quantities into Medusa inventory at the showroom location and report differences against the imported opening stock.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Upload via the admin CSV import (C) or the import script; audit-logged.\n- Report: products with big differences, products found but not listed, listed but not found (hide or mark out of stock).\n- Recount for differences > 20%.\n## Acceptance criteria\n- [ ] Stock online equals the count for every listed product (launch checklist)\n- [ ] Reconciliation report signed by TMEBD\n## Dependencies\n- Client input: real stock count for every listed product\n- Stock: count sheet export and counting guide\n## Out of scope\n- none"
+    },
+    {
+     "title": "Stock: daily stock routine and low-stock alerts handover",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:data",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nAgree the routine that keeps online stock right without ERP sync: showroom sales entered in admin same day, a daily check by the named owner, and low-stock alerts.\n## Figma\n- none (no UI)\n## Spec\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Risks: online stock drifts from showroom sales\n## Details\n- Written SOP (EN + বাংলা) covering showroom sales, returns, new purchases.\n- Low-stock threshold per category configured (feature by C).\n## Acceptance criteria\n- [ ] SOP signed off by TMEBD\n- [ ] Named owner trained\n## Dependencies\n- none\n## Out of scope\n- none"
+    }
+   ]
+  },
+  {
+   "id": "A-12",
+   "title": "TMEBD client inputs, accounts and decisions",
+   "milestone": "S0 · Foundation",
+   "labels": [
+    "type:epic",
+    "type:client-input",
+    "priority:p0",
+    "client:tmebd"
+   ],
+   "depends_on": [],
+   "body": "## Summary\nTrack everything TMEBD (or the owner) must provide so the build runs on time. Payment and courier accounts are the longest wait and start on day one.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §5 Open items\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · What we need from TMEBD, Sprint 0 client side, Risks\n## Details\n- Each sub has a due date from the Build Plan; the integration work itself (keys into admin, webhooks) is D.\n- Client-owned accounts (Google, Meta, Cloudflare, domain) give the vendor delegated access; never vendor-owned.\n## Acceptance criteria\n- [ ] Every sub closed by its due date or escalated in the weekly report\n- [ ] No launch item blocked by a missing client input\n## Dependencies\n- none\n## Out of scope\n- none",
+   "subs": [
+    {
+     "title": "Client input: bKash, Nagad and SSLCOMMERZ merchant accounts",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd",
+      "area:integration"
+     ],
+     "body": "## Summary\nTMEBD applies for bKash, Nagad and SSLCOMMERZ merchant accounts on day one and hands over sandbox and live credentials.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Apply by **20 Dec 2026**; sandbox + live keys by **7 Feb 2027**.\n- Needs trade licence, TIN/BIN, bank account, website URL (staging allowed?), policies pages; we provide the website/URL details.\n- Credentials delivered through a secure channel (password manager), never chat/email plaintext.\n- Fallback (Build Plan): launch with COD + the first gateway approved.\n## Acceptance criteria\n- [ ] Applications submitted (reference numbers recorded)\n- [ ] Sandbox keys received for each gateway\n- [ ] Live keys received or fallback decision recorded\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: Pathao and Steadfast merchant accounts and API keys",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd",
+      "area:integration"
+     ],
+     "body": "## Summary\nTMEBD opens Pathao and Steadfast merchant accounts and provides API credentials (sandbox and live).\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Due **7 Feb 2027**.\n- Pickup address = showroom; store ID per courier; COD settlement account.\n- Other couriers (RedX, Paperfly, eCourier) later, optional.\n## Acceptance criteria\n- [ ] Merchant accounts active\n- [ ] API keys received through the secure channel\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: domain, DNS control and business email",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd",
+      "area:infra"
+     ],
+     "body": "## Summary\nConfirm ownership of tmebd.com, who controls its DNS, move DNS to Cloudflare (client account, vendor access), and set up a business email for order mail and Google tools.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Due **10 Jan 2027**.\n- Registrar login or the registrar contact; nameserver change scheduled so the current (dummy) site keeps working until cut-over.\n- Sending domain for transactional mail (SPF/DKIM/DMARC records added by D).\n## Acceptance criteria\n- [ ] Cloudflare zone owned by TMEBD account with vendor admin access\n- [ ] Business mailbox exists\n- [ ] Current site still up until launch\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: legal details (trade licence, TIN, BIN, DBID)",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nCollect trade licence number, TIN, BIN (VAT) and DBID for the footer legal row, invoices and gateway applications.\n## Figma\n- none (no UI)\n## Spec\n- docs/design-review.md §12 Footer (Digital Commerce Guidelines 2021)\n## Details\n- Due **20 Dec 2026**.\n- Values go into client.json legal ids; scanned copies stored privately for gateway applications.\n- VAT rate/registration status for the tax setting.\n## Acceptance criteria\n- [ ] All four ids recorded in client.json\n- [ ] VAT setting confirmed\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: named product data and stock owner",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nTMEBD names one person who owns product data and stock updates, and one staff member for test orders and UAT.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Due Sprint 0 (by **27 Dec 2026**).\n- UAT staff about 2 days a week in **April 2027**.\n## Acceptance criteria\n- [ ] Names and contacts recorded in the project doc\n- [ ] Availability for April confirmed\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: attribute sheet check and ERP name fixes",
+     "milestone": "S2 · Category, filters & search",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd",
+      "area:data"
+     ],
+     "body": "## Summary\nTMEBD checks the 204 flagged rows of the attribute sheet and confirms name/category fixes.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Due **24 Jan 2027**.\n- Shared sheet with dropdowns; we import the result (A-10).\n## Acceptance criteria\n- [ ] Sheet returned with all flagged rows answered\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: Hikvision photos, showroom and team photos",
+     "milestone": "S3 · Product page & stock states",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd",
+      "area:data"
+     ],
+     "body": "## Summary\nGet the Hikvision product photo pack from the distributor and showroom/team photos for About, showroom and trust sections.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Due **28 Mar 2027**.\n- Hikvision images: distributor permission to use; no scraping of hikvision.com.\n- Showroom: exterior, signage, interior, staff at work (for GBP too).\n## Acceptance criteria\n- [ ] Photo pack received with usage permission\n- [ ] Showroom/team photos received\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: official brand logos (camera and payment brands)",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd",
+      "area:design"
+     ],
+     "body": "## Summary\nCollect official logos for the camera/network brands TMEBD sells and the payment methods shown at checkout, with permission to use.\n## Figma\n- none (no UI)\n## Spec\n- docs/design-review.md G5 (real brand logos)\n- docs/HANDOFF.md §5 Assets\n## Details\n- Brands: Hikvision, Dahua (already in `data/tmebd/logos/`), Uniview, EZVIZ, Imou, TP-Link, Tenda, Jovision, Hiksemi, Toshiba, Seagate, WD and others in the catalogue.\n- Payments: bKash, Nagad, SSLCOMMERZ card marks per their brand guidelines (gateways usually supply them).\n## Acceptance criteria\n- [ ] SVG/PNG logo for every brand page and payment method\n- [ ] Usage permission recorded\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: company story, policies and FAQ answers",
+     "milestone": "S6 · Theme & Layout",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd",
+      "area:cms"
+     ],
+     "body": "## Summary\nTMEBD provides company story, returns, warranty and delivery policies, privacy/terms inputs and FAQ answers for content pages (D publishes them in Payload, EN + বাংলা).\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Due **28 Mar 2027**.\n- Template questionnaire supplied by us (return window, warranty handling, delivery areas/times, installation terms, payment terms).\n- Installation band values confirmed at the same time (see below).\n## Acceptance criteria\n- [ ] All policy inputs received\n- [ ] Owner approved final wording\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: installation band values",
+     "milestone": "S5 · Payments, couriers & orders",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nTMEBD confirms the installation price bands by package value, used by the installation settings in admin.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §2.6 (installation priced by package-value bands), §5\n## Details\n- Bands like ৳0–20k, 20–50k… with price per band; confirm whether cabling/materials are included.\n## Acceptance criteria\n- [ ] Band table confirmed in writing\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: PSU specs marked confirm",
+     "milestone": "S2 · Category, filters & search",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd",
+      "area:data"
+     ],
+     "body": "## Summary\nTMEBD confirms the power supply specs marked \"confirm\" in the catalogue (output, channels, wattage).\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §5 Values to confirm\n## Details\n- see summary\n## Acceptance criteria\n- [ ] All PSU rows confirmed and updated\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: real stock count for every listed product",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd",
+      "area:data"
+     ],
+     "body": "## Summary\nTMEBD counts stock for every product listed online using the count sheet.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Due **25 Apr 2027** (one week before soft launch).\n## Acceptance criteria\n- [ ] Completed count sheet returned\n## Dependencies\n- Stock: count sheet export and counting guide\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: Google, Bing and Meta accounts with vendor access",
+     "milestone": "S6 · Theme & Layout",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd",
+      "area:seo"
+     ],
+     "body": "## Summary\nTMEBD owns and creates Search Console (domain property), Bing Webmaster Tools, GA4 + GTM, Merchant Center, Google Business Profile for the showroom and Meta Business; the vendor gets full user access.\n## Figma\n- none (no UI)\n## Spec\n- docs/seo-research.md §2.4\n- docs/technical-seo-spec.md §9–§11\n## Details\n- GBP name must match signage; address 583 Anamika Concorde, Shop 243–245; verification can take weeks, start early.\n- Merchant Center: check whether Bangladesh is selectable (beta).\n- Connection and feeds are D.\n## Acceptance criteria\n- [ ] Each account exists under TMEBD ownership\n- [ ] Vendor access granted\n- [ ] GBP verification started\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Decision: hosting provider and payment card",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:client-input",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nOwner decides the VPS provider and the international or dual-currency card used to pay for hosting, Cloudflare R2 and tools.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §5 Decisions\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Running costs\n## Details\n- Needed before staging can be provisioned (Sprint 0).\n## Acceptance criteria\n- [ ] Provider account created\n- [ ] Card on file\n- [ ] Budget owner recorded\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Decision: team set-up (in-house or agency) and hiring",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:client-input",
+      "priority:p0"
+     ],
+     "body": "## Summary\nOwner confirms the team for the TMEBD build (about 7 people: PM, 2 backend, 2 frontend, part-time designer, QA, part-time DevOps).\n## Figma\n- none (no UI)\n## Spec\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Team and who does what\n- docs/HANDOFF.md §5 Decisions\n## Details\n- see summary\n## Acceptance criteria\n- [ ] Roles staffed or gaps recorded in the risk log before Sprint 1\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: UAT participation and sign-off",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:client-input",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nTMEBD staff run the UAT scripts on staging during April 2027 and sign off before the soft launch.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- About 2 days a week in April; test orders with every payment method and courier.\n## Acceptance criteria\n- [ ] Signed UAT acceptance before 3 May 2027\n## Dependencies\n- Launch: UAT plan and test scripts\n## Out of scope\n- none"
+    }
+   ]
+  },
+  {
+   "id": "A-13",
+   "title": "TMEBD launch checklist and go-live",
+   "milestone": "S8 · Hardening & launch",
+   "labels": [
+    "type:epic",
+    "area:infra",
+    "priority:p0",
+    "client:tmebd"
+   ],
+   "depends_on": [
+    "A-03",
+    "A-04",
+    "A-05",
+    "A-09",
+    "A-11",
+    "A-12",
+    "A-15"
+   ],
+   "body": "## Summary\nTake TMEBD from a tested staging store to a public shop: UAT, load and quality gates, staff training, soft launch on 3 May 2027 and public launch on 25 May 2027. The store goes public only when every checklist item is ticked and TMEBD has signed off UAT.\n## Figma\n- none (no UI)\n## Spec\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Launch checklist and acceptance, Phases and timeline\n- docs/seo-research.md (launch SEO checklist)\n- docs/technical-seo-spec.md §4, §6, §8\n## Details\n**Master checklist (from the Build Plan)**\n- Shopping: find by search/category/model number and buy with bKash, Nagad, card, COD (B, D)\n- Every paid order books a courier and sends a tracking link; cancellations and refunds work in admin (D, C)\n- Stock online matches counted stock (A-11)\n- Mobile number required and unique; Google and Facebook sign-in add a mobile number (B)\n- Lighthouse mobile: Performance ≥ 90, SEO 100, Accessibility ≥ 95 on home, category, product, checkout (A-02, B)\n- Load test: k6, 300 concurrent users, p95 < 500 ms, 0 errors (this epic)\n- No open critical/high bugs; security review done; backups restored once (A-05, A-04)\n- Product, Offer, Breadcrumb, LocalBusiness schema pass Rich Results Test (B)\n- Sitemap submitted to Search Console and Bing; Merchant Center feed approved (D)\n- Unique descriptions on launch range; policies, About, FAQ in EN + বাংলা (A-10, D)\n- GBP for the showroom verified (D, A-12)\n- Staff trained on admin (orders, stock, products, coupons, content) (this epic)\n- Uptime and error monitoring alerting; on-call person for launch week (A-04)\n- Timeline: S7 ends 11 Apr 2027 → UAT and content entry 12 Apr–2 May → soft launch 3 May → public launch 25 May (buffer before Eid-ul-Adha).\n## Acceptance criteria\n- [ ] Every checklist item linked to a closed issue\n- [ ] UAT signed by TMEBD\n- [ ] Soft launch on 3 May 2027 and public launch on 25 May 2027, or a dated decision to move\n## Dependencies\n- A-03, A-04, A-05, A-09, A-11, A-12\n- B, C, D launch epics\n## Out of scope\n- none",
+   "subs": [
+    {
+     "title": "Launch: UAT plan and test scripts",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nWrite UAT scripts covering every launch flow, run them with TMEBD staff on staging in April, and triage findings.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Scripts: browse/search/filter, product states, cart, checkout per payment method (sandbox), COD, account/register/login/social, order tracking, admin order handling, courier booking, refund/cancel, stock edit, content edit, Bangla pages, mobile.\n- Bug triage daily; severity rules; fixes deployed to staging.\n## Acceptance criteria\n- [ ] Scripts in docs/uat/ with pass/fail per run\n- [ ] No open critical/high bugs at sign-off\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Launch: load test on the production server",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nk6 load test against production (before DNS cut-over) with realistic browse/search/cart/checkout mix: 300 concurrent users, p95 < 500 ms, 0 errors.\n## Figma\n- none (no UI)\n## Spec\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Launch checklist Quality\n## Details\n- Scenarios: 70% browse (home/category/product, cached and uncached), 20% search, 10% cart + checkout to the payment step.\n- Run with Cloudflare cache warm and cold; watch DB and worker metrics.\n- Fix and re-run until it passes.\n## Acceptance criteria\n- [ ] k6 report attached with p95 < 500 ms and 0 errors at 300 VUs\n- [ ] Bottlenecks fixed or accepted by owner\n## Dependencies\n- Hosting: production VPS for TMEBD\n## Out of scope\n- none"
+    },
+    {
+     "title": "Launch: quality gate audit (Lighthouse, accessibility, both clients)",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:seo",
+      "area:storefront",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nFinal audit of home, category, product and checkout on production hardware: Lighthouse mobile thresholds, keyboard/contrast checks and the Rich Results Test, and record the scores.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Lighthouse mobile ≥ 90/100/95 (perf/SEO/a11y); CWV LCP < 2.5 s, INP < 200 ms, CLS < 0.1 on 4G profile.\n- Rich Results Test for Product/Offer, BreadcrumbList, LocalBusiness, Organization.\n- Build for arvex still green (no client-specific code).\n## Acceptance criteria\n- [ ] Scores recorded in the issue\n- [ ] All thresholds met or fixed\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Launch: admin training and staff guide",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nTrain TMEBD staff on Medusa admin and Payload (orders, stock, products, coupons, content) and hand over a short illustrated guide in EN + বাংলা.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Two sessions (owner/manager, showroom staff); recorded.\n- Guide: daily routine, processing an order, booking courier, refunds, stock CSV, editing a product, publishing content, what not to do.\n## Acceptance criteria\n- [ ] Training sessions held and recorded\n- [ ] Guide delivered\n- [ ] Each trained staff member processes a test order alone\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Launch: production cut-over runbook and DNS switch",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nStep-by-step cut-over: freeze, final data refresh, production deploy, smoke tests, live payment checks, DNS switch from the current dummy site, cache warm, monitoring.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Lower DNS TTL 48 h before; Cloudflare proxied records; canonical host 301s.\n- Remove staging noindex only on production; verify robots.txt and sitemap on production host.\n- Real-money smoke orders (small amounts) for bKash, Nagad, card, COD; refund them.\n- Rollback plan: DNS back to old site within 15 minutes.\n## Acceptance criteria\n- [ ] Runbook rehearsed on staging\n- [ ] Cut-over done with all smoke tests passing\n## Dependencies\n- Import: final pre-launch refresh of prices and stock\n## Out of scope\n- none"
+    },
+    {
+     "title": "Launch: soft launch",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nOpen the store to a limited audience (TMEBD customers, staff, friends) with real orders, close monitoring and daily fix deploys.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Daily review of orders, errors, payment and courier logs.\n- Collect feedback; fix list prioritised for public launch.\n## Acceptance criteria\n- [ ] At least 20 real orders processed end to end\n- [ ] All critical issues found are fixed before 25 May\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Launch: public launch go/no-go",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nGo/no-go meeting against the master checklist; announce publicly; launch-week on-call.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Checklist in the epic body must be fully ticked.\n- Post-launch: Search Console URL inspection for home and top categories (D).\n## Acceptance criteria\n- [ ] Go/no-go decision recorded\n- [ ] Store public on 25 May 2027 or new date set\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Launch: hypercare and stabilisation review",
+     "milestone": "S8 · Hardening & launch",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p1",
+      "client:tmebd",
+      "phase:post-launch"
+     ],
+     "body": "## Summary\nTwo to four weeks after public launch (June 2027): fixes from real orders, performance and error review, first Google results review, then close the launch.\n## Figma\n- none (no UI)\n## Spec\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · After launch: Stabilise (June 2027)\n## Details\n- Weekly report: orders, conversion, errors, CWV field data, indexation.\n## Acceptance criteria\n- [ ] Stabilisation report written\n- [ ] HANDOFF updated with lessons and open items\n## Dependencies\n- none\n## Out of scope\n- none"
+    }
+   ]
+  },
+  {
+   "id": "A-14",
+   "title": "Arvex rollout on the same template",
+   "milestone": "Arvex rollout",
+   "labels": [
+    "type:epic",
+    "area:infra",
+    "area:data",
+    "priority:p1",
+    "client:arvex"
+   ],
+   "depends_on": [
+    "A-13",
+    "A-15"
+   ],
+   "body": "## Summary\nLaunch Arvex Technologies on TMEBD's code as configuration only: its own installation, theme and presets, a one-time import of Arvex's real range, own photos and unique copy.\n## Figma\n- [🏢 Arvex — Logo kit, cards & old template](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=58-43372) (58:43372)\n- [🛒 Arvex — Real Site · Desktop](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=271-2) (271:2)\n- [📱 Arvex — Real Site · Mobile & Tablet](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=271-26010) (271:26010)\n## Spec\n- docs/arvex-analysis.md (all)\n- docs/HANDOFF.md §1, §2.1–2.3, §2.6 (Arvex does not install), §5\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · After launch (Arvex starts once TMEBD is stable; may share servers as a separate installation)\n## Details\n- Arvex sells retail first; dealer/wholesale mode is later (see open questions).\n- Real range: only 35 products actually traded of 1,618 in the ERP; catalogue was copied from TMEBD (1,198 of 1,212 identical names).\n## Acceptance criteria\n- [ ] arvextech.com runs the same release as TMEBD with no Arvex-specific code\n- [ ] Catalogue shows Arvex's real range with own photos and unique copy\n- [ ] Own payment/courier accounts, analytics and GBP (Shop 202) set up\n- [ ] Arvex launch checklist ticked\n## Dependencies\n- A-13 (TMEBD stable)\n- C Theme & Layout (S6)\n## Out of scope\n- none",
+   "subs": [
+    {
+     "title": "Arvex: client config, theme preset and feature flags",
+     "milestone": "Arvex rollout",
+     "labels": [
+      "type:feature",
+      "area:infra",
+      "priority:p1",
+      "client:arvex"
+     ],
+     "body": "## Summary\nFinalise `clients/arvex/client.json`: Arvex palette and options, Montserrat display font, logo option, home layout and hero, login style, card style and flags (installation off, supply-and-delivery wording, quantity prices).\n## Figma\n- [Arvex · 00c Header Logo Options A–D](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=73-38504) (73:38504)\n- [Arvex · 00b Web Logo Pack](https://www.figma.com/design/XlHxTqtXj2tf95Hhx6WPWV/?node-id=71-17926) (71:17926)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Contact: Shop 202, 583 Anamika Concorde, 01609-254301, info@arvextech.com.\n- Messages override for installation → supply and delivery.\n- Presets chosen with the owner from the Arvex Figma pages (AX-01..04).\n## Acceptance criteria\n- [ ] Arvex staging matches the Arvex Figma pages via config only\n- [ ] No installation wording anywhere on Arvex\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Arvex: installation, domain and Cloudflare",
+     "milestone": "Arvex rollout",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p1",
+      "client:arvex"
+     ],
+     "body": "## Summary\nCreate the Arvex installation (own DBs, R2 buckets, secrets, backups, monitoring), on shared servers at first, with its own Cloudflare zone for arvextech.com.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Separate Postgres databases and Redis prefixes; separate Meilisearch index and keys.\n- Cloudflare settings copied from the TMEBD record (cache, AI crawlers, staging protection).\n- Backups and uptime checks as A-04.\n## Acceptance criteria\n- [ ] Arvex staging and production reachable\n- [ ] Backups and monitoring active\n- [ ] No data shared with TMEBD installation\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Arvex: decide the real product range",
+     "milestone": "Arvex rollout",
+     "labels": [
+      "type:research",
+      "area:data",
+      "priority:p1",
+      "client:arvex"
+     ],
+     "body": "## Summary\nWith the owner, decide which products Arvex lists: the 35 actually traded (HDDs, imported accessories, Wi-Fi cameras) plus any others Arvex can supply, not TMEBD's copied catalogue.\n## Figma\n- none (no UI)\n## Spec\n- docs/arvex-analysis.md §2, §4.1, §5\n## Details\n- Start list from Arvex sales and purchases (`sell_order_details`, `purchase_order_details` in `arvex`).\n- Lead with the imported high-margin range: power supplies, baluns, racks, junction boxes, KVM/HDMI extenders; then HDDs and Wi-Fi cameras.\n## Acceptance criteria\n- [ ] Signed-off product list in `clients/arvex/import/range.csv`\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Arvex: data cleanup (names, categories, typos, duplicates)",
+     "milestone": "Arvex rollout",
+     "labels": [
+      "type:chore",
+      "area:data",
+      "priority:p1",
+      "client:arvex"
+     ],
+     "body": "## Summary\nFix the Arvex ERP data problems before import: wrong categories, typos, duplicate adapters, generic names.\n## Figma\n- none (no UI)\n## Spec\n- docs/arvex-analysis.md §4.5–4.6\n## Details\n- Toshiba HDDs filed under Computer Accessories → Hard Disk & Storage; EZVIZ H6C filed under CCTV → Wi-Fi Camera.\n- \"VIDEO BALLOON\" → video balun; \"RENGER 2PRO\" → Imou Ranger 2 Pro; merge \"CCD box adapter\" and \"Box adapter 298\" if the same.\n- Proper names, brand (Arvex own label?) and specs for generic imports (2KV 8MP balun, 2U server rack, junction box, 12V 3A/5A adapters, 4/8/16CH PSUs, 60/120/200 m HDMI KVM extenders).\n## Acceptance criteria\n- [ ] Cleaned range file reviewed by Arvex\n- [ ] Every product has category, proper name and specs\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Arvex: one-time import from the arvex ERP",
+     "milestone": "Arvex rollout",
+     "labels": [
+      "type:feature",
+      "area:data",
+      "area:backend",
+      "priority:p1",
+      "client:arvex"
+     ],
+     "body": "## Summary\nRun the same import pipeline with `ERP_DB=arvex` and the Arvex range/category map, so Arvex's installation gets its products, prices and opening stock.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Reuse A-09 scripts with client parameters; no TMEBD-specific code.\n- Opening stock from Arvex inventory (imported stock e.g. 9,260 baluns, 431 racks), then a real count before launch.\n- Import products only: no customers, no suppliers (customer list was copied from TMEBD).\n## Acceptance criteria\n- [ ] Import runs with only config differences\n- [ ] Arvex staging shows the agreed range with prices and stock\n## Dependencies\n- Arvex: decide the real product range\n- Arvex: data cleanup (names, categories, typos, duplicates)\n## Out of scope\n- none"
+    },
+    {
+     "title": "Arvex: real product photos replacing AI placeholders",
+     "milestone": "Arvex rollout",
+     "labels": [
+      "type:chore",
+      "area:data",
+      "priority:p1",
+      "client:arvex"
+     ],
+     "body": "## Summary\nPhotograph the imported own-range items and replace the 6 AI placeholder images in `data/arvex/ai-placeholders/`; source official images for branded items.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §3 Data (placeholders must be replaced), §5\n- docs/arvex-analysis.md §5 (own photos, spec sheets)\n## Details\n- 3–5 photos per own-range item on white background plus detail shots (ports, labels).\n- No AI images as product photos at launch.\n## Acceptance criteria\n- [ ] 0 AI placeholders on the live site\n- [ ] Every listed product has at least one real photo\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Arvex: unique product copy (different from TMEBD)",
+     "milestone": "Arvex rollout",
+     "labels": [
+      "type:feature",
+      "area:data",
+      "area:seo",
+      "priority:p1",
+      "client:arvex"
+     ],
+     "body": "## Summary\nWrite Arvex-specific descriptions and spec sheets so the two stores don't duplicate each other.\n## Figma\n- none (no UI)\n## Spec\n- docs/technical-seo-spec.md §7\n- docs/seo-research.md §2.2 (positioning per client)\n## Details\n- Arvex angle: supply, import quality, bulk and dealer buyers; no installation claims.\n- Same AI-draft + staff-approval process as A-10.\n## Acceptance criteria\n- [ ] All listed products have approved Arvex copy\n- [ ] Spot check shows no shared paragraphs with TMEBD pages\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Arvex client input: balun unit and generic-import brand",
+     "milestone": "Arvex rollout",
+     "labels": [
+      "type:client-input",
+      "priority:p1",
+      "client:arvex"
+     ],
+     "body": "## Summary\nArvex confirms whether baluns are sold per piece or per pair and whether generic imports are sold under an Arvex brand.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §5\n- docs/arvex-analysis.md §6 Q2–Q3\n## Details\n- see summary\n## Acceptance criteria\n- [ ] Unit and brand decision recorded and applied to the range file\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Arvex client input: accounts, legal ids, policies and photos",
+     "milestone": "Arvex rollout",
+     "labels": [
+      "type:client-input",
+      "priority:p1",
+      "client:arvex"
+     ],
+     "body": "## Summary\nArvex provides its own payment and courier merchant accounts, domain/DNS control, legal ids, policies, showroom photos, and owns its Google/Meta accounts (GBP for Shop 202, separate from TMEBD).\n## Figma\n- none (no UI)\n## Spec\n- docs/technical-seo-spec.md §9 (keep the two listings separate)\n- docs/seo-research.md §2.4\n## Details\n- Same checklist as the TMEBD client-input subs; start applications as soon as the rollout is scheduled (gateway approval takes weeks).\n## Acceptance criteria\n- [ ] All accounts active with vendor access\n- [ ] Legal ids in client.json\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Arvex: launch checklist and go-live",
+     "milestone": "Arvex rollout",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p1",
+      "client:arvex"
+     ],
+     "body": "## Summary\nRun the TMEBD launch checklist for Arvex: UAT, Lighthouse, schema, stock count, staff training, cut-over.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Reuse A-13 runbooks; separate GBP and Search Console property.\n## Acceptance criteria\n- [ ] Arvex checklist fully ticked\n- [ ] Arvex live on arvextech.com\n## Dependencies\n- none\n## Out of scope\n- none"
+    }
+   ]
+  },
+  {
+   "id": "A-15",
+   "title": "Access and ownership per client installation",
+   "milestone": "S0 · Foundation",
+   "labels": [
+    "type:epic",
+    "area:infra",
+    "priority:p0"
+   ],
+   "depends_on": [
+    "A-01"
+   ],
+   "body": "## Summary\nMake access to each client's installation explicit and minimal: the client owns every account, we hold named, delegated, revocable access, secrets stay out of git, admin URLs are gated, and one client's people can never reach another client's installation.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md §2.1 (separate installation per client), §5 Accounts\n- docs/WORKFLOW.md §2 (one installation per client, no multi-store switcher), §5 (no secrets in git)\n- docs/seo-research.md §2.4 (account ownership)\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Risks: security of payments and customer data\n## Details\n- Platform access only. Staff roles and permissions inside Medusa admin (cost price hidden, audit log) are C.\n- Applies to TMEBD from Sprint 0 and is repeated for Arvex and every later client; the checklists are client-agnostic.\n## Acceptance criteria\n- [ ] An ownership register exists and is signed for each client\n- [ ] Every person's access is named, 2FA-protected and listed in one access matrix\n- [ ] Offboarding a team member removes all access across all clients in one checklist run\n- [ ] A test proves TMEBD credentials cannot read or deploy Arvex (and vice versa)\n- [ ] No secrets in git; secrets rotate on a documented schedule\n## Dependencies\n- A-01\n- A-12 (client accounts being opened)\n## Out of scope\n- Medusa admin staff roles/permissions and audit log (C)\n- Customer account security (B)",
+   "subs": [
+    {
+     "title": "Access: account ownership register template and process",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nCreate the ownership register template (accounts, legal owner, who holds admin, our delegated role, 2FA, recovery contact) and the rule set: client owns, we get delegated access, no shared logins.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Template rows: domain/registrar, Cloudflare, VPS, R2, GitHub, Google (Search Console, GA4/GTM, Merchant Center, Business Profile), Meta, bKash, Nagad, SSLCOMMERZ, couriers, email sender, Medusa/Payload owner accounts.\n- Where the VPS/R2 is paid by us (contract), the register says so and the client gets read access to billing and an exit plan (export + transfer).\n- Stored in a private doc per client; `docs/access/README.md` in git describes the process only.\n- Reviewed at each launch and every 6 months.\n## Acceptance criteria\n- [ ] Template and process doc exist\n- [ ] Owner approves the rules\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: TMEBD account ownership register",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:client-input",
+      "area:infra",
+      "priority:p0",
+      "client:tmebd"
+     ],
+     "body": "## Summary\nFill and sign the account ownership register for TMEBD: every account the store depends on is owned by TMEBD, with delegated access for us, 2FA on, and a recovery contact.\n## Figma\n- none (no UI)\n## Spec\n- docs/seo-research.md §2.4 (client owns, vendor gets delegated access)\n- docs/HANDOFF.md §2.1 (separate installation per client), §5 (accounts)\n## Details\n- Register lives in a private doc (not git), one per client; template from \"Access: account ownership register template and process\". Due 27 Dec 2026 (domain/Cloudflare/VPS rows), the rest as each account opens.\n\n| Account | Owner (legal) | Who holds admin | Our access | 2FA | Recovery contact |\n|---|---|---|---|---|---|\n| Domain / registrar | client | client | DNS via Cloudflare only | yes | client email |\n| Cloudflare account + zone | client | client | member: Administrator (scoped to zone) | yes | client |\n| VPS provider | per contract (owner decides) | — | named users | yes | — |\n| Cloudflare R2 (media + backups buckets) | client or vendor per contract | — | bucket-scoped API tokens | yes | — |\n| GitHub (code repo) | vendor (shared template) | vendor | — | yes | — |\n| Google Search Console / GA4 / GTM / Merchant Center / Business Profile | client | client | Full user / Editor | yes | client |\n| Meta Business / Commerce Manager | client | client | Partner access | yes | client |\n| bKash / Nagad / SSLCOMMERZ merchant | client | client | API keys only, via secrets store | yes | client |\n| Pathao / Steadfast (and later couriers) merchant | client | client | API keys only | yes | client |\n| Business email / transactional mail sender | client | client | DNS records + API key | yes | client |\n| Medusa admin + Payload admin (per installation) | client | client owner account | named vendor accounts | via A-15 gate | client |\n\n- Payment and courier merchant accounts are applied for in A-12/A-14; this sub records ownership and access, not the application.\n- Passwords never go in the register: only who holds them and where (secrets store).\n## Acceptance criteria\n- [ ] Every row filled for this client and signed by the client owner\n- [ ] 2FA confirmed on every account that supports it\n- [ ] Our access is a named delegated role, never a shared login\n- [ ] Register reviewed again at launch\n## Dependencies\n- Access: account ownership register template and process\n## Out of scope\n- none"
+    },
+    {
+     "title": "Client input: Arvex account ownership register",
+     "milestone": "Arvex rollout",
+     "labels": [
+      "type:client-input",
+      "area:infra",
+      "priority:p1",
+      "client:arvex"
+     ],
+     "body": "## Summary\nFill and sign the account ownership register for Arvex: every account the store depends on is owned by Arvex, with delegated access for us, 2FA on, and a recovery contact.\n## Figma\n- none (no UI)\n## Spec\n- docs/seo-research.md §2.4 (client owns, vendor gets delegated access)\n- docs/HANDOFF.md §2.1 (separate installation per client), §5 (accounts)\n## Details\n- Register lives in a private doc (not git), one per client; template from \"Access: account ownership register template and process\". Due at the start of the Arvex rollout.\n\n| Account | Owner (legal) | Who holds admin | Our access | 2FA | Recovery contact |\n|---|---|---|---|---|---|\n| Domain / registrar | client | client | DNS via Cloudflare only | yes | client email |\n| Cloudflare account + zone | client | client | member: Administrator (scoped to zone) | yes | client |\n| VPS provider | per contract (owner decides) | — | named users | yes | — |\n| Cloudflare R2 (media + backups buckets) | client or vendor per contract | — | bucket-scoped API tokens | yes | — |\n| GitHub (code repo) | vendor (shared template) | vendor | — | yes | — |\n| Google Search Console / GA4 / GTM / Merchant Center / Business Profile | client | client | Full user / Editor | yes | client |\n| Meta Business / Commerce Manager | client | client | Partner access | yes | client |\n| bKash / Nagad / SSLCOMMERZ merchant | client | client | API keys only, via secrets store | yes | client |\n| Pathao / Steadfast (and later couriers) merchant | client | client | API keys only | yes | client |\n| Business email / transactional mail sender | client | client | DNS records + API key | yes | client |\n| Medusa admin + Payload admin (per installation) | client | client owner account | named vendor accounts | via A-15 gate | client |\n\n- Payment and courier merchant accounts are applied for in A-12/A-14; this sub records ownership and access, not the application.\n- Passwords never go in the register: only who holds them and where (secrets store).\n## Acceptance criteria\n- [ ] Every row filled for this client and signed by the client owner\n- [ ] 2FA confirmed on every account that supports it\n- [ ] Our access is a named delegated role, never a shared login\n- [ ] Register reviewed again at launch\n## Dependencies\n- Access: account ownership register template and process\n## Out of scope\n- none"
+    },
+    {
+     "title": "Access: server access with named users, SSH keys and private admin ports",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nEvery server is reached only with personal SSH keys through named users; root login and passwords are off; DB, Redis and Meilisearch admin ports are reachable only over a VPN or IP allow-list.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- One Linux user per person (`firstname`), sudo only for DevOps; `PermitRootLogin no`, `PasswordAuthentication no`, keys ed25519; separate `deploy` user for CI with a forced-command/limited key.\n- ufw: 22 from the VPN/allow-list only; 80/443 from Cloudflare IPs only; everything else closed.\n- Postgres, Redis, Meilisearch bound to the docker network; admin access via WireGuard/Tailscale or an SSH tunnel, never a public port.\n- Postgres: app user (no superuser), read-only reporting user, separate superuser held by DevOps only; Meilisearch master key on server only, search-only tenant key in the storefront.\n- `auditd`/auth log shipped to monitoring; fail2ban.\n- Applied through the provisioning script (A-03) so every installation is identical.\n## Acceptance criteria\n- [ ] Root SSH and password login refused (test)\n- [ ] External port scan shows only 22 (from allow-list) and 80/443\n- [ ] DB reachable from a team laptop only through the VPN/tunnel\n- [ ] Storefront search key cannot write documents\n## Dependencies\n- Hosting: staging VPS provisioned and hardened\n## Out of scope\n- none"
+    },
+    {
+     "title": "Access: secrets per installation in an encrypted store with rotation",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nEach installation has its own env set (DB, cookie/JWT secrets, R2, Cloudflare, payment and courier keys) kept in an encrypted store, injected at deploy time, never in git, and rotated on schedule.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Store: SOPS + age files per client/environment in a private repo, or a team password manager (1Password/Bitwarden) with per-client vaults; decision recorded.\n- GitHub environments `tmebd-staging`, `tmebd-production`, `arvex-…` hold only deploy-time secrets for that installation.\n- Sandbox payment keys only on staging; live keys only on production.\n- Rotation: on every offboarding, on suspected leak, and yearly; JWT/cookie secrets rotate before launch; runbook `docs/runbooks/secrets.md`.\n- gitleaks in CI and as a pre-commit hook; `.env.example` only in git.\n## Acceptance criteria\n- [ ] No secret appears in git history or docker images (gitleaks + `docker history` check)\n- [ ] Each installation's secrets are readable only by people listed for it\n- [ ] Rotation runbook tested once on staging\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Access: admin URL protection (subdomain, Cloudflare Access or IP allow-list, rate limits)",
+     "milestone": "S1 · Catalogue import & Home",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nMedusa admin and Payload admin sit on a separate admin subdomain behind a 2FA gate (Cloudflare Access by default, IP allow-list as an option per client) with login rate limits.\n## Figma\n- none (no UI)\n## Spec\n- TMEBD Build Plan (Claude Docs): https://claude.ai/artifact/FHddKJ2C2JocqC6o8W49MB · Risks (admin roles + 2FA)\n- docs/admin-panel-spec.md Settings (staff & roles, 2FA)\n## Details\n- `admin.<domain>` → Medusa admin; Payload admin at `admin.<domain>/cms` or `cms.<domain>`; never linked from the storefront.\n- Default: Cloudflare Access (free up to 50 users) with email OTP or Google + 2FA, policy per installation listing that client's staff and our named team. Option: IP allow-list (showroom static IP) when the client prefers it; set in client config.\n- Admin API (`/admin/*`) on the API host also requires the Access service token or is blocked at the edge.\n- Cloudflare rate limit on admin and customer login endpoints (e.g. 10/min/IP) plus app-level lockout.\n- Medusa has no built-in 2FA; if the owner prefers TOTP inside Medusa, that becomes a C issue.\n## Acceptance criteria\n- [ ] Anonymous request to the admin host gets the Access challenge\n- [ ] Removing a person from the Access policy revokes access immediately\n- [ ] Login rate limit triggers in a test\n- [ ] Storefront HTML contains no admin links\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Access: backup, restore and deploy permissions",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nDecide and enforce who can read backups, who holds the decryption key, who can restore, and who can deploy to staging and production for each installation.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Backup bucket tokens: write-only token on the server, read token held by DevOps + owner only; encryption key held by owner (and an escrow copy).\n- Restore: DevOps or owner only, logged in the incident log.\n- Deploy: staging by any merged PR (CI); production requires approval from the owner (GitHub environment required reviewers); per-installation deploy keys.\n- Access matrix (person × installation × capability) kept with the onboarding checklist.\n## Acceptance criteria\n- [ ] Access matrix exists and matches actual GitHub/Cloudflare/R2 settings\n- [ ] A developer without approval rights cannot trigger a production deploy (test)\n- [ ] Backup files cannot be read with the server's token\n## Dependencies\n- Backups: daily encrypted database and config backups to R2\n- Deploy: one-command deploy per client and environment\n## Out of scope\n- none"
+    },
+    {
+     "title": "Access: team onboarding and offboarding checklist across clients",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nOne checklist to grant and to remove a team member's access across every client installation and tool, with the access matrix as the record.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Systems: GitHub (org, repos, environments), VPS SSH users, VPN, Cloudflare (accounts and Access policies), R2 tokens, secrets store vaults, Medusa/Payload admin users, monitoring/error tracking, Google/Meta delegated access, chat/alert channels.\n- Onboarding: least access for the role, 2FA required, added to the matrix.\n- Offboarding: same day; remove everywhere, rotate secrets the person could read, confirm in the matrix.\n- Quarterly access review.\n## Acceptance criteria\n- [ ] `docs/access/onboarding.md` and `offboarding.md` exist\n- [ ] Dry run of offboarding a test user removes every access item\n- [ ] Access matrix updated by the run\n## Dependencies\n- none\n## Out of scope\n- none"
+    },
+    {
+     "title": "Access: least-privilege isolation between client installations",
+     "milestone": "S0 · Foundation",
+     "labels": [
+      "type:chore",
+      "area:infra",
+      "priority:p0"
+     ],
+     "body": "## Summary\nGuarantee that one client's staff and credentials can never reach another client's installation: separate accounts, tokens and policies per installation, with a test.\n## Figma\n- none (no UI)\n## Spec\n- docs/HANDOFF.md\n## Details\n- Per installation: own databases and DB users, own Redis prefix/instance, own Meilisearch keys/index, own R2 buckets with bucket-scoped tokens, own Cloudflare zone and zone-scoped API tokens, own Access policy, own GitHub environment and deploy key, own Medusa/Payload admin users.\n- Even when Arvex shares a server with TMEBD (Build Plan option), containers, networks and volumes are separate and DB users cannot see the other DB.\n- Client staff accounts exist only in their own installation; no SSO across clients.\n- Our team access is per installation in the matrix, not blanket.\n## Acceptance criteria\n- [ ] Test: TMEBD DB user cannot connect to the Arvex DB; TMEBD R2 token cannot list Arvex buckets; TMEBD deploy key cannot deploy Arvex\n- [ ] TMEBD admin credentials fail on the Arvex admin\n- [ ] Isolation checklist added to the new-client setup steps\n## Dependencies\n- none\n## Out of scope\n- none"
+    }
+   ]
+  }
+ ],
+ "left_to_others": [
+  "B: Header/Footer/Bottom Nav/Account Sidebar compositions (Design System symbols 45:16722, 125:63310, 133:20694, 40:15897, 27:14551, 3:153, 27:14730, 21:7612) are storefront layout, built on packages/ui.",
+  "B: Meilisearch product indexing and search UI (Build Plan lists 'Meilisearch installed and indexing' in Sprint 0; A only provides the service).",
+  "B: robots.txt/sitemap generation, JSON-LD, canonical/hreflang output per page (A provides the hreflang helper and cache purge hook).",
+  "B: maintenance page, 404/500 pages used by the incident runbook.",
+  "B: product card stock-state and quantity-price variants, Bangla page designs and strings.",
+  "C: bulk stock edit screen + CSV upload, low-stock alerts, roles/permissions (cost price hidden), audit log, Redirects screen, brand/attribute/translation editing widgets, customer data export/delete, Theme & Layout admin switch applying tokens/presets/flags (uses A-06 contrast function), admin 2FA if done inside Medusa rather than Cloudflare Access.",
+  "D: Payload install inside the storefront app, Payload upload adapter to R2, afterChange hooks calling the revalidate endpoint, transactional email provider + SPF/DKIM/DMARC, payment/courier key entry and webhooks, IndexNow + sitemap pings, Search Console/Bing/GA4/Merchant Center/GBP connection, policies/About/FAQ pages EN + বাংলা.",
+  "D: Arvex dealer/wholesale tools (dealer accounts, price tiers, bulk order, quotations) if kept on the roadmap; no milestone exists for them."
+ ],
+ "open_questions": [
+  "Milestone mismatch: the brief has 9 launch slices (S0–S8) but the Build Plan has 8 sprints (Sprint 0 + S1–S7). Build Plan S1 = admin products/stock (bulk + CSV), S2 = all storefront catalogue incl. product pages, S5 = account pages, Notify me, wishlist, reviews, warranty claims, invoices (no matching brief milestone), S6 = Theme & Layout + CMS/Bangla/coupons/analytics (split into brief S6 and S7). Which one is the schedule of record?",
+  "Build Plan Sprint 0 still says 'Admin shell (modern version B) with login and roles' and repo folders storefront/ backend/ cms/; HANDOFF/WORKFLOW (3 Dec) say Medusa admin at launch and apps/* with Payload inside the storefront. Update the Build Plan?",
+  "Build Plan lists 'Request-this-product form and Demand board' as NOT in launch (Phase 2/3), but HANDOFF §2.6 and the brief (C: Demand B16) put Request this product at launch. Which is right?",
+  "Build Plan mentions 'warranty claims' (S5) and the ERP has warranty_claims tables; is warranty claim history imported or started fresh? (A imports products only.)",
+  "Should prices be refreshed from the ERP just before launch (import was done in Dec), or is the admin the only source from Sprint 1 onwards?",
+  "Is cost price imported into Medusa (hidden from staff by C's roles) or left out entirely?",
+  "May product images be hot-linked/downloaded from manufacturer image_url values found by research, or only local/distributor photos? (Licence question.)",
+  "Admin 2FA (A-15): Cloudflare Access in front of Medusa/Payload admin (recommended, free) or TOTP built into Medusa auth? IP allow-list as an alternative for clients with a static showroom IP?",
+  "Who pays for and legally owns the VPS and R2 for each client: the client (their card) or us under contract? This decides the ownership register rows and the exit plan.",
+  "Secrets store choice (A-15): SOPS + age in a private repo, or a team password manager (1Password/Bitwarden)?",
+  "Bangla digits in prices on /bn pages: yes or no?",
+  "VAT: is TMEBD VAT-registered and are prices VAT-inclusive?",
+  "Arvex: confirm dealer mode scope and milestone (no milestone in the brief), shared customer data with TMEBD (we import none), SHA Global/import brand questions in arvex-analysis §6.",
+  "Arvex rollout timing: Build Plan says 'once TMEBD's launch is stable' with no date. Proposed target in the report; confirm."
+ ]
+}

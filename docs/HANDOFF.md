@@ -1,6 +1,6 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 2 Dec 2026. Read this first in any new session. Then open the linked docs for detail.
+**Last updated:** 3 Dec 2026 (evening). Read this first in any new session. Then open the linked docs for detail.
 
 ## 1. What this project is
 
@@ -36,11 +36,55 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
    - Payments: every gateway (bKash, Nagad, SSLCOMMERZ, COD) is configurable in admin. **EMI is an optional add-on.**
    - Out of stock: TMEBD **does not sell on order**. Zero stock means out of stock: Notify me, Request this product, similar items in stock. "Expected" shows only when a PO exists.
    - Installation pricing: TMEBD installs; Arvex does **not** (supply and delivery wording only). Installation is priced by **package-value bands** set in admin.
-7. **Launch order:**
+7. **Launch order** (superseded 3 Dec 2026: TMEBD goes live 10 Dec 2026, see the owner decisions below §2):
    - TMEBD store first: Sprint 0 starts 14 Dec 2026; soft launch 3 May 2027; **public launch 25 May 2027**.
    - Builders follow after launch: Phase 2 CCTV Package Builder → Phase 3 Security → Phase 4 Network/PC.
    - Arvex follows on the same code.
-8. **Build approach:** backend and frontend together, in **vertical slices**, with the backend one sprint ahead.
+8. **Build approach:** backend and frontend together, in **vertical slices**, with the backend one sprint ahead. See `docs/WORKFLOW.md`.
+9. **Admin (3 Dec 2026):** launch on **Medusa's ready-made admin** plus Medusa admin extensions for our own features. The custom B · Modern admin (Figma 142:2) is built **after launch** and replaces it screen by screen. **No multi-store switcher** (one installation per client).
+10. **CMS (3 Dec 2026):** Payload runs inside the storefront Next.js app.
+
+### Owner decisions, 3 Dec 2026 (supersede older notes where they differ)
+**Owner handover (3 Dec 2026):** the owner delegated product ownership, all decisions and merging to the lead (main Claude session). The lead decides and records decisions here; the owner keeps final say on business matters.
+
+**Launch: live public launch of TMEBD on 10 Dec 2026** (7 days from 3 Dec). Full process (issues, PRs, QA, review; the owner merges every PR), up to 5 agents in parallel.
+
+| Topic | Decision |
+|---|---|
+| Launch scope | **Core shop** (catalogue, home, categories + filters, search, product page, stock states, Notify me + Request this product, cart, checkout, phone-login accounts, order emails, SEO basics) + **admin essentials** (Medusa admin, 10 default roles, business settings, Demand board, order handling) + **full Bangla `/bn` site**. Everything else is post-launch. |
+| Payments | Launch with **Cash on Delivery + pay at showroom**. Online gateways (bKash, Nagad, SSLCOMMERZ) are configurable and **built after launch**; switched on per client in admin. |
+| Couriers | **Manual booking** at launch: staff book on the courier portal and paste the tracking number. API integrations after launch. |
+| Store pickup | Yes, from the showroom. |
+| Stock locations | Configurable; seed **one showroom** by default. |
+| Stock states | In stock / Low / Out of stock, with **Notify me + Request this product + Demand board at launch**. **No "Expected" state** at launch. |
+| Roles | **10 default roles**: Owner, Manager, Order manager, Sales/Showroom, Warehouse/Stock, Accounts, Content & SEO, Writer, Support (read-only), Developer/our support (break-glass). |
+| Admin protection | **Cloudflare Access** in front of Medusa admin and Payload admin. |
+| Secrets | Integration keys (payments, couriers, SMS, email) are entered in **admin settings**, stored encrypted in the DB. Server boot secrets (DB password, encryption key, JWT/cookie secrets) live only in the server env file. |
+| Hosting ownership | Accounts in the **client's name**; we manage with delegated access. |
+| Cost price | Imported from the ERP, visible only to roles allowed to see it. |
+| Prices | Imported from the ERP; **re-import shortly before launch**; admin is the source after launch. |
+| Product photos | Manufacturer images may be used (TMEBD accepts the licence risk); download and host them ourselves, no hot-linking. |
+| VAT | **Configurable** in admin (TMEBD's status unknown). |
+| Mobile design | Build from the generic mobile frames (47:19611, M01–M44) with the TMEBD theme. |
+| Theme colours | Designed palettes only (no free hex). New palette = new Figma mode + release. |
+| Dark mode | Off for shoppers at launch (tokens support it). |
+| Client inputs | Owner collects from TMEBD by **Day 2 (5 Dec)**: domain/DNS access, server account + card, legal details, policy texts; **stock count by Day 6 (9 Dec)**. |
+| **No paid services** | Free and open-source software and free tiers only (Cloudflare free + Access ≤50 users, R2 free tier, GitHub free, Brevo/Resend free email tier, UptimeRobot free). No paid licences (e.g. no Medusa Enterprise: we build our own roles layer). Unavoidable usage costs belong to TMEBD's business (payment and courier fees, SMS later). |
+| Hosting | **Decided later** (options: Oracle Cloud Always Free ARM, cheap VPS, planned VPS). Build must be host-independent: one Docker Compose production stack, multi-arch images (amd64 + arm64). Needed by ~7 Dec for a 10 Dec launch. |
+| Cloudflare Access login | **One-time code by email** (free). Google sign-in optional later. |
+| Secrets backup | Owner keeps an **encrypted offline copy** of the server boot secrets and the settings encryption key (own device + one printed/USB copy); used only if the server is lost. |
+| Medusa licence | Build our own minimal RBAC + audit; never buy Enterprise. |
+| Role matrix | 10 roles per `docs/architecture/data-model.md` §2.9 (branch docs/system-design). Accounts sees cost; **no refunds at launch** (`refunds.create` Owner only; refund feature post-launch); Order manager no refunds; Writer edits product text + content; Content & SEO publishes directly. |
+| `/bn` content | UI, menus, categories, policies in Bangla; **product names/specs/descriptions stay English** at launch. `/bn` product pages without a Bangla description show English with a notice and are `noindex` until translated. **Latin digits** in prices. |
+| Delivery | **৳60 inside Dhaka, ৳120 outside**, store pickup free (editable in admin). |
+| COD | **No limit**; staff phone the customer to confirm before shipping (no SMS/OTP at launch). |
+| Analytics | **GA4 + Search Console** at launch (Google account in TMEBD's name), with a cookie consent banner. |
+| Order alerts | Recipients set in admin settings before launch. |
+| Merging | Owner merges PRs **whenever ready** (no fixed windows); bundled PRs per feature slice are fine. |
+| Audit rule | Audit-write failure blocks our own module changes; core Medusa changes go through, the entry retries and alerts. |
+| Git content | Client logo SVGs live in git (small, used by code). Raw ERP data exports are **not** kept in git from now on. |
+| Card price | Display-only until online payments launch. |
+| Design-system calls (lead) | Contrast fixes ship in code tokens now (designer copies them to Figma later); `border/strong` contrast advisory only; theme ids `tmebd` / `arvex`; dark mode via `data-appearance`; Inter at launch (Hind Siliguri for বাংলা and ৳); off-scale spacing/radius snap to the scale; no "Arvex Option 3". |
 
 ## 3. Where everything is
 
@@ -60,6 +104,8 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | `arvex-analysis.md` | Arvex ERP analysis (sales, import via SHA Global, margins, data issues) |
 
 ### Figma (file `XlHxTqtXj2tf95Hhx6WPWV`)
+**Master design (decided 3 Dec 2026):** 🏪 TMEBD — Real Site · Desktop (283:1159) is the single design for the whole ecosystem. All clients are built from it; they differ only by theme and presets.
+
 Page convention for **every client**:
 - Logo kit, cards & old template
 - Real Site · Desktop
@@ -96,17 +142,11 @@ Prototype links are wired for TMEBD and Arvex. Export settings (PDF + SVG) are o
   - `prod_brands` holds **categories**; the brand is inside `model_name`.
 
 ### Code
-- `storefront/`: **working Next.js 16 prototype** (Arvex).
-  - Data: `src/data/store-products.json` (one-time import) + the research catalogue. There is no runtime DB connection.
-  - Pages: home, categories, products (417 pages), with Product/Offer/Breadcrumb/ItemList schema, sitemap and robots.
-  - Measured: Lighthouse mobile 100/100/100/95+, LCP 0.8 s; k6 ≈ 3,970 req/s at 300 VUs (local Mac).
-  - Config: client details in `src/lib/site.ts`; tokens in `src/app/globals.css`.
-  - Re-import: `node scripts/import-erp-snapshot.mjs`.
+- **No app code yet.** The old `storefront/` prototype (Next.js, Arvex-styled) was removed on 3 Dec 2026 to start fresh from 283:1159. It is still in git history (commit `3829e06`): `git show 3829e06:storefront/<path>`. Parts worth reusing as reference: `scripts/import-erp-snapshot.mjs` (ERP import), the Product/Offer/Breadcrumb schema and sitemap code, and `src/lib/site.ts` (client config).
 - `tools/figma_export_to_ai.py`: turns a Figma ⇧⌘E export folder into AI/PDF/SVG folders.
 
 ## 4. How to run things (gotchas)
 - **Node:** use Homebrew Node: `export PATH=/opt/homebrew/bin:$PATH`. The nvm Node 14 in PATH is an x86 binary and fails ("Bad CPU type").
-- **Prototype:** `cd storefront && npm run build && npx next start -p 3100`.
 - **Figma API gotchas:**
   - A failed `use_figma` script rolls back everything.
   - **Clone across pages drops tint opacity and breaks prototype links; move with `appendChild` instead** (keeps IDs, opacity and links).
@@ -128,6 +168,65 @@ Prototype links are wired for TMEBD and Arvex. Export settings (PDF + SVG) are o
 - **Research:** about 850 TMEBD products remain (new session; follow `data/tmebd/RESEARCH_BRIEF.md`).
 
 ## 6. Suggested next steps
-1. **Sprint 0** per the TMEBD Build Plan: monorepo (`storefront/`, `backend/`, `cms/`, `clients/<name>/`), Medusa + Postgres, the one-time import, tokens for every palette, staging VPS.
-2. **Prototype:** turn it into the real storefront, add search (Meilisearch), cart, and `/bn` pages.
-3. **Theme & Layout:** build the token sets and the admin switch screen, so Arvex becomes configuration only.
+1. Owner answers issue **#1 "Owner decisions needed"** (69 questions). The most important: schedule of record, Request-this-product at launch, TMEBD mobile designs, COD limit, cost-price import, staff phone login, 2FA for all roles.
+2. Owner merges branch `chore/sprint0-workflow` (see §7).
+3. Start **S0 · Foundation** from the GitHub issues, following `docs/WORKFLOW.md`. Build work starts only when the owner says so.
+
+## 7. Session record: 3 Dec 2026
+Everything done in this session, in order.
+
+### Decisions (owner-approved)
+| # | Decision |
+|---|---|
+| 1 | **Master design = Figma 283:1159** (TMEBD Real Site · Desktop) for every client |
+| 2 | Old `storefront/` prototype **deleted**; start fresh (still in git history, commit `3829e06`) |
+| 3 | **Admin at launch = Medusa's ready-made admin + Medusa admin extensions.** Custom B · Modern admin (142:2) comes **after launch** (milestone P4) |
+| 4 | **One installation per client**: no multi-store switcher (admin-panel-spec §5.1 marked superseded) |
+| 5 | **Payload CMS runs inside** the storefront Next.js app |
+| 6 | Agents may commit and open PRs on **feature branches**; only the owner merges to `main` |
+| 7 | **Default staff roles** ship ready-made (Owner, Manager, Order manager, Sales/Showroom, Warehouse/Stock, Accounts, Content & SEO, Writer, Support read-only, Developer/our support via break-glass); invite = pick a role; custom roles by duplicating |
+| 8 | Work comes from **GitHub issues** (epics → sub-issues); milestones = slices S0–S8, then P2–P4 and Arvex rollout |
+| 9 | **Design backup**: monthly `.fig` on a GitHub Release + JPG of every frame on branch `design-screens` (`WORKFLOW.md` §8) |
+
+### Repo changes (branch `chore/sprint0-workflow`, not merged, not pushed unless noted)
+| Commit | What |
+|---|---|
+| `6162d2a` | Removed `storefront/`; added `docs/WORKFLOW.md`; decisions into HANDOFF, CLAUDE.md, admin-panel-spec |
+| `add9546` | `tools/backlog/`: drafting brief, 4 area drafts, merge + GitHub creation scripts |
+| `a1328b9` | Full admin-access epic; demand-module ownership note |
+| `e79d2ec` | WORKFLOW §8 design backup routine |
+| (this commit) | `docs/BACKLOG.md` index; HANDOFF session record; final tooling (`finalize.py`, `state_all.json`, `frames.json`, generators) |
+
+New/changed files: `docs/WORKFLOW.md` (how we build: roles, slice loop, git, issues, definition of done, backup), `docs/BACKLOG.md` (every epic → issue number), `CLAUDE.md` (read HANDOFF then WORKFLOW; new rules), `tools/backlog/*`.
+
+### GitHub backlog (repo `raihan-uddin/tech-ecommerce`, private)
+- **620 issues = 93 epics + 527 sub-issues**, each sub-issue linked under its epic; 13 milestones with due dates; 22 labels (`type:*`, `area:*`, `priority:p0–p2`, `platform:mobile`, `client:*`, `phase:post-launch`). Verified: no duplicates, nothing unlinked.
+- Areas: A Foundation/data/ops/access (15 epics), B Storefront (22), C Admin (33), D Integrations/CMS/SEO/Package Builder (22), plus #1 Owner decisions.
+- Every issue: Summary · Figma links · Spec refs · Details · Acceptance criteria · Dependencies · Out of scope.
+- Full index: `docs/BACKLOG.md`. Source of all issue text: `tools/backlog/merged.json`. Issue numbers: `tools/backlog/state_all.json`.
+- How it was made: 4 drafting agents (one per area) from HANDOFF/WORKFLOW/specs/Figma → merged (placeholders mapped, `/bn` and robots duplicates removed) → `create_issues.py` (3 parallel workers).
+
+### Design backups (done 3 Dec 2026)
+| What | Where |
+|---|---|
+| Editable `.fig` (63 MB) | GitHub release `design-backup-2026-12` + owner's Mac `~/Downloads/FIgma/TechNova-design-backup-2026-12-03/1-figma-source/` |
+| 16 page PDFs, high quality, sRGB (739 pages, 1.3 GB) | Release + `…/2-page-pdfs/` |
+| Brand assets TMEBD + Arvex: logos, web logos, header options, visiting cards (print artwork + proof with guides), colour boards in SVG/PDF/PNG 4000 px/JPG (637 files) | Release `technova-brand-assets-2026-12-03.zip` + `…/3-brand-assets/` |
+| JPG of every frame on all 16 pages (817) + `INDEX.md` | Owner's Mac only: `…/4-frame-images/` (kept out of git on purpose) |
+
+⚠️ Both clients' visiting cards still show **placeholder contact details** (phone, email, website, address). Fix them in Figma before printing.
+
+### Issue screenshots
+Issues link to Figma frames (no embedded images, to keep design files out of GitHub/git). Epic ids (A-01…) in issue text are links to the issues (`tools/backlog/finalize.py --no-images`). A short-lived `design-screens` image branch was deleted on 3 Dec 2026 for repo size.
+
+### Owner to-dos
+- Answer issue #1.
+- If you want fewer approval prompts, set ECC `hook_profile` to `"minimal"` in `~/.claude/settings.json` yourself (the auto-mode check blocked Claude from lowering it).
+- Merge `chore/sprint0-workflow` when happy.
+
+### Gotchas learned
+- Medusa v2 admin has **no role permissions** and staff log in by **email**: RBAC, 2FA and phone login are custom work (issue epic C-02).
+- Most mobile frames (M13–M44) exist only on the generic page 47:19611, not on TMEBD mobile 283:1160.
+- The Build Plan doc still lists the B · Modern shell, old repo folders and the prototype in Sprint 0; HANDOFF and WORKFLOW override it.
+- GitHub: create issues with ~3 s spacing; a sub-issue link can succeed even when the call times out (re-link returns HTTP 422, which is harmless).
+- Figma MCP screenshots are rate-limited; exports of hundreds of frames take hours.

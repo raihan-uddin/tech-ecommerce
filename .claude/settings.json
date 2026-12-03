@@ -1,6 +1,10 @@
 {
+  "env": {
+      "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+    },
   "enabledPlugins": {
     "andrej-karpathy-skills@karpathy-skills": true,
-    "claude-seo@agricidaniel-claude-seo": true
+    "claude-seo@agricidaniel-claude-seo": true,
+    "ecc@ecc": true
   }
 }
