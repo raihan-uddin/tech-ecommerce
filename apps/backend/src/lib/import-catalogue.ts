@@ -115,6 +115,20 @@ const NON_PUBLIC_METADATA_KEYS = [
   "primary_category_id",
 ];
 
+/**
+ * Why the loader sets `seo_noindex` (merge.ts: published without a photo or without checked
+ * copy). Stored as `metadata.seo_noindex_auto`, so `import:images` can lift `no_photo` and a
+ * staff save of `seo_noindex` (which deletes the key) is never overridden.
+ */
+export function noindexReasons(p: ImportProduct): string[] {
+  if (p.metadata.seo_noindex !== true) return [];
+  const trusted = p.research?.confidence === "high" || p.research?.confidence === "medium";
+  const reasons: string[] = [];
+  if (p.metadata.needs_photo === true) reasons.push("no_photo");
+  if (!(trusted && p.content?.short_description)) reasons.push("unchecked_copy");
+  return reasons;
+}
+
 export function publicMetadata(p: ImportProduct, importStatus: ProductStatus) {
   const extra = Object.fromEntries(
     Object.entries(p.metadata).filter(([k]) =>
@@ -129,6 +143,7 @@ export function publicMetadata(p: ImportProduct, importStatus: ProductStatus) {
     key_specs: p.content?.key_specs ?? {},
     features: p.content?.features ?? [],
     import_status: importStatus,
+    ...(noindexReasons(p).length ? { seo_noindex_auto: noindexReasons(p) } : {}),
   };
 }
 
@@ -354,12 +369,13 @@ export async function importCatalogue(
   for (const batch of chunks(updates)) {
     const { data } = await query.graph({
       entity: "product",
-      fields: ["id", "status", "metadata", "variants.id", "variants.prices.*"],
+      fields: ["id", "status", "thumbnail", "metadata", "variants.id", "variants.prices.*"],
       filters: { id: batch.map((p) => existing.get(p.external_id)!.id) },
     });
     type Current = {
       id: string;
       status: ProductStatus;
+      thumbnail: string | null;
       metadata: Record<string, unknown> | null;
       variants: { id: string; prices?: { amount: number; currency_code: string }[] }[];
     };
@@ -414,6 +430,21 @@ export async function importCatalogue(
           ...(promote ? { import_status: ProductStatus.PUBLISHED } : {}),
         };
         if (stale.length) notes.push(`removed metadata: ${stale.join(" ")}`);
+      }
+      // The loader's noindex: refreshed only while `seo_noindex_auto` is present (staff own it
+      // after any save of `seo_noindex`, which deletes that key).
+      if ("seo_noindex_auto" in metadata) {
+        // A product that already has a photo (import:images or staff) is not "no photo".
+        const reasons = noindexReasons(p).filter((r) => r !== "no_photo" || !current.thumbnail);
+        if (JSON.stringify(reasons) !== JSON.stringify(metadata.seo_noindex_auto)) {
+          productUpdate.metadata = {
+            ...productUpdate.metadata,
+            ...(reasons.length
+              ? { seo_noindex: true, seo_noindex_auto: reasons }
+              : { seo_noindex: "", seo_noindex_auto: "" }),
+          };
+          notes.push(`noindex reasons: ${reasons.join(" ") || "none"}`);
+        }
       }
       if (!dryRun && Object.keys(productUpdate).length) {
         await updateProductsWorkflow(container).run({
