@@ -1,8 +1,10 @@
+import http from "node:http";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { MASK, recordAudit } from "../../src/lib/audit/record";
+import { Migration20261203100008 } from "../../src/modules/audit-log/migrations/Migration20261203100008";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -228,7 +230,7 @@ medusaIntegrationTestRunner({
         const owner = await staffUser(container, "owner");
         await post("/admin/product-categories", { name: "Audited" }, owner.headers);
         const entry = await waitForEntry(container, { action: "product-categories.create" });
-        expect(entry.after).toEqual({ name: "Audited" });
+        expect(entry.after).toMatchObject({ name: "Audited" }); // the validated body
 
         await post("/admin/product-categories", { nope: true }, owner.headers); // 400
         await new Promise((r) => setTimeout(r, 300));
@@ -261,15 +263,170 @@ medusaIntegrationTestRunner({
           await new Promise((r) => setTimeout(r, 200));
         }
         const attempts = spy.mock.calls.length;
-        const alerted = errors.mock.calls.some((c) => String(c[0]).includes("[audit] ALERT"));
+        const alert = errors.mock.calls
+          .map((c) => String(c[0]))
+          .find((m) => m.includes("[audit] ALERT"));
         spy.mockRestore();
         errors.mockRestore();
-        expect(attempts).toBe(4); // first try + 3 retries
-        expect(alerted).toBe(true);
+        expect(attempts).toBe(5); // first try + 3 retries + the minimal entry
+        expect(alert).toMatch(/action=product-categories.create/);
+        expect(alert).not.toMatch(/Still saved|db down/); // no values in the alert line
         const [category] = await container
           .resolve(Modules.PRODUCT)
           .listProductCategories({ name: "Still saved" });
         expect(category).toBeDefined();
+      });
+
+      it("H2: when the full entry cannot be stored, a minimal entry is written instead", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const spy = jest.spyOn(audit, "createAuditEntries");
+        for (let i = 0; i < 4; i++) spy.mockRejectedValueOnce(new Error("invalid input"));
+        await post("/admin/product-categories", { name: "Minimal" }, owner.headers);
+        const entry = await waitForEntry(
+          container,
+          { action: "product-categories.create" },
+          10_000,
+        );
+        spy.mockRestore();
+        expect(entry.after).toEqual({ _unstorable: true });
+        expect(entry.actor_user_id).toBe(owner.user.id);
+      });
+
+      it("H1: the entry is written even when the client drops the connection", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const url = new URL("/admin/product-categories", api.defaults.baseURL);
+        const body = JSON.stringify({ name: "Dropped" });
+        await new Promise<void>((resolve) => {
+          const req = http.request(url, {
+            method: "POST",
+            headers: {
+              ...owner.headers,
+              "content-type": "application/json",
+              "content-length": Buffer.byteLength(body),
+            },
+          });
+          req.on("error", () => resolve());
+          req.end(body, () => setTimeout(() => (req.destroy(), resolve()), 5));
+        });
+        const entry = await waitForEntry(
+          container,
+          { action: "product-categories.create" },
+          10_000,
+        );
+        expect(entry.after).toMatchObject({ name: "Dropped" });
+      });
+
+      it("stock.batch (go-live count): before → after per level, request kept", async () => {
+        const container = getContainer();
+        const inventory = container.resolve(Modules.INVENTORY);
+        const [location] = await container.resolve(Modules.STOCK_LOCATION).listStockLocations({});
+        const item = await inventory.createInventoryItems({ sku: "COUNT-1" });
+        await inventory.createInventoryLevels({
+          inventory_item_id: item.id,
+          location_id: location!.id,
+          stocked_quantity: 3,
+        });
+        const warehouse = await staffUser(container, "warehouse_stock");
+        const res = await post(
+          "/admin/inventory-items/location-levels/batch",
+          {
+            update: [
+              { inventory_item_id: item.id, location_id: location!.id, stocked_quantity: 9 },
+            ],
+          },
+          warehouse.headers,
+        );
+        expect(res.status).toBe(200);
+        const entry = await waitForEntry(container, { action: "stock.batch" });
+        const key = `${item.id}:${location!.id}`;
+        expect((entry.before as Record<string, { stocked_quantity: number }>)[key]).toMatchObject({
+          stocked_quantity: 3,
+        });
+        const after = entry.after as { state: Record<string, unknown>; request: unknown };
+        expect(after.state[key]).toMatchObject({ stocked_quantity: 9 });
+        expect(after.request).toMatchObject({ update: [{ stocked_quantity: 9 }] });
+      });
+
+      it("price.batch on variants; order.update without a verb; customers keep field names only", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        await post(
+          `/admin/products/${productId}/variants/batch`,
+          { update: [{ id: variantId, prices: [{ currency_code: "bdt", amount: 6000 }] }] },
+          manager.headers,
+        );
+        const batch = await waitForEntry(container, { action: "price.batch" });
+        const amountOf = (state: unknown) =>
+          (state as Record<string, { prices: { amount: number }[] }>)[variantId]!.prices[0]!.amount;
+        expect(amountOf(batch.before)).toBe(5000);
+        expect(amountOf((batch.after as { state: unknown }).state)).toBe(6000);
+
+        const order = await container.resolve(Modules.ORDER).createOrders({
+          currency_code: "bdt",
+          email: "buyer@example.test",
+          items: [{ title: "Camera", quantity: 1, unit_price: 5000 }],
+        });
+        await post(`/admin/orders/${order.id}`, { email: "new@example.test" }, manager.headers);
+        const orderEntry = await waitForEntry(container, { action: "order.update" });
+        expect(orderEntry.entity_id).toBe(order.id);
+
+        const sales = await staffUser(container, "sales_showroom");
+        const created = await post(
+          "/admin/customers",
+          { email: "secret.person@example.test", first_name: "Rahim", phone: "01700000000" },
+          sales.headers,
+        );
+        expect(created.status).toBe(200);
+        const customer = await waitForEntry(container, { action: "customers.create" });
+        expect(customer.after).toEqual({ fields: expect.arrayContaining(["email", "phone"]) });
+        expect(JSON.stringify(customer)).not.toMatch(/secret\.person|Rahim|01700000000/);
+      });
+
+      it("deep paging through customers is audit-logged", async () => {
+        const container = getContainer();
+        const accounts = await staffUser(container, "accounts");
+        await api.get("/admin/customers?offset=500&limit=50", { headers: accounts.headers });
+        const entry = await waitForEntry(container, { action: "customers.list_deep" });
+        expect(entry.after).toEqual({ offset: 500, limit: 50 });
+      });
+
+      it("store bodies over 16 KB are cut and flagged", async () => {
+        const written = await recordAudit(getContainer(), {
+          actor: { user_id: null, role: null },
+          action: "test.big",
+          entity_type: "test",
+          after: { text: "x".repeat(20_000) },
+        });
+        expect(written.after).toMatchObject({ _truncated: true });
+        expect(JSON.stringify(written.after).length).toBeLessThan(17 * 1024);
+      });
+
+      it("TRUNCATE is refused without the test-only session switch; down() keeps a non-empty log", async () => {
+        const container = getContainer();
+        await recordAudit(container, {
+          actor: { user_id: null, role: null },
+          action: "test.keep",
+          entity_type: "test",
+        });
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        await expect(
+          pg.transaction(async (trx) => {
+            await trx.raw(`set local technova.audit_allow_truncate = 'off'`);
+            await trx.raw(`truncate "audit_entry"`);
+          }),
+        ).rejects.toThrow(/append-only/);
+
+        const sql: string[] = [];
+        const migration = Object.create(Migration20261203100008.prototype) as {
+          addSql: (q: string) => void;
+          down: () => Promise<void>;
+        };
+        migration.addSql = (q) => sql.push(q);
+        await migration.down();
+        await expect(pg.raw(sql[0]!)).rejects.toThrow(/refusing to drop the audit log/);
+        expect(await audit.listAuditEntries({ action: "test.keep" })).toHaveLength(1);
       });
 
       it("append-only: no route or service call can change or delete an entry", async () => {
