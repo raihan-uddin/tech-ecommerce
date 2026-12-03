@@ -1,0 +1,5 @@
+{
+  "_source": "Brevo API v3 reference, POST /v3/smtp/email success response shape. Not a live call.",
+  "status": 201,
+  "body": { "messageId": "<202612031200.12345678901@smtp-relay.mailin.fr>" }
+}
