@@ -1,0 +1,113 @@
+// Order helper widget (#340, #342, #343 launch parts; manual courier = N1 #624). Lead decision
+// 3 Dec: COD call notes in order `metadata.cod_call`, pickup in `metadata.pickup_ready`, manual
+// courier = core shipment labels + the courier name on the fulfilment (`fulfillment.metadata.courier`,
+// written by a backend hook from the shipment's `additional_data.courier`, because Medusa's
+// shipment workflow drops shipment `metadata`).
+
+export type Text = { en: string; bn: string };
+export type Metadata = Record<string, unknown> | null | undefined;
+
+export const COD_PROVIDER = "pp_system_default"; // same id as lib/seed-store.ts
+export const STORE_PICKUP = "store-pickup"; // shipping option type code, lib/seed-store.ts
+
+/** Couriers staff book by hand at launch; "Other" lets them type the name. */
+export const COURIERS = [
+  "Pathao",
+  "Steadfast",
+  "RedX",
+  "Paperfly",
+  "eCourier",
+  "Sundarban Courier",
+  "SA Paribahan",
+] as const;
+
+export type CodOutcome = "confirmed" | "no_answer" | "call_again" | "cancel_requested";
+export const COD_OUTCOMES: Record<CodOutcome, { label: Text; color: "green" | "orange" | "red" }> =
+  {
+    confirmed: { label: { en: "Confirmed", bn: "নিশ্চিত" }, color: "green" },
+    no_answer: { label: { en: "No answer", bn: "ফোন ধরেননি" }, color: "orange" },
+    call_again: { label: { en: "Call again later", bn: "পরে আবার কল" }, color: "orange" },
+    cancel_requested: { label: { en: "Wants to cancel", bn: "বাতিল করতে চান" }, color: "red" },
+  };
+
+export type CodCall = { at: string; by: string; outcome: CodOutcome; note: string };
+
+export function codCalls(metadata: Metadata): CodCall[] {
+  const v = metadata?.cod_call;
+  return Array.isArray(v) ? (v as CodCall[]) : [];
+}
+
+/** The latest call decides the order's COD state; null = nobody has called yet. */
+export function codStatus(metadata: Metadata): CodOutcome | null {
+  return codCalls(metadata).at(-1)?.outcome ?? null;
+}
+
+/**
+ * New metadata with the call appended. Medusa replaces the whole metadata object on update, so
+ * every other key is carried over.
+ */
+export function withCodCall(metadata: Metadata, call: CodCall): Record<string, unknown> {
+  return { ...(metadata ?? {}), cod_call: [...codCalls(metadata), call] };
+}
+
+export type PickupReady = { at: string; by: string } | null;
+
+export function pickupReady(metadata: Metadata): PickupReady {
+  const v = metadata?.pickup_ready as PickupReady | undefined;
+  return v && typeof v === "object" && "at" in v ? v : null;
+}
+
+export function withPickupReady(metadata: Metadata, ready: PickupReady): Record<string, unknown> {
+  return { ...(metadata ?? {}), pickup_ready: ready };
+}
+
+export function isCodOrder(providerIds: (string | null | undefined)[]): boolean {
+  return providerIds.includes(COD_PROVIDER);
+}
+
+export function isPickupOrder(typeCodes: (string | null | undefined)[]): boolean {
+  return typeCodes.includes(STORE_PICKUP);
+}
+
+export type Fulfillment = {
+  id: string;
+  shipped_at?: string | null;
+  canceled_at?: string | null;
+  delivered_at?: string | null;
+  items?: { line_item_id?: string | null; quantity: number }[];
+  labels?: { tracking_number: string; tracking_url: string }[];
+  metadata?: Metadata;
+};
+
+/** Fulfilments packed but not yet handed to a courier. */
+export function waitingForCourier(fulfillments: Fulfillment[] | undefined): Fulfillment[] {
+  return (fulfillments ?? []).filter((f) => !f.shipped_at && !f.canceled_at);
+}
+
+export function trackingUrlError(url: string): string | null {
+  if (!url.trim()) return null;
+  try {
+    return ["http:", "https:"].includes(new URL(url.trim()).protocol)
+      ? null
+      : "Enter a full link starting with https://";
+  } catch {
+    return "Enter a full link starting with https://";
+  }
+}
+
+/** Body for core POST /admin/orders/:id/fulfillments/:fid/shipments (as Medusa's own form). */
+export function shipmentBody(f: Fulfillment, courier: string, tracking: string, url: string) {
+  return {
+    items: (f.items ?? [])
+      .filter((i) => !!i.line_item_id)
+      .map((i) => ({ id: i.line_item_id!, quantity: i.quantity })),
+    labels: [{ tracking_number: tracking.trim(), tracking_url: url.trim(), label_url: "" }],
+    additional_data: { courier: courier.trim() },
+  };
+}
+
+/** The courier name saved on a shipped fulfilment, if any. */
+export function courierName(f: Fulfillment): string | null {
+  const v = f.metadata?.courier;
+  return typeof v === "string" && v ? v : null;
+}
