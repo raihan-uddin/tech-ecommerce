@@ -94,7 +94,7 @@ async function loadCategoryProducts(categoryIds: string[]): Promise<ProductRecor
 /**
  * A category listing (#146, #156): Meilisearch filtered on `category_handles` (children included,
  * the index stores ancestors), facets for brand and the category's spec attributes; else the
- * whole category from Medusa (`categoryIds` = the category and its children).
+ * whole category from Medusa (`categoryIds` = the category and every category below it).
  */
 export async function listCategory(input: {
   handle: string;

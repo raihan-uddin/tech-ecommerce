@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildCategoryTree,
   categoryName,
+  descendantIds,
   href,
   type CategoryRecord,
 } from "../src/lib/catalog/categories.ts";
@@ -27,6 +28,23 @@ const cats: CategoryRecord[] = [
   },
   { id: "orphan", name: "Orphan", handle: "orphan", parent_category_id: "gone" },
 ];
+
+describe("descendantIds", () => {
+  const deep: CategoryRecord[] = [
+    ...cats,
+    { id: "dome", name: "Dome", handle: "dome", parent_category_id: "ip" },
+    { id: "ptz", name: "PTZ", handle: "ptz", parent_category_id: "dome" },
+  ];
+
+  it("returns the category with its children, grandchildren and deeper levels", () => {
+    expect(descendantIds(deep, "c").sort()).toEqual(["c", "dome", "hd", "ip", "ptz"]);
+    expect(descendantIds(deep, "ip").sort()).toEqual(["dome", "ip", "ptz"]);
+  });
+
+  it("returns only the category itself when nothing is below it", () => {
+    expect(descendantIds(deep, "r")).toEqual(["r"]);
+  });
+});
 
 describe("buildCategoryTree", () => {
   it("orders top-level categories and children by rank, with nested paths", () => {

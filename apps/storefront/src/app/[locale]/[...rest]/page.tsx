@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
+import { cache } from "react";
 import { ListingControls } from "../../../components/category/ListingControls.tsx";
 import { listingFilters } from "../../../components/listing/listingFilters.tsx";
 import {
@@ -13,7 +14,13 @@ import {
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
 import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
-import { buildCategoryTree, href, type CategoryNode } from "../../../lib/catalog/categories.ts";
+import {
+  buildCategoryTree,
+  descendantIds,
+  href,
+  type CategoryNode,
+  type CategoryRecord,
+} from "../../../lib/catalog/categories.ts";
 import { filterEntries, hasFilters, parseFilters } from "../../../lib/catalog/filters.ts";
 import {
   listingQuery,
@@ -38,9 +45,13 @@ interface Resolved {
   parent?: CategoryNode;
 }
 
-async function resolve(segments: string[], locale: Locale): Promise<Resolved | null> {
+function resolve(
+  categories: readonly CategoryRecord[],
+  segments: string[],
+  locale: Locale,
+): Resolved | null {
   if (segments.length > 2) return null;
-  const tree = buildCategoryTree(await listCategories(), locale);
+  const tree = buildCategoryTree(categories, locale);
   const path = `/${segments.join("/")}`;
   for (const top of tree) {
     if (top.path === path) return { node: top };
@@ -56,10 +67,14 @@ async function resolve(segments: string[], locale: Locale): Promise<Resolved | n
   return null;
 }
 
-async function load(params: Props["params"], searchParams: Props["searchParams"]) {
-  const [{ locale, rest }, query] = await Promise.all([params, searchParams]);
+// One load per request: generateMetadata and the page share the result, so the index (never in
+// the data cache) is queried once instead of twice (issue 750). cache() compares arguments by
+// identity, hence the string key.
+const loadListing = cache(async (locale: Locale, key: string) => {
+  const [rest, query] = JSON.parse(key) as [string[], Awaited<Props["searchParams"]>];
   const state = parseListing(query);
-  const resolved = await resolve(rest, locale as Locale);
+  const categories = await listCategories();
+  const resolved = resolve(categories, rest, locale);
   if (!state || !resolved) notFound();
   const { node } = resolved;
   // Spec facets of this category (§1.3); only their keys are read from the URL.
@@ -70,7 +85,7 @@ async function load(params: Props["params"], searchParams: Props["searchParams"]
   );
   const listing = await listCategory({
     handle: node.handle,
-    categoryIds: [node.id, ...node.children.map((c) => c.id)],
+    categoryIds: descendantIds(categories, node.id),
     state,
     filters,
     attrKeys: definitions.map((d) => d.key),
@@ -78,15 +93,12 @@ async function load(params: Props["params"], searchParams: Props["searchParams"]
   });
   // Out-of-range page: 404 (page 1 of an empty category is fine).
   if (state.page > listing.totalPages) notFound();
-  return {
-    locale: locale as Locale,
-    state,
-    filters,
-    definitions,
-    ...resolved,
-    listing,
-    total: listing.total,
-  };
+  return { locale, state, filters, definitions, ...resolved, listing, total: listing.total };
+});
+
+async function load(params: Props["params"], searchParams: Props["searchParams"]) {
+  const [{ locale, rest }, query] = await Promise.all([params, searchParams]);
+  return loadListing(locale as Locale, JSON.stringify([rest, query]));
 }
 
 async function productFor(params: Props["params"]) {
