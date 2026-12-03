@@ -1,55 +1,89 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
-import { findAccount, PASSWORD_RESET_EVENT, type ResetBody } from "../../../../../lib/phonepass";
+import { sendBrevoEmail, type BrevoConfig } from "../../../../../lib/email/brevo";
+import { storeInfo } from "../../../../../lib/email/order-emails";
+import { renderPasswordReset } from "../../../../../lib/email/templates";
+import { findAccount, type ResetBody } from "../../../../../lib/phonepass";
 import { PHONEPASS } from "../../../../../modules/auth-phonepass/policy";
+import { INTEGRATIONS_MODULE } from "../../../../../modules/integrations";
+import type IntegrationsModuleService from "../../../../../modules/integrations/service";
 
-/** A reset link works for one hour, once. */
-export const RESET_TTL_SECONDS = 60 * 60;
+/** A reset link works once, for 30 minutes (#216). */
+export const RESET_TTL_SECONDS = 30 * 60;
 
 /**
- * POST /auth/customer/phonepass/reset-password {identifier} → always 201 (#213).
+ * POST /auth/customer/phonepass/reset-password {identifier, locale?} → always 201 (#213, #216).
  *
- * Replaces core's route for this provider (static route wins) for a 1 h link instead of 15 min,
- * and so the event carries a customer id, not the phone number. The answer goes out before any
- * lookup, so neither the status nor the time tells whether the account exists.
+ * Replaces core's route for this provider (a static route wins) so the link lasts 30 min, not
+ * 15, and goes out in the customer's language. The answer is sent before any lookup, so neither
+ * the status nor the time tells whether the account exists.
  *
- * Only accounts with an email get a link (subscriber phonepass-password-reset). Phone-only
- * accounts are reset by staff at the showroom (README); there is no SMS at launch.
+ * Only accounts with an email get a link. Phone-only accounts are reset with staff help at the
+ * showroom (README "Customer login"); there is no SMS at launch.
  *
- * The token is core's reset JWT (purpose "reset", jti stored hashed in auth_password_reset_token)
- * so core's validateToken checks it and deletes it on use in POST .../update.
+ * The token is core's reset JWT (purpose "reset", jti stored hashed in
+ * auth_password_reset_token), so core's validateToken checks it and deletes it on use in
+ * POST .../update. The email goes straight to Brevo: the link is never stored (no notification
+ * row, no event payload) and never logged.
  */
 export const POST = async (req: MedusaRequest<ResetBody>, res: MedusaResponse) => {
   res.sendStatus(201);
-  const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER);
   try {
-    const account = await findAccount(req.scope, req.validatedBody.identifier);
-    if (!account?.customerId) return;
-    const customer = await req.scope
-      .resolve(Modules.CUSTOMER)
-      .retrieveCustomer(account.customerId, { select: ["email"] });
-    if (!customer.email) return;
-
-    const auth = req.scope.resolve(Modules.AUTH);
-    const { jti } = await auth.createPasswordResetToken({
-      provider: PHONEPASS,
-      entity_id: account.phone,
-      ttl_seconds: RESET_TTL_SECONDS,
-    });
-    const { http } = req.scope.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
-    const token = generateJwtToken(
-      { entity_id: account.phone, provider: PHONEPASS, actor_type: "customer", purpose: "reset" },
-      {
-        secret: http.jwtSecret,
-        expiresIn: `${RESET_TTL_SECONDS}s`,
-        jwtOptions: { ...http.jwtOptions, jwtid: jti },
-      },
-    );
-    await req.scope
-      .resolve(Modules.EVENT_BUS)
-      .emit({ name: PASSWORD_RESET_EVENT, data: { customer_id: account.customerId, token } });
+    await sendResetLink(req.scope, req.validatedBody);
   } catch (e) {
     // Already answered; log without the identifier (no PII in logs).
-    logger.error(`phonepass reset-password failed: ${(e as Error).message}`);
+    req.scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(`phonepass reset-password failed: ${(e as Error).message}`);
   }
 };
+
+async function sendResetLink(scope: MedusaContainer, body: ResetBody) {
+  const account = await findAccount(scope, body.identifier);
+  if (!account?.customerId) return;
+  const customer = await scope
+    .resolve(Modules.CUSTOMER)
+    .retrieveCustomer(account.customerId, { select: ["email"] });
+  if (!customer.email) return;
+
+  const email = await scope
+    .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+    .getConfig("email");
+  if (!email) {
+    scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn("phonepass reset: the email connector is not configured; no link sent");
+    return;
+  }
+
+  const { jti } = await scope.resolve(Modules.AUTH).createPasswordResetToken({
+    provider: PHONEPASS,
+    entity_id: account.phone,
+    ttl_seconds: RESET_TTL_SECONDS,
+  });
+  const { http } = scope.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
+  const token = generateJwtToken(
+    { entity_id: account.phone, provider: PHONEPASS, actor_type: "customer", purpose: "reset" },
+    {
+      secret: http.jwtSecret,
+      expiresIn: `${RESET_TTL_SECONDS}s`,
+      jwtOptions: { ...http.jwtOptions, jwtid: jti },
+    },
+  );
+
+  const locale = body.locale ?? "en";
+  const store = await storeInfo(scope, locale);
+  const url = new URL(`${store.url}${locale === "bn" ? "/bn" : ""}/account/reset-password`);
+  url.searchParams.set("token", token);
+  const message = renderPasswordReset(locale, {
+    store,
+    reset_url: url.toString(),
+    ttl_minutes: RESET_TTL_SECONDS / 60,
+  });
+  await sendBrevoEmail(email.values as unknown as BrevoConfig, {
+    to: [{ email: customer.email }],
+    ...message,
+    tags: ["customer-password-reset"],
+  });
+}

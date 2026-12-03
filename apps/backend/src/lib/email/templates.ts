@@ -83,6 +83,11 @@ const T = {
     hotline: "Hotline",
     showroomAddress: "Showroom address",
     openingHours: "Opening hours",
+    resetSubject: "Reset your password",
+    resetBody: (min: number) =>
+      `We received a request to reset the password of your account. The link below works once, within ${min} minutes.`,
+    resetButton: "Choose a new password",
+    resetIgnore: "If you did not ask for this, ignore this email. Your password stays the same.",
   },
   bn: {
     placedSubject: (n: number) => `অর্ডার #${n} গ্রহণ করা হয়েছে`,
@@ -117,6 +122,12 @@ const T = {
     hotline: "হটলাইন",
     showroomAddress: "শোরুমের ঠিকানা",
     openingHours: "খোলার সময়",
+    resetSubject: "আপনার পাসওয়ার্ড রিসেট করুন",
+    resetBody: (min: number) =>
+      `আপনার অ্যাকাউন্টের পাসওয়ার্ড রিসেট করার একটি অনুরোধ আমরা পেয়েছি। নিচের লিংকটি ${min} মিনিটের মধ্যে একবারই ব্যবহার করা যাবে।`,
+    resetButton: "নতুন পাসওয়ার্ড দিন",
+    resetIgnore:
+      "আপনি যদি এই অনুরোধ না করে থাকেন, তাহলে ইমেইলটি উপেক্ষা করুন। আপনার পাসওয়ার্ড বদলাবে না।",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -299,4 +310,27 @@ export function renderEmail(
         data.store,
       );
   }
+}
+
+/**
+ * Customer password reset link (#213, #216). Not one of the queued TEMPLATES: it is sent
+ * straight to Brevo so the one-time link never sits in the notification table.
+ */
+export function renderPasswordReset(
+  locale: Locale,
+  data: { store: OrderEmailData["store"]; reset_url: string; ttl_minutes: number },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const t = T[locale === "bn" ? "bn" : "en"];
+  return render(
+    locale === "bn" ? "bn" : "en",
+    t.resetSubject,
+    [
+      { h: t.resetSubject },
+      { p: t.resetBody(data.ttl_minutes) },
+      { link: { label: t.resetButton, href: data.reset_url } },
+      { p: t.resetIgnore },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
 }
