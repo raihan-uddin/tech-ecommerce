@@ -432,10 +432,8 @@ medusaIntegrationTestRunner({
             .filter((m) => (m as { name: string }).name === DEMAND_EVENTS.backInStock);
         expect(events()).toHaveLength(2);
         expect(Object.keys((events()[0] as { data: object }).data)).toEqual(["id"]); // no PII
-        expect(brevo.sent.map((m) => m.to).sort()).toEqual([
-          "one@example.com",
-          "three@example.com",
-        ]);
+        // Oldest sign-up first.
+        expect(brevo.sent.map((m) => m.to)).toEqual(["one@example.com", "three@example.com"]);
 
         await restock(6); // already handed over: no second send
         expect(events()).toHaveLength(2);
