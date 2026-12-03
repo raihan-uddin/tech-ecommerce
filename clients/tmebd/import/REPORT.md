@@ -339,9 +339,9 @@ Warranty in months: 6, 12, 18, 24, 36, 48 or 60 are taken as months, 365 and 730
 
 | What                                       | Products |
 | ------------------------------------------ | -------- |
-| With builder attributes                    | 360      |
+| With builder attributes                    | 383      |
 | Attribute sheet says needs check           | 204      |
-| Corrected by attribute-fixes.csv           | 122      |
+| Corrected by attribute-fixes.csv           | 145      |
 | Sheet value dropped: not for this category | 5        |
 | Unparsed value: power                      | 56       |
 | Unparsed value: resolution_mp              | 1        |
