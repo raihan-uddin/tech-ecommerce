@@ -27,6 +27,8 @@ import {
   setPath,
   settingsAccess,
   taxErrors,
+  TIME_ERROR,
+  timeInputValue,
   courierErrors,
   couriersValue,
   trackableCouriers,
@@ -402,7 +404,10 @@ function BusinessForm(props: {
                     className="w-32"
                     value={h.open ?? ""}
                     disabled={!canEdit}
-                    onChange={(e) => set({ open: e.target.value || null })}
+                    aria-invalid={!!errors[`opening_hours.${i}.open`]}
+                    onChange={(e) => set({ open: timeInputValue(e.target) })}
+                    // Typing part of a time into an empty box fires no change event; check on leave.
+                    onBlur={(e) => set({ open: timeInputValue(e.target) })}
                     aria-label={t({
                       en: `Opens on ${DAY_NAMES[h.day]!.en}`,
                       bn: `${DAY_NAMES[h.day]!.bn} খোলে`,
@@ -413,13 +418,20 @@ function BusinessForm(props: {
                     className="w-32"
                     value={h.close ?? ""}
                     disabled={!canEdit}
-                    onChange={(e) => set({ close: e.target.value || null })}
+                    aria-invalid={!!errors[`opening_hours.${i}.close`]}
+                    onChange={(e) => set({ close: timeInputValue(e.target) })}
+                    onBlur={(e) => set({ close: timeInputValue(e.target) })}
                     aria-label={t({
                       en: `Closes on ${DAY_NAMES[h.day]!.en}`,
                       bn: `${DAY_NAMES[h.day]!.bn} বন্ধ হয়`,
                     })}
                   />
                 </>
+              )}
+              {(errors[`opening_hours.${i}.open`] || errors[`opening_hours.${i}.close`]) && (
+                <Text size="xsmall" className="text-ui-fg-error">
+                  {t(TIME_ERROR)}
+                </Text>
               )}
               {errors[`opening_hours.${i}`] && (
                 <Text size="xsmall" className="text-ui-fg-error">

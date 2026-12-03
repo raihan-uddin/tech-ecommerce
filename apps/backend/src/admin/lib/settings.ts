@@ -7,6 +7,7 @@ import {
   type BusinessSettings,
   type ShopSettings,
 } from "@technova/clients/settings";
+import type { Text } from "./i18n";
 import type { MyPermissions } from "./permissions";
 
 // Business settings screen (#367). Values are validated with the same zod schemas the backend
@@ -26,6 +27,25 @@ export function fullWeek(hours: BusinessSettings["opening_hours"] | undefined) {
     (day) => hours?.find((h) => h.day === day) ?? { day, open: null, close: null, closed: false },
   );
 }
+
+/**
+ * Value of an opening-hours time box. A native time input reports "" both when it is empty and
+ * when what was typed is not a full time (e.g. "10am" with no minutes). The second is kept as ""
+ * so the schema rejects it and the save is blocked, instead of saving "no opening time" (#760).
+ */
+export function timeInputValue(input: {
+  value: string;
+  validity: { badInput: boolean };
+}): string | null {
+  if (input.validity.badInput) return "";
+  return input.value || null;
+}
+
+/** Shown under a day whose opening or closing time is not a full HH:MM time. */
+export const TIME_ERROR: Text = {
+  en: "Enter a full time with hours and minutes, e.g. 10:00",
+  bn: "ঘণ্টা ও মিনিটসহ পুরো সময় লিখুন, যেমন ১০:০০",
+};
 
 /** Sets a value at a dotted path, copying objects and arrays on the way (form state). */
 export function setPath<T>(obj: T, path: string, value: unknown): T {

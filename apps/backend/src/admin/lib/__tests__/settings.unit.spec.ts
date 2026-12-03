@@ -12,6 +12,7 @@ import {
   setPath,
   settingsAccess,
   taxErrors,
+  timeInputValue,
   trackableCouriers,
   type IntegrationField,
 } from "../settings";
@@ -48,6 +49,19 @@ describe("businessErrors (shared schema)", () => {
       { day: "fri", open: "20:00", close: "10:00", closed: false },
     ]);
     expect(businessErrors(b)["opening_hours.0"]).toMatch(/after/);
+  });
+  it("a half-typed time (10am) blocks the save instead of becoming empty (#760)", () => {
+    const typed = (value: string, badInput: boolean) =>
+      timeInputValue({ value, validity: { badInput } });
+    expect(typed("", true)).toBe("");
+    expect(typed("", false)).toBeNull();
+    expect(typed("10:00", false)).toBe("10:00");
+    for (const open of [typed("", true), "10am"]) {
+      const b = setPath(seeded(CLIENTS[0]!).business, "opening_hours", [
+        { day: "mon", open, close: "20:00", closed: false },
+      ]);
+      expect(Object.keys(businessErrors(b))).toContain("opening_hours.0.open");
+    }
   });
 });
 
