@@ -133,7 +133,7 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
         <div className="px-6 py-4">
           <Help
             en="No specifications are set up for this product's categories yet."
-            bn="এই পণ্যের ক্যাটাগরিতে এখনো কোনো স্পেসিফিকেশন ঠিক করা নেই।"
+            bn="এই পণ্যের ক্যাটাগরিতে এখনো কোনো স্পেসিফিকেশন সেট করা নেই।"
           />
         </div>
       ) : (

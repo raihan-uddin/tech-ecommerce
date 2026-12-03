@@ -79,7 +79,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
   const saveCost = useMutation({
     mutationFn: () =>
       apiPost(`/admin/variants/${variant.id}/cost`, { cost_amount: parseTaka(cost) as number }),
-    onSuccess: done({ en: "Cost price saved", bn: "ক্রয়মূল্য সেভ হয়েছে" }),
+    onSuccess: done({ en: "Cost price saved", bn: "কেনা দাম সেভ হয়েছে" }),
     onError: (e) => toast.error(t(errorText(e))),
   });
 
@@ -97,7 +97,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : !p ? null : (
         <div className="flex flex-col gap-y-3 px-6 py-4">
-          <Row label={{ en: "Cash price", bn: "নগদ দাম" }}>
+          <Row label={{ en: "Cash price", bn: "ক্যাশে দাম" }}>
             <Text size="small">{formatTaka(p.amount)}</Text>
           </Row>
           {canEditPrices ? (
@@ -107,7 +107,10 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
                 <Input
                   id="card_amount"
                   inputMode="numeric"
-                  placeholder={t({ en: "Empty = no card price", bn: "ফাঁকা = কার্ডে দাম নেই" })}
+                  placeholder={t({
+                    en: "Empty = no card price",
+                    bn: "ফাঁকা রাখলে কার্ডে আলাদা দাম থাকবে না",
+                  })}
                   value={card}
                   onChange={(e) => setCard(e.target.value)}
                 />
@@ -124,7 +127,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
                   </Label>
                   <Help
                     en="Hides the price and Add to cart; shoppers call you. Switching it on removes the cash price; set it again in the price editor."
-                    bn="দাম ও কার্টে যোগ বোতাম লুকায়; ক্রেতা ফোন করবেন। চালু করলে নগদ দাম মুছে যায়; পরে দাম এডিটরে আবার দিন।"
+                    bn='দাম ও "কার্টে যোগ করুন" বাটন লুকানো থাকবে; ক্রেতা আপনাকে কল করবেন। চালু করলে ক্যাশে দাম মুছে যাবে; পরে প্রাইস এডিটরে আবার দিন।'
                   />
                 </div>
                 <Switch id="call_for_price" checked={cfp} onCheckedChange={setCfp} />
@@ -157,7 +160,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
               {can("cost.edit") ? (
                 <div className="flex items-end gap-x-2">
                   <div className="flex flex-1 flex-col gap-y-1">
-                    <Label htmlFor="cost_amount">{t({ en: "Cost price", bn: "ক্রয়মূল্য" })}</Label>
+                    <Label htmlFor="cost_amount">{t({ en: "Cost price", bn: "কেনা দাম" })}</Label>
                     <Input
                       id="cost_amount"
                       inputMode="numeric"
@@ -172,11 +175,11 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
                     isLoading={saveCost.isPending}
                     onClick={() => saveCost.mutate()}
                   >
-                    {t({ en: "Save cost", bn: "ক্রয়মূল্য সেভ করুন" })}
+                    {t({ en: "Save cost", bn: "কেনা দাম সেভ করুন" })}
                   </Button>
                 </div>
               ) : (
-                <Row label={{ en: "Cost price", bn: "ক্রয়মূল্য" }}>
+                <Row label={{ en: "Cost price", bn: "কেনা দাম" }}>
                   <Text size="small">{formatTaka(p.cost_amount)}</Text>
                 </Row>
               )}
@@ -185,7 +188,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
               </Row>
               <Help
                 en="Only roles allowed to see cost price see this part."
-                bn="শুধু অনুমতিপ্রাপ্ত ভূমিকাগুলো এই অংশ দেখতে পায়।"
+                bn="কেনা দাম দেখার অনুমতি আছে এমন রোল শুধু এই অংশ দেখতে পায়।"
               />
             </div>
           )}

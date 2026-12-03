@@ -56,7 +56,7 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
       <div className="flex flex-col gap-y-3 px-6 py-4">
         <div className="flex flex-col gap-y-1">
           <div className="flex justify-between">
-            <Label htmlFor="seo_title">{t({ en: "SEO title", bn: "SEO শিরোনাম" })}</Label>
+            <Label htmlFor="seo_title">{t({ en: "SEO title", bn: "SEO টাইটেল" })}</Label>
             {counter("seo_title")}
           </div>
           <Input
@@ -86,7 +86,7 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
             </Label>
             <Help
               en="Only for pages that must not appear in search."
-              bn="সার্চে দেখাতে না চাইলে চালু করুন।"
+              bn="শুধু যে পেজ সার্চে দেখানো যাবে না, তার জন্য চালু করুন।"
             />
           </div>
           <Switch

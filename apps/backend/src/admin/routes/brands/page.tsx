@@ -226,7 +226,7 @@ const BrandsPage = () => {
       title: t({ en: `Delete ${b.name}?`, bn: `${b.name} মুছে ফেলবেন?` }),
       description: t({
         en: "Only brands with no products can be deleted.",
-        bn: "কোনো পণ্য না থাকলে তবেই ব্র্যান্ড মুছে ফেলা যায়।",
+        bn: "যে ব্র্যান্ডে কোনো পণ্য নেই, শুধু সেটিই মুছে ফেলা যায়।",
       }),
       confirmText: t({ en: "Delete", bn: "মুছে ফেলুন" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
@@ -240,7 +240,7 @@ const BrandsPage = () => {
         title={{ en: "Brands", bn: "ব্র্যান্ড" }}
         help={{
           en: "Brands shown on product pages and in the brand filter.",
-          bn: "পণ্যের পাতায় ও ব্র্যান্ড ফিল্টারে যে ব্র্যান্ডগুলো দেখায়।",
+          bn: "পণ্যের পেজে ও ব্র্যান্ড ফিল্টারে যে ব্র্যান্ডগুলো দেখায়।",
         }}
         actions={
           canEdit && (
@@ -271,8 +271,8 @@ const BrandsPage = () => {
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Brand", bn: "ব্র্যান্ড" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Handle", bn: "Handle" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Status", bn: "অবস্থা" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Handle", bn: "হ্যান্ডেল" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Status", bn: "স্ট্যাটাস" })}</Table.HeaderCell>
               <Table.HeaderCell>{t({ en: "Order", bn: "ক্রম" })}</Table.HeaderCell>
               <Table.HeaderCell />
             </Table.Row>

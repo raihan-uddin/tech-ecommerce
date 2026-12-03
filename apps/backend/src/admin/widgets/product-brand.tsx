@@ -44,7 +44,7 @@ const ProductBrandWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) 
         title={{ en: "Brand", bn: "ব্র্যান্ড" }}
         help={{
           en: "Shown on the product page and used for brand filters.",
-          bn: "পণ্যের পাতায় দেখায় এবং ব্র্যান্ড ফিল্টারে ব্যবহার হয়।",
+          bn: "পণ্যের পেজে দেখায় এবং ব্র্যান্ড ফিল্টারে ব্যবহার হয়।",
         }}
       />
       <div className="flex flex-col gap-y-2 px-6 py-4">
