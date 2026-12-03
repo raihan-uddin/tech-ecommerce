@@ -41,8 +41,8 @@ Launch gate (#66, product owner, 3 Dec 2026):
 | Published                          | Products |
 | ---------------------------------- | -------- |
 | Indexed (photo + checked copy)     | 148      |
-| Noindex: no photo                  | 813      |
-| Noindex: photo but no checked copy | 1        |
+| Noindex: no photo                  | 809      |
+| Noindex: photo but no checked copy | 5        |
 
 Why drafts are drafts (one product can have several reasons):
 
@@ -68,7 +68,7 @@ Spot check (#66): 20 published products re-read from the ERP, 0 cash-price misma
 | … decimal price but not a cable (check unit)                    | 3        |
 | Card / EMI price (the ERP has no such column)                   | 1232     |
 | Cost price                                                      | 91       |
-| Photo (no own photo and no manufacturer image)                  | 1074     |
+| Photo (no own photo and no manufacturer image)                  | 1070     |
 | Name (ERP and research both empty)                              | 0        |
 | Photo only from low-confidence research                         | 0        |
 | Specs and copy (not researched)                                 | 847      |
@@ -255,7 +255,7 @@ Researched brands missing from `brands.csv`: none
 | Needed a counter suffix                                 | 10       |
 | Possible duplicates (same brand + model as another row) | 17       |
 
-Photo folders read: `data/tmebd/web` (151 files), `data/tmebd/trimmed` (23 files)
+Photo folders read: `data/tmebd/web` (155 files), `data/tmebd/trimmed` (23 files)
 
 ## For the shop to fix in admin
 

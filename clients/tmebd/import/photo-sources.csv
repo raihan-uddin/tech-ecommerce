@@ -1,0 +1,12 @@
+erp_id,brand,model_number,status,source_page,image_url,retrieved_on,note
+778,EZVIZ,CS-H8C,no_image,https://www.ezviz.com/product/h8c/43162,,2026-12-03,no product image in page metadata
+826,Uniview,IPC3614LE-ADF28KC-WL,downloaded,https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyStar_Series/IPC3614LE-ADF28KC-WL/,https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/4f09ae77-23f8-4077-832f-8db20a4f170d.png,2026-12-03,
+919,D-Link,DGS-1008A,downloaded,https://www.dlink.com/en/products/dgs-1008a-8-port-gigabit-easy-desktop-switch,https://www.dlink.com/en/-/media/product-pages/dgs/1008a/assets/dgs1008a1.png,2026-12-03,
+933,Netgear,GS324,no_image,https://www.netgear.com/business/wired/switches/unmanaged/gs324v2/,,2026-12-03,"Page og:image shows a GS305 (5-port), not the GS324; rejected on visual check"
+951,Uniview,IPC2122LB-ASF40-EZG,not_found,,,2026-12-03,No exact IPC2122LB-ASF40-EZG page on uniview.com (search 3 Dec)
+952,Uniview,IPC3612LB-ASF28-EZG,not_found,,,2026-12-03,No exact IPC3612LB-ASF28-EZG page on uniview.com (search 3 Dec)
+1320,Cudy,WR1200,downloaded,https://www.cudy.com/en-us/products/wr1200-3-0,http://www.cudy.com/cdn/shop/files/WR1200_3.0_-1.png?v=1779260089,2026-12-03,Hardware revision not in ERP; image of WR1200 3.0
+1446,Uniview,IPC2314LB-AF40-DL-A1,robots_disallowed,https://www.uniview.com/Products/Dedicated/IP_Camera/,,2026-12-03,Uniview robots.txt disallows /Products/Dedicated/ (A1 dedicated models)
+1503,Uniview,2312LB-AF40-DL-A1,robots_disallowed,https://www.uniview.com/Products/Dedicated/IP_Camera/,,2026-12-03,Uniview robots.txt disallows /Products/Dedicated/ (A1 dedicated models)
+1526,Uniview,IPC3612LB-AF28-DL-A1,robots_disallowed,https://www.uniview.com/Products/Dedicated/IP_Camera/,,2026-12-03,Uniview robots.txt disallows /Products/Dedicated/ (A1 dedicated models)
+1660,Uniview,IPC3622LE-ADF28K-WP-L,downloaded,https://global.uniview.com/Products/Network_Cameras/Owlview_Series/Owlview/IPC3622LE-ADF28K-WP-L/,https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/f3d32079-4f80-4bd2-b5a8-9f61e9dc4927.png,2026-12-03,

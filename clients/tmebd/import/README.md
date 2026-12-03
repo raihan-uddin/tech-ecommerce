@@ -76,3 +76,26 @@ A product that ends on a top-level group (no leaf found) is flagged `category_no
 - Handle = brand + model number (no repeat when the model already starts with the brand), else the product name; lowercase, hyphens, ASCII; no ids or query strings.
 - Category handles and storefront paths (`brand`, `bn`, `price-list`, `compare`, `guides`) win. A clashing product gets its real ERP code as a suffix, then `-2`, `-3` … in ERP id order (stable across runs).
 - Same brand + model on two ERP rows is flagged `possible_duplicate` for the owner to merge or retire.
+
+## Photo enrichment (#65, daily until launch)
+
+Official images from the manufacturer's or a distributor's **public product page**, matched by exact model number. Never TMEBD's current website, never AI images.
+
+```sh
+pnpm --filter @technova/catalogue-import run photos worklist --client tmebd --limit 50
+pnpm --filter @technova/catalogue-import run photos fetch --client tmebd --id <erp_id> --page <product page url> [--image <url>] [--note "…"]
+pnpm --filter @technova/catalogue-import run photos record --client tmebd --id <erp_id> --status not_found --note "…"
+```
+
+- **Worklist:** published products with `needs_photo` and a brand + model number, ordered by ERP sales (120 days), then category leaders (cameras, NVR/DVR, HDD, PoE switches), then the rest.
+- **fetch** sends an honest user agent (`technova-catalogue-import/0.1`) and waits 1.5 s between requests.
+  - It checks robots.txt on the page host and on the image host.
+  - It stops on any bot challenge (403/429/503, captcha), with no workaround.
+  - It requires the exact model number on the page, takes `og:image` or else the image labelled with the model, and saves `<erp_id>.<ext>` to the git-ignored `data/tmebd/web/`.
+- **Visual check:** every download is checked by eye before it counts. A wrong picture is deleted and recorded as `no_image` with the reason.
+- **`photo-sources.csv`** (in git, no prices) logs every attempt with its status (`downloaded`, `blocked`, `robots_disallowed`, `not_found`, `model_not_on_page`, `no_image`), source page, image URL and date.
+- **Sites that cannot be used automatically (3 Dec 2026):**
+  - hikvision.com serves a JavaScript captcha challenge.
+  - Dahua's image host `material.dahuasecurity.com` disallows all paths in robots.txt.
+  - Uniview disallows `/Products/Dedicated/` (the "-A1"/regional models).
+- R2 upload happens once the server exists (#65).
