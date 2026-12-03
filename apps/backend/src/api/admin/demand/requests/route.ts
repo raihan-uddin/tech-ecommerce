@@ -29,7 +29,7 @@ export const REQUEST_FIELDS = [
 
 /**
  * GET /admin/demand/requests?status&q&limit&offset (`demand.view`, #322): newest first. `status`
- * may be a comma list. Without `customers.view` the rows carry no name/phone/email and `q`
+ * may be a comma list. Without `customers.view` the rows carry no name/phone/email/customer note and `q`
  * matches the product only, so a search cannot confirm a contact.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {

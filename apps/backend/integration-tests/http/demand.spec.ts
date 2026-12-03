@@ -219,6 +219,7 @@ medusaIntegrationTestRunner({
           name: "Karim",
           phone: "01812345678",
           email: "k@x.co",
+          note: "call me on 01555000111",
         });
         await request({ product_text: "Rack 9U", name: "Rahim", phone: "01912345678" });
         const warehouse = await staffUser(container, "warehouse_stock"); // demand.view only
@@ -237,9 +238,10 @@ medusaIntegrationTestRunner({
         const requests = await get("/admin/demand/requests");
         expect(requests.data.count).toBe(2);
         for (const r of requests.data.requests) {
-          for (const f of ["name", "phone", "email"]) expect(r).not.toHaveProperty(f);
+          for (const f of ["name", "phone", "email", "note"]) expect(r).not.toHaveProperty(f);
+          expect(r).toHaveProperty("staff_note"); // staff notes stay visible
         }
-        expect(JSON.stringify(requests.data)).not.toMatch(/0181|0191|Karim|Rahim|k@x\.co/);
+        expect(JSON.stringify(requests.data)).not.toMatch(/0181|0191|0155|Karim|Rahim|k@x\.co/);
 
         // A contact search confirms nothing; a product search still works.
         for (const q of ["01812345678", "Karim", "k@x.co", "two@example.com", "01712345678"]) {

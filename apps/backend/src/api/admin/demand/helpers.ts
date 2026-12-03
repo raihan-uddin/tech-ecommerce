@@ -6,13 +6,16 @@ import { can, staffAccess } from "../../../lib/rbac/guard";
 
 // Shared by the Demand board list routes (#322).
 
-/** Contact fields shown only to roles with `customers.view` (#685 review B1). */
-export const CONTACT_FIELDS = ["name", "phone", "email"] as const;
+/**
+ * Fields shown only to roles with `customers.view` (#685 review B1): contact details, and the
+ * customer's free-text note, which can hold them too. The staff note stays visible.
+ */
+export const CONTACT_FIELDS = ["name", "phone", "email", "note"] as const;
 
 /** Whether this staff member may see customer contact details. */
 export const seesContacts = (req: MedusaRequest) => can(staffAccess(req), "customers.view");
 
-/** The row without name, phone and email. */
+/** The row without name, phone, email and the customer's note. */
 export function withoutContacts<T extends object>(row: T): T {
   const copy = { ...row } as Record<string, unknown>;
   for (const f of CONTACT_FIELDS) delete copy[f];
