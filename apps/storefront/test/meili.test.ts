@@ -29,9 +29,9 @@ describe("searchBody (modules-and-apis §2.1)", () => {
   it("sorts keep out of stock last", () => {
     const sort = (s: typeof DEFAULT_STATE.sort) =>
       searchBody({ state: { ...DEFAULT_STATE, sort: s }, filters: NO_FILTERS, facets: [] }).sort;
-    expect(sort("price_asc")).toEqual(["stock_rank:asc", "price:asc"]);
-    expect(sort("price_desc")).toEqual(["stock_rank:asc", "price:desc"]);
-    expect(sort("newest")).toEqual(["stock_rank:asc", "created_at:desc"]);
+    expect(sort("price_asc")).toEqual(["in_stock:desc", "price:asc"]);
+    expect(sort("price_desc")).toEqual(["in_stock:desc", "price:desc"]);
+    expect(sort("newest")).toEqual(["in_stock:desc", "created_at:desc"]);
   });
 
   it("filters: in stock, category, brands (OR), attrs (quoted; numbers unquoted)", () => {

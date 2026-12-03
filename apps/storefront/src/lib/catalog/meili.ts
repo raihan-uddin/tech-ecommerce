@@ -39,12 +39,16 @@ const FIELDS = [
   "created_at",
 ] as const satisfies readonly (keyof IndexDoc)[];
 
-/** Caller sorts from §2.1; `recommended` is relevance (stock_rank is already a ranking rule). */
+/**
+ * Caller sorts from §2.1; `recommended` is relevance (stock_rank is already a ranking rule).
+ * Price and newest are one order across in-stock and low-stock products (both can be bought),
+ * with out of stock last (issue 797).
+ */
 const SORTS: Record<ListingState["sort"], string[] | undefined> = {
   recommended: undefined,
-  price_asc: ["stock_rank:asc", "price:asc"],
-  price_desc: ["stock_rank:asc", "price:desc"],
-  newest: ["stock_rank:asc", "created_at:desc"],
+  price_asc: ["in_stock:desc", "price:asc"],
+  price_desc: ["in_stock:desc", "price:desc"],
+  newest: ["in_stock:desc", "created_at:desc"],
 };
 
 /** Attribute keys are safe identifiers only; anything else never reaches a filter. */

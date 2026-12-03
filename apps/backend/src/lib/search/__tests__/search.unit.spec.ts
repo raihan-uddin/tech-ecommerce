@@ -64,6 +64,8 @@ describe("search documents (#161)", () => {
     const all = [...s.searchableAttributes, ...s.filterableAttributes, ...s.sortableAttributes];
     expect(all.join(" ")).not.toMatch(/cost|margin|quantity|qty/);
     expect(s.rankingRules.at(-1)).toBe("stock_rank:asc");
+    // The storefront's price and newest sorts start with `in_stock:desc` (§2.1).
+    expect(s.sortableAttributes).toContain("in_stock");
   });
 
   it("synonyms: defaults plus the client's file, merged", () => {

@@ -76,7 +76,9 @@ export function indexSettings(synonyms = loadSynonyms()) {
       "seo_noindex",
       "attrs", // every attrs.<key> (nested fields)
     ],
-    sortableAttributes: ["price", "created_at", "stock_rank"],
+    // `in_stock` sorts buyable products (in and low stock) before out of stock for the price
+    // and newest sorts; `stock_rank` is the three-step order of the recommended sort.
+    sortableAttributes: ["price", "created_at", "stock_rank", "in_stock"],
     // Relevance first (exact model wins), then in stock before low before out of stock. A `sort`
     // from the caller applies right after word matching.
     rankingRules: [

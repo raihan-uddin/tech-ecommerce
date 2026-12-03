@@ -66,6 +66,37 @@ test("filter = noindex,follow; sort is canonical to the plain URL; unknown param
   ).toHaveCount(0);
 });
 
+// Issue 797: low-stock products can be bought, so they share one price order with in-stock ones.
+test("price sort: one order across in-stock and low-stock products, out of stock last", async ({
+  page,
+}) => {
+  for (const [sort, dir] of [
+    ["price_asc", 1],
+    ["price_desc", -1],
+  ] as const) {
+    await page.goto(`/cctv-camera/ip-camera?sort=${sort}&limit=60`);
+    const cards = await page
+      .getByTestId("product-grid")
+      .locator(":scope > li")
+      .evaluateAll((els) =>
+        els.map((e) => ({
+          stock: e.getAttribute("data-stock"),
+          // The first amount is the price (a former price follows it); none = call for price.
+          price: Number(/৳([\d,]+)/.exec(e.textContent ?? "")?.[1]?.replace(/,/g, "") ?? NaN),
+        })),
+      );
+    const firstOut = cards.findIndex((c) => c.stock === "out_of_stock");
+    expect(firstOut).toBeGreaterThan(0);
+    expect(cards.slice(firstOut).every((c) => c.stock === "out_of_stock")).toBe(true);
+    const buyable = cards.slice(0, firstOut);
+    expect(new Set(buyable.map((c) => c.stock))).toEqual(new Set(["in_stock", "low_stock", null]));
+    for (const group of [buyable, cards.slice(firstOut)]) {
+      const prices = group.map((c) => c.price).filter((p) => !Number.isNaN(p));
+      expect(prices).toEqual([...prices].sort((a, b) => (a - b) * dir));
+    }
+  }
+});
+
 test("changing the sort submits the form and keeps allowlisted params only", async ({ page }) => {
   await page.goto("/cctv-camera/ip-camera");
   await expect(page.getByLabel("Sort by")).toHaveValue("recommended");
