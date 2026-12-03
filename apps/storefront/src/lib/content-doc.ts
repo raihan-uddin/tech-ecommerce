@@ -11,6 +11,11 @@ export interface ContentDoc {
   body: string;
 }
 
+/** Only text the client approved (#671) is indexable and in the sitemap; drafts are noindex. */
+export function contentIndexable(doc: ContentDoc | undefined): doc is ContentDoc {
+  return doc?.status === "approved";
+}
+
 /** slug → locale → document. */
 export type ContentSet = Record<string, Partial<Record<string, ContentDoc>>>;
 

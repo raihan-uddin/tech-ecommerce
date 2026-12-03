@@ -87,6 +87,11 @@ export function productIndexable(noindex: boolean, locale: string): boolean {
   return !noindex && locale === "en";
 }
 
+/** The locales a product page is indexable in; its hreflang set and the sitemap use these. */
+export function indexableLocales<L extends string>(noindex: boolean, locales: readonly L[]): L[] {
+  return locales.filter((l) => productIndexable(noindex, l));
+}
+
 export function toCardProduct(p: ProductRecord): CardProduct {
   const variants = p.variants ?? [];
   const priced = variants

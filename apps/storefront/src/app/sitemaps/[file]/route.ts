@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { routing } from "../../../i18n/routing.ts";
 import { buildCategoryTree } from "../../../lib/catalog/categories.ts";
+import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/content.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { listProductsForSitemap } from "../../../lib/data/products.ts";
 import { MedusaUnavailableError } from "../../../lib/data/store.ts";
@@ -29,7 +30,13 @@ export function generateStaticParams() {
 async function urls(name: SitemapName): Promise<SitemapUrl[]> {
   const origin = siteUrl();
   const locales = routing.locales;
-  if (name === "pages") return pageUrls(origin, locales);
+  if (name === "pages") {
+    const content = (Object.keys(contentPaths) as ContentSlug[]).map((slug) => ({
+      path: contentPaths[slug],
+      docs: Object.fromEntries(locales.map((l) => [l, getContentDoc(slug, l)])),
+    }));
+    return pageUrls(origin, locales, content);
+  }
   const categories = await listCategories();
   if (name === "categories") {
     const updated = new Map(categories.map((c) => [c.id, c.updated_at ?? undefined]));

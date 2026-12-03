@@ -5,7 +5,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
 import { localePath, localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
-import { fillText } from "../../lib/content-doc.ts";
+import { contentIndexable, fillText } from "../../lib/content-doc.ts";
 import {
   contentPaths,
   contentValues,
@@ -103,8 +103,8 @@ export function contentRoute(slug: ContentSlug) {
         siteUrl(),
         routing.locales.filter((l) => getContentDoc(slug, l)),
       ),
-      // Unapproved text (#671) stays out of search results.
-      ...(doc.status === "draft" ? { robots: { index: false, follow: true } } : {}),
+      // Unapproved text (#671) stays out of search results (same rule as the sitemap).
+      ...(contentIndexable(doc) ? {} : { robots: { index: false, follow: true } }),
     };
   }
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { pageAlternates } from "../src/i18n/alternates.ts";
 import { buildCategoryTree } from "../src/lib/catalog/categories.ts";
+import { indexableLocales } from "../src/lib/catalog/products.ts";
 import {
   categoryUrls,
   pageUrls,
@@ -23,6 +25,20 @@ describe("pageUrls", () => {
     expect(pageUrls(origin, both)).toEqual([
       { loc: origin, alternates: set("/") },
       { loc: `${origin}/bn`, alternates: set("/") },
+    ]);
+  });
+
+  it("content pages: approved locales only, hreflang only between approved versions", () => {
+    const doc = (status: string) => ({ title: "T", status, body: "" });
+    const urls = pageUrls(origin, both, [
+      { path: "/privacy", docs: { en: doc("approved"), bn: doc("approved") } },
+      { path: "/terms", docs: { en: doc("approved"), bn: doc("draft") } },
+      { path: "/about", docs: { en: doc("draft") } },
+    ]);
+    expect(urls.slice(2)).toEqual([
+      { loc: `${origin}/privacy`, alternates: set("/privacy") },
+      { loc: `${origin}/bn/privacy`, alternates: set("/privacy") },
+      { loc: `${origin}/terms` },
     ]);
   });
 
@@ -97,5 +113,19 @@ describe("XML", () => {
     expect(sitemapIndexXml([`${origin}/sitemaps/pages.xml`])).toContain(
       `<sitemap><loc>${origin}/sitemaps/pages.xml</loc></sitemap>`,
     );
+  });
+});
+
+describe("indexableLocales (product hreflang and sitemap share it)", () => {
+  it("English only while /bn product pages are noindex; none for seo_noindex", () => {
+    expect(indexableLocales(false, both)).toEqual(["en"]);
+    expect(indexableLocales(true, both)).toEqual([]);
+  });
+
+  it("one indexable locale gives no hreflang set on the page", () => {
+    expect(pageAlternates("/cam", "bn", origin, indexableLocales(false, both))).toEqual({
+      canonical: `${origin}/bn/cam`,
+      languages: undefined,
+    });
   });
 });

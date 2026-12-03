@@ -1,7 +1,8 @@
 import type { Locale } from "next-intl";
 import { getAlternates, localeUrl } from "../i18n/alternates.ts";
 import type { CategoryNode } from "./catalog/categories.ts";
-import { productIndexable } from "./catalog/products.ts";
+import { contentIndexable, type ContentDoc } from "./content-doc.ts";
+import { indexableLocales } from "./catalog/products.ts";
 
 // XML sitemaps (technical-seo-spec §6, #264, #258): /sitemap.xml is an index of the child
 // sitemaps below; every URL is indexable, with its hreflang set (xhtml:link) when the page exists
@@ -68,12 +69,31 @@ function inEveryLocale(
   }));
 }
 
+export interface ContentEntry {
+  /** Locale-free path, e.g. "/privacy". */
+  path: string;
+  docs: Partial<Record<Locale, ContentDoc | undefined>>;
+}
+
 /**
- * App pages that are always indexable: the home page. Info/policy pages join here once they
- * exist (#757), and only when their text is approved (drafts are noindex).
+ * The home page in every locale, plus info/policy pages (#757) in each locale whose text is
+ * approved; hreflang only between approved versions (drafts are noindex).
  */
-export function pageUrls(origin: string, locales: readonly Locale[]): SitemapUrl[] {
-  return inEveryLocale("/", origin, locales);
+export function pageUrls(
+  origin: string,
+  locales: readonly Locale[],
+  content: readonly ContentEntry[] = [],
+): SitemapUrl[] {
+  return [
+    ...inEveryLocale("/", origin, locales),
+    ...content.flatMap(({ path, docs }) =>
+      inEveryLocale(
+        path,
+        origin,
+        locales.filter((l) => contentIndexable(docs[l])),
+      ),
+    ),
+  ];
 }
 
 /** Every category and sub-category, in every locale (/bn category pages are indexable). */
@@ -109,7 +129,7 @@ export function productUrls(
     .filter((p) => !categoryHandles.has(p.handle))
     .flatMap((p) => {
       const noindex = p.metadata?.seo_noindex === true;
-      const indexable = locales.filter((l) => productIndexable(noindex, l));
+      const indexable = indexableLocales(noindex, locales);
       if (!indexable.length) return [];
       const lastmod = p.updated_at ?? undefined;
       return indexable.length > 1

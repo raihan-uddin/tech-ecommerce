@@ -52,3 +52,14 @@ test("products: indexable ones only, English only", async ({ request }) => {
   expect(paths.sort()).toEqual(indexable.sort());
   expect(paths.some((p) => p.startsWith("/bn/"))).toBe(false);
 });
+
+test("product pages: no /bn hreflang while /bn product pages are noindex (#258)", async ({
+  page,
+}) => {
+  await page.goto("/hikvision-ipc2102-4mp");
+  await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    /\/hikvision-ipc2102-4mp$/,
+  );
+});
