@@ -5,6 +5,7 @@ import {
 } from "@medusajs/framework/http";
 import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
+import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
@@ -102,6 +103,14 @@ function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
   next();
 }
 
+/** Drops `email` from the invite-accept body, so the user is created with the invite's email. */
+function inviteEmailOnly(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) {
+  for (const body of [req.body, (req as { validatedBody?: unknown }).validatedBody]) {
+    if (body && typeof body === "object") delete (body as { email?: unknown }).email;
+  }
+  next();
+}
+
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
 
@@ -133,6 +142,13 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AssignRoleBody)],
     },
+    {
+      matcher: "/admin/staff/invites",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CreateStaffInviteBody)],
+    },
+    // The new staff account always gets the invited email (the role is recorded per invite).
+    { matcher: "/admin/invites/accept", methods: ["POST"], middlewares: [inviteEmailOnly] },
     {
       matcher: "/admin/variants/:id/cost",
       methods: ["POST"],

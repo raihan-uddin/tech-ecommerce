@@ -1,0 +1,91 @@
+import { MedusaError, Modules } from "@medusajs/framework/utils";
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  transform,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk";
+import { createInvitesWorkflow } from "@medusajs/medusa/core-flows";
+import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { STAFF_INVITE_MODULE } from "../../modules/staff-invite";
+import type StaffInviteModuleService from "../../modules/staff-invite/service";
+
+// Staff invite with a role (#286). Core Medusa creates the invite (and emits invite.created for
+// the invite email); we keep the role server-side and give it when the invite is accepted
+// (subscribers/staff-invite-accepted.ts). The route has already checked the inviter's rights.
+
+type Input = { email: string; role: string; actor: AuditActor };
+
+const checkNotStaffStep = createStep(
+  "check-invite-email",
+  async ({ email }: Input, { container }) => {
+    const [user] = await container.resolve(Modules.USER).listUsers({ email }, { take: 1 });
+    if (user) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "This email already has a staff account.",
+      );
+    }
+  },
+);
+
+const recordRoleStep = createStep(
+  "record-invite-role",
+  async (
+    input: { invite_id: string; email: string; role: string; actor: AuditActor },
+    { container },
+  ) => {
+    const row = await container
+      .resolve<StaffInviteModuleService>(STAFF_INVITE_MODULE)
+      .createStaffInviteRoles({
+        invite_id: input.invite_id,
+        email: input.email,
+        role_key: input.role,
+        invited_by: input.actor.user_id,
+        invited_by_role: input.actor.role,
+      });
+    return new StepResponse(row, row.id);
+  },
+  async (id, { container }) => {
+    if (id) {
+      await container
+        .resolve<StaffInviteModuleService>(STAFF_INVITE_MODULE)
+        .deleteStaffInviteRoles(id);
+    }
+  },
+);
+
+export const createStaffInviteWorkflow = createWorkflow("create-staff-invite", (input: Input) => {
+  checkNotStaffStep(input);
+  const invites = createInvitesWorkflow.runAsStep({
+    input: transform({ input }, ({ input }) => ({ invites: [{ email: input.email }] })),
+  });
+  const invite = transform({ invites }, ({ invites }) => invites[0]!);
+  recordRoleStep(
+    transform({ input, invite }, ({ input, invite }) => ({
+      invite_id: invite.id,
+      email: input.email,
+      role: input.role,
+      actor: input.actor,
+    })),
+  );
+  recordAuditStep(
+    transform({ input, invite }, ({ input, invite }) => ({
+      actor: input.actor,
+      action: "staff.invite",
+      entity_type: "invite",
+      entity_id: invite.id,
+      after: { email: input.email, role: input.role },
+    })),
+  );
+  return new WorkflowResponse(
+    transform({ input, invite }, ({ input, invite }) => ({
+      id: invite.id,
+      email: invite.email,
+      role: input.role,
+      expires_at: invite.expires_at,
+      accepted: invite.accepted,
+    })),
+  );
+});
