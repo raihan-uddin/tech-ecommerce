@@ -2,14 +2,15 @@
 
 Reviewable config for the one-time ERP import (#57: #60–#63), read by `packages/catalogue-import`. No prices or business secrets live here; the import output with prices and cost goes to `data/tmebd/.out/` (git-ignored).
 
-| File                 | What                                                                                                   | Issue    |
-| -------------------- | ------------------------------------------------------------------------------------------------------ | -------- |
-| `import.json`        | ERP database name, placeholder-code pattern, input and output paths                                    | #60      |
-| `categories.csv`     | The launch category tree: handle, parent, English name, and which research category lands on each leaf | #61      |
-| `category-map.csv`   | Every ERP category (`prod_brands.brand_name`) → a store category; `refine=yes` marks mixed ERP buckets | #61      |
-| `category-rules.csv` | Ordered keyword rules (first match wins) that pick the leaf inside a mixed ERP bucket                  | #61      |
-| `brands.csv`         | Curated brand list: canonical name, aliases found in `model_name`, and model-number prefixes           | #59, #62 |
-| `REPORT.md`          | Generated data-quality report (counts and ERP ids only)                                                | #60–#63  |
+| File                 | What                                                                                                                                                         | Issue    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| `import.json`        | ERP database name, placeholder-code pattern, input and output paths                                                                                          | #60      |
+| `categories.csv`     | The launch category tree: handle, parent, English name, Bangla name (`name_bn`, see `docs/l10n/glossary.md`), and which research category lands on each leaf | #61      |
+| `category-map.csv`   | Every ERP category (`prod_brands.brand_name`) → a store category; `refine=yes` marks mixed ERP buckets                                                       | #61      |
+| `category-rules.csv` | Ordered keyword rules (first match wins) that pick the leaf inside a mixed ERP bucket                                                                        | #61      |
+| `brands.csv`         | Curated brand list: canonical name, aliases found in `model_name`, and model-number prefixes                                                                 | #59, #62 |
+| `overrides.csv`      | Product-owner decisions per ERP id: exclude, discontinued, category, model number (no prices)                                                                | #73      |
+| `REPORT.md`          | Generated data-quality report (counts and ERP ids only)                                                                                                      | #60–#63  |
 
 ## Run
 
@@ -24,6 +25,24 @@ pnpm --filter @technova/catalogue-import run import --client tmebd             #
 - `--from-snapshot` re-runs the merge from the last `erp_snapshot.json` without MySQL.
 - `--photo-dir <dir>` (repeatable) overrides `photoDirs`, e.g. when the git-ignored `data/tmebd/web/` lives in another checkout.
 - Re-running on the same data gives the same output (only `extractedAt` and the 120-day sales window move). Use it again for the pre-launch price refresh (#67).
+
+## Pre-launch price check (#67)
+
+One read-only command, run **before** re-importing:
+
+```sh
+pnpm --filter @technova/catalogue-import run price-check --client tmebd
+```
+
+- It compares every published product in the last import (`catalogue_merged.json`, what the store was loaded with) with the live ERP cash price, rounded up the same way the import rounds.
+- It prints counts only:
+  - checked and changed
+  - up and down
+  - newly priced (call for price → a price) and no longer priced
+  - missing from the ERP
+- The details go to `<outDir>/price-check-<date>.csv`: ERP id, SKU, name, imported price, ERP price now. The file is git-ignored because it holds prices. The owner signs off on this file.
+- After sign-off, re-run `import` (the report's 20-product spot check runs again) and then the backend loader. The loader refreshes only prices, cost and call for price on existing products.
+- Dry run on 3 Dec 2026: 960 published checked, 0 changed.
 
 ## Category tree
 
@@ -54,22 +73,38 @@ A product that ends on a top-level group (no leaf found) is flagged `category_no
 ## Merge rules (#62)
 
 - **ERP wins** for prices (cash = `prod_models.sell_price`), cost (`purchase_price`), code (= SKU) and stock (kept, but `trusted: false`).
-- **Research wins** for copy and specs (any confidence; low-confidence rows are drafts). For name, brand, model number and category only at high/medium confidence.
+- **Research wins** for copy and specs. For name, brand, model number and category only at high/medium confidence. Low confidence means inferred (`RESEARCH_BRIEF.md`), so its `key_specs` are **dropped** and never reach a page (lead, 3 Dec).
 - Brand: research brand (canonicalised through `brands.csv`), else the earliest curated alias in `model_name`, else a curated model prefix (`DH-` = Dahua). Unknown brands are reported, never guessed. Research "Generic" = no brand.
 - Conflicts (brand, model number, category) are listed per product and counted in the report. Price drift since research is flagged.
-- `discontinued: true` → status `discontinued`, never published.
+- **Discontinued by the maker** (research `discontinued: true` or an override) is a flag, not a status (lead, 3 Dec): `metadata.manufacturer_discontinued = true`, and the product stays published while TMEBD has stock. After the go-live count, a discontinued product with 0 stock is unpublished (see the stock count below).
+- No prices or costs in tracked files: research rows carry none, and `test/tracked-data.test.ts` fails on any price or cost key in a tracked `data/` or `clients/` file (#662).
 
 ## Product-owner decisions (lead, 3 Dec 2026)
 
-| Topic                                    | Rule in the import                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Card price                               | Left null; the storefront shows no card price at launch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| No cash price                            | `call_for_price` (`variant_price_info.call_for_price = true`) when the product passes the launch gate below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Decimal prices                           | Rounded up to whole taka (`prices.cash`; ERP value kept as `cash_erp`). Items whose name matches `metreNamePattern` (cables) get `metadata.unit = "m"`, `sell_by_length: true`; other decimal items are listed for a unit check.                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Rental lines                             | ERP categories in `excludeErpCategories` (projector rent) get status `excluded` and never reach the store.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| SKU                                      | ERP code (`skuFallbackPrefix` + ERP id if the code is ever empty).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Published at launch (#66, revised 3 Dec) | Leaf category + name + (brand, researched generic, or real model number) + (valid price or call for price). No photo needed: `metadata.needs_photo = true`. No photo or no checked (high/medium) copy: `metadata.seo_noindex = true`. Rentals, discontinued and nameless rows never publish. `publishRequiresPhoto` in `import.json` turns the photo requirement back on. Counts (indexed vs noindex) and a 20-product ERP price spot check in `REPORT.md` (compares the live ERP price rounded up with the imported price; re-run at the pre-launch price refresh, #67). A manufacturer image counts as a photo only with high/medium research. |
-| Duplicates and O/0 code typos            | Listed in `REPORT.md` for the shop to fix in admin; never merged or renamed automatically (`codeTypoPattern`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Topic                                    | Rule in the import                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Card price                               | Left null; the storefront shows no card price at launch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| No cash price                            | `call_for_price` (`variant_price_info.call_for_price = true`) when the product passes the launch gate below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Decimal prices                           | Rounded up to whole taka (`prices.cash`; ERP value kept as `cash_erp`). Items whose name matches `metreNamePattern` (cables) get `metadata.unit = "m"`, `sell_by_length: true`; other decimal items are listed for a unit check.                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Rental lines                             | ERP categories in `excludeErpCategories` (projector rent) get status `excluded` and never reach the store.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| SKU                                      | ERP code (`skuFallbackPrefix` + ERP id if the code is ever empty).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Published at launch (#66, revised 3 Dec) | Leaf category + name + (brand, researched generic, or real model number) + (valid price or call for price). No photo needed: `metadata.needs_photo = true`. No photo or no checked (high/medium) copy: `metadata.seo_noindex = true`. Rentals, excluded and nameless rows never publish. `publishRequiresPhoto` in `import.json` turns the photo requirement back on. Counts (indexed vs noindex) and a 20-product ERP price spot check in `REPORT.md` (compares the live ERP price rounded up with the imported price; re-run at the pre-launch price refresh, #67). A manufacturer image counts as a photo only with high/medium research. |
+| Duplicates and O/0 code typos            | Listed in `REPORT.md` for the shop to fix in admin; never merged or renamed automatically (`codeTypoPattern`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+
+## Owner overrides (#73)
+
+`overrides.csv` holds product-owner decisions, one row per change: `erp_id,field,value,reason`. They win over ERP and research and are listed in `REPORT.md` ("Owner overrides").
+
+| Field          | Value             | Effect                                                                                                                             |
+| -------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `exclude`      | `yes`             | Status `excluded`: never reaches the store (ERP placeholders, services).                                                           |
+| `discontinued` | `yes`             | `metadata.manufacturer_discontinued`: published while in stock, unpublished after the count at 0.                                  |
+| `category`     | a leaf handle     | The store category, whatever the ERP bucket, rules or research say.                                                                |
+| `model_number` | the corrected MPN | Model number, handle, and the ERP name (where it repeats the ERP code). **The SKU keeps the ERP code** so the count sheet matches. |
+
+The import stops on a row it cannot apply exactly: an unknown field, a category that is not a leaf, a field given twice, a missing reason, or an ERP id that is no longer in the extract.
+
+Applied on 3 Dec 2026 (lead): exclude 71 (ERP placeholder "ACCESSORIES"); discontinued 24 and 1497 (research); categories 658 and 1497 → NVR, 962 → HD analog camera, 1651 → UPS & power; model codes 1503 (`IPC` prefix), 1317 (`CAB-LC3100B-CCA-IN`), 986 (`KX-T7786MX`) and 16 of the 18 letter-O-for-zero typos. Left for TMEBD to check on the box: **1140** (`DS-2CE76DOT` has no suffix; research reads it as `DS-2CE76D0T-EXLPF`) and **1513** (`DS-2CE10FOT-LFS` is probably `DS-2CE10DF0T-LFS`, the same camera as 1686).
 
 ## Handles (#63)
 
@@ -94,6 +129,7 @@ pnpm --filter @technova/catalogue-import run stock count --client tmebd --file <
     - `counted`: load the quantity.
     - `not_counted` (blank or missing row): load **0** (out of stock, Notify me).
     - `problem`: the row was rejected (two or more filled rows for one SKU, a negative, a non-digit quantity, or another location). It is listed as **recount before loading**, and the importer (#629) skips it; it is never a silent 0.
+  - **Discontinued with 0 stock** (counted 0 or not counted) gets `unpublish: true` and is listed in the report; the importer (#629) unpublishes it. A `problem` row is never unpublished: its stock is unknown until the recount.
   - Unknown SKUs, and known but unpublished SKUs found on the shelf (`not_published`), are listed and never created.
   - Blank rows are ignored when looking for duplicates. Staff write one row per product with the total of showroom + shelves + store room.
   - The report also lists counts that differ from ERP stock by more than 20% (recount, #80) and has a sign-off line for the stock owner.
@@ -107,6 +143,7 @@ Official images from the manufacturer's or a distributor's **public product page
 pnpm --filter @technova/catalogue-import run photos worklist --client tmebd --limit 50
 pnpm --filter @technova/catalogue-import run photos fetch --client tmebd --id <erp_id> --page <product page url> [--image <url>] [--note "…"]
 pnpm --filter @technova/catalogue-import run photos record --client tmebd --id <erp_id> --status not_found --note "…"
+pnpm --filter @technova/catalogue-import run photos research-images --client tmebd [--limit 50]
 ```
 
 - **Worklist:** published products with `needs_photo` and a brand + model number, ordered by ERP sales (120 days), then category leaders (cameras, NVR/DVR, HDD, PoE switches), then the rest.
@@ -121,4 +158,29 @@ pnpm --filter @technova/catalogue-import run photos record --client tmebd --id <
   - hikvision.com serves a JavaScript captcha challenge.
   - Dahua's image host `material.dahuasecurity.com` disallows all paths in robots.txt.
   - Uniview disallows `/Products/Dedicated/` (the "-A1"/regional models).
-- R2 upload happens once the server exists (#65).
+- **Never-fetch hosts:** `neverFetchHosts` in `import.json` (Dahua's image hosts, hikvision.com), every host logged `blocked`, and every image host whose robots.txt disallowed an image. Each entry covers the domain and all its subdomains (`hikvision.com` also blocks `assets.hikvision.com`: a brand that blocks bots on its main site is not used through another host, owner 3 Dec). No request goes to them again, not even for robots.txt (`--retry-blocked-host` lifts only the logged ones, never the configured list).
+- **research-images** fetches the `image_url` of trusted (high/medium) research for products with no own photo, once per URL: a URL already in `photo-sources.csv` is never tried again. Images on a never-fetch host are logged `blocked` without a request. Every download still gets the visual check.
+
+## Photos to R2 (#65)
+
+```sh
+pnpm --filter @technova/catalogue-import run import --client tmebd               # handles first
+pnpm --filter @technova/catalogue-import run media build --client tmebd [--dry-run]
+pnpm --filter @technova/catalogue-import run media upload --client tmebd --dry-run # once R2 exists: drop --dry-run
+```
+
+- **build** reads only photos already in the photo folders (checked by eye). It never downloads anything.
+  - One image per product the loader creates (excluded products skipped).
+  - Each photo is flattened on white and made in AVIF, WebP and JPEG at 400, 800 and 1200 px on the long edge. Sizes are never upscaled, so a 1000 px photo gives 400/800/1000.
+  - Files go to `<outDir>/media/`, and `<outDir>/media-manifest.json` is written. Both are git-ignored.
+- **Keys** are `products/{handle}-{n}-{hash8}-{width}.{ext}`, where `hash8` is the first 8 hex digits of the SHA-256 of the source photo.
+  - The same photo always gives the same key, so re-running makes nothing.
+  - A replaced photo gets a new key, so the CDN can cache with `immutable`.
+- **upload** sends only the keys the bucket does not have, with `Cache-Control: public, max-age=31536000, immutable`.
+  - It uses the server's `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (environments.md §3.1).
+  - Without them, `--dry-run` reports what would upload, and a real run stops.
+- **Manifest for the loader** (attach by `external_id` = ERP id). For each image:
+  - Medusa `images[].url` = `S3_FILE_URL/` + `url_key` (largest JPEG: works in feeds and order emails).
+  - `thumbnail` = `S3_FILE_URL/` + `thumbnail_key` (400 px JPEG).
+  - `alt` = brand + model + category name.
+  - `files[]` lists every format and width with the real pixel size, for `srcset` and CLS-free dimensions.

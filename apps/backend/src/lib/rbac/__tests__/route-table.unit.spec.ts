@@ -41,6 +41,7 @@ function describeNeed(n: Need | undefined): string {
   if ("anyOf" in n) return n.anyOf.map((g) => g.join(" + ")).join(" | ");
   if ("signedIn" in n) return "signed in";
   if ("owner" in n) return "OWNER";
+  if ("blocked" in n) return "BLOCKED";
   return "checked per request";
 }
 
@@ -113,7 +114,13 @@ describe("admin route table (#284)", () => {
       all: ["payments.mark_paid"],
     });
     expect(await need("DELETE", "/admin/customers/c_1")).toEqual({ owner: true });
-    expect(await need("POST", "/admin/tax-rates/t_1")).toEqual({ all: ["settings.edit"] });
+    expect(await need("GET", "/admin/tax-rates/t_1")).toEqual({ all: ["settings.view"] });
+    for (const m of ["POST", "DELETE"]) {
+      expect(await need(m, "/admin/tax-rates/t_1")).toEqual({
+        blocked: "Tax rates are managed in Settings → Tax.",
+      });
+    }
+    expect(satisfies(role("owner"), { blocked: "x" })).toBe(false);
     expect(await need("GET", "/admin/users/me")).toEqual({ signedIn: true });
     expect(await need("POST", "/admin/users/me")).toEqual({ all: ["staff.manage"] });
     expect(paramsOf("/admin/orders/:id/cancel", "/admin/orders/order_01AbC/CANCEL")).toEqual({
