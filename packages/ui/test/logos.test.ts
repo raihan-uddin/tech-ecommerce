@@ -27,12 +27,14 @@ const MAX_BYTES = 25 * 1024;
 /** Problems in one SVG file: disallowed elements, event handlers, external links. */
 export function svgProblems(svg: string): string[] {
   const out: string[] = [];
+  for (const bad of [/<!DOCTYPE/i, /<!ENTITY/i, /<\?xml-stylesheet/i])
+    if (bad.test(svg)) out.push(`declaration ${bad.source}`);
   for (const m of svg.matchAll(/<([A-Za-z][\w:-]*)/g))
     if (!ALLOWED.has(m[1]!)) out.push(`element <${m[1]}>`);
   for (const m of svg.matchAll(/\s(on[a-z]+)\s*=/gi)) out.push(`attribute ${m[1]}`);
-  for (const m of svg.matchAll(/(?:xlink:)?href\s*=\s*"([^"]*)"/g))
-    if (!/^#[\w-]+$/.test(m[1]!)) out.push(`href ${m[1]}`);
-  for (const m of svg.matchAll(/url\(([^)]*)\)/g))
+  for (const m of svg.matchAll(/(?:xlink:)?href\s*=\s*(["'])(.*?)\1/g))
+    if (!/^#[\w-]+$/.test(m[2]!)) out.push(`href ${m[2]}`);
+  for (const m of svg.matchAll(/url\(\s*["']?([^)"']*)["']?\s*\)/g))
     if (!/^#[\w-]+$/.test(m[1]!)) out.push(`url(${m[1]})`);
   return out;
 }
@@ -45,6 +47,9 @@ describe("svg allowlist", () => {
     expect(svgProblems("<svg><script>alert(1)</script></svg>")).toContain("element <script>");
     expect(svgProblems('<svg onload="x()"><path/></svg>')).toContain("attribute onload");
     expect(svgProblems('<svg><image href="https://x/y.png"/></svg>').length).toBeGreaterThan(0);
+    expect(svgProblems("<svg><g><path href='https://x'/></g></svg>")).toContain("href https://x");
+    expect(svgProblems('<!DOCTYPE svg [<!ENTITY x "y">]><svg/>').length).toBeGreaterThanOrEqual(2);
+    expect(svgProblems('<?xml-stylesheet href="x.css"?><svg/>').length).toBeGreaterThan(0);
     expect(svgProblems('<svg><g clip-path="url(#a)"><path fill="url(#b)"/></g></svg>')).toEqual([]);
   });
 });

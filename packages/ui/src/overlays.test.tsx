@@ -128,3 +128,118 @@ describe("Tooltip", () => {
     expect(screen.getByRole("tooltip", { hidden: true })).not.toBeVisible();
   });
 });
+
+function Nested() {
+  const [outer, setOuter] = useState(false);
+  const [inner, setInner] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOuter(true)}>Open cart</button>
+      <Drawer open={outer} onClose={() => setOuter(false)} title="Cart" closeLabel="Close cart">
+        <button onClick={() => setInner(true)}>Remove item</button>
+        <Modal
+          open={inner}
+          onClose={() => setInner(false)}
+          title="Remove this item?"
+          closeLabel="Close dialog"
+        >
+          <button>Yes, remove</button>
+        </Modal>
+      </Drawer>
+    </>
+  );
+}
+
+describe("nested dialogs, portal and inert", () => {
+  it("Esc closes only the top dialog; inert and scroll are restored in any order", async () => {
+    document.body.style.overflow = "auto";
+    const user = userEvent.setup();
+    const { container } = render(<Nested />);
+    await user.click(screen.getByRole("button", { name: "Open cart" }));
+    const cart = screen.getByRole("dialog", { name: "Cart" });
+    // portal: the dialog is outside the app container, which is inert
+    expect(container.contains(cart)).toBe(false);
+    expect(container.closest("[inert]")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Remove item" }));
+    const confirm = screen.getByRole("dialog", { name: "Remove this item?" });
+    expect(cart.closest("[inert]")).not.toBeNull(); // parent dialog inert while the child is open
+    expect(confirm.closest("[inert]")).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Remove this item?" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Cart" })).toBeInTheDocument();
+    expect(cart.closest("[inert]")).toBeNull();
+    expect(document.body.style.overflow).toBe("hidden");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(container.closest("[inert]")).toBeNull();
+    expect(document.body.style.overflow).toBe("auto");
+    document.body.style.overflow = "";
+  });
+
+  it("Tab pulls focus back into the top dialog when it escaped", async () => {
+    const user = userEvent.setup();
+    render(<Nested />);
+    await user.click(screen.getByRole("button", { name: "Open cart" }));
+    (document.activeElement as HTMLElement).blur();
+    await user.tab();
+    expect(screen.getByRole("dialog", { name: "Cart" }).contains(document.activeElement)).toBe(
+      true,
+    );
+    await user.keyboard("{Escape}");
+  });
+});
+
+function ActionToast() {
+  const toast = useToast();
+  return (
+    <button
+      onClick={() =>
+        toast({
+          variant: "success",
+          message: "Added to cart",
+          action: <a href="/cart">View cart</a>,
+          duration: 1000,
+        })
+      }
+    >
+      add
+    </button>
+  );
+}
+function PlainToast() {
+  const toast = useToast();
+  return (
+    <button onClick={() => toast({ variant: "info", message: "Saved", duration: 1000 })}>
+      save
+    </button>
+  );
+}
+
+describe("Toast timing (WCAG 2.2.1)", () => {
+  it("toasts with an action stay; plain toasts pause while hovered", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <ToastProvider regionLabel="Notifications" closeLabel="Dismiss">
+        <ActionToast />
+        <PlainToast />
+      </ToastProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "add" }));
+    await user.click(screen.getByRole("button", { name: "save" }));
+    await user.hover(screen.getByText("Saved"));
+    act(() => vi.advanceTimersByTime(3000));
+    expect(screen.getByText("Added to cart")).toBeInTheDocument();
+    expect(screen.getByText("Saved")).toBeInTheDocument();
+    await user.unhover(screen.getByText("Saved"));
+    act(() => vi.advanceTimersByTime(1500));
+    expect(screen.queryByText("Saved")).toBeNull();
+    expect(screen.getByText("Added to cart")).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("Tooltip trigger always has aria-describedby", () => {
+    render(<Tooltip content="EMI from ৳354/month">{(p) => <button {...p}>EMI</button>}</Tooltip>);
+    expect(screen.getByRole("button", { name: "EMI" })).toHaveAttribute("aria-describedby");
+  });
+});

@@ -19,7 +19,7 @@ export interface ToastOptions {
   message: ReactNode;
   /** Optional action, e.g. a "View cart" link. */
   action?: ReactNode;
-  /** Auto-dismiss after ms. Errors stay until closed. Default 5000. */
+  /** Auto-dismiss after ms (paused on hover/focus). Errors and toasts with an action stay until closed. Default 5000. */
   duration?: number;
 }
 
@@ -54,13 +54,21 @@ function ToastView({
   onClose: (id: number) => void;
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [paused, setPaused] = useState(false);
+  // Errors and toasts with an action stay until closed (WCAG 2.2.1); others
+  // auto-dismiss, paused while hovered or focused.
+  const autoDismiss = t.variant !== "error" && !t.action;
   useEffect(() => {
-    if (t.variant === "error") return;
+    if (!autoDismiss || paused) return;
     timer.current = setTimeout(() => onClose(t.id), t.duration ?? 5000);
     return () => clearTimeout(timer.current);
-  }, [t, onClose]);
+  }, [t, onClose, autoDismiss, paused]);
   return (
     <li
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
       className={cx(
         "pointer-events-auto flex w-full items-start gap-2.5 rounded-lg border bg-surface-card px-4 py-3 text-body text-fg-primary shadow-overlay",
         alertTone[t.variant].box,
