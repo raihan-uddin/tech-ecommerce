@@ -45,6 +45,7 @@ import { NothingSimilar, OutOfStockPanel } from "../stock/Demand.tsx";
 import { QuickAdd } from "../stock/QuickAdd.tsx";
 import { AddToCart } from "./AddToCart.tsx";
 import { Gallery } from "./Gallery.tsx";
+import type { StickyProduct } from "./StickyBuyBar.tsx";
 
 // Product page /{handle} (technical-seo-spec §2; T-03 198:3333, M06 30:14923 / M26 137:1542).
 // Server-rendered; only the gallery and the add-to-cart form are client components.
@@ -179,6 +180,21 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     amount === undefined ? undefined : amount === 0 ? t("free") : formatPrice(amount);
   const total = p.images.length;
   const specsId = "product-specs";
+  // Desktop sticky bar (F-03b 252:43466): the first photo, decorative next to the title.
+  const sticky: StickyProduct = {
+    title: p.title,
+    thumb: p.images[0] ? (
+      <Image
+        src={p.images[0]}
+        alt=""
+        width={80}
+        height={80}
+        sizes="40px"
+        unoptimized={p.images[0].endsWith(".svg")}
+        className="size-10 shrink-0 rounded-md border border-line-default object-contain"
+      />
+    ) : null,
+  };
 
   const specPanel = p.specs.length ? (
     <table className="w-full overflow-hidden rounded-card border border-line-default text-body">
@@ -339,6 +355,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               <AddToCart
                 variantId={p.variantId}
                 max={p.quantity}
+                locale={locale}
+                sticky={sticky}
                 cartHref={href(routes.cart, locale)}
                 stickyPrice={
                   <span className="flex flex-col">
@@ -354,6 +372,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   increase: t("increase"),
                   ...(p.perMetre ? { unit: t("metres") } : {}),
                   addToCart: t("addToCart"),
+                  buyNow: t("buyNow"),
                   added: t("added"),
                   viewCart: t("viewCart"),
                   error: t("addError"),
@@ -369,6 +388,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 variantId={p.variantId}
                 notify={demand.notify}
                 request={demand.request}
+                sticky={sticky}
                 product={{
                   title: p.title,
                   ...(p.price !== null
