@@ -1,0 +1,96 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  transform,
+  when,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk";
+import { emitEventStep } from "@medusajs/medusa/core-flows";
+import { DEMAND_MODULE } from "../../modules/demand";
+import type DemandModuleService from "../../modules/demand/service";
+import { DEMAND_EVENTS } from "./store-demand";
+
+// When stock arrives (#324, #185): active alerts of variants that now have stock become
+// `sending`, and one `demand.stock_alert.back_in_stock {id}` event per alert is emitted, oldest
+// sign-up first. The email provider (integrations) sends it and marks the alert `notified`.
+// Alerts exist only while people wait for stock, so "has active alerts and now has stock" is the
+// 0 → >0 change; once marked, an alert is not active, so a second stock update sends nothing.
+
+type VariantStock = {
+  id: string;
+  manage_inventory: boolean;
+  inventory_items?: {
+    required_quantity: number;
+    inventory?: { location_levels?: { available_quantity: number }[] };
+  }[];
+};
+
+/** Units of each variant that can be sold now, summed over all stock locations. */
+export async function availableQuantities(container: MedusaContainer, variantIds: string[]) {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product_variant",
+    fields: [
+      "id",
+      "manage_inventory",
+      "inventory_items.required_quantity",
+      "inventory_items.inventory.location_levels.available_quantity",
+    ],
+    filters: { id: variantIds },
+  });
+  return new Map(
+    (data as VariantStock[]).map((v) => {
+      if (!v.manage_inventory) return [v.id, Infinity];
+      const items = v.inventory_items ?? [];
+      const units = items.map((i) => {
+        const sum = (i.inventory?.location_levels ?? []).reduce(
+          (n, l) => n + Number(l.available_quantity ?? 0),
+          0,
+        );
+        return Math.floor(sum / (Number(i.required_quantity) || 1));
+      });
+      return [v.id, units.length ? Math.max(0, Math.min(...units)) : 0];
+    }),
+  );
+}
+
+const markStep = createStep(
+  "mark-stock-alerts-back-in-stock",
+  async ({ variant_ids }: { variant_ids: string[] }, { container }) => {
+    const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+    const alerts = await demand.listStockAlerts(
+      { variant_id: variant_ids, status: "active" },
+      { select: ["id", "variant_id"], order: { created_at: "ASC" } },
+    );
+    if (!alerts.length) return new StepResponse([] as string[], [] as string[]);
+    const stock = await availableQuantities(container, [
+      ...new Set(alerts.map((a) => a.variant_id)),
+    ]);
+    const ids = alerts.filter((a) => (stock.get(a.variant_id) ?? 0) > 0).map((a) => a.id);
+    if (ids.length)
+      await demand.updateStockAlerts({ selector: { id: ids }, data: { status: "sending" } });
+    return new StepResponse(ids, ids);
+  },
+  async (ids, { container }) => {
+    if (!ids?.length) return;
+    await container
+      .resolve<DemandModuleService>(DEMAND_MODULE)
+      .updateStockAlerts({ selector: { id: ids }, data: { status: "active" } });
+  },
+);
+
+export const backInStockWorkflow = createWorkflow(
+  "demand-back-in-stock",
+  (input: { variant_ids: string[] }) => {
+    const ids = markStep(input);
+    when({ ids }, ({ ids }) => ids.length > 0).then(() => {
+      emitEventStep({
+        eventName: DEMAND_EVENTS.backInStock,
+        data: transform({ ids }, ({ ids }) => ids.map((id) => ({ id }))),
+      });
+    });
+    return new WorkflowResponse(ids);
+  },
+);

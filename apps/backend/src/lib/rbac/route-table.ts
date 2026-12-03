@@ -41,6 +41,7 @@ const all = (...keys: string[]): Need => ({ all: keys });
 const any = (...keys: string[]): Need => ({ any: keys });
 const SIGNED_IN: Need = { signedIn: true };
 const OWNER: Need = { owner: true };
+const TAX_BLOCKED: Need = { blocked: "Tax is managed in Settings → Tax." };
 
 /** True when `body` has any of `keys` at any depth. */
 export function hasKeyDeep(body: unknown, keys: readonly string[]): boolean {
@@ -146,6 +147,29 @@ export const productUpdate: Need = {
   },
 };
 
+/**
+ * Who may read an uploaded file (`GET /admin/uploads/:id` returns a fresh download URL, and
+ * export file ids reach every role through notifications). Export files need the key of the
+ * route that makes them: customer and order exports carry customer data, so `customers.export`;
+ * product exports contain prices, so `prices.view`; inventory exports `stock.view`. Any other private file
+ * (`private/` key, #22) or export needs `customers.export` (Owner, Manager, Accounts). Public
+ * media stays `catalogue.view`. Matched on the file id, name or URL.
+ */
+export function fileNeed(idOrName: string): { all: string[] } {
+  let n = idOrName;
+  try {
+    n = decodeURIComponent(n);
+  } catch {
+    // keep the raw value
+  }
+  n = n.toLowerCase();
+  if (/(customer|order)-exports/.test(n)) return { all: ["customers.export"] };
+  if (n.includes("inventory-item-exports")) return { all: ["stock.view"] };
+  if (n.includes("product-exports")) return { all: ["prices.view"] }; // they contain prices
+  if (n.startsWith("private/") || n.includes("-exports")) return { all: ["customers.export"] };
+  return { all: ["catalogue.view"] };
+}
+
 /** Business details: settings.view, or content.publish (Content & SEO edit the highlights). */
 const settingsRead: Need = {
   check: ({ params }) =>
@@ -186,6 +210,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/settings/:key", need: settingsWrite },
   // --- Our own routes (each listed exactly) ---
   { methods: ["GET"], path: "/admin/me/permissions", need: SIGNED_IN },
+  // Private file download link: the route checks fileNeed() for the requested id itself.
+  { methods: ["GET"], path: "/admin/files/download", need: SIGNED_IN },
   { methods: ["GET"], path: "/admin/roles", need: any("staff.manage", "staff.invite_limited") },
   // staff.invite_limited may assign Sales / Warehouse only: checked in the route.
   {
@@ -198,6 +224,7 @@ export const ROUTE_TABLE: Rule[] = [
   // Cost and margin are added only with cost.view (in the route and by the response filter).
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/cost", need: key("cost.edit") },
+  { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
   { methods: ["GET"], path: "/admin/integrations", need: key("integrations.keys.view_status") },
   {
@@ -206,6 +233,12 @@ export const ROUTE_TABLE: Rule[] = [
     need: key("integrations.keys.view_status"),
   },
   { methods: ["POST"], path: "/admin/integrations/:slug", need: key("integrations.keys.edit") },
+  // Demand board (#322): lists hold customer contact details.
+  { methods: ["GET"], path: "/admin/demand/summary", need: key("demand.view") },
+  { methods: ["GET"], path: "/admin/demand/alerts", need: key("demand.view") },
+  { methods: ["GET"], path: "/admin/demand/requests", need: key("demand.view") },
+  { methods: ["POST"], path: "/admin/demand/alerts/:id", need: key("demand.edit") },
+  { methods: ["POST"], path: "/admin/demand/requests/:id", need: key("demand.edit") },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
   { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },
@@ -246,6 +279,11 @@ export const ROUTE_TABLE: Rule[] = [
   ...resource("/admin/product-types", key("catalogue.view"), key("catalogue.edit")),
   ...resource("/admin/collections", key("catalogue.view"), key("catalogue.edit")),
   ...resource("/admin/property-labels", key("catalogue.view"), key("catalogue.edit")),
+  {
+    methods: ["GET"],
+    path: "/admin/uploads/:id",
+    need: { check: ({ params }) => fileNeed(params.id ?? "") },
+  },
   ...resource(
     "/admin/uploads",
     key("catalogue.view"),
@@ -310,10 +348,8 @@ export const ROUTE_TABLE: Rule[] = [
   ...resource("/admin/shipping-option-types", key("settings.view"), key("settings.edit")),
   ...resource("/admin/fulfillment-sets", key("settings.view"), key("settings.edit")),
   // VAT has one way in: Settings → Tax (shop_settings `tax`, audited, syncs Medusa; #367).
-  ...resource("/admin/tax-rates", key("settings.view"), {
-    blocked: "Tax rates are managed in Settings → Tax.",
-  }),
-  ...resource("/admin/tax-regions", key("settings.view"), key("settings.edit")),
+  ...resource("/admin/tax-rates", key("settings.view"), TAX_BLOCKED),
+  ...resource("/admin/tax-regions", key("settings.view"), TAX_BLOCKED),
   ...resource("/admin/tax-providers", key("settings.view"), key("settings.edit")),
   { methods: WRITE, path: "/admin/regions/*", need: key("settings.edit") },
   { methods: WRITE, path: "/admin/stores/*", need: key("settings.edit") },

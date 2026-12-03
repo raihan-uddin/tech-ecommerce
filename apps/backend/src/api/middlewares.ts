@@ -1,9 +1,20 @@
-import { defineMiddlewares, validateAndTransformBody } from "@medusajs/framework/http";
+import {
+  authenticate,
+  defineMiddlewares,
+  validateAndTransformBody,
+} from "@medusajs/framework/http";
+import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
+import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
+import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
+import { z } from "@medusajs/framework/zod";
+import { stripPrivateOrderMetadata } from "../lib/order-privacy";
+import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
+import { rateLimit } from "../lib/rate-limit";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { protectLastOwner } from "../lib/rbac/owners";
 
@@ -50,6 +61,9 @@ function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
   next();
 }
 
+/** Counts every demand form POST per IP before any parsing or DB work. */
+const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
+
 export default defineMiddlewares({
   routes: [
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
@@ -88,6 +102,73 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateConnectorBody)],
     },
+    {
+      matcher: "/admin/demand/alerts/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateAlertBody)],
+    },
+    {
+      matcher: "/admin/demand/requests/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateRequestBody)],
+    },
+    // Public demand forms (#185, #186): a cheap per-IP cap on every POST (invalid ones too),
+    // then no account needed (a signed-in customer is linked), validation, and per-IP and
+    // per-contact limits on valid ones. Limits allow a shared mobile (CGNAT) IP.
+    {
+      matcher: "/store/demand/alerts",
+      methods: ["POST"],
+      middlewares: [
+        demandIpGuard,
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(StoreCreateAlert),
+        rateLimit({
+          name: "demand-alert",
+          windowSec: 600,
+          perIp: 30,
+          perIdentifier: 10,
+          identifiers: (req) => {
+            const b = req.validatedBody as { email?: string; phone?: string };
+            return [b.email, b.phone];
+          },
+        }),
+      ],
+    },
+    {
+      matcher: "/store/demand/requests",
+      methods: ["POST"],
+      middlewares: [
+        demandIpGuard,
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(StoreCreateRequest),
+        rateLimit({
+          name: "demand-request",
+          windowSec: 600,
+          perIp: 20,
+          perIdentifier: 5,
+          identifiers: (req) => {
+            const b = req.validatedBody as { email?: string; phone?: string };
+            return [b.email, b.phone];
+          },
+        }),
+      ],
+    },
+    {
+      matcher: "/admin/orders/:id/cod-call",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CodCallBody)],
+    },
+    // Manual courier name for the shipment hook (workflows/hooks/shipment-courier.ts, #624).
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
+      methods: ["POST"],
+      additionalDataValidator: { courier: z.string().trim().max(60).optional() },
+    },
+    // Customers never see staff metadata (COD call notes …) on their orders: allowlist only.
+    { matcher: "/store/orders", middlewares: [stripPrivateOrderMetadata] },
+    { matcher: "/store/orders/*", middlewares: [stripPrivateOrderMetadata] },
+    { matcher: "/store/customers/me/orders", middlewares: [stripPrivateOrderMetadata] },
+    { matcher: "/store/customers/me/orders/*", middlewares: [stripPrivateOrderMetadata] },
     { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields] },
     { matcher: "/store/products/:id", methods: ["GET"], middlewares: [addLinkedFields] },
   ],
