@@ -10,6 +10,28 @@ Conventions:
 - `{en, bn}` means a JSON object with one string per locale. The storefront shows English only when the Bangla value is empty, and only where the spec allows it (#580).
 - **Module isolation:** custom modules never hold foreign keys into Medusa core tables. They connect through **module links** (`defineLink`), which Medusa stores in its own link tables. A `*_id` column on a custom model means "the id of a record in another module, linked or read by id". This is Medusa's rule for modules (ADR 0002).
 
+## 0. Launch scope (10 Dec 2026)
+The owner moved the TMEBD public launch to **10 Dec 2026** (HANDOFF §2, "Owner decisions, 3 Dec 2026"). Build the **LAUNCH** modules first. **POST-LAUNCH** models stay in this document so the design is complete, but nobody builds them this week.
+
+| Module | Launch | What ships at launch | Post-launch |
+|---|---|---|---|
+| `brand` (§2.1) | **LAUNCH** | all | — |
+| `pricing_extras` (§2.2) | **LAUNCH** | `variant_cost` (cost price, role-protected), `variant_price_info` (card price, call for price) | `price_history`, margin guard |
+| `attribute` (§2.3) | **LAUNCH** | `attribute`, `category_attribute`, `product_attribute_value` (filters) | `filter_page` |
+| stock state (§2.5) | **LAUNCH**, no module | computed from Medusa inventory + `settings.stock` thresholds: in stock / low / out of stock | `availability` module (`discontinued`, `expected_restock`): no "Expected" state at launch |
+| `demand` (§2.6) | **LAUNCH** | all | — |
+| `settings` (§2.8) | **LAUNCH** | `setting` keys `business`, `stock`, `demand`, `accounts`, `checkout`, `tax` | `notification_template` (launch emails use code templates) |
+| `rbac` (§2.9) | **LAUNCH** (minimal) | `role`, `role_permission`, `user_role`, `staff_security` (lockout, disabled); 10 seeded roles; deny-by-default middleware; cost stripping | `user_location_scope`, `breakglass_grant` UI, custom-role editor, invite preview |
+| `audit` (§2.10) | **LAUNCH** | all | export screen polish |
+| `theme` (§2.11) | **LAUNCH** | `theme_version` (draft/publish) + flags | logo slots UI, versions list |
+| `integrations` (§2.12) | **LAUNCH** (minimal) | `integration_connector` (encrypted credentials: email provider first) | `payment_method_config`, `integration_log`, `webhook_event` (online gateways) |
+| `identity` (§2.14) | **LAUNCH** | `customer_phone` (unique) + `phonepass` auth provider | OTP (`verified_at`) |
+| `seo` (§2.4) | POST-LAUNCH | SEO basics at launch come from code templates + product/category fields | overrides, category content, redirects manager |
+| `installation` (§2.7) | POST-LAUNCH | — | bands |
+| `shipping` (§2.13) | POST-LAUNCH | manual courier: Medusa manual fulfilment + tracking number (core `fulfillment` labels) | courier APIs, events, COD settlement |
+
+Launch payments use Medusa core only: COD = `pp_system_default`; "pay at showroom" = a second manual provider (same tiny class, different id). Store pickup = a Medusa shipping option at the showroom location. One stock location (showroom) is seeded.
+
 ## 1. Medusa core entities we use
 
 | Medusa module | Entities | How we use them |
@@ -47,7 +69,7 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 
 Thirteen small modules. Each one has a single owner (see `modules-and-apis.md`). Names match the issues.
 
-### 2.1 `brand` (#299)
+### 2.1 `brand` (#299) · LAUNCH
 | Field | Type | Notes |
 |---|---|---|
 | name | text | unique |
@@ -60,7 +82,7 @@ Thirteen small modules. Each one has a single owner (see `modules-and-apis.md`).
 
 Link: `product` *—1 `brand` (many products, one brand). Brand is parsed from the ERP `model_name` at import (HANDOFF §3 Data).
 
-### 2.2 `pricing_extras` (#300, #301, #352)
+### 2.2 `pricing_extras` (#300, #301, #352) · LAUNCH (`price_history` post-launch)
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `variant_cost` | variant_id | text | linked 1–1 to `product_variant` |
@@ -78,7 +100,7 @@ Link: `product` *—1 `brand` (many products, one brand). Brand is parsed from t
 
 Margin is **computed**, never stored: `(cash_price − cost) / cash_price`. The minimum-margin guard value lives in `settings` (`pricing.min_margin_pct`).
 
-### 2.3 `attribute`: spec attributes and filter pages (#302, #310, #311, #548)
+### 2.3 `attribute`: spec attributes and filter pages (#302, #310, #311, #548) · LAUNCH (`filter_page` post-launch)
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `attribute` | key | text, unique | e.g. `resolution_mp`, `channels`, `poe_budget_w` |
@@ -107,7 +129,7 @@ Margin is **computed**, never stored: `(cash_price − cost) / cash_price`. The 
 
 Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let the indexer push clean facets to Meilisearch.
 
-### 2.4 `seo` (#304, #309, #514, #517)
+### 2.4 `seo` (#304, #309, #514, #517) · POST-LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `seo_override` | entity_type | enum `product` \| `category` \| `brand` \| `filter_page` \| `page` | |
@@ -125,7 +147,7 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | status | int `301` \| `410` | |
 | | source | enum `manual` \| `slug_change` | |
 
-### 2.5 `availability`: stock state and expected restock (#182, #314, #319)
+### 2.5 `availability`: stock state and expected restock (#182, #314, #319) · module POST-LAUNCH; computed state LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `product_availability` | product_id | text | linked 1–1 to `product` |
@@ -137,10 +159,12 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | supplier_name, reference | text | |
 | | status | enum `open` \| `received` \| `cancelled` | replaced by purchase orders in P4 (#417) |
 
+**At launch** there is no `availability` module: the state is `in_stock` / `low_stock` / `out_of_stock` only.
+
 `stock_state` is **computed** on read, never stored: sum of `inventory_level.available_quantity` over locations in the `web` sales channel, then
 `discontinued` → `discontinued`; qty ≥ `in_stock_min` (default 4) → `in_stock`; 1..3 → `low_stock`; 0 and an open `expected_restock` → `expected`; else `out_of_stock`. Thresholds live in `settings` (`stock.*`). The Meilisearch document stores the computed state so listings can sort out-of-stock last.
 
-### 2.6 `demand`: notify me and product requests (#321, #324)
+### 2.6 `demand`: notify me and product requests (#321, #324) · LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `stock_alert` | variant_id | text | |
@@ -157,7 +181,7 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 
 Unique active alert per `(variant_id, email|phone)`.
 
-### 2.7 `installation`: package-value bands (#336, #337)
+### 2.7 `installation`: package-value bands (#336, #337) · POST-LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `installation_band` | applies_to | enum `cctv` \| `security` \| `network` | |
@@ -171,7 +195,7 @@ Unique active alert per `(variant_id, email|phone)`.
 
 The pricing method (`bands` \| `per_device` \| `survey_only`) is a `settings` key. Bands must not overlap or leave gaps (validated on save). Arvex: `flags.installation = false`, the module is installed but unused.
 
-### 2.8 `settings`: business settings and store rules (#367, #323, #369, #368)
+### 2.8 `settings`: business settings and store rules (#367, #323, #369, #368) · LAUNCH (`notification_template` post-launch)
 One module for everything that is "one value per store". Every key has a zod schema in `packages/config`.
 | Model | Field | Type | Notes |
 |---|---|---|---|
@@ -194,7 +218,7 @@ The `business` value (#367):
 ```
 Seeded from `clients/<id>/client.json`; the admin edits it; `GET /store/settings/business` returns the public subset.
 
-### 2.9 `rbac`: roles and permissions (#281–#291)
+### 2.9 `rbac`: roles and permissions (#281–#291) · LAUNCH (minimal)
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `role` | key | text, unique | `owner`, `manager`, `sales`, … or `custom_<n>` |
@@ -206,22 +230,74 @@ Seeded from `clients/<id>/client.json`; the admin edits it; `GET /store/settings
 | | permission_key | text | from `packages/permissions` |
 | `user_role` | user_id | text | linked 1–1 to `user` (one role per user) |
 | | role_id | fk | |
-| `user_location_scope` | user_id | text | |
+| `user_location_scope` (post-launch) | user_id | text | |
 | | stock_location_id | text | for `stock.edit_own_location` |
 | `staff_security` | user_id | text | linked 1–1 to `user` |
-| | totp_secret | text, encrypted, null | |
-| | recovery_codes | json (hashed) | |
 | | failed_logins | int | |
 | | locked_until | timestamptz, null | |
 | | disabled | bool | offboarding (#290) |
-| `breakglass_grant` | granted_by | text (Owner) | |
+| `breakglass_grant` (post-launch) | granted_by | text (Owner) | |
 | | grantee_user_id | text | |
 | | reason | text | |
 | | starts_at, ends_at, ended_at | timestamptz | |
 
-Permission keys are code, not data: the list and the default matrix live in `packages/permissions` (#281). The DB stores which keys each role has.
+Staff 2FA uses **Medusa core MFA** (TOTP, built in since 2.15.5), so there are no TOTP columns here. At launch, Cloudflare Access is the required second factor in front of the admin (owner decision).
 
-### 2.10 `audit` (#294)
+Permission keys are code, not data: the list and the default matrix live in `packages/permissions/default-matrix.json` (#281). The DB stores which keys each role has; the seed writes the defaults.
+
+**Launch enforcement (minimal, lead decision 3 Dec):**
+- a route table `METHOD /admin/path → permission key` covering every core and custom `/admin/*` route; unmapped routes → Owner only (deny by default)
+- cost and margin stripped from every response, export and search document for roles without `cost.view`
+- 10 roles seeded; one role per user
+- Developer accounts are created **disabled**. The Owner enables one when support is needed (audited). This manual step stands in for the break-glass flow until after launch.
+
+#### Default role matrix (proposal for the owner to confirm)
+✔ = granted. Keys follow #281. Launch-relevant keys only; post-launch keys (promotions, reviews, purchasing) are added with their features.
+
+| Permission key | Owner | Manager | Order mgr | Sales/Showroom | Warehouse/Stock | Accounts | Content & SEO | Writer | Support (RO) | Developer* |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `catalogue.view` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `catalogue.edit` (create/delete, categories, brands, attributes) | ✔ | ✔ | | | | | | | | ✔ |
+| `catalogue.edit_content` (text, specs, media, Bangla, SEO fields) | ✔ | ✔ | | | | | ✔ | ✔ | | ✔ |
+| `prices.view` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ |
+| `prices.edit` | ✔ | ✔ | | | | | | | | ✔ |
+| `cost.view` (cost price, margin) | ✔ | ✔ | | | | ✔ | | | | ✔ |
+| `cost.edit` | ✔ | | | | | | | | | |
+| `stock.view` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ |
+| `stock.edit` (adjust, count) | ✔ | ✔ | | | ✔ | | | | | ✔ |
+| `orders.view` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | | ✔ | ✔ |
+| `orders.create` (draft/phone/showroom orders) | ✔ | ✔ | ✔ | ✔ | | | | | | ✔ |
+| `orders.edit` (confirm COD, cancel, notes, tracking no.) | ✔ | ✔ | ✔ | ✔ | | | | | | ✔ |
+| `orders.fulfil` (pack, ship, pickup) | ✔ | ✔ | ✔ | | ✔ | | | | | ✔ |
+| `refunds.create` | ✔ | ✔ (limit) | | | | ✔ | | | | |
+| `customers.view` | ✔ | ✔ | ✔ | ✔ | | ✔ | | | ✔ | ✔ |
+| `customers.export` | ✔ | ✔ | | | | ✔ | | | | |
+| `demand.view` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | | ✔ | ✔ |
+| `demand.edit` (call-back status) | ✔ | ✔ | ✔ | ✔ | | | | | | ✔ |
+| `theme.view` | ✔ | ✔ | | | | | ✔ | | ✔ | ✔ |
+| `theme.edit` / `theme.publish` | ✔ | | | | | | | | | ✔ |
+| `content.view` (Payload) | ✔ | ✔ | | | | | ✔ | ✔ | ✔ | ✔ |
+| `content.edit` (drafts) | ✔ | ✔ | | | | | ✔ | ✔ | | ✔ |
+| `content.publish` | ✔ | ✔ | | | | | ✔ | | | ✔ |
+| `settings.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
+| `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | ✔ |
+| `integrations.keys.view_status` | ✔ | ✔ | | | | ✔ | | | | ✔ |
+| `integrations.keys.edit` | ✔ | | | | | | | | | ✔ |
+| `staff.manage` (users, roles) | ✔ | | | | | | | | | |
+| `staff.invite_limited` (Sales, Warehouse only) | | ✔ | | | | | | | | |
+| `audit.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
+| `audit.export` | ✔ | | | | | | | | | |
+
+\* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`.
+
+Questions for the owner on this table:
+- Does Accounts see cost price?
+- What is Manager's refund limit?
+- May Order manager issue refunds?
+- May Writer edit product text, or only Payload content?
+- Does Content & SEO publish without approval?
+
+### 2.10 `audit` (#294) · LAUNCH
 | Field | Type | Notes |
 |---|---|---|
 | actor_user_id | text, null | null = system |
@@ -236,7 +312,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 
 Append-only: no update or delete route, and the DB role used by the app has no `UPDATE`/`DELETE` grant on this table (set by migration).
 
-### 2.11 `theme`: Theme & Layout (#353–#357)
+### 2.11 `theme`: Theme & Layout (#353–#357) · LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `theme_version` | config | json | validated by the theme schema in `packages/config`: palette mode, appearance, fonts, home_layout, hero, header, login, card_style, radius, logos, flags |
@@ -246,7 +322,7 @@ Append-only: no update or delete route, and the DB role used by the app has no `
 
 Feature flags (#355) are part of `config.flags`, so they change only through a theme publish (audited).
 
-### 2.12 `integrations`: connector and payment provider config (#432, #438, #494)
+### 2.12 `integrations`: connector and payment provider config (#432, #438, #494) · LAUNCH: `integration_connector` only
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `integration_connector` | slug | text, unique | `bkash`, `nagad`, `sslcommerz`, `cod`, `pathao`, `steadfast`, `brevo`, `whatsapp`, `google_login` … |
@@ -254,7 +330,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | environment | enum `sandbox` \| `live` | |
 | | enabled | bool | |
 | | status | enum `connected` \| `sandbox` \| `not_connected` \| `error` | |
-| | credentials | text (AES-256-GCM JSON) | key `INTEGRATIONS_ENC_KEY` from env; never returned in full |
+| | credentials | text (AES-256-GCM JSON) | key `APP_ENCRYPTION_KEY` from the server env file (boot secret); never returned in full. The same helper (`packages/config` crypto, key versioned for rotation) encrypts any secret value in `settings` (e.g. social-login secrets); non-secret business settings stay plain JSON |
 | | settings | json | public, non-secret settings |
 | | last_test_at, last_test_result | | |
 | `payment_method_config` | connector_id | fk | one per payment connector |
@@ -277,7 +353,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | status | enum `received` \| `processed` \| `failed` \| `dead` | |
 | | attempts | int | |
 
-### 2.13 `shipping`: courier shipments (#465, #486, #489, #499)
+### 2.13 `shipping`: courier shipments (#465, #486, #489, #499) · POST-LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `shipment` | order_id | text | linked to `order` (one order, many parcels) |
@@ -306,7 +382,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | `cod_settlement` | courier, reference, amount, settled_at | | COD reconciliation (#499) |
 | `cod_settlement_line` | settlement_id, shipment_id, amount, fee | | |
 
-### 2.14 `identity`: phone-unique customers (#213, #217)
+### 2.14 `identity`: phone-unique customers (#213, #217) · LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
 | `customer_phone` | customer_id | text | linked 1–1 to `customer` |
@@ -326,7 +402,7 @@ Payload stores its data in the same Postgres server, in its **own database** `pa
 | `hero_slides` + global `hero_settings` | Home hero A/B/C, schedule, audience, linked variant id | #328, #329 |
 | global `menus` | Mega menu and footer menus | #533 |
 | `media` | CMS images on R2 under `cms/` | #583 |
-| `staff_users` | Shadow staff records created from the Medusa sign-in (no passwords) | #292, ADR 0003 |
+| `users` | **Launch:** Payload's own editor accounts (email + password) behind Cloudflare Access, with role keys `content.*` copied from the matrix. **Post-launch:** shadow records from Medusa single sign-on (no passwords) | #577, #292, ADR 0003 |
 
 All text fields localised `en`/`bn`; drafts and versions on.
 
