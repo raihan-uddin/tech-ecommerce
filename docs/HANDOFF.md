@@ -1,60 +1,45 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 3 Dec 2026, end of Day 1 (build ~60% done). Read this first in any new session. **Start with §0**, then open the linked docs for detail.
+**Last updated:** 4 Dec 2026, early (end of Day 2 session). Read this first in any new session. **Start with §0**, then open the linked docs for detail.
 
-## 0. Start here: handover at the end of Day 1 (3 Dec 2026)
-**Launch:** TMEBD live on **10 Dec 2026**. Milestone "Launch · 10 Dec 2026": **79 of 268 issues closed**. In features, about 60% is built.
+## 0. Start here: handover after Day 2 (3–4 Dec 2026)
+**Launch:** TMEBD live on **10 Dec 2026**. Feature build for launch scope is essentially complete; what remains is launch ops (needs hosting), go-live content and QA.
 
-**Working rules (owner, 3 Dec):**
-- **Run one agent at a time.** Reuse existing agents; don't spawn new ones unless the owner agrees. The session usage window ran out with 8–10 agents running.
-- Wait for CI with background `gh` scripts, which cost no tokens.
-- Do small reviews and merges yourself.
+**Working rules (owner):**
+- **One or two agents at a time** (usage limits). New agents run on **Fable** (`model: "fable"`).
+- Wait for CI with background `gh` scripts (they cost no tokens). Do small reviews and fixes yourself.
 
 **Lead process:**
-- The lead (main session) is product owner and merges PRs via merge commit once the required checks pass (guardrails, `lint · typecheck · test · build (every client)`, `backend integration tests`) and a review is done.
-- The `e2e` job is **not required**. It currently fails only on #751.
-- Never force-push.
-- If GitGuardian flags a fake test secret in history, replace the PR with a squashed `-v2` branch built from `origin/main`. Prove the tree is identical to the old branch merged with main. Done for #727/#728/#730 and #745–#748.
+- The lead (main session) is product owner and merges PRs via merge commit once checks pass and a review is done. Auth/payment PRs also get a `security-engineer` review.
+- The `e2e` job is not required, but auto mode refuses to merge with any red check, so treat e2e as required in practice.
+- Never force-push. If GitGuardian flags a fake test secret in history, replace the PR with a squashed `-vN` branch from `origin/main` and prove the tree is identical (done for #736 → #782).
+- **CI traps that failed PRs on 3 Dec:** (1) `packages/clients/test/no-client-names.test.ts` fails any file under apps/, packages/ or e2e/ that names a client (comments and `?? "<client>"` fallbacks too); (2) lint reads `#123` inside a string literal as a hex colour, so keep issue numbers in comments; (3) no literal passwords in tests: derive them.
 
-**On `main` (built and merged):**
-- **Storefront:** home, header and footer, category + Meilisearch facets (brand; spec facets need #759), product page, search, stock states (`stock_state` in/low/out only, no exact counts), Notify me / Request this product, cart + drawer, checkout (COD / pay at showroom, ৳60/৳120/pickup free read live), order confirmation (httpOnly `tn_order` cookie), full `/bn`.
-- **Backend:**
-  - Access and audit: RBAC (deny by default, 10 roles, last-Owner and Developer atomicity), append-only audit log (names-only for PII and order writes), private R2 exports.
-  - Settings and keys: `shop_settings` (business, VAT Owner-only, couriers); integrations with AES-GCM encrypted keys.
-  - Shopping: demand (alerts/requests), brands, attributes, variant pricing, call-for-price enforced on the server, cart metadata allowlist (`locale`, `note`).
-  - Orders: order emails (Brevo, EN/BN), manual courier + tracking, COD call log.
-  - Search and catalogue: Meilisearch index + nightly reindex + `syncSearchStep`, loader images and `seo_noindex_auto`.
-- **Admin (Medusa admin + extensions)** with the EN/বাংলা switch: Roles & staff, Business & legal (VAT, integrations, order alerts, couriers), Brands + product widgets, Demand board, Activity log, Order helper.
-- **CI:** guardrails, both-client builds, backend integration (4 GB heap), e2e on mock.
+**Merged on 3 Dec (16 PRs):** #770 (#760 admin input guards + open day needs both times), #771 (#735 `*categories`), #772 (#758 checkout waits for qty saves), #774 (#759 category facets from `clients/<id>/import/category-facets.csv`), #776 (#757 info/policy pages), #734 (#213 phonepass, security-reviewed), #749 (#737 storefront revalidation on stock/price), #779 (#549 GA4 + consent banner + sitemap index + home JSON-LD; turbo cache fix, closes #751), #781 (#773/#764/#738 admin polish), #782 (#214–#216 sign in/register/reset, replaces #736), #784 (#750 one index query per listing render), #785 (#762/#763 listing + cart drawer polish), #786 (#220/#221/#224/#238 account dashboard, orders, tracking), #787 (#222/#223 addresses + profile; default address fills checkout), #790 if merged (#761 tap targets, #788 signed-in header).
 
-**Open PRs (3 drafts, held by the owner):**
-- **#734** (backend `phonepass` customer auth, #213): code written, integration tests not yet. Agent: backend6.
-- **#736** (storefront sign in, register, reset, #214–#216): built against the mock. Needs #734, the full e2e run and the arvex build. Agent: storefront4.
-- **#749** (#737: stock and price changes revalidate the storefront): done and tested, but held because the owner said "PR cleanup only". Agent: backend4.
+**Lead decisions on 3 Dec:**
+- **Info/policy pages are static Markdown** in `clients/<id>/content/<slug>.<locale>.md` (`status: draft|approved`; drafts are noindex and stay out of the sitemap). Payload (#574) is after launch-critical work.
+- **Customers log in with phonepass only** (phone or email + password); customer emailpass is off. GET on customer auth routes answers 405 (backend + Caddy). Limits: 5 failed logins per number/15 min, 30 per IP. Numbers stored as `01XXXXXXXXX`. No DB unique index on customer phone. Register may say a number is taken.
+- Phone-only customers who forget their password: showroom staff verify identity, add an email in admin, the customer uses Forgot password.
+- Account area at launch: password change = emailed reset link; email read-only; no invoice download, stock-alerts panel or extra timeline steps (#789, post-launch).
+- Call-for-price products emit no Product JSON-LD. Product pages emit hreflang only for indexable locales (none for /bn product pages at launch).
+- GA4 id: Admin → Settings → Business & legal → Integrations → Google Analytics 4. GA4 loads only after consent, only on the production domain, never on `/account/reset-password`. Keep "Page changes based on browser history events" on in GA4.
+- Storefront building blocks: `tap-target` utility (44 px hit area via pseudo-element); `tn_signed_in` = readable flag cookie (no PII) beside the httpOnly `tn_auth`, used only to label the header.
 
-**Done at handover:** **#756 (P0, no order possible on a fresh install) is fixed:** PR #767, merged. The loader links every product to the seed's default shipping profile, and re-import fixes older products. Nothing is in progress and no agents are running.
-
-**Next, in order (one agent at a time):**
-1. P0/P1 from QA:
-   - #758: cart total stale if the shopper leaves while "+" is saving.
-   - #760: admin silently drops a bad opening time; the COD result defaults to "Confirmed".
-   - #759: `category_attribute` facets are never filled.
-   - #735: product breadcrumb and "Similar & in stock" are empty. Medusa drops `categories.id`; use `*categories`.
-2. Accounts: finish #734 (tests, security review), then #736, then account pages + order tracking (#220–#224, #238).
-3. #757: the footer pages, account, track and the checkout terms/privacy links are 404. Content pages: Markdown in `clients/tmebd/content`, rendered by the storefront (PR for #757); the cookie banner is still open.
-4. SEO basics (sitemap, JSON-LD checks, GA4 + Search Console), #749 (#737), #750, #751, #761–#765 polish.
-5. Launch ops, once **hosting is chosen**:
-   - deploy (#670 stack), DNS cut-over, R2 upload, catalogue load (after #718/#756), price re-import (#67), stock count (#629);
-   - Cloudflare rate limit on search (#709);
-   - final QA, security and performance passes.
+**Next, in order:**
+1. Go-live content (#777, blocked on TMEBD approval #671): remove "[TMEBD to confirm]", set `status: approved`, fix the track-order status table, add approved pages to the sitemap.
+2. Data follow-ups (#775): category tile icons, PoE switch specs, lens re-import, Bangla label review. Admin leftovers (#783).
+3. **Launch ops, once hosting is chosen:** deploy (#670 stack), DNS cut-over, R2 upload, catalogue load, price re-import (#67), stock count (#629), Cloudflare rate limit on search (#709), staging check that GET bodies through Cloudflare get 405 on `/auth/customer/*`.
+4. Final QA on the real stack (incl. an order with items and a shipment on the account order page), security and performance passes, launch SEO (#535).
+5. Milestone triage (owner's yes still pending): close issues whose code is merged, move non-launch items to post-launch.
 
 **Owner inputs still needed:**
-- **Hosting choice by ~7 Dec.**
+- **Hosting choice by ~7 Dec** (main launch risk).
 - TMEBD: DNS access, legal details, policy approval (#671), distributor photo packs (#650), stock count by 9 Dec.
 
-**Local leftovers:** QA database `qa_check` (Postgres in docker `technova-postgres-1`, user `technova`), Redis DB 7, Meilisearch index `products`, and the QA worktree `.claude/worktrees/agent-a8b649ae00deda877`. #756 is fixed, so drop them when convenient. Agents share the scratchpad, so give temp scripts unique names.
+**Local leftovers:** QA database `qa_check` (Postgres in docker `technova-postgres-1`, user `technova`), Redis DB 7, Meilisearch index `products`, many `.claude/worktrees/agent-*` worktrees from 3 Dec. Agents share the scratchpad, so give temp files unique prefixes.
 
-**Status at a glance:** `python3 tools/status/status.py`. QA screenshots from 3 Dec are in the session scratchpad (temporary).
+**Status at a glance:** `python3 tools/status/status.py`.
 
 ## 1. What this project is
 
