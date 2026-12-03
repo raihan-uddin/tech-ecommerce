@@ -3,15 +3,18 @@ import {
   createStep,
   createWorkflow,
   StepResponse,
+  transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
+import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { DEVELOPER_ROLE } from "../../lib/rbac/matrix";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 
-// Role and account switches for staff (#282). The audit-log step is added with #294.
+// Role and account switches for staff (#282). Each ends with the audit entry (#294): if it
+// cannot be written, the change is compensated (fail-closed for our modules).
 
-type AssignInput = { user_id: string; role: string };
+type AssignInput = { user_id: string; role: string; actor: AuditActor };
 
 const assignRoleStep = createStep(
   "assign-staff-role",
@@ -25,7 +28,7 @@ const assignRoleStep = createStep(
         ? await rbac.setUserDisabled(user_id, true)
         : undefined;
     return new StepResponse(
-      { user_id, role, previous_role: previous },
+      { user_id, role, previous_role: previous, disabled: wasDisabled !== undefined },
       { user_id, previous, wasDisabled },
     );
   },
@@ -42,10 +45,21 @@ const assignRoleStep = createStep(
 );
 
 export const assignStaffRoleWorkflow = createWorkflow("assign-staff-role", (input: AssignInput) => {
-  return new WorkflowResponse(assignRoleStep(input));
+  const result = assignRoleStep(input);
+  recordAuditStep(
+    transform({ input, result }, ({ input, result }) => ({
+      actor: input.actor,
+      action: "role.change",
+      entity_type: "user",
+      entity_id: result.user_id,
+      before: { role: result.previous_role },
+      after: { role: result.role, ...(result.disabled ? { disabled: true } : {}) },
+    })),
+  );
+  return new WorkflowResponse(result);
 });
 
-type DisableInput = { user_id: string; disabled: boolean };
+type DisableInput = { user_id: string; disabled: boolean; actor: AuditActor };
 
 const setDisabledStep = createStep(
   "set-staff-disabled",
@@ -65,5 +79,18 @@ const setDisabledStep = createStep(
 
 export const setStaffDisabledWorkflow = createWorkflow(
   "set-staff-disabled",
-  (input: DisableInput) => new WorkflowResponse(setDisabledStep(input)),
+  (input: DisableInput) => {
+    const result = setDisabledStep(input);
+    recordAuditStep(
+      transform({ input, result }, ({ input, result }) => ({
+        actor: input.actor,
+        action: result.disabled ? "user.disable" : "user.enable",
+        entity_type: "user",
+        entity_id: result.user_id,
+        before: { disabled: result.previous },
+        after: { disabled: result.disabled },
+      })),
+    );
+    return new WorkflowResponse(result);
+  },
 );

@@ -1,7 +1,5 @@
 {
-  "namespaces": [
-    "public"
-  ],
+  "namespaces": ["public"],
   "name": "public",
   "tables": [
     {
@@ -195,11 +193,7 @@
           "scale": null,
           "default": "'medusa'",
           "comment": null,
-          "enumItems": [
-            "medusa",
-            "payload",
-            "system"
-          ],
+          "enumItems": ["medusa", "payload", "system"],
           "mappedType": "enum"
         },
         "created_at": {
@@ -292,9 +286,7 @@
         },
         {
           "keyName": "audit_entry_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,

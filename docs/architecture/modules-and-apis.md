@@ -94,9 +94,9 @@
 ### 1.8 `audit_log` (not `audit`, reserved by Medusa 2.23 core for its Enterprise audit module): backend-engineer · #294, #295
 | Kind | Items |
 |---|---|
-| Service | `audit.record({actor, action, entity, before, after, source})` with secrets masked; append-only (no update/delete; the DB grant is revoked by migration) |
-| Capture | (a) a step `record-audit` inside our workflows (fail-closed); (b) middleware on non-GET core `/admin/*` routes, writing after the response via a Redis queue (fail-open, retry, alert); (c) subscribers for `auth` login success/failure/lockout, `order.canceled`, `refund.created`, `inventory-level.updated` |
-| Admin API | `GET /admin/audit` with filters (`audit.view`); `GET /admin/audit/export.csv` (`audit.export`); `POST /admin/audit/ingest` (service token, for Payload hooks) |
+| Service | `recordAudit(container, {actor, action, entity_type, entity_id, before, after, source})` (`src/lib/audit/record.ts`) with secrets masked; append-only (no update/delete route; a DB trigger rejects UPDATE and DELETE) |
+| Capture | (a) the step `recordAuditStep` at the end of our workflows (fail-closed: if it fails the change is compensated); (b) middleware on non-GET core `/admin/*` routes (`src/lib/audit/core-writes.ts`): after a successful response it writes an entry, with before → after snapshots for variant prices, inventory levels, order/payment status and tax rates, otherwise the masked request body; fail-open with 3 in-process retries, then an `[audit] ALERT` log line. Login events, the CSV export and Payload ingest are post-launch. |
+| Admin API | `GET /admin/audit` with filters `actor_user_id`, `action` (exact or prefix ending in "."), `entity_type`, `entity_id`, `source`, `from`, `to`, `limit` ≤ 200, `offset` (`audit.view`). Post-launch: `GET /admin/audit/export.csv` (`audit.export`), `POST /admin/audit/ingest` (Payload) |
 | Admin UI | settings route `Activity log` |
 
 ### 1.9 `theme`: backend-engineer + admin-engineer + storefront-engineer · #354, #355, #358
