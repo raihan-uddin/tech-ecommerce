@@ -5,13 +5,14 @@ One Docker Compose stack per client installation and environment, on any Ubuntu 
 | Path | What |
 |---|---|
 | `compose.prod.yaml` | The stack: postgres 17, redis 7, meilisearch, medusa-server, medusa-worker, storefront (profile), caddy, cloudflared. No published ports. |
-| `caddy/Caddyfile` | Host routing behind the tunnel: `DOMAIN`/`www`/`cms` → storefront, `api` → Medusa (+ two Meilisearch search paths), `admin` → Medusa admin |
+| `caddy/Caddyfile` | Allow-list routing behind the tunnel (non-root, :8080): `DOMAIN`/`www` → storefront (no `/admin`), `cms` → Payload admin, `api` → Medusa store/customer-auth/hooks/health + two search paths only, `admin` → Medusa admin. `admin`/`cms` refuse requests without Cloudflare Access (403). |
 | `postgres/init-users.sh` | First start: databases `medusa` and `payload`, each with its own login role |
 | `docker/*.Dockerfile` | Multi-arch images (built by `.github/workflows/release.yml` on a `vX.Y.Z` tag, pushed to GHCR) |
 | `production.env.example` | Every variable of the server env file, with dummy values |
 | `scripts/bootstrap-server.sh` | One-time host hardening + Docker |
 | `scripts/deploy.sh` | Deploy a release: backup → pull → migrate → up → smoke test → rollback on failure |
 | `scripts/backup.sh` / `restore.sh` | Encrypted `pg_dump` to R2, env file backed up separately / restore one DB |
+| `scripts/lib.sh` | Shared env-file loader: refuses a file that is not mode 600 and never executes it |
 
 Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` and `/srv/tmebd-staging`: own env file, Compose project, volumes, tunnel, R2 buckets and keys. Nothing is shared between them but the host.
 
@@ -22,20 +23,24 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
 4. As `deploy`: clone the repo with a read-only **deploy key** (GitHub → Settings → Deploy keys): `git clone git@github.com:raihan-uddin/tech-ecommerce.git ~/tech-ecommerce`.
 5. Log in to GHCR with a classic token that has only `read:packages`: `echo <token> | docker login ghcr.io -u <github-user> --password-stdin`.
 
+**The deploy user is root-equivalent.** Membership of the `docker` group lets it start a container that mounts `/`. Treat its SSH key like a root key: one key per named person, passphrase-protected, removed on offboarding. **Keep the GHCR packages private** (GitHub → Packages → package settings): the images contain the admin build and the whole backend.
+
 ## 2. New installation (once per client and environment)
-1. Cloudflare (client's account): zone, a **tunnel** for this environment (public hostnames `DOMAIN`, `www`, `api`, `admin`, `cms` → `http://caddy:80`), **Access** policies on `admin.` and `cms.` (and on everything for staging).
-2. R2: bucket for backups with a **write-only** token (Object Write only, this bucket), and lifecycle rules: `*/db/daily/` 7 days, `*/db/weekly/` 28 days, `*/db/monthly/` 180 days, `*/db/predeploy-*` 30 days.
+1. Cloudflare (client's account): zone, a **tunnel** for this environment (public hostnames `DOMAIN`, `www`, `api`, `admin`, `cms` → `http://caddy:8080`), **Access** policies on `admin.` and `cms.` (and on everything for staging). Caddy refuses `admin.`/`cms.` requests that did not pass Access.
+2. R2: bucket for backups with a **write-only** token (Object Write only, this bucket), and lifecycle rules: `*/db/daily/` 7 days, `*/db/weekly/` 28 days, `*/db/monthly/` 180 days, `*/db/predeploy-*` 30 days. Also add an R2 **bucket lock** (retention rule) on the `db/` prefixes, at least as long as each lifecycle period, so a leaked token or a mistake cannot delete or overwrite recent backups.
 3. `age-keygen -o owner.key` **on the owner's machine**; the public key goes into `BACKUP_AGE_RECIPIENT`, the private key goes into the vault, never onto the server.
 4. `mkdir -p /srv/tmebd-prod && cp ~/tech-ecommerce/infra/production.env.example /srv/tmebd-prod/.env && chmod 600 /srv/tmebd-prod/.env`, then fill it from the vault (`openssl rand -hex 32` per secret).
 5. `~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-prod v0.1.0 --first-install`
    - creates the first admin from `BOOTSTRAP_ADMIN_*` (then delete those two lines) and installs the nightly backup cron (02:00 Asia/Dhaka).
+   - prints two new Meilisearch keys, both limited to the `products` index: a **search-only** public key (`MEILI_SEARCH_KEY`) and a backend indexing key (`MEILI_ADMIN_KEY`). Put them into the env file and the vault, then run the same deploy again.
+   - Env file values must not contain spaces, quotes, backslashes or `$`; the scripts refuse the file otherwise.
 
 ## 3. Deploy a release
 1. Owner merges to `main`; tag `vX.Y.Z` → `release.yml` pushes the images (watch it finish).
 2. Staging first: `infra/scripts/deploy.sh /srv/tmebd-staging vX.Y.Z`.
 3. **Production only after the owner's approval**: `infra/scripts/deploy.sh /srv/tmebd-prod vX.Y.Z`.
 
-`deploy.sh` takes the `infra/` folder from the tag itself (so compose files always match the images), runs a pre-deploy backup, pulls, runs Medusa migrations, starts everything with `--wait`, and smoke-tests `/health` and `/ready` through Caddy. If containers are not healthy or the smoke test fails, it starts the previous release again and exits non-zero. Deploying the same version twice only restarts containers whose config changed.
+`deploy.sh` takes the `infra/` folder from the tag itself (so compose files always match the images), runs a pre-deploy backup, pulls, runs Medusa migrations, starts everything with `--wait`, and smoke-tests through Caddy: `api./health` 200; `api./app` and `api./admin/users` 404; `admin./app` without Access 403; `/admin` on the shop host 404; plus `/ready` (Postgres + Redis) inside the medusa-server container, never publicly. If containers are not healthy or the smoke test fails, it starts the previous release again and exits non-zero. Deploying the same version twice only restarts containers whose config changed.
 
 **Rollback:** `infra/scripts/deploy.sh /srv/tmebd-prod $(cat /srv/tmebd-prod/previous-release)`. If the failed release already migrated the database, restore the pre-deploy dump (§4) first.
 
