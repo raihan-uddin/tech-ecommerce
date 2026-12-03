@@ -10,6 +10,7 @@ seo_description: "How to return a product or make a warranty claim at {{business
 # Returns and warranty
 
 ## Returns
+
 Returns are handled **by phone or at our showroom**. There is no online return or refund form.
 
 1. Call us on {{contact.hotline}} with your order number, or visit the showroom at {{address.full}}.
@@ -22,12 +23,15 @@ Returns are handled **by phone or at our showroom**. There is no online return o
 **[TMEBD to confirm: what happens when a return is accepted: replacement, exchange or money back, and how and when money is given back]**
 
 ### Wrong or damaged product
+
 If you receive a wrong, damaged or incomplete product, call us **as soon as possible** after delivery. **[TMEBD to confirm: time limit, e.g. within N hours or days]**
 
 ## Warranty
+
 The warranty period for each product is shown on its product page and on your invoice.
 
 To make a warranty claim:
+
 1. Bring or send the product with the **invoice** (and warranty card, if any) to our showroom.
 2. We check the product and send it for repair or replacement under the warranty terms.
 
@@ -38,4 +42,5 @@ To make a warranty claim:
 **[TMEBD to confirm: whether delivery costs for warranty claims are paid by the customer]**
 
 ## Questions
+
 Call {{contact.hotline}} or visit us during opening hours: {{hours}}.
