@@ -174,10 +174,8 @@ New/changed files: `docs/WORKFLOW.md` (how we build: roles, slice loop, git, iss
 
 ⚠️ Both clients' visiting cards still show **placeholder contact details** (phone, email, website, address). Fix them in Figma before printing.
 
-### Formerly in progress
-- **Figma screenshots** of the 275 frames the issues reference → `design-screens` branch; then `tools/backlog/finalize.py` embeds them in the issues and turns epic ids into links. Figma rate-limits the export.
-- **Full design backup**: JPG of every frame on all 14 pages + `INDEX.md` on `design-screens`.
-- **`.fig` local copy** → GitHub Release `design-backup-2026-12` (via the browser).
+### Issue screenshots
+Every issue with Figma frames shows the screenshots inline, and epic ids (A-01…) in issue text are links to the issues (`tools/backlog/finalize.py`).
 
 ### Owner to-dos
 - Answer issue #1.
