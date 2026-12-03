@@ -188,7 +188,7 @@ export const ROUTE_TABLE: Rule[] = [
   // layouts, modules, audit-logs of Medusa Enterprise …) falls through: Owner only.
 ];
 
-function matches(pattern: string, path: string): boolean {
+export function matches(pattern: string, path: string): boolean {
   const p = pattern.split("/").filter(Boolean);
   const s = path.split("/").filter(Boolean);
   const wildcard = p[p.length - 1] === "*";

@@ -46,6 +46,11 @@ export function staffAccess(req: MedusaRequest): StaffAccess {
   return access;
 }
 
+/** Like staffAccess(), but undefined when the guard did not load it (API keys, public routes). */
+export function peekStaffAccess(req: MedusaRequest): StaffAccess | undefined {
+  return (req as unknown as WithAccess)[ACCESS];
+}
+
 function deny(res: MedusaResponse, message: string, required: string[] = []) {
   res.status(403).json({ type: "not_allowed", message, required });
 }
