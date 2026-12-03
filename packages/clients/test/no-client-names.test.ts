@@ -10,7 +10,18 @@ const scanned = ["apps", "packages", "e2e"];
 const skipDirs = new Set(["node_modules", "dist", ".next", ".medusa", ".turbo", "coverage"]);
 // Raw Figma variable export: mode names carry client names (owned by the design-system engineer).
 const skipPaths = new Set(["packages/tokens/figma"]);
-const codeExt = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".css", ".scss"]);
+const codeExt = new Set([
+  ".ts",
+  ".tsx",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".json",
+  ".css",
+  ".scss",
+  ".html",
+]);
 
 function* codeFiles(dir: string): Generator<string> {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
