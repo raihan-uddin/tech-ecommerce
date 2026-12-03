@@ -158,9 +158,29 @@ export function renderReport(
     `- Cash price changed since research (ERP price used): ${count(has("price_changed_since_research"))} products`,
     `- Research category not in \`categories.csv\`: ${ids(has("research_category_unmapped"))}`,
     "",
+    "## Owner overrides",
+    "Product-owner decisions from `overrides.csv`, applied over ERP and research. The SKU keeps the ERP code.",
+    "",
+    table(
+      ["Override", "Products", "ERP ids"],
+      ["exclude", "discontinued", "category", "model_number"].map((f) => [
+        f,
+        count(has(`override_${f}`)),
+        ids(has(`override_${f}`)),
+      ]),
+    ),
+    "",
     "## Products per category",
     table(
-      ["Category", "Products", "Published", "From research", "From rule", "From ERP map"],
+      [
+        "Category",
+        "Products",
+        "Published",
+        "From research",
+        "From rule",
+        "From ERP map",
+        "From override",
+      ],
       [...cfg.tree.values()].map((c) => {
         const inCat = products.filter((p) => p.category.handle === c.handle);
         const src = (s: string) => inCat.filter((p) => p.category.source === s).length;
@@ -171,6 +191,7 @@ export function renderReport(
           src("research"),
           src("rule"),
           src("erp_map"),
+          src("override"),
         ];
       }),
     ),
@@ -223,13 +244,18 @@ export function renderReport(
         .map((p) => [p.erp_id, p.handle, p.erp_name]),
     ),
     "",
-    "ERP codes with the letter O typed for a zero:",
+    "ERP codes with the letter O typed for a zero (the store model number is corrected only by an owner override; the rest need TMEBD to check the box label):",
     "",
     table(
-      ["ERP id", "ERP code", "Suggested code"],
+      ["ERP id", "ERP code", "Suggested code", "Store model number"],
       products
         .filter((p) => p.code_typo)
-        .map((p) => [p.erp_id, p.code_typo!.erp, p.code_typo!.suggested]),
+        .map((p) => [
+          p.erp_id,
+          p.code_typo!.erp,
+          p.code_typo!.suggested,
+          has("override_model_number")(p) ? `${p.model_number} (override)` : "TMEBD to check",
+        ]),
     ),
     "",
     `Decimal price but not a cable (check the selling unit): ${ids(has("decimal_price_not_metre"))}`,

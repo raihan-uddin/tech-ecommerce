@@ -1,0 +1,27 @@
+erp_id,field,value,reason
+71,exclude,yes,"ERP placeholder ""ACCESSORIES"" (SRV-005), not a product"
+24,discontinued,yes,Dahua HAC-HFW1200RP: PAL code of a discontinued model (research PR #657)
+1497,discontinued,yes,Uniview NVR304-16B-IQ: marked discontinued by a retailer (research PR #657)
+658,category,nvr,Hikvision DS-7616NI-Q1 is an NVR filed under CCTV ACCESSORIES
+962,category,hd-analog-camera,Hikvision DS-2CE10DF0T-F is an analog camera filed under IP CAMERA
+1497,category,nvr,Uniview NVR304-16B-IQ is an NVR filed under IP CAMERA
+1651,category,ups-power,Xtech mini DC UPS is a power product filed under COMPUTER ACCESSORIES
+1503,model_number,IPC2312LB-AF40-DL-A1,"Uniview model code is missing the ""IPC"" prefix"
+1317,model_number,CAB-LC3100B-CCA-IN,Uniview white CAT6 cable (ERP code LC3100B)
+986,model_number,KX-T7786MX,"Panasonic writes ""KX-T"", the ERP has ""KXT-"""
+142,model_number,DS-2CE76D0T-LPFS,Letter O typed for a zero (research agrees)
+806,model_number,DS-2CE76D0T-ITMF,Letter O typed for a zero
+807,model_number,DS-2CE16D0T-ITF,Letter O typed for a zero
+958,model_number,DS-2CE16D0T-EXIPF,Letter O typed for a zero
+959,model_number,DS-2CE76D0T-EXIPF,Letter O typed for a zero
+1026,model_number,DS-2CE16K0T-LPFS,Letter O typed for a zero
+1125,model_number,DS-2CE17D0T-LFS,Letter O typed for a zero
+1141,model_number,DS-2CE16D0T-EXLPF,Letter O typed for a zero (research agrees)
+1174,model_number,DS-2CE16D0T-IRP/ECO,Letter O typed for a zero
+1245,model_number,DS-2CE16D0T-ITPF,Letter O typed for a zero
+1277,model_number,DS-2CE16K0T-LFS,Letter O typed for a zero (research agrees)
+1322,model_number,DS-2CE70KF0T-MFS,Letter O typed for a zero
+1348,model_number,DS-2CE70DF0T-MFS,Letter O typed for a zero (research agrees)
+1600,model_number,DS-2CE17H0T-IT3F,Letter O typed for a zero
+1608,model_number,DS-2CE76G0T-LPFS,Letter O typed for a zero (research agrees)
+1667,model_number,DS-2CE70DF0T-LMFS,Letter O typed for a zero

@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import { parseCsv } from "../src/csv.ts";
+import { mergeCatalogue, type MergeInputs } from "../src/merge.ts";
+import { loadOverrides, OverrideError } from "../src/overrides.ts";
+import { brands, categories, policy, research, snap } from "./fixtures.ts";
+
+const load = (csv: string, ids = [1, 2]) =>
+  loadOverrides(parseCsv(`erp_id,field,value,reason\n${csv}`), categories, new Set(ids));
+
+const run = (over: Partial<MergeInputs> = {}) =>
+  mergeCatalogue({
+    products: [snap()],
+    research: [],
+    attributes: [],
+    brands,
+    categories,
+    photos: [],
+    policy,
+    ...over,
+  });
+
+describe("loadOverrides", () => {
+  it("collects several fields per ERP id", () => {
+    const o = load("1,category,nvr,wrong ERP bucket\n1,discontinued,yes,end of life");
+    expect(o.get(1)).toEqual({ category: "nvr", discontinued: true });
+  });
+
+  it.each([
+    ["9,exclude,yes,stale", /not in the ERP extract/],
+    ["1,price,10,no prices", /unknown field/],
+    ["1,category,recorder,top level", /not a leaf/],
+    ["1,category,nope,unknown", /not a leaf/],
+    ["1,exclude,no,bad value", /takes "yes"/],
+    ["1,model_number,,empty", /empty/],
+    ["1,exclude,yes,", /reason is required/],
+    ["1,exclude,yes,a\n1,exclude,yes,b", /given twice/],
+  ])("rejects %s", (csv, message) => {
+    expect(() => load(csv)).toThrow(OverrideError);
+    expect(() => load(csv)).toThrow(message);
+  });
+});
+
+describe("overrides in the merge", () => {
+  it("exclude and discontinued keep a product off the store", () => {
+    const [excluded, discontinued] = run({
+      products: [snap({ id: 1 }), snap({ id: 2, code: "DH-X2" })],
+      overrides: load("1,exclude,yes,placeholder\n2,discontinued,yes,end of life"),
+    });
+    expect(excluded).toMatchObject({ status: "excluded", published: false });
+    expect(excluded!.flags).toContain("override_exclude");
+    expect(discontinued).toMatchObject({ status: "discontinued", published: false });
+  });
+
+  it("the category override wins over trusted research and ERP rules", () => {
+    const [m] = run({
+      research: [research({ category: "IP Camera" })],
+      overrides: load("1,category,nvr,it is an NVR"),
+    });
+    expect(m!.category).toMatchObject({ handle: "nvr", path: "recorder/nvr", source: "override" });
+    expect(m!.conflicts.filter((c) => c.field === "category")).toEqual([]);
+  });
+
+  it("the model override sets model number, name and handle; the SKU keeps the ERP code", () => {
+    const [m] = run({
+      products: [snap({ code: "DS-2CE16DOT-ITF", model_name: "HIKVISION DS-2CE16DOT-ITF CAMERA" })],
+      overrides: load("1,model_number,DS-2CE16D0T-ITF,O for zero"),
+    });
+    expect(m).toMatchObject({
+      sku: "DS-2CE16DOT-ITF",
+      model_number: "DS-2CE16D0T-ITF",
+      mpn: "DS-2CE16D0T-ITF",
+      name: "HIKVISION DS-2CE16D0T-ITF CAMERA",
+      handle: "hikvision-ds-2ce16d0t-itf",
+    });
+    expect(m!.code_typo).toEqual({ erp: "DS-2CE16DOT-ITF", suggested: "DS-2CE16D0T-ITF" });
+  });
+
+  it("the model override beats research; a disagreement stays a conflict, an agreement clears it", () => {
+    const [m] = run({
+      products: [snap({ code: "DS-2CE76DOT-ITMF" })],
+      research: [research({ model_number: "DS-2CE76D0T-EXIPF", confidence: "low" })],
+      overrides: load("1,model_number,DS-2CE76D0T-ITMF,owner"),
+    });
+    expect(m!.model_number).toBe("DS-2CE76D0T-ITMF");
+    expect(m!.conflicts.map((c) => c.field)).toEqual(["model_number"]);
+    const [resolved] = run({
+      products: [snap({ code: "DS-2CE76DOT" })],
+      research: [research({ model_number: "DS-2CE76D0T-EXLPF" })],
+      overrides: load("1,model_number,DS-2CE76D0T-EXLPF,owner"),
+    });
+    expect(resolved!.model_number).toBe("DS-2CE76D0T-EXLPF");
+    expect(resolved!.conflicts.filter((c) => c.field === "model_number")).toEqual([]);
+  });
+
+  it("no overrides changes nothing", () => {
+    expect(run({ overrides: new Map() })).toEqual(run());
+  });
+});

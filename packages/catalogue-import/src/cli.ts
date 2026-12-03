@@ -12,6 +12,7 @@ import { loadCategoryConfig, unmappedErpCategories } from "./category.ts";
 import { parseCsv, parseTsv } from "./csv.ts";
 import { buildSnapshot, ERP_QUERY, excludeParam, type ErpRow, type Snapshot } from "./extract.ts";
 import { mergeCatalogue, type Research } from "./merge.ts";
+import { loadOverrides } from "./overrides.ts";
 import { renderReport, spotCheckSample, type SpotCheck } from "./report.ts";
 
 type ImportConfig = {
@@ -114,6 +115,16 @@ async function main() {
   if (!values["from-snapshot"])
     write(snapshotPath, JSON.stringify(snapshot, null, 1) + "\n", dryRun);
 
+  // Product-owner overrides (optional file): fail on any row that cannot be applied exactly.
+  const overridesPath = `${importDir}/overrides.csv`;
+  const overrides = existsSync(abs(overridesPath))
+    ? loadOverrides(
+        parseCsv(read(overridesPath)),
+        categories,
+        new Set(snapshot.products.map((p) => p.erp_id)),
+      )
+    : new Map();
+
   // #61–#63 merge, categories, handles
   const photos = (values["photo-dir"] ?? cfg.photoDirs).map((dir) => ({
     dir,
@@ -127,6 +138,7 @@ async function main() {
     brands: loadBrands(parseCsv(read(`${importDir}/brands.csv`))),
     categories,
     photos,
+    overrides,
     policy: {
       skuFallbackPrefix: cfg.skuFallbackPrefix,
       excludeErpCategories: cfg.excludeErpCategories.map((c) => c.trim().toUpperCase()),

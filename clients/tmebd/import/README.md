@@ -9,6 +9,7 @@ Reviewable config for the one-time ERP import (#57: #60–#63), read by `package
 | `category-map.csv`   | Every ERP category (`prod_brands.brand_name`) → a store category; `refine=yes` marks mixed ERP buckets | #61      |
 | `category-rules.csv` | Ordered keyword rules (first match wins) that pick the leaf inside a mixed ERP bucket                  | #61      |
 | `brands.csv`         | Curated brand list: canonical name, aliases found in `model_name`, and model-number prefixes           | #59, #62 |
+| `overrides.csv`      | Product-owner decisions per ERP id: exclude, discontinued, category, model number (no prices)          | #73      |
 | `REPORT.md`          | Generated data-quality report (counts and ERP ids only)                                                | #60–#63  |
 
 ## Run
@@ -70,6 +71,21 @@ A product that ends on a top-level group (no leaf found) is flagged `category_no
 | SKU                                      | ERP code (`skuFallbackPrefix` + ERP id if the code is ever empty).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Published at launch (#66, revised 3 Dec) | Leaf category + name + (brand, researched generic, or real model number) + (valid price or call for price). No photo needed: `metadata.needs_photo = true`. No photo or no checked (high/medium) copy: `metadata.seo_noindex = true`. Rentals, discontinued and nameless rows never publish. `publishRequiresPhoto` in `import.json` turns the photo requirement back on. Counts (indexed vs noindex) and a 20-product ERP price spot check in `REPORT.md` (compares the live ERP price rounded up with the imported price; re-run at the pre-launch price refresh, #67). A manufacturer image counts as a photo only with high/medium research. |
 | Duplicates and O/0 code typos            | Listed in `REPORT.md` for the shop to fix in admin; never merged or renamed automatically (`codeTypoPattern`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+## Owner overrides (#73)
+
+`overrides.csv` holds product-owner decisions, one row per change: `erp_id,field,value,reason`. They win over ERP and research and are listed in `REPORT.md` ("Owner overrides").
+
+| Field          | Value             | Effect                                                                                                                             |
+| -------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `exclude`      | `yes`             | Status `excluded`: never reaches the store (ERP placeholders, services).                                                           |
+| `discontinued` | `yes`             | Status `discontinued`: never published.                                                                                            |
+| `category`     | a leaf handle     | The store category, whatever the ERP bucket, rules or research say.                                                                |
+| `model_number` | the corrected MPN | Model number, handle, and the ERP name (where it repeats the ERP code). **The SKU keeps the ERP code** so the count sheet matches. |
+
+The import stops on a row it cannot apply exactly: an unknown field, a category that is not a leaf, a field given twice, a missing reason, or an ERP id that is no longer in the extract.
+
+Applied on 3 Dec 2026 (lead): exclude 71 (ERP placeholder "ACCESSORIES"); discontinued 24 and 1497 (research); categories 658 and 1497 → NVR, 962 → HD analog camera, 1651 → UPS & power; model codes 1503 (`IPC` prefix), 1317 (`CAB-LC3100B-CCA-IN`), 986 (`KX-T7786MX`) and 16 of the 18 letter-O-for-zero typos. Left for TMEBD to check on the box: **1140** (`DS-2CE76DOT` has no suffix; research reads it as `DS-2CE76D0T-EXLPF`) and **1513** (`DS-2CE10FOT-LFS` is probably `DS-2CE10DF0T-LFS`, the same camera as 1686).
 
 ## Handles (#63)
 
