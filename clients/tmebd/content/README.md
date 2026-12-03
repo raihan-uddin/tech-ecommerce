@@ -84,4 +84,4 @@ The `help` page is ordinary Markdown (links and contact placeholders).
 
 ## Contact form
 
-`/contact` shows the page text and, below it, a message form (name, mobile number or email, optional order number, message). It posts to the backend `POST /store/contact`, which emails the "new order" alert recipients (Admin → Settings) through the email connector. Nothing is stored. With no email connector or no recipient set, the form still says "sent" but no email goes out (a warning is logged): fill in both before launch.
+`/contact` shows the page text and, below it, a message form (name, mobile number or email, optional order number, message). It posts to the backend `POST /store/contact`, which emails the "new order" alert recipients (Admin → Settings) through the email connector. Nothing is stored. With no email connector or no recipient set, the route answers 503 and the form tells the visitor to call the hotline (from admin settings) or visit the showroom: set both before launch.

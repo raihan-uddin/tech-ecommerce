@@ -495,6 +495,8 @@
     "sentTitle": "Message sent",
     "sentText": "Thank you. We will contact you on the mobile number or email you gave.",
     "failed": "We could not send your message. Please try again or call us.",
+    "unavailable": "We can't take messages online right now. Please call {hotline} or visit the showroom.",
+    "unavailableNoHotline": "We can't take messages online right now. Please call us or visit the showroom.",
     "limited": "Too many messages sent. Please try again later or call us.",
     "errorRequired": "Fill in this box",
     "errorEmail": "Enter a valid email address",

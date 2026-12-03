@@ -9,7 +9,7 @@ import { parseContactForm, type ContactError } from "../contact.ts";
 // 503 when the email could not go out. The message is never logged.
 
 export interface ContactState {
-  status: "idle" | "sent" | "invalid" | "failed" | "limited";
+  status: "idle" | "sent" | "invalid" | "failed" | "limited" | "unavailable";
   errors?: Record<string, ContactError>;
 }
 
@@ -31,6 +31,6 @@ export async function sendContact(_prev: ContactState, form: FormData): Promise<
   } catch (err) {
     const status = (err as { status?: number }).status;
     console.error("contact POST failed", status ?? "no response");
-    return { status: status === 429 ? "limited" : "failed" };
+    return { status: status === 429 ? "limited" : status === 503 ? "unavailable" : "failed" };
   }
 }

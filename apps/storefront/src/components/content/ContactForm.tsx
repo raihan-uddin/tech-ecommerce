@@ -12,7 +12,7 @@ import { CONTACT_LIMITS, type ContactError } from "../../lib/contact.ts";
 
 const IDLE: ContactState = { status: "idle" };
 
-export function ContactForm() {
+export function ContactForm({ hotline }: { hotline?: string }) {
   const t = useTranslations("contact");
   const locale = useLocale();
   const messageId = useId();
@@ -117,6 +117,11 @@ export function ContactForm() {
       {state.status === "failed" ? (
         <Alert variant="error" live>
           {t("failed")}
+        </Alert>
+      ) : null}
+      {state.status === "unavailable" ? (
+        <Alert variant="error" live>
+          {hotline ? t("unavailable", { hotline }) : t("unavailableNoHotline")}
         </Alert>
       ) : null}
       {state.status === "limited" ? (

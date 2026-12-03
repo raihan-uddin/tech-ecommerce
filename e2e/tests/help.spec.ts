@@ -105,14 +105,20 @@ test("contact form: validation, then a success state", async ({ page }) => {
   await expect(form).toHaveCount(0);
 });
 
-test("contact form: a backend failure is shown, not swallowed", async ({ page }) => {
+test("contact form: when messages cannot be taken, it says to call the hotline", async ({
+  page,
+}) => {
   await page.goto("/contact");
   const form = page.getByRole("form", { name: "Send us a message" });
   await form.getByLabel("Your name").fill("fail Rahim");
   await form.getByLabel("Email").fill("rahim@example.com");
   await form.getByLabel("Your message").fill("Please call me back.");
   await form.getByRole("button", { name: "Send message" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "could not send" })).toBeVisible();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "can't take messages online right now. Please call 01700-000000" }),
+  ).toBeVisible();
 });
 
 test("contact form in Bangla", async ({ page }) => {

@@ -74,14 +74,14 @@ medusaIntegrationTestRunner({
         expect(brevo.sent[0]!.html).toContain("&#60;script&#62;");
       });
 
-      it("does nothing when no email connector is configured, or no recipient is set", async () => {
+      it("answers 503 and sends nothing when no email connector is configured, or no recipient is set", async () => {
         const noConnector = await send(valid);
-        expect(noConnector.status).toBe(201);
+        expect(noConnector.status).toBe(503);
         expect(brevo.sent).toHaveLength(0);
 
         await configureEmail(getContainer());
         alertEmails = [];
-        expect((await send({ ...valid, phone: "01812345678" })).status).toBe(201);
+        expect((await send({ ...valid, phone: "01812345678" })).status).toBe(503);
         expect(brevo.sent).toHaveLength(0);
       });
 
