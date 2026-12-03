@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import {
   createInventoryLevelsWorkflow,
   createProductCategoriesWorkflow,
+  updateProductCategoriesWorkflow,
   createProductsWorkflow,
   updateProductsWorkflow,
   updateProductVariantsWorkflow,
@@ -13,8 +14,15 @@ import { BRAND_MODULE } from "../modules/brand";
 import type BrandModuleService from "../modules/brand/service";
 import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
 import type PricingExtrasModuleService from "../modules/pricing-extras/service";
+import { recordAudit } from "./audit/record";
 import { CATALOGUE_ATTRIBUTES } from "./catalogue-attributes";
 import { CURRENCY } from "./seed-store";
+
+/** Price and cost refreshes by the loader are audited as the system (#294, #67). */
+const SYSTEM_IMPORT = {
+  actor: { user_id: null, role: null },
+  source: "system" as const,
+};
 
 /**
  * Loads `catalogue_merged.json` (packages/catalogue-import, #60–#63) into Medusa (#64).
@@ -129,7 +137,11 @@ const statusOf = (p: ImportProduct) =>
 
 export type ImportResult = {
   dryRun: boolean;
-  counts: Record<ImportAction, number> & { categories: number; brands: number };
+  counts: Record<ImportAction, number> & {
+    categories: number;
+    categories_bn: number;
+    brands: number;
+  };
   rows: ImportReportRow[];
 };
 
@@ -179,7 +191,15 @@ export async function importCatalogue(
   }
 
   const rows: ImportReportRow[] = [];
-  const counts = { create: 0, update: 0, unchanged: 0, skip: 0, categories: 0, brands: 0 };
+  const counts = {
+    create: 0,
+    update: 0,
+    unchanged: 0,
+    skip: 0,
+    categories: 0,
+    categories_bn: 0,
+    brands: 0,
+  };
   const report = (p: ImportProduct, action: ImportAction, notes = "") => {
     counts[action]++;
     rows.push({
@@ -224,6 +244,24 @@ export async function importCatalogue(
     }
     for (const c of ready) pending.splice(pending.indexOf(c), 1);
   }
+
+  // 1b. Bangla names on categories that already existed: fill a missing `name_bn`, never
+  //     overwrite one (a name edited in the admin wins), keep the rest of the metadata.
+  const missingBn = existingCats.flatMap((cat) => {
+    const name_bn = input.categories.find((c) => c.handle === cat.handle)?.name_bn;
+    return name_bn && !cat.metadata?.name_bn ? [{ cat, name_bn }] : [];
+  });
+  if (!dryRun) {
+    for (const { cat, name_bn } of missingBn) {
+      await updateProductCategoriesWorkflow(container).run({
+        input: {
+          selector: { id: cat.id },
+          update: { metadata: { ...(cat.metadata ?? {}), name_bn } },
+        },
+      });
+    }
+  }
+  counts.categories_bn = missingBn.length;
 
   // 2. Brands by handle.
   const wantedBrands = new Map(
@@ -347,6 +385,14 @@ export async function importCatalogue(
                     : [{ currency_code: CURRENCY, amount: p.prices.cash }],
               },
             },
+          });
+          await recordAudit(container, {
+            ...SYSTEM_IMPORT,
+            action: "price.update",
+            entity_type: "product_variant",
+            entity_id: variantId,
+            before: { amount: price, currency_code: CURRENCY },
+            after: { amount: p.prices.cash, currency_code: CURRENCY },
           });
         }
       }
@@ -478,6 +524,19 @@ export async function importCatalogue(
           source: "erp_import" as const,
         })),
       );
+    }
+    // Audit cost changes on products that already existed (first-time costs of new products
+    // are part of the import itself, reported in the import report).
+    for (const x of [...changedCosts, ...newCosts.filter((n) => !creates.includes(n.p))]) {
+      const old = costBy.get(x.variantId);
+      await recordAudit(container, {
+        ...SYSTEM_IMPORT,
+        action: "cost.update",
+        entity_type: "product_variant",
+        entity_id: x.variantId,
+        before: old ? { cost_amount: Number(old.cost_amount) } : null,
+        after: { cost_amount: Math.round(x.p.prices.cost!) },
+      });
     }
 
     const newInfos = batch.filter((x) => !infoBy.has(x.variantId));
