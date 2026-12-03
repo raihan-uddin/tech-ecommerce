@@ -195,13 +195,15 @@ export function availability(stock: StockState): string {
 }
 
 /**
- * Product + Offer JSON-LD. Call for price has no Offer (no price to state). No aggregateRating:
- * there are no verified reviews at launch.
+ * Product + Offer JSON-LD, or null for call for price: with no price there is no Offer, and a
+ * Product without offers, review or aggregateRating is an error in Google's Rich Results Test
+ * (lead, 3 Dec). No aggregateRating: there are no verified reviews at launch.
  */
 export function productJsonLd(
   p: ProductDetail,
   { url, imageBase, seller }: { url: string; imageBase: string; seller: string },
 ) {
+  if (p.price === null) return null;
   const abs = (src: string) => (/^https?:\/\//.test(src) ? src : imageBase + src);
   return {
     "@context": "https://schema.org",
@@ -213,20 +215,16 @@ export function productJsonLd(
     ...(p.sku ? { sku: p.sku } : {}),
     ...(p.mpn || p.model ? { mpn: p.mpn ?? p.model } : {}),
     ...(p.brand ? { brand: { "@type": "Brand", name: p.brand.name } } : {}),
-    ...(p.price !== null
-      ? {
-          offers: {
-            "@type": "Offer",
-            url,
-            price: p.price,
-            priceCurrency: "BDT",
-            // Unknown stock (no stock_state): no availability claim.
-            ...(p.stock ? { availability: availability(p.stock) } : {}),
-            itemCondition: "https://schema.org/NewCondition",
-            seller: { "@type": "Organization", name: seller },
-          },
-        }
-      : {}),
+    offers: {
+      "@type": "Offer",
+      url,
+      price: p.price,
+      priceCurrency: "BDT",
+      // Unknown stock (no stock_state): no availability claim.
+      ...(p.stock ? { availability: availability(p.stock) } : {}),
+      itemCondition: "https://schema.org/NewCondition",
+      seller: { "@type": "Organization", name: seller },
+    },
   };
 }
 

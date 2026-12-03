@@ -108,7 +108,7 @@ describe("canAddToCart", () => {
       imageBase: "https://shop.test",
       seller: "Shop",
     });
-    expect(ld.offers).not.toHaveProperty("availability");
+    expect(ld?.offers).not.toHaveProperty("availability");
   });
 
   it("low stock still sells; out of stock and call for price do not", () => {
@@ -205,20 +205,20 @@ describe("productJsonLd", () => {
 
   it("out of stock: OutOfStock availability", () => {
     const r = base({ stock_state: "out" });
-    expect(productJsonLd(toProductDetail(r, "en"), opts).offers?.availability).toBe(
+    expect(productJsonLd(toProductDetail(r, "en"), opts)?.offers.availability).toBe(
       "https://schema.org/OutOfStock",
     );
   });
 
-  it("call for price: no Offer", () => {
+  it("call for price: no Product JSON-LD at all (no Offer = Rich Results error)", () => {
     const r = base();
     r.variants![0]!.price_info = { call_for_price: true };
-    expect(productJsonLd(toProductDetail(r, "en"), opts)).not.toHaveProperty("offers");
+    expect(productJsonLd(toProductDetail(r, "en"), opts)).toBeNull();
   });
 
   it("relative image URLs become absolute", () => {
     const p = { ...toProductDetail(base(), "en"), images: ["/brand/a.svg"] };
-    expect(productJsonLd(p, opts).image).toEqual(["https://shop.test/brand/a.svg"]);
+    expect(productJsonLd(p, opts)?.image).toEqual(["https://shop.test/brand/a.svg"]);
   });
 });
 
