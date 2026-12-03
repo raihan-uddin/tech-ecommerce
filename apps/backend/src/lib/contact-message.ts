@@ -7,8 +7,8 @@ import { INTEGRATIONS_MODULE } from "../modules/integrations";
 import type IntegrationsModuleService from "../modules/integrations/service";
 import type { ContactMessageBody } from "../api/store/contact/validators";
 
-/** One line, no control characters: safe inside an email subject. */
-const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+/** One line: any run of whitespace (newlines included) becomes a space. Safe in a subject. */
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** The staff email for a contact form message (English: staff read it). */
 export function renderContactEmail(b: ContactMessageBody) {

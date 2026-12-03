@@ -76,3 +76,55 @@ export function fillMarkdown(body: string, values: Placeholders): string {
     })
     .join("\n");
 }
+
+export interface FaqItem {
+  /** Plain text of the `###` heading. */
+  question: string;
+  /** Markdown under the heading. */
+  answer: string;
+}
+export interface FaqGroup {
+  /** Plain text of the `##` heading ("" for questions before any `##`). */
+  title: string;
+  items: FaqItem[];
+}
+
+/**
+ * FAQ convention (issue 527): in the filled Markdown, each `##` heading is a topic and each `###`
+ * heading under it is a question; the text up to the next heading is its answer. Everything
+ * before the first `##` (the `#` title and intro) is returned as `intro`. Headings are plain
+ * text (no placeholders or markup). A question left with no answer (its only line was dropped
+ * because a setting is empty) is left out, and so is a topic with no question, so the page never
+ * shows an empty accordion.
+ */
+export function parseFaq(body: string): { intro: string; groups: FaqGroup[] } {
+  const intro: string[] = [];
+  const groups: FaqGroup[] = [];
+  let answer: string[] | undefined;
+  const closeItem = () => {
+    const item = groups.at(-1)?.items.at(-1);
+    if (item && answer) item.answer = answer.join("\n").trim();
+    answer = undefined;
+  };
+  for (const line of body.split("\n")) {
+    const h2 = /^##\s+(.+?)\s*$/.exec(line);
+    const h3 = /^###\s+(.+?)\s*$/.exec(line);
+    if (h2) {
+      closeItem();
+      groups.push({ title: h2[1]!, items: [] });
+    } else if (h3) {
+      closeItem();
+      if (!groups.length) groups.push({ title: "", items: [] });
+      groups.at(-1)!.items.push({ question: h3[1]!, answer: "" });
+      answer = [];
+    } else if (answer) answer.push(line);
+    else if (!groups.length) intro.push(line);
+  }
+  closeItem();
+  return {
+    intro: intro.join("\n").trim(),
+    groups: groups
+      .map((g) => ({ ...g, items: g.items.filter((i) => i.answer) }))
+      .filter((g) => g.items.length),
+  };
+}

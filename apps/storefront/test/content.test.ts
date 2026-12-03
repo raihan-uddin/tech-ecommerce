@@ -1,7 +1,15 @@
 import { listClients } from "@technova/clients";
 import { marked } from "marked";
 import { describe, expect, it } from "vitest";
-import { escapeMarkdown, fillMarkdown, fillText, parseContentDoc } from "../src/lib/content-doc.ts";
+import {
+  escapeMarkdown,
+  fillMarkdown,
+  fillText,
+  parseContentDoc,
+  parseFaq,
+} from "../src/lib/content-doc.ts";
+import { faqPageJsonLd } from "../src/lib/structured-data.ts";
+import { jsonLdProblems } from "./jsonld-rules.ts";
 import { loadContent } from "../src/lib/site-load.ts";
 
 const PAGES = [
@@ -13,6 +21,8 @@ const PAGES = [
   "terms",
   "privacy",
   "track-order",
+  "help",
+  "faq",
 ];
 
 describe("parseContentDoc", () => {
@@ -114,5 +124,104 @@ describe("loadContent (clients/<id>/content)", () => {
         }
       }
     }
+  });
+});
+
+describe("parseFaq (## topic, ### question)", () => {
+  const md = [
+    "# FAQ",
+    "Intro line.",
+    "## Orders",
+    "### How?",
+    "Click **Buy**.",
+    "",
+    "- one",
+    "### Why call?",
+    "To confirm.",
+    "## Empty topic",
+    "### Dropped?",
+    "## Delivery",
+    "### Cost?",
+  ].join("\n");
+
+  it("splits the intro, topics and questions; the answer runs to the next heading", () => {
+    const faq = parseFaq(md);
+    expect(faq.intro).toBe("# FAQ\nIntro line.");
+    expect(faq.groups.map((g) => g.title)).toEqual(["Orders"]);
+    expect(faq.groups[0]!.items).toEqual([
+      { question: "How?", answer: "Click **Buy**.\n\n- one" },
+      { question: "Why call?", answer: "To confirm." },
+    ]);
+  });
+
+  it("drops a question whose answer was removed (empty setting), and a topic with none left", () => {
+    const filled = fillMarkdown(
+      "## T\n### Fee?\nIt costs {{delivery.insideDhaka}}.\n### Ok?\nYes.",
+      {},
+    );
+    expect(parseFaq(filled).groups[0]!.items.map((i) => i.question)).toEqual(["Ok?"]);
+    expect(parseFaq("## T\n### Fee?\n").groups).toEqual([]);
+  });
+
+  it("questions before any topic go in an untitled group", () => {
+    expect(parseFaq("### Q?\nA.").groups).toEqual([
+      { title: "", items: [{ question: "Q?", answer: "A." }] },
+    ]);
+  });
+});
+
+describe("FAQ page content", () => {
+  const faqs = listClients().flatMap((id) =>
+    (["en", "bn"] as const).flatMap((l) => {
+      const doc = loadContent(id)["faq"]?.[l];
+      return doc ? [{ id, where: `${id}/faq.${l}.md`, l, doc }] : [];
+    }),
+  );
+
+  it("has questions with answers, in English and Bangla alike", () => {
+    expect(faqs.length).toBeGreaterThan(0);
+    const counts: Record<string, number> = {};
+    for (const { id, where, doc, l } of faqs) {
+      const { groups } = parseFaq(doc.body);
+      const n = groups.flatMap((g) => g.items).length;
+      expect(n, where).toBeGreaterThanOrEqual(10);
+      counts[id + l] = n;
+      for (const g of groups) {
+        expect(g.title, where).toBeTruthy();
+        for (const i of g.items) {
+          // Headings are plain text; answers avoid tables (not allowed in FAQPage answers).
+          expect(i.question, where).not.toMatch(/[*_`[\]{}<>]/);
+          expect(i.answer, where).not.toMatch(/^\s*\|/m);
+        }
+      }
+    }
+    for (const id of listClients()) {
+      if (counts[id + "en"] !== undefined) expect(counts[id + "bn"], id).toBe(counts[id + "en"]);
+    }
+  });
+
+  it("charges come from placeholders, never typed in", () => {
+    for (const { where, doc } of faqs) expect(doc.body, where).not.toMatch(/৳\s?\d/);
+  });
+
+  it("builds a FAQPage that passes the JSON-LD rules", () => {
+    for (const { where, doc } of faqs) {
+      const items = parseFaq(doc.body).groups.flatMap((g) =>
+        g.items.map((i) => ({
+          question: i.question,
+          answerHtml: marked.parse(i.answer, { async: false }),
+        })),
+      );
+      expect(jsonLdProblems(faqPageJsonLd(items)), where).toEqual([]);
+    }
+  });
+
+  it("the FAQ rule rejects an answer with a disallowed tag", () => {
+    expect(
+      jsonLdProblems(faqPageJsonLd([{ question: "Q?", answerHtml: "<table><tr></tr></table>" }])),
+    ).toEqual([
+      "FAQPage.mainEntity[0] answer uses <table>",
+      "FAQPage.mainEntity[0] answer uses <tr>",
+    ]);
   });
 });

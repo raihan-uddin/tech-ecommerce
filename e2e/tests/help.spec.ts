@@ -1,0 +1,122 @@
+import { expect, test } from "@playwright/test";
+import { jsonLdProblems } from "../../apps/storefront/test/jsonld-rules.ts";
+import { axeViolations } from "./helpers.ts";
+
+// Help Center, FAQ and the Contact form (#527, #249, #248). The contact form posts to the mock
+// Store API (E2E_MOCK=1), which fails for names starting "fail".
+test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+test("help center links to the info pages and the FAQ", async ({ page }) => {
+  await page.goto("/help");
+  await expect(page.getByRole("heading", { level: 1, name: "Help Center" })).toBeVisible();
+  const main = page.locator("main");
+  for (const [name, href] of [
+    ["Frequently asked questions", "/faq"],
+    ["How to buy", "/how-to-buy"],
+    ["Delivery and store pickup", "/delivery"],
+    ["Returns and warranty", "/warranty"],
+    ["Contact form", "/contact"],
+  ] as const) {
+    await expect(main.getByRole("link", { name, exact: false }).first()).toHaveAttribute(
+      "href",
+      href,
+    );
+  }
+  expect(await page.content()).not.toContain("{{");
+});
+
+test("faq: accordion opens from the keyboard, all answers are in the HTML, charges from settings", async ({
+  page,
+}) => {
+  await page.goto("/faq");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Frequently asked questions");
+  const summary = page.getByText("Do you give refunds?", { exact: true });
+  const details = page.locator("details", { has: summary });
+  await expect(details).not.toHaveAttribute("open", "");
+  // The answer is in the DOM before the item is opened.
+  expect(await page.content()).toContain("we do not give refunds");
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  await expect(details).toHaveAttribute("open", "");
+  await expect(details).toContainText("case by case");
+  await page.keyboard.press("Enter");
+  await expect(details).not.toHaveAttribute("open", "");
+  // Delivery charges come from admin settings (the mock has them), never from the text.
+  const cost = page.locator("details", { hasText: "How much does delivery cost?" });
+  await expect(cost).toContainText("outside Dhaka");
+  expect(await page.content()).not.toContain("{{");
+});
+
+test("faq: FAQPage JSON-LD is valid and matches the visible questions", async ({ page }) => {
+  await page.goto("/faq");
+  const scripts = await page.locator('script[type="application/ld+json"]').allTextContents();
+  const faq = scripts.map((s) => JSON.parse(s)).find((d) => d["@type"] === "FAQPage");
+  expect(faq).toBeTruthy();
+  expect(jsonLdProblems(faq)).toEqual([]);
+  const visible = await page.locator("details > summary").allTextContents();
+  expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(visible.map((v) => v.trim()));
+});
+
+test("faq and help in Bangla, with axe clean pages", async ({ page }) => {
+  for (const path of ["/help", "/faq", "/bn/help", "/bn/faq"]) {
+    await page.goto(path);
+    expect([path, await axeViolations(page)]).toEqual([path, []]);
+  }
+  await page.goto("/bn/faq");
+  await expect(page.locator("html")).toHaveAttribute("lang", "bn");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("সাধারণ জিজ্ঞাসা");
+  await expect(page.getByText("আপনারা কি রিফান্ড দেন?")).toBeVisible();
+});
+
+test("sitemap and footer list help and faq, and the pages are indexable", async ({
+  page,
+  request,
+}) => {
+  const xml = await (await request.get("/sitemaps/pages.xml")).text();
+  for (const p of ["/help", "/faq", "/bn/help", "/bn/faq"]) expect(xml).toContain(`${p}</loc>`);
+  await page.goto("/faq");
+  expect(await page.locator('meta[name="robots"]').count()).toBe(0);
+  await expect(page.locator("footer").getByRole("link", { name: "FAQ" })).toHaveAttribute(
+    "href",
+    "/faq",
+  );
+  await expect(page.locator("footer").getByRole("link", { name: "Help Center" })).toHaveAttribute(
+    "href",
+    "/help",
+  );
+});
+
+test("contact form: validation, then a success state", async ({ page }) => {
+  await page.goto("/contact");
+  const form = page.getByRole("form", { name: "Send us a message" });
+  await form.getByRole("button", { name: "Send message" }).click();
+  await expect(form.getByText("Fill in this box").first()).toBeVisible();
+  await expect(form.getByText("Give a mobile number or an email so we can reply")).toBeVisible();
+
+  await form.getByLabel("Your name").fill("Rahim Uddin");
+  await form.getByLabel("Mobile number").fill("01712345678");
+  await form.getByLabel("Your message").fill("Do you stock 4MP dome cameras?");
+  await form.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Message sent" })).toBeVisible();
+  await expect(form).toHaveCount(0);
+});
+
+test("contact form: a backend failure is shown, not swallowed", async ({ page }) => {
+  await page.goto("/contact");
+  const form = page.getByRole("form", { name: "Send us a message" });
+  await form.getByLabel("Your name").fill("fail Rahim");
+  await form.getByLabel("Email").fill("rahim@example.com");
+  await form.getByLabel("Your message").fill("Please call me back.");
+  await form.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "could not send" })).toBeVisible();
+});
+
+test("contact form in Bangla", async ({ page }) => {
+  await page.goto("/bn/contact");
+  const form = page.getByRole("form", { name: "আমাদের মেসেজ পাঠান" });
+  await form.getByLabel("আপনার নাম").fill("রহিম");
+  await form.getByLabel("ইমেইল").fill("rahim@example.com");
+  await form.getByLabel("আপনার মেসেজ").fill("4MP ডোম ক্যামেরা আছে?");
+  await form.getByRole("button", { name: "মেসেজ পাঠান" }).click();
+  await expect(page.getByText("মেসেজ পাঠানো হয়েছে")).toBeVisible();
+});

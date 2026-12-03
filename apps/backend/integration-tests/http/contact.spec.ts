@@ -94,7 +94,8 @@ medusaIntegrationTestRunner({
       });
 
       it("validates and caps the input", async () => {
-        const bad = (patch: object) => send({ ...valid, ...patch }).then((r) => r.status);
+        const bad = (patch: object) =>
+          send({ ...valid, ...patch }).then((r: { status: number }) => r.status);
         expect(await bad({ name: "" })).toBe(400);
         expect(await bad({ name: "x".repeat(121) })).toBe(400);
         expect(await bad({ message: "hi" })).toBe(400);

@@ -93,6 +93,8 @@ export function Footer({
   // Info pages: a client without the page's text gets no link (lib/content.ts).
   const careLinks = (
     [
+      ["help", routes.help, "help"],
+      ["faq", routes.faq, "faq"],
       ["trackOrder", routes.trackOrder, "track-order"],
       ["howToBuy", routes.howToBuy, "how-to-buy"],
       ["delivery", routes.delivery, "delivery"],

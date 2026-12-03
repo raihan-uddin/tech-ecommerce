@@ -5,6 +5,7 @@ import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import {
   fillMarkdown,
+  parseFaq,
   type ContentDoc,
   type ContentSet,
   type Placeholders,
@@ -37,6 +38,8 @@ export const contentPaths = {
   terms: routes.terms,
   privacy: routes.privacy,
   "track-order": routes.trackOrder,
+  help: routes.help,
+  faq: routes.faq,
 } as const;
 
 export type ContentSlug = keyof typeof contentPaths;
@@ -89,6 +92,19 @@ export async function contentValues(
       "delivery.outsideDhaka": fee(storefront?.delivery?.outside_dhaka),
       "site.url": new URL(siteUrl()).host,
     },
+  };
+}
+
+/** The FAQ page (#527): intro and, per topic, each question with its answer as HTML. */
+export function renderFaq(doc: ContentDoc, values: Placeholders) {
+  const { intro, groups } = parseFaq(fillMarkdown(doc.body, values));
+  const html = (md: string) => marked.parse(md, { async: false });
+  return {
+    introHtml: html(intro),
+    groups: groups.map((g) => ({
+      title: g.title,
+      items: g.items.map((i) => ({ question: i.question, answerHtml: html(i.answer) })),
+    })),
   };
 }
 

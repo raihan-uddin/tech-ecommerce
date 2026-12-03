@@ -125,7 +125,9 @@ createServer((req, res) => {
   // Demand store routes (#685): always 201 {ok: true}, no ids or numbers. Like the backend's
   // strict validators, unknown keys get a 400. A name or email starting with "fail" gets a 503,
   // so the storefront's failure state can be tested.
+  // The contact form (#248) is checked the same way (POST /store/contact).
   const demandKeys: Record<string, string[]> = {
+    "/store/contact": ["name", "phone", "email", "order_number", "message", "locale", "website"],
     "/store/demand/alerts": ["variant_id", "email", "phone", "locale", "website"],
     "/store/demand/requests": [
       "variant_id",
