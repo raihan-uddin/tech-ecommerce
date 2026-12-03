@@ -1,0 +1,145 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
+import { normalizeBdMobile, isValidBdMobile, toLatinDigits } from "./phone.ts";
+import { BD_DIVISIONS, districtsOf } from "./data/bd-geo.ts";
+import { PhoneInput, RadioCardGroup, OrderSummary } from "./checkout.tsx";
+import { AddressFields } from "./AddressFields.tsx";
+import { axeViolations } from "../test/axe.ts";
+
+describe("BD mobile numbers", () => {
+  it.each([
+    ["01712345678", "01712345678"],
+    ["0171-234 5678", "01712345678"],
+    ["+8801712345678", "01712345678"],
+    ["8801712345678", "01712345678"],
+    ["008801712345678", "01712345678"],
+    ["1712345678", "01712345678"],
+    ["০১৭১২৩৪৫৬৭৮", "01712345678"],
+    ["01312345678", "01312345678"],
+    ["017\u200B1234\u200C5678\u200D", "01712345678"],
+  ])("%s -> %s", (input, out) => expect(normalizeBdMobile(input)).toBe(out));
+  it.each(["0171234567", "017123456789", "01212345678", "02712345678", "abc", ""])(
+    "rejects %s",
+    (input) => expect(isValidBdMobile(input)).toBe(false),
+  );
+  it("converts Bangla digits", () => expect(toLatinDigits("৳১,১৮,৫০০")).toBe("৳1,18,500"));
+});
+
+describe("BD divisions and districts", () => {
+  it("has 8 divisions and 64 unique districts with EN and বাংলা names", () => {
+    expect(BD_DIVISIONS).toHaveLength(8);
+    const all = BD_DIVISIONS.flatMap((d) => d.districts);
+    expect(all).toHaveLength(64);
+    expect(new Set(all.map((d) => d.id)).size).toBe(64);
+    for (const p of [...BD_DIVISIONS, ...all]) {
+      expect(p.en).toMatch(/^[A-Z][A-Za-z' ]+$/);
+      expect(p.bn).toMatch(/^(?:[\u0980-\u09FF ]|\u200C|\u200D)+$/);
+    }
+    expect(districtsOf("dhaka").map((d) => d.id)).toContain("gazipur");
+    expect(districtsOf("nowhere")).toEqual([]);
+  });
+});
+
+describe("PhoneInput", () => {
+  it("is a labelled tel field with numeric keypad and national autofill", async () => {
+    const { container } = render(
+      <PhoneInput label="Mobile number" error="Please enter a valid 11-digit mobile number" />,
+    );
+    const input = screen.getByLabelText("Mobile number");
+    expect(input).toHaveAttribute("type", "tel");
+    expect(input).toHaveAttribute("inputmode", "tel");
+    expect(input).toHaveAttribute("maxlength", "20");
+    expect(input).toHaveAttribute("autocomplete", "tel-national");
+    expect(input).toHaveAttribute("placeholder", "01XXXXXXXXX");
+    expect(screen.getByRole("alert")).toHaveTextContent("11-digit");
+    expect(await axeViolations(container)).toEqual([]);
+  });
+});
+
+const labels = {
+  division: "Division",
+  district: "District",
+  area: "Upazila / Thana",
+  line: "Full address",
+  choose: "Select",
+};
+
+describe("AddressFields", () => {
+  it("cascades division -> district -> area and clears children on change", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    const { container } = render(
+      <AddressFields
+        locale="en"
+        labels={labels}
+        onChange={onChange}
+        areas={(d) => (d === "dhaka" ? [{ value: "mirpur", label: "Mirpur" }] : undefined)}
+      />,
+    );
+    expect(screen.getByLabelText(/Division/)).toHaveAttribute("autocomplete", "address-level1");
+    const district = screen.getByLabelText(/District/);
+    expect(district).toHaveAttribute("autocomplete", "address-level2");
+    expect(district).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText(/Division/), "dhaka");
+    expect(district).toBeEnabled();
+    await user.selectOptions(district, "dhaka");
+    await user.selectOptions(screen.getByLabelText(/Upazila/), "mirpur");
+    await user.selectOptions(screen.getByLabelText(/Division/), "sylhet");
+    expect(onChange).toHaveBeenLastCalledWith({ division: "sylhet", district: "", area: "" });
+    // no area list for Sylhet districts -> free text
+    await user.selectOptions(district, "sylhet");
+    expect(screen.getByLabelText(/Upazila/).tagName).toBe("INPUT");
+    expect(await axeViolations(container)).toEqual([]);
+  });
+  it("shows Bangla place names", () => {
+    render(<AddressFields locale="bn" labels={{ ...labels, division: "বিভাগ" }} />);
+    expect(screen.getByRole("option", { name: "চট্টগ্রাম" })).toBeInTheDocument();
+  });
+});
+
+describe("RadioCardGroup and OrderSummary", () => {
+  it("is a fieldset of native radios; the whole card selects", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <RadioCardGroup
+        legend="Delivery method"
+        name="delivery"
+        defaultValue="home"
+        options={[
+          {
+            value: "home",
+            title: "Home delivery",
+            description: "Inside Dhaka 1–2 days",
+            meta: "৳60",
+          },
+          { value: "pickup", title: "Store pickup", meta: "FREE" },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("group", { name: "Delivery method" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Home delivery/ })).toBeChecked();
+    await user.click(screen.getByText("Store pickup"));
+    expect(screen.getByRole("radio", { name: /Store pickup/ })).toBeChecked();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+  it("OrderSummary lists lines with discounts and the total (server-rendered)", () => {
+    const html = renderToString(
+      <OrderSummary
+        title="Your order (4)"
+        lines={[
+          { label: "Subtotal", amount: 10170 },
+          { label: "Coupon", amount: -500 },
+          { label: "Delivery", display: "FREE" },
+        ]}
+        totalLabel="Total payable"
+        total={9670}
+      />,
+    );
+    expect(html).toContain("৳10,170");
+    expect(html).toContain("− ৳500");
+    expect(html).toContain("৳9,670");
+    expect(html).toContain("FREE");
+  });
+});

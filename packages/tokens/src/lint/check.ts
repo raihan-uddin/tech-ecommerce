@@ -3,6 +3,8 @@
 //   - hex colours (#1d4ed8, #fff), rgb()/rgba()/hsl()/hsla()/oklch()/oklab() with literal numbers
 //   - Tailwind arbitrary values for colours or lengths: bg-[#1d4ed8], text-[13px], p-[0.8rem], [color:#fff]
 // A line containing "tn-allow-hardcoded" is skipped (use sparingly, with a reason).
+// Comments (// …, /* … */, <!-- … -->) are not checked, so issue references
+// like "issue #367" or documented examples never count as colours.
 
 export interface Finding {
   line: number;
@@ -22,11 +24,59 @@ function looksLikeShortHex(h: string): boolean {
   return /\d/.test(h) || /^(.)\1+$/i.test(h);
 }
 
+/**
+ * Replace comment text with spaces (keeping line and column positions) so the
+ * rules only see code. Tracks '…', "…" and `…` strings so "https://" in a
+ * string is not taken for a comment. CSS has no // comments, but a // inside
+ * CSS only ever appears in URLs, which are skipped by the string tracking or
+ * are not colours anyway.
+ */
+export function maskComments(source: string): string {
+  const out = source.split("");
+  let i = 0;
+  let quote: string | null = null;
+  const blank = (from: number, to: number) => {
+    for (let k = from; k < to; k++) if (out[k] !== "\n") out[k] = " ";
+  };
+  while (i < source.length) {
+    const c = source[i]!;
+    if (quote) {
+      if (c === "\\") i += 2;
+      else {
+        if (c === quote || (c === "\n" && quote !== "`")) quote = null;
+        i++;
+      }
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") {
+      quote = c;
+      i++;
+    } else if (source.startsWith("//", i)) {
+      const end = source.indexOf("\n", i);
+      const stop = end === -1 ? source.length : end;
+      blank(i, stop);
+      i = stop;
+    } else if (source.startsWith("/*", i)) {
+      const end = source.indexOf("*/", i + 2);
+      const stop = end === -1 ? source.length : end + 2;
+      blank(i, stop);
+      i = stop;
+    } else if (source.startsWith("<!--", i)) {
+      const end = source.indexOf("-->", i + 4);
+      const stop = end === -1 ? source.length : end + 3;
+      blank(i, stop);
+      i = stop;
+    } else i++;
+  }
+  return out.join("");
+}
+
 export function findHardcoded(source: string): Finding[] {
   const out: Finding[] = [];
-  const lines = source.split("\n");
+  const raw = source.split("\n");
+  const lines = maskComments(source).split("\n");
   lines.forEach((text, i) => {
-    if (text.includes("tn-allow-hardcoded")) return;
+    if (raw[i]!.includes("tn-allow-hardcoded")) return;
     for (const m of text.matchAll(HEX)) {
       const body = m[1]!;
       if (body.length <= 4 && !looksLikeShortHex(body)) continue;
