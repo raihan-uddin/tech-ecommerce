@@ -1,7 +1,8 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { MedusaError } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../lib/audit/actor";
+import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
 import { connectorDef } from "../../../../modules/integrations/catalog";
 import type IntegrationsModuleService from "../../../../modules/integrations/service";
@@ -44,5 +45,9 @@ export async function POST(
   await updateConnectorWorkflow(req.scope).run({
     input: { slug, settings, secrets, actor: auditActor(req) },
   });
+  // The storefront reads the GA4 id via GET /store/settings/storefront (cache tag `settings`).
+  if (def.category === "analytics") {
+    void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
+  }
   res.json({ integration: await view(req) });
 }

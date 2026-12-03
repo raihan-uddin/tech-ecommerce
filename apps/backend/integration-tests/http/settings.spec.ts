@@ -119,6 +119,7 @@ medusaIntegrationTestRunner({
         };
         expect(res.data).toEqual({
           storefront: {
+            analytics: { ga4_measurement_id: null },
             delivery: {
               inside_dhaka: delivery.insideDhaka,
               outside_dhaka: delivery.outsideDhaka,
@@ -126,6 +127,18 @@ medusaIntegrationTestRunner({
             },
           },
         });
+      });
+
+      it("store: the GA4 id saved under Integrations reaches GET /store/settings/storefront (#549)", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        const saved = await api.post(
+          "/admin/integrations/ga4",
+          { values: { measurement_id: "G-TEST000001" } },
+          opts(owner.headers),
+        );
+        expect(saved.status).toBe(200);
+        const res = await api.get("/store/settings/storefront", { headers: store });
+        expect(res.data.storefront.analytics).toEqual({ ga4_measurement_id: "G-TEST000001" });
       });
 
       it("admin: owner edits business (validated, audited); view/edit per matrix", async () => {
