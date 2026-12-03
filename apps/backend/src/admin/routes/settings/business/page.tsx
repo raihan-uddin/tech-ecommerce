@@ -379,7 +379,7 @@ function BusinessForm(props: {
       <Section
         title="Highlights"
         en="Up to 4 short promises in the footer, e.g. “Official warranty”. Only write what the shop really offers."
-        bn="ফুটারে সর্বোচ্চ ৪টি ছোট প্রতিশ্রুতি। দোকান যা সত্যিই দেয় শুধু তা-ই লিখুন।"
+        bn="ফুটারে সর্বোচ্চ 4টি ছোট প্রতিশ্রুতি। দোকান যা সত্যিই দেয় শুধু তা-ই লিখুন।"
       >
         {highlights.map((_, i) => (
           <div key={i} className="flex items-end gap-x-2 md:col-span-2">
@@ -465,7 +465,7 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
         <Heading level="h2">New-order alerts</Heading>
         <Help
           en="Staff emails that get a message for every new order (one per line, up to 10)."
-          bn="প্রতিটি নতুন অর্ডারে যে কর্মীদের ইমেইল যাবে (প্রতি লাইনে একটি, সর্বোচ্চ ১০টি)।"
+          bn="প্রতিটি নতুন অর্ডারে যে কর্মীদের ইমেইল যাবে (প্রতি লাইনে একটি, সর্বোচ্চ 10টি)।"
         />
       </div>
       {q.isError && isApiMissing(q.error) ? (
