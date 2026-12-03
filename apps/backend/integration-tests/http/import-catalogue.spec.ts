@@ -7,7 +7,13 @@ import {
   type ImportProduct,
   reportCsv,
 } from "../../src/lib/import-catalogue";
-import { seedStore } from "../../src/lib/seed-store";
+import {
+  COD_PROVIDER,
+  DELIVERY_DHAKA,
+  SHOWROOM_PROVIDER,
+  STORE_PICKUP,
+  seedStore,
+} from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
@@ -123,8 +129,127 @@ medusaIntegrationTestRunner({
           { categories, products: fixture },
           { dryRun: true },
         );
-        expect(result.counts).toMatchObject({ create: 3, skip: 1, categories: 2, brands: 1 });
+        expect(result.counts).toMatchObject({
+          create: 3,
+          skip: 1,
+          categories: 2,
+          brands: 1,
+          shipping_profiles: 3,
+        });
         expect((await productRows(container)).size).toBe(0);
+      });
+
+      it("#756: imported products get the default shipping profile; checkout works (delivery + pickup)", async () => {
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        const result = await importCatalogue(container, { categories, products: fixture });
+        expect(result.counts.shipping_profiles).toBe(3);
+        const [profile] = await container
+          .resolve(Modules.FULFILLMENT)
+          .listShippingProfiles({ type: "default" });
+        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "product",
+          fields: ["external_id", "shipping_profile.id", "variants.id"],
+          filters: { external_id: ["1", "2", "3"] },
+        });
+        const products = data as {
+          external_id: string;
+          shipping_profile?: { id: string };
+          variants: { id: string }[];
+        }[];
+        for (const p of products)
+          expect([p.external_id, p.shipping_profile?.id]).toEqual([p.external_id, profile!.id]);
+
+        // A product imported before the fix (no profile) gets it on re-import; then nothing to do.
+        const p1 = products.find((p) => p.external_id === "1")!;
+        const productId = (await productRows(container)).get("1")!.id;
+        await container.resolve(ContainerRegistrationKeys.LINK).dismiss({
+          [Modules.PRODUCT]: { product_id: productId },
+          [Modules.FULFILLMENT]: { shipping_profile_id: profile!.id },
+        });
+        expect(
+          (await importCatalogue(container, { categories, products: fixture })).counts
+            .shipping_profiles,
+        ).toBe(1);
+        expect(
+          (await importCatalogue(container, { categories, products: fixture })).counts
+            .shipping_profiles,
+        ).toBe(0);
+
+        // Stock for the checkout (the loader sets 0 until the go-live count).
+        const { data: variants } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "product_variant",
+          fields: ["inventory_items.inventory_item_id"],
+          filters: { id: p1.variants[0]!.id },
+        });
+        const itemId = (variants[0] as { inventory_items: { inventory_item_id: string }[] })
+          .inventory_items[0]!.inventory_item_id;
+        await container.resolve(Modules.INVENTORY).updateInventoryLevels([
+          {
+            inventory_item_id: itemId,
+            location_id: seeded.locationIds[0]!,
+            stocked_quantity: 10,
+          },
+        ]);
+
+        const headers = { "x-publishable-api-key": seeded.publishableKey };
+        const options = await container
+          .resolve(Modules.FULFILLMENT)
+          .listShippingOptions({}, { relations: ["type"] });
+        for (const [code, provider] of [
+          [DELIVERY_DHAKA, COD_PROVIDER],
+          [STORE_PICKUP, SHOWROOM_PROVIDER],
+        ] as const) {
+          const { data: created } = await api.post(
+            "/store/carts",
+            {
+              region_id: seeded.regionId,
+              email: "shopper@example.com",
+              shipping_address: {
+                first_name: "Test",
+                last_name: "Shopper",
+                address_1: "Road 1",
+                city: "Dhaka",
+                country_code: "bd",
+                phone: "01700000000",
+              },
+            },
+            { headers },
+          );
+          const cartId = created.cart.id as string;
+          await api.post(
+            `/store/carts/${cartId}/line-items`,
+            { variant_id: p1.variants[0]!.id, quantity: 1 },
+            { headers },
+          );
+          const option = options.find((o) => o.type.code === code)!;
+          await api.post(
+            `/store/carts/${cartId}/shipping-methods`,
+            { option_id: option.id },
+            { headers },
+          );
+          const {
+            data: { payment_collection },
+          } = await api.post("/store/payment-collections", { cart_id: cartId }, { headers });
+          await api.post(
+            `/store/payment-collections/${payment_collection.id}/payment-sessions`,
+            { provider_id: provider },
+            { headers },
+          );
+          const done = await api.post(
+            `/store/carts/${cartId}/` + "complete",
+            {},
+            {
+              headers,
+              validateStatus: () => true,
+            },
+          );
+          expect([code, done.data.type, JSON.stringify(done.data.error ?? "")]).toEqual([
+            code,
+            "order",
+            '""',
+          ]);
+        }
       });
 
       it("imports products, categories, brands, prices, cost, attributes and stock levels", async () => {

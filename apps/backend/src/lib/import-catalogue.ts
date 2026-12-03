@@ -156,6 +156,8 @@ export type ImportResult = {
     categories: number;
     categories_bn: number;
     brands: number;
+    /** Products given the default shipping profile (created, or existing without one). */
+    shipping_profiles: number;
   };
   rows: ImportReportRow[];
 };
@@ -204,6 +206,14 @@ export async function importCatalogue(
   if (!salesChannelId || !locationId) {
     throw new Error("Store has no default sales channel or location: run the store seed first");
   }
+  // Every product needs a shipping profile, or the cart cannot be completed (#756): the seed's
+  // default profile, the one its delivery and pickup options use.
+  const [shippingProfile] = await container
+    .resolve(Modules.FULFILLMENT)
+    .listShippingProfiles({ type: "default" }, { take: 1 });
+  if (!shippingProfile) {
+    throw new Error("No default shipping profile: run the store seed first");
+  }
 
   const rows: ImportReportRow[] = [];
   const counts = {
@@ -214,6 +224,7 @@ export async function importCatalogue(
     categories: 0,
     categories_bn: 0,
     brands: 0,
+    shipping_profiles: 0,
   };
   const report = (p: ImportProduct, action: ImportAction, notes = "") => {
     counts[action]++;
@@ -340,6 +351,7 @@ export async function importCatalogue(
           description: p.content?.short_description || undefined,
           category_ids: [categoryId.get(p.category.handle)!].filter(Boolean),
           sales_channels: [{ id: salesChannelId }],
+          shipping_profile_id: shippingProfile.id,
           options: [{ title: "Default", values: ["Default"] }],
           metadata: publicMetadata(p, statusOf(p)),
           variants: [
@@ -454,6 +466,27 @@ export async function importCatalogue(
 
       report(p, notes.length ? "update" : "unchanged", notes.join("; "));
     }
+  }
+  // 5b. Products imported before #756 (or created without one) get the default profile.
+  const missingProfile: string[] = [];
+  for (const batch of chunks([...existing.values()])) {
+    const { data } = await query.graph({
+      entity: "product",
+      fields: ["id", "shipping_profile.id"],
+      filters: { id: batch.map((x) => x.id) },
+    });
+    for (const p of data as { id: string; shipping_profile?: { id: string } | null }[]) {
+      if (!p.shipping_profile?.id) missingProfile.push(p.id);
+    }
+  }
+  counts.shipping_profiles = missingProfile.length + creates.length;
+  if (!dryRun && missingProfile.length) {
+    await link.create(
+      missingProfile.map((product_id) => ({
+        [Modules.PRODUCT]: { product_id },
+        [Modules.FULFILLMENT]: { shipping_profile_id: shippingProfile.id },
+      })),
+    );
   }
   if (dryRun) return { dryRun, counts, rows };
 
