@@ -55,7 +55,7 @@ Why drafts are drafts (one product can have several reasons):
 
 Published products that still need a human check: research_low_confidence 331, missing_cash_price 88, not_researched 64, brand_unknown 25
 
-Spot check (#66): not run (merged from a saved snapshot).
+Spot check (#66): 20 published products re-read from the ERP, 0 cash-price mismatches.
 
 ## Missing data
 

@@ -508,5 +508,6 @@
   "www.panasonic.com": "HTTP 403 / bot challenge",
   "www.bdcom.cn": "HTTP 403 / bot challenge",
   "bdcom.cn": "HTTP 403 / bot challenge"
- }
+ },
+ "resume": "Stopped 4 Dec 2026 after 500 new records (rest_01..rest_13, rest_21). Not yet researched: 303 products = the ids in no rest_NN.json batch and not in catalogue_researched.json (64 published, 239 draft). Next in order: 1250, 1251, 1279, 1296, 1299, 1300, 1302, 1401, 1404, 1407, 1411, 1440, 1441, 1444, 1467, 1471, 1486, 1490, 1491, 1510, 1511, 1517, 1519, 1521, 1523, then 1527 onward, then the drafts. Web search still worked when the run stopped."
 }
