@@ -1,8 +1,10 @@
 "use client";
 
 import { Alert, Button, ButtonLink, Checkbox, cx, Input, PhoneInput } from "@technova/ui";
-import { useTranslations } from "next-intl";
-import { startTransition, useActionState, useState, type FormEvent } from "react";
+import { IconTruck } from "@technova/ui/icons";
+import { useLocale, useTranslations } from "next-intl";
+import { startTransition, useActionState, useEffect, useState, type FormEvent } from "react";
+import { localePath } from "../../i18n/alternates.ts";
 import { Link } from "../../i18n/navigation.ts";
 import {
   register,
@@ -91,7 +93,7 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
     f.state.status === "denied"
       ? t("denied")
       : f.state.status === "rate"
-        ? t("rate")
+        ? t("rate", { minutes: String(f.state.minutes) })
         : f.state.status === "error"
           ? t("error")
           : null;
@@ -156,6 +158,19 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
       <Link href={routes.forgotPassword} className={cx(linkClass, "self-end text-body")}>
         {t("forgot")}
       </Link>
+      <Link
+        href={routes.trackOrder}
+        className={cx(
+          "flex items-center gap-2 rounded-lg bg-surface-page px-3.5 py-3 text-body font-medium text-fg-primary",
+          "hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring",
+        )}
+      >
+        <IconTruck size={18} className="shrink-0 text-fg-secondary" />
+        <span className="flex-1">{t("trackOrder")}</span>
+        <span aria-hidden className="font-semibold text-brand-primary-text">
+          →
+        </span>
+      </Link>
     </form>
   );
 }
@@ -166,7 +181,11 @@ export function RegisterForm({ next }: { next: string }) {
   const f = useAuthForm<RegisterState>(register, { status: "idle" }, parseRegister);
   const taken = f.state.status === "taken" ? f.state.phone : null;
   const failure =
-    f.state.status === "rate" ? t("rate") : f.state.status === "error" ? t("error") : null;
+    f.state.status === "rate"
+      ? t("rate", { minutes: String(f.state.minutes) })
+      : f.state.status === "error"
+        ? t("error")
+        : null;
   return (
     <form action={f.dispatch} onSubmit={f.onSubmit} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="next" value={next} />
@@ -252,6 +271,7 @@ export function RegisterForm({ next }: { next: string }) {
 
 export function ForgotForm() {
   const t = useTranslations("auth");
+  const locale = useLocale();
   const err = useErrorText();
   const f = useAuthForm<ForgotState>(requestReset, { status: "idle" }, parseForgot);
   if (f.state.status === "sent") {
@@ -262,9 +282,15 @@ export function ForgotForm() {
     );
   }
   const failure =
-    f.state.status === "rate" ? t("rate") : f.state.status === "error" ? t("error") : null;
+    f.state.status === "rate"
+      ? t("rate", { minutes: String(f.state.minutes) })
+      : f.state.status === "error"
+        ? t("error")
+        : null;
   return (
     <form action={f.dispatch} onSubmit={f.onSubmit} noValidate className="flex flex-col gap-4">
+      {/* The reset email and its link come in this language. */}
+      <input type="hidden" name="locale" value={locale} />
       <Input
         label={t("email")}
         name="email"
@@ -283,7 +309,16 @@ export function ForgotForm() {
 
 export function ResetForm({ token }: { token: string }) {
   const t = useTranslations("auth");
+  const locale = useLocale();
   const err = useErrorText();
+  // The token is read (it is in the form): take it out of the address bar and history, so it is
+  // not copied, shared or bookmarked with the URL.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("token")) return;
+    url.searchParams.delete("token");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, []);
   const f = useAuthForm<ResetState>(resetPassword, { status: "idle" }, (fd) => {
     const r = parseReset(fd);
     // A missing token is the server's "expired" answer, not a field error.
@@ -295,7 +330,7 @@ export function ResetForm({ token }: { token: string }) {
         <Alert variant="success" live>
           {t("done")}
         </Alert>
-        <ButtonLink href={routes.login} size="lg" block>
+        <ButtonLink href={localePath(routes.login, locale)} size="lg" block>
           {t("signIn")}
         </ButtonLink>
       </div>
@@ -333,7 +368,13 @@ export function ResetForm({ token }: { token: string }) {
         required
         error={err(f.errors.confirm)}
       />
-      <Failure>{f.state.status === "error" ? t("error") : null}</Failure>
+      <Failure>
+        {f.state.status === "rate"
+          ? t("rate", { minutes: String(f.state.minutes) })
+          : f.state.status === "error"
+            ? t("error")
+            : null}
+      </Failure>
       <Button type="submit" size="lg" block loading={f.pending}>
         {t("savePassword")}
       </Button>

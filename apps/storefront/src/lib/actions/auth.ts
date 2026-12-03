@@ -1,6 +1,5 @@
 "use server";
 
-import { FetchError } from "@medusajs/js-sdk";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
@@ -9,6 +8,7 @@ import {
   parseRegister,
   parseReset,
   safeNext,
+  waitMinutes,
   type Errors,
   type LoginField,
   type RegisterField,
@@ -16,23 +16,29 @@ import {
 } from "../auth.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
 import { CART_COOKIE } from "../cart.ts";
-import { medusa } from "../medusa.ts";
+import { serverEnv } from "../env.ts";
 
-// Customer sign-in (#214-#216) against the backend's `phonepass` provider (#213): phone or email
-// + password, `phone_taken` (409) on register, 429 after 5 failures in 15 minutes, reset by email
-// link only. Never via `sdk.auth.*`: the SDK is one instance per server, and its token storage
-// would be shared between shoppers. Every call passes its headers explicitly.
+// Customer sign-in (#214-#216) against the backend's `phonepass` provider (#213, contract in
+// apps/backend/README.md "Customer login"): phone or email + password, 409 `phone_taken` on
+// register, 401 for every wrong login, 429 + Retry-After when rate limited, reset by email link
+// only. Server side only (the browser never calls /auth/*), and never via `sdk.auth.*`: the SDK
+// is one instance per server, and its token storage would be shared between shoppers. Every call
+// carries the shopper's IP (`backendClientHeaders`), so the backend's per-IP limits count each
+// shopper, not the storefront server.
 
 const PROVIDER = "/auth/customer/phonepass";
-/** Medusa customer JWT; the backend decides its real expiry (an expired one is a 401). */
-const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
+/** The backend's customer JWT lasts 1 day; the cookie does not outlive it. */
+const SESSION_MAX_AGE = 60 * 60 * 24;
+
+/** Rate limited: the shopper is told how many minutes to wait (from Retry-After). */
+type Rate = { status: "rate"; minutes: number };
 
 export type LoginState =
   | { status: "idle" }
   | { status: "invalid"; errors: Errors<LoginField> }
   /** Wrong phone/email or password: one generic message, never which one. */
   | { status: "denied" }
-  | { status: "rate" }
+  | Rate
   | { status: "error" };
 
 export type RegisterState =
@@ -40,7 +46,7 @@ export type RegisterState =
   | { status: "invalid"; errors: Errors<RegisterField> }
   /** This number already has an account: link to sign in with it prefilled. */
   | { status: "taken"; phone: string }
-  | { status: "rate" }
+  | Rate
   | { status: "error" };
 
 export type ForgotState =
@@ -48,7 +54,7 @@ export type ForgotState =
   | { status: "invalid"; errors: Errors<"email"> }
   /** Shown whether or not the email has an account. */
   | { status: "sent" }
-  | { status: "rate" }
+  | Rate
   | { status: "error" };
 
 export type ResetState =
@@ -57,12 +63,47 @@ export type ResetState =
   | { status: "done" }
   /** Link used, expired or unknown: ask for a new one. */
   | { status: "expired" }
+  | Rate
   | { status: "error" };
 
-const status = (err: unknown) => (err instanceof FetchError ? err.status : undefined);
+/** A non-2xx answer from the backend, with Retry-After in minutes. */
+class BackendError extends Error {
+  readonly status: number;
+  readonly minutes: number;
+  constructor(status: number, minutes: number) {
+    super(`backend answered ${status}`);
+    this.status = status;
+    this.minutes = minutes;
+  }
+}
 
-async function post<T>(path: string, body: object, headers: Record<string, string>) {
-  return medusa().client.fetch<T>(path, { method: "POST", body, headers });
+const status = (err: unknown) => (err instanceof BackendError ? err.status : undefined);
+const rate = (err: unknown): Rate => ({
+  status: "rate",
+  minutes: err instanceof BackendError ? err.minutes : waitMinutes(null),
+});
+
+/**
+ * POST JSON to the backend. Plain fetch, not the SDK: the SDK's FetchError drops the response
+ * headers, and the 429's Retry-After is what the shopper is told to wait.
+ */
+async function post<T>(path: string, body: object, headers: Record<string, string>): Promise<T> {
+  const env = serverEnv();
+  const res = await fetch(`${env.MEDUSA_BACKEND_URL.replace(/\/$/, "")}${path}`, {
+    method: "POST",
+    cache: "no-store",
+    headers: {
+      "content-type": "application/json",
+      ...(env.MEDUSA_PUBLISHABLE_KEY
+        ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
+        : {}),
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new BackendError(res.status, waitMinutes(res.headers.get("retry-after")));
+  const text = await res.text();
+  return (text ? JSON.parse(text) : {}) as T;
 }
 
 /** Shopper IP for the backend's rate limit, without any (old) customer session. */
@@ -92,12 +133,9 @@ async function startSession(token: string, ip: Record<string, string>) {
   }
 }
 
-async function login(
-  id: { phone?: string; email?: string },
-  password: string,
-  ip: Record<string, string>,
-) {
-  const res = await post<{ token?: string }>(PROVIDER, { ...id, password }, ip);
+/** Phone (any format) or email + password → the customer JWT. */
+async function login(identifier: string, password: string, ip: Record<string, string>) {
+  const res = await post<{ token?: string }>(PROVIDER, { identifier, password }, ip);
   if (!res.token) throw new Error("phonepass login returned no token");
   return res.token;
 }
@@ -105,14 +143,14 @@ async function login(
 export async function signIn(_prev: LoginState, form: FormData): Promise<LoginState> {
   const parsed = parseLogin(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
-  const { password, ...id } = parsed.value;
+  const { phone, email, password } = parsed.value;
   try {
     const ip = await ipHeaders();
-    await startSession(await login(id, password, ip), ip);
+    await startSession(await login((phone ?? email)!, password, ip), ip);
   } catch (err) {
     const s = status(err);
     if (s === 401 || s === 400) return { status: "denied" };
-    if (s === 429) return { status: "rate" };
+    if (s === 429) return rate(err);
     console.error("sign in failed", err);
     return { status: "error" };
   }
@@ -135,18 +173,18 @@ export async function register(_prev: RegisterState, form: FormData): Promise<Re
       {
         first_name: v.first_name,
         last_name: v.last_name,
-        phone: v.phone,
+        // No phone: the backend sets it from the login (#213). Email is optional.
         ...(v.email ? { email: v.email } : {}),
         // #214: when the terms were accepted.
         metadata: { terms_accepted_at: new Date().toISOString() },
       },
       { ...ip, authorization: `Bearer ${registration}` },
     );
-    await startSession(await login({ phone: v.phone }, v.password, ip), ip);
+    await startSession(await login(v.phone, v.password, ip), ip);
   } catch (err) {
     const s = status(err);
     if (s === 409) return { status: "taken", phone: v.phone };
-    if (s === 429) return { status: "rate" };
+    if (s === 429) return rate(err);
     console.error("register failed", err);
     return { status: "error" };
   }
@@ -156,10 +194,16 @@ export async function register(_prev: RegisterState, form: FormData): Promise<Re
 export async function requestReset(_prev: ForgotState, form: FormData): Promise<ForgotState> {
   const parsed = parseForgot(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
+  // The email and its link come in the shopper's language (/bn/account/reset-password).
+  const locale = form.get("locale") === "bn" ? "bn" : "en";
   try {
-    await post(`${PROVIDER}/reset-password`, { identifier: parsed.value.email }, await ipHeaders());
+    await post(
+      `${PROVIDER}/reset-password`,
+      { identifier: parsed.value.email, locale },
+      await ipHeaders(),
+    );
   } catch (err) {
-    if (status(err) === 429) return { status: "rate" };
+    if (status(err) === 429) return rate(err);
     // Same answer whether or not the email has an account: only real outages are errors.
     if (status(err) === undefined || status(err)! >= 500) {
       console.error("reset request failed", err);
@@ -182,7 +226,16 @@ export async function resetPassword(_prev: ResetState, form: FormData): Promise<
   } catch (err) {
     const s = status(err);
     if (s === 400 || s === 401 || s === 404) return { status: "expired" };
+    if (s === 429) return rate(err);
     console.error("password update failed", err);
     return { status: "error" };
   }
+}
+
+/** Sign out: drop the session, and the cart cookie (that cart now belongs to the customer). */
+export async function signOut(form: FormData): Promise<void> {
+  const jar = await cookies();
+  jar.delete(AUTH_COOKIE);
+  jar.delete(CART_COOKIE);
+  redirect(safeNext(form.get("next")));
 }

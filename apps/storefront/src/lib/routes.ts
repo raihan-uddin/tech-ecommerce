@@ -2,10 +2,10 @@
 // Markdown per client (lib/content.ts); a client without the file gets no link.
 
 /**
- * Account and sign-in links (header, mobile menu, bottom bar) stay hidden until the account
- * pages exist (#757). The sign-in PR (#736, #214-#216) sets this to true.
+ * Account and sign-in links (header, mobile menu, bottom bar). Hidden until the account pages
+ * existed (#757); on since sign-in (#736, #214-#216).
  */
-export const accountsLive = false;
+export const accountsLive = true;
 
 export const routes = {
   home: "/",

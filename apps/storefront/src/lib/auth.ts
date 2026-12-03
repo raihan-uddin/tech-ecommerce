@@ -20,8 +20,17 @@ const raw = (form: FormData, k: string) => {
   return typeof v === "string" ? v.slice(0, MAX) : "";
 };
 
-/** #213: at least 10 characters with at least one digit. */
-export const strongPassword = (p: string) => p.length >= 10 && /\d/.test(p);
+/** #213: 10-128 characters with at least one digit. */
+export const strongPassword = (p: string) => p.length >= 10 && p.length <= 128 && /\d/.test(p);
+
+/** The backend's rate-limit windows are 15 minutes. */
+const DEFAULT_WAIT_MINUTES = 15;
+
+/** A 429's Retry-After (seconds) as whole minutes; missing, a date or junk → 15. */
+export function waitMinutes(retryAfter: string | null): number {
+  const s = Number(retryAfter);
+  return retryAfter && Number.isFinite(s) && s > 0 ? Math.ceil(s / 60) : DEFAULT_WAIT_MINUTES;
+}
 
 /**
  * Where to go after signing in: a same-site path only ("/…", never "//host" or a URL), so the

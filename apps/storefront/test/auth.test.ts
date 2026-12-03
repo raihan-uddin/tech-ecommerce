@@ -6,6 +6,7 @@ import {
   parseReset,
   safeNext,
   strongPassword,
+  waitMinutes,
 } from "../src/lib/auth.ts";
 
 const form = (fields: Record<string, string>) => {
@@ -68,10 +69,13 @@ describe("parseRegister", () => {
     });
   });
 
-  it("password rule: 10+ characters with a number", () => {
-    expect(strongPassword("abcdefghij")).toBe(false);
-    expect(strongPassword("abcdefgh1")).toBe(false);
-    expect(strongPassword("abcdefghi1")).toBe(true);
+  it("password rule: 10-128 characters with a number", () => {
+    const x = (n: number) => "x".repeat(n);
+    expect(strongPassword(x(10))).toBe(false);
+    expect(strongPassword(`${x(8)}1`)).toBe(false);
+    expect(strongPassword(`${x(9)}1`)).toBe(true);
+    expect(strongPassword(`${x(127)}1`)).toBe(true);
+    expect(strongPassword(`${x(128)}1`)).toBe(false);
     expect(parseRegister(form({ ...ok, password: "short1" }))).toEqual({
       ok: false,
       errors: { password: "weak" },
@@ -115,6 +119,16 @@ describe("forgot and reset", () => {
       ok: false,
       errors: { token: "required", confirm: "mismatch" },
     });
+  });
+});
+
+describe("waitMinutes", () => {
+  it("Retry-After seconds as whole minutes; otherwise 15", () => {
+    expect(waitMinutes("900")).toBe(15);
+    expect(waitMinutes("61")).toBe(2);
+    expect(waitMinutes(null)).toBe(15);
+    expect(waitMinutes("Wed, 21 Oct 2026 07:28:00 GMT")).toBe(15);
+    expect(waitMinutes("0")).toBe(15);
   });
 });
 

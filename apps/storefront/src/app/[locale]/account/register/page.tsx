@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { RegisterForm } from "../../../../components/auth/AuthForms.tsx";
 import { AuthShell } from "../../../../components/auth/AuthShell.tsx";
 import { safeNext } from "../../../../lib/auth.ts";
-import { AUTH_COOKIE } from "../../../../lib/backend-headers.ts";
+import { currentCustomer } from "../../../../lib/account.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { routes } from "../../../../lib/routes.ts";
 
@@ -26,7 +25,8 @@ export default async function RegisterPage({ params, searchParams }: Props) {
   const locale = raw as Locale;
   setRequestLocale(locale);
   const next = safeNext(query.next, href("/", locale));
-  if ((await cookies()).has(AUTH_COOKIE)) redirect(next);
+  // Already signed in (a stale cookie does not count: no loop with /account).
+  if (await currentCustomer().catch(() => null)) redirect(next);
   const t = await getTranslations({ locale, namespace: "auth" });
   return (
     <AuthShell

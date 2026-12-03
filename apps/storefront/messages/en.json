@@ -285,7 +285,7 @@
     "signIn": "Sign in",
     "forgot": "Forgot password?",
     "denied": "The mobile number or email and password don't match. Please try again.",
-    "rate": "Too many attempts. Please wait 15 minutes and try again, or reset your password.",
+    "rate": "Too many attempts. Please wait {minutes} minutes and try again.",
     "error": "Something went wrong. Please try again.",
     "required": "This field is required.",
     "phoneInvalid": "Please enter a valid 11-digit mobile number",
@@ -326,7 +326,13 @@
     "panelTitle": "One account for every order",
     "panelCheckout": "Check out faster with your saved details",
     "panelOrders": "See your orders and their delivery status",
-    "panelSecure": "Your mobile number keeps your account yours"
+    "panelSecure": "Your mobile number keeps your account yours",
+    "trackOrder": "Track an order without signing in",
+    "accountTitle": "My account",
+    "accountHello": "Hello, {name}",
+    "accountIntro": "Your account details. Your order history is coming soon.",
+    "name": "Name",
+    "signOut": "Sign out"
   },
   "checkout": {
     "title": "Checkout",

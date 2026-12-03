@@ -1,4 +1,4 @@
-import { Breadcrumb } from "@technova/ui";
+import { Badge, Breadcrumb } from "@technova/ui";
 import { IconCheck } from "@technova/ui/icons";
 import type { Locale } from "next-intl";
 import { NextIntlClientProvider } from "next-intl";
@@ -15,11 +15,14 @@ export async function AuthShell({
   crumb,
   heading,
   intro,
+  badge,
   aside,
   children,
 }: {
   locale: Locale;
   crumb: string;
+  /** Small chip above the heading, e.g. "Welcome back" (F-21c). */
+  badge?: string;
   heading: string;
   intro: string;
   /** Top-right line, e.g. "New here? Create an account". */
@@ -41,7 +44,8 @@ export async function AuthShell({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section className="flex flex-col gap-5 rounded-card border border-line-default bg-surface-card p-5 md:p-10">
           <p className="self-end text-body text-fg-secondary">{aside}</p>
-          <header className="flex flex-col gap-2">
+          <header className="flex flex-col items-start gap-2">
+            {badge ? <Badge className="rounded-full px-3 py-1.5">{badge}</Badge> : null}
             <h1 className="text-h1 text-fg-primary">{heading}</h1>
             <p className="text-body text-fg-secondary">{intro}</p>
           </header>
