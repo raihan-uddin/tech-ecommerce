@@ -19,6 +19,16 @@ import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
+import {
+  customerPhoneGuard,
+  identifierKey,
+  LoginBody,
+  RegisterBody,
+  ResetBody,
+  resolveLoginIdentifier,
+  tokenFromBody,
+  UpdateBody,
+} from "../lib/phonepass";
 import { rateLimit } from "../lib/rate-limit";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { protectLastOwner } from "../lib/rbac/owners";
@@ -104,6 +114,17 @@ function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
     req.queryConfig.fields = [...new Set([...req.queryConfig.fields, ...extra])];
   }
   next();
+}
+
+/** Raw body field as a rate-limit key (runs before validation, so it may be anything). */
+const bodyKey = (field: string) => (req: MedusaRequest) => [
+  identifierKey((req.body as Record<string, unknown> | undefined)?.[field]),
+];
+
+/** 405 for a method a route must not serve (customer password logins are POST only). */
+function methodNotAllowed(_req: MedusaRequest, res: MedusaResponse) {
+  res.setHeader("Allow", "POST");
+  res.status(405).json({ type: "not_allowed", message: "Method not allowed." });
 }
 
 /** Drops `email` from the invite-accept body, so the user is created with the invite's email. */
@@ -295,6 +316,97 @@ export default defineMiddlewares({
           },
         }),
       ],
+    },
+    // Customer phone + password login (#213, src/lib/phonepass.ts). Windows of 15 min; per-IP
+    // limits are higher than per-number ones because many mobile users share one (CGNAT) IP.
+    {
+      matcher: "/auth/customer/phonepass/register",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({
+          name: "phonepass-register",
+          windowSec: 900,
+          perIp: 20,
+          perIdentifier: 5,
+          identifiers: bodyKey("phone"),
+        }),
+        validateAndTransformBody(RegisterBody),
+      ],
+    },
+    {
+      // Login: only failed attempts (401) count; 5 per phone/email in 15 min, then 429.
+      matcher: "/auth/customer/phonepass",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({
+          name: "phonepass-login",
+          windowSec: 900,
+          perIp: 30,
+          perIdentifier: 5,
+          countStatuses: [401],
+          identifiers: bodyKey("identifier"),
+        }),
+        validateAndTransformBody(LoginBody),
+        resolveLoginIdentifier,
+        // Again on the account's number, so its phone and its email share one counter.
+        rateLimit({
+          name: "phonepass-login-account",
+          windowSec: 900,
+          perIp: 30,
+          perIdentifier: 5,
+          countStatuses: [401],
+          identifiers: bodyKey("identifier"),
+        }),
+      ],
+    },
+    {
+      // Core also logs in on GET, with a JSON body, past every limit above: refuse it.
+      // (Customer emailpass is off: authMethodsPerActor in medusa-config.ts.)
+      matcher: "/auth/customer/phonepass",
+      methods: ["GET"],
+      middlewares: [methodNotAllowed],
+    },
+    {
+      matcher: "/auth/customer/emailpass",
+      methods: ["GET"],
+      middlewares: [methodNotAllowed],
+    },
+    {
+      matcher: "/auth/customer/phonepass/reset-password",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({
+          name: "phonepass-reset",
+          windowSec: 900,
+          perIp: 10,
+          perIdentifier: 3,
+          identifiers: bodyKey("identifier"),
+        }),
+        validateAndTransformBody(ResetBody),
+      ],
+    },
+    {
+      matcher: "/auth/customer/phonepass/update",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "phonepass-update", windowSec: 900, perIp: 10 }),
+        validateAndTransformBody(UpdateBody),
+        tokenFromBody,
+      ],
+    },
+    // One account per mobile number; a phonepass customer's phone is their login.
+    {
+      matcher: "/store/customers",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"], { allowUnregistered: true }),
+        customerPhoneGuard,
+      ],
+    },
+    {
+      matcher: "/store/customers/me",
+      methods: ["POST"],
+      middlewares: [authenticate("customer", ["session", "bearer"]), customerPhoneGuard],
     },
     {
       matcher: "/admin/orders/:id/cod-call",

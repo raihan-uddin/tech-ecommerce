@@ -51,23 +51,25 @@ medusaIntegrationTestRunner({
     describe("manual courier booking (#624)", () => {
       const opts = (headers: object) => ({ headers, validateStatus: () => true });
 
-      async function customerToken(email: string) {
-        const { data: reg } = await api.post("/auth/customer/emailpass/register", {
-          email,
+      // Customers sign in with phonepass only (#213): one new number per customer.
+      let phoneSeq = 0;
+      async function customerToken() {
+        const { data: reg } = await api.post("/auth/customer/phonepass/register", {
+          phone: `0171${String(1000000 + ++phoneSeq)}`,
           password: "test-password-1",
         });
         return reg.token as string;
       }
 
       async function signedInCustomer(pk: string, email: string) {
-        const token = await customerToken(email);
+        const token = await customerToken();
         await api.post(
           "/store/customers",
           { email },
           { headers: { authorization: `Bearer ${token}`, "x-publishable-api-key": pk } },
         );
-        const { data } = await api.post("/auth/customer/emailpass", {
-          email,
+        const { data } = await api.post("/auth/customer/phonepass", {
+          identifier: email,
           password: "test-password-1",
         });
         return `Bearer ${data.token as string}`;

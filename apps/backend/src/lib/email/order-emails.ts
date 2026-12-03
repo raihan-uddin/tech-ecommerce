@@ -111,7 +111,7 @@ export function contactLines(b: Business | null, locale: Locale) {
 }
 
 /** Store name (Medusa store), storefront URL (server env) and contact details (settings). */
-async function storeInfo(container: MedusaContainer, locale: Locale) {
+export async function storeInfo(container: MedusaContainer, locale: Locale) {
   const [store] = await container.resolve(Modules.STORE).listStores({}, { take: 1 });
   return {
     name: store?.name ?? "",
