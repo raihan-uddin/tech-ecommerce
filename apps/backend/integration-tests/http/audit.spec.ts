@@ -1,0 +1,338 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
+import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { MASK, recordAudit } from "../../src/lib/audit/record";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
+import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+const [client] = loadAllClients();
+
+type Entry = {
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  actor_user_id: string | null;
+  actor_role: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+};
+
+/** Core writes are audited just after the response: wait for the entry. */
+async function waitForEntry(
+  container: MedusaContainer,
+  filters: Record<string, unknown>,
+  timeoutMs = 5000,
+): Promise<Entry> {
+  const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+  for (const end = Date.now() + timeoutMs; Date.now() < end;) {
+    const [entry] = await audit.listAuditEntries(filters);
+    if (entry) return entry as unknown as Entry;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`no audit entry for ${JSON.stringify(filters)}`);
+}
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("audit log (#294)", () => {
+      let productId: string;
+      let variantId: string;
+      let audit: AuditLogModuleService;
+      const post = (path: string, body: object, headers: object) =>
+        api.post(path, body, { headers, validateStatus: () => true });
+
+      beforeEach(async () => {
+        const container = getContainer();
+        audit = container.resolve(AUDIT_LOG_MODULE);
+        await seedStore(container, client!);
+        await seedRoles(container);
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Audit camera",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 5000 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        productId = result[0]!.id;
+        variantId = result[0]!.variants[0]!.id;
+      });
+
+      it("role change, disable and enable: who, before → after (fail-closed workflow)", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const staff = await staffUser(container, "sales_showroom");
+        await post(
+          `/admin/users/${staff.user.id}/role`,
+          { role: "warehouse_stock" },
+          owner.headers,
+        );
+        await post(`/admin/users/${staff.user.id}/disable`, {}, owner.headers);
+        await post(`/admin/users/${staff.user.id}/enable`, {}, owner.headers);
+
+        const entries = (await audit.listAuditEntries(
+          { entity_id: staff.user.id },
+          { order: { created_at: "ASC" } },
+        )) as unknown as Entry[];
+        expect(entries.map((e) => [e.action, e.before, e.after])).toEqual([
+          ["role.change", { role: "sales_showroom" }, { role: "warehouse_stock" }],
+          ["user.disable", { disabled: false }, { disabled: true }],
+          ["user.enable", { disabled: true }, { disabled: false }],
+        ]);
+        expect(entries[0]).toMatchObject({ actor_user_id: owner.user.id, actor_role: "owner" });
+      });
+
+      it("cost change is audited; if the entry cannot be written the change is rolled back", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+        await pricing.createVariantCosts({
+          variant_id: variantId,
+          cost_amount: 4000,
+          source: "erp_import",
+        });
+
+        const ok = await post(
+          `/admin/variants/${variantId}/cost`,
+          { cost_amount: 4200 },
+          owner.headers,
+        );
+        expect(ok.status).toBe(200);
+        const entry = await waitForEntry(container, { action: "cost.update" });
+        expect(entry).toMatchObject({
+          entity_id: variantId,
+          before: { cost_amount: 4000 },
+          after: { cost_amount: 4200 },
+        });
+
+        // Fail-closed: the audit write fails → the cost stays 4200.
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValueOnce(new Error("db down"));
+        const failed = await post(
+          `/admin/variants/${variantId}/cost`,
+          { cost_amount: 1 },
+          owner.headers,
+        );
+        spy.mockRestore();
+        expect(failed.status).toBeGreaterThanOrEqual(400);
+        const [cost] = await pricing.listVariantCosts({ variant_id: variantId });
+        expect(Number(cost!.cost_amount)).toBe(4200);
+
+        // Validation and permission.
+        expect(
+          (await post(`/admin/variants/${variantId}/cost`, { cost_amount: -1 }, owner.headers))
+            .status,
+        ).toBe(400);
+        const manager = await staffUser(container, "manager");
+        expect(
+          (await post(`/admin/variants/${variantId}/cost`, { cost_amount: 5 }, manager.headers))
+            .status,
+        ).toBe(403);
+      });
+
+      it("core price change: price.update with before → after", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const res = await post(
+          `/admin/products/${productId}/variants/${variantId}`,
+          { prices: [{ currency_code: "bdt", amount: 5500 }] },
+          manager.headers,
+        );
+        expect(res.status).toBe(200);
+        const entry = await waitForEntry(container, { action: "price.update" });
+        expect(entry).toMatchObject({
+          entity_id: variantId,
+          actor_user_id: manager.user.id,
+          actor_role: "manager",
+        });
+        const amounts = (e: Record<string, unknown> | null) =>
+          (e!.prices as { amount: number }[]).map((p) => p.amount);
+        expect(amounts(entry.before)).toEqual([5000]);
+        expect(amounts(entry.after)).toEqual([5500]);
+      });
+
+      it("core stock change: stock.adjust with before → after", async () => {
+        const container = getContainer();
+        const inventory = container.resolve(Modules.INVENTORY);
+        const [location] = await container.resolve(Modules.STOCK_LOCATION).listStockLocations({});
+        const item = await inventory.createInventoryItems({ sku: "AUDIT-1" });
+        await inventory.createInventoryLevels({
+          inventory_item_id: item.id,
+          location_id: location!.id,
+          stocked_quantity: 3,
+        });
+        const warehouse = await staffUser(container, "warehouse_stock");
+        const res = await post(
+          `/admin/inventory-items/${item.id}/location-levels/${location!.id}`,
+          { stocked_quantity: 7 },
+          warehouse.headers,
+        );
+        expect(res.status).toBe(200);
+        const entry = await waitForEntry(container, { action: "stock.adjust" });
+        expect(entry.before).toMatchObject({ stocked_quantity: 3 });
+        expect(entry.after).toMatchObject({ stocked_quantity: 7 });
+        expect(entry.actor_role).toBe("warehouse_stock");
+      });
+
+      it("tax (settings) change: tax_rate.update 0 → 7.5", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const [rate] = await container.resolve(Modules.TAX).listTaxRates({ code: "vat" });
+        const res = await post(`/admin/tax-rates/${rate!.id}`, { rate: 7.5 }, owner.headers);
+        expect(res.status).toBe(200);
+        const entry = await waitForEntry(container, { action: "tax_rate.update" });
+        expect(entry.before).toMatchObject({ rate: 0 });
+        expect(entry.after).toMatchObject({ rate: 7.5 });
+      });
+
+      it("order status change: order.cancel with status before → after", async () => {
+        const container = getContainer();
+        const order = await container.resolve(Modules.ORDER).createOrders({
+          currency_code: "bdt",
+          email: "buyer@example.test",
+          items: [{ title: "Camera", quantity: 1, unit_price: 5000 }],
+        });
+        const orders = await staffUser(container, "order_manager");
+        const res = await post(`/admin/orders/${order.id}/cancel`, {}, orders.headers);
+        expect(res.status).toBe(200);
+        const entry = await waitForEntry(container, { action: "order.cancel" });
+        expect(entry).toMatchObject({ entity_type: "order", entity_id: order.id });
+        expect(entry.before).toMatchObject({ status: "pending" });
+        expect(entry.after).toMatchObject({ status: "canceled" });
+      });
+
+      it("other core writes record the request body, secrets masked; failed requests are not logged", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        await post("/admin/product-categories", { name: "Audited" }, owner.headers);
+        const entry = await waitForEntry(container, { action: "product-categories.create" });
+        expect(entry.after).toEqual({ name: "Audited" });
+
+        await post("/admin/product-categories", { nope: true }, owner.headers); // 400
+        await new Promise((r) => setTimeout(r, 300));
+        expect(await audit.listAuditEntries({ action: "product-categories.create" })).toHaveLength(
+          1,
+        );
+
+        const written = await recordAudit(container, {
+          actor: { user_id: null, role: null },
+          action: "integration.update",
+          entity_type: "integration",
+          after: { api_key: "sk_live_123", password: "p", name: "email" },
+        });
+        expect(written.after).toEqual({ api_key: MASK, password: MASK, name: "email" });
+      });
+
+      it("a core write still succeeds when the audit write fails, and an alert is logged", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+        const errors = jest.spyOn(logger, "error");
+        const spy = jest.spyOn(audit, "createAuditEntries").mockRejectedValue(new Error("db down"));
+        const res = await post("/admin/product-categories", { name: "Still saved" }, owner.headers);
+        expect(res.status).toBe(200);
+        const end = Date.now() + 10_000;
+        while (
+          !errors.mock.calls.some((c) => String(c[0]).includes("[audit] ALERT")) &&
+          Date.now() < end
+        ) {
+          await new Promise((r) => setTimeout(r, 200));
+        }
+        const attempts = spy.mock.calls.length;
+        const alerted = errors.mock.calls.some((c) => String(c[0]).includes("[audit] ALERT"));
+        spy.mockRestore();
+        errors.mockRestore();
+        expect(attempts).toBe(4); // first try + 3 retries
+        expect(alerted).toBe(true);
+        const [category] = await container
+          .resolve(Modules.PRODUCT)
+          .listProductCategories({ name: "Still saved" });
+        expect(category).toBeDefined();
+      });
+
+      it("append-only: no route or service call can change or delete an entry", async () => {
+        const container = getContainer();
+        const entry = await recordAudit(container, {
+          actor: { user_id: null, role: null },
+          action: "test.entry",
+          entity_type: "test",
+        });
+        await expect(audit.updateAuditEntries({ id: entry.id, action: "x" })).rejects.toThrow(
+          /append-only/,
+        );
+        await expect(audit.deleteAuditEntries(entry.id)).rejects.toThrow(/append-only/);
+        await expect(audit.softDeleteAuditEntries(entry.id)).rejects.toThrow(/append-only/);
+
+        const owner = await staffUser(container, "owner");
+        const opts = { headers: owner.headers, validateStatus: () => true };
+        expect((await api.post("/admin/audit", { action: "x" }, opts)).status).toBe(404);
+        expect((await api.post(`/admin/audit/${entry.id}`, { action: "x" }, opts)).status).toBe(
+          404,
+        );
+        expect((await api.delete(`/admin/audit/${entry.id}`, opts)).status).toBe(404);
+        expect((await audit.listAuditEntries({ id: entry.id }))[0]!.action).toBe("test.entry");
+      });
+
+      it("read API: filters, newest first; audit.view only", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        for (const amount of [5100, 5200]) {
+          await post(
+            `/admin/products/${productId}/variants/${variantId}`,
+            { prices: [{ currency_code: "bdt", amount }] },
+            manager.headers,
+          );
+        }
+        await waitForEntry(container, { action: "price.update", after: { $ne: null } });
+        const end = Date.now() + 5000;
+        while (
+          (await audit.listAuditEntries({ action: "price.update" })).length < 2 &&
+          Date.now() < end
+        ) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+
+        const accounts = await staffUser(container, "accounts");
+        const res = await api.get(`/admin/audit?action=price.&entity_id=${variantId}`, {
+          headers: accounts.headers,
+        });
+        expect(res.data.count).toBe(2);
+        const amountsOf = (e: Entry) => (e.after!.prices as { amount: number }[])[0]!.amount;
+        expect(res.data.entries.map(amountsOf)).toEqual([5200, 5100]); // newest first
+
+        const bad = await api.get("/admin/audit?limit=999", {
+          headers: accounts.headers,
+          validateStatus: () => true,
+        });
+        expect(bad.status).toBe(400);
+        const sales = await staffUser(container, "sales_showroom");
+        expect(
+          (await api.get("/admin/audit", { headers: sales.headers, validateStatus: () => true }))
+            .status,
+        ).toBe(403);
+      });
+    });
+  },
+});

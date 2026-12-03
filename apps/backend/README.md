@@ -71,6 +71,14 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - **Medusa Enterprise RBAC/audit** (`@medusajs/rbac`, `@medusajs/audit`) are proprietary and not used; their module keys `rbac` and `audit` are reserved, so ours are `staff_rbac` and `audit_log`. Core `/rbac/*` routes answer 404.
 - Secret API keys (Owner-only to create) act with full access.
 
+## Audit log (#294)
+
+- **Our writes** (roles, account on/off, cost, and settings next): the workflow ends with `recordAuditStep`. If the entry cannot be written, the workflow fails and the change is compensated (**fail-closed**). New workflows that change prices, stock, cost, settings or roles must end with this step.
+- **Core Medusa writes:** `auditCoreWrites` (after the guard on `/admin/*`) logs every successful non-GET request after the response. Price, stock, order/payment status and tax-rate routes get **before → after** snapshots (`SNAPSHOTS` in `src/lib/audit/core-writes.ts`); other routes record the request body. A failed write is retried 3 times, then logged as `[audit] ALERT …` (**fail-open**: the change already happened). Monitoring should alert on that line.
+- Secrets (password, token, api_key, secret, credential, authorization …) are masked before storage.
+- Append-only: there is no update or delete route, and a DB trigger rejects `UPDATE`/`DELETE` on `audit_entry`.
+- Read: `GET /admin/audit?action=price.&entity_id=…&from=…&to=…&limit=…&offset=…` (`audit.view`), newest first.
+
 ## Migrations and rollback
 
 - Every custom module (`src/modules/*/migrations`) has a reversible migration: `npx medusa db:rollback <module>` (e.g. `brand`) runs its `down()` and drops that module's tables.
