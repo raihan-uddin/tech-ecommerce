@@ -6,6 +6,7 @@ import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { MASK, recordAudit } from "../../src/lib/audit/record";
 import { Migration20261203100008 } from "../../src/modules/audit-log/migrations/Migration20261203100008";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -50,6 +51,7 @@ medusaIntegrationTestRunner({
     describe("audit log (#294)", () => {
       let productId: string;
       let variantId: string;
+      let regionId: string;
       let audit: AuditLogModuleService;
       const post = (path: string, body: object, headers: object) =>
         api.post(path, body, { headers, validateStatus: () => true });
@@ -57,7 +59,7 @@ medusaIntegrationTestRunner({
       beforeEach(async () => {
         const container = getContainer();
         audit = container.resolve(AUDIT_LOG_MODULE);
-        await seedStore(container, client!);
+        regionId = (await seedStore(container, client!)).regionId;
         await seedRoles(container);
         const { result } = await createProductsWorkflow(container).run({
           input: {
@@ -203,15 +205,23 @@ medusaIntegrationTestRunner({
         expect(entry.actor_role).toBe("warehouse_stock");
       });
 
-      it("tax (settings) change: tax_rate.update 0 → 7.5", async () => {
+      it("tax (settings) change: settings.tax.update 0 → 7.5; core tax-rate writes are blocked", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");
+        await seedSettings(container, client!);
         const [rate] = await container.resolve(Modules.TAX).listTaxRates({ code: "vat" });
-        const res = await post(`/admin/tax-rates/${rate!.id}`, { rate: 7.5 }, owner.headers);
+        expect(
+          (await post(`/admin/tax-rates/${rate!.id}`, { rate: 7.5 }, owner.headers)).status,
+        ).toBe(403);
+        const res = await post(
+          "/admin/settings/tax",
+          { value: { vat_rate_pct: 7.5, prices_include_tax: true } },
+          owner.headers,
+        );
         expect(res.status).toBe(200);
-        const entry = await waitForEntry(container, { action: "tax_rate.update" });
-        expect(entry.before).toMatchObject({ rate: 0 });
-        expect(entry.after).toMatchObject({ rate: 7.5 });
+        const entry = await waitForEntry(container, { action: "settings.tax.update" });
+        expect(entry.before).toMatchObject({ vat_rate_pct: 0 });
+        expect(entry.after).toMatchObject({ vat_rate_pct: 7.5 });
       });
 
       it("order status change: order.cancel with status before → after", async () => {
@@ -387,6 +397,31 @@ medusaIntegrationTestRunner({
         const customer = await waitForEntry(container, { action: "customers.create" });
         expect(customer.after).toEqual({ fields: expect.arrayContaining(["email", "phone"]) });
         expect(JSON.stringify(customer)).not.toMatch(/secret\.person|Rahim|01700000000/);
+      });
+
+      it("draft orders (phone/showroom orders) keep field names only (#663 A2)", async () => {
+        const container = getContainer();
+        const sales = await staffUser(container, "sales_showroom");
+        const res = await post(
+          "/admin/draft-orders",
+          {
+            email: "walkin.buyer@example.test",
+            region_id: regionId,
+            shipping_address: {
+              first_name: "Karim",
+              phone: "01811111111",
+              address_1: "House 9, Road 2",
+              country_code: "bd",
+            },
+          },
+          sales.headers,
+        );
+        expect(res.status).toBe(200);
+        const entry = await waitForEntry(container, { action: "draft-orders.create" });
+        expect(entry.after).toEqual({
+          fields: expect.arrayContaining(["email", "shipping_address.phone"]),
+        });
+        expect(JSON.stringify(entry)).not.toMatch(/walkin|Karim|01811111111|House 9/);
       });
 
       it("deep paging through customers is audit-logged", async () => {

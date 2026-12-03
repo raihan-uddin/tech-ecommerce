@@ -8,7 +8,7 @@
     "build": "medusa build",
     "start": "medusa start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p src/admin",
     "test": "TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules jest --silent --runInBand --forceExit --passWithNoTests",
     "test:integration": "TEST_TYPE=integration NODE_OPTIONS=--experimental-vm-modules jest --silent=false --runInBand --forceExit",
     "db:migrate": "medusa db:migrate",
@@ -20,12 +20,18 @@
     "node": ">=26 <27"
   },
   "dependencies": {
+    "@fontsource/hind-siliguri": "5.3.0",
     "@medusajs/admin-sdk": "2.23.1",
     "@medusajs/cli": "2.23.1",
     "@medusajs/framework": "2.23.1",
+    "@medusajs/icons": "2.23.1",
+    "@medusajs/js-sdk": "2.23.1",
     "@medusajs/medusa": "2.23.1",
+    "@medusajs/ui": "4.3.1",
+    "@tanstack/react-query": "5.107.1",
     "@technova/clients": "workspace:*",
     "@technova/permissions": "workspace:*",
+    "@technova/ui": "workspace:*",
     "ioredis": "6.1.1"
   },
   "devDependencies": {

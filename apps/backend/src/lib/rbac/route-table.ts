@@ -7,8 +7,11 @@
  * one by one: a unit test fails when a route file under src/api/admin has no exact rule.
  * Literal segments match **case-insensitively**, as Medusa's router does (`/EXPORT` = `/export`).
  */
+import { isDeepStrictEqual } from "node:util";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
+import type ShopSettingsModuleService from "../../modules/shop-settings/service";
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -25,6 +28,7 @@ export type Need =
   | { anyOf: string[][] } // every key of at least one group
   | { signedIn: true } // any active staff account (admin shell data)
   | { owner: true } // Owner role only
+  | { blocked: string } // nobody, not even the Owner; the string says where to go instead
   | { check: (ctx: CheckContext) => Need | Promise<Need> }; // decided from the request
 
 export type Rule = { methods: Method[] | "*"; path: string; need: Need };
@@ -37,6 +41,7 @@ const all = (...keys: string[]): Need => ({ all: keys });
 const any = (...keys: string[]): Need => ({ any: keys });
 const SIGNED_IN: Need = { signedIn: true };
 const OWNER: Need = { owner: true };
+const TAX_BLOCKED: Need = { blocked: "Tax is managed in Settings → Tax." };
 
 /** True when `body` has any of `keys` at any depth. */
 export function hasKeyDeep(body: unknown, keys: readonly string[]): boolean {
@@ -142,7 +147,44 @@ export const productUpdate: Need = {
   },
 };
 
+/** Business details: settings.view, or content.publish (Content & SEO edit the highlights). */
+const settingsRead: Need = {
+  check: ({ params }) =>
+    params.key?.toLowerCase() === "business"
+      ? any("settings.view", "content.publish")
+      : key("settings.view"),
+};
+
+/**
+ * Setting writes: `tax` is Owner only (#627); a `business` save that changes nothing but
+ * `highlights` is also open to `content.publish` (Content & SEO); everything else settings.edit.
+ */
+const settingsWrite: Need = {
+  check: async ({ params, body, scope }) => {
+    const k = params.key?.toLowerCase();
+    if (k === "tax") return OWNER;
+    if (k === "business") {
+      const stored = await scope
+        .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+        .getSetting("business");
+      const next = (body as { value?: unknown } | null)?.value;
+      const withoutHighlights = (v: unknown) => {
+        if (!v || typeof v !== "object") return v;
+        const rest = { ...(v as Record<string, unknown>) };
+        delete rest.highlights;
+        return rest;
+      };
+      if (stored && isDeepStrictEqual(withoutHighlights(stored), withoutHighlights(next))) {
+        return any("settings.edit", "content.publish");
+      }
+    }
+    return key("settings.edit");
+  },
+};
+
 export const ROUTE_TABLE: Rule[] = [
+  { methods: ["GET"], path: "/admin/settings/:key", need: settingsRead },
+  { methods: ["POST"], path: "/admin/settings/:key", need: settingsWrite },
   // --- Our own routes (each listed exactly) ---
   { methods: ["GET"], path: "/admin/me/permissions", need: SIGNED_IN },
   { methods: ["GET"], path: "/admin/roles", need: any("staff.manage", "staff.invite_limited") },
@@ -159,6 +201,12 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/variants/:id/cost", need: key("cost.edit") },
   { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
+  // Demand board (#322): lists hold customer contact details.
+  { methods: ["GET"], path: "/admin/demand/summary", need: key("demand.view") },
+  { methods: ["GET"], path: "/admin/demand/alerts", need: key("demand.view") },
+  { methods: ["GET"], path: "/admin/demand/requests", need: key("demand.view") },
+  { methods: ["POST"], path: "/admin/demand/alerts/:id", need: key("demand.edit") },
+  { methods: ["POST"], path: "/admin/demand/requests/:id", need: key("demand.edit") },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
   { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },
@@ -262,8 +310,9 @@ export const ROUTE_TABLE: Rule[] = [
   ...resource("/admin/shipping-profiles", key("settings.view"), key("settings.edit")),
   ...resource("/admin/shipping-option-types", key("settings.view"), key("settings.edit")),
   ...resource("/admin/fulfillment-sets", key("settings.view"), key("settings.edit")),
-  ...resource("/admin/tax-rates", key("settings.view"), key("settings.edit")),
-  ...resource("/admin/tax-regions", key("settings.view"), key("settings.edit")),
+  // VAT has one way in: Settings → Tax (shop_settings `tax`, audited, syncs Medusa; #367).
+  ...resource("/admin/tax-rates", key("settings.view"), TAX_BLOCKED),
+  ...resource("/admin/tax-regions", key("settings.view"), TAX_BLOCKED),
   ...resource("/admin/tax-providers", key("settings.view"), key("settings.edit")),
   { methods: WRITE, path: "/admin/regions/*", need: key("settings.edit") },
   { methods: WRITE, path: "/admin/stores/*", need: key("settings.edit") },

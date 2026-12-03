@@ -74,6 +74,14 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - **Medusa Enterprise RBAC/audit** (`@medusajs/rbac`, `@medusajs/audit`) are proprietary and not used; their module keys `rbac` and `audit` are reserved, so ours are `staff_rbac` and `audit_log`. Core `/rbac/*` routes answer 404.
 - **Core route map:** `route-table.unit.spec.ts` snapshots the requirement of every core Medusa admin route. After a Medusa upgrade, review the snapshot diff before updating it (`jest -u`).
 
+## Shop settings (#367, #627)
+
+- Module `shop_settings` (service `getSetting(key)` → the validated value or `null`): keys `business`, `stock`, `demand`, `checkout`, `tax`, `order_alerts`. Schemas and seed defaults: `packages/clients/src/settings.ts`; contract: data-model.md §2.8.
+- `pnpm seed` writes the first values from `clients/<id>/client.json`; existing keys are never overwritten.
+- Admin: `GET /admin/settings/:key` → `{key, value}`, `POST /admin/settings/:key {value}` (whole value, validated, audited). `tax` is Owner only and updates Medusa's VAT rate and the BDT tax-inclusive preference in the same workflow; Content & SEO may save `business` when only `highlights` change.
+- Store: `GET /store/settings/business` → `{business}` (all public: never put secrets there); `GET /store/settings/storefront` → delivery fees from the shipping options.
+- A save of a storefront-visible key calls the storefront's `/api/revalidate` with tag `settings` (needs `STOREFRONT_URL` and `REVALIDATE_SECRET`; skipped with a warning otherwise).
+
 ## Audit log (#294)
 
 - **Our writes** (roles, account on/off, cost, and settings next): the workflow ends with `recordAuditStep`. If the entry cannot be written, the workflow fails and the change is compensated (**fail-closed**). New workflows that change prices, stock, cost, settings or roles must end with this step.
@@ -94,6 +102,12 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 
 - Every custom module (`src/modules/*/migrations`) has a reversible migration: `npx medusa db:rollback <module>` (e.g. `brand`) runs its `down()` and drops that module's tables.
 - **Module link tables are not part of a module's migrations.** `db:rollback brand` leaves the link table (`product_product_brand_brand`) and its rows in place; Medusa manages link tables with `db:sync-links` / `db:migrate`. To remove a link completely, delete its file in `src/links/`, then run `npx medusa db:sync-links` (it asks before dropping the table). Do this only on purpose: it deletes every product ↔ brand assignment.
+
+## Files (R2, #22)
+
+With `S3_BUCKET` set, files go to Cloudflare R2 through `src/modules/file-r2`: public media in the media bucket (served from `S3_FILE_URL`), **private files** (uploads with `access: "private"`, e.g. exports) in a separate private bucket under `private/`, reached only through presigned URLs valid `S3_PRIVATE_URL_SECONDS` (default 300). R2 has no per-object ACLs, so no ACL headers are sent. Without `S3_BUCKET` (local, tests) Medusa's local file provider is used. Env vars: `docs/architecture/environments.md` §3.1.
+
+**Proxy:** Medusa sets Express `trust proxy` to `1` itself (`@medusajs/framework` express loader), which matches the single Caddy hop: `req.ip` (audit IP) comes from the `X-Forwarded-For` that Caddy sets from `CF-Connecting-IP`, and `req.secure` from `X-Forwarded-Proto`. If another proxy hop is ever added in front of Medusa, this must change.
 
 ## Notes
 

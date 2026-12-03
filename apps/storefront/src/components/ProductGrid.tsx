@@ -1,0 +1,128 @@
+import { cx, ProductCard, type CompareAtProps } from "@technova/ui";
+import { IconCamera } from "@technova/ui/icons";
+import type { Locale } from "next-intl";
+import type { getTranslations } from "next-intl/server";
+import Image from "next/image";
+import { href } from "../lib/catalog/categories.ts";
+import type { CardProduct } from "../lib/catalog/products.ts";
+
+export type ProductT = Awaited<ReturnType<typeof getTranslations<"product">>>;
+
+// 5 columns of 232 px on desktop (T-01 / T-02), 2 on phones (M01 / M03).
+const SIZES = "(min-width: 80rem) 232px, (min-width: 64rem) 22vw, (min-width: 48rem) 30vw, 46vw";
+
+/** Placeholder for products without a photo (`needs_photo`); the page is noindex for them. */
+export function NoPhoto({ label }: { label: string }) {
+  return (
+    <span className="flex size-full flex-col items-center justify-center gap-2 bg-surface-page text-fg-muted">
+      <IconCamera size={24} />
+      <span className="text-caption">{label}</span>
+    </span>
+  );
+}
+
+function ProductItem({
+  p,
+  locale,
+  t,
+  priority,
+  headingLevel,
+}: {
+  p: CardProduct;
+  locale: Locale;
+  t: ProductT;
+  priority: boolean;
+  headingLevel: 2 | 3;
+}) {
+  const stockLabel =
+    p.stock === "out_of_stock"
+      ? t("outOfStock")
+      : p.stock === "low_stock"
+        ? p.quantity !== undefined
+          ? t("lowStock", { count: p.quantity })
+          : t("lowStockShort")
+        : t("inStock");
+  const discount =
+    p.price !== null && p.compareAt
+      ? t("discount", { percent: Math.round((1 - p.price / p.compareAt) * 100) })
+      : undefined;
+  const compare: CompareAtProps = p.compareAt
+    ? { compareAt: p.compareAt, compareAtLabel: t("previousPrice") }
+    : {};
+  return (
+    <ProductCard
+      href={href(p.path, locale)}
+      // Product text stays English on /bn at launch (HANDOFF §2).
+      title={p.title}
+      image={
+        p.image ? (
+          <Image
+            src={p.image}
+            alt=""
+            width={404}
+            height={340}
+            sizes={SIZES}
+            priority={priority}
+            // SVG needs no resizing (and Next only optimises raster images).
+            unoptimized={p.image.endsWith(".svg")}
+            className="size-full object-contain"
+          />
+        ) : (
+          <NoPhoto label={t("noPhoto")} />
+        )
+      }
+      specs={p.specs}
+      price={p.price}
+      priceOnRequestLabel={t("callForPrice")}
+      {...compare}
+      {...(discount ? { discountLabel: discount } : {})}
+      stock={p.stock}
+      stockLabel={stockLabel}
+      headingLevel={headingLevel}
+    />
+  );
+}
+
+/**
+ * Product card grid (T-01 Featured, T-02 listing). Out-of-stock cards have no discount badge
+ * (ProductCard rule); call-for-price cards show the label and no Add to cart. The cart action
+ * arrives with the cart (Day 4) and Notify me with the stock-state UI (issue 184).
+ */
+export function ProductGrid({
+  products,
+  locale,
+  t,
+  priorityCount = 0,
+  headingLevel = 3,
+  className,
+}: {
+  products: readonly CardProduct[];
+  locale: Locale;
+  t: ProductT;
+  /** First N images load eagerly (above the fold on the page that uses the grid). */
+  priorityCount?: number;
+  headingLevel?: 2 | 3;
+  className?: string;
+}) {
+  return (
+    <ul
+      className={cx(
+        "grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5",
+        className,
+      )}
+      data-testid="product-grid"
+    >
+      {products.map((p, i) => (
+        <li key={p.id} data-stock={p.stock}>
+          <ProductItem
+            p={p}
+            locale={locale}
+            t={t}
+            priority={i < priorityCount}
+            headingLevel={headingLevel}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}

@@ -90,6 +90,21 @@ medusaIntegrationTestRunner({
         // Other metadata keys are kept.
         expect(saved.metadata!.pickup_ready).toBeTruthy();
 
+        // A pickup-ready save through the core order route (the admin widget sends only
+        // `pickup_ready`) must keep the COD calls: Medusa merges metadata keys.
+        const pickup = await call("post", `/admin/orders/${o.id}`, sales.headers, {
+          metadata: { pickup_ready: { at: "2026-12-10T09:00:00Z", by: sales.user.id } },
+        });
+        expect(pickup.status).toBe(200);
+        const merged = await getContainer()
+          .resolve(Modules.ORDER)
+          .retrieveOrder(o.id, { select: ["metadata"] });
+        expect(merged.metadata!.cod_call).toEqual(calls);
+        expect(merged.metadata!.pickup_ready).toEqual({
+          at: "2026-12-10T09:00:00Z",
+          by: sales.user.id,
+        });
+
         const entries = await getContainer()
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "order.cod_call", entity_id: o.id });

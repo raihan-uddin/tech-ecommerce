@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildSnapshot } from "../src/extract.ts";
-import { mergeCatalogue, parseAttributes, sameModel, type MergeInputs } from "../src/merge.ts";
+import {
+  mergeCatalogue,
+  parseAttributes,
+  sameModel,
+  warrantyMonths,
+  type MergeInputs,
+} from "../src/merge.ts";
 import { renderReport } from "../src/report.ts";
 import { brands, categories, erpRow, placeholder, policy, research, snap } from "./fixtures.ts";
 
@@ -138,7 +144,7 @@ describe("merge precedence (#62)", () => {
   it("ERP wins for prices, code and cost; trusted research wins for name, brand, model, category, copy", () => {
     const [m] = run({
       products: [snap({ sell_price: "1200.00", code: "HFW1230S" })],
-      research: [research({ erp_sell_price: "1000.00" })],
+      research: [research()],
     });
     expect(m).toMatchObject({
       sku: "HFW1230S",
@@ -153,7 +159,6 @@ describe("merge precedence (#62)", () => {
       status: "published",
       conflicts: [],
     });
-    expect(m!.flags).toContain("price_changed_since_research");
     expect(m!.stock.trusted).toBe(false);
   });
 
@@ -222,9 +227,52 @@ describe("merge precedence (#62)", () => {
     });
   });
 
-  it("discontinued products are never ready", () => {
+  it("drops key_specs from low-confidence (inferred) research; trusted specs stay", () => {
+    const [low] = run({ research: [research({ confidence: "low" })] });
+    expect(low!.content!.key_specs).toEqual({});
+    expect(low!.flags).toContain("low_confidence_specs_dropped");
+    const [high] = run({ research: [research()] });
+    expect(high!.content!.key_specs).toEqual({ Resolution: "2MP" });
+  });
+
+  it("an unparseable manufacturer image URL is flagged and not a photo; the merge goes on", () => {
+    const [m] = run({
+      research: [research({ image_url: "not a url" })],
+      policy: { ...policy, blockedImageHosts: new Set(["example.com"]) },
+    });
+    expect(m!.flags).toEqual(
+      expect.arrayContaining(["manufacturer_image_url_invalid", "missing_photo"]),
+    );
+    expect(m).toMatchObject({ status: "published", indexed: false });
+  });
+
+  it.each(["javascript:alert(1)", "data:image/png;base64,AAAA", "ftp://example.org/a.png"])(
+    "a non-web image URL (%s) is invalid and not a photo",
+    (url) => {
+      const [m] = run({ research: [research({ image_url: url })] });
+      expect(m!.flags).toEqual(
+        expect.arrayContaining(["manufacturer_image_url_invalid", "missing_photo"]),
+      );
+      expect(m!.indexed).toBe(false);
+    },
+  );
+
+  it("a trusted manufacturer image on a never-fetched host is not a photo (owner, 3 Dec)", () => {
+    const blocked = { ...policy, blockedImageHosts: new Set(["example.com"]) };
+    const [m] = run({ research: [research()], policy: blocked });
+    expect(m!.indexed).toBe(false);
+    expect(m!.metadata).toMatchObject({ needs_photo: true, seo_noindex: true });
+    expect(m!.flags).toEqual(
+      expect.arrayContaining(["manufacturer_image_host_blocked", "missing_photo"]),
+    );
+    const [ok] = run({ research: [research()] });
+    expect(ok!.indexed).toBe(true);
+  });
+
+  it("discontinued by the maker stays published, flagged for the post-count rule", () => {
     const [m] = run({ research: [research({ discontinued: true })] });
-    expect(m!.status).toBe("discontinued");
+    expect(m).toMatchObject({ status: "published", published: true });
+    expect(m!.metadata.manufacturer_discontinued).toBe(true);
   });
 
   it("flags model conflicts but tolerates punctuation and prefixes", () => {
@@ -266,6 +314,28 @@ describe("merge precedence (#62)", () => {
     });
     expect(out.map((m) => m.handle)).toEqual(["dahua-dh-ipc-hfw1230s", "dahua-dh-ipc-hfw1230s-2"]);
     expect(out.every((m) => m.flags.includes("possible_duplicate"))).toBe(true);
+  });
+});
+
+describe("warranty (lead, 3 Dec)", () => {
+  it("accepts the usual month periods and 365/730 days; anything else is unclear", () => {
+    expect(warrantyMonths(null)).toEqual({ months: null, unclear: false });
+    for (const m of [6, 12, 18, 24, 36, 48, 60])
+      expect(warrantyMonths(m)).toEqual({ months: m, unclear: false });
+    expect(warrantyMonths(365)).toEqual({ months: 12, unclear: false });
+    expect(warrantyMonths(730)).toEqual({ months: 24, unclear: false });
+    // Day-style values must never go live as months.
+    for (const odd of [7, 15, 30, 0, -1, 1, 3, 90, 400, 1095, 1.5])
+      expect(warrantyMonths(odd)).toEqual({ months: null, unclear: true });
+  });
+
+  it("the merged product carries months and flags unclear values", () => {
+    const [days, odd] = run({
+      products: [snap({ id: 1, warranty: "365" }), snap({ id: 2, code: "DH-X2", warranty: "90" })],
+    });
+    expect(days!.warranty).toBe(12);
+    expect(odd!.warranty).toBeNull();
+    expect(odd!.flags).toContain("warranty_unclear");
   });
 });
 

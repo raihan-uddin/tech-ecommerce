@@ -1,6 +1,270 @@
-import { notFound } from "next/navigation";
+import { Breadcrumb, cx, formatNumber, Pagination } from "@technova/ui";
+import type { Metadata } from "next";
+import type { Locale } from "next-intl";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { notFound, permanentRedirect } from "next/navigation";
+import { ListingControls } from "../../../components/category/ListingControls.tsx";
+import {
+  findProduct,
+  ProductPage,
+  productMetadata,
+} from "../../../components/product/ProductPage.tsx";
+import { ProductGrid } from "../../../components/ProductGrid.tsx";
+import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
+import { routing } from "../../../i18n/routing.ts";
+import { buildCategoryTree, href, type CategoryNode } from "../../../lib/catalog/categories.ts";
+import {
+  applyListing,
+  listingQuery,
+  listingSeo,
+  parseListing,
+  type ListingState,
+} from "../../../lib/catalog/listing.ts";
+import { toCardProduct, type ProductRecord } from "../../../lib/catalog/products.ts";
+import { listCategories } from "../../../lib/data/categories.ts";
+import { listProducts } from "../../../lib/data/products.ts";
+import { site, siteUrl } from "../../../lib/site.ts";
 
-// Unknown paths inside a locale render the localised not-found page (with <html lang>).
-export default function CatchAll() {
-  notFound();
+// Category listing: /{category} and /{category}/{sub} (technical-seo-spec §2; T-02 198:1875,
+// M03 27:15015). Products sort and page in the app until Meilisearch (issue 161) takes over, so
+// in-stock-first holds across pages. Product pages (/{product}) resolve here too, after the
+// category check (components/product/ProductPage.tsx).
+
+/** Products per Store API call while loading a whole category for in-app sorting. */
+const PAGE = 200;
+/** Above this, in-app sorting gets heavy: log it so Meilisearch (issue 161) is prioritised. */
+const WARN_ABOVE = 500;
+
+async function loadCategoryProducts(categoryIds: string[]): Promise<ProductRecord[]> {
+  const all: ProductRecord[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const { products, count } = await listProducts({ categoryIds, limit: PAGE, offset });
+    all.push(...products);
+    if (offset === 0 && count > WARN_ABOVE) {
+      console.warn(
+        `category listing: ${count} products in [${categoryIds.join(",")}], sorted in app`,
+      );
+    }
+    if (!products.length || all.length >= count) return all;
+  }
+}
+
+type Props = PageProps<"/[locale]/[...rest]">;
+
+interface Resolved {
+  node: CategoryNode;
+  parent?: CategoryNode;
+}
+
+async function resolve(segments: string[], locale: Locale): Promise<Resolved | null> {
+  if (segments.length > 2) return null;
+  const tree = buildCategoryTree(await listCategories(), locale);
+  const path = `/${segments.join("/")}`;
+  for (const top of tree) {
+    if (top.path === path) return { node: top };
+    const child = top.children.find((c) => c.path === path);
+    if (child) return { node: child, parent: top };
+  }
+  // Right handle under the wrong (or no) parent: send it to its one canonical URL.
+  const last = segments.at(-1);
+  for (const top of tree) {
+    const hit = top.handle === last ? top : top.children.find((c) => c.handle === last);
+    if (hit) permanentRedirect(href(hit.path, locale));
+  }
+  return null;
+}
+
+async function load(params: Props["params"], searchParams: Props["searchParams"]) {
+  const [{ locale, rest }, query] = await Promise.all([params, searchParams]);
+  const state = parseListing(query);
+  const resolved = await resolve(rest, locale as Locale);
+  if (!state || !resolved) notFound();
+  const ids = [resolved.node.id, ...resolved.node.children.map((c) => c.id)];
+  const products = await loadCategoryProducts(ids);
+  const listing = applyListing(products.map(toCardProduct), state);
+  // Out-of-range page: 404 (page 1 of an empty category is fine).
+  if (state.page > listing.totalPages) notFound();
+  return { locale: locale as Locale, state, ...resolved, listing, total: products.length };
+}
+
+async function productFor(params: Props["params"]) {
+  const { locale, rest } = await params;
+  return findProduct(rest, locale as Locale);
+}
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const product = await productFor(params);
+  if (product) return productMetadata(product, (await params).locale as Locale);
+  const { locale, node, state, total } = await load(params, searchParams);
+  const t = await getTranslations({ locale, namespace: "category" });
+  const seo = listingSeo(state);
+  return {
+    // No "(Month Year)" until there is a real "prices updated" stamp (product owner).
+    title: t("title", { category: node.name }),
+    description: t("metaDescription", {
+      category: node.name,
+      store: site.name,
+      count: formatNumber(total),
+    }),
+    alternates: pageAlternates(node.path, locale, siteUrl(), routing.locales, seo.canonicalQuery),
+    ...(seo.noindex ? { robots: { index: false, follow: true } } : {}),
+  };
+}
+
+function jsonLd(data: unknown) {
+  return (
+    <script
+      type="application/ld+json"
+      // JSON.stringify output with "<" escaped cannot close the script element.
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }}
+    />
+  );
+}
+
+export default async function CategoryPage({ params, searchParams }: Props) {
+  const product = await productFor(params);
+  if (product) {
+    const locale = (await params).locale as Locale;
+    setRequestLocale(locale);
+    return <ProductPage found={product} locale={locale} />;
+  }
+  const { locale, state, node, parent, listing, total } = await load(params, searchParams);
+  setRequestLocale(locale);
+  const [t, tCommon, tProduct] = await Promise.all([
+    getTranslations({ locale, namespace: "category" }),
+    getTranslations({ locale, namespace: "common" }),
+    getTranslations({ locale, namespace: "product" }),
+  ]);
+  const origin = siteUrl();
+  const basePath = href(node.path, locale);
+  const crumbs = [
+    { label: tCommon("home"), href: href("/", locale), path: "/" },
+    ...(parent ? [{ label: parent.name, href: href(parent.path, locale), path: parent.path }] : []),
+    { label: node.name, path: node.path },
+  ];
+  // Chips: sub-categories of this category, or the siblings of a sub-category.
+  const chipsOf = parent ?? node;
+  const chips = chipsOf.children.length ? [chipsOf, ...chipsOf.children] : [];
+  const sortLabels: Record<ListingState["sort"], string> = {
+    recommended: t("sortRecommended"),
+    price_asc: t("sortPriceAsc"),
+    price_desc: t("sortPriceDesc"),
+    newest: t("sortNewest"),
+  };
+  const to = listing.from + listing.items.length - 1;
+
+  return (
+    <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5">
+      {jsonLd({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        itemListElement: crumbs.map((c, i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          name: c.label,
+          item: localeUrl(c.path, locale, origin),
+        })),
+      })}
+      {jsonLd({
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        numberOfItems: listing.total,
+        itemListElement: listing.items.map((p, i) => ({
+          "@type": "ListItem",
+          position: listing.from + i,
+          url: localeUrl(p.path, locale, origin),
+          name: p.title,
+        })),
+      })}
+
+      <Breadcrumb
+        label={t("breadcrumb")}
+        items={crumbs.map(({ label, href }) => ({ label, href }))}
+      />
+
+      <header className="flex flex-col gap-3.5 rounded-card border border-line-default bg-surface-card p-6">
+        <h1 className="text-h1 text-fg-primary">{t("title", { category: node.name })}</h1>
+        <p className="text-body text-fg-secondary">
+          {t("count", { count: total, n: formatNumber(total) })}
+        </p>
+        {chips.length ? (
+          <nav aria-label={t("subcategories")}>
+            <ul className="flex flex-wrap gap-2">
+              {chips.map((c) => {
+                const current = c.id === node.id;
+                return (
+                  <li key={c.id}>
+                    <a
+                      href={href(c.path, locale)}
+                      aria-current={current ? "page" : undefined}
+                      className={cx(
+                        "inline-flex min-h-11 items-center rounded-full border px-3.5 text-body font-medium md:min-h-9",
+                        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                        current
+                          ? "border-brand-primary bg-brand-primary-soft text-brand-primary-text"
+                          : "border-line-default bg-surface-card text-fg-secondary hover:border-brand-primary",
+                      )}
+                    >
+                      {c.name}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        ) : null}
+      </header>
+
+      <section aria-labelledby="listing-heading" className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-4">
+          <h2 id="listing-heading" className="text-body text-fg-secondary" aria-live="polite">
+            {listing.total
+              ? t("showing", {
+                  from: formatNumber(listing.from),
+                  to: formatNumber(to),
+                  total: formatNumber(listing.total),
+                })
+              : t("count", { count: 0, n: "0" })}
+          </h2>
+          <ListingControls
+            action={basePath}
+            sort={state.sort}
+            limit={String(state.limit)}
+            inStock={state.inStock}
+            sortOptions={(Object.keys(sortLabels) as ListingState["sort"][]).map((s) => ({
+              value: s,
+              label: sortLabels[s],
+            }))}
+            limitOptions={["20", "40", "60"].map((v) => ({ value: v, label: v }))}
+            labels={{
+              filters: t("filters"),
+              availability: t("availability"),
+              inStockOnly: t("inStockOnly"),
+              sort: t("sort"),
+              show: t("show"),
+              apply: t("apply"),
+            }}
+          />
+        </div>
+
+        {listing.items.length ? (
+          <ProductGrid products={listing.items} locale={locale} t={tProduct} priorityCount={2} />
+        ) : (
+          <p className="text-fg-secondary">{state.inStock ? t("emptyFiltered") : t("empty")}</p>
+        )}
+
+        <Pagination
+          page={state.page}
+          totalPages={listing.totalPages}
+          basePath={basePath}
+          query={listingQuery(state)}
+          label={t("pagination")}
+          previousLabel={t("previous")}
+          nextLabel={t("next")}
+          pageLabel={t("page")}
+          className="self-center"
+        />
+      </section>
+    </main>
+  );
 }

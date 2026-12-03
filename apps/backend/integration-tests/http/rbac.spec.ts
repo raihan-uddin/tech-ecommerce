@@ -44,7 +44,7 @@ const PROBES: Probe[] = [
   { key: "refunds.create", method: "post", path: () => "/admin/payments/pay_missing/refund" },
   { key: "customers.view", method: "get", path: () => "/admin/customers" },
   { key: "settings.view", method: "get", path: () => "/admin/tax-regions" },
-  { key: "settings.edit", method: "post", path: () => "/admin/tax-regions", body: {} },
+  { key: "settings.edit", method: "post", path: () => "/admin/shipping-profiles", body: {} },
   {
     key: "payments.mark_paid",
     method: "post",
@@ -185,6 +185,25 @@ medusaIntegrationTestRunner({
         expect((await call("get", "/admin/customers?limit=500", accounts.headers)).data.limit).toBe(
           500,
         );
+      });
+
+      it("core tax-rate and tax-region writes are blocked for everyone, the Owner too: use Settings → Tax", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        for (const path of ["/admin/tax-rates", "/admin/tax-regions"]) {
+          expect((await call("get", path, owner.headers)).status).toBe(200);
+        }
+        const rate = await call("post", "/admin/tax-rates", owner.headers, {
+          name: "VAT",
+          code: "vat2",
+          rate: 5,
+        });
+        const region = await call("post", "/admin/tax-regions", owner.headers, {
+          country_code: "in",
+        });
+        for (const res of [rate, region]) {
+          expect(res.status).toBe(403);
+          expect(res.data.message).toBe("Tax is managed in Settings → Tax.");
+        }
       });
 
       it("no role, disabled accounts and core /rbac routes are refused; public routes still work", async () => {

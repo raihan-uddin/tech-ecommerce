@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { listClients, loadClient } from "../src/index.ts";
+import {
+  bdMobile,
+  businessSettingsSchema,
+  defaultSettings,
+  SETTINGS_SCHEMAS,
+  validateSetting,
+} from "../src/settings.ts";
+
+describe("shop settings schemas (#367)", () => {
+  it.each(listClients())("%s: the seed values are valid for every key", (id) => {
+    const settings = defaultSettings(loadClient(id));
+    for (const [key, schema] of Object.entries(SETTINGS_SCHEMAS)) {
+      const result = schema.safeParse(settings[key as keyof typeof settings]);
+      expect([key, result.success]).toEqual([key, true]);
+    }
+    expect(settings.business.highlights).toEqual([]);
+    expect(settings.business.hotline).toBe(loadClient(id).seed.contact.phone);
+  });
+
+  it("validates formats: BD mobile, email, URL, TIN, BIN, time, highlights", () => {
+    for (const ok of ["01832-298761", "01609254301", "+8801832298761", "0183 229 8761"]) {
+      expect(bdMobile.safeParse(ok).success).toBe(true);
+    }
+    for (const bad of ["01232298761", "0183229876", "12345", "phone"]) {
+      expect(bdMobile.safeParse(bad).success).toBe(false);
+    }
+    const base = defaultSettings(loadClient(listClients()[0])).business;
+    const bad = (patch: object) => !businessSettingsSchema.safeParse({ ...base, ...patch }).success;
+    expect(bad({ emails: { info: "not-an-email", sales: null, support: null } })).toBe(true);
+    expect(bad({ legal: { ...base.legal, tin: "123" } })).toBe(true);
+    expect(bad({ legal: { ...base.legal, bin: "1234567890123" } })).toBe(false);
+    expect(bad({ social: { ...base.social, facebook: "not a url" } })).toBe(true);
+    expect(bad({ highlights: Array(5).fill({ en: "x", bn: "" }) })).toBe(true);
+    expect(bad({ extra: 1 })).toBe(true);
+    expect(
+      bad({ opening_hours: [{ day: "fri", open: "25:00", close: null, closed: false }] }),
+    ).toBe(true);
+  });
+
+  it("validateSetting gives readable errors and refuses unknown keys", () => {
+    expect(validateSetting("nope", {})).toEqual({ ok: false, error: "Unknown setting: nope" });
+    const r = validateSetting("tax", { vat_rate_pct: 101, prices_include_tax: true });
+    expect(r.ok).toBe(false);
+    expect(validateSetting("order_alerts", { emails: ["a@b.co"] })).toEqual({
+      ok: true,
+      value: { emails: ["a@b.co"] },
+    });
+  });
+
+  it("couriers: https tracking templates with {tracking_number}, known slugs only", () => {
+    const ok = "https://track.example.test/p?id={tracking_number}";
+    const v = (templates: object) =>
+      validateSetting("couriers", { tracking_url_templates: templates }).ok;
+    expect(v({})).toBe(true);
+    expect(v({ pathao: ok, steadfast: ok })).toBe(true);
+    expect(v({ pathao: "http://track.example.test/p?id={tracking_number}" })).toBe(false);
+    expect(v({ pathao: "javascript:alert(1)//{tracking_number}" })).toBe(false);
+    expect(v({ pathao: "https://track.example.test/p" })).toBe(false);
+    expect(v({ unknown_courier: ok })).toBe(false);
+    expect(v({ other: ok })).toBe(false);
+  });
+});
