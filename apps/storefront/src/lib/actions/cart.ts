@@ -1,18 +1,24 @@
 "use server";
 
 import { FetchError } from "@medusajs/js-sdk";
+import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { backendClientHeaders } from "../backend-headers.ts";
+import { CART_COOKIE } from "../cart.ts";
+import { toCartView, type CartView } from "../cart-view.ts";
 import { getRegion } from "../data/regions.ts";
 import { medusa } from "../medusa.ts";
 
-// Minimal add-to-cart for the product page (Day 3). The cart page, drawer and checkout (Day 4)
-// read the same cookie. Uncached: cart calls never go through storeGet's cache.
+// Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
+// Medusa checks stock and price on every call: a quantity above stock, or a call-for-price variant
+// (it has no cash price), is refused there and shown as an error here.
 
-const CART_COOKIE = "tn_cart";
 const MAX_QUANTITY = 999;
 
-export type AddToCartState = { status: "idle" | "added" | "error" };
+export type AddToCartState =
+  { status: "idle" | "error" } | { status: "added"; cart: CartView; at: number };
+
+export type LineState = { status: "idle" | "error" | "stock" };
 
 async function newCart(headers: Record<string, string>): Promise<string> {
   const region = await getRegion();
@@ -27,33 +33,78 @@ async function newCart(headers: Record<string, string>): Promise<string> {
   return cart.id;
 }
 
+const quantityOf = (form: FormData, min: number) => {
+  const q = Number(form.get("quantity") ?? 1);
+  return Number.isInteger(q) && q >= min && q <= MAX_QUANTITY ? q : null;
+};
+
+/** Medusa's 400 for "not enough stock" (core message: "… does not have the required inventory"). */
+const isStockError = (err: unknown) =>
+  err instanceof FetchError && err.status === 400 && /inventory|stock/i.test(err.message);
+
 export async function addToCart(_prev: AddToCartState, form: FormData): Promise<AddToCartState> {
   const variantId = form.get("variant_id");
-  const quantity = Number(form.get("quantity") ?? 1);
-  if (typeof variantId !== "string" || !variantId) return { status: "error" };
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
-    return { status: "error" };
-  }
+  const quantity = quantityOf(form, 1);
+  if (typeof variantId !== "string" || !variantId || quantity === null) return { status: "error" };
   const item = { variant_id: variantId, quantity };
   try {
     // The shopper's IP (per-shopper rate limit) and customer session, not the server's.
     const headers = await backendClientHeaders();
     const existing = (await cookies()).get(CART_COOKIE)?.value;
+    let cart;
     try {
-      await medusa().store.cart.createLineItem(
+      ({ cart } = await medusa().store.cart.createLineItem(
         existing ?? (await newCart(headers)),
         item,
         {},
         headers,
-      );
+      ));
     } catch (err) {
       // A cart that was completed or deleted: start a new one once.
       if (!(existing && err instanceof FetchError && err.status === 404)) throw err;
-      await medusa().store.cart.createLineItem(await newCart(headers), item, {}, headers);
+      ({ cart } = await medusa().store.cart.createLineItem(
+        await newCart(headers),
+        item,
+        {},
+        headers,
+      ));
     }
-    return { status: "added" };
+    // `at` makes every add a new state, so the drawer reopens on a second add of the same item.
+    return { status: "added", cart: toCartView(cart), at: Date.now() };
   } catch (err) {
     console.error("add to cart failed", err);
     return { status: "error" };
   }
+}
+
+async function lineCall(
+  form: FormData,
+  call: (cartId: string, lineId: string, h: Record<string, string>) => Promise<unknown>,
+): Promise<LineState> {
+  const cartId = (await cookies()).get(CART_COOKIE)?.value;
+  const lineId = form.get("line_id");
+  if (!cartId || typeof lineId !== "string" || !lineId) return { status: "error" };
+  try {
+    await call(cartId, lineId, await backendClientHeaders());
+    refresh();
+    return { status: "idle" };
+  } catch (err) {
+    if (isStockError(err)) return { status: "stock" };
+    console.error("cart line update failed", err);
+    return { status: "error" };
+  }
+}
+
+export async function updateLine(_prev: LineState, form: FormData): Promise<LineState> {
+  const quantity = quantityOf(form, 1);
+  if (quantity === null) return { status: "error" };
+  return lineCall(form, (cartId, lineId, h) =>
+    medusa().store.cart.updateLineItem(cartId, lineId, { quantity }, {}, h),
+  );
+}
+
+export async function removeLine(_prev: LineState, form: FormData): Promise<LineState> {
+  return lineCall(form, (cartId, lineId, h) =>
+    medusa().store.cart.deleteLineItem(cartId, lineId, {}, h),
+  );
 }
