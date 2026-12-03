@@ -261,6 +261,10 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/demand/requests", need: key("demand.view") },
   { methods: ["POST"], path: "/admin/demand/alerts/:id", need: key("demand.edit") },
   { methods: ["POST"], path: "/admin/demand/requests/:id", need: key("demand.edit") },
+  // Stock count upload (#318): Owner, Manager, Warehouse / Stock (and break-glass Developer).
+  { methods: ["GET"], path: "/admin/stock-count/template", need: key("stock.edit") },
+  { methods: ["POST"], path: "/admin/stock-count/preview", need: key("stock.edit") },
+  { methods: ["POST"], path: "/admin/stock-count/apply", need: key("stock.edit") },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
   { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },

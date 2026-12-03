@@ -3,6 +3,7 @@ import {
   COURIER_SLUGS,
   couriersSettingsSchema,
   orderAlertsSettingsSchema,
+  stockSettingsSchema,
   taxSettingsSchema,
   type BusinessSettings,
   type ShopSettings,
@@ -17,6 +18,12 @@ import type { MyPermissions } from "./permissions";
 export type { BusinessSettings };
 export type TaxSettings = ShopSettings["tax"];
 export type OrderAlerts = ShopSettings["order_alerts"];
+export type StockSettings = ShopSettings["stock"];
+export type DemandSettings = ShopSettings["demand"];
+
+/** What the server uses until the shop saves its own: in stock from 4, both forms on. */
+export const STOCK_DEFAULT: StockSettings = { in_stock_min: 4 };
+export const DEMAND_DEFAULT: DemandSettings = { notify_me: true, product_requests: true };
 export type Weekday = BusinessSettings["opening_hours"][number]["day"];
 
 /** Bangladesh week order (the weekend is Friday). */
@@ -172,6 +179,24 @@ export function businessErrors(b: BusinessSettings): Record<string, Text> {
 export function taxErrors(t: TaxSettings): Record<string, Text> {
   const r = taxSettingsSchema.safeParse(t);
   return r.success ? {} : issuesByPath(r.error.issues);
+}
+
+export function stockErrors(s: StockSettings): Record<string, Text> {
+  const r = stockSettingsSchema.safeParse(s);
+  return r.success ? {} : issuesByPath(r.error.issues);
+}
+
+/** The three states for a threshold, in staff words (shown under the field). */
+export function thresholdHelp(min: number): Text {
+  return min > 1
+    ? {
+        en: `${min} or more: In stock. 1 to ${min - 1}: Low stock. 0: Out of stock.`,
+        bn: `${min} বা তার বেশি: স্টকে আছে। 1 থেকে ${min - 1}: স্টক সীমিত। 0: স্টকে নেই।`,
+      }
+    : {
+        en: "1 or more: In stock. 0: Out of stock. Nothing shows as Low stock.",
+        bn: "1 বা তার বেশি: স্টকে আছে। 0: স্টকে নেই। কোনো পণ্য স্টক সীমিত দেখাবে না।",
+      };
 }
 
 /** Order-alert emails typed one per line or comma-separated. */

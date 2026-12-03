@@ -123,11 +123,10 @@ async function actorEmail(container: MedusaContainer, userId: string | null) {
   return user?.email ?? null;
 }
 
-/** Writes one entry (secrets masked). Throws on failure: callers decide fail-closed or retry. */
-export async function recordAudit(container: MedusaContainer, input: AuditInput) {
-  return container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE).createAuditEntries({
+function entryOf(input: AuditInput, actorEmail: string | null) {
+  return {
     actor_user_id: input.actor.user_id,
-    actor_email: await actorEmail(container, input.actor.user_id),
+    actor_email: actorEmail,
     actor_role: input.actor.role,
     ip: input.actor.ip ?? null,
     user_agent: input.actor.user_agent?.slice(0, 512) ?? null,
@@ -137,7 +136,27 @@ export async function recordAudit(container: MedusaContainer, input: AuditInput)
     before: storable(input.before),
     after: storable(input.after),
     source: input.source ?? "medusa",
-  });
+  };
+}
+
+/** Writes one entry (secrets masked). Throws on failure: callers decide fail-closed or retry. */
+export async function recordAudit(container: MedusaContainer, input: AuditInput) {
+  return container
+    .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+    .createAuditEntries(entryOf(input, await actorEmail(container, input.actor.user_id)));
+}
+
+/** Many entries by one actor in one write (a stock count batch, #318). Throws on failure. */
+export async function recordAudits(
+  container: MedusaContainer,
+  actor: AuditActor,
+  inputs: Omit<AuditInput, "actor">[],
+) {
+  if (!inputs.length) return [];
+  const email = await actorEmail(container, actor.user_id);
+  return container
+    .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+    .createAuditEntries(inputs.map((i) => entryOf({ ...i, actor }, email)));
 }
 
 export const AUDIT_RETRY_DELAYS_MS = [200, 1000, 5000];
