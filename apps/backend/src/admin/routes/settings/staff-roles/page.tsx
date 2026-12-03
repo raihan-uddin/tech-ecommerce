@@ -23,7 +23,7 @@ import { ApiPending, Help, NoAccess, PageHeader } from "../../../components/noti
 import { shortDay } from "../../../lib/dates";
 import { useLang } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
-import { apiDelete, apiGet, apiPost, errorMessage, isApiMissing } from "../../../lib/sdk";
+import { apiDelete, apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
 import {
   assignableRoles,
   canCant,
@@ -135,7 +135,7 @@ function InviteDrawer({ roles }: { roles: RoleInfo[] }) {
       setEmail("");
       setRoleKey("");
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
   return (
     <Drawer open={open} onOpenChange={setOpen}>
@@ -196,7 +196,7 @@ function ChangeRoleDrawer(props: {
       qc.invalidateQueries({ queryKey: ["staff"] });
       props.onOpenChange(false);
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
   return (
     <Drawer open={props.open} onOpenChange={props.onOpenChange}>
@@ -259,7 +259,7 @@ function StaffTableRow(props: {
       );
       qc.invalidateQueries({ queryKey: ["staff"] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
 
   async function setActive(on: boolean) {
@@ -396,7 +396,7 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
       );
       qc.invalidateQueries({ queryKey: ["invites"] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
   if (!pending.length) return null;
   return (
@@ -487,7 +487,7 @@ const StaffRolesPage = () => {
         {staffQ.data?.pending && <ApiPending api="GET /admin/staff" />}
         {staffQ.isError && (
           <div className="px-6 py-4">
-            <Text className="text-ui-fg-error">{errorMessage(staffQ.error)}</Text>
+            <Text className="text-ui-fg-error">{t(errorText(staffQ.error))}</Text>
           </div>
         )}
         <Table>
