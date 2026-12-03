@@ -29,6 +29,14 @@ test("in-stock product: title, breadcrumb, price, Product + Offer JSON-LD, canon
   await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
   const ld = await ldTypes(page);
   expect(ld.map((x) => x["@type"])).toEqual(["BreadcrumbList", "Product"]);
+  // Category trail from the Store API (#735: Medusa drops `categories.id`, only `*categories` works).
+  expect((ld[0].itemListElement as { name: string }[]).map((x) => x.name).slice(1, -1)).toEqual([
+    "CCTV Camera",
+    "IP Camera",
+  ]);
+  await expect(
+    page.getByRole("navigation", { name: /breadcrumb/i }).getByRole("link", { name: "IP Camera" }),
+  ).toBeVisible();
   expect(ld[1].offers).toMatchObject({
     priceCurrency: "BDT",
     price: 2350,

@@ -40,8 +40,15 @@ createServer((req, res) => {
       if (catIds.length) list = list.filter((p) => p.categories.some((c) => catIds.includes(c.id)));
       if (q.get("order") === "-created_at")
         list = [...list].sort((a, b) => b.created_at.localeCompare(a.created_at));
+      // Medusa 2.23.1 returns categories only for `*categories`; `categories.id` and
+      // `+categories.id` are dropped silently (#735). Mirror that so a wrong field list fails here.
+      const fields = q.get("fields");
+      const page = list.slice(offset, offset + limit);
       return json(res, 200, {
-        products: list.slice(offset, offset + limit),
+        products:
+          fields && !fields.split(",").includes("*categories")
+            ? page.map((p) => ({ ...p, categories: undefined }))
+            : page,
         count: list.length,
         limit,
         offset,
