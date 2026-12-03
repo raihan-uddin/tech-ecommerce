@@ -2,7 +2,8 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../lib/audit/actor";
-import { canRedirectFrom, normalizeRedirectPath } from "../../../lib/redirects";
+import { loadClient } from "../../../lib/client";
+import { canRedirectFrom, hasLocalePrefix, normalizeRedirectPath } from "../../../lib/redirects";
 import { REDIRECT_MODULE } from "../../../modules/redirect";
 import type RedirectModuleService from "../../../modules/redirect/service";
 import {
@@ -15,7 +16,7 @@ const path = z.string().transform((v, ctx) => {
   if (p) return p;
   ctx.addIssue({
     code: "custom",
-    message: "Enter a path on this site that starts with / (no domain, no ? or #, not under /bn).",
+    message: "Enter a path on this site that starts with / (no domain, no ? or #).",
   });
   return z.NEVER;
 });
@@ -63,6 +64,16 @@ export async function POST(
   req: MedusaRequest<z.infer<typeof CreateRedirectBody>>,
   res: MedusaResponse,
 ) {
+  // Rules have no locale prefix: not /bn/…, and not the default locale's /en/… either.
+  const client = (await loadClient()) as unknown as { locales: string[]; defaultLocale: string };
+  const locales = [client.defaultLocale, ...client.locales];
+  const { from_path, to_path } = req.validatedBody;
+  if (hasLocalePrefix(from_path, locales) || hasLocalePrefix(to_path, locales)) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `Leave out the language prefix (/${locales.join(", /")}): one rule covers every language.`,
+    );
+  }
   const { result } = await createRedirectWorkflow(req.scope).run({
     input: { data: req.validatedBody, actor: auditActor(req) },
   });

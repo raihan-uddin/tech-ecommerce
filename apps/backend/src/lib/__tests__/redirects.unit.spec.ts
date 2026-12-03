@@ -1,4 +1,9 @@
-import { canRedirectFrom, normalizeRedirectPath, redirectLoops } from "../redirects";
+import {
+  canRedirectFrom,
+  hasLocalePrefix,
+  normalizeRedirectPath,
+  redirectLoops,
+} from "../redirects";
 
 describe("normalizeRedirectPath", () => {
   it("keeps a site path, trimmed and without a trailing slash", () => {
@@ -6,6 +11,14 @@ describe("normalizeRedirectPath", () => {
     expect(normalizeRedirectPath("/Old/Path//")).toBe("/Old/Path");
     expect(normalizeRedirectPath("/")).toBe("/");
     expect(normalizeRedirectPath("/ক্যামেরা")).toBe("/ক্যামেরা");
+  });
+
+  it("stores a percent-encoded path decoded, so it is matched and never encoded twice", () => {
+    expect(normalizeRedirectPath(encodeURI("/ক্যামেরা/পুরোনো"))).toBe("/ক্যামেরা/পুরোনো");
+    expect(normalizeRedirectPath("/old%2Dpage")).toBe("/old-page");
+    // A broken escape, or an escape that hides a space, is refused.
+    expect(normalizeRedirectPath("/%E0%A4%A")).toBeNull();
+    expect(normalizeRedirectPath("/a%20b")).toBeNull();
   });
 
   it("refuses anything that is not a path on this site", () => {
@@ -20,13 +33,26 @@ describe("normalizeRedirectPath", () => {
       "/a#b",
       "/a b",
       "/a\nb",
-      "/bn",
-      "/bn/x",
       `/${"x".repeat(500)}`,
       5,
       null,
     ];
     for (const v of bad) expect(normalizeRedirectPath(v)).toBeNull();
+  });
+});
+
+describe("hasLocalePrefix", () => {
+  const locales = ["en", "bn"];
+  it("finds every locale of the shop, the default one included", () => {
+    for (const p of ["/bn", "/bn/x", "/en", "/en/old-page"]) {
+      expect(hasLocalePrefix(p, locales)).toBe(true);
+    }
+  });
+  it("only a whole first segment counts", () => {
+    for (const p of ["/", "/english", "/bnx/y", "/x/bn", "/x/en"]) {
+      expect(hasLocalePrefix(p, locales)).toBe(false);
+    }
+    expect(hasLocalePrefix("/bn/x", ["en"])).toBe(false);
   });
 });
 

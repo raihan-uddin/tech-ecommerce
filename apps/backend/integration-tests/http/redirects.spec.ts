@@ -55,6 +55,7 @@ medusaIntegrationTestRunner({
           ...ok,
         });
         expect(feed.status).toBe(200);
+        expect(feed.headers["cache-control"]).toBe("no-store");
         expect(feed.data.redirects).toEqual(
           expect.arrayContaining([
             { from_path: "/old-cameras", to_path: "/cctv-camera" },
@@ -68,6 +69,11 @@ medusaIntegrationTestRunner({
         expect((await list()).data.count).toBe(1);
         // The old path is free again.
         expect((await add("/old-cameras", "/cctv-camera/ip-camera")).status).toBe(201);
+
+        // A Bangla slug pasted percent-encoded is stored decoded.
+        const pasted = await add(encodeURI("/পুরোনো-ক্যামেরা"), "/cctv-camera");
+        expect(pasted.status).toBe(201);
+        expect(pasted.data.redirect.from_path).toBe("/পুরোনো-ক্যামেরা");
 
         const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         const entries = await audit.listAuditEntries(
@@ -107,6 +113,10 @@ medusaIntegrationTestRunner({
           ["/x", "/\\\\evil.example.test"],
           ["/x?id=5", "/y"],
           ["/bn/x", "/y"],
+          ["/x", "/bn/y"],
+          ["/en/x", "/y"], // the default locale has no prefix on the shop
+          ["/x", "/en"],
+          ["/%E0%A4%A", "/y"], // broken escape
           ["/old.html", "/y"],
           ["/x", "/y z"],
         ];
