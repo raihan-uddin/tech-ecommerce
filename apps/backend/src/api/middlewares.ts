@@ -5,6 +5,8 @@ import {
 } from "@medusajs/framework/http";
 import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
+import { z } from "@medusajs/framework/zod";
+import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
@@ -93,6 +95,22 @@ export default defineMiddlewares({
       matcher: "/admin/users/:id/role",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AssignRoleBody)],
+    },
+    {
+      matcher: "/admin/brands",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CreateBrandBody)],
+    },
+    {
+      matcher: "/admin/brands/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateBrandBody)],
+    },
+    // The product's brand (#299): POST /admin/products/:id {additional_data: {brand_id}}.
+    {
+      matcher: "/admin/products/:id",
+      methods: ["POST"],
+      additionalDataValidator: { brand_id: z.string().min(1).max(100).nullable().optional() },
     },
     {
       matcher: "/admin/staff/invites",

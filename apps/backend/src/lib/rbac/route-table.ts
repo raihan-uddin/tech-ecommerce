@@ -164,6 +164,11 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/cost", need: key("cost.edit") },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
+  // Brands (#299). The product's brand is set through core POST /admin/products/:id.
+  { methods: ["GET"], path: "/admin/brands", need: key("catalogue.view") },
+  { methods: ["POST"], path: "/admin/brands", need: key("catalogue.edit") },
+  { methods: ["GET"], path: "/admin/brands/:id", need: key("catalogue.view") },
+  { methods: ["POST", "DELETE"], path: "/admin/brands/:id", need: key("catalogue.edit") },
   // Demand board (#322): lists hold customer contact details.
   { methods: ["GET"], path: "/admin/demand/summary", need: key("demand.view") },
   { methods: ["GET"], path: "/admin/demand/alerts", need: key("demand.view") },
