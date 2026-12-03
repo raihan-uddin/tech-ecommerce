@@ -1,0 +1,78 @@
+import "server-only";
+import type { Locale } from "next-intl";
+import { MedusaUnavailableError, storeGet } from "./store.ts";
+import { tags } from "./tags.ts";
+
+// Business details from admin settings (issue 367): GET /store/settings/business, shape =
+// docs/architecture/data-model.md §2.8 `business`, wrapped as { business } (lead, 3 Dec).
+// Typed stub until the backend publishes its shared zod schema; switch to that when it lands.
+// No contact detail is ever hard-coded in the storefront: missing values hide their block.
+
+export type L10n = { en?: string; bn?: string };
+
+export interface AddressLines {
+  street?: string;
+  building?: string;
+  floor?: string;
+  shop?: string;
+  area?: string;
+  city?: string;
+  postcode?: string;
+}
+
+export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+
+export interface OpeningHours {
+  day: Weekday;
+  /** "10:00" (24 h). */
+  open?: string;
+  close?: string;
+  closed?: boolean;
+}
+
+export interface BusinessSettings {
+  trading_name?: L10n;
+  legal_name?: string;
+  short_name?: string;
+  tagline?: L10n;
+  hotline?: string;
+  phones?: { label: string; number: string }[];
+  whatsapp?: string;
+  emails?: { info?: string; sales?: string; support?: string };
+  domain?: string;
+  address?: { en?: AddressLines; bn?: AddressLines; country?: string; lat?: number; lng?: number; maps_url?: string };
+  opening_hours?: OpeningHours[];
+  holiday_note?: L10n;
+  social?: { facebook?: string; youtube?: string; instagram?: string; tiktok?: string; linkedin?: string };
+  legal?: { trade_licence?: string; tin?: string; bin?: string; dbid?: string };
+  support?: { hours?: string; return_policy_summary?: L10n };
+}
+
+/**
+ * The store's business settings, or null when the route is missing (404, until issue 367 lands) or
+ * Medusa is down: the shell then hides contact blocks instead of failing the page.
+ */
+export async function getBusinessSettings(): Promise<BusinessSettings | null> {
+  try {
+    const res = await storeGet<{ business: BusinessSettings }>("/store/settings/business", {
+      tags: [tags.settings],
+    });
+    return res?.business ?? null;
+  } catch (err) {
+    if (err instanceof MedusaUnavailableError) return null;
+    throw err;
+  }
+}
+
+/** The value for `locale`, falling back to English (Bangla text is optional). */
+export function pickL10n(value: L10n | undefined, locale: Locale): string | undefined {
+  return (locale === "bn" ? value?.bn : undefined) || value?.en || undefined;
+}
+
+/** One-line address in `locale` (falls back to English): shop, floor, building, street, area, city. */
+export function addressLine(settings: BusinessSettings, locale: Locale): string | undefined {
+  const a = (locale === "bn" ? settings.address?.bn : undefined) ?? settings.address?.en;
+  if (!a) return undefined;
+  const parts = [a.shop, a.floor, a.building, a.street, a.area, a.city].filter((p) => p?.trim());
+  return parts.length ? parts.join(", ") : undefined;
+}
