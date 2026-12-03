@@ -1,4 +1,4 @@
-import { MedusaError } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import {
   createStep,
   createWorkflow,
@@ -7,6 +7,8 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { gatewayConfig } from "../../lib/payments/gateway-config";
+import { GATEWAYS } from "../../lib/payments/gateways";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import { connectorDef } from "../../modules/integrations/catalog";
 import type IntegrationsModuleService from "../../modules/integrations/service";
@@ -78,11 +80,41 @@ const saveConnectorStep = createStep(
   },
 );
 
+/**
+ * Medusa only lets a cart pay with a provider that is linked to its region. A gateway (#494) is
+ * linked the first time it is switched on with its keys saved, so an installation that never
+ * turned it on refuses it in core as well. Switching off leaves the link: the gateway is then
+ * hidden and cannot start a payment, but a shopper who already paid still gets their order.
+ */
+const offerGatewayStep = createStep(
+  "offer-payment-gateway-in-regions",
+  async (slug: string, { container }) => {
+    const gateway = GATEWAYS.find((g) => g.slug === slug);
+    if (!gateway || !(await gatewayConfig(gateway.slug))?.enabled) return new StepResponse([]);
+    const { data: regions } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "region",
+      fields: ["id", "payment_providers.id"],
+    });
+    const links = (regions as { id: string; payment_providers?: ({ id: string } | null)[] }[])
+      .filter((r) => !r.payment_providers?.some((p) => p?.id === gateway.provider_id))
+      .map((r) => ({
+        [Modules.REGION]: { region_id: r.id },
+        [Modules.PAYMENT]: { payment_provider_id: gateway.provider_id },
+      }));
+    if (links.length) await container.resolve(ContainerRegistrationKeys.LINK).create(links);
+    return new StepResponse(links, links);
+  },
+  async (links, { container }) => {
+    if (links?.length) await container.resolve(ContainerRegistrationKeys.LINK).dismiss(links);
+  },
+);
+
 /** Saves a connector and records who changed what (field names only for secrets), fail-closed. */
 export const updateConnectorWorkflow = createWorkflow(
   "update-integration-connector",
   (input: Input) => {
     const result = saveConnectorStep(input);
+    offerGatewayStep(result.slug);
     recordAuditStep(
       transform({ input, result }, ({ input, result }) => ({
         actor: input.actor,

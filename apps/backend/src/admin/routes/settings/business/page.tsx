@@ -86,6 +86,9 @@ const SOCIAL: Record<string, string> = {
 const OPTION_NAMES: Record<string, Pair> = {
   sandbox: { en: "Sandbox (test, nothing is sent)", bn: "স্যান্ডবক্স (টেস্ট, কিছু পাঠানো হয় না)" },
   live: { en: "Live", bn: "লাইভ" },
+  // A payment gateway's checkout switch.
+  off: { en: "Off (hidden at checkout)", bn: "বন্ধ (চেকআউটে দেখাবে না)" },
+  on: { en: "On (shown at checkout)", bn: "চালু (চেকআউটে দেখাবে)" },
 };
 
 /**

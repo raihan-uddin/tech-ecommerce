@@ -48,6 +48,9 @@ medusaIntegrationTestRunner({
         expect(list.data.integrations).toEqual([
           expect.objectContaining({ slug: "email", name: expect.any(String), configured: true }),
           expect.objectContaining({ slug: "ga4", configured: false }),
+          // Payment gateways ship switched off and without keys.
+          expect.objectContaining({ slug: "sslcommerz", category: "payments", configured: false }),
+          expect.objectContaining({ slug: "bkash", category: "payments", configured: false }),
         ]);
         const one = await call("get", "/admin/integrations/email", headers);
         for (const res of [saved, list, one]) {

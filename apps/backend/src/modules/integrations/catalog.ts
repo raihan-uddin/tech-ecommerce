@@ -1,4 +1,5 @@
 import { z } from "@medusajs/framework/zod";
+import { PAYMENT_CONNECTORS } from "./payment-connectors";
 
 /**
  * Connectors this installation knows (#432). Launch: email (#487) and GA4 (#549). Every field is a string
@@ -90,6 +91,8 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
       },
     ],
   },
+  // Online payment gateways, switched off until the client saves keys and turns one on.
+  ...PAYMENT_CONNECTORS,
 };
 
 export function connectorDef(slug: string): ConnectorDef | null {

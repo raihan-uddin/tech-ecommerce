@@ -1,0 +1,274 @@
+import { createPayment, resetBkashTokens, settlePayment, type BkashConfig } from "../bkash";
+import { GatewayError, money, sameAmount, storefrontUrl, webhookUrl } from "../gateways";
+import { checkPayment, createSession, verdict, type SslConfig } from "../sslcommerz";
+
+// Fake values built at run time; responses are shaped from the gateways' docs
+// (SSLCOMMERZ v4, bKash tokenised checkout v2). No request leaves the test.
+const fake = (name: string) => ["test", name, "0".repeat(8)].join("-");
+const SSL: SslConfig = { mode: "sandbox", store_id: fake("store"), store_password: fake("pw") };
+const BKASH: BkashConfig = {
+  mode: "sandbox",
+  username: fake("user"),
+  password: fake("pw"),
+  app_key: fake("appkey"),
+  app_secret: fake("appsecret"),
+};
+const REF = "01JABCDEFGHJKMNPQRSTVWXYZ0";
+
+type Call = { url: string; init: RequestInit };
+/** Answers each fetch from `answer(url, body)`; "down" = the network fails. */
+function mockFetch(answer: (url: string, body: string) => object | "down") {
+  const calls: Call[] = [];
+  jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
+    calls.push({ url: String(input), init: init ?? {} });
+    const res = answer(String(input), String(init?.body ?? ""));
+    if (res === "down") throw new TypeError("fetch failed");
+    return new Response(JSON.stringify(res), { status: 200 });
+  });
+  return calls;
+}
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  resetBkashTokens();
+});
+
+describe("amounts and URLs", () => {
+  it("formats the session amount and compares to the paisa", () => {
+    expect(money(5060)).toBe("5060.00");
+    expect(money("120.5")).toBe("120.50");
+    expect(sameAmount("5060.00", "5060.00")).toBe(true);
+    expect(sameAmount(5060, "5060.00")).toBe(true);
+    expect(sameAmount("5059.99", "5060.00")).toBe(false);
+    for (const junk of ["", "abc", null, undefined, {}, NaN]) {
+      expect(sameAmount(junk, "5060.00")).toBe(false);
+    }
+  });
+
+  it("builds return URLs from STOREFRONT_URL and the webhook from BACKEND_PUBLIC_URL", () => {
+    const env = { ...process.env };
+    process.env.STOREFRONT_URL = "https://shop.test/";
+    process.env.BACKEND_PUBLIC_URL = "https://api.shop.test/";
+    expect(storefrontUrl("en", "return")).toBe("https://shop.test/checkout/payment/return");
+    expect(storefrontUrl("bn", "callback")).toBe("https://shop.test/bn/checkout/payment/callback");
+    // Anything but a known locale is English: the value comes from the browser.
+    expect(storefrontUrl("//evil.test", "return")).toBe(
+      "https://shop.test/checkout/payment/return",
+    );
+    expect(webhookUrl("pp_sslcommerz_default")).toBe(
+      "https://api.shop.test/hooks/payment/sslcommerz_default",
+    );
+    delete process.env.BACKEND_PUBLIC_URL;
+    expect(webhookUrl("pp_sslcommerz_default")).toBeUndefined();
+    process.env = env;
+  });
+});
+
+describe("SSLCOMMERZ", () => {
+  const row = (over: object = {}) => ({
+    tran_id: REF,
+    status: "VALID",
+    val_id: "v1",
+    bank_tran_id: "b1",
+    amount: "5060.00",
+    currency: "BDT",
+    currency_type: "BDT",
+    currency_amount: "5060.00",
+    card_type: "VISA-Test Bank",
+    card_no: "432155******3964",
+    risk_level: "0",
+    ...over,
+  });
+  const answer = (...element: object[]) => ({ APIConnect: "DONE", element });
+
+  it.each([
+    ["VALID", "paid"],
+    ["VALIDATED", "paid"],
+    ["FAILED", "failed"],
+    ["CANCELLED", "failed"],
+    ["EXPIRED", "failed"],
+    ["UNATTEMPTED", "failed"],
+    ["PENDING", "pending"],
+    ["PROCESSING", "pending"],
+    ["INVALID", "pending"],
+  ])("a %s transaction is %s", (status, state) => {
+    expect(verdict(answer(row({ status })), REF, "5060.00").state).toBe(state);
+  });
+
+  it("paid keeps the references and never the card number", () => {
+    const v = verdict(answer(row()), REF, "5060.00");
+    expect(v).toEqual({
+      state: "paid",
+      data: {
+        val_id: "v1",
+        bank_tran_id: "b1",
+        card_type: "VISA-Test Bank",
+        risk_level: "0",
+        paid_amount: "5060.00",
+      },
+    });
+  });
+
+  it.each([
+    ["a smaller amount", { amount: "10.00", currency_amount: "10.00" }],
+    ["a converted amount", { currency_type: "USD", currency_amount: "46.00" }],
+    ["another currency", { currency: "USD", currency_type: "USD" }],
+    ["no amount", { amount: undefined }],
+  ])("paid with %s is a mismatch", (_name, over) => {
+    expect(verdict(answer(row(over)), REF, "5060.00").state).toBe("mismatch");
+  });
+
+  it("ignores rows of other transactions and waits when nothing is known", () => {
+    expect(verdict(answer(row({ tran_id: "OTHER" })), REF, "5060.00").state).toBe("pending");
+    expect(verdict(answer(), REF, "5060.00").state).toBe("pending");
+    expect(verdict({ APIConnect: "DONE" }, REF, "5060.00").state).toBe("pending");
+  });
+
+  it("one failed attempt and a later success in the same session is paid", () => {
+    expect(verdict(answer(row({ status: "FAILED" }), row()), REF, "5060.00").state).toBe("paid");
+    expect(
+      verdict(answer(row({ status: "FAILED" }), row({ status: "PENDING" })), REF, "5060.00").state,
+    ).toBe("pending");
+  });
+
+  it("wrong store password or inactive store: we cannot know, so it throws", () => {
+    for (const APIConnect of ["FAILED", "INACTIVE", "INVALID_REQUEST", undefined]) {
+      expect(() => verdict({ APIConnect, element: [] }, REF, "5060.00")).toThrow(GatewayError);
+    }
+  });
+
+  it("opens a session with our amount and reference, and only redirects to SSLCOMMERZ", async () => {
+    let page = `https://sandbox.sslcommerz.com/EasyCheckOut/test${REF}`;
+    const calls = mockFetch(() => ({ status: "SUCCESS", GatewayPageURL: page }));
+    const session = {
+      tran_id: REF,
+      amount: "5060.00",
+      return_url: "https://shop.test/checkout/payment/callback",
+      ipn_url: undefined,
+      customer: { name: "A", email: "a@example.test", phone: "017", address: "Rd", city: "Dhaka" },
+    };
+    expect(await createSession(SSL, session)).toBe(page);
+    expect(calls[0]!.url).toBe("https://sandbox.sslcommerz.com/gwprocess/v4/api.php");
+    const form = Object.fromEntries(new URLSearchParams(String(calls[0]!.init.body)));
+    expect(form).toMatchObject({ total_amount: "5060.00", currency: "BDT", tran_id: REF });
+    expect(form.ipn_url).toBeUndefined();
+
+    for (page of ["https://evil.test/pay", "http://sandbox.sslcommerz.com/x", "about:blank"]) {
+      await expect(createSession(SSL, session)).rejects.toThrow(GatewayError);
+    }
+  });
+
+  it("uses the live host in live mode, and errors never carry the store password", async () => {
+    const calls = mockFetch(() => "down");
+    const err = await checkPayment({ ...SSL, mode: "live" }, REF, "5060.00").catch((e) => e);
+    expect(err).toBeInstanceOf(GatewayError);
+    expect(calls[0]!.url).toContain("https://securepay.sslcommerz.com/validator/api/");
+    expect(String(err.message) + String(err.stack)).not.toContain(SSL.store_password);
+  });
+});
+
+describe("bKash", () => {
+  const ID = "TR0011abc";
+  const token = { statusCode: "0000", id_token: fake("idtoken"), expires_in: 3600 };
+  /** `execute` and `query` answers for one payment; grant always works. */
+  const bkash = (execute: object | "down", query: object | "down") =>
+    mockFetch((url) =>
+      url.endsWith("/auth/grant-token")
+        ? token
+        : url.endsWith("/payment/execute")
+          ? execute
+          : query,
+    );
+  const completed = {
+    paymentId: ID,
+    transactionStatus: "Completed",
+    amount: "5060.00",
+    currency: "BDT",
+    trxId: "T1",
+    payerAccount: "01770618575",
+  };
+
+  it("creates a sale for our amount and only redirects to bKash", async () => {
+    let url = `https://sandbox.payment.bkash.com/?paymentId=${ID}`;
+    const calls = mockFetch((u) =>
+      u.endsWith("/auth/grant-token") ? token : { paymentId: ID, bkashURL: url },
+    );
+    const payment = {
+      ref: REF,
+      amount: "5060.00",
+      callback_url: "https://shop.test/checkout/payment/return",
+      payer: "01700000000",
+    };
+    expect(await createPayment(BKASH, payment)).toEqual({ payment_id: ID, redirect_url: url });
+    expect(calls[0]!.url).toBe(
+      "https://tokenized.sandbox.bka.sh/v2/tokenized-checkout/auth/grant-token",
+    );
+    expect(JSON.parse(String(calls[1]!.init.body))).toEqual({
+      payerReference: "01700000000",
+      callbackURL: payment.callback_url,
+      amount: "5060.00",
+      currency: "BDT",
+      intent: "sale",
+      merchantInvoiceNumber: REF,
+    });
+    expect(calls[1]!.init.headers).toMatchObject({
+      authorization: token.id_token,
+      "x-app-key": BKASH.app_key,
+    });
+
+    url = "https://evil.test/pay";
+    await expect(createPayment(BKASH, payment)).rejects.toThrow(GatewayError);
+    // The token was granted once and reused.
+    expect(calls.filter((c) => c.url.endsWith("/auth/grant-token"))).toHaveLength(1);
+  });
+
+  it("paid only when Query Payment says Completed for our amount in BDT", async () => {
+    bkash(completed, completed);
+    expect(await settlePayment(BKASH, ID, "5060.00")).toEqual({
+      state: "paid",
+      data: { trx_id: "T1", paid_amount: "5060.00" },
+    });
+  });
+
+  it("a repeat (already completed) and an execute timeout are settled by the query", async () => {
+    bkash({ externalCode: "2062" }, completed);
+    expect((await settlePayment(BKASH, ID, "5060.00")).state).toBe("paid");
+    jest.restoreAllMocks();
+    bkash("down", completed);
+    expect((await settlePayment(BKASH, ID, "5060.00")).state).toBe("paid");
+  });
+
+  it("execute saying Completed is not enough when the query disagrees", async () => {
+    bkash(completed, { paymentId: ID, transactionStatus: "Initiated" });
+    expect((await settlePayment(BKASH, ID, "5060.00")).state).toBe("failed");
+  });
+
+  it.each([
+    ["a smaller amount", { amount: "1.00" }],
+    ["another currency", { currency: "USD" }],
+  ])("completed with %s is a mismatch", async (_name, over) => {
+    bkash(completed, { ...completed, ...over });
+    expect((await settlePayment(BKASH, ID, "5060.00")).state).toBe("mismatch");
+  });
+
+  it("throws (payment stays open) when the query cannot answer or is about another payment", async () => {
+    bkash(completed, "down");
+    await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toThrow(GatewayError);
+    jest.restoreAllMocks();
+    bkash(completed, { ...completed, paymentId: "TR-OTHER" });
+    await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toThrow(GatewayError);
+    jest.restoreAllMocks();
+    bkash(completed, { externalCode: "2002", errorMessageEn: "Invalid Payment ID" });
+    await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toThrow(GatewayError);
+  });
+
+  it("wrong keys: no payment call is made and the error holds no key", async () => {
+    const calls = mockFetch(() => ({ statusCode: "9999", statusMessage: "Invalid credentials" }));
+    const err = await settlePayment(BKASH, ID, "5060.00").catch((e) => e);
+    expect(err).toBeInstanceOf(GatewayError);
+    expect(calls.every((c) => c.url.endsWith("/auth/grant-token"))).toBe(true);
+    for (const secret of [BKASH.password, BKASH.app_secret, BKASH.app_key]) {
+      expect(String(err.message)).not.toContain(secret);
+    }
+  });
+});

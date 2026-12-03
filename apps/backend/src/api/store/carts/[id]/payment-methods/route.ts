@@ -5,6 +5,7 @@ import {
   shippingChoice,
   type Shipping,
 } from "../../../../../lib/payment-rule";
+import { enabledGateways } from "../../../../../lib/payments/gateway-config";
 
 type CartRow = {
   region?: { payment_providers?: { id: string; is_enabled?: boolean }[] } | null;
@@ -13,8 +14,9 @@ type CartRow = {
 
 /**
  * GET /store/carts/:id/payment-methods (#625): which payment methods the payment step shows.
- * Delivery → cash on delivery; store pickup → pay at showroom. Only methods enabled on the
- * cart's region are listed. The same rule is enforced again when the cart completes
+ * Delivery → cash on delivery; store pickup → pay at showroom; then any online gateway that is
+ * switched on (#494). The first method is the default. Only methods enabled on the cart's
+ * region are listed. The same rule is enforced again when the cart completes
  * (workflows/hooks/payment-matches-shipping.ts), so this list is for display only.
  *
  * Response:
@@ -58,10 +60,13 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     ),
   );
 
+  // Online gateways (#494) follow the launch method, for delivery and pickup alike, and only
+  // while switched on in admin with every key saved: none are, until the client does that.
+  const online = (await enabledGateways()).map(({ provider_id, code }) => ({ provider_id, code }));
   const byShipping = Object.fromEntries(
     (Object.keys(LAUNCH_PAYMENT_METHODS) as Shipping[]).map((s) => [
       s,
-      LAUNCH_PAYMENT_METHODS[s].filter((m) => enabled.has(m.provider_id)),
+      [...LAUNCH_PAYMENT_METHODS[s], ...online].filter((m) => enabled.has(m.provider_id)),
     ]),
   ) as Record<Shipping, { provider_id: string; code: string }[]>;
 
