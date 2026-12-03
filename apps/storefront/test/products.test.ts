@@ -45,11 +45,30 @@ describe("toCardProduct", () => {
       path: "/dahua-ipc-1",
       price: 1000,
       stock: "in_stock",
-      quantity: 10,
       noindex: false,
     });
+    // Shoppers never get an exact count; only a low count is kept (product owner, 3 Dec).
+    expect(p.quantity).toBeUndefined();
     expect(p.specs).toEqual(["Resolution: 4MP", "Lens: 2.8 mm", "IR: 30 m"]);
     expect(p.compareAt).toBeUndefined();
+  });
+
+  it("prefers the backend's computed stock_state and low_stock_qty", () => {
+    expect(toCardProduct(base({ stock_state: "low", low_stock_qty: 2 }))).toMatchObject({
+      stock: "low_stock",
+      quantity: 2,
+    });
+    const out = toCardProduct(base({ stock_state: "out" }));
+    expect(out.stock).toBe("out_of_stock");
+    expect(out.quantity).toBeUndefined();
+    // stock_state wins over a (stale) inventory count.
+    expect(toCardProduct(base({ stock_state: "in", low_stock_qty: 3 })).quantity).toBeUndefined();
+  });
+
+  it("fallback keeps only a low count", () => {
+    const low = base();
+    low.variants![0]!.inventory_quantity = 2;
+    expect(toCardProduct(low)).toMatchObject({ stock: "low_stock", quantity: 2 });
   });
 
   it("price_info.call_for_price hides the price even when Medusa has one", () => {
