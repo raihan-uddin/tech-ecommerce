@@ -40,6 +40,8 @@ export interface CheckoutFormProps {
   pickupAddress: string | undefined;
   /** The payment method per delivery choice (GET /store/carts/:id/payment-methods). */
   payment: { delivery: PaymentCode | undefined; pickup: PaymentCode | undefined };
+  /** Whether the client has a terms / privacy page to link to (lib/content.ts). */
+  legalPages: { terms: boolean; privacy: boolean };
 }
 
 const FORM_ID = "checkout-form";
@@ -342,16 +344,22 @@ export function CheckoutForm(p: CheckoutFormProps) {
           aria-invalid={errors.terms ? true : undefined}
           label={t.rich("terms", {
             // New tab: reading the terms must not lose the filled-in form.
-            terms: (c) => (
-              <Link href={routes.terms} target="_blank" className="underline">
-                {c}
-              </Link>
-            ),
-            privacy: (c) => (
-              <Link href={routes.privacy} target="_blank" className="underline">
-                {c}
-              </Link>
-            ),
+            terms: (c) =>
+              p.legalPages.terms ? (
+                <Link href={routes.terms} target="_blank" rel="noopener" className="underline">
+                  {c}
+                </Link>
+              ) : (
+                c
+              ),
+            privacy: (c) =>
+              p.legalPages.privacy ? (
+                <Link href={routes.privacy} target="_blank" rel="noopener" className="underline">
+                  {c}
+                </Link>
+              ) : (
+                c
+              ),
           })}
         />
         {message("terms") ? (
