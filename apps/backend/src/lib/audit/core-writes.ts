@@ -1,89 +1,197 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { matches } from "../rbac/route-table";
+import { LIST_DEPTH_CAP, requestPath } from "../rbac/guard";
+import { matches, paramsOf } from "../rbac/route-table";
 import { auditActor } from "./actor";
 import { recordAuditWithRetry, type AuditInput } from "./record";
 
 /**
- * Audit for core Medusa admin writes (#294): every non-GET /admin/* request that succeeds gets
- * an entry after the response (fail-open: retried, then an alert; the owner rule). Routes that
- * change prices, stock, order/payment status or tax take a before and after snapshot; the rest
- * record the request body as `after`.
+ * Audit for core Medusa admin writes (#294). Every non-GET /admin/* request that succeeds gets
+ * an entry when the handler produces its response (not on "finish", which a dropped connection
+ * never fires: security review H1). Fail-open: retried, then a minimal entry, then an alert.
+ *
+ * Routes that change prices, stock, order/payment status or tax take a **before → after**
+ * snapshot (SNAPSHOTS, read before the handler runs). Customer routes record only the names of
+ * the changed fields (product-owner decision M5). Any other write records its validated body.
+ * Paths are normalised and matched exactly as the RBAC guard does (shared helpers).
  */
+
+type Ctx = { params: Record<string, string>; body: unknown; path: string };
 
 type Snapshot = {
   path: string;
-  action: string | ((body: unknown) => string);
   entity_type: string;
-  id: (params: string[]) => string; // entity id from the path's :params
-  read: (container: MedusaContainer, id: string) => Promise<unknown>;
+  action: (ctx: Ctx) => string;
+  entityId: (ctx: Ctx) => string | null;
+  read: (container: MedusaContainer, ctx: Ctx) => Promise<unknown>;
+  /** Also keep the (masked, size-capped) request body in `after`, for batch writes. */
+  withRequest?: boolean;
 };
 
-async function graphOne(container: MedusaContainer, entity: string, fields: string[], id: string) {
-  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity,
-    fields,
-    filters: { id },
-  });
+const query = (c: MedusaContainer) => c.resolve(ContainerRegistrationKeys.QUERY);
+const arr = (v: unknown): Record<string, unknown>[] =>
+  Array.isArray(v)
+    ? (v.filter((x) => x && typeof x === "object") as Record<string, unknown>[])
+    : [];
+const str = (v: unknown) => (typeof v === "string" ? v : null);
+
+async function graphOne(c: MedusaContainer, entity: string, fields: string[], id: string) {
+  const { data } = await query(c).graph({ entity, fields, filters: { id } });
   return data[0] ?? null;
 }
 
-const orderStatus = (c: MedusaContainer, id: string) =>
-  graphOne(c, "order", ["status", "payment_status", "fulfillment_status"], id);
+/** Prices of these variants, keyed by variant id. */
+async function variantPrices(c: MedusaContainer, ids: string[]) {
+  if (!ids.length) return {};
+  const { data } = await query(c).graph({
+    entity: "product_variant",
+    fields: ["id", "sku", "prices.amount", "prices.currency_code"],
+    filters: { id: ids },
+  });
+  return Object.fromEntries((data as { id: string }[]).map((v) => [v.id, v]));
+}
+
+/** Inventory levels for these `item:location` pairs, keyed by the pair. */
+async function levels(c: MedusaContainer, pairs: [string, string][]) {
+  const out: Record<string, unknown> = {};
+  for (const [inventory_item_id, location_id] of pairs) {
+    const { data } = await query(c).graph({
+      entity: "inventory_level",
+      fields: ["stocked_quantity", "reserved_quantity", "incoming_quantity"],
+      filters: { inventory_item_id, location_id },
+    });
+    out[`${inventory_item_id}:${location_id}`] = data[0] ?? null;
+  }
+  return out;
+}
+
+/** `item:location` pairs named in an inventory batch body (create and update entries). */
+function levelPairs(body: unknown, itemId?: string): [string, string][] {
+  const b = (body ?? {}) as Record<string, unknown>;
+  return [...arr(b.create), ...arr(b.update)].flatMap((e) => {
+    const item = str(e.inventory_item_id) ?? itemId ?? null;
+    const loc = str(e.location_id);
+    return item && loc ? [[item, loc] as [string, string]] : [];
+  });
+}
+
+/** /admin/orders/:id → update; /admin/orders/:id/cancel → cancel (decision 2). */
+function statusVerb({ path, params }: Ctx) {
+  const segs = path.split("/").filter(Boolean);
+  return (segs[segs.indexOf(params.id!) + 1] ?? "update").toLowerCase();
+}
+
+/** Path segments after /admin/<resource>/ that are not ids. */
+const LITERAL = new Set(["export", "batch", "import", "imports", "location-levels"]);
+
+const statusSnapshot = (path: string, entity: string, fields: string[]): Snapshot => ({
+  path,
+  entity_type: entity,
+  action: (ctx) => `${entity}.${statusVerb(ctx)}`,
+  entityId: ({ params }) => params.id!,
+  read: (c, { params }) => graphOne(c, entity, fields, params.id!),
+});
+
+const priceListSnapshot = (path: string): Snapshot => ({
+  path,
+  entity_type: "price_list",
+  action: () => "price_list.prices",
+  entityId: ({ params }) => params.id!,
+  read: (c, { params }) =>
+    graphOne(
+      c,
+      "price_list",
+      ["status", "prices.id", "prices.amount", "prices.currency_code", "prices.price_set_id"],
+      params.id!,
+    ),
+});
 
 export const SNAPSHOTS: Snapshot[] = [
   {
-    path: "/admin/products/:id/variants/:variant_id",
-    action: (body) =>
-      body && typeof body === "object" && "prices" in body ? "price.update" : "variant.update",
-    entity_type: "product_variant",
-    id: ([, v]) => v!,
-    read: (c, id) =>
-      graphOne(c, "product_variant", ["sku", "prices.amount", "prices.currency_code"], id),
+    path: "/admin/inventory-items/location-levels/batch",
+    entity_type: "inventory_level",
+    action: () => "stock.batch",
+    entityId: () => null,
+    read: (c, { body }) => levels(c, levelPairs(body)),
+    withRequest: true,
+  },
+  {
+    path: "/admin/inventory-items/:id/location-levels/batch",
+    entity_type: "inventory_level",
+    action: () => "stock.batch",
+    entityId: ({ params }) => params.id!,
+    read: (c, { body, params }) => levels(c, levelPairs(body, params.id)),
+    withRequest: true,
   },
   {
     path: "/admin/inventory-items/:id/location-levels/:location_id",
-    action: "stock.adjust",
     entity_type: "inventory_level",
-    id: ([item, loc]) => `${item}:${loc}`,
-    read: async (c, id) => {
-      const [inventory_item_id, location_id] = id.split(":");
-      const { data } = await c.resolve(ContainerRegistrationKeys.QUERY).graph({
-        entity: "inventory_level",
-        fields: ["stocked_quantity", "reserved_quantity", "incoming_quantity"],
-        filters: { inventory_item_id, location_id },
-      });
-      return data[0] ?? null;
+    action: () => "stock.adjust",
+    entityId: ({ params }) => `${params.id}:${params.location_id}`,
+    read: async (c, { params }) =>
+      (await levels(c, [[params.id!, params.location_id!]]))[
+        `${params.id}:${params.location_id}`
+      ] ?? null,
+  },
+  {
+    path: "/admin/products/batch",
+    entity_type: "product_variant",
+    action: () => "price.batch",
+    entityId: () => null,
+    read: (c, { body }) =>
+      variantPrices(
+        c,
+        arr((body as Record<string, unknown> | null)?.update)
+          .flatMap((p) => arr(p.variants))
+          .flatMap((v) => (str(v.id) ? [v.id as string] : [])),
+      ),
+    withRequest: true,
+  },
+  {
+    path: "/admin/products/:id/variants/batch",
+    entity_type: "product_variant",
+    action: () => "price.batch",
+    entityId: ({ params }) => params.id!,
+    read: (c, { body }) => {
+      const b = (body ?? {}) as Record<string, unknown>;
+      const deleted = Array.isArray(b.delete)
+        ? b.delete.filter((x): x is string => typeof x === "string")
+        : [];
+      const updated = arr(b.update).flatMap((v) => (str(v.id) ? [v.id as string] : []));
+      return variantPrices(c, [...updated, ...deleted]);
     },
+    withRequest: true,
   },
   {
-    path: "/admin/orders/:id/*",
-    action: "order.update",
-    entity_type: "order",
-    id: ([o]) => o!,
-    read: orderStatus,
+    path: "/admin/products/:id/variants/:variant_id",
+    entity_type: "product_variant",
+    action: ({ body }) =>
+      body && typeof body === "object" && "prices" in body ? "price.update" : "variant.update",
+    entityId: ({ params }) => params.variant_id!,
+    read: async (c, { params }) =>
+      (await variantPrices(c, [params.variant_id!]))[params.variant_id!] ?? null,
   },
-  {
-    path: "/admin/payments/:id/*",
-    action: "payment.update",
-    entity_type: "payment",
-    id: ([p]) => p!,
-    read: (c, id) => graphOne(c, "payment", ["amount", "captured_at", "canceled_at"], id),
-  },
-  {
-    path: "/admin/payment-collections/:id/*",
-    action: "payment_collection.update",
-    entity_type: "payment_collection",
-    id: ([p]) => p!,
-    read: (c, id) => graphOne(c, "payment_collection", ["status", "amount", "captured_amount"], id),
-  },
+  priceListSnapshot("/admin/price-lists/:id/prices/batch"),
+  priceListSnapshot("/admin/price-lists/:id/products"),
+  statusSnapshot("/admin/orders/:id/*", "order", [
+    "status",
+    "payment_status",
+    "fulfillment_status",
+  ]),
+  statusSnapshot("/admin/payments/:id/*", "payment", ["amount", "captured_at", "canceled_at"]),
+  statusSnapshot("/admin/payment-collections/:id/*", "payment_collection", [
+    "status",
+    "amount",
+    "captured_amount",
+  ]),
   {
     path: "/admin/tax-rates/:id",
-    action: "tax_rate.update",
     entity_type: "tax_rate",
-    id: ([t]) => t!,
-    read: (c, id) => graphOne(c, "tax_rate", ["rate", "code", "name", "is_default"], id),
+    action: () => "tax_rate.update",
+    entityId: ({ params }) => params.id!,
+    read: (c, { params }) =>
+      graphOne(c, "tax_rate", ["rate", "code", "name", "is_default"], params.id!),
   },
 ];
 
@@ -95,30 +203,25 @@ export const SELF_AUDITED = [
   "/admin/variants/:id/cost",
 ];
 
-function params(pattern: string, path: string): string[] {
-  const p = pattern.split("/").filter(Boolean);
-  const s = path.split("/").filter(Boolean);
-  return p.flatMap((seg, i) => (seg.startsWith(":") ? [decodeURIComponent(s[i]!)] : []));
-}
-
-const LITERAL = new Set(["export", "batch", "import", "imports"]);
+/** Customer data: only field names reach the audit log, never values (decision M5). */
+const NAMES_ONLY = "/admin/customers/*";
 
 /** `orders.cancel`, `products.update`, `customers.export` … from the method and path. */
 export function genericAction(method: string, path: string) {
   const segs = path.split("/").filter(Boolean).slice(1); // drop "admin"
-  const resource = segs[0] ?? "admin";
+  const resource = (segs[0] ?? "admin").toLowerCase();
   const second = segs[1];
-  const literal = second !== undefined && LITERAL.has(second);
+  const literal = second !== undefined && LITERAL.has(second.toLowerCase());
   const verb =
     method === "DELETE"
       ? "delete"
       : segs.length === 1
         ? "create"
         : literal
-          ? second
+          ? second.toLowerCase()
           : segs.length === 2
             ? "update"
-            : segs[segs.length - 1]!;
+            : segs[segs.length - 1]!.toLowerCase();
   return {
     action: `${resource}.${verb}`,
     entity_type: resource,
@@ -126,44 +229,98 @@ export function genericAction(method: string, path: string) {
   };
 }
 
+export function findSnapshot(path: string) {
+  for (const snap of SNAPSHOTS) {
+    if (!matches(snap.path, path)) continue;
+    const params = paramsOf(snap.path, path);
+    if (params.id && LITERAL.has(params.id.toLowerCase())) continue; // e.g. /admin/orders/export
+    return { snap, params };
+  }
+  return null;
+}
+
+/** Field names of a body, nested one level (e.g. `address.phone`). */
+export function fieldNames(body: unknown): string[] {
+  if (!body || typeof body !== "object") return [];
+  return Object.entries(body).flatMap(([k, v]) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? [k, ...Object.keys(v).map((n) => `${k}.${n}`)]
+      : [k],
+  );
+}
+
 export async function auditCoreWrites(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
-  const path = (req.originalUrl ?? req.url).split("?")[0]!.replace(/\/+$/, "");
+  const path = requestPath(req);
+  if (!path) return next(); // the guard has already refused it
+  const container = req.scope;
+
+  if (req.method === "GET") {
+    // Deep paging through customers or orders (only roles with customers.export get here).
+    const resource = path.toLowerCase().split("/")[2];
+    if (path.split("/").length === 3 && (resource === "customers" || resource === "orders")) {
+      const q = req.query as Record<string, unknown>;
+      const offset = Number(q.offset ?? 0);
+      const limit = Number(q.limit ?? 50);
+      if (offset + limit > LIST_DEPTH_CAP) {
+        void recordAuditWithRetry(container, {
+          actor: auditActor(req),
+          action: `${resource}.list_deep`,
+          entity_type: resource,
+          after: { offset, limit },
+        });
+      }
+    }
+    return next();
+  }
+  if (req.method === "HEAD" || req.method === "OPTIONS") return next();
   if (SELF_AUDITED.some((p) => matches(p, path))) return next();
 
-  const snap = SNAPSHOTS.find((s) => matches(s.path, path));
-  const id = snap?.id(params(snap.path, path));
-  const container = req.scope;
-  // Read before the handler runs, so `before` is the state before this change.
-  const before = snap ? await snap.read(container, id!).catch(() => null) : undefined;
+  const found = findSnapshot(path);
   const actor = auditActor(req);
-  const body = req.body;
-
-  res.on("finish", () => {
-    if (res.statusCode >= 400) return;
-    void (async () => {
-      const g = genericAction(req.method, path);
-      const input: AuditInput = snap
-        ? {
-            actor,
-            // /admin/orders/:id/cancel → order.cancel; fixed paths use their own action.
-            action: snap.path.endsWith("/*")
-              ? `${snap.entity_type}.${path.split("/").pop()}`
-              : typeof snap.action === "function"
-                ? snap.action(body)
-                : snap.action,
-            entity_type: snap.entity_type,
-            entity_id: id,
-            before,
-            after: await snap.read(container, id!).catch(() => null),
-          }
-        : { actor, ...g, after: body };
-      await recordAuditWithRetry(container, input);
-    })();
+  const ctxOf = (): Ctx => ({
+    params: found?.params ?? {},
+    body: (req as { validatedBody?: unknown }).validatedBody ?? req.body,
+    path,
   });
+  // Read before the handler runs, so `before` is the state before this change.
+  const before = found ? await found.snap.read(container, ctxOf()).catch(() => null) : undefined;
+
+  const record = async () => {
+    const ctx = ctxOf();
+    let input: AuditInput;
+    if (found) {
+      const after = await found.snap.read(container, ctx).catch(() => null);
+      input = {
+        actor,
+        action: found.snap.action(ctx),
+        entity_type: found.snap.entity_type,
+        entity_id: found.snap.entityId(ctx),
+        before,
+        after: found.snap.withRequest ? { state: after, request: ctx.body } : after,
+      };
+    } else {
+      input = {
+        actor,
+        ...genericAction(req.method, path),
+        after: matches(NAMES_ONLY, path) ? { fields: fieldNames(ctx.body) } : ctx.body,
+      };
+    }
+    await recordAuditWithRetry(container, input);
+  };
+
+  // Fire once, when the handler sends its response (also if the client has gone away).
+  let fired = false;
+  const end = res.end.bind(res) as (...args: unknown[]) => MedusaResponse;
+  res.end = ((...args: unknown[]) => {
+    if (!fired) {
+      fired = true;
+      if (res.statusCode < 400) void record();
+    }
+    return end(...args);
+  }) as typeof res.end;
   next();
 }

@@ -13,8 +13,15 @@ import { BRAND_MODULE } from "../modules/brand";
 import type BrandModuleService from "../modules/brand/service";
 import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
 import type PricingExtrasModuleService from "../modules/pricing-extras/service";
+import { recordAudit } from "./audit/record";
 import { CATALOGUE_ATTRIBUTES } from "./catalogue-attributes";
 import { CURRENCY } from "./seed-store";
+
+/** Price and cost refreshes by the loader are audited as the system (#294, #67). */
+const SYSTEM_IMPORT = {
+  actor: { user_id: null, role: null },
+  source: "system" as const,
+};
 
 /**
  * Loads `catalogue_merged.json` (packages/catalogue-import, #60–#63) into Medusa (#64).
@@ -339,6 +346,14 @@ export async function importCatalogue(
               },
             },
           });
+          await recordAudit(container, {
+            ...SYSTEM_IMPORT,
+            action: "price.update",
+            entity_type: "product_variant",
+            entity_id: variantId,
+            before: { amount: price, currency_code: CURRENCY },
+            after: { amount: p.prices.cash, currency_code: CURRENCY },
+          });
         }
       }
 
@@ -469,6 +484,19 @@ export async function importCatalogue(
           source: "erp_import" as const,
         })),
       );
+    }
+    // Audit cost changes on products that already existed (first-time costs of new products
+    // are part of the import itself, reported in the import report).
+    for (const x of [...changedCosts, ...newCosts.filter((n) => !creates.includes(n.p))]) {
+      const old = costBy.get(x.variantId);
+      await recordAudit(container, {
+        ...SYSTEM_IMPORT,
+        action: "cost.update",
+        entity_type: "product_variant",
+        entity_id: x.variantId,
+        before: old ? { cost_amount: Number(old.cost_amount) } : null,
+        after: { cost_amount: Math.round(x.p.prices.cost!) },
+      });
     }
 
     const newInfos = batch.filter((x) => !infoBy.has(x.variantId));

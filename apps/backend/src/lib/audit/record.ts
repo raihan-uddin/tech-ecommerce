@@ -22,27 +22,73 @@ export type AuditInput = {
   source?: "medusa" | "payload" | "system";
 };
 
-/** Keys whose values never reach the audit log (passwords, tokens, API keys, secrets). */
-const SECRET_KEY = /pass(word)?|secret|token|api_?key|credential|authorization|^key$/i;
 export const MASK = "••••";
 
+/**
+ * Words that mark a key as secret (security review M3). Keys are split into words on `-`, `_`
+ * and camelCase, so `api-key`, `access_key_id`, `privateKey`, `signing_key`, `otp` and `pin`
+ * match, while `shipping_address` (which contains "pin") does not.
+ */
+const SECRET_WORDS = new Set([
+  "key",
+  "apikey",
+  "secret",
+  "token",
+  "credential",
+  "credentials",
+  "auth",
+  "authorization",
+  "authorisation",
+  "signature",
+  "private",
+  "otp",
+  "pin",
+  "cvv",
+  "cookie",
+  "session",
+]);
+
+export function isSecretKey(key: string): boolean {
+  const words = key
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .split(/[-_\s.]+/)
+    .filter(Boolean);
+  return words.some((w) => SECRET_WORDS.has(w) || w.startsWith("pass"));
+}
+
+const NUL = String.fromCharCode(0);
+
+/** Masks secret values and strips NUL characters (Postgres json cannot store them, H2). */
 export function maskSecrets(value: unknown): unknown {
+  if (typeof value === "string") return value.replaceAll(NUL, "");
   if (Array.isArray(value)) return value.map(maskSecrets);
   if (value && typeof value === "object" && !(value instanceof Date)) {
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [
-        k,
-        SECRET_KEY.test(k) && v !== null && v !== undefined && v !== "" ? MASK : maskSecrets(v),
+        k.replaceAll(NUL, ""),
+        isSecretKey(k) && v !== null && v !== undefined && v !== "" ? MASK : maskSecrets(v),
       ]),
     );
   }
   return value;
 }
 
+/** Largest stored `before` / `after` (JSON characters); bigger values are cut and flagged. */
+export const MAX_STORED_JSON = 16 * 1024;
+
+function storable(v: unknown): Record<string, unknown> | null {
+  if (v === undefined || v === null) return null;
+  const masked = maskSecrets(v);
+  const json = JSON.stringify(masked);
+  if (json.length > MAX_STORED_JSON) {
+    return { _truncated: true, _size: json.length, head: json.slice(0, MAX_STORED_JSON) };
+  }
+  return (typeof masked === "object" ? masked : { value: masked }) as Record<string, unknown>;
+}
+
 /** Writes one entry (secrets masked). Throws on failure: callers decide fail-closed or retry. */
 export async function recordAudit(container: MedusaContainer, input: AuditInput) {
-  const json = (v: unknown) =>
-    v === undefined || v === null ? null : (maskSecrets(v) as Record<string, unknown>);
   return container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE).createAuditEntries({
     actor_user_id: input.actor.user_id,
     actor_role: input.actor.role,
@@ -51,8 +97,8 @@ export async function recordAudit(container: MedusaContainer, input: AuditInput)
     action: input.action,
     entity_type: input.entity_type,
     entity_id: input.entity_id ?? null,
-    before: json(input.before),
-    after: json(input.after),
+    before: storable(input.before),
+    after: storable(input.after),
     source: input.source ?? "medusa",
   });
 }
@@ -60,31 +106,40 @@ export async function recordAudit(container: MedusaContainer, input: AuditInput)
 export const AUDIT_RETRY_DELAYS_MS = [200, 1000, 5000];
 
 /**
- * For core Medusa writes, which have already happened: retries, then raises an alert in the log
- * (`[audit] ALERT`, picked up by monitoring) instead of failing the request (#294 owner rule).
+ * For core Medusa writes, which have already happened: retries; if the full entry still cannot
+ * be stored (e.g. data Postgres rejects), writes a minimal entry without before/after; only if
+ * that fails too, raises an alert in the log (`[audit] ALERT`, no values) instead of failing the
+ * request (#294 owner rule, security review H2).
  */
 export async function recordAuditWithRetry(
   container: MedusaContainer,
   input: AuditInput,
   delays = AUDIT_RETRY_DELAYS_MS,
-): Promise<boolean> {
-  for (let attempt = 0; ; attempt++) {
+): Promise<"stored" | "minimal" | "lost"> {
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
       await recordAudit(container, input);
-      return true;
-    } catch (err) {
-      if (attempt >= delays.length) {
-        container
-          .resolve(ContainerRegistrationKeys.LOGGER)
-          .error(
-            `[audit] ALERT: entry lost after ${attempt + 1} attempts: ${input.action} ` +
-              `${input.entity_type} ${input.entity_id ?? ""} by ${input.actor.user_id ?? "system"}: ` +
-              (err as Error).message,
-          );
-        return false;
-      }
-      await new Promise((r) => setTimeout(r, delays[attempt]));
+      return "stored";
+    } catch {
+      if (attempt < delays.length) await new Promise((r) => setTimeout(r, delays[attempt]));
     }
+  }
+  try {
+    await recordAudit(container, {
+      ...input,
+      before: null,
+      after: { _unstorable: true },
+    });
+    return "minimal";
+  } catch (err) {
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error(
+        `[audit] ALERT: entry lost after ${delays.length + 2} attempts: action=${input.action} ` +
+          `entity_type=${input.entity_type} entity_id=${input.entity_id ?? "-"} ` +
+          `actor=${input.actor.user_id ?? "system"} error=${(err as Error).name}`,
+      );
+    return "lost";
   }
 }
 

@@ -27,7 +27,11 @@ const setCostStep = createStep(
     const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
     const [current] = await pricing.listVariantCosts({ variant_id });
     const previous = current
-      ? { cost_amount: Number(current.cost_amount), source: current.source }
+      ? {
+          cost_amount: Number(current.cost_amount),
+          source: current.source,
+          updated_by: current.updated_by,
+        }
       : null;
     if (current) {
       await pricing.updateVariantCosts({
