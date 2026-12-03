@@ -181,7 +181,7 @@ exports[`admin route table (#284) core Medusa admin routes: mapped requirement o
   "GET /admin/translations/entities": "catalogue.view",
   "GET /admin/translations/settings": "catalogue.view",
   "GET /admin/translations/statistics": "catalogue.view",
-  "GET /admin/uploads/:id": "catalogue.view",
+  "GET /admin/uploads/:id": "checked per request",
   "GET /admin/users": "staff.manage | staff.invite_limited",
   "GET /admin/users/:id": "staff.manage | staff.invite_limited",
   "GET /admin/users/:id/auth-providers": "staff.manage",
