@@ -217,6 +217,7 @@ export const SELF_AUDITED = [
   "/admin/settings/:key",
   "/admin/demand/alerts/:id",
   "/admin/demand/requests/:id",
+  "/admin/orders/:id/cod-call",
 ];
 
 /**

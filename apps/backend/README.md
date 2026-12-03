@@ -53,6 +53,7 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - Product `metadata` is public (Store API), so it holds storefront keys only (`PUBLIC_METADATA_KEYS`: model_number, mpn, warranty, key_specs, features, unit, sell_by_length, needs_photo, seo_noindex, import_status). The ERP id is `external_id`; ERP name, `needs_check` and research confidence are report columns only. A re-import removes those keys from products imported by an earlier version.
 - Stock is **not** taken from the ERP: every variant gets a level of 0 at the showroom until the go-live count.
 - Report: `data/<id>/.out/import-report-<date>.csv` (git-ignored) with one row per product (create / update / unchanged / skip, ERP name, needs_check, research confidence, notes such as invalid attribute values).
+- **Photos (#65):** after `media build` + `media upload` (packages/catalogue-import), `CLIENT=<id> S3_FILE_URL=<public media URL> pnpm --filter @technova/backend import:images [dry-run] [file=<path>] [base=<url>]` attaches `data/<id>/.out/media-manifest.json` to the products (matched by `external_id`): images in rank order with `metadata.alt`, the smallest JPEG as `thumbnail`, and `metadata.needs_photo: false`. Idempotent. Images under `<media URL>/products/` are the loader's and are replaced when the photo changes; a product with **any other image or thumbnail (staff upload) is left alone** and listed as `kept`.
 
 ## Tests
 
@@ -102,6 +103,12 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - Secrets are masked before storage: any key containing a word such as key, secret, token, pass…, credential, auth, signature, private, otp, pin, cvv, cookie or session (`isSecretKey`, split on `-`, `_` and camelCase). NUL characters are removed. `before` / `after` over 16 KB are cut and flagged `_truncated`.
 - Append-only: there is no update or delete route, and DB triggers reject `UPDATE`, `DELETE` and `TRUNCATE` on `audit_entry` (TRUNCATE only with the session setting `technova.audit_allow_truncate = on`, which only the integration-test cleanup sets). The migration's `down()` refuses to drop a log that has entries.
 - Read: `GET /admin/audit?action=price.&entity_id=…&from=…&to=…&limit=…&offset=…` (`audit.view`), newest first.
+
+## Orders: COD calls, courier name, customer privacy (#343, #624)
+
+- **COD confirmation calls:** `POST /admin/orders/:id/cod-call {outcome, note}` (`orders.edit`; outcome `confirmed` | `no_answer` | `call_again` | `cancel_requested`, note up to 500 characters). The server appends `{note, outcome, staff_id, staff_email, at}` to `metadata.cod_call` under a per-order lock (no client read-modify-write) and writes an `order.cod_call` audit entry in the same workflow (fail-closed).
+- **Courier name:** Medusa's shipment workflow drops `metadata`, so `POST /admin/orders/:id/fulfillments/:fid/shipments` takes `additional_data: {courier}` (string, trimmed, max 60, optional; `orders.fulfil`) and the `shipmentCreated` hook (`src/workflows/hooks/shipment-courier.ts`) saves it as the fulfilment's `metadata.courier`.
+- **Customers never see staff metadata:** the Store order routes (`/store/orders*`, `/store/customers/me/orders*`) keep only allowlisted `metadata` keys at any depth (`src/lib/order-privacy.ts`): `courier`, and `pickup_ready` reduced to `{at}`. Everything else (`cod_call`, future keys) is removed. Add a key there only if customers may see it.
 
 ## Migrations and rollback
 

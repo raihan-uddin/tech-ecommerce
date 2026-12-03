@@ -41,6 +41,19 @@ export async function listProducts({
   return { products: res?.products ?? [], count: res?.count ?? 0 };
 }
 
+/**
+ * Free-text match (Medusa core `q`) for the search page until Meilisearch (lib/search.ts).
+ * Never cached: every query string would otherwise add a data-cache entry.
+ */
+export async function searchProductsByText(q: string, limit: number) {
+  const region = await getRegion();
+  const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
+    query: { fields: PRODUCT_FIELDS, region_id: region.id, limit, q },
+    noStore: true,
+  });
+  return res?.products ?? [];
+}
+
 // Product page: card fields plus text, photos, categories, brand, typed specs, SKU and card price.
 const DETAIL_FIELDS = [
   PRODUCT_FIELDS,
