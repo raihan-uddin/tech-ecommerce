@@ -38,7 +38,7 @@ import {
   type Metadata,
 } from "../lib/orders";
 import { usePermissions } from "../lib/permissions";
-import { apiGet, apiPost, errorMessage } from "../lib/sdk";
+import { apiGet, apiPost, errorText } from "../lib/sdk";
 
 type OrderView = {
   id: string;
@@ -84,7 +84,7 @@ function useSaveMetadata(orderId: string, okMessage: Pair) {
       qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
 }
 
@@ -102,7 +102,7 @@ function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
       setNote("");
       qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
   const calls = codCalls(order.metadata);
   const status = codStatus(order.metadata);
@@ -196,7 +196,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
       qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
   return (
     <div className="flex flex-col gap-y-2 rounded-md border p-3">
@@ -300,7 +300,7 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
       {canFulfil && waiting.length > 0 && couriersQ.isError && (
         <Text size="small" className="text-ui-fg-error">
           {t({ en: "Could not load the courier list:", bn: "কুরিয়ারের তালিকা আনা যায়নি:" })}{" "}
-          {errorMessage(couriersQ.error)}
+          {t(errorText(couriersQ.error))}
         </Text>
       )}
       {canFulfil &&
@@ -365,6 +365,7 @@ function PickupSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
  * and "ready for pickup". Every write goes through server routes, checked by the guard.
  */
 const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
+  const { t } = useLang();
   const { can } = usePermissions();
   const q = useQuery({
     queryKey: ["order-helper", order.id],
@@ -379,7 +380,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
       {q.isError && (
         <div className="px-6 py-4">
           <Text size="small" className="text-ui-fg-error">
-            {errorMessage(q.error)}
+            {t(errorText(q.error))}
           </Text>
         </div>
       )}
