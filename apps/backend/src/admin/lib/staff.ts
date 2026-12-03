@@ -1,11 +1,10 @@
 import matrix from "@technova/permissions/default-matrix.json";
+import type { Lang, Text } from "./i18n";
 import { hasAll, type MyPermissions } from "./permissions";
 
 // Display rules for Roles & staff (#286, #290). They only decide what to show: every change is
 // checked again by the server (guard, last-Owner lock, invite limits).
 
-export type Locale = "en" | "bn";
-export type Text = { en: string; bn: string };
 export type RoleInfo = { key: string; name: Text; description: Text; permissions: string[] };
 export type StaffRow = {
   id: string;
@@ -23,7 +22,7 @@ export const LIMITED_INVITE_ROLES = ["sales_showroom", "warehouse_stock"];
 const LABELS = matrix.key_labels as Record<string, Text>;
 
 /** "This person can / can't …" sentences for a role, in matrix key order. */
-export function canCant(role: RoleInfo, locale: Locale): { can: string[]; cannot: string[] } {
+export function canCant(role: RoleInfo, locale: Lang): { can: string[]; cannot: string[] } {
   const granted = new Set(role.permissions);
   const label = (k: string) => LABELS[k]?.[locale] ?? k;
   return {
