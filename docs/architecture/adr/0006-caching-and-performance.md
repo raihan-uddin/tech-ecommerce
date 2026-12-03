@@ -7,7 +7,7 @@
 ## Context
 - Catalogue pages must be server-rendered and cached at Cloudflare, and revalidated on demand when price, stock or content changes (technical-seo-spec §1).
 - #23 acceptance: a price change shows on the product page within **60 s**, a 500-row stock CSV causes **≤ 5 purge calls**, and the revalidate endpoint rejects bad secrets.
-- Everything for one client runs on **one 4 vCPU / 8 GB VPS** in Singapore (HANDOFF §2.5). The customers are in Bangladesh.
+- Everything for one client runs on **one host** (an 8 GB VPS or Oracle Cloud Always Free ARM, 24 GB; to be decided). The customers are in Bangladesh. **Only free services and free tiers** (owner rule, 3 Dec 2026).
 - Core Web Vitals targets on mobile 4G: LCP < 2.5 s, INP < 200 ms, CLS < 0.1 (technical-seo-spec §8).
 
 Facts from current docs (see Sources):
@@ -57,7 +57,7 @@ The worker collects changed handles for 10 s (Redis set + scheduled flush), then
 
 ### 5. Images
 - Product and CMS media live in R2, served from `media.<domain>` through Cloudflare (#22).
-- Resizing: **self-hosted `next/image` with sharp** at launch. It needs no extra service or bill, and its output is cached by Cloudflare on the `/_next/image` route (cache rule on that path, 30 days). Cloudflare Image Transformations (5,000 unique transformations a month free) is the alternative if sharp's CPU cost shows up in load tests. The decision is recorded in #22.
+- Resizing: **self-hosted `next/image` with sharp** at launch. It needs no extra service or bill, and its output is cached by Cloudflare on the `/_next/image` route (cache rule on that path, 30 days). Cloudflare Image Transformations is not used: the free plan stops transforming after 5,000 unique images a month (error 9422), and paid use is excluded by the owner's no-paid rule. The decision is recorded in #22.
 - AVIF/WebP, explicit sizes, LCP image preloaded (technical-seo-spec §8).
 
 ### 6. Performance budgets (starting values; the performance-engineer confirms them in S0)
@@ -72,23 +72,25 @@ The worker collects changed handles for 10 s (Redis set + scheduled flush), then
 | Meilisearch autocomplete p95 | < 100 ms at the origin |
 | Load test (k6, before launch) | 50 concurrent shoppers browsing + 5 checkouts/min for 15 min with p95 inside the budgets above and no error rate > 0.5 % |
 
-### 7. Memory budget on the 4 vCPU / 8 GB VPS
-Images are **built in CI** (GitHub Actions) and pulled by the VPS. The VPS never runs `next build` or the Medusa admin build: both are the most memory-hungry steps and would starve production.
+### 7. Memory budget (host to be decided: 8 GB VPS or Oracle Cloud Always Free ARM 4 cores / 24 GB)
+Hosting is decided later (owner, 3 Dec 2026). The stack is one Docker Compose project with multi-arch images (amd64 + arm64), so the same `mem_limit` values work anywhere. Images are **built in CI** (GitHub Actions, free for this repo's usage) and pulled by the server. The server never runs `next build` or the Medusa admin build, the most memory-hungry steps.
 
-| Service | Limit (`mem_limit`) | Notes |
-|---|---|---|
-| PostgreSQL 17 (Medusa + Payload DBs) | 1.5 GB | `shared_buffers` 512 MB, `effective_cache_size` 2 GB, `max_connections` 60 |
-| Medusa **server** | 1.0 GB | `--max-old-space-size=768` |
-| Medusa **worker** | 768 MB | subscribers, jobs, imports (#25) |
-| Storefront (Next.js + Payload) | 1.5 GB | `--max-old-space-size=1024` |
-| Meilisearch | 512 MB | ~2–5k documents; indexing capped with `MEILI_MAX_INDEXING_MEMORY=256Mb` |
-| Redis | 256 MB | `maxmemory 192mb`, `noeviction` (queues must not be evicted) |
-| Caddy (TLS + reverse proxy) | 64 MB | |
-| Monitoring agent + backups (cron) | 256 MB | |
-| **Total limits** | **≈ 5.9 GB** | |
-| OS, page cache, headroom | ≈ 2.1 GB | Postgres relies on the page cache |
+| Service | 8 GB host (`mem_limit`) | 24 GB host (`mem_limit`) | Notes |
+|---|---|---|---|
+| PostgreSQL 17 (Medusa + Payload DBs) | 1.5 GB | 4 GB | `shared_buffers` 512 MB / 1 GB; `effective_cache_size` 2 GB / 8 GB; `max_connections` 60 |
+| Medusa **server** | 1.0 GB | 1.5 GB | `--max-old-space-size` 768 / 1024 |
+| Medusa **worker** | 768 MB | 1.5 GB | subscribers, jobs, imports (#25) |
+| Storefront (Next.js + Payload) | 1.5 GB | 3 GB | `--max-old-space-size` 1024 / 2048 |
+| Meilisearch | 512 MB | 1 GB | `MEILI_MAX_INDEXING_MEMORY` 256Mb / 512Mb |
+| Redis (or Valkey) | 256 MB | 512 MB | `maxmemory` 192 / 384 MB, `noeviction` (queues must not be evicted) |
+| Caddy | 64 MB | 128 MB | |
+| Monitoring agent + backup cron | 256 MB | 512 MB | |
+| **Total limits** | **≈ 5.9 GB** | **≈ 12 GB** | |
+| OS, page cache, headroom | ≈ 2.1 GB | ≈ 12 GB | Postgres relies on the page cache; on 24 GB there is room for a staging stack on the same host if the owner accepts that |
 
-If Arvex shares the VPS (#128 option), this budget does not fit twice. Arvex then needs its own VPS, or both clients need a 16 GB VPS with these limits scaled. Recorded as an owner question.
+ARM notes: official images for Node, PostgreSQL, Redis/Valkey, Meilisearch and Caddy all publish arm64. `sharp` ships prebuilt linux-arm64 binaries. CI builds with `docker buildx --platform linux/amd64,linux/arm64`. **Unverified:** real memory use of Medusa 2.23 and Payload 3.94 under load. The performance-engineer measures it on the first real host.
+
+If Arvex later shares the host (#128 option), the 8 GB column does not fit twice; the 24 GB host fits two stacks at the 8 GB limits.
 
 ### 8. Medusa and Redis
 - Medusa runs as two containers from one image: `server` (HTTP, admin static files) and `worker` (subscribers, scheduled jobs, workflows). This follows #25 and Medusa's worker-mode guidance (ADR 0002).
