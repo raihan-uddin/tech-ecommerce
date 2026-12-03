@@ -83,6 +83,31 @@ export function staffOwnsNoindex(
   next();
 }
 
+/** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
+export function hideLoaderMetadata(
+  _req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const strip = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(strip);
+    if (!v || typeof v !== "object" || v instanceof Date) return v;
+    return Object.fromEntries(
+      Object.entries(v).map(([k, x]) => {
+        if (k === "metadata" && x && typeof x === "object" && !Array.isArray(x)) {
+          const rest = { ...(x as Record<string, unknown>) };
+          delete rest.seo_noindex_auto;
+          return [k, rest];
+        }
+        return [k, strip(x)];
+      }),
+    );
+  };
+  const json = res.json.bind(res);
+  res.json = (body: unknown) => json(strip(body));
+  next();
+}
+
 export default defineMiddlewares({
   routes: [
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
@@ -184,7 +209,15 @@ export default defineMiddlewares({
     { matcher: "/store/orders/*", middlewares: [stripPrivateOrderMetadata] },
     { matcher: "/store/customers/me/orders", middlewares: [stripPrivateOrderMetadata] },
     { matcher: "/store/customers/me/orders/*", middlewares: [stripPrivateOrderMetadata] },
-    { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields] },
-    { matcher: "/store/products/:id", methods: ["GET"], middlewares: [addLinkedFields] },
+    {
+      matcher: "/store/products",
+      methods: ["GET"],
+      middlewares: [addLinkedFields, hideLoaderMetadata],
+    },
+    {
+      matcher: "/store/products/:id",
+      methods: ["GET"],
+      middlewares: [addLinkedFields, hideLoaderMetadata],
+    },
   ],
 });

@@ -101,7 +101,6 @@ export const PUBLIC_METADATA_KEYS = [
   "sell_by_length",
   "needs_photo",
   "seo_noindex",
-  "seo_noindex_auto",
   // Sold while in stock; unpublished after the go-live count at 0 (lead, 3 Dec).
   "manufacturer_discontinued",
   "import_status",
@@ -370,12 +369,13 @@ export async function importCatalogue(
   for (const batch of chunks(updates)) {
     const { data } = await query.graph({
       entity: "product",
-      fields: ["id", "status", "metadata", "variants.id", "variants.prices.*"],
+      fields: ["id", "status", "thumbnail", "metadata", "variants.id", "variants.prices.*"],
       filters: { id: batch.map((p) => existing.get(p.external_id)!.id) },
     });
     type Current = {
       id: string;
       status: ProductStatus;
+      thumbnail: string | null;
       metadata: Record<string, unknown> | null;
       variants: { id: string; prices?: { amount: number; currency_code: string }[] }[];
     };
@@ -434,7 +434,8 @@ export async function importCatalogue(
       // The loader's noindex: refreshed only while `seo_noindex_auto` is present (staff own it
       // after any save of `seo_noindex`, which deletes that key).
       if ("seo_noindex_auto" in metadata) {
-        const reasons = noindexReasons(p);
+        // A product that already has a photo (import:images or staff) is not "no photo".
+        const reasons = noindexReasons(p).filter((r) => r !== "no_photo" || !current.thumbnail);
         if (JSON.stringify(reasons) !== JSON.stringify(metadata.seo_noindex_auto)) {
           productUpdate.metadata = {
             ...productUpdate.metadata,

@@ -299,6 +299,26 @@ medusaIntegrationTestRunner({
         );
         expect((await meta("2")).metadata.seo_noindex_auto).toEqual(["no_photo"]);
 
+        // Photos attached (thumbnail set): a re-import no longer counts "no_photo".
+        const { id: id2 } = await meta("2");
+        await container
+          .resolve(Modules.PRODUCT)
+          .updateProducts(id2, { thumbnail: "https://media.example.test/products/p2-400.jpg" });
+        await importCatalogue(container, { categories, products: [noPhoto, both] });
+        expect((await meta("2")).metadata.seo_noindex_auto).toEqual(["unchecked_copy"]);
+        await importCatalogue(container, { categories, products: [noPhoto, checked] });
+        const lifted = (await meta("2")).metadata;
+        expect(lifted).not.toHaveProperty("seo_noindex");
+        expect(lifted).not.toHaveProperty("seo_noindex_auto");
+        const headers = {
+          "x-publishable-api-key": (await seedStore(container, client!)).publishableKey,
+        };
+        const store = await api.get(`/store/products/${(await meta("1")).id}?fields=+metadata`, {
+          headers,
+        });
+        expect(store.data.product.metadata.seo_noindex).toBe(true);
+        expect(store.data.product.metadata).not.toHaveProperty("seo_noindex_auto");
+
         // Staff saved seo_noindex (the key is gone): a re-import leaves the flag alone.
         const { id } = await meta("1");
         await container
