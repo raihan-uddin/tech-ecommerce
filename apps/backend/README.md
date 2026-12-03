@@ -93,6 +93,12 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - Append-only: there is no update or delete route, and DB triggers reject `UPDATE`, `DELETE` and `TRUNCATE` on `audit_entry` (TRUNCATE only with the session setting `technova.audit_allow_truncate = on`, which only the integration-test cleanup sets). The migration's `down()` refuses to drop a log that has entries.
 - Read: `GET /admin/audit?action=price.&entity_id=…&from=…&to=…&limit=…&offset=…` (`audit.view`), newest first.
 
+## Orders: COD calls, courier name, customer privacy (#343, #624)
+
+- **COD confirmation calls:** `POST /admin/orders/:id/cod-call {outcome, note}` (`orders.edit`; outcome `confirmed` | `no_answer` | `call_again` | `cancel_requested`, note up to 500 characters). The server appends `{note, outcome, staff_id, staff_email, at}` to `metadata.cod_call` under a per-order lock (no client read-modify-write) and writes an `order.cod_call` audit entry in the same workflow (fail-closed).
+- **Courier name:** Medusa's shipment workflow drops `metadata`, so `POST /admin/orders/:id/fulfillments/:fid/shipments` takes `additional_data: {courier}` (string, trimmed, max 60, optional; `orders.fulfil`) and the `shipmentCreated` hook (`src/workflows/hooks/shipment-courier.ts`) saves it as the fulfilment's `metadata.courier`.
+- **Customers never see staff metadata:** the Store order routes (`/store/orders*`, `/store/customers/me/orders*`) keep only allowlisted `metadata` keys at any depth (`src/lib/order-privacy.ts`): `courier`, and `pickup_ready` reduced to `{at}`. Everything else (`cod_call`, future keys) is removed. Add a key there only if customers may see it.
+
 ## Migrations and rollback
 
 - Every custom module (`src/modules/*/migrations`) has a reversible migration: `npx medusa db:rollback <module>` (e.g. `brand`) runs its `down()` and drops that module's tables.
