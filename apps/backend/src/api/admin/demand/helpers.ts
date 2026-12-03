@@ -1,13 +1,35 @@
+import type { MedusaRequest } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
+import { can, staffAccess } from "../../../lib/rbac/guard";
 
 // Shared by the Demand board list routes (#322).
 
+/** Contact fields shown only to roles with `customers.view` (#685 review B1). */
+export const CONTACT_FIELDS = ["name", "phone", "email"] as const;
+
+/** Whether this staff member may see customer contact details. */
+export const seesContacts = (req: MedusaRequest) => can(staffAccess(req), "customers.view");
+
+/** The row without name, phone and email. */
+export function withoutContacts<T extends object>(row: T): T {
+  const copy = { ...row } as Record<string, unknown>;
+  for (const f of CONTACT_FIELDS) delete copy[f];
+  return copy as T;
+}
+
+/**
+ * `status` is one status or a comma list (`fulfilled,closed` → any of them, #681 "Done").
+ */
 export function listParams<S extends readonly [string, ...string[]]>(query: unknown, statuses: S) {
   const parsed = z
     .object({
-      status: z.enum(statuses).optional(),
+      status: z
+        .string()
+        .transform((s) => [...new Set(s.split(",").map((x) => x.trim()))])
+        .pipe(z.array(z.enum(statuses)).min(1))
+        .optional(),
       q: z.string().trim().max(200).optional(),
       limit: z.coerce.number().int().min(1).max(100).default(20),
       offset: z.coerce.number().int().min(0).default(0),
