@@ -21,6 +21,8 @@ export interface ProductDetailRecord extends ProductRecord {
           label?: { en?: string; bn?: string } | null;
           unit?: string | null;
           type?: string | null;
+          /** enum / enum_multi: the allowed values with their labels (#712 store allowlist). */
+          options?: { value: string; label?: { en?: string; bn?: string } | null }[] | null;
         } | null;
       }[]
     | null;
@@ -73,17 +75,24 @@ export interface ProductDetail {
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
+/** A `{en, bn}` label in `locale`, falling back to English (Bangla labels are optional). */
+export const localLabel = (l: { en?: string; bn?: string } | null | undefined, locale: Locale) =>
+  (locale === "bn" ? l?.bn : undefined) || l?.en || undefined;
+
 function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
   return (p.attribute_values ?? []).flatMap((v): SpecRow[] => {
     const a = v.attribute;
     if (!a) return [];
-    const label = (locale === "bn" ? a.label?.bn : undefined) || a.label?.en || a.key;
+    const label = localLabel(a.label, locale) || a.key;
     if (typeof v.value_bool === "boolean") return [{ label, value: null, bool: v.value_bool }];
+    // enum values print with their option label ("hd_analog" -> "HD analog"); unknown values as is.
+    const named = (value: string) =>
+      localLabel(a.options?.find((o) => o.value === value)?.label, locale) || value;
     const raw = v.value_list?.length
-      ? v.value_list.join(", ")
+      ? v.value_list.map(named).join(", ")
       : v.value_number !== null && v.value_number !== undefined && v.value_number !== ""
         ? String(Number(v.value_number))
-        : str(v.value_text);
+        : str(v.value_text) && named(str(v.value_text)!);
     if (!raw) return [];
     return [{ label, value: a.unit ? `${raw} ${a.unit}` : raw }];
   });
@@ -156,6 +165,14 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
  * Similar products for the page (#184): same category, in stock only, never this product; the
  * closest in price first. Out-of-stock products are never suggested.
  */
+/**
+ * Whether the buy box shows quantity + Add to cart: a price (not call for price), a variant, and
+ * not out of stock. Stock comes only from `stock_state`, never from a unit count.
+ */
+export function canAddToCart(p: Pick<ProductDetail, "price" | "variantId" | "stock">): boolean {
+  return p.price !== null && p.variantId !== null && p.stock !== "out_of_stock";
+}
+
 export function similarInStock(
   list: readonly CardProduct[],
   self: { id: string; price: number | null },

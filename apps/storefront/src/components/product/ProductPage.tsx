@@ -26,6 +26,7 @@ import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import {
+  canAddToCart,
   productJsonLd,
   seoName,
   similarInStock,
@@ -322,7 +323,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             </div>
           )}
 
-          {p.price !== null && !out && p.variantId ? (
+          {canAddToCart(p) && p.price !== null && p.variantId ? (
             <AddToCart
               variantId={p.variantId}
               max={p.quantity}

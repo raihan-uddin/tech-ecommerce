@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canAddToCart,
   productJsonLd,
   seoName,
   similarInStock,
@@ -19,12 +20,12 @@ const base = (over: Partial<ProductDetailRecord> = {}): ProductDetailRecord => (
   categories: [{ id: "pcat_ip" }],
   brand: { name: "Uniview", handle: "uniview" },
   metadata: { model_number: "IPC3612LB-AF28K-DL", warranty: 24, key_specs: { Lens: "2.8 mm" } },
+  // Store API after #712: computed state only, no inventory_quantity in the payload.
+  stock_state: "in",
   variants: [
     {
       id: "variant_1",
       sku: "TME-1437",
-      inventory_quantity: 10,
-      manage_inventory: true,
       calculated_price: { calculated_amount: 2850, original_amount: 2850 },
       price_info: { call_for_price: false, card_amount: 2990 },
     },
@@ -80,13 +81,29 @@ describe("toProductDetail", () => {
     ).toBe(true);
   });
 
-  it("low stock is 1-3 units, out of stock at 0", () => {
-    const at = (n: number) => {
-      const r = base();
-      r.variants![0]!.inventory_quantity = n;
-      return toProductDetail(r, "en").stock;
-    };
-    expect([at(0), at(2), at(4)]).toEqual(["out_of_stock", "low_stock", "in_stock"]);
+  it("stock from stock_state: out, low (with the count), in", () => {
+    expect(toProductDetail(base({ stock_state: "out" }), "en").stock).toBe("out_of_stock");
+    expect(toProductDetail(base({ stock_state: "low", low_stock_qty: 2 }), "en")).toMatchObject({
+      stock: "low_stock",
+      quantity: 2,
+    });
+    expect(toProductDetail(base(), "en").stock).toBe("in_stock");
+  });
+});
+
+describe("canAddToCart", () => {
+  it("payload with stock_state in and no inventory_quantity: Add to cart is shown", () => {
+    const record = base({ stock_state: "in" });
+    expect(record.variants![0]).not.toHaveProperty("inventory_quantity");
+    expect(canAddToCart(toProductDetail(record, "en"))).toBe(true);
+  });
+
+  it("low stock still sells; out of stock and call for price do not", () => {
+    expect(canAddToCart(toProductDetail(base({ stock_state: "low" }), "en"))).toBe(true);
+    expect(canAddToCart(toProductDetail(base({ stock_state: "out" }), "en"))).toBe(false);
+    const cfp = base();
+    cfp.variants![0]!.price_info = { call_for_price: true };
+    expect(canAddToCart(toProductDetail(cfp, "en"))).toBe(false);
   });
 });
 
@@ -124,6 +141,32 @@ describe("specRows", () => {
   it("Bangla attribute labels on /bn, English values", () => {
     expect(specRows(record, "bn")[0]).toEqual({ label: "রেজোলিউশন", value: "2 MP" });
   });
+
+  it("enum and enum_multi values use the option labels; unknown values print as stored", () => {
+    const opts = [
+      { value: "hd_analog", label: { en: "HD analog", bn: "HD অ্যানালগ" } },
+      { value: "poe", label: { en: "PoE" } },
+      { value: "12v", label: { en: "12V DC" } },
+    ];
+    const r = base({
+      metadata: {},
+      attribute_values: [
+        {
+          value_text: "hd_analog",
+          attribute: { key: "signal", label: { en: "Signal" }, options: opts },
+        },
+        {
+          value_list: ["12v", "poe", "solar"],
+          attribute: { key: "power", label: { en: "Power" }, options: opts },
+        },
+      ],
+    });
+    expect(specRows(r, "en")).toEqual([
+      { label: "Signal", value: "HD analog" },
+      { label: "Power", value: "12V DC, PoE, solar" },
+    ]);
+    expect(specRows(r, "bn")[0]).toEqual({ label: "Signal", value: "HD অ্যানালগ" });
+  });
 });
 
 describe("productJsonLd", () => {
@@ -148,8 +191,7 @@ describe("productJsonLd", () => {
   });
 
   it("out of stock: OutOfStock availability", () => {
-    const r = base();
-    r.variants![0]!.inventory_quantity = 0;
+    const r = base({ stock_state: "out" });
     expect(productJsonLd(toProductDetail(r, "en"), opts).offers?.availability).toBe(
       "https://schema.org/OutOfStock",
     );

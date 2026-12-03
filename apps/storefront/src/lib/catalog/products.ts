@@ -10,16 +10,13 @@ export interface ProductRecord {
   metadata?: Record<string, unknown> | null;
   /**
    * Computed by the backend (#182, product-owner decision 3 Dec): shoppers never get exact
-   * counts. `low_stock_qty` is set only when low (1-3). Until the backend sends these, the state
-   * falls back to `variants.inventory_quantity` (drop that field from the reads once it does).
+   * counts. `low_stock_qty` is set only when low (1-3).
    */
-  stock_state?: "in" | "low" | "out" | null;
+  stock_state?: ApiStockState | null;
   low_stock_qty?: number | null;
   variants?:
     | {
         id?: string;
-        inventory_quantity?: number | null;
-        manage_inventory?: boolean | null;
         calculated_price?: {
           calculated_amount?: number | null;
           original_amount?: number | null;
@@ -55,38 +52,28 @@ export interface CardProduct {
   createdAt: string;
 }
 
-/** Low stock = 1–3 units (S-01 stock states; threshold becomes a backend setting, issue 181). */
-export const LOW_STOCK_MAX = 3;
+/** `stock_state` as the Store API and the search index send it (#182, #712). */
+export type ApiStockState = "in" | "low" | "out";
 
-export function stockState(quantity: number | undefined): StockState {
-  if (quantity === undefined) return "in_stock";
-  if (quantity <= 0) return "out_of_stock";
-  return quantity <= LOW_STOCK_MAX ? "low_stock" : "in_stock";
-}
-
-const API_STATE: Record<"in" | "low" | "out", StockState> = {
+const API_STATE: Record<ApiStockState, StockState> = {
   in: "in_stock",
   low: "low_stock",
   out: "out_of_stock",
 };
 
 /**
- * Stock state and the count to show ("Only N left", low stock only). Prefers the backend's
- * computed `stock_state`; the fallback sums tracked variants (an untracked one never runs out).
+ * The UI stock state and the count to show ("Only N left", low stock only), from the backend's
+ * computed `stock_state` and `low_stock_qty`. A missing state (the backend's lookup failed and
+ * it returned the product without one) shows as in stock: the cart still checks real stock.
  */
-export function productStock(p: ProductRecord): { stock: StockState; quantity?: number } {
-  if (p.stock_state && p.stock_state in API_STATE) {
-    const stock = API_STATE[p.stock_state];
-    return stock === "low_stock" && typeof p.low_stock_qty === "number"
-      ? { stock, quantity: p.low_stock_qty }
-      : { stock };
-  }
-  const variants = p.variants ?? [];
-  if (!variants.every((v) => v.manage_inventory !== false)) return { stock: "in_stock" };
-  const total = variants.reduce((n, v) => n + Math.max(0, v.inventory_quantity ?? 0), 0);
-  const stock = stockState(total);
-  // Only a low count is ever shown, so only that one is kept.
-  return stock === "low_stock" ? { stock, quantity: total } : { stock };
+export function productStock(p: {
+  stock_state?: ApiStockState | string | null;
+  low_stock_qty?: number | null;
+}): { stock: StockState; quantity?: number } {
+  const stock = API_STATE[p.stock_state as ApiStockState] ?? "in_stock";
+  return stock === "low_stock" && typeof p.low_stock_qty === "number"
+    ? { stock, quantity: p.low_stock_qty }
+    : { stock };
 }
 
 export function toCardProduct(p: ProductRecord): CardProduct {

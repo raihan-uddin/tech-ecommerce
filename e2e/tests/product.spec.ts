@@ -52,6 +52,20 @@ test("add to cart posts to the server action and confirms", async ({ page, isMob
   await expect(page.getByRole("status").getByText("Added to cart.")).toBeVisible();
 });
 
+test("stock_state in, no inventory_quantity in the payload: Add to cart is shown", async ({
+  page,
+  request,
+}) => {
+  // The mock sends the backend's shape: computed stock_state, never a unit count.
+  const api = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
+  const res = await request.get(`${api}/store/products?handle=uniview-ipc2106-2mp`);
+  const [product] = (await res.json()).products;
+  expect(product.stock_state).toBe("in");
+  expect(JSON.stringify(product)).not.toContain("inventory_quantity");
+  await page.goto("/uniview-ipc2106-2mp");
+  await expect(page.getByRole("button", { name: "Add to cart" }).first()).toBeVisible();
+});
+
 test("call for price: no price, no Add to cart, hotline CTA, no Offer", async ({ page }) => {
   await page.goto("/hikvision-ipc2107-3mp");
   await expect(page.getByText("Call for price").first()).toBeVisible();
