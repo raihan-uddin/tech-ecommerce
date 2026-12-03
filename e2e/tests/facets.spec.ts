@@ -65,10 +65,19 @@ test("mobile: Filters button opens the sheet; Show results applies", async ({ pa
   await page.goto(IP);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Filters" });
+  await expect(sheet.getByRole("button", { name: "Show 30 results" })).toBeVisible();
   await sheet.getByRole("checkbox", { name: /^Uniview \(\d+\)$/ }).check();
-  await sheet.getByRole("button", { name: "Show results" }).click();
+  await sheet.getByRole("checkbox", { name: "In stock only" }).check();
+  await sheet.getByRole("button", { name: "Show results", exact: true }).click();
   await expect(page).toHaveURL(/brand=uniview/);
-  await expect(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
+  await expect(page).toHaveURL(/in_stock=1/);
+  // Brand + availability; Clear all in the sheet removes both (issue 762).
+  await page.getByRole("button", { name: "Filters (2)" }).click();
+  await page
+    .getByRole("dialog", { name: "Filters" })
+    .getByRole("link", { name: "Clear all" })
+    .click();
+  await expect(page).not.toHaveURL(/brand=|in_stock/);
 });
 
 test("search: brand facet on results; Bangla labels on /bn", async ({ page }) => {

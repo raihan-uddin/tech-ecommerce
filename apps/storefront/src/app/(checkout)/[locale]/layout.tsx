@@ -9,7 +9,11 @@ import { notFound } from "next/navigation";
 import { Consent } from "../../../components/consent/Consent.tsx";
 import { routing } from "../../../i18n/routing.ts";
 import { href } from "../../../lib/catalog/categories.ts";
-import { getBusinessSettings, getStorefrontSettings } from "../../../lib/data/settings.ts";
+import {
+  getBusinessSettings,
+  getStorefrontSettings,
+  pickL10n,
+} from "../../../lib/data/settings.ts";
 import { routes } from "../../../lib/routes.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 
@@ -96,7 +100,11 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
         </NextIntlClientProvider>
         <footer className="mt-auto border-t border-line-default bg-surface-card">
           <p className="mx-auto max-w-page px-gutter py-4 text-caption text-fg-muted">
-            {t("rights", { year: new Date().getFullYear(), name: site.name })}
+            {t("rights", {
+              year: new Date().getFullYear(),
+              // The same business name as the site footer (issue 762).
+              name: settings?.legal_name || pickL10n(settings?.trading_name, locale) || site.name,
+            })}
           </p>
         </footer>
       </body>

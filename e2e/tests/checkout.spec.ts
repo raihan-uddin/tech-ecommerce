@@ -165,6 +165,9 @@ test("/bn checkout: Bangla UI, confirmation in Bangla, order locale bn", async (
   const phone = newPhone();
   await toCheckout(page, isMobile, "/bn");
   await expect(page.getByRole("heading", { name: "চেকআউট", level: 1 })).toBeVisible();
+  // The pickup card shows the showroom address, never the English shipping-option name (issue 763).
+  await expect(page.getByRole("radio", { name: /শোরুম থেকে পিকআপ/ })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Store pickup");
   await contact(page, phone, { name: "পুরো নাম", phone: "মোবাইল নম্বর" });
   await page.getByRole("radio", { name: /হোম ডেলিভারি/ }).check();
   await page.getByLabel("বিভাগ", { exact: true }).selectOption("dhaka");
