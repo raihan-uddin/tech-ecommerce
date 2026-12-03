@@ -7,3 +7,4 @@ tools/backlog/
 dist/
 playwright-report/
 test-results/
+.medusa/

@@ -1,0 +1,63 @@
+import path from "node:path";
+import { defineConfig, loadEnv, Modules } from "@medusajs/framework/utils";
+
+// One .env at the repo root serves every app (see /.env.example).
+loadEnv(process.env.NODE_ENV || "development", path.resolve(__dirname, "../.."));
+
+const redisUrl = process.env.REDIS_URL;
+
+// Boot secrets come from the server env file; the local fallback is refused in production.
+function secret(name: "JWT_SECRET" | "COOKIE_SECRET"): string {
+  const value = process.env[name];
+  if (value) return value;
+  if (process.env.NODE_ENV === "production") throw new Error(`${name} must be set in production`);
+  return "local-dev-only";
+}
+
+// Redis-backed infrastructure modules (ADR 0002 §2). Without REDIS_URL (integration
+// tests) Medusa falls back to its in-memory event bus, workflow engine and locking.
+const redisModules = redisUrl
+  ? [
+      { resolve: "@medusajs/medusa/event-bus-redis", options: { redisUrl } },
+      {
+        resolve: "@medusajs/medusa/workflow-engine-redis",
+        options: { redis: { redisUrl } },
+      },
+      {
+        key: Modules.LOCKING,
+        resolve: "@medusajs/medusa/locking",
+        options: {
+          providers: [
+            {
+              resolve: "@medusajs/medusa/locking-redis",
+              id: "locking-redis",
+              is_default: true,
+              options: { redisUrl },
+            },
+          ],
+        },
+      },
+    ]
+  : [];
+
+export default defineConfig({
+  projectConfig: {
+    databaseUrl: process.env.DATABASE_URL,
+    redisUrl,
+    // server = HTTP + admin, worker = subscribers/jobs, shared = both (local dev).
+    workerMode: (process.env.MEDUSA_WORKER_MODE as "shared" | "worker" | "server") || "shared",
+    http: {
+      storeCors: process.env.STORE_CORS || "http://localhost:3000",
+      adminCors: process.env.ADMIN_CORS || "http://localhost:9000",
+      authCors: process.env.AUTH_CORS || "http://localhost:3000,http://localhost:9000",
+      jwtSecret: secret("JWT_SECRET"),
+      cookieSecret: secret("COOKIE_SECRET"),
+    },
+  },
+  admin: {
+    // The worker process never serves the admin.
+    disable:
+      process.env.DISABLE_MEDUSA_ADMIN === "true" || process.env.MEDUSA_WORKER_MODE === "worker",
+  },
+  modules: [...redisModules],
+});

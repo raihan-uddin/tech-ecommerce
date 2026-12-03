@@ -1,0 +1,45 @@
+{
+  "name": "@technova/backend",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Medusa v2 commerce backend and admin for one client installation.",
+  "scripts": {
+    "dev": "medusa develop",
+    "build": "medusa build",
+    "start": "medusa start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules jest --silent --runInBand --forceExit --passWithNoTests",
+    "test:integration": "TEST_TYPE=integration NODE_OPTIONS=--experimental-vm-modules jest --silent=false --runInBand --forceExit",
+    "db:migrate": "medusa db:migrate",
+    "user:bootstrap": "bash scripts/bootstrap-admin.sh"
+  },
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "dependencies": {
+    "@medusajs/admin-sdk": "2.23.1",
+    "@medusajs/cli": "2.23.1",
+    "@medusajs/framework": "2.23.1",
+    "@medusajs/medusa": "2.23.1",
+    "@technova/clients": "workspace:*",
+    "ioredis": "6.1.1"
+  },
+  "devDependencies": {
+    "@medusajs/test-utils": "2.23.1",
+    "@swc/core": "1.16.22",
+    "@swc/jest": "0.2.39",
+    "@technova/config": "workspace:*",
+    "@types/jest": "29.5.14",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "eslint": "10.16.0",
+    "globals": "17.15.0",
+    "jest": "29.7.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "ts-node": "10.9.2",
+    "typescript": "6.0.3"
+  }
+}
