@@ -10,62 +10,79 @@ import {
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { encryptJson } from "../../lib/secrets/encryption";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
-import { connectorDef } from "../../modules/integrations/catalog";
+import { connectorDef, type ConnectorDef } from "../../modules/integrations/catalog";
 import type IntegrationsModuleService from "../../modules/integrations/service";
-import { mergeCredentials, readCredentials } from "../../modules/integrations/service";
+import { readCredentials, type Values } from "../../modules/integrations/service";
 
-export type ConnectorPatch = {
-  enabled?: boolean;
-  environment?: "sandbox" | "live";
-  settings?: Record<string, unknown>;
-  credentials?: Record<string, string | null>;
-};
+type Input = { slug: string; values: Values; actor: AuditActor };
 
-type Input = { slug: string; patch: ConnectorPatch; actor: AuditActor };
-
-const invalid = (msg: string) => new MedusaError(MedusaError.Types.INVALID_DATA, msg);
+/**
+ * Applies `{values}` from the admin screen. A blank secret keeps the stored one; a blank
+ * non-secret field clears it. Returns the next settings and secrets, and what changed.
+ */
+export function applyValues(
+  def: ConnectorDef,
+  current: { settings: Values; secrets: Values },
+  values: Values,
+): { settings: Values; secrets: Values; changed: string[]; errors: string[] } {
+  const settings = { ...current.settings };
+  const secrets = { ...current.secrets };
+  const changed: string[] = [];
+  const errors: string[] = [];
+  for (const [key, raw] of Object.entries(values)) {
+    const field = def.fields.find((f) => f.key === key);
+    if (!field) {
+      errors.push(`${key}: unknown field`);
+      continue;
+    }
+    const value = raw.trim();
+    const target = field.secret ? secrets : settings;
+    if (!value) {
+      if (field.secret) continue; // blank secret = keep
+      if (key in target) changed.push(key);
+      delete target[key];
+      continue;
+    }
+    const parsed = field.schema.safeParse(value);
+    if (!parsed.success) {
+      errors.push(`${key}: ${z.prettifyError(parsed.error)}`);
+      continue;
+    }
+    if (target[key] !== parsed.data) changed.push(key);
+    target[key] = parsed.data;
+  }
+  return { settings, secrets, changed, errors };
+}
 
 const saveConnectorStep = createStep(
   "save-integration-connector",
-  async ({ slug, patch }: Input, { container }) => {
+  async ({ slug, values }: Input, { container }) => {
     const def = connectorDef(slug);
     if (!def) throw new MedusaError(MedusaError.Types.NOT_FOUND, `Unknown integration: ${slug}`);
-    const unknown = Object.keys(patch.credentials ?? {}).filter((f) => !def.secrets.includes(f));
-    if (unknown.length) throw invalid(`Unknown secret field(s): ${unknown.join(", ")}`);
-
     const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
     const row = await service.getRow(slug);
 
-    // Settings merge field by field; a null value removes the field.
-    const merged = Object.fromEntries(
-      Object.entries({ ...(row?.settings ?? {}), ...(patch.settings ?? {}) }).filter(
-        ([, v]) => v !== null,
-      ),
+    const next = applyValues(
+      def,
+      { settings: row?.settings ?? {}, secrets: readCredentials(row) },
+      values,
     );
-    const parsed = def.settings.safeParse(merged);
-    if (!parsed.success) throw invalid(z.prettifyError(parsed.error));
-
-    const { next: creds, changed } = mergeCredentials(readCredentials(row), patch.credentials);
-    const enabled = patch.enabled ?? row?.enabled ?? false;
-    if (enabled && !def.secrets.every((f) => creds[f])) {
-      throw invalid(`Set ${def.secrets.join(", ")} before switching ${slug} on.`);
+    if (next.errors.length) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, next.errors.join("; "));
     }
+    const isSecret = (k: string) => !!def.fields.find((f) => f.key === k)?.secret;
 
     const data = {
-      environment: patch.environment ?? row?.environment ?? "sandbox",
-      enabled,
-      settings: parsed.data,
-      credentials: Object.keys(creds).length ? encryptJson(creds) : null,
-      // A changed key or environment makes the last test result stale.
-      ...((changed.length || (patch.environment && patch.environment !== row?.environment)) && {
+      settings: next.settings,
+      credentials: Object.keys(next.secrets).length ? encryptJson(next.secrets) : null,
+      // A changed key or setting makes the last test result stale.
+      ...(next.changed.length && {
         last_test_at: null,
         last_test_ok: null,
         last_test_message: null,
       }),
     };
     const previous = row && {
-      environment: row.environment,
-      enabled: row.enabled,
       settings: row.settings,
       credentials: row.credentials,
       last_test_at: row.last_test_at,
@@ -78,15 +95,12 @@ const saveConnectorStep = createStep(
     return new StepResponse(
       {
         slug,
-        before: previous && {
-          enabled: previous.enabled,
-          environment: previous.environment,
-          settings: previous.settings,
-        },
-        after: { enabled, environment: data.environment, settings: parsed.data },
-        rotated_fields: changed, // names only; "credential" keys would be masked by the audit log
+        before: row?.settings ?? null,
+        after: next.settings,
+        // Names only: the audit log never sees a secret value.
+        rotated_fields: next.changed.filter(isSecret),
       },
-      { id: saved.id, slug, previous },
+      { id: saved.id, previous },
     );
   },
   async (undo, { container }) => {
