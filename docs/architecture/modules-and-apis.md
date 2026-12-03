@@ -79,24 +79,24 @@
 | Events | `settings.updated {key}` → revalidate tag `settings`; `business` or `storefront` → one Cloudflare purge-everything (header and footer change on every page) |
 | Admin UI | settings routes `Business & legal`, `Stock & demand`, `Checkout`, `Tax` |
 
-### 1.7 `rbac` (minimal): backend-engineer, security-engineer review · #281, #282, #284, #285
+### 1.7 `staff_rbac` (minimal; not `rbac`, which Medusa 2.23 core reserves for its Enterprise RBAC module): backend-engineer, security-engineer review · #281, #282, #284, #285
 | Kind | Items |
 |---|---|
 | Links | `user` 1—1 `user_role`; `user` 1—1 `staff_security` |
 | Source of truth | `packages/permissions/default-matrix.json` (proposal, data-model.md §2.9) |
 | Workflows | `seed-roles` (10 roles; updates default roles, never custom), `assign-role` (+ audit), `disable-user` (+ revoke sessions + audit) |
-| Middleware | `apps/backend/src/api/middlewares.ts`: route table `METHOD path → key` for **all** core and custom `/admin/*` routes, deny by default (unmapped → Owner only), 403 with a readable reason. A login-lockout check on `POST /auth/user/emailpass` (5 failures → 15 min lock). A disabled-user check. |
-| Admin API | `GET /admin/me/permissions` (any signed-in user); `GET /admin/roles` (`staff.manage`); `POST /admin/users/:id/role` (`staff.manage`, or `staff.invite_limited` for the Sales/Warehouse roles); `POST /admin/users/:id/disable` (`staff.manage`) |
+| Middleware | `apps/backend/src/lib/rbac/route-table.ts` + guard on `/admin/*` in `src/api/middlewares.ts`: route table `METHOD path → key` for **all** core and custom `/admin/*` routes, deny by default (unmapped → Owner only), 403 with a readable reason. A disabled-user check. Login lockout on `POST /auth/user/emailpass` is post-launch (Cloudflare Access is the gate at launch). Core `/rbac/*` routes answer 404. |
+| Admin API | `GET /admin/me/permissions` (any signed-in user); `GET /admin/roles` (`staff.manage`); `POST /admin/users/:id/role` (`staff.manage`, or `staff.invite_limited` for the Sales/Warehouse roles); `POST /admin/users/:id/disable` and `/enable` (`staff.manage`); assigning Developer switches the account off |
 | Admin UI | settings route `Roles & staff` (list, assign role, disable); `usePermission(key)` hook so our widgets hide what a role cannot use |
 | Tests | matrix-driven: for each of the 10 roles × each mapped route, the expected 200/403 (#296) |
 | Post-launch | location scope, break-glass grants, custom-role editor, invite preview, Payload SSO |
 
-### 1.8 `audit`: backend-engineer · #294, #295
+### 1.8 `audit_log` (not `audit`, reserved by Medusa 2.23 core for its Enterprise audit module): backend-engineer · #294, #295
 | Kind | Items |
 |---|---|
-| Service | `audit.record({actor, action, entity, before, after, source})` with secrets masked; append-only (no update/delete; the DB grant is revoked by migration) |
-| Capture | (a) a step `record-audit` inside our workflows (fail-closed); (b) middleware on non-GET core `/admin/*` routes, writing after the response via a Redis queue (fail-open, retry, alert); (c) subscribers for `auth` login success/failure/lockout, `order.canceled`, `refund.created`, `inventory-level.updated` |
-| Admin API | `GET /admin/audit` with filters (`audit.view`); `GET /admin/audit/export.csv` (`audit.export`); `POST /admin/audit/ingest` (service token, for Payload hooks) |
+| Service | `recordAudit(container, {actor, action, entity_type, entity_id, before, after, source})` (`src/lib/audit/record.ts`) with secrets masked; append-only (no update/delete route; a DB trigger rejects UPDATE and DELETE) |
+| Capture | (a) the step `recordAuditStep` at the end of our workflows (fail-closed: if it fails the change is compensated); (b) middleware on non-GET core `/admin/*` routes (`src/lib/audit/core-writes.ts`), fired when the handler responds: before → after snapshots for prices (incl. batches and price lists), stock levels (incl. batches), order/payment status and tax rates; customer routes store field names only; other routes the validated body; fail-open: 3 in-process retries, a minimal entry, then an `[audit] ALERT` log line without values; (c) the catalogue loader writes `source: system` price/cost entries. Login events, the CSV export and Payload ingest are post-launch. |
+| Admin API | `GET /admin/audit` with filters `actor_user_id`, `action` (exact or prefix ending in "."), `entity_type`, `entity_id`, `source`, `from`, `to`, `limit` ≤ 200, `offset` (`audit.view`). Post-launch: `GET /admin/audit/export.csv` (`audit.export`), `POST /admin/audit/ingest` (Payload) |
 | Admin UI | settings route `Activity log` |
 
 ### 1.9 `theme`: backend-engineer + admin-engineer + storefront-engineer · #354, #355, #358

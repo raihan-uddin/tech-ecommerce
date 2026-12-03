@@ -8,6 +8,8 @@ import {
   reportCsv,
 } from "../../src/lib/import-catalogue";
 import { seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
 import { loadAllClients } from "../helpers/clients";
@@ -193,6 +195,24 @@ medusaIntegrationTestRunner({
           variant_id: after.get("1")!.variants[0]!.id,
         });
         expect(Number(cost!.cost_amount)).toBe(4300);
+        // The refresh is audited as the system, before → after (#294, #67); the first import
+        // and the unchanged second run are not.
+        const entries = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ source: "system" }, { order: { action: "ASC" } });
+        const variantId = after.get("1")!.variants[0]!.id;
+        expect(
+          entries.map((e) => [e.action, e.entity_id, e.actor_user_id, e.before, e.after]),
+        ).toEqual([
+          ["cost.update", variantId, null, { cost_amount: 4200 }, { cost_amount: 4300 }],
+          [
+            "price.update",
+            variantId,
+            null,
+            { amount: 5000, currency_code: "bdt" },
+            { amount: 5500, currency_code: "bdt" },
+          ],
+        ]);
         // Levels are not duplicated by re-runs.
         const levels = await container.resolve(Modules.INVENTORY).listInventoryLevels({});
         expect(levels).toHaveLength(3);
