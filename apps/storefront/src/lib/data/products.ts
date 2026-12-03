@@ -18,6 +18,8 @@ export interface ListProductsInput {
   categoryIds?: readonly string[];
   /** Medusa order, e.g. "-created_at" (newest first). */
   order?: string;
+  /** Free-text match (Medusa core `q`): the search page until Meilisearch (lib/search.ts). */
+  q?: string;
 }
 
 export async function listProducts({
@@ -25,6 +27,7 @@ export async function listProducts({
   offset = 0,
   categoryIds,
   order,
+  q,
 }: ListProductsInput = {}) {
   const region = await getRegion();
   const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
@@ -35,6 +38,7 @@ export async function listProducts({
       offset,
       ...(categoryIds?.length ? { category_id: [...categoryIds] } : {}),
       ...(order ? { order } : {}),
+      ...(q ? { q } : {}),
     },
     tags: [tags.listing],
   });

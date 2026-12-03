@@ -32,6 +32,9 @@ createServer((req, res) => {
       const catIds = [...q].filter(([k]) => k.startsWith("category_id")).map(([, v]) => v);
       let list = products;
       if (handle) list = list.filter((p) => p.handle === handle);
+      // Core `q`: a case-insensitive match on the title (the search page until Meilisearch).
+      const text = q.get("q")?.toLowerCase();
+      if (text) list = list.filter((p) => p.title.toLowerCase().includes(text));
       if (catIds.length) list = list.filter((p) => p.categories.some((c) => catIds.includes(c.id)));
       if (q.get("order") === "-created_at")
         list = [...list].sort((a, b) => b.created_at.localeCompare(a.created_at));
