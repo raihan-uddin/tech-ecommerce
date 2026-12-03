@@ -53,6 +53,7 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - Product `metadata` is public (Store API), so it holds storefront keys only (`PUBLIC_METADATA_KEYS`: model_number, mpn, warranty, key_specs, features, unit, sell_by_length, needs_photo, seo_noindex, import_status). The ERP id is `external_id`; ERP name, `needs_check` and research confidence are report columns only. A re-import removes those keys from products imported by an earlier version.
 - Stock is **not** taken from the ERP: every variant gets a level of 0 at the showroom until the go-live count.
 - Report: `data/<id>/.out/import-report-<date>.csv` (git-ignored) with one row per product (create / update / unchanged / skip, ERP name, needs_check, research confidence, notes such as invalid attribute values).
+- **Photos (#65):** after `media build` + `media upload` (packages/catalogue-import), `CLIENT=<id> S3_FILE_URL=<public media URL> pnpm --filter @technova/backend import:images [dry-run] [file=<path>] [base=<url>]` attaches `data/<id>/.out/media-manifest.json` to the products (matched by `external_id`): images in rank order with `metadata.alt`, the smallest JPEG as `thumbnail`, and `metadata.needs_photo: false`. Idempotent. Images under `<media URL>/products/` are the loader's and are replaced when the photo changes; a product with **any other image or thumbnail (staff upload) is left alone** and listed as `kept`.
 
 ## Tests
 

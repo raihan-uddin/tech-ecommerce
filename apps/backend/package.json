@@ -14,6 +14,7 @@
     "db:migrate": "medusa db:migrate",
     "seed": "medusa exec ./src/scripts/seed-store.ts",
     "import:catalogue": "medusa exec ./src/scripts/import-catalogue.ts",
+    "import:images": "medusa exec ./src/scripts/attach-images.ts",
     "user:bootstrap": "node scripts/bootstrap-admin.mjs"
   },
   "engines": {
