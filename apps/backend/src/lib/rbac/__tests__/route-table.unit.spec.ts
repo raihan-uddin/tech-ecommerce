@@ -114,11 +114,11 @@ describe("admin route table (#284)", () => {
       all: ["payments.mark_paid"],
     });
     expect(await need("DELETE", "/admin/customers/c_1")).toEqual({ owner: true });
-    expect(await need("GET", "/admin/tax-rates/t_1")).toEqual({ all: ["settings.view"] });
-    for (const m of ["POST", "DELETE"]) {
-      expect(await need(m, "/admin/tax-rates/t_1")).toEqual({
-        blocked: "Tax rates are managed in Settings → Tax.",
-      });
+    for (const p of ["/admin/tax-rates/t_1", "/admin/tax-regions/tr_1"]) {
+      expect(await need("GET", p)).toEqual({ all: ["settings.view"] });
+      for (const m of ["POST", "DELETE"]) {
+        expect(await need(m, p)).toEqual({ blocked: "Tax is managed in Settings → Tax." });
+      }
     }
     expect(satisfies(role("owner"), { blocked: "x" })).toBe(false);
     expect(await need("GET", "/admin/users/me")).toEqual({ signedIn: true });

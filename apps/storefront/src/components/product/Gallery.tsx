@@ -34,7 +34,7 @@ export function Gallery({ images, labels }: { images: readonly string[]; labels:
   const src = images[current]!;
 
   return (
-    <section aria-label={labels.region} className="flex flex-col gap-3">
+    <section aria-label={labels.region} className="flex min-w-0 flex-col gap-3">
       <button
         type="button"
         onClick={() => setOpen(true)}

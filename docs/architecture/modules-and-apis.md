@@ -61,11 +61,11 @@
 ### 1.5 `demand` (notify me, request this product): backend-engineer (API) + storefront-engineer (forms) + admin-engineer (board) · #321–#324, #185, #186
 | Kind | Items |
 |---|---|
-| Links | `product_variant` 1—* `stock_alert`, `product_request`; `customer` 1—* `stock_alert` |
-| Workflows | `create-stock-alert` (dedupe per contact + variant), `create-product-request`, `update-request-status`, `notify-restock` (on `stock.restocked`: send in the order people asked, stamp `notified_at`, idempotent per restock) |
-| Store API | `POST /store/stock-alerts`, `POST /store/product-requests` (rate-limited); `GET /store/customers/me/stock-alerts`, `DELETE /store/customers/me/stock-alerts/:id` |
-| Admin API | `GET /admin/demand/summary` (KPIs), `GET /admin/demand/alerts`, `GET /admin/demand/requests` (`demand.view`); `POST /admin/demand/requests/:id` (`demand.edit`) |
-| Events | `demand.alert.created`, `demand.request.created` → email to staff (Order manager) |
+| Links | none: `variant_id`, `product_id`, `customer_id` are plain ids (no link, so demand PII can never be pulled into a product read) |
+| Workflows | `create-stock-alert` (one active alert per variant + email; a repeat answers the same), `create-product-request`, `update-product-request` + `update-stock-alert-status` (audited), `demand-back-in-stock` (active alerts of variants that now have stock → `sending`, oldest first; once marked they are not active, so a later stock change sends nothing) |
+| Store API | `POST /store/demand/alerts {variant_id, email, phone?, locale?}`, `POST /store/demand/requests {variant_id?\|product_id?\|product_text?, quantity, name, phone, email?, note?, locale?}`: no account (a signed-in customer is linked), BD mobile via `normalizeBdMobile`, honeypot field `website`, rate-limited per IP before validation, then per IP and per contact (Redis; bounded in-memory fallback); answer `201 {ok: true}` only. Customer self-service (`/store/customers/me/stock-alerts`) post-launch |
+| Admin API | `GET /admin/demand/summary` → `{alerts_active, requests_open, requests_called, created_last_7d}`; `GET /admin/demand/alerts` and `GET /admin/demand/requests` (`?status&q&limit&offset`; `status` may be a comma list; `q` matches name, phone, email, product) (`demand.view`; **without `customers.view` rows carry no name/phone/email or customer note (staff note stays) and `q` matches the product only**); `POST /admin/demand/requests/:id {status?, note?}` (`note` = staff note) and `POST /admin/demand/alerts/:id {status}` (`demand.edit`, audited) |
+| Events | `demand.stock_alert.created`, `demand.product_request.created` `{id}` → email to staff; `demand.stock_alert.back_in_stock {id}` (one per alert) → the email provider sends it and sets the alert `notified` + `notified_at`. Triggered by `inventory-level.created/updated` and `reservation-item.deleted` (no `stock.restocked` event needed) |
 | Jobs | none at launch |
 | Admin UI | route `Demand` (KPIs + table); settings in `Settings → Stock & demand` |
 
