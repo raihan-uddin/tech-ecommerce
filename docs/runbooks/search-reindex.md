@@ -36,7 +36,4 @@ It ends with a log line `Search: indexed <n> products, removed <m> stale documen
 - `dc ps`: is `meilisearch` healthy? `dc logs meilisearch`.
 - The backend needs `MEILI_ADMIN_KEY` in the env file (printed once by the first-install deploy; `infra/README.md` §2). Without a host or key the backend skips syncing and logs nothing useful.
 - Sync errors during normal work are logged as `[search] sync failed` by the worker: `dc logs medusa-worker | grep '\[search\]'`.
-- The storefront reads the index with the **search-only** key (`MEILI_SEARCH_KEY`). Never give it the admin key.
-
-## Known problem (4 Dec 2026)
-`infra/compose.prod.yaml` hands the storefront the search key as `MEILI_SEARCH_KEY`, but the storefront reads `MEILISEARCH_SEARCH_KEY` (`apps/storefront/src/lib/env.ts`). Until one of the two is renamed, the production storefront has no search key and uses the slower Store API fallback for search and listings. Check on staging that search requests reach Meilisearch (`dc logs meilisearch`).
+- The storefront reads the index with the **search-only** key: `MEILI_SEARCH_KEY` in the env file, which Compose hands to the storefront as `MEILISEARCH_SEARCH_KEY`. Never give it the admin key. With that key empty the storefront quietly uses the slower Store API fallback for search and listings: after the first install, check that search requests reach Meilisearch (`dc logs meilisearch`).

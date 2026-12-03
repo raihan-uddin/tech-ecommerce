@@ -34,6 +34,4 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
 - Payload migrations are not part of `deploy.sh` yet (comment in the script). **Unverified:** nothing to run until Payload ships.
 - `deploy.sh` itself is the copy in `~/tech-ecommerce` on the host; only the `infra/` folder it deploys comes from the tag. Update the clone (`git -C ~/tech-ecommerce pull`) when the script changed. **Unverified.**
 - `deploy.sh` first checks the release's Compose file (`docker compose config`) and stops before touching anything if it is not valid.
-
-## Known problem (4 Dec 2026)
-`infra/compose.prod.yaml` on `main` is **not valid**: `STOREFRONT_URL` is defined twice for the backend, and Docker Compose v5 refuses the file (`mapping key "STOREFRONT_URL" already defined`). No deploy can pass until this is fixed and a new tag is cut. Details: [order-emails.md](order-emails.md).
+- Releases tagged before the fix for #814 carry a Compose file that Docker Compose refuses (`mapping key "STOREFRONT_URL" already defined`). Deploy a tag cut after that fix. CI now checks the file on every pull request.
