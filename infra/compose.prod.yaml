@@ -1,0 +1,199 @@
+# Production / staging stack for ONE client installation (docs/architecture/environments.md §2).
+# Same file for every host (amd64 or arm64) and environment; the env file decides the rest:
+#   docker compose -p <project> -f infra/compose.prod.yaml --env-file /srv/<project>/.env up -d
+# Run it through infra/scripts/deploy.sh, which also migrates, health-checks and rolls back.
+# No service publishes a port: traffic arrives through the Cloudflare Tunnel (cloudflared -> caddy).
+# Memory limits default to the 8 GB column of ADR 0006 §7; raise them in the env file on 24 GB.
+
+x-service: &service
+  restart: always
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+# App containers (not the databases, whose entrypoints need to chown/setuid): no privilege
+# escalation and no Linux capabilities at all.
+x-hardened: &hardened
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+x-backend-env: &backend-env
+  NODE_ENV: production
+  MEDUSA_DISABLE_TELEMETRY: "true"
+  CLIENT: ${CLIENT:?set CLIENT in the env file}
+  # Full connection URLs live in the server env file only (see production.env.example).
+  DATABASE_URL: ${DATABASE_URL:?}
+  REDIS_URL: ${REDIS_URL:?}
+  JWT_SECRET: ${JWT_SECRET:?}
+  COOKIE_SECRET: ${COOKIE_SECRET:?}
+  STORE_CORS: ${STORE_CORS:?}
+  ADMIN_CORS: ${ADMIN_CORS:?}
+  AUTH_CORS: ${AUTH_CORS:?}
+  MEILISEARCH_HOST: http://meilisearch:7700
+  MEILISEARCH_API_KEY: ${MEILI_ADMIN_KEY:-}
+
+services:
+  postgres:
+    <<: *service
+    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      MEDUSA_DB_PASSWORD: ${MEDUSA_DB_PASSWORD:?}
+      PAYLOAD_DB_PASSWORD: ${PAYLOAD_DB_PASSWORD:?}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-2GB}
+      - -c
+      - max_connections=60
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init-users.sh:/docker-entrypoint-initdb.d/init-users.sh:ro
+    mem_limit: ${PG_MEM_LIMIT:-1536m}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    <<: *service
+    image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?}
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-192mb}
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - redis-data:/data
+    mem_limit: ${REDIS_MEM_LIMIT:-256m}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  meilisearch:
+    <<: *service
+    image: getmeili/meilisearch:v1.59.0@sha256:159db8c7967f7443f7f4b73fe0382e31cbdc27727641d9867d246c71685ad0e5
+    environment:
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?}
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_MAX_INDEXING_MEMORY: ${MEILI_MAX_INDEXING_MEMORY:-256Mb}
+    volumes:
+      - meili-data:/meili_data
+    mem_limit: ${MEILI_MEM_LIMIT:-512m}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:7700/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  medusa-server:
+    <<: [*service, *hardened]
+    image: ${IMAGE_REGISTRY:?}/backend:${RELEASE:?}
+    environment:
+      <<: *backend-env
+      MEDUSA_WORKER_MODE: server
+      NODE_OPTIONS: --max-old-space-size=${MEDUSA_SERVER_HEAP_MB:-768}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    mem_limit: ${MEDUSA_SERVER_MEM_LIMIT:-1024m}
+
+  medusa-worker:
+    <<: [*service, *hardened]
+    image: ${IMAGE_REGISTRY:?}/backend:${RELEASE:?}
+    environment:
+      <<: *backend-env
+      MEDUSA_WORKER_MODE: worker
+      NODE_OPTIONS: --max-old-space-size=${MEDUSA_WORKER_HEAP_MB:-512}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    mem_limit: ${MEDUSA_WORKER_MEM_LIMIT:-768m}
+    # The worker serves no HTTP; liveness is "the process is running" (restart: always).
+    healthcheck:
+      disable: true
+
+  # Enabled with COMPOSE_PROFILES=storefront in the env file once apps/storefront ships an image.
+  storefront:
+    <<: [*service, *hardened]
+    profiles: [storefront]
+    image: ${IMAGE_REGISTRY:?}/storefront-${CLIENT:?}:${RELEASE:?}
+    environment:
+      NODE_ENV: production
+      CLIENT: ${CLIENT:?}
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      MEDUSA_BACKEND_URL: http://medusa-server:9000
+      MEDUSA_PUBLISHABLE_KEY: ${MEDUSA_PUBLISHABLE_KEY:-}
+      PAYLOAD_DATABASE_URL: ${PAYLOAD_DATABASE_URL:?}
+      PAYLOAD_SECRET: ${PAYLOAD_SECRET:-}
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
+      MEILISEARCH_HOST: http://meilisearch:7700
+      MEILI_SEARCH_KEY: ${MEILI_SEARCH_KEY:-}
+      NODE_OPTIONS: --max-old-space-size=${STOREFRONT_HEAP_MB:-1024}
+    depends_on:
+      medusa-server: { condition: service_healthy }
+    mem_limit: ${STOREFRONT_MEM_LIMIT:-1536m}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+
+  caddy:
+    <<: [*service, *hardened]
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    # Non-root, listening on :8080; no certificates to keep (TLS ends at Cloudflare), so its
+    # data and config dirs are in-memory.
+    user: "65534:65534"
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    tmpfs:
+      - /data:uid=65534,gid=65534,mode=0700
+      - /config:uid=65534,gid=65534,mode=0700
+    depends_on:
+      medusa-server: { condition: service_healthy }
+    mem_limit: ${CADDY_MEM_LIMIT:-64m}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  cloudflared:
+    <<: [*service, *hardened]
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARED_TOKEN:?}
+    depends_on:
+      caddy: { condition: service_healthy }
+    mem_limit: 128m
+
+volumes:
+  postgres-data:
+  redis-data:
+  meili-data:

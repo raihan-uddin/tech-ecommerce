@@ -1,0 +1,603 @@
+[
+ {
+  "id": 768,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Ethernet Patch Cord 5 m",
+  "category": "Cable & Connectors",
+  "subcategory": "Patch Cord",
+  "short_description": "A ready-made 5-metre Ethernet patch cable with RJ45 plugs on both ends, used to link cameras, NVRs, switches and routers.",
+  "key_specs": {
+   "Length": "5 m",
+   "Connectors": "RJ45 male to RJ45 male"
+  },
+  "features": [
+   "Pre-terminated, no crimping needed",
+   "Connects network devices such as NVRs, switches and IP cameras",
+   "Suitable for rack and desk patching"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Unbranded item. 'DBC' in the ERP name is unclear (possibly a brand or colour code); cable category (Cat5e/Cat6) not stated, so not specified. ERP 'PATCH CODE' means patch cord."
+ },
+ {
+  "id": 1116,
+  "brand": "Gigasonic",
+  "model_number": null,
+  "name": "Gigasonic 19-inch LED Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "Monitor",
+  "short_description": "A 19-inch monitor sold for CCTV viewing and everyday desktop use.",
+  "key_specs": {
+   "Screen size": "19 inch"
+  },
+  "features": [
+   "19-inch display for DVR/NVR or PC use"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No manufacturer or retailer page found for a Gigasonic 19-inch monitor; model number, resolution and inputs unknown. Verify from the box label."
+ },
+ {
+  "id": 1161,
+  "brand": "E-Link",
+  "model_number": null,
+  "name": "E-Link 8-Port PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged PoE Switch",
+  "short_description": "An 8-port PoE switch from E-Link that powers and connects IP cameras over a single network cable.",
+  "key_specs": {
+   "PoE ports": "8"
+  },
+  "features": [
+   "Powers IP cameras and access points over Ethernet",
+   "Plug-and-play setup"
+  ],
+  "image_url": null,
+  "source_url": "https://www.bdstall.com/details/e-link-el-108ps-8-poe-2fe-networking-switch-107508/",
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Exact model not given (ERP code is a placeholder). E-Link sells several 8-port PoE models in Bangladesh (EL-108PS 8x10/100 + 2 FE uplinks, EL-208PS 8 PoE + 2 gigabit uplinks, EL-208HG, EL-308GP, EL-408GP). Confirm the model from stock. May overlap with id 1204."
+ },
+ {
+  "id": 1151,
+  "brand": "Hikvision",
+  "model_number": "DS-7104HGHI-ECO/M1",
+  "name": "Hikvision DS-7104HGHI-ECO/M1 4-Channel Mini 1U DVR",
+  "category": "DVR / XVR",
+  "subcategory": "4 Channel DVR",
+  "short_description": "An entry-level 4-channel Turbo HD DVR in a compact Mini 1U case, suited to small homes and shops running up to four analog cameras.",
+  "key_specs": {
+   "Analog inputs": "4 (HDTVI/AHD/HDCVI/CVBS), 1080p/720p",
+   "IP inputs": "1 by default, up to 5 (up to 2MP)",
+   "Compression": "H.265 Pro+/H.265 Pro/H.265/H.264+/H.264",
+   "Video output": "HDMI + VGA, up to 1920x1080",
+   "HDD": "1 SATA, up to 4 TB",
+   "Network": "1x RJ45 10/100 Mbps",
+   "Audio": "1 RCA in, 1 RCA out, audio over coax",
+   "Power": "12 VDC 1.5 A, <=10 W without HDD",
+   "Dimensions": "200 x 200 x 48 mm"
+  },
+  "features": [
+   "Accepts TVI, AHD, CVI and CVBS cameras",
+   "H.265 Pro+ saves storage and bandwidth",
+   "Hybrid: can add IP cameras",
+   "Simultaneous HDMI and VGA output",
+   "Compact Mini 1U case"
+  ],
+  "image_url": null,
+  "source_url": "https://smartview.com.bd/product/hikvision-ds-7104hghi-eco-m1-4-channel-mini-1u-dvr",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "No official Hikvision page found for the ECO/M1 variant (hikvision.com not fetched: bot protection). Specs from a Bangladeshi retailer spec table; its description claims 5MP/6TB which conflicts with the table (2MP IP, 4 TB) - table used."
+ },
+ {
+  "id": 1351,
+  "brand": "Gigalink",
+  "model_number": "RR-GV82P",
+  "name": "Gigalink RR-GV82P 8-Port AI PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged PoE Switch",
+  "short_description": "An 8-port Fast Ethernet PoE switch for small IP camera systems, with automatic restart of camera ports that stop responding.",
+  "key_specs": {
+   "PoE ports": "8 x 10/100 Mbps",
+   "Uplink": "RJ45 uplink ports (retailer lists 4)",
+   "PoE standard": "IEEE 802.3af/at",
+   "PoE per port": "Up to 30 W",
+   "MAC table": "1K",
+   "Forwarding": "Store and forward"
+  },
+  "features": [
+   "8 PoE ports for IP cameras, APs and VoIP phones",
+   "Watchdog auto-recovery reboots hung PoE devices",
+   "Plug and play, no configuration",
+   "802.3af/at PoE"
+  ],
+  "image_url": null,
+  "source_url": "https://www.startech.com.bd/gigalink-rr-gv82p-8-port-poe-switch",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "No official Gigalink datasheet found. Retailer lists 4 RJ45 uplinks, which looks unusual; total PoE budget not stated. 'AI' label not explained by the source."
+ },
+ {
+  "id": 1533,
+  "brand": "Gigalink",
+  "model_number": "RR-GQ411A",
+  "name": "Gigalink RR-GQ411A Gigabit PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged PoE Switch",
+  "short_description": "A Gigalink gigabit PoE switch for IP camera systems.",
+  "key_specs": {},
+  "features": [
+   "Powers IP cameras over Ethernet"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No page found for RR-GQ411A. ERP name says 8-port gigabit PoE, but Gigalink naming (e.g. RR-GM42D = 4 PoE + 2 uplink) suggests '411' may mean 4 PoE + 1 + 1 ports; port count unconfirmed. Verify from the box."
+ },
+ {
+  "id": 1608,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE76G0T-LPFS",
+  "name": "Hikvision DS-2CE76G0T-LPFS Turbo HD Turret Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A Hikvision Turbo HD analog turret camera from the LPFS family (smart hybrid light with built-in microphone).",
+  "key_specs": {},
+  "features": [
+   "Turbo HD analog turret",
+   "LPFS suffix indicates smart hybrid light with audio in Hikvision naming"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "ERP code typo: letter O typed for zero ('GOT' -> 'G0T'). No page found for DS-2CE76G0T-LPFS on any source; Hikvision LPFS turrets found are DS-2CE76D0T-LPFS (2MP) and DS-2CE76K0T-LPFS (3K). Check the camera label; resolution not stated."
+ },
+ {
+  "id": 1081,
+  "brand": "Gigalink",
+  "model_number": "RR-GM42D",
+  "name": "Gigalink RR-GM42D 4-Port PoE Switch with 2 Uplinks",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged PoE Switch",
+  "short_description": "A compact 4-port Fast Ethernet PoE switch with two uplink ports, sized for small 4-camera IP systems.",
+  "key_specs": {
+   "PoE ports": "4 x 10/100 Mbps",
+   "Uplink": "2 x 10/100 Mbps",
+   "PoE standard": "IEEE 802.3af/at",
+   "PoE budget": "30 W per port, 65 W total",
+   "Distance": "Up to 250 m",
+   "Switching capacity": "1 Gbps",
+   "MAC table": "1K",
+   "Dimensions": "125 x 115 x 33 mm"
+  },
+  "features": [
+   "4 PoE ports plus 2 uplinks",
+   "Long-range transmission up to 250 m",
+   "Port priority for PoE power",
+   "Per-port link and PoE LEDs"
+  ],
+  "image_url": null,
+  "source_url": "https://www.startech.com.bd/gigalink-rr-gm42d-4-port-poe-switch",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "No official Gigalink datasheet found; specs from Star Tech BD listing."
+ },
+ {
+  "id": 1115,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD1T23G2-LIU",
+  "name": "Hikvision DS-2CD1T23G2-LIU 2MP Smart Hybrid Light Bullet Network Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP outdoor IP bullet camera with smart hybrid light and a built-in mic, aimed at homes and small businesses.",
+  "key_specs": {
+   "Resolution": "2MP",
+   "Lens": "4 mm or 6 mm fixed",
+   "Night vision": "Smart hybrid light (IR / white light)",
+   "Audio": "Built-in microphone",
+   "Compression": "H.265+",
+   "Protection": "IP67"
+  },
+  "features": [
+   "Smart hybrid light switches to colour when needed",
+   "Human and vehicle detection",
+   "Built-in mic for audio recording",
+   "H.265+ for lower storage use",
+   "Weatherproof IP67 housing"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/fr/products/IP-Products/Network-Cameras/value-series/ds-2cd1t23g2-liu-f-",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Official page covers DS-2CD1T23G2-LIU(F); read via search results only (hikvision.com blocks automated fetch). Light range not confirmed for this exact variant, so omitted."
+ },
+ {
+  "id": 1330,
+  "brand": "Uniview",
+  "model_number": "UAC-B124-AF40MG-W",
+  "name": "Uniview UAC-B124-AF40MG-W 4MP HD Bullet Camera with Audio",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A Uniview 4MP analog bullet camera with a built-in microphone, per the shop's description.",
+  "key_specs": {
+   "Resolution": "4MP",
+   "Lens": "4 mm (AF40)"
+  },
+  "features": [
+   "4MP analog bullet",
+   "Audio (per ERP name)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No Uniview page found for this exact model. Closest official models: UAC-B124-AF28(40)LM (4MP IR) and UAC-B125-AF28(40)M-W (5MP ColorHunter). ERP name claims audio and 40 m IR; unverified. 4 mm lens inferred from 'AF40' per Uniview naming."
+ },
+ {
+  "id": 986,
+  "brand": "Panasonic",
+  "model_number": "KX-T7786MX",
+  "name": "Panasonic KX-T7786MX Telephone",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Telephone",
+  "short_description": "A Panasonic telephone set listed by the shop under intercom.",
+  "key_specs": {},
+  "features": [],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No product found for KX-T7786 / KXT-7786MX on any source; the model may be mistyped (Panasonic proprietary phones are KX-T7730, KX-T7705 etc.). ERP 'KXT-' likely should be 'KX-T'. Verify the label before publishing."
+ },
+ {
+  "id": 1332,
+  "brand": "Uniview",
+  "model_number": "UAC-T124-AF28MG-W",
+  "name": "Uniview UAC-T124-AF28MG-W 4MP HD Turret Camera with Audio",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A Uniview 4MP analog turret camera with a built-in microphone and full-colour night view, per the shop's description.",
+  "key_specs": {
+   "Resolution": "4MP",
+   "Lens": "2.8 mm (AF28)"
+  },
+  "features": [
+   "4MP analog turret",
+   "Audio (per ERP name)",
+   "Full-colour night mode (per ERP name)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No Uniview page found for this exact model. Closest official models: UAC-T124-AF28(40)LM (4MP IR turret) and UAC-T125-AF28(40)M-W (white light). ERP name says 'dome' but the T prefix is a turret in Uniview naming. Specs beyond resolution/lens unverified."
+ },
+ {
+  "id": 546,
+  "brand": "Toshiba",
+  "model_number": null,
+  "name": "Toshiba 8TB 3.5-inch Hard Drive",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Internal HDD",
+  "short_description": "An 8TB 3.5-inch Toshiba hard drive for DVR/NVR or desktop storage.",
+  "key_specs": {
+   "Capacity": "8 TB",
+   "Form factor": "3.5 inch",
+   "Interface": "SATA"
+  },
+  "features": [
+   "8TB capacity for long recording retention"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Exact Toshiba line/model not given (placeholder code). If it is the S300 surveillance drive HDWT380UZSVA (7200 rpm, 256 MB cache, CMR), Toshiba lists it end of sales. ERP category COMPUTER ACCESSORIES mapped to Hard Disk & Storage."
+ },
+ {
+  "id": 1230,
+  "brand": "EZVIZ",
+  "model_number": null,
+  "name": "EZVIZ 8-Channel Wi-Fi NVR",
+  "category": "NVR",
+  "subcategory": "Wireless NVR",
+  "short_description": "An EZVIZ 8-channel wireless NVR for recording EZVIZ Wi-Fi cameras without running network cable to each camera.",
+  "key_specs": {
+   "Channels": "8 (Wi-Fi cameras)"
+  },
+  "features": [
+   "Records up to 8 wireless EZVIZ cameras",
+   "Managed through the EZVIZ app"
+  ],
+  "image_url": null,
+  "source_url": "https://support.ezviz.com/faq/article/Backend-model-specification",
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Exact model not given (placeholder code). Candidates: X5C (CS-X5C-8), X5S-8W, X6 (CS-X6-R100-2T08W8). ERP typo 'WERELESS'. Confirm the model before publishing."
+ },
+ {
+  "id": 1145,
+  "brand": "Hikvision",
+  "model_number": "DS-7116HGHI-M1",
+  "name": "Hikvision DS-7116HGHI-M1 16-Channel 1080p Lite Mini 1U DVR",
+  "category": "DVR / XVR",
+  "subcategory": "16 Channel DVR",
+  "short_description": "A budget 16-channel Turbo HD DVR in a Mini 1U case for small to mid-size analog camera installs.",
+  "key_specs": {
+   "Analog inputs": "16 (HDTVI/AHD/HDCVI/CVBS)",
+   "IP inputs": "2 by default, up to 18 (up to 5MP)",
+   "Recording": "Up to 1080p Lite",
+   "Compression": "H.265 Pro+/H.265 Pro/H.265/H.264+/H.264",
+   "Video output": "HDMI + VGA, up to 1920x1080",
+   "HDD": "1 SATA, up to 10 TB",
+   "Network": "1x RJ45 10/100 Mbps",
+   "Power": "12 VDC, <=7 W without HDD",
+   "Dimensions": "285 x 210 x 45 mm"
+  },
+  "features": [
+   "16 analog channels with hybrid IP support",
+   "H.265 Pro+ compression",
+   "Audio over coaxial cable",
+   "Simultaneous HDMI and VGA output",
+   "Single HDD bay up to 10 TB"
+  ],
+  "image_url": null,
+  "source_url": "https://www.comx-computers.co.za/DS-7116HGHI-M1-specifications-283773.htm",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Official page not fetched (hikvision.com bot protection). Specs from distributor spec sheet; sources differ on 720p vs 1080p Lite headline."
+ },
+ {
+  "id": 1248,
+  "brand": "Panasonic",
+  "model_number": "KX-TSC62SX",
+  "name": "Panasonic KX-TSC62SX Corded Phone with Caller ID",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Telephone",
+  "short_description": "A Panasonic corded desk phone with caller ID display and speakerphone for home or office lines.",
+  "key_specs": {
+   "Type": "Corded telephone",
+   "Caller ID": "Yes, with call log",
+   "Speakerphone": "Yes"
+  },
+  "features": [
+   "Caller ID display",
+   "Hands-free speakerphone",
+   "Call log of recent callers"
+  ],
+  "image_url": null,
+  "source_url": "https://manuals.plus/asin/B009L03WP0",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "No official Panasonic page found; details from manual/retailer listings for KX-TSC62SXB/SXW (black/white). Caller ID needs a telco subscription."
+ },
+ {
+  "id": 739,
+  "brand": "ZKTeco",
+  "model_number": "EX-801B",
+  "name": "ZKTeco EX-801B Metal Exit Button",
+  "category": "Access Control & Attendance",
+  "subcategory": "Exit Button",
+  "short_description": "A surface-mount metal push-to-exit button used with access control systems to release the door from inside.",
+  "key_specs": {
+   "Mounting": "Surface",
+   "Dimensions": "88 x 88 x 20 mm",
+   "Contact rating": "36 V DC, 3 A",
+   "Indicator": "LED"
+  },
+  "features": [
+   "Metal panel for durability",
+   "Surface mounting",
+   "Works with maglocks and access controllers",
+   "LED indicator"
+  ],
+  "image_url": null,
+  "source_url": "https://descargas.fiesa.com.ar/descargas/ZKTeco/Manuales/Lectores/Exit+Button.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Size from ZKTeco exit button manual; rating/LED/material from a BD retailer listing. ERP typo 'MATEL' for metal."
+ },
+ {
+  "id": 1000,
+  "brand": "Gigalink",
+  "model_number": "RR-GQ82A",
+  "name": "Gigalink RR-GQ82A 8-Port PoE Switch with 2 Uplinks",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged PoE Switch",
+  "short_description": "A Gigalink 8-port PoE switch with two uplink ports for IP camera systems.",
+  "key_specs": {
+   "PoE ports": "8",
+   "Uplink": "2"
+  },
+  "features": [
+   "8 PoE ports for IP cameras",
+   "2 uplink ports for NVR/router"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No page found for RR-GQ82A. Siblings: RR-GQ82B (8x10/100 PoE + 2x10/100 uplink, 120 W) and RR-GQ82BSF (gigabit). ERP name says gigabit uplinks; speeds unconfirmed."
+ },
+ {
+  "id": 1227,
+  "brand": "ZKTeco",
+  "model_number": "LMB-280ZL",
+  "name": "ZKTeco LMB-280ZL Z & L Bracket for 280 kg Magnetic Lock",
+  "category": "Access Control & Attendance",
+  "subcategory": "Lock Bracket",
+  "short_description": "A Z and L bracket set that lets a 280 kg magnetic lock be fitted on inward-opening doors.",
+  "key_specs": {
+   "Compatible lock": "280 kg electromagnetic lock",
+   "Door types": "Wood, metal, fireproof",
+   "Use": "Inward-opening doors"
+  },
+  "features": [
+   "L bracket holds the magnet above the door",
+   "Z bracket aligns the armature plate",
+   "Adapts a maglock for in-swing doors"
+  ],
+  "image_url": null,
+  "source_url": "https://www.startech.com.bd/zkteco-lmb-280zl-bracket",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "ERP code LMD-280ZL; listings use LMB-280ZL and LMD-280ZL for the same bracket. One Kenyan listing says 180 kg; most say 280 kg."
+ },
+ {
+  "id": 1586,
+  "brand": "Alimoto",
+  "model_number": "CL-128",
+  "name": "Alimoto 128GB microSD Card",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Memory Card",
+  "short_description": "A 128GB microSD card for Wi-Fi cameras, phones and other devices.",
+  "key_specs": {
+   "Capacity": "128 GB",
+   "Format": "microSD"
+  },
+  "features": [
+   "128GB storage for camera recordings"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No source found for brand 'Alimoto' or model CL-128; speed class unknown. ERP typo 'CADR' for card."
+ },
+ {
+  "id": 1638,
+  "brand": "Rapoo",
+  "model_number": "M10 Plus",
+  "name": "Rapoo M10 Plus Wireless Optical Mouse",
+  "category": "Computer Accessories",
+  "subcategory": "Mouse",
+  "short_description": "A compact ambidextrous 2.4 GHz wireless mouse for everyday laptop and desktop use.",
+  "key_specs": {
+   "Connection": "2.4 GHz USB receiver",
+   "Range": "Up to 10 m",
+   "Sensor": "Optical, 1000 DPI",
+   "Buttons": "3",
+   "Battery": "1 x AA, up to 12 months (claimed)",
+   "Weight": "About 55 g"
+  },
+  "features": [
+   "Plug-and-play USB receiver",
+   "Ambidextrous shape",
+   "Long battery life with power switch",
+   "Compact for travel"
+  ],
+  "image_url": null,
+  "source_url": "https://www.pccasegear.com/products/70291/rapoo-m10-plus-wireless-optical-mouse",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Rapoo EU page did not render specs; specs from retailer listings consistent with Rapoo's stated figures. Battery life quoted as 9 or 12 months in different listings. ERP typo 'WIRELESDS'."
+ },
+ {
+  "id": 1686,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE10DF0T-LFS",
+  "name": "Hikvision DS-2CE10DF0T-LFS 2MP Smart Hybrid Light ColorVu Mini Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP ColorVu analog mini bullet with smart hybrid light and built-in mic, giving colour images at night for homes and shops.",
+  "key_specs": {
+   "Resolution": "2MP (1920x1080)",
+   "Lens": "2.8 mm or 3.6 mm fixed",
+   "Min. illumination": "0.001 lux @ F1.0",
+   "Night vision": "Smart hybrid light, IR up to 20 m / white light up to 20 m",
+   "Audio": "Built-in mic, audio over coax",
+   "Output": "TVI/AHD/CVI/CVBS switchable",
+   "Power": "12 VDC, max 2.9 W",
+   "Protection": "IP67"
+  },
+  "features": [
+   "ColorVu F1.0 lens for colour at night",
+   "Smart hybrid light switches between IR and white light",
+   "Built-in mic with audio over coaxial cable",
+   "4-in-1 video output",
+   "IP67 weatherproof"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10df0t-lfs",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Specs from Hikvision official page/datasheet as indexed by search (hikvision.com not fetched directly due to bot protection)."
+ },
+ {
+  "id": 813,
+  "brand": "Uniview",
+  "model_number": "UAC-T114-AF28G-W",
+  "name": "Uniview UAC-T114-AF28G-W Analog Turret Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A Uniview analog turret camera with a 2.8 mm lens.",
+  "key_specs": {
+   "Lens": "2.8 mm (AF28)"
+  },
+  "features": [
+   "Analog turret"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No Uniview page found for UAC-T114 (catalogue shows T112 2MP, T115 5MP, T124 4MP). Resolution unconfirmed; possibly a regional variant. Verify the label."
+ },
+ {
+  "id": 1168,
+  "brand": "Nexakey",
+  "model_number": "EM-280KG",
+  "name": "Nexakey 280 kg Electromagnetic Lock",
+  "category": "Access Control & Attendance",
+  "subcategory": "Magnetic Lock",
+  "short_description": "A single-door 280 kg (600 lb) magnetic lock for access-controlled doors.",
+  "key_specs": {
+   "Holding force": "280 kg (600 lb)",
+   "Input": "12 V / 24 V DC",
+   "Indicator": "Red/green LED",
+   "Mode": "Fail-safe",
+   "Dimensions": "500 x 47 x 26 mm"
+  },
+  "features": [
+   "280 kg holding force",
+   "Fail-safe: releases on power loss",
+   "LED status and lock signal output",
+   "For wood, metal, glass and fire doors"
+  ],
+  "image_url": null,
+  "source_url": "https://digimarkbd.com/product/nexakey280ds280kg",
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No listing for 'EM-280KG'; specs are from the closest Nexakey listing (NX-280KG single door). Confirm model before publishing."
+ },
+ {
+  "id": 1204,
+  "brand": "E-Link",
+  "model_number": null,
+  "name": "E-Link Full Gigabit 8-Port PoE Switch with 2 Uplinks",
+  "category": "PoE Switch",
+  "subcategory": "Unmanaged PoE Switch",
+  "short_description": "An E-Link 8-port gigabit PoE switch with two uplink ports for IP camera systems.",
+  "key_specs": {
+   "PoE ports": "8 (gigabit per ERP name)",
+   "Uplink": "2"
+  },
+  "features": [
+   "8 PoE ports",
+   "2 uplink ports"
+  ],
+  "image_url": null,
+  "source_url": "https://www.bdstall.com/network-switch/",
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Exact model unknown (placeholder code). Candidate E-Link models: EL-208HG (8 x gigabit PoE + 2 gigabit uplink), EL-308GP, EL-408GP (adds SFP). Confirm model."
+ }
+]

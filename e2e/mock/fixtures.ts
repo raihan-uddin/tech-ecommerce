@@ -1,5 +1,5 @@
 // Sample data for the mock Store API. Category tree mirrors the launch import
-// (clients/tmebd/import/categories.csv, top part); products and business details are made up.
+// (a client's import/categories.csv, top part); products and business details are made up.
 
 type Cat = {
   id: string;

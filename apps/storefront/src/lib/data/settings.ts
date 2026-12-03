@@ -46,6 +46,18 @@ export interface BusinessSettings {
   social?: { facebook?: string; youtube?: string; instagram?: string; tiktok?: string; linkedin?: string };
   legal?: { trade_licence?: string; tin?: string; bin?: string; dbid?: string };
   support?: { hours?: string; return_policy_summary?: L10n };
+  /**
+   * Footer service highlights, editable by the store (claims such as "Official warranty").
+   * Proposed addition to §2.8; until the backend has it the footer uses default copy.
+   * `kind: "installation"` items show only when the client's installation flag is on.
+   */
+  highlights?: ServiceHighlight[];
+}
+
+export interface ServiceHighlight {
+  kind?: "delivery" | "warranty" | "installation" | "support";
+  title: L10n;
+  text?: L10n;
 }
 
 /**

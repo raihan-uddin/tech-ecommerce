@@ -16,6 +16,7 @@ import {
   addressLine,
   pickL10n,
   type BusinessSettings,
+  type ServiceHighlight,
   type Weekday,
 } from "../../lib/data/settings.ts";
 import { routes } from "../../lib/routes.ts";
@@ -73,14 +74,29 @@ export function Footer({
   installation,
   year,
 }: FooterProps) {
-  const highlights = [
-    { icon: <IconTruck size={20} />, title: t("deliveryTitle"), text: t("deliveryText") },
-    { icon: <IconShield size={20} />, title: t("warrantyTitle"), text: t("warrantyText") },
-    ...(installation
-      ? [{ icon: <IconWrench size={20} />, title: t("installTitle"), text: t("installText") }]
-      : []),
-    { icon: <IconHeadset size={20} />, title: t("supportTitle"), text: t("supportText") },
-  ];
+  const icons = {
+    delivery: <IconTruck size={20} />,
+    warranty: <IconShield size={20} />,
+    installation: <IconWrench size={20} />,
+    support: <IconHeadset size={20} />,
+  };
+  // The store edits these claims in settings; default copy only until settings carry them.
+  const source: ServiceHighlight[] = s?.highlights?.length
+    ? s.highlights
+    : (["delivery", "warranty", "installation", "support"] as const).map((kind) => ({
+        kind,
+        title: { [locale]: t(`${kind === "installation" ? "install" : kind}Title`) },
+        text: { [locale]: t(`${kind === "installation" ? "install" : kind}Text`) },
+      }));
+  const highlights = source
+    // Installation wording only for clients that install (Arvex does not).
+    .filter((h) => installation || h.kind !== "installation")
+    .map((h) => ({
+      icon: icons[h.kind ?? "support"],
+      title: pickL10n(h.title, locale) ?? "",
+      text: pickL10n(h.text, locale),
+    }))
+    .filter((h) => h.title);
   const address = s ? addressLine(s, locale) : undefined;
   const email = s?.emails?.support ?? s?.emails?.info;
   const legalName = s?.legal_name || pickL10n(s?.trading_name, locale) || name;
@@ -108,7 +124,7 @@ export function Footer({
               </span>
               <span className="flex flex-col gap-0.5">
                 <span className="text-body font-semibold">{h.title}</span>
-                <span className="text-caption text-fg-inverse/75">{h.text}</span>
+                {h.text ? <span className="text-caption text-fg-inverse/75">{h.text}</span> : null}
               </span>
             </li>
           ))}

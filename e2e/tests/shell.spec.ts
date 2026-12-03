@@ -75,6 +75,24 @@ test.describe("mobile", () => {
   });
 });
 
+test("icons: SVG, 48 px PNG (/favicon.ico) and apple-touch icon are linked and served", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  for (const sel of [
+    'link[rel="icon"][type="image/svg+xml"]',
+    'link[rel="icon"][sizes="48x48"]',
+    'link[rel="apple-touch-icon"]',
+  ]) {
+    const href = await page.locator(sel).getAttribute("href");
+    const res = await request.get(href!);
+    expect(res.status(), sel).toBe(200);
+  }
+  const ico = await request.get("/favicon.ico");
+  expect(ico.headers()["content-type"]).toBe("image/png");
+});
+
 test("footer: business details come from settings; empty legal ids are hidden", async ({
   page,
 }) => {

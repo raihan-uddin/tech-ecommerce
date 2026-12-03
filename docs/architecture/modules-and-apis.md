@@ -54,7 +54,7 @@
 ### 1.4 Stock state (no module at launch): backend-engineer · #182, #183
 | Kind | Items |
 |---|---|
-| Logic | a `getStockState(variantIds)` helper in `apps/backend/src/lib/stock-state.ts`: sums `available_quantity` over the `web` channel's locations and applies the `settings.stock` thresholds (`in_stock_min` default 4) → `in_stock` / `low_stock` (with N) / `out_of_stock` |
+| Logic | a `getStockState(variantIds)` helper in `apps/backend/src/lib/stock-state.ts`: sums `available_quantity` over the `web` channel's locations and applies the `shop_settings.stock` thresholds (`in_stock_min` default 4) → `in_stock` / `low_stock` (with N) / `out_of_stock` |
 | Store API | product reads return `stock_state` and `available_qty` (capped for display) via a route middleware on `/store/products*` |
 | Events | `inventory-level.updated`, `reservation-item.created/deleted` → batch; if the state changed → reindex + revalidate + PDP purge; `out_of_stock → in/low` → emits `stock.restocked {variant_id}` for `demand` |
 
@@ -69,7 +69,7 @@
 | Jobs | none at launch |
 | Admin UI | route `Demand` (KPIs + table); settings in `Settings → Stock & demand` |
 
-### 1.6 `settings` (business details and store rules): backend-engineer + admin-engineer · #367, #323, #369
+### 1.6 `shop_settings` (business details and store rules; renamed from `settings` because Medusa 2.23 core ships `@medusajs/settings`): backend-engineer + admin-engineer · #367, #323, #369
 | Kind | Items |
 |---|---|
 | Keys at launch | `business` (#367), `stock` (thresholds, listing rules), `demand` (switches), `accounts` (phone required/unique locked on; email verification), `checkout` (COD on, pay-at-showroom on, store pickup on, COD max amount, allowed districts), `tax` (VAT rate, inclusive or not: owner decision "configurable") |
@@ -134,7 +134,7 @@
 | Pay at showroom | a second manual payment provider (`pp_showroom`, ~20 lines), shown only with store pickup | integrations-engineer |
 | Store pickup | a shipping option on the showroom location (price 0) | backend-engineer |
 | Home delivery, manual courier | a manual fulfilment provider with delivery options and fees per zone (Dhaka / outside Dhaka) from seed; staff create the fulfilment and enter the courier name + tracking number (core fulfilment labels) → `order.fulfillment_created` email | backend-engineer |
-| VAT | a tax region `bd` with a rate from `settings.tax`, synced by workflow | backend-engineer |
+| VAT | the Medusa tax region `bd` default rate, seeded from `client.json` `seed.tax` and edited in Medusa admin (product-owner decision 3 Dec 2026; a `shop_settings` sync may come later) | backend-engineer |
 | One stock location | seed "Showroom" linked to the `web` sales channel | backend-engineer |
 | Search sync | `search` module (Meilisearch client) + `sync-search-products` workflow + nightly reindex job (ADR 0007) | backend-engineer |
 | Revalidation | worker subscriber → storefront `/api/revalidate` (HMAC) + Cloudflare URL purge (ADR 0006) | backend-engineer + storefront-engineer |

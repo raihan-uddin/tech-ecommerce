@@ -50,9 +50,10 @@ export function LocaleSwitch({
                 aria-label={NAMES[l].long}
                 className={cx(
                   "flex items-center text-caption focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-                  // Bangla at regular weight: English pages then load one Hind Siliguri file
-                  // (400, also used by ৳ fallbacks) and stay inside the 120 KB font budget.
-                  l === "bn" ? "font-normal" : "font-semibold",
+                  // SemiBold as in Figma. The Bangla label uses the tiny "Hind Siliguri UI"
+                  // subset (tokens, issue 40), so English pages never load the full Bengali file.
+                  "font-semibold",
+                  l === "bn" && "font-bangla-ui",
                   variant === "segment"
                     ? "px-2 py-0.5"
                     : "min-h-11 rounded-full border px-3 md:min-h-8",
