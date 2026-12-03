@@ -68,6 +68,9 @@ function inviteEmailOnly(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
   next();
 }
 
+/** Counts every demand form POST per IP before any parsing or DB work. */
+const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
+
 export default defineMiddlewares({
   routes: [
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
@@ -134,12 +137,14 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateRequestBody)],
     },
-    // Public demand forms (#185, #186): no account needed (a signed-in customer is linked),
-    // validated, then rate-limited per IP and per contact. Limits allow a shared mobile IP.
+    // Public demand forms (#185, #186): a cheap per-IP cap on every POST (invalid ones too),
+    // then no account needed (a signed-in customer is linked), validation, and per-IP and
+    // per-contact limits on valid ones. Limits allow a shared mobile (CGNAT) IP.
     {
       matcher: "/store/demand/alerts",
       methods: ["POST"],
       middlewares: [
+        demandIpGuard,
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         validateAndTransformBody(StoreCreateAlert),
         rateLimit({
@@ -158,6 +163,7 @@ export default defineMiddlewares({
       matcher: "/store/demand/requests",
       methods: ["POST"],
       middlewares: [
+        demandIpGuard,
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         validateAndTransformBody(StoreCreateRequest),
         rateLimit({
