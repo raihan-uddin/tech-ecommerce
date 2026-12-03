@@ -27,6 +27,15 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/favicon.ico", destination: `/${site.defaultLocale}/icon` }];
   },
+  // The reset link carries its token in the URL (#216): never send it to another site as a
+  // referrer. (The page also loads no third-party tags and strips ?token= once read.)
+  async headers() {
+    const noReferrer = [{ key: "Referrer-Policy", value: "no-referrer" }];
+    return [
+      { source: "/account/reset-password", headers: noReferrer },
+      { source: "/:locale/account/reset-password", headers: noReferrer },
+    ];
+  },
   // ADR 0003 / 0006: Cache Components stays off while Payload 3.x does not support it.
   cacheComponents: false,
   turbopack: {
