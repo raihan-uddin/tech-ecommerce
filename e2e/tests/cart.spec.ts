@@ -1,0 +1,86 @@
+import { expect, test } from "@playwright/test";
+import { addFromProductPage } from "./helpers.ts";
+
+// Cart (#198-#202) on the mock Store API (E2E_MOCK=1). Products: i=2 Hikvision IPC2102-4MP in
+// stock at ৳3,200; i=1 Uniview IPC2101-3MP low stock (2 left) at ৳2,350.
+test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+test("add opens the drawer; cart page changes quantity, removes and shows the empty state", async ({
+  page,
+  isMobile,
+}) => {
+  const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Your cart (1)" })).toBeVisible();
+  await expect(drawer.getByText("Hikvision IPC2102-4MP IP Camera")).toBeVisible();
+  await expect(drawer.getByRole("link", { name: "Checkout · ৳3,200" })).toHaveAttribute(
+    "href",
+    "/checkout",
+  );
+  await drawer.getByRole("link", { name: "View cart" }).click();
+
+  await expect(page).toHaveURL(/\/cart$/);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  const line = page.getByTestId("cart-line");
+  await expect(line).toHaveCount(1);
+  await line.getByRole("button", { name: "Increase quantity" }).click();
+  await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
+  await expect(page.getByRole("spinbutton", { name: /Quantity of/ })).toHaveAttribute(
+    "aria-valuenow",
+    "2",
+  );
+  // Reload keeps the cart (cookie).
+  await page.reload();
+  await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
+
+  await line.getByRole("button", { name: /^Remove / }).click();
+  await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+});
+
+test("more than the stock is refused with a message", async ({ page, isMobile }) => {
+  const drawer = await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
+  await expect(drawer).toBeVisible();
+  await page.goto("/cart");
+  const line = page.getByTestId("cart-line");
+  await line.getByRole("button", { name: "Increase quantity" }).click();
+  await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
+  await line.getByRole("button", { name: "Increase quantity" }).click();
+  await expect(line.getByRole("status")).toHaveText(/Not enough stock/);
+  await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
+});
+
+test("two products, then the checkout link; no horizontal scroll", async ({ page, isMobile }) => {
+  await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
+  await page.goto("/cart");
+  await expect(page.getByTestId("cart-line")).toHaveCount(2);
+  await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
+  const width = page.viewportSize()!.width;
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    width,
+  );
+  const checkout = page.getByRole("link", {
+    name: isMobile ? "Checkout" : "Proceed to checkout",
+    exact: true,
+  });
+  await expect(checkout).toHaveAttribute("href", "/checkout");
+  // One checkout button per layout: the summary's on desktop, the sticky bar's on phones.
+  await expect(
+    page.getByRole("link", { name: isMobile ? "Proceed to checkout" : "Checkout", exact: true }),
+  ).toBeHidden();
+});
+
+test("/bn cart: Bangla UI, Latin-digit prices", async ({ page, isMobile }) => {
+  await addFromProductPage(page, "/bn/hikvision-ipc2102-4mp", isMobile, "কার্টে যোগ করুন");
+  await page.goto("/bn/cart");
+  await expect(page.getByText("সাবটোটাল (1টি পণ্য)")).toBeVisible();
+  await expect(
+    page.getByTestId("cart-line").getByText("৳3,200").filter({ visible: true }).first(),
+  ).toBeVisible();
+});
+
+test("empty cart for a new visitor", async ({ page }) => {
+  await page.goto("/cart");
+  await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start shopping" })).toHaveAttribute("href", "/");
+});

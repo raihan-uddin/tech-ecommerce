@@ -3,6 +3,7 @@
 import { Button } from "@technova/ui";
 import { useActionState } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
+import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 /** One-tap "Add" (quantity 1) for the similar-in-stock rows (S-02 235:10526). */
 export function QuickAdd({
@@ -30,6 +31,7 @@ export function QuickAdd({
       <span role="status" className="sr-only">
         {state.status === "added" ? addedLabel : ""}
       </span>
+      <CartDrawer state={state} />
     </form>
   );
 }

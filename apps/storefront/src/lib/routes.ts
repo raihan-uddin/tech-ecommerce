@@ -4,6 +4,7 @@ export const routes = {
   home: "/",
   search: "/search",
   cart: "/cart",
+  checkout: "/checkout",
   account: "/account",
   login: "/account/login",
   builder: "/package-builder",
