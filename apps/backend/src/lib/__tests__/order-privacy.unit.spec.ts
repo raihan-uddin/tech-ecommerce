@@ -1,0 +1,41 @@
+import { courierName } from "../../workflows/hooks/shipment-courier";
+import { publicOrderMetadata } from "../order-privacy";
+
+describe("store order metadata allowlist", () => {
+  it("keeps courier and pickup_ready.at only, at any depth", () => {
+    const body = {
+      order: {
+        id: "o1",
+        metadata: {
+          cod_call: [{ note: "x", staff_email: "s@x.test" }],
+          pickup_ready: { at: "t", by: "s@x.test" },
+          anything_new: 1,
+        },
+        items: [{ id: "i1", metadata: { cod_call: [], erp_id: 7 } }],
+        fulfillments: [{ id: "f1", metadata: { courier: "RedX", internal: "y" } }],
+      },
+    };
+    expect(publicOrderMetadata(body)).toEqual({
+      order: {
+        id: "o1",
+        metadata: { pickup_ready: { at: "t" } },
+        items: [{ id: "i1", metadata: {} }],
+        fulfillments: [{ id: "f1", metadata: { courier: "RedX" } }],
+      },
+    });
+    expect(publicOrderMetadata({ order: { metadata: null } })).toEqual({
+      order: { metadata: null },
+    });
+  });
+});
+
+describe("shipment courier name", () => {
+  it("trims, and ignores empty, non-string or over-60-character values", () => {
+    expect(courierName("  Steadfast ")).toBe("Steadfast");
+    expect(courierName("")).toBeNull();
+    expect(courierName("   ")).toBeNull();
+    expect(courierName(5)).toBeNull();
+    expect(courierName(undefined)).toBeNull();
+    expect(courierName("x".repeat(61))).toBeNull();
+  });
+});
