@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { requestPath, satisfies, stripCost, stripFiles } from "../guard";
+import { privateKeyFromUrl, requestPath, satisfies, stripCost, stripFiles } from "../guard";
 import { MATRIX } from "../matrix";
 import { findRule, paramsOf, resolveNeed, ROUTE_TABLE, type Need } from "../route-table";
 
@@ -200,7 +200,9 @@ describe("export files (reviewer gap: uploads and notifications)", () => {
     expect(await upload("1733-ORDER-EXPORTS-01J.csv")).toEqual(exportKey);
     expect(await upload("private%2F1733-order-exports-01J.csv")).toEqual(exportKey);
     expect(await upload("private%2Fsomething.pdf")).toEqual(exportKey);
-    expect(await upload("1733-product-exports-01J.csv")).toEqual({ all: ["catalogue.view"] });
+    // Product exports contain prices: prices.view (Writer has no prices.view).
+    expect(await upload("1733-product-exports-01J.csv")).toEqual({ all: ["prices.view"] });
+    expect(satisfies(role("writer"), await upload("1733-product-exports-01J.csv"))).toBe(false);
     expect(await upload("1733-inventory-item-exports.csv")).toEqual({ all: ["stock.view"] });
     expect(await upload("camera-01J.webp")).toEqual({ all: ["catalogue.view"] });
     const exp = await upload("1733-customer-exports-01J.csv");
@@ -231,8 +233,30 @@ describe("export files (reviewer gap: uploads and notifications)", () => {
     const sales = stripFiles(body, role("sales_showroom")) as typeof body;
     expect(sales.notifications[0]!.data).toEqual({ title: "Customer export" });
     expect(sales.notifications[1]!.data.file.url).toBe("https://x/2");
-    expect(JSON.stringify(stripFiles(body, role("writer")))).not.toMatch(/customer-exports|x\/1/);
+    const writer = JSON.stringify(stripFiles(body, role("writer")));
+    expect(writer).not.toMatch(/customer-exports|product-exports|x\/1|x\/2/);
     expect(stripFiles(body, role("accounts"))).toEqual(body);
+  });
+
+  it("private file URLs in notifications become a stable, permission-checked link", () => {
+    const key = "private/1733-customer-exports-01JABC.csv";
+    for (const url of [
+      `https://acc.r2.cloudflarestorage.com/shop-private/${key}?X-Amz-Expires=300&X-Amz-Signature=x`,
+      `https://shop-private.acc.r2.cloudflarestorage.com/${key}?X-Amz-Signature=x`,
+      `r2-private://shop-private/${key}`,
+      `http://localhost:9000/static/${key}`,
+    ]) {
+      expect(privateKeyFromUrl(url)).toBe(key);
+      const out = stripFiles(
+        { notification: { data: { file: { filename: "1733-customer-exports.csv", url } } } },
+        role("accounts"),
+      ) as { notification: { data: { file: { url: string } } } };
+      expect(out.notification.data.file.url).toBe(
+        `/admin/files/download?id=${encodeURIComponent(key)}`,
+      );
+    }
+    expect(privateKeyFromUrl("https://media.example/products/cam.jpg")).toBeNull();
+    expect(privateKeyFromUrl("not a url")).toBeNull();
   });
 });
 

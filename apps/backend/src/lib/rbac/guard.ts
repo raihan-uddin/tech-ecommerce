@@ -26,6 +26,9 @@ export const LIST_PAGE_CAP = 50;
 export const LIST_DEPTH_CAP = 200;
 const CAPPED_LISTS = ["/admin/customers", "/admin/orders", "/admin/draft-orders"];
 
+/** Reading notifications on channels other than `feed` (customer emails) needs both. */
+export const NON_FEED_KEYS = ["customers.view", "orders.view"];
+
 /** Admin paths Medusa serves without a signed-in user; anything else without one is refused. */
 export const PUBLIC_ADMIN_PATHS = ["/admin/invites/accept", "/admin/feature-flags"];
 
@@ -41,10 +44,33 @@ export function stripCost(value: unknown): unknown {
   return value;
 }
 
+/** The `private/…` key inside a stored file URL (presigned, `r2-private://` or local), or null. */
+export function privateKeyFromUrl(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  let pathname: string;
+  try {
+    pathname = new URL(url).pathname;
+  } catch {
+    return null;
+  }
+  const at = pathname.indexOf("/private/");
+  if (at < 0) return null;
+  try {
+    return decodeURIComponent(pathname.slice(at + 1));
+  } catch {
+    return null;
+  }
+}
+
+/** Stable link for a private file: presigns a fresh URL on every click, after the key check. */
+export const fileDownloadLink = (key: string) =>
+  `/admin/files/download?id=${encodeURIComponent(key)}`;
+
 /**
- * Removes `file` entries (export download links and ids) the user may not read from a
- * notification payload, at any depth. Medusa's export workflows notify every admin with the
- * file's URL, so without this any role could download a customer export.
+ * Notification payloads (at any depth): a `file` the user may not read is removed. Medusa's
+ * export workflows notify every admin with the file's URL from creation time, which for a private
+ * file expires after minutes; so for users who may read it, the URL becomes a stable admin link
+ * that checks the export key and presigns a fresh URL when clicked.
  */
 export function stripFiles(value: unknown, access: StaffAccess): unknown {
   if (Array.isArray(value)) return value.map((v) => stripFiles(v, access));
@@ -55,6 +81,9 @@ export function stripFiles(value: unknown, access: StaffAccess): unknown {
       const f = v as { id?: unknown; filename?: unknown; url?: unknown };
       const name = [f.id, f.filename, f.url].filter((x) => typeof x === "string").join(" ");
       if (!satisfies(access, fileNeed(name))) continue;
+      const key = privateKeyFromUrl(f.url);
+      out[k] = key ? { ...f, url: fileDownloadLink(key) } : f;
+      continue;
     }
     out[k] = stripFiles(v, access);
   }
@@ -95,7 +124,7 @@ export function peekStaffAccess(req: MedusaRequest): StaffAccess | undefined {
  * bursts of it). Only ids, the role, the method, the path (no query string) and the keys: never
  * request bodies or personal data.
  */
-function deny(
+export function deny(
   req: MedusaRequest,
   res: MedusaResponse,
   message: string,
@@ -214,6 +243,30 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
     res.json = (body: unknown) => json(stripCost(body));
   }
   if (req.method === "GET" && /^\/admin\/notifications(\/|$)/i.test(path)) {
+    // Core returns every non-feed notification (emails: recipient + data) to any admin, so other
+    // channels need customer and order access; everyone else sees their feed only.
+    if (!NON_FEED_KEYS.every((k) => can(access, k))) {
+      const id = paramsOf("/admin/notifications/:id", path).id;
+      if (id) {
+        const row = await req.scope
+          .resolve(Modules.NOTIFICATION)
+          .retrieveNotification(id, { select: ["channel"] })
+          .catch(() => null);
+        if (row && row.channel !== "feed") {
+          return deny(req, res, "Only staff with customer access can read this.", NON_FEED_KEYS);
+        }
+      } else {
+        const query = req.query as Record<string, unknown>;
+        if (
+          (query.channel !== undefined && query.channel !== "feed") ||
+          "$or" in query ||
+          "$and" in query
+        ) {
+          return deny(req, res, "Only staff with customer access can read these.", NON_FEED_KEYS);
+        }
+        query.channel = "feed";
+      }
+    }
     const json = res.json.bind(res);
     res.json = (body: unknown) => json(stripFiles(body, access));
   }

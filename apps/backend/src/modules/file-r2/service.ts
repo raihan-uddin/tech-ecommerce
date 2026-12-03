@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { Logger } from "@medusajs/framework/types";
 import { AbstractFileProviderService } from "@medusajs/framework/utils";
 import S3Provider from "@medusajs/medusa/file-s3";
@@ -39,8 +40,25 @@ export const PRIVATE_PREFIX = "private/";
  */
 export const EXPORT_FILE = /-exports\.[a-z0-9]+$/i;
 
-export function isPrivateUpload(file: { filename?: string; access?: string }): boolean {
-  return file.access === "private" || EXPORT_FILE.test(file.filename ?? "");
+/** Product import chunks: Medusa writes the parsed CSV as `<key>.json` without `access`. */
+const IMPORT_CHUNK = (f: { filename?: string; mimeType?: string }) =>
+  f.mimeType === "application/json" && /\.json$/i.test(f.filename ?? "");
+
+export function isPrivateUpload(file: {
+  filename?: string;
+  mimeType?: string;
+  access?: string;
+}): boolean {
+  return file.access === "private" || EXPORT_FILE.test(file.filename ?? "") || IMPORT_CHUNK(file);
+}
+
+/**
+ * The S3 provider keeps a filename's directory in the key, so a public upload named
+ * `private/a.png` would get a `private/…` key in the public bucket and then be routed to the
+ * private one. Only the base name is used; the private bucket adds its own `private/` prefix.
+ */
+function baseName<T extends { filename: string }>(file: T): T {
+  return { ...file, filename: path.posix.basename(file.filename) };
 }
 
 type PresignedUpload = {
@@ -96,7 +114,7 @@ class R2FileProviderService extends AbstractFileProviderService {
   }
 
   upload(file: Upload) {
-    return (isPrivateUpload(file) ? this.private_ : this.public_).upload(file);
+    return (isPrivateUpload(file) ? this.private_ : this.public_).upload(baseName(file));
   }
 
   async delete(files: Key | Key[]) {
@@ -112,11 +130,13 @@ class R2FileProviderService extends AbstractFileProviderService {
   }
 
   getPresignedUploadUrl(file: PresignedUpload) {
-    return (isPrivateUpload(file) ? this.private_ : this.public_).getPresignedUploadUrl(file);
+    return (isPrivateUpload(file) ? this.private_ : this.public_).getPresignedUploadUrl(
+      baseName(file),
+    );
   }
 
   getUploadStream(file: Parameters<FileService["getUploadStream"]>[0]) {
-    return (isPrivateUpload(file) ? this.private_ : this.public_).getUploadStream(file);
+    return (isPrivateUpload(file) ? this.private_ : this.public_).getUploadStream(baseName(file));
   }
 
   getDownloadStream(file: Key) {

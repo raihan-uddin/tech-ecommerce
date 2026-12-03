@@ -100,6 +100,35 @@ describe("R2 file provider (#22)", () => {
     expect(pub.upload).toHaveBeenCalledTimes(1);
   });
 
+  it("public uploads keep only the base name, so no public key starts with private/ (B1)", async () => {
+    const { service, pub, priv } = setup();
+    for (const filename of ["private/a.png", "x/private/a.png"]) {
+      await service.upload({ filename, mimeType: "image/png", content: "", access: "public" });
+      await service.getUploadStream({ filename, mimeType: "image/png" } as never);
+      await service.getPresignedUploadUrl({ filename, mimeType: "image/png", access: "public" });
+    }
+    const names = [
+      ...pub.upload.mock.calls,
+      ...pub.getUploadStream.mock.calls,
+      ...pub.getPresignedUploadUrl.mock.calls,
+    ].map((c) => (c as unknown as [{ filename: string }])[0].filename);
+    expect(names).toEqual(Array(6).fill("a.png"));
+    expect(priv.upload).not.toHaveBeenCalled();
+  });
+
+  it("product import chunks (<key>.json) go to the private bucket", async () => {
+    const { service, pub, priv } = setup();
+    await service.upload({
+      filename: "private/products-01JABC.csv.json",
+      mimeType: "application/json",
+      content: "{}",
+    });
+    expect(priv.upload).toHaveBeenCalledWith(
+      expect.objectContaining({ filename: "products-01JABC.csv.json" }),
+    );
+    expect(pub.upload).not.toHaveBeenCalled();
+  });
+
   it("refuses a missing private bucket or the same bucket for both", () => {
     expect(() =>
       R2FileProviderService.validateOptions({ public: options.public } as never),

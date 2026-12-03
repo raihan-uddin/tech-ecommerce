@@ -311,6 +311,73 @@ medusaIntegrationTestRunner({
           ).toBe(400);
         });
 
+        it("export download link: export key checked, then a fresh URL (302)", async () => {
+          const files = getContainer().resolve(Modules.FILE);
+          const [file] = await files.createFiles([
+            {
+              filename: `private/${Date.now()}-order-exports.csv`,
+              mimeType: "text/csv",
+              content: Buffer.from("email\na@b.c").toString("base64"),
+            },
+          ]);
+          const link = `/admin/files/download?id=${encodeURIComponent(file!.id)}`;
+          const get = (headers: object, path = link) =>
+            api.get(path, { headers, maxRedirects: 0, validateStatus: () => true });
+          const sales = await staffUser(getContainer(), "sales_showroom");
+          const denied = await get(sales.headers);
+          expect(denied.status).toBe(403);
+          expect(denied.data.required).toEqual(["customers.export"]);
+          const accounts = await staffUser(getContainer(), "accounts");
+          const ok = await get(accounts.headers);
+          expect(ok.status).toBe(302);
+          expect(ok.headers.location).toContain(file!.id.replace("private/", ""));
+          for (const bad of ["products/cam.jpg", "private/../x", "private/a/b", ""]) {
+            const res = await get(
+              accounts.headers,
+              `/admin/files/download?id=${encodeURIComponent(bad)}`,
+            );
+            expect([bad, res.status]).toEqual([bad, 400]);
+          }
+          expect((await get({}, link)).status).toBe(401);
+        });
+
+        it("notifications: other channels (customer emails) need customers.view + orders.view", async () => {
+          // An order email as #688 stores it (no email provider in tests: insert the row).
+          const email = { id: `noti_test_${Date.now()}` };
+          await getContainer()
+            .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+            .table("notification")
+            .insert({
+              id: email.id,
+              to: "buyer@example.test",
+              channel: "email",
+              template: "order-placed",
+              data: JSON.stringify({ phone: "01700000000" }),
+              status: "success",
+            });
+          const writer = await staffUser(getContainer(), "writer");
+          const owner = await staffUser(getContainer(), "owner");
+          expect(
+            (await call("get", "/admin/notifications?channel=email", writer.headers)).status,
+          ).toBe(403);
+          expect(
+            (await call("get", "/admin/notifications?$or[0][channel]=email", writer.headers))
+              .status,
+          ).toBe(403);
+          // No channel: filtered to the writer's own feed.
+          const mine = await call("get", "/admin/notifications", writer.headers);
+          expect(mine.status).toBe(200);
+          expect(JSON.stringify(mine.data)).not.toMatch(/buyer@example|01700000000/);
+          expect(
+            (await call("get", "/admin/notifications?channel=email", owner.headers)).status,
+          ).toBe(200);
+          const ownerList = await call("get", "/admin/notifications?channel=email", owner.headers);
+          expect(ownerList.data.notifications.map((n: { id: string }) => n.id)).toContain(email.id);
+          const one = `/admin/notifications/${email.id}`;
+          expect((await call("get", one, writer.headers)).status).toBe(403);
+          expect((await call("get", one, owner.headers)).status).toBe(200);
+        });
+
         it("every denial logs one [rbac] denied line, without bodies or query strings", async () => {
           const logger = getContainer().resolve(ContainerRegistrationKeys.LOGGER);
           const warn = jest.spyOn(logger, "warn");
