@@ -32,6 +32,7 @@ import {
   customerNote,
   isCodOrder,
   isPickupOrder,
+  isShowroomOrder,
   OTHER_COURIER,
   pickupReady,
   shipmentBody,
@@ -57,7 +58,13 @@ type OrderView = {
     payments?: Payment[];
   }[];
 };
-type Loaded = { order: OrderView; pickup: boolean; cod: boolean; me: string };
+type Loaded = {
+  order: OrderView;
+  pickup: boolean;
+  cod: boolean;
+  showroom: boolean;
+  me: string;
+};
 
 const FIELDS =
   "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments";
@@ -80,7 +87,13 @@ async function load(id: string): Promise<Loaded> {
   const providers = (order.payment_collections ?? []).flatMap((c) =>
     (c.payment_sessions ?? []).map((s) => s.provider_id),
   );
-  return { order, pickup: isPickupOrder(codes), cod: isCodOrder(providers), me: user.email };
+  return {
+    order,
+    pickup: isPickupOrder(codes),
+    cod: isCodOrder(providers),
+    showroom: isShowroomOrder(providers),
+    me: user.email,
+  };
 }
 
 function useSaveMetadata(orderId: string, okMessage: Pair) {
@@ -336,11 +349,56 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
   );
 }
 
+/** Wording of the money reminder: Cash on Delivery, or paid at the showroom counter (#823). */
+const CASH_TEXT = {
+  cod: {
+    title: { en: "Cash on Delivery money", bn: "ক্যাশ অন ডেলিভারির টাকা" },
+    help: {
+      en: "The order is delivered. Record the cash once the courier or the customer has paid the shop.",
+      bn: "অর্ডার ডেলিভারি হয়েছে। কুরিয়ার বা গ্রাহক দোকানে টাকা দিলে ক্যাশ রেকর্ড করুন।",
+    },
+    saved: { en: "Cash recorded", bn: "ক্যাশ পাওয়ার তথ্য সেভ হয়েছে" },
+    ask: (amount: string) => ({ en: `Cash received: ${amount}?`, bn: `${amount} ক্যাশ পেয়েছেন?` }),
+    askHelp: {
+      en: "Confirm only when the shop has the money. This marks the order as paid and cannot be undone here.",
+      bn: "টাকা দোকানে পৌঁছালে তবেই কনফার্ম করুন। অর্ডারটি পেইড বলে মার্ক হবে, এখান থেকে আর বদলানো যাবে না।",
+    },
+    confirm: { en: "Cash received", bn: "ক্যাশ পেয়েছি" },
+  },
+  showroom: {
+    title: { en: "Showroom payment", bn: "শোরুমে পেমেন্ট" },
+    help: {
+      en: "The customer has collected the order. Record the payment once they have paid at the counter.",
+      bn: "গ্রাহক অর্ডার নিয়ে গেছেন। কাউন্টারে টাকা দিলে পেমেন্ট রেকর্ড করুন।",
+    },
+    saved: { en: "Payment recorded", bn: "পেমেন্ট পাওয়ার তথ্য সেভ হয়েছে" },
+    ask: (amount: string) => ({
+      en: `Payment received: ${amount}?`,
+      bn: `${amount} পেমেন্ট পেয়েছেন?`,
+    }),
+    askHelp: {
+      en: "Confirm only when the customer has paid at the showroom. This marks the order as paid and cannot be undone here.",
+      bn: "গ্রাহক শোরুমে টাকা দিলে তবেই কনফার্ম করুন। অর্ডারটি পেইড বলে মার্ক হবে, এখান থেকে আর বদলানো যাবে না।",
+    },
+    confirm: { en: "Payment received", bn: "পেমেন্ট পেয়েছি" },
+  },
+} as const;
+
 /**
- * Cash on Delivery money (#801): after delivery the payment is still only authorised, and nothing
- * on Medusa's page asks for it. This records the cash with the core capture route (audited).
+ * Cash on Delivery money (#801) and pay-at-showroom money (#823): after delivery or pickup the
+ * payment is still only authorised, and nothing on Medusa's page asks for it. This records the
+ * money with the core capture route (audited).
  */
-function CashSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
+function CashSection({
+  data,
+  canEdit,
+  kind,
+}: {
+  data: Loaded;
+  canEdit: boolean;
+  kind: keyof typeof CASH_TEXT;
+}) {
+  const text = CASH_TEXT[kind];
   const { lang, t } = useLang();
   const prompt = usePrompt();
   const qc = useQueryClient();
@@ -352,7 +410,7 @@ function CashSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
   const capture = useMutation({
     mutationFn: (p: Payment) => apiPost(`/admin/payments/${p.id}/capture`, {}),
     onSuccess: () => {
-      toast.success(t({ en: "Cash recorded", bn: "ক্যাশ পাওয়ার তথ্য সেভ হয়েছে" }));
+      toast.success(t(text.saved));
       qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
       qc.invalidateQueries({ queryKey: ["orders"] });
     },
@@ -363,12 +421,9 @@ function CashSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
     const amount = formatTaka(p.amount);
     const ok = await prompt({
       variant: "confirmation",
-      title: t({ en: `Cash received: ${amount}?`, bn: `${amount} ক্যাশ পেয়েছেন?` }),
-      description: t({
-        en: "Confirm only when the shop has the money. This marks the order as paid and cannot be undone here.",
-        bn: "টাকা দোকানে পৌঁছালে তবেই কনফার্ম করুন। অর্ডারটি পেইড বলে মার্ক হবে, এখান থেকে আর বদলানো যাবে না।",
-      }),
-      confirmText: t({ en: "Cash received", bn: "ক্যাশ পেয়েছি" }),
+      title: t(text.ask(amount)),
+      description: t(text.askHelp),
+      confirmText: t(text.confirm),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
     });
     if (ok) capture.mutate(p);
@@ -376,17 +431,12 @@ function CashSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
   return (
     <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
       <div className="flex items-center justify-between">
-        <Text weight="plus">
-          {t({ en: "Cash on Delivery money", bn: "ক্যাশ অন ডেলিভারির টাকা" })}
-        </Text>
+        <Text weight="plus">{t(text.title)}</Text>
         <Badge size="2xsmall" color="orange">
           {t({ en: "Not recorded yet", bn: "এখনো রেকর্ড হয়নি" })}
         </Badge>
       </div>
-      <Help
-        en="The order is delivered. Record the cash once the courier or the customer has paid the shop."
-        bn="অর্ডার ডেলিভারি হয়েছে। কুরিয়ার বা গ্রাহক দোকানে টাকা দিলে ক্যাশ রেকর্ড করুন।"
-      />
+      <Help en={text.help.en} bn={text.help.bn} />
       {!canEdit && (
         <Help
           en="Your role cannot record payments. Tell the manager or accounts."
@@ -402,10 +452,7 @@ function CashSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
             disabled={capture.isPending}
             onClick={() => confirm(p)}
           >
-            {t({
-              en: `Cash received (${formatTaka(p.amount)})`,
-              bn: `ক্যাশ পেয়েছি (${formatTaka(p.amount)})`,
-            })}
+            {`${t(text.confirm)} (${formatTaka(p.amount)})`}
           </Button>
         ))}
     </div>
@@ -521,7 +568,13 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         ) : (
           <CourierSection data={d} canFulfil={can("orders.fulfil")} />
         ))}
-      {d && d.cod && <CashSection data={d} canEdit={can("payments.mark_paid")} />}
+      {d && (d.cod || d.showroom) && (
+        <CashSection
+          data={d}
+          canEdit={can("payments.mark_paid")}
+          kind={d.cod ? "cod" : "showroom"}
+        />
+      )}
     </Container>
   );
 };
