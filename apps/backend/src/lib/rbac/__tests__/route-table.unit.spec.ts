@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { MedusaContainer } from "@medusajs/framework/types";
+import { BigNumber } from "@medusajs/framework/utils";
 import { privateKeyFromUrl, requestPath, satisfies, stripCost, stripFiles } from "../guard";
 import { MATRIX } from "../matrix";
 import { findRule, paramsOf, resolveNeed, ROUTE_TABLE, type Need } from "../route-table";
@@ -315,5 +316,17 @@ describe("cost filter (#285)", () => {
         list: [{ id: "v", variant_cost: { cost_amount: 1 }, margin: 2, title: "t" }],
       }),
     ).toEqual({ pricing: { amount: 5000, at }, list: [{ id: "v", title: "t" }] });
+  });
+
+  it("stripCost keeps BigNumber values as numbers, like the response would (#793)", () => {
+    const out = stripCost({
+      item: { quantity: new BigNumber(3), unit_price: new BigNumber("1250.5"), cost_amount: 9 },
+      inventory: [{ available_quantity: new BigNumber(0) }],
+    });
+    expect(out).toEqual({
+      item: { quantity: 3, unit_price: 1250.5 },
+      inventory: [{ available_quantity: 0 }],
+    });
+    expect(JSON.stringify(out)).not.toMatch(/numeric_|raw_/);
   });
 });
