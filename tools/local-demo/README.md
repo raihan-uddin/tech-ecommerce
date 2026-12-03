@@ -21,9 +21,37 @@ tools/local-demo/stop.sh
 - **Catalogue:** `catalogue_merged.json` holds cost prices, so it is git-ignored. Build it with
   `packages/catalogue-import` from the local ERP DB, or copy the newest one from another worktree.
 - **Admin login:** `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` from `.env` (Owner role).
-- **Not included:** product photos (need R2), emails (set up the email connector in admin),
-  real stock (the script sets random demo stock).
+- **Not included:** emails (set up the email connector in admin), real stock (the script sets
+  random demo stock), and product photos unless you attach them (next section).
 - **Reset:** `docker exec technova-postgres-1 dropdb -U technova demo_store`, then run setup again.
+
+## Product photos without R2
+
+The photos in `data/<client>/web/` (git-ignored, main checkout) can be served from this Mac
+instead of R2. `catalogue_merged.json` must point at them (`photo.local`).
+
+```sh
+# 1. Resize into data/tmebd/.out/media/ and write media-manifest.json (no upload)
+pnpm --filter @technova/catalogue-import run media build --client tmebd
+
+# 2. Serve that folder on :9300 (restart this after a reboot; the log is in .logs/media.log)
+(cd data/tmebd/.out/media && nohup python3 -m http.server 9300 --bind 127.0.0.1 \
+  > ../../../../tools/local-demo/.logs/media.log 2>&1 &)
+
+# 3. Attach to the products (idempotent; also updates the search index)
+CLIENT=tmebd pnpm --filter @technova/backend import:images base=http://localhost:9300
+```
+
+The storefront's image optimiser only allows the client's own https domains, so the demo needs a
+**local, uncommitted** edit in `apps/storefront/next.config.ts` (`images`), then a rebuild
+(`cd apps/storefront && CLIENT=tmebd pnpm build`) and a restart:
+
+```ts
+remotePatterns: [/* the existing patterns */, { protocol: "http", hostname: "localhost" }],
+dangerouslyAllowLocalIP: true,
+```
+
+Never commit that edit: it would let the production optimiser fetch from local addresses.
 
 ## Gotchas this script works around
 - The production storefront refuses a `SITE_URL` that is not a client domain, and a foreign
