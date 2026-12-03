@@ -3,6 +3,7 @@ import {
   codCalls,
   codStatus,
   courierName,
+  courierToSave,
   isCodOrder,
   isPickupOrder,
   pickupReady,
@@ -70,7 +71,7 @@ describe("manual courier", () => {
   it("tracking link must be a full https link when given", () => {
     expect(trackingUrlError("")).toBeNull();
     expect(trackingUrlError("https://steadfast.com.bd/t/123")).toBeNull();
-    expect(trackingUrlError("steadfast.com.bd/t/123")).toMatch(/https/);
+    expect(trackingUrlError("steadfast.com.bd/t/123")?.en).toMatch(/https/);
   });
   it("builds Medusa's shipment body: tracking label + courier in additional_data", () => {
     expect(
@@ -91,6 +92,13 @@ describe("manual courier", () => {
       labels: [{ tracking_number: "SF123", tracking_url: "https://x.test/SF123", label_url: "" }],
       additional_data: { courier: "Steadfast" },
     });
+  });
+  it("saves the listed courier name, or the typed name for Other", () => {
+    const listed = { code: "redx", name: "RedX", tracking_url_template: null };
+    const other = { code: "other", name: "Other", tracking_url_template: null };
+    expect(courierToSave(listed, "ignored")).toBe("RedX");
+    expect(courierToSave(other, " SA Paribahan ")).toBe("SA Paribahan");
+    expect(courierToSave(undefined, "x")).toBe("");
   });
   it("reads the courier name from the fulfilment", () => {
     expect(courierName({ id: "f", metadata: { courier: "RedX" } })).toBe("RedX");

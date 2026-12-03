@@ -12,16 +12,15 @@ export type Metadata = Record<string, unknown> | null | undefined;
 export const COD_PROVIDER = "pp_system_default"; // same id as lib/seed-store.ts
 export const STORE_PICKUP = "store-pickup"; // shipping option type code, lib/seed-store.ts
 
-/** Couriers staff book by hand at launch; "Other" lets them type the name. */
-export const COURIERS = [
-  "Pathao",
-  "Steadfast",
-  "RedX",
-  "Paperfly",
-  "eCourier",
-  "Sundarban Courier",
-  "SA Paribahan",
-] as const;
+/** A courier from GET /admin/couriers (#702); code "other" lets staff type the name. */
+export type Courier = { code: string; name: string; tracking_url_template: string | null };
+export const OTHER_COURIER = "other";
+
+/** The name saved on the shipment: the listed name, or what staff typed for "Other". */
+export function courierToSave(courier: Courier | undefined, typed: string): string {
+  if (!courier) return "";
+  return courier.code === OTHER_COURIER ? typed.trim() : courier.name;
+}
 
 export type CodOutcome = "confirmed" | "no_answer" | "call_again" | "cancel_requested";
 export const COD_OUTCOMES: Record<CodOutcome, { label: Text; color: "green" | "orange" | "red" }> =
@@ -91,14 +90,17 @@ export function waitingForCourier(fulfillments: Fulfillment[] | undefined): Fulf
   return (fulfillments ?? []).filter((f) => !f.shipped_at && !f.canceled_at);
 }
 
-export function trackingUrlError(url: string): string | null {
+const FULL_LINK: Text = {
+  en: "Enter a full link starting with https://",
+  bn: "https:// দিয়ে শুরু হওয়া পুরো লিংক দিন",
+};
+
+export function trackingUrlError(url: string): Text | null {
   if (!url.trim()) return null;
   try {
-    return ["http:", "https:"].includes(new URL(url.trim()).protocol)
-      ? null
-      : "Enter a full link starting with https://";
+    return ["http:", "https:"].includes(new URL(url.trim()).protocol) ? null : FULL_LINK;
   } catch {
-    return "Enter a full link starting with https://";
+    return FULL_LINK;
   }
 }
 
