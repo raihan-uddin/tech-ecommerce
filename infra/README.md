@@ -1,0 +1,55 @@
+# infra/: production and staging, on any host
+
+One Docker Compose stack per client installation and environment, on any Ubuntu 24.04 host (amd64 or arm64: a VPS or Oracle Cloud Always Free ARM). Free and open-source parts only. Design: `docs/architecture/environments.md`.
+
+| Path | What |
+|---|---|
+| `compose.prod.yaml` | The stack: postgres 17, redis 7, meilisearch, medusa-server, medusa-worker, storefront (profile), caddy, cloudflared. No published ports. |
+| `caddy/Caddyfile` | Host routing behind the tunnel: `DOMAIN`/`www`/`cms` → storefront, `api` → Medusa (+ two Meilisearch search paths), `admin` → Medusa admin |
+| `postgres/init-users.sh` | First start: databases `medusa` and `payload`, each with its own login role |
+| `docker/*.Dockerfile` | Multi-arch images (built by `.github/workflows/release.yml` on a `vX.Y.Z` tag, pushed to GHCR) |
+| `production.env.example` | Every variable of the server env file, with dummy values |
+| `scripts/bootstrap-server.sh` | One-time host hardening + Docker |
+| `scripts/deploy.sh` | Deploy a release: backup → pull → migrate → up → smoke test → rollback on failure |
+| `scripts/backup.sh` / `restore.sh` | Encrypted `pg_dump` to R2, env file backed up separately / restore one DB |
+
+Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` and `/srv/tmebd-staging`: own env file, Compose project, volumes, tunnel, R2 buckets and keys. Nothing is shared between them but the host.
+
+## 1. New host (once)
+1. Create an Ubuntu 24.04 host in the **client's account**. On Oracle Cloud, also open nothing in the VCN security list except SSH, and note that Oracle's Ubuntu image ships its own iptables rules: check `sudo iptables -L` after the script.
+2. From the provider console: `sudo bash bootstrap-server.sh deploy "ssh-ed25519 AAAA… you@laptop" [your.ip/32]`.
+3. In a **new** terminal, check `ssh deploy@<host>` works before closing the first session (root and password login are now off).
+4. As `deploy`: clone the repo with a read-only **deploy key** (GitHub → Settings → Deploy keys): `git clone git@github.com:raihan-uddin/tech-ecommerce.git ~/tech-ecommerce`.
+5. Log in to GHCR with a classic token that has only `read:packages`: `echo <token> | docker login ghcr.io -u <github-user> --password-stdin`.
+
+## 2. New installation (once per client and environment)
+1. Cloudflare (client's account): zone, a **tunnel** for this environment (public hostnames `DOMAIN`, `www`, `api`, `admin`, `cms` → `http://caddy:80`), **Access** policies on `admin.` and `cms.` (and on everything for staging).
+2. R2: bucket for backups with a **write-only** token (Object Write only, this bucket), and lifecycle rules: `*/db/daily/` 7 days, `*/db/weekly/` 28 days, `*/db/monthly/` 180 days, `*/db/predeploy-*` 30 days.
+3. `age-keygen -o owner.key` **on the owner's machine**; the public key goes into `BACKUP_AGE_RECIPIENT`, the private key goes into the vault, never onto the server.
+4. `mkdir -p /srv/tmebd-prod && cp ~/tech-ecommerce/infra/production.env.example /srv/tmebd-prod/.env && chmod 600 /srv/tmebd-prod/.env`, then fill it from the vault (`openssl rand -hex 32` per secret).
+5. `~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-prod v0.1.0 --first-install`
+   - creates the first admin from `BOOTSTRAP_ADMIN_*` (then delete those two lines) and installs the nightly backup cron (02:00 Asia/Dhaka).
+
+## 3. Deploy a release
+1. Owner merges to `main`; tag `vX.Y.Z` → `release.yml` pushes the images (watch it finish).
+2. Staging first: `infra/scripts/deploy.sh /srv/tmebd-staging vX.Y.Z`.
+3. **Production only after the owner's approval**: `infra/scripts/deploy.sh /srv/tmebd-prod vX.Y.Z`.
+
+`deploy.sh` takes the `infra/` folder from the tag itself (so compose files always match the images), runs a pre-deploy backup, pulls, runs Medusa migrations, starts everything with `--wait`, and smoke-tests `/health` and `/ready` through Caddy. If containers are not healthy or the smoke test fails, it starts the previous release again and exits non-zero. Deploying the same version twice only restarts containers whose config changed.
+
+**Rollback:** `infra/scripts/deploy.sh /srv/tmebd-prod $(cat /srv/tmebd-prod/previous-release)`. If the failed release already migrated the database, restore the pre-deploy dump (§4) first.
+
+## 4. Backups and restore
+- Nightly (cron) and before every deploy: `pg_dump -Fc` of `medusa` and `payload`, streamed through `age` (owner's public key) to R2 `<project>/db/<kind>/<timestamp>/`; the env file goes to `<project>/env/` separately. Optional `HEARTBEAT_URL` ping on success.
+- Manual run: `infra/scripts/backup.sh /srv/tmebd-prod manual`.
+- **Restore** (drill #28 on staging before launch; a backup only counts once restored):
+  1. Download the `.dump.age` file with a read-only R2 token on your machine, copy it and the owner's age key to the host temporarily.
+  2. Stop the apps: `docker compose -p tmebd-staging -f /srv/tmebd-staging/releases/<v>/infra/compose.prod.yaml --env-file /srv/tmebd-staging/.env stop medusa-server medusa-worker storefront`.
+  3. `infra/scripts/restore.sh /srv/tmebd-staging medusa medusa.dump.age owner.key` (asks you to type the project name).
+  4. Delete the key file from the host, start the apps (`deploy.sh` with the current version) and check the shop.
+- Meilisearch and Redis are not backed up: reindex from Postgres.
+
+## 5. Rules
+- Secrets live only in `/srv/<project>/.env` (mode 600) and the vault. Never in git, never in images.
+- Sandbox integration keys on staging, live keys on production only.
+- Never run destructive commands on production without the owner's go-ahead (`restore.sh`, `docker volume rm`, `down -v`).
