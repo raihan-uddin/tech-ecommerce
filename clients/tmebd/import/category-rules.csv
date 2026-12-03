@@ -1,0 +1,28 @@
+pattern,category_handle,note
+\b(HDMI|VGA|KVM)\b.*\b(CABLE|EXTENDER|SPLITTER|CONVERTER)\b|\bHDMI CABLE\b,cable-connectors,Video cables and extenders before cameras and monitors
+\bTV BOX\b|\bANDROID BOX\b,smart-tv-media,
+\bROUTER\b|\bARCHER\b|\bDECO\b|ACCESS POINT|\bONU\b|\bCPE\b,router-wifi,Routers before 4G cameras
+\bNVR|DS-7[67]\d\d,nvr,Recorders before cameras
+\b(XVR|DVR)\b|\bXVR\d|\bDVR\d|DS-7[12]\d\dH,dvr-xvr,
+\bPTZ\b|SPEED DOME|DS-2(SE|DE|DF)\d,ptz-camera,
+\b4G\b|\bSOLAR\b,4g-solar-camera,
+WI-?FI CAMERA|\bWIFI\b.*\bCAMERA\b|\bCS-[A-Z]\d|\bRANGER\b|\bCRUISER\b|\bV380\b|\bUHO-|IPC-K\d|IPC-A\d|SMART HOME,wifi-camera,"Consumer Wi-Fi models (EZVIZ CS-, Imou, Uniview UHO)"
+DH-HAC|\bHAC-|DS-2CE|\bUAC-|\bHDCVI\b|\bANALOG\b|\bHD CAMERA\b|\bTURBO HD\b,hd-analog-camera,
+DH-IPC|\bIPC\d|\bIPC-|DS-2CD|\bIP CAMERA\b|NETWORK CAMERA|\bTC-C\d,ip-camera,
+\bPOE\b.*\bSWITCH\b|\bSWITCH\b.*\bPOE\b|DS-3E\d{4}P,poe-switch,
+\b(EXIT|PUSH) (BUTTON|SWITCH)\b|ACCESS CONTROL|ATTENDANCE|MAGNETIC LOCK|\bEM LOCK\b|\bLOCK\b|FINGERPRINT|\bZKTECO\b|\bNEXAKEY\b|\bBARRIER\b,access-control,Access items before generic switch
+\bSWITCH\b,network-switch,
+\bPABX\b|TELEPHONE|INTERCOM|DOOR ?BELL|DOOR ?PHONE|\bKX-T,intercom-telephone,
+\bHDD\b|HARD DISK|\bSSD\b|MEMORY CARD|\bSD CARD\b|\bPEN ?DRIVE\b|\d+\s?TB\b|\d+\s?GB\b.*\bCARD\b,hard-disk-storage,
+\bMONITOR\b,monitor,Monitors before UPS (IPS panels)
+\bUSB\b|LAN CARD,computer-accessories,USB adapters before power adapters
+\bUPS\b|\d+\s?VA\b|\bIPS\b|BATTERY(?!.*CAMERA)|POWER SUPPLY|\bSMPS\b|\bADAPTER\b|\bADAPTOR\b|POWER STRIP|MULTI ?PLUG,ups-power,
+\bTV\b,smart-tv-media,
+\bPROJECTOR\b,projector,
+SPEAKER|AMPLIF|MICROPHONE|\bMIC\b|\bMIXER\b|SOUND,pa-sound-system,
+TONER|PRINTER|CARTRIDGE,printer-toner,
+\bLAPTOP\b|\bDESKTOP\b,laptop-desktop,
+\bMOUSE\b|KEYBOARD|USB HUB|WEBCAM|HEADPHONE|HEADSET,computer-accessories,
+\bCABLE\b|\bCAT ?[56]\b|\bRJ ?-?45\b|CONNECTOR|\bBNC\b|PATCH CORD|PATCH PANEL|\bFIBER\b|\bFIBRE\b|\bDC PIN\b,cable-connectors,
+\bRACK\b|\bPVC\b|\bPIPE\b|JUNCTION|\bJ ?BOX\b|\bTJ BOX\b|\bBALUN\b|BRACKET|\bSTAND\b|\bMOUNT\b|\bCLIP\b|\bSOCKET\b|\bCHANNEL\b,cctv-accessories,
+\bCAMERA\b,cctv-camera,Unspecified camera: stays at the top level for review

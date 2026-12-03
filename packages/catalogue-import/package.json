@@ -1,0 +1,24 @@
+{
+  "name": "@technova/catalogue-import",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "One-time ERP catalogue import: extract, category map, research merge, slugs, report.",
+  "scripts": {
+    "import": "node src/cli.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "mysql2": "3.15.3",
+    "prettier": "3.10.1"
+  },
+  "devDependencies": {
+    "@technova/config": "workspace:*",
+    "@types/node": "26.6.11",
+    "eslint": "10.16.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
