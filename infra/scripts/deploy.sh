@@ -10,6 +10,8 @@
 # previous release is started again (database rollback = restore the pre-deploy dump, README).
 # Production needs the owner's approval before this runs.
 set -euo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
 
 usage() { echo "usage: $0 <env-dir> <version> [--first-install]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
@@ -22,11 +24,7 @@ ENV_FILE="$ENV_DIR/.env"
 REPO_DIR=$(cd "$(dirname "$0")/../.." && pwd)
 SCRIPTS="$REPO_DIR/infra/scripts"
 LOG="$ENV_DIR/deploy.log"
-[ -f "$ENV_FILE" ] || { echo "✖ $ENV_FILE not found" >&2; exit 1; }
-[ "$(stat -c %a "$ENV_FILE" 2>/dev/null || stat -f %Lp "$ENV_FILE")" = "600" ] \
-  || { echo "✖ $ENV_FILE must be mode 600 (chmod 600 $ENV_FILE)" >&2; exit 1; }
-
-set -a; . "$ENV_FILE"; set +a
+load_env "$ENV_FILE"
 : "${COMPOSE_PROJECT_NAME:?set in $ENV_FILE}" "${DOMAIN:?set in $ENV_FILE}"
 
 log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG"; }
@@ -50,11 +48,53 @@ compose() {
     -f "$(release_dir "$v")/infra/compose.prod.yaml" --env-file "$ENV_FILE" "$@"
 }
 
+# HTTP status of <host><path> through Caddy, inside the Docker network, as the tunnel reaches it.
+http_status() { # <version> <host> <path> [extra wget args]
+  local v=$1 host=$2 path=$3; shift 3
+  compose "$v" exec -T caddy wget -S -q -O /dev/null --header "Host: $host" "$@" \
+    "http://127.0.0.1:8080$path" 2>&1 | awk '/HTTP\/[0-9.]+ [0-9]+/ { for (i = 1; i <= NF; i++) if ($i ~ /^HTTP\//) code = $(i + 1) } END { print code }'
+}
+
+expect() { # <version> <expected status> <host> <path> [extra wget args]
+  local v=$1 want=$2 host=$3 path=$4 got; shift 4
+  got=$(http_status "$v" "$host" "$path" "$@")
+  if [ "$got" = "$want" ]; then log "  ✔ $host$path → $got"; else log "  ✖ $host$path → ${got:-no answer}, expected $want"; return 1; fi
+}
+
 smoke_test() {
-  local v=$1
-  # Through Caddy, inside the Docker network, exactly as the tunnel reaches it.
-  compose "$v" exec -T caddy wget -qO- --header "Host: api.$DOMAIN" http://127.0.0.1/health >/dev/null \
-    && compose "$v" exec -T caddy wget -qO- --header "Host: api.$DOMAIN" http://127.0.0.1/ready >/dev/null
+  local v=$1 ok=0
+  expect "$v" 200 "api.$DOMAIN" /health || ok=1
+  # The admin must never be reachable on the public API host, nor without Cloudflare Access.
+  expect "$v" 404 "api.$DOMAIN" /app || ok=1
+  expect "$v" 404 "api.$DOMAIN" /admin/users || ok=1
+  expect "$v" 403 "admin.$DOMAIN" /app || ok=1
+  expect "$v" 404 "$DOMAIN" /admin || ok=1
+  # Readiness (Postgres + Redis) is internal only: checked inside the medusa-server container.
+  if compose "$v" exec -T medusa-server node -e \
+    "fetch('http://127.0.0.1:9000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
+    log "  ✔ medusa-server /ready (internal)"
+  else
+    log "  ✖ medusa-server /ready (internal)"; ok=1
+  fi
+  return $ok
+}
+
+# First install: Meilisearch keys scoped to the products index. The public key can only search.
+create_meili_keys() {
+  local v=$1 name actions
+  for spec in 'search-only key for the storefront (MEILI_SEARCH_KEY)|["search"]' \
+    'indexing key for the backend (MEILI_ADMIN_KEY)|["search","documents.*","indexes.*","settings.*","tasks.get"]'; do
+    name=${spec%%|*}
+    actions=${spec#*|}
+    echo "→ $name:"
+    # The master key goes to curl on stdin (-H @-), not on the command line.
+    printf 'Authorization: Bearer %s\n' "$MEILI_MASTER_KEY" \
+      | compose "$v" exec -T meilisearch curl -fsS -X POST http://127.0.0.1:7700/keys -H @- \
+        -H 'Content-Type: application/json' \
+        --data "{\"description\":\"$name\",\"actions\":$actions,\"indexes\":[\"products\"],\"expiresAt\":null}"
+    echo
+  done
+  echo "Copy the two \"key\" values into $ENV_FILE and the vault, then run this deploy again."
 }
 
 PREVIOUS=$(cat "$ENV_DIR/current-release" 2>/dev/null || true)
@@ -76,6 +116,11 @@ log "medusa migrations"
 compose "$VERSION" run --rm --no-deps medusa-server medusa db:migrate
 # Payload migrations join here once the storefront image exists (apps/storefront, #15).
 
+if [ "$FIRST_INSTALL" = true ] && [ -z "${MEILI_SEARCH_KEY:-}" ]; then
+  log "creating Meilisearch keys (printed below, not logged)"
+  create_meili_keys "$VERSION"
+fi
+
 if [ "$FIRST_INSTALL" = true ] && [ -n "${BOOTSTRAP_ADMIN_EMAIL:-}" ]; then
   log "first admin user (then delete BOOTSTRAP_* from $ENV_FILE)"
   compose "$VERSION" run --rm --no-deps medusa-server \
@@ -92,6 +137,7 @@ rollback() {
 }
 
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
+log "smoke test"
 smoke_test "$VERSION" || rollback "smoke test failed"
 
 echo "$VERSION" > "$ENV_DIR/current-release"
