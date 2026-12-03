@@ -1,0 +1,54 @@
+import { expect, test } from "@playwright/test";
+
+// Search results page (#163) on the mock Store API (E2E_MOCK=1): core `q` matches titles.
+test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+test("header search lands on results: noindex, count, in stock first", async ({ page }) => {
+  await page.goto("/");
+  // Desktop and mobile headers each have a search box; use the one on screen.
+  const box = page.locator('input[name="q"]:visible').first();
+  await box.fill("dahua");
+  await box.press("Enter");
+  await expect(page).toHaveURL(/\/search\?q=dahua$/);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search results");
+  await expect(page.getByText("8 products for “dahua”")).toBeVisible();
+  const states = await page
+    .getByTestId("product-grid")
+    .locator(":scope > li")
+    .evaluateAll((els) => els.map((e) => e.getAttribute("data-stock")));
+  expect(states).toHaveLength(8);
+  expect(states.slice(states.indexOf("out_of_stock")).every((s) => s === "out_of_stock")).toBe(
+    true,
+  );
+});
+
+test("sort and availability keep the query", async ({ page }) => {
+  await page.goto("/search?q=dahua&in_stock=1&sort=price_asc");
+  const grid = page.getByTestId("product-grid");
+  await expect(grid.locator('li[data-stock="out_of_stock"]')).toHaveCount(0);
+  await expect(page.locator('input[type="hidden"][name="q"]')).toHaveValue("dahua");
+});
+
+test("zero results: message and Request this product with the query", async ({ page }) => {
+  await page.goto("/search?q=zzqx-unknown");
+  await expect(
+    page.getByRole("heading", { name: "No products found for “zzqx-unknown”" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Request this product" }).click();
+  const dialog = page.getByRole("dialog", { name: "Request this product" });
+  await expect(dialog.getByLabel("Product name or model")).toHaveValue("zzqx-unknown");
+});
+
+test("empty query: prompt, no results list; bad page is 404", async ({ page, request }) => {
+  await page.goto("/search");
+  await expect(page.getByText("Type a product name, brand or model number")).toBeVisible();
+  await expect(page.getByTestId("product-grid")).toHaveCount(0);
+  expect((await request.get("/search?q=dahua&page=99")).status()).toBe(404);
+});
+
+test("/bn search page in Bangla", async ({ page }) => {
+  await page.goto("/bn/search?q=dahua");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("খোঁজের ফলাফল");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+});

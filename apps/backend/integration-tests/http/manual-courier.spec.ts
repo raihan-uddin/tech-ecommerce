@@ -146,11 +146,6 @@ medusaIntegrationTestRunner({
         const fulfillmentId = (withF[0] as unknown as { fulfillments: { id: string }[] })
           .fulfillments[0]!.id;
 
-        // Courier on the fulfilment (backend's shipment hook writes it from additional_data).
-        await container
-          .resolve(Modules.FULFILLMENT)
-          .updateFulfillment(fulfillmentId, { metadata: { courier: "pathao" } });
-
         const ship = (labels: object[]) =>
           api.post(
             `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`,
@@ -169,7 +164,12 @@ medusaIntegrationTestRunner({
 
         const shipped = await api.post(
           `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`,
-          { items: lines, labels: [{ tracking_number: "PA123", tracking_url: "", label_url: "" }] },
+          {
+            items: lines,
+            labels: [{ tracking_number: "PA123", tracking_url: "", label_url: "" }],
+            // The admin sends the courier here; backend's shipment hook stores it on the fulfilment.
+            additional_data: { courier: "pathao" },
+          },
           opts(manager.headers),
         );
         expect(shipped.status).toBe(200);

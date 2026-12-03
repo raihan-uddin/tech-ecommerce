@@ -14,7 +14,7 @@ describe("price check (#67)", () => {
     expect(importedCash(null)).toBeNull();
   });
 
-  it("lists only published products whose price changed, and counts the kinds of change", () => {
+  it("lists price changes and ERP rows that are gone or inactive; counts each kind apart", () => {
     const products = [
       p(1, 100),
       p(2, 100),
@@ -23,31 +23,41 @@ describe("price check (#67)", () => {
       p(5, 100),
       p(6, 100),
       p(7, 1, false),
+      p(8, 100),
+      p(9, 100),
     ];
-    const live = new Map<number, number | null>([
-      [1, 100],
-      [2, 120],
-      [3, 90],
-      [4, 50],
-      [5, null],
-      [7, 999],
+    const on = (cash: number | null) => ({ cash, active: true });
+    const live = new Map([
+      [1, on(100)],
+      [2, on(120)],
+      [3, on(90)],
+      [4, on(50)],
+      [5, on(null)],
+      [7, on(999)],
+      [8, { cash: 100, active: false }],
+      [9, { cash: 110, active: false }],
     ]);
     const changes = priceChanges(products, live);
-    expect(changes.map((c) => [c.erp_id, c.imported, c.erp_now, c.missing_in_erp])).toEqual([
-      [2, 100, 120, false],
-      [3, 100, 90, false],
-      [4, null, 50, false],
-      [5, 100, null, false],
-      [6, 100, null, true],
+    expect(
+      changes.map((c) => [c.erp_id, c.imported, c.erp_now, c.missing_in_erp, c.inactive_in_erp]),
+    ).toEqual([
+      [2, 100, 120, false, false],
+      [3, 100, 90, false, false],
+      [4, null, 50, false, false],
+      [5, 100, null, false, false],
+      [6, 100, null, true, false],
+      [8, 100, 100, false, true],
+      [9, 100, 110, false, true],
     ]);
-    expect(summarise(6, changes)).toEqual({
-      checked: 6,
+    expect(summarise(8, changes)).toEqual({
+      checked: 8,
       changed: 5,
-      up: 1,
+      up: 2,
       down: 1,
       now_priced: 1,
       now_unpriced: 1,
       missing_in_erp: 1,
+      inactive_in_erp: 2,
     });
   });
 });

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { satisfies, stripCost } from "../guard";
+import { privateKeyFromUrl, requestPath, satisfies, stripCost, stripFiles } from "../guard";
 import { MATRIX } from "../matrix";
 import { findRule, paramsOf, resolveNeed, ROUTE_TABLE, type Need } from "../route-table";
 
@@ -114,11 +114,11 @@ describe("admin route table (#284)", () => {
       all: ["payments.mark_paid"],
     });
     expect(await need("DELETE", "/admin/customers/c_1")).toEqual({ owner: true });
-    expect(await need("GET", "/admin/tax-rates/t_1")).toEqual({ all: ["settings.view"] });
-    for (const m of ["POST", "DELETE"]) {
-      expect(await need(m, "/admin/tax-rates/t_1")).toEqual({
-        blocked: "Tax rates are managed in Settings → Tax.",
-      });
+    for (const p of ["/admin/tax-rates/t_1", "/admin/tax-regions/tr_1"]) {
+      expect(await need("GET", p)).toEqual({ all: ["settings.view"] });
+      for (const m of ["POST", "DELETE"]) {
+        expect(await need(m, p)).toEqual({ blocked: "Tax is managed in Settings → Tax." });
+      }
     }
     expect(satisfies(role("owner"), { blocked: "x" })).toBe(false);
     expect(await need("GET", "/admin/users/me")).toEqual({ signedIn: true });
@@ -200,6 +200,109 @@ describe("admin route table (#284)", () => {
     expect(
       await need("POST", "/admin/views/products/configurations", { is_system_default: true }),
     ).toEqual({ all: ["settings.edit"] });
+  });
+});
+
+describe("export files (reviewer gap: uploads and notifications)", () => {
+  const upload = (id: string) => {
+    const path = `/admin/uploads/${id}`;
+    const rule = findRule("GET", path)!;
+    return resolveNeed(rule.need, ctx({}, paramsOf(rule.path, path)));
+  };
+
+  it("GET /admin/uploads/:id needs the export key of the file it returns", async () => {
+    const exportKey = { all: ["customers.export"] };
+    expect(await upload("1733-customer-exports-01J.csv")).toEqual(exportKey);
+    expect(await upload("1733-ORDER-EXPORTS-01J.csv")).toEqual(exportKey);
+    expect(await upload("private%2F1733-order-exports-01J.csv")).toEqual(exportKey);
+    expect(await upload("private%2Fsomething.pdf")).toEqual(exportKey);
+    // Product exports contain prices: prices.view (Writer has no prices.view).
+    expect(await upload("1733-product-exports-01J.csv")).toEqual({ all: ["prices.view"] });
+    expect(satisfies(role("writer"), await upload("1733-product-exports-01J.csv"))).toBe(false);
+    expect(await upload("1733-inventory-item-exports.csv")).toEqual({ all: ["stock.view"] });
+    expect(await upload("camera-01J.webp")).toEqual({ all: ["catalogue.view"] });
+    const exp = await upload("1733-customer-exports-01J.csv");
+    expect(satisfies(role("sales_showroom"), exp)).toBe(false);
+    expect(satisfies(role("writer"), exp)).toBe(false);
+    expect(satisfies(role("accounts"), exp)).toBe(true);
+  });
+
+  it("notification payloads lose export files the role may not download", () => {
+    const body = {
+      notifications: [
+        {
+          id: "n1",
+          data: {
+            title: "Customer export",
+            file: { filename: "1-customer-exports.csv", url: "https://x/1" },
+          },
+        },
+        {
+          id: "n2",
+          data: {
+            title: "Product export",
+            file: { filename: "1-product-exports.csv", url: "https://x/2" },
+          },
+        },
+      ],
+    };
+    const sales = stripFiles(body, role("sales_showroom")) as typeof body;
+    expect(sales.notifications[0]!.data).toEqual({ title: "Customer export" });
+    expect(sales.notifications[1]!.data.file.url).toBe("https://x/2");
+    const writer = JSON.stringify(stripFiles(body, role("writer")));
+    expect(writer).not.toMatch(/customer-exports|product-exports|x\/1|x\/2/);
+    expect(stripFiles(body, role("accounts"))).toEqual(body);
+  });
+
+  it("private file URLs in notifications become a stable, permission-checked link", () => {
+    const key = "private/1733-customer-exports-01JABC.csv";
+    for (const url of [
+      `https://acc.r2.cloudflarestorage.com/shop-private/${key}?X-Amz-Expires=300&X-Amz-Signature=x`,
+      `https://shop-private.acc.r2.cloudflarestorage.com/${key}?X-Amz-Signature=x`,
+      `r2-private://shop-private/${key}`,
+      `http://localhost:9000/static/${key}`,
+    ]) {
+      expect(privateKeyFromUrl(url)).toBe(key);
+      const out = stripFiles(
+        { notification: { data: { file: { filename: "1733-customer-exports.csv", url } } } },
+        role("accounts"),
+      ) as { notification: { data: { file: { url: string } } } };
+      expect(out.notification.data.file.url).toBe(
+        `/admin/files/download?id=${encodeURIComponent(key)}`,
+      );
+    }
+    expect(privateKeyFromUrl("https://media.example/products/cam.jpg")).toBeNull();
+    expect(privateKeyFromUrl("not a url")).toBeNull();
+  });
+});
+
+describe("request paths: an encoded / only for reading a private file (#22)", () => {
+  const path = (method: string, url: string) =>
+    requestPath({ method, originalUrl: url, url } as never);
+
+  it("accepts GET /admin/uploads/private%2F<safe name>", () => {
+    for (const url of [
+      "/admin/uploads/private%2F1733-customer-exports-01JABC.csv",
+      "/admin/uploads/private%2f1733-order-exports-01JABC.csv",
+    ]) {
+      expect(path("GET", url)).toBe(url);
+    }
+  });
+
+  it("still refuses %2F anywhere else, with any other method or unsafe names", () => {
+    for (const [method, url] of [
+      ["DELETE", "/admin/uploads/private%2F1733-customer-exports.csv"],
+      ["POST", "/admin/uploads/private%2F1733-customer-exports.csv"],
+      ["GET", "/admin/uploads/private%2F..%2Fsecret"],
+      ["GET", "/admin/uploads/private%2F%2e%2e"],
+      ["GET", "/admin/uploads/private%2F.hidden"],
+      ["GET", "/admin/uploads/private%2Fa/b"],
+      ["GET", "/admin/uploads/public%2Fa.csv"],
+      ["GET", "/admin/customers%2Fexport"],
+      ["GET", "/admin/uploads%2Fprivate%2Fa.csv"],
+    ]) {
+      expect([method, url, path(method!, url!)]).toEqual([method, url, null]);
+    }
   });
 });
 
