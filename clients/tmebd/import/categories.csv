@@ -1,34 +1,34 @@
-handle,parent,name_en,name_bn,research_category
-cctv-camera,,CCTV Camera,সিসিটিভি ক্যামেরা,
-ip-camera,cctv-camera,IP Camera,IP ক্যামেরা,IP Camera
-hd-analog-camera,cctv-camera,HD Analog Camera,HD অ্যানালগ ক্যামেরা,HD Analog Camera
-wifi-camera,cctv-camera,Wi-Fi Camera,Wi-Fi ক্যামেরা,Wi-Fi Camera
-4g-solar-camera,cctv-camera,4G / Solar Camera,4G / সোলার ক্যামেরা,4G / Solar Camera
-ptz-camera,cctv-camera,PTZ Camera,PTZ ক্যামেরা,PTZ Camera
-recorder,,Recorder (NVR / DVR),রেকর্ডার (NVR / DVR),
-nvr,recorder,NVR,NVR,NVR
-dvr-xvr,recorder,DVR / XVR,DVR / XVR,DVR / XVR
-network,,Network,নেটওয়ার্ক,
-poe-switch,network,PoE Switch,PoE সুইচ,PoE Switch
-network-switch,network,Network Switch,নেটওয়ার্ক সুইচ,Network Switch
-router-wifi,network,Router & Wi-Fi,রাউটার ও Wi-Fi,Router & Wi-Fi
-storage,,Storage,স্টোরেজ,
-hard-disk-storage,storage,Hard Disk & Memory,হার্ডডিস্ক ও মেমোরি,Hard Disk & Storage
-power,,Power,পাওয়ার,
-ups-power,power,UPS & Power Supply,UPS ও পাওয়ার সাপ্লাই,UPS & Power
-access-intercom,,Access & Intercom,অ্যাক্সেস ও ইন্টারকম,
-access-control,access-intercom,Access Control & Attendance,অ্যাক্সেস কন্ট্রোল ও হাজিরা,Access Control & Attendance
-intercom-telephone,access-intercom,Intercom & Telephone,ইন্টারকম ও টেলিফোন,Intercom & Doorbell
-display-media,,Display & Media,ডিসপ্লে ও মিডিয়া,
-monitor,display-media,Monitor,মনিটর,Monitor & Display
-smart-tv-media,display-media,Smart TV & Media,স্মার্ট টিভি ও মিডিয়া,Smart TV & Media
-projector,display-media,Projector,প্রজেক্টর,Projector
-pa-sound-system,display-media,PA & Sound System,PA ও সাউন্ড সিস্টেম,PA & Sound System
-office,,Office & Computer,অফিস ও কম্পিউটার,
-computer-accessories,office,Computer Accessories,কম্পিউটার অ্যাক্সেসরিজ,Computer Accessories
-printer-toner,office,Printer & Toner,প্রিন্টার ও টোনার,Printer & Toner
-laptop-desktop,office,Laptop & Desktop,ল্যাপটপ ও ডেস্কটপ,
-accessories,,Accessories,অ্যাক্সেসরিজ,
-cctv-accessories,accessories,CCTV Accessories,সিসিটিভি অ্যাক্সেসরিজ,CCTV Accessories
-cable-connectors,accessories,Cable & Connectors,ক্যাবল ও কানেক্টর,Cable & Connectors
-other,accessories,Other,অন্যান্য,Other
+handle,parent,name_en,name_bn,research_category,icon
+cctv-camera,,CCTV Camera,সিসিটিভি ক্যামেরা,,camera
+ip-camera,cctv-camera,IP Camera,IP ক্যামেরা,IP Camera,camera
+hd-analog-camera,cctv-camera,HD Analog Camera,HD অ্যানালগ ক্যামেরা,HD Analog Camera,camera
+wifi-camera,cctv-camera,Wi-Fi Camera,Wi-Fi ক্যামেরা,Wi-Fi Camera,camera
+4g-solar-camera,cctv-camera,4G / Solar Camera,4G / সোলার ক্যামেরা,4G / Solar Camera,camera
+ptz-camera,cctv-camera,PTZ Camera,PTZ ক্যামেরা,PTZ Camera,camera
+recorder,,Recorder (NVR / DVR),রেকর্ডার (NVR / DVR),,film
+nvr,recorder,NVR,NVR,NVR,film
+dvr-xvr,recorder,DVR / XVR,DVR / XVR,DVR / XVR,film
+network,,Network,নেটওয়ার্ক,,network-switch
+poe-switch,network,PoE Switch,PoE সুইচ,PoE Switch,network-switch
+network-switch,network,Network Switch,নেটওয়ার্ক সুইচ,Network Switch,network-switch
+router-wifi,network,Router & Wi-Fi,রাউটার ও Wi-Fi,Router & Wi-Fi,router
+storage,,Storage,স্টোরেজ,,hdd
+hard-disk-storage,storage,Hard Disk & Memory,হার্ডডিস্ক ও মেমোরি,Hard Disk & Storage,hdd
+power,,Power,পাওয়ার,,ups
+ups-power,power,UPS & Power Supply,UPS ও পাওয়ার সাপ্লাই,UPS & Power,ups
+access-intercom,,Access & Intercom,অ্যাক্সেস ও ইন্টারকম,,door
+access-control,access-intercom,Access Control & Attendance,অ্যাক্সেস কন্ট্রোল ও হাজিরা,Access Control & Attendance,lock
+intercom-telephone,access-intercom,Intercom & Telephone,ইন্টারকম ও টেলিফোন,Intercom & Doorbell,phone
+display-media,,Display & Media,ডিসপ্লে ও মিডিয়া,,monitor
+monitor,display-media,Monitor,মনিটর,Monitor & Display,monitor
+smart-tv-media,display-media,Smart TV & Media,স্মার্ট টিভি ও মিডিয়া,Smart TV & Media,tv
+projector,display-media,Projector,প্রজেক্টর,Projector,film
+pa-sound-system,display-media,PA & Sound System,PA ও সাউন্ড সিস্টেম,PA & Sound System,headset
+office,,Office & Computer,অফিস ও কম্পিউটার,,laptop
+computer-accessories,office,Computer Accessories,কম্পিউটার অ্যাক্সেসরিজ,Computer Accessories,keyboard
+printer-toner,office,Printer & Toner,প্রিন্টার ও টোনার,Printer & Toner,printer
+laptop-desktop,office,Laptop & Desktop,ল্যাপটপ ও ডেস্কটপ,,laptop
+accessories,,Accessories,অ্যাক্সেসরিজ,,wrench
+cctv-accessories,accessories,CCTV Accessories,সিসিটিভি অ্যাক্সেসরিজ,CCTV Accessories,bracket
+cable-connectors,accessories,Cable & Connectors,ক্যাবল ও কানেক্টর,Cable & Connectors,plug
+other,accessories,Other,অন্যান্য,Other,package

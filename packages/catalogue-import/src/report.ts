@@ -291,6 +291,14 @@ export function renderReport(
       [
         ["With builder attributes", count((p) => Object.keys(p.attributes).length > 0)],
         ["Attribute sheet says needs check", count(has("attributes_need_check"))],
+        [
+          "Corrected by attribute-fixes.csv",
+          count((p) => p.flags.some((f) => f.startsWith("attribute_fixed:"))),
+        ],
+        [
+          "Sheet value dropped: not for this category",
+          count((p) => p.flags.some((f) => f.startsWith("attribute_not_for_category:"))),
+        ],
         ...tally(
           products.flatMap((p) => p.flags.filter((f) => f.startsWith("attribute_unparsed:"))),
         ).map(([f, c]) => [`Unparsed value: ${f.split(":")[1]}`, c] as [string, number]),

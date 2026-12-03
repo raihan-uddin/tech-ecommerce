@@ -555,6 +555,54 @@ medusaIntegrationTestRunner({
         });
       });
 
+      it("#775: categories get their icon; existing ones are filled, never overwritten", async () => {
+        const container = getContainer();
+        const withIcons = categories.map((c) => ({ ...c, icon: "camera" }));
+        // Categories loaded before icons existed in the config.
+        await importCatalogue(container, { categories, products: [] });
+        const products = container.resolve(Modules.PRODUCT);
+        const cats = await products.listProductCategories({});
+        const id = (h: string) => cats.find((c) => c.handle === h)!.id;
+        // Staff picked an icon for one of them in the admin.
+        await products.updateProductCategories(id("cctv-camera"), {
+          metadata: { name_bn: "সিসিটিভি ক্যামেরা", icon: "eye" },
+        });
+
+        const dry = await importCatalogue(
+          container,
+          { categories: withIcons, products: [] },
+          { dryRun: true },
+        );
+        expect(dry.counts).toMatchObject({ categories_bn: 0, categories_icon: 1 });
+        expect((await categoryMeta(container))["ip-camera"]).toEqual({ name_bn: "আইপি ক্যামেরা" });
+
+        const result = await importCatalogue(container, { categories: withIcons, products: [] });
+        expect(result.counts).toMatchObject({
+          categories: 0,
+          categories_bn: 0,
+          categories_icon: 1,
+        });
+        const expected = {
+          "cctv-camera": { name_bn: "সিসিটিভি ক্যামেরা", icon: "eye" },
+          "ip-camera": { name_bn: "আইপি ক্যামেরা", icon: "camera" },
+        };
+        expect(await categoryMeta(container)).toEqual(expected);
+
+        // Re-run: nothing to do.
+        const again = await importCatalogue(container, { categories: withIcons, products: [] });
+        expect(again.counts).toMatchObject({ categories_bn: 0, categories_icon: 0 });
+        expect(await categoryMeta(container)).toEqual(expected);
+      });
+
+      it("new categories are created with their icon", async () => {
+        const container = getContainer();
+        await importCatalogue(container, {
+          categories: [{ handle: "storage", parent: null, name: "Storage", icon: "hdd" }],
+          products: [],
+        });
+        expect(await categoryMeta(container)).toEqual({ storage: { icon: "hdd" } });
+      });
+
       it("#759: links category facets once; the store facets route serves them in rank order", async () => {
         const container = getContainer();
         const seeded = await seedStore(container, client!);

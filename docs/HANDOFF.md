@@ -39,6 +39,8 @@
 
 **Local leftovers:** QA database `qa_check` (Postgres in docker `technova-postgres-1`, user `technova`), Redis DB 7, Meilisearch index `products`, many `.claude/worktrees/agent-*` worktrees from 3 Dec. Agents share the scratchpad, so give temp files unique prefixes.
 
+**Raw import inputs (4 Dec):** the git-ignored `data/tmebd/products_raw.tsv` and `data/tmebd/builder_attributes.csv` are **not in the main checkout**; copies exist only in older worktrees (`.claude/worktrees/s0-plan`, some `agent-*`). The attribute sheet is research and cannot be rebuilt from the ERP: copy both into the main checkout (or a backup) before cleaning up worktrees. Corrections to the sheet are in git as `clients/tmebd/import/attribute-fixes.csv` and `attributesNotFor` in `import.json` (#775).
+
 **Status at a glance:** `python3 tools/status/status.py`.
 
 ## 1. What this project is

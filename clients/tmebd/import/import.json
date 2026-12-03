@@ -18,6 +18,17 @@
     "hikvision.com",
     "www.hikvision.com"
   ],
+  "attributesNotFor": {
+    "network": [
+      "signal",
+      "resolution_mp",
+      "channels",
+      "hdd_bays",
+      "max_hdd_tb",
+      "bitrate_mbps_est",
+      "lens"
+    ]
+  },
   "outDir": "data/tmebd/.out",
   "report": "clients/tmebd/import/REPORT.md"
 }

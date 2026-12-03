@@ -71,7 +71,15 @@ export type ImportCategory = {
   name: string;
   /** Bangla name, stored as metadata `name_bn` (read by the storefront menu for /bn). */
   name_bn?: string;
+  /** Icon-set name for tiles and the mobile menu, stored as metadata `icon` (#775). */
+  icon?: string;
 };
+
+/** The storefront metadata the loader sets on a category (empty values left out). */
+const categoryMetadata = (c: ImportCategory) => ({
+  ...(c.name_bn ? { name_bn: c.name_bn } : {}),
+  ...(c.icon ? { icon: c.icon } : {}),
+});
 
 export type ImportAction = "create" | "update" | "unchanged" | "skip";
 export type ImportReportRow = {
@@ -156,6 +164,8 @@ export type ImportResult = {
   counts: Record<ImportAction, number> & {
     categories: number;
     categories_bn: number;
+    /** Existing categories given their missing icon (#775). */
+    categories_icon: number;
     brands: number;
     /** Existing attributes given their missing Bangla label. */
     attributes_bn: number;
@@ -228,6 +238,7 @@ export async function importCatalogue(
     skip: 0,
     categories: 0,
     categories_bn: 0,
+    categories_icon: 0,
     brands: 0,
     attributes_bn: 0,
     category_facets: 0,
@@ -267,7 +278,7 @@ export async function importCatalogue(
             handle: c.handle,
             is_active: true,
             parent_category_id: c.parent ? categoryId.get(c.parent)! : null,
-            ...(c.name_bn ? { metadata: { name_bn: c.name_bn } } : {}),
+            ...(Object.keys(categoryMetadata(c)).length ? { metadata: categoryMetadata(c) } : {}),
           })),
         },
       });
@@ -278,23 +289,25 @@ export async function importCatalogue(
     for (const c of ready) pending.splice(pending.indexOf(c), 1);
   }
 
-  // 1b. Bangla names on categories that already existed: fill a missing `name_bn`, never
-  //     overwrite one (a name edited in the admin wins), keep the rest of the metadata.
-  const missingBn = existingCats.flatMap((cat) => {
-    const name_bn = input.categories.find((c) => c.handle === cat.handle)?.name_bn;
-    return name_bn && !cat.metadata?.name_bn ? [{ cat, name_bn }] : [];
-  });
-  if (!dryRun) {
-    for (const { cat, name_bn } of missingBn) {
+  // 1b. Bangla names and icons on categories that already existed: fill a missing `name_bn` or
+  //     `icon`, never overwrite one (a value edited in the admin wins), keep the rest of the
+  //     metadata.
+  for (const cat of existingCats) {
+    const wanted = categoryMetadata(input.categories.find((c) => c.handle === cat.handle)!);
+    const missing = Object.fromEntries(
+      Object.entries(wanted).filter(([key]) => !cat.metadata?.[key]),
+    );
+    if ("name_bn" in missing) counts.categories_bn++;
+    if ("icon" in missing) counts.categories_icon++;
+    if (!dryRun && Object.keys(missing).length) {
       await updateProductCategoriesWorkflow(container).run({
         input: {
           selector: { id: cat.id },
-          update: { metadata: { ...(cat.metadata ?? {}), name_bn } },
+          update: { metadata: { ...(cat.metadata ?? {}), ...missing } },
         },
       });
     }
   }
-  counts.categories_bn = missingBn.length;
 
   // 2. Brands by handle.
   const wantedBrands = new Map(

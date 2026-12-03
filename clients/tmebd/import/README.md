@@ -4,12 +4,13 @@ Reviewable config for the one-time ERP import (#57: #60–#63), read by `package
 
 | File                  | What                                                                                                                                                                                                                                                           | Issue    |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| `import.json`         | ERP database name, placeholder-code pattern, input and output paths                                                                                                                                                                                            | #60      |
-| `categories.csv`      | The launch category tree: handle, parent, English name, Bangla name (`name_bn`, see `docs/l10n/glossary.md`), and which research category lands on each leaf                                                                                                   | #61      |
+| `import.json`         | ERP database name, placeholder-code pattern, input and output paths; `attributesNotFor` (see Attributes below)                                                                                                                                                 | #60      |
+| `categories.csv`      | The launch category tree: handle, parent, English name, Bangla name (`name_bn`, see `docs/l10n/glossary.md`), which research category lands on each leaf, and the `icon` (a name from `packages/ui/src/icons`) shown on home tiles and in the mobile menu      | #61      |
 | `category-map.csv`    | Every ERP category (`prod_brands.brand_name`) → a store category; `refine=yes` marks mixed ERP buckets                                                                                                                                                         | #61      |
 | `category-rules.csv`  | Ordered keyword rules (first match wins) that pick the leaf inside a mixed ERP bucket                                                                                                                                                                          | #61      |
 | `brands.csv`          | Curated brand list: canonical name, aliases found in `model_name`, and model-number prefixes                                                                                                                                                                   | #59, #62 |
 | `category-facets.csv` | Spec filters per category: `category,attribute,rank,display` (`checkbox` or `range`). The backend loader links them once (`category_attribute`); re-runs add only new pairs, existing links are kept. Optional: without it a client gets the brand filter only | #759     |
+| `attribute-fixes.csv` | Reviewed corrections to the attribute sheet: `erp_id,attribute,value,source` (see Attributes below)                                                                                                                                                            | #775     |
 | `overrides.csv`       | Product-owner decisions per ERP id: exclude, discontinued, category, model number (no prices)                                                                                                                                                                  | #73      |
 | `REPORT.md`           | Generated data-quality report (counts and ERP ids only)                                                                                                                                                                                                        | #60–#63  |
 
@@ -72,6 +73,23 @@ Rules for resolving a product's category (in this order):
 3. Otherwise the ERP category's default in `category-map.csv`.
 
 A product that ends on a top-level group (no leaf found) is flagged `category_not_leaf` and stays a draft. An ERP category missing from the map stops the import with a list.
+
+## Attributes (#775)
+
+The attribute sheet (`builder_attributes.csv`) is not in git because it carries ERP prices, so its corrections live in two reviewable places:
+
+- **`attributesNotFor` in `import.json`:** category handle → attribute keys that are dropped for that category and everything under it. `network` drops the camera and recorder attributes, so a switch never gets a resolution.
+- **`attribute-fixes.csv`:** one row per product and number attribute. A number sets the value (also for a product with no sheet row); an empty value removes a wrong one. `source` is required and says where the value comes from. The import stops on an unknown ERP id, a non-number attribute, a repeated pair or a missing source.
+
+Rule for PoE ports and PoE budget: fill only from data in this repo, and only with two things that agree or one that is explicit:
+
+1. checked research (`key_specs` at high or medium confidence) states it;
+2. the ERP name counts the PoE ports apart from the uplinks ("8POE+2UPLINK", "4\*10/100MBPS POE PORT") or states the budget ("- 120W");
+3. the ERP name gives a port count and the model number confirms it is the PoE count, by a pattern that checked research shows for the same maker (BDCOM `-8P`, Dahua `-4ET-36`, Hikvision and Uniview models whose own number is the larger total).
+
+A plain "8 PORT POE SWITCH" with no model number is left empty: the 8 may be the total. Nothing is looked up on a website for this.
+
+The category icons are loaded by the backend loader (`import:catalogue`) into category metadata `icon`. Like the Bangla names, an icon is only filled where it is missing: one changed in the admin is kept.
 
 ## Merge rules (#62)
 
