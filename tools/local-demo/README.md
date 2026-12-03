@@ -54,6 +54,7 @@ dangerouslyAllowLocalIP: true,
 Never commit that edit: it would let the production optimiser fetch from local addresses.
 
 ## Gotchas this script works around
+
 - The production storefront refuses a `SITE_URL` that is not a client domain, and a foreign
   host makes the locale proxy redirect in a loop: leave `SITE_URL` unset locally.
 - Start with `next start` (as CI does); `.next/standalone/…/server.js` is for Docker.
