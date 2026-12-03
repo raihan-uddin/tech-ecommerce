@@ -6,6 +6,7 @@ import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { MASK, recordAudit } from "../../src/lib/audit/record";
 import { Migration20261203100008 } from "../../src/modules/audit-log/migrations/Migration20261203100008";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -23,6 +24,7 @@ type Entry = {
   entity_type: string;
   entity_id: string | null;
   actor_user_id: string | null;
+  actor_email: string | null;
   actor_role: string | null;
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
@@ -102,7 +104,11 @@ medusaIntegrationTestRunner({
           ["user.disable", { disabled: false }, { disabled: true }],
           ["user.enable", { disabled: true }, { disabled: false }],
         ]);
-        expect(entries[0]).toMatchObject({ actor_user_id: owner.user.id, actor_role: "owner" });
+        expect(entries[0]).toMatchObject({
+          actor_user_id: owner.user.id,
+          actor_email: owner.user.email,
+          actor_role: "owner",
+        });
       });
 
       it("cost change is audited; if the entry cannot be written the change is rolled back", async () => {
@@ -198,15 +204,23 @@ medusaIntegrationTestRunner({
         expect(entry.actor_role).toBe("warehouse_stock");
       });
 
-      it("tax (settings) change: tax_rate.update 0 → 7.5", async () => {
+      it("tax (settings) change: settings.tax.update 0 → 7.5; core tax-rate writes are blocked", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");
+        await seedSettings(container, client!);
         const [rate] = await container.resolve(Modules.TAX).listTaxRates({ code: "vat" });
-        const res = await post(`/admin/tax-rates/${rate!.id}`, { rate: 7.5 }, owner.headers);
+        expect(
+          (await post(`/admin/tax-rates/${rate!.id}`, { rate: 7.5 }, owner.headers)).status,
+        ).toBe(403);
+        const res = await post(
+          "/admin/settings/tax",
+          { value: { vat_rate_pct: 7.5, prices_include_tax: true } },
+          owner.headers,
+        );
         expect(res.status).toBe(200);
-        const entry = await waitForEntry(container, { action: "tax_rate.update" });
-        expect(entry.before).toMatchObject({ rate: 0 });
-        expect(entry.after).toMatchObject({ rate: 7.5 });
+        const entry = await waitForEntry(container, { action: "settings.tax.update" });
+        expect(entry.before).toMatchObject({ vat_rate_pct: 0 });
+        expect(entry.after).toMatchObject({ vat_rate_pct: 7.5 });
       });
 
       it("order status change: order.cancel with status before → after", async () => {

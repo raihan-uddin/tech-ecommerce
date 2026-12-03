@@ -49,7 +49,10 @@ export const region = {
 
 const brands = ["Dahua", "Uniview", "Hikvision", "EZVIZ", "Imou"];
 
-/** 30 IP cameras + 6 NVRs: mixed stock, call-for-price and no-photo products. */
+/**
+ * 30 IP cameras + 6 NVRs: mixed stock, call-for-price and no-photo products. Product page fields:
+ * brand, SKU, card price (every 3rd), typed specs (every 3rd), and one per-metre product (i = 26).
+ */
 export const products = Array.from({ length: 36 }, (_, i) => {
   const nvr = i >= 30;
   const cat = nvr ? "nvr" : "ip-camera";
@@ -64,7 +67,28 @@ export const products = Array.from({ length: 36 }, (_, i) => {
     title: `${brand} ${model} ${nvr ? "Network Video Recorder" : "IP Camera"}`,
     thumbnail: needsPhoto ? null : "/brand/favicon.svg",
     created_at: new Date(Date.UTC(2026, 10, 1 + i)).toISOString(),
+    description: `${brand} ${model}: sample description for the mock Store API.`,
+    images: needsPhoto ? [] : [{ url: "/brand/favicon.svg" }, { url: "/brand/logo-a.svg" }],
+    brand: { name: brand, handle: brand.toLowerCase() },
+    attribute_values:
+      i % 3 === 1
+        ? [
+            {
+              value_number: String((i % 3) + 2),
+              attribute: {
+                key: "resolution_mp",
+                label: { en: "Resolution", bn: "রেজোলিউশন" },
+                unit: "MP",
+              },
+            },
+            { value_bool: true, attribute: { key: "audio", label: { en: "Audio" } } },
+          ]
+        : [],
     metadata: {
+      model_number: model,
+      warranty: 12,
+      features: [`${(i % 3) + 2}MP image sensor`, "PoE powered"],
+      ...(i === 26 ? { unit: "m", sell_by_length: true } : {}),
       ...(needsPhoto ? { needs_photo: true, seo_noindex: true } : {}),
       ...(i === 6 || i === 30 ? { featured: true } : {}),
       key_specs: nvr
@@ -72,12 +96,17 @@ export const products = Array.from({ length: 36 }, (_, i) => {
         : { Resolution: `${(i % 3) + 2}MP`, Lens: "2.8 mm" },
     },
     categories: [{ id: `pcat_${cat}` }],
+    // Computed by the backend (#182): shoppers get no exact counts, only a count when low.
+    stock_state: stock === 0 ? "out" : stock <= 3 ? "low" : "in",
+    ...(stock > 0 && stock <= 3 ? { low_stock_qty: stock } : {}),
     variants: [
       {
         id: `variant_${i}`,
-        inventory_quantity: stock,
-        manage_inventory: true,
-        price_info: { call_for_price: callForPrice },
+        sku: `SKU-${1000 + i}`,
+        price_info: {
+          call_for_price: callForPrice,
+          card_amount: i % 3 === 0 ? 1500 + i * 850 + 140 : null,
+        },
         // Call-for-price variants keep a price in Medusa: the flag must hide it.
         calculated_price: {
           calculated_amount: 1500 + i * 850,
@@ -87,6 +116,9 @@ export const products = Array.from({ length: 36 }, (_, i) => {
     ],
   };
 });
+
+/** `GET /store/settings/storefront` (lead contract, 3 Dec): delivery fees in taka. */
+export const storefront = { delivery: { inside_dhaka: 60, outside_dhaka: 120, pickup: 0 } };
 
 export const settings = {
   trading_name: { en: "Sample Store", bn: "স্যাম্পল স্টোর" },

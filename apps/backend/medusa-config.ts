@@ -112,6 +112,8 @@ export default defineConfig({
     { resolve: "./src/modules/audit-log" },
     // Encrypted integration keys (#432)
     { resolve: "./src/modules/integrations" },
+    // Business details and store rules (data-model.md §2.8).
+    { resolve: "./src/modules/shop-settings" },
     {
       // Order emails (#487): Brevo free tier; the key comes from the integrations store.
       resolve: "@medusajs/medusa/notification",
