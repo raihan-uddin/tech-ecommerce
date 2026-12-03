@@ -54,9 +54,49 @@ describe("owner decisions (3 Dec)", () => {
     expect(m).toMatchObject({ status: "excluded", published: false });
   });
 
-  it("an unresearched draft with a price and a photo is published", () => {
-    const [m] = run({ photos: [{ dir: "p", files: ["1.jpg"] }] });
-    expect(m).toMatchObject({ status: "draft", published: true });
+  it("launch gate: unresearched but branded, priced and categorised → published, noindex, needs photo", () => {
+    const [m] = run({ products: [snap({ erp_category: "NVR" })] });
+    expect(m).toMatchObject({
+      status: "published",
+      published: true,
+      indexed: false,
+      metadata: { needs_photo: true, seo_noindex: true },
+      draft_reasons: [],
+    });
+  });
+
+  it("launch gate: photo + checked copy → indexed, no noindex", () => {
+    const [m] = run({ research: [research()], photos: [{ dir: "p", files: ["1.jpg"] }] });
+    expect(m).toMatchObject({ status: "published", indexed: true, metadata: {} });
+  });
+
+  it("launch gate: photo but low-confidence copy → published, noindex", () => {
+    const [m] = run({
+      products: [snap({ erp_category: "NVR" })],
+      research: [research({ confidence: "low" })],
+      photos: [{ dir: "p", files: ["1.jpg"] }],
+    });
+    expect(m).toMatchObject({
+      status: "published",
+      indexed: false,
+      metadata: { seo_noindex: true },
+    });
+    expect(m!.metadata.needs_photo).toBeUndefined();
+  });
+
+  it("launch gate: no brand and no model, or no leaf category → draft with reasons", () => {
+    const [m] = run({
+      products: [snap({ model_name: "BULB", code: "PH-1", erp_category: "CCTV" })],
+    });
+    expect(m!.draft_reasons).toEqual(["category_not_leaf", "no_brand_or_model"]);
+  });
+
+  it("launch gate flag: publishRequiresPhoto keeps photo-less products as drafts", () => {
+    const [m] = run({
+      products: [snap({ erp_category: "NVR" })],
+      policy: { ...policy, publishRequiresPhoto: true },
+    });
+    expect(m).toMatchObject({ status: "draft", draft_reasons: ["missing_photo"] });
   });
 
   it("lists O-for-zero code typos with a suggestion, without changing the SKU", () => {
@@ -100,7 +140,7 @@ describe("merge precedence (#62)", () => {
       category: { handle: "ip-camera", source: "research" },
       content: { short_description: "A 2MP bullet camera for small sites." },
       handle: "dahua-dh-ipc-hfw1230s",
-      status: "ready",
+      status: "published",
       conflicts: [],
     });
     expect(m!.flags).toContain("price_changed_since_research");
@@ -167,7 +207,7 @@ describe("merge precedence (#62)", () => {
     expect(m).toMatchObject({
       brand: null,
       brand_status: "generic",
-      status: "ready",
+      status: "published",
       handle: "bnc-connector",
     });
   });

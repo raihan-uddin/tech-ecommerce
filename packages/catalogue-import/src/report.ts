@@ -98,9 +98,17 @@ export function renderReport(
     table(["Reason", "Products"], tally(products.flatMap((p) => p.draft_reasons))),
     "",
     "Published products that still need a human check: " +
-      tally(products.filter((p) => p.published).flatMap((p) => p.flags.filter((f) => BLOCKING_FLAGS.has(f))))
+      tally(
+        products
+          .filter((p) => p.published)
+          .flatMap((p) => p.flags.filter((f) => BLOCKING_FLAGS.has(f))),
+      )
         .map(([f, c]) => `${f} ${c}`)
         .join(", "),
+    "",
+    spotCheck
+      ? `Spot check (#66): ${spotCheck.checked} published products re-read from the ERP, ${spotCheck.mismatches.length} cash-price mismatches${spotCheck.mismatches.length ? ` (ERP ids ${spotCheck.mismatches.join(", ")})` : ""}.`
+      : "Spot check (#66): not run (merged from a saved snapshot).",
     "",
     "## Missing data",
     table(
@@ -175,9 +183,8 @@ export function renderReport(
       tally(products.map((p) => p.brand?.name ?? `(${p.brand_status})`)).map(([b, c]) => [
         b,
         c,
-        products.filter(
-          (p) => (p.brand?.name ?? `(${p.brand_status})`) === b && p.published,
-        ).length,
+        products.filter((p) => (p.brand?.name ?? `(${p.brand_status})`) === b && p.published)
+          .length,
       ]),
     ),
     "",

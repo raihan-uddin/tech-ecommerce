@@ -147,7 +147,10 @@ async function main() {
   // #66 spot check: re-read the cash price of a fixed sample of published products from the ERP.
   let spotCheck: SpotCheck | null = null;
   if (!values["from-snapshot"]) {
-    const sample = spotCheckSample(merged.filter((m) => m.published), 20);
+    const sample = spotCheckSample(
+      merged.filter((m) => m.published),
+      20,
+    );
     const live = await readErp<{ id: number; sell_price: string | null }>(
       cfg,
       "SELECT id, sell_price FROM prod_models WHERE id IN (?)",
@@ -156,7 +159,9 @@ async function main() {
     const erp = new Map(live.map((r) => [r.id, Number(r.sell_price ?? 0) || null]));
     spotCheck = {
       checked: sample.length,
-      mismatches: sample.filter((m) => erp.get(m.erp_id) !== m.prices.cash_erp).map((m) => m.erp_id),
+      mismatches: sample
+        .filter((m) => erp.get(m.erp_id) !== m.prices.cash_erp)
+        .map((m) => m.erp_id),
     };
   }
 
@@ -168,10 +173,13 @@ async function main() {
     found: p.found,
     files: p.files.length,
   }));
-  const report = await prettier.format(renderReport(snapshot, merged, categories, photoSummary, spotCheck), {
-    ...(await prettier.resolveConfig(abs(cfg.report))),
-    filepath: abs(cfg.report),
-  });
+  const report = await prettier.format(
+    renderReport(snapshot, merged, categories, photoSummary, spotCheck),
+    {
+      ...(await prettier.resolveConfig(abs(cfg.report))),
+      filepath: abs(cfg.report),
+    },
+  );
   write(cfg.report, report, dryRun);
 
   const by = (s: string) => merged.filter((m) => m.status === s).length;

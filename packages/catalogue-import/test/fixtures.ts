@@ -13,6 +13,7 @@ export const policy: StorePolicy = {
   metreName: /\bCABLE\b|\bCAT[ -]?6\b/i,
   codeTypo: /(?<=^DS-2C[ED]\w*[A-Z])O(?=T)/,
   skuFallbackPrefix: "PH-",
+  publishRequiresPhoto: false,
 };
 
 export const brands = loadBrands(
