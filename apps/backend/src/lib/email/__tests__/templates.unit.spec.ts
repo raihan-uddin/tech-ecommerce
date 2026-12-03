@@ -1,8 +1,16 @@
+import { contactLines } from "../order-emails";
 import { renderEmail, TEMPLATES, type OrderEmailData } from "../templates";
 
 const base: OrderEmailData = {
   locale: "en",
-  store: { name: "Test Shop", url: "https://shop.example.test" },
+  // Test values standing in for shop_settings `business`.
+  store: {
+    name: "Test Shop",
+    url: "https://shop.example.test",
+    hotline: "01900000000",
+    address: "Shop 1, Test Road, Dhaka",
+    hours: "Sat 10:00–20:00; Fri closed",
+  },
   order: {
     id: "order_1",
     display_id: 1042,
@@ -85,6 +93,55 @@ describe("order email templates (#487)", () => {
     expect(m.subject).toBe("New order #1042: ৳1,25,060, COD");
     expect(m.text).toContain("01700000000");
     expect(m.text).toContain("call the customer to confirm");
+  });
+
+  it("payment sentence follows the payment method, not the delivery type", () => {
+    expect(renderEmail("order-placed", base).text).toContain("Pay cash when it is delivered.");
+    expect(renderEmail("order-placed", bn(base)).text).toContain("ক্যাশে পেমেন্ট করবেন");
+    const online = { ...base, order: { ...base.order, payment: "other" as const } };
+    const m = renderEmail("order-placed", online).text;
+    expect(m).toContain("We'll call you to confirm");
+    expect(m).not.toContain("Pay cash");
+    expect(renderEmail("order-placed", pickup).text).toContain("Pay at the showroom");
+  });
+
+  it("shows the hotline, and the showroom address and hours for pickup", () => {
+    const placed = renderEmail("order-placed", base).text;
+    expect(placed).toContain("Hotline: 01900000000");
+    expect(placed).not.toContain("Showroom address"); // home delivery
+    for (const t of ["order-placed", "order-ready-for-pickup"] as const) {
+      const m = renderEmail(t, bn(pickup)).text;
+      expect(m).toContain("হটলাইন: 01900000000");
+      expect(m).toContain("শোরুমের ঠিকানা: Shop 1, Test Road, Dhaka");
+      expect(m).toContain("খোলার সময়: Sat 10:00–20:00; Fri closed");
+    }
+    const canceled = renderEmail("order-canceled", bn(base)).text;
+    expect(canceled).toContain("হটলাইন: 01900000000");
+    expect(canceled).toContain("আপনি যদি অর্ডারটি বাতিল করতে না বলে থাকেন");
+    // Nothing set in admin: no contact rows at all.
+    const none = { ...base, store: { ...base.store, hotline: null, address: null, hours: null } };
+    expect(renderEmail("order-canceled", none).text).not.toContain("Hotline");
+  });
+
+  it("formats business settings in the email's language (Latin digits)", () => {
+    const business = {
+      hotline: "01900000000",
+      address: {
+        en: { shop: "Shop 1", floor: "", street: "Test Road", city: "Dhaka" },
+        bn: { shop: "দোকান 1", street: "টেস্ট রোড", city: "ঢাকা" },
+      },
+      opening_hours: [
+        { day: "sat", open: "10:00", close: "20:00", closed: false },
+        { day: "fri", open: null, close: null, closed: true },
+      ],
+    };
+    expect(contactLines(business, "bn")).toEqual({
+      hotline: "01900000000",
+      address: "দোকান 1, টেস্ট রোড, ঢাকা",
+      hours: "শনিবার 10:00–20:00; শুক্রবার বন্ধ",
+    });
+    expect(contactLines(business, "en").hours).toBe("Sat 10:00–20:00; Fri closed");
+    expect(contactLines(null, "en")).toEqual({ hotline: null, address: null, hours: null });
   });
 
   it("matches the reviewed copy", () => {

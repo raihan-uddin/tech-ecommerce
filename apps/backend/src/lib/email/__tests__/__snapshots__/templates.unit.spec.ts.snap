@@ -4,17 +4,18 @@ exports[`order email templates (#487) matches the reviewed copy 1`] = `
 {
   "html": "<!doctype html><html lang="bn"><head><meta charset="utf-8"><title>অর্ডার #1042 গ্রহণ করা হয়েছে</title></head><body style="line-height:1.6">
 <h1 style="font-size:20px">ধন্যবাদ! আপনার অর্ডারটি গ্রহণ করা হয়েছে</h1>
-<p>পাঠানোর আগে অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব। পণ্য হাতে পেয়ে ক্যাশ পেমেন্ট করুন।</p>
+<p>পাঠানোর আগে অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব। পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।</p>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding:4px 12px 4px 0">অর্ডার নম্বর</td><td>#1042</td></tr></table>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding:4px 12px 4px 0">Hikvision DS-2CD1023G0E-I × 2</td><td>৳1,25,000</td></tr></table>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding:4px 12px 4px 0">সাবটোটাল</td><td>৳1,25,000</td></tr><tr><td style="padding:4px 12px 4px 0">ডেলিভারি চার্জ</td><td>৳60</td></tr><tr><td style="padding:4px 12px 4px 0">মোট</td><td>৳1,25,060</td></tr></table>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding:4px 12px 4px 0">ডেলিভারি পদ্ধতি</td><td>হোম ডেলিভারি</td></tr><tr><td style="padding:4px 12px 4px 0">ডেলিভারি ঠিকানা</td><td>Road 1, Dhaka</td></tr><tr><td style="padding:4px 12px 4px 0">পেমেন্ট পদ্ধতি</td><td>ক্যাশ অন ডেলিভারি</td></tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding:4px 12px 4px 0">হটলাইন</td><td>01900000000</td></tr></table>
 <p>Test Shop · https://shop.example.test</p>
 </body></html>",
   "subject": "অর্ডার #1042 গ্রহণ করা হয়েছে",
   "text": "ধন্যবাদ! আপনার অর্ডারটি গ্রহণ করা হয়েছে
 
-পাঠানোর আগে অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব। পণ্য হাতে পেয়ে ক্যাশ পেমেন্ট করুন।
+পাঠানোর আগে অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব। পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।
 
 অর্ডার নম্বর: #1042
 
@@ -27,6 +28,8 @@ Hikvision DS-2CD1023G0E-I × 2: ৳1,25,000
 ডেলিভারি পদ্ধতি: হোম ডেলিভারি
 ডেলিভারি ঠিকানা: Road 1, Dhaka
 পেমেন্ট পদ্ধতি: ক্যাশ অন ডেলিভারি
+
+হটলাইন: 01900000000
 
 Test Shop · https://shop.example.test",
 }

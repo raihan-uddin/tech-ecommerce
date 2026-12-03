@@ -11,7 +11,17 @@ export type Locale = "en" | "bn";
 
 export type OrderEmailData = {
   locale: Locale;
-  store: { name: string; url: string };
+  /**
+   * From the Medusa store and `shop_settings` `business`, read at send time (never hard-coded).
+   * `address` and `hours` are already in the email's language; null when not set.
+   */
+  store: {
+    name: string;
+    url: string;
+    hotline: string | null;
+    address: string | null;
+    hours: string | null;
+  };
   order: {
     id: string;
     display_id: number;
@@ -43,10 +53,10 @@ const T = {
   en: {
     placedSubject: (n: number) => `Order #${n} received`,
     placedHeading: "Thank you, your order is placed",
-    codNext:
-      "We'll call you to confirm your order before we send it. Pay cash when it is delivered.",
-    pickupNext:
-      "We'll tell you when your order is ready to collect at our showroom. Pay at the showroom when you collect it.",
+    callToConfirm: "We'll call you to confirm your order before we send it.",
+    tellWhenReady: "We'll tell you when your order is ready to collect at our showroom.",
+    payCod: "Pay cash when it is delivered.",
+    payShowroom: "Pay at the showroom when you collect it.",
     shippedSubject: (n: number) => `Order #${n} is on its way`,
     shippedHeading: "Your order has been handed to the courier",
     readySubject: (n: number) => `Order #${n} is ready for pickup`,
@@ -70,21 +80,25 @@ const T = {
     courier: "Courier",
     trackingNumber: "Tracking number",
     trackOrder: "Track order",
+    hotline: "Hotline",
+    showroomAddress: "Showroom address",
+    openingHours: "Opening hours",
   },
   bn: {
     placedSubject: (n: number) => `অর্ডার #${n} গ্রহণ করা হয়েছে`,
     placedHeading: "ধন্যবাদ! আপনার অর্ডারটি গ্রহণ করা হয়েছে",
-    codNext: "পাঠানোর আগে অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব। পণ্য হাতে পেয়ে ক্যাশ পেমেন্ট করুন।",
-    pickupNext:
-      "অর্ডারটি শোরুমে নেওয়ার জন্য প্রস্তুত হলে আমরা আপনাকে জানাব। পিকআপের সময় শোরুমে পেমেন্ট করুন।",
+    callToConfirm: "পাঠানোর আগে অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব।",
+    tellWhenReady: "অর্ডারটি শোরুম থেকে নেওয়ার জন্য প্রস্তুত হলে আমরা আপনাকে জানাব।",
+    payCod: "পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।",
+    payShowroom: "নেওয়ার সময় শোরুমে পেমেন্ট করবেন।",
     shippedSubject: (n: number) => `অর্ডার #${n} কুরিয়ারে দেওয়া হয়েছে`,
     shippedHeading: "আপনার অর্ডারটি কুরিয়ারে দেওয়া হয়েছে",
-    readySubject: (n: number) => `অর্ডার #${n} শোরুমে নেওয়ার জন্য প্রস্তুত`,
-    readyHeading: "আপনার অর্ডারটি শোরুমে নেওয়ার জন্য প্রস্তুত",
-    readyBody: "আপনার অর্ডারটি শোরুম থেকে নিতে পারবেন। আসার সময় অর্ডার নম্বরটি সাথে আনুন।",
+    readySubject: (n: number) => `অর্ডার #${n} শোরুম থেকে নেওয়ার জন্য প্রস্তুত`,
+    readyHeading: "আপনার অর্ডারটি শোরুম থেকে নেওয়ার জন্য প্রস্তুত",
+    readyBody: "আপনি এখন শোরুম থেকে অর্ডারটি নিতে পারবেন। আসার সময় অর্ডার নম্বরটি সাথে রাখবেন।",
     canceledSubject: (n: number) => `অর্ডার #${n} বাতিল করা হয়েছে`,
     canceledHeading: "আপনার অর্ডারটি বাতিল করা হয়েছে",
-    canceledBody: "আপনি বাতিল করতে না চাইলে আমাদের সাথে যোগাযোগ করুন।",
+    canceledBody: "আপনি যদি অর্ডারটি বাতিল করতে না বলে থাকেন, তাহলে আমাদের সাথে যোগাযোগ করুন।",
     orderNumber: "অর্ডার নম্বর",
     quantity: "পরিমাণ",
     subtotal: "সাবটোটাল",
@@ -100,6 +114,9 @@ const T = {
     courier: "কুরিয়ার",
     trackingNumber: "ট্র্যাকিং নম্বর",
     trackOrder: "অর্ডার ট্র্যাক করুন",
+    hotline: "হটলাইন",
+    showroomAddress: "শোরুমের ঠিকানা",
+    openingHours: "খোলার সময়",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -179,6 +196,20 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
   ];
 }
 
+/** The sentence about paying, from the payment method (gateways need none). */
+function paySentence(t: Strings, o: OrderEmailData["order"]): string | null {
+  return o.payment === "cod" ? t.payCod : o.payment === "showroom" ? t.payShowroom : null;
+}
+
+/** Hotline always; showroom address and opening hours when the customer comes to the showroom. */
+function contact(t: Strings, store: OrderEmailData["store"], showroom: boolean): Block[] {
+  const rows: [string, string][] = [];
+  if (store.hotline) rows.push([t.hotline, store.hotline]);
+  if (showroom && store.address) rows.push([t.showroomAddress, store.address]);
+  if (showroom && store.hours) rows.push([t.openingHours, store.hours]);
+  return rows.length ? [{ rows }] : [];
+}
+
 /** Subject, HTML and text for one template. Staff alerts are always in English. */
 export function renderEmail(
   template: TemplateId,
@@ -194,8 +225,13 @@ export function renderEmail(
         t.placedSubject(o.display_id),
         [
           { h: t.placedHeading },
-          { p: o.fulfilment === "pickup" ? t.pickupNext : t.codNext },
+          {
+            p: [o.fulfilment === "pickup" ? t.tellWhenReady : t.callToConfirm, paySentence(t, o)]
+              .filter(Boolean)
+              .join(" "),
+          },
           ...summary(t, o),
+          ...contact(t, data.store, o.fulfilment === "pickup"),
         ],
         data.store,
       );
@@ -223,7 +259,12 @@ export function renderEmail(
       return render(
         locale,
         t.readySubject(o.display_id),
-        [{ h: t.readyHeading }, { p: t.readyBody }, ...summary(t, o)],
+        [
+          { h: t.readyHeading },
+          { p: [t.readyBody, paySentence(t, o)].filter(Boolean).join(" ") },
+          ...contact(t, data.store, true),
+          ...summary(t, o),
+        ],
         data.store,
       );
     case "order-canceled":
@@ -234,19 +275,20 @@ export function renderEmail(
           { h: t.canceledHeading },
           { p: t.canceledBody },
           { rows: [[t.orderNumber, `#${o.display_id}`]] },
+          ...contact(t, data.store, false),
         ],
         data.store,
       );
     case "staff-new-order":
       return render(
         "en",
-        `New order #${o.display_id}: ${formatPrice(o.total)}, ${o.fulfilment === "pickup" ? "store pickup" : "COD"}`,
+        `New order #${o.display_id}: ${formatPrice(o.total)}, ${o.payment === "cod" ? "COD" : o.payment === "showroom" ? "pay at showroom" : "paid online"}`,
         [
           { h: `New order #${o.display_id}` },
           {
             p:
               o.fulfilment === "delivery"
-                ? "Cash on delivery: call the customer to confirm before shipping."
+                ? "Home delivery: call the customer to confirm before shipping."
                 : "Store pickup: prepare the order and tell the customer when it is ready.",
           },
           {
