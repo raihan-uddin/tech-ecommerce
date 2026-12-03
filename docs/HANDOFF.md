@@ -58,7 +58,7 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | Roles | **10 default roles**: Owner, Manager, Order manager, Sales/Showroom, Warehouse/Stock, Accounts, Content & SEO, Writer, Support (read-only), Developer/our support (break-glass). |
 | Admin protection | **Cloudflare Access** in front of Medusa admin and Payload admin. |
 | Secrets | Integration keys (payments, couriers, SMS, email) are entered in **admin settings**, stored encrypted in the DB. Server boot secrets (DB password, encryption key, JWT/cookie secrets) live only in the server env file. |
-| Hosting ownership | Accounts in the **client's name and card**; we manage with delegated access. |
+| Hosting ownership | Accounts in the **client's name**; we manage with delegated access. |
 | Cost price | Imported from the ERP, visible only to roles allowed to see it. |
 | Prices | Imported from the ERP; **re-import shortly before launch**; admin is the source after launch. |
 | Product photos | Manufacturer images may be used (TMEBD accepts the licence risk); download and host them ourselves, no hot-linking. |
@@ -67,6 +67,9 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | Theme colours | Designed palettes only (no free hex). New palette = new Figma mode + release. |
 | Dark mode | Off for shoppers at launch (tokens support it). |
 | Client inputs | Owner collects from TMEBD by **Day 2 (5 Dec)**: domain/DNS access, server account + card, legal details, policy texts; **stock count by Day 6 (9 Dec)**. |
+| **No paid services** | Free and open-source software and free tiers only (Cloudflare free + Access ≤50 users, R2 free tier, GitHub free, Brevo/Resend free email tier, UptimeRobot free). No paid licences (e.g. no Medusa Enterprise: we build our own roles layer). Unavoidable usage costs belong to TMEBD's business (payment and courier fees, SMS later). |
+| Hosting | **Decided later** (options: Oracle Cloud Always Free ARM, cheap VPS, planned VPS). Build must be host-independent: one Docker Compose production stack, multi-arch images (amd64 + arm64). Needed by ~7 Dec for a 10 Dec launch. |
+| Medusa licence | Build our own minimal RBAC + audit; never buy Enterprise. |
 | Design-system calls (lead) | Contrast fixes ship in code tokens now (designer copies them to Figma later); `border/strong` contrast advisory only; theme ids `tmebd` / `arvex`; dark mode via `data-appearance`; Inter at launch (Hind Siliguri for বাংলা and ৳); off-scale spacing/radius snap to the scale; no "Arvex Option 3". |
 
 ## 3. Where everything is
