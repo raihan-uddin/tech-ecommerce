@@ -31,6 +31,14 @@ export const COD_OUTCOMES: Record<CodOutcome, { label: Text; color: "green" | "o
     cancel_requested: { label: { en: "Wants to cancel", bn: "বাতিল করতে চান" }, color: "red" },
   };
 
+/**
+ * Body for POST /admin/orders/:id/cod-call, or null until staff pick a result: there is no
+ * default, so one click cannot record a call that never happened (#760).
+ */
+export function codCallBody(outcome: CodOutcome | null, note: string) {
+  return outcome ? { outcome, note: note.trim() } : null;
+}
+
 /** One call as the server stores it; `by` is the older client-written form (staff email). */
 export type CodCall = {
   at: string;

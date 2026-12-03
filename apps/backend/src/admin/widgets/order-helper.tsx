@@ -19,6 +19,7 @@ import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import {
   callBy,
+  codCallBody,
   COD_OUTCOMES,
   codCalls,
   codStatus,
@@ -91,14 +92,16 @@ function useSaveMetadata(orderId: string, okMessage: Pair) {
 function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
   const { lang, t } = useLang();
   const { order } = data;
-  const [outcome, setOutcome] = useState<CodOutcome>("confirmed");
+  const [outcome, setOutcome] = useState<CodOutcome | null>(null);
   const [note, setNote] = useState("");
+  const body = codCallBody(outcome, note);
   const qc = useQueryClient();
   const save = useMutation({
     // The server appends the call with the staff member and time (#701), under a lock per order.
-    mutationFn: () => apiPost(`/admin/orders/${order.id}/cod-call`, { outcome, note: note.trim() }),
+    mutationFn: () => apiPost(`/admin/orders/${order.id}/cod-call`, body!),
     onSuccess: () => {
       toast.success(t({ en: "Call saved", bn: "কলের তথ্য সেভ হয়েছে" }));
+      setOutcome(null);
       setNote("");
       qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
     },
@@ -141,9 +144,9 @@ function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
       )}
       {canEdit && (
         <div className="flex flex-col gap-y-2">
-          <Select value={outcome} onValueChange={(v) => setOutcome(v as CodOutcome)}>
+          <Select value={outcome ?? ""} onValueChange={(v) => setOutcome(v as CodOutcome)}>
             <Select.Trigger aria-label={t({ en: "Call result", bn: "কলের ফলাফল" })}>
-              <Select.Value />
+              <Select.Value placeholder={t({ en: "Choose a result…", bn: "ফলাফল বেছে নিন…" })} />
             </Select.Trigger>
             <Select.Content>
               {(Object.keys(COD_OUTCOMES) as CodOutcome[]).map((k) => (
@@ -164,7 +167,12 @@ function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
             onChange={(e) => setNote(e.target.value)}
           />
           <div className="flex justify-end">
-            <Button size="small" isLoading={save.isPending} onClick={() => save.mutate()}>
+            <Button
+              size="small"
+              disabled={!body}
+              isLoading={save.isPending}
+              onClick={() => save.mutate()}
+            >
               {t({ en: "Save call", bn: "কল সেভ করুন" })}
             </Button>
           </div>

@@ -3,6 +3,7 @@ import path from "node:path";
 import { defaultSettings } from "@technova/clients/settings";
 import {
   businessErrors,
+  businessToSave,
   courierErrors,
   couriersValue,
   fullWeek,
@@ -12,6 +13,7 @@ import {
   setPath,
   settingsAccess,
   taxErrors,
+  timeInputValue,
   trackableCouriers,
   type IntegrationField,
 } from "../settings";
@@ -48,6 +50,37 @@ describe("businessErrors (shared schema)", () => {
       { day: "fri", open: "20:00", close: "10:00", closed: false },
     ]);
     expect(businessErrors(b)["opening_hours.0"]).toMatch(/after/);
+  });
+  it("a half-typed time (10am) blocks the save instead of becoming empty (#760)", () => {
+    const typed = (value: string, badInput: boolean) =>
+      timeInputValue({ value, validity: { badInput } });
+    expect(typed("", true)).toBe("");
+    expect(typed("", false)).toBeNull();
+    expect(typed("10:00", false)).toBe("10:00");
+    for (const open of [typed("", true), "10am"]) {
+      const b = setPath(seeded(CLIENTS[0]!).business, "opening_hours", [
+        { day: "mon", open, close: "20:00", closed: false },
+      ]);
+      expect(Object.keys(businessErrors(b))).toContain("opening_hours.0.open");
+    }
+  });
+  it("an open day needs both times; untouched rows are fine and not saved (#760)", () => {
+    const base = seeded(CLIENTS[0]!).business;
+    const week = fullWeek([
+      { day: "sat", open: "10:00", close: "20:00", closed: false },
+      { day: "mon", open: null, close: "20:00", closed: false },
+      { day: "fri", open: null, close: null, closed: true },
+    ]);
+    const b = { ...base, opening_hours: week };
+    expect(Object.keys(businessErrors(b))).toEqual(["opening_hours.2.open"]);
+
+    const fixed = setPath(b, "opening_hours.2.open", "10:00");
+    expect(businessErrors(fixed)).toEqual({});
+    const saved = businessToSave(fixed).opening_hours;
+    expect(saved.map((h) => h.day)).toEqual(["sat", "mon", "fri"]);
+    expect(businessErrors({ ...base, opening_hours: saved })).toEqual({});
+    // A fresh install (no hours saved) can still save other details.
+    expect(businessErrors({ ...base, opening_hours: fullWeek(base.opening_hours) })).toEqual({});
   });
 });
 
