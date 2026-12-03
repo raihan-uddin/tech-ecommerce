@@ -38,7 +38,8 @@ export function withStock(products: Product[], states: Record<string, ProductSto
 /**
  * Store product reads (`/store/products`, `/store/products/:id`): every product and variant gets
  * its `stock_state` (`in` | `low` | `out`) and, only when low,
- * `low_stock_qty`. The exact `inventory_quantity` is never returned, even when requested.
+ * `low_stock_qty`. The exact `inventory_quantity` is never returned, even when requested. If the
+ * stock lookup fails the response is 503, never a list without states.
  */
 export function addStoreStock(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const json = res.json.bind(res);
@@ -53,10 +54,13 @@ export function addStoreStock(req: MedusaRequest, res: MedusaResponse, next: Med
         json(body.products ? { ...body, products } : { ...body, product: products[0] });
       },
       (err: Error) => {
+        // Never a product list without stock states: the storefront would cache it as
+        // "everything out of stock". 503 makes it show its unavailable state and retry.
         req.scope
           .resolve(ContainerRegistrationKeys.LOGGER)
-          .warn(`[stock] state lookup failed: ${err.message}`);
-        json(body);
+          .error(`[stock] state lookup failed: ${err.message}`);
+        res.status(503);
+        json({ type: "unavailable", message: "Stock information is temporarily unavailable." });
       },
     );
     return res;
