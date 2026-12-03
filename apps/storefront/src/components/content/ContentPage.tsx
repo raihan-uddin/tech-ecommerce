@@ -1,4 +1,4 @@
-import { cx } from "@technova/ui";
+import { ButtonLink, cx } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -14,6 +14,7 @@ import {
   type ContentSlug,
 } from "../../lib/content.ts";
 import { addressLine, type BusinessSettings } from "../../lib/data/settings.ts";
+import { accountsLive, routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 
 // Info and policy pages (#757) from the client's Markdown: F-45 Policy Page Template (252:59655),
@@ -117,9 +118,10 @@ export function contentRoute(slug: ContentSlug) {
       notFound();
     }
     setRequestLocale(locale);
-    const [{ values, settings }, t] = await Promise.all([
+    const [{ values, settings }, t, tAccount] = await Promise.all([
       contentValues(locale),
       getTranslations({ locale, namespace: "content" }),
+      getTranslations({ locale, namespace: "account" }),
     ]);
     const pages = (Object.keys(contentPaths) as ContentSlug[]).flatMap((s) => {
       const d = getContentDoc(s, locale);
@@ -165,14 +167,28 @@ export function contentRoute(slug: ContentSlug) {
             </ul>
           </nav>
         ) : null}
-        <article
-          className={cx(
-            prose,
-            "rounded-card border border-line-default bg-surface-card p-5 md:p-10",
-          )}
-          // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
-          dangerouslySetInnerHTML={{ __html: renderContent(doc, values) }}
-        />
+        <div className="flex min-w-0 flex-1 flex-col gap-5">
+          {/* Order tracking lives in the account (#238): signed-out visitors sign in first and
+              come back to their orders. The page stays static: no session is read here. */}
+          {slug === "track-order" && accountsLive ? (
+            <section className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line-default bg-surface-card p-5">
+              <p className="min-w-0 flex-1 text-body-lg text-fg-primary">
+                {tAccount("seeOrdersText")}
+              </p>
+              <ButtonLink href={localePath(routes.accountOrders, locale)}>
+                {tAccount("seeOrders")}
+              </ButtonLink>
+            </section>
+          ) : null}
+          <article
+            className={cx(
+              prose,
+              "rounded-card border border-line-default bg-surface-card p-5 md:p-10",
+            )}
+            // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
+            dangerouslySetInnerHTML={{ __html: renderContent(doc, values) }}
+          />
+        </div>
       </main>
     );
   }
