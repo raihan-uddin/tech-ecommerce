@@ -211,6 +211,75 @@ medusaIntegrationTestRunner({
         expect((await api.get("/admin/demand/alerts", ok)).status).toBe(401);
       });
 
+      it("admin: without customers.view no contact details, and q cannot match them", async () => {
+        const container = getContainer();
+        await alert({ variant_id: variantId, email: "two@example.com", phone: "01712345678" });
+        await request({
+          variant_id: variantId,
+          name: "Karim",
+          phone: "01812345678",
+          email: "k@x.co",
+        });
+        await request({ product_text: "Rack 9U", name: "Rahim", phone: "01912345678" });
+        const warehouse = await staffUser(container, "warehouse_stock"); // demand.view only
+        const get = (path: string) => api.get(path, { headers: warehouse.headers, ...ok });
+
+        const alerts = await get("/admin/demand/alerts");
+        expect(alerts.status).toBe(200);
+        expect(alerts.data.alerts).toHaveLength(1);
+        expect(alerts.data.alerts[0]).toMatchObject({
+          product_title: "Dome camera 4MP",
+          sku: "DOME-4MP",
+        });
+        expect(alerts.data.alerts[0]).not.toHaveProperty("email");
+        expect(alerts.data.alerts[0]).not.toHaveProperty("phone");
+
+        const requests = await get("/admin/demand/requests");
+        expect(requests.data.count).toBe(2);
+        for (const r of requests.data.requests) {
+          for (const f of ["name", "phone", "email"]) expect(r).not.toHaveProperty(f);
+        }
+        expect(JSON.stringify(requests.data)).not.toMatch(/0181|0191|Karim|Rahim|k@x\.co/);
+
+        // A contact search confirms nothing; a product search still works.
+        for (const q of ["01812345678", "Karim", "k@x.co", "two@example.com", "01712345678"]) {
+          expect((await get(`/admin/demand/requests?q=${encodeURIComponent(q)}`)).data.count).toBe(
+            0,
+          );
+          expect((await get(`/admin/demand/alerts?q=${encodeURIComponent(q)}`)).data.count).toBe(0);
+        }
+        expect((await get("/admin/demand/requests?q=dome")).data.count).toBe(1);
+        expect((await get("/admin/demand/requests?q=rack")).data.count).toBe(1);
+        expect((await get("/admin/demand/alerts?q=DOME-4MP")).data.count).toBe(1);
+      });
+
+      it("admin: status takes a comma list (the board's Done filter)", async () => {
+        const container = getContainer();
+        for (const name of ["A", "B", "C"]) {
+          await request({ product_text: `Item ${name}`, name, phone: "01812345678" });
+        }
+        const rows = await demand.listProductRequests({}, { order: { created_at: "ASC" } });
+        await demand.updateProductRequests([
+          { id: rows[0]!.id, status: "fulfilled" },
+          { id: rows[1]!.id, status: "closed" },
+        ]);
+        const support = await staffUser(container, "support_readonly");
+        const get = (path: string) => api.get(path, { headers: support.headers, ...ok });
+        const done = await get("/admin/demand/requests?status=fulfilled,closed");
+        expect(done.status).toBe(200);
+        expect(done.data.requests.map((r: { name: string }) => r.name).sort()).toEqual(["A", "B"]);
+        expect((await get("/admin/demand/requests?status=open")).data.count).toBe(1);
+        expect((await get("/admin/demand/requests?status=closed,bogus")).status).toBe(400);
+        expect((await get("/admin/demand/alerts?status=active,cancelled")).status).toBe(200);
+      });
+
+      it("store: a per-IP cap applies before validation, so junk bodies are counted too", async () => {
+        const statuses: number[] = [];
+        for (let i = 0; i < 121; i++) statuses.push((await alert({ junk: i })).status);
+        expect(statuses.slice(0, 120).every((s) => s === 400)).toBe(true);
+        expect(statuses[120]).toBe(429);
+      });
+
       it("admin: request and alert status changes need demand.edit and are audited", async () => {
         const container = getContainer();
         await request({ variant_id: variantId, name: "Karim", phone: "01812345678", note: "asap" });
