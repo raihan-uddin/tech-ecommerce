@@ -1,4 +1,5 @@
 import type { Client } from "@technova/clients";
+import type { LogoManifest, LogoOption } from "@technova/ui";
 
 /** The part of clients/<id>/client.json the storefront may ship in its bundle. */
 export interface SiteConfig {
@@ -12,9 +13,15 @@ export interface SiteConfig {
   defaultLocale: Client["defaultLocale"];
   theme: string;
   appearance: Client["theme"]["appearance"];
+  /** Header logo option. Becomes client.json `theme.logo` once issue 653 lands; "A" until then. */
+  logo: LogoOption;
+  /** clients/<id>/brand/logos.json; the files are copied to public/brand/ at build. */
+  logos: LogoManifest;
+  /** Feature flags the shell reads (builder button, installation wording). */
+  features: Pick<Client["features"], "packageBuilder" | "installation">;
 }
 
-export function toSiteConfig(client: Client): SiteConfig {
+export function toSiteConfig(client: Client, logos: LogoManifest): SiteConfig {
   const domain = client.domains[0];
   if (!domain) throw new Error(`client ${client.id} has no domain`);
   return {
@@ -27,5 +34,11 @@ export function toSiteConfig(client: Client): SiteConfig {
     theme: client.theme.preset,
     // Dark mode for shoppers is off at launch (HANDOFF §2): only the darkMode flag allows it.
     appearance: client.features.darkMode ? client.theme.appearance : "light",
+    logo: "A",
+    logos,
+    features: {
+      packageBuilder: client.features.packageBuilder,
+      installation: client.features.installation,
+    },
   };
 }
