@@ -141,7 +141,16 @@ export function createResolver(figma: FigmaExport) {
   return { themeModes: theme.modes.map((m) => m.name), figmaColor, resolveTheme };
 }
 
-/** Resolve every defined theme; fails if a Figma mode has no theme or two themes share an id. */
+/**
+ * Figma modes no theme definition maps to. Not an error: one installation
+ * ships one client, so a checkout may lack the other clients' theme files.
+ */
+export function unmappedModes(figma: FigmaExport, defs: ThemeDef[]): string[] {
+  const mapped = new Set(defs.map((d) => d.figmaMode));
+  return createResolver(figma).themeModes.filter((m) => !mapped.has(m));
+}
+
+/** Resolve the given theme definitions; fails on bad or duplicate ids and unknown Figma modes. */
 export function resolveAll(figma = loadFigma(), defs = loadThemeDefs()): ResolvedTheme[] {
   const r = createResolver(figma);
   const ids = new Set<string>();
@@ -151,9 +160,24 @@ export function resolveAll(figma = loadFigma(), defs = loadThemeDefs()): Resolve
     if (ids.has(d.id)) throw new Error(`duplicate theme id ${d.id}`);
     ids.add(d.id);
   }
-  const mapped = new Set(defs.map((d) => d.figmaMode));
-  const unmapped = r.themeModes.filter((m) => !mapped.has(m));
-  if (unmapped.length)
-    throw new Error(`Figma modes without a theme definition: ${unmapped.join(", ")}`);
   return defs.map((d) => r.resolveTheme(d));
+}
+
+/**
+ * Themes one installation ships: the themes in clients/<client>/theme.json.
+ * Template themes only when asked (Storybook / theme showcase). Without a
+ * client (local dev, Storybook) every defined theme is returned.
+ */
+export function selectThemeDefs(
+  defs: ThemeDef[],
+  opts: { client?: string | undefined; includeTemplates?: boolean } = {},
+): ThemeDef[] {
+  const isTemplate = (d: ThemeDef) => !d.source.startsWith("clients/");
+  if (!opts.client) return defs;
+  const own = defs.filter((d) => d.source === `clients/${opts.client}/theme.json`);
+  if (!own.length)
+    throw new Error(
+      `CLIENT=${opts.client}: clients/${opts.client}/theme.json is missing or defines no themes`,
+    );
+  return [...own, ...(opts.includeTemplates ? defs.filter(isTemplate) : [])];
 }

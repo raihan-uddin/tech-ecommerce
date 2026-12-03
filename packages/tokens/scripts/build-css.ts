@@ -1,9 +1,19 @@
-// Generates dist/base.css, dist/themes/<id>.css, dist/tokens.css (all themes,
-// for Storybook and tests), dist/tailwind.css and dist/tokens.json.
-// Fails the build if any theme breaks a WCAG AA text pair (#41).
+// Generates dist/base.css, dist/themes/<id>.css, dist/tokens.css (the shipped
+// themes in one file, for Storybook and tests), dist/tailwind.css and dist/tokens.json.
+//
+// One client per installation: with CLIENT=<id> only clients/<id>/theme.json is
+// built. TN_INCLUDE_TEMPLATES=1 adds the template themes (theme showcase).
+// Without CLIENT (local dev, Storybook) every defined theme is built.
+// Fails the build if any shipped theme breaks a WCAG AA text pair (#41).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { resolveAll, loadFigma } from "../src/model.ts";
+import {
+  resolveAll,
+  loadFigma,
+  loadThemeDefs,
+  selectThemeDefs,
+  unmappedModes,
+} from "../src/model.ts";
 import { baseCss, themeCss, tailwindCss } from "../src/css.ts";
 import { checkContrast } from "../src/contrast.ts";
 import { COLOR_TOKENS } from "../src/semantic.ts";
@@ -12,7 +22,18 @@ const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 mkdirSync(`${dist}themes`, { recursive: true });
 
 const figma = loadFigma();
-const themes = resolveAll(figma);
+const allDefs = loadThemeDefs();
+const missing = unmappedModes(figma, allDefs);
+if (missing.length)
+  console.warn(
+    `warning: Figma modes with no theme file in this checkout (not built): ${missing.join(", ")}`,
+  );
+const client = process.env.CLIENT || undefined;
+if (!client) console.warn("warning: CLIENT is not set; building every defined theme (dev mode)");
+const themes = resolveAll(
+  figma,
+  selectThemeDefs(allDefs, { client, includeTemplates: process.env.TN_INCLUDE_TEMPLATES === "1" }),
+);
 
 let gate = 0;
 let advisory = 0;
