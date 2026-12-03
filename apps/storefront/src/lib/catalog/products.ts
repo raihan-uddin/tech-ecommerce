@@ -10,6 +10,7 @@ export interface ProductRecord {
   metadata?: Record<string, unknown> | null;
   variants?:
     | {
+        id?: string;
         inventory_quantity?: number | null;
         manage_inventory?: boolean | null;
         calculated_price?: {
@@ -25,6 +26,8 @@ export interface ProductRecord {
 /** What a product card shows. */
 export interface CardProduct {
   id: string;
+  /** First variant (launch products have one), for one-tap Add in lists. */
+  variantId?: string;
   /** Locale-free product URL: "/{handle}" (technical-seo-spec §2, one URL per product). */
   path: string;
   title: string;
@@ -83,6 +86,7 @@ export function toCardProduct(p: ProductRecord): CardProduct {
   const callForPrice = variants.some((v) => v.price_info?.call_for_price === true) || !cheapest;
   return {
     id: p.id,
+    ...(variants[0]?.id ? { variantId: variants[0].id } : {}),
     path: `/${p.handle}`,
     title: p.title,
     image: meta.needs_photo === true || !p.thumbnail ? null : p.thumbnail,
