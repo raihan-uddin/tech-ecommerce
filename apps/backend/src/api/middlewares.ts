@@ -53,6 +53,45 @@ export function linkedStoreFields(fieldsParam: unknown): string[] {
   });
 }
 
+/**
+ * Manual courier (#624): a shipment needs the tracking number the courier gave. Core Medusa
+ * accepts a shipment without labels, so it is refused here with a clear message.
+ */
+export function requireTrackingNumber(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  type Label = { tracking_number?: unknown; tracking_url?: unknown };
+  const labels = (req.body as { labels?: Label[] } | undefined)?.labels;
+  const ok =
+    Array.isArray(labels) &&
+    labels.length > 0 &&
+    labels.every((l) => typeof l?.tracking_number === "string" && l.tracking_number.trim());
+  if (!ok) {
+    res.status(400).json({
+      type: "invalid_data",
+      message: "Enter the courier's tracking number before marking the order shipped.",
+    });
+    return;
+  }
+  // Only http(s) tracking links are stored (they end up in emails and the account page).
+  const unsafe = labels.some(
+    (l) =>
+      typeof l.tracking_url === "string" &&
+      l.tracking_url.trim() !== "" &&
+      !/^https?:\/\//i.test(l.tracking_url.trim()),
+  );
+  if (unsafe) {
+    res.status(400).json({
+      type: "invalid_data",
+      message: "The tracking URL must start with http:// or https://.",
+    });
+    return;
+  }
+  next();
+}
+
 function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) {
   const extra = linkedStoreFields(req.query.fields);
   if (extra.length && req.queryConfig?.fields) {
@@ -101,6 +140,17 @@ export default defineMiddlewares({
       matcher: "/admin/integrations/:slug",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateConnectorBody)],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
+      methods: ["POST"],
+      middlewares: [requireTrackingNumber],
+    },
+    {
+      // Own orders only (#624): the route also checks the order's customer.
+      matcher: "/store/orders/:id/tracking",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
     },
     {
       matcher: "/admin/demand/alerts/:id",

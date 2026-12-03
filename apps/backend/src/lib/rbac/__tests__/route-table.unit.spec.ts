@@ -151,6 +151,15 @@ describe("admin route table (#284)", () => {
     expect(satisfies(role("manager"), noindex)).toBe(true);
   });
 
+  it("GET /admin/couriers: orders.view or settings.view (Settings → Couriers card, #624)", async () => {
+    const n = await need("GET", "/admin/couriers");
+    const custom = (permissions: string[]) => ({ role: "custom", permissions, disabled: false });
+    expect(satisfies(custom(["settings.view"]), n)).toBe(true);
+    expect(satisfies(custom(["orders.view"]), n)).toBe(true);
+    expect(satisfies(custom(["catalogue.view"]), n)).toBe(false);
+    expect(satisfies(role("writer"), n)).toBe(false);
+  });
+
   it("order money: a price in a draft order or order edit also needs prices.edit (B3)", async () => {
     expect(await need("POST", "/admin/draft-orders", { email: "a@b.c" })).toEqual({
       all: ["orders.create"],

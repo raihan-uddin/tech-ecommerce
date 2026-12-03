@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
+import { readShipment } from "../shipments";
 import type { Locale, OrderEmailData, TemplateId } from "./templates";
 
 /**
@@ -119,7 +120,10 @@ async function storeInfo(container: MedusaContainer, locale: Locale) {
   };
 }
 
-async function fulfilmentType(container: MedusaContainer, order: OrderRow) {
+export async function fulfilmentType(
+  container: MedusaContainer,
+  order: Pick<OrderRow, "shipping_methods">,
+) {
   const ids = (order.shipping_methods ?? [])
     .map((m) => m.shipping_option_id)
     .filter((id): id is string => !!id);
@@ -169,6 +173,7 @@ export async function buildOrderEmailData(
       customer_name: name,
       phone: a.phone ?? null,
       fulfilment,
+      pickup_ready: !!order.metadata?.pickup_ready,
       payment: providers.includes(COD_PROVIDER)
         ? "cod"
         : providers.includes(SHOWROOM_PROVIDER)
@@ -214,7 +219,11 @@ export async function orderAlertRecipients(container: MedusaContainer): Promise<
  * What a notification row stores: ids only (review B1, PII). The provider rebuilds the email
  * from the order at send time, so no name, phone, address or items sit in the notification table.
  */
-export type EmailRef = { order_id: string; locale: Locale };
+export type EmailRef = {
+  order_id: string;
+  locale: Locale;
+  fulfillment_id?: string; // shipped email (#624): courier + tracking read at send time
+};
 
 export type QueuedEmail = {
   to: string;
@@ -254,5 +263,9 @@ export async function emailDataFor(
   const locale = ref.locale === "bn" || ref.locale === "en" ? ref.locale : undefined;
   const data = await buildOrderEmailData(container, ref.order_id, locale);
   if (!data) throw new Error(`Order ${ref.order_id} has no email address`);
-  return data;
+  if (!ref.fulfillment_id) return data;
+  const found = await readShipment(container, ref.fulfillment_id);
+  if (!found?.shipment.tracking_number) throw new Error("Shipment has no tracking number");
+  const { courier, tracking_number, tracking_url } = found.shipment;
+  return { ...data, shipment: { courier, tracking_number, tracking_url } };
 }
