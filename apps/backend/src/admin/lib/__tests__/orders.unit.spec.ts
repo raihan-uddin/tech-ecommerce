@@ -41,11 +41,16 @@ describe("COD confirmation calls", () => {
 });
 
 describe("pickup ready", () => {
-  it("sets and clears without losing other keys", () => {
-    const ready = withPickupReady({ cod_call: [] }, { at: "t", by: "b" });
-    expect(pickupReady(ready)).toEqual({ at: "t", by: "b" });
-    expect(ready.cod_call).toEqual([]);
-    expect(pickupReady(withPickupReady(ready, null))).toBeNull();
+  it("sets and clears", () => {
+    expect(pickupReady(withPickupReady({ at: "t", by: "b" }))).toEqual({ at: "t", by: "b" });
+    expect(pickupReady(withPickupReady(null))).toBeNull();
+  });
+  it("sends only its own key, never a stale copy of cod_call or other keys", () => {
+    const loaded = { cod_call: [call("confirmed")], source: "web", pickup_ready: null };
+    const sent = withPickupReady({ at: "t", by: "b" });
+    expect(Object.keys(sent)).toEqual(["pickup_ready"]);
+    expect(sent).not.toHaveProperty("cod_call");
+    expect(loaded.cod_call).toHaveLength(1);
   });
 });
 

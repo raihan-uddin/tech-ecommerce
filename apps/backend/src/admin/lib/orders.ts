@@ -63,8 +63,12 @@ export function pickupReady(metadata: Metadata): PickupReady {
   return v && typeof v === "object" && "at" in v ? v : null;
 }
 
-export function withPickupReady(metadata: Metadata, ready: PickupReady): Record<string, unknown> {
-  return { ...(metadata ?? {}), pickup_ready: ready };
+/**
+ * The metadata to send: only `pickup_ready`. Medusa merges metadata keys on update, so other keys
+ * (e.g. `cod_call`, appended by the server) are never overwritten by a stale copy.
+ */
+export function withPickupReady(ready: PickupReady): { pickup_ready: PickupReady } {
+  return { pickup_ready: ready };
 }
 
 export function isCodOrder(providerIds: (string | null | undefined)[]): boolean {

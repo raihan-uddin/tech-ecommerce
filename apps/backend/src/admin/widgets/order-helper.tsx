@@ -336,12 +336,7 @@ function PickupSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
           checked={!!ready}
           disabled={!canEdit || save.isPending}
           onCheckedChange={(on) =>
-            save.mutate(
-              withPickupReady(
-                data.order.metadata,
-                on ? { at: new Date().toISOString(), by: data.me } : null,
-              ),
-            )
+            save.mutate(withPickupReady(on ? { at: new Date().toISOString(), by: data.me } : null))
           }
         />
       </div>
