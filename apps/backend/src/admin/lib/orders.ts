@@ -132,3 +132,16 @@ export function courierName(f: Fulfillment): string | null {
   const v = f.metadata?.courier;
   return typeof v === "string" && v ? v : null;
 }
+
+/** What the shopper typed under "Special instructions" at checkout (`metadata.note`), or null. */
+export function customerNote(metadata: Metadata): string | null {
+  const v = metadata?.note;
+  return typeof v === "string" && v.trim() ? v.trim() : null;
+}
+
+/**
+ * Label of Medusa's own shipment button on the order page. Its form records no courier, so the
+ * order helper hides it and staff ship from "Courier booking" (#801). The dashboard renders the
+ * button without an id, so it is found by this label (Medusa's own pages stay English).
+ */
+export const CORE_SHIP_LABEL = "Mark as shipped";
