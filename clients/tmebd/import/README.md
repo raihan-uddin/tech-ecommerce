@@ -77,6 +77,28 @@ A product that ends on a top-level group (no leaf found) is flagged `category_no
 - Category handles and storefront paths (`brand`, `bn`, `price-list`, `compare`, `guides`) win. A clashing product gets its real ERP code as a suffix, then `-2`, `-3` … in ERP id order (stable across runs).
 - Same brand + model on two ERP rows is flagged `possible_duplicate` for the owner to merge or retire.
 
+## Go-live stock count (#79 sheet, #629 import)
+
+```sh
+pnpm --filter @technova/catalogue-import run stock sheet --client tmebd
+pnpm --filter @technova/catalogue-import run stock count --client tmebd --file <filled .xlsx or .csv> [--dry-run]
+```
+
+- **sheet** writes `data/tmebd/.out/count-sheet.xlsx` (printable A4 landscape, header repeated on every page, a "Guide" tab for staff) and `count-sheet.csv`.
+  - One row per **published** product, grouped in category-tree order (shelf order), then brand, then model.
+  - The columns are `sku, location, quantity` (the admin stock upload, #318), then category, brand, model, name, and "checked by / notes".
+  - It is a **blind count**: no ERP stock and no prices. Location comes from `stockLocation` in `import.json` (`showroom`).
+- **count** reads the filled XLSX or CSV and writes `stock_count.json` (one level per published product) and `stock-count-report.md`, both git-ignored.
+  - Valid rows are applied.
+  - Each level has a `status`:
+    - `counted`: load the quantity.
+    - `not_counted` (blank or missing row): load **0** (out of stock, Notify me).
+    - `problem`: the row was rejected (two or more filled rows for one SKU, a negative, a non-digit quantity, or another location). It is listed as **recount before loading**, and the importer (#629) skips it; it is never a silent 0.
+  - Unknown SKUs, and known but unpublished SKUs found on the shelf (`not_published`), are listed and never created.
+  - Blank rows are ignored when looking for duplicates. Staff write one row per product with the total of showroom + shelves + store room.
+  - The report also lists counts that differ from ERP stock by more than 20% (recount, #80) and has a sign-off line for the stock owner.
+  - Re-running the same sheet gives the same result.
+
 ## Photo enrichment (#65, daily until launch)
 
 Official images from the manufacturer's or a distributor's **public product page**, matched by exact model number. Never TMEBD's current website, never AI images.
