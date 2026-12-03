@@ -82,18 +82,9 @@ describe("integration connectors (#432)", () => {
       const { errors } = applyValues(email, current, {
         from_email: "nope",
         mode: "production",
-        staff_recipients: "a@example.test, nope",
         password: "x",
       });
-      expect(errors.map((e) => e.split(":")[0])).toEqual([
-        "from_email",
-        "mode",
-        "staff_recipients",
-        "password",
-      ]);
-      expect(
-        applyValues(email, current, { staff_recipients: "a@example.test, b@example.test" }).errors,
-      ).toEqual([]);
+      expect(errors.map((e) => e.split(":")[0])).toEqual(["from_email", "mode", "password"]);
     });
   });
 

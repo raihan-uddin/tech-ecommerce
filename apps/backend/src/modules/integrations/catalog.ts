@@ -20,14 +20,6 @@ export type ConnectorDef = {
   fields: readonly FieldDef[];
 };
 
-const emailList = z.string().refine(
-  (s) => {
-    const list = s.split(",").map((e) => e.trim());
-    return list.length <= 10 && list.every((e) => z.email().safeParse(e).success);
-  },
-  { message: "Enter up to 10 email addresses, separated by commas" },
-);
-
 export const CONNECTORS: Record<string, ConnectorDef> = {
   email: {
     name: "Transactional email (Brevo)",
@@ -56,12 +48,6 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
         schema: z.string().min(1).max(100),
       },
       { key: "reply_to", label: "Reply-to email", schema: z.email() },
-      // Owner decision: "new order" alert recipients are set in admin before launch.
-      {
-        key: "staff_recipients",
-        label: "Staff order alerts (emails, comma-separated)",
-        schema: emailList,
-      },
     ],
   },
 };
