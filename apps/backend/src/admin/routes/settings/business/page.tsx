@@ -47,7 +47,7 @@ const DAY_NAMES: Record<string, Pair> = {
   fri: { en: "Friday", bn: "শুক্রবার" },
 };
 const PHONE_LABELS: Record<string, Pair> = {
-  sales: { en: "Sales", bn: "বিক্রয়" },
+  sales: { en: "Sales", bn: "সেলস" },
   support: { en: "Support", bn: "সাপোর্ট" },
   installation: { en: "Installation", bn: "ইনস্টলেশন" },
   accounts: { en: "Accounts", bn: "হিসাব" },
@@ -56,7 +56,7 @@ const PHONE_LABELS: Record<string, Pair> = {
 const ADDRESS_PARTS: { key: string; label: Pair }[] = [
   { key: "shop", label: { en: "Shop", bn: "দোকান" } },
   { key: "floor", label: { en: "Floor", bn: "তলা" } },
-  { key: "building", label: { en: "Building", bn: "ভবন" } },
+  { key: "building", label: { en: "Building", bn: "বিল্ডিং" } },
   { key: "street", label: { en: "Street", bn: "রোড" } },
   { key: "area", label: { en: "Area", bn: "এলাকা" } },
   { key: "city", label: { en: "City", bn: "শহর" } },
@@ -237,7 +237,7 @@ function BusinessForm(props: {
         title={{ en: "Contact", bn: "যোগাযোগ" }}
         help={{
           en: "Phone numbers, WhatsApp and emails customers see.",
-          bn: "গ্রাহকরা যে ফোন নম্বর, হোয়াটসঅ্যাপ ও ইমেইল দেখেন।",
+          bn: "গ্রাহকরা যে ফোন নম্বর, WhatsApp ও ইমেইল দেখেন।",
         }}
       >
         <Field
@@ -246,13 +246,7 @@ function BusinessForm(props: {
           label={{ en: "Hotline (mobile)", bn: "হটলাইন (মোবাইল)" }}
           placeholder="01XXXXXXXXX"
         />
-        <Field
-          ctx={ctx}
-          path="whatsapp"
-          label={{ en: "WhatsApp", bn: "হোয়াটসঅ্যাপ" }}
-          placeholder="01XXXXXXXXX"
-          optional
-        />
+        <Field ctx={ctx} path="whatsapp" label="WhatsApp" placeholder="01XXXXXXXXX" optional />
         <Field
           ctx={ctx}
           path="emails.info"
@@ -263,7 +257,7 @@ function BusinessForm(props: {
         <Field
           ctx={ctx}
           path="emails.sales"
-          label={{ en: "Email: sales", bn: "ইমেইল: বিক্রয়" }}
+          label={{ en: "Email: sales", bn: "ইমেইল: সেলস" }}
           type="email"
           optional
         />
@@ -376,7 +370,7 @@ function BusinessForm(props: {
         title={{ en: "Opening hours", bn: "খোলার সময়" }}
         help={{
           en: "Shown on the contact page and in Google results.",
-          bn: "যোগাযোগ পাতায় ও গুগলের ফলাফলে দেখায়।",
+          bn: "যোগাযোগ পেজে ও Google-এর ফলাফলে দেখায়।",
         }}
       >
         {hours.map((h, i) => {
@@ -478,7 +472,7 @@ function BusinessForm(props: {
           path="legal.bin"
           label={{
             en: "BIN, VAT registration (9 or 13 digits)",
-            bn: "BIN, VAT নিবন্ধন (9 বা 13 সংখ্যা)",
+            bn: "BIN, ভ্যাট নিবন্ধন (9 বা 13 সংখ্যা)",
           }}
           optional
         />
@@ -606,7 +600,7 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
         title={{ en: "New-order alerts", bn: "নতুন অর্ডারের অ্যালার্ট" }}
         help={{
           en: "Staff emails that get a message for every new order (one per line, up to 10).",
-          bn: "প্রতিটি নতুন অর্ডারে যে কর্মীদের ইমেইল যাবে (প্রতি লাইনে একটি, সর্বোচ্চ 10টি)।",
+          bn: "প্রতিটি নতুন অর্ডারে যে স্টাফদের ইমেইল যাবে (প্রতি লাইনে একটি, সর্বোচ্চ 10টি)।",
         }}
         langSwitch={false}
       />
@@ -657,7 +651,7 @@ function TaxSection() {
   const save = useMutation({
     mutationFn: () => apiPost("/admin/settings/tax", { value: tax }),
     onSuccess: () => {
-      toast.success(t({ en: "VAT saved", bn: "VAT সেভ হয়েছে" }));
+      toast.success(t({ en: "VAT saved", bn: "ভ্যাট সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["settings", "tax"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
@@ -665,10 +659,10 @@ function TaxSection() {
   return (
     <Container className="divide-y p-0">
       <PageHeader
-        title={{ en: "VAT (Owner only)", bn: "VAT (শুধু মালিক)" }}
+        title={{ en: "VAT (Owner only)", bn: "ভ্যাট (শুধু মালিক)" }}
         help={{
           en: "Ask your accountant before changing. Applies to new orders.",
-          bn: "বদলানোর আগে হিসাবরক্ষকের সঙ্গে কথা বলুন। নতুন অর্ডারে প্রযোজ্য।",
+          bn: "বদলানোর আগে হিসাবরক্ষকের সঙ্গে কথা বলুন। শুধু নতুন অর্ডারে প্রযোজ্য।",
         }}
         langSwitch={false}
       />
@@ -677,7 +671,7 @@ function TaxSection() {
       ) : (
         <div className="flex flex-wrap items-end gap-4 px-6 py-4">
           <div className="flex flex-col gap-y-1">
-            <Label htmlFor="vat">{t({ en: "VAT rate (%)", bn: "VAT হার (%)" })}</Label>
+            <Label htmlFor="vat">{t({ en: "VAT rate (%)", bn: "ভ্যাটের হার (%)" })}</Label>
             <Input
               id="vat"
               type="number"
@@ -698,7 +692,7 @@ function TaxSection() {
               onCheckedChange={(v) => setTax({ ...tax, prices_include_tax: v })}
             />
             <Label htmlFor="incl">
-              {t({ en: "Prices already include VAT", bn: "দামের মধ্যে VAT ধরা আছে" })}
+              {t({ en: "Prices already include VAT", bn: "দামের মধ্যে ভ্যাট ধরা আছে" })}
             </Label>
           </div>
           <Button
@@ -707,7 +701,7 @@ function TaxSection() {
             isLoading={save.isPending}
             onClick={() => save.mutate()}
           >
-            {t({ en: "Save VAT", bn: "VAT সেভ করুন" })}
+            {t({ en: "Save VAT", bn: "ভ্যাট সেভ করুন" })}
           </Button>
         </div>
       )}
@@ -844,7 +838,7 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
         <Badge size="2xsmall" color={item.configured ? "green" : "orange"}>
           {item.configured
             ? t({ en: "Connected", bn: "সংযুক্ত" })
-            : t({ en: "Not set up", bn: "চালু হয়নি" })}
+            : t({ en: "Not set up", bn: "সেট করা হয়নি" })}
         </Badge>
       </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
