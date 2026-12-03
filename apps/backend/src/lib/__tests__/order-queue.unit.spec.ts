@@ -1,0 +1,181 @@
+import {
+  CSV_HEADER,
+  dhakaDay,
+  matchesFilters,
+  queueCsv,
+  tabCounts,
+  toRow,
+  type QueueOrder,
+} from "../order-queue";
+
+const codes = new Map([
+  ["so_dhaka", "delivery-dhaka"],
+  ["so_outside", "delivery-outside-dhaka"],
+  ["so_pickup", "store-pickup"],
+]);
+
+const order = (over: Partial<QueueOrder> = {}): QueueOrder => ({
+  id: "order_1",
+  display_id: 7,
+  created_at: "2026-12-04T06:00:00.000Z",
+  status: "pending",
+  payment_status: "authorized",
+  fulfillment_status: "not_fulfilled",
+  metadata: null,
+  total: 10060,
+  items: [
+    { id: "item_1", title: "Default", product_title: "IP camera", quantity: 2 },
+    { id: "item_2", title: "Cable", quantity: 1, detail: { fulfilled_quantity: 0 } },
+  ],
+  shipping_address: {
+    first_name: "Test",
+    last_name: "Shopper",
+    phone: "01700000000",
+    address_1: "Road 1",
+    city: "Dhaka",
+    province: "Dhaka",
+  },
+  shipping_methods: [{ shipping_option_id: "so_dhaka" }],
+  payment_collections: [{ payment_sessions: [{ provider_id: "pp_system_default" }] }],
+  ...over,
+});
+
+describe("order queue rows (#342)", () => {
+  it("a new COD order inside Dhaka: not called, everything still to pack", () => {
+    expect(toRow(order(), codes)).toMatchObject({
+      display_id: 7,
+      customer: "Test Shopper",
+      district: "Dhaka",
+      payment: "cod",
+      paid: false,
+      cod_call: null,
+      delivery: "inside_dhaka",
+      status: "new",
+      items: [
+        { title: "IP camera", quantity: 2 },
+        { title: "Cable", quantity: 1 },
+      ],
+      to_pack: [
+        { id: "item_1", quantity: 2 },
+        { id: "item_2", quantity: 1 },
+      ],
+    });
+  });
+
+  it("the latest COD call counts; a showroom order has no call state", () => {
+    const calls = { cod_call: [{ outcome: "no_answer" }, { outcome: "confirmed" }] };
+    expect(toRow(order({ metadata: calls }), codes).cod_call).toBe("confirmed");
+    const showroom = order({
+      metadata: calls,
+      payment_collections: [{ payment_sessions: [{ provider_id: "pp_showroom_default" }] }],
+      shipping_methods: [{ shipping_option_id: "so_pickup" }],
+    });
+    expect(toRow(showroom, codes)).toMatchObject({
+      payment: "showroom",
+      cod_call: null,
+      delivery: "pickup",
+      district: null,
+      address: null,
+    });
+  });
+
+  it("a shipped order shows its courier and tracking number and has nothing to pack", () => {
+    const row = toRow(
+      order({
+        fulfillment_status: "shipped",
+        payment_status: "captured",
+        fulfillments: [
+          { metadata: { courier: "pathao" }, labels: [{ tracking_number: "PA123" }] },
+          { canceled_at: "2026-12-04", metadata: { courier: "redx" } },
+        ],
+      }),
+      codes,
+    );
+    expect(row).toMatchObject({
+      status: "shipped",
+      paid: true,
+      courier: "Pathao",
+      tracking_number: "PA123",
+      to_pack: [],
+    });
+  });
+
+  it("only the lines not yet packed are offered", () => {
+    const partly = order({
+      items: [{ id: "item_1", title: "Camera", quantity: 3, detail: { fulfilled_quantity: 3 } }],
+    });
+    expect(toRow(partly, codes).to_pack).toEqual([]);
+  });
+});
+
+describe("order queue filters and counts (#342)", () => {
+  const rows = [
+    toRow(order(), codes),
+    toRow(order({ id: "o2", metadata: { cod_call: [{ outcome: "confirmed" }] } }), codes),
+    toRow(
+      order({
+        id: "o3",
+        shipping_methods: [{ shipping_option_id: "so_outside" }],
+        shipping_address: { city: "Cumilla" },
+        fulfillment_status: "fulfilled",
+      }),
+      codes,
+    ),
+    toRow(
+      order({
+        id: "o4",
+        status: "canceled",
+        payment_collections: [{ payment_sessions: [{ provider_id: "pp_showroom_default" }] }],
+        shipping_methods: [{ shipping_option_id: "so_pickup" }],
+      }),
+      codes,
+    ),
+  ];
+  const ids = (f: Parameters<typeof matchesFilters>[1]) =>
+    rows.filter((r) => matchesFilters(r, f)).map((r) => r.id);
+
+  it("filters by payment, COD call result, delivery and district", () => {
+    expect(ids({})).toEqual(["order_1", "o2", "o3", "o4"]);
+    expect(ids({ payment: "showroom" })).toEqual(["o4"]);
+    expect(ids({ cod_call: "none" })).toEqual(["order_1", "o3"]); // COD orders nobody phoned
+    expect(ids({ cod_call: "confirmed" })).toEqual(["o2"]);
+    expect(ids({ delivery: "outside_dhaka" })).toEqual(["o3"]);
+    expect(ids({ delivery: "pickup" })).toEqual(["o4"]);
+    expect(ids({ district: "Cumilla" })).toEqual(["o3"]);
+    expect(ids({ payment: "cod", delivery: "inside_dhaka" })).toEqual(["order_1", "o2"]);
+  });
+
+  it("counts one status per order", () => {
+    expect(tabCounts(rows)).toEqual({
+      all: 4,
+      new: 2,
+      paid: 0,
+      packed: 1,
+      shipped: 0,
+      delivered: 0,
+      cancelled: 1,
+      returns: 0,
+    });
+  });
+
+  it("date filters are whole days in Dhaka time", () => {
+    expect(dhakaDay("2026-12-10")!.toISOString()).toBe("2026-12-09T18:00:00.000Z");
+    expect(dhakaDay("2026-12-10", true)!.toISOString()).toBe("2026-12-10T18:00:00.000Z");
+    expect(dhakaDay("10/12/2026")).toBeNull();
+    expect(dhakaDay(undefined)).toBeNull();
+  });
+
+  it("the CSV has one line per order and no cell a spreadsheet would run as a formula", () => {
+    const risky = toRow(
+      order({ shipping_address: { first_name: "=HYPERLINK(1)", address_1: 'A "quoted", road' } }),
+      codes,
+    );
+    const lines = queueCsv([rows[0]!, risky]).replace("﻿", "").trimEnd().split("\r\n");
+    expect(lines[0]).toBe(CSV_HEADER.join(","));
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toContain("7,2026-12-04 12:00,new,Test Shopper,01700000000,Dhaka");
+    expect(lines[1]).toContain("2 x IP camera; 1 x Cable,10060,cod,no,,inside_dhaka");
+    expect(lines[2]).toContain(",'=HYPERLINK(1),");
+    expect(lines[2]).toContain('"A ""quoted"", road"');
+  });
+});

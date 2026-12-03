@@ -70,7 +70,11 @@ echo "== demo stock (about 55% in stock, some low, the rest out)"
 docker exec "$PG" psql -U technova -d "$DB" -c "UPDATE inventory_level SET stocked_quantity = CASE
   WHEN random() < 0.55 THEN 10 + floor(random() * 40)
   WHEN random() < 0.6 THEN 1 + floor(random() * 3)
-  ELSE 0 END WHERE deleted_at IS NULL;" >/dev/null
+  ELSE 0 END WHERE deleted_at IS NULL;
+UPDATE inventory_level SET raw_stocked_quantity = jsonb_build_object('value', stocked_quantity::text, 'precision', 20)
+  WHERE deleted_at IS NULL;" >/dev/null
+# Medusa reads raw_stocked_quantity (BigNumber); both columns must match or carts fail with
+# "insufficient inventory".
 
 echo "== search index"
 CLIENT=$CLIENT pnpm --filter @technova/backend search:reindex 2>&1 | grep -E "indexed" || true

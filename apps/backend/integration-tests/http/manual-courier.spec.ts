@@ -208,79 +208,93 @@ medusaIntegrationTestRunner({
         expect((await track(other)).status).toBe(404);
       });
 
-      it("COD cash: a delivered order lists its uncaptured payment; payments.mark_paid records it (#801)", async () => {
-        const container = getContainer();
-        const { order } = await placeOrder(api, container, {
-          option: DELIVERY_DHAKA,
-          provider: COD_PROVIDER,
-        });
-        const manager = await staffUser(container, "manager");
-        // The fields the order helper asks for.
-        const helper = async () =>
-          (
-            await api.get(
-              `/admin/orders/${order.id}?fields=id,*fulfillments,*payment_collections.payment_sessions,*payment_collections.payments`,
-              opts(manager.headers),
-            )
-          ).data.order as {
-            payment_status: string;
-            fulfillments: Fulfillment[];
-            payment_collections: { payments?: Payment[] }[];
-          };
-        const due = (o: Awaited<ReturnType<typeof helper>>) =>
-          cashToRecord(
-            o.fulfillments,
-            o.payment_collections.flatMap((c) => c.payments ?? []),
-          );
-        expect(due(await helper())).toEqual([]); // nothing to record before delivery
+      // COD after delivery (#801) and pay at showroom after pickup (#823): the same reminder.
+      it.each([
+        ["COD cash: a delivered order", DELIVERY_DHAKA, COD_PROVIDER],
+        ["showroom payment: a collected pickup order", STORE_PICKUP, SHOWROOM_PROVIDER],
+      ])(
+        "%s lists its uncaptured payment; payments.mark_paid records it",
+        async (_name, option, provider) => {
+          const container = getContainer();
+          const { order } = await placeOrder(api, container, { option, provider });
+          const manager = await staffUser(container, "manager");
+          // The fields the order helper asks for.
+          const helper = async () =>
+            (
+              await api.get(
+                `/admin/orders/${order.id}?fields=id,*fulfillments,*payment_collections.payment_sessions,*payment_collections.payments`,
+                opts(manager.headers),
+              )
+            ).data.order as {
+              payment_status: string;
+              fulfillments: Fulfillment[];
+              payment_collections: { payments?: Payment[] }[];
+            };
+          const due = (o: Awaited<ReturnType<typeof helper>>) =>
+            cashToRecord(
+              o.fulfillments,
+              o.payment_collections.flatMap((c) => c.payments ?? []),
+            );
+          expect(due(await helper())).toEqual([]); // nothing to record before delivery
 
-        const { data: rows } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-          entity: "order",
-          fields: ["items.id", "items.quantity"],
-          filters: { id: order.id },
-        });
-        const items = (
-          rows[0] as unknown as { items: { id: string; quantity: number }[] }
-        ).items.map((i) => ({ id: i.id, quantity: Number(i.quantity) }));
-        expect(
-          (
-            await api.post(
-              `/admin/orders/${order.id}/fulfillments`,
-              { items },
-              opts(manager.headers),
-            )
-          ).status,
-        ).toBe(200);
-        const fulfillmentId = (await helper()).fulfillments[0]!.id;
-        expect(
-          (
-            await api.post(
-              `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/mark-as-delivered`,
-              {},
-              opts(manager.headers),
-            )
-          ).status,
-        ).toBe(200);
+          const { data: rows } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+            entity: "order",
+            fields: ["items.id", "items.quantity"],
+            filters: { id: order.id },
+          });
+          const items = (
+            rows[0] as unknown as { items: { id: string; quantity: number }[] }
+          ).items.map((i) => ({ id: i.id, quantity: Number(i.quantity) }));
+          expect(
+            (
+              await api.post(
+                `/admin/orders/${order.id}/fulfillments`,
+                { items },
+                opts(manager.headers),
+              )
+            ).status,
+          ).toBe(200);
+          const fulfillmentId = (await helper()).fulfillments[0]!.id;
+          expect(
+            (
+              await api.post(
+                `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/mark-as-delivered`,
+                {},
+                opts(manager.headers),
+              )
+            ).status,
+          ).toBe(200);
 
-        const delivered = await helper();
-        expect(delivered.payment_status).toBe("authorized");
-        const [payment] = due(delivered);
-        expect(payment).toMatchObject({ captured_at: null });
+          const delivered = await helper();
+          expect(delivered.payment_status).toBe("authorized");
+          const [payment] = due(delivered);
+          expect(payment).toMatchObject({ captured_at: null });
 
-        // The Order manager edits orders but may not record money (payments.mark_paid).
-        const orders = await staffUser(container, "order_manager");
-        expect(
-          (await api.post(`/admin/payments/${payment!.id}/capture`, {}, opts(orders.headers)))
-            .status,
-        ).toBe(403);
-        expect(
-          (await api.post(`/admin/payments/${payment!.id}/capture`, {}, opts(manager.headers)))
-            .status,
-        ).toBe(200);
-        const paid = await helper();
-        expect(paid.payment_status).toBe("captured");
-        expect(due(paid)).toEqual([]);
-      });
+          // The Order manager edits orders but may not record money (payments.mark_paid).
+          const orders = await staffUser(container, "order_manager");
+          expect(
+            (await api.post(`/admin/payments/${payment!.id}/capture`, {}, opts(orders.headers)))
+              .status,
+          ).toBe(403);
+          expect(
+            (await api.post(`/admin/payments/${payment!.id}/capture`, {}, opts(manager.headers)))
+              .status,
+          ).toBe(200);
+          const paid = await helper();
+          expect(paid.payment_status).toBe("captured");
+          expect(due(paid)).toEqual([]);
+          // Manager, Accounts and Owner hold payments.mark_paid; the capture is in the audit log.
+          const owner = await staffUser(container, "owner");
+          const logged = await waitFor(async () => {
+            const res = await api.get(
+              `/admin/audit?entity_type=payment&entity_id=${payment!.id}`,
+              opts(owner.headers),
+            );
+            return res.status === 200 && JSON.stringify(res.data).includes(manager.user.id);
+          });
+          expect(logged).toBe(true);
+        },
+      );
 
       it("GET /admin/couriers: shared slugs + Other, for orders.view or settings.view", async () => {
         const container = getContainer();

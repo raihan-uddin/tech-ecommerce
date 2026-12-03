@@ -104,7 +104,16 @@
     "discontinued": "Discontinued model — available while stock lasts",
     "discontinuedOut": "Discontinued model — will not be restocked"
   },
+  "brand": {
+    "title": "{brand} Price in Bangladesh",
+    "metaDescription": "Buy {brand} products at the best price in Bangladesh from {store}: {count} products with official warranty.",
+    "byCategory": "{brand} by category",
+    "inCategory": "{brand} {category}",
+    "empty": "No {brand} products are in stock right now. Clear the filter to see all of them."
+  },
   "category": {
+    "brandTitle": "{brand} {category} Price in Bangladesh",
+    "brandMetaDescription": "Buy {brand} {category} at the best price in Bangladesh from {store}: {count} products with official warranty.",
     "title": "{category} Price in Bangladesh",
     "metaDescription": "Buy {category} at the best price in Bangladesh from {store}: {count} products with official warranty.",
     "count": "{count, plural, one {{n} product} other {{n} products}}",
@@ -470,6 +479,22 @@
   },
   "content": {
     "pages": "Help and policies"
+  },
+  "track": {
+    "title": "Track your order",
+    "description": "See the status and courier tracking number of your order with your order number and mobile number.",
+    "intro": "Enter your order number and the mobile number you gave when ordering to see the order status and the courier tracking number.",
+    "orderNumber": "Order number",
+    "orderNumberHelp": "It is in your order confirmation, for example 1024.",
+    "orderNumberInvalid": "Please enter the order number in digits only.",
+    "phone": "Mobile number",
+    "phoneHelp": "The number you gave when you placed the order.",
+    "phoneInvalid": "Please enter a valid 11-digit mobile number",
+    "required": "This field is required.",
+    "submit": "Track order",
+    "notFound": "We could not find an order with this order number and mobile number. Check both and try again, or call us.",
+    "rate": "Too many attempts. Please wait {minutes} minutes and try again, sign in to see your orders, or call us.",
+    "error": "Something went wrong. Please try again or call us."
   },
   "account": {
     "nav": "Account menu",

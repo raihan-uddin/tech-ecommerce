@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defaultClientsDir, listClients, loadClient } from "@technova/clients";
 import type { LogoManifest } from "@technova/ui";
+import { parseFilterPages, type FilterPage } from "./catalog/filter-pages.ts";
 import { parseContentDoc, type ContentSet } from "./content-doc.ts";
 import { toSiteConfig, type SiteConfig } from "./site-config.ts";
 
@@ -36,4 +37,14 @@ export function loadContent(id: string): ContentSet {
     (out[m[1]!] ??= {})[m[2]!] = parseContentDoc(readFileSync(join(dir, file), "utf8"), file);
   }
   return out;
+}
+
+/** The client's indexable filter landing pages, clients/<id>/filter-pages.json (none = []). */
+export function loadFilterPages(id: string): FilterPage[] {
+  const file = join(defaultClientsDir, id, "filter-pages.json");
+  if (!existsSync(file)) return [];
+  return parseFilterPages(
+    JSON.parse(readFileSync(file, "utf8")),
+    `clients/${id}/filter-pages.json`,
+  );
 }

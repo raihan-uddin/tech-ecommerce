@@ -1,0 +1,154 @@
+import { writeFileSync } from "node:fs";
+import { invoiceOf, sellerOf, type BusinessSetting, type InvoiceOrder } from "../data";
+import { NOT_SET, renderInvoices, runs } from "../pdf";
+
+const business: BusinessSetting = {
+  trading_name: { en: "Example Shop", bn: "উদাহরণ শপ" },
+  legal_name: "Example Shop Ltd",
+  short_name: "Example",
+  hotline: "01700000000",
+  emails: { info: "info@example.com", support: null },
+  address: {
+    en: { shop: "Shop 1", street: "1 Example Road", city: "Dhaka" },
+    bn: { shop: "", street: "", city: "" },
+  },
+  legal: { trade_licence: null, tin: "123456789012", bin: null, dbid: null },
+};
+
+const order: InvoiceOrder = {
+  id: "order_1",
+  display_id: 42,
+  created_at: "2026-12-04T06:00:00.000Z",
+  email: "buyer@example.com",
+  customer_id: "cus_1",
+  item_subtotal: 25000,
+  discount_total: 0,
+  shipping_total: 60,
+  tax_total: 0,
+  total: 25060,
+  items: [
+    {
+      id: "ordli_1",
+      title: "Default",
+      product_title: "4MP IP camera DS-2CD1043G2",
+      variant_title: "Default",
+      variant_sku: "CAM-001",
+      quantity: 2,
+      unit_price: 12500,
+      total: 25000,
+    },
+  ],
+  shipping_address: {
+    first_name: "রহিম",
+    last_name: "উদ্দিন",
+    address_1: "বাসা 12, রোড 4",
+    city: "Dhaka",
+    phone: "01711111111",
+  },
+  payment_collections: [{ payment_sessions: [{ provider_id: "pp_system_default" }] }],
+};
+
+describe("invoice data", () => {
+  it("takes the seller and legal ids from settings; an empty trade licence stays listed", () => {
+    const seller = sellerOf(business, "en");
+    expect(seller.name).toBe("Example Shop");
+    expect(seller.legal_name).toBe("Example Shop Ltd");
+    expect(seller.address).toBe("Shop 1, 1 Example Road, Dhaka");
+    expect(seller.hotline).toBe("01700000000");
+    expect(seller.legal).toEqual([
+      { id: "trade_licence", value: null },
+      { id: "tin", value: "123456789012" },
+    ]);
+  });
+
+  it("uses the Bangla trading name on a Bangla invoice and falls back to the English address", () => {
+    const seller = sellerOf(business, "bn");
+    expect(seller.name).toBe("উদাহরণ শপ");
+    expect(seller.address).toBe("Shop 1, 1 Example Road, Dhaka");
+  });
+
+  it("lists the lines in the same order every time, however the database returns them", () => {
+    const line = order.items![0]!;
+    const inv = invoiceOf(
+      {
+        ...order,
+        items: [
+          { ...line, id: "ordli_2", product_title: "Second" },
+          { ...line, id: "ordli_1", product_title: "First" },
+        ],
+      },
+      "delivery",
+      business,
+      null,
+      "en",
+    );
+    expect(inv.items.map((i) => i.title)).toEqual(["First", "Second"]);
+  });
+
+  it("has no VAT line when the shop's VAT rate is 0", () => {
+    const tax = { vat_rate_pct: 0, prices_include_tax: true };
+    expect(invoiceOf(order, "delivery", business, tax, "en").vat).toBeNull();
+    expect(invoiceOf(order, "delivery", business, null, "en").vat).toBeNull();
+  });
+
+  it("has a VAT line when the rate is above 0", () => {
+    const inv = invoiceOf(
+      { ...order, tax_total: 1875 },
+      "delivery",
+      business,
+      { vat_rate_pct: 7.5, prices_include_tax: true },
+      "en",
+    );
+    expect(inv.vat).toEqual({ rate_pct: 7.5, amount: 1875, included: true });
+  });
+
+  it("maps the order: items with SKU, payment, address only for delivery", () => {
+    const inv = invoiceOf(order, "delivery", business, null, "en");
+    expect(inv.number).toBe(42);
+    expect(inv.payment).toBe("cod");
+    expect(inv.items).toEqual([
+      {
+        title: "4MP IP camera DS-2CD1043G2",
+        sku: "CAM-001",
+        quantity: 2,
+        unit_price: 12500,
+        total: 25000,
+      },
+    ]);
+    expect(inv.address).toBe("বাসা 12, রোড 4, Dhaka");
+    expect(invoiceOf(order, "pickup", business, null, "en").address).toBeNull();
+  });
+});
+
+describe("invoice PDF", () => {
+  it("cuts a line into Bengali and Latin runs (৳ is Bengali, digits are Latin)", () => {
+    expect(runs("মোট ৳1,25,000")).toEqual([
+      { bn: true, text: "মোট ৳" },
+      { bn: false, text: "1,25,000" },
+    ]);
+    expect(runs("অর্ডার নম্বর: 42")).toEqual([
+      { bn: true, text: "অর্ডার নম্বর" },
+      { bn: false, text: ": 42" },
+    ]);
+    expect(runs("Invoice")).toEqual([{ bn: false, text: "Invoice" }]);
+    expect(runs("")).toEqual([]);
+  });
+
+  it("renders EN and বাংলা PDFs, and 20 invoices in one file", async () => {
+    const inv = invoiceOf(order, "delivery", business, null, "bn");
+    for (const locale of ["en", "bn"] as const) {
+      const pdf = await renderInvoices([inv], locale);
+      expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+      // INVOICE_PDF_OUT=<dir>: keep the files for a visual check of the Bangla text.
+      if (process.env.INVOICE_PDF_OUT) {
+        writeFileSync(`${process.env.INVOICE_PDF_OUT}/invoice-${locale}.pdf`, pdf);
+      }
+    }
+    const many = await renderInvoices(Array(20).fill(inv), "bn");
+    expect(many.toString("latin1").match(/\/Type \/Page\b/g)).toHaveLength(20);
+  });
+
+  it("prints a dash for a legal id that is not set", () => {
+    expect(NOT_SET).toBe("—");
+  });
+});

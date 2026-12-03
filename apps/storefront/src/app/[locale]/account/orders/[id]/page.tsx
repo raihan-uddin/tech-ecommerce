@@ -1,17 +1,17 @@
 import { Alert, ButtonLink, cx, formatDate, formatPrice } from "@technova/ui";
-import { IconCheck } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../../components/account/AccountShell.tsx";
 import { OrderStatusBadge } from "../../../../../components/account/OrderStatusBadge.tsx";
+import { TrackingTimeline } from "../../../../../components/account/TrackingTimeline.tsx";
 import { CartThumb } from "../../../../../components/cart/CartThumb.tsx";
 import { getOrderDetail, requireCustomer } from "../../../../../lib/account.ts";
 import { storedAddressText } from "../../../../../lib/addresses.ts";
 import { href } from "../../../../../lib/catalog/categories.ts";
 import { hasContentPage } from "../../../../../lib/content.ts";
 import { addressLine, getBusinessSettings } from "../../../../../lib/data/settings.ts";
-import { formatDateTime, timeline, trackingStatus } from "../../../../../lib/orders.ts";
+import { timeline, trackingStatus } from "../../../../../lib/orders.ts";
 import { routes } from "../../../../../lib/routes.ts";
 
 // Order detail with shipment timeline /account/orders/:id (#238; F-27 252:50857, M20 136:614):
@@ -23,8 +23,6 @@ import { routes } from "../../../../../lib/routes.ts";
 type Props = PageProps<"/[locale]/account/orders/[id]">;
 
 const card = "rounded-card border border-line-default bg-surface-card p-5";
-const focus =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
@@ -92,93 +90,13 @@ export default async function OrderPage({ params }: Props) {
         <h2 id="tracking" className="text-h3 text-fg-primary">
           {t("tracking")}
         </h2>
-        <ol className="flex flex-col">
-          {steps.map((s, i) => (
-            <li
-              key={s.key}
-              data-testid="timeline-step"
-              data-done={s.done}
-              className="relative flex gap-3.5 pb-5 last:pb-0"
-            >
-              {i < steps.length - 1 ? (
-                <span
-                  aria-hidden
-                  className={cx(
-                    "absolute top-6 bottom-0 left-3 w-0.5 -translate-x-1/2",
-                    steps[i + 1]!.done ? "bg-status-success" : "bg-line-default",
-                  )}
-                />
-              ) : null}
-              <span
-                aria-hidden
-                className={cx(
-                  "flex size-6 shrink-0 items-center justify-center rounded-full",
-                  s.done
-                    ? "bg-status-success text-status-on-success"
-                    : "border border-line-strong bg-surface-page",
-                )}
-              >
-                {s.done ? <IconCheck size={16} /> : null}
-              </span>
-              <p className="flex flex-col gap-0.5">
-                <span
-                  className={cx(
-                    "text-body font-semibold",
-                    s.done ? "text-fg-primary" : "text-fg-secondary",
-                  )}
-                >
-                  {t(`step.${s.key}`)}
-                  <span className="sr-only">: {s.done ? t("done") : t("pending")}</span>
-                </span>
-                {s.done && s.at ? (
-                  <time dateTime={s.at} className="text-caption text-fg-secondary">
-                    {formatDateTime(s.at, locale)}
-                  </time>
-                ) : null}
-              </p>
-            </li>
-          ))}
-        </ol>
-
-        {tracking.shipments.length ? (
-          <ul
-            aria-label={t("shipments")}
-            className="flex flex-col gap-3 border-t border-line-default pt-4"
-          >
-            {tracking.shipments.map((s, i) => (
-              <li
-                key={i}
-                data-testid="shipment"
-                className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-fg-primary"
-              >
-                {s.courier ? <span>{t("courier", { name: s.courier })}</span> : null}
-                {s.tracking_number ? (
-                  <span className="font-semibold tabular-nums">
-                    {t("trackingNumber", { number: s.tracking_number })}
-                  </span>
-                ) : null}
-                {s.tracking_url ? (
-                  <a
-                    href={s.tracking_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cx(
-                      "rounded-xs font-semibold text-brand-primary-text underline",
-                      focus,
-                    )}
-                  >
-                    {t("trackOnCourier")}
-                    <span className="sr-only"> ({t("newTab")})</span>
-                  </a>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : status === "cancelled" || status === "delivered" ? null : (
-          <p className="border-t border-line-default pt-4 text-body text-fg-secondary">
-            {pickup ? t("pickupNote") : t("noShipmentYet")}
-          </p>
-        )}
+        <TrackingTimeline
+          steps={steps}
+          shipments={tracking.shipments}
+          status={status}
+          pickup={pickup}
+          locale={locale}
+        />
       </section>
 
       <section

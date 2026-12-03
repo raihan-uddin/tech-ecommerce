@@ -1,7 +1,7 @@
 import { ButtonLink, cx } from "@technova/ui";
 import type { Metadata } from "next";
-import type { Locale } from "next-intl";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { NextIntlClientProvider, type Locale } from "next-intl";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
 import { localePath, localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
@@ -14,8 +14,10 @@ import {
   type ContentSlug,
 } from "../../lib/content.ts";
 import { addressLine, type BusinessSettings } from "../../lib/data/settings.ts";
+import { TRACKING_MESSAGE_KEYS } from "../../lib/orders.ts";
 import { accountsLive, routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
+import { TrackOrderForm } from "../track/TrackOrderForm.tsx";
 
 // Info and policy pages (#757) from the client's Markdown: F-45 Policy Page Template (252:59655),
 // side menu of the client's pages + text card. No mobile frame: phones get the card only (the
@@ -91,6 +93,15 @@ export function contentRoute(slug: ContentSlug) {
   async function generateMetadata({ params }: Props): Promise<Metadata> {
     const locale = (await params).locale as Locale;
     const doc = getContentDoc(slug, locale);
+    if (!doc && slug === "track-order" && !getContentDoc(slug, "en")) {
+      // No help text from this client: the page is the lookup form alone (#710).
+      const t = await getTranslations({ locale, namespace: "track" });
+      return {
+        title: t("title"),
+        description: t("description"),
+        alternates: pageAlternates(path, locale, siteUrl(), routing.locales),
+      };
+    }
     if (!doc) return {};
     const { values } = await contentValues(locale);
     const title = doc.seoTitle && fillText(doc.seoTitle, values);
@@ -119,13 +130,16 @@ export function contentRoute(slug: ContentSlug) {
     if (!doc) {
       // Not translated yet: the English page (lead rule, 3 Dec 2026).
       if (locale !== "en" && getContentDoc(slug, "en")) permanentRedirect(localePath(path, "en"));
-      notFound();
+      // The order lookup needs no text from the client (#710).
+      if (slug !== "track-order") notFound();
     }
     setRequestLocale(locale);
-    const [{ values, settings }, t, tAccount] = await Promise.all([
+    const [{ values, settings }, t, tAccount, tTrack, messages] = await Promise.all([
       contentValues(locale),
       getTranslations({ locale, namespace: "content" }),
       getTranslations({ locale, namespace: "account" }),
+      getTranslations({ locale, namespace: "track" }),
+      getMessages({ locale }),
     ]);
     const pages = (Object.keys(contentPaths) as ContentSlug[]).flatMap((s) => {
       const d = getContentDoc(s, locale);
@@ -172,26 +186,46 @@ export function contentRoute(slug: ContentSlug) {
           </nav>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col gap-5">
-          {/* Order tracking lives in the account (#238): signed-out visitors sign in first and
-              come back to their orders. The page stays static: no session is read here. */}
-          {slug === "track-order" && accountsLive ? (
-            <section className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line-default bg-surface-card p-5">
-              <p className="min-w-0 flex-1 text-body-lg text-fg-primary">
-                {tAccount("seeOrdersText")}
-              </p>
-              <ButtonLink href={localePath(routes.accountOrders, locale)}>
-                {tAccount("seeOrders")}
-              </ButtonLink>
+          {/* Guest order lookup (#710). The page stays static: no session is read here, and the
+              answer is fetched by the form's server action. */}
+          {slug === "track-order" ? (
+            <section className="flex flex-col gap-5 rounded-card border border-line-default bg-surface-card p-5 md:p-10">
+              <div className="flex flex-col gap-2">
+                <h1 className="text-h1 text-fg-primary">{tTrack("title")}</h1>
+                <p className="text-body-lg text-fg-secondary">{tTrack("intro")}</p>
+              </div>
+              <NextIntlClientProvider
+                messages={{
+                  track: messages.track,
+                  account: Object.fromEntries(
+                    TRACKING_MESSAGE_KEYS.map((k) => [k, messages.account[k]]),
+                  ) as unknown as typeof messages.account,
+                }}
+              >
+                <TrackOrderForm />
+              </NextIntlClientProvider>
+              {accountsLive ? (
+                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line-default pt-5">
+                  <p className="min-w-0 flex-1 text-body text-fg-secondary">
+                    {tAccount("seeOrdersText")}
+                  </p>
+                  <ButtonLink href={localePath(routes.accountOrders, locale)} variant="secondary">
+                    {tAccount("seeOrders")}
+                  </ButtonLink>
+                </div>
+              ) : null}
             </section>
           ) : null}
-          <article
-            className={cx(
-              prose,
-              "rounded-card border border-line-default bg-surface-card p-5 md:p-10",
-            )}
-            // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
-            dangerouslySetInnerHTML={{ __html: renderContent(doc, values) }}
-          />
+          {doc ? (
+            <article
+              className={cx(
+                prose,
+                "rounded-card border border-line-default bg-surface-card p-5 md:p-10",
+              )}
+              // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
+              dangerouslySetInnerHTML={{ __html: renderContent(doc, values) }}
+            />
+          ) : null}
         </div>
       </main>
     );
