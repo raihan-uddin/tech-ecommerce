@@ -10,6 +10,7 @@ import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
+import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { z } from "@medusajs/framework/zod";
@@ -218,6 +219,11 @@ export default defineMiddlewares({
     },
     // The new staff account always gets the invited email (the role is recorded per invite).
     { matcher: "/admin/invites/accept", methods: ["POST"], middlewares: [inviteEmailOnly] },
+    {
+      matcher: "/admin/variants/:id/pricing",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SetPriceInfoBody)],
+    },
     {
       matcher: "/admin/variants/:id/cost",
       methods: ["POST"],
