@@ -6,8 +6,9 @@
 **/coverage
 .git
 .claude
-.env*
-!.env.example
+# Env files hold secrets: never in a build context, at any depth.
+**/.env*
+!**/.env.example
 **/*.env
 data
 docs

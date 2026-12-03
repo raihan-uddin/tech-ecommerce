@@ -3,7 +3,7 @@
 # Multi-arch (linux/amd64 + linux/arm64). The JS and the admin are built once on the build
 # platform (fast, no emulation); only the production install runs on the target platform.
 # Build from the repo root: docker build -f infra/docker/backend.Dockerfile .
-ARG NODE_IMAGE=node:26.14.0-bookworm-slim
+ARG NODE_IMAGE=node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
 ARG PNPM_VERSION=10.33.0
 
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build

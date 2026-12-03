@@ -7,7 +7,7 @@
 # .next/standalone holds apps/storefront/server.js plus the traced node_modules.
 # The whole build runs on the target platform so native modules (sharp, etc.) match the image;
 # arm64 builds run under QEMU in CI (slower; see IMAGE_PLATFORMS in release.yml).
-ARG NODE_IMAGE=node:26.14.0-bookworm-slim
+ARG NODE_IMAGE=node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
 ARG PNPM_VERSION=10.33.0
 
 FROM ${NODE_IMAGE} AS build
