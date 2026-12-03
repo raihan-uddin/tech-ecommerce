@@ -5,7 +5,6 @@ import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { connection } from "next/server";
 import { pageAlternates } from "../../i18n/alternates.ts";
-import { Link } from "../../i18n/navigation.ts";
 import { routing } from "../../i18n/routing.ts";
 import { listProducts } from "../../lib/data/products.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
@@ -42,32 +41,11 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
   const t = await getTranslations({ locale, namespace: "home" });
-  const tCommon = await getTranslations({ locale, namespace: "common" });
   const result = await loadProducts();
 
   return (
     <main id="main" className="mx-auto max-w-page px-gutter py-8">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-h1">{t("title", { store: site.name })}</h1>
-        <nav aria-label={tCommon("language")}>
-          <ul className="flex gap-3 text-body">
-            {routing.locales.map((l) => (
-              <li key={l}>
-                <Link
-                  href="/"
-                  locale={l}
-                  lang={l}
-                  hrefLang={l}
-                  aria-current={l === locale ? "true" : undefined}
-                  className="text-brand-primary-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring aria-[current]:font-semibold"
-                >
-                  {l === "en" ? "English" : "বাংলা"}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </div>
+      <h1 className="text-h1">{t("title", { store: site.name })}</h1>
 
       <section aria-labelledby="products" className="mt-8">
         <h2 id="products" className="text-h2">

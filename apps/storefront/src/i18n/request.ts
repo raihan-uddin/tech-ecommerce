@@ -1,5 +1,6 @@
 import { hasLocale } from "next-intl";
 import { getRequestConfig } from "next-intl/server";
+import { formats } from "./formats.ts";
 import { routing } from "./routing.ts";
 
 export default getRequestConfig(async ({ requestLocale }) => {
@@ -9,5 +10,6 @@ export default getRequestConfig(async ({ requestLocale }) => {
     locale,
     messages: (await import(`../../messages/${locale}.json`)).default,
     timeZone: "Asia/Dhaka",
+    formats,
   };
 });

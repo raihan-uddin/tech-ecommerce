@@ -2,7 +2,8 @@
 // Small, static and stable, so it ships with the UI kit for the checkout
 // address cascade (issue 206). Upazila / thana lists are larger and come from
 // the backend dataset; the app passes them to <AddressFields areas>.
-// Bangla spellings: please have the localization specialist confirm.
+// Bangla spellings: official forms used by the district portals (*.gov.bd), checked by the
+// localization specialist (3 Dec 2026).
 
 export interface BdPlace {
   id: string;
@@ -54,7 +55,7 @@ export const BD_DIVISIONS: readonly BdDivision[] = [
       d("kishoreganj", "Kishoreganj", "কিশোরগঞ্জ"),
       d("madaripur", "Madaripur", "মাদারীপুর"),
       d("manikganj", "Manikganj", "মানিকগঞ্জ"),
-      d("munshiganj", "Munshiganj", "মুন্সিগঞ্জ"),
+      d("munshiganj", "Munshiganj", "মুন্সীগঞ্জ"),
       d("narayanganj", "Narayanganj", "নারায়ণগঞ্জ"),
       d("narsingdi", "Narsingdi", "নরসিংদী"),
       d("rajbari", "Rajbari", "রাজবাড়ী"),
@@ -82,7 +83,7 @@ export const BD_DIVISIONS: readonly BdDivision[] = [
     districts: [
       d("jamalpur", "Jamalpur", "জামালপুর"),
       d("mymensingh", "Mymensingh", "ময়মনসিংহ"),
-      d("netrokona", "Netrokona", "নেত্রকোনা"),
+      d("netrokona", "Netrokona", "নেত্রকোণা"),
       d("sherpur", "Sherpur", "শেরপুর"),
     ],
   },

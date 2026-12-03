@@ -14,4 +14,8 @@
   body {
     @apply bg-surface-page text-fg-primary font-sans text-body;
   }
+  /* The mobile menu is a modal <dialog>: lock page scroll while it is open. */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
 }
