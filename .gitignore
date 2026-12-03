@@ -40,6 +40,7 @@ design-backup*/
 # Build and test output
 dist/
 .turbo/
+.medusa/
 coverage/
 playwright-report/
 test-results/
