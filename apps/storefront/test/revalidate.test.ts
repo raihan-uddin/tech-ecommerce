@@ -11,7 +11,11 @@ const { sign, verifySignature, purgeUrls } = await import("../src/lib/revalidate
 const { POST } = await import("../src/app/api/revalidate/route.ts");
 
 function request(body: string, headers: Record<string, string>) {
-  return new Request("https://shop.test/api/revalidate", { method: "POST", body, headers });
+  return new Request("https://shop.test/api/revalidate", {
+    method: "POST",
+    body,
+    headers: { "content-length": String(Buffer.byteLength(body)), ...headers },
+  });
 }
 
 function signed(body: string, secret = SECRET, ts = String(Math.floor(Date.now() / 1000))) {
@@ -53,6 +57,18 @@ describe("POST /api/revalidate", () => {
     const res = await POST(signed('{"tags":["listing"]}', "z".repeat(32)));
     expect(res.status).toBe(401);
     expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("rejects bodies over 16 KB before reading them", async () => {
+    const big = JSON.stringify({ tags: ["x".repeat(17 * 1024)] });
+    const res = await POST(signed(big));
+    expect(res.status).toBe(413);
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("requires Content-Length", async () => {
+    const res = await POST(request('{"tags":["listing"]}', { "content-length": "" }));
+    expect(res.status).toBe(411);
   });
 
   it("rejects a signed body without tags", async () => {

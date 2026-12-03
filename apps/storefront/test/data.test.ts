@@ -36,7 +36,7 @@ describe("storeGet", () => {
       method: "GET",
       query: { a: 1 },
       cache: "force-cache",
-      next: { tags: ["listing"] },
+      next: { tags: ["listing"], revalidate: 600 },
     });
   });
 

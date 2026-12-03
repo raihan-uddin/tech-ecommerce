@@ -5,10 +5,21 @@ import { serverEnv } from "../../../lib/env.ts";
 import { purgeUrls, revalidateBody, verifySignature } from "../../../lib/revalidate.ts";
 import { siteUrl } from "../../../lib/site.ts";
 
+const MAX_BODY_BYTES = 16 * 1024;
+
 export async function POST(request: Request) {
   const secret = serverEnv().REVALIDATE_SECRET;
   if (!secret) {
     return NextResponse.json({ error: "revalidation is not configured" }, { status: 503 });
+  }
+
+  // Size check before reading anything: 100 tags fit easily in 16 KB.
+  const length = Number(request.headers.get("content-length"));
+  if (!Number.isInteger(length) || length <= 0) {
+    return NextResponse.json({ error: "Content-Length required" }, { status: 411 });
+  }
+  if (length > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: "body too large" }, { status: 413 });
   }
 
   const body = await request.text();

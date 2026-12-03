@@ -8,6 +8,8 @@ export class MedusaUnavailableError extends Error {
   override name = "MedusaUnavailableError";
 }
 
+export const SAFETY_REVALIDATE_SECONDS = 600;
+
 interface StoreGetOptions {
   query?: Record<string, unknown>;
   /** Next.js cache tags; the response is cached until one of them is revalidated (ADR 0006). */
@@ -28,7 +30,8 @@ export async function storeGet<T>(path: string, { query, tags }: StoreGetOptions
       method: "GET",
       query,
       cache: "force-cache",
-      next: { tags },
+      // Tags give instant updates; the 10-minute expiry is a safety net if a webhook is lost.
+      next: { tags, revalidate: SAFETY_REVALIDATE_SECONDS },
     });
   } catch (err) {
     if (err instanceof FetchError) {
