@@ -27,3 +27,4 @@ data/tmebd/web/
 *.xd
 design-backup*/
 *design-exports*/
+.claude/worktrees/
