@@ -51,8 +51,11 @@ export type MergedProduct = {
   prices: SnapshotProduct["prices"] & { cash_erp: number | null };
   /** variant_price_info.call_for_price: no cash price, otherwise sellable (owner, 3 Dec). */
   call_for_price: boolean;
-  /** Product metadata for the import: `{ unit: "m", sell_by_length: true }` for per-metre items. */
-  metadata: { unit?: "m"; sell_by_length?: true };
+  /**
+   * Product metadata for the import: `unit`/`sell_by_length` for per-metre items; `needs_photo`
+   * (placeholder shown) and `seo_noindex` (no photo or no checked copy) for published products.
+   */
+  metadata: { unit?: "m"; sell_by_length?: true; needs_photo?: true; seo_noindex?: true };
   warranty: number | null;
   stock: SnapshotProduct["stock"];
   sold_120d: number;
@@ -72,9 +75,16 @@ export type MergedProduct = {
   photo: { local: string | null; manufacturer_url: string | null; erp_image: string | null };
   seo: { title: string; description: string | null };
   needs_check: boolean;
-  status: "ready" | "call_for_price" | "draft" | "discontinued" | "excluded";
-  /** Published at launch: ready, call for price, or a draft with a valid price and a photo. */
+  /**
+   * Launch gate (#66, owner rule 3 Dec): `published` and `call_for_price` go live; `draft` lacks a
+   * leaf category, a name, or a brand/real model number; `discontinued` and `excluded` never go live.
+   */
+  status: "published" | "call_for_price" | "draft" | "discontinued" | "excluded";
   published: boolean;
+  /** Published with a photo and checked (high/medium) research copy: indexable. */
+  indexed: boolean;
+  /** Why a draft is not published (empty otherwise). */
+  draft_reasons: string[];
   /** ERP code with a likely letter-O-for-zero typo, and the suggested code (fixed in admin). */
   code_typo: { erp: string; suggested: string } | null;
   flags: string[];
@@ -91,9 +101,11 @@ export type StorePolicy = {
   codeTypo: RegExp | null;
   /** SKU for a row with an empty ERP code: prefix + ERP id. */
   skuFallbackPrefix: string;
+  /** Launch gate flag (#66): also require a photo to publish. Owner rule 3 Dec: false. */
+  publishRequiresPhoto: boolean;
 };
 
-/** Flags that keep a product a draft until someone checks it (launch-range gate, #66). */
+/** Flags that mark a product as needing a human check (`needs_check`); they no longer block publishing. */
 export const BLOCKING_FLAGS = new Set([
   "not_researched",
   "research_low_confidence",
@@ -325,27 +337,27 @@ export function mergeProduct(
   const blocking = flags.filter((f) => BLOCKING_FLAGS.has(f));
   const needsCheck = blocking.length > 0 || flags.includes("attributes_need_check");
   const hasPhoto = !!local || !!manufacturerUrl;
-  // Call for price: no cash price but otherwise sellable: it would be published if it had a price
-  // (ready, or has a photo), and has a leaf category, a name, and a brand, model number or research.
-  const callForPrice =
-    cash === null &&
-    (blocking.every((f) => f === "missing_cash_price") || hasPhoto) &&
-    category.is_leaf &&
-    name !== "" &&
-    (brandStatus !== "unknown" || modelNumber !== null || trusted);
+  // Launch gate (owner rule, 3 Dec): leaf category + name + (brand or real model number); a missing
+  // price means call for price. A known or researched-generic brand counts as a brand.
+  const draftReasons: string[] = [];
+  if (!category.is_leaf) draftReasons.push("category_not_leaf");
+  if (!name) draftReasons.push("missing_name");
+  if (brandStatus === "unknown" && modelNumber === null) draftReasons.push("no_brand_or_model");
+  if (inputs.policy.publishRequiresPhoto && !hasPhoto) draftReasons.push("missing_photo");
   const status: MergedProduct["status"] = excluded
     ? "excluded"
     : discontinued
       ? "discontinued"
-      : blocking.length === 0
-        ? "ready"
-        : callForPrice
+      : draftReasons.length > 0
+        ? "draft"
+        : cash === null
           ? "call_for_price"
-          : "draft";
-  const published =
-    status === "ready" ||
-    status === "call_for_price" ||
-    (status === "draft" && cash !== null && hasPhoto);
+          : "published";
+  const published = status === "published" || status === "call_for_price";
+  const checkedCopy = trusted && !!r?.short_description;
+  const indexed = published && hasPhoto && checkedCopy;
+  if (published && !hasPhoto) metadata.needs_photo = true;
+  if (published && !indexed) metadata.seo_noindex = true;
 
   return {
     erp_id: p.erp_id,
@@ -389,6 +401,8 @@ export function mergeProduct(
     needs_check: needsCheck,
     status,
     published,
+    indexed,
+    draft_reasons: status === "draft" ? draftReasons : [],
     code_typo: codeTypo,
     flags,
     conflicts,
