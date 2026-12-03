@@ -16,5 +16,7 @@ if (process.env.DATABASE_URL) {
 // runner cleans its throwaway DB with TRUNCATE between tests, so test connections opt in.
 process.env.PGOPTIONS = "-c technova.audit_allow_truncate=on";
 
-// Tests run on Medusa's in-memory event bus, workflow engine and locking.
+// Tests run on Medusa's in-memory event bus, workflow engine and locking. The Redis URL is kept
+// as TEST_REDIS_URL for the tests of our own Redis code (rate-limit-redis.spec.ts).
+if (process.env.REDIS_URL) process.env.TEST_REDIS_URL ??= process.env.REDIS_URL;
 delete process.env.REDIS_URL;

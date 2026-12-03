@@ -94,6 +94,28 @@ medusaIntegrationTestRunner({
       const login = (identifier: string, password = PASSWORD) =>
         api.post("/auth/customer/phonepass", { identifier, password }, ok);
 
+      /**
+       * A registration token for a non-phonepass login (social login later). Customer emailpass
+       * is off over HTTP, so the identity is made in-process.
+       */
+      async function otherLogin(email: string) {
+        const container = getContainer();
+        const { authIdentity } = await container
+          .resolve(Modules.AUTH)
+          .register("emailpass", { body: { email, password: PASSWORD } });
+        const { http } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
+        return generateJwtToken(
+          {
+            actor_id: "",
+            actor_type: "customer",
+            auth_identity_id: authIdentity!.id,
+            app_metadata: {},
+            user_metadata: {},
+          },
+          { secret: http.jwtSecret, expiresIn: "1h" },
+        );
+      }
+
       describe("register", () => {
         it("normalises the number and makes it the customer's phone", async () => {
           const customer = await signUp("+880 1712-345678", "rahim@example.test");
@@ -131,32 +153,68 @@ medusaIntegrationTestRunner({
           }
         });
 
-        it("refuses the same number on another account (emailpass customer, 409)", async () => {
-          await signUp("01712345678");
-          const reg = await api.post(
+        it("customer emailpass is switched off over HTTP", async () => {
+          const res = await api.post(
             "/auth/customer/emailpass/register",
             { email: "other@example.test", password: PASSWORD },
             ok,
           );
+          expect(res.status).not.toBe(200);
+          expect(res.data.token).toBeUndefined();
+        });
+
+        it("refuses the same number on a non-phonepass account (409), allows a free one", async () => {
+          await signUp("01712345678");
+          const token = await otherLogin("other@example.test");
           const res = await api.post(
             "/store/customers",
             { email: "other@example.test", phone: "+8801712345678" },
-            { headers: { ...store, ...bearer(reg.data.token) }, ...ok },
+            { headers: { ...store, ...bearer(token) }, ...ok },
           );
           expect(res.status).toBe(409);
           expect(res.data.code).toBe("phone_taken");
 
-          // A free number is fine; emailpass accounts still go through core's route.
+          // A free number is fine; such accounts still go through core's route.
           const free = await api.post(
             "/store/customers",
             { email: "other@example.test", phone: "+8801912345678" },
-            { headers: { ...store, ...bearer(reg.data.token) }, ...ok },
+            { headers: { ...store, ...bearer(token) }, ...ok },
           );
           expect(free.status).toBe(200);
           expect(free.data.customer).toMatchObject({
             email: "other@example.test",
             phone: "01912345678",
           });
+        });
+
+        it("refuses a phonepass registration for a number another customer already has (409)", async () => {
+          const token = await otherLogin("other@example.test");
+          const created = await api.post(
+            "/store/customers",
+            { email: "other@example.test", phone: "01712345678" },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          expect(created.status).toBe(200);
+          const reg = await api.post(
+            "/auth/customer/phonepass/register",
+            { phone: "+8801712345678", password: PASSWORD },
+            ok,
+          );
+          expect(reg.status).toBe(409);
+          expect(reg.data.code).toBe("phone_taken");
+        });
+
+        it("does not let a phonepass customer clear the phone that is their login (400)", async () => {
+          await signUp("01712345678");
+          const { data } = await login("01712345678");
+          for (const phone of [null, ""]) {
+            const res = await api.post(
+              "/store/customers/me",
+              { phone },
+              { headers: { ...store, ...bearer(data.token) }, ...ok },
+            );
+            expect(res.status).toBe(400);
+          }
         });
 
         it("does not let a phonepass customer change the phone that is their login", async () => {
@@ -227,6 +285,33 @@ medusaIntegrationTestRunner({
           expect(blocked.headers["retry-after"]).toBe("900");
         });
 
+        it("counts failures on the number and on its email together (5 in all)", async () => {
+          await signUp("01712345678", "rahim@example.test");
+          for (const identifier of [
+            "01712345678",
+            "01712345678",
+            "01712345678",
+            "rahim@example.test",
+            "rahim@example.test",
+          ]) {
+            expect((await login(identifier, "wrong-pass-123")).status).toBe(401);
+          }
+          expect((await login("rahim@example.test")).status).toBe(429);
+          expect((await login("01712345678")).status).toBe(429);
+        });
+
+        it("refuses a login by GET with a JSON body (405), for phonepass and emailpass", async () => {
+          await signUp("01712345678");
+          for (const provider of ["phonepass", "emailpass"]) {
+            const res = await api.get(`/auth/customer/${provider}`, {
+              data: { identifier: "01712345678", email: "a@example.test", password: PASSWORD },
+              ...ok,
+            });
+            expect(res.status).toBe(405);
+            expect(res.data.token).toBeUndefined();
+          }
+        });
+
         it("validates the body (400)", async () => {
           const res = await api.post("/auth/customer/phonepass", { identifier: "01712345678" }, ok);
           expect(res.status).toBe(400);
@@ -293,6 +378,53 @@ medusaIntegrationTestRunner({
           }
           await new Promise((r) => setTimeout(r, 500));
           expect(sent).toHaveLength(0);
+        });
+
+        it("a new link makes the older one stop working", async () => {
+          await configureEmail(getContainer());
+          await signUp("01712345678", "rahim@example.test");
+          for (let i = 0; i < 2; i++) {
+            await api.post(
+              "/auth/customer/phonepass/reset-password",
+              { identifier: "01712345678" },
+              ok,
+            );
+            await waitForEmails(i + 1);
+          }
+          const [first, second] = sent.map((e) => tokenIn(e.text));
+          const old = await api.post(
+            "/auth/customer/phonepass/update",
+            { token: first, password: "new-password-42" },
+            ok,
+          );
+          expect(old.status).toBe(401);
+          const latest = await api.post(
+            "/auth/customer/phonepass/update",
+            { token: second, password: "new-password-42" },
+            ok,
+          );
+          expect(latest.status).toBe(200);
+        });
+
+        it("sends no link in production when STOREFRONT_URL is missing (fail closed)", async () => {
+          await configureEmail(getContainer());
+          await signUp("01712345678", "rahim@example.test");
+          const env = { node: process.env.NODE_ENV, url: process.env.STOREFRONT_URL };
+          process.env.NODE_ENV = "production";
+          delete process.env.STOREFRONT_URL;
+          try {
+            const res = await api.post(
+              "/auth/customer/phonepass/reset-password",
+              { identifier: "01712345678" },
+              ok,
+            );
+            expect(res.status).toBe(201);
+            await new Promise((r) => setTimeout(r, 500));
+            expect(sent).toHaveLength(0);
+          } finally {
+            process.env.NODE_ENV = env.node;
+            if (env.url !== undefined) process.env.STOREFRONT_URL = env.url;
+          }
         });
 
         it("showroom: staff add an email to a phone-only account, audited; then the link works", async () => {
