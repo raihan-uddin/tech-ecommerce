@@ -110,6 +110,8 @@ export default defineConfig({
     { resolve: "./src/modules/demand" },
     // Staff roles and permissions (data-model.md §2.9); our own, not Medusa Enterprise RBAC.
     { resolve: "./src/modules/staff-rbac" },
+    // The role each staff invite grants, given on acceptance (#286).
+    { resolve: "./src/modules/staff-invite" },
     // Append-only audit log (data-model.md §2.10); our own, not Medusa Enterprise audit.
     { resolve: "./src/modules/audit-log" },
     // Encrypted integration keys (#432)

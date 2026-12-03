@@ -266,7 +266,7 @@ exports[`admin route table (#284) core Medusa admin routes: mapped requirement o
   "POST /admin/inventory-items/:id/location-levels/batch": "stock.edit",
   "POST /admin/inventory-items/export": "stock.view",
   "POST /admin/inventory-items/location-levels/batch": "stock.edit",
-  "POST /admin/invites": "staff.manage | staff.invite_limited",
+  "POST /admin/invites": "staff.manage",
   "POST /admin/invites/:id/resend": "staff.manage | staff.invite_limited",
   "POST /admin/invites/accept": "staff.manage | staff.invite_limited",
   "POST /admin/layouts/:zone/configuration": "OWNER (no rule)",
