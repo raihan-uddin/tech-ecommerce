@@ -92,7 +92,7 @@ jobs:
         run: git diff --exit-code -- clients/client.schema.json
 
   backend-integration:
-    # Medusa integration tests against real Postgres 17 + Redis 7 (#9, #12).
+    # Medusa integration tests against real Postgres 17 + Redis 7 + Meilisearch (#9, #12, #161).
     # Pull requests only, to keep inside the free Actions minutes.
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
@@ -115,6 +115,17 @@ jobs:
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      meilisearch:
+        # integration-tests/http/search.spec.ts uses its own throwaway index (#161).
+        image: getmeili/meilisearch:v1.59.0
+        env:
+          MEILI_MASTER_KEY: local-dev-master-key-change-me
+          MEILI_ENV: development
+          MEILI_NO_ANALYTICS: "true"
+        ports: ["7700:7700"]
+        options: >-
+          --health-cmd "curl -fsS http://localhost:7700/health"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       # CI-only throwaway credentials for the service containers above.
