@@ -30,7 +30,8 @@
     "@tanstack/react-query": "5.107.1",
     "@technova/clients": "workspace:*",
     "@technova/permissions": "workspace:*",
-    "ioredis": "6.1.1"
+    "ioredis": "6.1.1",
+    "react-router-dom": "7.18.5"
   },
   "devDependencies": {
     "@medusajs/test-utils": "2.23.1",
