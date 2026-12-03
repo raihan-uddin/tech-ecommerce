@@ -1,0 +1,52 @@
+import { revalidateTag } from "next/cache";
+import { NextResponse } from "next/server";
+import { routing } from "../../../i18n/routing.ts";
+import { serverEnv } from "../../../lib/env.ts";
+import { purgeUrls, revalidateBody, verifySignature } from "../../../lib/revalidate.ts";
+import { siteUrl } from "../../../lib/site.ts";
+
+const MAX_BODY_BYTES = 16 * 1024;
+
+export async function POST(request: Request) {
+  const secret = serverEnv().REVALIDATE_SECRET;
+  if (!secret) {
+    return NextResponse.json({ error: "revalidation is not configured" }, { status: 503 });
+  }
+
+  // Size check before reading anything: 100 tags fit easily in 16 KB.
+  const length = Number(request.headers.get("content-length"));
+  if (!Number.isInteger(length) || length <= 0) {
+    return NextResponse.json({ error: "Content-Length required" }, { status: 411 });
+  }
+  if (length > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: "body too large" }, { status: 413 });
+  }
+
+  const body = await request.text();
+  const ok = verifySignature(
+    secret,
+    request.headers.get("x-revalidate-timestamp"),
+    body,
+    request.headers.get("x-revalidate-signature"),
+  );
+  if (!ok) return NextResponse.json({ error: "invalid signature" }, { status: 401 });
+
+  let json: unknown;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    return NextResponse.json({ error: "body is not JSON" }, { status: 400 });
+  }
+  const parsed = revalidateBody.safeParse(json);
+  if (!parsed.success)
+    return NextResponse.json({ error: "expected {tags: string[]}" }, { status: 400 });
+
+  const { tags } = parsed.data;
+  // expire: 0 = never serve the stale price (ADR 0006: a price change must show within 60 s).
+  for (const tag of tags) revalidateTag(tag, { expire: 0 });
+
+  return NextResponse.json({
+    revalidated: tags,
+    purge: purgeUrls(tags, siteUrl(), routing.locales),
+  });
+}
