@@ -8,7 +8,7 @@ exports[`order email templates (#487) matches the reviewed copy 1`] = `
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding:4px 12px 4px 0">অর্ডার নম্বর</td><td>#1042</td></tr></table>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding:4px 12px 4px 0">Hikvision DS-2CD1023G0E-I × 2</td><td>৳1,25,000</td></tr></table>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding:4px 12px 4px 0">সাবটোটাল</td><td>৳1,25,000</td></tr><tr><td style="padding:4px 12px 4px 0">ডেলিভারি চার্জ</td><td>৳60</td></tr><tr><td style="padding:4px 12px 4px 0">মোট</td><td>৳1,25,060</td></tr></table>
-<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding:4px 12px 4px 0">ডেলিভারি পদ্ধতি</td><td>হোম ডেলিভারি</td></tr><tr><td style="padding:4px 12px 4px 0">ডেলিভারি ঠিকানা</td><td>Road 1, Dhaka</td></tr><tr><td style="padding:4px 12px 4px 0">পেমেন্ট পদ্ধতি</td><td>ক্যাশ অন ডেলিভারি</td></tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding:4px 12px 4px 0">ডেলিভারি পদ্ধতি</td><td>হোম ডেলিভারি</td></tr><tr><td style="padding:4px 12px 4px 0">ডেলিভারির ঠিকানা</td><td>Road 1, Dhaka</td></tr><tr><td style="padding:4px 12px 4px 0">পেমেন্ট পদ্ধতি</td><td>ক্যাশ অন ডেলিভারি</td></tr></table>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding:4px 12px 4px 0">হটলাইন</td><td>01900000000</td></tr></table>
 <p>Test Shop · https://shop.example.test</p>
 </body></html>",
@@ -26,7 +26,7 @@ Hikvision DS-2CD1023G0E-I × 2: ৳1,25,000
 মোট: ৳1,25,060
 
 ডেলিভারি পদ্ধতি: হোম ডেলিভারি
-ডেলিভারি ঠিকানা: Road 1, Dhaka
+ডেলিভারির ঠিকানা: Road 1, Dhaka
 পেমেন্ট পদ্ধতি: ক্যাশ অন ডেলিভারি
 
 হটলাইন: 01900000000

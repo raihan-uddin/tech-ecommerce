@@ -271,7 +271,7 @@ function StaffTableRow(props: {
         }),
         description: t({
           en: "They are signed out at once and cannot use the admin until switched on again.",
-          bn: "সঙ্গে সঙ্গে লগআউট হয়ে যাবেন এবং আবার চালু না করা পর্যন্ত অ্যাডমিন ব্যবহার করতে পারবেন না।",
+          bn: "সাথে সাথে লগআউট হয়ে যাবেন এবং আবার চালু না করা পর্যন্ত অ্যাডমিন ব্যবহার করতে পারবেন না।",
         }),
         confirmText: t({ en: "Switch off", bn: "বন্ধ করুন" }),
         cancelText: t({ en: "Cancel", bn: "বাতিল" }),

@@ -576,14 +576,14 @@ test("/bn address book: Bangla labels and place names; another customer's list i
   await customer(request, phone);
   await signIn(page, phone, "/bn/account/addresses", true);
   const main = page.locator("main");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("ঠিকানা বই");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("ঠিকানার তালিকা");
   await main.getByRole("link", { name: "নতুন ঠিকানা যোগ করুন" }).click();
-  const form = main.locator("form").filter({ hasText: "ঠিকানা সংরক্ষণ করুন" });
+  const form = main.locator("form").filter({ hasText: "ঠিকানা সেভ করুন" });
   await form.getByLabel("বিভাগ", { exact: true }).selectOption("chattogram");
   await form.getByLabel("জেলা", { exact: true }).selectOption("chattogram");
   await form.getByLabel("উপজেলা / থানা").fill("সদর");
   await form.getByLabel("পূর্ণ ঠিকানা").fill("বাড়ি 12");
-  await form.getByRole("button", { name: "ঠিকানা সংরক্ষণ করুন" }).click();
+  await form.getByRole("button", { name: "ঠিকানা সেভ করুন" }).click();
   await page.waitForURL((u) => u.pathname === "/bn/account/addresses" && !u.search);
   const card = main.getByTestId("address-card");
   await expect(card).toContainText("বাসা");
