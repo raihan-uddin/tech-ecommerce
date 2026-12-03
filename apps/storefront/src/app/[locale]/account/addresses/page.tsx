@@ -22,7 +22,10 @@ type Props = PageProps<"/[locale]/account/addresses">;
 const card = "rounded-card border bg-surface-card p-5";
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
-const action = cx("min-h-11 rounded-xs text-body font-semibold hover:underline md:min-h-0", focus);
+const action = cx(
+  "min-h-11 min-w-11 justify-center rounded-xs text-body font-semibold hover:underline md:min-h-0 md:min-w-0",
+  focus,
+);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;

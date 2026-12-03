@@ -95,7 +95,7 @@ export default async function CartPage({ params }: Props) {
                       {i.handle ? (
                         <a
                           href={href(`/${i.handle}`, locale)}
-                          className="text-body font-semibold text-fg-primary hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring"
+                          className="text-body font-semibold text-fg-primary hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring max-lg:flex max-lg:min-h-11 max-lg:items-center"
                         >
                           {i.title}
                         </a>

@@ -155,6 +155,7 @@ test("Tailwind v4: token utilities resolve to theme variables; default palette i
     "bg-blue-500",
     "max-w-page",
     "md:px-gutter",
+    "tap-target",
   ]);
   assert.match(out, /\.bg-brand-primary \{\s*background-color: var\(--tn-brand-primary\)/);
   assert.match(out, /\.text-fg-muted \{\s*color: var\(--tn-text-muted\)/);
@@ -163,4 +164,6 @@ test("Tailwind v4: token utilities resolve to theme variables; default palette i
   assert.match(out, /\[data-appearance="dark"\]/);
   assert.doesNotMatch(out, /\.bg-blue-500/);
   assert.match(out, /max-width: var\(--tn-container\)/);
+  // Issue 761: the 44 px hit area is a pseudo-element, so the control keeps its size.
+  assert.match(out, /\.tap-target \{\s*position: relative;\s*&::after \{[^}]*inset: min\(/);
 });

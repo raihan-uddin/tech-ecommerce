@@ -17,6 +17,7 @@ import { accountsLive, routes } from "../../lib/routes.ts";
 import { CategoryIcon } from "../CategoryIcon.tsx";
 import type { HeaderT } from "./Header.tsx";
 import { MenuButton } from "./MenuButton.tsx";
+import { SignedIn } from "./SignedIn.tsx";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -44,6 +45,7 @@ export function MobileMenu({
   localeSwitch: ReactNode;
   languageLabel: string;
 }) {
+  const accountRow = cx(row, "bg-brand-primary-soft font-semibold text-brand-primary-text", focus);
   return (
     <dialog
       id={id}
@@ -62,13 +64,20 @@ export function MobileMenu({
         </button>
       </form>
       {accountsLive ? (
-        <a
-          href={href(routes.login, locale)}
-          className={cx(row, "bg-brand-primary-soft font-semibold text-brand-primary-text", focus)}
-        >
-          <IconUser size={20} />
-          {t("login")}
-        </a>
+        <SignedIn
+          yes={
+            <a href={href(routes.account, locale)} className={accountRow}>
+              <IconUser size={20} />
+              {t("myAccount")}
+            </a>
+          }
+          no={
+            <a href={href(routes.login, locale)} className={accountRow}>
+              <IconUser size={20} />
+              {t("login")}
+            </a>
+          }
+        />
       ) : null}
       <nav aria-label={t("mainNav")}>
         <ul>

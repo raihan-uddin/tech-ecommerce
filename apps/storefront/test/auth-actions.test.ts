@@ -91,6 +91,8 @@ describe("auth server actions", () => {
       body: { identifier: "01712345678", password: pass },
     });
     expect(setCookies.get("tn_auth")).toBe("jwt-1");
+    // Issue 788: the header's flag, with nothing about the customer in it.
+    expect(setCookies.get("tn_signed_in")).toBe("1");
     expectShopperIp();
   });
 

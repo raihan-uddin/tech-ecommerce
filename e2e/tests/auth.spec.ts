@@ -44,6 +44,16 @@ async function signIn(page: Page, identifier: string, password = PASSWORD, l = L
 
 const sessionCookie = async (page: Page) =>
   (await page.context().cookies()).find((c) => c.name === "tn_auth");
+/** Issue 788: the flag the header reads in the browser (no customer data in it). */
+const flagCookie = async (page: Page) =>
+  (await page.context().cookies()).find((c) => c.name === "tn_signed_in");
+
+/** The header's account entry: the main bar on desktop, the first row of the menu on phones. */
+async function accountEntry(page: Page, isMobile: boolean, menu = "Menu") {
+  if (!isMobile) return page.locator("header").getByRole("link", { name: /^(Account|অ্যাকাউন্ট)/ });
+  await page.locator("header").getByRole("button", { name: menu }).click();
+  return page.locator("dialog#mobile-menu > a").first();
+}
 
 test("register: new account, signed in, back to the page that sent you", async ({ page }) => {
   const phone = newPhone();
@@ -271,6 +281,7 @@ test("an unknown email gets the same answer", async ({ page }) => {
 test("/account: signed out goes to login and back; shows the customer; sign out", async ({
   page,
   request,
+  isMobile,
 }) => {
   const phone = newPhone();
   await customer(request, phone);
@@ -284,9 +295,21 @@ test("/account: signed out goes to login and back; shows the customer; sign out"
   await page.waitForURL((u) => u.pathname === "/account");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Karim");
   await expect(page.locator("main")).toContainText(phone);
+  // Issue 788: the header says "My account" on a cached page too; its HTML is the signed-out one.
+  expect(await flagCookie(page)).toMatchObject({ value: "1", httpOnly: false });
+  expect(await (await page.request.get("/")).text()).toContain(">Sign in<");
+  await page.goto("/");
+  const entry = await accountEntry(page, isMobile);
+  await expect(entry).toContainText("My account");
+  await expect(entry).toHaveAttribute("href", "/account");
+  await page.goto("/account");
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL((u) => u.pathname === "/");
   expect(await sessionCookie(page)).toBeUndefined();
+  expect(await flagCookie(page)).toBeUndefined();
+  await expect(await accountEntry(page, isMobile)).toContainText(
+    isMobile ? "Login / Register" : "Sign in",
+  );
   await page.goto("/account");
   await page.waitForURL((u) => u.pathname === "/account/login");
 });
@@ -295,16 +318,24 @@ test("/bn/account: Bangla, and a stale session cookie does not loop", async ({
   page,
   request,
   baseURL,
+  isMobile,
 }) => {
   const phone = newPhone();
   await customer(request, phone);
   // An expired or unknown session: /account sends to login, and login shows the form.
-  await page.context().addCookies([{ name: "tn_auth", value: "jwt_gone", url: baseURL! }]);
+  await page.context().addCookies([
+    { name: "tn_auth", value: "jwt_gone", url: baseURL! },
+    { name: "tn_signed_in", value: "1", url: baseURL! },
+  ]);
   await page.goto("/bn/account");
   await page.waitForURL((u) => u.pathname === "/bn/account/login");
+  // Issue 788: the ended session's flag goes too, so the header stops saying "My account".
+  await expect.poll(() => flagCookie(page)).toBeUndefined();
   await signIn(page, phone, PASSWORD, L.bn);
   await page.waitForURL((u) => u.pathname === "/bn/account");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("স্বাগতম, Karim");
+  await expect(await accountEntry(page, isMobile, "মেনু")).toContainText("আমার অ্যাকাউন্ট");
+  if (isMobile) await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "লগআউট" }).click();
   await page.waitForURL((u) => u.pathname === "/bn");
 });

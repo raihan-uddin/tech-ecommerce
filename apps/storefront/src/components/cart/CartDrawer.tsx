@@ -14,7 +14,7 @@ import { CheckoutLink } from "./CartPending.tsx";
 import { CartThumb } from "./CartThumb.tsx";
 
 const titleLink =
-  "text-body font-medium text-fg-primary hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring";
+  "text-body font-medium text-fg-primary hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring max-lg:flex max-lg:min-h-11 max-lg:items-center";
 
 /**
  * Cart drawer after an add (F-15 252:45155; #200, issue 763): an "Added" line, the cart's lines

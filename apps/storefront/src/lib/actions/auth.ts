@@ -18,6 +18,7 @@ import { currentCustomer } from "../account.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
 import { CART_COOKIE } from "../cart.ts";
 import { serverEnv } from "../env.ts";
+import { SIGNED_IN_COOKIE } from "../signed-in.ts";
 
 // Customer sign-in (#214-#216) against the backend's `phonepass` provider (#213, contract in
 // apps/backend/README.md "Customer login"): phone or email + password, 409 `phone_taken` on
@@ -120,6 +121,13 @@ async function startSession(token: string, ip: Record<string, string>) {
   const jar = await cookies();
   jar.set(AUTH_COOKIE, token, {
     httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: SESSION_MAX_AGE,
+  });
+  // The header's "My account" label (lib/signed-in.ts): readable by the page, no customer data.
+  jar.set(SIGNED_IN_COOKIE, "1", {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
@@ -248,6 +256,7 @@ export async function resetPassword(_prev: ResetState, form: FormData): Promise<
 export async function signOut(form: FormData): Promise<void> {
   const jar = await cookies();
   jar.delete(AUTH_COOKIE);
+  jar.delete(SIGNED_IN_COOKIE);
   jar.delete(CART_COOKIE);
   redirect(safeNext(form.get("next")));
 }

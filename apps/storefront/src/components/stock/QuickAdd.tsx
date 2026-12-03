@@ -22,7 +22,7 @@ export function QuickAdd({
     status: "idle",
   });
   return (
-    <form action={action} className="shrink-0">
+    <form action={action} className="relative shrink-0">
       <input type="hidden" name="variant_id" value={variantId} />
       <input type="hidden" name="quantity" value="1" />
       <Button type="submit" loading={pending} aria-label={ariaLabel}>

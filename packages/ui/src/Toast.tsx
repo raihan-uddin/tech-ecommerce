@@ -81,7 +81,7 @@ function ToastView({
         type="button"
         aria-label={closeLabel}
         onClick={() => onClose(t.id)}
-        className="-m-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-secondary hover:text-fg-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
+        className="tap-target -m-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-fg-secondary hover:text-fg-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
       >
         <IconX size={16} />
       </button>

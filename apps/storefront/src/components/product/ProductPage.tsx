@@ -256,7 +256,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             {p.brand ? (
               <a
                 href={`${href(routes.search, locale)}?q=${encodeURIComponent(p.brand.name)}`}
-                className="rounded-badge bg-brand-primary-soft px-2 py-0.5 text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                className="tap-target rounded-badge bg-brand-primary-soft px-2 py-0.5 text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
               >
                 {p.brand.name}
               </a>
@@ -294,7 +294,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               </ul>
               <a
                 href={`#${specsId}`}
-                className="w-fit rounded-xs text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                className="tap-target w-fit rounded-xs text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
               >
                 {t("viewSpecs")} ↓
               </a>
@@ -384,7 +384,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                       {similar.slice(0, SIMILAR_IN_PANEL).map((s) => (
                         <li
                           key={s.id}
-                          className="flex items-center gap-3 rounded-lg bg-surface-card p-2.5"
+                          // The whole row opens the product (issue 761): the title alone can be
+                          // truncated to a few characters next to the price and the button.
+                          className="relative flex items-center gap-3 rounded-lg bg-surface-card p-2.5"
                         >
                           <span className="size-13 shrink-0 overflow-hidden rounded-md border border-line-default bg-surface-card">
                             {s.image ? (
@@ -404,7 +406,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                           <a
                             lang="en"
                             href={href(s.path, locale)}
-                            className="min-w-0 flex-1 truncate text-body font-semibold text-fg-primary hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring"
+                            className="min-w-0 flex-1 truncate text-body font-semibold text-fg-primary after:absolute after:inset-0 after:rounded-lg hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring"
                           >
                             {s.title}
                           </a>

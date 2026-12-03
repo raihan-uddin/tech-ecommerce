@@ -42,7 +42,7 @@ export function Breadcrumb({ items, label, className }: BreadcrumbProps) {
                 <a
                   href={item.href}
                   className={cx(
-                    "rounded-xs text-fg-secondary hover:text-brand-primary-text hover:underline",
+                    "tap-target rounded-xs text-fg-secondary hover:text-brand-primary-text hover:underline",
                     focusRing,
                   )}
                 >

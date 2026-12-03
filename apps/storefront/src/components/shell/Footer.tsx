@@ -27,6 +27,8 @@ import { routes } from "../../lib/routes.ts";
 export type FooterT = Awaited<ReturnType<typeof getTranslations<"footer">>>;
 export type DaysT = Awaited<ReturnType<typeof getTranslations<"days">>>;
 
+// Below lg the links are 44 px tall rows (issue 761); the desktop footer keeps its text links.
+const tall = "max-lg:flex max-lg:min-h-11 max-lg:items-center";
 const link =
   "rounded-xs text-body text-fg-inverse/75 hover:text-fg-inverse hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
@@ -43,7 +45,7 @@ function Column({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-3">
       <h2 className="text-h3 text-fg-inverse">{title}</h2>
-      <ul className="flex flex-col gap-3">{children}</ul>
+      <ul className="flex flex-col gap-2 lg:gap-3">{children}</ul>
     </div>
   );
 }
@@ -164,7 +166,7 @@ export function Footer({
             {s?.hotline ? (
               <a
                 href={`tel:${s.hotline.replace(/[^\d+]/g, "")}`}
-                className={cx(link, "flex items-center gap-2 text-fg-inverse")}
+                className={cx(link, "flex items-center gap-2 text-fg-inverse max-lg:min-h-11")}
               >
                 <IconPhone size={16} />
                 <span className="sr-only">{t("phone")}: </span>
@@ -174,7 +176,7 @@ export function Footer({
             {email ? (
               <a
                 href={`mailto:${email}`}
-                className={cx(link, "flex items-center gap-2 text-fg-inverse")}
+                className={cx(link, "flex items-center gap-2 text-fg-inverse max-lg:min-h-11")}
               >
                 <IconMail size={16} />
                 <span className="sr-only">{t("email")}: </span>
@@ -182,14 +184,14 @@ export function Footer({
               </a>
             ) : null}
             {address ? (
-              <span className="flex items-start gap-2">
-                <IconMapPin size={16} className="mt-0.5" />
+              <span className="flex items-start gap-2 max-lg:items-center">
+                <IconMapPin size={16} className="mt-0.5 max-lg:mt-0" />
                 <span className="sr-only">{t("address")}: </span>
                 {s?.address?.maps_url ? (
                   <a
                     href={s.address.maps_url}
                     rel="noopener"
-                    className={cx(link, "text-fg-inverse")}
+                    className={cx(link, tall, "text-fg-inverse")}
                   >
                     {address}
                   </a>
@@ -203,7 +205,11 @@ export function Footer({
             <ul aria-label={t("follow")} className="flex flex-wrap gap-2.5">
               {social.map((k) => (
                 <li key={k}>
-                  <a href={s!.social![k]} rel="noopener me" className={cx(link, "text-fg-inverse")}>
+                  <a
+                    href={s!.social![k]}
+                    rel="noopener me"
+                    className={cx(link, tall, "text-fg-inverse max-lg:min-w-11")}
+                  >
                     {SOCIAL_NAMES[k]}
                   </a>
                 </li>
@@ -215,7 +221,7 @@ export function Footer({
         <Column title={t("shop")}>
           {categories.map((c) => (
             <li key={c.id}>
-              <a href={href(c.path, locale)} className={link}>
+              <a href={href(c.path, locale)} className={cx(link, tall)}>
                 {c.name}
               </a>
             </li>
@@ -225,7 +231,7 @@ export function Footer({
         <Column title={t("customerCare")}>
           {careLinks.map(([key, path]) => (
             <li key={key}>
-              <a href={href(path, locale)} className={link}>
+              <a href={href(path, locale)} className={cx(link, tall)}>
                 {t(key)}
               </a>
             </li>
@@ -256,7 +262,7 @@ export function Footer({
           <Column title={t("company")}>
             {companyLinks.map(([key, path]) => (
               <li key={key}>
-                <a href={href(path, locale)} className={link}>
+                <a href={href(path, locale)} className={cx(link, tall)}>
                   {t(key)}
                 </a>
               </li>
@@ -282,7 +288,7 @@ export function Footer({
             {cookieSettings ? (
               <CookieSettingsButton
                 label={cookieSettings}
-                className={cx(link, "self-start text-caption")}
+                className={cx(link, "tap-target self-start text-caption")}
               />
             ) : null}
           </div>

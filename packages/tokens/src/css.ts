@@ -118,6 +118,10 @@ export function tailwindCss(): string {
     '  &:where([data-appearance="dark"], [data-appearance="dark"] *) {\n    @slot;\n  }\n' +
     "  @media (prefers-color-scheme: dark) {\n" +
     '    &:where([data-appearance="system"], [data-appearance="system"] *) {\n      @slot;\n    }\n  }\n}\n\n' +
-    `@theme inline {\n${decls(entries)}\n}\n`
+    `@theme inline {\n${decls(entries)}\n}\n\n` +
+    "/* A hit area of at least 44 px (spacing 11) centred on a small control: its look and the layout stay as they are (issue 761). Not inside a scroll container, where the area would be clipped. */\n" +
+    "@utility tap-target {\n  position: relative;\n" +
+    '  &::after {\n    content: "";\n    position: absolute;\n' +
+    "    inset: min(0rem, calc((100% - var(--spacing) * 11) / 2));\n  }\n}\n"
   );
 }

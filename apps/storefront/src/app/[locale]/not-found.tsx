@@ -9,7 +9,7 @@ export default async function NotFound() {
       <p className="mt-4 text-fg-secondary">{t("body")}</p>
       <Link
         href="/"
-        className="mt-6 inline-block text-brand-primary-text underline focus-visible:outline-2 focus-visible:outline-focus-ring"
+        className="tap-target mt-6 inline-block text-brand-primary-text underline focus-visible:outline-2 focus-visible:outline-focus-ring"
       >
         {t("back")}
       </Link>

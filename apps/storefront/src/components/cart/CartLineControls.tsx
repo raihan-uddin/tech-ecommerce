@@ -75,7 +75,7 @@ export function CartLineControls({
             type="submit"
             aria-label={labels.remove}
             disabled={removing}
-            className="inline-flex size-10 items-center justify-center rounded-button text-fg-secondary hover:text-status-danger-text focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-40"
+            className="tap-target inline-flex size-10 items-center justify-center rounded-button text-fg-secondary hover:text-status-danger-text focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-40"
           >
             <IconTrash size={18} />
           </button>

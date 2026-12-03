@@ -61,8 +61,9 @@ export function QuantityStepper({
     e.preventDefault();
     set(target);
   };
+  // tap-target: a 44 px hit area around the 40 px button (issue 761).
   const btn =
-    "inline-flex size-10 items-center justify-center text-fg-secondary hover:text-fg-primary disabled:cursor-not-allowed disabled:opacity-40 " +
+    "tap-target inline-flex size-10 items-center justify-center text-fg-secondary hover:text-fg-primary disabled:cursor-not-allowed disabled:opacity-40 " +
     "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring rounded-button";
   return (
     <div

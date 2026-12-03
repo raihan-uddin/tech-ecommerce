@@ -106,7 +106,7 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
           <label
             key={v}
             className={cx(
-              "flex min-h-10 cursor-pointer items-center justify-center rounded-md text-body font-semibold",
+              "flex min-h-11 cursor-pointer items-center justify-center rounded-md text-body font-semibold lg:min-h-10",
               "has-focus-visible:outline-2 has-focus-visible:outline-focus-ring",
               by === v ? "bg-surface-card text-fg-primary shadow-card" : "text-fg-secondary",
             )}
@@ -155,7 +155,7 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
       <Button type="submit" size="lg" block loading={f.pending}>
         {t("signIn")}
       </Button>
-      <Link href={routes.forgotPassword} className={cx(linkClass, "self-end text-body")}>
+      <Link href={routes.forgotPassword} className={cx(linkClass, "tap-target self-end text-body")}>
         {t("forgot")}
       </Link>
       <Link

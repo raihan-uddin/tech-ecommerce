@@ -92,7 +92,8 @@ export function Tabs({
               onClick={() => select(i)}
               onKeyDown={(e) => onKeyDown(e, i)}
               className={cx(
-                "shrink-0 whitespace-nowrap text-body font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+                // 44 px on touch layouts (issue 761); real size, as the list scrolls.
+                "shrink-0 whitespace-nowrap text-body font-semibold max-lg:min-h-11 max-lg:min-w-11 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
                 variant === "underline"
                   ? cx(
                       "-mb-px border-b-2 py-2.5",

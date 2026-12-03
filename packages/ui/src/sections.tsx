@@ -33,7 +33,7 @@ export function SectionTitle({
       {link ? (
         <a
           href={link.href}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xs text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          className="tap-target inline-flex shrink-0 items-center gap-1.5 rounded-xs text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >
           {link.label}
           <IconChevronRight size={16} />
