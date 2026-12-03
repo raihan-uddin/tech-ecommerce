@@ -56,7 +56,7 @@ export function LocaleSwitch({
                   l === "bn" && "font-bangla-ui",
                   variant === "segment"
                     ? "px-2 py-0.5"
-                    : "min-h-11 rounded-full border px-3 md:min-h-8",
+                    : "min-h-11 min-w-11 justify-center rounded-full border px-3 md:min-h-8 md:min-w-0",
                   active
                     ? "border-brand-primary bg-brand-primary text-brand-on-primary"
                     : "border-line-default bg-surface-card text-fg-secondary hover:text-brand-primary-text",

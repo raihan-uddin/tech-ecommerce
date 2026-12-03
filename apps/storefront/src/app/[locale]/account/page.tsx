@@ -91,7 +91,7 @@ export default async function AccountPage({ params }: Props) {
             <a
               href={ordersHref}
               className={cx(
-                "rounded-xs text-body font-semibold text-brand-primary-text hover:underline",
+                "tap-target rounded-xs text-body font-semibold text-brand-primary-text hover:underline",
                 focus,
               )}
             >

@@ -61,7 +61,7 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
           <div className="mx-auto flex max-w-page items-center gap-4 px-gutter py-3">
             <a
               href={href(routes.home, locale)}
-              className="shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-focus-ring"
+              className="tap-target shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-focus-ring"
             >
               <Logo logo={logo} name={site.name} surface="dark" height={32} />
             </a>
@@ -72,7 +72,7 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
             {hotline ? (
               <a
                 href={`tel:${hotline.replace(/[^\d+]/g, "")}`}
-                className="ml-auto flex items-center gap-1.5 rounded-sm text-body focus-visible:outline-2 focus-visible:outline-focus-ring"
+                className="tap-target ml-auto flex items-center gap-1.5 rounded-sm text-body focus-visible:outline-2 focus-visible:outline-focus-ring"
               >
                 <IconPhone size={16} />
                 <span className="max-md:sr-only">{t("needHelp", { phone: hotline })}</span>

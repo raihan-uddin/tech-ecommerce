@@ -331,7 +331,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
         action={
           <Link
             href={routes.cart}
-            className="text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
+            className="tap-target text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
           >
             {t("editCart")}
           </Link>
