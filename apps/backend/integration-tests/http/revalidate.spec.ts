@@ -88,6 +88,7 @@ medusaIntegrationTestRunner({
                 variants: [
                   {
                     title: "Default",
+                    sku: "DH-1200",
                     options: { Default: "Default" },
                     manage_inventory: true,
                     prices: [{ currency_code: "bdt", amount: 2500 }],
@@ -151,6 +152,20 @@ medusaIntegrationTestRunner({
           prices: [{ variant_id: variantId, amount: 2000, currency_code: "bdt" }],
         });
         expect(res.status).toBe(200);
+        expect(await waitForTags("product:dahua-hac-hdw1200tlp-a")).toContain("listing");
+      });
+
+      it("a stock count upload (#318) and a new low-stock threshold (#314) revalidate product pages", async () => {
+        const csv = "sku,quantity\nDH-1200,6\n";
+        const preview = await post("/admin/stock-count/preview", { csv });
+        const applied = await post("/admin/stock-count/apply", { csv, token: preview.data.token });
+        expect(applied.data).toMatchObject({ updated: 1 });
+        expect(await waitForTags("product:dahua-hac-hdw1200tlp-a")).toContain("listing");
+
+        received.length = 0;
+        const saved = await post("/admin/settings/stock", { value: { in_stock_min: 10 } });
+        expect(saved.status).toBe(200);
+        await waitForTags("settings");
         expect(await waitForTags("product:dahua-hac-hdw1200tlp-a")).toContain("listing");
       });
 

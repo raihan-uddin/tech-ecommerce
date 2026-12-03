@@ -1,5 +1,8 @@
 // Go-live stock count (#79 sheet, #629/#80 import). Blind count: the sheet never shows ERP stock.
+import { checkCountRows, type CountIssue, type CountRow } from "@technova/clients/stock-count";
 import type { MergedProduct } from "./merge.ts";
+
+export type { CountIssue };
 
 export type SheetRow = {
   sku: string;
@@ -57,19 +60,6 @@ export function countSheetRows(
     }));
 }
 
-export type CountIssue = {
-  line: number;
-  sku: string;
-  problem:
-    | "unknown_sku"
-    | "not_published"
-    | "negative"
-    | "not_a_whole_number"
-    | "duplicate_sku"
-    | "wrong_location";
-  value: string;
-};
-
 export type CountLevel = {
   sku: string;
   erp_id: number;
@@ -98,57 +88,29 @@ export type CountResult = {
   unpublishDiscontinued: string[];
 };
 
-type Row = { line: number; sku: string; location: string; quantity: string };
-
 /**
- * Validate a filled sheet against the catalogue. Rows never create products. Blank quantities
- * mean "not counted" and are ignored for duplicate detection; a SKU with two or more filled rows
- * is a problem (all its rows rejected). Rejected rows are never loaded as a silent 0.
+ * Validate a filled sheet against the catalogue (row rules: `checkCountRows`, shared with the
+ * admin upload, #318). Rows never create products. Blank quantities mean "not counted" and are
+ * ignored for duplicate detection; a SKU with two or more filled rows is a problem (all its rows
+ * rejected). Rejected rows are never loaded as a silent 0.
  * The result depends only on the inputs, so re-running the same sheet changes nothing.
  */
 export function validateCount(
-  rows: Row[],
+  rows: CountRow[],
   products: MergedProduct[],
   location: string,
 ): CountResult {
   const bySku = new Map(products.map((p) => [p.sku, p]));
-  const issues: CountIssue[] = [];
-  const filled = new Map<string, Row[]>();
-  for (const r of rows) {
-    const sku = r.sku.trim();
-    const value = r.quantity.trim();
-    if (!sku) continue;
-    const p = bySku.get(sku);
-    if (!p || !p.published) {
-      issues.push({ line: r.line, sku, problem: p ? "not_published" : "unknown_sku", value });
-      continue;
-    }
-    if (value === "") continue;
-    filled.set(sku, [...(filled.get(sku) ?? []), { ...r, sku, quantity: value }]);
-  }
-  const counted = new Map<string, number>();
-  const problems = new Set<string>();
-  for (const [sku, list] of filled) {
-    if (list.length > 1) {
-      for (const r of list)
-        issues.push({ line: r.line, sku, problem: "duplicate_sku", value: r.quantity });
-      problems.add(sku);
-      continue;
-    }
-    const r = list[0]!;
-    const where = r.location.trim();
-    if (where && where.toLowerCase() !== location.toLowerCase()) {
-      issues.push({ line: r.line, sku, problem: "wrong_location", value: where });
-      problems.add(sku);
-    } else if (/^\d+$/.test(r.quantity)) {
-      counted.set(sku, Number(r.quantity));
-    } else {
-      const problem = /^-\d+$/.test(r.quantity) ? "negative" : "not_a_whole_number";
-      issues.push({ line: r.line, sku, problem, value: r.quantity });
-      problems.add(sku);
-    }
-  }
-  issues.sort((a, b) => a.line - b.line);
+  const checked = checkCountRows(
+    rows,
+    (sku) => {
+      const p = bySku.get(sku);
+      return !p ? "unknown_sku" : p.published ? "ok" : "not_published";
+    },
+    [location],
+  );
+  const { issues, problems } = checked;
+  const counted = new Map(checked.counted.map((c) => [c.sku, c.quantity]));
   const levels: CountLevel[] = products
     .filter((p) => p.published)
     .sort((a, b) => a.erp_id - b.erp_id)

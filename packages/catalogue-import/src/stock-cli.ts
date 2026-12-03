@@ -10,6 +10,7 @@ import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { loadClient } from "@technova/clients";
+import { toCountRows } from "@technova/clients/stock-count";
 import ExcelJS from "exceljs";
 import { parseCsv } from "./csv.ts";
 import type { MergedProduct } from "./merge.ts";
@@ -126,10 +127,6 @@ async function sheetXlsx(rows: SheetRow[], title: string): Promise<Buffer> {
 /** Filled sheet rows (CSV or XLSX), keyed by header name; rows without a SKU are skipped. */
 async function readFilled(file: string) {
   const norm = (h: string) => h.trim().toLowerCase();
-  const pick = (r: Record<string, string>, ...names: string[]) => {
-    for (const [k, v] of Object.entries(r)) if (names.includes(norm(k))) return v ?? "";
-    return "";
-  };
   let records: { line: number; data: Record<string, string> }[];
   if (extname(file).toLowerCase() === ".csv") {
     records = parseCsv(readFileSync(file, "utf8")).map((data, i) => ({ line: i + 2, data }));
@@ -157,12 +154,7 @@ async function readFilled(file: string) {
       });
     });
   }
-  return records.map(({ line, data }) => ({
-    line,
-    sku: pick(data, "sku"),
-    location: pick(data, "location"),
-    quantity: pick(data, "quantity", "counted qty"),
-  }));
+  return toCountRows(records);
 }
 
 async function main() {

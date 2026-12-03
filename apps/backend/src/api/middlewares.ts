@@ -13,6 +13,7 @@ import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
+import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
@@ -271,6 +272,19 @@ export default defineMiddlewares({
       matcher: "/admin/demand/alerts/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateAlertBody)],
+    },
+    // Stock count upload (#318): the sheet travels as CSV text, larger than the default 100 kB.
+    {
+      matcher: "/admin/stock-count/preview",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "2mb" },
+      middlewares: [validateAndTransformBody(PreviewStockCountBody)],
+    },
+    {
+      matcher: "/admin/stock-count/apply",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "2mb" },
+      middlewares: [validateAndTransformBody(ApplyStockCountBody)],
     },
     {
       matcher: "/admin/demand/requests/:id",
