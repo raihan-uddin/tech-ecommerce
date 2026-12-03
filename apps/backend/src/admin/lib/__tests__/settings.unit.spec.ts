@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { defaultSettings } from "@technova/clients/settings";
 import {
@@ -17,19 +17,25 @@ import {
 } from "../settings";
 
 type Client = Parameters<typeof defaultSettings>[0];
+const CLIENTS_DIR = path.resolve(__dirname, "../../../../../../clients");
+/** Every client folder (names stay out of app code: clients/<id>/ only). */
+const CLIENTS = readdirSync(CLIENTS_DIR).filter((id) =>
+  existsSync(path.join(CLIENTS_DIR, id, "client.json")),
+);
 /** A client's first settings, as the seed writes them (optional seed blocks default to {}). */
 function seeded(id: string) {
-  const file = path.resolve(__dirname, `../../../../../../clients/${id}/client.json`);
+  const file = path.join(CLIENTS_DIR, id, "client.json");
   const raw = JSON.parse(readFileSync(file, "utf8"));
   return defaultSettings({ ...raw, seed: { social: {}, legal: {}, ...raw.seed } } as Client);
 }
 
 describe("businessErrors (shared schema)", () => {
-  it.each(["tmebd", "arvex"])("the seeded %s values have no errors", (id) => {
+  it("covers at least two clients", () => expect(CLIENTS.length).toBeGreaterThanOrEqual(2));
+  it.each(CLIENTS)("the seeded %s values have no errors", (id) => {
     expect(businessErrors(seeded(id).business)).toEqual({});
   });
   it("maps schema errors to form paths", () => {
-    const b = seeded("tmebd").business;
+    const b = seeded(CLIENTS[0]!).business;
     const bad = setPath(setPath(b, "whatsapp", "1832298761"), "emails.sales", "sales@");
     const e = businessErrors(setPath(bad, "highlights", Array(5).fill({ en: "x", bn: "" })));
     expect(e.whatsapp).toMatch(/01XXXXXXXXX/);
@@ -38,7 +44,7 @@ describe("businessErrors (shared schema)", () => {
     );
   });
   it("closing time must be after opening time", () => {
-    const b = setPath(seeded("tmebd").business, "opening_hours", [
+    const b = setPath(seeded(CLIENTS[0]!).business, "opening_hours", [
       { day: "fri", open: "20:00", close: "10:00", closed: false },
     ]);
     expect(businessErrors(b)["opening_hours.0"]).toMatch(/after/);
