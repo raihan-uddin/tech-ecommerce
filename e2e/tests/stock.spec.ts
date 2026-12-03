@@ -21,7 +21,9 @@ test("out of stock: panel, no discount signals, similar in stock only, no Add to
   // Nothing widens the page past the viewport (phones zoom out instead, so compare to the
   // configured width, not innerWidth).
   const width = page.viewportSize()!.width;
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    width,
+  );
 });
 
 test("notify me: validation, then success", async ({ page }) => {
