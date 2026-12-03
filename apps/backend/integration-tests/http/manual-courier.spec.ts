@@ -230,6 +230,40 @@ medusaIntegrationTestRunner({
         expect((await api.get("/admin/couriers", opts(writer.headers))).status).toBe(403);
       });
 
+      it("order list: a guest without email shows name and phone; no orders.view → 403", async () => {
+        const container = getContainer();
+        const { order: guest } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+          email: null,
+        });
+        const { order: withEmail } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        const manager = await staffUser(container, "order_manager");
+        const writer = await staffUser(container, "writer");
+        // The fields Medusa's order list asks for.
+        const list = (headers: object) =>
+          api.get("/admin/orders?fields=id,email,*customer,*shipping_address", opts(headers));
+        const res = await list(manager.headers);
+        expect(res.status).toBe(200);
+        type Row = { id: string; email: string | null; customer: Record<string, unknown> | null };
+        const row = (id: string) => (res.data.orders as Row[]).find((o) => o.id === id)!;
+        expect(row(guest.id).email).toBeNull();
+        expect(row(guest.id).customer).toEqual({
+          id: null,
+          has_account: false,
+          email: null,
+          first_name: "Test",
+          last_name: "Shopper · 01700000000",
+          phone: "01700000000",
+        });
+        expect(row(withEmail.id).customer).toMatchObject({ email: "shopper@example.test" });
+        expect(row(withEmail.id).customer!.id).toEqual(expect.any(String));
+        expect((await list(writer.headers)).status).toBe(403);
+      });
+
       it("pickup order: ready → one email and status; picked up → delivered with its time", async () => {
         const container = getContainer();
         const first = await placeOrder(api, container, {

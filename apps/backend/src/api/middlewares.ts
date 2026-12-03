@@ -16,6 +16,7 @@ import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { z } from "@medusajs/framework/zod";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
+import { addGuestCustomer } from "../lib/guest-customer";
 import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
@@ -413,6 +414,8 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CodCallBody)],
     },
+    // Order list: guests without a customer record show their name and phone (#801).
+    { matcher: "/admin/orders", methods: ["GET"], middlewares: [addGuestCustomer] },
     // Manual courier name for the shipment hook (workflows/hooks/shipment-courier.ts, #624).
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
