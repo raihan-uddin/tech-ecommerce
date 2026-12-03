@@ -11,6 +11,7 @@ import { customerFor } from "./auth.ts";
 import { products, region, storefront } from "./fixtures.ts";
 
 type Json = Record<string, unknown>;
+const LINE_UPDATE_DELAY_MS = 800;
 type Line = { id: string; variant_id: string; quantity: number };
 type Cart = {
   id: string;
@@ -147,9 +148,6 @@ function readBody(req: IncomingMessage): Promise<Json> {
   });
 }
 
-/** Orders placed since start: the e2e checks that a double click places one order. */
-export const orderCount = () => orders.size;
-
 /** Handles a cart/checkout/order route; returns false for any other path. */
 export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL): boolean {
   const path = url.pathname;
@@ -159,7 +157,14 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
     return true;
   };
 
-  if (path === "/__mock/orders") return (json(res, 200, { count: orderCount() }), true);
+  // Test hook: the orders placed for a phone number (checks locale metadata and double submits).
+  if (path === "/__mock/orders") {
+    const phone = url.searchParams.get("phone");
+    const list = [...orders.values()].filter(
+      (o) => (o.shipping_address as Json | null)?.phone === phone,
+    );
+    return (json(res, 200, { orders: list }), true);
+  }
 
   if (path === "/store/carts" && method === "POST") {
     return run(() => {
@@ -224,7 +229,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
   }
 
   if (sub === "line-items" && method === "POST") {
-    return run((body) => {
+    const addOrUpdate = (body: Json) => {
       // Add: the variant comes in the body; update (…/line-items/:id): from the line.
       const existing = lineId ? c.items.find((l) => l.id === lineId) : undefined;
       if (lineId && !existing) return json(res, 404, { type: "not_found", message: "line item" });
@@ -241,7 +246,9 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       if (line) line.quantity = quantity;
       else c.items.push({ id: nextId("cali"), variant_id: found.v.id, quantity });
       json(res, 200, { cart: serialize(c) });
-    });
+    };
+    // A quantity update lands late, like the ~1 s QA measured on Medusa (#758).
+    return run((body) => setTimeout(addOrUpdate, lineId ? LINE_UPDATE_DELAY_MS : 0, body));
   }
   if (sub === "line-items" && lineId && method === "DELETE") {
     c.items = c.items.filter((l) => l.id !== lineId);

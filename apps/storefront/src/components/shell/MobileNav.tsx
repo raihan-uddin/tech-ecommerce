@@ -13,7 +13,7 @@ import {
 import type { Locale } from "next-intl";
 import type { ReactNode } from "react";
 import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
-import { routes } from "../../lib/routes.ts";
+import { accountsLive, routes } from "../../lib/routes.ts";
 import { CategoryIcon } from "../CategoryIcon.tsx";
 import type { HeaderT } from "./Header.tsx";
 import { MenuButton } from "./MenuButton.tsx";
@@ -61,13 +61,15 @@ export function MobileMenu({
           <IconX size={20} />
         </button>
       </form>
-      <a
-        href={href(routes.login, locale)}
-        className={cx(row, "bg-brand-primary-soft font-semibold text-brand-primary-text", focus)}
-      >
-        <IconUser size={20} />
-        {t("login")}
-      </a>
+      {accountsLive ? (
+        <a
+          href={href(routes.login, locale)}
+          className={cx(row, "bg-brand-primary-soft font-semibold text-brand-primary-text", focus)}
+        >
+          <IconUser size={20} />
+          {t("login")}
+        </a>
+      ) : null}
       <nav aria-label={t("mainNav")}>
         <ul>
           {categories.map((c) => (
@@ -190,12 +192,14 @@ export function BottomNav({
             {t("cart")}
           </a>
         </li>
-        <li>
-          <a href={href(routes.account, locale)} className={item}>
-            <IconUser size={20} />
-            {t("account")}
-          </a>
-        </li>
+        {accountsLive ? (
+          <li>
+            <a href={href(routes.account, locale)} className={item}>
+              <IconUser size={20} />
+              {t("account")}
+            </a>
+          </li>
+        ) : null}
       </ul>
     </nav>
   );

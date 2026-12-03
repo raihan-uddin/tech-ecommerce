@@ -22,7 +22,7 @@ export function publicOrderMetadata(value: unknown): unknown {
         return [k, publicOrderMetadata(v)];
       }
       const kept = Object.entries(v)
-        .filter(([mk]) => mk in PUBLIC_METADATA)
+        .filter(([mk]) => Object.hasOwn(PUBLIC_METADATA, mk)) // not `in`: no prototype keys
         .map(([mk, mv]) => [mk, PUBLIC_METADATA[mk]!(mv)]);
       return [k, Object.fromEntries(kept)];
     }),

@@ -3,6 +3,8 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { MATRIX } from "../../src/lib/rbac/matrix";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
@@ -414,6 +416,42 @@ medusaIntegrationTestRunner({
           expect(lines.join("")).not.toMatch(/do-not-log|x@y\.z/);
         });
 
+        it("#739: the admin shell a Settings page loads never 403s, so the admin never retries", async () => {
+          const writer = await staffUser(getContainer(), "writer");
+          // What the 2.23.1 dashboard loads on a Settings page (QA probe), in one pass.
+          const shell = [
+            "/admin/users/me",
+            "/admin/stores",
+            "/admin/feature-flags",
+            "/admin/modules",
+            "/admin/me/permissions",
+            "/admin/notifications",
+            "/admin/layouts/configurations",
+            "/admin/layouts/settings.sidebar/configuration",
+            "/admin/layouts/topbar/configuration",
+            "/admin/search-indexes",
+            "/admin/cloud/announcements",
+          ];
+          expect(shell.length).toBeLessThan(30);
+          for (const path of shell) {
+            const status = (await call("get", path, writer.headers)).status;
+            // 200, or 404 where an optional module is absent: anything but a 403 retry.
+            expect([path, status === 403]).toEqual([path, false]);
+          }
+          // Writes on the same routes stay Owner only.
+          for (const [method, path] of [
+            ["post", "/admin/layouts/topbar/configuration"],
+            ["post", "/admin/search-indexes/products/reindex"],
+          ] as const) {
+            expect([path, (await call(method, path, writer.headers)).status]).toEqual([path, 403]);
+          }
+          const del = await api.delete("/admin/layouts/topbar/configuration", {
+            headers: writer.headers,
+            validateStatus: () => true,
+          });
+          expect(del.status).toBe(403);
+        });
+
         it("fallback: unmapped routes are Owner only, in any case", async () => {
           const manager = await staffUser(getContainer(), "manager");
           const owner = await staffUser(getContainer(), "owner");
@@ -472,6 +510,171 @@ medusaIntegrationTestRunner({
             (await call("post", `/admin/users/${a.user.id}/role`, c.headers, { role: "manager" }))
               .status,
           ).toBe(200);
+        });
+
+        it("#659 P1: a failed Developer assignment never leaves an active Developer", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const toDev = (id: string) =>
+            call("post", `/admin/users/${id}/role`, owner.headers, { role: "developer" });
+
+          // Switching off fails: the role is not changed.
+          const a = await staffUser(container, "support_readonly");
+          const off = jest
+            .spyOn(rbac, "setUserDisabled")
+            .mockRejectedValueOnce(new Error("forced"));
+          expect((await toDev(a.user.id)).status).toBeGreaterThanOrEqual(400);
+          off.mockRestore();
+          expect(await rbac.getAccess(a.user.id)).toMatchObject({
+            role: "support_readonly",
+            disabled: false,
+          });
+
+          // Setting the role fails after the switch-off: the switch is put back, role unchanged.
+          const b = await staffUser(container, "support_readonly");
+          const set = jest.spyOn(rbac, "setUserRole").mockRejectedValueOnce(new Error("forced"));
+          expect((await toDev(b.user.id)).status).toBeGreaterThanOrEqual(400);
+          set.mockRestore();
+          expect(await rbac.getAccess(b.user.id)).toMatchObject({
+            role: "support_readonly",
+            disabled: false,
+          });
+
+          // The happy path still gives a switched-off Developer.
+          expect((await toDev(b.user.id)).status).toBe(200);
+          expect(await rbac.getAccess(b.user.id)).toMatchObject({
+            role: "developer",
+            disabled: true,
+          });
+        });
+
+        it("#659 P1: two parallel deletes of the last two Owners: exactly one succeeds", async () => {
+          const container = getContainer();
+          const a = await staffUser(container, "owner");
+          const b = await staffUser(container, "owner");
+          // Slow the core delete down, so both requests overlap between check and delete.
+          const users = container.resolve(Modules.USER);
+          const original = users.softDeleteUsers.bind(users);
+          const slow = jest
+            .spyOn(users, "softDeleteUsers")
+            .mockImplementation(async (...args: Parameters<typeof original>) => {
+              await new Promise((r) => setTimeout(r, 500));
+              return original(...args);
+            });
+          const del = (target: string, headers: object) =>
+            api.delete(`/admin/users/${target}`, { headers, validateStatus: () => true });
+          const results = await Promise.all([del(b.user.id, a.headers), del(a.user.id, b.headers)]);
+          slow.mockRestore();
+          expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+          const left = await users.listUsers({ id: [a.user.id, b.user.id] });
+          expect(left).toHaveLength(1);
+        });
+
+        it("#659: a failed core delete releases the Owner lock at once", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const other = await staffUser(container, "support_readonly");
+          // Medusa answers 200 for an unknown id, so force the core delete itself to fail
+          // (its workflow soft-deletes the user).
+          const users = container.resolve(Modules.USER);
+          const broken = jest
+            .spyOn(users, "softDeleteUsers")
+            .mockRejectedValueOnce(new Error("forced"));
+          const del = await api.delete(`/admin/users/${other.user.id}`, {
+            headers: owner.headers,
+            validateStatus: () => true,
+          });
+          broken.mockRestore();
+          expect(del.status).toBeGreaterThanOrEqual(400);
+          expect(await users.listUsers({ id: other.user.id })).toHaveLength(1);
+          const started = Date.now();
+          const res = await call("post", `/admin/users/${other.user.id}/role`, owner.headers, {
+            role: "manager",
+          });
+          expect(res.status).toBe(200);
+          expect(Date.now() - started).toBeLessThan(2000);
+        });
+
+        it("#659: a rollback that would leave no active Owner keeps the change and logs it", async () => {
+          const container = getContainer();
+          const a = await staffUser(container, "owner");
+          const x = await staffUser(container, "manager");
+          const warn = jest.spyOn(container.resolve(ContainerRegistrationKeys.LOGGER), "warn");
+          // While X is being made Owner, A is switched off; then the audit write fails.
+          const fail = jest
+            .spyOn(container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE), "createAuditEntries")
+            .mockImplementationOnce(async () => {
+              await rbac.setUserDisabled(a.user.id, true);
+              throw new Error("audit down");
+            });
+          const res = await call("post", `/admin/users/${x.user.id}/role`, a.headers, {
+            role: "owner",
+          });
+          fail.mockRestore();
+          expect(res.status).toBeGreaterThanOrEqual(400);
+          expect((await rbac.getAccess(x.user.id)).role).toBe("owner");
+          expect(warn.mock.calls.flat().join(" ")).toMatch(/rollback of role\.change .* skipped/);
+          warn.mockRestore();
+
+          // With another active Owner, the same failure is rolled back as usual.
+          const y = await staffUser(container, "manager");
+          const fail2 = jest
+            .spyOn(container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE), "createAuditEntries")
+            .mockRejectedValueOnce(new Error("audit down"));
+          const res2 = await call("post", `/admin/users/${y.user.id}/role`, x.headers, {
+            role: "owner",
+          });
+          fail2.mockRestore();
+          expect(res2.status).toBeGreaterThanOrEqual(400);
+          expect((await rbac.getAccess(y.user.id)).role).toBe("manager");
+        });
+
+        it("#659 P1: list caps hold at the layer the core handler reads (rows, not just metadata)", async () => {
+          const container = getContainer();
+          const sales = await staffUser(container, "sales_showroom");
+          const accounts = await staffUser(container, "accounts");
+          await container
+            .resolve(Modules.CUSTOMER)
+            .createCustomers(
+              Array.from({ length: 60 }, (_, n) => ({ email: `cap${n}@example.test` })),
+            );
+          await container.resolve(Modules.ORDER).createOrders(
+            Array.from({ length: 60 }, (_, n) => ({
+              currency_code: "bdt",
+              email: `cap${n}@example.test`,
+              items: [{ title: "Camera", quantity: 1, unit_price: 100 }],
+            })),
+          );
+          await container.resolve(Modules.ORDER).createOrders(
+            Array.from({ length: 60 }, (_, n) => ({
+              currency_code: "bdt",
+              email: `draft${n}@example.test`,
+              status: "draft" as const,
+              is_draft_order: true,
+              items: [{ title: "Camera", quantity: 1, unit_price: 100 }],
+            })),
+          );
+          for (const [list, rows] of [
+            ["/admin/customers", "customers"],
+            ["/admin/orders", "orders"],
+            ["/admin/draft-orders", "draft_orders"],
+          ] as const) {
+            for (const q of ["limit=1000", "limit=1000&limit=1000", "limit=-1", "limit=0"]) {
+              const res = await call("get", `${list}?${q}`, sales.headers);
+              expect([list, q, res.status]).toEqual([list, q, 200]);
+              expect(res.data[rows].length).toBeLessThanOrEqual(50);
+              expect(res.data[rows].length).toBeGreaterThan(0);
+            }
+            for (const q of ["offset=500", "offset=200", "offset=0&offset=500", "offset=-1"]) {
+              expect([list, q, (await call("get", `${list}?${q}`, sales.headers)).status]).toEqual([
+                list,
+                q,
+                403,
+              ]);
+            }
+            const all = await call("get", `${list}?limit=1000`, accounts.headers);
+            expect(all.data[rows].length).toBeGreaterThanOrEqual(60);
+          }
         });
 
         it("B2: Writer edits text and SEO title only; not status, handle or noindex", async () => {

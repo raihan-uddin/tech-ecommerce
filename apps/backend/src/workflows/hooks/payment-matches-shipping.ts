@@ -1,16 +1,19 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { assertNotCallForPrice } from "../../lib/call-for-price";
 import { paymentShippingError } from "../../lib/payment-rule";
 
 /**
  * #625 launch rule, enforced on the server at checkout (the storefront only hides options):
  * pay at showroom needs store pickup, and cash on delivery needs home delivery.
+ * Also refuses a cart holding a call-for-price item (#719; this is the hook's one handler).
  */
 completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
   const { data: carts } = await query.graph({
     entity: "cart",
     fields: [
+      "items.variant_id",
       "shipping_methods.shipping_option_id",
       "payment_collection.payment_sessions.provider_id",
       "payment_collection.payment_sessions.status",
@@ -19,10 +22,15 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   });
   const row = carts[0] as
     | {
+        items?: { variant_id: string | null }[];
         shipping_methods?: { shipping_option_id?: string | null }[];
         payment_collection?: { payment_sessions?: { provider_id: string; status: string }[] };
       }
     | undefined;
+  await assertNotCallForPrice(
+    container,
+    (row?.items ?? []).map((i) => i.variant_id),
+  );
 
   const optionIds = (row?.shipping_methods ?? [])
     .map((m) => m.shipping_option_id)

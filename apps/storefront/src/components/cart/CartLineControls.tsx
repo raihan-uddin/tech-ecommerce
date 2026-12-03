@@ -4,6 +4,7 @@ import { QuantityStepper } from "@technova/ui";
 import { IconTrash } from "@technova/ui/icons";
 import { startTransition, useActionState } from "react";
 import { removeLine, updateLine, type LineState } from "../../lib/actions/cart.ts";
+import { useCartPending } from "./CartPending.tsx";
 
 export interface CartLineLabels {
   quantity: string;
@@ -34,6 +35,8 @@ export function CartLineControls({
   const [removed, remove, removing] = useActionState<LineState, FormData>(removeLine, {
     status: "idle",
   });
+  // Checkout waits while this line is saving (#758).
+  useCartPending(updating || removing);
   const failed = [updated.status, removed.status].find((s) => s !== "idle");
   return (
     <div className="flex flex-col gap-1.5">

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import Redis from "ioredis";
 
@@ -15,6 +15,12 @@ export type RateLimit = {
   /** Values from the validated body to count separately (normalised email, phone …). */
   identifiers?: (req: MedusaRequest) => (string | null | undefined)[];
   perIdentifier?: number;
+  /**
+   * Count only responses with these status codes (e.g. [401] = failed logins): every request is
+   * counted while it runs, and the count is given back when it ends with another status.
+   * Default: every request counts.
+   */
+  countStatuses?: number[];
 };
 
 let redis: Redis | null | undefined;
@@ -72,12 +78,43 @@ async function hit(key: string, windowSec: number): Promise<number> {
   return ++entry.n;
 }
 
+/** Takes back one hit on `key` (only while its window is still open). */
+async function unhit(key: string): Promise<void> {
+  const r = client();
+  if (r) {
+    try {
+      // DECR only an existing key: on an expired one it would make a counter with no expiry.
+      await r.eval(
+        "if redis.call('exists', KEYS[1]) == 1 then return redis.call('decr', KEYS[1]) end return 0",
+        1,
+        key,
+      );
+      return;
+    } catch {
+      // Redis down: fall through to this process's counters.
+    }
+  }
+  const entry = memory.get(key);
+  if (entry && entry.resetAt > Date.now() && entry.n > 0) entry.n--;
+}
+
 /** Test helper: clears the in-memory counters. */
 export function resetRateLimits() {
   memory.clear();
 }
 
-const digest = (v: string) => createHash("sha256").update(v).digest("hex").slice(0, 32);
+let keySecret: Buffer | undefined;
+/**
+ * Keyed hash of an identifier, so a Redis dump cannot be matched against the small space of
+ * BD mobile numbers. The key is derived from COOKIE_SECRET (required in production by
+ * medusa-config.ts; "local-dev-only" there in dev and tests).
+ */
+const digest = (v: string) => {
+  keySecret ??= createHash("sha256")
+    .update(`technova:rate-limit:${process.env.COOKIE_SECRET || "local-dev-only"}`)
+    .digest();
+  return createHmac("sha256", keySecret).update(v).digest("hex").slice(0, 32);
+};
 
 export function rateLimit(opts: RateLimit) {
   return async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
@@ -86,14 +123,25 @@ export function rateLimit(opts: RateLimit) {
       // Hashed, so no personal data sits in Redis keys.
       if (id) keys.push([`rl:${opts.name}:id:${digest(id)}`, opts.perIdentifier ?? opts.perIp]);
     }
+    // With countStatuses every attempt is counted on the way in (atomic, so a burst of parallel
+    // requests cannot slip past the limit) and given back when its answer is not counted.
+    const statuses = opts.countStatuses;
+    const counted: string[] = [];
     for (const [key, limit] of keys) {
+      counted.push(key);
       if ((await hit(key, opts.windowSec)) > limit) {
+        if (statuses) for (const k of counted) void unhit(k);
         res.setHeader("Retry-After", String(opts.windowSec));
         res
           .status(429)
           .json({ type: "too_many_requests", message: "Too many requests. Try later." });
         return;
       }
+    }
+    if (statuses) {
+      res.on("finish", () => {
+        if (!statuses.includes(res.statusCode)) for (const [key] of keys) void unhit(key);
+      });
     }
     next();
   };

@@ -1,10 +1,18 @@
-// Locale-free paths of app-owned pages, in one place. Search (Day 3), cart and account (Day 4)
-// and the info pages (Payload, Day 3-4) land before go-live; until then these links 404.
+// Locale-free paths of app-owned pages, in one place. The info pages (about … track-order) are
+// Markdown per client (lib/content.ts); a client without the file gets no link.
+
+/**
+ * Account and sign-in links (header, mobile menu, bottom bar) stay hidden until the account
+ * pages exist (#757). The sign-in PR (#736, #214-#216) sets this to true.
+ */
+export const accountsLive = false;
+
 export const routes = {
   home: "/",
   search: "/search",
   cart: "/cart",
   checkout: "/checkout",
+  orderConfirmed: "/order-confirmed",
   account: "/account",
   login: "/account/login",
   register: "/account/register",

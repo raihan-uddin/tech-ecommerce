@@ -1,0 +1,99 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+
+/**
+ * Stock state (#182, data-model.md §2.6, modules-and-apis §1.4): the available quantity
+ * (stocked − reserved, summed over stock locations) against `shop_settings.stock.in_stock_min`
+ * (default 4): ≥ min → in stock; 1 … min−1 → low (with the count); 0 → out of stock.
+ * The exact quantity never leaves the API: customers see the state, and the count only when low.
+ */
+/** Store API and search index values (storefront contract, product-owner decision 3 Dec). */
+export type StockState = "in" | "low" | "out";
+export type Stock = { stock_state: StockState; low_stock_qty?: number };
+
+export const DEFAULT_IN_STOCK_MIN = 4;
+const SHOP_SETTINGS_MODULE = "shop_settings"; // #367; optional until that module is installed
+
+/** `null` quantity = stock not tracked (manage_inventory off): always in stock. */
+export function stockOf(qty: number | null, inStockMin = DEFAULT_IN_STOCK_MIN): Stock {
+  if (qty === null || qty >= inStockMin) return { stock_state: "in" };
+  if (qty <= 0) return { stock_state: "out" };
+  return { stock_state: "low", low_stock_qty: qty };
+}
+
+/** `in_stock_min` from shop settings, or the default when unset or the module is absent. */
+export async function inStockMin(container: MedusaContainer): Promise<number> {
+  if (!container.hasRegistration(SHOP_SETTINGS_MODULE)) return DEFAULT_IN_STOCK_MIN;
+  const settings = container.resolve<{
+    getSetting(key: string): Promise<{ in_stock_min?: number } | null>;
+  }>(SHOP_SETTINGS_MODULE);
+  const min = (await settings.getSetting("stock"))?.in_stock_min;
+  return typeof min === "number" && min >= 1 ? min : DEFAULT_IN_STOCK_MIN;
+}
+
+type VariantRow = {
+  id: string;
+  product_id: string;
+  manage_inventory?: boolean | null;
+  inventory_items?: {
+    required_quantity?: number | null;
+    inventory?: {
+      location_levels?: { stocked_quantity?: unknown; reserved_quantity?: unknown }[] | null;
+    } | null;
+  }[];
+};
+
+/** Units a variant can sell now; null when its stock is not tracked. */
+function variantQty(v: VariantRow): number | null {
+  if (v.manage_inventory === false) return null;
+  const items = v.inventory_items ?? [];
+  if (!items.length) return 0;
+  return Math.min(
+    ...items.map((it) => {
+      const available = (it.inventory?.location_levels ?? []).reduce(
+        (n, l) => n + Number(l.stocked_quantity ?? 0) - Number(l.reserved_quantity ?? 0),
+        0,
+      );
+      return Math.max(0, Math.floor(available / Math.max(1, it.required_quantity ?? 1)));
+    }),
+  );
+}
+
+export type ProductStock = Stock & { variants: Record<string, Stock> };
+
+/** Stock state of each product (variants summed) and of each of its variants. */
+export async function getStockState(
+  container: MedusaContainer,
+  productIds: string[],
+): Promise<Record<string, ProductStock>> {
+  if (!productIds.length) return {};
+  const [min, { data }] = await Promise.all([
+    inStockMin(container),
+    container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "product_variant",
+      fields: [
+        "id",
+        "product_id",
+        "manage_inventory",
+        "inventory_items.required_quantity",
+        "inventory_items.inventory.location_levels.stocked_quantity",
+        "inventory_items.inventory.location_levels.reserved_quantity",
+      ],
+      filters: { product_id: productIds },
+    }),
+  ]);
+  const out: Record<string, ProductStock> = {};
+  const totals: Record<string, number | null> = {};
+  for (const v of data as VariantRow[]) {
+    const qty = variantQty(v);
+    out[v.product_id] ??= { stock_state: "out", variants: {} };
+    out[v.product_id]!.variants[v.id] = stockOf(qty, min);
+    const prev = totals[v.product_id];
+    totals[v.product_id] = prev === null || qty === null ? null : (prev ?? 0) + qty;
+  }
+  for (const id of productIds) {
+    const variants = out[id]?.variants ?? {};
+    out[id] = { ...stockOf(id in totals ? totals[id]! : 0, min), variants };
+  }
+  return out;
+}

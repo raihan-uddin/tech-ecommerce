@@ -11,7 +11,8 @@ import { medusa } from "../medusa.ts";
 
 // Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
 // Medusa checks stock and price on every call: a quantity above stock, or a call-for-price variant
-// (it has no cash price), is refused there and shown as an error here.
+// (refused by the backend's cart hooks with "This item is call for price", #719, even if it still
+// has a cash price), is refused there and shown as an error here.
 
 const MAX_QUANTITY = 999;
 

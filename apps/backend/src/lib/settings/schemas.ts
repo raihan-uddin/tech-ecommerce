@@ -20,6 +20,7 @@ type Validation = { ok: true; value: Record<string, unknown> } | { ok: false; er
 type SettingsPackage = {
   validateSetting(key: string, value: unknown): Validation;
   defaultSettings(client: unknown): Record<SettingKey, Record<string, unknown>>;
+  COURIER_SLUGS: readonly string[];
 };
 
 const specifier: string = "@technova/clients/settings";
@@ -28,6 +29,8 @@ const pkg = require(specifier) as SettingsPackage;
 
 export const validateSetting = pkg.validateSetting;
 export const defaultSettings = pkg.defaultSettings;
+/** Couriers with a tracking URL template (#684); the shipment form adds "other". */
+export const COURIER_SLUGS = pkg.COURIER_SLUGS;
 
 export const isSettingKey = (k: string): k is SettingKey =>
   (SETTING_KEYS as readonly string[]).includes(k);

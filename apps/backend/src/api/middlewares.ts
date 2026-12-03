@@ -5,17 +5,34 @@ import {
 } from "@medusajs/framework/http";
 import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
+import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
+import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route";
+import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
+import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
+import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { z } from "@medusajs/framework/zod";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
+import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
+import {
+  customerPhoneGuard,
+  identifierKey,
+  LoginBody,
+  RegisterBody,
+  ResetBody,
+  resolveLoginIdentifier,
+  tokenFromBody,
+  UpdateBody,
+} from "../lib/phonepass";
 import { rateLimit } from "../lib/rate-limit";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { protectLastOwner } from "../lib/rbac/owners";
+import { addStoreStock } from "../lib/store-stock";
 
 /**
  * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
@@ -30,7 +47,7 @@ import { protectLastOwner } from "../lib/rbac/owners";
 export const STORE_PRODUCT_LINK_FIELDS: Record<string, readonly string[]> = {
   brand: ["id", "name", "handle", "logo_url"],
   attribute_values: ["value_text", "value_list", "value_number", "value_bool"],
-  "attribute_values.attribute": ["key", "label", "unit", "type"],
+  "attribute_values.attribute": ["key", "label", "unit", "type", "options"],
   "variants.price_info": ["call_for_price", "card_amount"],
 };
 
@@ -52,6 +69,45 @@ export function linkedStoreFields(fieldsParam: unknown): string[] {
   });
 }
 
+/**
+ * Manual courier (#624): a shipment needs the tracking number the courier gave. Core Medusa
+ * accepts a shipment without labels, so it is refused here with a clear message.
+ */
+export function requireTrackingNumber(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  type Label = { tracking_number?: unknown; tracking_url?: unknown };
+  const labels = (req.body as { labels?: Label[] } | undefined)?.labels;
+  const ok =
+    Array.isArray(labels) &&
+    labels.length > 0 &&
+    labels.every((l) => typeof l?.tracking_number === "string" && l.tracking_number.trim());
+  if (!ok) {
+    res.status(400).json({
+      type: "invalid_data",
+      message: "Enter the courier's tracking number before marking the order shipped.",
+    });
+    return;
+  }
+  // Only http(s) tracking links are stored (they end up in emails and the account page).
+  const unsafe = labels.some(
+    (l) =>
+      typeof l.tracking_url === "string" &&
+      l.tracking_url.trim() !== "" &&
+      !/^https?:\/\//i.test(l.tracking_url.trim()),
+  );
+  if (unsafe) {
+    res.status(400).json({
+      type: "invalid_data",
+      message: "The tracking URL must start with http:// or https://.",
+    });
+    return;
+  }
+  next();
+}
+
 function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) {
   const extra = linkedStoreFields(req.query.fields);
   if (extra.length && req.queryConfig?.fields) {
@@ -60,8 +116,72 @@ function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
   next();
 }
 
+/** Raw body field as a rate-limit key (runs before validation, so it may be anything). */
+const bodyKey = (field: string) => (req: MedusaRequest) => [
+  identifierKey((req.body as Record<string, unknown> | undefined)?.[field]),
+];
+
+/** 405 for a method a route must not serve (customer password logins are POST only). */
+function methodNotAllowed(_req: MedusaRequest, res: MedusaResponse) {
+  res.setHeader("Allow", "POST");
+  res.status(405).json({ type: "not_allowed", message: "Method not allowed." });
+}
+
+/** Drops `email` from the invite-accept body, so the user is created with the invite's email. */
+function inviteEmailOnly(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) {
+  for (const body of [req.body, (req as { validatedBody?: unknown }).validatedBody]) {
+    if (body && typeof body === "object") delete (body as { email?: unknown }).email;
+  }
+  next();
+}
+
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
+
+/**
+ * A staff save of `seo_noindex` through the core product route makes the flag staff-owned: the
+ * loader's `seo_noindex_auto` reasons are deleted (empty string = remove, Medusa merges
+ * metadata), so neither a re-import nor `import:images` changes it afterwards (#65).
+ */
+export function staffOwnsNoindex(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  // Core validation may already have run (validatedBody) or not (body): mark both.
+  for (const b of [req.body, req.validatedBody]) {
+    const meta = (b as { metadata?: unknown } | undefined)?.metadata;
+    if (meta && typeof meta === "object" && !Array.isArray(meta) && "seo_noindex" in meta) {
+      (meta as Record<string, unknown>).seo_noindex_auto = "";
+    }
+  }
+  next();
+}
+
+/** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
+export function hideLoaderMetadata(
+  _req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const strip = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(strip);
+    if (!v || typeof v !== "object" || v instanceof Date) return v;
+    return Object.fromEntries(
+      Object.entries(v).map(([k, x]) => {
+        if (k === "metadata" && x && typeof x === "object" && !Array.isArray(x)) {
+          const rest = { ...(x as Record<string, unknown>) };
+          delete rest.seo_noindex_auto;
+          return [k, rest];
+        }
+        return [k, strip(x)];
+      }),
+    );
+  };
+  const json = res.json.bind(res);
+  res.json = (body: unknown) => json(strip(body));
+  next();
+}
 
 export default defineMiddlewares({
   routes: [
@@ -86,15 +206,65 @@ export default defineMiddlewares({
       middlewares: [requireKeys("refunds.create")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    { matcher: "/admin/products/:id", methods: ["POST"], middlewares: [staffOwnsNoindex] },
     {
       matcher: "/admin/users/:id/role",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AssignRoleBody)],
     },
     {
+      matcher: "/admin/brands",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CreateBrandBody)],
+    },
+    {
+      matcher: "/admin/brands/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateBrandBody)],
+    },
+    {
+      matcher: "/admin/products/:id/attributes",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SetProductAttributesBody)],
+    },
+    // The product's brand (#299): POST /admin/products/:id {additional_data: {brand_id}}.
+    {
+      matcher: "/admin/products/:id",
+      methods: ["POST"],
+      additionalDataValidator: { brand_id: z.string().min(1).max(100).nullable().optional() },
+    },
+    {
+      matcher: "/admin/staff/invites",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CreateStaffInviteBody)],
+    },
+    // The new staff account always gets the invited email (the role is recorded per invite).
+    { matcher: "/admin/invites/accept", methods: ["POST"], middlewares: [inviteEmailOnly] },
+    {
+      matcher: "/admin/variants/:id/pricing",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SetPriceInfoBody)],
+    },
+    {
       matcher: "/admin/variants/:id/cost",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetCostBody)],
+    },
+    {
+      matcher: "/admin/integrations/:slug",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateConnectorBody)],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
+      methods: ["POST"],
+      middlewares: [requireTrackingNumber],
+    },
+    {
+      // Own orders only (#624): the route also checks the order's customer.
+      matcher: "/store/orders/:id/tracking",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
     },
     {
       matcher: "/admin/demand/alerts/:id",
@@ -147,6 +317,97 @@ export default defineMiddlewares({
         }),
       ],
     },
+    // Customer phone + password login (#213, src/lib/phonepass.ts). Windows of 15 min; per-IP
+    // limits are higher than per-number ones because many mobile users share one (CGNAT) IP.
+    {
+      matcher: "/auth/customer/phonepass/register",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({
+          name: "phonepass-register",
+          windowSec: 900,
+          perIp: 20,
+          perIdentifier: 5,
+          identifiers: bodyKey("phone"),
+        }),
+        validateAndTransformBody(RegisterBody),
+      ],
+    },
+    {
+      // Login: only failed attempts (401) count; 5 per phone/email in 15 min, then 429.
+      matcher: "/auth/customer/phonepass",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({
+          name: "phonepass-login",
+          windowSec: 900,
+          perIp: 30,
+          perIdentifier: 5,
+          countStatuses: [401],
+          identifiers: bodyKey("identifier"),
+        }),
+        validateAndTransformBody(LoginBody),
+        resolveLoginIdentifier,
+        // Again on the account's number, so its phone and its email share one counter.
+        rateLimit({
+          name: "phonepass-login-account",
+          windowSec: 900,
+          perIp: 30,
+          perIdentifier: 5,
+          countStatuses: [401],
+          identifiers: bodyKey("identifier"),
+        }),
+      ],
+    },
+    {
+      // Core also logs in on GET, with a JSON body, past every limit above: refuse it.
+      // (Customer emailpass is off: authMethodsPerActor in medusa-config.ts.)
+      matcher: "/auth/customer/phonepass",
+      methods: ["GET"],
+      middlewares: [methodNotAllowed],
+    },
+    {
+      matcher: "/auth/customer/emailpass",
+      methods: ["GET"],
+      middlewares: [methodNotAllowed],
+    },
+    {
+      matcher: "/auth/customer/phonepass/reset-password",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({
+          name: "phonepass-reset",
+          windowSec: 900,
+          perIp: 10,
+          perIdentifier: 3,
+          identifiers: bodyKey("identifier"),
+        }),
+        validateAndTransformBody(ResetBody),
+      ],
+    },
+    {
+      matcher: "/auth/customer/phonepass/update",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "phonepass-update", windowSec: 900, perIp: 10 }),
+        validateAndTransformBody(UpdateBody),
+        tokenFromBody,
+      ],
+    },
+    // One account per mobile number; a phonepass customer's phone is their login.
+    {
+      matcher: "/store/customers",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"], { allowUnregistered: true }),
+        customerPhoneGuard,
+      ],
+    },
+    {
+      matcher: "/store/customers/me",
+      methods: ["POST"],
+      middlewares: [authenticate("customer", ["session", "bearer"]), customerPhoneGuard],
+    },
     {
       matcher: "/admin/orders/:id/cod-call",
       methods: ["POST"],
@@ -159,11 +420,23 @@ export default defineMiddlewares({
       additionalDataValidator: { courier: z.string().trim().max(60).optional() },
     },
     // Customers never see staff metadata (COD call notes …) on their orders: allowlist only.
+    // Shoppers may set only locale and note on a cart; it becomes the order's metadata (#720).
+    { matcher: "/store/carts", methods: ["POST"], middlewares: [cartMetadataAllowlist] },
+    { matcher: "/store/carts/:id", methods: ["POST"], middlewares: [cartMetadataAllowlist] },
     { matcher: "/store/orders", middlewares: [stripPrivateOrderMetadata] },
     { matcher: "/store/orders/*", middlewares: [stripPrivateOrderMetadata] },
     { matcher: "/store/customers/me/orders", middlewares: [stripPrivateOrderMetadata] },
     { matcher: "/store/customers/me/orders/*", middlewares: [stripPrivateOrderMetadata] },
-    { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields] },
-    { matcher: "/store/products/:id", methods: ["GET"], middlewares: [addLinkedFields] },
+    // Stock state instead of the exact quantity (#182); loader bookkeeping hidden (#65).
+    {
+      matcher: "/store/products",
+      methods: ["GET"],
+      middlewares: [addLinkedFields, addStoreStock, hideLoaderMetadata],
+    },
+    {
+      matcher: "/store/products/:id",
+      methods: ["GET"],
+      middlewares: [addLinkedFields, addStoreStock, hideLoaderMetadata],
+    },
   ],
 });

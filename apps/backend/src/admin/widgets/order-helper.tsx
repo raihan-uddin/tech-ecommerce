@@ -1,0 +1,403 @@
+import { defineWidgetConfig } from "@medusajs/admin-sdk";
+import type { AdminOrder, DetailWidgetProps } from "@medusajs/framework/types";
+import {
+  Badge,
+  Button,
+  Container,
+  Input,
+  Label,
+  Select,
+  Switch,
+  Text,
+  Textarea,
+  toast,
+} from "@medusajs/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Help, PageHeader } from "../components/notices";
+import { shortDate } from "../lib/dates";
+import { useLang, type Text as Pair } from "../lib/i18n";
+import {
+  callBy,
+  codCallBody,
+  COD_OUTCOMES,
+  codCalls,
+  codStatus,
+  courierName,
+  courierToSave,
+  isCodOrder,
+  isPickupOrder,
+  OTHER_COURIER,
+  pickupReady,
+  shipmentBody,
+  trackingUrlError,
+  waitingForCourier,
+  withPickupReady,
+  type CodOutcome,
+  type Courier,
+  type Fulfillment,
+  type Metadata,
+} from "../lib/orders";
+import { usePermissions } from "../lib/permissions";
+import { apiGet, apiPost, errorText } from "../lib/sdk";
+
+type OrderView = {
+  id: string;
+  metadata: Metadata;
+  fulfillments?: Fulfillment[];
+  shipping_methods?: { shipping_option_id?: string | null }[];
+  payment_collections?: { payment_sessions?: { provider_id: string }[] }[];
+};
+type Loaded = { order: OrderView; pickup: boolean; cod: boolean; me: string };
+
+const FIELDS =
+  "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions";
+
+async function load(id: string): Promise<Loaded> {
+  const [{ order }, { user }] = await Promise.all([
+    apiGet<{ order: OrderView }>(`/admin/orders/${id}`, { fields: FIELDS }),
+    apiGet<{ user: { email: string } }>("/admin/users/me"),
+  ]);
+  const optionIds = (order.shipping_methods ?? [])
+    .map((m) => m.shipping_option_id)
+    .filter((x): x is string => !!x);
+  const codes = await Promise.all(
+    optionIds.map((o) =>
+      apiGet<{ shipping_option: { type?: { code?: string } } }>(`/admin/shipping-options/${o}`)
+        .then((r) => r.shipping_option.type?.code)
+        .catch(() => undefined),
+    ),
+  );
+  const providers = (order.payment_collections ?? []).flatMap((c) =>
+    (c.payment_sessions ?? []).map((s) => s.provider_id),
+  );
+  return { order, pickup: isPickupOrder(codes), cod: isCodOrder(providers), me: user.email };
+}
+
+function useSaveMetadata(orderId: string, okMessage: Pair) {
+  const { t } = useLang();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (metadata: Record<string, unknown>) =>
+      apiPost(`/admin/orders/${orderId}`, { metadata }),
+    onSuccess: () => {
+      toast.success(t(okMessage));
+      qc.invalidateQueries({ queryKey: ["order-helper", orderId] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+}
+
+function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
+  const { lang, t } = useLang();
+  const { order } = data;
+  const [outcome, setOutcome] = useState<CodOutcome | null>(null);
+  const [note, setNote] = useState("");
+  const body = codCallBody(outcome, note);
+  const qc = useQueryClient();
+  const save = useMutation({
+    // The server appends the call with the staff member and time (#701), under a lock per order.
+    mutationFn: () => apiPost(`/admin/orders/${order.id}/cod-call`, body!),
+    onSuccess: () => {
+      toast.success(t({ en: "Call saved", bn: "কলের তথ্য সেভ হয়েছে" }));
+      setOutcome(null);
+      setNote("");
+      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const calls = codCalls(order.metadata);
+  const status = codStatus(order.metadata);
+  return (
+    <div lang={lang} className="flex flex-col gap-y-3 px-6 py-4">
+      <div className="flex items-center justify-between">
+        <Text weight="plus">
+          {t({ en: "COD confirmation call", bn: "ক্যাশ অন ডেলিভারি কনফার্মেশন কল" })}
+        </Text>
+        {status ? (
+          <Badge size="2xsmall" color={COD_OUTCOMES[status].color}>
+            {t(COD_OUTCOMES[status].label)}
+          </Badge>
+        ) : (
+          <Badge size="2xsmall" color="orange">
+            {t({ en: "Not called yet", bn: "এখনো কল করা হয়নি" })}
+          </Badge>
+        )}
+      </div>
+      <Help
+        en="Phone the customer before shipping a Cash on Delivery order."
+        bn="ক্যাশ অন ডেলিভারি অর্ডার পাঠানোর আগে গ্রাহককে ফোন করুন।"
+      />
+      {calls.length > 0 && (
+        <ul className="flex flex-col gap-y-1">
+          {calls.map((c, i) => (
+            <li key={i}>
+              <Text size="xsmall" className="text-ui-fg-subtle">
+                {shortDate(c.at, lang)} · {callBy(c)} ·{" "}
+                {COD_OUTCOMES[c.outcome] ? t(COD_OUTCOMES[c.outcome].label) : c.outcome}
+              </Text>
+              {c.note && <Text size="small">{c.note}</Text>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <div className="flex flex-col gap-y-2">
+          <Select value={outcome ?? ""} onValueChange={(v) => setOutcome(v as CodOutcome)}>
+            <Select.Trigger aria-label={t({ en: "Call result", bn: "কলের ফলাফল" })}>
+              <Select.Value placeholder={t({ en: "Choose a result…", bn: "ফলাফল বেছে নিন…" })} />
+            </Select.Trigger>
+            <Select.Content>
+              {(Object.keys(COD_OUTCOMES) as CodOutcome[]).map((k) => (
+                <Select.Item key={k} value={k}>
+                  {t(COD_OUTCOMES[k].label)}
+                </Select.Item>
+              ))}
+            </Select.Content>
+          </Select>
+          <Textarea
+            aria-label={t({ en: "Call note", bn: "কলের নোট" })}
+            rows={2}
+            placeholder={t({
+              en: "Note (only staff see this)",
+              bn: "নোট (শুধু স্টাফরা দেখতে পাবেন)",
+            })}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <div className="flex justify-end">
+            <Button
+              size="small"
+              disabled={!body}
+              isLoading={save.isPending}
+              onClick={() => save.mutate()}
+            >
+              {t({ en: "Save call", bn: "কল সেভ করুন" })}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; couriers: Courier[] }) {
+  const { t } = useLang();
+  const qc = useQueryClient();
+  const [code, setCode] = useState<string>(couriers[0]?.code ?? "");
+  const [otherName, setOtherName] = useState("");
+  const [tracking, setTracking] = useState("");
+  const [url, setUrl] = useState("");
+  const courier = couriers.find((c) => c.code === code);
+  const name = courierToSave(courier, otherName);
+  const urlError = trackingUrlError(url);
+  const ship = useMutation({
+    // One core call (orders.fulfil): labels + the courier name for the fulfilment's metadata.
+    mutationFn: () =>
+      apiPost(
+        `/admin/orders/${data.order.id}/fulfillments/${f.id}/shipments`,
+        shipmentBody(f, name, tracking, url),
+      ),
+    onSuccess: () => {
+      toast.success(t({ en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  return (
+    <div className="flex flex-col gap-y-2 rounded-md border p-3">
+      <div className="flex flex-col gap-y-1">
+        <Label>{t({ en: "Courier", bn: "কুরিয়ার" })}</Label>
+        <Select value={code} onValueChange={setCode}>
+          <Select.Trigger aria-label={t({ en: "Courier", bn: "কুরিয়ার" })}>
+            <Select.Value />
+          </Select.Trigger>
+          <Select.Content>
+            {couriers.map((c) => (
+              <Select.Item key={c.code} value={c.code}>
+                {c.code === OTHER_COURIER ? t({ en: "Other", bn: "অন্যান্য" }) : c.name}
+              </Select.Item>
+            ))}
+          </Select.Content>
+        </Select>
+        {code === OTHER_COURIER && (
+          <Input
+            aria-label={t({ en: "Courier name", bn: "কুরিয়ারের নাম" })}
+            placeholder={t({ en: "Courier name", bn: "কুরিয়ারের নাম" })}
+            value={otherName}
+            onChange={(e) => setOtherName(e.target.value)}
+          />
+        )}
+      </div>
+      <div className="flex flex-col gap-y-1">
+        <Label htmlFor={`trk-${f.id}`}>{t({ en: "Tracking number", bn: "ট্র্যাকিং নম্বর" })}</Label>
+        <Input id={`trk-${f.id}`} value={tracking} onChange={(e) => setTracking(e.target.value)} />
+      </div>
+      <div className="flex flex-col gap-y-1">
+        <Label htmlFor={`url-${f.id}`}>
+          {t({ en: "Tracking link (optional)", bn: "ট্র্যাকিং লিংক (ঐচ্ছিক)" })}
+        </Label>
+        <Input id={`url-${f.id}`} type="url" value={url} onChange={(e) => setUrl(e.target.value)} />
+        {courier?.tracking_url_template && !url && (
+          <Help
+            en="Leave empty: the customer gets this courier's tracking link automatically."
+            bn="খালি রাখুন: গ্রাহক এই কুরিয়ারের ট্র্যাকিং লিংক নিজে থেকেই পাবেন।"
+          />
+        )}
+        {urlError && (
+          <Text size="xsmall" className="text-ui-fg-error">
+            {t(urlError)}
+          </Text>
+        )}
+      </div>
+      <div className="flex justify-end">
+        <Button
+          size="small"
+          disabled={!name || !tracking.trim() || !!urlError}
+          isLoading={ship.isPending}
+          onClick={() => ship.mutate()}
+        >
+          {t({ en: "Mark as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন" })}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean }) {
+  const { lang, t } = useLang();
+  const waiting = waitingForCourier(data.order.fulfillments);
+  const shipped = (data.order.fulfillments ?? []).filter((f) => f.shipped_at && !f.canceled_at);
+  // The courier list comes from the server (#702); if it fails, staff see why (no silent list).
+  const couriersQ = useQuery({
+    queryKey: ["couriers"],
+    queryFn: () => apiGet<{ couriers: Courier[] }>("/admin/couriers"),
+    enabled: canFulfil && waiting.length > 0,
+    staleTime: 5 * 60_000,
+  });
+  return (
+    <div lang={lang} className="flex flex-col gap-y-3 px-6 py-4">
+      <Text weight="plus">{t({ en: "Courier booking (manual)", bn: "কুরিয়ার বুকিং (হাতে)" })}</Text>
+      <Help
+        en="Book on the courier's website, then enter the tracking number here. The customer gets the shipped email."
+        bn='কুরিয়ারের ওয়েবসাইটে বুকিং দিন, তারপর এখানে ট্র্যাকিং নম্বর লিখুন। গ্রাহক "কুরিয়ারে দেওয়া হয়েছে" ইমেইল পাবেন।'
+      />
+      {shipped.flatMap((f) =>
+        (f.labels ?? []).map((l) => (
+          <Text key={`${f.id}-${l.tracking_number}`} size="small">
+            {t({ en: "Shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" })} ·{" "}
+            {courierName(f) ?? t({ en: "Courier", bn: "কুরিয়ার" })} · {l.tracking_number}
+            {l.tracking_url && (
+              <>
+                {" · "}
+                <a
+                  href={l.tracking_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-ui-fg-interactive"
+                >
+                  {t({ en: "Track", bn: "ট্র্যাক করুন" })}
+                </a>
+              </>
+            )}
+          </Text>
+        )),
+      )}
+      {canFulfil && waiting.length > 0 && couriersQ.isError && (
+        <Text size="small" className="text-ui-fg-error">
+          {t({ en: "Could not load the courier list:", bn: "কুরিয়ারের তালিকা আনা যায়নি:" })}{" "}
+          {t(errorText(couriersQ.error))}
+        </Text>
+      )}
+      {canFulfil &&
+        couriersQ.data &&
+        waiting.map((f) => (
+          <CourierForm key={f.id} data={data} f={f} couriers={couriersQ.data.couriers} />
+        ))}
+      {canFulfil && waiting.length === 0 && shipped.length === 0 && (
+        <Help
+          en="First create the fulfilment (Fulfill items) above, then book the courier."
+          bn='আগে ওপরে "Fulfill items" দিয়ে পণ্য প্যাক করুন, তারপর কুরিয়ার বুক করুন।'
+        />
+      )}
+    </div>
+  );
+}
+
+function PickupSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
+  const { lang, t } = useLang();
+  const ready = pickupReady(data.order.metadata);
+  const save = useSaveMetadata(data.order.id, {
+    en: "Pickup status saved",
+    bn: "পিকআপের স্ট্যাটাস সেভ হয়েছে",
+  });
+  return (
+    <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
+      <div className="flex items-center justify-between">
+        <Label htmlFor="pickup-ready">
+          {t({ en: "Ready for pickup at the showroom", bn: "শোরুম থেকে নেওয়ার জন্য প্রস্তুত" })}
+        </Label>
+        <Switch
+          id="pickup-ready"
+          checked={!!ready}
+          disabled={!canEdit || save.isPending}
+          onCheckedChange={(on) =>
+            save.mutate(withPickupReady(on ? { at: new Date().toISOString(), by: data.me } : null))
+          }
+        />
+      </div>
+      {ready ? (
+        <Help
+          en={`Marked ready ${shortDate(ready.at, "en")} by ${ready.by}.`}
+          bn={`${shortDate(ready.at, "bn")}-এ ${ready.by} প্রস্তুত বলে মার্ক করেছেন।`}
+        />
+      ) : (
+        <Help
+          en="Switch on when the order is packed and waiting at the counter."
+          bn="অর্ডার প্যাক করে কাউন্টারে রাখা হলে চালু করুন।"
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Order helper (#340, #342, #343 launch parts): COD confirmation call log, manual courier booking
+ * and "ready for pickup". Every write goes through server routes, checked by the guard.
+ */
+const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
+  const { t } = useLang();
+  const { can } = usePermissions();
+  const q = useQuery({
+    queryKey: ["order-helper", order.id],
+    queryFn: () => load(order.id),
+    enabled: can("orders.view"),
+  });
+  if (!can("orders.view")) return null;
+  const d = q.data;
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader title={{ en: "Order handling", bn: "অর্ডার হ্যান্ডলিং" }} />
+      {q.isError && (
+        <div className="px-6 py-4">
+          <Text size="small" className="text-ui-fg-error">
+            {t(errorText(q.error))}
+          </Text>
+        </div>
+      )}
+      {d && d.cod && <CodCallSection data={d} canEdit={can("orders.edit")} />}
+      {d &&
+        (d.pickup ? (
+          <PickupSection data={d} canEdit={can("orders.edit")} />
+        ) : (
+          <CourierSection data={d} canFulfil={can("orders.fulfil")} />
+        ))}
+    </Container>
+  );
+};
+
+export const config = defineWidgetConfig({ zone: "order.details.side.before" });
+
+export default OrderHelperWidget;

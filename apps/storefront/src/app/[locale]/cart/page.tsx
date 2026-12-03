@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { CartLineControls } from "../../../components/cart/CartLineControls.tsx";
+import { CheckoutLink } from "../../../components/cart/CartPending.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
 import { getCart } from "../../../lib/cart.ts";
@@ -159,9 +160,9 @@ export default async function CartPage({ params }: Props) {
           {/* Desktop only (phones use the sticky bar). A wrapper: the button's own inline-flex
               would beat `hidden`. */}
           <div className="hidden lg:block">
-            <ButtonLink href={checkoutHref} size="lg" block>
+            <CheckoutLink href={checkoutHref} size="lg" block>
               {t("checkout")}
-            </ButtonLink>
+            </CheckoutLink>
           </div>
           <p className="flex items-center justify-center gap-1.5 text-caption text-fg-muted">
             <IconLock size={16} />
@@ -176,9 +177,9 @@ export default async function CartPage({ params }: Props) {
           <span className="text-caption text-fg-secondary">{t("total")}</span>
           <span className="text-h4 tabular-nums text-fg-primary">{formatPrice(cart.subtotal)}</span>
         </div>
-        <ButtonLink href={checkoutHref} size="lg" className="shrink-0">
+        <CheckoutLink href={checkoutHref} size="lg" className="shrink-0">
           {t("checkoutShort")}
-        </ButtonLink>
+        </CheckoutLink>
       </div>
     </main>
   );

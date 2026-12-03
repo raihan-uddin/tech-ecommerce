@@ -1,6 +1,9 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { z } from "@medusajs/framework/zod";
+import { auditActor } from "../../../../../lib/audit/actor";
 import { can, staffAccess } from "../../../../../lib/rbac/guard";
+import { updateVariantPriceInfoWorkflow } from "../../../../../workflows/pricing/update-variant-price-info";
 import { CURRENCY } from "../../../../../lib/seed-store";
 import { PRICING_EXTRAS_MODULE } from "../../../../../modules/pricing-extras";
 import type PricingExtrasModuleService from "../../../../../modules/pricing-extras/service";
@@ -42,4 +45,26 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         : null;
   }
   res.json({ pricing: body });
+}
+
+export const SetPriceInfoBody = z
+  .object({
+    card_amount: z.number().int().min(0).nullable(),
+    call_for_price: z.boolean(),
+  })
+  .strict();
+
+/**
+ * POST /admin/variants/:id/pricing {card_amount, call_for_price} (`prices.edit`, #301): whole
+ * taka card price (display only) and the call-for-price switch. Call for price removes the
+ * variant's cash price, as the catalogue import does. Audited. Answers like GET.
+ */
+export async function POST(
+  req: MedusaRequest<z.infer<typeof SetPriceInfoBody>>,
+  res: MedusaResponse,
+) {
+  await updateVariantPriceInfoWorkflow(req.scope).run({
+    input: { variant_id: req.params.id!, ...req.validatedBody, actor: auditActor(req) },
+  });
+  return GET(req, res);
 }

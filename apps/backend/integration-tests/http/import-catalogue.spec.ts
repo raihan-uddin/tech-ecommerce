@@ -7,7 +7,16 @@ import {
   type ImportProduct,
   reportCsv,
 } from "../../src/lib/import-catalogue";
-import { seedStore } from "../../src/lib/seed-store";
+import {
+  COD_PROVIDER,
+  DELIVERY_DHAKA,
+  SHOWROOM_PROVIDER,
+  STORE_PICKUP,
+  seedStore,
+} from "../../src/lib/seed-store";
+import type { CategoryFacet } from "../../src/lib/category-facets";
+import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
+import type AttributeModuleService from "../../src/modules/attribute/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
@@ -123,8 +132,127 @@ medusaIntegrationTestRunner({
           { categories, products: fixture },
           { dryRun: true },
         );
-        expect(result.counts).toMatchObject({ create: 3, skip: 1, categories: 2, brands: 1 });
+        expect(result.counts).toMatchObject({
+          create: 3,
+          skip: 1,
+          categories: 2,
+          brands: 1,
+          shipping_profiles: 3,
+        });
         expect((await productRows(container)).size).toBe(0);
+      });
+
+      it("#756: imported products get the default shipping profile; checkout works (delivery + pickup)", async () => {
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        const result = await importCatalogue(container, { categories, products: fixture });
+        expect(result.counts.shipping_profiles).toBe(3);
+        const [profile] = await container
+          .resolve(Modules.FULFILLMENT)
+          .listShippingProfiles({ type: "default" });
+        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "product",
+          fields: ["external_id", "shipping_profile.id", "variants.id"],
+          filters: { external_id: ["1", "2", "3"] },
+        });
+        const products = data as {
+          external_id: string;
+          shipping_profile?: { id: string };
+          variants: { id: string }[];
+        }[];
+        for (const p of products)
+          expect([p.external_id, p.shipping_profile?.id]).toEqual([p.external_id, profile!.id]);
+
+        // A product imported before the fix (no profile) gets it on re-import; then nothing to do.
+        const p1 = products.find((p) => p.external_id === "1")!;
+        const productId = (await productRows(container)).get("1")!.id;
+        await container.resolve(ContainerRegistrationKeys.LINK).dismiss({
+          [Modules.PRODUCT]: { product_id: productId },
+          [Modules.FULFILLMENT]: { shipping_profile_id: profile!.id },
+        });
+        expect(
+          (await importCatalogue(container, { categories, products: fixture })).counts
+            .shipping_profiles,
+        ).toBe(1);
+        expect(
+          (await importCatalogue(container, { categories, products: fixture })).counts
+            .shipping_profiles,
+        ).toBe(0);
+
+        // Stock for the checkout (the loader sets 0 until the go-live count).
+        const { data: variants } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "product_variant",
+          fields: ["inventory_items.inventory_item_id"],
+          filters: { id: p1.variants[0]!.id },
+        });
+        const itemId = (variants[0] as { inventory_items: { inventory_item_id: string }[] })
+          .inventory_items[0]!.inventory_item_id;
+        await container.resolve(Modules.INVENTORY).updateInventoryLevels([
+          {
+            inventory_item_id: itemId,
+            location_id: seeded.locationIds[0]!,
+            stocked_quantity: 10,
+          },
+        ]);
+
+        const headers = { "x-publishable-api-key": seeded.publishableKey };
+        const options = await container
+          .resolve(Modules.FULFILLMENT)
+          .listShippingOptions({}, { relations: ["type"] });
+        for (const [code, provider] of [
+          [DELIVERY_DHAKA, COD_PROVIDER],
+          [STORE_PICKUP, SHOWROOM_PROVIDER],
+        ] as const) {
+          const { data: created } = await api.post(
+            "/store/carts",
+            {
+              region_id: seeded.regionId,
+              email: "shopper@example.com",
+              shipping_address: {
+                first_name: "Test",
+                last_name: "Shopper",
+                address_1: "Road 1",
+                city: "Dhaka",
+                country_code: "bd",
+                phone: "01700000000",
+              },
+            },
+            { headers },
+          );
+          const cartId = created.cart.id as string;
+          await api.post(
+            `/store/carts/${cartId}/line-items`,
+            { variant_id: p1.variants[0]!.id, quantity: 1 },
+            { headers },
+          );
+          const option = options.find((o) => o.type.code === code)!;
+          await api.post(
+            `/store/carts/${cartId}/shipping-methods`,
+            { option_id: option.id },
+            { headers },
+          );
+          const {
+            data: { payment_collection },
+          } = await api.post("/store/payment-collections", { cart_id: cartId }, { headers });
+          await api.post(
+            `/store/payment-collections/${payment_collection.id}/payment-sessions`,
+            { provider_id: provider },
+            { headers },
+          );
+          const done = await api.post(
+            `/store/carts/${cartId}/` + "complete",
+            {},
+            {
+              headers,
+              validateStatus: () => true,
+            },
+          );
+          expect([code, done.data.type, JSON.stringify(done.data.error ?? "")]).toEqual([
+            code,
+            "order",
+            '""',
+          ]);
+        }
       });
 
       it("imports products, categories, brands, prices, cost, attributes and stock levels", async () => {
@@ -269,6 +397,67 @@ medusaIntegrationTestRunner({
         expect((await addToCart()).status).toBeGreaterThanOrEqual(400);
       });
 
+      it("noindex reasons: seo_noindex_auto on import, refreshed only while present (#65)", async () => {
+        const container = getContainer();
+        await seedStore(container, client!);
+        const noPhoto = product(1, { metadata: { needs_photo: true, seo_noindex: true } });
+        const both = product(2, {
+          metadata: { needs_photo: true, seo_noindex: true },
+          research: { confidence: "low" },
+        });
+        await importCatalogue(container, { categories, products: [noPhoto, both] });
+        const meta = async (erp: string) => {
+          const id = (await productRows(container)).get(erp)!.id;
+          const p = await container
+            .resolve(Modules.PRODUCT)
+            .retrieveProduct(id, { select: ["id", "metadata"] });
+          return { id, metadata: p.metadata! };
+        };
+        expect((await meta("1")).metadata.seo_noindex_auto).toEqual(["no_photo"]);
+        expect((await meta("2")).metadata.seo_noindex_auto).toEqual(["no_photo", "unchecked_copy"]);
+
+        // Copy got checked: the re-import refreshes the reasons.
+        const checked = product(2, { metadata: { needs_photo: true, seo_noindex: true } });
+        const again = await importCatalogue(container, {
+          categories,
+          products: [noPhoto, checked],
+        });
+        expect(again.rows.find((r) => r.erp_id === 2)!.notes).toContain(
+          "noindex reasons: no_photo",
+        );
+        expect((await meta("2")).metadata.seo_noindex_auto).toEqual(["no_photo"]);
+
+        // Photos attached (thumbnail set): a re-import no longer counts "no_photo".
+        const { id: id2 } = await meta("2");
+        await container
+          .resolve(Modules.PRODUCT)
+          .updateProducts(id2, { thumbnail: "https://media.example.test/products/p2-400.jpg" });
+        await importCatalogue(container, { categories, products: [noPhoto, both] });
+        expect((await meta("2")).metadata.seo_noindex_auto).toEqual(["unchecked_copy"]);
+        await importCatalogue(container, { categories, products: [noPhoto, checked] });
+        const lifted = (await meta("2")).metadata;
+        expect(lifted).not.toHaveProperty("seo_noindex");
+        expect(lifted).not.toHaveProperty("seo_noindex_auto");
+        const headers = {
+          "x-publishable-api-key": (await seedStore(container, client!)).publishableKey,
+        };
+        const store = await api.get(`/store/products/${(await meta("1")).id}?fields=+metadata`, {
+          headers,
+        });
+        expect(store.data.product.metadata.seo_noindex).toBe(true);
+        expect(store.data.product.metadata).not.toHaveProperty("seo_noindex_auto");
+
+        // Staff saved seo_noindex (the key is gone): a re-import leaves the flag alone.
+        const { id } = await meta("1");
+        await container
+          .resolve(Modules.PRODUCT)
+          .updateProducts(id, { metadata: { seo_noindex: false, seo_noindex_auto: "" } });
+        await importCatalogue(container, { categories, products: [noPhoto, checked] });
+        const staff = (await meta("1")).metadata;
+        expect(staff.seo_noindex).toBe(false);
+        expect(staff).not.toHaveProperty("seo_noindex_auto");
+      });
+
       it("public metadata only: ERP name, review flags and confidence stay in the report", async () => {
         const container = getContainer();
         const seeded = await seedStore(container, client!);
@@ -363,6 +552,69 @@ medusaIntegrationTestRunner({
         expect(await categoryMeta(container)).toEqual({
           "cctv-camera": { name_bn: "স্টাফের নাম" },
           "ip-camera": { name_bn: "আইপি ক্যামেরা", icon: "camera" },
+        });
+      });
+
+      it("#759: links category facets once; the store facets route serves them in rank order", async () => {
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        const facets: CategoryFacet[] = [
+          { category: "ip-camera", attribute: "lens", rank: 2, display: "checkbox" },
+          { category: "ip-camera", attribute: "resolution_mp", rank: 1, display: "checkbox" },
+        ];
+        const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+
+        const dry = await importCatalogue(
+          container,
+          { categories, products: [], facets },
+          { dryRun: true },
+        );
+        expect(dry.counts.category_facets).toBe(2);
+        expect(await attrs.listCategoryAttributes({})).toHaveLength(0);
+
+        expect(
+          (await importCatalogue(container, { categories, products: [], facets })).counts
+            .category_facets,
+        ).toBe(2);
+        const res = await api.get("/store/categories/ip-camera/facets", {
+          headers: { "x-publishable-api-key": seeded.publishableKey },
+        });
+        expect(res.data.facets).toEqual([
+          expect.objectContaining({
+            key: "resolution_mp",
+            label: { en: "Resolution", bn: "রেজোলিউশন" },
+            unit: "MP",
+            display: "checkbox",
+          }),
+          expect.objectContaining({ key: "lens", label: { en: "Lens", bn: "লেন্স" } }),
+        ]);
+
+        // Re-run: nothing new, no duplicates.
+        const again = await importCatalogue(container, { categories, products: [], facets });
+        expect(again.counts.category_facets).toBe(0);
+        expect(await attrs.listCategoryAttributes({})).toHaveLength(2);
+      });
+
+      it("#759: attributes created before their Bangla label get it; staff labels are kept", async () => {
+        const container = getContainer();
+        await importCatalogue(container, { categories, products: [] });
+        const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const [lens] = await attrs.listAttributes({ key: "lens" });
+        const [channels] = await attrs.listAttributes({ key: "channels" });
+        await attrs.updateAttributes([
+          { id: lens!.id, label: { en: "Lens", bn: "" } },
+          { id: channels!.id, label: { en: "Channels", bn: "স্টাফের লেবেল" } },
+        ]);
+        expect(
+          (await importCatalogue(container, { categories, products: [] })).counts.attributes_bn,
+        ).toBe(1);
+        expect((await attrs.listAttributes({ key: "lens" }))[0]!.label).toEqual({
+          en: "Lens",
+          bn: "লেন্স",
+        });
+        expect((await attrs.listAttributes({ key: "channels" }))[0]!.label).toEqual({
+          en: "Channels",
+          bn: "স্টাফের লেবেল",
         });
       });
 

@@ -31,6 +31,8 @@ RUN pnpm install --prod --frozen-lockfile --filter "@technova/backend..." \
 # monorepo paths (outside node_modules); clients/ holds the per-client seed config.
 COPY --from=build /repo/clients ./clients
 COPY --from=build /repo/packages/clients/src ./packages/clients/src
+# formatPrice for order emails (#487)
+COPY --from=build /repo/packages/ui/src/format.ts ./packages/ui/src/format.ts
 COPY --from=build /repo/apps/backend/.medusa/server ./apps/backend/.medusa/server
 WORKDIR /app/apps/backend/.medusa/server
 ENV PATH=/app/apps/backend/node_modules/.bin:$PATH

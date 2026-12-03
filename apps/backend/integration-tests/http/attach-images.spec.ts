@@ -2,6 +2,8 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { attachManifestImages, type MediaManifest } from "../../src/lib/attach-images";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(120 * 1000);
 
@@ -45,7 +47,7 @@ const manifest = (hash = "aaaa1111"): MediaManifest => ({
 
 medusaIntegrationTestRunner({
   env: {},
-  testSuite: ({ getContainer }) => {
+  testSuite: ({ api, getContainer }) => {
     describe("loader images from media-manifest.json (#64, #65)", () => {
       let ids: Record<string, string>;
 
@@ -106,6 +108,89 @@ medusaIntegrationTestRunner({
         const again = await attachManifestImages(getContainer(), manifest(), BASE);
         expect(again.counts).toEqual({ attached: 0, unchanged: 1, kept: 1, missing: 1 });
         expect((await read(ids["erp-1"]!)).images).toHaveLength(1);
+      });
+
+      it("noindex: lifted when no_photo was the only reason; kept otherwise; staff flags untouched", async () => {
+        const products = getContainer().resolve(Modules.PRODUCT);
+        const { result } = await createProductsWorkflow(getContainer()).run({
+          input: {
+            products: [
+              ["erp-3", { seo_noindex: true, seo_noindex_auto: ["no_photo", "unchecked_copy"] }],
+              ["erp-4", { seo_noindex: true }],
+            ].map(([external_id, metadata]) => ({
+              title: external_id as string,
+              handle: `p-${external_id}`,
+              external_id: external_id as string,
+              status: ProductStatus.PUBLISHED,
+              metadata: { needs_photo: true, ...(metadata as object) },
+              options: [{ title: "Default", values: ["Default"] }],
+              variants: [
+                {
+                  title: "Default",
+                  options: { Default: "Default" },
+                  manage_inventory: false,
+                  prices: [{ currency_code: "bdt", amount: 100 }],
+                },
+              ],
+            })),
+          },
+        });
+        const id = Object.fromEntries(result.map((p) => [p.external_id!, p.id]));
+        await products.updateProducts(ids["erp-1"]!, {
+          metadata: { seo_noindex: true, seo_noindex_auto: ["no_photo"] },
+        });
+        const m = (external_id: string) => ({
+          external_id,
+          handle: external_id,
+          images: [
+            {
+              rank: 1,
+              alt: external_id,
+              url_key: `products/${external_id}-1200.jpg`,
+              thumbnail_key: `products/${external_id}-400.jpg`,
+            },
+          ],
+        });
+        const both = { products: [m("erp-1"), m("erp-3"), m("erp-4")] };
+
+        const first = await attachManifestImages(getContainer(), both, BASE);
+        expect(first.counts.attached).toBe(3);
+        const meta = async (pid: string) => (await read(pid)).metadata!;
+        // no_photo only → cleared
+        expect(await meta(ids["erp-1"]!)).not.toHaveProperty("seo_noindex");
+        expect(await meta(ids["erp-1"]!)).not.toHaveProperty("seo_noindex_auto");
+        // both reasons → stays noindex, unchecked_copy only
+        expect(await meta(id["erp-3"]!)).toMatchObject({
+          seo_noindex: true,
+          seo_noindex_auto: ["unchecked_copy"],
+        });
+        // staff-set (no _auto) → untouched
+        expect(await meta(id["erp-4"]!)).toMatchObject({ seo_noindex: true });
+        // re-run → unchanged
+        const again = await attachManifestImages(getContainer(), both, BASE);
+        expect(again.counts).toEqual({ attached: 0, unchanged: 3, kept: 0, missing: 0 });
+      });
+
+      it("a staff save of seo_noindex deletes seo_noindex_auto (staff own the flag)", async () => {
+        await getContainer()
+          .resolve(Modules.PRODUCT)
+          .updateProducts(ids["erp-1"]!, {
+            metadata: { seo_noindex: true, seo_noindex_auto: ["no_photo"] },
+          });
+        await seedRoles(getContainer());
+        const seo = await staffUser(getContainer(), "content_seo");
+        const res = await api.post(
+          `/admin/products/${ids["erp-1"]}`,
+          { metadata: { seo_noindex: true } },
+          { headers: seo.headers, validateStatus: () => true },
+        );
+        expect(res.status).toBe(200);
+        const meta = (await read(ids["erp-1"]!)).metadata!;
+        expect(meta.seo_noindex).toBe(true);
+        expect(meta).not.toHaveProperty("seo_noindex_auto");
+        // import:images now leaves the staff flag alone.
+        await attachManifestImages(getContainer(), manifest(), BASE);
+        expect((await read(ids["erp-1"]!)).metadata).toMatchObject({ seo_noindex: true });
       });
 
       it("a new photo (new hash) replaces the loader's old one, not duplicates it", async () => {

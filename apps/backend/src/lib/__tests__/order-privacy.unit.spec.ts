@@ -27,6 +27,15 @@ describe("store order metadata allowlist", () => {
       order: { metadata: null },
     });
   });
+
+  it("prototype keys are never public (no `in` lookup)", () => {
+    const metadata = JSON.parse(
+      '{"toString":"x","constructor":"y","valueOf":"z","__proto__":{"a":1},"courier":"RedX"}',
+    );
+    expect(publicOrderMetadata({ order: { metadata } })).toEqual({
+      order: { metadata: { courier: "RedX" } },
+    });
+  });
 });
 
 describe("shipment courier name", () => {

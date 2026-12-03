@@ -1,0 +1,153 @@
+// Meilisearch `products` index stand-in (modules-and-apis §2.1) for e2e: documents built from the
+// Store API fixtures; supports exactly the query forms the storefront sends (lib/catalog/meili.ts):
+// q, page/hitsPerPage, sort, filter strings `<field> = <value>` and `<field> IN [<values>]`,
+// facets → facetDistribution. Start the storefront with MEILISEARCH_HOST=<mock url> and any
+// MEILISEARCH_SEARCH_KEY to use it; without them the storefront uses the Store API fallback.
+import { categories, products } from "./fixtures.ts";
+
+type Doc = Record<string, unknown> & { attrs: Record<string, unknown> };
+
+const byId = new Map(categories.map((c) => [c.id, c]));
+
+/** The category's handle and all its ancestors' (a parent category facet/filter works). */
+function withAncestors(id: string): string[] {
+  const out: string[] = [];
+  for (
+    let c = byId.get(id);
+    c;
+    c = c.parent_category_id ? byId.get(c.parent_category_id) : undefined
+  ) {
+    out.push(c.handle);
+  }
+  return out;
+}
+
+const RANK = { in: 0, low: 1, out: 2 } as const;
+
+export const docs: Doc[] = products.map((p) => {
+  const v = p.variants[0]!;
+  const callForPrice = v.price_info.call_for_price;
+  // Mirrors the Store API fixture: a product without stock_state (i = 10) has none here either.
+  const state = (p as { stock_state?: keyof typeof RANK }).stock_state;
+  const attrs: Record<string, unknown> = {};
+  for (const a of p.attribute_values) {
+    attrs[a.attribute.key] =
+      "value_bool" in a ? a.value_bool : Number((a as { value_number: string }).value_number);
+  }
+  return {
+    id: p.id,
+    handle: p.handle,
+    title: p.title,
+    model_number: p.metadata.model_number,
+    brand: p.brand.name,
+    brand_handle: p.brand.handle,
+    category_handles: p.categories.flatMap((c) => withAncestors(c.id)),
+    attrs,
+    price: callForPrice ? null : v.calculated_price.calculated_amount,
+    call_for_price: callForPrice,
+    ...(state ? { stock_state: state } : {}),
+    in_stock: state !== "out",
+    stock_rank: RANK[state ?? "in"],
+    seo_noindex: p.metadata.seo_noindex === true,
+    thumbnail: p.thumbnail,
+    created_at: Math.floor(Date.parse(p.created_at) / 1000),
+  };
+});
+
+const field = (d: Doc, name: string): unknown =>
+  name.startsWith("attrs.") ? d.attrs[name.slice(6)] : d[name];
+
+/** One filter string as the storefront writes it; throws on anything else (like Meilisearch). */
+function matches(d: Doc, filter: string): boolean {
+  const m = /^([\w.]+) (=|IN) (.+)$/.exec(filter);
+  if (!m) throw new Error(`unsupported filter: ${filter}`);
+  const [, name, op, raw] = m;
+  const wanted: unknown[] = op === "IN" ? JSON.parse(raw!) : [JSON.parse(raw!)];
+  const value = field(d, name!);
+  const values = Array.isArray(value) ? value : [value];
+  return values.some((v) => wanted.some((w) => String(w) === String(v)));
+}
+
+export interface SearchBody {
+  q?: string;
+  page?: number;
+  hitsPerPage?: number;
+  filter?: string[];
+  sort?: string[];
+  facets?: string[];
+  attributesToRetrieve?: string[];
+}
+
+export function search(body: SearchBody) {
+  const text = (body.q ?? "").toLowerCase();
+  let hits = docs.filter(
+    (d) =>
+      (!text || String(d.title).toLowerCase().includes(text)) &&
+      (body.filter ?? []).every((f) => matches(d, f)),
+  );
+  const facetDistribution: Record<string, Record<string, number>> = {};
+  for (const name of body.facets ?? []) {
+    const counts: Record<string, number> = {};
+    for (const d of hits) {
+      const value = field(d, name);
+      for (const v of Array.isArray(value) ? value : [value]) {
+        if (v === undefined || v === null) continue;
+        counts[String(v)] = (counts[String(v)] ?? 0) + 1;
+      }
+    }
+    facetDistribution[name] = counts;
+  }
+  // Ranking: the caller's sort, else relevance (here: stock_rank, as the last ranking rule).
+  const sort = body.sort ?? ["stock_rank:asc"];
+  hits = [...hits].sort((a, b) => {
+    for (const s of sort) {
+      const [key, dir] = s.split(":") as [string, "asc" | "desc"];
+      const av = a[key] as number | null;
+      const bv = b[key] as number | null;
+      if (av === bv) continue;
+      if (av === null) return 1; // nulls (call for price) last
+      if (bv === null) return -1;
+      return (av < bv ? -1 : 1) * (dir === "desc" ? -1 : 1);
+    }
+    return 0;
+  });
+  const page = body.page ?? 1;
+  const per = body.hitsPerPage ?? 20;
+  const pick = (d: Doc) =>
+    body.attributesToRetrieve
+      ? Object.fromEntries(body.attributesToRetrieve.map((k) => [k, d[k]]))
+      : d;
+  return {
+    hits: hits.slice((page - 1) * per, page * per).map(pick),
+    page,
+    hitsPerPage: per,
+    totalHits: hits.length,
+    totalPages: Math.ceil(hits.length / per),
+    facetDistribution,
+  };
+}
+
+/** GET /store/categories/:handle/facets (§1.3): spec facets for the camera categories. */
+export const categoryFacets: Record<string, unknown[]> = Object.fromEntries(
+  ["cctv-camera", "ip-camera"].map((h) => [
+    h,
+    [
+      {
+        key: "resolution_mp",
+        label: { en: "Resolution", bn: "রেজোলিউশন" },
+        type: "number",
+        unit: "MP",
+        display: "checkbox",
+        options: null,
+      },
+      {
+        key: "audio",
+        label: { en: "Audio", bn: "অডিও" },
+        type: "boolean",
+        unit: null,
+        display: "checkbox",
+        options: null,
+      },
+    ],
+  ]),
+);

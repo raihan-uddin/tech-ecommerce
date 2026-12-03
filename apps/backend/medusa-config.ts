@@ -90,6 +90,11 @@ export default defineConfig({
       storeCors: process.env.STORE_CORS || "http://localhost:3000",
       adminCors: process.env.ADMIN_CORS || "http://localhost:9000",
       authCors: process.env.AUTH_CORS || "http://localhost:3000,http://localhost:9000",
+      // Customers log in with phone + password (#213); emailpass stays for email-only accounts.
+      // Staff use emailpass only.
+      // Customers sign in only with phonepass (phone or email, rate-limited, #213); the
+      // storefront never uses customer emailpass, so its unlimited login is switched off.
+      authMethodsPerActor: { user: ["emailpass"], customer: ["phonepass"] },
       jwtSecret: secret("JWT_SECRET"),
       cookieSecret: secret("COOKIE_SECRET"),
     },
@@ -110,10 +115,39 @@ export default defineConfig({
     { resolve: "./src/modules/demand" },
     // Staff roles and permissions (data-model.md §2.9); our own, not Medusa Enterprise RBAC.
     { resolve: "./src/modules/staff-rbac" },
+    // The role each staff invite grants, given on acceptance (#286).
+    { resolve: "./src/modules/staff-invite" },
     // Append-only audit log (data-model.md §2.10); our own, not Medusa Enterprise audit.
     { resolve: "./src/modules/audit-log" },
+    // Encrypted integration keys (#432)
+    { resolve: "./src/modules/integrations" },
     // Business details and store rules (data-model.md §2.8).
     { resolve: "./src/modules/shop-settings" },
+    {
+      // Core auth with its default emailpass and MFA options, plus our phonepass (#213).
+      key: Modules.AUTH,
+      resolve: "@medusajs/medusa/auth",
+      options: {
+        mfa: { encryption_key: process.env.AUTH_MFA_ENCRYPTION_KEY },
+        providers: [
+          { resolve: "@medusajs/medusa/auth-emailpass", id: "emailpass" },
+          { resolve: "./src/modules/auth-phonepass", id: "phonepass" },
+        ],
+      },
+    },
+    {
+      // Order emails (#487): Brevo free tier; the key comes from the integrations store.
+      resolve: "@medusajs/medusa/notification",
+      options: {
+        providers: [
+          {
+            resolve: "./src/modules/notification-brevo",
+            id: "brevo",
+            options: { channels: ["email"] },
+          },
+        ],
+      },
+    },
     {
       // COD = Medusa's built-in pp_system_default; pay at showroom = pp_showroom_default (#625).
       resolve: "@medusajs/medusa/payment",

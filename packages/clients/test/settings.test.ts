@@ -37,6 +37,19 @@ describe("shop settings schemas (#367)", () => {
     expect(
       bad({ opening_hours: [{ day: "fri", open: "25:00", close: null, closed: false }] }),
     ).toBe(true);
+    // #760: an open day needs both times; a closed day needs none.
+    expect(
+      bad({ opening_hours: [{ day: "mon", open: null, close: "20:00", closed: false }] }),
+    ).toBe(true);
+    expect(
+      bad({ opening_hours: [{ day: "mon", open: "10:00", close: null, closed: false }] }),
+    ).toBe(true);
+    expect(bad({ opening_hours: [{ day: "fri", open: null, close: null, closed: true }] })).toBe(
+      false,
+    );
+    expect(
+      bad({ opening_hours: [{ day: "mon", open: "10:00", close: "20:00", closed: false }] }),
+    ).toBe(false);
   });
 
   it("validateSetting gives readable errors and refuses unknown keys", () => {
