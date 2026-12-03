@@ -195,10 +195,12 @@ export function warrantyMonths(value: number | null): { months: number | null; u
   return { months: null, unclear: true };
 }
 
-/** Hostname of a URL, or null when it cannot be parsed. */
+/** Hostname of an http(s) URL, or null when it cannot be parsed or is not a web URL. */
 function hostOf(url: string): string | null {
   try {
-    return new URL(url).hostname;
+    const u = new URL(url);
+    // Only web image links count: javascript:, data: and the like are invalid.
+    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname ? u.hostname : null;
   } catch {
     return null;
   }

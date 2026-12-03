@@ -246,6 +246,17 @@ describe("merge precedence (#62)", () => {
     expect(m).toMatchObject({ status: "published", indexed: false });
   });
 
+  it.each(["javascript:alert(1)", "data:image/png;base64,AAAA", "ftp://example.org/a.png"])(
+    "a non-web image URL (%s) is invalid and not a photo",
+    (url) => {
+      const [m] = run({ research: [research({ image_url: url })] });
+      expect(m!.flags).toEqual(
+        expect.arrayContaining(["manufacturer_image_url_invalid", "missing_photo"]),
+      );
+      expect(m!.indexed).toBe(false);
+    },
+  );
+
   it("a trusted manufacturer image on a never-fetched host is not a photo (owner, 3 Dec)", () => {
     const blocked = { ...policy, blockedImageHosts: new Set(["example.com"]) };
     const [m] = run({ research: [research()], policy: blocked });
