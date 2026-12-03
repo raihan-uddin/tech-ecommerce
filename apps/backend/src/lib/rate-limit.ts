@@ -12,13 +12,33 @@ export type RateLimit = {
   name: string;
   windowSec: number;
   perIp: number;
-  perIdentifier: number;
   /** Values from the validated body to count separately (normalised email, phone …). */
-  identifiers: (req: MedusaRequest) => (string | null | undefined)[];
+  identifiers?: (req: MedusaRequest) => (string | null | undefined)[];
+  perIdentifier?: number;
 };
 
 let redis: Redis | null | undefined;
 const memory = new Map<string, { n: number; resetAt: number }>();
+
+/** Upper bound on in-memory counters, so a flood of new IPs cannot grow the map forever. */
+export const MEMORY_MAX_KEYS = 10_000;
+
+/** Drops expired counters; if the map is still full, drops the oldest half (Map keeps order). */
+function pruneMemory(now: number) {
+  for (const [k, v] of memory) if (v.resetAt <= now) memory.delete(k);
+  if (memory.size >= MEMORY_MAX_KEYS) {
+    let drop = Math.ceil(memory.size / 2);
+    for (const k of memory.keys()) {
+      if (drop-- <= 0) break;
+      memory.delete(k);
+    }
+  }
+}
+
+/** Test helper: how many counters are held in memory. */
+export function memoryCounterCount() {
+  return memory.size;
+}
 
 function client(): Redis | null {
   if (redis === undefined) {
@@ -45,6 +65,7 @@ async function hit(key: string, windowSec: number): Promise<number> {
   const now = Date.now();
   const entry = memory.get(key);
   if (!entry || entry.resetAt <= now) {
+    if (memory.size >= MEMORY_MAX_KEYS) pruneMemory(now);
     memory.set(key, { n: 1, resetAt: now + windowSec * 1000 });
     return 1;
   }
@@ -61,9 +82,9 @@ const digest = (v: string) => createHash("sha256").update(v).digest("hex").slice
 export function rateLimit(opts: RateLimit) {
   return async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
     const keys: [string, number][] = [[`rl:${opts.name}:ip:${req.ip ?? "-"}`, opts.perIp]];
-    for (const id of opts.identifiers(req)) {
+    for (const id of opts.identifiers?.(req) ?? []) {
       // Hashed, so no personal data sits in Redis keys.
-      if (id) keys.push([`rl:${opts.name}:id:${digest(id)}`, opts.perIdentifier]);
+      if (id) keys.push([`rl:${opts.name}:id:${digest(id)}`, opts.perIdentifier ?? opts.perIp]);
     }
     for (const [key, limit] of keys) {
       if ((await hit(key, opts.windowSec)) > limit) {

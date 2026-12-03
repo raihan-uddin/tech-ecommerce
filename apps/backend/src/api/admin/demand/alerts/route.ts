@@ -3,7 +3,14 @@ import { normalizeBdMobile } from "../../../../lib/bd-mobile";
 import { DEMAND_MODULE } from "../../../../modules/demand";
 import { ALERT_STATUSES } from "../../../../modules/demand/models/demand";
 import type DemandModuleService from "../../../../modules/demand/service";
-import { likePattern, listParams, productIdsMatching, withProductInfo } from "../helpers";
+import {
+  likePattern,
+  listParams,
+  productIdsMatching,
+  seesContacts,
+  withoutContacts,
+  withProductInfo,
+} from "../helpers";
 
 const FIELDS = [
   "id",
@@ -16,18 +23,23 @@ const FIELDS = [
   "notified_at",
 ] as const;
 
-/** GET /admin/demand/alerts?status&q&limit&offset (`demand.view`, #322): newest first. */
+/**
+ * GET /admin/demand/alerts?status&q&limit&offset (`demand.view`, #322): newest first. `status`
+ * may be a comma list. Without `customers.view` the rows carry no email/phone and `q` matches
+ * the product only, so a search cannot confirm a contact.
+ */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { status, q, limit, offset } = listParams(req.query, ALERT_STATUSES);
+  const contacts = seesContacts(req);
   const filters: Record<string, unknown> = status ? { status } : {};
   if (q) {
-    const like = likePattern(q);
-    const phone = normalizeBdMobile(q);
     const productIds = await productIdsMatching(req.scope, q);
+    const phone = normalizeBdMobile(q);
     filters.$or = [
-      { email: { $ilike: like } },
-      { phone: { $ilike: phone ? likePattern(phone) : like } },
-      ...(productIds.length ? [{ product_id: productIds }] : []),
+      ...(contacts
+        ? [{ email: { $ilike: likePattern(q) } }, { phone: { $ilike: likePattern(phone ?? q) } }]
+        : []),
+      { product_id: productIds }, // [] matches nothing
     ];
   }
   const [alerts, count] = await req.scope
@@ -38,5 +50,6 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       take: limit,
       skip: offset,
     });
-  res.json({ alerts: await withProductInfo(req.scope, alerts), count, limit, offset });
+  const rows = await withProductInfo(req.scope, alerts);
+  res.json({ alerts: contacts ? rows : rows.map(withoutContacts), count, limit, offset });
 }
