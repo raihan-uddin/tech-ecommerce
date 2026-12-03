@@ -19,8 +19,9 @@ describe("request stages (lead decision 3 Dec)", () => {
     expect(statusFor("called")).toBe("called");
     expect(statusFor("done")).toBe("fulfilled");
   });
-  it("the Done filter matches fulfilled and closed", () => {
-    expect(requestStatusFilter("done")).toBe("fulfilled,closed");
+  it("filters send one status the API accepts", () => {
+    expect(requestStatusFilter("done")).toBe("fulfilled");
+    expect(requestStatusFilter("called")).toBe("called");
     expect(requestStatusFilter("new")).toBe("open");
     expect(requestStatusFilter("all")).toBeUndefined();
   });

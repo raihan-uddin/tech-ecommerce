@@ -4,7 +4,7 @@
 
 export type Text = { en: string; bn: string };
 export type RequestStatus = "open" | "called" | "fulfilled" | "closed";
-export type AlertStatus = "active" | "notified" | "cancelled";
+export type AlertStatus = "active" | "sending" | "notified" | "cancelled";
 export type Stage = "new" | "called" | "done";
 
 export const STAGES: { stage: Stage; label: Text; color: "orange" | "blue" | "green" }[] = [
@@ -24,10 +24,12 @@ export function statusFor(stage: Stage): RequestStatus {
   return stage === "new" ? "open" : stage === "called" ? "called" : "fulfilled";
 }
 
-/** `status` filter value for the requests list (comma list = any of). */
-export function requestStatusFilter(stage: Stage | "all"): string | undefined {
-  if (stage === "all") return undefined;
-  return stage === "done" ? "fulfilled,closed" : statusFor(stage);
+/**
+ * `status` filter for the requests list (the API takes one status). Done = `fulfilled`, the only
+ * done status this board saves; `closed` rows still show under "All statuses".
+ */
+export function requestStatusFilter(stage: Stage | "all"): RequestStatus | undefined {
+  return stage === "all" ? undefined : statusFor(stage);
 }
 
 export const ALERT_STATUS: Record<
@@ -35,6 +37,7 @@ export const ALERT_STATUS: Record<
   { label: Text; color: "orange" | "green" | "grey" }
 > = {
   active: { label: { en: "Waiting", bn: "অপেক্ষায়" }, color: "orange" },
+  sending: { label: { en: "Sending", bn: "পাঠানো হচ্ছে" }, color: "orange" },
   notified: { label: { en: "Notified", bn: "জানানো হয়েছে" }, color: "green" },
   cancelled: { label: { en: "Cancelled", bn: "বাতিল" }, color: "grey" },
 };
