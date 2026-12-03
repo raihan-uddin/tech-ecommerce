@@ -3,84 +3,58 @@ import { decryptJson } from "../../lib/secrets/encryption";
 import { connectorDef, CONNECTORS, type ConnectorDef } from "./catalog";
 import { IntegrationConnector } from "./models/integration-connector";
 
-export type Credentials = Record<string, string>;
+export type Values = Record<string, string>;
 
 export type ConnectorRow = {
   id: string;
   slug: string;
-  environment: "sandbox" | "live";
-  enabled: boolean;
-  settings: Record<string, unknown> | null;
+  settings: Values | null;
   credentials: string | null;
   last_test_at: Date | null;
   last_test_ok: boolean | null;
   last_test_message: string | null;
 };
 
-/** Decrypted config, for server code only (providers). Never send it to a browser. */
-export type ConnectorConfig = {
-  slug: string;
-  enabled: boolean;
-  environment: "sandbox" | "live";
-  settings: Record<string, unknown>;
-  credentials: Credentials;
-};
+/** Decrypted values, for server code only (providers). Never send them to a browser. */
+export type ConnectorConfig = { slug: string; values: Values };
 
-/** Shown for a secret: whether it is set, and its last 4 characters only when it is long. */
-export type SecretStatus = { set: boolean; last4: string | null };
-
+export const MASK = "••••";
 export const LAST4_MIN_LENGTH = 12;
 
-export function secretStatus(value: string | undefined): SecretStatus {
-  if (!value) return { set: false, last4: null };
-  return { set: true, last4: value.length >= LAST4_MIN_LENGTH ? value.slice(-4) : null };
+/** `••••1234` (last 4 only for secrets of 12+ characters, else `••••`); null when unset. */
+export function maskSecret(value: string | undefined): string | null {
+  if (!value) return null;
+  return value.length >= LAST4_MIN_LENGTH ? `${MASK}${value.slice(-4)}` : MASK;
 }
 
-/** Applies a write-only patch: a string sets the field, null clears it, a missing key keeps it. */
-export function mergeCredentials(
-  current: Credentials,
-  patch: Record<string, string | null> | undefined,
-): { next: Credentials; changed: string[] } {
-  const next = { ...current };
-  const changed: string[] = [];
-  for (const [field, value] of Object.entries(patch ?? {})) {
-    if (value === null) {
-      if (field in next) changed.push(field);
-      delete next[field];
-    } else if (next[field] !== value) {
-      next[field] = value;
-      changed.push(field);
-    }
-  }
-  return { next, changed };
+export function readCredentials(row: Pick<ConnectorRow, "credentials"> | null): Values {
+  return row?.credentials ? decryptJson<Values>(row.credentials) : {};
 }
 
-export function readCredentials(row: Pick<ConnectorRow, "credentials"> | null): Credentials {
-  return row?.credentials ? decryptJson<Credentials>(row.credentials) : {};
+/** Every field's value, secrets decrypted. */
+export function allValues(row: ConnectorRow | null): Values {
+  return { ...(row?.settings ?? {}), ...readCredentials(row) };
 }
 
-/** The admin view of a connector: never a secret value. */
+export function isConfigured(def: ConnectorDef, values: Values): boolean {
+  return def.fields.every((f) => !f.required || !!values[f.key]);
+}
+
+/** The admin view of a connector: secrets only ever masked. */
 export function publicView(slug: string, def: ConnectorDef, row: ConnectorRow | null) {
-  const creds = readCredentials(row);
-  const secrets = Object.fromEntries(def.secrets.map((f) => [f, secretStatus(creds[f])]));
-  const complete = def.secrets.every((f) => creds[f]);
-  const environment = row?.environment ?? "sandbox";
-  const status = !complete
-    ? "not_connected"
-    : row?.last_test_ok === false
-      ? "error"
-      : environment === "live"
-        ? "connected"
-        : "sandbox";
+  const values = allValues(row);
   return {
     slug,
     name: def.name,
     category: def.category,
-    enabled: row?.enabled ?? false,
-    environment,
-    status,
-    settings: row?.settings ?? {},
-    secrets,
+    configured: isConfigured(def, values),
+    fields: def.fields.map((f) => ({
+      key: f.key,
+      label: f.label,
+      secret: !!f.secret,
+      required: !!f.required,
+      value: f.secret ? maskSecret(values[f.key]) : (values[f.key] ?? null),
+    })),
     last_test_at: row?.last_test_at ?? null,
     last_test_ok: row?.last_test_ok ?? null,
     last_test_message: row?.last_test_message ?? null,
@@ -97,17 +71,12 @@ class IntegrationsModuleService extends MedusaService({ IntegrationConnector }) 
     return (row as ConnectorRow | undefined) ?? null;
   }
 
-  /** Decrypted config, or null when the connector is unknown, never saved or switched off. */
+  /** Decrypted values, or null when the connector is unknown or not fully configured. */
   async getConfig(slug: string): Promise<ConnectorConfig | null> {
-    const row = await this.getRow(slug);
-    if (!row || !row.enabled || !connectorDef(slug)) return null;
-    return {
-      slug,
-      enabled: row.enabled,
-      environment: row.environment,
-      settings: row.settings ?? {},
-      credentials: readCredentials(row),
-    };
+    const def = connectorDef(slug);
+    if (!def) return null;
+    const values = allValues(await this.getRow(slug));
+    return isConfigured(def, values) ? { slug, values } : null;
   }
 
   async listViews() {

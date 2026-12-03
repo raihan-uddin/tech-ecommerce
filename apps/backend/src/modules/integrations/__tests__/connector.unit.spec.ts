@@ -1,14 +1,22 @@
 import { encryptJson } from "../../../lib/secrets/encryption";
+import { applyValues } from "../../../workflows/integrations/update-connector";
 import { CONNECTORS, connectorDef } from "../catalog";
-import { mergeCredentials, publicView, secretStatus, type ConnectorRow } from "../service";
+import { maskSecret, publicView, type ConnectorRow } from "../service";
+
+const email = CONNECTORS.email!;
+const SECRET = "xkeysib-abcdefghijkl-WXYZ";
+const ready = {
+  provider: "brevo",
+  mode: "sandbox",
+  from_email: "orders@example.test",
+  from_name: "Shop",
+};
 
 const row = (over: Partial<ConnectorRow> = {}): ConnectorRow => ({
   id: "intc_1",
   slug: "email",
-  environment: "sandbox",
-  enabled: true,
-  settings: { provider: "brevo" },
-  credentials: encryptJson({ api_key: "xkeysib-abcdefghijkl-WXYZ" }),
+  settings: ready,
+  credentials: encryptJson({ api_key: SECRET }),
   last_test_at: null,
   last_test_ok: null,
   last_test_message: null,
@@ -16,55 +24,82 @@ const row = (over: Partial<ConnectorRow> = {}): ConnectorRow => ({
 });
 
 describe("integration connectors (#432)", () => {
-  it("shows set / not set and the last 4 characters of long secrets only", () => {
-    expect(secretStatus(undefined)).toEqual({ set: false, last4: null });
-    expect(secretStatus("short-pin")).toEqual({ set: true, last4: null });
-    expect(secretStatus("xkeysib-abcdefghijkl-WXYZ")).toEqual({ set: true, last4: "WXYZ" });
+  it("masks secrets as ••••1234, and hides even the last 4 of short ones", () => {
+    expect(maskSecret(undefined)).toBeNull();
+    expect(maskSecret("short-pin")).toBe("••••");
+    expect(maskSecret(SECRET)).toBe("••••WXYZ");
   });
 
-  it("never puts a secret value or the ciphertext in the admin view", () => {
+  it("matches the admin contract and never leaks a secret or the ciphertext", () => {
     const r = row();
-    const json = JSON.stringify(publicView("email", CONNECTORS.email, r));
+    const view = publicView("email", email, r);
+    const json = JSON.stringify(view);
     expect(json).not.toContain("abcdefghijkl");
     expect(json).not.toContain(r.credentials!);
-    expect(JSON.parse(json).secrets).toEqual({ api_key: { set: true, last4: "WXYZ" } });
+    expect(view.configured).toBe(true);
+    expect(view.fields.find((f) => f.key === "api_key")).toEqual({
+      key: "api_key",
+      label: "API key",
+      secret: true,
+      required: true,
+      value: "••••WXYZ",
+    });
+    expect(view.fields.find((f) => f.key === "from_email")!.value).toBe("orders@example.test");
+    expect(view.fields.find((f) => f.key === "reply_to")!.value).toBeNull();
   });
 
-  it("derives the status", () => {
-    const status = (r: ConnectorRow | null) => publicView("email", CONNECTORS.email, r).status;
-    expect(status(null)).toBe("not_connected");
-    expect(status(row({ credentials: null }))).toBe("not_connected");
-    expect(status(row())).toBe("sandbox");
-    expect(status(row({ environment: "live" }))).toBe("connected");
-    expect(status(row({ environment: "live", last_test_ok: false }))).toBe("error");
+  it("is configured only when every required field is set", () => {
+    expect(publicView("email", email, null).configured).toBe(false);
+    expect(publicView("email", email, row({ credentials: null })).configured).toBe(false);
+    expect(publicView("email", email, row({ settings: { ...ready, mode: "" } })).configured).toBe(
+      false,
+    );
   });
 
-  it("merges write-only credentials: set, clear, keep", () => {
-    const current = { api_key: "old", other: "keep" };
-    expect(mergeCredentials(current, { api_key: "new" })).toEqual({
-      next: { api_key: "new", other: "keep" },
-      changed: ["api_key"],
+  describe("applyValues", () => {
+    const current = { settings: { from_name: "Shop" }, secrets: { api_key: SECRET } };
+
+    it("keeps a secret when it is blank, replaces it when given", () => {
+      expect(applyValues(email, current, { api_key: "  " })).toMatchObject({
+        secrets: { api_key: SECRET },
+        changed: [],
+        errors: [],
+      });
+      expect(applyValues(email, current, { api_key: "xkeysib-new-key-0001" })).toMatchObject({
+        secrets: { api_key: "xkeysib-new-key-0001" },
+        changed: ["api_key"],
+      });
     });
-    expect(mergeCredentials(current, { other: null })).toEqual({
-      next: { api_key: "old" },
-      changed: ["other"],
+
+    it("clears a blank non-secret field", () => {
+      expect(applyValues(email, current, { from_name: "" })).toMatchObject({
+        settings: {},
+        changed: ["from_name"],
+      });
     });
-    expect(mergeCredentials(current, { api_key: "old" }).changed).toEqual([]);
-    expect(mergeCredentials(current, undefined).next).toEqual(current);
+
+    it("validates each field and rejects unknown ones", () => {
+      const { errors } = applyValues(email, current, {
+        from_email: "nope",
+        mode: "production",
+        staff_recipients: "a@example.test, nope",
+        password: "x",
+      });
+      expect(errors.map((e) => e.split(":")[0])).toEqual([
+        "from_email",
+        "mode",
+        "staff_recipients",
+        "password",
+      ]);
+      expect(
+        applyValues(email, current, { staff_recipients: "a@example.test, b@example.test" }).errors,
+      ).toEqual([]);
+    });
   });
 
   it("knows only catalogued connectors", () => {
     expect(connectorDef("email")).not.toBeNull();
     expect(connectorDef("toString")).toBeNull();
     expect(connectorDef("bkash")).toBeNull();
-  });
-
-  it("validates email settings", () => {
-    const s = CONNECTORS.email.settings;
-    expect(s.safeParse({ provider: "brevo", from_email: "orders@example.test" }).success).toBe(
-      true,
-    );
-    expect(s.safeParse({ from_email: "not-an-email" }).success).toBe(false);
-    expect(s.safeParse({ api_key: "secret in settings" }).success).toBe(false);
   });
 });

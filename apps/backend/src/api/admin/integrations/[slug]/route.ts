@@ -6,15 +6,9 @@ import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
 import type IntegrationsModuleService from "../../../../modules/integrations/service";
 import { updateConnectorWorkflow } from "../../../../workflows/integrations/update-connector";
 
-/** Connector-specific fields are checked by the workflow against catalog.ts. */
+/** Field keys and values are checked by the workflow against catalog.ts. */
 export const UpdateConnectorBody = z
-  .object({
-    enabled: z.boolean().optional(),
-    environment: z.enum(["sandbox", "live"]).optional(),
-    settings: z.record(z.string(), z.unknown()).optional(),
-    // Write-only: a string sets the secret, null clears it, a missing field keeps it.
-    credentials: z.record(z.string(), z.string().trim().min(1).max(500).nullable()).optional(),
-  })
+  .object({ values: z.record(z.string(), z.string().max(1000)) })
   .strict();
 
 async function view(req: MedusaRequest) {
@@ -25,18 +19,21 @@ async function view(req: MedusaRequest) {
   return v;
 }
 
-/** GET /admin/integrations/:slug (`integrations.keys.view_status`): secrets as set / last 4. */
+/** GET /admin/integrations/:slug (`integrations.keys.view_status`): secrets masked `••••1234`. */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   res.json({ integration: await view(req) });
 }
 
-/** POST /admin/integrations/:slug (`integrations.keys.edit`): audited without secret values. */
+/**
+ * POST /admin/integrations/:slug {values} (`integrations.keys.edit`). A blank secret keeps the
+ * stored value; a blank non-secret field clears it. Audited without secret values.
+ */
 export async function POST(
   req: MedusaRequest<z.infer<typeof UpdateConnectorBody>>,
   res: MedusaResponse,
 ) {
   await updateConnectorWorkflow(req.scope).run({
-    input: { slug: req.params.slug!, patch: req.validatedBody, actor: auditActor(req) },
+    input: { slug: req.params.slug!, values: req.validatedBody.values, actor: auditActor(req) },
   });
   res.json({ integration: await view(req) });
 }
