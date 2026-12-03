@@ -1,0 +1,30 @@
+# Roll back a release
+
+Source: `infra/README.md` §3, `infra/scripts/deploy.sh`.
+
+`deploy.sh` rolls back by itself when containers are unhealthy or the smoke test fails. Use this runbook when a release passed those checks but is still bad (wrong prices shown, checkout broken, errors for customers).
+
+**Decide first: is the database the problem?**
+- **Code only** (a bug, a broken page): roll the code back. Orders placed meanwhile are kept. Do this.
+- **Data damaged** by the release (a migration or script changed rows wrongly): rolling the code back does not repair it. You need [restore.md](restore.md), which **loses every order and change made since the pre-deploy backup**. That is the owner's decision.
+
+## Roll the code back
+```sh
+cat /srv/tmebd-prod/previous-release          # the version before this one
+~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-prod "$(cat /srv/tmebd-prod/previous-release)"
+```
+This is a normal deploy of the older version: it backs up first, runs that version's migrations (nothing new to apply), starts it and smoke-tests it.
+
+Then check the shop and the admin by hand, and tell the team which version is live (`cat /srv/tmebd-prod/current-release`).
+
+## If the bad release changed the database schema
+The older code now runs against a newer schema. Often that works (new columns are ignored). If it does not:
+1. Stay on the old version.
+2. Restore the pre-deploy dump of the bad release: R2 `tmebd-prod/db/predeploy-<bad version>/<timestamp>/`, following [restore.md](restore.md).
+3. Orders placed between the bad deploy and the restore are gone from the database. Before restoring, note them down from the admin or from the staff order-alert emails so they can be entered again by hand.
+
+Rolling back one module's migration by hand (`npx medusa db:rollback <module>`, `apps/backend/README.md`) exists for our own modules. **Unverified** in the production image; do not try it on production first.
+
+## Afterwards
+- `previous-release` now names the bad version. Do not "roll back" again without reading both files.
+- Open an issue for the fix. The next release gets a new tag; never move a tag.

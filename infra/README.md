@@ -1,6 +1,6 @@
 # infra/: production and staging, on any host
 
-One Docker Compose stack per client installation and environment, on any Ubuntu 24.04 host (amd64 or arm64: a VPS or Oracle Cloud Always Free ARM). Free and open-source parts only. Design: `docs/architecture/environments.md`.
+One Docker Compose stack per client installation and environment, on any Ubuntu 24.04 host (amd64 or arm64: a VPS or Oracle Cloud Always Free ARM). Free and open-source parts only. Design: `docs/architecture/environments.md`. Step-by-step runbooks (deploy, rollback, restore, secrets, …): `docs/runbooks/`.
 
 | Path | What |
 |---|---|
