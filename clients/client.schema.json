@@ -1,0 +1,358 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "legalName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "domains": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "locales": {
+      "default": [
+        "en",
+        "bn"
+      ],
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "en",
+          "bn"
+        ]
+      }
+    },
+    "defaultLocale": {
+      "default": "en",
+      "type": "string",
+      "enum": [
+        "en",
+        "bn"
+      ]
+    },
+    "currency": {
+      "default": "BDT",
+      "type": "string",
+      "const": "BDT"
+    },
+    "theme": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "type": "string",
+          "minLength": 1
+        },
+        "appearance": {
+          "default": "light",
+          "type": "string",
+          "enum": [
+            "light",
+            "dark"
+          ]
+        },
+        "homeLayout": {
+          "default": "default",
+          "type": "string",
+          "minLength": 1
+        },
+        "hero": {
+          "default": "A",
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "dynamic"
+          ]
+        },
+        "header": {
+          "default": "default",
+          "type": "string",
+          "minLength": 1
+        },
+        "loginStyle": {
+          "default": "A",
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "cardStyle": {
+          "default": "default",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "preset"
+      ],
+      "additionalProperties": false
+    },
+    "features": {
+      "default": {
+        "installation": false,
+        "packageBuilder": false,
+        "onlinePayments": false,
+        "courierApi": false,
+        "darkMode": false,
+        "bangla": true,
+        "emi": false,
+        "quantityPrices": false,
+        "dealerMode": false,
+        "smsOtp": false
+      },
+      "type": "object",
+      "properties": {
+        "installation": {
+          "default": false,
+          "type": "boolean"
+        },
+        "packageBuilder": {
+          "default": false,
+          "type": "boolean"
+        },
+        "onlinePayments": {
+          "default": false,
+          "type": "boolean"
+        },
+        "courierApi": {
+          "default": false,
+          "type": "boolean"
+        },
+        "darkMode": {
+          "default": false,
+          "type": "boolean"
+        },
+        "bangla": {
+          "default": true,
+          "type": "boolean"
+        },
+        "emi": {
+          "default": false,
+          "type": "boolean"
+        },
+        "quantityPrices": {
+          "default": false,
+          "type": "boolean"
+        },
+        "dealerMode": {
+          "default": false,
+          "type": "boolean"
+        },
+        "smsOtp": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "seed": {
+      "type": "object",
+      "properties": {
+        "contact": {
+          "type": "object",
+          "properties": {
+            "phone": {
+              "type": "string",
+              "minLength": 1
+            },
+            "email": {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            },
+            "address": {
+              "type": "object",
+              "properties": {
+                "street": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "locality": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "country": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2
+                },
+                "geo": {
+                  "type": "object",
+                  "properties": {
+                    "lat": {
+                      "type": "number"
+                    },
+                    "lng": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "lat",
+                    "lng"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "street",
+                "locality",
+                "country"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "phone",
+            "address"
+          ],
+          "additionalProperties": false
+        },
+        "showrooms": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "address": {
+                "type": "object",
+                "properties": {
+                  "street": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "locality": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "country": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 2
+                  },
+                  "geo": {
+                    "type": "object",
+                    "properties": {
+                      "lat": {
+                        "type": "number"
+                      },
+                      "lng": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "lat",
+                      "lng"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "street",
+                  "locality",
+                  "country"
+                ],
+                "additionalProperties": false
+              },
+              "phone": {
+                "type": "string",
+                "minLength": 1
+              },
+              "openingHours": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pickup": {
+                "default": true,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name",
+              "address"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "legal": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "tradeLicence": {
+              "type": "string"
+            },
+            "tin": {
+              "type": "string"
+            },
+            "bin": {
+              "type": "string"
+            },
+            "dbid": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "social": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "analytics": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "contact",
+        "showrooms"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "id",
+    "displayName",
+    "legalName",
+    "domains",
+    "theme",
+    "seed"
+  ],
+  "additionalProperties": false
+}

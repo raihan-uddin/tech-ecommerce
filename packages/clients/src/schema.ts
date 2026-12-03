@@ -1,0 +1,77 @@
+import { z } from "zod";
+
+// Everything that differs per client installation. Business details under `seed` are
+// only the first values written into admin settings (#367); at runtime admin is the source.
+
+const address = z.strictObject({
+  street: z.string().min(1),
+  locality: z.string().min(1),
+  country: z.string().length(2),
+  geo: z.strictObject({ lat: z.number(), lng: z.number() }).optional(),
+});
+
+const showroom = z.strictObject({
+  name: z.string().min(1),
+  address,
+  phone: z.string().min(1).optional(),
+  openingHours: z.string().min(1).optional(),
+  pickup: z.boolean().default(true),
+});
+
+export const featureFlagsSchema = z.strictObject({
+  installation: z.boolean().default(false),
+  packageBuilder: z.boolean().default(false),
+  onlinePayments: z.boolean().default(false),
+  courierApi: z.boolean().default(false),
+  darkMode: z.boolean().default(false),
+  bangla: z.boolean().default(true),
+  emi: z.boolean().default(false),
+  quantityPrices: z.boolean().default(false),
+  dealerMode: z.boolean().default(false),
+  smsOtp: z.boolean().default(false),
+});
+
+export const clientSchema = z.strictObject({
+  $schema: z.string().optional(),
+  id: z.string().regex(/^[a-z0-9-]+$/, "lowercase letters, digits and dashes only"),
+  displayName: z.string().min(1),
+  legalName: z.string().min(1),
+  domains: z.array(z.string().min(1)).min(1),
+  locales: z
+    .array(z.enum(["en", "bn"]))
+    .min(1)
+    .default(["en", "bn"]),
+  defaultLocale: z.enum(["en", "bn"]).default("en"),
+  currency: z.literal("BDT").default("BDT"),
+  theme: z.strictObject({
+    preset: z.string().min(1),
+    appearance: z.enum(["light", "dark"]).default("light"),
+    homeLayout: z.string().min(1).default("default"),
+    hero: z.enum(["A", "B", "C", "dynamic"]).default("A"),
+    header: z.string().min(1).default("default"),
+    loginStyle: z.enum(["A", "B", "C"]).default("A"),
+    cardStyle: z.string().min(1).default("default"),
+  }),
+  features: featureFlagsSchema.default(featureFlagsSchema.parse({})),
+  seed: z.strictObject({
+    contact: z.strictObject({
+      phone: z.string().min(1),
+      email: z.email().optional(),
+      address,
+    }),
+    showrooms: z.array(showroom).min(1),
+    legal: z
+      .strictObject({
+        tradeLicence: z.string().optional(),
+        tin: z.string().optional(),
+        bin: z.string().optional(),
+        dbid: z.string().optional(),
+      })
+      .default({}),
+    social: z.record(z.string(), z.url()).default({}),
+    analytics: z.record(z.string(), z.string()).default({}),
+  }),
+});
+
+export type Client = z.output<typeof clientSchema>;
+export type FeatureFlag = keyof z.output<typeof featureFlagsSchema>;

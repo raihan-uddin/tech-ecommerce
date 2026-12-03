@@ -28,3 +28,10 @@ data/tmebd/web/
 design-backup*/
 *design-exports*/
 .claude/worktrees/
+
+# Build and test output
+dist/
+.turbo/
+coverage/
+playwright-report/
+test-results/
