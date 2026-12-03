@@ -1,0 +1,72 @@
+import { expect, test, type Page } from "@playwright/test";
+import { addFromProductPage } from "./helpers.ts";
+
+// No dead ends (#757): every link in the header, top bar, mobile menu, bottom bar and footer, and
+// the checkout's terms / privacy links, resolves (EN and /bn, desktop and mobile). Info pages are
+// the client's Markdown (clients/<id>/content); CI builds TMEBD, which has all of them.
+test.skip(!process.env.E2E_BASE_URL, "set E2E_BASE_URL to a running storefront");
+const mock = !!process.env.E2E_MOCK;
+
+/** Same-origin links outside <main>: the shell on every page. */
+async function shellLinks(page: Page): Promise<string[]> {
+  const hrefs = await page
+    .locator('a[href^="/"]:not(main a)')
+    .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+  return [...new Set(hrefs)].filter(Boolean);
+}
+
+for (const prefix of ["", "/bn"]) {
+  test(`shell links resolve (${prefix || "/"})`, async ({ page }) => {
+    await page.goto(prefix || "/");
+    const links = await shellLinks(page);
+    expect(links).toEqual(expect.arrayContaining([`${prefix}/about`, `${prefix}/track-order`]));
+    for (const href of links) {
+      const res = await page.request.get(href);
+      expect(res.status(), href).toBeLessThan(400);
+    }
+  });
+}
+
+test("account links stay hidden until the account pages exist (#736)", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('a[href^="/account"]')).toHaveCount(0);
+});
+
+test("info page: heading, canonical, hreflang, Bangla text at /bn", async ({ page }) => {
+  await page.goto("/terms");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Terms and conditions");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/terms$/);
+  await expect(page.locator('link[hreflang="bn"]')).toHaveAttribute("href", /\/bn\/terms$/);
+  // Drafts (TMEBD has not approved the text yet, #671) are kept out of search.
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  await page.goto("/bn/terms");
+  await expect(page.locator("html")).toHaveAttribute("lang", "bn");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("শর্তাবলি");
+  expect(await page.content()).not.toContain("{{");
+});
+
+test("contact page: details come from admin settings", async ({ page }) => {
+  test.skip(!mock, "needs business settings (E2E_MOCK=1)");
+  await page.goto("/contact");
+  const main = page.locator("main");
+  await expect(main).toContainText("01700-000000");
+  await expect(main.getByRole("link", { name: "Get directions" })).toHaveAttribute(
+    "href",
+    "https://maps.example.com/sample",
+  );
+  const ld = await page.locator('script[type="application/ld+json"]').first().textContent();
+  expect(JSON.parse(ld ?? "{}")).toMatchObject({ "@type": "ElectronicsStore" });
+});
+
+test("checkout terms and privacy open in a new tab and resolve", async ({ page, isMobile }) => {
+  test.skip(!mock, "needs a cart (E2E_MOCK=1)");
+  await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await page.goto("/checkout");
+  for (const name of ["terms and conditions", "privacy policy"]) {
+    const link = page.getByRole("link", { name });
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+    const res = await page.request.get((await link.getAttribute("href")) ?? "");
+    expect(res.status(), name).toBe(200);
+  }
+});
