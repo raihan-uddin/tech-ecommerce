@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import {
   createInventoryLevelsWorkflow,
   createProductCategoriesWorkflow,
+  updateProductCategoriesWorkflow,
   createProductsWorkflow,
   updateProductsWorkflow,
   updateProductVariantsWorkflow,
@@ -129,7 +130,11 @@ const statusOf = (p: ImportProduct) =>
 
 export type ImportResult = {
   dryRun: boolean;
-  counts: Record<ImportAction, number> & { categories: number; brands: number };
+  counts: Record<ImportAction, number> & {
+    categories: number;
+    categories_bn: number;
+    brands: number;
+  };
   rows: ImportReportRow[];
 };
 
@@ -179,7 +184,15 @@ export async function importCatalogue(
   }
 
   const rows: ImportReportRow[] = [];
-  const counts = { create: 0, update: 0, unchanged: 0, skip: 0, categories: 0, brands: 0 };
+  const counts = {
+    create: 0,
+    update: 0,
+    unchanged: 0,
+    skip: 0,
+    categories: 0,
+    categories_bn: 0,
+    brands: 0,
+  };
   const report = (p: ImportProduct, action: ImportAction, notes = "") => {
     counts[action]++;
     rows.push({
@@ -224,6 +237,24 @@ export async function importCatalogue(
     }
     for (const c of ready) pending.splice(pending.indexOf(c), 1);
   }
+
+  // 1b. Bangla names on categories that already existed: fill a missing `name_bn`, never
+  //     overwrite one (a name edited in the admin wins), keep the rest of the metadata.
+  const missingBn = existingCats.flatMap((cat) => {
+    const name_bn = input.categories.find((c) => c.handle === cat.handle)?.name_bn;
+    return name_bn && !cat.metadata?.name_bn ? [{ cat, name_bn }] : [];
+  });
+  if (!dryRun) {
+    for (const { cat, name_bn } of missingBn) {
+      await updateProductCategoriesWorkflow(container).run({
+        input: {
+          selector: { id: cat.id },
+          update: { metadata: { ...(cat.metadata ?? {}), name_bn } },
+        },
+      });
+    }
+  }
+  counts.categories_bn = missingBn.length;
 
   // 2. Brands by handle.
   const wantedBrands = new Map(
