@@ -268,7 +268,7 @@ Researched brands missing from `brands.csv`: none
 | Needed a counter suffix                                 | 13       |
 | Possible duplicates (same brand + model as another row) | 23       |
 
-Photo folders read: `data/tmebd/web` (176 files), `data/tmebd/trimmed` (23 files)
+Photo folders read: `data/tmebd/web` (169 files), `data/tmebd/trimmed` (23 files)
 
 ## For the shop to fix in admin
 
