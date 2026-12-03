@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { MATRIX } from "../../src/lib/rbac/matrix";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -45,6 +45,12 @@ const PROBES: Probe[] = [
   { key: "customers.view", method: "get", path: () => "/admin/customers" },
   { key: "settings.view", method: "get", path: () => "/admin/tax-regions" },
   { key: "settings.edit", method: "post", path: () => "/admin/tax-regions", body: {} },
+  {
+    key: "payments.mark_paid",
+    method: "post",
+    path: () => "/admin/payment-collections/paycol_missing/mark-as-paid",
+    body: {},
+  },
   {
     key: "staff.manage",
     method: "post",
@@ -234,6 +240,191 @@ medusaIntegrationTestRunner({
         expect(
           (await call("post", `/admin/users/${owner.user.id}/disable`, owner.headers)).status,
         ).toBe(400);
+      });
+
+      describe("security review regressions (#659)", () => {
+        it("C1: upper-case and odd paths cannot skip the guard", async () => {
+          const sales = await staffUser(getContainer(), "sales_showroom");
+          for (const [method, path] of [
+            ["post", "/admin/customers/EXPORT"],
+            ["post", "/admin/Customers/Export"],
+            ["post", "/admin/payments/pay_x/REFUND"],
+            ["post", "/admin/orders/order_x/CREDIT-LINES"],
+            ["post", "/admin/orders/order_x/FULFILLMENTS"],
+            ["get", "/admin/API-KEYS"],
+          ] as const) {
+            expect([path, (await call(method, path, sales.headers)).status]).toEqual([path, 403]);
+          }
+          for (const path of [
+            "/admin/customers%2Fexport",
+            "/admin/customers/%2e%2e/export",
+            "/admin//customers/export",
+            "/admin/customers/export;x",
+          ]) {
+            // Refused (400 malformed, 403, or 404 when the router itself rejects it); never run.
+            const status = (await call("post", path, sales.headers)).status;
+            expect([path, status >= 400]).toEqual([path, true]);
+          }
+        });
+
+        it("fallback: unmapped routes are Owner only, in any case", async () => {
+          const manager = await staffUser(getContainer(), "manager");
+          const owner = await staffUser(getContainer(), "owner");
+          for (const path of ["/admin/api-keys", "/admin/promotions", "/admin/Promotions"]) {
+            expect((await call("get", path, manager.headers)).status).toBe(403);
+            expect((await call("get", path, owner.headers)).status).toBe(200);
+          }
+        });
+
+        it("H1: a deleted user's token stops working and their role is removed", async () => {
+          const container = getContainer();
+          await staffUser(container, "owner"); // a second Owner, so deleting is allowed
+          const owner = await staffUser(container, "owner");
+          const leaver = await staffUser(container, "manager");
+          expect((await call("get", "/admin/products", leaver.headers)).status).toBe(200);
+          const del = await api.delete(`/admin/users/${leaver.user.id}`, {
+            headers: owner.headers,
+            validateStatus: () => true,
+          });
+          expect(del.status).toBe(200);
+          const res = await call("get", "/admin/products", leaver.headers);
+          expect(res.status).toBe(403);
+          expect(res.data.message).toMatch(/no longer exists/);
+          for (const end = Date.now() + 5000; Date.now() < end;) {
+            if ((await rbac.getAccess(leaver.user.id)).disabled) break;
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          expect(await rbac.getAccess(leaver.user.id)).toMatchObject({
+            role: null,
+            disabled: true,
+          });
+        });
+
+        it("M1: the last active Owner cannot be demoted, disabled or deleted", async () => {
+          const container = getContainer();
+          const a = await staffUser(container, "owner");
+          const b = await staffUser(container, "owner");
+          // Two active Owners: B may be switched off.
+          expect((await call("post", `/admin/users/${b.user.id}/disable`, a.headers)).status).toBe(
+            200,
+          );
+          // Now A is the only active Owner (B still holds the role, but is off).
+          const demote = await call("post", `/admin/users/${a.user.id}/role`, a.headers, {
+            role: "manager",
+          });
+          expect(demote.status).toBe(400);
+          const del = await api.delete(`/admin/users/${a.user.id}`, {
+            headers: a.headers,
+            validateStatus: () => true,
+          });
+          expect(del.status).toBe(400);
+          expect((await rbac.getAccess(a.user.id)).role).toBe("owner");
+          // A third Owner who is switched on lets A step down.
+          const c = await staffUser(container, "owner");
+          expect(
+            (await call("post", `/admin/users/${a.user.id}/role`, c.headers, { role: "manager" }))
+              .status,
+          ).toBe(200);
+        });
+
+        it("B2: Writer edits text and SEO title only; not status, handle or noindex", async () => {
+          const writer = await staffUser(getContainer(), "writer");
+          const seo = await staffUser(getContainer(), "content_seo");
+          const edit = (headers: object, body: object) =>
+            call("post", `/admin/products/${ids.productId}`, headers, body);
+          expect((await edit(writer.headers, { description: "New text" })).status).toBe(200);
+          expect((await edit(writer.headers, { metadata: { seo_title: "T" } })).status).toBe(200);
+          expect((await edit(writer.headers, { status: "draft" })).status).toBe(403);
+          expect((await edit(writer.headers, { handle: "new-slug" })).status).toBe(403);
+          expect((await edit(writer.headers, { metadata: { seo_noindex: true } })).status).toBe(
+            403,
+          );
+          expect((await edit(writer.headers, { metadata: { import_status: "x" } })).status).toBe(
+            403,
+          );
+          expect((await edit(seo.headers, { metadata: { seo_noindex: true } })).status).toBe(200);
+        });
+
+        it("B3: prices in draft orders need prices.edit; cancelling a paid order needs refunds.create", async () => {
+          const container = getContainer();
+          const orderManager = await staffUser(container, "order_manager");
+          const manager = await staffUser(container, "manager");
+          const priced = { email: "a@b.c", items: [{ title: "X", quantity: 1, unit_price: 1 }] };
+          expect(
+            (await call("post", "/admin/draft-orders", orderManager.headers, priced)).status,
+          ).toBe(403);
+          expect(
+            (await call("post", "/admin/draft-orders", manager.headers, priced)).status,
+          ).not.toBe(403);
+
+          const order = await container.resolve(Modules.ORDER).createOrders({
+            currency_code: "bdt",
+            email: "buyer@example.test",
+            items: [{ title: "Camera", quantity: 1, unit_price: 5000 }],
+          });
+          const payment = container.resolve(Modules.PAYMENT);
+          const [collection] = await payment.createPaymentCollections([
+            { currency_code: "bdt", amount: 5000 },
+          ]);
+          await payment.updatePaymentCollections(collection!.id, {
+            captured_amount: 5000,
+          } as never);
+          await container.resolve(ContainerRegistrationKeys.LINK).create({
+            [Modules.ORDER]: { order_id: order.id },
+            [Modules.PAYMENT]: { payment_collection_id: collection!.id },
+          });
+          const cancel = await call(
+            "post",
+            `/admin/orders/${order.id}/cancel`,
+            orderManager.headers,
+          );
+          expect(cancel.status).toBe(403);
+          expect(cancel.data.required).toEqual(["orders.edit", "refunds.create"]);
+        });
+
+        it("M2: roles without customers.export see the first 200 customers and orders only", async () => {
+          const sales = await staffUser(getContainer(), "sales_showroom");
+          const accounts = await staffUser(getContainer(), "accounts");
+          for (const list of ["/admin/customers", "/admin/orders"]) {
+            expect((await call("get", `${list}?offset=150&limit=50`, sales.headers)).status).toBe(
+              200,
+            );
+            expect((await call("get", `${list}?offset=180&limit=50`, sales.headers)).status).toBe(
+              403,
+            );
+            expect((await call("get", `${list}?offset=190`, sales.headers)).status).toBe(403);
+            const capped = await call("get", `${list}?limit=500`, sales.headers);
+            expect(capped.data.limit).toBe(50);
+            expect((await call("get", `${list}?offset=500`, accounts.headers)).status).toBe(200);
+          }
+        });
+
+        it("L1: secret API keys are refused on the admin API", async () => {
+          const key = await getContainer()
+            .resolve(Modules.API_KEY)
+            .createApiKeys({ title: "Probe", type: "secret", created_by: "test" });
+          const res = await call("get", "/admin/products", {
+            authorization: `Basic ${Buffer.from(`${key.token}:`).toString("base64")}`,
+          });
+          expect(res.status).toBe(403);
+        });
+
+        it("L2 / L4: public admin routes stay public; system-default views need settings.edit", async () => {
+          expect(
+            (await api.get("/admin/feature-flags", { validateStatus: () => true })).status,
+          ).toBe(200);
+          const sales = await staffUser(getContainer(), "sales_showroom");
+          const owner = await staffUser(getContainer(), "owner");
+          const view = { name: "Everyone", is_system_default: true, configuration: {} };
+          expect(
+            (await call("post", "/admin/views/products/configurations", sales.headers, view))
+              .status,
+          ).toBe(403);
+          expect(
+            (await call("post", "/admin/views/products/configurations", owner.headers, view))
+              .status,
+          ).not.toBe(403);
+        });
       });
 
       it("me/permissions and roles list", async () => {
