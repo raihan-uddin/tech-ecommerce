@@ -4,6 +4,7 @@
 // MEDUSA_BACKEND_URL=http://localhost:9100 MEDUSA_PUBLISHABLE_KEY=pk_mock.
 // Fixture values are sample data (not a client's real details).
 import { createServer } from "node:http";
+import { handleAuth } from "./auth.ts";
 import { handleCarts } from "./carts.ts";
 import { categories, products, region, settings, storefront } from "./fixtures.ts";
 
@@ -53,6 +54,8 @@ createServer((req, res) => {
   }
   // Carts, shipping options, payment sessions, complete and orders (carts.ts).
   if (handleCarts(req, res, url)) return;
+  // Customer register / login / reset (phonepass, #213 contract) and /store/customers (auth.ts).
+  if (handleAuth(req, res, url)) return;
   // Demand store routes (#685): always 201 {ok: true}, no ids or numbers. Like the backend's
   // strict validators, unknown keys get a 400. A name or email starting with "fail" gets a 503,
   // so the storefront's failure state can be tested.

@@ -7,6 +7,10 @@ export const routes = {
   checkout: "/checkout",
   account: "/account",
   login: "/account/login",
+  register: "/account/register",
+  forgotPassword: "/account/forgot-password",
+  /** The backend's reset email links here with `?token=` (#213, #216). */
+  resetPassword: "/account/reset-password",
   builder: "/package-builder",
   trackOrder: "/track-order",
   howToBuy: "/how-to-buy",
