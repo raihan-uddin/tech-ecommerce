@@ -43,7 +43,9 @@
 # When the storefront needs a PUBLIC /api route, allow-list that exact path here.
 http://{$DOMAIN}:8080, http://www.{$DOMAIN}:8080 {
 	import common
-	@not_public path /admin* /api*
+	# Exact segments only: product/category handles like /apiary or /administrator-… must reach
+	# the storefront.
+	@not_public path /admin /admin/* /api /api/*
 	respond @not_public 404
 	import upstream storefront:3000
 }
