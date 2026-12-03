@@ -83,7 +83,8 @@
     "callForPrice": "Call for price",
     "previousPrice": "Previous price",
     "discount": "-{percent}%",
-    "noPhoto": "Photo coming soon"
+    "noPhoto": "Photo coming soon",
+    "lowStockShort": "Low stock — order soon"
   },
   "category": {
     "title": "{category} Price in Bangladesh",
@@ -209,7 +210,6 @@
     "requestHelp": "Our team calls you to confirm availability and price.",
     "requestSent": "Request received",
     "requestSentText": "Our team will call you to confirm the price and date.",
-    "requestNumber": "Request no. {number}",
     "keepShopping": "Keep shopping",
     "failed": "Could not send right now. Please try again or call us.",
     "close": "Close",

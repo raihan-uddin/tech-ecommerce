@@ -2,7 +2,7 @@
 
 import { Alert, Button, Checkbox, Input, Modal, PhoneInput, type ButtonProps } from "@technova/ui";
 import { IconBell, IconCheck, IconPackage } from "@technova/ui/icons";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useActionState, useId, useRef, useState, type ReactNode } from "react";
 import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/demand.ts";
 import type { FieldError } from "../../lib/demand.ts";
@@ -26,17 +26,24 @@ function useErrorText() {
   };
 }
 
-/** Hidden from people (and from assistive tech); bots that fill every field are dropped. */
-function Honeypot() {
+/**
+ * Hidden fields of both forms: the page locale (language of the staff/shopper emails) and a
+ * honeypot that people (and assistive tech) never see; bots that fill every field are dropped.
+ */
+function HiddenFields() {
+  const locale = useLocale();
   return (
-    <input
-      type="text"
-      name="website"
-      tabIndex={-1}
-      autoComplete="off"
-      aria-hidden
-      className="sr-only"
-    />
+    <>
+      <input type="hidden" name="locale" value={locale} />
+      <input
+        type="text"
+        name="website"
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden
+        className="sr-only"
+      />
+    </>
   );
 }
 
@@ -56,7 +63,7 @@ export function NotifyForm({ variantId }: { variantId: string }) {
     <form action={action} noValidate className="flex flex-col gap-3" aria-label={t("notifyTitle")}>
       <p className="text-body font-semibold text-fg-primary">{t("notifyTitle")}</p>
       <input type="hidden" name="variant_id" value={variantId} />
-      <Honeypot />
+      <HiddenFields />
       <Input
         name="email"
         type="email"
@@ -105,11 +112,6 @@ function RequestForm({
           <IconCheck size={24} />
         </span>
         <p className="text-h3 text-fg-primary">{t("requestSent")}</p>
-        {state.number ? (
-          <p className="text-body text-fg-secondary">
-            {t("requestNumber", { number: state.number })}
-          </p>
-        ) : null}
         <p className="text-body text-fg-secondary">{t("requestSentText")}</p>
         <Button variant="secondary" onClick={onDone}>
           {t("keepShopping")}
@@ -119,7 +121,7 @@ function RequestForm({
   }
   return (
     <form action={action} noValidate className="flex flex-col gap-4">
-      <Honeypot />
+      <HiddenFields />
       {product ? (
         <div className="flex items-center gap-3 rounded-card bg-surface-page p-3">
           {product.image ? (

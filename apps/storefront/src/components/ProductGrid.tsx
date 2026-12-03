@@ -38,7 +38,9 @@ function ProductItem({
     p.stock === "out_of_stock"
       ? t("outOfStock")
       : p.stock === "low_stock"
-        ? t("lowStock", { count: p.quantity ?? 0 })
+        ? p.quantity !== undefined
+          ? t("lowStock", { count: p.quantity })
+          : t("lowStockShort")
         : t("inStock");
   const discount =
     p.price !== null && p.compareAt

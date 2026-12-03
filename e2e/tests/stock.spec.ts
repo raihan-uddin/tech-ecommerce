@@ -54,7 +54,7 @@ test("notify me: backend failure is shown, not swallowed", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("request this product: modal, validation, sent with request number, Esc", async ({ page }) => {
+test("request this product: modal, validation, sent, Esc", async ({ page }) => {
   await page.goto(OOS);
   await page
     .locator("main")
@@ -72,17 +72,24 @@ test("request this product: modal, validation, sent with request number, Esc", a
   await dialog.getByLabel("Quantity").fill("10");
   await dialog.getByLabel("Your name").fill("Rahim Uddin");
   await dialog.getByLabel("Mobile number", { exact: true }).fill("01712345678");
+  // With "also email me", the action sends a second (alert) body: both must pass the strict mock.
+  await dialog.getByLabel("Email (optional)").fill("rahim@example.com");
+  await dialog.getByLabel("Also email me when it's back in stock").check();
   await dialog.getByRole("button", { name: "Send request" }).click();
   await expect(dialog.getByText("Request received")).toBeVisible();
-  await expect(dialog.getByText("Request no. TME-R-0001")).toBeVisible();
+  // The backend returns no request number (no enumeration), so none is shown.
+  await expect(dialog.getByText(/Request no\./)).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 });
 
-test("bn: out-of-stock panel in Bangla", async ({ page }) => {
+test("bn: out-of-stock panel in Bangla, notify me sends locale bn", async ({ page }) => {
   await page.goto(`/bn${OOS}`);
-  await expect(page.locator("main").getByText("এই মুহূর্তে স্টকে নেই")).toBeVisible();
-  await expect(
-    page.locator("main").getByRole("button", { name: "স্টকে এলে জানান" }).first(),
-  ).toBeVisible();
+  const main = page.locator("main");
+  await expect(main.getByText("এই মুহূর্তে স্টকে নেই")).toBeVisible();
+  await main.getByRole("button", { name: "স্টকে এলে জানান" }).first().click();
+  await expect(main.locator('input[name="locale"]')).toHaveValue("bn");
+  await main.getByRole("textbox", { name: "ইমেইল", exact: true }).fill("shopper@example.com");
+  await main.getByRole("button", { name: "জানান", exact: true }).click();
+  await expect(main.getByText("স্টকে এলে আমরা আপনাকে ইমেইল করব।")).toBeVisible();
 });

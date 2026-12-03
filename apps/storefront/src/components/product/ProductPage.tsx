@@ -157,7 +157,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const stockLabel = out
     ? tProduct("outOfStock")
     : p.stock === "low_stock"
-      ? tProduct("lowStock", { count: p.quantity ?? 0 })
+      ? p.quantity !== undefined
+        ? tProduct("lowStock", { count: p.quantity })
+        : tProduct("lowStockShort")
       : tProduct("inStock");
   const compare: CompareAtProps = p.compareAt
     ? { compareAt: p.compareAt, compareAtLabel: tProduct("previousPrice") }
