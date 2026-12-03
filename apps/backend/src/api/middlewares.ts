@@ -1,7 +1,8 @@
 import { defineMiddlewares, validateAndTransformBody } from "@medusajs/framework/http";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { blockCoreRbac, rbacGuard } from "../lib/rbac/guard";
+import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
+import { protectLastOwner } from "../lib/rbac/owners";
 
 /**
  * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
@@ -51,6 +52,23 @@ export default defineMiddlewares({
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
     { matcher: "/admin/*", middlewares: [rbacGuard] },
     { matcher: "/rbac/*", middlewares: [blockCoreRbac] },
+    // Defence in depth on money and export routes: re-check the key on the exact route (C1).
+    {
+      matcher: "/admin/customers/export",
+      methods: ["POST"],
+      middlewares: [requireKeys("customers.export")],
+    },
+    {
+      matcher: "/admin/payments/:id/refund",
+      methods: ["POST"],
+      middlewares: [requireKeys("refunds.create")],
+    },
+    {
+      matcher: "/admin/orders/:id/credit-lines",
+      methods: ["POST"],
+      middlewares: [requireKeys("refunds.create")],
+    },
+    { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
     {
       matcher: "/admin/users/:id/role",
       methods: ["POST"],

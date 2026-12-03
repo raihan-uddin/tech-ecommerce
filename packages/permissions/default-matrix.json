@@ -22,6 +22,7 @@
     "orders.edit",
     "orders.fulfil",
     "orders.view",
+    "payments.mark_paid",
     "prices.edit",
     "prices.view",
     "refunds.create",
@@ -116,6 +117,10 @@
       "en": "View orders",
       "bn": "অর্ডার দেখা"
     },
+    "payments.mark_paid": {
+      "en": "Mark payments as received",
+      "bn": "পেমেন্ট গৃহীত হিসেবে চিহ্নিত করা"
+    },
     "prices.edit": {
       "en": "Change selling prices",
       "bn": "বিক্রয়মূল্য পরিবর্তন করা"
@@ -196,6 +201,7 @@
         "orders.edit",
         "orders.fulfil",
         "orders.view",
+        "payments.mark_paid",
         "prices.edit",
         "prices.view",
         "refunds.create",
@@ -236,6 +242,7 @@
         "orders.edit",
         "orders.fulfil",
         "orders.view",
+        "payments.mark_paid",
         "prices.edit",
         "prices.view",
         "settings.view",
@@ -324,6 +331,7 @@
         "customers.view",
         "integrations.keys.view_status",
         "orders.view",
+        "payments.mark_paid",
         "prices.view",
         "settings.view",
         "stock.view"
@@ -359,12 +367,7 @@
         "en": "Writes product text and draft pages; cannot publish pages.",
         "bn": "পণ্যের লেখা ও খসড়া পেজ লেখেন; পেজ প্রকাশ করতে পারেন না।"
       },
-      "permissions": [
-        "catalogue.edit_content",
-        "catalogue.view",
-        "content.edit",
-        "content.view"
-      ]
+      "permissions": ["catalogue.edit_content", "catalogue.view", "content.edit", "content.view"]
     },
     "support_readonly": {
       "name": {

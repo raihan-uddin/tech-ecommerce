@@ -273,6 +273,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `orders.edit` (confirm COD, cancel, notes, tracking no.) | ✔ | ✔ | ✔ | ✔ | | | | | | ✔ |
 | `orders.fulfil` (pack, ship, pickup) | ✔ | ✔ | ✔ | | ✔ | | | | | ✔ |
 | `refunds.create` (post-launch feature; Owner only until then) | ✔ | | | | | | | | | |
+| `payments.mark_paid` (mark a COD / showroom payment as received; lead decision 3 Dec) | ✔ | ✔ | | | | ✔ | | | | |
 | `customers.view` | ✔ | ✔ | ✔ | ✔ | | ✔ | | | ✔ | ✔ |
 | `customers.export` | ✔ | ✔ | | | | ✔ | | | | |
 | `demand.view` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | | ✔ | ✔ |
