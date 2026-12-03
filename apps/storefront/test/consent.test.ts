@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isTagFreePath,
   CONSENT_KEY,
   gtagQueue,
   readConsent,
@@ -88,5 +89,18 @@ describe("gtagQueue", () => {
     });
     // Ads signals stay denied: accepting grants analytics only.
     expect(q[1]![2]).toEqual({ analytics_storage: "granted" });
+  });
+});
+
+describe("tag-free pages (#736 L3)", () => {
+  it("the reset page never gets the banner or a tag, in any locale", () => {
+    for (const p of [
+      "/account/reset-password",
+      "/bn/account/reset-password",
+      "/account/reset-password/",
+    ])
+      expect(isTagFreePath(p)).toBe(true);
+    for (const p of ["/", "/account", "/account/login", "/bn/account/reset-password-x", null])
+      expect(isTagFreePath(p)).toBe(false);
   });
 });
