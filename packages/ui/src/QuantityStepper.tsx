@@ -7,9 +7,9 @@ import { IconMinus, IconPlus } from "./icons/generated.tsx";
 export interface QuantityStepperProps {
   /** Accessible name of the value, e.g. "Quantity" / "পরিমাণ". */
   label: string;
-  /** Button names, translated by the caller. */
-  decreaseLabel?: string;
-  increaseLabel?: string;
+  /** Button names, translated by the caller (required: no English defaults). */
+  decreaseLabel: string;
+  increaseLabel: string;
   value?: number;
   defaultValue?: number;
   min?: number;
@@ -28,8 +28,8 @@ export interface QuantityStepperProps {
  */
 export function QuantityStepper({
   label,
-  decreaseLabel = "Decrease quantity",
-  increaseLabel = "Increase quantity",
+  decreaseLabel,
+  increaseLabel,
   value,
   defaultValue = 1,
   min = 1,

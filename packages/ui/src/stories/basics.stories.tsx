@@ -81,7 +81,12 @@ export const FormControls: Story = {
           <Radio name="delivery" label={bn ? "শোরুম থেকে নিন" : "Store pickup"} />
           <Toggle label={bn ? "ইমেইলে জানান" : "Email me"} defaultChecked />
         </div>
-        <QuantityStepper label={bn ? "পরিমাণ" : "Quantity"} max={5} />
+        <QuantityStepper
+          label={bn ? "পরিমাণ" : "Quantity"}
+          decreaseLabel={bn ? "পরিমাণ কমান" : "Decrease quantity"}
+          increaseLabel={bn ? "পরিমাণ বাড়ান" : "Increase quantity"}
+          max={5}
+        />
       </div>
     );
   },
