@@ -371,5 +371,8 @@
     "yes": "Yes",
     "no": "No",
     "count": "{label} ({n})"
+  },
+  "content": {
+    "pages": "Help and policies"
   }
 }

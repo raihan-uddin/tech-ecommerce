@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defaultClientsDir, listClients, loadClient } from "@technova/clients";
 import type { LogoManifest } from "@technova/ui";
+import { parseContentDoc, type ContentSet } from "./content-doc.ts";
 import { toSiteConfig, type SiteConfig } from "./site-config.ts";
 
 /** clients/<id>/brand: logos and favicon. Copied to public/brand/ by scripts/copy-brand.ts. */
@@ -19,4 +20,20 @@ export function loadSite(
   const client = loadClient(id);
   const manifest = readFileSync(join(brandDir(client.id), "logos.json"), "utf8");
   return toSiteConfig(client, JSON.parse(manifest) as LogoManifest);
+}
+
+/**
+ * The client's info and policy pages, clients/<id>/content/<slug>.<locale>.md (#757). A client
+ * without a file for a page has no such page: its links are hidden and the route 404s.
+ */
+export function loadContent(id: string): ContentSet {
+  const dir = join(defaultClientsDir, id, "content");
+  const out: ContentSet = {};
+  if (!existsSync(dir)) return out;
+  for (const file of readdirSync(dir).sort()) {
+    const m = /^([a-z0-9-]+)\.([a-z]{2})\.md$/.exec(file);
+    if (!m) continue;
+    (out[m[1]!] ??= {})[m[2]!] = parseContentDoc(readFileSync(join(dir, file), "utf8"), file);
+  }
+  return out;
 }
