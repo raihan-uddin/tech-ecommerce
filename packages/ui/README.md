@@ -31,6 +31,8 @@ Shared React components for the storefront (and later the B · Modern admin), bu
 | `ProductCard`, `ProductCardSkeleton`                         | 2:244, 47:19601          | One link target (stretched title link) plus separate `action` / `secondaryActions` slots. Out of stock: muted price and image, no discount badge or former price. `image` takes `{ src, alt }` or a node (next/image). `emi` only when the EMI flag is on. |
 | `SectionTitle`, `CategoryTile`                               | 3:323, 3:317             | Heading with "View all" link; category link tile with icon, name and count.                                                                                                                                                                                |
 
+**No English defaults:** every visible string is a required prop (`StockBadge` children, `stockLabel`, `cashLabel`/`cardLabel`, `compareAtLabel` whenever `compareAt` is set, stepper button labels), so nothing ships untranslated on `/bn`.
+
 ## Commands
 
 ```

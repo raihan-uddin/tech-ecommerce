@@ -5,53 +5,77 @@ import { Price, PriceBlock } from "./Price.tsx";
 import { StockBadge } from "./StockBadge.tsx";
 import { ProductCard, ProductCardSkeleton } from "./ProductCard.tsx";
 import { SectionTitle, CategoryTile } from "./sections.tsx";
+import { Badge } from "./Badge.tsx";
 import { Button } from "./Button.tsx";
 import { IconCamera } from "./icons/generated.tsx";
 import { axeViolations } from "../test/axe.ts";
 
 describe("Price", () => {
   it("shows ৳ with Latin digits and lakh grouping, old price only when higher", () => {
-    render(<Price amount={118500} compareAt={125000} />);
+    render(<Price amount={118500} compareAt={125000} compareAtLabel="Previous price" />);
     expect(screen.getByText("৳1,18,500")).toBeInTheDocument();
     const old = screen.getByText(/1,25,000/);
     expect(old.closest("s")).toHaveTextContent("Previous price: ৳1,25,000");
   });
   it("hides a former price that is not higher", () => {
-    render(<Price amount={2850} compareAt={2850} />);
+    render(<Price amount={2850} compareAt={2850} compareAtLabel="Previous price" />);
     expect(document.querySelector("s")).toBeNull();
   });
-  it("uses Latin digits on /bn too", () => {
-    render(<Price amount={2850} />);
+  it("uses Latin digits on /bn too, with a Bangla label", () => {
+    render(<Price amount={2850} compareAt={3100} compareAtLabel="আগের দাম" />);
     expect(screen.getByText("৳2,850")).toBeInTheDocument();
+    expect(document.querySelector("s")).toHaveTextContent("আগের দাম: ৳3,100");
   });
-  it("PriceBlock shows cash and card price with labels", () => {
+  it("PriceBlock shows cash and card price with the app's labels", () => {
     render(
       <PriceBlock
         cash={2850}
         card={2990}
         compareAt={3100}
+        compareAtLabel="আগের দাম"
         cashLabel="নগদ / অনলাইন মূল্য"
         cardLabel="নিয়মিত মূল্য"
       />,
     );
     expect(screen.getByText("নগদ / অনলাইন মূল্য")).toBeInTheDocument();
     expect(screen.getByText("৳2,990")).toBeInTheDocument();
+    expect(document.querySelector("s")).not.toBeNull();
+  });
+  it("requires a label with a former price (type check)", () => {
+    // @ts-expect-error compareAt without compareAtLabel must not compile (no English defaults)
+    const bad = <Price amount={1} compareAt={2} />;
+    expect(bad).toBeTruthy();
+  });
+  it("PriceBlock hides the former price when muted (out of stock)", () => {
+    render(
+      <PriceBlock
+        cash={2850}
+        compareAt={3100}
+        compareAtLabel="Previous price"
+        cashLabel="Cash"
+        cardLabel="Card"
+        muted
+      />,
+    );
+    expect(document.querySelector("s")).toBeNull();
   });
 });
 
 describe("StockBadge (no Expected state)", () => {
-  it("renders the three launch states with text, not colour alone", () => {
+  it("renders the three launch states with the app's text, not colour alone", () => {
     render(
       <>
-        <StockBadge state="in_stock" />
-        <StockBadge state="low_stock" qty={2} />
+        <StockBadge state="in_stock">In stock</StockBadge>
+        <StockBadge state="low_stock">Only 2 left — order soon</StockBadge>
         <StockBadge state="out_of_stock">স্টক নেই</StockBadge>
       </>,
     );
     expect(screen.getByText("In stock").parentElement?.className).toContain(
       "text-status-success-text",
     );
-    expect(screen.getByText("Only 2 left — order soon")).toBeInTheDocument();
+    expect(screen.getByText("Only 2 left — order soon").parentElement?.className).toContain(
+      "text-status-warning-text",
+    );
     expect(screen.getByText("স্টক নেই").parentElement?.className).toContain(
       "text-status-danger-text",
     );
@@ -61,17 +85,24 @@ describe("StockBadge (no Expected state)", () => {
 const base = {
   href: "/p/uniview-ipc3612lb-af28k-dl",
   title: "Uniview IPC3612LB-AF28K-DL 2MP ColorHunter Turret IP Camera",
-  image: { src: "/img.webp", alt: "Uniview IPC3612LB-AF28K-DL" },
+  image: { src: "/img.webp" },
   specs: ['2MP @30 fps, 1/2.9" CMOS', "2.8 mm, F1.6, 101° FOV", "Dual light, mic, PoE"],
   price: 2850,
   compareAt: 3100,
+  compareAtLabel: "Previous price",
   discountLabel: "-8%",
+  badges: <Badge variant="new">New</Badge>,
 };
 
 describe("ProductCard", () => {
-  it("is one link target with a separate accessible action", async () => {
+  it("is one link target with a separate accessible action; image is decorative", async () => {
     const { container } = render(
-      <ProductCard {...base} stock="in_stock" action={<Button>Add to Cart</Button>} />,
+      <ProductCard
+        {...base}
+        stock="in_stock"
+        stockLabel="In stock"
+        action={<Button>Add to Cart</Button>}
+      />,
     );
     const card = screen.getByRole("article");
     const links = within(card).getAllByRole("link");
@@ -81,32 +112,40 @@ describe("ProductCard", () => {
     expect(within(card).getByRole("heading", { level: 3 })).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Add to Cart" })).toBeInTheDocument();
     expect(screen.getByText("-8%")).toBeInTheDocument();
-    expect(screen.getByAltText("Uniview IPC3612LB-AF28K-DL")).toHaveAttribute("width");
+    expect(screen.getByText("New")).toBeInTheDocument();
+    const img = container.querySelector("img")!;
+    expect(img).toHaveAttribute("alt", "");
+    expect(img).toHaveAttribute("width");
+    expect(card.className).toContain("has-[a:focus-visible]:outline-2");
+    expect(card.className).not.toContain("focus-within");
     expect(await axeViolations(container)).toEqual([]);
   });
-  it("out of stock: muted price, no discount badge or former price", () => {
+  it("out of stock: muted price, no discount badge, no former price, no badges", () => {
     render(
       <ProductCard
         {...base}
         stock="out_of_stock"
+        stockLabel="Out of stock"
         action={<Button variant="secondary">Notify me</Button>}
       />,
     );
     expect(screen.queryByText("-8%")).toBeNull();
+    expect(screen.queryByText("New")).toBeNull();
     expect(document.querySelector("s")).toBeNull();
     expect(screen.getByText("৳2,850").className).toContain("text-fg-muted");
     expect(screen.getByText("Out of stock")).toBeInTheDocument();
   });
-  it("renders on the server with a custom image node and Bangla stock text", () => {
+  it("keeps duplicate spec lines (index keys) and renders on the server with Bangla stock text", () => {
     const html = renderToString(
       <ProductCard
         {...base}
+        specs={["PoE", "PoE"]}
         image={<span>img</span>}
         stock="low_stock"
-        stockQty={2}
         stockLabel="মাত্র ২টি বাকি"
       />,
     );
+    expect(html.match(/<li/g)).toHaveLength(2);
     expect(html).toContain("মাত্র ২টি বাকি");
     expect(html).toContain("৳2,850");
   });

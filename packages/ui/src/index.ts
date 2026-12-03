@@ -31,6 +31,7 @@ export {
   type PriceProps,
   type PriceBlockProps,
   type PriceSize,
+  type CompareAtProps,
 } from "./Price.tsx";
 export { StockBadge, type StockBadgeProps, type StockState } from "./StockBadge.tsx";
 export {
