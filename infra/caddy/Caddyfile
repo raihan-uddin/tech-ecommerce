@@ -1,0 +1,37 @@
+# Host routing behind the Cloudflare Tunnel. TLS ends at Cloudflare; the tunnel carries the
+# traffic to caddy:80, so Caddy serves plain HTTP inside the Docker network only.
+# In the Cloudflare tunnel config, point every public hostname to http://caddy:80.
+{
+	auto_https off
+	admin 127.0.0.1:2019
+}
+
+(common) {
+	encode zstd gzip
+	header -Server
+}
+
+# Storefront + Payload (cms.* serves the same app; Payload admin lives at /admin).
+http://{$DOMAIN}, http://www.{$DOMAIN}, http://cms.{$DOMAIN} {
+	import common
+	reverse_proxy storefront:3000
+}
+
+# Medusa store API, plus the two public Meilisearch search paths (search key, products only).
+http://api.{$DOMAIN} {
+	import common
+	@search path /indexes/products/search /multi-search
+	handle @search {
+		reverse_proxy meilisearch:7700
+	}
+	handle {
+		reverse_proxy medusa-server:9000
+	}
+}
+
+# Medusa admin (/app) behind Cloudflare Access.
+http://admin.{$DOMAIN} {
+	import common
+	redir / /app 302
+	reverse_proxy medusa-server:9000
+}
