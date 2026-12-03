@@ -26,7 +26,6 @@ export type Research = {
   confidence: "high" | "medium" | "low";
   discontinued: boolean;
   notes: string;
-  erp_sell_price?: string;
 };
 
 export type AttributeValue = string | number | boolean;
@@ -61,7 +60,14 @@ export type MergedProduct = {
    * Product metadata for the import: `unit`/`sell_by_length` for per-metre items; `needs_photo`
    * (placeholder shown) and `seo_noindex` (no photo or no checked copy) for published products.
    */
-  metadata: { unit?: "m"; sell_by_length?: true; needs_photo?: true; seo_noindex?: true };
+  metadata: {
+    unit?: "m";
+    sell_by_length?: true;
+    needs_photo?: true;
+    seo_noindex?: true;
+    /** Research or owner: the maker discontinued it. Still sold while TMEBD has stock (lead, 3 Dec). */
+    manufacturer_discontinued?: true;
+  };
   warranty: number | null;
   stock: SnapshotProduct["stock"];
   sold_120d: number;
@@ -85,7 +91,7 @@ export type MergedProduct = {
    * Launch gate (#66, owner rule 3 Dec): `published` and `call_for_price` go live; `draft` lacks a
    * leaf category, a name, or a brand/real model number; `discontinued` and `excluded` never go live.
    */
-  status: "published" | "call_for_price" | "draft" | "discontinued" | "excluded";
+  status: "published" | "call_for_price" | "draft" | "excluded";
   published: boolean;
   /** Published with a photo and checked (high/medium) research copy: indexable. */
   indexed: boolean;
@@ -300,15 +306,6 @@ export function mergeProduct(
   }
   if (!category.is_leaf) flags.push("category_not_leaf");
 
-  // Price drift since research (ERP wins; flag only)
-  if (
-    r?.erp_sell_price !== undefined &&
-    p.prices.cash !== null &&
-    Number(r.erp_sell_price) !== p.prices.cash
-  ) {
-    flags.push("price_changed_since_research");
-  }
-
   // Attributes
   let attributes: Record<string, AttributeValue> = {};
   if (inputs.attributes) {
@@ -354,7 +351,14 @@ export function mergeProduct(
   const name = (trusted && r?.name.trim()) || erpName;
   if (!name) flags.push("missing_name");
   const discontinued = !!r?.discontinued || !!o.discontinued;
-  if (discontinued) flags.push("discontinued");
+  // Discontinued by the maker is a flag, not a status: TMEBD sells its remaining stock. After the
+  // go-live count, discontinued products with 0 stock are unpublished (stock.ts, lead 3 Dec).
+  if (discontinued) {
+    flags.push("discontinued");
+    metadata.manufacturer_discontinued = true;
+  }
+  if (r && !trusted && Object.keys(r.key_specs).length > 0)
+    flags.push("low_confidence_specs_dropped");
   const excluded =
     !!o.exclude || inputs.policy.excludeErpCategories.includes(p.erp_category.toUpperCase());
   if (excluded) flags.push("excluded_by_owner");
@@ -371,13 +375,11 @@ export function mergeProduct(
   if (inputs.policy.publishRequiresPhoto && !hasPhoto) draftReasons.push("missing_photo");
   const status: MergedProduct["status"] = excluded
     ? "excluded"
-    : discontinued
-      ? "discontinued"
-      : draftReasons.length > 0
-        ? "draft"
-        : cash === null
-          ? "call_for_price"
-          : "published";
+    : draftReasons.length > 0
+      ? "draft"
+      : cash === null
+        ? "call_for_price"
+        : "published";
   const published = status === "published" || status === "call_for_price";
   const checkedCopy = trusted && !!r?.short_description;
   const indexed = published && hasPhoto && checkedCopy;
@@ -404,7 +406,8 @@ export function mergeProduct(
     content: r
       ? {
           short_description: r.short_description,
-          key_specs: r.key_specs,
+          // Low confidence = inferred (RESEARCH_BRIEF.md): such specs never reach a page.
+          key_specs: trusted ? r.key_specs : {},
           features: r.features,
           source_url: r.source_url,
         }

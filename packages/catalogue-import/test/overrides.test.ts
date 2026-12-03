@@ -41,14 +41,15 @@ describe("loadOverrides", () => {
 });
 
 describe("overrides in the merge", () => {
-  it("exclude and discontinued keep a product off the store", () => {
+  it("exclude keeps a product off the store; discontinued only flags it", () => {
     const [excluded, discontinued] = run({
-      products: [snap({ id: 1 }), snap({ id: 2, code: "DH-X2" })],
+      products: [snap({ id: 1 }), snap({ id: 2, code: "DH-X2", erp_category: "NVR" })],
       overrides: load("1,exclude,yes,placeholder\n2,discontinued,yes,end of life"),
     });
     expect(excluded).toMatchObject({ status: "excluded", published: false });
     expect(excluded!.flags).toContain("override_exclude");
-    expect(discontinued).toMatchObject({ status: "discontinued", published: false });
+    expect(discontinued).toMatchObject({ status: "published", published: true });
+    expect(discontinued!.metadata.manufacturer_discontinued).toBe(true);
   });
 
   it("the category override wins over trusted research and ERP rules", () => {

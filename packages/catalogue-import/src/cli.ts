@@ -202,7 +202,8 @@ async function main() {
   console.log(
     `${merged.length} products: ${merged.filter((m) => m.published).length} published at launch; ` +
       `${by("published")} priced, ${by("call_for_price")} call for price, ${by("draft")} draft, ` +
-      `${by("discontinued")} discontinued, ${by("excluded")} excluded`,
+      `${by("excluded")} excluded; ` +
+      `${merged.filter((m) => m.metadata.manufacturer_discontinued).length} discontinued by the maker`,
   );
 }
 
