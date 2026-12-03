@@ -14,9 +14,9 @@ import { signOut } from "../../lib/actions/auth.ts";
 import { href } from "../../lib/catalog/categories.ts";
 import { routes } from "../../lib/routes.ts";
 
-// Account area frame (#220, #224): breadcrumb, side menu from tablet up (F-25 sidebar 252:49782,
-// TT-05), the page on the right. Phones (M10 30:15192) get the menu as a list on the dashboard
-// and a "My account" back link on the other pages. Menu entries for features that are off at
+// Account area frame (#220, #224): breadcrumb, side menu on desktop (F-25 sidebar 252:49782),
+// pill tabs on tablets (TT-05 259:35151). Phones (M10 30:15192) get the menu as a list on the
+// dashboard and a "My account" back link on the other pages. Menu entries for features that are off at
 // launch (wishlist, alerts, points, warranty, quotations) are left out.
 
 export type AccountSection = "dashboard" | "orders";
@@ -60,8 +60,8 @@ export function Avatar({
 }
 
 /**
- * The account menu. `side`: the desktop / tablet sidebar; `list`: the phone menu (M10) with
- * chevrons. Sign out is a form, so it works without JavaScript.
+ * The account menu. `side`: the desktop sidebar; `tabs`: the tablet pills (TT-05); `list`: the
+ * phone menu (M10) with chevrons. Sign out is a form, so it works without JavaScript.
  */
 export async function AccountMenu({
   locale,
@@ -71,7 +71,7 @@ export async function AccountMenu({
 }: {
   locale: Locale;
   active?: AccountSection;
-  variant: "side" | "list";
+  variant: "side" | "tabs" | "list";
   className?: string;
 }) {
   const [t, tAuth] = await Promise.all([
@@ -79,15 +79,20 @@ export async function AccountMenu({
     getTranslations({ locale, namespace: "auth" }),
   ]);
   const list = variant === "list";
+  const tabs = variant === "tabs";
   const row = cx(
-    "flex w-full items-center gap-3 rounded-md px-3 text-body font-medium",
-    list ? "min-h-11 py-2.5" : "py-2.5",
+    "flex items-center border text-body font-medium",
+    tabs ? "min-h-10 rounded-full px-4" : "w-full gap-3 rounded-md border-transparent px-3 py-2.5",
+    list && "min-h-11",
     focus,
   );
+  const idle = tabs
+    ? "border-line-default bg-surface-card hover:border-brand-primary"
+    : "hover:bg-surface-page";
   const chevron = list ? <IconChevronRight size={16} className="text-fg-muted" /> : null;
   return (
     <nav aria-label={t("nav")} className={className}>
-      <ul className="flex flex-col gap-0.5">
+      <ul className={tabs ? "flex flex-wrap gap-2" : "flex flex-col gap-0.5"}>
         {/* The phone list is shown on the dashboard itself. */}
         {SECTIONS.filter((s) => !list || s.id !== "dashboard").map(({ id, path, Icon }) => (
           <li key={id}>
@@ -96,12 +101,14 @@ export async function AccountMenu({
               aria-current={id === active ? "page" : undefined}
               className={cx(
                 row,
-                id === active
-                  ? "bg-brand-primary-soft font-semibold text-brand-primary-text"
-                  : "text-fg-primary hover:bg-surface-page",
+                id !== active
+                  ? cx("text-fg-primary", idle)
+                  : tabs
+                    ? "border-brand-primary bg-brand-primary font-semibold text-brand-on-primary"
+                    : "bg-brand-primary-soft font-semibold text-brand-primary-text",
               )}
             >
-              <Icon size={18} />
+              {tabs ? null : <Icon size={18} />}
               <span className="flex-1">{t(id)}</span>
               {chevron}
             </a>
@@ -110,11 +117,8 @@ export async function AccountMenu({
         <li>
           <form action={signOut}>
             <input type="hidden" name="next" value={href(routes.home, locale)} />
-            <button
-              type="submit"
-              className={cx(row, "text-left text-status-danger-text hover:bg-surface-page")}
-            >
-              <IconLogout size={18} />
+            <button type="submit" className={cx(row, "text-left text-status-danger-text", idle)}>
+              {tabs ? null : <IconLogout size={18} />}
               <span className="flex-1">{tAuth("signOut")}</span>
               {chevron}
             </button>
@@ -177,8 +181,14 @@ export async function AccountShell({
           {up.label}
         </a>
       )}
+      <AccountMenu
+        locale={locale}
+        active={active}
+        variant="tabs"
+        className="max-md:hidden lg:hidden"
+      />
       <div className="flex items-start gap-6">
-        <aside className="flex w-60 shrink-0 flex-col gap-0.5 rounded-card border border-line-default bg-surface-card p-3 max-md:hidden lg:w-70">
+        <aside className="flex w-70 shrink-0 flex-col gap-0.5 rounded-card border border-line-default bg-surface-card p-3 max-lg:hidden">
           <div className="flex items-center gap-3 px-2 py-3">
             <Avatar customer={customer} className="bg-brand-primary text-brand-on-primary" />
             <p className="flex min-w-0 flex-col gap-0.5">
