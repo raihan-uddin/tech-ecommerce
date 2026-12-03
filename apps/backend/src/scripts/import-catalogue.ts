@@ -20,7 +20,8 @@ const repoRoot = path.resolve(__dirname, "../../../..");
  * the optional category-facets.csv (#759) and the data engineer's catalogue_merged.json
  * (default: `<outDir>/catalogue_merged.json` from clients/<id>/import/import.json), loads them
  * into Medusa, and writes `<outDir>/import-report-<date>.csv` (git-ignored: it sits next to the
- * merged file, which holds prices and cost).
+ * merged file, which holds prices and cost). `copyApproved: true` in import.json (the owner
+ * approved the researched copy) drops the `unchecked_copy` noindex reason, also on re-import.
  */
 export default async function importCatalogueScript({ container, args }: ExecArgs) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
@@ -31,6 +32,7 @@ export default async function importCatalogueScript({ container, args }: ExecArg
   const importDir = path.join(repoRoot, "clients", client.id, "import");
   const cfg = JSON.parse(readFileSync(path.join(importDir, "import.json"), "utf8")) as {
     outDir: string;
+    copyApproved?: boolean;
   };
   const outDir = path.resolve(repoRoot, cfg.outDir);
   const file = fileArg ? path.resolve(fileArg) : path.join(outDir, "catalogue_merged.json");
@@ -60,7 +62,11 @@ export default async function importCatalogueScript({ container, args }: ExecArg
   const { products } = JSON.parse(readFileSync(file, "utf8")) as { products: ImportProduct[] };
 
   const started = Date.now();
-  const result = await importCatalogue(container, { categories, products, facets }, { dryRun });
+  const result = await importCatalogue(
+    container,
+    { categories, products, facets },
+    { dryRun, copyApproved: cfg.copyApproved === true },
+  );
   const { counts } = result;
   logger.info(
     `${dryRun ? "[dry run] " : ""}${products.length} products: ${counts.create} create, ` +

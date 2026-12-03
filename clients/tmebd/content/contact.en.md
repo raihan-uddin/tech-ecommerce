@@ -2,7 +2,7 @@
 title: Contact us
 slug: contact
 locale: en
-status: draft
+status: approved
 seo_title: "Contact us | {{business.tradingName}}"
 seo_description: "Call {{business.tradingName}} on {{contact.hotline}} or visit our showroom at {{address.full}}."
 ---
@@ -38,5 +38,3 @@ Please have your **order number** and the **mobile number** you ordered with rea
 - TIN: {{legal.tin}}
 - BIN (VAT): {{legal.bin}}
 - DBID: {{legal.dbid}}
-
-**[TMEBD to confirm: which legal IDs are shown publicly]**

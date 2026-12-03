@@ -128,20 +128,31 @@ const NON_PUBLIC_METADATA_KEYS = [
  * Why the loader sets `seo_noindex` (merge.ts: published without a photo or without checked
  * copy). Stored as `metadata.seo_noindex_auto`, so `import:images` can lift `no_photo` and a
  * staff save of `seo_noindex` (which deletes the key) is never overridden.
+ * `copyApproved` (import.json): the owner approved the researched copy, so a product with a
+ * description is no longer `unchecked_copy`, whatever the research confidence.
  */
-export function noindexReasons(p: ImportProduct): string[] {
+export function noindexReasons(p: ImportProduct, copyApproved = false): string[] {
   if (p.metadata.seo_noindex !== true) return [];
   const trusted = p.research?.confidence === "high" || p.research?.confidence === "medium";
   const reasons: string[] = [];
   if (p.metadata.needs_photo === true) reasons.push("no_photo");
-  if (!(trusted && p.content?.short_description)) reasons.push("unchecked_copy");
+  if (!((trusted || copyApproved) && p.content?.short_description)) reasons.push("unchecked_copy");
   return reasons;
 }
 
-export function publicMetadata(p: ImportProduct, importStatus: ProductStatus) {
+export function publicMetadata(
+  p: ImportProduct,
+  importStatus: ProductStatus,
+  copyApproved = false,
+) {
+  const reasons = noindexReasons(p, copyApproved);
+  // A merged file built before the copy was approved still carries `seo_noindex`: dropped when
+  // the approval leaves no reason for it.
+  const lifted = copyApproved && reasons.length === 0;
   const extra = Object.fromEntries(
-    Object.entries(p.metadata).filter(([k]) =>
-      (PUBLIC_METADATA_KEYS as readonly string[]).includes(k),
+    Object.entries(p.metadata).filter(
+      ([k]) =>
+        !(lifted && k === "seo_noindex") && (PUBLIC_METADATA_KEYS as readonly string[]).includes(k),
     ),
   );
   return {
@@ -152,7 +163,7 @@ export function publicMetadata(p: ImportProduct, importStatus: ProductStatus) {
     key_specs: p.content?.key_specs ?? {},
     features: p.content?.features ?? [],
     import_status: importStatus,
-    ...(noindexReasons(p).length ? { seo_noindex_auto: noindexReasons(p) } : {}),
+    ...(reasons.length ? { seo_noindex_auto: reasons } : {}),
   };
 }
 
@@ -203,10 +214,11 @@ export function toAttributeInput(values: ImportProduct["attributes"]): Record<st
 export async function importCatalogue(
   container: MedusaContainer,
   input: { categories: ImportCategory[]; products: ImportProduct[]; facets?: CategoryFacet[] },
-  options: { dryRun?: boolean; now?: Date } = {},
+  options: { dryRun?: boolean; now?: Date; copyApproved?: boolean } = {},
 ): Promise<ImportResult> {
   const dryRun = options.dryRun ?? false;
   const now = options.now ?? new Date();
+  const copyApproved = options.copyApproved ?? false;
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
   const link = container.resolve(ContainerRegistrationKeys.LINK);
   const productModule = container.resolve(Modules.PRODUCT);
@@ -417,7 +429,7 @@ export async function importCatalogue(
           sales_channels: [{ id: salesChannelId }],
           shipping_profile_id: shippingProfile.id,
           options: [{ title: "Default", values: ["Default"] }],
-          metadata: publicMetadata(p, statusOf(p)),
+          metadata: publicMetadata(p, statusOf(p), copyApproved),
           variants: [
             {
               title: "Default",
@@ -511,7 +523,9 @@ export async function importCatalogue(
       // after any save of `seo_noindex`, which deletes that key).
       if ("seo_noindex_auto" in metadata) {
         // A product that already has a photo (import:images or staff) is not "no photo".
-        const reasons = noindexReasons(p).filter((r) => r !== "no_photo" || !current.thumbnail);
+        const reasons = noindexReasons(p, copyApproved).filter(
+          (r) => r !== "no_photo" || !current.thumbnail,
+        );
         if (JSON.stringify(reasons) !== JSON.stringify(metadata.seo_noindex_auto)) {
           productUpdate.metadata = {
             ...productUpdate.metadata,
