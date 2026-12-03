@@ -1,6 +1,61 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 3 Dec 2026 (launch planning; build started). Read this first in any new session. Then open the linked docs for detail.
+**Last updated:** 3 Dec 2026, end of Day 1 (build ~60% done). Read this first in any new session. **Start with §0**, then open the linked docs for detail.
+
+## 0. Start here: handover at the end of Day 1 (3 Dec 2026)
+**Launch:** TMEBD live on **10 Dec 2026**. Milestone "Launch · 10 Dec 2026": **79 of 268 issues closed**. In features, about 60% is built.
+
+**Working rules (owner, 3 Dec):**
+- **Run one agent at a time.** Reuse existing agents; don't spawn new ones unless the owner agrees. The session usage window ran out with 8–10 agents running.
+- Wait for CI with background `gh` scripts, which cost no tokens.
+- Do small reviews and merges yourself.
+
+**Lead process:**
+- The lead (main session) is product owner and merges PRs via merge commit once the required checks pass (guardrails, `lint · typecheck · test · build (every client)`, `backend integration tests`) and a review is done.
+- The `e2e` job is **not required**. It currently fails only on #751.
+- Never force-push.
+- If GitGuardian flags a fake test secret in history, replace the PR with a squashed `-v2` branch built from `origin/main`. Prove the tree is identical to the old branch merged with main. Done for #727/#728/#730 and #745–#748.
+
+**On `main` (built and merged):**
+- **Storefront:** home, header and footer, category + Meilisearch facets (brand; spec facets need #759), product page, search, stock states (`stock_state` in/low/out only, no exact counts), Notify me / Request this product, cart + drawer, checkout (COD / pay at showroom, ৳60/৳120/pickup free read live), order confirmation (httpOnly `tn_order` cookie), full `/bn`.
+- **Backend:**
+  - Access and audit: RBAC (deny by default, 10 roles, last-Owner and Developer atomicity), append-only audit log (names-only for PII and order writes), private R2 exports.
+  - Settings and keys: `shop_settings` (business, VAT Owner-only, couriers); integrations with AES-GCM encrypted keys.
+  - Shopping: demand (alerts/requests), brands, attributes, variant pricing, call-for-price enforced on the server, cart metadata allowlist (`locale`, `note`).
+  - Orders: order emails (Brevo, EN/BN), manual courier + tracking, COD call log.
+  - Search and catalogue: Meilisearch index + nightly reindex + `syncSearchStep`, loader images and `seo_noindex_auto`.
+- **Admin (Medusa admin + extensions)** with the EN/বাংলা switch: Roles & staff, Business & legal (VAT, integrations, order alerts, couriers), Brands + product widgets, Demand board, Activity log, Order helper.
+- **CI:** guardrails, both-client builds, backend integration (4 GB heap), e2e on mock.
+
+**Open PRs (3 drafts, held by the owner):**
+- **#734** (backend `phonepass` customer auth, #213): code written, integration tests not yet. Agent: backend6.
+- **#736** (storefront sign in, register, reset, #214–#216): built against the mock. Needs #734, the full e2e run and the arvex build. Agent: storefront4.
+- **#749** (#737: stock and price changes revalidate the storefront): done and tested, but held because the owner said "PR cleanup only". Agent: backend4.
+
+**In progress at handover:** **#756 (P0): no order can be placed on a fresh install.** Products created by the loader have no shipping profile. backend4 is fixing it on `fix/756-shipping-profile`. Check the PR, review, merge.
+
+**Next, in order (one agent at a time):**
+1. Merge the #756 fix.
+2. P0/P1 from QA:
+   - #758: cart total stale if the shopper leaves while "+" is saving.
+   - #760: admin silently drops a bad opening time; the COD result defaults to "Confirmed".
+   - #759: `category_attribute` facets are never filled.
+   - #735: product breadcrumb and "Similar & in stock" are empty. Medusa drops `categories.id`; use `*categories`.
+3. Accounts: finish #734 (tests, security review), then #736, then account pages + order tracking (#220–#224, #238).
+4. #757: the footer pages, account, track and the checkout terms/privacy links are 404. Content pages in Payload (drafts in `docs/content/tmebd`), plus the cookie banner.
+5. SEO basics (sitemap, JSON-LD checks, GA4 + Search Console), #749 (#737), #750, #751, #761–#765 polish.
+6. Launch ops, once **hosting is chosen**:
+   - deploy (#670 stack), DNS cut-over, R2 upload, catalogue load (after #718/#756), price re-import (#67), stock count (#629);
+   - Cloudflare rate limit on search (#709);
+   - final QA, security and performance passes.
+
+**Owner inputs still needed:**
+- **Hosting choice by ~7 Dec.**
+- TMEBD: DNS access, legal details, policy approval (#671), distributor photo packs (#650), stock count by 9 Dec.
+
+**Local leftovers:** QA database `qa_check` (Postgres in docker `technova-postgres-1`, user `technova`), Redis DB 7, Meilisearch index `products`, and the QA worktree `.claude/worktrees/agent-a8b649ae00deda877`. Drop them once #756 is verified. Agents share the scratchpad, so give temp scripts unique names.
+
+**Status at a glance:** `python3 tools/status/status.py`. QA screenshots from 3 Dec are in the session scratchpad (temporary).
 
 ## 1. What this project is
 
@@ -150,7 +205,7 @@ Prototype links are wired for TMEBD and Arvex. Export settings (PDF + SVG) are o
 
 ### Code
 - Monorepo on `main` (pnpm + Turborepo): see the root `README.md` for the folder map, first run and scripts.
-- Built so far: workspace, Docker services, client config (`packages/clients`), CI for both clients, guardrails, status report. In progress: design tokens (`packages/tokens`, PR #623), Medusa backend (`apps/backend`), storefront (`apps/storefront`), catalogue import.
+- Built so far: see §0 (storefront, backend, admin extensions, tokens, catalogue import, CI). API contracts are in `docs/architecture/modules-and-apis.md` (store/admin routes, the search index §2.1, facets §1.3).
 - The old `storefront/` prototype is in git history only (commit `3829e06`); its ERP import script is reference for the new import.
 - `tools/figma_export_to_ai.py`: turns a Figma ⇧⌘E export folder into AI/PDF/SVG folders.
 
@@ -175,7 +230,7 @@ Prototype links are wired for TMEBD and Arvex. Export settings (PDF + SVG) are o
 - Older questions in issue #1: most launch ones are answered in §2; the rest belong to post-launch work.
 
 ## 6. Next steps
-Follow `docs/sprints/launch-plan.md` day by day (milestone "Launch · 10 Dec 2026", 256 issues). The lead runs `python3 tools/status/status.py` at the start of each session, dispatches agents, reviews and merges.
+See §0 "Next, in order". The day-by-day plan is in `docs/sprints/launch-plan.md` (milestone "Launch · 10 Dec 2026"). The lead runs `python3 tools/status/status.py` at the start of each session, dispatches **one agent at a time**, reviews and merges.
 
 ## 7. Session record: 3 Dec 2026
 Everything done in this session, in order.
