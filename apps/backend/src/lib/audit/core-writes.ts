@@ -222,6 +222,7 @@ export const SELF_AUDITED = [
   "/admin/staff/invites",
   "/admin/brands",
   "/admin/brands/:id",
+  "/admin/products/:id/attributes",
 ];
 
 /**
