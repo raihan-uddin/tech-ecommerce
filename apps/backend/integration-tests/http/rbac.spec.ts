@@ -267,6 +267,26 @@ medusaIntegrationTestRunner({
           }
         });
 
+        it("export files: only roles with the export key get a download URL", async () => {
+          const files = getContainer().resolve(Modules.FILE);
+          const [file] = await files.createFiles([
+            {
+              filename: `${Date.now()}-customer-exports.csv`,
+              mimeType: "text/csv",
+              content: Buffer.from("email\na@b.c").toString("base64"),
+            },
+          ]);
+          const path = `/admin/uploads/${file!.id}`;
+          for (const r of ["sales_showroom", "writer"]) {
+            const u = await staffUser(getContainer(), r);
+            expect([r, (await call("get", path, u.headers)).status]).toEqual([r, 403]);
+          }
+          const accounts = await staffUser(getContainer(), "accounts");
+          const ok = await call("get", path, accounts.headers);
+          expect(ok.status).toBe(200);
+          expect(ok.data.file.url).toBeTruthy();
+        });
+
         it("every denial logs one [rbac] denied line, without bodies or query strings", async () => {
           const logger = getContainer().resolve(ContainerRegistrationKeys.LOGGER);
           const warn = jest.spyOn(logger, "warn");

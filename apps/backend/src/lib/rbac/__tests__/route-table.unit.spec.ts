@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { satisfies, stripCost } from "../guard";
+import { satisfies, stripCost, stripFiles } from "../guard";
 import { MATRIX } from "../matrix";
 import { findRule, paramsOf, resolveNeed, ROUTE_TABLE, type Need } from "../route-table";
 
@@ -184,6 +184,55 @@ describe("admin route table (#284)", () => {
     expect(
       await need("POST", "/admin/views/products/configurations", { is_system_default: true }),
     ).toEqual({ all: ["settings.edit"] });
+  });
+});
+
+describe("export files (reviewer gap: uploads and notifications)", () => {
+  const upload = (id: string) => {
+    const path = `/admin/uploads/${id}`;
+    const rule = findRule("GET", path)!;
+    return resolveNeed(rule.need, ctx({}, paramsOf(rule.path, path)));
+  };
+
+  it("GET /admin/uploads/:id needs the export key of the file it returns", async () => {
+    const exportKey = { all: ["customers.export"] };
+    expect(await upload("1733-customer-exports-01J.csv")).toEqual(exportKey);
+    expect(await upload("1733-ORDER-EXPORTS-01J.csv")).toEqual(exportKey);
+    expect(await upload("private%2F1733-order-exports-01J.csv")).toEqual(exportKey);
+    expect(await upload("private%2Fsomething.pdf")).toEqual(exportKey);
+    expect(await upload("1733-product-exports-01J.csv")).toEqual({ all: ["catalogue.view"] });
+    expect(await upload("1733-inventory-item-exports.csv")).toEqual({ all: ["stock.view"] });
+    expect(await upload("camera-01J.webp")).toEqual({ all: ["catalogue.view"] });
+    const exp = await upload("1733-customer-exports-01J.csv");
+    expect(satisfies(role("sales_showroom"), exp)).toBe(false);
+    expect(satisfies(role("writer"), exp)).toBe(false);
+    expect(satisfies(role("accounts"), exp)).toBe(true);
+  });
+
+  it("notification payloads lose export files the role may not download", () => {
+    const body = {
+      notifications: [
+        {
+          id: "n1",
+          data: {
+            title: "Customer export",
+            file: { filename: "1-customer-exports.csv", url: "https://x/1" },
+          },
+        },
+        {
+          id: "n2",
+          data: {
+            title: "Product export",
+            file: { filename: "1-product-exports.csv", url: "https://x/2" },
+          },
+        },
+      ],
+    };
+    const sales = stripFiles(body, role("sales_showroom")) as typeof body;
+    expect(sales.notifications[0]!.data).toEqual({ title: "Customer export" });
+    expect(sales.notifications[1]!.data.file.url).toBe("https://x/2");
+    expect(JSON.stringify(stripFiles(body, role("writer")))).not.toMatch(/customer-exports|x\/1/);
+    expect(stripFiles(body, role("accounts"))).toEqual(body);
   });
 });
 

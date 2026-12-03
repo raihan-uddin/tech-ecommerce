@@ -9,7 +9,7 @@ import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import type { StaffAccess } from "../../modules/staff-rbac/service";
 import { OWNER_ROLE } from "./matrix";
-import { findRule, paramsOf, resolveNeed, type ResolvedNeed } from "./route-table";
+import { fileNeed, findRule, paramsOf, resolveNeed, type ResolvedNeed } from "./route-table";
 
 /**
  * Response fields that carry cost price or margin. They are removed from every admin response
@@ -39,6 +39,26 @@ export function stripCost(value: unknown): unknown {
     );
   }
   return value;
+}
+
+/**
+ * Removes `file` entries (export download links and ids) the user may not read from a
+ * notification payload, at any depth. Medusa's export workflows notify every admin with the
+ * file's URL, so without this any role could download a customer export.
+ */
+export function stripFiles(value: unknown, access: StaffAccess): unknown {
+  if (Array.isArray(value)) return value.map((v) => stripFiles(v, access));
+  if (!value || typeof value !== "object" || value instanceof Date) return value;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (k === "file" && v && typeof v === "object") {
+      const f = v as { id?: unknown; filename?: unknown; url?: unknown };
+      const name = [f.id, f.filename, f.url].filter((x) => typeof x === "string").join(" ");
+      if (!satisfies(access, fileNeed(name))) continue;
+    }
+    out[k] = stripFiles(v, access);
+  }
+  return out;
 }
 
 export function can(access: StaffAccess, key: string): boolean {
@@ -187,6 +207,10 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
   if (!can(access, "cost.view")) {
     const json = res.json.bind(res);
     res.json = (body: unknown) => json(stripCost(body));
+  }
+  if (req.method === "GET" && /^\/admin\/notifications(\/|$)/i.test(path)) {
+    const json = res.json.bind(res);
+    res.json = (body: unknown) => json(stripFiles(body, access));
   }
   next();
 }

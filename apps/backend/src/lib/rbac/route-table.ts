@@ -142,6 +142,29 @@ export const productUpdate: Need = {
   },
 };
 
+/**
+ * Who may read an uploaded file (`GET /admin/uploads/:id` returns a fresh download URL, and
+ * export file ids reach every role through notifications). Export files need the key of the
+ * route that makes them: customer and order exports carry customer data, so `customers.export`;
+ * product exports `catalogue.view`; inventory exports `stock.view`. Any other private file
+ * (`private/` key, #22) or export needs `customers.export` (Owner, Manager, Accounts). Public
+ * media stays `catalogue.view`. Matched on the file id, name or URL.
+ */
+export function fileNeed(idOrName: string): { all: string[] } {
+  let n = idOrName;
+  try {
+    n = decodeURIComponent(n);
+  } catch {
+    // keep the raw value
+  }
+  n = n.toLowerCase();
+  if (/(customer|order)-exports/.test(n)) return { all: ["customers.export"] };
+  if (n.includes("inventory-item-exports")) return { all: ["stock.view"] };
+  if (n.includes("product-exports")) return { all: ["catalogue.view"] };
+  if (n.startsWith("private/") || n.includes("-exports")) return { all: ["customers.export"] };
+  return { all: ["catalogue.view"] };
+}
+
 export const ROUTE_TABLE: Rule[] = [
   // --- Our own routes (each listed exactly) ---
   { methods: ["GET"], path: "/admin/me/permissions", need: SIGNED_IN },
@@ -196,6 +219,11 @@ export const ROUTE_TABLE: Rule[] = [
   ...resource("/admin/product-types", key("catalogue.view"), key("catalogue.edit")),
   ...resource("/admin/collections", key("catalogue.view"), key("catalogue.edit")),
   ...resource("/admin/property-labels", key("catalogue.view"), key("catalogue.edit")),
+  {
+    methods: ["GET"],
+    path: "/admin/uploads/:id",
+    need: { check: ({ params }) => fileNeed(params.id ?? "") },
+  },
   ...resource(
     "/admin/uploads",
     key("catalogue.view"),
