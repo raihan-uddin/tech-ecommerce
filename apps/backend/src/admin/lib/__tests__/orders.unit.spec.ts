@@ -1,0 +1,112 @@
+import {
+  callBy,
+  codCalls,
+  codStatus,
+  courierName,
+  courierToSave,
+  isCodOrder,
+  isPickupOrder,
+  pickupReady,
+  shipmentBody,
+  trackingUrlError,
+  waitingForCourier,
+  withPickupReady,
+} from "../orders";
+
+const call = (outcome: "confirmed" | "no_answer") => ({
+  at: "2026-12-10T05:00:00Z",
+  outcome,
+  note: "",
+  staff_id: "user_1",
+  staff_email: "rafi@shop.test",
+});
+
+describe("COD confirmation calls", () => {
+  it("reads the server's call list in order", () => {
+    const m = { source: "web", cod_call: [call("no_answer"), call("confirmed")] };
+    expect(codCalls(m).map((c) => c.outcome)).toEqual(["no_answer", "confirmed"]);
+  });
+  it("the latest call is the state; no call yet = null", () => {
+    expect(codStatus({ cod_call: [call("confirmed"), call("no_answer")] })).toBe("no_answer");
+    expect(codStatus({})).toBeNull();
+    expect(codStatus({ cod_call: "junk" })).toBeNull();
+  });
+  it("shows who called: staff email, else the older `by`, else the staff id", () => {
+    expect(callBy(call("confirmed"))).toBe("rafi@shop.test");
+    expect(callBy({ ...call("confirmed"), staff_email: null })).toBe("user_1");
+    expect(callBy({ at: "t", outcome: "confirmed", note: "", by: "old@shop.test" })).toBe(
+      "old@shop.test",
+    );
+  });
+});
+
+describe("pickup ready", () => {
+  it("sets and clears", () => {
+    expect(pickupReady(withPickupReady({ at: "t", by: "b" }))).toEqual({ at: "t", by: "b" });
+    expect(pickupReady(withPickupReady(null))).toBeNull();
+  });
+  it("sends only its own key, never a stale copy of cod_call or other keys", () => {
+    const loaded = { cod_call: [call("confirmed")], source: "web", pickup_ready: null };
+    const sent = withPickupReady({ at: "t", by: "b" });
+    expect(Object.keys(sent)).toEqual(["pickup_ready"]);
+    expect(sent).not.toHaveProperty("cod_call");
+    expect(loaded.cod_call).toHaveLength(1);
+  });
+});
+
+describe("order kind", () => {
+  it("COD = Medusa system provider; pickup = store-pickup option type", () => {
+    expect(isCodOrder(["pp_system_default"])).toBe(true);
+    expect(isCodOrder(["pp_showroom_default"])).toBe(false);
+    expect(isPickupOrder(["store-pickup"])).toBe(true);
+    expect(isPickupOrder(["delivery-dhaka", undefined])).toBe(false);
+  });
+});
+
+describe("manual courier", () => {
+  it("only packed, unshipped, not cancelled fulfilments wait for a courier", () => {
+    expect(
+      waitingForCourier([
+        { id: "a" },
+        { id: "b", shipped_at: "t" },
+        { id: "c", canceled_at: "t" },
+      ]).map((f) => f.id),
+    ).toEqual(["a"]);
+  });
+  it("tracking link must be a full https link when given", () => {
+    expect(trackingUrlError("")).toBeNull();
+    expect(trackingUrlError("https://steadfast.com.bd/t/123")).toBeNull();
+    expect(trackingUrlError("steadfast.com.bd/t/123")?.en).toMatch(/https/);
+  });
+  it("builds Medusa's shipment body: tracking label + courier in additional_data", () => {
+    expect(
+      shipmentBody(
+        {
+          id: "ful_1",
+          items: [
+            { line_item_id: "li_1", quantity: 2 },
+            { line_item_id: null, quantity: 1 },
+          ],
+        },
+        " Steadfast ",
+        " SF123 ",
+        "https://x.test/SF123",
+      ),
+    ).toEqual({
+      items: [{ id: "li_1", quantity: 2 }],
+      labels: [{ tracking_number: "SF123", tracking_url: "https://x.test/SF123", label_url: "" }],
+      additional_data: { courier: "Steadfast" },
+    });
+  });
+  it("saves the listed courier name, or the typed name for Other", () => {
+    const listed = { code: "redx", name: "RedX", tracking_url_template: null };
+    const other = { code: "other", name: "Other", tracking_url_template: null };
+    expect(courierToSave(listed, "ignored")).toBe("RedX");
+    expect(courierToSave(other, " SA Paribahan ")).toBe("SA Paribahan");
+    expect(courierToSave(undefined, "x")).toBe("");
+  });
+  it("reads the courier name from the fulfilment", () => {
+    expect(courierName({ id: "f", metadata: { courier: "RedX" } })).toBe("RedX");
+    expect(courierName({ id: "f" })).toBeNull();
+  });
+});

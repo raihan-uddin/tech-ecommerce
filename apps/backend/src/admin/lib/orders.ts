@@ -1,0 +1,126 @@
+import type { Text } from "./i18n";
+
+// Order helper widget (#340, #342, #343 launch parts; manual courier = N1 #624). Lead decision
+// 3 Dec: COD call notes in order `metadata.cod_call` (appended by the server, POST
+// /admin/orders/:id/cod-call), pickup in `metadata.pickup_ready`, manual
+// courier = core shipment labels + the courier name on the fulfilment (`fulfillment.metadata.courier`,
+// written by a backend hook from the shipment's `additional_data.courier`, because Medusa's
+// shipment workflow drops shipment `metadata`).
+
+export type Metadata = Record<string, unknown> | null | undefined;
+
+export const COD_PROVIDER = "pp_system_default"; // same id as lib/seed-store.ts
+export const STORE_PICKUP = "store-pickup"; // shipping option type code, lib/seed-store.ts
+
+/** A courier from GET /admin/couriers (#702); code "other" lets staff type the name. */
+export type Courier = { code: string; name: string; tracking_url_template: string | null };
+export const OTHER_COURIER = "other";
+
+/** The name saved on the shipment: the listed name, or what staff typed for "Other". */
+export function courierToSave(courier: Courier | undefined, typed: string): string {
+  if (!courier) return "";
+  return courier.code === OTHER_COURIER ? typed.trim() : courier.name;
+}
+
+export type CodOutcome = "confirmed" | "no_answer" | "call_again" | "cancel_requested";
+export const COD_OUTCOMES: Record<CodOutcome, { label: Text; color: "green" | "orange" | "red" }> =
+  {
+    confirmed: { label: { en: "Confirmed", bn: "কনফার্ম হয়েছে" }, color: "green" },
+    no_answer: { label: { en: "No answer", bn: "ফোন ধরেননি" }, color: "orange" },
+    call_again: { label: { en: "Call again later", bn: "পরে আবার কল করতে হবে" }, color: "orange" },
+    cancel_requested: { label: { en: "Wants to cancel", bn: "বাতিল করতে চান" }, color: "red" },
+  };
+
+/** One call as the server stores it; `by` is the older client-written form (staff email). */
+export type CodCall = {
+  at: string;
+  outcome: CodOutcome;
+  note: string;
+  staff_id?: string;
+  staff_email?: string | null;
+  by?: string;
+};
+
+export function codCalls(metadata: Metadata): CodCall[] {
+  const v = metadata?.cod_call;
+  return Array.isArray(v) ? (v as CodCall[]) : [];
+}
+
+/** The latest call decides the order's COD state; null = nobody has called yet. */
+export function codStatus(metadata: Metadata): CodOutcome | null {
+  return codCalls(metadata).at(-1)?.outcome ?? null;
+}
+
+/** Who made the call: the staff email, else the staff id. */
+export function callBy(call: CodCall): string {
+  return call.staff_email || call.by || call.staff_id || "—";
+}
+
+export type PickupReady = { at: string; by: string } | null;
+
+export function pickupReady(metadata: Metadata): PickupReady {
+  const v = metadata?.pickup_ready as PickupReady | undefined;
+  return v && typeof v === "object" && "at" in v ? v : null;
+}
+
+/**
+ * The metadata to send: only `pickup_ready`. Medusa merges metadata keys on update, so other keys
+ * (e.g. `cod_call`, appended by the server) are never overwritten by a stale copy.
+ */
+export function withPickupReady(ready: PickupReady): { pickup_ready: PickupReady } {
+  return { pickup_ready: ready };
+}
+
+export function isCodOrder(providerIds: (string | null | undefined)[]): boolean {
+  return providerIds.includes(COD_PROVIDER);
+}
+
+export function isPickupOrder(typeCodes: (string | null | undefined)[]): boolean {
+  return typeCodes.includes(STORE_PICKUP);
+}
+
+export type Fulfillment = {
+  id: string;
+  shipped_at?: string | null;
+  canceled_at?: string | null;
+  delivered_at?: string | null;
+  items?: { line_item_id?: string | null; quantity: number }[];
+  labels?: { tracking_number: string; tracking_url: string }[];
+  metadata?: Metadata;
+};
+
+/** Fulfilments packed but not yet handed to a courier. */
+export function waitingForCourier(fulfillments: Fulfillment[] | undefined): Fulfillment[] {
+  return (fulfillments ?? []).filter((f) => !f.shipped_at && !f.canceled_at);
+}
+
+const FULL_LINK: Text = {
+  en: "Enter a full link starting with https://",
+  bn: "https:// দিয়ে শুরু হওয়া পুরো লিংক দিন",
+};
+
+export function trackingUrlError(url: string): Text | null {
+  if (!url.trim()) return null;
+  try {
+    return ["http:", "https:"].includes(new URL(url.trim()).protocol) ? null : FULL_LINK;
+  } catch {
+    return FULL_LINK;
+  }
+}
+
+/** Body for core POST /admin/orders/:id/fulfillments/:fid/shipments (as Medusa's own form). */
+export function shipmentBody(f: Fulfillment, courier: string, tracking: string, url: string) {
+  return {
+    items: (f.items ?? [])
+      .filter((i) => !!i.line_item_id)
+      .map((i) => ({ id: i.line_item_id!, quantity: i.quantity })),
+    labels: [{ tracking_number: tracking.trim(), tracking_url: url.trim(), label_url: "" }],
+    additional_data: { courier: courier.trim() },
+  };
+}
+
+/** The courier name saved on a shipped fulfilment, if any. */
+export function courierName(f: Fulfillment): string | null {
+  const v = f.metadata?.courier;
+  return typeof v === "string" && v ? v : null;
+}
