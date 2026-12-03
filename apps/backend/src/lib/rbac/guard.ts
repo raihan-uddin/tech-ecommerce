@@ -35,6 +35,10 @@ export const PUBLIC_ADMIN_PATHS = ["/admin/invites/accept", "/admin/feature-flag
 export function stripCost(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripCost);
   if (value && typeof value === "object" && !(value instanceof Date)) {
+    // Values with their own JSON form (Medusa's BigNumber) go out as JSON.stringify would send
+    // them; rebuilding them key by key leaks their internals instead of the number (#793).
+    const json = (value as { toJSON?: () => unknown }).toJSON;
+    if (typeof json === "function") return stripCost(json.call(value));
     return Object.fromEntries(
       Object.entries(value)
         .filter(([k]) => !COST_FIELDS.has(k))
