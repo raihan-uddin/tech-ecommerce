@@ -50,7 +50,7 @@ const T = {
     deliveryMethod: "ডেলিভারি পদ্ধতি",
     homeDelivery: "হোম ডেলিভারি",
     storePickup: "শোরুম থেকে পিকআপ",
-    deliveryAddress: "ডেলিভারি ঠিকানা",
+    deliveryAddress: "ডেলিভারির ঠিকানা",
     paymentMethod: "পেমেন্ট পদ্ধতি",
     cod: "ক্যাশ অন ডেলিভারি",
     showroom: "শোরুমে পেমেন্ট",
