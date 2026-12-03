@@ -53,6 +53,8 @@ describe("schema defaults", () => {
     expect(c.theme.hero).toBe("A");
     expect(c.theme.logo).toBe("A");
     expect(c.seed.showrooms[0]?.pickup).toBe(true);
+    expect(c.seed.tax).toEqual({ vatRatePct: 0, pricesIncludeTax: true });
+    expect(c.seed.delivery).toEqual({ insideDhaka: 60, outsideDhaka: 120 });
     expect(c.features).toEqual({
       installation: false,
       packageBuilder: false,

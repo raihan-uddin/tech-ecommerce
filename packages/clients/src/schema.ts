@@ -62,6 +62,20 @@ export const clientSchema = z.strictObject({
       address,
     }),
     showrooms: z.array(showroom).min(1),
+    // VAT is configurable (owner decision 3 Dec 2026): 0 % and tax-inclusive prices until confirmed.
+    tax: z
+      .strictObject({
+        vatRatePct: z.number().min(0).max(100),
+        pricesIncludeTax: z.boolean(),
+      })
+      .default({ vatRatePct: 0, pricesIncludeTax: true }),
+    // Home-delivery fees in whole BDT; store pickup is free. Editable in admin after seeding.
+    delivery: z
+      .strictObject({
+        insideDhaka: z.number().int().min(0),
+        outsideDhaka: z.number().int().min(0),
+      })
+      .default({ insideDhaka: 60, outsideDhaka: 120 }),
     legal: z
       .strictObject({
         tradeLicence: z.string().optional(),
