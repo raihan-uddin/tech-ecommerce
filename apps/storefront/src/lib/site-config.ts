@@ -4,7 +4,10 @@ import type { Client } from "@technova/clients";
 export interface SiteConfig {
   id: string;
   name: string;
+  /** Canonical (first) production domain. */
   domain: string;
+  /** Every production domain from client.json. */
+  domains: string[];
   locales: Client["locales"];
   defaultLocale: Client["defaultLocale"];
   theme: string;
@@ -18,6 +21,7 @@ export function toSiteConfig(client: Client): SiteConfig {
     id: client.id,
     name: client.displayName,
     domain,
+    domains: client.domains,
     locales: client.features.bangla ? client.locales : ["en"],
     defaultLocale: client.defaultLocale,
     theme: client.theme.preset,

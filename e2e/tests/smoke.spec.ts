@@ -122,10 +122,16 @@ test("unknown pages return a localised 404", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/[ঀ-৿]/);
 });
 
-test("robots.txt and sitemap.xml are served", async ({ request }) => {
+// E2E runs on a non-production host (localhost, staging), which must never be indexed.
+test("a non-production host is kept out of search engines", async ({ request }) => {
+  const home = await request.get("/");
+  expect(home.headers()["x-robots-tag"]).toContain("noindex");
   const robots = await request.get("/robots.txt");
   expect(robots.status()).toBe(200);
-  expect(await robots.text()).toContain("Sitemap:");
+  expect(await robots.text()).toMatch(/Disallow: \/\s*$/m);
+});
+
+test("sitemap.xml lists both locales", async ({ request }) => {
   const sitemap = await request.get("/sitemap.xml");
   expect(sitemap.status()).toBe(200);
   expect(await sitemap.text()).toContain('hreflang="bn"');

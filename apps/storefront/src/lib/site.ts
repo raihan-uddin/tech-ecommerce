@@ -8,5 +8,5 @@ export const site: SiteConfig = JSON.parse(raw);
 
 /** Absolute origin of the canonical host, no trailing slash. SITE_URL overrides it (staging, local). */
 export function siteUrl(): string {
-  return (process.env.SITE_URL ?? `https://${site.domain}`).replace(/\/$/, "");
+  return (process.env.SITE_URL || `https://${site.domain}`).replace(/\/$/, "");
 }
