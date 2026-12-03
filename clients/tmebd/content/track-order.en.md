@@ -3,7 +3,7 @@ title: Order tracking help
 slug: track-order
 locale: en
 status: approved
-seo_title: "How to track your order | {{business.tradingName}}"
+seo_title: "How to track your order"
 seo_description: "Sign in to see the status of your {{business.tradingName}} order and its courier tracking number."
 ---
 

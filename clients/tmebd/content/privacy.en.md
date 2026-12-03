@@ -3,7 +3,7 @@ title: Privacy policy
 slug: privacy
 locale: en
 status: approved
-seo_title: "Privacy policy | {{business.tradingName}}"
+seo_title: "Privacy policy"
 seo_description: "What personal data {{business.tradingName}} collects, why, and how to contact us about it."
 ---
 

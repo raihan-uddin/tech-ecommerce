@@ -3,7 +3,7 @@ title: How to buy
 slug: how-to-buy
 locale: en
 status: approved
-seo_title: "How to buy | {{business.tradingName}}"
+seo_title: "How to buy"
 seo_description: "Order online and pay cash on delivery, or pick up and pay at our showroom."
 ---
 

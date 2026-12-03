@@ -3,7 +3,7 @@ title: শর্তাবলি
 slug: terms
 locale: bn
 status: approved
-seo_title: "শর্তাবলি | {{business.tradingName}}"
+seo_title: "শর্তাবলি"
 seo_description: "{{business.tradingName}} থেকে কেনাকাটার শর্ত: অর্ডার, দাম, ডেলিভারি, পেমেন্ট, রিটার্ন ও ওয়ারেন্টি।"
 ---
 

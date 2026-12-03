@@ -3,7 +3,7 @@ title: About us
 slug: about
 locale: en
 status: approved
-seo_title: "About us | {{business.tradingName}}"
+seo_title: "About us"
 seo_description: "{{business.tradingName}} sells CCTV cameras, recorders, network and security products from its showroom in Dhaka, with delivery across Bangladesh."
 ---
 
