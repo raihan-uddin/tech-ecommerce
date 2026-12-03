@@ -74,6 +74,16 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - **Medusa Enterprise RBAC/audit** (`@medusajs/rbac`, `@medusajs/audit`) are proprietary and not used; their module keys `rbac` and `audit` are reserved, so ours are `staff_rbac` and `audit_log`. Core `/rbac/*` routes answer 404.
 - **Core route map:** `route-table.unit.spec.ts` snapshots the requirement of every core Medusa admin route. After a Medusa upgrade, review the snapshot diff before updating it (`jest -u`).
 
+## Audit log (#294)
+
+- **Our writes** (roles, account on/off, cost, and settings next): the workflow ends with `recordAuditStep`. If the entry cannot be written, the workflow fails and the change is compensated (**fail-closed**). New workflows that change prices, stock, cost, settings or roles must end with this step.
+- **Core Medusa writes:** `auditCoreWrites` (after the guard on `/admin/*`, same path normalisation) logs every successful non-GET request when the handler sends its response (also if the client has disconnected). Prices (variant, product and variant batches, price lists), stock (single and batch levels: the go-live count), order and payment status (`order.update`, `order.cancel` …) and tax rates get **before → after** snapshots (`SNAPSHOTS` in `src/lib/audit/core-writes.ts`); batch entries also keep the request. Customer routes record only the changed field names. Other routes record the validated request body. A failed write is retried 3 times, then a minimal entry (`after: {_unstorable: true}`) is written; only if that fails too, `[audit] ALERT …` is logged (no values) (**fail-open**: the change already happened). Monitoring should alert on that line.
+- **Catalogue loader:** price and cost refreshes of existing products are written as `source: system` entries (`price.update`, `cost.update`, before → after).
+- **Deep paging** (offset + limit over 200) through customers or orders is logged as `customers.list_deep` / `orders.list_deep`.
+- Secrets are masked before storage: any key containing a word such as key, secret, token, pass…, credential, auth, signature, private, otp, pin, cvv, cookie or session (`isSecretKey`, split on `-`, `_` and camelCase). NUL characters are removed. `before` / `after` over 16 KB are cut and flagged `_truncated`.
+- Append-only: there is no update or delete route, and DB triggers reject `UPDATE`, `DELETE` and `TRUNCATE` on `audit_entry` (TRUNCATE only with the session setting `technova.audit_allow_truncate = on`, which only the integration-test cleanup sets). The migration's `down()` refuses to drop a log that has entries.
+- Read: `GET /admin/audit?action=price.&entity_id=…&from=…&to=…&limit=…&offset=…` (`audit.view`), newest first.
+
 ## Migrations and rollback
 
 - Every custom module (`src/modules/*/migrations`) has a reversible migration: `npx medusa db:rollback <module>` (e.g. `brand`) runs its `down()` and drops that module's tables.
