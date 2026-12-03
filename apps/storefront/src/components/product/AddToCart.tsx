@@ -4,6 +4,7 @@ import { Button, QuantityStepper } from "@technova/ui";
 import { IconCart } from "@technova/ui/icons";
 import { useActionState, useId, type ReactNode } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
+import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 export interface AddToCartLabels {
   quantity: string;
@@ -19,7 +20,7 @@ export interface AddToCartLabels {
 
 /**
  * Quantity + Add to cart (T-03 198:3441). A plain form posting to a server action, so it also
- * works before hydration. On phones the same form is submitted from a sticky bar above the bottom
+ * works before hydration; once hydrated, a successful add opens the cart drawer (#200). On phones the same form is submitted from a sticky bar above the bottom
  * navigation (M06 30:14923; issue 176), which shows the price passed as `stickyPrice`.
  */
 export function AddToCart({
@@ -83,6 +84,7 @@ export function AddToCart({
           ) : null}
         </p>
       </form>
+      <CartDrawer state={state} />
 
       {/* Phones: sticky CTA above the bottom navigation (h-16). */}
       <div className="fixed inset-x-0 bottom-16 z-30 flex items-center gap-3 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">

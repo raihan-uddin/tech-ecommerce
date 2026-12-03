@@ -14,6 +14,7 @@
     "db:migrate": "medusa db:migrate",
     "seed": "medusa exec ./src/scripts/seed-store.ts",
     "import:catalogue": "medusa exec ./src/scripts/import-catalogue.ts",
+    "import:images": "medusa exec ./src/scripts/attach-images.ts",
     "user:bootstrap": "node scripts/bootstrap-admin.mjs"
   },
   "engines": {
@@ -32,7 +33,8 @@
     "@technova/clients": "workspace:*",
     "@technova/permissions": "workspace:*",
     "@technova/ui": "workspace:*",
-    "ioredis": "6.1.1"
+    "ioredis": "6.1.1",
+    "react-router-dom": "7.18.5"
   },
   "devDependencies": {
     "@medusajs/test-utils": "2.23.1",

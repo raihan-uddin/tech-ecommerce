@@ -327,34 +327,37 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           )}
 
           {canAddToCart(p) && p.price !== null && p.variantId ? (
-            <AddToCart
-              variantId={p.variantId}
-              max={p.quantity}
-              cartHref={href(routes.cart, locale)}
-              stickyPrice={
-                <span className="flex flex-col">
-                  <span className="text-h4 text-brand-accent-text tabular-nums">
-                    {formatPrice(p.price)}
+            // The cart drawer (opened after an add) reads the "cart" messages.
+            <NextIntlClientProvider messages={{ cart: messages.cart }}>
+              <AddToCart
+                variantId={p.variantId}
+                max={p.quantity}
+                cartHref={href(routes.cart, locale)}
+                stickyPrice={
+                  <span className="flex flex-col">
+                    <span className="text-h4 text-brand-accent-text tabular-nums">
+                      {formatPrice(p.price)}
+                    </span>
+                    {priceUnit}
                   </span>
-                  {priceUnit}
-                </span>
-              }
-              labels={{
-                quantity: p.perMetre ? t("quantityMetres") : t("quantity"),
-                decrease: t("decrease"),
-                increase: t("increase"),
-                ...(p.perMetre ? { unit: t("metres") } : {}),
-                addToCart: t("addToCart"),
-                added: t("added"),
-                viewCart: t("viewCart"),
-                error: t("addError"),
-              }}
-            />
+                }
+                labels={{
+                  quantity: p.perMetre ? t("quantityMetres") : t("quantity"),
+                  decrease: t("decrease"),
+                  increase: t("increase"),
+                  ...(p.perMetre ? { unit: t("metres") } : {}),
+                  addToCart: t("addToCart"),
+                  added: t("added"),
+                  viewCart: t("viewCart"),
+                  error: t("addError"),
+                }}
+              />
+            </NextIntlClientProvider>
           ) : null}
 
           {out && p.variantId ? (
             // Out of stock (#184-#187): Notify me + Request this product + similar in stock.
-            <NextIntlClientProvider messages={{ stock: messages.stock }}>
+            <NextIntlClientProvider messages={{ stock: messages.stock, cart: messages.cart }}>
               <OutOfStockPanel
                 variantId={p.variantId}
                 product={{
