@@ -1,0 +1,94 @@
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  transform,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk";
+import { emitEventStep } from "@medusajs/medusa/core-flows";
+import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { ATTRIBUTE_MODULE } from "../../modules/attribute";
+import type AttributeModuleService from "../../modules/attribute/service";
+import { syncSearchStep } from "../search/sync-search-step";
+
+// Spec values of one product (#302): full replace, typed validation in the module service (one
+// transaction). Audited fail-closed; `attribute.product.updated` lets search reindex the product.
+
+export const ATTRIBUTE_PRODUCT_UPDATED = "attribute.product.updated";
+
+/** values keyed by attribute key, as setProductAttributeValues takes them. */
+type Input = { product_id: string; values: Record<string, unknown>; actor: AuditActor };
+
+type Row = {
+  attribute: { key: string };
+  value_text: string | null;
+  value_list: string[] | null;
+  value_number: unknown;
+  value_bool: boolean | null;
+};
+
+/** {key: value} for the audit log, from stored rows. */
+const snapshot = (rows: Row[]) =>
+  Object.fromEntries(
+    rows.map((r) => [
+      r.attribute.key,
+      r.value_list ??
+        r.value_text ??
+        (r.value_number !== null ? Number(r.value_number) : null) ??
+        r.value_bool,
+    ]),
+  );
+
+const setValuesStep = createStep(
+  "set-product-attribute-values",
+  async ({ product_id, values }: Input, { container }) => {
+    const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "product",
+      fields: ["id"],
+      filters: { id: product_id },
+    });
+    if (!data.length) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Product not found");
+
+    const attributes = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+    const previous = (await attributes.listProductAttributeValues(
+      { product_id },
+      { relations: ["attribute"] },
+    )) as unknown as Row[];
+    const before = snapshot(previous);
+    const rows = (await attributes.setProductAttributeValues(
+      product_id,
+      values,
+    )) as unknown as Row[];
+    return new StepResponse({ rows, before, after: snapshot(rows) }, { product_id, before });
+  },
+  async (undo, { container }) => {
+    if (!undo) return;
+    await container
+      .resolve<AttributeModuleService>(ATTRIBUTE_MODULE)
+      .setProductAttributeValues(undo.product_id, undo.before);
+  },
+);
+
+export const setProductAttributesWorkflow = createWorkflow(
+  "set-product-attributes",
+  (input: Input) => {
+    const result = setValuesStep(input);
+    recordAuditStep(
+      transform({ input, result }, ({ input, result }) => ({
+        actor: input.actor,
+        action: "product.attributes.update",
+        entity_type: "product",
+        entity_id: input.product_id,
+        before: result.before,
+        after: result.after,
+      })),
+    );
+    emitEventStep({
+      eventName: ATTRIBUTE_PRODUCT_UPDATED,
+      data: transform({ input }, ({ input }) => ({ product_id: input.product_id })),
+    });
+    syncSearchStep(transform({ input }, ({ input }) => ({ product_ids: [input.product_id] })));
+    return new WorkflowResponse(transform({ result }, ({ result }) => result.rows));
+  },
+);
