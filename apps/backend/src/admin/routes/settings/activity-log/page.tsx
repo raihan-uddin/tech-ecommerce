@@ -12,6 +12,7 @@ import {
   type AuditFilters,
 } from "../../../lib/audit";
 import { shortDate } from "../../../lib/dates";
+import { useLang } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
 import { apiGet, errorMessage } from "../../../lib/sdk";
 
@@ -34,64 +35,67 @@ const ALL = "__all";
 
 function Filters(props: { value: AuditFilters; onChange: (f: AuditFilters) => void }) {
   const { value: f, onChange } = props;
+  const { t } = useLang();
   const set = (patch: Partial<AuditFilters>) => onChange({ ...f, ...patch });
   return (
     <div className="grid grid-cols-1 gap-3 px-6 py-4 md:grid-cols-3 xl:grid-cols-6">
       <div className="flex flex-col gap-y-1">
-        <Label>What changed</Label>
+        <Label>{t({ en: "What changed", bn: "কী বদলেছে" })}</Label>
         <Select value={f.action || ALL} onValueChange={(v) => set({ action: v === ALL ? "" : v })}>
-          <Select.Trigger aria-label="What changed">
+          <Select.Trigger aria-label={t({ en: "What changed", bn: "কী বদলেছে" })}>
             <Select.Value />
           </Select.Trigger>
           <Select.Content>
-            <Select.Item value={ALL}>Everything</Select.Item>
+            <Select.Item value={ALL}>{t({ en: "Everything", bn: "সব" })}</Select.Item>
             {ACTION_GROUPS.map((g) => (
               <Select.Item key={g.value} value={g.value}>
-                {g.label.en} · {g.label.bn}
+                {t(g.label)}
               </Select.Item>
             ))}
           </Select.Content>
         </Select>
       </div>
       <div className="flex flex-col gap-y-1">
-        <Label htmlFor="a-type">Record type</Label>
+        <Label htmlFor="a-type">{t({ en: "Record type", bn: "রেকর্ডের ধরন" })}</Label>
         <Input
           id="a-type"
           size="small"
-          placeholder="e.g. order, product_variant"
+          placeholder={t({ en: "e.g. order, product_variant", bn: "যেমন order, product_variant" })}
           value={f.entity_type}
           onChange={(e) => set({ entity_type: e.target.value })}
         />
       </div>
       <div className="flex flex-col gap-y-1">
-        <Label htmlFor="a-id">Record ID</Label>
+        <Label htmlFor="a-id">{t({ en: "Record ID", bn: "রেকর্ড ID" })}</Label>
         <Input
           id="a-id"
           size="small"
-          placeholder="e.g. order_01…"
+          placeholder={t({ en: "e.g. order_01…", bn: "যেমন order_01…" })}
           value={f.entity_id}
           onChange={(e) => set({ entity_id: e.target.value })}
         />
       </div>
       <div className="flex flex-col gap-y-1">
-        <Label>Where</Label>
+        <Label>{t({ en: "Where", bn: "কোথায়" })}</Label>
         <Select
           value={f.source || ALL}
           onValueChange={(v) => set({ source: (v === ALL ? "" : v) as AuditFilters["source"] })}
         >
-          <Select.Trigger aria-label="Where">
+          <Select.Trigger aria-label={t({ en: "Where", bn: "কোথায়" })}>
             <Select.Value />
           </Select.Trigger>
           <Select.Content>
-            <Select.Item value={ALL}>Anywhere</Select.Item>
-            <Select.Item value="medusa">Shop admin</Select.Item>
-            <Select.Item value="payload">Content admin</Select.Item>
-            <Select.Item value="system">System</Select.Item>
+            <Select.Item value={ALL}>{t({ en: "Anywhere", bn: "সব জায়গায়" })}</Select.Item>
+            <Select.Item value="medusa">{t({ en: "Shop admin", bn: "শপ অ্যাডমিন" })}</Select.Item>
+            <Select.Item value="payload">
+              {t({ en: "Content admin", bn: "কনটেন্ট অ্যাডমিন" })}
+            </Select.Item>
+            <Select.Item value="system">{t({ en: "System", bn: "সিস্টেম" })}</Select.Item>
           </Select.Content>
         </Select>
       </div>
       <div className="flex flex-col gap-y-1">
-        <Label htmlFor="a-from">From</Label>
+        <Label htmlFor="a-from">{t({ en: "From", bn: "শুরু" })}</Label>
         <Input
           id="a-from"
           size="small"
@@ -101,7 +105,7 @@ function Filters(props: { value: AuditFilters; onChange: (f: AuditFilters) => vo
         />
       </div>
       <div className="flex flex-col gap-y-1">
-        <Label htmlFor="a-to">To</Label>
+        <Label htmlFor="a-to">{t({ en: "To", bn: "শেষ" })}</Label>
         <Input
           id="a-to"
           size="small"
@@ -115,20 +119,21 @@ function Filters(props: { value: AuditFilters; onChange: (f: AuditFilters) => vo
 }
 
 function Detail({ entry }: { entry: Entry }) {
+  const { t } = useLang();
   const rows = diffRows(entry.before, entry.after);
   return (
     <div className="bg-ui-bg-subtle px-6 py-3">
       {rows.length === 0 ? (
         <Text size="small" className="text-ui-fg-subtle">
-          No field changes recorded.
+          {t({ en: "No field changes recorded.", bn: "কোনো ঘরের পরিবর্তন লেখা নেই।" })}
         </Text>
       ) : (
         <table className="w-full text-left">
           <thead>
             <tr>
-              <th className="txt-compact-small-plus py-1">Field</th>
-              <th className="txt-compact-small-plus py-1">Before</th>
-              <th className="txt-compact-small-plus py-1">After</th>
+              <th className="txt-compact-small-plus py-1">{t({ en: "Field", bn: "ঘর" })}</th>
+              <th className="txt-compact-small-plus py-1">{t({ en: "Before", bn: "আগে" })}</th>
+              <th className="txt-compact-small-plus py-1">{t({ en: "After", bn: "পরে" })}</th>
             </tr>
           </thead>
           <tbody>
@@ -155,6 +160,7 @@ function Detail({ entry }: { entry: Entry }) {
 
 /** Activity log (#295 launch part): who changed what and when. Read-only (append-only log). */
 const ActivityLogPage = () => {
+  const { lang, t } = useLang();
   const { can, isLoading } = usePermissions();
   const [filters, setFilters] = useState<AuditFilters>(NO_FILTERS);
   const [offset, setOffset] = useState(0);
@@ -175,9 +181,11 @@ const ActivityLogPage = () => {
   return (
     <Container className="divide-y p-0">
       <PageHeader
-        title="Activity log"
-        en="Every change staff made: prices, stock, orders, roles and settings. Entries cannot be edited or deleted."
-        bn="কর্মীদের সব পরিবর্তন: দাম, স্টক, অর্ডার, ভূমিকা ও সেটিংস। এন্ট্রি বদলানো বা মোছা যায় না।"
+        title={{ en: "Activity log", bn: "কাজের লগ" }}
+        help={{
+          en: "Every change staff made: prices, stock, orders, roles and settings. Entries cannot be edited or deleted.",
+          bn: "কর্মীদের সব পরিবর্তন: দাম, স্টক, অর্ডার, ভূমিকা ও সেটিংস। এন্ট্রি বদলানো বা মোছা যায় না।",
+        }}
         actions={
           <Button
             size="small"
@@ -187,7 +195,7 @@ const ActivityLogPage = () => {
               setOffset(0);
             }}
           >
-            Clear filters
+            {t({ en: "Clear filters", bn: "ফিল্টার মুছুন" })}
           </Button>
         }
       />
@@ -204,10 +212,10 @@ const ActivityLogPage = () => {
         <Table>
           <Table.Header>
             <Table.Row>
-              <Table.HeaderCell>When</Table.HeaderCell>
-              <Table.HeaderCell>Who</Table.HeaderCell>
-              <Table.HeaderCell>What</Table.HeaderCell>
-              <Table.HeaderCell>Record</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "When", bn: "কখন" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Who", bn: "কে" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "What", bn: "কী" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Record", bn: "রেকর্ড" })}</Table.HeaderCell>
               <Table.HeaderCell />
             </Table.Row>
           </Table.Header>
@@ -218,10 +226,12 @@ const ActivityLogPage = () => {
                   className="cursor-pointer"
                   onClick={() => setOpen(open === e.id ? null : e.id)}
                 >
-                  <Table.Cell>{shortDate(e.created_at)}</Table.Cell>
+                  <Table.Cell>{shortDate(e.created_at, lang)}</Table.Cell>
                   <Table.Cell>
                     <div className="flex flex-col">
-                      <Text size="small">{e.actor_email ?? e.actor_user_id ?? "System"}</Text>
+                      <Text size="small">
+                        {e.actor_email ?? e.actor_user_id ?? t({ en: "System", bn: "সিস্টেম" })}
+                      </Text>
                       {e.actor_role && (
                         <Text size="xsmall" className="text-ui-fg-muted">
                           {e.actor_role}
@@ -233,7 +243,7 @@ const ActivityLogPage = () => {
                     <span className="font-mono">{e.action}</span>
                     {e.breakglass && (
                       <Badge size="2xsmall" color="red" className="ml-2">
-                        Support access
+                        {t({ en: "Support access", bn: "সাপোর্ট অ্যাক্সেস" })}
                       </Badge>
                     )}
                   </Table.Cell>
@@ -248,7 +258,9 @@ const ActivityLogPage = () => {
                         setOpen(open === e.id ? null : e.id);
                       }}
                     >
-                      {open === e.id ? "Hide" : "Details"}
+                      {open === e.id
+                        ? t({ en: "Hide", bn: "লুকান" })
+                        : t({ en: "Details", bn: "বিস্তারিত" })}
                     </Button>
                   </Table.Cell>
                 </Table.Row>
@@ -266,7 +278,7 @@ const ActivityLogPage = () => {
       )}
       {q.data && count === 0 && (
         <Text size="small" className="text-ui-fg-subtle px-6 py-4">
-          Nothing matches these filters.
+          {t({ en: "Nothing matches these filters.", bn: "এই ফিল্টারে কিছু পাওয়া যায়নি।" })}
         </Text>
       )}
       {count > PAGE && (

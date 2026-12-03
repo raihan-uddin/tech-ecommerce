@@ -1,9 +1,8 @@
+import type { Text } from "./i18n";
 import { formatTaka } from "./money";
 
 // Activity log viewer (#295 launch part) over GET /admin/audit (#663). The server filters; this
 // file only builds the query and shows an entry's before → after as readable rows.
-
-export type Text = { en: string; bn: string };
 
 /** Action filters: a value ending in "." matches every action with that prefix (server rule). */
 export const ACTION_GROUPS: { value: string; label: Text }[] = [
