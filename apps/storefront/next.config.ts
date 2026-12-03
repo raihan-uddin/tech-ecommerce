@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { securityHeaders } from "./src/lib/security-headers.ts";
 import { loadContent, loadSite } from "./src/lib/site-load.ts";
 
 // The client is chosen at build time (CLIENT=<id>). Only the public subset is inlined into the
@@ -27,11 +28,16 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/favicon.ico", destination: `/${site.defaultLocale}/icon` }];
   },
-  // The reset link carries its token in the URL (#216): never send it to another site as a
+  // Security headers on every response (#34, lib/security-headers.ts). Later entries win, so:
+  // the reset link carries its token in the URL (#216): never send it to another site as a
   // referrer. (The page also loads no third-party tags and strips ?token= once read.)
   async headers() {
     const noReferrer = [{ key: "Referrer-Policy", value: "no-referrer" }];
     return [
+      {
+        source: "/:path*",
+        headers: securityHeaders(site.domains, process.env.NODE_ENV !== "production"),
+      },
       { source: "/account/reset-password", headers: noReferrer },
       { source: "/:locale/account/reset-password", headers: noReferrer },
     ];
