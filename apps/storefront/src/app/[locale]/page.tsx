@@ -1,15 +1,31 @@
-import { CategoryTile, SectionTitle } from "@technova/ui";
+import { ButtonLink, CategoryTile, SectionTitle, Tabs } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { connection } from "next/server";
 import { CategoryIcon } from "../../components/CategoryIcon.tsx";
+import { serviceHighlights } from "../../components/highlights.ts";
 import { Hero, type HeroBanner } from "../../components/home/Hero.tsx";
+import { PromoBanners, type PromoBanner } from "../../components/home/PromoBanners.tsx";
+import { TrustStrip } from "../../components/home/TrustStrip.tsx";
 import { ProductGrid } from "../../components/ProductGrid.tsx";
 import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
-import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
-import { featured, toCardProduct, type ProductRecord } from "../../lib/catalog/products.ts";
+import {
+  buildCategoryTree,
+  descendantIds,
+  href,
+  type CategoryNode,
+  type CategoryRecord,
+} from "../../lib/catalog/categories.ts";
+import {
+  categoryRow,
+  featured,
+  newArrivals,
+  toCardProduct,
+  type CardProduct,
+  type ProductRecord,
+} from "../../lib/catalog/products.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, pickL10n } from "../../lib/data/settings.ts";
@@ -17,8 +33,16 @@ import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
 
-// Home (T-01 198:4, M01 27:14731 / TM-01): hero, category tiles, featured products. Further
-// sections (trust strip, banners, brands, showroom, FAQ) follow with Payload content.
+// Home (T-01 198:4, M01 27:14731 / TM-01): hero, category tiles, trust strip, tabbed product
+// rows, promo banners. Further sections (brands, showroom, FAQ) follow with Payload content.
+
+interface HomeTab {
+  id: string;
+  label: string;
+  products: CardProduct[];
+  /** "View all" under a category tab. */
+  more?: { href: string; label: string };
+}
 
 const FEATURED = 12;
 // Newest products, a page at a time, until FEATURED indexable cards are available. Products
@@ -26,6 +50,12 @@ const FEATURED = 12;
 // on metadata; a backend filter can replace this scan later).
 const PAGE = 100;
 const MAX_SCAN = 500;
+// Product tabs (198:217): Featured, New arrivals, then the first top-level categories. Cards per
+// tab after Featured (two desktop rows), and how many of a category's newest products are read
+// to find that many indexable ones.
+const ROW = 10;
+const CATEGORY_TABS = 3;
+const ROW_POOL = 30;
 
 async function featuredCandidates() {
   const all: ProductRecord[] = [];
@@ -48,10 +78,27 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
   };
 }
 
+/** Newest products of the first top-level categories, for the category tabs (issue 143). */
+async function categoryRows(categories: CategoryRecord[]) {
+  const tops = buildCategoryTree(categories, routing.defaultLocale).slice(0, CATEGORY_TABS);
+  return Promise.all(
+    tops.map(async (top) => ({
+      id: top.id,
+      products: (
+        await listProducts({
+          categoryIds: descendantIds(categories, top.id),
+          limit: ROW_POOL,
+          order: "-created_at",
+        })
+      ).products,
+    })),
+  );
+}
+
 async function load() {
   try {
     const [categories, products] = await Promise.all([listCategories(), featuredCandidates()]);
-    return { categories, products };
+    return { categories, products, rows: await categoryRows(categories) };
   } catch (err) {
     if (!(err instanceof MedusaUnavailableError)) throw err;
     // Backend down or not configured: render per request instead of caching this state
@@ -82,9 +129,10 @@ function jsonLd(data: unknown) {
 export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const [t, tProduct, data, settings] = await Promise.all([
+  const [t, tProduct, tFooter, data, settings] = await Promise.all([
     getTranslations({ locale, namespace: "home" }),
     getTranslations({ locale, namespace: "product" }),
+    getTranslations({ locale, namespace: "footer" }),
     load(),
     getBusinessSettings(),
   ]);
@@ -99,7 +147,61 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
     title: c.name,
     cta: { label: t("bannerCta"), href: href(c.path, locale) },
   }));
-  const products = data ? featured(data.products.map(toCardProduct), FEATURED) : [];
+  const cards = data ? data.products.map(toCardProduct) : [];
+  const grid = (products: CardProduct[]) => (
+    <ProductGrid products={products} locale={locale} t={tProduct} />
+  );
+  // Every tab is rendered on the server (Tabs keeps inactive panels in the HTML, hidden), so the
+  // cached page is the same for every visitor. Tabs without products are left out.
+  const tabs = [
+    { id: "featured", label: t("featured"), products: featured(cards, FEATURED) },
+    { id: "new", label: t("newArrivals"), products: newArrivals(cards, ROW) },
+    ...(data?.rows ?? []).flatMap((row): HomeTab[] => {
+      const node = tree.find((c) => c.id === row.id);
+      return node
+        ? [
+            {
+              id: node.handle,
+              label: node.name,
+              products: categoryRow(row.products.map(toCardProduct), ROW),
+              more: {
+                href: href(node.path, locale),
+                label: t("viewAllIn", { category: node.name }),
+              },
+            },
+          ]
+        : [];
+    }),
+  ]
+    .filter((tab) => tab.products.length)
+    .map(({ id, label, products, more }: HomeTab) => ({
+      id,
+      label,
+      panel: more ? (
+        <div className="flex flex-col items-center gap-5">
+          {grid(products)}
+          <ButtonLink href={more.href} variant="secondary">
+            {more.label}
+          </ButtonLink>
+        </div>
+      ) : (
+        grid(products)
+      ),
+    }));
+  const promos: PromoBanner[] = site.promoBanners.flatMap((b) => {
+    // A banner whose category this catalogue does not have is left out (no dead link).
+    const node = tree.flatMap((c) => [c, ...c.children]).find((c) => c.handle === b.category);
+    return node
+      ? [
+          {
+            eyebrow: b.eyebrow ? pickL10n(b.eyebrow, locale) : undefined,
+            title: pickL10n(b.title, locale) ?? b.title.en,
+            cta: { label: pickL10n(b.cta, locale) ?? b.cta.en, href: href(node.path, locale) },
+            art: <CategoryIcon name={node.icon} />,
+          },
+        ]
+      : [];
+  });
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-section px-gutter py-6">
@@ -147,6 +249,11 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         </section>
       ) : null}
 
+      <TrustStrip
+        label={t("trust")}
+        items={serviceHighlights(settings, locale, site.features.installation, tFooter)}
+      />
+
       <section aria-labelledby="home-featured" className="flex flex-col gap-5">
         <SectionTitle
           id="home-featured"
@@ -157,12 +264,14 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           <p role="status" className="text-fg-secondary">
             {t("unavailable")}
           </p>
-        ) : products.length === 0 ? (
+        ) : tabs.length === 0 ? (
           <p className="text-fg-secondary">{t("empty")}</p>
         ) : (
-          <ProductGrid products={products} locale={locale} t={tProduct} />
+          <Tabs variant="chip" label={t("productTabs")} items={tabs} />
         )}
       </section>
+
+      <PromoBanners label={t("promos")} banners={promos} />
     </main>
   );
 }

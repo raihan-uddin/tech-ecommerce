@@ -157,6 +157,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
                 // No section heading above the results here: cards follow the page's h1.
                 headingLevel={2}
                 columns={sidebar ? 4 : 5}
+                quickView={{ cart: messages.cart }}
               />
             ) : (
               <p className="text-fg-secondary">{tCategory("emptyFiltered")}</p>

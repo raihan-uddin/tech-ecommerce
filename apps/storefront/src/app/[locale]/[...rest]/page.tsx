@@ -1,7 +1,7 @@
 import { Breadcrumb, cx, formatNumber, Pagination } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { ListingControls } from "../../../components/category/ListingControls.tsx";
@@ -159,10 +159,11 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     searchParams,
   );
   setRequestLocale(locale);
-  const [t, tCommon, tProduct] = await Promise.all([
+  const [t, tCommon, tProduct, messages] = await Promise.all([
     getTranslations({ locale, namespace: "category" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "product" }),
+    getMessages({ locale }),
   ]);
   const origin = siteUrl();
   const basePath = href(node.path, locale);
@@ -320,6 +321,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               t={tProduct}
               priorityCount={2}
               columns={sidebar ? 4 : 5}
+              quickView={{ cart: messages.cart }}
             />
           ) : (
             <p className="text-fg-secondary">

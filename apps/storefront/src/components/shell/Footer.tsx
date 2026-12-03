@@ -1,13 +1,5 @@
 import { cx, Logo, type LogoSet } from "@technova/ui";
-import {
-  IconHeadset,
-  IconMail,
-  IconMapPin,
-  IconPhone,
-  IconShield,
-  IconTruck,
-  IconWrench,
-} from "@technova/ui/icons";
+import { IconMail, IconMapPin, IconPhone } from "@technova/ui/icons";
 import type { Locale } from "next-intl";
 import type { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
@@ -18,9 +10,9 @@ import {
   ownL10n,
   pickL10n,
   type BusinessSettings,
-  type ServiceHighlight,
   type Weekday,
 } from "../../lib/data/settings.ts";
+import { serviceHighlights } from "../highlights.ts";
 import { hasContentPage } from "../../lib/content.ts";
 import { routes } from "../../lib/routes.ts";
 
@@ -82,29 +74,7 @@ export function Footer({
   year,
   cookieSettings,
 }: FooterProps) {
-  const icons = {
-    delivery: <IconTruck size={20} />,
-    warranty: <IconShield size={20} />,
-    installation: <IconWrench size={20} />,
-    support: <IconHeadset size={20} />,
-  };
-  // The store edits these claims in settings; default copy only until settings carry them.
-  const source: ServiceHighlight[] = s?.highlights?.length
-    ? s.highlights
-    : (["delivery", "warranty", "installation", "support"] as const).map((kind) => ({
-        kind,
-        title: { [locale]: t(`${kind === "installation" ? "install" : kind}Title`) },
-        text: { [locale]: t(`${kind === "installation" ? "install" : kind}Text`) },
-      }));
-  const highlights = source
-    // Installation wording only for clients that install (features.installation).
-    .filter((h) => installation || h.kind !== "installation")
-    .map((h) => ({
-      icon: icons[h.kind ?? "support"],
-      title: pickL10n(h.title, locale) ?? "",
-      text: pickL10n(h.text, locale),
-    }))
-    .filter((h) => h.title);
+  const highlights = serviceHighlights(s, locale, installation, t);
   const address = s ? addressLine(s, locale) : undefined;
   const email = s?.emails?.support ?? s?.emails?.info;
   const legalName = s?.legal_name || pickL10n(s?.trading_name, locale) || name;
@@ -145,7 +115,7 @@ export function Footer({
           {highlights.map((h) => (
             <li key={h.title} className="flex items-center gap-3">
               <span className="flex size-10.5 shrink-0 items-center justify-center rounded-lg bg-brand-primary text-brand-on-primary">
-                {h.icon}
+                <h.Icon size={20} />
               </span>
               <span className="flex flex-col gap-0.5">
                 <span className="text-body font-semibold">{h.title}</span>

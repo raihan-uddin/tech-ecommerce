@@ -24,6 +24,28 @@
     "dealerMode": false,
     "smsOtp": false
   },
+  "home": {
+    "promoBanners": [
+      {
+        "category": "hard-disk-storage",
+        "eyebrow": { "en": "Storage", "bn": "স্টোরেজ" },
+        "title": { "en": "Hard disks & memory", "bn": "হার্ডডিস্ক ও মেমোরি" },
+        "cta": { "en": "Shop storage", "bn": "স্টোরেজ দেখুন" }
+      },
+      {
+        "category": "cctv-accessories",
+        "eyebrow": { "en": "Accessories", "bn": "অ্যাক্সেসরিজ" },
+        "title": { "en": "CCTV accessories", "bn": "সিসিটিভি অ্যাক্সেসরিজ" },
+        "cta": { "en": "Shop accessories", "bn": "অ্যাক্সেসরিজ দেখুন" }
+      },
+      {
+        "category": "wifi-camera",
+        "eyebrow": { "en": "Home security", "bn": "বাড়ির নিরাপত্তা" },
+        "title": { "en": "Wi-Fi cameras for home", "bn": "বাসার জন্য Wi-Fi ক্যামেরা" },
+        "cta": { "en": "Shop Wi-Fi cameras", "bn": "Wi-Fi ক্যামেরা দেখুন" }
+      }
+    ]
+  },
   "seed": {
     "contact": {
       "phone": "01609-254301",
