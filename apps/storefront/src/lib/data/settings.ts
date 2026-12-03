@@ -60,11 +60,12 @@ export interface BusinessSettings {
   legal?: { trade_licence?: string; tin?: string; bin?: string; dbid?: string };
   support?: { hours?: string; return_policy_summary?: L10n };
   /**
-   * Footer service highlights, editable by the store (claims such as "Official warranty").
-   * Proposed addition to §2.8; until the backend has it the footer uses default copy.
+   * Service highlights for the footer and the home trust strip, editable by the store (claims
+   * such as "Official warranty"). Admin saves up to 4 short claims as `{ en, bn }` (settings
+   * schema); `ServiceHighlight` is the shape of the storefront's default copy.
    * `kind: "installation"` items show only when the client's installation flag is on.
    */
-  highlights?: ServiceHighlight[];
+  highlights?: (ServiceHighlight | L10n)[];
 }
 
 export interface ServiceHighlight {

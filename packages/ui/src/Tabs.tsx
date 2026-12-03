@@ -11,8 +11,11 @@ export interface TabItem {
 
 export interface TabsProps {
   items: readonly TabItem[];
-  /** Figma 47:19537: Underline (product page sections) or Pill. */
-  variant?: "underline" | "pill";
+  /**
+   * Figma 47:19537: Underline (product page sections) or Pill; Chip = the rounded filter chips
+   * above the home product rows (198:217).
+   */
+  variant?: "underline" | "pill" | "chip";
   /** Accessible name of the tab list. */
   label: string;
   defaultTab?: string;
@@ -72,7 +75,10 @@ export function Tabs({
           "flex overflow-x-auto",
           variant === "underline"
             ? "gap-6 border-b border-line-default"
-            : "w-fit gap-1.5 rounded-lg bg-surface-page p-1.5",
+            : variant === "chip"
+              ? // Padding keeps the focus ring inside the scroll container.
+                "gap-2 p-0.5"
+              : "w-fit gap-1.5 rounded-lg bg-surface-page p-1.5",
         )}
       >
         {items.map((t, i) => {
@@ -93,7 +99,8 @@ export function Tabs({
               onKeyDown={(e) => onKeyDown(e, i)}
               className={cx(
                 // 44 px on touch layouts (issue 761); real size, as the list scrolls.
-                "shrink-0 whitespace-nowrap text-body font-semibold max-lg:min-h-11 max-lg:min-w-11 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+                "shrink-0 whitespace-nowrap text-body max-lg:min-h-11 max-lg:min-w-11 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+                variant === "chip" ? "font-medium" : "font-semibold",
                 variant === "underline"
                   ? cx(
                       "-mb-px border-b-2 py-2.5",
@@ -101,12 +108,19 @@ export function Tabs({
                         ? "border-brand-primary text-brand-primary-text"
                         : "border-transparent text-fg-secondary hover:text-fg-primary",
                     )
-                  : cx(
-                      "rounded-md px-4 py-2.5",
-                      active
-                        ? "bg-surface-card text-fg-primary shadow-card"
-                        : "text-fg-secondary hover:text-fg-primary",
-                    ),
+                  : variant === "chip"
+                    ? cx(
+                        "rounded-full border px-4 py-2",
+                        active
+                          ? "border-brand-primary bg-brand-primary text-brand-on-primary"
+                          : "border-line-default bg-surface-card text-fg-secondary hover:text-fg-primary",
+                      )
+                    : cx(
+                        "rounded-md px-4 py-2.5",
+                        active
+                          ? "bg-surface-card text-fg-primary shadow-card"
+                          : "text-fg-secondary hover:text-fg-primary",
+                      ),
               )}
             >
               {t.label}

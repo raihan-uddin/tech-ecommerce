@@ -35,7 +35,11 @@ test("featured: indexable only, in stock first, out-of-stock without discount ba
 }) => {
   test.skip(!mock, "needs products");
   await page.goto("/");
-  const grid = page.getByRole("region", { name: "Featured products" }).getByTestId("product-grid");
+  // The first tab's panel (the other tabs' panels are hidden).
+  const grid = page
+    .getByRole("region", { name: "Featured products" })
+    .getByRole("tabpanel")
+    .getByTestId("product-grid");
   const states = await grid
     .locator(":scope > li")
     .evaluateAll((els) => els.map((e) => e.getAttribute("data-stock")));
@@ -48,4 +52,73 @@ test("featured: indexable only, in stock first, out-of-stock without discount ba
   // Mock: products with needs_photo are also seo_noindex, so none shows the placeholder here.
   await expect(grid.getByText("Photo coming soon")).toHaveCount(0);
   await expect(grid.locator('li[data-stock="out_of_stock"]').getByText(/^-\d+%$/)).toHaveCount(0);
+});
+
+test("product tabs: first tab server-rendered, tabs switch by click and arrow keys (issue 143)", async ({
+  page,
+  request,
+}) => {
+  test.skip(!mock, "needs products");
+  // Without JavaScript: the tab list and the first panel's cards are in the HTML.
+  const html = await (await request.get("/")).text();
+  expect(html).toMatch(/role="tab"[^>]*aria-selected="true"/);
+  expect(html).toContain('data-testid="product-grid"');
+
+  await page.goto("/");
+  const region = page.getByRole("region", { name: "Featured products" });
+  const tabs = region.getByRole("tab");
+  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  // New arrivals: nothing out of stock.
+  await region.getByRole("tab", { name: "New arrivals" }).click();
+  await expect(region.getByRole("tab", { name: "New arrivals" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  const cards = region.getByRole("tabpanel").getByTestId("product-grid").locator(":scope > li");
+  await expect(cards.first()).toBeVisible();
+  expect(
+    await cards.evaluateAll((els) => els.map((e) => e.getAttribute("data-stock"))),
+  ).not.toContain("out_of_stock");
+  // A category tab: its products, and a link to the whole category.
+  await page.keyboard.press("ArrowRight");
+  await expect(region.getByRole("tab", { name: "CCTV Camera" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(region.getByRole("tabpanel").getByRole("article").first()).toContainText(
+    "IP Camera",
+  );
+  await expect(
+    region.getByRole("tabpanel").getByRole("link", { name: "View all in CCTV Camera" }),
+  ).toHaveAttribute("href", "/cctv-camera");
+});
+
+test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const strip = page.getByRole("region", { name: "Our service" });
+  await expect(strip.getByRole("listitem").first()).toBeVisible();
+  // The e2e build is a client that installs; a client without installation gets no such item.
+  await expect(strip.getByText("Installation", { exact: true })).toBeVisible();
+  await page.goto("/bn");
+  await expect(
+    page.getByRole("region", { name: "আমাদের সেবা" }).getByText("ইনস্টলেশন"),
+  ).toBeVisible();
+});
+
+test("promo banners link to categories that exist (issue 140)", async ({ page, request }) => {
+  test.skip(!mock, "needs categories");
+  for (const prefix of ["", "/bn"]) {
+    await page.goto(prefix || "/");
+    const links = page
+      .getByRole("region", { name: prefix ? "জনপ্রিয় পণ্য" : "Popular picks" })
+      .getByRole("link");
+    const hrefs = await links.evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? ""));
+    expect(hrefs.length).toBeGreaterThan(0);
+    for (const href of hrefs) {
+      expect(href.startsWith(`${prefix}/`)).toBe(true);
+      expect((await request.get(href)).status()).toBe(200);
+    }
+  }
 });

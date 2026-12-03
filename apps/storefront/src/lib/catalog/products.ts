@@ -166,3 +166,16 @@ export function featured(list: readonly CardProduct[], limit: number): CardProdu
   const picked = [...indexable.filter((p) => p.featured), ...indexable.filter((p) => !p.featured)];
   return inStockFirst(picked.slice(0, limit));
 }
+
+/**
+ * Home "New arrivals" tab (issue 143): the newest indexable products that can be bought now
+ * (out of stock is left out). `list` is expected newest first.
+ */
+export function newArrivals(list: readonly CardProduct[], limit: number): CardProduct[] {
+  return list.filter((p) => !p.noindex && p.stock !== "out_of_stock").slice(0, limit);
+}
+
+/** A home category tab: indexable products of the category, in stock first, given order kept. */
+export function categoryRow(list: readonly CardProduct[], limit: number): CardProduct[] {
+  return inStockFirst(list.filter((p) => !p.noindex)).slice(0, limit);
+}
