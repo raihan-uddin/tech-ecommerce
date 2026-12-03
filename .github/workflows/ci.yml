@@ -58,5 +58,9 @@ jobs:
             echo "::endgroup::"
           done
 
+      # Storybook (#44) must keep building; tokens without CLIENT = every theme for the toolbar.
+      - name: Storybook builds
+        run: pnpm --filter @technova/tokens build && pnpm --filter @technova/ui build-storybook
+
       - name: Generated client schema is committed
         run: git diff --exit-code -- clients/client.schema.json

@@ -45,5 +45,15 @@ export {
   type SectionTitleProps,
   type CategoryTileProps,
 } from "./sections.tsx";
+export {
+  Breadcrumb,
+  Pagination,
+  paginationRange,
+  pageHref,
+  type BreadcrumbProps,
+  type BreadcrumbItem,
+  type PaginationProps,
+} from "./nav.tsx";
+export { Tabs, type TabsProps, type TabItem } from "./Tabs.tsx";
 export { formatPrice, formatNumber, formatDate, TAKA, type Locale } from "./format.ts";
 export { Logo, type LogoProps, type LogoAsset, type LogoSet, type LogoOption } from "./Logo.tsx";
