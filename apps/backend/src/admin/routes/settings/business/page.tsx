@@ -4,7 +4,6 @@ import {
   Badge,
   Button,
   Container,
-  Heading,
   Input,
   Label,
   Select,
@@ -15,7 +14,8 @@ import {
 } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
-import { ApiPending, Help, NoAccess, PageHeader } from "../../../components/notices";
+import { ApiPending, NoAccess, PageHeader } from "../../../components/notices";
+import { useLang, type Text as Pair } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
 import { apiGet, apiPost, errorMessage, isApiMissing } from "../../../lib/sdk";
 import {
@@ -33,30 +33,41 @@ import {
   type TaxSettings,
 } from "../../../lib/settings";
 
-const noRetryOn404 = (n: number, e: unknown) => !isApiMissing(e) && n < 2;
-const DAY_NAMES = {
-  sat: "Saturday · শনিবার",
-  sun: "Sunday · রবিবার",
-  mon: "Monday · সোমবার",
-  tue: "Tuesday · মঙ্গলবার",
-  wed: "Wednesday · বুধবার",
-  thu: "Thursday · বৃহস্পতিবার",
-  fri: "Friday · শুক্রবার",
-} as const;
-const PHONE_LABELS = ["sales", "support", "installation", "accounts", "other"] as const;
+const DAY_NAMES: Record<string, Pair> = {
+  sat: { en: "Saturday", bn: "শনিবার" },
+  sun: { en: "Sunday", bn: "রবিবার" },
+  mon: { en: "Monday", bn: "সোমবার" },
+  tue: { en: "Tuesday", bn: "মঙ্গলবার" },
+  wed: { en: "Wednesday", bn: "বুধবার" },
+  thu: { en: "Thursday", bn: "বৃহস্পতিবার" },
+  fri: { en: "Friday", bn: "শুক্রবার" },
+};
+const PHONE_LABELS: Record<string, Pair> = {
+  sales: { en: "Sales", bn: "বিক্রয়" },
+  support: { en: "Support", bn: "সাপোর্ট" },
+  installation: { en: "Installation", bn: "ইনস্টলেশন" },
+  accounts: { en: "Accounts", bn: "হিসাব" },
+  other: { en: "Other", bn: "অন্যান্য" },
+};
+const ADDRESS_PARTS: { key: string; label: Pair }[] = [
+  { key: "shop", label: { en: "Shop", bn: "দোকান" } },
+  { key: "floor", label: { en: "Floor", bn: "তলা" } },
+  { key: "building", label: { en: "Building", bn: "ভবন" } },
+  { key: "street", label: { en: "Street", bn: "রোড" } },
+  { key: "area", label: { en: "Area", bn: "এলাকা" } },
+  { key: "city", label: { en: "City", bn: "শহর" } },
+  { key: "postcode", label: { en: "Postcode", bn: "পোস্টকোড" } },
+];
 const MAX_HIGHLIGHTS = 4;
 
 function get(obj: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], obj);
 }
 
-function Section(props: { title: string; en: string; bn: string; children: ReactNode }) {
+function Section(props: { title: Pair; help: Pair; children: ReactNode }) {
   return (
     <Container className="divide-y p-0">
-      <div className="px-6 py-4">
-        <Heading level="h2">{props.title}</Heading>
-        <Help en={props.en} bn={props.bn} />
-      </div>
+      <PageHeader title={props.title} help={props.help} langSwitch={false} />
       <div className="grid grid-cols-1 gap-4 px-6 py-4 md:grid-cols-2">{props.children}</div>
     </Container>
   );
@@ -76,7 +87,7 @@ type FormCtx = {
 function Field(props: {
   ctx: FormCtx;
   path: string;
-  label: string;
+  label: Pair | string;
   type?: "text" | "email" | "url" | "number";
   optional?: boolean;
   lang?: string;
@@ -84,6 +95,7 @@ function Field(props: {
   multiline?: boolean;
   disabled?: boolean;
 }) {
+  const { t } = useLang();
   const { ctx, path } = props;
   const id = `f-${path}`;
   const v = get(ctx.value, path) as string | number | null | undefined;
@@ -102,7 +114,7 @@ function Field(props: {
   };
   return (
     <div className="flex flex-col gap-y-1">
-      <Label htmlFor={id}>{props.label}</Label>
+      <Label htmlFor={id}>{typeof props.label === "string" ? props.label : t(props.label)}</Label>
       {props.multiline ? (
         <Textarea {...common} rows={3} onChange={(e) => ctx.set(path, toValue(e.target.value))} />
       ) : (
@@ -121,29 +133,36 @@ function Field(props: {
   );
 }
 
-/** One text in English and বাংলা. */
+/** Label for the English or the বাংলা copy of a website text, in the staff member's language. */
+function inLang(label: Pair, which: "en" | "bn"): Pair {
+  return {
+    en: `${label.en} (${which === "en" ? "English" : "Bangla"})`,
+    bn: `${label.bn} (${which === "en" ? "ইংরেজি" : "বাংলা"})`,
+  };
+}
+
+/** One website text in English and বাংলা (both are saved; only the labels follow the switch). */
 function L10nField(props: {
   ctx: FormCtx;
   path: string;
-  label: string;
+  label: Pair;
   multiline?: boolean;
   disabled?: boolean;
 }) {
   return (
     <>
-      <Field {...props} path={`${props.path}.en`} label={`${props.label} (English)`} />
-      <Field {...props} path={`${props.path}.bn`} label={`${props.label} (বাংলা)`} lang="bn" />
+      <Field {...props} path={`${props.path}.en`} label={inLang(props.label, "en")} />
+      <Field {...props} path={`${props.path}.bn`} label={inLang(props.label, "bn")} lang="bn" />
     </>
   );
 }
 
 /** Address lines are stored per language: address.en.street, address.bn.street. */
-function AddressField({ ctx, part }: { ctx: FormCtx; part: string }) {
-  const label = part[0]!.toUpperCase() + part.slice(1);
+function AddressField({ ctx, part, label }: { ctx: FormCtx; part: string; label: Pair }) {
   return (
     <>
-      <Field ctx={ctx} path={`address.en.${part}`} label={`${label} (English)`} />
-      <Field ctx={ctx} path={`address.bn.${part}`} label={`${label} (বাংলা)`} lang="bn" />
+      <Field ctx={ctx} path={`address.en.${part}`} label={inLang(label, "en")} />
+      <Field ctx={ctx} path={`address.bn.${part}`} label={inLang(label, "bn")} lang="bn" />
     </>
   );
 }
@@ -154,6 +173,7 @@ function BusinessForm(props: {
   highlightsOnly: boolean;
 }) {
   const { initial, canEdit, highlightsOnly } = props;
+  const { t } = useLang();
   const qc = useQueryClient();
   // Seven rows in week order from the start, so error indexes match the rows shown.
   const withWeek = (b: BusinessSettings) => ({ ...b, opening_hours: fullWeek(b.opening_hours) });
@@ -171,7 +191,12 @@ function BusinessForm(props: {
     // highlights changed.
     mutationFn: () => apiPost("/admin/settings/business", { value }),
     onSuccess: () => {
-      toast.success("Business details saved. The website updates within a minute.");
+      toast.success(
+        t({
+          en: "Business details saved. The website updates within a minute.",
+          bn: "ব্যবসার তথ্য সেভ হয়েছে। এক মিনিটের মধ্যে ওয়েবসাইটে দেখাবে।",
+        }),
+      );
       qc.invalidateQueries({ queryKey: ["settings", "business"] });
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -185,50 +210,95 @@ function BusinessForm(props: {
   return (
     <div className="flex flex-col gap-y-3">
       <Section
-        title="Business"
-        en="Names shown in the header, footer, emails and invoices."
-        bn="হেডার, ফুটার, ইমেইল ও ইনভয়েসে যে নাম দেখায়।"
+        title={{ en: "Business", bn: "ব্যবসা" }}
+        help={{
+          en: "Names shown in the header, footer, emails and invoices.",
+          bn: "হেডার, ফুটার, ইমেইল ও ইনভয়েসে যে নাম দেখায়।",
+        }}
       >
-        <L10nField ctx={ctx} path="trading_name" label="Shop name" />
-        <Field ctx={ctx} path="legal_name" label="Legal name (as on the trade licence)" />
-        <Field ctx={ctx} path="short_name" label="Short name" />
-        <L10nField ctx={ctx} path="tagline" label="Tagline" />
+        <L10nField ctx={ctx} path="trading_name" label={{ en: "Shop name", bn: "দোকানের নাম" }} />
+        <Field
+          ctx={ctx}
+          path="legal_name"
+          label={{
+            en: "Legal name (as on the trade licence)",
+            bn: "আইনি নাম (ট্রেড লাইসেন্সে যেমন আছে)",
+          }}
+        />
+        <Field ctx={ctx} path="short_name" label={{ en: "Short name", bn: "সংক্ষিপ্ত নাম" }} />
+        <L10nField ctx={ctx} path="tagline" label={{ en: "Tagline", bn: "ট্যাগলাইন" }} />
       </Section>
 
       <Section
-        title="Contact"
-        en="Phone numbers, WhatsApp and emails customers see."
-        bn="গ্রাহকরা যে ফোন নম্বর, হোয়াটসঅ্যাপ ও ইমেইল দেখেন।"
+        title={{ en: "Contact", bn: "যোগাযোগ" }}
+        help={{
+          en: "Phone numbers, WhatsApp and emails customers see.",
+          bn: "গ্রাহকরা যে ফোন নম্বর, হোয়াটসঅ্যাপ ও ইমেইল দেখেন।",
+        }}
       >
-        <Field ctx={ctx} path="hotline" label="Hotline (mobile)" placeholder="01XXXXXXXXX" />
-        <Field ctx={ctx} path="whatsapp" label="WhatsApp" placeholder="01XXXXXXXXX" optional />
-        <Field ctx={ctx} path="emails.info" label="Email: general" type="email" optional />
-        <Field ctx={ctx} path="emails.sales" label="Email: sales" type="email" optional />
-        <Field ctx={ctx} path="emails.support" label="Email: support" type="email" optional />
-        <Field ctx={ctx} path="domain" label="Website domain" placeholder="example.com" />
+        <Field
+          ctx={ctx}
+          path="hotline"
+          label={{ en: "Hotline (mobile)", bn: "হটলাইন (মোবাইল)" }}
+          placeholder="01XXXXXXXXX"
+        />
+        <Field
+          ctx={ctx}
+          path="whatsapp"
+          label={{ en: "WhatsApp", bn: "হোয়াটসঅ্যাপ" }}
+          placeholder="01XXXXXXXXX"
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="emails.info"
+          label={{ en: "Email: general", bn: "ইমেইল: সাধারণ" }}
+          type="email"
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="emails.sales"
+          label={{ en: "Email: sales", bn: "ইমেইল: বিক্রয়" }}
+          type="email"
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="emails.support"
+          label={{ en: "Email: support", bn: "ইমেইল: সাপোর্ট" }}
+          type="email"
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="domain"
+          label={{ en: "Website domain", bn: "ওয়েবসাইটের ডোমেইন" }}
+          placeholder="example.com"
+        />
         {phones.map((p, i) => (
           <div key={i} className="flex items-end gap-x-2 md:col-span-2">
             <div className="flex w-48 flex-col gap-y-1">
-              <Label>Phone for</Label>
+              <Label>{t({ en: "Phone for", bn: "কীসের ফোন" })}</Label>
               <Select
                 value={p.label}
                 disabled={!canEdit}
                 onValueChange={(v) => ctx.set(`phones.${i}.label`, v)}
               >
-                <Select.Trigger aria-label="Phone for">
+                <Select.Trigger aria-label={t({ en: "Phone for", bn: "কীসের ফোন" })}>
                   <Select.Value />
                 </Select.Trigger>
                 <Select.Content>
-                  {PHONE_LABELS.map((l) => (
-                    <Select.Item key={l} value={l}>
-                      {l[0]!.toUpperCase() + l.slice(1)}
+                  {Object.entries(PHONE_LABELS).map(([key, label]) => (
+                    <Select.Item key={key} value={key}>
+                      {t(label)}
                     </Select.Item>
                   ))}
                 </Select.Content>
               </Select>
             </div>
             <div className="flex-1">
-              <Field ctx={ctx} path={`phones.${i}.number`} label="Number" />
+              <Field ctx={ctx} path={`phones.${i}.number`} label={{ en: "Number", bn: "নম্বর" }} />
             </div>
             {canEdit && (
               <Button
@@ -241,7 +311,7 @@ function BusinessForm(props: {
                   )
                 }
               >
-                Remove
+                {t({ en: "Remove", bn: "সরিয়ে ফেলুন" })}
               </Button>
             )}
           </div>
@@ -253,30 +323,57 @@ function BusinessForm(props: {
               size="small"
               onClick={() => ctx.set("phones", [...phones, { label: "sales", number: "" }])}
             >
-              Add phone number
+              {t({ en: "Add phone number", bn: "ফোন নম্বর যোগ করুন" })}
             </Button>
           </div>
         )}
       </Section>
 
       <Section
-        title="Address"
-        en="Showroom address in English and বাংলা, and the map pin."
-        bn="শোরুমের ঠিকানা ইংরেজি ও বাংলায়, এবং ম্যাপের অবস্থান।"
+        title={{ en: "Address", bn: "ঠিকানা" }}
+        help={{
+          en: "Showroom address in English and Bangla, and the map pin.",
+          bn: "শোরুমের ঠিকানা ইংরেজি ও বাংলায়, এবং ম্যাপের অবস্থান।",
+        }}
       >
-        {(["shop", "floor", "building", "street", "area", "city", "postcode"] as const).map((k) => (
-          <AddressField key={k} ctx={ctx} part={k} />
+        {ADDRESS_PARTS.map((p) => (
+          <AddressField key={p.key} ctx={ctx} part={p.key} label={p.label} />
         ))}
-        <Field ctx={ctx} path="address.country" label="Country code" placeholder="BD" />
-        <Field ctx={ctx} path="address.maps_url" label="Google Maps link" type="url" optional />
-        <Field ctx={ctx} path="address.lat" label="Latitude" type="number" optional />
-        <Field ctx={ctx} path="address.lng" label="Longitude" type="number" optional />
+        <Field
+          ctx={ctx}
+          path="address.country"
+          label={{ en: "Country code", bn: "দেশের কোড" }}
+          placeholder="BD"
+        />
+        <Field
+          ctx={ctx}
+          path="address.maps_url"
+          label={{ en: "Google Maps link", bn: "Google Maps লিংক" }}
+          type="url"
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="address.lat"
+          label={{ en: "Latitude", bn: "অক্ষাংশ (Latitude)" }}
+          type="number"
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="address.lng"
+          label={{ en: "Longitude", bn: "দ্রাঘিমাংশ (Longitude)" }}
+          type="number"
+          optional
+        />
       </Section>
 
       <Section
-        title="Opening hours"
-        en="Shown on the contact page and in Google results."
-        bn="যোগাযোগ পাতায় ও গুগলের ফলাফলে দেখায়।"
+        title={{ en: "Opening hours", bn: "খোলার সময়" }}
+        help={{
+          en: "Shown on the contact page and in Google results.",
+          bn: "যোগাযোগ পাতায় ও গুগলের ফলাফলে দেখায়।",
+        }}
       >
         {hours.map((h, i) => {
           const set = (patch: object) =>
@@ -287,16 +384,19 @@ function BusinessForm(props: {
           return (
             <div key={h.day} className="flex flex-wrap items-center gap-2 md:col-span-2">
               <Text size="small" className="w-48">
-                {DAY_NAMES[h.day]}
+                {t(DAY_NAMES[h.day]!)}
               </Text>
               <Switch
                 checked={!h.closed}
                 disabled={!canEdit}
                 onCheckedChange={(open) => set({ closed: !open })}
-                aria-label={`Open on ${h.day}`}
+                aria-label={t({
+                  en: `Open on ${DAY_NAMES[h.day]!.en}`,
+                  bn: `${DAY_NAMES[h.day]!.bn} খোলা`,
+                })}
               />
               {h.closed ? (
-                <Badge size="2xsmall">Closed · বন্ধ</Badge>
+                <Badge size="2xsmall">{t({ en: "Closed", bn: "বন্ধ" })}</Badge>
               ) : (
                 <>
                   <Input
@@ -305,7 +405,10 @@ function BusinessForm(props: {
                     value={h.open ?? ""}
                     disabled={!canEdit}
                     onChange={(e) => set({ open: e.target.value || null })}
-                    aria-label={`Opens on ${h.day}`}
+                    aria-label={t({
+                      en: `Opens on ${DAY_NAMES[h.day]!.en}`,
+                      bn: `${DAY_NAMES[h.day]!.bn} খোলে`,
+                    })}
                   />
                   <Input
                     type="time"
@@ -313,7 +416,10 @@ function BusinessForm(props: {
                     value={h.close ?? ""}
                     disabled={!canEdit}
                     onChange={(e) => set({ close: e.target.value || null })}
-                    aria-label={`Closes on ${h.day}`}
+                    aria-label={t({
+                      en: `Closes on ${DAY_NAMES[h.day]!.en}`,
+                      bn: `${DAY_NAMES[h.day]!.bn} বন্ধ হয়`,
+                    })}
                   />
                 </>
               )}
@@ -325,13 +431,12 @@ function BusinessForm(props: {
             </div>
           );
         })}
-        <L10nField ctx={ctx} path="holiday_note" label="Holiday note" />
+        <L10nField ctx={ctx} path="holiday_note" label={{ en: "Holiday note", bn: "ছুটির নোট" }} />
       </Section>
 
       <Section
-        title="Social links"
-        en="Full links, starting with https://"
-        bn="পূর্ণ লিংক দিন, https:// দিয়ে শুরু।"
+        title={{ en: "Social links", bn: "সোশ্যাল লিংক" }}
+        help={{ en: "Full links, starting with https://", bn: "পূর্ণ লিংক দিন, https:// দিয়ে শুরু।" }}
       >
         {(["facebook", "youtube", "instagram", "tiktok", "linkedin"] as const).map((k) => (
           <Field
@@ -346,40 +451,64 @@ function BusinessForm(props: {
       </Section>
 
       <Section
-        title="Legal"
-        en="Printed on invoices and the website footer."
-        bn="ইনভয়েস ও ওয়েবসাইটের ফুটারে ছাপা হয়।"
+        title={{ en: "Legal", bn: "আইনি তথ্য" }}
+        help={{
+          en: "Printed on invoices and the website footer.",
+          bn: "ইনভয়েস ও ওয়েবসাইটের ফুটারে ছাপা হয়।",
+        }}
       >
-        <Field ctx={ctx} path="legal.trade_licence" label="Trade licence no." optional />
-        <Field ctx={ctx} path="legal.tin" label="TIN (12 digits)" optional />
-        <Field ctx={ctx} path="legal.bin" label="BIN, VAT registration (9 or 13 digits)" optional />
+        <Field
+          ctx={ctx}
+          path="legal.trade_licence"
+          label={{ en: "Trade licence no.", bn: "ট্রেড লাইসেন্স নম্বর" }}
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="legal.tin"
+          label={{ en: "TIN (12 digits)", bn: "TIN (12 সংখ্যা)" }}
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="legal.bin"
+          label={{
+            en: "BIN, VAT registration (9 or 13 digits)",
+            bn: "BIN, VAT নিবন্ধন (9 বা 13 সংখ্যা)",
+          }}
+          optional
+        />
         <Field ctx={ctx} path="legal.dbid" label="DBID" optional />
       </Section>
 
       <Section
-        title="Support"
-        en="Support hours and the short return policy."
-        bn="সাপোর্টের সময় ও সংক্ষিপ্ত রিটার্ন নীতি।"
+        title={{ en: "Support", bn: "সাপোর্ট" }}
+        help={{
+          en: "Support hours and the short return policy.",
+          bn: "সাপোর্টের সময় ও সংক্ষিপ্ত রিটার্ন নীতি।",
+        }}
       >
         <Field
           ctx={ctx}
           path="support.hours"
-          label="Support hours"
+          label={{ en: "Support hours", bn: "সাপোর্টের সময়" }}
           placeholder="10am–8pm, Sat–Thu"
         />
         <div />
         <L10nField
           ctx={ctx}
           path="support.return_policy_summary"
-          label="Return policy summary"
+          label={{ en: "Return policy summary", bn: "রিটার্ন নীতির সারাংশ" }}
           multiline
         />
       </Section>
 
       <Section
-        title="Highlights"
-        en="Up to 4 short promises in the footer, e.g. “Official warranty”. Only write what the shop really offers."
-        bn="ফুটারে সর্বোচ্চ 4টি ছোট প্রতিশ্রুতি। দোকান যা সত্যিই দেয় শুধু তা-ই লিখুন।"
+        title={{ en: "Highlights", bn: "হাইলাইট" }}
+        help={{
+          en: "Up to 4 short promises in the footer, e.g. “Official warranty”. Only write what the shop really offers.",
+          bn: "ফুটারে সর্বোচ্চ 4টি ছোট প্রতিশ্রুতি, যেমন “অফিশিয়াল ওয়ারেন্টি”। দোকান যা সত্যিই দেয় শুধু তা-ই লিখুন।",
+        }}
       >
         {highlights.map((_, i) => (
           <div key={i} className="flex items-end gap-x-2 md:col-span-2">
@@ -387,7 +516,7 @@ function BusinessForm(props: {
               <L10nField
                 ctx={ctx}
                 path={`highlights.${i}`}
-                label={`Highlight ${i + 1}`}
+                label={{ en: `Highlight ${i + 1}`, bn: `হাইলাইট ${i + 1}` }}
                 disabled={!canEditHighlights}
               />
             </div>
@@ -402,7 +531,7 @@ function BusinessForm(props: {
                   )
                 }
               >
-                Remove
+                {t({ en: "Remove", bn: "সরিয়ে ফেলুন" })}
               </Button>
             )}
           </div>
@@ -414,7 +543,7 @@ function BusinessForm(props: {
               variant="secondary"
               onClick={() => ctx.set("highlights", [...highlights, { en: "", bn: "" }])}
             >
-              Add highlight
+              {t({ en: "Add highlight", bn: "হাইলাইট যোগ করুন" })}
             </Button>
           </div>
         )}
@@ -424,15 +553,21 @@ function BusinessForm(props: {
         <Container className="flex items-center justify-between px-6 py-4">
           <Text size="small" className={errorCount ? "text-ui-fg-error" : "text-ui-fg-subtle"}>
             {errorCount
-              ? `Fix ${errorCount} field(s) above before saving.`
-              : "Changes show on the website within a minute."}
+              ? t({
+                  en: `Fix ${errorCount} field(s) above before saving.`,
+                  bn: `সেভ করার আগে ওপরের ${errorCount}টি ঘর ঠিক করুন।`,
+                })
+              : t({
+                  en: "Changes show on the website within a minute.",
+                  bn: "পরিবর্তন এক মিনিটের মধ্যে ওয়েবসাইটে দেখাবে।",
+                })}
           </Text>
           <Button
             disabled={errorCount > 0}
             isLoading={save.isPending}
             onClick={() => save.mutate()}
           >
-            Save business details
+            {t({ en: "Save business details", bn: "ব্যবসার তথ্য সেভ করুন" })}
           </Button>
         </Container>
       )}
@@ -441,11 +576,11 @@ function BusinessForm(props: {
 }
 
 function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
+  const { t } = useLang();
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["settings", "order_alerts"],
     queryFn: () => apiGet<{ value: OrderAlerts }>("/admin/settings/order_alerts"),
-    retry: noRetryOn404,
   });
   const [text, setText] = useState("");
   useEffect(() => q.data && setText(q.data.value.emails.join("\n")), [q.data]);
@@ -454,26 +589,29 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
   const save = useMutation({
     mutationFn: () => apiPost("/admin/settings/order_alerts", { value }),
     onSuccess: () => {
-      toast.success("Order alert recipients saved");
+      toast.success(
+        t({ en: "Order alert recipients saved", bn: "অর্ডার অ্যালার্টের ইমেইল সেভ হয়েছে" }),
+      );
       qc.invalidateQueries({ queryKey: ["settings", "order_alerts"] });
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <Container className="divide-y p-0">
-      <div className="px-6 py-4">
-        <Heading level="h2">New-order alerts</Heading>
-        <Help
-          en="Staff emails that get a message for every new order (one per line, up to 10)."
-          bn="প্রতিটি নতুন অর্ডারে যে কর্মীদের ইমেইল যাবে (প্রতি লাইনে একটি, সর্বোচ্চ 10টি)।"
-        />
-      </div>
-      {q.isError && isApiMissing(q.error) ? (
-        <ApiPending api="/admin/settings/order_alerts" />
+      <PageHeader
+        title={{ en: "New-order alerts", bn: "নতুন অর্ডারের অ্যালার্ট" }}
+        help={{
+          en: "Staff emails that get a message for every new order (one per line, up to 10).",
+          bn: "প্রতিটি নতুন অর্ডারে যে কর্মীদের ইমেইল যাবে (প্রতি লাইনে একটি, সর্বোচ্চ 10টি)।",
+        }}
+        langSwitch={false}
+      />
+      {q.isError ? (
+        <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
       ) : (
         <div className="flex flex-col gap-y-2 px-6 py-4">
           <Textarea
-            aria-label="Order alert emails"
+            aria-label={t({ en: "Order alert emails", bn: "অর্ডার অ্যালার্টের ইমেইল" })}
             rows={4}
             value={text}
             disabled={!canEdit}
@@ -492,7 +630,7 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
                 isLoading={save.isPending}
                 onClick={() => save.mutate()}
               >
-                Save alert emails
+                {t({ en: "Save alert emails", bn: "অ্যালার্টের ইমেইল সেভ করুন" })}
               </Button>
             </div>
           )}
@@ -503,44 +641,45 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
 }
 
 function TaxSection() {
+  const { t } = useLang();
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["settings", "tax"],
     queryFn: () => apiGet<{ value: TaxSettings }>("/admin/settings/tax"),
-    retry: noRetryOn404,
   });
-  const [t, setT] = useState<TaxSettings>({ vat_rate_pct: 0, prices_include_tax: true });
-  useEffect(() => q.data && setT(q.data.value), [q.data]);
-  const errors = taxErrors(t);
+  const [tax, setTax] = useState<TaxSettings>({ vat_rate_pct: 0, prices_include_tax: true });
+  useEffect(() => q.data && setTax(q.data.value), [q.data]);
+  const errors = taxErrors(tax);
   const save = useMutation({
-    mutationFn: () => apiPost("/admin/settings/tax", { value: t }),
+    mutationFn: () => apiPost("/admin/settings/tax", { value: tax }),
     onSuccess: () => {
-      toast.success("VAT saved");
+      toast.success(t({ en: "VAT saved", bn: "VAT সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["settings", "tax"] });
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <Container className="divide-y p-0">
-      <div className="px-6 py-4">
-        <Heading level="h2">VAT (Owner only)</Heading>
-        <Help
-          en="Ask your accountant before changing. Applies to new orders."
-          bn="বদলানোর আগে হিসাবরক্ষকের সঙ্গে কথা বলুন। নতুন অর্ডারে প্রযোজ্য।"
-        />
-      </div>
-      {q.isError && isApiMissing(q.error) ? (
-        <ApiPending api="/admin/settings/tax" />
+      <PageHeader
+        title={{ en: "VAT (Owner only)", bn: "VAT (শুধু মালিক)" }}
+        help={{
+          en: "Ask your accountant before changing. Applies to new orders.",
+          bn: "বদলানোর আগে হিসাবরক্ষকের সঙ্গে কথা বলুন। নতুন অর্ডারে প্রযোজ্য।",
+        }}
+        langSwitch={false}
+      />
+      {q.isError ? (
+        <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
       ) : (
         <div className="flex flex-wrap items-end gap-4 px-6 py-4">
           <div className="flex flex-col gap-y-1">
-            <Label htmlFor="vat">VAT rate (%)</Label>
+            <Label htmlFor="vat">{t({ en: "VAT rate (%)", bn: "VAT হার (%)" })}</Label>
             <Input
               id="vat"
               type="number"
               className="w-32"
-              value={String(t.vat_rate_pct)}
-              onChange={(e) => setT({ ...t, vat_rate_pct: Number(e.target.value) })}
+              value={String(tax.vat_rate_pct)}
+              onChange={(e) => setTax({ ...tax, vat_rate_pct: Number(e.target.value) })}
             />
             {errors.vat_rate_pct && (
               <Text size="xsmall" className="text-ui-fg-error">
@@ -551,10 +690,12 @@ function TaxSection() {
           <div className="flex items-center gap-x-2">
             <Switch
               id="incl"
-              checked={t.prices_include_tax}
-              onCheckedChange={(v) => setT({ ...t, prices_include_tax: v })}
+              checked={tax.prices_include_tax}
+              onCheckedChange={(v) => setTax({ ...tax, prices_include_tax: v })}
             />
-            <Label htmlFor="incl">Prices already include VAT</Label>
+            <Label htmlFor="incl">
+              {t({ en: "Prices already include VAT", bn: "দামের মধ্যে VAT ধরা আছে" })}
+            </Label>
           </div>
           <Button
             size="small"
@@ -562,7 +703,7 @@ function TaxSection() {
             isLoading={save.isPending}
             onClick={() => save.mutate()}
           >
-            Save VAT
+            {t({ en: "Save VAT", bn: "VAT সেভ করুন" })}
           </Button>
         </div>
       )}
@@ -578,13 +719,14 @@ type Integration = {
 };
 
 function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolean }) {
+  const { t } = useLang();
   const qc = useQueryClient();
   const [edits, setEdits] = useState<Record<string, string>>({});
   const body = integrationBody(item.fields, edits);
   const save = useMutation({
     mutationFn: () => apiPost(`/admin/integrations/${item.slug}`, body!),
     onSuccess: () => {
-      toast.success(`${item.name} saved`);
+      toast.success(t({ en: `${item.name} saved`, bn: `${item.name} সেভ হয়েছে` }));
       setEdits({});
       qc.invalidateQueries({ queryKey: ["integrations"] });
     },
@@ -595,7 +737,9 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
       <div className="flex items-center gap-x-2">
         <Text weight="plus">{item.name}</Text>
         <Badge size="2xsmall" color={item.configured ? "green" : "orange"}>
-          {item.configured ? "Connected · সংযুক্ত" : "Not set up · চালু হয়নি"}
+          {item.configured
+            ? t({ en: "Connected", bn: "সংযুক্ত" })
+            : t({ en: "Not set up", bn: "চালু হয়নি" })}
         </Badge>
       </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -610,7 +754,14 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
                 id={`i-${item.slug}-${f.key}`}
                 type={f.secret ? "password" : "text"}
                 autoComplete="off"
-                placeholder={f.secret ? (f.value ? `${f.value} (leave blank to keep)` : "") : ""}
+                placeholder={
+                  f.secret && f.value
+                    ? t({
+                        en: `${f.value} (leave blank to keep)`,
+                        bn: `${f.value} (আগেরটি রাখতে ফাঁকা রাখুন)`,
+                      })
+                    : ""
+                }
                 value={edits[f.key] ?? (f.secret ? "" : (f.value ?? ""))}
                 onChange={(e) => setEdits({ ...edits, [f.key]: e.target.value })}
               />
@@ -628,7 +779,7 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
             isLoading={save.isPending}
             onClick={() => save.mutate()}
           >
-            Save {item.name}
+            {t({ en: `Save ${item.name}`, bn: `${item.name} সেভ করুন` })}
           </Button>
         </div>
       )}
@@ -636,27 +787,32 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
   );
 }
 
+/** Integration keys; GET /admin/integrations comes with backend PR #679 (until then: "not yet"). */
+async function loadIntegrations(): Promise<{ integrations: Integration[]; pending: boolean }> {
+  try {
+    const { integrations } = await apiGet<{ integrations: Integration[] }>("/admin/integrations");
+    return { integrations, pending: false };
+  } catch (err) {
+    if (!isApiMissing(err)) throw err;
+    return { integrations: [], pending: true };
+  }
+}
+
 function IntegrationsSection({ canEdit }: { canEdit: boolean }) {
-  const q = useQuery({
-    queryKey: ["integrations"],
-    queryFn: () => apiGet<{ integrations: Integration[] }>("/admin/integrations"),
-    retry: noRetryOn404,
-  });
+  const q = useQuery({ queryKey: ["integrations"], queryFn: loadIntegrations });
   return (
     <Container className="divide-y p-0">
-      <div className="px-6 py-4">
-        <Heading level="h2">Integrations</Heading>
-        <Help
-          en="Keys are stored encrypted and never shown again. Leave a key blank to keep it."
-          bn="কী এনক্রিপ্ট করে রাখা হয় এবং আর দেখানো হয় না। আগের কী রাখতে ঘরটি ফাঁকা রাখুন।"
-        />
-      </div>
+      <PageHeader
+        title={{ en: "Integrations", bn: "ইন্টিগ্রেশন" }}
+        help={{
+          en: "Keys are stored encrypted and never shown again. Leave a key blank to keep it.",
+          bn: "কী এনক্রিপ্ট করে রাখা হয় এবং আর দেখানো হয় না। আগের কী রাখতে ঘরটি ফাঁকা রাখুন।",
+        }}
+        langSwitch={false}
+      />
+      {q.data?.pending && <ApiPending api="GET /admin/integrations" />}
       {q.isError ? (
-        isApiMissing(q.error) ? (
-          <ApiPending api="/admin/integrations" />
-        ) : (
-          <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
-        )
+        <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
       ) : (
         q.data?.integrations.map((i) => <IntegrationCard key={i.slug} item={i} canEdit={canEdit} />)
       )}
@@ -672,7 +828,6 @@ const BusinessSettingsPage = () => {
     queryKey: ["settings", "business"],
     queryFn: () => apiGet<{ value: BusinessSettings }>("/admin/settings/business"),
     enabled: access.view,
-    retry: noRetryOn404,
   });
   if (isLoading) return null;
   if (!access.view && !access.integrations) return <NoAccess />;
@@ -681,16 +836,13 @@ const BusinessSettingsPage = () => {
     <div className="flex flex-col gap-y-3">
       <Container className="p-0">
         <PageHeader
-          title="Business & legal"
-          en="Contact details, address, hours and legal numbers. The website, emails and invoices read them from here."
-          bn="যোগাযোগ, ঠিকানা, সময় ও আইনি নম্বর। ওয়েবসাইট, ইমেইল ও ইনভয়েস এখান থেকেই নেয়।"
+          title={{ en: "Business & legal", bn: "ব্যবসা ও আইনি তথ্য" }}
+          help={{
+            en: "Contact details, address, hours and legal numbers. The website, emails and invoices read them from here.",
+            bn: "যোগাযোগ, ঠিকানা, সময় ও আইনি নম্বর। ওয়েবসাইট, ইমেইল ও ইনভয়েস এখান থেকেই নেয়।",
+          }}
         />
-        {q.isError &&
-          (isApiMissing(q.error) ? (
-            <ApiPending api="/admin/settings/business" />
-          ) : (
-            <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
-          ))}
+        {q.isError && <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>}
       </Container>
       {q.data && (
         <BusinessForm
