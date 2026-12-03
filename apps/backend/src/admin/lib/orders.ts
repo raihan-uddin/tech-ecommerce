@@ -42,6 +42,18 @@ export const COURIER_STATUS: Record<string, Text> = {
   cancelled: { en: "Cancelled", bn: "বাতিল হয়েছে" },
 };
 
+/**
+ * A courier API booking that got no clear answer: the parcel may exist on the courier's side, so
+ * staff look up `reference` on the courier portal before booking again.
+ */
+export function pendingBooking(f: Fulfillment): { courier: string; reference: string } | null {
+  const p = f.metadata?.courier_booking_pending as
+    { courier?: string; reference?: string } | undefined;
+  return p && typeof p.reference === "string"
+    ? { courier: p.courier ?? "", reference: p.reference }
+    : null;
+}
+
 /** The courier's latest status for a parcel booked by API, or null (booked by hand). */
 export function courierStatus(f: Fulfillment): { label: Text; raw: string | null } | null {
   const b = f.metadata?.courier_booking as { status?: string; raw_status?: string } | undefined;

@@ -36,6 +36,7 @@ import {
   isPickupOrder,
   isShowroomOrder,
   OTHER_COURIER,
+  pendingBooking,
   pickupReady,
   shipmentBody,
   trackingUrlError,
@@ -216,6 +217,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
   const courier = couriers.find((c) => c.code === code);
   const name = courierToSave(courier, otherName);
   const urlError = trackingUrlError(url);
+  const pending = pendingBooking(f);
   const done = () => {
     toast.success(t({ en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" }));
     qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
@@ -236,9 +238,14 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
     mutationFn: () =>
       apiPost(`/admin/orders/${data.order.id}/fulfillments/${f.id}/courier-booking`, {
         courier: code,
+        ...(pending && { checked: true }),
       }),
     onSuccess: done,
-    onError: (e) => toast.error(t(errorText(e))),
+    onError: (e) => {
+      toast.error(t(errorText(e)));
+      // A lost answer leaves a "check the portal first" marker on the parcel: show it.
+      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+    },
   });
   return (
     <div className="flex flex-col gap-y-2 rounded-md border p-3">
@@ -252,8 +259,21 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
             disabled={ship.isPending}
             onClick={() => book.mutate()}
           >
-            {t({ en: `Book with ${courier.name}`, bn: `${courier.name}-এ বুক করুন` })}
+            {pending
+              ? t({
+                  en: `I checked the courier portal: book with ${courier.name} again`,
+                  bn: `কুরিয়ার পোর্টাল দেখেছি: ${courier.name}-এ আবার বুক করুন`,
+                })
+              : t({ en: `Book with ${courier.name}`, bn: `${courier.name}-এ বুক করুন` })}
           </Button>
+          {pending && (
+            <Text size="small" className="text-ui-fg-error">
+              {t({
+                en: `An earlier booking got no clear answer. Look for reference ${pending.reference} on the courier portal first. If the parcel is there, enter its tracking number below instead of booking again.`,
+                bn: `আগের বুকিংয়ের পরিষ্কার উত্তর পাওয়া যায়নি। আগে কুরিয়ার পোর্টালে ${pending.reference} রেফারেন্সটি খুঁজুন। পার্সেলটি সেখানে থাকলে আবার বুক না করে নিচে তার ট্র্যাকিং নম্বর লিখুন।`,
+              })}
+            </Text>
+          )}
           <Help
             en="Books the parcel with the courier and fills in the tracking number. If it fails, book on the courier's website and enter the tracking number below."
             bn="কুরিয়ারে পার্সেল বুক হবে এবং ট্র্যাকিং নম্বর নিজে থেকেই বসবে। বুকিং না হলে কুরিয়ারের ওয়েবসাইটে বুক করে নিচে ট্র্যাকিং নম্বর লিখুন।"

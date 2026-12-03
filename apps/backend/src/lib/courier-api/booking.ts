@@ -12,6 +12,7 @@ import { COURIERS } from "../couriers";
 import { COD_PROVIDER } from "../seed-store";
 import { pathaoProvider } from "./pathao";
 import {
+  CourierError,
   FINAL_STATUSES,
   type CourierProvider,
   type CourierStatus,
@@ -114,6 +115,18 @@ export function bookingOf(f: { metadata?: Record<string, unknown> | null }): Cou
 }
 
 /**
+ * A booking attempt whose outcome is unknown (`fulfillment.metadata.courier_booking_pending`):
+ * written before the courier is called, removed when it books or clearly refuses. While it is
+ * there the parcel may exist on the courier's side, so booking again needs staff to check first.
+ */
+export type PendingBooking = { courier: string; reference: string; at: string };
+
+export function pendingOf(f: { metadata?: Record<string, unknown> | null }): PendingBooking | null {
+  const p = f.metadata?.courier_booking_pending as PendingBooking | undefined;
+  return p && typeof p === "object" && typeof p.reference === "string" ? p : null;
+}
+
+/**
  * The parcel for one fulfilment, from the order's delivery address. Cash on Delivery money not
  * yet recorded goes on the first parcel booked; later parcels of the same order collect nothing.
  */
@@ -154,7 +167,14 @@ export function parcelFor(order: OrderRow, f: FulfilmentRow): Parcel {
  */
 export async function bookFulfilment(
   container: MedusaContainer,
-  input: { orderId: string; fulfillmentId: string; courier: string; actor: AuditActor },
+  input: {
+    orderId: string;
+    fulfillmentId: string;
+    courier: string;
+    actor: AuditActor;
+    /** Staff looked on the courier portal after an attempt without an answer: book again. */
+    checked?: boolean;
+  },
 ): Promise<CourierBooking> {
   const provider = await activeProvider(container, input.courier);
   if (!provider) {
@@ -177,7 +197,49 @@ export async function bookFulfilment(
     );
   }
   if (!booking) {
-    const booked = await provider.book(parcelFor(order, f));
+    const fulfillments = container.resolve(Modules.FULFILLMENT);
+    // Medusa merges metadata on update, so the marker is cleared with null, not by leaving it out.
+    const metadata = { ...(f.metadata ?? {}), courier_booking_pending: null };
+    const pending = pendingOf(f);
+    if (pending && !input.checked) {
+      throw invalid(
+        `An earlier booking got no clear answer. Check the courier portal for reference ${pending.reference} before booking again.`,
+      );
+    }
+    const parcel = parcelFor(order, f);
+    if (pending) {
+      await recordAudit(container, {
+        actor: input.actor,
+        action: "courier.book_again",
+        entity_type: "fulfillment",
+        entity_id: f.id,
+        before: pending,
+        after: { order_id: order.id, courier: input.courier, reference: parcel.reference },
+      });
+    }
+    // Written before the courier is called: if its answer is lost, the next attempt stops above.
+    const marker: PendingBooking = {
+      courier: input.courier,
+      reference: parcel.reference,
+      at: new Date().toISOString(),
+    };
+    await fulfillments.updateFulfillment(f.id, {
+      metadata: { ...metadata, courier_booking_pending: marker },
+    });
+    let booked;
+    try {
+      booked = await provider.book(parcel);
+    } catch (err) {
+      // A clear "no" booked nothing, so the marker goes; anything else keeps it.
+      if (!(err instanceof CourierError)) throw err;
+      if (err.refused) {
+        await fulfillments.updateFulfillment(f.id, { metadata });
+        throw err;
+      }
+      throw new CourierError(
+        `${err.message} The parcel may still have been booked: check the courier portal for reference ${parcel.reference} before booking again.`,
+      );
+    }
     const now = new Date().toISOString();
     booking = {
       courier: input.courier,
@@ -186,8 +248,8 @@ export async function bookFulfilment(
       booked_at: now,
       status_at: now,
     };
-    await container.resolve(Modules.FULFILLMENT).updateFulfillment(f.id, {
-      metadata: { ...(f.metadata ?? {}), courier_booking: booking },
+    await fulfillments.updateFulfillment(f.id, {
+      metadata: { ...metadata, courier_booking: booking },
     });
   }
   // Names and the courier's ids only: no address, phone or keys.
@@ -220,7 +282,8 @@ export async function bookFulfilment(
 }
 
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-const MAX_PER_RUN = 200;
+/** Fulfilments read per query by the status job. Tests make it small. */
+export const statusJob = { pageSize: 200 };
 
 /**
  * Asks the couriers for the status of every parcel booked by API that is shipped and not yet
@@ -237,18 +300,25 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
   if (!providers.size) return 0;
 
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
-  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "fulfillment",
-    fields: ["id", "metadata", "order.id"],
-    filters: {
-      shipped_at: { $gte: new Date(Date.now() - WINDOW_MS) },
-      delivered_at: null,
-      canceled_at: null,
-    },
-    pagination: { take: MAX_PER_RUN, order: { shipped_at: "ASC" } },
-  });
+  // Every page is read before any parcel is updated (a delivered parcel leaves the result and
+  // would shift the pages), and only parcels booked by API are kept: parcels shipped by hand
+  // can never crowd them out, however many there are.
+  type Row = FulfilmentRow & { order?: { id: string } | null };
+  const since = new Date(Date.now() - WINDOW_MS);
+  const booked: Row[] = [];
+  for (let skip = 0; ; skip += statusJob.pageSize) {
+    const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "fulfillment",
+      fields: ["id", "metadata", "order.id"],
+      filters: { shipped_at: { $gte: since }, delivered_at: null, canceled_at: null },
+      pagination: { skip, take: statusJob.pageSize, order: { shipped_at: "DESC", id: "ASC" } },
+    });
+    const page = data as unknown as Row[];
+    booked.push(...page.filter((f) => bookingOf(f)));
+    if (page.length < statusJob.pageSize) break;
+  }
   let changed = 0;
-  for (const f of data as unknown as (FulfilmentRow & { order?: { id: string } | null })[]) {
+  for (const f of booked) {
     const booking = bookingOf(f);
     const provider = booking && providers.get(booking.courier);
     if (!booking || !provider || FINAL_STATUSES.includes(booking.status)) continue;

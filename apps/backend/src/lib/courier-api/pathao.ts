@@ -1,7 +1,10 @@
 import {
   CourierError,
   courierFetch,
+  courierId,
   courierReasons,
+  isRefusal,
+  rawStatus,
   type CourierResponse,
   type CourierStatus,
   type ProviderFactory,
@@ -88,6 +91,7 @@ export const pathaoProvider: ProviderFactory = (v) => {
     if (status !== 200 || typeof body.access_token !== "string") {
       throw new CourierError(
         "Pathao did not accept the saved keys. Check them under Settings → Integrations.",
+        true, // no token, so nothing was booked
       );
     }
     const seconds = Number(body.expires_in) > 0 ? Number(body.expires_in) : 3600;
@@ -133,16 +137,14 @@ export const pathaoProvider: ProviderFactory = (v) => {
         amount_to_collect: p.cod_amount,
       });
       const data = (body.data ?? {}) as Record<string, unknown>;
-      if (status !== 200 || typeof data.consignment_id !== "string" || !data.consignment_id) {
+      const id = courierId(data.consignment_id);
+      if (status !== 200 || !id) {
         throw new CourierError(
           `Pathao did not book the parcel. ${courierReasons(body) || `(HTTP ${status})`}`,
+          isRefusal(status),
         );
       }
-      return {
-        consignment_id: data.consignment_id,
-        tracking_number: data.consignment_id,
-        raw_status: typeof data.order_status === "string" ? data.order_status : null,
-      };
+      return { consignment_id: id, tracking_number: id, raw_status: rawStatus(data.order_status) };
     },
 
     async track(consignmentId) {
@@ -151,8 +153,8 @@ export const pathaoProvider: ProviderFactory = (v) => {
         `/aladdin/api/v1/orders/${encodeURIComponent(consignmentId)}/info`,
       );
       const data = (body.data ?? {}) as Record<string, unknown>;
-      const raw = data.order_status_slug ?? data.order_status;
-      if (status !== 200 || typeof raw !== "string" || !raw) {
+      const raw = rawStatus(data.order_status_slug ?? data.order_status);
+      if (status !== 200 || !raw) {
         throw new CourierError(
           `Pathao gave no status. ${courierReasons(body) || `(HTTP ${status})`}`,
         );

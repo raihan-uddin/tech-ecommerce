@@ -59,10 +59,33 @@ export type ProviderFactory = (values: Record<string, string>) => CourierProvide
 
 /** A failure staff can act on. The message never holds keys, only the courier's own wording. */
 export class CourierError extends Error {
-  constructor(message: string) {
+  /**
+   * `refused` = the courier clearly said no (a 4xx answer), so nothing was booked. Without it
+   * (no answer, a 5xx, an answer we cannot read) a booking may exist on the courier's side.
+   */
+  constructor(
+    message: string,
+    readonly refused = false,
+  ) {
     super(message);
     this.name = "CourierError";
   }
+}
+
+/** Text from a courier is capped before it is stored or shown. */
+export const MAX_ID = 64;
+export const MAX_RAW_STATUS = 100;
+export const isRefusal = (status: number) => status >= 400 && status < 500;
+
+/** A courier id as text, or null when it is missing or longer than an id can be. */
+export function courierId(value: unknown): string | null {
+  const id = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+  return id && id.length <= MAX_ID ? id : null;
+}
+
+/** The courier's status wording, cut to a sane length; null when there is none. */
+export function rawStatus(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, MAX_RAW_STATUS) : null;
 }
 
 const TIMEOUT_MS = 15_000;
@@ -109,7 +132,7 @@ export async function courierFetch(
         await wait(attempt);
         continue;
       }
-      throw new CourierError(`${courier} did not answer. Try again in a minute.`);
+      throw new CourierError(`${courier} did not answer.`);
     }
   }
 }

@@ -1,6 +1,6 @@
 import { bookingOf, COURIER_PROVIDERS, parcelFor } from "../booking";
 import { clearPathaoTokens, PATHAO_BASE, pathaoStatus } from "../pathao";
-import { COURIER_STATUSES, CourierError, retry, type Parcel } from "../provider";
+import { COURIER_STATUSES, CourierError, MAX_RAW_STATUS, retry, type Parcel } from "../provider";
 import { STEADFAST_BASE, steadfastStatus } from "../steadfast";
 import {
   fakeCouriers,
@@ -95,6 +95,37 @@ describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (
     await p.track("C1");
     courier.state.next = [courier.json(502, {}), new Error("timeout")];
     expect((await p.track("C1")).raw_status).toEqual(expect.any(String));
+  });
+
+  it("says whether the courier clearly refused (nothing booked) or the outcome is unknown", async () => {
+    const p = provider();
+    await p.track("C1");
+    courier.state.next = [
+      courier.json(422, { message: "Please fix the given errors" }),
+      courier.json(500, {}),
+      new Error("socket hang up"),
+      courier.json(200, { message: "ok" }), // an answer without the ids
+    ];
+    const refused: boolean[] = [];
+    for (let i = 0; i < 4; i++) {
+      refused.push(((await p.book(PARCEL).catch((e) => e)) as CourierError).refused);
+    }
+    expect(refused).toEqual([true, false, false, false]);
+  });
+
+  it("caps what the courier sends: long status text is cut, an over-long id is not accepted", async () => {
+    const long = "x".repeat(300);
+    courier.state.pathaoStatus = long;
+    courier.state.steadfastStatus = long;
+    expect((await provider().track("C1")).raw_status).toHaveLength(MAX_RAW_STATUS);
+    courier.state.next = [
+      courier.json(200, {
+        status: 200,
+        data: { consignment_id: long, order_status: "Pending" },
+        consignment: { consignment_id: long, tracking_code: long, status: "in_review" },
+      }),
+    ];
+    await expect(provider().book(PARCEL)).rejects.toBeInstanceOf(CourierError);
   });
 
   it("refuses to work when switched off", () => {

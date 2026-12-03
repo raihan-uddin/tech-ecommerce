@@ -1,7 +1,10 @@
 import {
   CourierError,
   courierFetch,
+  courierId,
   courierReasons,
+  isRefusal,
+  rawStatus,
   type CourierStatus,
   type ProviderFactory,
 } from "./provider";
@@ -52,18 +55,18 @@ export const steadfastProvider: ProviderFactory = (v) => {
       if (status === 401 || status === 403) {
         throw new CourierError(
           "Steadfast did not accept the saved keys. Check them under Settings → Integrations.",
+          true,
         );
       }
-      if (status !== 200 || !c.consignment_id || typeof c.tracking_code !== "string") {
+      const id = courierId(c.consignment_id);
+      const tracking = courierId(c.tracking_code);
+      if (status !== 200 || !id || !tracking) {
         throw new CourierError(
           `Steadfast did not book the parcel. ${courierReasons(body) || `(HTTP ${status})`}`,
+          isRefusal(status),
         );
       }
-      return {
-        consignment_id: String(c.consignment_id),
-        tracking_number: c.tracking_code,
-        raw_status: typeof c.status === "string" ? c.status : null,
-      };
+      return { consignment_id: id, tracking_number: tracking, raw_status: rawStatus(c.status) };
     },
 
     async track(consignmentId) {
@@ -73,8 +76,8 @@ export const steadfastProvider: ProviderFactory = (v) => {
         { method: "GET", headers },
         { retries: true },
       );
-      const raw = body.delivery_status;
-      if (status !== 200 || typeof raw !== "string" || !raw) {
+      const raw = rawStatus(body.delivery_status);
+      if (status !== 200 || !raw) {
         throw new CourierError(
           `Steadfast gave no status. ${courierReasons(body) || `(HTTP ${status})`}`,
         );

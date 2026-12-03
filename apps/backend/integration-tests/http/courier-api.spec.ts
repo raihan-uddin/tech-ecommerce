@@ -1,7 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { syncCourierStatuses } from "../../src/lib/courier-api/booking";
+import { statusJob, syncCourierStatuses } from "../../src/lib/courier-api/booking";
 import {
   fakeCouriers,
   PATHAO_CONSIGNMENT,
@@ -275,6 +275,8 @@ medusaIntegrationTestRunner({
         let f = await o.fulfilment();
         expect(f.shipped_at).toBeNull();
         expect(f.metadata?.courier_booking).toBeUndefined();
+        // A clear refusal booked nothing, so nothing blocks the next attempt.
+        expect(f.metadata?.courier_booking_pending ?? null).toBeNull();
 
         const manual = await api.post(
           `/admin/orders/${o.order.id}/fulfillments/${o.id}/shipments`,
@@ -317,6 +319,96 @@ medusaIntegrationTestRunner({
         courier.state.steadfastStatus = "delivered";
         expect(await syncCourierStatuses(o.container)).toBe(1);
         expect((await o.fulfilment()).delivered_at).toBeTruthy();
+      });
+
+      it("a lost answer never books twice: the next attempt waits for staff to check the portal", async () => {
+        const o = await packedOrder();
+        await configure(o.container, "steadfast", STEADFAST_VALUES);
+        const reference = String(o.order.display_id);
+        const created = () => courier.calls.filter((c) => c.url.endsWith("/create_order"));
+
+        // The request reaches the courier but its answer is lost.
+        courier.state.next = [new Error("socket hang up")];
+        const lost = await o.book("steadfast");
+        expect(lost.status).toBe(422);
+        expect(lost.data.message).toContain(`check the courier portal for reference ${reference}`);
+        let f = await o.fulfilment();
+        expect(f.shipped_at).toBeNull();
+        expect(f.metadata).toMatchObject({
+          courier_booking_pending: { courier: "steadfast", reference },
+        });
+
+        // A second click is refused before any courier call.
+        const blocked = await o.book("steadfast");
+        expect(blocked.status).toBe(400);
+        expect(blocked.data.message).toBe(
+          `An earlier booking got no clear answer. Check the courier portal for reference ${reference} before booking again.`,
+        );
+        expect(created()).toHaveLength(1);
+
+        // Sales / Showroom cannot clear it; staff who may fulfil can, and it is audited.
+        const sales = await staffUser(o.container, "sales_showroom");
+        const again = (headers: object) =>
+          api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${o.id}/courier-booking`,
+            { courier: "steadfast", checked: true },
+            opts(headers),
+          );
+        expect((await again(sales.headers)).status).toBe(403);
+        expect(created()).toHaveLength(1);
+        expect((await again(o.manager.headers)).status).toBe(200);
+        expect(created()).toHaveLength(2);
+        f = await o.fulfilment();
+        expect(f.shipped_at).toBeTruthy();
+        expect(f.metadata?.courier_booking_pending ?? null).toBeNull();
+        expect(f.metadata).toMatchObject({ courier_booking: { courier: "steadfast" } });
+        const audit = o.container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const [entry] = await audit.listAuditEntries({ action: "courier.book_again" });
+        expect(entry).toMatchObject({
+          entity_id: o.id,
+          actor_user_id: o.manager.user.id,
+          before: { courier: "steadfast", reference },
+          after: { order_id: o.order.id, courier: "steadfast", reference },
+        });
+      });
+
+      it("the status job reaches every API parcel, however many parcels were shipped by hand", async () => {
+        const api1 = await packedOrder();
+        await configure(api1.container, "pathao", PATHAO_VALUES);
+        expect((await api1.book("pathao")).status).toBe(200);
+        // Parcels shipped by hand, before and after, fill the first pages.
+        for (const n of [1, 2, 3]) {
+          const o = await packedOrder();
+          const manual = await api.post(
+            `/admin/orders/${o.order.id}/fulfillments/${o.id}/shipments`,
+            {
+              items: o.lines,
+              labels: [{ tracking_number: `HAND-${n}`, tracking_url: "", label_url: "" }],
+              additional_data: { courier: "RedX" },
+            },
+            opts(o.manager.headers),
+          );
+          expect(manual.status).toBe(200);
+        }
+        const api2 = await packedOrder();
+        expect((await api2.book("pathao")).status).toBe(200);
+
+        const pageSize = statusJob.pageSize;
+        statusJob.pageSize = 2;
+        try {
+          courier.calls.length = 0;
+          courier.state.pathaoStatus = "In_Transit";
+          expect(await syncCourierStatuses(api1.container)).toBe(2);
+          // Only the two API parcels were asked about.
+          expect(courier.calls.filter((c) => c.url.endsWith("/info"))).toHaveLength(2);
+          for (const o of [api1, api2]) {
+            expect((await o.fulfilment()).metadata).toMatchObject({
+              courier_booking: { status: "in_transit" },
+            });
+          }
+        } finally {
+          statusJob.pageSize = pageSize;
+        }
       });
     });
   },

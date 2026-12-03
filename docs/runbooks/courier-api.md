@@ -39,6 +39,10 @@ longer asked about until the courier is switched on again.
   marks the parcel shipped and sends the shipped email. Needs `orders.fulfil`.
 - If the courier refuses the parcel or does not answer, the reason is shown and nothing is
   shipped. Click again, or book on the courier's website and enter the tracking number below.
+- If the courier gave **no clear answer** (timeout, server error), the parcel may have been booked
+  anyway. The order page then shows the reference to look for on the courier portal and refuses
+  to book again. If the parcel is there, enter its tracking number in the manual form. If it is
+  not, click "I checked the courier portal: book again" (recorded in the activity log).
 - Every 15 minutes the store asks the courier for the status of parcels booked by API. The status
   shows beside the tracking number. "Delivered" marks the parcel delivered, which starts the Cash
   on Delivery money reminder.
