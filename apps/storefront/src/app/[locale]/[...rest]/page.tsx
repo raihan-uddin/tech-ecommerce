@@ -4,6 +4,11 @@ import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
 import { ListingControls } from "../../../components/category/ListingControls.tsx";
+import {
+  findProduct,
+  ProductPage,
+  productMetadata,
+} from "../../../components/product/ProductPage.tsx";
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
 import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
@@ -22,7 +27,8 @@ import { site, siteUrl } from "../../../lib/site.ts";
 
 // Category listing: /{category} and /{category}/{sub} (technical-seo-spec §2; T-02 198:1875,
 // M03 27:15015). Products sort and page in the app until Meilisearch (issue 161) takes over, so
-// in-stock-first holds across pages. Product pages (/{product}) resolve here too from Day 3.
+// in-stock-first holds across pages. Product pages (/{product}) resolve here too, after the
+// category check (components/product/ProductPage.tsx).
 
 /** Products per Store API call while loading a whole category for in-app sorting. */
 const PAGE = 200;
@@ -81,7 +87,14 @@ async function load(params: Props["params"], searchParams: Props["searchParams"]
   return { locale: locale as Locale, state, ...resolved, listing, total: products.length };
 }
 
+async function productFor(params: Props["params"]) {
+  const { locale, rest } = await params;
+  return findProduct(rest, locale as Locale);
+}
+
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const product = await productFor(params);
+  if (product) return productMetadata(product, (await params).locale as Locale);
   const { locale, node, state, total } = await load(params, searchParams);
   const t = await getTranslations({ locale, namespace: "category" });
   const seo = listingSeo(state);
@@ -109,6 +122,12 @@ function jsonLd(data: unknown) {
 }
 
 export default async function CategoryPage({ params, searchParams }: Props) {
+  const product = await productFor(params);
+  if (product) {
+    const locale = (await params).locale as Locale;
+    setRequestLocale(locale);
+    return <ProductPage found={product} locale={locale} />;
+  }
   const { locale, state, node, parent, listing, total } = await load(params, searchParams);
   setRequestLocale(locale);
   const [t, tCommon, tProduct] = await Promise.all([

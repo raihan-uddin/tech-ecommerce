@@ -1,0 +1,109 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Product page smoke (#168-#180 launch parts). Needs the mock Store API (E2E_MOCK=1); products:
+// i=1 low stock + typed specs, i=7 call for price, i=3 no photo (noindex), i=0 out of stock with a
+// card price, i=26 sold per metre.
+test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+const ldTypes = (page: Page) =>
+  page
+    .locator('script[type="application/ld+json"]')
+    .evaluateAll((els) => els.map((e) => JSON.parse(e.textContent ?? "{}")));
+
+test("in-stock product: title, breadcrumb, price, Product + Offer JSON-LD, canonical, hreflang", async ({
+  page,
+}) => {
+  const res = await page.goto("/uniview-ipc2101-3mp");
+  expect(res?.status()).toBe(200);
+  await expect(page).toHaveTitle(/^Uniview IPC2101-3MP Price in Bangladesh \| /);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Uniview IPC2101-3MP IP Camera");
+  await expect(page.getByText("Only 2 left — order soon").first()).toBeVisible();
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    /\/uniview-ipc2101-3mp$/,
+  );
+  await expect(page.locator('link[rel="alternate"][hreflang="bn"]')).toHaveAttribute(
+    "href",
+    /\/bn\/uniview-ipc2101-3mp$/,
+  );
+  await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+  const ld = await ldTypes(page);
+  expect(ld.map((x) => x["@type"])).toEqual(["BreadcrumbList", "Product"]);
+  expect(ld[1].offers).toMatchObject({
+    priceCurrency: "BDT",
+    price: 2350,
+    availability: "https://schema.org/InStock",
+  });
+  // Typed specs with unit, then key specs.
+  await expect(page.getByRole("row", { name: /Resolution 3 MP/ })).toBeVisible();
+  // Delivery fees come from the storefront settings.
+  await expect(page.getByText(/By courier · ৳60/)).toBeVisible();
+});
+
+test("add to cart posts to the server action and confirms", async ({ page, isMobile }) => {
+  await page.goto("/uniview-ipc2101-3mp");
+  // Phones use the sticky bar; desktop the buy box button. Both submit the same form.
+  const buttons = page.getByRole("button", { name: "Add to cart" });
+  await (isMobile ? buttons.last() : buttons.first()).click();
+  await expect(page.getByRole("status").getByText("Added to cart.")).toBeVisible();
+});
+
+test("call for price: no price, no Add to cart, hotline CTA, no Offer", async ({ page }) => {
+  await page.goto("/hikvision-ipc2107-3mp");
+  await expect(page.getByText("Call for price").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add to cart" })).toHaveCount(0);
+  await expect(page.locator("main").getByRole("link", { name: /^Call / })).toHaveAttribute(
+    "href",
+    /^tel:/,
+  );
+  const ld = await ldTypes(page);
+  expect(ld[1]).not.toHaveProperty("offers");
+});
+
+test("no photo: placeholder and noindex", async ({ page }) => {
+  await page.goto("/ezviz-ipc2103-2mp");
+  await expect(page.getByText("Photo coming soon").first()).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+});
+
+test("out of stock: stays 200, OutOfStock schema, no Add to cart, no former price", async ({
+  page,
+}) => {
+  const res = await page.goto("/dahua-ipc2100-2mp");
+  expect(res?.status()).toBe(200);
+  await expect(page.getByRole("button", { name: "Add to cart" })).toHaveCount(0);
+  const ld = await ldTypes(page);
+  expect(ld[1].offers.availability).toBe("https://schema.org/OutOfStock");
+  // Similar products never include out-of-stock ones.
+  const similar = page.getByTestId("product-grid").locator(":scope > li");
+  await expect(similar.first()).toBeVisible();
+  expect(await similar.evaluateAll((els) => els.map((e) => e.dataset.stock))).not.toContain(
+    "out_of_stock",
+  );
+});
+
+test("per metre: price and quantity in metres", async ({ page }) => {
+  await page.goto("/uniview-ipc2126-4mp");
+  await expect(page.getByText("per metre").first()).toBeVisible();
+  await expect(page.getByRole("spinbutton", { name: "Quantity in metres" })).toBeVisible();
+});
+
+test("/bn product: Bangla UI, English product text with notice, noindex", async ({ page }) => {
+  await page.goto("/bn/uniview-ipc2101-3mp");
+  await expect(page.getByText("এই পণ্যের বিবরণ আপাতত ইংরেজিতে দেখানো হচ্ছে।")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Uniview IPC2101-3MP IP Camera");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  await expect(page.locator("main").getByText("৳2,350").first()).toBeVisible();
+});
+
+test("gallery lightbox opens and closes with Esc", async ({ page }) => {
+  await page.goto("/uniview-ipc2101-3mp");
+  await page.getByRole("button", { name: /Click to zoom/ }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("unknown single segment is 404", async ({ request }) => {
+  expect((await request.get("/no-such-product-xyz")).status()).toBe(404);
+});
