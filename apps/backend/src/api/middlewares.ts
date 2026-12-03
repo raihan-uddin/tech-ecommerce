@@ -1,6 +1,7 @@
 import { defineMiddlewares, validateAndTransformBody } from "@medusajs/framework/http";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
+import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
@@ -81,6 +82,11 @@ export default defineMiddlewares({
       matcher: "/admin/variants/:id/cost",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetCostBody)],
+    },
+    {
+      matcher: "/admin/integrations/:slug",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateConnectorBody)],
     },
     { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields] },
     { matcher: "/store/products/:id", methods: ["GET"], middlewares: [addLinkedFields] },

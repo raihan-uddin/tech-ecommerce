@@ -157,6 +157,13 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/cost", need: key("cost.edit") },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
+  { methods: ["GET"], path: "/admin/integrations", need: key("integrations.keys.view_status") },
+  {
+    methods: ["GET"],
+    path: "/admin/integrations/:slug",
+    need: key("integrations.keys.view_status"),
+  },
+  { methods: ["POST"], path: "/admin/integrations/:slug", need: key("integrations.keys.edit") },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
   { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },
