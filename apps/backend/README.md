@@ -38,6 +38,21 @@ The VAT rate and the fees are then edited in Medusa admin (Settings → Tax Regi
 
 `MEDUSA_WORKER_MODE` = `shared` (local default), `server` (HTTP + admin) or `worker` (subscribers, jobs; admin disabled). With `REDIS_URL` set, the event bus, workflow engine and locking use Redis; without it (tests) Medusa's in-memory modules are used.
 
+## Catalogue import (#64, `src/lib/import-catalogue.ts`)
+
+```sh
+# 1. data engineer's extract (packages/catalogue-import) → data/<id>/.out/catalogue_merged.json
+# 2. seed the store first (pnpm seed), then:
+CLIENT=tmebd pnpm --filter @technova/backend import:catalogue dry-run   # plan only, writes nothing in the DB
+CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (file=<path> to override)
+```
+
+- Upsert key `product.external_id` (= ERP id); a second run creates nothing. Existing products only get the cash price, cost and call-for-price refreshed (#67); names, copy, status and handles edited in the admin are kept.
+- Creates the category tree from `clients/<id>/import/categories.csv`, brands (by handle), the attribute definitions (`src/lib/catalogue-attributes.ts`), then products with one variant (SKU = ERP code, BDT price, `manage_inventory`, **no backorders**), brand link, typed attribute values, cost (whole taka) and price info.
+- Status: `published` when the file's launch gate says so, otherwise draft; `excluded` rows are skipped.
+- Stock is **not** taken from the ERP: every variant gets a level of 0 at the showroom until the go-live count.
+- Report: `data/<id>/.out/import-report-<date>.csv` (git-ignored) with one row per product (create / update / unchanged / skip, notes such as invalid attribute values).
+
 ## Tests
 
 | Command                                            | What                                                                                                                                                                                                                                                        |
