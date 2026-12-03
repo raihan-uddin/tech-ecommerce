@@ -1,5 +1,7 @@
 erp_id,brand,model_number,status,source_page,image_url,retrieved_on,note
+304,Imou,IPC-A22EP,model_not_on_page,https://www.imou.com/en/product/specs/ranger2,,2026-12-03,
 662,Uniview,XVR301-16G3,model_not_on_page,https://www.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-16G3/,,2026-12-03,
+719,D-Link,DES-1008C,downloaded,https://www.dlink.com/en/products/des-1008c-8-port-fast-ethernet-unmanaged-switch,https://www.dlink.com/en/-/media/product-pages/des/1008c/product-image-d1/des1008cf.png,2026-12-03,
 778,EZVIZ,CS-H8C,no_image,https://www.ezviz.com/product/h8c/43162,,2026-12-03,no product image in page metadata
 822,TP-Link,TL-WR845N,downloaded,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr845n/,https://static.tp-link.com/TL-WR845N_UN_4.0_01_large_1524030547272u.jpg,2026-12-03,
 826,Uniview,IPC3614LE-ADF28KC-WL,downloaded,https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyStar_Series/IPC3614LE-ADF28KC-WL/,https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/4f09ae77-23f8-4077-832f-8db20a4f170d.png,2026-12-03,
@@ -12,6 +14,7 @@ erp_id,brand,model_number,status,source_page,image_url,retrieved_on,note
 933,Netgear,GS324,no_image,https://www.netgear.com/business/wired/switches/unmanaged/gs324v2/,,2026-12-03,"Page og:image shows a GS305 (5-port), not the GS324; rejected on visual check"
 951,Uniview,IPC2122LB-ASF40-EZG,not_found,,,2026-12-03,No exact IPC2122LB-ASF40-EZG page on uniview.com (search 3 Dec)
 952,Uniview,IPC3612LB-ASF28-EZG,not_found,,,2026-12-03,No exact IPC3612LB-ASF28-EZG page on uniview.com (search 3 Dec)
+1003,Netgear,GS108LP,no_image,https://www.netgear.com/business/wired/switches/unmanaged/gs108lp/,,2026-12-03,"Page og:image shows a GS105, not the GS108LP; rejected on visual check (NETGEAR og:image is generic)"
 1046,TP-Link,TL-WR850N,model_not_on_page,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr850n/,,2026-12-03,
 1149,Uniview,XVR301-08Q3,model_not_on_page,https://www.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-08Q3/,,2026-12-03,
 1154,TP-Link,TL-WR840N,downloaded,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr840n/,https://static.tp-link.com/TL-WR840N_UN_6.20_01_large_1533102945398q.jpg,2026-12-03,
