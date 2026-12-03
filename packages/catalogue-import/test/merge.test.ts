@@ -100,6 +100,21 @@ describe("owner decisions (3 Dec)", () => {
     expect(m!.metadata.needs_photo).toBeUndefined();
   });
 
+  it("copyApproved: low-confidence copy with a photo is indexed; no photo or no copy is not", () => {
+    const approved = { ...policy, copyApproved: true };
+    const base = { products: [snap({ erp_category: "NVR" })], policy: approved };
+    const photos = [{ dir: "p", files: ["1.jpg"] }];
+    const [withPhoto] = run({ ...base, research: [research({ confidence: "low" })], photos });
+    expect(withPhoto).toMatchObject({ status: "published", indexed: true });
+    expect(withPhoto!.metadata.seo_noindex).toBeUndefined();
+
+    const [noPhoto] = run({ ...base, research: [research({ confidence: "low" })] });
+    expect(noPhoto!.metadata).toMatchObject({ needs_photo: true, seo_noindex: true });
+
+    const [noCopy] = run({ ...base, photos });
+    expect(noCopy).toMatchObject({ indexed: false, metadata: { seo_noindex: true } });
+  });
+
   it("launch gate: no brand and no model, or no leaf category → draft with reasons", () => {
     const [m] = run({
       products: [snap({ model_name: "BULB", code: "PH-1", erp_category: "CCTV" })],

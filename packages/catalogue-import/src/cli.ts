@@ -27,6 +27,7 @@ type ImportConfig = {
   codeTypoPattern: string | null;
   skuFallbackPrefix: string;
   publishRequiresPhoto: boolean;
+  copyApproved?: boolean;
   rawExport: string;
   research: string;
   attributes: string;
@@ -149,6 +150,7 @@ async function main() {
       metreName: new RegExp(cfg.metreNamePattern, "i"),
       codeTypo: cfg.codeTypoPattern ? new RegExp(cfg.codeTypoPattern) : null,
       publishRequiresPhoto: cfg.publishRequiresPhoto,
+      copyApproved: cfg.copyApproved === true,
       blockedImageHosts: blockedHostsOf(
         existsSync(abs(`${importDir}/photo-sources.csv`))
           ? readSources(read(`${importDir}/photo-sources.csv`))

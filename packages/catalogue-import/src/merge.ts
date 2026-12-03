@@ -119,6 +119,12 @@ export type StorePolicy = {
   /** Launch gate flag (#66): also require a photo to publish. Owner rule 3 Dec: false. */
   publishRequiresPhoto: boolean;
   /**
+   * The owner approved the researched copy (import.json `copyApproved`): a description from
+   * low-confidence research no longer makes a published product noindex. Names, specs and
+   * manufacturer images from low-confidence research stay untrusted.
+   */
+  copyApproved?: boolean;
+  /**
    * Hosts we never fetch from (import.json `neverFetchHosts` + hosts logged as blocked). A
    * manufacturer image there can never be hosted by us, so it is not a photo (owner, 3 Dec).
    */
@@ -457,7 +463,7 @@ export function mergeProduct(
         ? "call_for_price"
         : "published";
   const published = status === "published" || status === "call_for_price";
-  const checkedCopy = trusted && !!r?.short_description;
+  const checkedCopy = (trusted || !!inputs.policy.copyApproved) && !!r?.short_description;
   const indexed = published && hasPhoto && checkedCopy;
   if (published && !hasPhoto) metadata.needs_photo = true;
   if (published && !indexed) metadata.seo_noindex = true;
