@@ -21,6 +21,9 @@ node_modules/
 data/tmebd/images/
 data/tmebd/web/
 
+# Catalogue import output: holds prices and cost, never committed (#60)
+data/*/.out/
+
 # Design exports never go in git (use GitHub Releases / local backup)
 *.fig
 *.sketch
