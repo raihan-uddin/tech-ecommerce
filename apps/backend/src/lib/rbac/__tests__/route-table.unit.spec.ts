@@ -159,6 +159,22 @@ describe("admin route table (#284)", () => {
     expect(
       await need("POST", "/admin/order-edits/o_1/items/item/i_1", { is_custom_price: true }),
     ).toEqual({ all: ["orders.edit", "prices.edit"] });
+    // G1: a shipping method amount (e.g. free delivery) is a price too.
+    expect(
+      await need("POST", "/admin/draft-orders/d_1/edit/shipping-methods", {
+        shipping_option_id: "so_1",
+        amount: 0,
+      }),
+    ).toEqual({ all: ["orders.create", "prices.edit"] });
+  });
+
+  it("G2: an order export needs customers.export (it holds every customer's contact data)", async () => {
+    expect(await need("POST", "/admin/orders/export")).toEqual({
+      all: ["orders.view", "customers.export"],
+    });
+    expect(await need("POST", "/admin/Orders/EXPORT")).toEqual({
+      all: ["orders.view", "customers.export"],
+    });
   });
 
   it("views: personal views for any staff, system defaults need settings.edit (L4)", async () => {
