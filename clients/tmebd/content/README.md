@@ -2,9 +2,14 @@
 
 **Status:** DRAFT for TMEBD review · **Issue:** #626 · **Written:** 3 Dec 2026 by the localization specialist
 
-These are drafts of the info and policy pages for the 10 Dec 2026 launch. They go into Payload (Pages collection, #530) once TMEBD approves them. **Unapproved pages block go-live** (#626).
+These are drafts of the info and policy pages for the 10 Dec 2026 launch. **Unapproved pages block go-live** (#626).
 
-Files are named `<slug>.<locale>.md` so they load into Payload unchanged. The slugs are fixed (product-owner decision, 3 Dec 2026) and the footer links to them.
+**How they are used (#757, lead decision 3 Dec 2026):** at launch the storefront renders these files directly at their URLs (EN and `/bn`); Payload (#574) takes over after launch. Files are named `<slug>.<locale>.md`, so they also load into Payload unchanged. The slugs are fixed (product-owner decision, 3 Dec 2026) and the footer links to them.
+
+- A client folder without a file for a page has no such page: its footer / checkout link is hidden and the URL is 404. A missing `.bn.md` sends `/bn/<slug>` to the English page (301).
+- `status: draft` pages are `noindex`. Change it to `status: approved` once TMEBD has approved the text (#671), and remove the **[TMEBD to confirm]** notes.
+- The files are read at build time: a text change needs a new storefront build.
+- A line whose placeholder has no value in admin settings yet is left out of the page.
 
 | Page                                                    | English                                | বাংলা                                  | Slug           |
 | ------------------------------------------------------- | -------------------------------------- | -------------------------------------- | -------------- |

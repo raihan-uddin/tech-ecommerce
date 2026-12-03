@@ -223,7 +223,7 @@ Months: জানুয়ারি, ফেব্রুয়ারি, মা�
 
 ## 8. Needs TMEBD approval
 
-Anything that is a promise or a number: prices, delivery charges and times, warranty terms, return rules, "official warranty", "genuine products", "trained technicians", opening hours, legal IDs. These come from admin settings or TMEBD's texts; we never invent them. Draft policy pages are in `docs/content/tmebd/` and are marked **TMEBD to confirm**.
+Anything that is a promise or a number: prices, delivery charges and times, warranty terms, return rules, "official warranty", "genuine products", "trained technicians", opening hours, legal IDs. These come from admin settings or TMEBD's texts; we never invent them. Draft policy pages are in `clients/tmebd/content/` and are marked **TMEBD to confirm**.
 
 ## 9. Admin (staff screens)
 

@@ -41,7 +41,7 @@
    - #759: `category_attribute` facets are never filled.
    - #735: product breadcrumb and "Similar & in stock" are empty. Medusa drops `categories.id`; use `*categories`.
 2. Accounts: finish #734 (tests, security review), then #736, then account pages + order tracking (#220–#224, #238).
-3. #757: the footer pages, account, track and the checkout terms/privacy links are 404. Content pages in Payload (drafts in `docs/content/tmebd`), plus the cookie banner.
+3. #757: the footer pages, account, track and the checkout terms/privacy links are 404. Content pages: Markdown in `clients/tmebd/content`, rendered by the storefront (PR for #757); the cookie banner is still open.
 4. SEO basics (sitemap, JSON-LD checks, GA4 + Search Console), #749 (#737), #750, #751, #761–#765 polish.
 5. Launch ops, once **hosting is chosen**:
    - deploy (#670 stack), DNS cut-over, R2 upload, catalogue load (after #718/#756), price re-import (#67), stock count (#629);
