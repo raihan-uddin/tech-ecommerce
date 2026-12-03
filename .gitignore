@@ -21,6 +21,11 @@ node_modules/
 data/tmebd/images/
 data/tmebd/web/
 
+# Raw ERP exports hold prices and cost: kept on disk, never in git (HANDOFF §2, 3 Dec 2026)
+data/tmebd/products_raw.tsv
+data/tmebd/builder_attributes.csv
+data/tmebd/batches/*.tsv
+
 # Design exports never go in git (use GitHub Releases / local backup)
 *.fig
 *.sketch
