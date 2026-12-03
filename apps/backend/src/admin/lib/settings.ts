@@ -11,7 +11,8 @@ import type { Text } from "./i18n";
 import type { MyPermissions } from "./permissions";
 
 // Business settings screen (#367). Values are validated with the same zod schemas the backend
-// uses on save (`@technova/clients/settings`), so the form shows the server's own messages.
+// uses on save (`@technova/clients/settings`), so the form refuses what the server would refuse.
+// The schema's messages are English keys; `issueText` gives staff the EN / বাংলা text (#773).
 
 export type { BusinessSettings };
 export type TaxSettings = ShopSettings["tax"];
@@ -44,7 +45,7 @@ export function timeInputValue(input: {
 /** Shown under a day whose opening or closing time is not a full HH:MM time. */
 export const TIME_ERROR: Text = {
   en: "Enter a full time with hours and minutes, e.g. 10:00",
-  bn: "ঘণ্টা ও মিনিটসহ পুরো সময় লিখুন, যেমন ১০:০০",
+  bn: "ঘণ্টা ও মিনিটসহ পুরো সময় লিখুন, যেমন 10:00",
 };
 
 /** Sets a value at a dotted path, copying objects and arrays on the way (form state). */
@@ -57,10 +58,84 @@ export function setPath<T>(obj: T, path: string, value: unknown): T {
   return { ...(obj as object), [key]: next } as T;
 }
 
-type Issue = { path: PropertyKey[]; message: string };
-function issuesByPath(issues: Issue[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const i of issues) out[i.path.map(String).join(".")] ??= i.message;
+/** The parts of a zod issue the form reads. */
+export type Issue = {
+  path: PropertyKey[];
+  message: string;
+  code?: string;
+  format?: string;
+  origin?: string;
+  minimum?: number | bigint;
+  maximum?: number | bigint;
+  exact?: boolean;
+};
+
+/** Messages the shared schema sets by hand, in staff words. */
+const SCHEMA_MESSAGES: Record<string, Text> = {
+  "BD mobile number like 01XXXXXXXXX": {
+    en: "Enter a valid mobile number (01XXXXXXXXX)",
+    bn: "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX)",
+  },
+  "phone number": {
+    en: "Enter a valid phone number (digits, spaces and dashes only)",
+    bn: "সঠিক ফোন নম্বর দিন (শুধু সংখ্যা, স্পেস ও ড্যাশ)",
+  },
+  "domain like example.com": {
+    en: "Enter the domain only, like example.com",
+    bn: "শুধু ডোমেইন লিখুন, যেমন example.com",
+  },
+  "HH:MM": TIME_ERROR,
+  "HH:MM time needed when open": TIME_ERROR,
+  "TIN: 12 digits": { en: "TIN must be 12 digits", bn: "TIN 12 সংখ্যার হতে হবে" },
+  "BIN: 9 or 13 digits": {
+    en: "BIN must be 9 or 13 digits",
+    bn: "BIN 9 বা 13 সংখ্যার হতে হবে",
+  },
+};
+
+export const CLOSES_BEFORE_OPENS: Text = {
+  en: "Closing time must be after opening time",
+  bn: "বন্ধের সময় খোলার সময়ের পরে হতে হবে",
+};
+
+/** For a rule nobody has worded yet; the save stays blocked either way. */
+export const CHECK_VALUE: Text = { en: "Check this value", bn: "এই ঘরের তথ্য ঠিক করুন" };
+
+/** A schema issue in staff words, English and বাংলা (the shared schema stays English-only). */
+export function issueText(i: Issue): Text {
+  const known = SCHEMA_MESSAGES[i.message];
+  if (known) return known;
+  if (i.code === "invalid_format" && i.format === "email") {
+    return { en: "Enter a valid email address", bn: "সঠিক ইমেইল ঠিকানা দিন" };
+  }
+  if (i.code === "invalid_format" && i.format === "url") {
+    return {
+      en: "Enter the full link, starting with https://",
+      bn: "পুরো লিংক দিন, https:// দিয়ে শুরু",
+    };
+  }
+  const n = i.code === "too_small" ? i.minimum : i.code === "too_big" ? i.maximum : undefined;
+  if (n === undefined) return CHECK_VALUE;
+  if (i.origin === "string") {
+    if (i.exact) return { en: `Must be exactly ${n} letters`, bn: `ঠিক ${n} অক্ষরের হতে হবে` };
+    return i.code === "too_small"
+      ? { en: "This field is required", bn: "এই ঘরটি পূরণ করুন" }
+      : { en: `Too long: use up to ${n} characters`, bn: `বেশি লম্বা: সর্বোচ্চ ${n} অক্ষর লিখুন` };
+  }
+  if (i.origin === "number") {
+    return i.code === "too_small"
+      ? { en: `Must be ${n} or more`, bn: `${n} বা তার বেশি হতে হবে` }
+      : { en: `Must be ${n} or less`, bn: `${n} বা তার কম হতে হবে` };
+  }
+  if (i.origin === "array" && i.code === "too_big") {
+    return { en: `No more than ${n} allowed`, bn: `সর্বোচ্চ ${n}টি দেওয়া যায়` };
+  }
+  return CHECK_VALUE;
+}
+
+function issuesByPath(issues: Issue[]): Record<string, Text> {
+  const out: Record<string, Text> = {};
+  for (const i of issues) out[i.path.map(String).join(".")] ??= issueText(i);
   return out;
 }
 
@@ -77,7 +152,7 @@ export function businessToSave(b: BusinessSettings): BusinessSettings {
 }
 
 /** Field path → message, from the shared schema plus "closes after it opens". */
-export function businessErrors(b: BusinessSettings): Record<string, string> {
+export function businessErrors(b: BusinessSettings): Record<string, Text> {
   const r = businessSettingsSchema.safeParse(b);
   const e = r.success ? {} : issuesByPath(r.error.issues);
   // Untouched rows are dropped on save (businessToSave), so they are not errors.
@@ -88,13 +163,13 @@ export function businessErrors(b: BusinessSettings): Record<string, string> {
   });
   b.opening_hours?.forEach((h, i) => {
     if (!h.closed && h.open && h.close && h.open >= h.close) {
-      e[`opening_hours.${i}`] ??= "Closing time must be after opening time";
+      e[`opening_hours.${i}`] ??= CLOSES_BEFORE_OPENS;
     }
   });
   return e;
 }
 
-export function taxErrors(t: TaxSettings): Record<string, string> {
+export function taxErrors(t: TaxSettings): Record<string, Text> {
   const r = taxSettingsSchema.safeParse(t);
   return r.success ? {} : issuesByPath(r.error.issues);
 }
@@ -107,9 +182,9 @@ export function parseEmails(text: string): string[] {
     .filter(Boolean);
 }
 
-export function orderAlertErrors(a: OrderAlerts): string | null {
+export function orderAlertErrors(a: OrderAlerts): Text | null {
   const r = orderAlertsSettingsSchema.safeParse(a);
-  return r.success ? null : (r.error.issues[0]?.message ?? "Check the email addresses");
+  return r.success ? null : issueText(r.error.issues[0]!);
 }
 
 /** Which parts of the screen the signed-in role sees and may change (the server enforces). */
@@ -134,6 +209,8 @@ export type IntegrationField = {
   secret: boolean;
   required: boolean;
   value: string | null; // secrets arrive masked (••••1234)
+  /** The allowed values when the server accepts only a fixed list (shown as a select). */
+  options?: string[] | null;
 };
 
 /**
@@ -149,7 +226,12 @@ export function integrationBody(fields: IntegrationField[], edits: Record<string
     if (!f.secret && v === (f.value ?? "")) continue;
     values[f.key] = v;
   }
-  return Object.keys(values).length ? { values } : null;
+  if (!Object.keys(values).length) return null;
+  // A field with one allowed value (the card's provider) is never typed: it goes with the save.
+  for (const f of fields) {
+    if (f.options?.length === 1 && f.value !== f.options[0]) values[f.key] = f.options[0]!;
+  }
+  return { values };
 }
 
 export type Couriers = ShopSettings["couriers"];
