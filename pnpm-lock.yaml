@@ -20,6 +20,9 @@ importers:
 
   apps/backend:
     dependencies:
+      '@fontsource/hind-siliguri':
+        specifier: 5.3.0
+        version: 5.3.0
       '@medusajs/admin-sdk':
         specifier: 2.23.1
         version: 2.23.1
@@ -29,18 +32,36 @@ importers:
       '@medusajs/framework':
         specifier: 2.23.1
         version: 2.23.1(@medusajs/cli@2.23.1(@types/node@26.6.11))(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(zod@4.6.7)
+      '@medusajs/icons':
+        specifier: 2.23.1
+        version: 2.23.1(react@19.3.1)
+      '@medusajs/js-sdk':
+        specifier: 2.23.1
+        version: 2.23.1
       '@medusajs/medusa':
         specifier: 2.23.1
         version: 2.23.1(e0c15662cf0eaf2f5d79f34090679284)
+      '@medusajs/ui':
+        specifier: 4.3.1
+        version: 4.3.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
+      '@tanstack/react-query':
+        specifier: 5.107.1
+        version: 5.107.1(@types/react@19.3.3)(react@19.3.1)
       '@technova/clients':
         specifier: workspace:*
         version: link:../../packages/clients
       '@technova/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
+      '@technova/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       ioredis:
         specifier: 6.1.1
         version: 6.1.1
+      react-router-dom:
+        specifier: 7.18.5
+        version: 7.18.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@medusajs/test-utils':
         specifier: 2.23.1

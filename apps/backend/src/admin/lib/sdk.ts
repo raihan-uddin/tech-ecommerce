@@ -1,0 +1,74 @@
+import Medusa, { FetchError } from "@medusajs/js-sdk";
+import type { Text } from "./i18n";
+
+/**
+ * One SDK client for every admin extension (#278). The admin is served by the backend itself
+ * (`/app`), so requests go to the same origin with the staff session cookie.
+ */
+export const sdk = new Medusa({ baseUrl: "/", auth: { type: "session" } });
+
+type Query = Record<string, string | number | boolean | undefined>;
+
+export function apiGet<T>(path: string, query?: Query): Promise<T> {
+  return sdk.client.fetch<T>(path, { method: "GET", query: clean(query) });
+}
+
+export function apiPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  return sdk.client.fetch<T>(path, { method: "POST", body });
+}
+
+export function apiDelete<T>(path: string): Promise<T> {
+  return sdk.client.fetch<T>(path, { method: "DELETE" });
+}
+
+/** Drops empty filter values so they are not sent as `?x=`. */
+export function clean(query?: Query): Query | undefined {
+  if (!query) return undefined;
+  return Object.fromEntries(
+    Object.entries(query).filter(([, v]) => v !== undefined && v !== ""),
+  ) as Query;
+}
+
+/** The backend route is not deployed yet (screens show "API pending" instead of an error). */
+export function isApiMissing(err: unknown): boolean {
+  return err instanceof FetchError && err.status === 404;
+}
+
+const FALLBACK = "Something went wrong. Try again.";
+
+/** The server's readable reason (our guard returns `{message}` on 400/403). */
+export function errorMessage(err: unknown): string {
+  return err instanceof Error && err.message ? err.message : FALLBACK;
+}
+
+/** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
+const KNOWN_BN: Record<string, string> = {
+  [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
+  "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
+  "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
+  "This staff account is switched off. Ask the Owner.": "এই স্টাফ অ্যাকাউন্টটি বন্ধ আছে। মালিককে বলুন।",
+  "This account has no role yet. Ask the Owner to assign one.":
+    "এই অ্যাকাউন্টে এখনো রোল দেওয়া হয়নি। মালিককে একটি রোল দিতে বলুন।",
+  "You cannot switch off your own account.": "নিজের অ্যাকাউন্ট নিজে বন্ধ করা যায় না।",
+  "The shop needs an active Owner: give another user the Owner role first.":
+    "দোকানে একজন সক্রিয় মালিক থাকতে হবে: আগে অন্য কাউকে মালিকের রোল দিন।",
+  "You can give only the Sales / Showroom or Warehouse / Stock role.":
+    "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোল দিতে পারেন।",
+};
+
+/**
+ * The error in both languages for `t()`: known server messages and common statuses get বাংলা;
+ * anything else keeps the server's English.
+ */
+export function errorText(err: unknown): Text {
+  const en = errorMessage(err);
+  const known = KNOWN_BN[en];
+  if (known) return { en, bn: known };
+  const status = err instanceof FetchError ? err.status : undefined;
+  if (status === 401) return { en, bn: "আবার লগইন করুন।" };
+  if (status === 403) return { en, bn: "আপনার রোলে এটি করা যায় না।" };
+  if (status !== undefined && status >= 500) {
+    return { en, bn: "সার্ভারে সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।" };
+  }
+  return { en, bn: en };
+}
