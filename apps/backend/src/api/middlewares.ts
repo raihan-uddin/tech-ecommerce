@@ -1,5 +1,7 @@
-import { defineMiddlewares } from "@medusajs/framework/http";
+import { defineMiddlewares, validateAndTransformBody } from "@medusajs/framework/http";
+import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { blockCoreRbac, rbacGuard } from "../lib/rbac/guard";
 
 /**
  * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
@@ -46,6 +48,14 @@ function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
 
 export default defineMiddlewares({
   routes: [
+    // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
+    { matcher: "/admin/*", middlewares: [rbacGuard] },
+    { matcher: "/rbac/*", middlewares: [blockCoreRbac] },
+    {
+      matcher: "/admin/users/:id/role",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(AssignRoleBody)],
+    },
     { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields] },
     { matcher: "/store/products/:id", methods: ["GET"], middlewares: [addLinkedFields] },
   ],
