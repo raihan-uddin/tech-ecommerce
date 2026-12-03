@@ -93,6 +93,8 @@ export const PUBLIC_METADATA_KEYS = [
   "sell_by_length",
   "needs_photo",
   "seo_noindex",
+  // Sold while in stock; unpublished after the go-live count at 0 (lead, 3 Dec).
+  "manufacturer_discontinued",
   "import_status",
 ] as const;
 

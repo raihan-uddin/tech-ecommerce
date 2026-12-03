@@ -1,0 +1,74 @@
+# Host routing behind the Cloudflare Tunnel. TLS ends at Cloudflare; the tunnel carries the
+# traffic to caddy:8080, so Caddy serves plain HTTP inside the Docker network only, as a
+# non-root user. In the Cloudflare tunnel config, point every public hostname to http://caddy:8080.
+# Allow-lists only: every path not listed below answers 404.
+{
+	auto_https off
+	admin 127.0.0.1:2019
+	http_port 8080
+}
+
+(common) {
+	encode zstd gzip
+	header -Server
+}
+
+# admin. and cms. sit behind Cloudflare Access. Access adds Cf-Access-Jwt-Assertion to every
+# request it lets through; a request without it did not pass Access, so it is refused here.
+# (Presence check only: the origin is reachable through the tunnel alone, and Cloudflare
+# validates the token. Full JWT validation would need a Caddy plugin.)
+(cloudflare_access) {
+	@no_access not header Cf-Access-Jwt-Assertion *
+	handle @no_access {
+		respond 403
+	}
+}
+
+# Shop (storefront). The Payload admin is served on cms. only.
+http://{$DOMAIN}:8080, http://www.{$DOMAIN}:8080 {
+	import common
+	respond /admin* 404
+	reverse_proxy storefront:3000
+}
+
+# Payload CMS admin (same storefront app), behind Access.
+http://cms.{$DOMAIN}:8080 {
+	import common
+	import cloudflare_access
+	handle {
+		reverse_proxy storefront:3000
+	}
+}
+
+# Public API: Medusa store routes, customer auth, payment/courier webhooks, liveness, and the
+# two Meilisearch search paths (the public key can only search the products index).
+http://api.{$DOMAIN}:8080 {
+	import common
+	@search path /indexes/products/search /multi-search
+	handle @search {
+		reverse_proxy meilisearch:7700
+	}
+	@medusa path /store/* /auth/customer/* /hooks/* /health
+	handle @medusa {
+		reverse_proxy medusa-server:9000
+	}
+	handle {
+		respond 404
+	}
+}
+
+# Medusa admin UI and admin API, behind Access.
+http://admin.{$DOMAIN}:8080 {
+	import common
+	import cloudflare_access
+	@medusa_admin path /app /app/* /admin/* /auth/user/*
+	handle @medusa_admin {
+		reverse_proxy medusa-server:9000
+	}
+	handle / {
+		redir /app 302
+	}
+	handle {
+		respond 404
+	}
+}

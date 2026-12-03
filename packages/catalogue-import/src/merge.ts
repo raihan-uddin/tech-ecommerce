@@ -1,6 +1,12 @@
 import { canonicalBrand, detectBrand, type Brand } from "./brand.ts";
-import { resolveCategory, type CategoryConfig, type CategoryResult } from "./category.ts";
+import {
+  categoryPath,
+  resolveCategory,
+  type CategoryConfig,
+  type CategoryResult,
+} from "./category.ts";
 import type { SnapshotProduct } from "./extract.ts";
+import type { ProductOverride } from "./overrides.ts";
 import { assignHandles } from "./slug.ts";
 import { compactForm, slugify } from "./text.ts";
 
@@ -8,7 +14,7 @@ import { compactForm, slugify } from "./text.ts";
 export type Research = {
   id: number;
   brand: string;
-  model_number: string;
+  model_number: string | null;
   name: string;
   category: string;
   subcategory: string;
@@ -16,11 +22,10 @@ export type Research = {
   key_specs: Record<string, string>;
   features: string[];
   image_url: string | null;
-  source_url: string;
+  source_url: string | null;
   confidence: "high" | "medium" | "low";
   discontinued: boolean;
   notes: string;
-  erp_sell_price?: string;
 };
 
 export type AttributeValue = string | number | boolean;
@@ -55,7 +60,14 @@ export type MergedProduct = {
    * Product metadata for the import: `unit`/`sell_by_length` for per-metre items; `needs_photo`
    * (placeholder shown) and `seo_noindex` (no photo or no checked copy) for published products.
    */
-  metadata: { unit?: "m"; sell_by_length?: true; needs_photo?: true; seo_noindex?: true };
+  metadata: {
+    unit?: "m";
+    sell_by_length?: true;
+    needs_photo?: true;
+    seo_noindex?: true;
+    /** Research or owner: the maker discontinued it. Still sold while the shop has stock (lead, 3 Dec). */
+    manufacturer_discontinued?: true;
+  };
   warranty: number | null;
   stock: SnapshotProduct["stock"];
   sold_120d: number;
@@ -63,7 +75,7 @@ export type MergedProduct = {
     short_description: string;
     key_specs: Record<string, string>;
     features: string[];
-    source_url: string;
+    source_url: string | null;
   } | null;
   research: {
     confidence: Research["confidence"];
@@ -79,7 +91,7 @@ export type MergedProduct = {
    * Launch gate (#66, owner rule 3 Dec): `published` and `call_for_price` go live; `draft` lacks a
    * leaf category, a name, or a brand/real model number; `discontinued` and `excluded` never go live.
    */
-  status: "published" | "call_for_price" | "draft" | "discontinued" | "excluded";
+  status: "published" | "call_for_price" | "draft" | "excluded";
   published: boolean;
   /** Published with a photo and checked (high/medium) research copy: indexable. */
   indexed: boolean;
@@ -186,6 +198,8 @@ export type MergeInputs = {
   /** File names available per photo folder, e.g. `{ "data/x/web": ["12.png"] }`. */
   photos: { dir: string; files: string[] }[];
   policy: StorePolicy;
+  /** Product-owner overrides by ERP id (overrides.csv); they win over ERP and research. */
+  overrides?: Map<number, ProductOverride>;
 };
 
 /**
@@ -195,9 +209,10 @@ export type MergeInputs = {
  */
 export function mergeProduct(
   p: SnapshotProduct,
-  inputs: Omit<MergeInputs, "products" | "research" | "attributes"> & {
+  inputs: Omit<MergeInputs, "products" | "research" | "attributes" | "overrides"> & {
     research: Research | undefined;
     attributes: Record<string, string> | undefined;
+    override?: ProductOverride | undefined;
   },
 ): Omit<MergedProduct, "handle"> {
   const r = inputs.research;
@@ -207,7 +222,10 @@ export function mergeProduct(
     (f) => f !== "code_placeholder" && f !== "code_suspect" && f !== "missing_name",
   );
   const conflicts: Conflict[] = [];
-  const realCode = realCodeOf(p);
+  const o = inputs.override ?? {};
+  for (const field of Object.keys(o)) flags.push(`override_${field}`);
+  // An owner-corrected model code replaces the ERP code everywhere except the SKU.
+  const realCode = o.model_number ?? realCodeOf(p);
 
   if (!r) flags.push("not_researched");
   else if (!trusted) flags.push("research_low_confidence");
@@ -250,7 +268,7 @@ export function mergeProduct(
 
   // Model number (MPN). Placeholder and suspect ERP codes are never model numbers.
   const researchModel = r?.model_number?.trim() || null;
-  const modelNumber = (trusted ? researchModel : null) ?? realCode;
+  const modelNumber = o.model_number ?? (trusted ? researchModel : null) ?? realCode;
   if (realCode && researchModel && !sameModel(realCode, researchModel)) {
     conflicts.push({ field: "model_number", erp: realCode, research: researchModel });
   }
@@ -263,12 +281,19 @@ export function mergeProduct(
     text,
     researchTrusted: false,
   });
-  const category = resolveCategory(inputs.categories, {
-    erpCategory: p.erp_category,
-    text,
-    researchCategory: r?.category,
-    researchTrusted: trusted,
-  });
+  const category: CategoryResult = o.category
+    ? {
+        handle: o.category,
+        path: categoryPath(inputs.categories, o.category),
+        source: "override",
+        is_leaf: true,
+      }
+    : resolveCategory(inputs.categories, {
+        erpCategory: p.erp_category,
+        text,
+        researchCategory: r?.category,
+        researchTrusted: trusted,
+      });
   if (trusted && r && !inputs.categories.byResearch.has(r.category))
     flags.push("research_category_unmapped");
   // Only a real disagreement: an ERP side stuck on a top-level group is not a conflict.
@@ -280,15 +305,6 @@ export function mergeProduct(
     conflicts.push({ field: "category", erp: erpCategory.path, research: category.path });
   }
   if (!category.is_leaf) flags.push("category_not_leaf");
-
-  // Price drift since research (ERP wins; flag only)
-  if (
-    r?.erp_sell_price !== undefined &&
-    p.prices.cash !== null &&
-    Number(r.erp_sell_price) !== p.prices.cash
-  ) {
-    flags.push("price_changed_since_research");
-  }
 
   // Attributes
   let attributes: Record<string, AttributeValue> = {};
@@ -322,17 +338,29 @@ export function mergeProduct(
     } else flags.push("decimal_price_not_metre");
   }
 
-  // Letter-O-for-zero typos in ERP codes: listed for the shop to fix in admin, never auto-fixed
+  // Letter-O-for-zero typos in ERP codes: listed for the shop to fix in the ERP; the store model
+  // number is corrected only through an owner override (overrides.csv)
   const typo = inputs.policy.codeTypo;
   const codeTypo =
     typo && typo.test(p.code) ? { erp: p.code, suggested: p.code.replace(typo, "0") } : null;
   if (codeTypo) flags.push("code_o_for_zero");
 
-  const name = (trusted && r?.name.trim()) || p.model_name;
+  // The ERP name repeats the ERP code; show the corrected one.
+  const erpName =
+    o.model_number && p.code ? p.model_name.split(p.code).join(o.model_number) : p.model_name;
+  const name = (trusted && r?.name.trim()) || erpName;
   if (!name) flags.push("missing_name");
-  const discontinued = !!r?.discontinued;
-  if (discontinued) flags.push("discontinued");
-  const excluded = inputs.policy.excludeErpCategories.includes(p.erp_category.toUpperCase());
+  const discontinued = !!r?.discontinued || !!o.discontinued;
+  // Discontinued by the maker is a flag, not a status: the shop sells its remaining stock. After the
+  // go-live count, discontinued products with 0 stock are unpublished (stock.ts, lead 3 Dec).
+  if (discontinued) {
+    flags.push("discontinued");
+    metadata.manufacturer_discontinued = true;
+  }
+  if (r && !trusted && Object.keys(r.key_specs).length > 0)
+    flags.push("low_confidence_specs_dropped");
+  const excluded =
+    !!o.exclude || inputs.policy.excludeErpCategories.includes(p.erp_category.toUpperCase());
   if (excluded) flags.push("excluded_by_owner");
   const blocking = flags.filter((f) => BLOCKING_FLAGS.has(f));
   const needsCheck = blocking.length > 0 || flags.includes("attributes_need_check");
@@ -347,13 +375,11 @@ export function mergeProduct(
   if (inputs.policy.publishRequiresPhoto && !hasPhoto) draftReasons.push("missing_photo");
   const status: MergedProduct["status"] = excluded
     ? "excluded"
-    : discontinued
-      ? "discontinued"
-      : draftReasons.length > 0
-        ? "draft"
-        : cash === null
-          ? "call_for_price"
-          : "published";
+    : draftReasons.length > 0
+      ? "draft"
+      : cash === null
+        ? "call_for_price"
+        : "published";
   const published = status === "published" || status === "call_for_price";
   const checkedCopy = trusted && !!r?.short_description;
   const indexed = published && hasPhoto && checkedCopy;
@@ -380,7 +406,8 @@ export function mergeProduct(
     content: r
       ? {
           short_description: r.short_description,
-          key_specs: r.key_specs,
+          // Low confidence = inferred (RESEARCH_BRIEF.md): such specs never reach a page.
+          key_specs: trusted ? r.key_specs : {},
           features: r.features,
           source_url: r.source_url,
         }
@@ -419,9 +446,15 @@ export function mergeCatalogue(inputs: MergeInputs): MergedProduct[] {
       ...inputs,
       research: research.get(p.erp_id),
       attributes: attributes.get(p.erp_id),
+      override: inputs.overrides?.get(p.erp_id),
     }),
   );
-  const realCodes = new Map(inputs.products.map((p) => [p.erp_id, realCodeOf(p)]));
+  const realCodes = new Map(
+    inputs.products.map((p) => [
+      p.erp_id,
+      inputs.overrides?.get(p.erp_id)?.model_number ?? realCodeOf(p),
+    ]),
+  );
   const handles = assignHandles(
     merged.map((m) => ({
       erp_id: m.erp_id,

@@ -1,0 +1,274 @@
+import { cx, Logo, type LogoSet } from "@technova/ui";
+import {
+  IconCart,
+  IconChevronDown,
+  IconCpu,
+  IconMenu,
+  IconPhone,
+  IconSearch,
+  IconTruck,
+  IconUser,
+} from "@technova/ui/icons";
+import type { Locale } from "next-intl";
+import type { getTranslations } from "next-intl/server";
+import type { ReactNode } from "react";
+import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
+import { routes } from "../../lib/routes.ts";
+import { MegaMenuEscape } from "./MegaMenuEscape.tsx";
+import { MenuButton } from "./MenuButton.tsx";
+
+export type HeaderT = Awaited<ReturnType<typeof getTranslations<"header">>>;
+
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+const NAV_ID = "category-nav";
+
+export interface HeaderProps {
+  locale: Locale;
+  t: HeaderT;
+  name: string;
+  logo: LogoSet;
+  categories: CategoryNode[];
+  /** From business settings (issue 367); hidden when not set. */
+  hotline?: string | undefined;
+  tagline?: string | undefined;
+  builder: boolean;
+  menuDialogId: string;
+  /** The EN | বাং switch (client component). */
+  localeSwitch: ReactNode;
+}
+
+/** GET form to the search page: works without JS (Meilisearch results page, issue 162). */
+function SearchForm({ locale, t, compact }: { locale: Locale; t: HeaderT; compact?: boolean }) {
+  const id = compact ? "search-mobile" : "search-desktop";
+  return (
+    <form
+      role="search"
+      action={href(routes.search, locale)}
+      method="get"
+      className={cx(
+        "flex min-w-0 flex-1 items-center overflow-hidden rounded-lg",
+        compact ? "bg-surface-page" : "bg-surface-card",
+      )}
+    >
+      <label htmlFor={id} className="sr-only">
+        {t("search")}
+      </label>
+      <span className="flex min-w-0 flex-1 items-center gap-2 px-3.5">
+        <IconSearch size={18} className="text-fg-muted" />
+        <input
+          id={id}
+          name="q"
+          type="search"
+          required
+          autoComplete="off"
+          enterKeyHint="search"
+          placeholder={t("searchPlaceholder")}
+          className="min-h-11 w-full min-w-0 bg-transparent text-body text-fg-primary outline-none placeholder:text-fg-muted"
+        />
+      </span>
+      <button
+        type="submit"
+        className={cx(
+          "min-h-11 bg-brand-primary px-5 text-body font-semibold text-brand-on-primary hover:brightness-95",
+          focus,
+          compact && "sr-only",
+        )}
+      >
+        {t("searchButton")}
+      </button>
+    </form>
+  );
+}
+
+/** Desktop category bar with a mega menu per top category (F-07b 252:44870). SSR links, CSS open. */
+function CategoryBar({
+  locale,
+  t,
+  categories,
+}: {
+  locale: Locale;
+  t: HeaderT;
+  categories: CategoryNode[];
+}) {
+  return (
+    <nav
+      id={NAV_ID}
+      aria-label={t("mainNav")}
+      className="border-b border-line-default bg-surface-card"
+    >
+      <ul className="relative mx-auto flex max-w-page flex-wrap items-center gap-x-1 px-gutter">
+        {categories.map((c) => (
+          <li key={c.id} data-menu className="group">
+            <a
+              href={href(c.path, locale)}
+              className={cx(
+                "flex items-center gap-1 border-b-3 border-transparent px-1.5 py-3 text-body font-medium text-fg-primary",
+                "group-hover:border-brand-primary group-focus-within:border-brand-primary",
+                focus,
+              )}
+            >
+              {c.name}
+              {c.children.length ? <IconChevronDown size={16} className="text-fg-muted" /> : null}
+            </a>
+            {c.children.length ? (
+              <div
+                className={cx(
+                  "invisible absolute inset-x-gutter top-full z-30 overflow-hidden rounded-b-card bg-surface-card opacity-0 shadow-dropdown transition-opacity",
+                  "delay-150 group-focus-within:visible group-focus-within:opacity-100 group-focus-within:delay-0 group-hover:visible group-hover:opacity-100",
+                  "group-data-dismissed:invisible! group-data-dismissed:opacity-0!",
+                )}
+              >
+                <ul className="grid grid-cols-4 gap-x-6 gap-y-1 p-7">
+                  {c.children.map((s) => (
+                    <li key={s.id}>
+                      <a
+                        href={href(s.path, locale)}
+                        className={cx(
+                          "block rounded-xs py-1.5 text-body text-fg-primary hover:text-brand-primary-text",
+                          focus,
+                        )}
+                      >
+                        {s.name}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex justify-end bg-surface-page px-7 py-3">
+                  <a
+                    href={href(c.path, locale)}
+                    className={cx(
+                      "text-body font-semibold text-brand-primary-text hover:underline",
+                      focus,
+                    )}
+                  >
+                    {t("showAll", { category: c.name })}
+                  </a>
+                </div>
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <MegaMenuEscape navId={NAV_ID} />
+    </nav>
+  );
+}
+
+/**
+ * Header / Desktop v2 (45:16722 in T-01 198:5) from lg up: utility strip, dark main bar (sticky:
+ * the compact row on scroll, no JS and no CLS) and category bar. Below lg: Header / Mobile
+ * (27:14551) with the menu button and the search row. Counts for compare/wishlist are post-launch;
+ * the cart count comes with the cart (Day 4).
+ */
+export function Header(p: HeaderProps) {
+  const { locale, t } = p;
+  const phone = p.hotline ? (
+    <a
+      href={`tel:${p.hotline.replace(/[^\d+]/g, "")}`}
+      aria-label={t("call", { phone: p.hotline })}
+      className={cx("inline-flex items-center gap-1.5 font-semibold text-fg-primary", focus)}
+    >
+      <IconPhone size={16} className="text-brand-primary-text" />
+      {p.hotline}
+    </a>
+  ) : null;
+
+  return (
+    <>
+      {/* Desktop */}
+      <div className="bg-surface-page max-lg:hidden">
+        <div className="mx-auto flex max-w-page items-center gap-5 px-gutter py-1.5 text-caption">
+          <p className="flex min-w-0 flex-1 items-center gap-4 text-fg-secondary">
+            {p.tagline ? <span className="truncate">{p.tagline}</span> : null}
+            {phone}
+          </p>
+          <a
+            href={href(routes.trackOrder, locale)}
+            className={cx(
+              "inline-flex items-center gap-1.5 font-semibold text-fg-secondary hover:text-brand-primary-text",
+              focus,
+            )}
+          >
+            <IconTruck size={16} />
+            {t("trackOrder")}
+          </a>
+          {p.localeSwitch}
+        </div>
+      </div>
+      <header className="sticky top-0 z-40 bg-brand-primary-dark max-lg:hidden">
+        <div className="mx-auto flex max-w-page items-center gap-7 px-gutter py-4">
+          <a href={href(routes.home, locale)} className={cx("shrink-0 rounded-sm", focus)}>
+            <Logo logo={p.logo} name={p.name} surface="dark" height={40} fetchPriority="high" />
+          </a>
+          <SearchForm locale={locale} t={t} />
+          <a
+            href={href(routes.account, locale)}
+            className={cx("flex shrink-0 items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
+          >
+            <IconUser />
+            <span className="flex flex-col">
+              <span className="text-body font-semibold">{t("account")}</span>
+              <span className="text-caption text-fg-inverse/75">{t("signIn")}</span>
+            </span>
+          </a>
+          <a
+            href={href(routes.cart, locale)}
+            className={cx("flex shrink-0 items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
+          >
+            <IconCart />
+            <span className="text-body font-semibold">{t("cart")}</span>
+          </a>
+          {p.builder ? (
+            <a
+              href={href(routes.builder, locale)}
+              className={cx(
+                "flex shrink-0 items-center gap-2 rounded-lg border border-line-strong px-4.5 py-3 text-body font-semibold text-fg-inverse",
+                focus,
+              )}
+            >
+              <IconCpu size={18} />
+              {t("builder")}
+            </a>
+          ) : null}
+        </div>
+      </header>
+      <div className="max-lg:hidden">
+        <CategoryBar locale={locale} t={t} categories={p.categories} />
+      </div>
+
+      {/* Mobile and tablet */}
+      <header className="bg-surface-card px-4 pt-3 pb-2.5 lg:hidden">
+        <div className="flex items-center gap-3">
+          <MenuButton
+            dialogId={p.menuDialogId}
+            label={t("menu")}
+            className={cx(
+              "-ms-2.5 inline-flex size-11 items-center justify-center rounded-md text-fg-primary",
+              focus,
+            )}
+          >
+            <IconMenu />
+          </MenuButton>
+          <a href={href(routes.home, locale)} className={cx("min-w-0 rounded-sm", focus)}>
+            <Logo logo={p.logo} name={p.name} height={32} fetchPriority="high" />
+          </a>
+          <span className="flex-1" />
+          <a
+            href={href(routes.cart, locale)}
+            aria-label={t("cart")}
+            className={cx(
+              "-me-2.5 inline-flex size-11 items-center justify-center rounded-md text-fg-primary",
+              focus,
+            )}
+          >
+            <IconCart />
+          </a>
+        </div>
+        <div className="mt-2.5 flex">
+          <SearchForm locale={locale} t={t} compact />
+        </div>
+      </header>
+    </>
+  );
+}
