@@ -319,7 +319,10 @@ function StaffTableRow(props: {
             checked={!row.disabled}
             disabled={toggle.isPending}
             onCheckedChange={setActive}
-            aria-label={t({ en: `Account on for ${row.email}`, bn: `${row.email}-এর অ্যাকাউন্ট চালু` })}
+            aria-label={t({
+              en: `Account on for ${row.email}`,
+              bn: `${row.email}-এর অ্যাকাউন্ট চালু`,
+            })}
           />
         ) : (
           <Badge color={row.disabled ? "grey" : "green"} size="2xsmall">
@@ -331,7 +334,11 @@ function StaffTableRow(props: {
         {(actions.changeRole || (props.pending && actions.toggleActive)) && (
           <DropdownMenu>
             <DropdownMenu.Trigger asChild>
-              <IconButton size="small" variant="transparent" aria-label={t({ en: "Actions", bn: "কাজ" })}>
+              <IconButton
+                size="small"
+                variant="transparent"
+                aria-label={t({ en: "Actions", bn: "কাজ" })}
+              >
                 <EllipsisHorizontal />
               </IconButton>
             </DropdownMenu.Trigger>
