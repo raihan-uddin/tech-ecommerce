@@ -28,6 +28,7 @@ export type Need =
   | { anyOf: string[][] } // every key of at least one group
   | { signedIn: true } // any active staff account (admin shell data)
   | { owner: true } // Owner role only
+  | { blocked: string } // nobody, not even the Owner; the string says where to go instead
   | { check: (ctx: CheckContext) => Need | Promise<Need> }; // decided from the request
 
 export type Rule = { methods: Method[] | "*"; path: string; need: Need };
@@ -301,7 +302,10 @@ export const ROUTE_TABLE: Rule[] = [
   ...resource("/admin/shipping-profiles", key("settings.view"), key("settings.edit")),
   ...resource("/admin/shipping-option-types", key("settings.view"), key("settings.edit")),
   ...resource("/admin/fulfillment-sets", key("settings.view"), key("settings.edit")),
-  ...resource("/admin/tax-rates", key("settings.view"), key("settings.edit")),
+  // VAT has one way in: Settings → Tax (shop_settings `tax`, audited, syncs Medusa; #367).
+  ...resource("/admin/tax-rates", key("settings.view"), {
+    blocked: "Tax rates are managed in Settings → Tax.",
+  }),
   ...resource("/admin/tax-regions", key("settings.view"), key("settings.edit")),
   ...resource("/admin/tax-providers", key("settings.view"), key("settings.edit")),
   { methods: WRITE, path: "/admin/regions/*", need: key("settings.edit") },

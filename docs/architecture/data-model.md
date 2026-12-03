@@ -202,7 +202,7 @@ The pricing method (`bands` \| `per_device` \| `survey_only`) is a `shop_setting
 One module for everything that is "one value per store". Every key has a zod schema in `packages/clients/src/settings.ts` (shared by the backend and the storefront); `POST /admin/settings/:key` validates the whole value before saving.
 | Model | Field | Type | Notes |
 |---|---|---|---|
-| `shop_setting` | key | text, unique | `business`, `stock`, `demand`, `checkout`, `tax`, `order_alerts` |
+| `shop_setting` | key | text, unique | `business`, `stock`, `demand`, `checkout`, `tax`, `order_alerts`, `couriers` |
 | | value | json | validated by the key's schema |
 | | updated_by | text, null | user id; null = seed |
 | `notification_template` (post-launch) | event | text | `order.placed`, `stock.back_in_stock` … |
@@ -225,7 +225,7 @@ The `business` value (#367), returned as `{ "business": … }` by `GET /store/se
   support:{hours, return_policy_summary{en,bn}},
   highlights:[{en,bn}] (up to 4 short claims, e.g. "Official warranty"; Owner or Content & SEO) }
 ```
-Other keys: `stock {in_stock_min}`, `demand {notify_me, product_requests}`, `checkout {cod_confirm_note{en,bn}}`, `tax {vat_rate_pct, prices_include_tax}` (Owner only; synced to Medusa's `vat` tax rate and the BDT price preference in the same workflow), `order_alerts {emails[]}`.
+Other keys: `stock {in_stock_min}`, `demand {notify_me, product_requests}`, `checkout {cod_confirm_note{en,bn}}`, `tax {vat_rate_pct, prices_include_tax}` (Owner only; synced to Medusa's `vat` tax rate and the BDT currency and region price preferences in the same workflow; core `/admin/tax-rates` writes are blocked), `order_alerts {emails[]}`, `couriers {tracking_url_templates{<courier_slug>: "https://…{tracking_number}…"}}` (`settings.edit`; seeded empty; read by #624).
 
 Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overwrites a key that exists; the admin edits it. `GET /store/settings/storefront` adds the delivery fees from the shipping options.
 

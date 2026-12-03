@@ -48,4 +48,17 @@ describe("shop settings schemas (#367)", () => {
       value: { emails: ["a@b.co"] },
     });
   });
+
+  it("couriers: https tracking templates with {tracking_number}, known slugs only", () => {
+    const ok = "https://track.example.test/p?id={tracking_number}";
+    const v = (templates: object) =>
+      validateSetting("couriers", { tracking_url_templates: templates }).ok;
+    expect(v({})).toBe(true);
+    expect(v({ pathao: ok, steadfast: ok })).toBe(true);
+    expect(v({ pathao: "http://track.example.test/p?id={tracking_number}" })).toBe(false);
+    expect(v({ pathao: "javascript:alert(1)//{tracking_number}" })).toBe(false);
+    expect(v({ pathao: "https://track.example.test/p" })).toBe(false);
+    expect(v({ unknown_courier: ok })).toBe(false);
+    expect(v({ other: ok })).toBe(false);
+  });
 });

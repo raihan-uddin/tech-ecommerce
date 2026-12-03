@@ -41,40 +41,57 @@ const saveSettingStep = createStep(
   },
 );
 
-type TaxState = { rate: number; inclusive: boolean };
+/** VAT rate plus `is_tax_inclusive` per price-preference id. */
+type TaxState = { rateId: string; rate: number; inclusive: Record<string, boolean> };
 
-/** Medusa's VAT rate (code "vat", seeded) and the BDT tax-inclusive price preference. */
-async function medusaTax(container: MedusaContainer) {
+/**
+ * Medusa's VAT rate (code "vat", seeded) and the BDT tax-inclusive price preferences: the
+ * currency one (`currency_code=bdt`) and each BDT region's (`region_id`). A region preference
+ * takes precedence over the currency one, so both must follow the setting.
+ */
+async function medusaTax(container: MedusaContainer): Promise<TaxState> {
+  const pricing = container.resolve(Modules.PRICING);
   const [rate] = await container.resolve(Modules.TAX).listTaxRates({ code: "vat" });
-  const [pref] = await container
-    .resolve(Modules.PRICING)
-    .listPricePreferences({ attribute: "currency_code", value: CURRENCY });
-  if (!rate || !pref) {
+  const regionIds = (
+    await container.resolve(Modules.REGION).listRegions({ currency_code: CURRENCY })
+  ).map((r) => r.id);
+  const currencyPrefs = await pricing.listPricePreferences({
+    attribute: "currency_code",
+    value: [CURRENCY],
+  });
+  const regionPrefs = regionIds.length
+    ? await pricing.listPricePreferences({ attribute: "region_id", value: regionIds })
+    : [];
+  if (!rate || !currencyPrefs.length || !regionPrefs.length) {
     throw new MedusaError(
       MedusaError.Types.NOT_FOUND,
-      "VAT rate or BDT price preference missing: run the store seed first",
+      "VAT rate or BDT price preferences missing: run the store seed first",
     );
   }
-  return { rate, pref };
+  const inclusive = Object.fromEntries(
+    [...currencyPrefs, ...regionPrefs].map((p) => [p.id, Boolean(p.is_tax_inclusive)]),
+  );
+  return { rateId: rate.id, rate: Number(rate.rate), inclusive };
 }
 
 async function setMedusaTax(container: MedusaContainer, state: TaxState) {
-  const { rate, pref } = await medusaTax(container);
-  await container.resolve(Modules.TAX).updateTaxRates(rate.id, { rate: state.rate });
-  await container
-    .resolve(Modules.PRICING)
-    .updatePricePreferences({ id: pref.id }, { is_tax_inclusive: state.inclusive });
+  await container.resolve(Modules.TAX).updateTaxRates(state.rateId, { rate: state.rate });
+  const pricing = container.resolve(Modules.PRICING);
+  for (const [id, isInclusive] of Object.entries(state.inclusive)) {
+    await pricing.updatePricePreferences({ id }, { is_tax_inclusive: isInclusive });
+  }
 }
 
 const syncTaxStep = createStep(
   "sync-medusa-tax",
   async ({ key, value }: Input, { container }) => {
     if (key !== "tax") return new StepResponse(null, null);
-    const { rate, pref } = await medusaTax(container);
-    const previous: TaxState = { rate: Number(rate.rate), inclusive: pref.is_tax_inclusive };
+    const previous = await medusaTax(container);
+    const isInclusive = Boolean(value.prices_include_tax);
     await setMedusaTax(container, {
+      rateId: previous.rateId,
       rate: Number(value.vat_rate_pct),
-      inclusive: Boolean(value.prices_include_tax),
+      inclusive: Object.fromEntries(Object.keys(previous.inclusive).map((id) => [id, isInclusive])),
     });
     return new StepResponse(null, previous);
   },

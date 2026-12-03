@@ -29,6 +29,47 @@ medusaIntegrationTestRunner({
       const postSetting = (key: string, value: unknown, headers: object) =>
         api.post(`/admin/settings/${key}`, { value }, opts(headers));
 
+      /** A cart in the BD region holding one new product priced `amount` BDT. */
+      const cartWithItem = async (amount: number) => {
+        const container = getContainer();
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: `VAT camera ${amount}`,
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                sales_channels: [
+                  {
+                    id: (await container.resolve(Modules.STORE).listStores({}))[0]!
+                      .default_sales_channel_id!,
+                  },
+                ],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const cart = await api.post(
+          "/store/carts",
+          { region_id: regionId, shipping_address: { country_code: "bd" } },
+          { headers: store },
+        );
+        const withItem = await api.post(
+          `/store/carts/${cart.data.cart.id}/line-items`,
+          { variant_id: result[0]!.variants[0]!.id, quantity: 1 },
+          { headers: store },
+        );
+        return withItem.data.cart;
+      };
+
       beforeEach(async () => {
         const container = getContainer();
         const seeded = await seedStore(container, client);
@@ -51,6 +92,7 @@ medusaIntegrationTestRunner({
             "checkout",
             "tax",
             "order_alerts",
+            "couriers",
           ]);
           const business = (await settings.getSetting("business")) as Record<string, unknown>;
           expect(business).toMatchObject({
@@ -162,43 +204,30 @@ medusaIntegrationTestRunner({
         const [rate] = await container.resolve(Modules.TAX).listTaxRates({ code: "vat" });
         expect(Number(rate!.rate)).toBe(7.5);
 
-        const { result } = await createProductsWorkflow(container).run({
-          input: {
-            products: [
-              {
-                title: "VAT camera",
-                status: ProductStatus.PUBLISHED,
-                options: [{ title: "Default", values: ["Default"] }],
-                sales_channels: [
-                  {
-                    id: (await container.resolve(Modules.STORE).listStores({}))[0]!
-                      .default_sales_channel_id!,
-                  },
-                ],
-                variants: [
-                  {
-                    title: "Default",
-                    options: { Default: "Default" },
-                    manage_inventory: false,
-                    prices: [{ currency_code: "bdt", amount: 1075 }],
-                  },
-                ],
-              },
-            ],
-          },
-        });
-        const cart = await api.post(
-          "/store/carts",
-          { region_id: regionId, shipping_address: { country_code: "bd" } },
-          { headers: store },
+        const cart = await cartWithItem(1075);
+        expect(cart.total).toBe(1075);
+        expect(cart.tax_total).toBeCloseTo(75, 0);
+      });
+
+      it("tax: prices_include_tax=false adds 7.5 % on top (region and currency preferences follow)", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const res = await postSetting(
+          "tax",
+          { vat_rate_pct: 7.5, prices_include_tax: false },
+          owner.headers,
         );
-        const withItem = await api.post(
-          `/store/carts/${cart.data.cart.id}/line-items`,
-          { variant_id: result[0]!.variants[0]!.id, quantity: 1 },
-          { headers: store },
-        );
-        expect(withItem.data.cart.total).toBe(1075);
-        expect(withItem.data.cart.tax_total).toBeCloseTo(75, 0);
+        expect(res.status).toBe(200);
+        const prefs = await container
+          .resolve(Modules.PRICING)
+          .listPricePreferences({ attribute: ["region_id", "currency_code"] });
+        expect(prefs.filter((p) => p.value === regionId || p.value === "bdt")).toEqual([
+          expect.objectContaining({ is_tax_inclusive: false }),
+          expect.objectContaining({ is_tax_inclusive: false }),
+        ]);
+        const cart = await cartWithItem(1000);
+        expect(cart.total).toBe(1075);
+        expect(cart.tax_total).toBeCloseTo(75, 0);
       });
 
       it("fail-closed: if the audit entry cannot be written, the setting and the VAT rate stay", async () => {
@@ -229,6 +258,29 @@ medusaIntegrationTestRunner({
         expect(
           (await postSetting("order_alerts", { emails: ["not-an-email"] }, owner.headers)).status,
         ).toBe(400);
+      });
+
+      it("couriers: seeded empty; settings.edit sets https tracking templates (#624)", async () => {
+        const container = getContainer();
+        expect(await settings.getSetting("couriers")).toEqual({ tracking_url_templates: {} });
+        const developer = await staffUser(container, "developer");
+        const orders = await staffUser(container, "order_manager");
+        const value = {
+          tracking_url_templates: { pathao: "https://track.example.test/p?id={tracking_number}" },
+        };
+        expect((await postSetting("couriers", value, orders.headers)).status).toBe(403);
+        expect((await postSetting("couriers", value, developer.headers)).status).toBe(200);
+        expect(await settings.getSetting("couriers")).toEqual(value);
+        const bad = await postSetting(
+          "couriers",
+          { tracking_url_templates: { pathao: "http://track.example.test/p" } },
+          developer.headers,
+        );
+        expect(bad.status).toBe(400);
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.couriers.update" });
+        expect(entry).toMatchObject({ actor_user_id: developer.user.id, after: value });
       });
     });
   },
