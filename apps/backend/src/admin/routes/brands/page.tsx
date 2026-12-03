@@ -16,10 +16,11 @@ import {
 } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiPending, NoAccess, PageHeader } from "../../components/notices";
+import { NoAccess, PageHeader } from "../../components/notices";
 import { slugify } from "../../lib/catalogue";
+import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
-import { apiDelete, apiGet, apiPost, errorMessage, isApiMissing, sdk } from "../../lib/sdk";
+import { apiDelete, apiGet, apiPost, errorMessage, sdk } from "../../lib/sdk";
 
 type Brand = {
   id: string;
@@ -45,6 +46,7 @@ const empty: Draft = {
 };
 
 function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () => void }) {
+  const { t } = useLang();
   const qc = useQueryClient();
   const [d, setD] = useState<Draft>(props.brand ?? empty);
   const [handleTouched, setHandleTouched] = useState(!!props.brand);
@@ -61,7 +63,7 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
         ? apiPost(`/admin/brands/${props.brand.id}`, { ...d })
         : apiPost("/admin/brands", { ...d }),
     onSuccess: () => {
-      toast.success("Brand saved");
+      toast.success(t({ en: "Brand saved", bn: "ব্র্যান্ড সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["brands"] });
       props.onClose();
     },
@@ -72,11 +74,15 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
     <Drawer open={props.open} onOpenChange={(o) => !o && props.onClose()}>
       <Drawer.Content>
         <Drawer.Header>
-          <Drawer.Title>{props.brand ? `Edit ${props.brand.name}` : "New brand"}</Drawer.Title>
+          <Drawer.Title>
+            {props.brand
+              ? t({ en: `Edit ${props.brand.name}`, bn: `${props.brand.name} এডিট করুন` })
+              : t({ en: "New brand", bn: "নতুন ব্র্যান্ড" })}
+          </Drawer.Title>
         </Drawer.Header>
         <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
           <div className="flex flex-col gap-y-1">
-            <Label htmlFor="b-name">Name · নাম</Label>
+            <Label htmlFor="b-name">{t({ en: "Name", bn: "নাম" })}</Label>
             <Input
               id="b-name"
               value={d.name}
@@ -90,7 +96,9 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
             />
           </div>
           <div className="flex flex-col gap-y-1">
-            <Label htmlFor="b-handle">Web address (handle)</Label>
+            <Label htmlFor="b-handle">
+              {t({ en: "Web address (handle)", bn: "ওয়েব ঠিকানা (handle)" })}
+            </Label>
             <Input
               id="b-handle"
               value={d.handle}
@@ -104,7 +112,7 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
             </Text>
           </div>
           <div className="flex flex-col gap-y-1">
-            <Label htmlFor="b-logo">Logo</Label>
+            <Label htmlFor="b-logo">{t({ en: "Logo", bn: "লোগো" })}</Label>
             {d.logo_url && <img src={d.logo_url} alt="" className="h-12 w-auto object-contain" />}
             <input
               id="b-logo"
@@ -114,7 +122,9 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
             />
           </div>
           <div className="flex flex-col gap-y-1">
-            <Label htmlFor="b-desc-en">Description (English)</Label>
+            <Label htmlFor="b-desc-en">
+              {t({ en: "Description (English)", bn: "বিবরণ (ইংরেজি)" })}
+            </Label>
             <Textarea
               id="b-desc-en"
               rows={3}
@@ -123,7 +133,9 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
             />
           </div>
           <div className="flex flex-col gap-y-1">
-            <Label htmlFor="b-desc-bn">বিবরণ (বাংলা)</Label>
+            <Label htmlFor="b-desc-bn">
+              {t({ en: "Description (Bangla)", bn: "বিবরণ (বাংলা)" })}
+            </Label>
             <Textarea
               id="b-desc-bn"
               lang="bn"
@@ -133,7 +145,7 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
             />
           </div>
           <div className="flex flex-col gap-y-1">
-            <Label htmlFor="b-web">Website</Label>
+            <Label htmlFor="b-web">{t({ en: "Website", bn: "ওয়েবসাইট" })}</Label>
             <Input
               id="b-web"
               type="url"
@@ -142,7 +154,9 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
             />
           </div>
           <div className="flex flex-col gap-y-1">
-            <Label htmlFor="b-rank">Sort order (lower shows first)</Label>
+            <Label htmlFor="b-rank">
+              {t({ en: "Sort order (lower shows first)", bn: "ক্রম (ছোট সংখ্যা আগে দেখায়)" })}
+            </Label>
             <Input
               id="b-rank"
               type="number"
@@ -151,7 +165,9 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
             />
           </div>
           <div className="flex items-center justify-between">
-            <Label htmlFor="b-active">Show on the website · ওয়েবসাইটে দেখান</Label>
+            <Label htmlFor="b-active">
+              {t({ en: "Show on the website", bn: "ওয়েবসাইটে দেখান" })}
+            </Label>
             <Switch
               id="b-active"
               checked={d.is_active}
@@ -161,14 +177,14 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
         </Drawer.Body>
         <Drawer.Footer>
           <Drawer.Close asChild>
-            <Button variant="secondary">Cancel</Button>
+            <Button variant="secondary">{t({ en: "Cancel", bn: "বাতিল" })}</Button>
           </Drawer.Close>
           <Button
             disabled={!d.name.trim() || !d.handle.trim() || upload.isPending}
             isLoading={save.isPending}
             onClick={() => save.mutate()}
           >
-            Save
+            {t({ en: "Save", bn: "সেভ করুন" })}
           </Button>
         </Drawer.Footer>
       </Drawer.Content>
@@ -177,6 +193,7 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
 }
 
 const BrandsPage = () => {
+  const { t } = useLang();
   const { can, isLoading } = usePermissions();
   const qc = useQueryClient();
   const prompt = usePrompt();
@@ -188,12 +205,11 @@ const BrandsPage = () => {
     queryFn: () =>
       apiGet<{ brands: Brand[]; count: number }>("/admin/brands", { q, limit: PAGE, offset }),
     enabled: can("catalogue.view"),
-    retry: (n, e) => !isApiMissing(e) && n < 2,
   });
   const remove = useMutation({
     mutationFn: (id: string) => apiDelete(`/admin/brands/${id}`),
     onSuccess: () => {
-      toast.success("Brand deleted");
+      toast.success(t({ en: "Brand deleted", bn: "ব্র্যান্ড মুছে ফেলা হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["brands"] });
     },
     // The server refuses while products still use the brand and says so.
@@ -207,10 +223,13 @@ const BrandsPage = () => {
 
   async function confirmDelete(b: Brand) {
     const ok = await prompt({
-      title: `Delete ${b.name}?`,
-      description: "Only brands with no products can be deleted. · পণ্য না থাকলে তবেই মুছবে।",
-      confirmText: "Delete",
-      cancelText: "Cancel",
+      title: t({ en: `Delete ${b.name}?`, bn: `${b.name} মুছে ফেলবেন?` }),
+      description: t({
+        en: "Only brands with no products can be deleted.",
+        bn: "কোনো পণ্য না থাকলে তবেই ব্র্যান্ড মুছে ফেলা যায়।",
+      }),
+      confirmText: t({ en: "Delete", bn: "মুছে ফেলুন" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
     });
     if (ok) remove.mutate(b.id);
   }
@@ -218,13 +237,15 @@ const BrandsPage = () => {
   return (
     <Container className="divide-y p-0">
       <PageHeader
-        title="Brands"
-        en="Brands shown on product pages and in the brand filter."
-        bn="পণ্যের পাতায় ও ব্র্যান্ড ফিল্টারে যে ব্র্যান্ডগুলো দেখায়।"
+        title={{ en: "Brands", bn: "ব্র্যান্ড" }}
+        help={{
+          en: "Brands shown on product pages and in the brand filter.",
+          bn: "পণ্যের পাতায় ও ব্র্যান্ড ফিল্টারে যে ব্র্যান্ডগুলো দেখায়।",
+        }}
         actions={
           canEdit && (
             <Button size="small" onClick={() => setEditing("new")}>
-              New brand
+              {t({ en: "New brand", bn: "নতুন ব্র্যান্ড" })}
             </Button>
           )
         }
@@ -233,7 +254,7 @@ const BrandsPage = () => {
         <Input
           type="search"
           size="small"
-          placeholder="Search brands"
+          placeholder={t({ en: "Search brands", bn: "ব্র্যান্ড খুঁজুন" })}
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
@@ -241,16 +262,18 @@ const BrandsPage = () => {
           }}
         />
       </div>
-      {list.isError && isApiMissing(list.error) ? (
-        <ApiPending api="GET /admin/brands" />
+      {list.isError ? (
+        <div className="px-6 py-4">
+          <Text className="text-ui-fg-error">{errorMessage(list.error)}</Text>
+        </div>
       ) : (
         <Table>
           <Table.Header>
             <Table.Row>
-              <Table.HeaderCell>Brand</Table.HeaderCell>
-              <Table.HeaderCell>Handle</Table.HeaderCell>
-              <Table.HeaderCell>Status</Table.HeaderCell>
-              <Table.HeaderCell>Order</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Brand", bn: "ব্র্যান্ড" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Handle", bn: "Handle" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Status", bn: "অবস্থা" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Order", bn: "ক্রম" })}</Table.HeaderCell>
               <Table.HeaderCell />
             </Table.Row>
           </Table.Header>
@@ -268,7 +291,9 @@ const BrandsPage = () => {
                 <Table.Cell>{b.handle}</Table.Cell>
                 <Table.Cell>
                   <Badge size="2xsmall" color={b.is_active ? "green" : "grey"}>
-                    {b.is_active ? "Shown" : "Hidden"}
+                    {b.is_active
+                      ? t({ en: "Shown", bn: "দেখাচ্ছে" })
+                      : t({ en: "Hidden", bn: "লুকানো" })}
                   </Badge>
                 </Table.Cell>
                 <Table.Cell>{b.rank}</Table.Cell>
@@ -276,10 +301,10 @@ const BrandsPage = () => {
                   {canEdit && (
                     <div className="flex justify-end gap-x-2">
                       <Button size="small" variant="secondary" onClick={() => setEditing(b)}>
-                        Edit
+                        {t({ en: "Edit", bn: "এডিট করুন" })}
                       </Button>
                       <Button size="small" variant="transparent" onClick={() => confirmDelete(b)}>
-                        Delete
+                        {t({ en: "Delete", bn: "মুছে ফেলুন" })}
                       </Button>
                     </div>
                   )}

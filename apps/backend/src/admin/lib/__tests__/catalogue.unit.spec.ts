@@ -31,7 +31,10 @@ describe("typed attribute values", () => {
   it("numbers are sent as numbers and round-trip as text", () => {
     expect(toValue(def("number"), " 4 ")).toEqual({ attribute_id: "number", value: 4 });
     expect(toField(def("number"), { attribute_id: "x", value_number: 2.8 })).toBe("2.8");
-    expect(fieldError(def("number"), "4mp")).toBe("Enter a number");
+    expect(fieldError(def("number"), "4mp")).toEqual({
+      en: "Enter a number",
+      bn: "একটি সংখ্যা লিখুন",
+    });
     expect(fieldError(def("number"), "4")).toBeNull();
   });
   it("yes/no and text", () => {

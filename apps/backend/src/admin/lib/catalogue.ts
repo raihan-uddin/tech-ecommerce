@@ -1,7 +1,8 @@
 // Form ↔ API conversion for the catalogue widgets (#299, #300, #301, #302). The server validates
 // every value again (typed columns, permission per field); this only shapes what is sent.
 
-export type Text = { en: string; bn: string };
+import type { Text } from "./i18n";
+
 export type AttributeType = "enum" | "enum_multi" | "number" | "boolean" | "text";
 export type AttributeDef = {
   id: string;
@@ -60,9 +61,11 @@ export function toValue(def: AttributeDef, field: FieldValue): ValueInput | null
 }
 
 /** Fields the server would refuse; shown next to the field before saving. */
-export function fieldError(def: AttributeDef, field: FieldValue): string | null {
+export function fieldError(def: AttributeDef, field: FieldValue): Text | null {
   if (def.type === "number" && typeof field === "string" && field.trim() !== "") {
-    return Number.isFinite(Number(field.trim())) ? null : "Enter a number";
+    return Number.isFinite(Number(field.trim()))
+      ? null
+      : { en: "Enter a number", bn: "একটি সংখ্যা লিখুন" };
   }
   return null;
 }

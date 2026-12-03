@@ -1,19 +1,9 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProduct, DetailWidgetProps } from "@medusajs/framework/types";
-import {
-  Button,
-  Checkbox,
-  Container,
-  Heading,
-  Input,
-  Label,
-  Select,
-  Text,
-  toast,
-} from "@medusajs/ui";
+import { Button, Checkbox, Container, Input, Label, Select, Text, toast } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ApiPending, Help } from "../components/notices";
+import { Help, PageHeader } from "../components/notices";
 import {
   attributesBody,
   fieldError,
@@ -22,8 +12,9 @@ import {
   type AttributeValue,
   type FieldValue,
 } from "../lib/catalogue";
+import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
-import { apiGet, apiPost, errorMessage, isApiMissing } from "../lib/sdk";
+import { apiGet, apiPost, errorMessage } from "../lib/sdk";
 
 type Payload = { attributes: AttributeDef[]; values: AttributeValue[] };
 const EMPTY = "__empty";
@@ -35,6 +26,7 @@ function Field(props: {
   onChange: (v: FieldValue) => void;
 }) {
   const { def, value, disabled, onChange } = props;
+  const { t } = useLang();
   const id = `attr-${def.id}`;
   if (def.type === "enum_multi") {
     const list = Array.isArray(value) ? value : [];
@@ -49,7 +41,7 @@ function Field(props: {
                 onChange(c ? [...list, o.value] : list.filter((v) => v !== o.value))
               }
             />
-            <Text size="small">{o.label.en}</Text>
+            <Text size="small">{t(o.label)}</Text>
           </label>
         ))}
       </div>
@@ -59,10 +51,10 @@ function Field(props: {
     const options =
       def.type === "boolean"
         ? [
-            { value: "true", label: "Yes · হ্যাঁ" },
-            { value: "false", label: "No · না" },
+            { value: "true", label: t({ en: "Yes", bn: "হ্যাঁ" }) },
+            { value: "false", label: t({ en: "No", bn: "না" }) },
           ]
-        : (def.options ?? []).map((o) => ({ value: o.value, label: o.label.en }));
+        : (def.options ?? []).map((o) => ({ value: o.value, label: t(o.label) }));
     const current = value === null || value === undefined ? EMPTY : String(value);
     return (
       <Select
@@ -99,13 +91,13 @@ function Field(props: {
 
 /** Spec values for the product's categories (#302), typed per attribute incl. multi-select. */
 const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) => {
+  const { t } = useLang();
   const { canAny } = usePermissions();
   const canEdit = canAny("catalogue.edit_content", "catalogue.edit");
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["product-attributes", product.id],
     queryFn: () => apiGet<Payload>(`/admin/products/${product.id}/attributes`),
-    retry: (n, e) => !isApiMissing(e) && n < 2,
   });
   const [fields, setFields] = useState<Record<string, FieldValue>>({});
   useEffect(() => {
@@ -120,7 +112,7 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
     mutationFn: () =>
       apiPost(`/admin/products/${product.id}/attributes`, attributesBody(defs, fields)),
     onSuccess: () => {
-      toast.success("Specifications saved");
+      toast.success(t({ en: "Specifications saved", bn: "স্পেসিফিকেশন সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["product-attributes", product.id] });
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -128,16 +120,14 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
 
   return (
     <Container className="divide-y p-0">
-      <div className="px-6 py-4">
-        <Heading level="h2">Specifications · স্পেসিফিকেশন</Heading>
-        <Help
-          en="These values drive the category filters and the spec table."
-          bn="এই তথ্য দিয়ে ক্যাটাগরির ফিল্টার ও স্পেসিফিকেশন টেবিল তৈরি হয়।"
-        />
-      </div>
-      {q.isError && isApiMissing(q.error) ? (
-        <ApiPending api="GET /admin/products/:id/attributes" />
-      ) : q.isError ? (
+      <PageHeader
+        title={{ en: "Specifications", bn: "স্পেসিফিকেশন" }}
+        help={{
+          en: "These values drive the category filters and the spec table.",
+          bn: "এই তথ্য দিয়ে ক্যাটাগরির ফিল্টার ও স্পেসিফিকেশন টেবিল তৈরি হয়।",
+        }}
+      />
+      {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
       ) : defs.length === 0 && q.data ? (
         <div className="px-6 py-4">
@@ -153,11 +143,8 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
             return (
               <div key={d.id} className="flex flex-col gap-y-1">
                 <Label id={`attr-${d.id}-label`} htmlFor={`attr-${d.id}`}>
-                  {d.label.en}
-                  {d.unit ? ` (${d.unit})` : ""}{" "}
-                  <span className="text-ui-fg-muted" lang="bn">
-                    · {d.label.bn}
-                  </span>
+                  {t(d.label)}
+                  {d.unit ? ` (${d.unit})` : ""}
                 </Label>
                 <Field
                   def={d}
@@ -167,7 +154,7 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
                 />
                 {err && (
                   <Text size="xsmall" className="text-ui-fg-error">
-                    {err}
+                    {t(err)}
                   </Text>
                 )}
               </div>
@@ -183,7 +170,7 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
             isLoading={save.isPending}
             onClick={() => save.mutate()}
           >
-            Save specifications
+            {t({ en: "Save specifications", bn: "স্পেসিফিকেশন সেভ করুন" })}
           </Button>
         </div>
       )}

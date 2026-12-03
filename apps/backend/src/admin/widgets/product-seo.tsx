@@ -1,19 +1,10 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProduct, DetailWidgetProps } from "@medusajs/framework/types";
-import {
-  Button,
-  Container,
-  Heading,
-  Input,
-  Label,
-  Switch,
-  Text,
-  Textarea,
-  toast,
-} from "@medusajs/ui";
+import { Button, Container, Input, Label, Switch, Text, Textarea, toast } from "@medusajs/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Help } from "../components/notices";
+import { Help, PageHeader } from "../components/notices";
+import { useLang } from "../lib/i18n";
 import { SEO_LIMITS, seoFromMetadata, seoPatch, type Seo } from "../lib/catalogue";
 import { usePermissions } from "../lib/permissions";
 import { apiPost, errorMessage } from "../lib/sdk";
@@ -24,6 +15,7 @@ import { apiPost, errorMessage } from "../lib/sdk";
  * `content.publish` (or `catalogue.edit`), as the server checks.
  */
 const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) => {
+  const { t } = useLang();
   const { can, canAny } = usePermissions();
   const qc = useQueryClient();
   const saved = seoFromMetadata(product.metadata);
@@ -36,7 +28,7 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
   const save = useMutation({
     mutationFn: () => apiPost(`/admin/products/${product.id}`, { metadata: patch! }),
     onSuccess: () => {
-      toast.success("SEO saved");
+      toast.success(t({ en: "SEO saved", bn: "SEO সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["product", product.id] });
       qc.invalidateQueries({ queryKey: ["products"] });
     },
@@ -54,17 +46,17 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
 
   return (
     <Container className="divide-y p-0">
-      <div className="px-6 py-4">
-        <Heading level="h2">Search engines (SEO)</Heading>
-        <Help
-          en="Leave empty to use the product name and description."
-          bn="ফাঁকা রাখলে পণ্যের নাম ও বিবরণ ব্যবহার হবে।"
-        />
-      </div>
+      <PageHeader
+        title={{ en: "Search engines (SEO)", bn: "সার্চ ইঞ্জিন (SEO)" }}
+        help={{
+          en: "Leave empty to use the product name and description.",
+          bn: "ফাঁকা রাখলে পণ্যের নাম ও বিবরণ ব্যবহার হবে।",
+        }}
+      />
       <div className="flex flex-col gap-y-3 px-6 py-4">
         <div className="flex flex-col gap-y-1">
           <div className="flex justify-between">
-            <Label htmlFor="seo_title">SEO title</Label>
+            <Label htmlFor="seo_title">{t({ en: "SEO title", bn: "SEO শিরোনাম" })}</Label>
             {counter("seo_title")}
           </div>
           <Input
@@ -76,7 +68,7 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
         </div>
         <div className="flex flex-col gap-y-1">
           <div className="flex justify-between">
-            <Label htmlFor="seo_description">SEO description</Label>
+            <Label htmlFor="seo_description">{t({ en: "SEO description", bn: "SEO বিবরণ" })}</Label>
             {counter("seo_description")}
           </div>
           <Textarea
@@ -89,7 +81,9 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
         </div>
         <div className="flex items-center justify-between gap-x-2">
           <div>
-            <Label htmlFor="seo_noindex">Hide from Google (noindex)</Label>
+            <Label htmlFor="seo_noindex">
+              {t({ en: "Hide from Google (noindex)", bn: "Google থেকে লুকান (noindex)" })}
+            </Label>
             <Help
               en="Only for pages that must not appear in search."
               bn="সার্চে দেখাতে না চাইলে চালু করুন।"
@@ -110,7 +104,7 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
               isLoading={save.isPending}
               onClick={() => save.mutate()}
             >
-              Save
+              {t({ en: "Save", bn: "সেভ করুন" })}
             </Button>
           </div>
         )}

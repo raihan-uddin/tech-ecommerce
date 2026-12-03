@@ -1,10 +1,11 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProductVariant, DetailWidgetProps } from "@medusajs/framework/types";
-import { Button, Container, Heading, Input, Label, Switch, Text, toast } from "@medusajs/ui";
+import { Button, Container, Input, Label, Switch, Text, toast } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Help } from "../components/notices";
+import { Help, PageHeader } from "../components/notices";
 import { parseTaka } from "../lib/catalogue";
+import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorMessage } from "../lib/sdk";
@@ -19,11 +20,12 @@ type Pricing = {
   margin_pct?: number | null;
 };
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({ label, children }: { label: Pair; children: React.ReactNode }) {
+  const { t } = useLang();
   return (
     <div className="flex items-center justify-between gap-x-4">
       <Text size="small" className="text-ui-fg-subtle">
-        {label}
+        {t(label)}
       </Text>
       <div className="text-right">{children}</div>
     </div>
@@ -36,6 +38,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  * cost editable only with `cost.edit` (Owner).
  */
 const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductVariant>) => {
+  const { t } = useLang();
   const { can } = usePermissions();
   const qc = useQueryClient();
   const key = ["variant-pricing", variant.id];
@@ -55,23 +58,28 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
     setCost(p.cost_amount === null || p.cost_amount === undefined ? "" : String(p.cost_amount));
   }, [p]);
 
-  const done = (msg: string) => () => {
-    toast.success(msg);
+  const done = (msg: Pair) => () => {
+    toast.success(t(msg));
     qc.invalidateQueries({ queryKey: key });
   };
+  // POST /admin/variants/:id/pricing (#696) answers like GET; switching call for price on also
+  // removes the variant's cash price on the server.
   const saveInfo = useMutation({
     mutationFn: () =>
-      apiPost(`/admin/variants/${variant.id}/pricing`, {
+      apiPost<{ pricing: Pricing }>(`/admin/variants/${variant.id}/pricing`, {
         card_amount: parseTaka(card) ?? null,
         call_for_price: cfp,
       }),
-    onSuccess: done("Price info saved"),
+    onSuccess: (res) => {
+      qc.setQueryData(key, res);
+      done({ en: "Price info saved", bn: "দামের তথ্য সেভ হয়েছে" })();
+    },
     onError: (e) => toast.error(errorMessage(e)),
   });
   const saveCost = useMutation({
     mutationFn: () =>
       apiPost(`/admin/variants/${variant.id}/cost`, { cost_amount: parseTaka(cost) as number }),
-    onSuccess: done("Cost price saved"),
+    onSuccess: done({ en: "Cost price saved", bn: "ক্রয়মূল্য সেভ হয়েছে" }),
     onError: (e) => toast.error(errorMessage(e)),
   });
 
@@ -84,39 +92,39 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
 
   return (
     <Container className="divide-y p-0">
-      <div className="px-6 py-4">
-        <Heading level="h2">Price info · দামের তথ্য</Heading>
-      </div>
+      <PageHeader title={{ en: "Price info", bn: "দামের তথ্য" }} />
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
       ) : !p ? null : (
         <div className="flex flex-col gap-y-3 px-6 py-4">
-          <Row label="Cash price · নগদ দাম">
+          <Row label={{ en: "Cash price", bn: "নগদ দাম" }}>
             <Text size="small">{formatTaka(p.amount)}</Text>
           </Row>
           {canEditPrices ? (
             <>
               <div className="flex flex-col gap-y-1">
-                <Label htmlFor="card_amount">Card price · কার্ডে দাম</Label>
+                <Label htmlFor="card_amount">{t({ en: "Card price", bn: "কার্ডে দাম" })}</Label>
                 <Input
                   id="card_amount"
                   inputMode="numeric"
-                  placeholder="Empty = no card price"
+                  placeholder={t({ en: "Empty = no card price", bn: "ফাঁকা = কার্ডে দাম নেই" })}
                   value={card}
                   onChange={(e) => setCard(e.target.value)}
                 />
                 {cardParsed === undefined && (
                   <Text size="xsmall" className="text-ui-fg-error">
-                    Whole taka only
+                    {t({ en: "Whole taka only", bn: "শুধু পূর্ণ টাকা লিখুন" })}
                   </Text>
                 )}
               </div>
               <div className="flex items-center justify-between">
                 <div>
-                  <Label htmlFor="call_for_price">Call for price</Label>
+                  <Label htmlFor="call_for_price">
+                    {t({ en: "Call for price", bn: "দাম জানতে কল করুন" })}
+                  </Label>
                   <Help
-                    en="Hides the price and Add to cart; shoppers call you."
-                    bn="দাম ও কার্টে যোগ বোতাম লুকায়; ক্রেতা ফোন করবেন।"
+                    en="Hides the price and Add to cart; shoppers call you. Switching it on removes the cash price; set it again in the price editor."
+                    bn="দাম ও কার্টে যোগ বোতাম লুকায়; ক্রেতা ফোন করবেন। চালু করলে নগদ দাম মুছে যায়; পরে দাম এডিটরে আবার দিন।"
                   />
                 </div>
                 <Switch id="call_for_price" checked={cfp} onCheckedChange={setCfp} />
@@ -128,17 +136,19 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
                   isLoading={saveInfo.isPending}
                   onClick={() => saveInfo.mutate()}
                 >
-                  Save price info
+                  {t({ en: "Save price info", bn: "দামের তথ্য সেভ করুন" })}
                 </Button>
               </div>
             </>
           ) : (
             <>
-              <Row label="Card price · কার্ডে দাম">
+              <Row label={{ en: "Card price", bn: "কার্ডে দাম" }}>
                 <Text size="small">{formatTaka(p.card_amount)}</Text>
               </Row>
-              <Row label="Call for price">
-                <Text size="small">{p.call_for_price ? "Yes" : "No"}</Text>
+              <Row label={{ en: "Call for price", bn: "দাম জানতে কল করুন" }}>
+                <Text size="small">
+                  {p.call_for_price ? t({ en: "Yes", bn: "হ্যাঁ" }) : t({ en: "No", bn: "না" })}
+                </Text>
               </Row>
             </>
           )}
@@ -147,7 +157,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
               {can("cost.edit") ? (
                 <div className="flex items-end gap-x-2">
                   <div className="flex flex-1 flex-col gap-y-1">
-                    <Label htmlFor="cost_amount">Cost price · ক্রয়মূল্য</Label>
+                    <Label htmlFor="cost_amount">{t({ en: "Cost price", bn: "ক্রয়মূল্য" })}</Label>
                     <Input
                       id="cost_amount"
                       inputMode="numeric"
@@ -162,15 +172,15 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
                     isLoading={saveCost.isPending}
                     onClick={() => saveCost.mutate()}
                   >
-                    Save cost
+                    {t({ en: "Save cost", bn: "ক্রয়মূল্য সেভ করুন" })}
                   </Button>
                 </div>
               ) : (
-                <Row label="Cost price · ক্রয়মূল্য">
+                <Row label={{ en: "Cost price", bn: "ক্রয়মূল্য" }}>
                   <Text size="small">{formatTaka(p.cost_amount)}</Text>
                 </Row>
               )}
-              <Row label="Margin · মার্জিন">
+              <Row label={{ en: "Margin", bn: "মার্জিন" }}>
                 <Text size="small">{p.margin_pct === null ? "—" : `${p.margin_pct}%`}</Text>
               </Row>
               <Help
