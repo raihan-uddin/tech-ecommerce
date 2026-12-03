@@ -7,6 +7,7 @@
 |---|---|
 | What it looks like | Figma `XlHxTqtXj2tf95Hhx6WPWV`: **283:1159** (desktop master), 283:1160 (mobile/tablet), 142:2 (admin, **B · Modern**), 283:1161 (package builder), 47:19608 (design system) |
 | How it behaves | `docs/*.md` specs |
+| What we build with | `docs/TECH-STACK.md` |
 | What to do next | GitHub issues (epics → sub-issues), milestones = slices |
 | Where we are | `docs/HANDOFF.md` |
 
@@ -27,17 +28,26 @@
   data/ docs/ tools/
   ```
 
-## 3. Roles
-| Role | Who | Does |
-|---|---|---|
-| Lead | main session | Picks the slice, writes acceptance criteria, splits work, reviews, updates HANDOFF |
-| Backend | agent, own worktree | Medusa modules, APIs, import, integrations |
-| Storefront / Admin | agent(s), own worktree | Pages from Figma on tokens and real APIs |
-| Reviewer / QA | short-lived agents | `ecc:code-reviewer`, `ecc:typescript-reviewer`, `ecc:security-reviewer` (auth, checkout, payments), Playwright end-to-end tests |
-| SEO | `claude-seo:*` | Audit per public page type, once it exists |
-| Owner | the user | Approves slice scope, checks in the browser, **merges PRs** |
+## 3. Roles: the team
+Agent definitions live in `.claude/agents/`. Each one reads HANDOFF and this file first, works only on the issues it is given, uses its own branch (and worktree when several run at once), and never merges to `main`.
 
-At most 3 agents in parallel. Each code-writing agent uses `isolation: "worktree"`.
+| Member | Agent | Owns | Issue labels |
+|---|---|---|---|
+| **Owner** | you | Scope approval, decisions (#1), browser check, **merging PRs** | all |
+| **Lead** | main Claude session | Picks the slice, splits work, briefs agents, reviews results, keeps HANDOFF current | all |
+| Backend engineer | `backend-engineer` | Medusa modules, workflows, APIs, RBAC, audit log, settings | `area:backend` |
+| Storefront engineer | `storefront-engineer` | Customer pages from Figma 283:1159/283:1160, `/bn`, page SEO, performance | `area:storefront` |
+| Admin engineer | `admin-engineer` | Medusa admin extensions + Payload admin (launch); B · Modern admin (P4) | `area:admin` |
+| Integrations engineer | `integrations-engineer` | Payments, couriers, SMS/email, analytics, Package Builder engine | `area:integration`, `area:builder` |
+| Data engineer | `data-engineer` | ERP import, catalogue cleanup and research, photos, stock count | `area:data` |
+| DevOps engineer | `devops-engineer` | Monorepo, Docker, CI/CD, VPS, Cloudflare, R2, backups, secrets, access | `area:infra` |
+| QA engineer | `qa-engineer` | Playwright end-to-end, Figma visual check, accessibility, performance (tests only) | before review |
+| Reviewer | `project-reviewer` (read-only), plus `ecc:security-reviewer` for auth/checkout/payments | PR review against issue and project rules | every PR |
+| SEO | `claude-seo:*` agents | Audits per public page type once pages exist | `area:seo` |
+
+**How a slice runs:** Lead picks the milestone's epic → backend-engineer (API first) → storefront-engineer and/or admin-engineer in parallel worktrees → qa-engineer → project-reviewer → fixes → PR → **Owner merges**. At most 3 code-writing agents at once.
+
+Tech stack: `docs/TECH-STACK.md`.
 
 ## 4. The slice loop
 1. **Scope:** pick the epic for the current milestone. Confirm the Figma frames and the acceptance criteria in the issue. Owner approves if scope changed.
