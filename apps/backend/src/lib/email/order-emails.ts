@@ -2,7 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { readShipment } from "../shipments";
-import type { Locale, OrderEmailData, TemplateId } from "./templates";
+import type { BACK_IN_STOCK, Locale, OrderEmailData, TemplateId } from "./templates";
 
 /**
  * Order emails (#487): builds the template data from an order and queues the email through
@@ -10,6 +10,9 @@ import type { Locale, OrderEmailData, TemplateId } from "./templates";
  * it never blocks order placement. Each email has an idempotency key: an email that was sent
  * is never sent again; a failed one is retried by the `retry-failed-emails` job.
  */
+
+/** A failed email is sent at most this many times (`retry-failed-emails`, every 10 minutes). */
+export const MAX_EMAIL_ATTEMPTS = 6;
 
 const ORDER_FIELDS = [
   "id",
@@ -225,15 +228,17 @@ export type EmailRef = {
   fulfillment_id?: string; // shipped email (#624): courier + tracking read at send time
 };
 
+/** A back-in-stock email (#496) stores the stock alert's id instead of an order's. */
+export type StockAlertRef = { stock_alert_id: string; locale: Locale };
+
 export type QueuedEmail = {
   to: string;
-  template: TemplateId;
-  ref: EmailRef;
   /** Same key = same email: sent once, retried only while it has failed. */
   idempotency_key: string;
   trigger: string;
-};
-
+} & (
+  { template: TemplateId; ref: EmailRef } | { template: typeof BACK_IN_STOCK; ref: StockAlertRef }
+);
 /** Queues one email. Never throws: a failure is stored on the notification and retried later. */
 export async function queueEmail(container: MedusaContainer, email: QueuedEmail) {
   try {
@@ -244,8 +249,9 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
       data: email.ref,
       idempotency_key: email.idempotency_key,
       trigger_type: email.trigger,
-      resource_id: email.ref.order_id,
-      resource_type: "order",
+      ...("order_id" in email.ref
+        ? { resource_id: email.ref.order_id, resource_type: "order" }
+        : { resource_id: email.ref.stock_alert_id, resource_type: "stock_alert" }),
     });
   } catch (err) {
     container

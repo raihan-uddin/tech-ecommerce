@@ -88,6 +88,13 @@ const T = {
       `We received a request to reset the password of your account. The link below works once, within ${min} minutes.`,
     resetButton: "Choose a new password",
     resetIgnore: "If you did not ask for this, ignore this email. Your password stays the same.",
+    backSubject: (title: string) => `Back in stock: ${title}`,
+    backHeading: "It's back in stock",
+    backBody: (title: string) => `${title} is available to order again.`,
+    price: "Price",
+    viewProduct: "View product",
+    backWhy:
+      "You asked us to email you when this product is back in stock. We won't send another email for this request.",
   },
   bn: {
     placedSubject: (n: number) => `অর্ডার #${n} গ্রহণ করা হয়েছে`,
@@ -128,6 +135,13 @@ const T = {
     resetButton: "নতুন পাসওয়ার্ড দিন",
     resetIgnore:
       "আপনি যদি এই অনুরোধ না করে থাকেন, তাহলে ইমেইলটি উপেক্ষা করুন। আপনার পাসওয়ার্ড বদলাবে না।",
+    backSubject: (title: string) => `স্টকে এসেছে: ${title}`,
+    backHeading: "পণ্যটি আবার স্টকে এসেছে",
+    backBody: (title: string) => `${title} এখন আবার অর্ডার করা যাবে।`,
+    price: "দাম",
+    viewProduct: "পণ্যটি দেখুন",
+    backWhy:
+      "পণ্যটি স্টকে এলে ইমেইলে জানাতে আপনি অনুরোধ করেছিলেন। এই অনুরোধের জন্য আমরা আর কোনো ইমেইল পাঠাব না।",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -329,6 +343,37 @@ export function renderPasswordReset(
       { p: t.resetBody(data.ttl_minutes) },
       { link: { label: t.resetButton, href: data.reset_url } },
       { p: t.resetIgnore },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/** The queued back-in-stock email of a "notify me" sign-up (#496). Not an order template. */
+export const BACK_IN_STOCK = "back-in-stock";
+
+export type BackInStockData = {
+  locale: Locale;
+  store: OrderEmailData["store"];
+  /** `price` in whole BDT, null when call for price or unpriced; `url` is the product page. */
+  product: { title: string; price: number | null; url: string };
+};
+
+export function renderBackInStock(
+  data: BackInStockData,
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const locale: Locale = data.locale === "bn" ? "bn" : "en";
+  const t = T[locale];
+  const { title, price, url } = data.product;
+  return render(
+    locale,
+    t.backSubject(title),
+    [
+      { h: t.backHeading },
+      { p: t.backBody(title) },
+      ...(price !== null ? [{ rows: [[t.price, formatPrice(price)]] as [string, string][] }] : []),
+      { link: { label: t.viewProduct, href: url } },
+      { p: t.backWhy },
       ...contact(t, data.store, false),
     ],
     data.store,
