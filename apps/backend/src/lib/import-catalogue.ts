@@ -145,14 +145,16 @@ export function publicMetadata(
   importStatus: ProductStatus,
   copyApproved = false,
 ) {
-  // `seo_noindex` is set below, from the reasons: a merged file built before the copy was
-  // approved still carries the flag.
+  const reasons = noindexReasons(p, copyApproved);
+  // A merged file built before the copy was approved still carries `seo_noindex`: dropped when
+  // the approval leaves no reason for it.
+  const lifted = copyApproved && reasons.length === 0;
   const extra = Object.fromEntries(
     Object.entries(p.metadata).filter(
-      ([k]) => k !== "seo_noindex" && (PUBLIC_METADATA_KEYS as readonly string[]).includes(k),
+      ([k]) =>
+        !(lifted && k === "seo_noindex") && (PUBLIC_METADATA_KEYS as readonly string[]).includes(k),
     ),
   );
-  const reasons = noindexReasons(p, copyApproved);
   return {
     ...extra,
     model_number: p.model_number,
@@ -161,7 +163,7 @@ export function publicMetadata(
     key_specs: p.content?.key_specs ?? {},
     features: p.content?.features ?? [],
     import_status: importStatus,
-    ...(reasons.length ? { seo_noindex: true, seo_noindex_auto: reasons } : {}),
+    ...(reasons.length ? { seo_noindex_auto: reasons } : {}),
   };
 }
 
