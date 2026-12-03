@@ -24,7 +24,7 @@ export type FooterT = Awaited<ReturnType<typeof getTranslations<"footer">>>;
 export type DaysT = Awaited<ReturnType<typeof getTranslations<"days">>>;
 
 const link =
-  "rounded-xs text-body text-fg-muted hover:text-fg-inverse hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  "rounded-xs text-body text-fg-inverse/75 hover:text-fg-inverse hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 const SOCIAL = ["facebook", "youtube", "instagram", "tiktok", "linkedin"] as const;
 const SOCIAL_NAMES: Record<(typeof SOCIAL)[number], string> = {
@@ -108,7 +108,7 @@ export function Footer({
               </span>
               <span className="flex flex-col gap-0.5">
                 <span className="text-body font-semibold">{h.title}</span>
-                <span className="text-caption text-fg-muted">{h.text}</span>
+                <span className="text-caption text-fg-inverse/75">{h.text}</span>
               </span>
             </li>
           ))}
@@ -119,7 +119,7 @@ export function Footer({
         <div className="flex flex-col gap-3.5">
           <Logo logo={logo} name={name} surface="dark" height={40} loading="lazy" />
           {pickL10n(s?.tagline, locale) ? (
-            <p className="text-body text-fg-muted">{pickL10n(s?.tagline, locale)}</p>
+            <p className="text-body text-fg-inverse/75">{pickL10n(s?.tagline, locale)}</p>
           ) : null}
           <address className="flex flex-col gap-3 text-body not-italic">
             {s?.hotline ? (
@@ -201,7 +201,7 @@ export function Footer({
           {hours.length ? (
             <li className="mt-2">
               <h3 className="text-body font-semibold">{t("hours")}</h3>
-              <dl className="mt-1 grid grid-cols-2 gap-x-3 text-caption text-fg-muted">
+              <dl className="mt-1 grid grid-cols-2 gap-x-3 text-caption text-fg-inverse/75">
                 {hours.map((h) => (
                   <div key={h.day} className="contents">
                     <dt>{days(h.day as Weekday)}</dt>
@@ -212,7 +212,7 @@ export function Footer({
                 ))}
               </dl>
               {pickL10n(s?.holiday_note, locale) ? (
-                <p className="mt-1 text-caption text-fg-muted">
+                <p className="mt-1 text-caption text-fg-inverse/75">
                   {pickL10n(s?.holiday_note, locale)}
                 </p>
               ) : null}
@@ -240,7 +240,7 @@ export function Footer({
 
       <div className="border-t border-line-strong">
         <div className="mx-auto flex max-w-page flex-col gap-4 px-gutter pt-5.5 pb-6.5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-col gap-1.5 text-fg-muted">
+          <div className="flex flex-col gap-1.5 text-fg-inverse/75">
             <p className="text-body font-medium">{t("rights", { year, name: legalName })}</p>
             {legal.length ? (
               <dl aria-label={t("legal")} className="flex flex-wrap gap-x-4 gap-y-1 text-caption">
@@ -254,7 +254,7 @@ export function Footer({
             ) : null}
           </div>
           <div className="flex flex-col gap-2.5 lg:items-end">
-            <p className="text-caption font-semibold tracking-wide text-fg-muted uppercase">
+            <p className="text-caption font-semibold tracking-wide text-fg-inverse/75 uppercase">
               {t("weAccept")}
             </p>
             <ul className="flex flex-wrap gap-2">
