@@ -68,6 +68,7 @@ export function AddressFields({
       <Select
         label={labels.division}
         name={`${name}.division`}
+        autoComplete="address-level1"
         required={required}
         placeholder={labels.choose}
         options={toOptions(BD_DIVISIONS, locale)}
@@ -78,6 +79,7 @@ export function AddressFields({
       <Select
         label={labels.district}
         name={`${name}.district`}
+        autoComplete="address-level2"
         required={required}
         placeholder={labels.choose}
         options={toOptions(districtsOf(v.division ?? ""), locale)}
@@ -90,6 +92,7 @@ export function AddressFields({
         <Select
           label={labels.area}
           name={`${name}.area`}
+          autoComplete="address-level3"
           required={required}
           placeholder={labels.choose}
           options={areaOptions}
@@ -101,6 +104,7 @@ export function AddressFields({
         <Input
           label={labels.area}
           name={`${name}.area`}
+          autoComplete="address-level3"
           required={required}
           value={v.area ?? ""}
           disabled={!v.district}

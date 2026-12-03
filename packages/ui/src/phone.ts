@@ -17,7 +17,10 @@ export function toLatinDigits(s: string): string {
  * number. Use on blur / submit; the backend validates again.
  */
 export function normalizeBdMobile(input: string): string | null {
-  let s = toLatinDigits(input).replace(/[\s\-().]/g, "");
+  // zero-width space / non-joiner / joiner (U+200B-U+200D) come from copy-paste
+  let s = toLatinDigits(input)
+    .replace(/\u200B|\u200C|\u200D/g, "")
+    .replace(/[\s\-().]/g, "");
   if (s.startsWith("+")) s = s.slice(1);
   if (s.startsWith("880")) s = s.slice(3);
   else if (s.startsWith("0088")) s = s.slice(5);

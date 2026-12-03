@@ -7,7 +7,7 @@ export type PhoneInputProps = Omit<InputProps, "type" | "inputMode" | "prefix">;
 
 /**
  * BD mobile number field (checkout T-07, login/register): 11 digits
- * "01XXXXXXXXX", numeric keypad, autofill as a national number. Validate
+ * "01XXXXXXXXX", phone keypad (inputMode tel, so "+" works), autofill as a national number. Validate
  * with `normalizeBdMobile` / `isValidBdMobile`; pass the translated error
  * ("Please enter a valid 11-digit mobile number"). Server component.
  */
@@ -15,9 +15,9 @@ export function PhoneInput({ placeholder = "01XXXXXXXXX", ...rest }: PhoneInputP
   return (
     <Input
       type="tel"
-      inputMode="numeric"
+      inputMode="tel"
       autoComplete="tel-national"
-      maxLength={16}
+      maxLength={20}
       placeholder={placeholder}
       {...rest}
     />

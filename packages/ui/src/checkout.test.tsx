@@ -18,6 +18,7 @@ describe("BD mobile numbers", () => {
     ["1712345678", "01712345678"],
     ["০১৭১২৩৪৫৬৭৮", "01712345678"],
     ["01312345678", "01312345678"],
+    ["017\u200B1234\u200C5678\u200D", "01712345678"],
   ])("%s -> %s", (input, out) => expect(normalizeBdMobile(input)).toBe(out));
   it.each(["0171234567", "017123456789", "01212345678", "02712345678", "abc", ""])(
     "rejects %s",
@@ -48,7 +49,8 @@ describe("PhoneInput", () => {
     );
     const input = screen.getByLabelText("Mobile number");
     expect(input).toHaveAttribute("type", "tel");
-    expect(input).toHaveAttribute("inputmode", "numeric");
+    expect(input).toHaveAttribute("inputmode", "tel");
+    expect(input).toHaveAttribute("maxlength", "20");
     expect(input).toHaveAttribute("autocomplete", "tel-national");
     expect(input).toHaveAttribute("placeholder", "01XXXXXXXXX");
     expect(screen.getByRole("alert")).toHaveTextContent("11-digit");
@@ -76,7 +78,9 @@ describe("AddressFields", () => {
         areas={(d) => (d === "dhaka" ? [{ value: "mirpur", label: "Mirpur" }] : undefined)}
       />,
     );
+    expect(screen.getByLabelText(/Division/)).toHaveAttribute("autocomplete", "address-level1");
     const district = screen.getByLabelText(/District/);
+    expect(district).toHaveAttribute("autocomplete", "address-level2");
     expect(district).toBeDisabled();
     await user.selectOptions(screen.getByLabelText(/Division/), "dhaka");
     expect(district).toBeEnabled();
