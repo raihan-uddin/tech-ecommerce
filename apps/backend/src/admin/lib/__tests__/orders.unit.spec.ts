@@ -1,5 +1,6 @@
 import {
   callBy,
+  codCallBody,
   codCalls,
   codStatus,
   courierName,
@@ -108,5 +109,17 @@ describe("manual courier", () => {
   it("reads the courier name from the fulfilment", () => {
     expect(courierName({ id: "f", metadata: { courier: "RedX" } })).toBe("RedX");
     expect(courierName({ id: "f" })).toBeNull();
+  });
+});
+
+describe("codCallBody (#760)", () => {
+  it("is null until a result is chosen, so Save call stays disabled", () => {
+    expect(codCallBody(null, "rang twice")).toBeNull();
+  });
+  it("sends the chosen result and the trimmed note", () => {
+    expect(codCallBody("no_answer", "  try after 5pm ")).toEqual({
+      outcome: "no_answer",
+      note: "try after 5pm",
+    });
   });
 });
