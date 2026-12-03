@@ -34,4 +34,6 @@ dc ps                                         # what is running, and is it healt
 dc logs --since 15m medusa-server             # also: medusa-worker, storefront, caddy, cloudflared
 ```
 
+Always go through `dc` or the scripts with the real env file. Do not leave a comment after an empty value in the env file: Docker Compose would take the comment as the value.
+
 Services: `postgres`, `redis`, `meilisearch`, `medusa-server`, `medusa-worker`, `storefront`, `caddy`, `cloudflared`.

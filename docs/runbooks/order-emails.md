@@ -23,16 +23,14 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 5. **Brevo dashboard** (client's account): transactional logs show each email as delivered, bounced or blocked; check the daily limit (300) has not been reached and the account is not suspended.
 6. **DNS.** Brevo → Domains must show the shop domain as authenticated. Send a test order to a Gmail inbox and open *Show original*: SPF, DKIM and DMARC must all say PASS (`infra/email-dns.md` §2–§3). A second SPF record on the domain breaks every sender.
 7. **Staff alerts only missing?** The addresses come from the `order_alerts` setting in admin.
-8. **Links in the email point to the wrong place?** They are built from `STOREFRONT_URL` in the backend's environment. See "Known problem".
+8. **Links in the email point to the wrong place?** They are built from `STOREFRONT_URL` in the backend's environment, which Compose sets to `https://<DOMAIN>`: check `DOMAIN` in the env file. (`STOREFRONT_INTERNAL_URL` is a different thing: the Docker-network address the backend calls for cache revalidation.)
 
 ## After it is fixed
 - Emails that failed in the last day and have attempts left go out by themselves within 10 minutes.
 - Emails past 6 attempts or older than a day are **not** sent again and there is no resend button. List the orders placed during the outage in the admin and have staff call or message those customers.
 - If the cause was the daily limit, the owner decides whether the client needs a bigger plan (a cost for the client's business, HANDOFF §2).
 
-## Known problem (4 Dec 2026)
-`infra/compose.prod.yaml` sets `STOREFRONT_URL` twice for the backend: once as the public address for email links, once as the internal address `http://storefront:3000` for cache revalidation. Docker Compose refuses the file because of the duplicate key, and whichever value is kept breaks the other use. This needs a fix before the first deploy; check a real order email on staging for correct links.
-
 ## Unverified
+- Links in a real order email on staging (the public and internal storefront addresses were split in #814; not yet seen on a host).
 - Where failed emails can be listed in the admin UI. The data is in Medusa's notification records (`/admin/notifications`, needs customer and order view rights).
 - Brevo's dashboard labels.

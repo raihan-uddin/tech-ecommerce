@@ -51,12 +51,13 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 | `REDIS_URL` | medusa | password-protected Redis |
 | `MEILI_MASTER_KEY` | meilisearch, deploy script | ≥ 16 bytes; only used to create the admin and search keys |
 | `MEILI_ADMIN_KEY` | medusa-worker | server only |
-| `MEILI_SEARCH_KEY` | storefront | public by design; limited to index `products` |
+| `MEILI_SEARCH_KEY` | storefront (Compose hands it over as `MEILISEARCH_SEARCH_KEY`, the name the app reads) | public by design; limited to index `products` |
 | `JWT_SECRET`, `COOKIE_SECRET` | medusa | rotate before launch (#124) |
 | `AUTH_MFA_ENCRYPTION_KEY` | medusa | core MFA |
 | `SETTINGS_ENCRYPTION_KEY` (64 hex), `SETTINGS_ENCRYPTION_KEY_VERSION` (+ `SETTINGS_ENCRYPTION_KEY_V<n>` during rotation) | medusa | AES-256-GCM for integration keys and secret settings (`src/lib/secrets/encryption.ts`, #432). **The owner keeps an encrypted offline copy**; if it is lost, every stored key must be re-entered |
 | `PAYLOAD_SECRET` | storefront | Payload session signing |
 | `REVALIDATE_SECRET` | worker, storefront | HMAC for `/api/revalidate` |
+| `STOREFRONT_URL` (public, `https://<DOMAIN>`), `STOREFRONT_INTERNAL_URL` (`http://storefront:3000`) | medusa | set by Compose, not in the env file: the public one goes into email and reset links, the internal one is where the backend calls `/api/revalidate` |
 | `MEDUSA_PUBLISHABLE_KEY` | storefront | created by the seed; not secret, but environment-specific |
 | `MEDUSA_BACKEND_URL` (internal `http://medusa-server:9000`), `NEXT_PUBLIC_BASE_URL`, `NEXT_PUBLIC_MEDIA_URL` | storefront | `NEXT_PUBLIC_*` are baked at build time per client (ADR 0004) |
 | `ADMIN_CORS`, `STORE_CORS`, `AUTH_CORS` | medusa | exact hostnames |

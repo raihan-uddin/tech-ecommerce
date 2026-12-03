@@ -63,6 +63,13 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
+      # The production stack must parse, and the example env file must satisfy every required
+      # variable (#814: a duplicate key once made the file unusable without anyone noticing).
+      - name: Production Compose file is valid
+        run: >-
+          RELEASE=v0.0.0 COMPOSE_PROFILES=storefront docker compose
+          -f infra/compose.prod.yaml --env-file infra/production.env.example config --quiet
+
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm format:check

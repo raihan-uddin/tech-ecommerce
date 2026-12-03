@@ -29,15 +29,20 @@ x-backend-env: &backend-env
   # Encrypts integration keys stored in the DB (#432); losing it loses those keys.
   SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:?}
   SETTINGS_ENCRYPTION_KEY_VERSION: ${SETTINGS_ENCRYPTION_KEY_VERSION:-1}
-  # Links in customer emails (#487).
+  # Old keys while a rotation is under way (decrypt only; see production.env.example).
+  SETTINGS_ENCRYPTION_KEY_V1: ${SETTINGS_ENCRYPTION_KEY_V1:-}
+  SETTINGS_ENCRYPTION_KEY_V2: ${SETTINGS_ENCRYPTION_KEY_V2:-}
+  SETTINGS_ENCRYPTION_KEY_V3: ${SETTINGS_ENCRYPTION_KEY_V3:-}
+  # Public address: links in customer emails and password-reset links (#487, #213).
   STOREFRONT_URL: https://${DOMAIN:?}
   STORE_CORS: ${STORE_CORS:?}
   ADMIN_CORS: ${ADMIN_CORS:?}
   AUTH_CORS: ${AUTH_CORS:?}
   MEILISEARCH_HOST: http://meilisearch:7700
   MEILISEARCH_API_KEY: ${MEILI_ADMIN_KEY:-}
-  # Settings saves tell the storefront to drop its cache (signed with the shared secret).
-  STOREFRONT_URL: http://storefront:3000
+  # Settings, stock and price changes tell the storefront to drop its cache (signed with the
+  # shared secret), over the Docker network: the public host does not serve /api.
+  STOREFRONT_INTERNAL_URL: http://storefront:3000
   REVALIDATE_SECRET: ${REVALIDATE_SECRET:?}
   # R2 (S3 API). Public media bucket + a PRIVATE bucket for exports and private files, served
   # only through short-lived presigned URLs (security review M4). Token scoped to these buckets.
@@ -167,7 +172,8 @@ services:
       PAYLOAD_SECRET: ${PAYLOAD_SECRET:-}
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
       MEILISEARCH_HOST: http://meilisearch:7700
-      MEILI_SEARCH_KEY: ${MEILI_SEARCH_KEY:-}
+      # The env file calls it MEILI_SEARCH_KEY (deploy.sh prints it under that name).
+      MEILISEARCH_SEARCH_KEY: ${MEILI_SEARCH_KEY:-}
       # Error tracking (#30), as for the backend.
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${COMPOSE_PROJECT_NAME:-}
