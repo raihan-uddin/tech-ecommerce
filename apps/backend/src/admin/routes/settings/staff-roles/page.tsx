@@ -106,7 +106,7 @@ function RoleSelect(props: { roles: RoleInfo[]; value: string; onChange: (v: str
   return (
     <Select value={props.value} onValueChange={props.onChange}>
       <Select.Trigger>
-        <Select.Value placeholder={t({ en: "Pick a role", bn: "ভূমিকা বেছে নিন" })} />
+        <Select.Value placeholder={t({ en: "Pick a role", bn: "রোল বেছে নিন" })} />
       </Select.Trigger>
       <Select.Content>
         {props.roles.map((r) => (
@@ -140,11 +140,11 @@ function InviteDrawer({ roles }: { roles: RoleInfo[] }) {
   return (
     <Drawer open={open} onOpenChange={setOpen}>
       <Drawer.Trigger asChild>
-        <Button size="small">{t({ en: "Invite staff", bn: "কর্মী আমন্ত্রণ করুন" })}</Button>
+        <Button size="small">{t({ en: "Invite staff", bn: "স্টাফ আমন্ত্রণ করুন" })}</Button>
       </Drawer.Trigger>
       <Drawer.Content>
         <Drawer.Header>
-          <Drawer.Title>{t({ en: "Invite staff", bn: "কর্মী আমন্ত্রণ" })}</Drawer.Title>
+          <Drawer.Title>{t({ en: "Invite staff", bn: "স্টাফ আমন্ত্রণ" })}</Drawer.Title>
         </Drawer.Header>
         <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
           <div className="flex flex-col gap-y-1">
@@ -157,7 +157,7 @@ function InviteDrawer({ roles }: { roles: RoleInfo[] }) {
             />
           </div>
           <div className="flex flex-col gap-y-1">
-            <Label>{t({ en: "Role", bn: "ভূমিকা" })}</Label>
+            <Label>{t({ en: "Role", bn: "রোল" })}</Label>
             <RoleSelect roles={roles} value={roleKey} onChange={setRoleKey} />
           </div>
           {role && <RolePreview role={role} />}
@@ -192,7 +192,7 @@ function ChangeRoleDrawer(props: {
   const save = useMutation({
     mutationFn: () => apiPost(`/admin/users/${props.row.id}/role`, { role: roleKey }),
     onSuccess: () => {
-      toast.success(t({ en: "Role changed", bn: "ভূমিকা বদলানো হয়েছে" }));
+      toast.success(t({ en: "Role changed", bn: "রোল বদলানো হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["staff"] });
       props.onOpenChange(false);
     },
@@ -203,7 +203,7 @@ function ChangeRoleDrawer(props: {
       <Drawer.Content>
         <Drawer.Header>
           <Drawer.Title>
-            {t({ en: "Change role", bn: "ভূমিকা বদলান" })}: {displayName(props.row)}
+            {t({ en: "Change role", bn: "রোল বদলান" })}: {displayName(props.row)}
           </Drawer.Title>
         </Drawer.Header>
         <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
@@ -271,7 +271,7 @@ function StaffTableRow(props: {
         }),
         description: t({
           en: "They are signed out at once and cannot use the admin until switched on again.",
-          bn: "সঙ্গে সঙ্গে সাইন আউট হবেন এবং আবার চালু না করা পর্যন্ত অ্যাডমিন ব্যবহার করতে পারবেন না।",
+          bn: "সঙ্গে সঙ্গে লগআউট হয়ে যাবেন এবং আবার চালু না করা পর্যন্ত অ্যাডমিন ব্যবহার করতে পারবেন না।",
         }),
         confirmText: t({ en: "Switch off", bn: "বন্ধ করুন" }),
         cancelText: t({ en: "Cancel", bn: "বাতিল" }),
@@ -302,7 +302,7 @@ function StaffTableRow(props: {
           "—"
         ) : (
           <Badge color="orange" size="2xsmall">
-            {t({ en: "No role yet", bn: "এখনো ভূমিকা নেই" })}
+            {t({ en: "No role yet", bn: "এখনো রোল দেওয়া হয়নি" })}
           </Badge>
         )}
         {actions.note && (
@@ -337,7 +337,7 @@ function StaffTableRow(props: {
               <IconButton
                 size="small"
                 variant="transparent"
-                aria-label={t({ en: "Actions", bn: "কাজ" })}
+                aria-label={t({ en: "Actions", bn: "অপশন" })}
               >
                 <EllipsisHorizontal />
               </IconButton>
@@ -345,7 +345,7 @@ function StaffTableRow(props: {
             <DropdownMenu.Content>
               {actions.changeRole && (
                 <DropdownMenu.Item onClick={() => setEditing(true)}>
-                  {t({ en: "Change role", bn: "ভূমিকা বদলান" })}
+                  {t({ en: "Change role", bn: "রোল বদলান" })}
                 </DropdownMenu.Item>
               )}
               {/* While the staff API is pending the on/off state is unknown: offer both. */}
@@ -405,7 +405,7 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
         title={{ en: "Waiting invites", bn: "অপেক্ষায় থাকা আমন্ত্রণ" }}
         help={{
           en: "People who have not accepted yet. They get the chosen role when they accept; check it above afterwards.",
-          bn: "যাঁরা এখনো আমন্ত্রণ গ্রহণ করেননি। গ্রহণ করলে বেছে নেওয়া ভূমিকা পাবেন; পরে ওপরে মিলিয়ে দেখুন।",
+          bn: "যাঁরা এখনো আমন্ত্রণ গ্রহণ করেননি। গ্রহণ করলে বেছে নেওয়া রোল পাবেন; পরে ওপরের তালিকায় মিলিয়ে দেখুন।",
         }}
         langSwitch={false}
       />
@@ -477,10 +477,10 @@ const StaffRolesPage = () => {
     <div className="flex flex-col gap-y-3">
       <Container className="divide-y p-0">
         <PageHeader
-          title={{ en: "Roles & staff", bn: "ভূমিকা ও কর্মী" }}
+          title={{ en: "Roles & staff", bn: "রোল ও স্টাফ" }}
           help={{
             en: "Each person has one role. The role decides what they can see and change.",
-            bn: "প্রত্যেকের একটি ভূমিকা থাকে। ভূমিকা অনুযায়ী তিনি কী দেখতে ও বদলাতে পারবেন তা ঠিক হয়।",
+            bn: "প্রত্যেকের একটি রোল থাকে। রোল অনুযায়ী তিনি কী দেখতে ও বদলাতে পারবেন তা ঠিক হয়।",
           }}
           actions={assignable.length > 0 && <InviteDrawer roles={inviteRoles(assignable)} />}
         />
@@ -494,7 +494,7 @@ const StaffRolesPage = () => {
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Name", bn: "নাম" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Role", bn: "ভূমিকা" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Role", bn: "রোল" })}</Table.HeaderCell>
               <Table.HeaderCell>{t({ en: "Account on", bn: "অ্যাকাউন্ট চালু" })}</Table.HeaderCell>
               <Table.HeaderCell />
             </Table.Row>

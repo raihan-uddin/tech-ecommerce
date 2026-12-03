@@ -65,7 +65,7 @@ export function rowActions(
       toggleActive: false,
       note: {
         en: "Only active Owner: give someone else the Owner role first.",
-        bn: "একমাত্র সক্রিয় মালিক: আগে অন্য কাউকে মালিকের ভূমিকা দিন।",
+        bn: "একমাত্র সক্রিয় মালিক: আগে অন্য কাউকে মালিকের রোল দিন।",
       },
     };
   }

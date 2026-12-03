@@ -20,6 +20,9 @@ importers:
 
   apps/backend:
     dependencies:
+      '@fontsource/hind-siliguri':
+        specifier: 5.3.0
+        version: 5.3.0
       '@medusajs/admin-sdk':
         specifier: 2.23.1
         version: 2.23.1
@@ -50,6 +53,9 @@ importers:
       '@technova/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
+      '@technova/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       ioredis:
         specifier: 6.1.1
         version: 6.1.1

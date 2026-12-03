@@ -1,0 +1,10 @@
+/* Hind Siliguri for বাংলা on our admin screens (glossary rule 8), self-hosted from
+   @fontsource, no CDN. Stack and line height as `FONT.sans` in packages/tokens/src/scales.ts:
+   Inter keeps Latin text and digits, Hind Siliguri takes Bangla. */
+@import "@fontsource/hind-siliguri/bengali-400.css";
+@import "@fontsource/hind-siliguri/bengali-500.css";
+
+:lang(bn) {
+  font-family: "Inter", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.6;
+}
