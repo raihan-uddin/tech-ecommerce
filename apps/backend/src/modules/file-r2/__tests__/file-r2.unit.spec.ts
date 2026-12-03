@@ -1,0 +1,88 @@
+import R2FileProviderService, { PRIVATE_PREFIX, type R2FileOptions } from "../service";
+
+const bucket = (name: string) => ({
+  endpoint: "https://r2.example",
+  bucket: name,
+  access_key_id: "id",
+  secret_access_key: "secret",
+});
+const options: R2FileOptions = {
+  public: { ...bucket("shop-media"), file_url: "https://media.example" },
+  private: bucket("shop-private"),
+};
+
+function setup(opts = options) {
+  const made: Record<string, unknown>[] = [];
+  const fake = (name: string) => ({
+    upload: jest.fn(async () => ({ url: `${name}-url`, key: `${name}-key` })),
+    delete: jest.fn(async () => undefined),
+    getPresignedDownloadUrl: jest.fn(async () => `${name}-presigned`),
+    getPresignedUploadUrl: jest.fn(async () => ({ url: `${name}-up`, key: "k" })),
+    getUploadStream: jest.fn(),
+    getDownloadStream: jest.fn(),
+    getAsBuffer: jest.fn(),
+  });
+  const pub = fake("public");
+  const priv = fake("private");
+  const service = new R2FileProviderService({ logger: console as never }, opts, (o) => {
+    made.push(o);
+    return (o.prefix === PRIVATE_PREFIX ? priv : pub) as never;
+  });
+  return { service, pub, priv, made };
+}
+
+describe("R2 file provider (#22)", () => {
+  it("private bucket: prefix, no public URL, short presigned URLs, no ACL headers", () => {
+    const { made } = setup();
+    expect(made).toEqual([
+      { ...options.public, acl: false },
+      {
+        ...options.private,
+        file_url: "r2-private://shop-private",
+        prefix: "private/",
+        acl: false,
+        download_file_duration: 300,
+      },
+    ]);
+  });
+
+  it("routes by access on upload and by key prefix afterwards", async () => {
+    const { service, pub, priv } = setup();
+    await service.upload({
+      filename: "a.csv",
+      mimeType: "text/csv",
+      content: "",
+      access: "private",
+    });
+    await service.upload({
+      filename: "a.jpg",
+      mimeType: "image/jpeg",
+      content: "",
+      access: "public",
+    });
+    expect(priv.upload).toHaveBeenCalledTimes(1);
+    expect(pub.upload).toHaveBeenCalledTimes(1);
+
+    expect(await service.getPresignedDownloadUrl({ fileKey: "private/export-1.csv" })).toBe(
+      "private-presigned",
+    );
+    expect(await service.getPresignedDownloadUrl({ fileKey: "products/cam.jpg" })).toBe(
+      "public-presigned",
+    );
+    await service.delete([{ fileKey: "private/x.csv" }, { fileKey: "products/y.jpg" }]);
+    expect(priv.delete).toHaveBeenCalledWith([{ fileKey: "private/x.csv" }]);
+    expect(pub.delete).toHaveBeenCalledWith([{ fileKey: "products/y.jpg" }]);
+  });
+
+  it("refuses a missing private bucket or the same bucket for both", () => {
+    expect(() =>
+      R2FileProviderService.validateOptions({ public: options.public } as never),
+    ).toThrow(/both a public and a private bucket/);
+    expect(() =>
+      R2FileProviderService.validateOptions({
+        ...options,
+        private: bucket("shop-media"),
+      } as never),
+    ).toThrow(/must not be the public bucket/);
+  });
+});

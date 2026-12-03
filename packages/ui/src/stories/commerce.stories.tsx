@@ -120,6 +120,16 @@ export const ProductCards: Story = {
             <ProductCard key={c.title} {...common} />
           );
         })}
+        {/* Call for price: no amount and no Add to cart. */}
+        <ProductCard
+          href="#"
+          title={cards[0]!.title}
+          image={<Placeholder />}
+          price={null}
+          priceOnRequestLabel={globals.locale === "bn" ? "দামের জন্য কল করুন" : "Call for price"}
+          stock="in_stock"
+          stockLabel={t.stock.in_stock}
+        />
         <ProductCardSkeleton />
       </div>
     );

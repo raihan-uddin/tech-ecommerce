@@ -19,9 +19,14 @@ jest.setTimeout(120 * 1000);
 const [client] = loadAllClients();
 
 const categories: ImportCategory[] = [
-  { handle: "cctv-camera", parent: null, name: "CCTV Camera" },
-  { handle: "ip-camera", parent: "cctv-camera", name: "IP Camera" },
+  { handle: "cctv-camera", parent: null, name: "CCTV Camera", name_bn: "সিসিটিভি ক্যামেরা" },
+  { handle: "ip-camera", parent: "cctv-camera", name: "IP Camera", name_bn: "আইপি ক্যামেরা" },
 ];
+
+async function categoryMeta(container: MedusaContainer) {
+  const cats = await container.resolve(Modules.PRODUCT).listProductCategories({});
+  return Object.fromEntries(cats.map((c) => [c.handle, c.metadata ?? null]));
+}
 
 function product(erpId: number, overrides: Partial<ImportProduct> = {}): ImportProduct {
   return {
@@ -333,6 +338,32 @@ medusaIntegrationTestRunner({
         await products.updateProducts(after.get("1")!.id, { status: ProductStatus.DRAFT });
         await importCatalogue(container, { categories, products: nowPublished });
         expect((await productRows(container)).get("1")!.status).toBe("draft");
+      });
+
+      it("categories get their Bangla name; existing ones are filled, never overwritten", async () => {
+        const container = getContainer();
+        await importCatalogue(container, { categories, products: [] });
+        expect(await categoryMeta(container)).toEqual({
+          "cctv-camera": { name_bn: "সিসিটিভি ক্যামেরা" },
+          "ip-camera": { name_bn: "আইপি ক্যামেরা" },
+        });
+
+        // Staff renamed one in Bangla; the other lost its name and has other metadata.
+        const products = container.resolve(Modules.PRODUCT);
+        const cats = await products.listProductCategories({});
+        const id = (h: string) => cats.find((c) => c.handle === h)!.id;
+        await products.updateProductCategories(id("cctv-camera"), {
+          metadata: { name_bn: "স্টাফের নাম" },
+        });
+        await products.updateProductCategories(id("ip-camera"), {
+          metadata: { name_bn: "", icon: "camera" },
+        });
+        const result = await importCatalogue(container, { categories, products: [] });
+        expect(result.counts).toMatchObject({ categories: 0, categories_bn: 1 });
+        expect(await categoryMeta(container)).toEqual({
+          "cctv-camera": { name_bn: "স্টাফের নাম" },
+          "ip-camera": { name_bn: "আইপি ক্যামেরা", icon: "camera" },
+        });
       });
 
       it("fails clearly when the store seed has not run", async () => {

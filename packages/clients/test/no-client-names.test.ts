@@ -9,7 +9,8 @@ const root = join(defaultClientsDir, "..");
 const scanned = ["apps", "packages", "e2e"];
 const skipDirs = new Set(["node_modules", "dist", ".next", ".medusa", ".turbo", "coverage"]);
 // Raw Figma variable export: mode names carry client names (owned by the design-system engineer).
-const skipPaths = new Set(["packages/tokens/figma"]);
+// apps/storefront/public/brand: ignored build copy of clients/<id>/brand (scripts/copy-brand.ts).
+const skipPaths = new Set(["packages/tokens/figma", "apps/storefront/public/brand"]);
 const codeExt = new Set([
   ".ts",
   ".tsx",
