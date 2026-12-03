@@ -1,6 +1,7 @@
 "use server";
 
 import { FetchError } from "@medusajs/js-sdk";
+import type { HttpTypes } from "@medusajs/types";
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { backendClientHeaders } from "../backend-headers.ts";
@@ -19,8 +20,11 @@ const MAX_QUANTITY = 999;
 export type AddToCartState =
   { status: "idle" | "error" } | { status: "added"; cart: CartView; at: number };
 
-/** `at` changes on every refusal, so the stepper resets to the cart's quantity each time. */
-export type LineState = { status: "idle" | "error" | "stock"; at?: number };
+/**
+ * `at` changes on every refusal, so the stepper resets to the cart's quantity each time. `cart` is
+ * the cart after a successful change, for the drawer (the cart page re-renders from the server).
+ */
+export type LineState = { status: "idle" | "error" | "stock"; at?: number; cart?: CartView };
 
 async function newCart(headers: Record<string, string>): Promise<string> {
   const region = await getRegion();
@@ -81,15 +85,19 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
 
 async function lineCall(
   form: FormData,
-  call: (cartId: string, lineId: string, h: Record<string, string>) => Promise<unknown>,
+  call: (
+    cartId: string,
+    lineId: string,
+    h: Record<string, string>,
+  ) => Promise<HttpTypes.StoreCart | undefined>,
 ): Promise<LineState> {
   const cartId = (await cookies()).get(CART_COOKIE)?.value;
   const lineId = form.get("line_id");
   if (!cartId || typeof lineId !== "string" || !lineId) return { status: "error" };
   try {
-    await call(cartId, lineId, await backendClientHeaders());
+    const cart = await call(cartId, lineId, await backendClientHeaders());
     refresh();
-    return { status: "idle" };
+    return { status: "idle", ...(cart ? { cart: toCartView(cart) } : {}) };
   } catch (err) {
     if (isStockError(err)) return { status: "stock", at: Date.now() };
     console.error("cart line update failed", err);
@@ -100,13 +108,17 @@ async function lineCall(
 export async function updateLine(_prev: LineState, form: FormData): Promise<LineState> {
   const quantity = quantityOf(form, 1);
   if (quantity === null) return { status: "error" };
-  return lineCall(form, (cartId, lineId, h) =>
-    medusa().store.cart.updateLineItem(cartId, lineId, { quantity }, {}, h),
+  return lineCall(
+    form,
+    async (cartId, lineId, h) =>
+      (await medusa().store.cart.updateLineItem(cartId, lineId, { quantity }, {}, h)).cart,
   );
 }
 
 export async function removeLine(_prev: LineState, form: FormData): Promise<LineState> {
-  return lineCall(form, (cartId, lineId, h) =>
-    medusa().store.cart.deleteLineItem(cartId, lineId, {}, h),
+  return lineCall(
+    form,
+    async (cartId, lineId, h) =>
+      (await medusa().store.cart.deleteLineItem(cartId, lineId, {}, h)).parent,
   );
 }

@@ -1,5 +1,6 @@
 import type { StockState } from "@technova/ui";
 import type { Locale } from "next-intl";
+import bn from "../../../messages/bn.json" with { type: "json" };
 import { toCardProduct, type CardProduct, type ProductRecord } from "./products.ts";
 
 /** Product page fields on top of the card fields (lib/data/products.ts DETAIL_FIELDS). */
@@ -80,15 +81,56 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null
 export const localLabel = (l: { en?: string; bn?: string } | null | undefined, locale: Locale) =>
   (locale === "bn" ? l?.bn : undefined) || l?.en || undefined;
 
+/**
+ * Bangla for a spec label that has no Bangla text of its own (attribute definitions without
+ * `label.bn`, and the English-keyed `key_specs`): the glossary terms in `specLabels`, keyed by the
+ * English label ("Bitrate (estimate)" -> bitrate_estimate). Unknown labels stay English.
+ */
+const SPEC_LABELS_BN: Record<string, string> = bn.specLabels;
+const specLabelKey = (en: string) =>
+  en
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+const specLabel = (en: string, locale: Locale) =>
+  (locale === "bn" && SPEC_LABELS_BN[specLabelKey(en)]) || en;
+
+// How a raw enum value's words print when the option has no label (acronyms as in the glossary).
+const ENUM_WORDS: Record<string, string> = {
+  ip: "IP",
+  hd: "HD",
+  poe: "PoE",
+  nvr: "NVR",
+  dvr: "DVR",
+  xvr: "XVR",
+  ptz: "PTZ",
+  ac: "AC",
+  dc: "DC",
+  wifi: "Wi-Fi",
+};
+
+/** Display case for a raw enum value: "ip" -> "IP", "hd_analog" -> "HD analog". */
+export function enumDisplay(value: string): string {
+  if (!/^[a-z0-9]+(_[a-z0-9]+)*$/.test(value)) return value;
+  const text = value
+    .split("_")
+    .map((w) => ENUM_WORDS[w] ?? w)
+    .join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
   return (p.attribute_values ?? []).flatMap((v): SpecRow[] => {
     const a = v.attribute;
     if (!a) return [];
-    const label = localLabel(a.label, locale) || a.key;
+    const label = (locale === "bn" && a.label?.bn) || specLabel(a.label?.en || a.key, locale);
     if (typeof v.value_bool === "boolean") return [{ label, value: null, bool: v.value_bool }];
-    // enum values print with their option label ("hd_analog" -> "HD analog"); unknown values as is.
+    const isEnum = a.type === "enum" || a.type === "enum_multi" || Boolean(a.options);
+    // enum values print with their option label ("hd_analog" -> "HD analog"); a value without one
+    // prints in display case, never as the raw key (issue 763).
     const named = (value: string) =>
-      localLabel(a.options?.find((o) => o.value === value)?.label, locale) || value;
+      localLabel(a.options?.find((o) => o.value === value)?.label, locale) ||
+      (isEnum ? enumDisplay(value) : value);
     const raw = v.value_list?.length
       ? v.value_list.map(named).join(", ")
       : v.value_number !== null && v.value_number !== undefined && v.value_number !== ""
@@ -101,7 +143,8 @@ function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
 
 /**
  * Spec table rows: typed attributes first (label in `locale`), then the display-only `key_specs`
- * whose label is not already listed. Product values stay English (HANDOFF §2).
+ * whose label is not already listed. Product values stay English (HANDOFF §2); labels are UI, so
+ * on /bn they are Bangla wherever the attribute or the glossary has the term.
  */
 export function specRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
   const rows = attributeRows(p, locale);
@@ -115,7 +158,7 @@ export function specRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
     for (const [label, value] of Object.entries(keySpecs as Record<string, unknown>)) {
       if (seen.has(label.toLowerCase())) continue;
       if (typeof value === "string" || typeof value === "number") {
-        rows.push({ label, value: String(value) });
+        rows.push({ label: specLabel(label, locale), value: String(value) });
       }
     }
   }

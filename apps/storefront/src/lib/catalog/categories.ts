@@ -61,6 +61,19 @@ export function buildCategoryTree(all: readonly CategoryRecord[], locale: Locale
     });
 }
 
+/**
+ * The category's id and the ids of every category below it, at any depth. The menu tree stops at
+ * two levels, but products can sit deeper and a listing must include them (issue 750).
+ */
+export function descendantIds(all: readonly CategoryRecord[], id: string): string[] {
+  const ids = new Set([id]);
+  // A Set also iterates over values added during the loop, so this walks the whole subtree.
+  for (const parent of ids) {
+    for (const c of all) if (c.parent_category_id === parent) ids.add(c.id);
+  }
+  return [...ids];
+}
+
 /** Locale-aware href for a locale-free path ("/cctv-camera" → "/bn/cctv-camera"). */
 export function href(path: string, locale: Locale): string {
   return localePath(path, locale);

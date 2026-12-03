@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   buildCategoryTree,
   categoryName,
+  descendantIds,
   href,
   type CategoryRecord,
 } from "../src/lib/catalog/categories.ts";
-import { addressLine, pickL10n, type BusinessSettings } from "../src/lib/data/settings.ts";
+import { addressLine, ownL10n, pickL10n, type BusinessSettings } from "../src/lib/data/settings.ts";
 
 const cats: CategoryRecord[] = [
   { id: "r", name: "Recorder", handle: "recorder", parent_category_id: null, rank: 1 },
@@ -27,6 +28,23 @@ const cats: CategoryRecord[] = [
   },
   { id: "orphan", name: "Orphan", handle: "orphan", parent_category_id: "gone" },
 ];
+
+describe("descendantIds", () => {
+  const deep: CategoryRecord[] = [
+    ...cats,
+    { id: "dome", name: "Dome", handle: "dome", parent_category_id: "ip" },
+    { id: "ptz", name: "PTZ", handle: "ptz", parent_category_id: "dome" },
+  ];
+
+  it("returns the category with its children, grandchildren and deeper levels", () => {
+    expect(descendantIds(deep, "c").sort()).toEqual(["c", "dome", "hd", "ip", "ptz"]);
+    expect(descendantIds(deep, "ip").sort()).toEqual(["dome", "ip", "ptz"]);
+  });
+
+  it("returns only the category itself when nothing is below it", () => {
+    expect(descendantIds(deep, "r")).toEqual(["r"]);
+  });
+});
 
 describe("buildCategoryTree", () => {
   it("orders top-level categories and children by rank, with nested paths", () => {
@@ -82,5 +100,20 @@ describe("business settings helpers", () => {
     expect(addressLine(s, "en")).toBe("Shop 1, 1st floor, Tower, 1 Road, Dhaka");
     expect(addressLine(s, "bn")).toBe("দোকান ১, ঢাকা");
     expect(addressLine({}, "en")).toBeUndefined();
+  });
+
+  it("an empty Bangla address falls back to the English one (pickup card on /bn)", () => {
+    const empty: BusinessSettings = { address: { en: { shop: "Shop 1", city: "Dhaka" }, bn: {} } };
+    expect(addressLine(empty, "bn")).toBe("Shop 1, Dhaka");
+    expect(addressLine({ address: { en: { city: "Dhaka" }, bn: { city: " " } } }, "bn")).toBe(
+      "Dhaka",
+    );
+  });
+
+  it("the tagline has no English fallback: hidden on /bn when the Bangla one is empty", () => {
+    expect(ownL10n(s.tagline, "bn")).toBeUndefined();
+    expect(ownL10n({ en: "x", bn: " " }, "bn")).toBeUndefined();
+    expect(ownL10n({ en: "x", bn: "য" }, "bn")).toBe("য");
+    expect(ownL10n(s.tagline, "en")).toBe("CCTV & security");
   });
 });
