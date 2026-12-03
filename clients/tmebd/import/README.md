@@ -5,7 +5,7 @@ Reviewable config for the one-time ERP import (#57: #60–#63), read by `package
 | File                 | What                                                                                                   | Issue    |
 | -------------------- | ------------------------------------------------------------------------------------------------------ | -------- |
 | `import.json`        | ERP database name, placeholder-code pattern, input and output paths                                    | #60      |
-| `categories.csv`     | The launch category tree: handle, parent, English name, and which research category lands on each leaf | #61      |
+| `categories.csv`     | The launch category tree: handle, parent, English name, Bangla name (`name_bn`, see `docs/l10n/glossary.md`), and which research category lands on each leaf | #61      |
 | `category-map.csv`   | Every ERP category (`prod_brands.brand_name`) → a store category; `refine=yes` marks mixed ERP buckets | #61      |
 | `category-rules.csv` | Ordered keyword rules (first match wins) that pick the leaf inside a mixed ERP bucket                  | #61      |
 | `brands.csv`         | Curated brand list: canonical name, aliases found in `model_name`, and model-number prefixes           | #59, #62 |
