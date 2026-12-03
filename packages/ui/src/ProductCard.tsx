@@ -27,9 +27,13 @@ export type ProductCardProps = CompareAtProps & {
   price: number | null;
   /** Translated "Call for price" text; required when `price` is null. */
   priceOnRequestLabel?: ReactNode;
-  stock: StockState;
-  /** Translated stock text ("In stock · official warranty", "Only 2 left — order soon"…). Required. */
-  stockLabel: ReactNode;
+  /**
+   * Omitted when the stock is unknown (the backend sent no state): the card shows no stock line,
+   * nothing is muted, and the app may still offer Add to cart.
+   */
+  stock?: StockState;
+  /** Translated stock text ("In stock · official warranty", "Only 2 left — order soon"…); required with `stock`. */
+  stockLabel?: ReactNode;
   /** Discount badge text, e.g. "-12%" / "১২% ছাড়"; shown only with a higher compareAt and in stock. */
   discountLabel?: string;
   /** Extra badges (New, Accent…) on the image; hidden when out of stock. */
@@ -141,7 +145,7 @@ export function ProductCard({
         ) : (
           <Price amount={price} muted={out} />
         )}
-        <StockBadge state={stock}>{stockLabel}</StockBadge>
+        {stock ? <StockBadge state={stock}>{stockLabel}</StockBadge> : null}
         {emi ? <p className="text-caption text-fg-muted">{emi}</p> : null}
       </div>
 

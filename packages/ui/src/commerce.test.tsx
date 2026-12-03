@@ -150,6 +150,13 @@ describe("ProductCard", () => {
     expect(screen.getByText("৳2,850").className).toContain("text-fg-muted");
     expect(screen.getByText("Out of stock")).toBeInTheDocument();
   });
+  it("unknown stock (no stock prop): no stock line, not muted, discount still shown", () => {
+    const { container } = render(<ProductCard {...base} action={<Button>Add to Cart</Button>} />);
+    expect(container.querySelector("[data-stock]")).toBeNull();
+    expect(screen.queryByText(/stock/i)).toBeNull();
+    expect(screen.getByText("-8%")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add to Cart" })).toBeInTheDocument();
+  });
   it("keeps duplicate spec lines (index keys) and renders on the server with Bangla stock text", () => {
     const html = renderToString(
       <ProductCard

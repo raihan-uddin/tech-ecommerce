@@ -1,0 +1,218 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { ProductStatus } from "@medusajs/framework/utils";
+import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+const ok = { validateStatus: () => true };
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("brands admin and the product brand (#299)", () => {
+      let owner: { headers: Record<string, string>; user: { id: string } };
+      let productId: string;
+
+      beforeEach(async () => {
+        const container = getContainer();
+        await seedRoles(container);
+        owner = await staffUser(container, "owner");
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "PoE switch 8 port",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 4000 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        productId = result[0]!.id;
+      });
+
+      const post = (path: string, body: object, h = owner.headers) =>
+        api.post(path, body, { headers: h, ...ok });
+      const get = (path: string, h = owner.headers) => api.get(path, { headers: h, ...ok });
+
+      it("create, list with search and paging, read, update, delete; audited", async () => {
+        const created = await post("/admin/brands", {
+          name: "TP-Link",
+          description: { en: "Networking", bn: "নেটওয়ার্কিং" },
+          website: "https://www.tp-link.com",
+          rank: 2,
+        });
+        expect(created.status).toBe(201);
+        expect(created.data.brand).toEqual({
+          id: expect.any(String),
+          name: "TP-Link",
+          handle: "tp-link",
+          logo_url: null,
+          website: "https://www.tp-link.com",
+          is_active: true,
+          rank: 2,
+          description: { en: "Networking", bn: "নেটওয়ার্কিং" },
+        });
+        const id = created.data.brand.id;
+        await post("/admin/brands", { name: "Dahua", handle: "dahua", rank: 1 });
+        await post("/admin/brands", { name: "Hikvision", is_active: false, rank: 1 });
+
+        const list = await get("/admin/brands");
+        expect(list.status).toBe(200);
+        expect(list.data.count).toBe(3);
+        expect(list.data.brands.map((b: { name: string }) => b.name)).toEqual([
+          "Dahua",
+          "Hikvision", // inactive brands are listed too
+          "TP-Link",
+        ]);
+        const page = await get("/admin/brands?limit=1&offset=1");
+        expect(page.data).toMatchObject({ count: 3, brands: [{ name: "Hikvision" }] });
+        const search = await get("/admin/brands?q=link");
+        expect(search.data.brands.map((b: { handle: string }) => b.handle)).toEqual(["tp-link"]);
+
+        expect((await get(`/admin/brands/${id}`)).data.brand.name).toBe("TP-Link");
+        expect((await get("/admin/brands/brand_missing")).status).toBe(404);
+
+        const updated = await post(`/admin/brands/${id}`, { is_active: false, logo_url: null });
+        expect(updated.status).toBe(200);
+        expect(updated.data.brand).toMatchObject({ name: "TP-Link", is_active: false, rank: 2 });
+
+        const del = await api.delete(`/admin/brands/${id}`, { headers: owner.headers, ...ok });
+        expect(del.status).toBe(200);
+        expect(del.data).toEqual({ id, object: "brand", deleted: true });
+        expect((await get(`/admin/brands/${id}`)).status).toBe(404);
+
+        const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const actions = (
+          await audit.listAuditEntries({ entity_id: id }, { order: { created_at: "ASC" } })
+        ).map((e) => e.action);
+        expect(actions).toEqual(["brand.create", "brand.update", "brand.delete"]);
+        const [upd] = await audit.listAuditEntries({ entity_id: id, action: "brand.update" });
+        expect(upd).toMatchObject({
+          actor_user_id: owner.user.id,
+          before: { is_active: true },
+          after: { is_active: false },
+        });
+      });
+
+      it("validation errors and duplicates are 400", async () => {
+        await post("/admin/brands", { name: "Dahua" });
+        expect((await post("/admin/brands", {})).status).toBe(400);
+        expect((await post("/admin/brands", { name: "X", handle: "Bad Handle" })).status).toBe(400);
+        expect((await post("/admin/brands", { name: "X", website: "not a url" })).status).toBe(400);
+        for (const bad of [
+          "javascript:alert(1)",
+          "JAVASCRIPT:alert(1)",
+          "data:text/html;base64,PHNjcmlwdD4=",
+          "ftp://example.com/logo.png",
+          "//example.com/logo.png",
+        ]) {
+          expect((await post("/admin/brands", { name: "X", website: bad })).status).toBe(400);
+          expect((await post("/admin/brands", { name: "X", logo_url: bad })).status).toBe(400);
+        }
+        const okUrls = await post("/admin/brands", {
+          name: "Imou",
+          website: "HTTPS://www.imoulife.com",
+          logo_url: "http://cdn.example.com/imou.png",
+        });
+        expect(okUrls.status).toBe(201);
+        expect(
+          (await post(`/admin/brands/${okUrls.data.brand.id}`, { logo_url: "javascript:x" }))
+            .status,
+        ).toBe(400);
+        expect((await post("/admin/brands", { name: "X", description: { en: "x" } })).status).toBe(
+          400,
+        );
+        expect((await post("/admin/brands", { name: "X", extra: 1 })).status).toBe(400);
+        const dup = await post("/admin/brands", { name: "Dahua" });
+        expect(dup.status).toBe(400);
+        expect(dup.data.message).toMatch(/already has this name or handle/);
+        const other = await post("/admin/brands", { name: "Uniview" });
+        expect((await post(`/admin/brands/${other.data.brand.id}`, {})).status).toBe(400);
+        expect(
+          (await post(`/admin/brands/${other.data.brand.id}`, { handle: "dahua" })).status,
+        ).toBe(400);
+      });
+
+      it("permissions: view with catalogue.view, write with catalogue.edit only", async () => {
+        const container = getContainer();
+        const writer = await staffUser(container, "writer"); // catalogue.view + edit_content
+        const manager = await staffUser(container, "manager"); // catalogue.edit
+        const created = await post("/admin/brands", { name: "Ezviz" }, manager.headers);
+        expect(created.status).toBe(201);
+        const id = created.data.brand.id;
+        expect((await get("/admin/brands", writer.headers)).status).toBe(200);
+        expect((await get(`/admin/brands/${id}`, writer.headers)).status).toBe(200);
+        expect((await post("/admin/brands", { name: "Nope" }, writer.headers)).status).toBe(403);
+        expect((await post(`/admin/brands/${id}`, { rank: 3 }, writer.headers)).status).toBe(403);
+        expect(
+          (await api.delete(`/admin/brands/${id}`, { headers: writer.headers, ...ok })).status,
+        ).toBe(403);
+        // Setting a product's brand is a catalogue.edit change, not content.
+        expect(
+          (
+            await post(
+              `/admin/products/${productId}`,
+              { additional_data: { brand_id: id } },
+              writer.headers,
+            )
+          ).status,
+        ).toBe(403);
+      });
+
+      it("product brand via additional_data: set, change, clear; delete blocked while linked", async () => {
+        const a = (await post("/admin/brands", { name: "Ruijie" })).data.brand;
+        const b = (await post("/admin/brands", { name: "Reyee" })).data.brand;
+        const brandOf = async () =>
+          (await get(`/admin/products/${productId}?fields=+brand.id,+brand.name`)).data.product
+            .brand;
+
+        const set = await post(`/admin/products/${productId}`, {
+          additional_data: { brand_id: a.id },
+        });
+        expect(set.status).toBe(200);
+        expect(await brandOf()).toMatchObject({ id: a.id, name: "Ruijie" });
+
+        const blocked = await api.delete(`/admin/brands/${a.id}`, {
+          headers: owner.headers,
+          ...ok,
+        });
+        expect(blocked.status).toBe(400);
+        expect(blocked.data.message).toMatch(/still has products/);
+
+        await post(`/admin/products/${productId}`, { additional_data: { brand_id: b.id } });
+        expect(await brandOf()).toMatchObject({ id: b.id });
+        // Other edits leave the brand alone.
+        await post(`/admin/products/${productId}`, { title: "PoE switch 8 port (new)" });
+        expect(await brandOf()).toMatchObject({ id: b.id });
+
+        const unknown = await post(`/admin/products/${productId}`, {
+          additional_data: { brand_id: "brand_missing" },
+        });
+        expect(unknown.status).toBe(400);
+        expect(await brandOf()).toMatchObject({ id: b.id }); // rolled back
+
+        await post(`/admin/products/${productId}`, { additional_data: { brand_id: null } });
+        expect(await brandOf()).toBeFalsy();
+        expect(
+          (await api.delete(`/admin/brands/${a.id}`, { headers: owner.headers, ...ok })).status,
+        ).toBe(200);
+        expect(
+          (await post(`/admin/products/${productId}`, { additional_data: { brand_id: 7 } })).status,
+        ).toBe(400);
+      });
+    });
+  },
+});

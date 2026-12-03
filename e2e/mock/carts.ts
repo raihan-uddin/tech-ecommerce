@@ -144,9 +144,6 @@ function readBody(req: IncomingMessage): Promise<Json> {
   });
 }
 
-/** Orders placed since start: the e2e checks that a double click places one order. */
-export const orderCount = () => orders.size;
-
 /** Handles a cart/checkout/order route; returns false for any other path. */
 export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL): boolean {
   const path = url.pathname;
@@ -156,7 +153,14 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
     return true;
   };
 
-  if (path === "/__mock/orders") return (json(res, 200, { count: orderCount() }), true);
+  // Test hook: the orders placed for a phone number (checks locale metadata and double submits).
+  if (path === "/__mock/orders") {
+    const phone = url.searchParams.get("phone");
+    const list = [...orders.values()].filter(
+      (o) => (o.shipping_address as Json | null)?.phone === phone,
+    );
+    return (json(res, 200, { orders: list }), true);
+  }
 
   if (path === "/store/carts" && method === "POST") {
     return run(() => {

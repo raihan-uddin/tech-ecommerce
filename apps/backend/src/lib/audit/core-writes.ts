@@ -214,10 +214,16 @@ export const SELF_AUDITED = [
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
   "/admin/variants/:id/cost",
+  "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)
   "/admin/settings/:key",
   "/admin/demand/alerts/:id",
   "/admin/demand/requests/:id",
   "/admin/orders/:id/cod-call",
+  "/admin/staff/invites",
+  "/admin/brands",
+  "/admin/brands/:id",
+  "/admin/products/:id/attributes",
+  "/admin/variants/:id/pricing",
 ];
 
 /**

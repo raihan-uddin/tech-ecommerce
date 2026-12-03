@@ -1,0 +1,90 @@
+import "../../globals.css";
+import "client-theme.css";
+import { Logo, logoSetFrom } from "@technova/ui";
+import { IconLock, IconPhone } from "@technova/ui/icons";
+import type { Metadata } from "next";
+import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
+import { notFound } from "next/navigation";
+import { routing } from "../../../i18n/routing.ts";
+import { href } from "../../../lib/catalog/categories.ts";
+import { getBusinessSettings } from "../../../lib/data/settings.ts";
+import { routes } from "../../../lib/routes.ts";
+import { site, siteUrl } from "../../../lib/site.ts";
+
+// Checkout shell (#205; T-07 Header / Checkout 198:7689): logo, "Secure checkout" and the help
+// phone, then a slim footer. No menus, search or footer links: the logo is the only way out.
+// A separate route group from the shop layout ([locale]/layout.tsx), so the shop header is not
+// rendered at all here.
+
+const logo = logoSetFrom(site.logos, "/brand/", site.logo);
+
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+
+export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl()),
+  robots: { index: false, follow: false },
+  icons: { icon: [{ url: `/brand/${site.logos.favicon}`, type: "image/svg+xml" }] },
+};
+
+export default async function CheckoutLayout({ children, params }: LayoutProps<"/[locale]">) {
+  const { locale } = (await params) as { locale: Locale };
+  if (!hasLocale(routing.locales, locale)) notFound();
+  setRequestLocale(locale);
+  const [t, tCommon, messages, settings] = await Promise.all([
+    getTranslations({ locale, namespace: "checkout" }),
+    getTranslations({ locale, namespace: "common" }),
+    getMessages({ locale }),
+    getBusinessSettings(),
+  ]);
+  const hotline = settings?.hotline;
+
+  return (
+    <html lang={locale} data-theme={site.theme} data-appearance={site.appearance}>
+      <body className="flex min-h-dvh flex-col bg-surface-page">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface-card focus:p-2 focus:text-fg-primary"
+        >
+          {tCommon("skipToContent")}
+        </a>
+        <header className="bg-brand-primary-dark text-fg-inverse">
+          <div className="mx-auto flex max-w-page items-center gap-4 px-gutter py-3">
+            <a
+              href={href(routes.home, locale)}
+              className="shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-focus-ring"
+            >
+              <Logo logo={logo} name={site.name} surface="dark" height={32} />
+            </a>
+            <span className="flex items-center gap-1.5 text-body font-semibold max-md:sr-only">
+              <IconLock size={16} />
+              {t("secure")}
+            </span>
+            {hotline ? (
+              <a
+                href={`tel:${hotline.replace(/[^\d+]/g, "")}`}
+                className="ml-auto flex items-center gap-1.5 rounded-sm text-body focus-visible:outline-2 focus-visible:outline-focus-ring"
+              >
+                <IconPhone size={16} />
+                <span className="max-md:sr-only">{t("needHelp", { phone: hotline })}</span>
+                <span className="md:hidden">{hotline}</span>
+              </a>
+            ) : null}
+          </div>
+        </header>
+        <NextIntlClientProvider
+          messages={{ checkout: messages.checkout, cart: messages.cart, error: messages.error }}
+        >
+          {children}
+        </NextIntlClientProvider>
+        <footer className="mt-auto border-t border-line-default bg-surface-card">
+          <p className="mx-auto max-w-page px-gutter py-4 text-caption text-fg-muted">
+            {t("rights", { year: new Date().getFullYear(), name: site.name })}
+          </p>
+        </footer>
+      </body>
+    </html>
+  );
+}

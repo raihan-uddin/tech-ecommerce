@@ -1,0 +1,978 @@
+import { defineRouteConfig } from "@medusajs/admin-sdk";
+import { BuildingStorefront } from "@medusajs/icons";
+import {
+  Badge,
+  Button,
+  Container,
+  Input,
+  Label,
+  Select,
+  Switch,
+  Text,
+  Textarea,
+  toast,
+} from "@medusajs/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type ReactNode } from "react";
+import { ApiPending, NoAccess, PageHeader } from "../../../components/notices";
+import { useLang, type Text as Pair } from "../../../lib/i18n";
+import { usePermissions } from "../../../lib/permissions";
+import { apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
+import {
+  businessErrors,
+  businessToSave,
+  fullWeek,
+  integrationBody,
+  orderAlertErrors,
+  parseEmails,
+  setPath,
+  settingsAccess,
+  taxErrors,
+  TIME_ERROR,
+  timeInputValue,
+  courierErrors,
+  couriersValue,
+  trackableCouriers,
+  type Couriers,
+  type BusinessSettings,
+  type IntegrationField,
+  type OrderAlerts,
+  type TaxSettings,
+} from "../../../lib/settings";
+
+const DAY_NAMES: Record<string, Pair> = {
+  sat: { en: "Saturday", bn: "শনিবার" },
+  sun: { en: "Sunday", bn: "রবিবার" },
+  mon: { en: "Monday", bn: "সোমবার" },
+  tue: { en: "Tuesday", bn: "মঙ্গলবার" },
+  wed: { en: "Wednesday", bn: "বুধবার" },
+  thu: { en: "Thursday", bn: "বৃহস্পতিবার" },
+  fri: { en: "Friday", bn: "শুক্রবার" },
+};
+const PHONE_LABELS: Record<string, Pair> = {
+  sales: { en: "Sales", bn: "সেলস" },
+  support: { en: "Support", bn: "সাপোর্ট" },
+  installation: { en: "Installation", bn: "ইনস্টলেশন" },
+  accounts: { en: "Accounts", bn: "হিসাব" },
+  other: { en: "Other", bn: "অন্যান্য" },
+};
+const ADDRESS_PARTS: { key: string; label: Pair }[] = [
+  { key: "shop", label: { en: "Shop", bn: "দোকান" } },
+  { key: "floor", label: { en: "Floor", bn: "তলা" } },
+  { key: "building", label: { en: "Building", bn: "বিল্ডিং" } },
+  { key: "street", label: { en: "Street", bn: "রোড" } },
+  { key: "area", label: { en: "Area", bn: "এলাকা" } },
+  { key: "city", label: { en: "City", bn: "শহর" } },
+  { key: "postcode", label: { en: "Postcode", bn: "পোস্টকোড" } },
+];
+const MAX_HIGHLIGHTS = 4;
+
+function get(obj: unknown, path: string): unknown {
+  return path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], obj);
+}
+
+function Section(props: { title: Pair; help: Pair; children: ReactNode }) {
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader title={props.title} help={props.help} langSwitch={false} />
+      <div className="grid grid-cols-1 gap-4 px-6 py-4 md:grid-cols-2">{props.children}</div>
+    </Container>
+  );
+}
+
+type FormCtx = {
+  value: BusinessSettings;
+  set: (path: string, v: unknown) => void;
+  errors: Record<string, string>;
+  disabled: boolean;
+};
+
+/**
+ * One input bound to a dotted path. `optional` fields are saved as null when empty (the schema's
+ * nullable fields); required text stays an empty string.
+ */
+function Field(props: {
+  ctx: FormCtx;
+  path: string;
+  label: Pair | string;
+  type?: "text" | "email" | "url" | "number";
+  optional?: boolean;
+  lang?: string;
+  placeholder?: string;
+  multiline?: boolean;
+  disabled?: boolean;
+}) {
+  const { t } = useLang();
+  const { ctx, path } = props;
+  const id = `f-${path}`;
+  const v = get(ctx.value, path) as string | number | null | undefined;
+  const err = ctx.errors[path];
+  const toValue = (s: string) => {
+    if (s === "") return props.optional ? null : "";
+    return props.type === "number" ? Number(s) : s;
+  };
+  const common = {
+    id,
+    lang: props.lang,
+    value: v === null || v === undefined ? "" : String(v),
+    disabled: props.disabled ?? ctx.disabled,
+    placeholder: props.placeholder,
+    "aria-invalid": !!err,
+  };
+  return (
+    <div className="flex flex-col gap-y-1">
+      <Label htmlFor={id}>{typeof props.label === "string" ? props.label : t(props.label)}</Label>
+      {props.multiline ? (
+        <Textarea {...common} rows={3} onChange={(e) => ctx.set(path, toValue(e.target.value))} />
+      ) : (
+        <Input
+          {...common}
+          type={props.type ?? "text"}
+          onChange={(e) => ctx.set(path, toValue(e.target.value))}
+        />
+      )}
+      {err && (
+        <Text size="xsmall" className="text-ui-fg-error">
+          {err}
+        </Text>
+      )}
+    </div>
+  );
+}
+
+/** Label for the English or the বাংলা copy of a website text, in the staff member's language. */
+function inLang(label: Pair, which: "en" | "bn"): Pair {
+  return {
+    en: `${label.en} (${which === "en" ? "English" : "Bangla"})`,
+    bn: `${label.bn} (${which === "en" ? "ইংরেজি" : "বাংলা"})`,
+  };
+}
+
+/** One website text in English and বাংলা (both are saved; only the labels follow the switch). */
+function L10nField(props: {
+  ctx: FormCtx;
+  path: string;
+  label: Pair;
+  multiline?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <>
+      <Field {...props} path={`${props.path}.en`} label={inLang(props.label, "en")} />
+      <Field {...props} path={`${props.path}.bn`} label={inLang(props.label, "bn")} lang="bn" />
+    </>
+  );
+}
+
+/** Address lines are stored per language: address.en.street, address.bn.street. */
+function AddressField({ ctx, part, label }: { ctx: FormCtx; part: string; label: Pair }) {
+  return (
+    <>
+      <Field ctx={ctx} path={`address.en.${part}`} label={inLang(label, "en")} />
+      <Field ctx={ctx} path={`address.bn.${part}`} label={inLang(label, "bn")} lang="bn" />
+    </>
+  );
+}
+
+function BusinessForm(props: {
+  initial: BusinessSettings;
+  canEdit: boolean;
+  highlightsOnly: boolean;
+}) {
+  const { initial, canEdit, highlightsOnly } = props;
+  const { t } = useLang();
+  const qc = useQueryClient();
+  // Seven rows in week order from the start, so error indexes match the rows shown.
+  const withWeek = (b: BusinessSettings) => ({ ...b, opening_hours: fullWeek(b.opening_hours) });
+  const [value, setValue] = useState<BusinessSettings>(() => withWeek(initial));
+  useEffect(() => setValue(withWeek(initial)), [initial]);
+  const errors = businessErrors(value);
+  const ctx: FormCtx = {
+    value,
+    set: (p, v) => setValue((cur) => setPath(cur, p, v)),
+    errors,
+    disabled: !canEdit,
+  };
+  const save = useMutation({
+    // The whole value is saved; for Content & SEO the server accepts it only if nothing but the
+    // highlights changed.
+    mutationFn: () => apiPost("/admin/settings/business", { value: businessToSave(value) }),
+    onSuccess: () => {
+      toast.success(
+        t({
+          en: "Business details saved. The website updates within a minute.",
+          bn: "ব্যবসার তথ্য সেভ হয়েছে। এক মিনিটের মধ্যে ওয়েবসাইটে দেখাবে।",
+        }),
+      );
+      qc.invalidateQueries({ queryKey: ["settings", "business"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const phones = value.phones;
+  const hours = value.opening_hours;
+  const highlights = value.highlights;
+  const canEditHighlights = canEdit || highlightsOnly;
+  const errorCount = Object.keys(errors).length;
+
+  return (
+    <div className="flex flex-col gap-y-3">
+      <Section
+        title={{ en: "Business", bn: "ব্যবসা" }}
+        help={{
+          en: "Names shown in the header, footer, emails and invoices.",
+          bn: "হেডার, ফুটার, ইমেইল ও ইনভয়েসে যে নাম দেখায়।",
+        }}
+      >
+        <L10nField ctx={ctx} path="trading_name" label={{ en: "Shop name", bn: "দোকানের নাম" }} />
+        <Field
+          ctx={ctx}
+          path="legal_name"
+          label={{
+            en: "Legal name (as on the trade licence)",
+            bn: "আইনি নাম (ট্রেড লাইসেন্সে যেমন আছে)",
+          }}
+        />
+        <Field ctx={ctx} path="short_name" label={{ en: "Short name", bn: "সংক্ষিপ্ত নাম" }} />
+        <L10nField ctx={ctx} path="tagline" label={{ en: "Tagline", bn: "ট্যাগলাইন" }} />
+      </Section>
+
+      <Section
+        title={{ en: "Contact", bn: "যোগাযোগ" }}
+        help={{
+          en: "Phone numbers, WhatsApp and emails customers see.",
+          bn: "গ্রাহকরা যে ফোন নম্বর, WhatsApp ও ইমেইল দেখেন।",
+        }}
+      >
+        <Field
+          ctx={ctx}
+          path="hotline"
+          label={{ en: "Hotline (mobile)", bn: "হটলাইন (মোবাইল)" }}
+          placeholder="01XXXXXXXXX"
+        />
+        <Field ctx={ctx} path="whatsapp" label="WhatsApp" placeholder="01XXXXXXXXX" optional />
+        <Field
+          ctx={ctx}
+          path="emails.info"
+          label={{ en: "Email: general", bn: "ইমেইল: সাধারণ" }}
+          type="email"
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="emails.sales"
+          label={{ en: "Email: sales", bn: "ইমেইল: সেলস" }}
+          type="email"
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="emails.support"
+          label={{ en: "Email: support", bn: "ইমেইল: সাপোর্ট" }}
+          type="email"
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="domain"
+          label={{ en: "Website domain", bn: "ওয়েবসাইটের ডোমেইন" }}
+          placeholder="example.com"
+        />
+        {phones.map((p, i) => (
+          <div key={i} className="flex items-end gap-x-2 md:col-span-2">
+            <div className="flex w-48 flex-col gap-y-1">
+              <Label>{t({ en: "Phone for", bn: "কীসের ফোন" })}</Label>
+              <Select
+                value={p.label}
+                disabled={!canEdit}
+                onValueChange={(v) => ctx.set(`phones.${i}.label`, v)}
+              >
+                <Select.Trigger aria-label={t({ en: "Phone for", bn: "কীসের ফোন" })}>
+                  <Select.Value />
+                </Select.Trigger>
+                <Select.Content>
+                  {Object.entries(PHONE_LABELS).map(([key, label]) => (
+                    <Select.Item key={key} value={key}>
+                      {t(label)}
+                    </Select.Item>
+                  ))}
+                </Select.Content>
+              </Select>
+            </div>
+            <div className="flex-1">
+              <Field ctx={ctx} path={`phones.${i}.number`} label={{ en: "Number", bn: "নম্বর" }} />
+            </div>
+            {canEdit && (
+              <Button
+                variant="transparent"
+                size="small"
+                onClick={() =>
+                  ctx.set(
+                    "phones",
+                    phones.filter((_, j) => j !== i),
+                  )
+                }
+              >
+                {t({ en: "Remove", bn: "সরিয়ে ফেলুন" })}
+              </Button>
+            )}
+          </div>
+        ))}
+        {canEdit && (
+          <div className="md:col-span-2">
+            <Button
+              variant="secondary"
+              size="small"
+              onClick={() => ctx.set("phones", [...phones, { label: "sales", number: "" }])}
+            >
+              {t({ en: "Add phone number", bn: "ফোন নম্বর যোগ করুন" })}
+            </Button>
+          </div>
+        )}
+      </Section>
+
+      <Section
+        title={{ en: "Address", bn: "ঠিকানা" }}
+        help={{
+          en: "Showroom address in English and Bangla, and the map pin.",
+          bn: "শোরুমের ঠিকানা ইংরেজি ও বাংলায়, এবং ম্যাপের অবস্থান।",
+        }}
+      >
+        {ADDRESS_PARTS.map((p) => (
+          <AddressField key={p.key} ctx={ctx} part={p.key} label={p.label} />
+        ))}
+        <Field
+          ctx={ctx}
+          path="address.country"
+          label={{ en: "Country code", bn: "দেশের কোড" }}
+          placeholder="BD"
+        />
+        <Field
+          ctx={ctx}
+          path="address.maps_url"
+          label={{ en: "Google Maps link", bn: "Google Maps লিংক" }}
+          type="url"
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="address.lat"
+          label={{ en: "Latitude", bn: "অক্ষাংশ (Latitude)" }}
+          type="number"
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="address.lng"
+          label={{ en: "Longitude", bn: "দ্রাঘিমাংশ (Longitude)" }}
+          type="number"
+          optional
+        />
+      </Section>
+
+      <Section
+        title={{ en: "Opening hours", bn: "খোলার সময়" }}
+        help={{
+          en: "Shown on the contact page and in Google results.",
+          bn: "যোগাযোগ পেজে ও Google-এর ফলাফলে দেখায়।",
+        }}
+      >
+        {hours.map((h, i) => {
+          const set = (patch: object) =>
+            ctx.set(
+              "opening_hours",
+              hours.map((x, j) => (j === i ? { ...x, ...patch } : x)),
+            );
+          return (
+            <div key={h.day} className="flex flex-wrap items-center gap-2 md:col-span-2">
+              <Text size="small" className="w-48">
+                {t(DAY_NAMES[h.day]!)}
+              </Text>
+              <Switch
+                checked={!h.closed}
+                disabled={!canEdit}
+                onCheckedChange={(open) => set({ closed: !open })}
+                aria-label={t({
+                  en: `Open on ${DAY_NAMES[h.day]!.en}`,
+                  bn: `${DAY_NAMES[h.day]!.bn} খোলা`,
+                })}
+              />
+              {h.closed ? (
+                <Badge size="2xsmall">{t({ en: "Closed", bn: "বন্ধ" })}</Badge>
+              ) : (
+                <>
+                  <Input
+                    type="time"
+                    className="w-32"
+                    value={h.open ?? ""}
+                    disabled={!canEdit}
+                    aria-invalid={!!errors[`opening_hours.${i}.open`]}
+                    onChange={(e) => set({ open: timeInputValue(e.target) })}
+                    // Typing part of a time into an empty box fires no change event; check on leave.
+                    onBlur={(e) => set({ open: timeInputValue(e.target) })}
+                    aria-label={t({
+                      en: `Opens on ${DAY_NAMES[h.day]!.en}`,
+                      bn: `${DAY_NAMES[h.day]!.bn} খোলে`,
+                    })}
+                  />
+                  <Input
+                    type="time"
+                    className="w-32"
+                    value={h.close ?? ""}
+                    disabled={!canEdit}
+                    aria-invalid={!!errors[`opening_hours.${i}.close`]}
+                    onChange={(e) => set({ close: timeInputValue(e.target) })}
+                    onBlur={(e) => set({ close: timeInputValue(e.target) })}
+                    aria-label={t({
+                      en: `Closes on ${DAY_NAMES[h.day]!.en}`,
+                      bn: `${DAY_NAMES[h.day]!.bn} বন্ধ হয়`,
+                    })}
+                  />
+                </>
+              )}
+              {(errors[`opening_hours.${i}.open`] || errors[`opening_hours.${i}.close`]) && (
+                <Text size="xsmall" className="text-ui-fg-error">
+                  {t(TIME_ERROR)}
+                </Text>
+              )}
+              {errors[`opening_hours.${i}`] && (
+                <Text size="xsmall" className="text-ui-fg-error">
+                  {errors[`opening_hours.${i}`]}
+                </Text>
+              )}
+            </div>
+          );
+        })}
+        <L10nField ctx={ctx} path="holiday_note" label={{ en: "Holiday note", bn: "ছুটির নোট" }} />
+      </Section>
+
+      <Section
+        title={{ en: "Social links", bn: "সোশ্যাল লিংক" }}
+        help={{ en: "Full links, starting with https://", bn: "পূর্ণ লিংক দিন, https:// দিয়ে শুরু।" }}
+      >
+        {(["facebook", "youtube", "instagram", "tiktok", "linkedin"] as const).map((k) => (
+          <Field
+            key={k}
+            ctx={ctx}
+            path={`social.${k}`}
+            label={k[0]!.toUpperCase() + k.slice(1)}
+            type="url"
+            optional
+          />
+        ))}
+      </Section>
+
+      <Section
+        title={{ en: "Legal", bn: "আইনি তথ্য" }}
+        help={{
+          en: "Printed on invoices and the website footer.",
+          bn: "ইনভয়েস ও ওয়েবসাইটের ফুটারে ছাপা হয়।",
+        }}
+      >
+        <Field
+          ctx={ctx}
+          path="legal.trade_licence"
+          label={{ en: "Trade licence no.", bn: "ট্রেড লাইসেন্স নম্বর" }}
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="legal.tin"
+          label={{ en: "TIN (12 digits)", bn: "TIN (12 সংখ্যা)" }}
+          optional
+        />
+        <Field
+          ctx={ctx}
+          path="legal.bin"
+          label={{
+            en: "BIN, VAT registration (9 or 13 digits)",
+            bn: "BIN, ভ্যাট নিবন্ধন (9 বা 13 সংখ্যা)",
+          }}
+          optional
+        />
+        <Field ctx={ctx} path="legal.dbid" label="DBID" optional />
+      </Section>
+
+      <Section
+        title={{ en: "Support", bn: "সাপোর্ট" }}
+        help={{
+          en: "Support hours and the short return policy.",
+          bn: "সাপোর্টের সময় ও সংক্ষিপ্ত রিটার্ন নীতি।",
+        }}
+      >
+        <Field
+          ctx={ctx}
+          path="support.hours"
+          label={{ en: "Support hours", bn: "সাপোর্টের সময়" }}
+          placeholder="10am–8pm, Sat–Thu"
+        />
+        <div />
+        <L10nField
+          ctx={ctx}
+          path="support.return_policy_summary"
+          label={{ en: "Return policy summary", bn: "রিটার্ন নীতির সারাংশ" }}
+          multiline
+        />
+      </Section>
+
+      <Section
+        title={{ en: "Highlights", bn: "হাইলাইট" }}
+        help={{
+          en: "Up to 4 short promises in the footer, e.g. “Official warranty”. Only write what the shop really offers.",
+          bn: "ফুটারে সর্বোচ্চ 4টি ছোট প্রতিশ্রুতি, যেমন “অফিশিয়াল ওয়ারেন্টি”। দোকান যা সত্যিই দেয় শুধু তা-ই লিখুন।",
+        }}
+      >
+        {highlights.map((_, i) => (
+          <div key={i} className="flex items-end gap-x-2 md:col-span-2">
+            <div className="grid flex-1 grid-cols-1 gap-2 md:grid-cols-2">
+              <L10nField
+                ctx={ctx}
+                path={`highlights.${i}`}
+                label={{ en: `Highlight ${i + 1}`, bn: `হাইলাইট ${i + 1}` }}
+                disabled={!canEditHighlights}
+              />
+            </div>
+            {canEditHighlights && (
+              <Button
+                size="small"
+                variant="transparent"
+                onClick={() =>
+                  ctx.set(
+                    "highlights",
+                    highlights.filter((_, j) => j !== i),
+                  )
+                }
+              >
+                {t({ en: "Remove", bn: "সরিয়ে ফেলুন" })}
+              </Button>
+            )}
+          </div>
+        ))}
+        {canEditHighlights && highlights.length < MAX_HIGHLIGHTS && (
+          <div className="md:col-span-2">
+            <Button
+              size="small"
+              variant="secondary"
+              onClick={() => ctx.set("highlights", [...highlights, { en: "", bn: "" }])}
+            >
+              {t({ en: "Add highlight", bn: "হাইলাইট যোগ করুন" })}
+            </Button>
+          </div>
+        )}
+      </Section>
+
+      {canEditHighlights && (
+        <Container className="flex items-center justify-between px-6 py-4">
+          <Text size="small" className={errorCount ? "text-ui-fg-error" : "text-ui-fg-subtle"}>
+            {errorCount
+              ? t({
+                  en: `Fix ${errorCount} field(s) above before saving.`,
+                  bn: `সেভ করার আগে ওপরের ${errorCount}টি ঘর ঠিক করুন।`,
+                })
+              : t({
+                  en: "Changes show on the website within a minute.",
+                  bn: "পরিবর্তন এক মিনিটের মধ্যে ওয়েবসাইটে দেখাবে।",
+                })}
+          </Text>
+          <Button
+            disabled={errorCount > 0}
+            isLoading={save.isPending}
+            onClick={() => save.mutate()}
+          >
+            {t({ en: "Save business details", bn: "ব্যবসার তথ্য সেভ করুন" })}
+          </Button>
+        </Container>
+      )}
+    </div>
+  );
+}
+
+function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
+  const { t } = useLang();
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["settings", "order_alerts"],
+    queryFn: () => apiGet<{ value: OrderAlerts }>("/admin/settings/order_alerts"),
+  });
+  const [text, setText] = useState("");
+  useEffect(() => q.data && setText(q.data.value.emails.join("\n")), [q.data]);
+  const value = { emails: parseEmails(text) };
+  const error = orderAlertErrors(value);
+  const save = useMutation({
+    mutationFn: () => apiPost("/admin/settings/order_alerts", { value }),
+    onSuccess: () => {
+      toast.success(
+        t({ en: "Order alert recipients saved", bn: "অর্ডার অ্যালার্টের ইমেইল সেভ হয়েছে" }),
+      );
+      qc.invalidateQueries({ queryKey: ["settings", "order_alerts"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "New-order alerts", bn: "নতুন অর্ডারের অ্যালার্ট" }}
+        help={{
+          en: "Staff emails that get a message for every new order (one per line, up to 10).",
+          bn: "প্রতিটি নতুন অর্ডারে যে স্টাফদের ইমেইল যাবে (প্রতি লাইনে একটি, সর্বোচ্চ 10টি)।",
+        }}
+        langSwitch={false}
+      />
+      {q.isError ? (
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
+      ) : (
+        <div className="flex flex-col gap-y-2 px-6 py-4">
+          <Textarea
+            aria-label={t({ en: "Order alert emails", bn: "অর্ডার অ্যালার্টের ইমেইল" })}
+            rows={4}
+            value={text}
+            disabled={!canEdit}
+            onChange={(e) => setText(e.target.value)}
+          />
+          {error && text.trim() !== "" && (
+            <Text size="xsmall" className="text-ui-fg-error">
+              {error}
+            </Text>
+          )}
+          {canEdit && (
+            <div className="flex justify-end">
+              <Button
+                size="small"
+                disabled={!!error}
+                isLoading={save.isPending}
+                onClick={() => save.mutate()}
+              >
+                {t({ en: "Save alert emails", bn: "অ্যালার্টের ইমেইল সেভ করুন" })}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Container>
+  );
+}
+
+function TaxSection() {
+  const { t } = useLang();
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["settings", "tax"],
+    queryFn: () => apiGet<{ value: TaxSettings }>("/admin/settings/tax"),
+  });
+  const [tax, setTax] = useState<TaxSettings>({ vat_rate_pct: 0, prices_include_tax: true });
+  useEffect(() => q.data && setTax(q.data.value), [q.data]);
+  const errors = taxErrors(tax);
+  const save = useMutation({
+    mutationFn: () => apiPost("/admin/settings/tax", { value: tax }),
+    onSuccess: () => {
+      toast.success(t({ en: "VAT saved", bn: "ভ্যাট সেভ হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["settings", "tax"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "VAT (Owner only)", bn: "ভ্যাট (শুধু মালিক)" }}
+        help={{
+          en: "Ask your accountant before changing. Applies to new orders.",
+          bn: "বদলানোর আগে হিসাবরক্ষকের সঙ্গে কথা বলুন। শুধু নতুন অর্ডারে প্রযোজ্য।",
+        }}
+        langSwitch={false}
+      />
+      {q.isError ? (
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
+      ) : (
+        <div className="flex flex-wrap items-end gap-4 px-6 py-4">
+          <div className="flex flex-col gap-y-1">
+            <Label htmlFor="vat">{t({ en: "VAT rate (%)", bn: "ভ্যাটের হার (%)" })}</Label>
+            <Input
+              id="vat"
+              type="number"
+              className="w-32"
+              value={String(tax.vat_rate_pct)}
+              onChange={(e) => setTax({ ...tax, vat_rate_pct: Number(e.target.value) })}
+            />
+            {errors.vat_rate_pct && (
+              <Text size="xsmall" className="text-ui-fg-error">
+                {errors.vat_rate_pct}
+              </Text>
+            )}
+          </div>
+          <div className="flex items-center gap-x-2">
+            <Switch
+              id="incl"
+              checked={tax.prices_include_tax}
+              onCheckedChange={(v) => setTax({ ...tax, prices_include_tax: v })}
+            />
+            <Label htmlFor="incl">
+              {t({ en: "Prices already include VAT", bn: "দামের মধ্যে ভ্যাট ধরা আছে" })}
+            </Label>
+          </div>
+          <Button
+            size="small"
+            disabled={Object.keys(errors).length > 0}
+            isLoading={save.isPending}
+            onClick={() => save.mutate()}
+          >
+            {t({ en: "Save VAT", bn: "ভ্যাট সেভ করুন" })}
+          </Button>
+        </div>
+      )}
+    </Container>
+  );
+}
+
+type Courier = { code: string; name: string };
+
+/** Courier list from GET /admin/couriers (backend #702); "not yet" while it is not deployed. */
+async function loadCouriers(): Promise<{ couriers: Courier[]; pending: boolean }> {
+  try {
+    const { couriers } = await apiGet<{ couriers: Courier[] }>("/admin/couriers");
+    return { couriers: trackableCouriers(couriers), pending: false };
+  } catch (err) {
+    if (!isApiMissing(err)) throw err;
+    return { couriers: [], pending: true };
+  }
+}
+
+function CouriersSection({ canEdit }: { canEdit: boolean }) {
+  const { t } = useLang();
+  const qc = useQueryClient();
+  const list = useQuery({ queryKey: ["couriers"], queryFn: loadCouriers });
+  const saved = useQuery({
+    queryKey: ["settings", "couriers"],
+    queryFn: () => apiGet<{ value: Couriers }>("/admin/settings/couriers"),
+  });
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (saved.data) setEdits({ ...saved.data.value.tracking_url_templates });
+  }, [saved.data]);
+  const value = couriersValue(edits);
+  const errors = courierErrors(value);
+  const save = useMutation({
+    mutationFn: () => apiPost("/admin/settings/couriers", { value }),
+    onSuccess: () => {
+      toast.success(t({ en: "Tracking links saved", bn: "ট্র্যাকিং লিংক সেভ হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["settings", "couriers"] });
+      qc.invalidateQueries({ queryKey: ["couriers"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const error = list.error ?? saved.error;
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "Couriers", bn: "কুরিয়ার" }}
+        help={{
+          en: "Tracking link for each courier, so customers can follow their parcel. Use the courier's https link with {tracking_number} where the number goes. Leave a box empty if the courier has no tracking page.",
+          bn: "প্রতিটি কুরিয়ারের ট্র্যাকিং লিংক, যাতে গ্রাহক পার্সেল ট্র্যাক করতে পারেন। কুরিয়ারের https লিংক দিন, নম্বরের জায়গায় {tracking_number} লিখুন। কুরিয়ারের ট্র্যাকিং পেজ না থাকলে ঘরটি ফাঁকা রাখুন।",
+        }}
+        langSwitch={false}
+      />
+      {list.data?.pending && <ApiPending api="GET /admin/couriers" />}
+      {error ? (
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(error))}</Text>
+      ) : (
+        list.data &&
+        saved.data &&
+        list.data.couriers.length > 0 && (
+          <div className="flex flex-col gap-y-3 px-6 py-4">
+            {list.data.couriers.map((c) => (
+              <div key={c.code} className="flex flex-col gap-y-1">
+                <Label htmlFor={`courier-${c.code}`}>{c.name}</Label>
+                {canEdit ? (
+                  <Input
+                    id={`courier-${c.code}`}
+                    type="url"
+                    placeholder="https://…{tracking_number}"
+                    value={edits[c.code] ?? ""}
+                    aria-invalid={!!errors[c.code]}
+                    onChange={(e) => setEdits({ ...edits, [c.code]: e.target.value })}
+                  />
+                ) : (
+                  <Text size="small">
+                    {edits[c.code] || t({ en: "No tracking link", bn: "ট্র্যাকিং লিংক নেই" })}
+                  </Text>
+                )}
+                {errors[c.code] && (
+                  <Text size="xsmall" className="text-ui-fg-error">
+                    {t({
+                      en: "Use an https link that contains {tracking_number}.",
+                      bn: "https লিংক দিন, যার মধ্যে {tracking_number} আছে।",
+                    })}
+                  </Text>
+                )}
+              </div>
+            ))}
+            {canEdit && (
+              <div className="flex justify-end">
+                <Button
+                  size="small"
+                  disabled={Object.keys(errors).length > 0}
+                  isLoading={save.isPending}
+                  onClick={() => save.mutate()}
+                >
+                  {t({ en: "Save tracking links", bn: "ট্র্যাকিং লিংক সেভ করুন" })}
+                </Button>
+              </div>
+            )}
+          </div>
+        )
+      )}
+    </Container>
+  );
+}
+
+type Integration = {
+  slug: string;
+  name: string;
+  configured: boolean;
+  fields: IntegrationField[];
+};
+
+function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolean }) {
+  const { t } = useLang();
+  const qc = useQueryClient();
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const body = integrationBody(item.fields, edits);
+  const save = useMutation({
+    mutationFn: () => apiPost(`/admin/integrations/${item.slug}`, body!),
+    onSuccess: () => {
+      toast.success(t({ en: `${item.name} saved`, bn: `${item.name} সেভ হয়েছে` }));
+      setEdits({});
+      qc.invalidateQueries({ queryKey: ["integrations"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  return (
+    <div className="flex flex-col gap-y-3 px-6 py-4">
+      <div className="flex items-center gap-x-2">
+        <Text weight="plus">{item.name}</Text>
+        <Badge size="2xsmall" color={item.configured ? "green" : "orange"}>
+          {item.configured
+            ? t({ en: "Connected", bn: "সংযুক্ত" })
+            : t({ en: "Not set up", bn: "সেট করা হয়নি" })}
+        </Badge>
+      </div>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {item.fields.map((f) => (
+          <div key={f.key} className="flex flex-col gap-y-1">
+            <Label htmlFor={`i-${item.slug}-${f.key}`}>
+              {f.label}
+              {f.required ? " *" : ""}
+            </Label>
+            {canEdit ? (
+              <Input
+                id={`i-${item.slug}-${f.key}`}
+                type={f.secret ? "password" : "text"}
+                autoComplete="off"
+                placeholder={
+                  f.secret && f.value
+                    ? t({
+                        en: `${f.value} (leave blank to keep)`,
+                        bn: `${f.value} (আগেরটি রাখতে ফাঁকা রাখুন)`,
+                      })
+                    : ""
+                }
+                value={edits[f.key] ?? (f.secret ? "" : (f.value ?? ""))}
+                onChange={(e) => setEdits({ ...edits, [f.key]: e.target.value })}
+              />
+            ) : (
+              <Text size="small">{f.value ?? "—"}</Text>
+            )}
+          </div>
+        ))}
+      </div>
+      {canEdit && (
+        <div className="flex justify-end">
+          <Button
+            size="small"
+            disabled={!body}
+            isLoading={save.isPending}
+            onClick={() => save.mutate()}
+          >
+            {t({ en: `Save ${item.name}`, bn: `${item.name} সেভ করুন` })}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Integration keys; GET /admin/integrations comes with backend PR #679 (until then: "not yet"). */
+async function loadIntegrations(): Promise<{ integrations: Integration[]; pending: boolean }> {
+  try {
+    const { integrations } = await apiGet<{ integrations: Integration[] }>("/admin/integrations");
+    return { integrations, pending: false };
+  } catch (err) {
+    if (!isApiMissing(err)) throw err;
+    return { integrations: [], pending: true };
+  }
+}
+
+function IntegrationsSection({ canEdit }: { canEdit: boolean }) {
+  const { t } = useLang();
+  const q = useQuery({ queryKey: ["integrations"], queryFn: loadIntegrations });
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "Integrations", bn: "ইন্টিগ্রেশন" }}
+        help={{
+          en: "Keys are stored encrypted and never shown again. Leave a key blank to keep it.",
+          bn: "কী এনক্রিপ্ট করে রাখা হয় এবং আর দেখানো হয় না। আগের কী রাখতে ঘরটি ফাঁকা রাখুন।",
+        }}
+        langSwitch={false}
+      />
+      {q.data?.pending && <ApiPending api="GET /admin/integrations" />}
+      {q.isError ? (
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
+      ) : (
+        q.data?.integrations.map((i) => <IntegrationCard key={i.slug} item={i} canEdit={canEdit} />)
+      )}
+    </Container>
+  );
+}
+
+/** Business & legal settings (#367): one place for every contact and legal detail. */
+const BusinessSettingsPage = () => {
+  const { t } = useLang();
+  const { me, isLoading } = usePermissions();
+  const access = settingsAccess(me);
+  const q = useQuery({
+    queryKey: ["settings", "business"],
+    queryFn: () => apiGet<{ value: BusinessSettings }>("/admin/settings/business"),
+    enabled: access.view,
+  });
+  if (isLoading) return null;
+  if (!access.view && !access.integrations) return <NoAccess />;
+
+  return (
+    <div className="flex flex-col gap-y-3">
+      <Container className="p-0">
+        <PageHeader
+          title={{ en: "Business & legal", bn: "ব্যবসা ও আইনি তথ্য" }}
+          help={{
+            en: "Contact details, address, hours and legal numbers. The website, emails and invoices read them from here.",
+            bn: "যোগাযোগ, ঠিকানা, সময় ও আইনি নম্বর। ওয়েবসাইট, ইমেইল ও ইনভয়েস এখান থেকেই নেয়।",
+          }}
+        />
+        {q.isError && <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>}
+      </Container>
+      {q.data && (
+        <BusinessForm
+          initial={q.data.value}
+          canEdit={access.edit}
+          highlightsOnly={access.highlightsOnly}
+        />
+      )}
+      {me?.permissions.includes("settings.view") && <OrderAlertsSection canEdit={access.edit} />}
+      {access.tax && <TaxSection />}
+      {me?.permissions.includes("settings.view") && <CouriersSection canEdit={access.edit} />}
+      {access.integrations && <IntegrationsSection canEdit={access.integrationsEdit} />}
+    </div>
+  );
+};
+
+export const config = defineRouteConfig({ label: "Business & legal", icon: BuildingStorefront });
+
+export default BusinessSettingsPage;

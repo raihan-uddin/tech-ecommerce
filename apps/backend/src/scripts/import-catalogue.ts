@@ -53,7 +53,8 @@ export default async function importCatalogueScript({ container, args }: ExecArg
   logger.info(
     `${dryRun ? "[dry run] " : ""}${products.length} products: ${counts.create} create, ` +
       `${counts.update} update, ${counts.unchanged} unchanged, ${counts.skip} skip; ` +
-      `${counts.categories} new categories, ${counts.brands} new brands ` +
+      `${counts.categories} new categories, ${counts.brands} new brands, ` +
+      `${counts.shipping_profiles} given the default shipping profile ` +
       `(${Math.round((Date.now() - started) / 1000)} s)`,
   );
 

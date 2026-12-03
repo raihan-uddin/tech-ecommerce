@@ -115,6 +115,20 @@ const NON_PUBLIC_METADATA_KEYS = [
   "primary_category_id",
 ];
 
+/**
+ * Why the loader sets `seo_noindex` (merge.ts: published without a photo or without checked
+ * copy). Stored as `metadata.seo_noindex_auto`, so `import:images` can lift `no_photo` and a
+ * staff save of `seo_noindex` (which deletes the key) is never overridden.
+ */
+export function noindexReasons(p: ImportProduct): string[] {
+  if (p.metadata.seo_noindex !== true) return [];
+  const trusted = p.research?.confidence === "high" || p.research?.confidence === "medium";
+  const reasons: string[] = [];
+  if (p.metadata.needs_photo === true) reasons.push("no_photo");
+  if (!(trusted && p.content?.short_description)) reasons.push("unchecked_copy");
+  return reasons;
+}
+
 export function publicMetadata(p: ImportProduct, importStatus: ProductStatus) {
   const extra = Object.fromEntries(
     Object.entries(p.metadata).filter(([k]) =>
@@ -129,6 +143,7 @@ export function publicMetadata(p: ImportProduct, importStatus: ProductStatus) {
     key_specs: p.content?.key_specs ?? {},
     features: p.content?.features ?? [],
     import_status: importStatus,
+    ...(noindexReasons(p).length ? { seo_noindex_auto: noindexReasons(p) } : {}),
   };
 }
 
@@ -141,6 +156,8 @@ export type ImportResult = {
     categories: number;
     categories_bn: number;
     brands: number;
+    /** Products given the default shipping profile (created, or existing without one). */
+    shipping_profiles: number;
   };
   rows: ImportReportRow[];
 };
@@ -189,6 +206,14 @@ export async function importCatalogue(
   if (!salesChannelId || !locationId) {
     throw new Error("Store has no default sales channel or location: run the store seed first");
   }
+  // Every product needs a shipping profile, or the cart cannot be completed (#756): the seed's
+  // default profile, the one its delivery and pickup options use.
+  const [shippingProfile] = await container
+    .resolve(Modules.FULFILLMENT)
+    .listShippingProfiles({ type: "default" }, { take: 1 });
+  if (!shippingProfile) {
+    throw new Error("No default shipping profile: run the store seed first");
+  }
 
   const rows: ImportReportRow[] = [];
   const counts = {
@@ -199,6 +224,7 @@ export async function importCatalogue(
     categories: 0,
     categories_bn: 0,
     brands: 0,
+    shipping_profiles: 0,
   };
   const report = (p: ImportProduct, action: ImportAction, notes = "") => {
     counts[action]++;
@@ -325,6 +351,7 @@ export async function importCatalogue(
           description: p.content?.short_description || undefined,
           category_ids: [categoryId.get(p.category.handle)!].filter(Boolean),
           sales_channels: [{ id: salesChannelId }],
+          shipping_profile_id: shippingProfile.id,
           options: [{ title: "Default", values: ["Default"] }],
           metadata: publicMetadata(p, statusOf(p)),
           variants: [
@@ -354,12 +381,13 @@ export async function importCatalogue(
   for (const batch of chunks(updates)) {
     const { data } = await query.graph({
       entity: "product",
-      fields: ["id", "status", "metadata", "variants.id", "variants.prices.*"],
+      fields: ["id", "status", "thumbnail", "metadata", "variants.id", "variants.prices.*"],
       filters: { id: batch.map((p) => existing.get(p.external_id)!.id) },
     });
     type Current = {
       id: string;
       status: ProductStatus;
+      thumbnail: string | null;
       metadata: Record<string, unknown> | null;
       variants: { id: string; prices?: { amount: number; currency_code: string }[] }[];
     };
@@ -415,6 +443,21 @@ export async function importCatalogue(
         };
         if (stale.length) notes.push(`removed metadata: ${stale.join(" ")}`);
       }
+      // The loader's noindex: refreshed only while `seo_noindex_auto` is present (staff own it
+      // after any save of `seo_noindex`, which deletes that key).
+      if ("seo_noindex_auto" in metadata) {
+        // A product that already has a photo (import:images or staff) is not "no photo".
+        const reasons = noindexReasons(p).filter((r) => r !== "no_photo" || !current.thumbnail);
+        if (JSON.stringify(reasons) !== JSON.stringify(metadata.seo_noindex_auto)) {
+          productUpdate.metadata = {
+            ...productUpdate.metadata,
+            ...(reasons.length
+              ? { seo_noindex: true, seo_noindex_auto: reasons }
+              : { seo_noindex: "", seo_noindex_auto: "" }),
+          };
+          notes.push(`noindex reasons: ${reasons.join(" ") || "none"}`);
+        }
+      }
       if (!dryRun && Object.keys(productUpdate).length) {
         await updateProductsWorkflow(container).run({
           input: { selector: { id }, update: productUpdate },
@@ -423,6 +466,27 @@ export async function importCatalogue(
 
       report(p, notes.length ? "update" : "unchanged", notes.join("; "));
     }
+  }
+  // 5b. Products imported before #756 (or created without one) get the default profile.
+  const missingProfile: string[] = [];
+  for (const batch of chunks([...existing.values()])) {
+    const { data } = await query.graph({
+      entity: "product",
+      fields: ["id", "shipping_profile.id"],
+      filters: { id: batch.map((x) => x.id) },
+    });
+    for (const p of data as { id: string; shipping_profile?: { id: string } | null }[]) {
+      if (!p.shipping_profile?.id) missingProfile.push(p.id);
+    }
+  }
+  counts.shipping_profiles = missingProfile.length + creates.length;
+  if (!dryRun && missingProfile.length) {
+    await link.create(
+      missingProfile.map((product_id) => ({
+        [Modules.PRODUCT]: { product_id },
+        [Modules.FULFILLMENT]: { shipping_profile_id: shippingProfile.id },
+      })),
+    );
   }
   if (dryRun) return { dryRun, counts, rows };
 

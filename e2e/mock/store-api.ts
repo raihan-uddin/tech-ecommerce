@@ -6,6 +6,7 @@
 import { createServer } from "node:http";
 import { handleCarts } from "./carts.ts";
 import { categories, products, region, settings, storefront } from "./fixtures.ts";
+import { categoryFacets, search, type SearchBody } from "./meili.ts";
 
 const port = Number(process.argv[2] ?? 9100);
 
@@ -50,6 +51,38 @@ createServer((req, res) => {
       return json(res, 200, { business: settings });
     case "/store/settings/storefront":
       return json(res, 200, { storefront });
+    case "/store/brands": {
+      const list = [...new Map(products.map((p) => [p.brand.handle, p.brand])).values()];
+      return json(res, 200, { brands: list, count: list.length, limit, offset });
+    }
+    // Meilisearch stand-in on the same port (mock/meili.ts): search-only key required.
+    case "/indexes/products/search":
+    case "/multi-search": {
+      if (req.method !== "POST") break;
+      if (!req.headers.authorization?.startsWith("Bearer ")) {
+        return json(res, 401, { message: "missing key", code: "missing_authorization_header" });
+      }
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        try {
+          const body = JSON.parse(raw || "{}");
+          if (url.pathname === "/indexes/products/search") return json(res, 200, search(body));
+          const queries = (body as { queries: (SearchBody & { indexUid: string })[] }).queries;
+          if (queries.some((q) => q.indexUid !== "products")) throw new Error("unknown index");
+          json(res, 200, { results: queries.map((q) => ({ indexUid: q.indexUid, ...search(q) })) });
+        } catch (err) {
+          json(res, 400, { message: (err as Error).message, code: "invalid_search_filter" });
+        }
+      });
+      return;
+    }
+  }
+  // Facet definitions (§1.3): 404 for categories without spec facets in the mock.
+  const facetsFor = /^\/store\/categories\/([^/]+)\/facets$/.exec(url.pathname);
+  if (facetsFor) {
+    const facets = categoryFacets[decodeURIComponent(facetsFor[1]!)];
+    if (facets) return json(res, 200, { category: facetsFor[1], facets });
   }
   // Carts, shipping options, payment sessions, complete and orders (carts.ts).
   if (handleCarts(req, res, url)) return;
