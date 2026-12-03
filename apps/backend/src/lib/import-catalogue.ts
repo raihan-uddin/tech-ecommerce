@@ -101,6 +101,7 @@ export const PUBLIC_METADATA_KEYS = [
   "sell_by_length",
   "needs_photo",
   "seo_noindex",
+  "seo_noindex_auto",
   // Sold while in stock; unpublished after the go-live count at 0 (lead, 3 Dec).
   "manufacturer_discontinued",
   "import_status",
@@ -114,6 +115,20 @@ const NON_PUBLIC_METADATA_KEYS = [
   "needs_check",
   "primary_category_id",
 ];
+
+/**
+ * Why the loader sets `seo_noindex` (merge.ts: published without a photo or without checked
+ * copy). Stored as `metadata.seo_noindex_auto`, so `import:images` can lift `no_photo` and a
+ * staff save of `seo_noindex` (which deletes the key) is never overridden.
+ */
+export function noindexReasons(p: ImportProduct): string[] {
+  if (p.metadata.seo_noindex !== true) return [];
+  const trusted = p.research?.confidence === "high" || p.research?.confidence === "medium";
+  const reasons: string[] = [];
+  if (p.metadata.needs_photo === true) reasons.push("no_photo");
+  if (!(trusted && p.content?.short_description)) reasons.push("unchecked_copy");
+  return reasons;
+}
 
 export function publicMetadata(p: ImportProduct, importStatus: ProductStatus) {
   const extra = Object.fromEntries(
@@ -129,6 +144,7 @@ export function publicMetadata(p: ImportProduct, importStatus: ProductStatus) {
     key_specs: p.content?.key_specs ?? {},
     features: p.content?.features ?? [],
     import_status: importStatus,
+    ...(noindexReasons(p).length ? { seo_noindex_auto: noindexReasons(p) } : {}),
   };
 }
 
@@ -414,6 +430,20 @@ export async function importCatalogue(
           ...(promote ? { import_status: ProductStatus.PUBLISHED } : {}),
         };
         if (stale.length) notes.push(`removed metadata: ${stale.join(" ")}`);
+      }
+      // The loader's noindex: refreshed only while `seo_noindex_auto` is present (staff own it
+      // after any save of `seo_noindex`, which deletes that key).
+      if ("seo_noindex_auto" in metadata) {
+        const reasons = noindexReasons(p);
+        if (JSON.stringify(reasons) !== JSON.stringify(metadata.seo_noindex_auto)) {
+          productUpdate.metadata = {
+            ...productUpdate.metadata,
+            ...(reasons.length
+              ? { seo_noindex: true, seo_noindex_auto: reasons }
+              : { seo_noindex: "", seo_noindex_auto: "" }),
+          };
+          notes.push(`noindex reasons: ${reasons.join(" ") || "none"}`);
+        }
       }
       if (!dryRun && Object.keys(productUpdate).length) {
         await updateProductsWorkflow(container).run({

@@ -63,6 +63,26 @@ function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
 
+/**
+ * A staff save of `seo_noindex` through the core product route makes the flag staff-owned: the
+ * loader's `seo_noindex_auto` reasons are deleted (empty string = remove, Medusa merges
+ * metadata), so neither a re-import nor `import:images` changes it afterwards (#65).
+ */
+export function staffOwnsNoindex(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  // Core validation may already have run (validatedBody) or not (body): mark both.
+  for (const b of [req.body, req.validatedBody]) {
+    const meta = (b as { metadata?: unknown } | undefined)?.metadata;
+    if (meta && typeof meta === "object" && !Array.isArray(meta) && "seo_noindex" in meta) {
+      (meta as Record<string, unknown>).seo_noindex_auto = "";
+    }
+  }
+  next();
+}
+
 export default defineMiddlewares({
   routes: [
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
@@ -86,6 +106,7 @@ export default defineMiddlewares({
       middlewares: [requireKeys("refunds.create")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    { matcher: "/admin/products/:id", methods: ["POST"], middlewares: [staffOwnsNoindex] },
     {
       matcher: "/admin/users/:id/role",
       methods: ["POST"],
