@@ -32,19 +32,18 @@
 - **#736** (storefront sign in, register, reset, #214–#216): built against the mock. Needs #734, the full e2e run and the arvex build. Agent: storefront4.
 - **#749** (#737: stock and price changes revalidate the storefront): done and tested, but held because the owner said "PR cleanup only". Agent: backend4.
 
-**In progress at handover:** **#756 (P0): no order can be placed on a fresh install.** Products created by the loader have no shipping profile. backend4 is fixing it on `fix/756-shipping-profile`. Check the PR, review, merge.
+**Done at handover:** **#756 (P0, no order possible on a fresh install) is fixed:** PR #767, merged. The loader links every product to the seed's default shipping profile, and re-import fixes older products. Nothing is in progress and no agents are running.
 
 **Next, in order (one agent at a time):**
-1. Merge the #756 fix.
-2. P0/P1 from QA:
+1. P0/P1 from QA:
    - #758: cart total stale if the shopper leaves while "+" is saving.
    - #760: admin silently drops a bad opening time; the COD result defaults to "Confirmed".
    - #759: `category_attribute` facets are never filled.
    - #735: product breadcrumb and "Similar & in stock" are empty. Medusa drops `categories.id`; use `*categories`.
-3. Accounts: finish #734 (tests, security review), then #736, then account pages + order tracking (#220–#224, #238).
-4. #757: the footer pages, account, track and the checkout terms/privacy links are 404. Content pages in Payload (drafts in `docs/content/tmebd`), plus the cookie banner.
-5. SEO basics (sitemap, JSON-LD checks, GA4 + Search Console), #749 (#737), #750, #751, #761–#765 polish.
-6. Launch ops, once **hosting is chosen**:
+2. Accounts: finish #734 (tests, security review), then #736, then account pages + order tracking (#220–#224, #238).
+3. #757: the footer pages, account, track and the checkout terms/privacy links are 404. Content pages in Payload (drafts in `docs/content/tmebd`), plus the cookie banner.
+4. SEO basics (sitemap, JSON-LD checks, GA4 + Search Console), #749 (#737), #750, #751, #761–#765 polish.
+5. Launch ops, once **hosting is chosen**:
    - deploy (#670 stack), DNS cut-over, R2 upload, catalogue load (after #718/#756), price re-import (#67), stock count (#629);
    - Cloudflare rate limit on search (#709);
    - final QA, security and performance passes.
@@ -53,7 +52,7 @@
 - **Hosting choice by ~7 Dec.**
 - TMEBD: DNS access, legal details, policy approval (#671), distributor photo packs (#650), stock count by 9 Dec.
 
-**Local leftovers:** QA database `qa_check` (Postgres in docker `technova-postgres-1`, user `technova`), Redis DB 7, Meilisearch index `products`, and the QA worktree `.claude/worktrees/agent-a8b649ae00deda877`. Drop them once #756 is verified. Agents share the scratchpad, so give temp scripts unique names.
+**Local leftovers:** QA database `qa_check` (Postgres in docker `technova-postgres-1`, user `technova`), Redis DB 7, Meilisearch index `products`, and the QA worktree `.claude/worktrees/agent-a8b649ae00deda877`. #756 is fixed, so drop them when convenient. Agents share the scratchpad, so give temp scripts unique names.
 
 **Status at a glance:** `python3 tools/status/status.py`. QA screenshots from 3 Dec are in the session scratchpad (temporary).
 
