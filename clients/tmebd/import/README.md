@@ -2,15 +2,15 @@
 
 Reviewable config for the one-time ERP import (#57: #60–#63), read by `packages/catalogue-import`. No prices or business secrets live here; the import output with prices and cost goes to `data/tmebd/.out/` (git-ignored).
 
-| File                 | What                                                                                                   | Issue    |
-| -------------------- | ------------------------------------------------------------------------------------------------------ | -------- |
-| `import.json`        | ERP database name, placeholder-code pattern, input and output paths                                    | #60      |
-| `categories.csv`     | The launch category tree: handle, parent, English name, and which research category lands on each leaf | #61      |
-| `category-map.csv`   | Every ERP category (`prod_brands.brand_name`) → a store category; `refine=yes` marks mixed ERP buckets | #61      |
-| `category-rules.csv` | Ordered keyword rules (first match wins) that pick the leaf inside a mixed ERP bucket                  | #61      |
-| `brands.csv`         | Curated brand list: canonical name, aliases found in `model_name`, and model-number prefixes           | #59, #62 |
-| `overrides.csv`      | Product-owner decisions per ERP id: exclude, discontinued, category, model number (no prices)          | #73      |
-| `REPORT.md`          | Generated data-quality report (counts and ERP ids only)                                                | #60–#63  |
+| File                 | What                                                                                                                                                         | Issue    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| `import.json`        | ERP database name, placeholder-code pattern, input and output paths                                                                                          | #60      |
+| `categories.csv`     | The launch category tree: handle, parent, English name, Bangla name (`name_bn`, see `docs/l10n/glossary.md`), and which research category lands on each leaf | #61      |
+| `category-map.csv`   | Every ERP category (`prod_brands.brand_name`) → a store category; `refine=yes` marks mixed ERP buckets                                                       | #61      |
+| `category-rules.csv` | Ordered keyword rules (first match wins) that pick the leaf inside a mixed ERP bucket                                                                        | #61      |
+| `brands.csv`         | Curated brand list: canonical name, aliases found in `model_name`, and model-number prefixes                                                                 | #59, #62 |
+| `overrides.csv`      | Product-owner decisions per ERP id: exclude, discontinued, category, model number (no prices)                                                                | #73      |
+| `REPORT.md`          | Generated data-quality report (counts and ERP ids only)                                                                                                      | #60–#63  |
 
 ## Run
 
@@ -25,6 +25,24 @@ pnpm --filter @technova/catalogue-import run import --client tmebd             #
 - `--from-snapshot` re-runs the merge from the last `erp_snapshot.json` without MySQL.
 - `--photo-dir <dir>` (repeatable) overrides `photoDirs`, e.g. when the git-ignored `data/tmebd/web/` lives in another checkout.
 - Re-running on the same data gives the same output (only `extractedAt` and the 120-day sales window move). Use it again for the pre-launch price refresh (#67).
+
+## Pre-launch price check (#67)
+
+One read-only command, run **before** re-importing:
+
+```sh
+pnpm --filter @technova/catalogue-import run price-check --client tmebd
+```
+
+- It compares every published product in the last import (`catalogue_merged.json`, what the store was loaded with) with the live ERP cash price, rounded up the same way the import rounds.
+- It prints counts only:
+  - checked and changed
+  - up and down
+  - newly priced (call for price → a price) and no longer priced
+  - missing from the ERP
+- The details go to `<outDir>/price-check-<date>.csv`: ERP id, SKU, name, imported price, ERP price now. The file is git-ignored because it holds prices. The owner signs off on this file.
+- After sign-off, re-run `import` (the report's 20-product spot check runs again) and then the backend loader. The loader refreshes only prices, cost and call for price on existing products.
+- Dry run on 3 Dec 2026: 960 published checked, 0 changed.
 
 ## Category tree
 
