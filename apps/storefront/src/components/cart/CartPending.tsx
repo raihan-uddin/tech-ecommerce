@@ -27,12 +27,17 @@ export function useCartPending(busy: boolean) {
   }, [busy]);
 }
 
-/** Checkout link that is disabled (no href, aria-disabled) while a cart line is saving. */
+/**
+ * Checkout link that is disabled (no href, aria-disabled) while a cart line is saving, or when
+ * the page passes `disabled` (a line that cannot be ordered).
+ */
 export function CheckoutLink(props: ButtonLinkProps) {
   const pending = useSyncExternalStore(
     subscribe,
     () => saving > 0,
     () => false,
   );
-  return <ButtonLink {...props} disabled={pending} aria-busy={pending || undefined} />;
+  return (
+    <ButtonLink {...props} disabled={pending || props.disabled} aria-busy={pending || undefined} />
+  );
 }

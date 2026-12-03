@@ -172,7 +172,7 @@ The storefront queries Meilisearch **directly** (server: `lib/search.ts`; browse
 | `price` | number \| null | | yes | yes | lowest base price, whole BDT; `null` when call for price or unpriced (sorts last) |
 | `call_for_price` | boolean | | yes | | hide price and Add to cart |
 | `stock_state` | `in` \| `low` \| `out` | | yes | | same values as the Store API; from stock summed over locations vs `shop_settings.stock.in_stock_min` (default 4) |
-| `in_stock` | boolean | | yes | | `stock_state != out` ("In stock only" toggle) |
+| `in_stock` | boolean | | yes | yes | `stock_state != out` ("In stock only" toggle; first key of the price and newest sorts) |
 | `stock_rank` | 0 \| 1 \| 2 | | | yes | in, low, out; last ranking rule, so out of stock sorts last |
 | `seo_noindex` | boolean | | yes | | |
 | `thumbnail` | string \| null | | | | |
@@ -188,7 +188,7 @@ The storefront queries Meilisearch **directly** (server: `lib/search.ts`; browse
 | `?q=` | `q` |
 | `page`, `limit` (20/40/60) | `page`, `hitsPerPage` (gives `totalHits`, `totalPages`) |
 | sort `recommended` | no `sort` |
-| sort `price_asc` / `price_desc` / `newest` | `sort: ["stock_rank:asc", "price:asc"]` / `["stock_rank:asc", "price:desc"]` / `["stock_rank:asc", "created_at:desc"]` |
+| sort `price_asc` / `price_desc` / `newest` | `sort: ["in_stock:desc", "price:asc"]` / `["in_stock:desc", "price:desc"]` / `["in_stock:desc", "created_at:desc"]` (in and low stock in one order, out of stock last) |
 | `in_stock=1` | `filter: "in_stock = true"` |
 | category page | `filter: 'category_handles = "<handle>"'` |
 | brand | `filter: 'brand_handle IN ["a", "b"]'` |

@@ -102,8 +102,8 @@ export function search(body: SearchBody) {
   hits = [...hits].sort((a, b) => {
     for (const s of sort) {
       const [key, dir] = s.split(":") as [string, "asc" | "desc"];
-      const av = a[key] as number | null;
-      const bv = b[key] as number | null;
+      const av = a[key] as number | boolean | null;
+      const bv = b[key] as number | boolean | null;
       if (av === bv) continue;
       if (av === null) return 1; // nulls (call for price) last
       if (bv === null) return -1;

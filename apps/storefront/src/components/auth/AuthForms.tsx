@@ -336,7 +336,8 @@ export function ResetForm({ token }: { token: string }) {
       </div>
     );
   }
-  if (f.state.status === "expired") {
+  // No token in the link (opened without one): the form could only fail, so say so now.
+  if (f.state.status === "expired" || !token) {
     return (
       <div className="flex flex-col gap-4">
         <Alert variant="error" live>

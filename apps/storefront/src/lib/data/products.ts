@@ -1,6 +1,7 @@
 import "server-only";
 import type { HttpTypes } from "@medusajs/types";
 import type { ProductDetailRecord } from "../catalog/product-detail.ts";
+import type { ProductRecord } from "../catalog/products.ts";
 import type { SitemapProduct } from "../sitemap.ts";
 import { getRegion } from "./regions.ts";
 import { storeGet } from "./store.ts";
@@ -67,17 +68,37 @@ const DETAIL_FIELDS = [
   "+variants.sku,+variants.price_info.card_amount",
 ].join(",");
 
+export type StockInfo = Pick<ProductRecord, "stock_state" | "low_stock_qty">;
+
+/**
+ * The current stock state of the given products, by product id, for the cart page: never cached
+ * (the cart must not show stock older than the checkout's answer).
+ */
+export async function getStockStates(ids: readonly string[]): Promise<Map<string, StockInfo>> {
+  if (!ids.length) return new Map();
+  const res = await storeGet<{ products: ({ id: string } & StockInfo)[] }>("/store/products", {
+    query: { id: [...ids], fields: "id", limit: ids.length },
+    noStore: true,
+  });
+  return new Map((res?.products ?? []).map((p) => [p.id, p]));
+}
+
 const SITEMAP_PAGE = 200;
 
 /**
- * Every published product's handle, last change and metadata (seo_noindex), for the sitemap:
- * pages of 200, no prices (~1,200 products = 6 cached requests).
+ * Every published product's handle, last change, photo and metadata (the noindex rule) and
+ * categories (which categories have products), for the sitemaps: pages of 200, no prices
+ * (~1,200 products = 6 cached requests). Categories must be `*categories` (#735).
  */
 export async function listProductsForSitemap(): Promise<SitemapProduct[]> {
   const out: SitemapProduct[] = [];
   for (let offset = 0; ; offset += SITEMAP_PAGE) {
     const res = await storeGet<{ products: SitemapProduct[]; count: number }>("/store/products", {
-      query: { fields: "handle,updated_at,metadata", limit: SITEMAP_PAGE, offset },
+      query: {
+        fields: "handle,updated_at,thumbnail,metadata,*categories",
+        limit: SITEMAP_PAGE,
+        offset,
+      },
       tags: [tags.listing],
     });
     const page = res?.products ?? [];

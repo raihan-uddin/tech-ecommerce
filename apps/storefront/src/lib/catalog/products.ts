@@ -78,10 +78,24 @@ export function productStock(p: {
     : { stock };
 }
 
+/** The photo the cards and the product page show, or null (`needs_photo`, or no thumbnail). */
+function productPhoto(p: Pick<ProductRecord, "thumbnail" | "metadata">): string | null {
+  return p.metadata?.needs_photo === true || !p.thumbnail ? null : p.thumbnail;
+}
+
+/**
+ * The one rule for "this product page is noindex" (issue 798): flagged `seo_noindex` (unchecked
+ * copy, or staff), or no photo, even when the flag was not set (HANDOFF §2). The product page's
+ * robots tag and the products sitemap both use it, so they cannot disagree.
+ */
+export function productNoindex(p: Pick<ProductRecord, "thumbnail" | "metadata">): boolean {
+  return p.metadata?.seo_noindex === true || productPhoto(p) === null;
+}
+
 /**
  * Whether a product page is indexable in `locale`: /bn shows English product text with a notice
- * and stays noindex until translated (HANDOFF §2); products flagged `seo_noindex` (no photo,
- * unchecked copy) are noindex in every locale. The page's robots tag and the sitemap use this.
+ * and stays noindex until translated (HANDOFF §2); `noindex` products (`productNoindex`) are
+ * noindex in every locale. The page's robots tag and the sitemap use this.
  */
 export function productIndexable(noindex: boolean, locale: string): boolean {
   return !noindex && locale === "en";
@@ -120,7 +134,7 @@ export function toCardProduct(p: ProductRecord): CardProduct {
     ...(variants[0]?.id ? { variantId: variants[0].id } : {}),
     path: `/${p.handle}`,
     title: p.title,
-    image: meta.needs_photo === true || !p.thumbnail ? null : p.thumbnail,
+    image: productPhoto(p),
     price: callForPrice || !cheapest ? null : cheapest.calculated_amount,
     ...(!callForPrice && cheapest && original && original > cheapest.calculated_amount
       ? { compareAt: original }

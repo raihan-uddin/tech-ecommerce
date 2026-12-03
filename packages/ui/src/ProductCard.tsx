@@ -95,7 +95,10 @@ export function ProductCard({
       data-stock={stock}
     >
       <div className="relative aspect-101/85 overflow-hidden rounded-md bg-surface-card">
-        <div className={cx("flex size-full items-center justify-center", out && "opacity-55")}>
+        {/* Out of stock mutes the photo only: the "no photo" caption must keep its contrast. */}
+        <div
+          className={cx("flex size-full items-center justify-center", out && "[&_img]:opacity-55")}
+        >
           {isImage(image) ? (
             <img
               src={image.src}

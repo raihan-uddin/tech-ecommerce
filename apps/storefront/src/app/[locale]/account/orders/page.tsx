@@ -77,7 +77,13 @@ export default async function OrdersPage({ params, searchParams }: Props) {
           </p>
         </div>
         {all.length ? (
-          <form action={base} role="search" className="flex w-full items-end gap-2 md:w-auto">
+          <form
+            action={base}
+            role="search"
+            // Named, so it differs from the header's product search landmark.
+            aria-label={t("search")}
+            className="flex w-full items-end gap-2 md:w-auto"
+          >
             {tab !== "all" ? <input type="hidden" name="status" value={tab} /> : null}
             <Input
               className="flex-1 md:w-70"

@@ -2,7 +2,7 @@ import type { Locale } from "next-intl";
 import { getAlternates, localeUrl } from "../i18n/alternates.ts";
 import type { CategoryNode } from "./catalog/categories.ts";
 import { contentIndexable, type ContentDoc } from "./content-doc.ts";
-import { indexableLocales } from "./catalog/products.ts";
+import { indexableLocales, productNoindex } from "./catalog/products.ts";
 
 // XML sitemaps (technical-seo-spec §6, #264, #258): /sitemap.xml is an index of the child
 // sitemaps below; every URL is indexable, with its hreflang set (xhtml:link) when the page exists
@@ -96,26 +96,35 @@ export function pageUrls(
   ];
 }
 
-/** Every category and sub-category, in every locale (/bn category pages are indexable). */
+/**
+ * Every category and sub-category that has products (`withProducts`: its id is in the set), in
+ * every locale (/bn category pages are indexable). An empty category page is noindex, so it is
+ * left out (issue 798).
+ */
 export function categoryUrls(
   tree: readonly CategoryNode[],
   origin: string,
   locales: readonly Locale[],
+  withProducts: ReadonlySet<string>,
   lastmod: (id: string) => string | undefined = () => undefined,
 ): SitemapUrl[] {
   return tree
     .flatMap((top) => [top, ...top.children])
+    .filter((c) => withProducts.has(c.id))
     .flatMap((c) => inEveryLocale(c.path, origin, locales, lastmod(c.id)));
 }
 
 export interface SitemapProduct {
   handle: string;
   updated_at?: string | null;
+  thumbnail?: string | null;
   metadata?: Record<string, unknown> | null;
+  categories?: { id: string }[] | null;
 }
 
 /**
- * Indexable products only: never `seo_noindex` (no photo, unchecked copy), never a handle that a
+ * Indexable products only: never a noindex one (`productNoindex`, the product page's own rule:
+ * flagged `seo_noindex` or no photo), never a handle that a
  * category owns (the category page wins that URL). /bn product pages are noindex until translated
  * (HANDOFF §2), so products are listed in English without a hreflang set.
  */
@@ -128,8 +137,7 @@ export function productUrls(
   return products
     .filter((p) => !categoryHandles.has(p.handle))
     .flatMap((p) => {
-      const noindex = p.metadata?.seo_noindex === true;
-      const indexable = indexableLocales(noindex, locales);
+      const indexable = indexableLocales(productNoindex(p), locales);
       if (!indexable.length) return [];
       const lastmod = p.updated_at ?? undefined;
       return indexable.length > 1

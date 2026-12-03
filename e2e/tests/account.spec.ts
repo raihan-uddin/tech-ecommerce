@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { axeViolations } from "./helpers.ts";
 
 // The account area (#220-#224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my orders
 // (tabs, search, pages), order detail with the shipment timeline, address book, profile and
@@ -221,6 +222,8 @@ test("my orders: status tabs with counts, search by order number, 10 per page", 
 
   // Search by order number (with or without "#"), then by product name.
   await page.goto("/account/orders");
+  // Issue 799: the orders search is a named landmark, apart from the header's product search.
+  expect(await axeViolations(page)).toEqual([]);
   await main
     .getByRole("searchbox", { name: "Search by order number or product" })
     .fill(`#${first.display_id}`);

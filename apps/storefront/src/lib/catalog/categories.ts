@@ -74,6 +74,28 @@ export function descendantIds(all: readonly CategoryRecord[], id: string): strin
   return [...ids];
 }
 
+/**
+ * Ids of the categories that have at least one product, directly or in a category below them:
+ * `productCategoryIds` (the categories products are assigned to) plus all their ancestors.
+ */
+export function categoriesWithProducts(
+  all: readonly CategoryRecord[],
+  productCategoryIds: Iterable<string>,
+): Set<string> {
+  const parent = new Map(all.map((c) => [c.id, c.parent_category_id]));
+  const out = new Set<string>();
+  for (const start of productCategoryIds) {
+    for (
+      let id: string | null | undefined = start;
+      id && parent.has(id) && !out.has(id);
+      id = parent.get(id)
+    ) {
+      out.add(id);
+    }
+  }
+  return out;
+}
+
 /** Locale-aware href for a locale-free path ("/cctv-camera" → "/bn/cctv-camera"). */
 export function href(path: string, locale: Locale): string {
   return localePath(path, locale);

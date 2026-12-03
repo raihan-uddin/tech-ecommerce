@@ -189,72 +189,78 @@ export function Header(p: HeaderProps) {
 
   return (
     <>
-      {/* Desktop */}
-      <div className="bg-surface-page max-lg:hidden">
-        <div className="mx-auto flex max-w-page items-center gap-5 px-gutter py-1.5 text-caption">
-          <p className="flex min-w-0 flex-1 items-center gap-4 text-fg-secondary">
-            {p.tagline ? <span className="truncate">{p.tagline}</span> : null}
-            {phone}
-          </p>
-          {hasContentPage("track-order", locale) ? (
-            <a
-              href={href(routes.trackOrder, locale)}
-              className={cx(
-                "inline-flex items-center gap-1.5 font-semibold text-fg-secondary hover:text-brand-primary-text",
-                focus,
-              )}
-            >
-              <IconTruck size={16} />
-              {t("trackOrder")}
-            </a>
-          ) : null}
-          {p.localeSwitch}
+      {/* Desktop: one banner landmark for the three rows. `contents` gives it no box of its own,
+          so the main bar still sticks to the page, not to this wrapper. */}
+      <header className="hidden lg:contents">
+        <div className="bg-surface-page max-lg:hidden">
+          <div className="mx-auto flex max-w-page items-center gap-5 px-gutter py-1.5 text-caption">
+            <p className="flex min-w-0 flex-1 items-center gap-4 text-fg-secondary">
+              {p.tagline ? <span className="truncate">{p.tagline}</span> : null}
+              {phone}
+            </p>
+            {hasContentPage("track-order", locale) ? (
+              <a
+                href={href(routes.trackOrder, locale)}
+                className={cx(
+                  "inline-flex items-center gap-1.5 font-semibold text-fg-secondary hover:text-brand-primary-text",
+                  focus,
+                )}
+              >
+                <IconTruck size={16} />
+                {t("trackOrder")}
+              </a>
+            ) : null}
+            {p.localeSwitch}
+          </div>
         </div>
-      </div>
-      <header className="sticky top-0 z-40 bg-brand-primary-dark max-lg:hidden">
-        <div className="mx-auto flex max-w-page items-center gap-7 px-gutter py-4">
-          <a href={href(routes.home, locale)} className={cx("shrink-0 rounded-sm", focus)}>
-            <Logo logo={p.logo} name={p.name} surface="dark" height={40} />
-          </a>
-          <SearchForm locale={locale} t={t} />
-          {accountsLive ? (
+        <div className="sticky top-0 z-40 bg-brand-primary-dark max-lg:hidden">
+          <div className="mx-auto flex max-w-page items-center gap-7 px-gutter py-4">
+            <a href={href(routes.home, locale)} className={cx("shrink-0 rounded-sm", focus)}>
+              <Logo logo={p.logo} name={p.name} surface="dark" height={40} />
+            </a>
+            <SearchForm locale={locale} t={t} />
+            {accountsLive ? (
+              <a
+                href={href(routes.account, locale)}
+                className={cx(
+                  "flex shrink-0 items-center gap-2.5 rounded-sm text-fg-inverse",
+                  focus,
+                )}
+              >
+                <IconUser />
+                <span className="flex flex-col">
+                  <span className="text-body font-semibold">{t("account")}</span>
+                  <span className="text-caption text-fg-inverse/75">
+                    <SignedIn yes={t("myAccount")} no={t("signIn")} />
+                  </span>
+                </span>
+              </a>
+            ) : null}
             <a
-              href={href(routes.account, locale)}
+              href={href(routes.cart, locale)}
               className={cx("flex shrink-0 items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
             >
-              <IconUser />
-              <span className="flex flex-col">
-                <span className="text-body font-semibold">{t("account")}</span>
-                <span className="text-caption text-fg-inverse/75">
-                  <SignedIn yes={t("myAccount")} no={t("signIn")} />
-                </span>
-              </span>
+              <IconCart />
+              <span className="text-body font-semibold">{t("cart")}</span>
             </a>
-          ) : null}
-          <a
-            href={href(routes.cart, locale)}
-            className={cx("flex shrink-0 items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
-          >
-            <IconCart />
-            <span className="text-body font-semibold">{t("cart")}</span>
-          </a>
-          {p.builder ? (
-            <a
-              href={href(routes.builder, locale)}
-              className={cx(
-                "flex shrink-0 items-center gap-2 rounded-lg border border-line-strong px-4.5 py-3 text-body font-semibold text-fg-inverse",
-                focus,
-              )}
-            >
-              <IconCpu size={18} />
-              {t("builder")}
-            </a>
-          ) : null}
+            {p.builder ? (
+              <a
+                href={href(routes.builder, locale)}
+                className={cx(
+                  "flex shrink-0 items-center gap-2 rounded-lg border border-line-strong px-4.5 py-3 text-body font-semibold text-fg-inverse",
+                  focus,
+                )}
+              >
+                <IconCpu size={18} />
+                {t("builder")}
+              </a>
+            ) : null}
+          </div>
+        </div>
+        <div className="max-lg:hidden">
+          <CategoryBar locale={locale} t={t} categories={p.categories} />
         </div>
       </header>
-      <div className="max-lg:hidden">
-        <CategoryBar locale={locale} t={t} categories={p.categories} />
-      </div>
 
       {/* Mobile and tablet */}
       <header className="bg-surface-card px-4 pt-3 pb-2.5 lg:hidden">

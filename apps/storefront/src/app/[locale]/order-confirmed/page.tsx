@@ -5,6 +5,7 @@ import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { ReactNode } from "react";
 import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
+import { storedAddressText } from "../../../lib/addresses.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { addressLine, getBusinessSettings, type Weekday } from "../../../lib/data/settings.ts";
 import { getPlacedOrder } from "../../../lib/order.ts";
@@ -63,7 +64,7 @@ export default async function OrderConfirmedPage({ params }: Props) {
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const hours = settings?.opening_hours ?? [];
   const hotline = settings?.hotline;
-  const address = [a?.address_1, a?.address_2, a?.city].filter(Boolean).join(", ");
+  const address = a ? storedAddressText(a, locale) : "";
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-5 px-gutter py-5">

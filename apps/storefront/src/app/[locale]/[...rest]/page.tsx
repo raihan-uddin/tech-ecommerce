@@ -114,6 +114,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const seo = listingSeo(state);
   // Any facet filter is noindex,follow too (#159; whitelisted filter pages are post-launch).
   if (hasFilters(filters)) seo.noindex = true;
+  // A category without products is a thin page: noindex until it has some, and the sitemap
+  // leaves it out (issue 798).
+  if (total === 0) seo.noindex = true;
   return {
     // No "(Month Year)" until there is a real "prices updated" stamp (product owner).
     title: t("title", { category: node.name }),
@@ -122,7 +125,14 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       store: site.name,
       count: formatNumber(total),
     }),
-    alternates: pageAlternates(node.path, locale, siteUrl(), routing.locales, seo.canonicalQuery),
+    // No hreflang set on a noindex page.
+    alternates: pageAlternates(
+      node.path,
+      locale,
+      siteUrl(),
+      seo.noindex ? [] : routing.locales,
+      seo.canonicalQuery,
+    ),
     ...(seo.noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }
@@ -294,7 +304,6 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               sortOptions={sortOptions}
               limitOptions={["20", "40", "60"].map((v) => ({ value: v, label: v }))}
               labels={{
-                filters: t("filters"),
                 availability: t("availability"),
                 inStockOnly: t("inStockOnly"),
                 sort: t("sort"),

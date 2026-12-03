@@ -1,5 +1,6 @@
 {
   "meta": {
+    "homeTitle": "{store} | CCTV, security and IT products in Bangladesh",
     "description": "CCTV, security and IT products with prices in Bangladesh at {store}."
   },
   "common": {
@@ -98,7 +99,6 @@
     "previous": "Previous page",
     "next": "Next page",
     "page": "Page",
-    "filters": "Filters",
     "availability": "Availability",
     "inStockOnly": "In stock only",
     "sort": "Sort by",
@@ -268,7 +268,10 @@
     "emptyText": "Looks like you haven't added anything yet. Explore our cameras, recorders and accessories.",
     "startShopping": "Start shopping",
     "error": "Could not update your cart. Please try again.",
-    "stock": "Not enough stock for that quantity. Lower it or call us."
+    "stock": "Not enough stock for that quantity. Lower it or call us.",
+    "lineOut": "Out of stock now. Remove it to continue.",
+    "lineShort": "Only {count} left. Lower the quantity to continue.",
+    "blocked": "Some items are no longer available. Update your cart to check out."
   },
   "auth": {
     "loginTitle": "Sign in",

@@ -90,6 +90,52 @@ test("more than the stock is refused with a message", async ({ page, isMobile })
   await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
 });
 
+// Issue 800: the stock changed while the product was in the cart (the checkout then sends the
+// shopper back here). One product per project: the mock's stock override is shared.
+test("a line that can no longer be ordered says why and blocks Checkout", async ({
+  page,
+  isMobile,
+}) => {
+  const [id, path] = isMobile
+    ? ["prod_14", "/imou-ipc2114-4mp"]
+    : ["prod_22", "/hikvision-ipc2122-3mp"];
+  const mock = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
+  const stock = (query = "") => page.request.post(`${mock}/__mock/stock?product=${id}${query}`);
+  const blocked = page.locator("a[aria-disabled=true]", { hasText: "Checkout" });
+  const notice = page.getByText("Some items are no longer available.");
+  await addFromProductPage(page, path, isMobile);
+  try {
+    await page.goto("/cart");
+    const line = page.getByTestId("cart-line");
+    await line.getByRole("button", { name: "Increase quantity" }).click();
+    await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
+    await expect(line.getByTestId("line-stock")).toHaveCount(0);
+    await expect(blocked).toHaveCount(0);
+
+    await stock("&state=low&left=1");
+    await page.reload();
+    await expect(line.getByTestId("line-stock")).toHaveText(
+      "Only 1 left. Lower the quantity to continue.",
+    );
+    await expect(notice).toBeVisible();
+    await expect(blocked).toHaveCount(2);
+    await line.getByRole("button", { name: "Decrease quantity" }).click();
+    await expect(page.getByText("Subtotal (1 item)")).toBeVisible();
+    await expect(line.getByTestId("line-stock")).toHaveCount(0);
+    await expect(notice).toHaveCount(0);
+    await expect(blocked).toHaveCount(0);
+
+    await stock("&state=out");
+    await page.reload();
+    await expect(line.getByTestId("line-stock")).toHaveText(
+      "Out of stock now. Remove it to continue.",
+    );
+    await expect(blocked).toHaveCount(2);
+  } finally {
+    await stock();
+  }
+});
+
 test("two products, then the checkout link; no horizontal scroll", async ({ page, isMobile }) => {
   await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
   await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);

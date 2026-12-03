@@ -98,11 +98,14 @@ export function contentRoute(slug: ContentSlug) {
     return {
       title: title ? { absolute: title } : doc.title,
       ...(description ? { description } : {}),
+      // hreflang only between approved (indexable) versions, as in the sitemap; none on a draft.
       alternates: pageAlternates(
         path,
         locale,
         siteUrl(),
-        routing.locales.filter((l) => getContentDoc(slug, l)),
+        contentIndexable(doc)
+          ? routing.locales.filter((l) => contentIndexable(getContentDoc(slug, l)))
+          : [],
       ),
       // Unapproved text (#671) stays out of search results (same rule as the sitemap).
       ...(contentIndexable(doc) ? {} : { robots: { index: false, follow: true } }),

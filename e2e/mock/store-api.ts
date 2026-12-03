@@ -11,6 +11,13 @@ import { categoryFacets, search, type SearchBody } from "./meili.ts";
 
 const port = Number(process.argv[2] ?? 9100);
 
+/**
+ * Test hook (cart.spec.ts): a product's stock as the cart page's check (`id` query) sees it, after
+ * it changed while the product was in a cart. Listings and product pages keep the fixture state.
+ * POST /__mock/stock?product=<id>&state=out|low[&left=n]; without `state` the override is removed.
+ */
+const stockNow = new Map<string, { stock_state: string; low_stock_qty?: number }>();
+
 function json(res: import("node:http").ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
@@ -35,6 +42,13 @@ createServer((req, res) => {
       const catIds = [...q].filter(([k]) => k.startsWith("category_id")).map(([, v]) => v);
       let list = products;
       if (handle) list = list.filter((p) => p.handle === handle);
+      // `id` (one or several, as the SDK sends them): the cart page's stock check.
+      const ids = [...q].filter(([k]) => k === "id" || k.startsWith("id[")).map(([, v]) => v);
+      if (ids.length) {
+        list = list
+          .filter((p) => ids.includes(p.id))
+          .map((p) => ({ ...p, ...stockNow.get(p.id) })) as typeof list;
+      }
       // Core `q`: a case-insensitive match on the title (the search page until Meilisearch).
       const text = q.get("q")?.toLowerCase();
       if (text) list = list.filter((p) => p.title.toLowerCase().includes(text));
@@ -54,6 +68,18 @@ createServer((req, res) => {
         limit,
         offset,
       });
+    }
+    case "/__mock/stock": {
+      const state = q.get("state");
+      const id = q.get("product") ?? "";
+      if (!state) stockNow.delete(id);
+      else {
+        stockNow.set(id, {
+          stock_state: state,
+          ...(q.has("left") ? { low_stock_qty: Number(q.get("left")) } : {}),
+        });
+      }
+      return json(res, 200, { ok: true });
     }
     case "/store/settings/business":
       return json(res, 200, { business: settings });

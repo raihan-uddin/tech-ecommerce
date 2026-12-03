@@ -2,7 +2,9 @@
 
 import { cx } from "@technova/ui";
 import type { Locale } from "next-intl";
-import { Link, usePathname } from "../../i18n/navigation.ts";
+import Link from "next/link";
+import { localePath } from "../../i18n/alternates.ts";
+import { usePathname } from "../../i18n/navigation.ts";
 
 const NAMES: Record<Locale, { short: string; long: string }> = {
   en: { short: "EN", long: "English" },
@@ -41,13 +43,14 @@ export function LocaleSwitch({
           return (
             <li key={l}>
               <Link
-                href={pathname}
-                locale={l}
+                // The final URL: English has no prefix (next-intl's Link goes through /en/…,
+                // which answers with a redirect).
+                href={localePath(pathname, l)}
                 lang={l}
                 hrefLang={l}
                 aria-current={active ? "true" : undefined}
-                // Full name for screen readers; it starts with the visible text (WCAG 2.5.3).
-                aria-label={NAMES[l].long}
+                // The visible text first (WCAG 2.5.3, label in name), then the full name.
+                aria-label={`${NAMES[l].short} (${NAMES[l].long})`}
                 className={cx(
                   "flex items-center text-caption focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                   // SemiBold as in Figma. The Bangla label uses the tiny "Hind Siliguri UI"

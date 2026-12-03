@@ -42,7 +42,7 @@ test.describe("desktop", () => {
 
   test("sticky main bar does not shift layout on scroll", async ({ page }) => {
     await page.goto("/");
-    const bar = page.locator("header.sticky");
+    const bar = page.locator("header .sticky");
     await page.mouse.wheel(0, 800);
     await expect(bar).toBeInViewport();
   });

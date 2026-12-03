@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { pageAlternates } from "../src/i18n/alternates.ts";
-import { buildCategoryTree } from "../src/lib/catalog/categories.ts";
-import { indexableLocales } from "../src/lib/catalog/products.ts";
+import { buildCategoryTree, categoriesWithProducts } from "../src/lib/catalog/categories.ts";
+import { toProductDetail } from "../src/lib/catalog/product-detail.ts";
+import { indexableLocales, productNoindex } from "../src/lib/catalog/products.ts";
 import {
   categoryUrls,
   pageUrls,
@@ -48,18 +49,25 @@ describe("pageUrls", () => {
 });
 
 describe("categoryUrls", () => {
-  const tree = buildCategoryTree(
-    [
-      { id: "c1", name: "CCTV Camera", handle: "cctv-camera", parent_category_id: null },
-      { id: "c2", name: "IP Camera", handle: "ip-camera", parent_category_id: "c1" },
-      // Orphan: no URL, so not in the sitemap.
-      { id: "c3", name: "Orphan", handle: "orphan", parent_category_id: "missing" },
-    ],
-    "en",
-  );
+  const records = [
+    { id: "c1", name: "CCTV Camera", handle: "cctv-camera", parent_category_id: null },
+    { id: "c2", name: "IP Camera", handle: "ip-camera", parent_category_id: "c1" },
+    // Orphan: no URL, so not in the sitemap.
+    { id: "c3", name: "Orphan", handle: "orphan", parent_category_id: "missing" },
+    // No products here or below: the page is noindex, so it is left out.
+    { id: "c4", name: "Display", handle: "display", parent_category_id: null },
+    { id: "c5", name: "Projector", handle: "projector", parent_category_id: "c4" },
+  ];
+  const tree = buildCategoryTree(records, "en");
+  // Products sit in the sub-category only: its parent counts as having products too.
+  const withProducts = categoriesWithProducts(records, ["c2", "c2", "c3"]);
 
-  it("every category and sub-category in both locales, with lastmod", () => {
-    const urls = categoryUrls(tree, origin, both, (id) =>
+  it("a category has products when it or a category below it has one", () => {
+    expect([...withProducts].sort()).toEqual(["c1", "c2", "c3"]);
+  });
+
+  it("categories with products in both locales, with lastmod; empty ones left out", () => {
+    const urls = categoryUrls(tree, origin, both, withProducts, (id) =>
       id === "c1" ? "2026-12-01T00:00:00.000Z" : undefined,
     );
     expect(urls.map((u) => u.loc)).toEqual([
@@ -79,12 +87,25 @@ describe("categoryUrls", () => {
 
 describe("productUrls", () => {
   const products = [
-    { handle: "dahua-hac-t1a21p", updated_at: "2026-12-02T10:00:00.000Z", metadata: {} },
+    {
+      handle: "dahua-hac-t1a21p",
+      updated_at: "2026-12-02T10:00:00.000Z",
+      thumbnail: "/a.webp",
+      metadata: {},
+    },
+    // No photo and no flag (photo import not run yet, or staff removed the photo): the page is
+    // noindex by the same rule, so it is left out.
+    { handle: "no-thumbnail", thumbnail: null, metadata: {} },
+    { handle: "needs-photo", thumbnail: "/b.webp", metadata: { needs_photo: true } },
     // seo_noindex (set by the importer for no photo / unchecked copy, or by staff): left out.
-    { handle: "no-photo-cam", metadata: { seo_noindex: true, seo_noindex_auto: ["no_photo"] } },
-    { handle: "plain", metadata: null },
+    {
+      handle: "no-photo-cam",
+      thumbnail: "/c.webp",
+      metadata: { seo_noindex: true, seo_noindex_auto: ["no_photo"] },
+    },
+    { handle: "plain", thumbnail: "/d.webp", metadata: null },
     // Same handle as a category: the category owns the URL.
-    { handle: "cctv-camera", metadata: {} },
+    { handle: "cctv-camera", thumbnail: "/e.webp", metadata: {} },
   ];
 
   it("indexable products only, English only (/bn product pages are noindex)", () => {
@@ -92,6 +113,23 @@ describe("productUrls", () => {
       { loc: `${origin}/dahua-hac-t1a21p`, lastmod: "2026-12-02T10:00:00.000Z" },
       { loc: `${origin}/plain` },
     ]);
+  });
+});
+
+describe("one rule for the product page and the sitemap (issue 798)", () => {
+  it("the sitemap lists a product exactly when its page is indexable", () => {
+    const cases = [
+      { thumbnail: "/a.webp", metadata: {} },
+      { thumbnail: null, metadata: {} },
+      { thumbnail: "/a.webp", metadata: { needs_photo: true } },
+      { thumbnail: "/a.webp", metadata: { seo_noindex: true } },
+    ];
+    for (const c of cases) {
+      const page = toProductDetail({ id: "p", handle: "h", title: "T", ...c }, "en");
+      const listed = productUrls([{ handle: "h", ...c }], origin, both, new Set()).length === 1;
+      expect([c, listed]).toEqual([c, !page.noindex]);
+      expect(page.noindex).toBe(productNoindex(c));
+    }
   });
 });
 

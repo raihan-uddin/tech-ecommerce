@@ -232,6 +232,9 @@ medusaIntegrationTestRunner({
           stock_state: { in: 1 },
           "attrs.power": { PoE: 1, "12V": 1 },
         });
+        // The storefront's price sort (§2.1): Meilisearch rejects a sort on a non-sortable field.
+        const sorted = await search("", { sort: ["in_stock:desc", "price:asc"] });
+        expect(sorted.hits.map((h) => h.id)).toEqual([productId]);
       });
 
       it("sync: a price change re-indexes within 30 s (admin route)", async () => {
