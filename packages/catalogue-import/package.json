@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@technova/clients": "workspace:*",
     "mysql2": "3.15.3",
     "prettier": "3.10.1"
   },

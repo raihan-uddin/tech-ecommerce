@@ -38,6 +38,9 @@ importers:
 
   packages/catalogue-import:
     dependencies:
+      '@technova/clients':
+        specifier: workspace:*
+        version: link:../clients
       mysql2:
         specifier: 3.15.3
         version: 3.15.3

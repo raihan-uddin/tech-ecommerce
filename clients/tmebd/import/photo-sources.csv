@@ -5,6 +5,7 @@ erp_id,brand,model_number,status,source_page,image_url,retrieved_on,note
 826,Uniview,IPC3614LE-ADF28KC-WL,downloaded,https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyStar_Series/IPC3614LE-ADF28KC-WL/,https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/4f09ae77-23f8-4077-832f-8db20a4f170d.png,2026-12-03,
 843,TP-Link,TL-WR841N,downloaded,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr841n/,https://static.tp-link.com/TL-WR841N_EU_14.0_01_large_1524475416205c.jpg,2026-12-03,
 896,TP-Link,TL-WR820N,downloaded,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr820n/,https://static.tp-link.com/TL-WR820N(EU)2.0_01_large_1578644739626v.jpg,2026-12-03,
+907,TP-Link,EC220-G5,model_not_on_page,https://www.tp-link.com/en/home-networking/wifi-router/ec220-g5/,,2026-12-03,
 919,D-Link,DGS-1008A,downloaded,https://www.dlink.com/en/products/dgs-1008a-8-port-gigabit-easy-desktop-switch,https://www.dlink.com/en/-/media/product-pages/dgs/1008a/assets/dgs1008a1.png,2026-12-03,
 920,Uniview,XVR301-04G3,downloaded,https://www.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-04G3/,https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/406bfee4-5f43-4e67-8575-b21f1b0790b4.png,2026-12-03,
 924,Uniview,NSW2010-6T,downloaded,https://global.uniview.com/Products/Transmission/Switches/Access_Switches/NSW2010-6T-PoE-IN/,https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/dcacc7ee-bff4-465d-95e4-dafbd0281c1b.png,2026-12-03,ERP NSW2010-6T; page model NSW2010-6T-PoE-IN

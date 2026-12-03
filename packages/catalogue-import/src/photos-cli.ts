@@ -1,6 +1,7 @@
 // Photo enrichment CLI (#65 data part).
 //   pnpm --filter @technova/catalogue-import run photos worklist --client <id>
-//   pnpm --filter @technova/catalogue-import run photos fetch --client <id> --id <erp_id> --page <url> [--image <url>]
+//   pnpm --filter @technova/catalogue-import run photos fetch --client <id> --id <erp_id> --page <url> [--image <url>] [--retry-blocked-host]
+// Never the client's own website (client.json domains); hosts already logged as blocked are refused.
 //   pnpm --filter @technova/catalogue-import run photos record --client <id> --id <erp_id> --status <status> [--page <url>] --note "…"
 // The worklist is published products that need a photo and have a brand + model number, ordered by
 // ERP sales (120 days), then category leaders. Images go to the client's git-ignored photo folder;
@@ -9,6 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { loadClient } from "@technova/clients";
 import type { MergedProduct } from "./merge.ts";
 import {
   findImage,
@@ -17,9 +19,8 @@ import {
   looksBlocked,
   pageHasModel,
   readSources,
-  robotsAllows,
+  GuardedFetcher,
   upsertSource,
-  USER_AGENT,
   worklist,
   type PhotoSource,
   type PhotoStatus,
@@ -27,10 +28,6 @@ import {
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const abs = (p: string) => (isAbsolute(p) ? p : join(repoRoot, p));
-
-async function get(url: string): Promise<Response> {
-  return fetch(url, { headers: { "user-agent": USER_AGENT }, redirect: "follow" });
-}
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -44,6 +41,7 @@ async function main() {
       note: { type: "string", default: "" },
       "photo-dir": { type: "string" },
       limit: { type: "string", default: "50" },
+      "retry-blocked-host": { type: "boolean", default: false },
     },
   });
   const [command] = positionals;
@@ -112,18 +110,36 @@ async function main() {
   if (!values.page) throw new Error("fetch needs --page <product page url>");
   if (!p.model_number) throw new Error("Product has no model number");
   const page = new URL(values.page);
-  // robots.txt of a host; a missing or 4xx robots.txt allows everything (RFC 9309).
-  const allowed = async (url: URL) => {
-    const robots = await get(`${url.origin}/robots.txt`);
-    return robotsAllows(robots.ok ? await robots.text() : "", url.pathname);
+  // Hosts already recorded as blocked are refused unless --retry-blocked-host (B3).
+  const blockedHosts = new Set(
+    values["retry-blocked-host"]
+      ? []
+      : sources
+          .filter((s) => s.status === "blocked")
+          .flatMap((s) => [s.source_page, s.image_url])
+          .filter(Boolean)
+          .map((u) => new URL(u).hostname.toLowerCase()),
+  );
+  const fetcher = new GuardedFetcher({ clientDomains: loadClient(client).domains, blockedHosts });
+  // Refusals that are operator errors (client site, known-blocked host) are not logged as attempts.
+  const guarded = async (url: string, image: string) => {
+    const r = await fetcher.get(url);
+    if (r.ok) return r;
+    if (r.status === "client_domain" || r.status === "blocked_host") {
+      throw new Error(`Refused ${r.url.hostname}: ${r.note}`);
+    }
+    save(
+      p,
+      r.status === "redirect_limit" ? "blocked" : "robots_disallowed",
+      page.toString(),
+      image,
+      `${r.url.hostname}: ${r.note}`,
+    );
+    return null;
   };
-  const pause = () => new Promise((r) => setTimeout(r, 1500)); // polite: at most one request per 1.5 s
-  if (!(await allowed(page))) {
-    save(p, "robots_disallowed", page.toString(), "", values.note);
-    return;
-  }
-  await pause();
-  const res = await get(page.toString());
+  const pageRes = await guarded(page.toString(), "");
+  if (!pageRes) return;
+  const res = pageRes.res;
   const html = await res.text();
   if (looksBlocked(res.status, html)) {
     save(p, "blocked", page.toString(), "", `HTTP ${res.status}`);
@@ -142,13 +158,9 @@ async function main() {
     save(p, "no_image", page.toString(), imageUrl ?? "", "no product image in page metadata");
     return;
   }
-  await pause();
-  if (!(await allowed(new URL(imageUrl)))) {
-    save(p, "robots_disallowed", page.toString(), imageUrl, "image host robots.txt disallows");
-    return;
-  }
-  await pause();
-  const img = await get(imageUrl);
+  const imgRes = await guarded(imageUrl, imageUrl);
+  if (!imgRes) return;
+  const img = imgRes.res;
   const bytes = new Uint8Array(await img.arrayBuffer());
   const ext = img.ok ? imageExt(bytes) : null;
   if (!ext || bytes.length < 5000) {

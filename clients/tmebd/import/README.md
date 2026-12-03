@@ -89,7 +89,8 @@ pnpm --filter @technova/catalogue-import run photos record --client tmebd --id <
 
 - **Worklist:** published products with `needs_photo` and a brand + model number, ordered by ERP sales (120 days), then category leaders (cameras, NVR/DVR, HDD, PoE switches), then the rest.
 - **fetch** sends an honest user agent (`technova-catalogue-import/0.1`) and waits 1.5 s between requests.
-  - It checks robots.txt on the page host and on the image host.
+  - It refuses the client's own website (any host under `client.json` `domains`) and any host already logged as `blocked` (override only with `--retry-blocked-host`), before sending a request.
+  - It checks robots.txt (RFC 9309) for every host, including each redirect hop (max 3), on path + query: the most specific user-agent group only; 4xx = allow all; 5xx or network error = disallow all. robots.txt is cached per host, and the 1.5 s pause applies to every request.
   - It stops on any bot challenge (403/429/503, captcha), with no workaround.
   - It requires the exact model number on the page, takes `og:image` or else the image labelled with the model, and saves `<erp_id>.<ext>` to the git-ignored `data/tmebd/web/`.
 - **Visual check:** every download is checked by eye before it counts. A wrong picture is deleted and recorded as `no_image` with the reason.

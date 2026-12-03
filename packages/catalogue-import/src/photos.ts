@@ -93,11 +93,19 @@ export function upsertSource(rows: PhotoSource[], row: PhotoSource): string {
   );
 }
 
-/** robots.txt rules for `User-agent: *` (and our agent): is this path allowed? Longest match wins. */
+/** Our product token for robots.txt matching (RFC 9309 §2.2.1). */
+export const PRODUCT_TOKEN = "technova-catalogue-import";
+
+/**
+ * Is `path` (pathname + search) allowed for us? RFC 9309: only the most specific group applies:
+ * the group naming our product token, else the `*` group; groups are never merged, and an empty
+ * `User-agent:` matches nobody. Within the group the longest matching rule wins, Allow on a tie.
+ */
 export function robotsAllows(robots: string, path: string): boolean {
-  let applies = false;
-  let inGroup = false;
-  const rules: { allow: boolean; prefix: string }[] = [];
+  type Group = { agents: string[]; rules: { allow: boolean; prefix: string }[] };
+  const groups: Group[] = [];
+  let current: Group | null = null;
+  let lastWasAgent = false;
   for (const raw of robots.split(/\r?\n/)) {
     const line = raw.replace(/#.*/, "").trim();
     const m = /^([A-Za-z-]+)\s*:\s*(.*)$/.exec(line);
@@ -105,16 +113,23 @@ export function robotsAllows(robots: string, path: string): boolean {
     const key = m[1]!.toLowerCase();
     const value = m[2]!.trim();
     if (key === "user-agent") {
-      if (!inGroup) applies = false;
-      inGroup = true;
-      if (value === "*" || USER_AGENT.toLowerCase().startsWith(value.toLowerCase())) applies = true;
+      if (!lastWasAgent || !current) {
+        current = { agents: [], rules: [] };
+        groups.push(current);
+      }
+      if (value) current.agents.push(value.toLowerCase());
+      lastWasAgent = true;
     } else {
-      inGroup = false;
-      if (applies && (key === "allow" || key === "disallow") && value) {
-        rules.push({ allow: key === "allow", prefix: value });
+      lastWasAgent = false;
+      if (current && (key === "allow" || key === "disallow") && value) {
+        current.rules.push({ allow: key === "allow", prefix: value });
       }
     }
   }
+  const ours = groups.filter((g) => g.agents.some((a) => a !== "*" && PRODUCT_TOKEN.startsWith(a)));
+  const star = groups.filter((g) => g.agents.includes("*"));
+  // Several groups for the same agent are combined (RFC 9309 §2.2.1); ours beats `*`.
+  const rules = (ours.length ? ours : star).flatMap((g) => g.rules);
   // `*` matches any run of characters and a trailing `$` anchors the end (RFC 9309 §2.2.3).
   const matches = (rule: string) => {
     const body = rule.endsWith("$") ? rule.slice(0, -1) : rule;
@@ -123,8 +138,124 @@ export function robotsAllows(robots: string, path: string): boolean {
   };
   const match = rules
     .filter((r) => matches(r.prefix))
-    .sort((a, b) => b.prefix.length - a.prefix.length)[0];
+    .sort((a, b) => b.prefix.length - a.prefix.length || Number(b.allow) - Number(a.allow))[0];
   return match ? match.allow : true;
+}
+
+/** Host equals, or is a subdomain of, one of the client's own domains (its current website). */
+export function isClientHost(host: string, clientDomains: string[]): boolean {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  return clientDomains.some((d) => {
+    const dom = d.toLowerCase().replace(/^www\./, "");
+    return h === dom || h.endsWith(`.${dom}`);
+  });
+}
+
+export type GuardedResult =
+  | { ok: true; res: Response; url: URL }
+  | {
+      ok: false;
+      status: "client_domain" | "blocked_host" | "robots_disallowed" | "redirect_limit";
+      url: URL;
+      note: string;
+    };
+
+/**
+ * All network access for photo sourcing goes through here:
+ * - never the client's own website (B1), never a host already recorded as blocked (B3);
+ * - robots.txt per host, cached for the session: 2xx parsed, 4xx = allow all, 5xx or a network
+ *   error = disallow all (RFC 9309 §2.3.1); checked on pathname + search;
+ * - redirects followed by hand (max 3), each Location checked again;
+ * - an honest user agent and a pause before every request, robots.txt included.
+ */
+export type FetcherOptions = {
+  clientDomains: string[];
+  blockedHosts: Set<string>;
+  pauseMs?: number;
+  /** Injected in tests; defaults to fetch with our user agent. */
+  get?: (url: string, redirect: "manual" | "follow") => Promise<Response>;
+  sleep?: (ms: number) => Promise<void>;
+};
+
+export class GuardedFetcher {
+  private robots = new Map<string, string | "disallow-all">();
+  private last = 0;
+  private readonly opts: FetcherOptions;
+  constructor(opts: FetcherOptions) {
+    this.opts = opts;
+  }
+
+  private async request(url: string, redirect: "manual" | "follow"): Promise<Response> {
+    const pause = this.opts.pauseMs ?? 1500;
+    const sleep = this.opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    const wait = this.last + pause - Date.now();
+    if (wait > 0) await sleep(wait);
+    this.last = Date.now();
+    const get =
+      this.opts.get ??
+      ((u: string, r: "manual" | "follow") =>
+        fetch(u, { headers: { "user-agent": USER_AGENT }, redirect: r }));
+    return get(url, redirect);
+  }
+
+  private async robotsFor(url: URL): Promise<string | "disallow-all"> {
+    const cached = this.robots.get(url.host);
+    if (cached !== undefined) return cached;
+    let value: string | "disallow-all";
+    try {
+      const res = await this.request(`${url.origin}/robots.txt`, "follow");
+      if (res.status >= 500) value = "disallow-all";
+      else if (res.status >= 400) value = "";
+      else value = await res.text();
+    } catch {
+      value = "disallow-all";
+    }
+    this.robots.set(url.host, value);
+    return value;
+  }
+
+  private refuse(url: URL): GuardedResult | null {
+    if (isClientHost(url.hostname, this.opts.clientDomains)) {
+      return {
+        ok: false,
+        status: "client_domain",
+        url,
+        note: "client's own website: never a source",
+      };
+    }
+    if (this.opts.blockedHosts.has(url.hostname.toLowerCase())) {
+      return { ok: false, status: "blocked_host", url, note: "host already recorded as blocked" };
+    }
+    return null;
+  }
+
+  async get(target: string): Promise<GuardedResult> {
+    let url = new URL(target);
+    for (let hop = 0; hop <= 3; hop++) {
+      const refused = this.refuse(url);
+      if (refused) return refused;
+      const robots = await this.robotsFor(url);
+      if (robots === "disallow-all" || !robotsAllows(robots, url.pathname + url.search)) {
+        return {
+          ok: false,
+          status: "robots_disallowed",
+          url,
+          note:
+            robots === "disallow-all"
+              ? "robots.txt unreachable (5xx/network): disallow all"
+              : "robots.txt disallows",
+        };
+      }
+      const res = await this.request(url.toString(), "manual");
+      const location = res.headers.get("location");
+      if (res.status >= 300 && res.status < 400 && location) {
+        url = new URL(location, url);
+        continue;
+      }
+      return { ok: true, res, url };
+    }
+    return { ok: false, status: "redirect_limit", url, note: "more than 3 redirects" };
+  }
 }
 
 /** Signs of a bot challenge page: we stop, never try to get around it. */
