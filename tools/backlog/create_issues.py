@@ -10,7 +10,11 @@ REPO = sys.argv[1]
 SRC = sys.argv[2]
 DRY = "--dry-run" in sys.argv
 HERE = os.path.dirname(os.path.abspath(__file__))
-STATE_PATH = os.path.join(HERE, "state.json")
+ARGS = dict(a[2:].split("=", 1) for a in sys.argv[3:] if a.startswith("--") and "=" in a)
+STATE_PATH = ARGS.get("state", os.path.join(HERE, "state.json"))
+ONLY = set(ARGS["only"].split(",")) if "only" in ARGS else None
+SKIP_SETUP = "--skip-setup" in sys.argv
+LINKS_ONLY = "--links-only" in sys.argv
 state = json.load(open(STATE_PATH)) if os.path.exists(STATE_PATH) else {"issues": {}, "linked": []}
 
 def save():
@@ -28,6 +32,8 @@ def gh(args, inp=None):
         if "rate limit" in err or "abuse" in err or "http 429" in err or "was submitted too quickly" in err:
             print(f"  rate limited, waiting 5 min (attempt {attempt + 1})", flush=True)
             time.sleep(300); continue
+        if "sub_issues" in " ".join(args) and "http 422" in err and ("duplicate sub-issues" in err or "only have one parent" in err):
+            return "{}"  # already linked by an earlier attempt that timed out
         if "http 5" in err or "timeout" in err or "connection" in err:
             time.sleep(20); continue
         raise RuntimeError(f"gh {' '.join(args[:4])} failed: {r.stderr}")
@@ -37,13 +43,13 @@ data = json.load(open(SRC))
 
 LABEL_COLORS = {"type": "5319e7", "area": "0e8a16", "priority": "d93f0b", "platform": "1d76db", "client": "fbca04", "phase": "c5def5"}
 labels = sorted({l for e in data["epics"] for l in e["labels"] + [x for s in e["subs"] for x in s["labels"]]})
-for l in labels:
+for l in ([] if SKIP_SETUP else labels):
     gh(["label", "create", l, "--repo", REPO, "--color", LABEL_COLORS.get(l.split(":")[0], "ededed"), "--force"])
 print("labels:", len(labels))
 
 ms_have = {} if DRY else {m["title"]: m["number"] for m in json.loads(gh(["api", f"repos/{REPO}/milestones?state=all&per_page=100"]) or "[]")}
 for m in data["milestones"]:
-    if m["title"] in ms_have:
+    if SKIP_SETUP or m["title"] in ms_have:
         continue
     payload = {"title": m["title"], "description": m.get("description", "")}
     if m.get("due"):
@@ -66,6 +72,8 @@ def create(key, title, body, labels, milestone):
 
 total = 0
 for e in data["epics"]:
+    if LINKS_ONLY or (ONLY and e["id"] not in ONLY):
+        continue
     ep = create(e["id"], e["title"], e["body"], e["labels"], e["milestone"]); total += 1
     for i, s in enumerate(e["subs"]):
         key = f"{e['id']}/{i}"
@@ -78,7 +86,7 @@ for e in data["epics"]:
 # Replace epic ids (A-01 …) in bodies with real issue links
 idmap = {k: v["number"] for k, v in state["issues"].items() if "/" not in k}
 pat = re.compile(r"\b([A-D]-\d{2})\b")
-if not DRY:
+if not DRY and (LINKS_ONLY or not ONLY):
     for e in data["epics"]:
         items = [(e["id"], e["body"])] + [(f"{e['id']}/{i}", s["body"]) for i, s in enumerate(e["subs"])]
         for key, body in items:

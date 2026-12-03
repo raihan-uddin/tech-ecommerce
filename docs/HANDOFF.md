@@ -1,6 +1,6 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 3 Dec 2026. Read this first in any new session. Then open the linked docs for detail.
+**Last updated:** 3 Dec 2026 (evening). Read this first in any new session. Then open the linked docs for detail.
 
 ## 1. What this project is
 
@@ -126,6 +126,57 @@ Prototype links are wired for TMEBD and Arvex. Export settings (PDF + SVG) are o
 - **Research:** about 850 TMEBD products remain (new session; follow `data/tmebd/RESEARCH_BRIEF.md`).
 
 ## 6. Suggested next steps
-1. **Sprint 0** per the TMEBD Build Plan: monorepo (`storefront/`, `backend/`, `cms/`, `clients/<name>/`), Medusa + Postgres, the one-time import, tokens for every palette, staging VPS.
-2. **Storefront:** build it fresh, page by page, from 283:1159, with tokens from the Design System variables. Then add search (Meilisearch), cart, and `/bn` pages.
-3. **Theme & Layout:** build the token sets and the admin switch screen, so Arvex becomes configuration only.
+1. Owner answers issue **#1 "Owner decisions needed"** (69 questions). The most important: schedule of record, Request-this-product at launch, TMEBD mobile designs, COD limit, cost-price import, staff phone login, 2FA for all roles.
+2. Owner merges branch `chore/sprint0-workflow` (see §7).
+3. Start **S0 · Foundation** from the GitHub issues, following `docs/WORKFLOW.md`. Build work starts only when the owner says so.
+
+## 7. Session record: 3 Dec 2026
+Everything done in this session, in order.
+
+### Decisions (owner-approved)
+| # | Decision |
+|---|---|
+| 1 | **Master design = Figma 283:1159** (TMEBD Real Site · Desktop) for every client |
+| 2 | Old `storefront/` prototype **deleted**; start fresh (still in git history, commit `3829e06`) |
+| 3 | **Admin at launch = Medusa's ready-made admin + Medusa admin extensions.** Custom B · Modern admin (142:2) comes **after launch** (milestone P4) |
+| 4 | **One installation per client**: no multi-store switcher (admin-panel-spec §5.1 marked superseded) |
+| 5 | **Payload CMS runs inside** the storefront Next.js app |
+| 6 | Agents may commit and open PRs on **feature branches**; only the owner merges to `main` |
+| 7 | **Default staff roles** ship ready-made (Owner, Manager, Order manager, Sales/Showroom, Warehouse/Stock, Accounts, Content & SEO, Writer, Support read-only, Developer/our support via break-glass); invite = pick a role; custom roles by duplicating |
+| 8 | Work comes from **GitHub issues** (epics → sub-issues); milestones = slices S0–S8, then P2–P4 and Arvex rollout |
+| 9 | **Design backup**: monthly `.fig` on a GitHub Release + JPG of every frame on branch `design-screens` (`WORKFLOW.md` §8) |
+
+### Repo changes (branch `chore/sprint0-workflow`, not merged, not pushed unless noted)
+| Commit | What |
+|---|---|
+| `6162d2a` | Removed `storefront/`; added `docs/WORKFLOW.md`; decisions into HANDOFF, CLAUDE.md, admin-panel-spec |
+| `add9546` | `tools/backlog/`: drafting brief, 4 area drafts, merge + GitHub creation scripts |
+| `a1328b9` | Full admin-access epic; demand-module ownership note |
+| `e79d2ec` | WORKFLOW §8 design backup routine |
+| (this commit) | `docs/BACKLOG.md` index; HANDOFF session record; final tooling (`finalize.py`, `state_all.json`, `frames.json`, generators) |
+
+New/changed files: `docs/WORKFLOW.md` (how we build: roles, slice loop, git, issues, definition of done, backup), `docs/BACKLOG.md` (every epic → issue number), `CLAUDE.md` (read HANDOFF then WORKFLOW; new rules), `tools/backlog/*`.
+
+### GitHub backlog (repo `raihan-uddin/tech-ecommerce`, private)
+- **620 issues = 93 epics + 527 sub-issues**, each sub-issue linked under its epic; 13 milestones with due dates; 22 labels (`type:*`, `area:*`, `priority:p0–p2`, `platform:mobile`, `client:*`, `phase:post-launch`). Verified: no duplicates, nothing unlinked.
+- Areas: A Foundation/data/ops/access (15 epics), B Storefront (22), C Admin (33), D Integrations/CMS/SEO/Package Builder (22), plus #1 Owner decisions.
+- Every issue: Summary · Figma links · Spec refs · Details · Acceptance criteria · Dependencies · Out of scope.
+- Full index: `docs/BACKLOG.md`. Source of all issue text: `tools/backlog/merged.json`. Issue numbers: `tools/backlog/state_all.json`.
+- How it was made: 4 drafting agents (one per area) from HANDOFF/WORKFLOW/specs/Figma → merged (placeholders mapped, `/bn` and robots duplicates removed) → `create_issues.py` (3 parallel workers).
+
+### Still in progress at the time of writing
+- **Figma screenshots** of the 275 frames the issues reference → `design-screens` branch; then `tools/backlog/finalize.py` embeds them in the issues and turns epic ids into links. Figma rate-limits the export.
+- **Full design backup**: JPG of every frame on all 14 pages + `INDEX.md` on `design-screens`.
+- **`.fig` local copy** → GitHub Release `design-backup-2026-12` (via the browser).
+
+### Owner to-dos
+- Answer issue #1.
+- If you want fewer approval prompts, set ECC `hook_profile` to `"minimal"` in `~/.claude/settings.json` yourself (the auto-mode check blocked Claude from lowering it).
+- Merge `chore/sprint0-workflow` when happy.
+
+### Gotchas learned
+- Medusa v2 admin has **no role permissions** and staff log in by **email**: RBAC, 2FA and phone login are custom work (issue epic C-02).
+- Most mobile frames (M13–M44) exist only on the generic page 47:19611, not on TMEBD mobile 283:1160.
+- The Build Plan doc still lists the B · Modern shell, old repo folders and the prototype in Sprint 0; HANDOFF and WORKFLOW override it.
+- GitHub: create issues with ~3 s spacing; a sub-issue link can succeed even when the call times out (re-link returns HTTP 422, which is harmless).
+- Figma MCP screenshots are rate-limited; exports of hundreds of frames take hours.
