@@ -1,0 +1,25 @@
+erp_id,brand,model_number,status,source_page,image_url,retrieved_on,note
+304,Imou,IPC-A22EP,model_not_on_page,https://www.imou.com/en/product/specs/ranger2,,2026-12-03,
+662,Uniview,XVR301-16G3,model_not_on_page,https://www.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-16G3/,,2026-12-03,
+719,D-Link,DES-1008C,downloaded,https://www.dlink.com/en/products/des-1008c-8-port-fast-ethernet-unmanaged-switch,https://www.dlink.com/en/-/media/product-pages/des/1008c/product-image-d1/des1008cf.png,2026-12-03,
+778,EZVIZ,CS-H8C,no_image,https://www.ezviz.com/product/h8c/43162,,2026-12-03,no product image in page metadata
+822,TP-Link,TL-WR845N,downloaded,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr845n/,https://static.tp-link.com/TL-WR845N_UN_4.0_01_large_1524030547272u.jpg,2026-12-03,
+826,Uniview,IPC3614LE-ADF28KC-WL,downloaded,https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyStar_Series/IPC3614LE-ADF28KC-WL/,https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/4f09ae77-23f8-4077-832f-8db20a4f170d.png,2026-12-03,
+843,TP-Link,TL-WR841N,downloaded,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr841n/,https://static.tp-link.com/TL-WR841N_EU_14.0_01_large_1524475416205c.jpg,2026-12-03,
+896,TP-Link,TL-WR820N,downloaded,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr820n/,https://static.tp-link.com/TL-WR820N(EU)2.0_01_large_1578644739626v.jpg,2026-12-03,
+907,TP-Link,EC220-G5,model_not_on_page,https://www.tp-link.com/en/home-networking/wifi-router/ec220-g5/,,2026-12-03,
+919,D-Link,DGS-1008A,downloaded,https://www.dlink.com/en/products/dgs-1008a-8-port-gigabit-easy-desktop-switch,https://www.dlink.com/en/-/media/product-pages/dgs/1008a/assets/dgs1008a1.png,2026-12-03,
+920,Uniview,XVR301-04G3,downloaded,https://www.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-04G3/,https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/406bfee4-5f43-4e67-8575-b21f1b0790b4.png,2026-12-03,
+924,Uniview,NSW2010-6T,downloaded,https://global.uniview.com/Products/Transmission/Switches/Access_Switches/NSW2010-6T-PoE-IN/,https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/dcacc7ee-bff4-465d-95e4-dafbd0281c1b.png,2026-12-03,ERP NSW2010-6T; page model NSW2010-6T-PoE-IN
+933,Netgear,GS324,no_image,https://www.netgear.com/business/wired/switches/unmanaged/gs324v2/,,2026-12-03,"Page og:image shows a GS305 (5-port), not the GS324; rejected on visual check"
+951,Uniview,IPC2122LB-ASF40-EZG,not_found,,,2026-12-03,No exact IPC2122LB-ASF40-EZG page on uniview.com (search 3 Dec)
+952,Uniview,IPC3612LB-ASF28-EZG,not_found,,,2026-12-03,No exact IPC3612LB-ASF28-EZG page on uniview.com (search 3 Dec)
+1003,Netgear,GS108LP,no_image,https://www.netgear.com/business/wired/switches/unmanaged/gs108lp/,,2026-12-03,"Page og:image shows a GS105, not the GS108LP; rejected on visual check (NETGEAR og:image is generic)"
+1046,TP-Link,TL-WR850N,model_not_on_page,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr850n/,,2026-12-03,
+1149,Uniview,XVR301-08Q3,model_not_on_page,https://www.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-08Q3/,,2026-12-03,
+1154,TP-Link,TL-WR840N,downloaded,https://www.tp-link.com/en/home-networking/wifi-router/tl-wr840n/,https://static.tp-link.com/TL-WR840N_UN_6.20_01_large_1533102945398q.jpg,2026-12-03,
+1320,Cudy,WR1200,downloaded,https://www.cudy.com/en-us/products/wr1200-3-0,http://www.cudy.com/cdn/shop/files/WR1200_3.0_-1.png?v=1779260089,2026-12-03,Hardware revision not in ERP; image of WR1200 3.0
+1446,Uniview,IPC2314LB-AF40-DL-A1,robots_disallowed,https://www.uniview.com/Products/Dedicated/IP_Camera/,,2026-12-03,Uniview robots.txt disallows /Products/Dedicated/ (A1 dedicated models)
+1503,Uniview,2312LB-AF40-DL-A1,robots_disallowed,https://www.uniview.com/Products/Dedicated/IP_Camera/,,2026-12-03,Uniview robots.txt disallows /Products/Dedicated/ (A1 dedicated models)
+1526,Uniview,IPC3612LB-AF28-DL-A1,robots_disallowed,https://www.uniview.com/Products/Dedicated/IP_Camera/,,2026-12-03,Uniview robots.txt disallows /Products/Dedicated/ (A1 dedicated models)
+1660,Uniview,IPC3622LE-ADF28K-WP-L,downloaded,https://global.uniview.com/Products/Network_Cameras/Owlview_Series/Owlview/IPC3622LE-ADF28K-WP-L/,https://ubox-eu.oss-eu-central-1.aliyuncs.com/datacenter/img/f3d32079-4f80-4bd2-b5a8-9f61e9dc4927.png,2026-12-03,
