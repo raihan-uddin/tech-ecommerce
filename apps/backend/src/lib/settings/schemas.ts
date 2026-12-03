@@ -11,6 +11,7 @@ export const SETTING_KEYS = [
   "checkout",
   "tax",
   "order_alerts",
+  "couriers",
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 

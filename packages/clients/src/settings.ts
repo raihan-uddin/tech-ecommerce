@@ -114,6 +114,29 @@ export const orderAlertsSettingsSchema = z.strictObject({
   emails: z.array(z.email()).max(10),
 });
 
+/** Courier slugs with a public tracking page (#624's list in `GET /admin/couriers`, minus "other"). */
+export const COURIER_SLUGS = [
+  "pathao",
+  "steadfast",
+  "redx",
+  "paperfly",
+  "ecourier",
+  "sundarban",
+] as const;
+
+/** An https link with `{tracking_number}` where the number goes. */
+const trackingUrlTemplate = z
+  .url({ protocol: /^https$/ })
+  .max(500)
+  .refine((v) => v.includes("{tracking_number}"), {
+    message: "must be an https link containing {tracking_number}",
+  });
+
+/** Tracking link per courier; empty until staff set them (we do not guess courier URLs). */
+export const couriersSettingsSchema = z.strictObject({
+  tracking_url_templates: z.partialRecord(z.enum(COURIER_SLUGS), trackingUrlTemplate),
+});
+
 export const SETTINGS_SCHEMAS = {
   business: businessSettingsSchema,
   stock: stockSettingsSchema,
@@ -121,6 +144,7 @@ export const SETTINGS_SCHEMAS = {
   checkout: checkoutSettingsSchema,
   tax: taxSettingsSchema,
   order_alerts: orderAlertsSettingsSchema,
+  couriers: couriersSettingsSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -183,6 +207,7 @@ export function defaultSettings(client: Client): ShopSettings {
     },
     tax: { vat_rate_pct: tax.vatRatePct, prices_include_tax: tax.pricesIncludeTax },
     order_alerts: { emails: contact.email ? [contact.email] : [] },
+    couriers: { tracking_url_templates: {} },
   };
 }
 
