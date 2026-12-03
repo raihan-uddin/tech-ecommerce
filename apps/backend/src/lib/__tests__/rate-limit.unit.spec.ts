@@ -76,4 +76,17 @@ describe("rateLimit countStatuses (failed logins only, #213)", () => {
     for (const s of [200, 200, 200, 401, 401, 200]) seen.push(await attempt(limit, s));
     expect(seen).toEqual([200, 200, 200, 401, 401, 429]);
   });
+
+  it("lets no more than the limit through when attempts arrive in parallel", async () => {
+    const limit = rateLimit({ name: "burst", windowSec: 60, perIp: 3, countStatuses: [401] });
+    let passed = 0;
+    await Promise.all(
+      Array.from({ length: 20 }, () =>
+        limit({ ip: "2.2.2.2" } as MedusaRequest, Object.assign(res(), { on: () => {} }), () => {
+          passed++;
+        }),
+      ),
+    );
+    expect(passed).toBe(3);
+  });
 });

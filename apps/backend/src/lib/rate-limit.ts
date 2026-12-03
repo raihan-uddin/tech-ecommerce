@@ -16,8 +16,9 @@ export type RateLimit = {
   identifiers?: (req: MedusaRequest) => (string | null | undefined)[];
   perIdentifier?: number;
   /**
-   * Count only responses with these status codes (e.g. [401] = failed logins); other requests
-   * are checked against the counters but not counted. Default: every request counts.
+   * Count only responses with these status codes (e.g. [401] = failed logins): every request is
+   * counted while it runs, and the count is given back when it ends with another status.
+   * Default: every request counts.
    */
   countStatuses?: number[];
 };
@@ -77,18 +78,24 @@ async function hit(key: string, windowSec: number): Promise<number> {
   return ++entry.n;
 }
 
-/** The count in the current window without adding a hit. */
-async function peek(key: string): Promise<number> {
+/** Takes back one hit on `key` (only while its window is still open). */
+async function unhit(key: string): Promise<void> {
   const r = client();
   if (r) {
     try {
-      return Number(await r.get(key)) || 0;
+      // DECR only an existing key: on an expired one it would make a counter with no expiry.
+      await r.eval(
+        "if redis.call('exists', KEYS[1]) == 1 then return redis.call('decr', KEYS[1]) end return 0",
+        1,
+        key,
+      );
+      return;
     } catch {
       // Redis down: fall through to this process's counters.
     }
   }
   const entry = memory.get(key);
-  return entry && entry.resetAt > Date.now() ? entry.n : 0;
+  if (entry && entry.resetAt > Date.now() && entry.n > 0) entry.n--;
 }
 
 /** Test helper: clears the in-memory counters. */
@@ -105,10 +112,14 @@ export function rateLimit(opts: RateLimit) {
       // Hashed, so no personal data sits in Redis keys.
       if (id) keys.push([`rl:${opts.name}:id:${digest(id)}`, opts.perIdentifier ?? opts.perIp]);
     }
+    // With countStatuses every attempt is counted on the way in (atomic, so a burst of parallel
+    // requests cannot slip past the limit) and given back when its answer is not counted.
     const statuses = opts.countStatuses;
+    const counted: string[] = [];
     for (const [key, limit] of keys) {
-      const n = statuses ? (await peek(key)) + 1 : await hit(key, opts.windowSec);
-      if (n > limit) {
+      counted.push(key);
+      if ((await hit(key, opts.windowSec)) > limit) {
+        if (statuses) for (const k of counted) void unhit(k);
         res.setHeader("Retry-After", String(opts.windowSec));
         res
           .status(429)
@@ -118,9 +129,7 @@ export function rateLimit(opts: RateLimit) {
     }
     if (statuses) {
       res.on("finish", () => {
-        if (statuses.includes(res.statusCode)) {
-          for (const [key] of keys) void hit(key, opts.windowSec);
-        }
+        if (!statuses.includes(res.statusCode)) for (const [key] of keys) void unhit(key);
       });
     }
     next();
