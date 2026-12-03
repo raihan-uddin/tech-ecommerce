@@ -68,7 +68,15 @@ medusaIntegrationTestRunner({
           "shop_settings",
           asValue({
             getSetting: async (key: string) =>
-              key === "order_alerts" ? { emails: alertEmails } : null,
+              key === "order_alerts"
+                ? { emails: alertEmails }
+                : key === "business"
+                  ? {
+                      hotline: "01900000000",
+                      address: { en: { shop: "Shop 1", street: "Test Road", city: "Dhaka" } },
+                      opening_hours: [{ day: "sat", open: "10:00", close: "20:00", closed: false }],
+                    }
+                  : null,
           }),
         );
         jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
@@ -135,6 +143,10 @@ medusaIntegrationTestRunner({
         await waitForNotifications(container, 1);
         expect(sent).toHaveLength(1);
         expect(sent[0]!.text).toContain("We'll tell you when your order is ready");
+        // Showroom details from shop_settings `business`, read at send time.
+        expect(sent[0]!.text).toContain("Hotline: 01900000000");
+        expect(sent[0]!.text).toContain("Showroom address: Shop 1, Test Road, Dhaka");
+        expect(sent[0]!.text).toContain("Opening hours: Sat 10:00–20:00");
       });
 
       it("never blocks checkout: no connector or Brevo down → order placed, email retried later", async () => {

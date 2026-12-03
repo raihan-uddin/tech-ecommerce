@@ -56,11 +56,64 @@ type OrderRow = {
 };
 
 /** Store name (Medusa store, editable in admin) and storefront URL (server env). */
-async function storeInfo(container: MedusaContainer) {
+type AddressText = Partial<
+  Record<"shop" | "floor" | "building" | "street" | "area" | "city" | "postcode", string>
+>;
+type Business = {
+  hotline?: string | null;
+  address?: { en?: AddressText; bn?: AddressText } | null;
+  opening_hours?: { day: string; open: string | null; close: string | null; closed: boolean }[];
+};
+
+const DAYS: Record<Locale, Record<string, string>> = {
+  en: { sat: "Sat", sun: "Sun", mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri" },
+  // docs/l10n/glossary.md: day names and "বন্ধ" (closed); times stay in Latin digits.
+  bn: {
+    sat: "শনিবার",
+    sun: "রবিবার",
+    mon: "সোমবার",
+    tue: "মঙ্গলবার",
+    wed: "বুধবার",
+    thu: "বৃহস্পতিবার",
+    fri: "শুক্রবার",
+  },
+};
+const CLOSED: Record<Locale, string> = { en: "closed", bn: "বন্ধ" };
+
+/** `shop_settings` `business` (#367): hotline, showroom address and hours, edited in admin. */
+async function business(container: MedusaContainer): Promise<Business | null> {
+  if (!container.hasRegistration("shop_settings")) return null;
+  return (await container
+    .resolve<{ getSetting(key: string): Promise<unknown> }>("shop_settings")
+    .getSetting("business")) as Business | null;
+}
+
+/** Address and opening hours in the email's language; exported for tests. */
+export function contactLines(b: Business | null, locale: Locale) {
+  const a = b?.address?.[locale] ?? b?.address?.en;
+  const address = a
+    ? [a.shop, a.floor, a.building, a.street, a.area, a.city, a.postcode]
+        .filter((x) => x && x.trim())
+        .join(", ")
+    : "";
+  const hours = (b?.opening_hours ?? [])
+    .map((h) => {
+      const day = DAYS[locale][h.day] ?? h.day;
+      return h.closed || !h.open || !h.close
+        ? `${day} ${CLOSED[locale]}`
+        : `${day} ${h.open}–${h.close}`;
+    })
+    .join("; ");
+  return { hotline: b?.hotline || null, address: address || null, hours: hours || null };
+}
+
+/** Store name (Medusa store), storefront URL (server env) and contact details (settings). */
+async function storeInfo(container: MedusaContainer, locale: Locale) {
   const [store] = await container.resolve(Modules.STORE).listStores({}, { take: 1 });
   return {
     name: store?.name ?? "",
     url: (process.env.STOREFRONT_URL || "http://localhost:3000").replace(/\/+$/, ""),
+    ...contactLines(await business(container), locale),
   };
 }
 
@@ -85,6 +138,7 @@ async function fulfilmentType(container: MedusaContainer, order: OrderRow) {
 export async function buildOrderEmailData(
   container: MedusaContainer,
   orderId: string,
+  localeOverride?: Locale,
 ): Promise<OrderEmailData | null> {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
@@ -100,11 +154,12 @@ export async function buildOrderEmailData(
   const a = order.shipping_address ?? {};
   const fulfilment = await fulfilmentType(container, order);
   const name = [a.first_name, a.last_name].filter(Boolean).join(" ") || null;
+  // The storefront stores the shopper's language on the cart (`metadata.locale`); it is copied
+  // to the order when the cart completes.
+  const locale: Locale = localeOverride ?? (order.metadata?.locale === "bn" ? "bn" : "en");
   return {
-    // The storefront stores the shopper's language on the cart (`metadata.locale`); it is
-    // copied to the order when the cart completes.
-    locale: order.metadata?.locale === "bn" ? "bn" : "en",
-    store: await storeInfo(container),
+    locale,
+    store: await storeInfo(container, locale),
     order: {
       id: order.id,
       display_id: order.display_id,
@@ -194,7 +249,8 @@ export async function emailDataFor(
   ref: Partial<EmailRef> | null | undefined,
 ): Promise<OrderEmailData> {
   if (!ref?.order_id) throw new Error("Email has no order_id");
-  const data = await buildOrderEmailData(container, ref.order_id);
+  const locale = ref.locale === "bn" || ref.locale === "en" ? ref.locale : undefined;
+  const data = await buildOrderEmailData(container, ref.order_id, locale);
   if (!data) throw new Error(`Order ${ref.order_id} has no email address`);
-  return ref.locale === "bn" || ref.locale === "en" ? { ...data, locale: ref.locale } : data;
+  return data;
 }
