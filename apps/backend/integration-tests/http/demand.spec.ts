@@ -1,0 +1,360 @@
+import { medusaIntegrationTestRunner, TestEventUtils } from "@medusajs/test-utils";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { createInventoryLevelsWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { DEMAND_MODULE } from "../../src/modules/demand";
+import type DemandModuleService from "../../src/modules/demand/service";
+import { DEMAND_EVENTS } from "../../src/workflows/demand/store-demand";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+const [client] = loadAllClients();
+const ok = { validateStatus: () => true };
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("demand: notify me and product requests (#185, #186, #321, #322, #324)", () => {
+      let store: Record<string, string>;
+      let demand: DemandModuleService;
+      let variantId: string;
+      let productId: string;
+      let inventoryItemId: string;
+      let locationId: string;
+
+      beforeEach(async () => {
+        resetRateLimits();
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        await seedRoles(container);
+        store = { "x-publishable-api-key": seeded.publishableKey };
+        demand = container.resolve(DEMAND_MODULE);
+        locationId = seeded.locationIds[0]!;
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Dome camera 4MP",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                sales_channels: [{ id: seeded.salesChannelId }],
+                variants: [
+                  {
+                    title: "Default",
+                    sku: "DOME-4MP",
+                    options: { Default: "Default" },
+                    manage_inventory: true,
+                    prices: [{ currency_code: "bdt", amount: 3500 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        productId = result[0]!.id;
+        variantId = result[0]!.variants[0]!.id;
+        const { data } = await container.resolve("query").graph({
+          entity: "product_variant",
+          fields: ["inventory_items.inventory_item_id"],
+          filters: { id: variantId },
+        });
+        inventoryItemId = (data[0] as { inventory_items: { inventory_item_id: string }[] })
+          .inventory_items[0]!.inventory_item_id;
+        await createInventoryLevelsWorkflow(container).run({
+          input: {
+            inventory_levels: [
+              { inventory_item_id: inventoryItemId, location_id: locationId, stocked_quantity: 0 },
+            ],
+          },
+        });
+      });
+
+      const alert = (body: object) =>
+        api.post("/store/demand/alerts", body, { headers: store, ...ok });
+      const request = (body: object) =>
+        api.post("/store/demand/requests", body, { headers: store, ...ok });
+
+      it("store: a guest signs up once per product; the answer holds no personal data", async () => {
+        const body = {
+          variant_id: variantId,
+          email: " Rahim@Example.com ",
+          phone: "+880 1712-345678",
+        };
+        const first = await alert(body);
+        expect(first.status).toBe(201);
+        expect(first.data).toEqual({ ok: true });
+        expect((await alert(body)).data).toEqual({ ok: true }); // duplicate: same answer
+        const rows = await demand.listStockAlerts({});
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({
+          variant_id: variantId,
+          product_id: productId,
+          email: "rahim@example.com",
+          phone: "01712345678",
+          status: "active",
+          locale: "en",
+        });
+      });
+
+      it("store: validation, unknown product, honeypot and rate limit", async () => {
+        expect((await alert({ variant_id: variantId, email: "nope" })).status).toBe(400);
+        expect(
+          (await alert({ variant_id: variantId, email: "a@b.co", phone: "01212345678" })).status,
+        ).toBe(400);
+        expect((await alert({ variant_id: variantId, email: "a@b.co", extra: 1 })).status).toBe(
+          400,
+        );
+        expect((await alert({ variant_id: "variant_missing", email: "a@b.co" })).status).toBe(404);
+        // A bot filling the hidden field gets the normal answer and nothing is stored.
+        expect(
+          (await alert({ variant_id: variantId, email: "bot@b.co", website: "x" })).status,
+        ).toBe(201);
+        expect(await demand.listStockAlerts({ email: "bot@b.co" })).toHaveLength(0);
+
+        const statuses: number[] = [];
+        for (let i = 0; i < 11; i++) {
+          statuses.push((await alert({ variant_id: variantId, email: "same@b.co" })).status);
+        }
+        expect(statuses.slice(0, 10).every((s) => s === 201)).toBe(true);
+        expect(statuses[10]).toBe(429);
+      });
+
+      it("store: product request with a product or free text; BD mobile required", async () => {
+        const res = await request({
+          variant_id: variantId,
+          quantity: 3,
+          name: "Karim",
+          phone: "০১৮১২৩৪৫৬৭৮",
+          note: "Need 3 for a shop",
+          locale: "bn",
+        });
+        expect(res.status).toBe(201);
+        expect(res.data).toEqual({ ok: true });
+        expect(
+          (await request({ product_text: "Hikvision 8MP bullet", name: "K", phone: "01812345678" }))
+            .status,
+        ).toBe(201);
+        expect((await request({ name: "K", phone: "01812345678" })).status).toBe(400); // no product
+        expect((await request({ product_text: "Any", name: "K", phone: "12345" })).status).toBe(
+          400,
+        );
+        const rows = await demand.listProductRequests({}, { order: { created_at: "ASC" } });
+        expect(rows).toHaveLength(2);
+        expect(rows[0]).toMatchObject({
+          product_id: productId,
+          phone: "01812345678",
+          quantity: 3,
+          status: "open",
+          locale: "bn",
+        });
+        expect(rows[1]).toMatchObject({ product_text: "Hikvision 8MP bullet", quantity: 1 });
+      });
+
+      it("admin: summary, lists with filters and pagination; demand.view only", async () => {
+        const container = getContainer();
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        await alert({ variant_id: variantId, email: "two@example.com", phone: "01712345678" });
+        await request({ variant_id: variantId, name: "Karim", phone: "01812345678" });
+        await request({ product_text: "Rack 9U", name: "Rahim", phone: "01912345678" });
+
+        const support = await staffUser(container, "support_readonly"); // demand.view
+        const accounts = await staffUser(container, "accounts"); // no demand keys
+        const get = (path: string, h: object) => api.get(path, { headers: h, ...ok });
+
+        const summary = await get("/admin/demand/summary", support.headers);
+        expect(summary.status).toBe(200);
+        expect(summary.data).toEqual({
+          alerts_active: 2,
+          requests_open: 2,
+          requests_called: 0,
+          created_last_7d: 4,
+        });
+
+        const alerts = await get("/admin/demand/alerts?limit=1&offset=0", support.headers);
+        expect(alerts.status).toBe(200);
+        expect(alerts.data.count).toBe(2);
+        expect(alerts.data.alerts).toHaveLength(1);
+        expect(alerts.data.alerts[0]).toMatchObject({
+          email: "two@example.com", // newest first
+          phone: "01712345678",
+          product_title: "Dome camera 4MP",
+          sku: "DOME-4MP",
+          status: "active",
+          notified_at: null,
+        });
+        const byPhone = await get("/admin/demand/alerts?q=%2B8801712345678", support.headers);
+        expect(byPhone.data.alerts.map((a: { email: string }) => a.email)).toEqual([
+          "two@example.com",
+        ]);
+        const byProduct = await get("/admin/demand/requests?q=dome", support.headers);
+        expect(byProduct.data.requests.map((r: { name: string }) => r.name)).toEqual(["Karim"]);
+        const byText = await get("/admin/demand/requests?q=rack&status=open", support.headers);
+        expect(byText.data).toMatchObject({ count: 1, requests: [{ name: "Rahim", sku: null }] });
+        expect((await get("/admin/demand/requests?status=bogus", support.headers)).status).toBe(
+          400,
+        );
+        expect((await get("/admin/demand/alerts?limit=500", support.headers)).status).toBe(400);
+
+        for (const path of [
+          "/admin/demand/summary",
+          "/admin/demand/alerts",
+          "/admin/demand/requests",
+        ]) {
+          expect((await get(path, accounts.headers)).status).toBe(403);
+        }
+        expect((await api.get("/admin/demand/alerts", ok)).status).toBe(401);
+      });
+
+      it("admin: request and alert status changes need demand.edit and are audited", async () => {
+        const container = getContainer();
+        await request({ variant_id: variantId, name: "Karim", phone: "01812345678", note: "asap" });
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        const [req] = await demand.listProductRequests({});
+        const [al] = await demand.listStockAlerts({});
+        const sales = await staffUser(container, "sales_showroom"); // demand.edit
+        const support = await staffUser(container, "support_readonly"); // view only
+        const post = (path: string, body: object, h: object) =>
+          api.post(path, body, { headers: h, ...ok });
+
+        expect(
+          (await post(`/admin/demand/requests/${req!.id}`, { status: "called" }, support.headers))
+            .status,
+        ).toBe(403);
+        expect(
+          (await post(`/admin/demand/requests/${req!.id}`, { status: "done" }, sales.headers))
+            .status,
+        ).toBe(400);
+        expect((await post(`/admin/demand/requests/${req!.id}`, {}, sales.headers)).status).toBe(
+          400,
+        );
+        expect(
+          (await post("/admin/demand/requests/preq_missing", { status: "called" }, sales.headers))
+            .status,
+        ).toBe(404);
+
+        const res = await post(
+          `/admin/demand/requests/${req!.id}`,
+          { status: "called", note: "Called, will visit Saturday" },
+          sales.headers,
+        );
+        expect(res.status).toBe(200);
+        expect(res.data.request).toMatchObject({
+          id: req!.id,
+          status: "called",
+          note: "asap", // the customer's note is unchanged
+          staff_note: "Called, will visit Saturday",
+        });
+
+        expect(
+          (await post(`/admin/demand/alerts/${al!.id}`, { status: "sending" }, sales.headers))
+            .status,
+        ).toBe(400);
+        expect(
+          (await post(`/admin/demand/alerts/${al!.id}`, { status: "cancelled" }, support.headers))
+            .status,
+        ).toBe(403);
+        const cancelled = await post(
+          `/admin/demand/alerts/${al!.id}`,
+          { status: "cancelled" },
+          sales.headers,
+        );
+        expect(cancelled.status).toBe(200);
+        expect(cancelled.data.alert).toMatchObject({ id: al!.id, status: "cancelled" });
+
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const [reqEntry] = await audit.listAuditEntries({ action: "demand.request.update" });
+        expect(reqEntry).toMatchObject({
+          actor_user_id: sales.user.id,
+          actor_role: "sales_showroom",
+          entity_type: "product_request",
+          entity_id: req!.id,
+          before: { status: "open", staff_note: null },
+          after: { status: "called", staff_note: "Called, will visit Saturday" },
+        });
+        const alertEntries = await audit.listAuditEntries({ entity_id: al!.id });
+        expect(alertEntries.map((e) => e.action)).toEqual(["demand.alert.update"]); // once, not twice
+        expect(await audit.listAuditEntries({ entity_id: req!.id })).toHaveLength(1);
+      });
+
+      it("back in stock: 0 → >0 marks active alerts for sending once and emits one event each", async () => {
+        const container = getContainer();
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        await alert({ variant_id: variantId, email: "two@example.com" });
+        const [cancelled] = await demand.listStockAlerts({ email: "two@example.com" });
+        await demand.updateStockAlerts({ id: cancelled!.id, status: "cancelled" });
+        await alert({ variant_id: variantId, email: "three@example.com" });
+
+        const eventBus = container.resolve(Modules.EVENT_BUS);
+        const emit = jest.spyOn(eventBus, "emit");
+        const owner = await staffUser(container, "owner");
+        const restock = async (stocked_quantity: number) => {
+          const done = TestEventUtils.waitSubscribersExecution("inventory-level.updated", eventBus);
+          const res = await api.post(
+            `/admin/inventory-items/${inventoryItemId}/location-levels/${locationId}`,
+            { stocked_quantity },
+            { headers: owner.headers, ...ok },
+          );
+          expect(res.status).toBe(200);
+          await done;
+        };
+
+        await restock(0); // still nothing to sell: nothing happens
+        expect((await demand.listStockAlerts({ status: "active" })).length).toBe(2);
+
+        await restock(5);
+        const byEmail = Object.fromEntries(
+          (await demand.listStockAlerts({})).map((a) => [a.email, a.status]),
+        );
+        expect(byEmail).toEqual({
+          "one@example.com": "sending",
+          "two@example.com": "cancelled",
+          "three@example.com": "sending",
+        });
+        const sent = () =>
+          emit.mock.calls
+            .flatMap(([m]) => (Array.isArray(m) ? m : [m]))
+            .filter((m) => (m as { name: string }).name === DEMAND_EVENTS.backInStock);
+        expect(sent()).toHaveLength(2);
+        expect(Object.keys((sent()[0] as { data: object }).data)).toEqual(["id"]); // no PII
+
+        await restock(6); // already handed over: no second send
+        expect(sent()).toHaveLength(2);
+        emit.mockRestore();
+      });
+
+      it("back in stock: a released reservation (cancelled order) also counts", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const eventBus = container.resolve(Modules.EVENT_BUS);
+        const h = { headers: owner.headers, ...ok };
+        let done = TestEventUtils.waitSubscribersExecution("inventory-level.updated", eventBus);
+        await api.post(
+          `/admin/inventory-items/${inventoryItemId}/location-levels/${locationId}`,
+          { stocked_quantity: 1 },
+          h,
+        );
+        await done;
+        const reservation = await api.post(
+          "/admin/reservations",
+          { inventory_item_id: inventoryItemId, location_id: locationId, quantity: 1 },
+          h,
+        );
+        expect(reservation.status).toBe(200);
+        await alert({ variant_id: variantId, email: "one@example.com" }); // 0 available now
+
+        done = TestEventUtils.waitSubscribersExecution("reservation-item.deleted", eventBus);
+        expect(
+          (await api.delete(`/admin/reservations/${reservation.data.reservation.id}`, h)).status,
+        ).toBe(200);
+        await done;
+        expect((await demand.listStockAlerts({}))[0]!.status).toBe("sending");
+      });
+    });
+  },
+});
