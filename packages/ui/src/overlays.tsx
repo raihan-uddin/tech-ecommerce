@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { cx } from "./cx.ts";
 import { IconX } from "./icons/generated.tsx";
 import { useDialog } from "./useDialog.ts";
@@ -51,8 +52,9 @@ function Header({
 
 /**
  * Modal (Figma 47:19590): centred card from md up, bottom sheet on phones.
- * Focus trap, Esc closes, focus returns to the opener, page scroll locked.
- * Renders nothing when closed. Client component.
+ * Rendered in a portal on <body>; the rest of the page is inert while open.
+ * Focus trap, Esc closes (top dialog only), focus returns to the opener,
+ * page scroll locked. Renders nothing when closed. Client component.
  */
 export function Modal({
   open,
@@ -66,11 +68,15 @@ export function Modal({
   className,
 }: DialogBaseProps) {
   const panel = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  useDialog(open, onClose, panel, initialFocus);
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6">
+  useDialog(open, onClose, panel, root, initialFocus);
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
+    <div
+      ref={root}
+      className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6"
+    >
       <div
         aria-hidden
         className="absolute inset-0 bg-overlay"
@@ -92,7 +98,8 @@ export function Modal({
         <div className="text-body text-fg-secondary">{children}</div>
         {footer ? <div className="flex flex-wrap justify-end gap-2.5">{footer}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -115,11 +122,12 @@ export function Drawer({
   className,
 }: DrawerProps) {
   const panel = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  useDialog(open, onClose, panel, initialFocus);
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50">
+  useDialog(open, onClose, panel, root, initialFocus);
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
+    <div ref={root} className="fixed inset-0 z-50">
       <div
         aria-hidden
         className="absolute inset-0 bg-overlay"
@@ -143,6 +151,7 @@ export function Drawer({
         <div className="flex-1 overflow-y-auto p-4">{children}</div>
         {footer ? <div className="border-t border-line-default p-4">{footer}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

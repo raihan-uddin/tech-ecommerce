@@ -7,7 +7,7 @@ export interface TooltipProps {
   /** Short supporting text; never essential information (not shown on touch). */
   content: ReactNode;
   /** Render the trigger with the given props (a focusable element). */
-  children: (trigger: { "aria-describedby": string | undefined }) => ReactNode;
+  children: (trigger: { "aria-describedby": string }) => ReactNode;
   side?: "top" | "bottom";
   className?: string;
 }
@@ -33,7 +33,7 @@ export function Tooltip({ content, children, side = "top", className }: TooltipP
       onFocus={() => setOpen(true)}
       onBlur={() => setOpen(false)}
     >
-      {children({ "aria-describedby": open ? id : undefined })}
+      {children({ "aria-describedby": id })}
       <span
         id={id}
         role="tooltip"
