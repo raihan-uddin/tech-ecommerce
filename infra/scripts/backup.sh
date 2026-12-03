@@ -6,6 +6,8 @@
 # - pg_dump -Fc of every app database (medusa, payload), encrypted with age to the owner's
 #   public key, uploaded to R2 with a write-only token: <project>/db/<kind>/<timestamp>/...
 # - The env file is backed up separately (also age-encrypted): <project>/env/<timestamp>.env.age
+# - New audit_entry rows since the last run (JSON lines, age-encrypted) go to the append-only
+#   <project>/audit/<yyyy>/<mm>/ prefix, protected by an R2 bucket lock (#663 review).
 # - nightly runs go to db/daily|weekly|monthly; R2 lifecycle rules on those prefixes do the
 #   retention (7 days / 28 days / 180 days), because a write-only token cannot delete.
 # A backup is only real once a restore has been tested (infra/scripts/restore.sh, #28).
@@ -45,6 +47,25 @@ for db in medusa payload; do
 done
 age -r "$BACKUP_AGE_RECIPIENT" < "$ENV_FILE" > "$WORK/env/$STAMP.env.age"
 
+# Audit log: new audit_entry rows since the last export, as JSON lines, to the append-only
+# <project>/audit/ prefix (R2 bucket lock), so a compromised server cannot erase history that
+# already left it. The upper bound trails now() by 5 minutes so rows from transactions still
+# open at export time are picked up next run. Skipped until the audit table exists.
+AUDIT_STATE="$ENV_DIR/audit-export.since"
+psql_q() { docker exec -i "$PG" psql -U postgres -d medusa -v ON_ERROR_STOP=1 -Atq "$@"; }
+mkdir -p "$WORK/audit"
+AUDIT_UNTIL=""
+if [ "$(psql_q -c "select to_regclass('public.audit_entry') is not null")" = t ]; then
+  AUDIT_SINCE=$(cat "$AUDIT_STATE" 2>/dev/null || echo 1970-01-01T00:00:00.000000Z)
+  [[ $AUDIT_SINCE =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z$ ]] \
+    || die "$AUDIT_STATE does not hold a timestamp"
+  AUDIT_UNTIL=$(psql_q -c "select to_char((now() - interval '5 minutes') at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')")
+  psql_q -c "copy (select row_to_json(a) from audit_entry a
+                   where a.created_at > '$AUDIT_SINCE'::timestamptz and a.created_at <= '$AUDIT_UNTIL'::timestamptz
+                   order by a.created_at, a.id) to stdout" \
+    | age -r "$BACKUP_AGE_RECIPIENT" > "$WORK/audit/$STAMP.jsonl.age"
+fi
+
 # R2 credentials go to rclone through a mode-600 env file, never on the command line.
 RCLONE_ENV="$WORK/rclone.env"
 cat > "$RCLONE_ENV" <<EOF
@@ -64,6 +85,10 @@ upload() { # <local dir> <remote path>
 }
 upload "$WORK/db" "$COMPOSE_PROJECT_NAME/db/$KIND/$STAMP"
 upload "$WORK/env" "$COMPOSE_PROJECT_NAME/env"
+if [ -n "$AUDIT_UNTIL" ]; then
+  upload "$WORK/audit" "$COMPOSE_PROJECT_NAME/audit/$(date -u +%Y/%m)"
+  echo "$AUDIT_UNTIL" > "$AUDIT_STATE" # advance only after a successful upload
+fi
 
 echo "$(date -u +%FT%TZ) ✔ backup $COMPOSE_PROJECT_NAME/db/$KIND/$STAMP"
 if [ -n "${HEARTBEAT_URL:-}" ]; then curl -fsS -m 10 --retry 3 "$HEARTBEAT_URL" >/dev/null || true; fi
