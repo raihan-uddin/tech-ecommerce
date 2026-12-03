@@ -10,6 +10,7 @@ import type { Text } from "./i18n";
 export type Metadata = Record<string, unknown> | null | undefined;
 
 export const COD_PROVIDER = "pp_system_default"; // same id as lib/seed-store.ts
+export const SHOWROOM_PROVIDER = "pp_showroom_default"; // "Pay at showroom", lib/seed-store.ts
 export const STORE_PICKUP = "store-pickup"; // shipping option type code, lib/seed-store.ts
 
 /** A courier from GET /admin/couriers (#702); code "other" lets staff type the name. */
@@ -83,6 +84,10 @@ export function isCodOrder(providerIds: (string | null | undefined)[]): boolean 
   return providerIds.includes(COD_PROVIDER);
 }
 
+export function isShowroomOrder(providerIds: (string | null | undefined)[]): boolean {
+  return providerIds.includes(SHOWROOM_PROVIDER);
+}
+
 export function isPickupOrder(typeCodes: (string | null | undefined)[]): boolean {
   return typeCodes.includes(STORE_PICKUP);
 }
@@ -110,8 +115,9 @@ export type Payment = {
 };
 
 /**
- * Cash on Delivery payments nobody has recorded as received, once a parcel was delivered or
- * collected: until then the courier or the customer still holds the cash (#801).
+ * Cash on Delivery or pay-at-showroom payments nobody has recorded as received, once a parcel
+ * was delivered or collected: until then the courier or the customer still holds the cash
+ * (#801, #823).
  */
 export function cashToRecord(
   fulfillments: Fulfillment[] | undefined,
