@@ -75,6 +75,63 @@ medusaIntegrationTestRunner({
         expect(res.data.product.brand).toMatchObject({ name: "Uniview", handle: "uniview" });
       });
 
+      it("brand: linked fields are an exact allowlist; the link cannot walk back to other products", async () => {
+        const brand = await brands.createBrands({
+          name: "Uniview",
+          handle: "uniview",
+          website: "https://example.com",
+        });
+        const { result: drafts } = await createProductsWorkflow(getContainer()).run({
+          input: {
+            products: [
+              {
+                title: "Secret draft camera",
+                handle: "secret-draft-camera",
+                status: ProductStatus.DRAFT,
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 77777 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const link = getContainer().resolve(ContainerRegistrationKeys.LINK);
+        for (const id of [productId, drafts[0]!.id]) {
+          await link.create({
+            [Modules.PRODUCT]: { product_id: id },
+            [BRAND_MODULE]: { brand_id: brand.id },
+          });
+        }
+
+        const res = await api.get(
+          `/store/products/${productId}?fields=+brand.*,+brand.products.*,+brand.products.variants.prices.*,+brand.products.handle`,
+          { headers, validateStatus: () => true },
+        );
+        const body = JSON.stringify(res.data);
+        expect(body).not.toContain("secret-draft-camera");
+        expect(body).not.toContain(drafts[0]!.id);
+        expect(body).not.toContain("77777");
+        expect(body).not.toContain('"products"');
+        if (res.status === 200) {
+          // brand.* is shorthand for the public brand fields only.
+          expect(Object.keys(res.data.product.brand).sort()).toEqual(
+            ["handle", "id", "logo_url", "name"].sort(),
+          );
+        }
+
+        const list = await api.get(`/store/products?fields=+brand.products.id`, {
+          headers,
+          validateStatus: () => true,
+        });
+        expect(JSON.stringify(list.data)).not.toContain(drafts[0]!.id);
+      });
+
       it("brand: handle is unique", async () => {
         await brands.createBrands({ name: "Hikvision", handle: "hikvision" });
         await expect(
@@ -93,6 +150,17 @@ medusaIntegrationTestRunner({
           "uniview",
           "dahua",
         ]);
+
+        expect(list.data).toMatchObject({ count: 2, limit: 50, offset: 0 });
+
+        const page = await api.get("/store/brands?limit=1&offset=1", { headers });
+        expect(page.data).toMatchObject({ count: 2, limit: 1, offset: 1 });
+        expect(page.data.brands.map((b: { handle: string }) => b.handle)).toEqual(["dahua"]);
+
+        for (const q of ["limit=-1", "limit=abc", "limit=1000", "offset=1.5"]) {
+          const bad = await api.get(`/store/brands?${q}`, { headers, validateStatus: () => true });
+          expect(bad.status).toBe(400);
+        }
 
         const one = await api.get("/store/brands/dahua", { headers });
         expect(one.data.brand).toMatchObject({ name: "Dahua", handle: "dahua" });
@@ -162,6 +230,26 @@ medusaIntegrationTestRunner({
           /Unknown attribute: nope/,
         );
         expect(await attributes.listProductAttributeValues({ product_id: productId })).toEqual([]);
+      });
+
+      it("attribute: a failed write rolls back the whole replace (one transaction)", async () => {
+        await attributes.createAttributes([
+          { key: "audio", label: { en: "Audio", bn: "অডিও" }, type: "boolean" },
+          { key: "channels", label: { en: "Channels", bn: "চ্যানেল" }, type: "number" },
+        ]);
+        await attributes.setProductAttributeValues(productId, { audio: true });
+
+        // audio is deleted, then the create of channels fails.
+        const spy = jest
+          .spyOn(attributes, "createProductAttributeValues")
+          .mockRejectedValueOnce(new Error("boom"));
+        await expect(
+          attributes.setProductAttributeValues(productId, { channels: 8 }),
+        ).rejects.toThrow("boom");
+        spy.mockRestore();
+
+        const left = await attributes.listProductAttributeValues({ product_id: productId });
+        expect(left.map((v) => v.value_bool)).toEqual([true]);
       });
 
       it("attribute: category facets are readable on the category", async () => {

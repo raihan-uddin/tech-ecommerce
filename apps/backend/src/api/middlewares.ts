@@ -2,24 +2,38 @@ import { defineMiddlewares } from "@medusajs/framework/http";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 
 /**
- * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301):
- * `+brand.*`, `+attribute_values.*`, `+attribute_values.attribute.*`, `+variants.price_info.*`.
+ * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
  *
  * Medusa's core store product route validates `fields` against its own allow-list (and silently
- * drops anything else) before project middlewares run, so this middleware re-adds only the
- * requested fields under these link prefixes. Cost price has no link at all, so it can never be
- * selected here.
+ * drops anything else) before project middlewares run, so this middleware re-adds only fields
+ * from the exact allowlist below. `<group>.*` is shorthand for that group's list; a wildcard is
+ * never passed through. This matters because links are two-way: `brand.products.*` would walk
+ * back to every product of the brand (drafts, other channels, raw prices). Cost price has no
+ * link at all, so it can never be selected here.
  */
-export const STORE_PRODUCT_LINK_PREFIXES = ["brand.", "attribute_values.", "variants.price_info."];
+export const STORE_PRODUCT_LINK_FIELDS: Record<string, readonly string[]> = {
+  brand: ["id", "name", "handle", "logo_url"],
+  attribute_values: ["value_text", "value_list", "value_number", "value_bool"],
+  "attribute_values.attribute": ["key", "label", "unit", "type"],
+  "variants.price_info": ["call_for_price", "card_amount"],
+};
 
-const SAFE_FIELD = /^[a-z_]+(\.[a-z_]+)*(\.\*)?$/;
+const ALLOWED = new Set(
+  Object.entries(STORE_PRODUCT_LINK_FIELDS).flatMap(([group, fields]) =>
+    fields.map((f) => `${group}.${f}`),
+  ),
+);
 
 export function linkedStoreFields(fieldsParam: unknown): string[] {
   if (typeof fieldsParam !== "string") return [];
-  return fieldsParam
-    .split(",")
-    .map((f) => f.trim().replace(/^[+*]/, ""))
-    .filter((f) => SAFE_FIELD.test(f) && STORE_PRODUCT_LINK_PREFIXES.some((p) => f.startsWith(p)));
+  return fieldsParam.split(",").flatMap((raw) => {
+    const f = raw.trim().replace(/^[+*]/, "");
+    if (f.endsWith(".*")) {
+      const group = f.slice(0, -2);
+      return (STORE_PRODUCT_LINK_FIELDS[group] ?? []).map((x) => `${group}.${x}`);
+    }
+    return ALLOWED.has(f) ? [f] : [];
+  });
 }
 
 function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) {

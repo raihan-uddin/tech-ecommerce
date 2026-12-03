@@ -60,6 +60,11 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 | `pnpm --filter @technova/backend test`             | unit tests (`src/**/__tests__/*.unit.spec.ts`), no DB                                                                                                                                                                                                       |
 | `pnpm --filter @technova/backend test:integration` | `@medusajs/test-utils` HTTP and module tests (`integration-tests/**`, `src/**/__tests__/*.spec.ts`). Each run creates and drops its own throwaway DB (`medusa-integration-*`) on the compose Postgres; it never touches `medusa`. Needs `pnpm services:up`. |
 
+## Migrations and rollback
+
+- Every custom module (`src/modules/*/migrations`) has a reversible migration: `npx medusa db:rollback <module>` (e.g. `brand`) runs its `down()` and drops that module's tables.
+- **Module link tables are not part of a module's migrations.** `db:rollback brand` leaves the link table (`product_product_brand_brand`) and its rows in place; Medusa manages link tables with `db:sync-links` / `db:migrate`. To remove a link completely, delete its file in `src/links/`, then run `npx medusa db:sync-links` (it asks before dropping the table). Do this only on purpose: it deletes every product ↔ brand assignment.
+
 ## Notes
 
 - `@technova/clients` is TypeScript ESM. Medusa runs it through Node 26's native type stripping (`ts-node` ignores `/packages/`), so the production image must include `packages/clients` and `clients/`.

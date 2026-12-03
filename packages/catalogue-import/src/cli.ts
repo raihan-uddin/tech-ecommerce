@@ -156,12 +156,16 @@ async function main() {
       "SELECT id, sell_price FROM prod_models WHERE id IN (?)",
       [sample.length ? sample.map((m) => m.erp_id) : [-1]],
     );
-    const erp = new Map(live.map((r) => [r.id, Number(r.sell_price ?? 0) || null]));
+    // Compare what we import: the live ERP price rounded up to whole taka. Re-run at #67.
+    const erp = new Map(
+      live.map((r) => [
+        r.id,
+        Number(r.sell_price ?? 0) > 0 ? Math.ceil(Number(r.sell_price)) : null,
+      ]),
+    );
     spotCheck = {
       checked: sample.length,
-      mismatches: sample
-        .filter((m) => erp.get(m.erp_id) !== m.prices.cash_erp)
-        .map((m) => m.erp_id),
+      mismatches: sample.filter((m) => erp.get(m.erp_id) !== m.prices.cash).map((m) => m.erp_id),
     };
   }
 
