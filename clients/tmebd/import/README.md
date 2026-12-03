@@ -76,3 +76,21 @@ A product that ends on a top-level group (no leaf found) is flagged `category_no
 - Handle = brand + model number (no repeat when the model already starts with the brand), else the product name; lowercase, hyphens, ASCII; no ids or query strings.
 - Category handles and storefront paths (`brand`, `bn`, `price-list`, `compare`, `guides`) win. A clashing product gets its real ERP code as a suffix, then `-2`, `-3` … in ERP id order (stable across runs).
 - Same brand + model on two ERP rows is flagged `possible_duplicate` for the owner to merge or retire.
+
+## Go-live stock count (#79 sheet, #629 import)
+
+```sh
+pnpm --filter @technova/catalogue-import run stock sheet --client tmebd
+pnpm --filter @technova/catalogue-import run stock count --client tmebd --file <filled .xlsx or .csv> [--dry-run]
+```
+
+- **sheet** writes `data/tmebd/.out/count-sheet.xlsx` (printable A4 landscape, header repeated on every page, a "Guide" tab for staff) and `count-sheet.csv`.
+  - One row per **published** product, grouped in category-tree order (shelf order), then brand, then model.
+  - The columns are `sku, location, quantity` (the admin stock upload, #318), then category, brand, model, name, and "checked by / notes".
+  - It is a **blind count**: no ERP stock and no prices. Location comes from `stockLocation` in `import.json` (`showroom`).
+- **count** reads the filled XLSX or CSV and writes `stock_count.json` (one level per published product) and `stock-count-report.md`, both git-ignored.
+  - Valid rows are applied.
+  - Unknown SKUs, duplicates, negative or fractional numbers and another location are listed, not applied; nothing is created.
+  - A blank or missing row means not counted: loaded as **0** (out of stock, Notify me) and listed.
+  - The report also lists counts that differ from ERP stock by more than 20% (recount, #80) and has a sign-off line for the stock owner.
+  - Re-running the same sheet gives the same result.

@@ -41,7 +41,8 @@ export function countSheetRows(
     .sort(
       (a, b) =>
         rank(a.category.handle) - rank(b.category.handle) ||
-        (a.brand?.name ?? "~").localeCompare(b.brand?.name ?? "~") ||
+        Number(!a.brand) - Number(!b.brand) ||
+        (a.brand?.name ?? "").localeCompare(b.brand?.name ?? "") ||
         (a.model_number ?? a.name).localeCompare(b.model_number ?? b.name) ||
         a.erp_id - b.erp_id,
     )
