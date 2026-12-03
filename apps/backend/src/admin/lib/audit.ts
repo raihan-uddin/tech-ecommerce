@@ -7,13 +7,13 @@ import { formatTaka } from "./money";
 /** Action filters: a value ending in "." matches every action with that prefix (server rule). */
 export const ACTION_GROUPS: { value: string; label: Text }[] = [
   { value: "price.", label: { en: "Prices", bn: "দাম" } },
-  { value: "cost.", label: { en: "Cost prices", bn: "ক্রয়মূল্য" } },
+  { value: "price_list.", label: { en: "Price lists", bn: "প্রাইস লিস্ট" } },
+  { value: "cost.", label: { en: "Cost prices", bn: "কেনা দাম" } },
   { value: "stock.", label: { en: "Stock", bn: "স্টক" } },
   { value: "order.", label: { en: "Orders", bn: "অর্ডার" } },
   { value: "products.", label: { en: "Products", bn: "পণ্য" } },
-  { value: "role.", label: { en: "Roles", bn: "ভূমিকা" } },
-  { value: "user.", label: { en: "Staff accounts", bn: "কর্মীর অ্যাকাউন্ট" } },
-  { value: "login.", label: { en: "Sign-ins", bn: "সাইন-ইন" } },
+  { value: "role.", label: { en: "Roles", bn: "রোল" } },
+  { value: "user.", label: { en: "Staff accounts", bn: "স্টাফ অ্যাকাউন্ট" } },
   { value: "settings.", label: { en: "Settings", bn: "সেটিংস" } },
   { value: "tax_rate.", label: { en: "VAT", bn: "ভ্যাট" } },
 ];

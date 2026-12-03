@@ -95,7 +95,7 @@ function Filters(props: { value: AuditFilters; onChange: (f: AuditFilters) => vo
         </Select>
       </div>
       <div className="flex flex-col gap-y-1">
-        <Label htmlFor="a-from">{t({ en: "From", bn: "শুরু" })}</Label>
+        <Label htmlFor="a-from">{t({ en: "From", bn: "থেকে" })}</Label>
         <Input
           id="a-from"
           size="small"
@@ -105,7 +105,7 @@ function Filters(props: { value: AuditFilters; onChange: (f: AuditFilters) => vo
         />
       </div>
       <div className="flex flex-col gap-y-1">
-        <Label htmlFor="a-to">{t({ en: "To", bn: "শেষ" })}</Label>
+        <Label htmlFor="a-to">{t({ en: "To", bn: "পর্যন্ত" })}</Label>
         <Input
           id="a-to"
           size="small"
@@ -181,10 +181,10 @@ const ActivityLogPage = () => {
   return (
     <Container className="divide-y p-0">
       <PageHeader
-        title={{ en: "Activity log", bn: "কাজের লগ" }}
+        title={{ en: "Activity log", bn: "অ্যাক্টিভিটি লগ" }}
         help={{
           en: "Every change staff made: prices, stock, orders, roles and settings. Entries cannot be edited or deleted.",
-          bn: "কর্মীদের সব পরিবর্তন: দাম, স্টক, অর্ডার, ভূমিকা ও সেটিংস। এন্ট্রি বদলানো বা মোছা যায় না।",
+          bn: "স্টাফদের সব পরিবর্তন: দাম, স্টক, অর্ডার, রোল ও সেটিংস। এন্ট্রি বদলানো বা মোছা যায় না।",
         }}
         actions={
           <Button
