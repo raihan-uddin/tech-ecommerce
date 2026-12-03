@@ -14,6 +14,15 @@ test("hero is the server-rendered H1 with a category CTA", async ({ page }) => {
   );
 });
 
+test("title: the shop's name and what it sells, in both languages (issue 800)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle(/^\S.* \| CCTV, security and IT products in Bangladesh$/);
+  await page.goto("/bn");
+  await expect(page).toHaveTitle(/^\S.* \| বাংলাদেশে সিসিটিভি, সিকিউরিটি ও আইটি পণ্য$/);
+});
+
 test("category tiles link to category URLs", async ({ page }) => {
   test.skip(!mock, "needs categories");
   await page.goto("/bn");

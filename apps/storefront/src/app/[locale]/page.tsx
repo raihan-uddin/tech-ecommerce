@@ -40,7 +40,12 @@ async function featuredCandidates() {
 
 export async function generateMetadata({ params }: PageProps<"/[locale]">): Promise<Metadata> {
   const { locale } = await params;
-  return { alternates: pageAlternates("/", locale as Locale, siteUrl(), routing.locales) };
+  const t = await getTranslations({ locale: locale as Locale, namespace: "meta" });
+  return {
+    // The brand name alone says nothing in a search result: name + what the shop sells.
+    title: { absolute: t("homeTitle", { store: site.name }) },
+    alternates: pageAlternates("/", locale as Locale, siteUrl(), routing.locales),
+  };
 }
 
 async function load() {

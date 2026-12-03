@@ -131,6 +131,27 @@ export function toSavedAddress(a: SavedAddressSource): SavedAddress {
   };
 }
 
+/**
+ * A stored order or address-book address as one line. District and division are stored in
+ * English (`city`, `province`); known ones are shown in the page's language, as the checkout
+ * dropdown showed them (issue 800).
+ */
+export function storedAddressText(
+  a: Pick<SavedAddressSource, "address_1" | "address_2" | "city" | "province">,
+  locale: "en" | "bn",
+): string {
+  const division = BD_DIVISIONS.find((d) => d.en === a.province);
+  const district = BD_DIVISIONS.flatMap((d) => d.districts).find((d) => d.en === a.city);
+  const parts = [
+    a.address_1,
+    a.address_2,
+    district ? district[locale] : a.city,
+    division ? division[locale] : a.province,
+  ];
+  // Dhaka is both a district and a division: say it once.
+  return [...new Set(parts)].filter(Boolean).join(", ");
+}
+
 /** "House 12, Road 4, Mirpur, Dhaka" with place names in the page's language. */
 export function addressText(a: SavedAddress, locale: "en" | "bn"): string {
   const place = a.division && a.district ? findPlace(a.division, a.district) : null;

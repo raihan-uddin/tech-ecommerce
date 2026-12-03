@@ -6,6 +6,7 @@ import type { HttpTypes } from "@medusajs/types";
 export interface CartLineView {
   id: string;
   variantId: string;
+  productId: string;
   title: string;
   /** Variant name; omitted when it only repeats the product (single-variant products). */
   variantTitle?: string;
@@ -28,6 +29,23 @@ export interface CartView {
   items: CartLineView[];
 }
 
+/** Why a cart line cannot be ordered as it is: nothing left, or fewer left than the line asks. */
+export type LineStockIssue = { kind: "out" } | { kind: "short"; left: number };
+
+/**
+ * A cart line against the product's current stock (`stock_state`, and `low_stock_qty` when low:
+ * shoppers get no other counts), e.g. after the last unit sold while the shopper was at checkout
+ * (issue 800). Unknown stock (no state) is no issue: the backend still refuses at checkout.
+ */
+export function lineStockIssue(
+  quantity: number,
+  stock: { stock_state?: string | null; low_stock_qty?: number | null } | undefined,
+): LineStockIssue | null {
+  if (stock?.stock_state === "out") return { kind: "out" };
+  const left = stock?.stock_state === "low" ? stock.low_stock_qty : null;
+  return typeof left === "number" && left < quantity ? { kind: "short", left } : null;
+}
+
 export function toCartView(cart: HttpTypes.StoreCart): CartView {
   const items = (cart.items ?? []).map((i): CartLineView => {
     const variantTitle =
@@ -37,6 +55,7 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
     return {
       id: i.id,
       variantId: i.variant_id ?? "",
+      productId: i.product_id ?? "",
       title: i.product_title ?? i.title,
       ...(variantTitle ? { variantTitle } : {}),
       ...(i.product_handle ? { handle: i.product_handle } : {}),

@@ -1,12 +1,13 @@
 import type { HttpTypes } from "@medusajs/types";
 import { describe, expect, it } from "vitest";
-import { toCartView } from "../src/lib/cart-view.ts";
+import { lineStockIssue, toCartView } from "../src/lib/cart-view.ts";
 
 const line = (over: Partial<HttpTypes.StoreCartLineItem>) =>
   ({
     id: "li_1",
     title: "Default",
     variant_id: "variant_1",
+    product_id: "prod_1",
     product_title: "Dahua IPC2101 IP Camera",
     variant_title: "Default",
     product_handle: "dahua-ipc2101",
@@ -16,6 +17,26 @@ const line = (over: Partial<HttpTypes.StoreCartLineItem>) =>
     total: 4700,
     ...over,
   }) as HttpTypes.StoreCartLineItem;
+
+describe("lineStockIssue (cart after a failed checkout, issue 800)", () => {
+  it("out of stock blocks the line", () => {
+    expect(lineStockIssue(1, { stock_state: "out" })).toEqual({ kind: "out" });
+  });
+
+  it("low stock blocks only a quantity above what is left", () => {
+    expect(lineStockIssue(3, { stock_state: "low", low_stock_qty: 2 })).toEqual({
+      kind: "short",
+      left: 2,
+    });
+    expect(lineStockIssue(2, { stock_state: "low", low_stock_qty: 2 })).toBeNull();
+  });
+
+  it("in stock, or unknown stock, is no issue", () => {
+    expect(lineStockIssue(9, { stock_state: "in" })).toBeNull();
+    expect(lineStockIssue(9, {})).toBeNull();
+    expect(lineStockIssue(9, undefined)).toBeNull();
+  });
+});
 
 describe("toCartView", () => {
   it("maps lines, counts units and reads Medusa's totals", () => {
@@ -37,6 +58,7 @@ describe("toCartView", () => {
         {
           id: "li_1",
           variantId: "variant_1",
+          productId: "prod_1",
           title: "Dahua IPC2101 IP Camera",
           handle: "dahua-ipc2101",
           thumbnail: "https://media.example.com/a.webp",

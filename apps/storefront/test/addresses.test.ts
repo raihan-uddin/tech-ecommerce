@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addressText,
+  storedAddressText,
   parseAddress,
   toCustomerAddress,
   toSavedAddress,
@@ -63,6 +64,29 @@ describe("parseAddress", () => {
   it("falls back to Home for an unknown label and to not-default", () => {
     const parsed = parseAddress(form({ ...valid, label: "<script>", default: "" }));
     expect(parsed.ok && [parsed.value.label, parsed.value.isDefault]).toEqual(["home", false]);
+  });
+});
+
+describe("storedAddressText (order pages, issue 800)", () => {
+  const order = {
+    address_1: "বাড়ি ৪, কিউএ রোড",
+    address_2: "সদর",
+    city: "Brahmanbaria",
+    province: "Chattogram",
+  };
+
+  it("district and division in the page's language", () => {
+    expect(storedAddressText(order, "bn")).toBe("বাড়ি ৪, কিউএ রোড, সদর, ব্রাহ্মণবাড়িয়া, চট্টগ্রাম");
+    expect(storedAddressText(order, "en")).toBe("বাড়ি ৪, কিউএ রোড, সদর, Brahmanbaria, Chattogram");
+  });
+
+  it("Dhaka once; unknown places and missing parts as stored", () => {
+    expect(
+      storedAddressText({ address_1: "House 1", city: "Dhaka", province: "Dhaka" }, "bn"),
+    ).toBe("House 1, ঢাকা");
+    expect(storedAddressText({ address_1: "House 1", city: "Elsewhere" }, "bn")).toBe(
+      "House 1, Elsewhere",
+    );
   });
 });
 
