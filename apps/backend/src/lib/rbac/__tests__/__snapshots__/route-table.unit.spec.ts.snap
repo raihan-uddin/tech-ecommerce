@@ -296,7 +296,7 @@ exports[`admin route table (#284) core Medusa admin routes: mapped requirement o
   "POST /admin/payment-collections": "orders.edit",
   "POST /admin/payment-collections/:id/mark-as-paid": "payments.mark_paid",
   "POST /admin/payment-collections/:id/payment-sessions": "orders.edit",
-  "POST /admin/payments/:id/capture": "orders.edit",
+  "POST /admin/payments/:id/capture": "payments.mark_paid",
   "POST /admin/payments/:id/refund": "refunds.create",
   "POST /admin/price-lists": "prices.edit",
   "POST /admin/price-lists/:id": "prices.edit",

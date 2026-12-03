@@ -1,0 +1,41 @@
+# Order statuses: Medusa to store status (#341)
+
+The admin screens (Figma A02 Orders, B05 Order pipeline) show seven statuses. Medusa v2 has no
+such field: it keeps three separate states plus returns. `getStoreStatus(order)` in
+`apps/backend/src/lib/order-status.ts` works the store status out; this page is its spec and
+`src/lib/__tests__/order-status.unit.spec.ts` its test. The end-to-end test that moves a real
+order through every status is `integration-tests/http/order-status.spec.ts`.
+
+## Mapping
+
+Rules are checked top to bottom; the first that applies wins.
+
+| #   | Store status               | When                            | Medusa fields                                                                 | What staff do to get there                                   |
+| --- | -------------------------- | ------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| 1   | **Cancelled**              | The order is cancelled          | `status = canceled` (or `fulfillment_status = canceled`)                      | Order, Cancel (only while nothing is fulfilled or captured)  |
+| 2   | **Returns**                | At least one return is open     | a return with `status` open, requested or partially_received, not cancelled   | Order, Create return                                         |
+| 3   | **Delivered**              | Parcel delivered or picked up   | `fulfillment_status` delivered or partially_delivered                         | Fulfilment, Mark as delivered (courier webhook after area D) |
+| 4   | **Shipped** (with courier) | Handed to the courier           | `fulfillment_status` shipped or partially_shipped                             | Fulfilment, Create shipment (courier and tracking number)    |
+| 5   | **Packed**                 | Fulfilment created, not shipped | `fulfillment_status` fulfilled or partially_fulfilled                         | Order, Create fulfilment                                     |
+| 6   | **Paid**                   | Money captured                  | `payment_status` captured, partially_captured, partially_refunded or refunded | Payment, Capture (mark as paid)                              |
+| 7   | **New**                    | Placed; nothing else yet        | everything else, including COD `awaiting`                                     | Checkout                                                     |
+
+Notes:
+
+- **COD:** a COD order is New until staff capture the cash. It can be packed, shipped and
+  delivered before that, and then shows Packed, Shipped or Delivered: the furthest step wins.
+  Whether the cash is in is a payment question; read `payment_status` for it.
+- **Partial states** (partly fulfilled, shipped, delivered, captured) count as their step.
+- A return is open until it is received or cancelled. Launch has no refunds and returns are
+  handled case by case through the showroom (HANDOFF, 4 Dec), so Returns is rarely used at launch.
+- Store pickup orders are never shipped: staff mark them delivered when collected (#796).
+
+## Who uses it
+
+- Admin order list and detail: should call `getStoreStatus` (admin extension, area D follow-up).
+- Customer account pages (`apps/storefront/src/lib/orders.ts` `orderStatus`) show a shorter set
+  (processing, ready for pickup, shipped, delivered, cancelled) from `status`,
+  `fulfillment_status` and `metadata.pickup_ready`, with the same precedence as the backend tracking
+  route (`GET /store/orders/:id/tracking`). Paid and Packed fold into "processing" for customers;
+  Returns is not shown to customers at launch.
+- Emails: order emails are sent on placed and shipped events, so they do not need the mapping.

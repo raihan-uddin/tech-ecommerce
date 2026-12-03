@@ -208,13 +208,13 @@ medusaIntegrationTestRunner({
         expect((await track(other)).status).toBe(404);
       });
 
-      it("COD cash: a delivered order lists its uncaptured payment; orders.edit records it (#801)", async () => {
+      it("COD cash: a delivered order lists its uncaptured payment; payments.mark_paid records it (#801)", async () => {
         const container = getContainer();
         const { order } = await placeOrder(api, container, {
           option: DELIVERY_DHAKA,
           provider: COD_PROVIDER,
         });
-        const manager = await staffUser(container, "order_manager");
+        const manager = await staffUser(container, "manager");
         // The fields the order helper asks for.
         const helper = async () =>
           (
@@ -267,10 +267,10 @@ medusaIntegrationTestRunner({
         const [payment] = due(delivered);
         expect(payment).toMatchObject({ captured_at: null });
 
-        // A role without orders.edit cannot record the cash.
-        const support = await staffUser(container, "support_readonly");
+        // The Order manager edits orders but may not record money (payments.mark_paid).
+        const orders = await staffUser(container, "order_manager");
         expect(
-          (await api.post(`/admin/payments/${payment!.id}/capture`, {}, opts(support.headers)))
+          (await api.post(`/admin/payments/${payment!.id}/capture`, {}, opts(orders.headers)))
             .status,
         ).toBe(403);
         expect(

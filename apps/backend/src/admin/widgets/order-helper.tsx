@@ -387,6 +387,12 @@ function CashSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
         en="The order is delivered. Record the cash once the courier or the customer has paid the shop."
         bn="অর্ডার ডেলিভারি হয়েছে। কুরিয়ার বা গ্রাহক দোকানে টাকা দিলে ক্যাশ রেকর্ড করুন।"
       />
+      {!canEdit && (
+        <Help
+          en="Your role cannot record payments. Tell the manager or accounts."
+          bn="আপনার রোল থেকে পেমেন্ট রেকর্ড করা যায় না। ম্যানেজার বা অ্যাকাউন্টসকে জানান।"
+        />
+      )}
       {canEdit &&
         due.map((p) => (
           <Button
@@ -515,7 +521,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         ) : (
           <CourierSection data={d} canFulfil={can("orders.fulfil")} />
         ))}
-      {d && d.cod && <CashSection data={d} canEdit={can("orders.edit")} />}
+      {d && d.cod && <CashSection data={d} canEdit={can("payments.mark_paid")} />}
     </Container>
   );
 };

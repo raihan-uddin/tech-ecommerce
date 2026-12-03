@@ -1,0 +1,122 @@
+// Test-only JSON-LD checker (#178, #263): the required fields Google's Rich Results Test and
+// schema.org ask for, per type. Shared by the unit tests (builders) and the e2e spec (rendered
+// pages). Returns a list of problems; an empty list means valid. Not a full schema.org validator:
+// the real Rich Results Test runs against the live domain (go-live step).
+
+type Obj = Record<string, unknown>;
+
+const AVAILABILITY = new Set(
+  [
+    "InStock",
+    "OutOfStock",
+    "PreOrder",
+    "BackOrder",
+    "Discontinued",
+    "SoldOut",
+    "LimitedAvailability",
+  ].map((a) => `https://schema.org/${a}`),
+);
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const isStr = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+const isUrl = (v: unknown) => {
+  if (!isStr(v)) return false;
+  try {
+    return /^https?:$/.test(new URL(v).protocol);
+  } catch {
+    return false;
+  }
+};
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]);
+
+function offer(o: unknown, at: string, out: string[]) {
+  if (!isObj(o) || o["@type"] !== "Offer") return void out.push(`${at}: not an Offer`);
+  const price = o.price;
+  if (!(typeof price === "number" ? price >= 0 : isStr(price) && Number(price) >= 0))
+    out.push(`${at}.price must be a non-negative number`);
+  if (!isStr(o.priceCurrency) || !/^[A-Z]{3}$/.test(o.priceCurrency))
+    out.push(`${at}.priceCurrency must be an ISO 4217 code`);
+  if (o.availability !== undefined && !AVAILABILITY.has(String(o.availability)))
+    out.push(`${at}.availability is not a schema.org ItemAvailability URL`);
+  if (o.url !== undefined && !isUrl(o.url)) out.push(`${at}.url must be absolute`);
+}
+
+const checks: Record<string, (d: Obj, out: string[]) => void> = {
+  Product(d, out) {
+    if (!isStr(d.name)) out.push("Product.name missing");
+    // Google: one of offers, review or aggregateRating is required.
+    if (!d.offers && !d.review && !d.aggregateRating)
+      out.push("Product needs offers, review or aggregateRating");
+    for (const [i, o] of list(d.offers).entries()) offer(o, `Product.offers[${i}]`, out);
+    for (const [i, img] of list(d.image).entries())
+      if (!isUrl(img)) out.push(`Product.image[${i}] must be an absolute URL`);
+    if (d.aggregateRating) {
+      const r = d.aggregateRating as Obj;
+      if (!r.ratingValue || !(r.reviewCount || r.ratingCount))
+        out.push("aggregateRating needs ratingValue and reviewCount");
+    }
+  },
+  Organization(d, out) {
+    if (!isStr(d.name)) out.push("Organization.name missing");
+    if (!isUrl(d.url)) out.push("Organization.url must be absolute");
+    if (d.logo !== undefined && !isUrl(d.logo))
+      out.push("Organization.logo must be an absolute URL");
+    if (d.contactPoint !== undefined) {
+      const c = d.contactPoint as Obj;
+      if (!isStr(c.contactType)) out.push("ContactPoint.contactType missing");
+      if (!isStr(c.telephone) && !isStr(c.email)) out.push("ContactPoint needs telephone or email");
+    }
+    for (const u of list(d.sameAs)) if (!isUrl(u)) out.push("Organization.sameAs must be URLs");
+  },
+  WebSite(d, out) {
+    if (!isStr(d.name)) out.push("WebSite.name missing");
+    if (!isUrl(d.url)) out.push("WebSite.url must be absolute");
+  },
+  BreadcrumbList(d, out) {
+    const items = list(d.itemListElement);
+    if (items.length < 2) out.push("BreadcrumbList needs at least 2 items");
+    items.forEach((it, i) => {
+      const li = it as Obj;
+      if (li["@type"] !== "ListItem") out.push(`breadcrumb[${i}] is not a ListItem`);
+      if (li.position !== i + 1) out.push(`breadcrumb[${i}].position must be ${i + 1}`);
+      if (!isStr(li.name)) out.push(`breadcrumb[${i}].name missing`);
+      // The last crumb may omit `item` (the current page).
+      if (i < items.length - 1 && !isUrl(li.item))
+        out.push(`breadcrumb[${i}].item must be absolute`);
+      else if (li.item !== undefined && !isUrl(li.item))
+        out.push(`breadcrumb[${i}].item must be absolute`);
+    });
+  },
+  ItemList(d, out) {
+    const items = list(d.itemListElement);
+    if (typeof d.numberOfItems === "number" && d.numberOfItems < items.length)
+      out.push("ItemList.numberOfItems smaller than the list");
+    items.forEach((it, i) => {
+      const li = it as Obj;
+      if (li["@type"] !== "ListItem") out.push(`item[${i}] is not a ListItem`);
+      if (typeof li.position !== "number") out.push(`item[${i}].position missing`);
+      if (!isUrl(li.url)) out.push(`item[${i}].url must be absolute`);
+    });
+  },
+  ElectronicsStore(d, out) {
+    if (!isStr(d.name)) out.push("LocalBusiness.name missing");
+    if (d.address !== undefined && !isObj(d.address))
+      out.push("LocalBusiness.address must be a PostalAddress");
+    for (const [i, h] of list(d.openingHoursSpecification).entries()) {
+      const s = h as Obj;
+      if (!isStr(s.opens) || !isStr(s.closes) || !/^\d{2}:\d{2}/.test(String(s.opens)))
+        out.push(`openingHoursSpecification[${i}] needs opens/closes as HH:MM`);
+    }
+  },
+};
+
+/** Problems found in one JSON-LD object; unknown types are reported so none slips through. */
+export function jsonLdProblems(data: unknown): string[] {
+  const out: string[] = [];
+  if (!isObj(data)) return ["not an object"];
+  if (data["@context"] !== "https://schema.org") out.push('@context must be "https://schema.org"');
+  const type = String(data["@type"]);
+  const check = checks[type];
+  if (!check) out.push(`no rules for @type ${type}`);
+  else check(data, out);
+  return out;
+}
