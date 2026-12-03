@@ -41,6 +41,7 @@ const all = (...keys: string[]): Need => ({ all: keys });
 const any = (...keys: string[]): Need => ({ any: keys });
 const SIGNED_IN: Need = { signedIn: true };
 const OWNER: Need = { owner: true };
+const TAX_BLOCKED: Need = { blocked: "Tax is managed in Settings → Tax." };
 
 /** True when `body` has any of `keys` at any depth. */
 export function hasKeyDeep(body: unknown, keys: readonly string[]): boolean {
@@ -199,6 +200,12 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/cost", need: key("cost.edit") },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
+  // Demand board (#322): lists hold customer contact details.
+  { methods: ["GET"], path: "/admin/demand/summary", need: key("demand.view") },
+  { methods: ["GET"], path: "/admin/demand/alerts", need: key("demand.view") },
+  { methods: ["GET"], path: "/admin/demand/requests", need: key("demand.view") },
+  { methods: ["POST"], path: "/admin/demand/alerts/:id", need: key("demand.edit") },
+  { methods: ["POST"], path: "/admin/demand/requests/:id", need: key("demand.edit") },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
   { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },
@@ -303,10 +310,8 @@ export const ROUTE_TABLE: Rule[] = [
   ...resource("/admin/shipping-option-types", key("settings.view"), key("settings.edit")),
   ...resource("/admin/fulfillment-sets", key("settings.view"), key("settings.edit")),
   // VAT has one way in: Settings → Tax (shop_settings `tax`, audited, syncs Medusa; #367).
-  ...resource("/admin/tax-rates", key("settings.view"), {
-    blocked: "Tax rates are managed in Settings → Tax.",
-  }),
-  ...resource("/admin/tax-regions", key("settings.view"), key("settings.edit")),
+  ...resource("/admin/tax-rates", key("settings.view"), TAX_BLOCKED),
+  ...resource("/admin/tax-regions", key("settings.view"), TAX_BLOCKED),
   ...resource("/admin/tax-providers", key("settings.view"), key("settings.edit")),
   { methods: WRITE, path: "/admin/regions/*", need: key("settings.edit") },
   { methods: WRITE, path: "/admin/stores/*", need: key("settings.edit") },
