@@ -13,6 +13,6 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   res.json({
     role: access.role,
     permissions: access.role === OWNER_ROLE ? MATRIX.keys : [...access.permissions].sort(),
-    hidden_menu: hiddenMenu(access),
+    hidden_menu: await hiddenMenu(access, req.scope),
   });
 }

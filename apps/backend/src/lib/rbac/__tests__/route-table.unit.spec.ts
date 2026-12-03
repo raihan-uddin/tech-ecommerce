@@ -5,7 +5,7 @@ import { BigNumber } from "@medusajs/framework/utils";
 import { privateKeyFromUrl, requestPath, satisfies, stripCost, stripFiles } from "../guard";
 import { MATRIX } from "../matrix";
 import { hiddenMenu, MENU_PAGES } from "../menu";
-import { findRule, paramsOf, resolveNeed, ROUTE_TABLE, type Need } from "../route-table";
+import { findRule, matches, paramsOf, resolveNeed, ROUTE_TABLE, type Need } from "../route-table";
 
 const ADMIN_API = join(__dirname, "../../../api/admin");
 const CORE_ADMIN_API = join(dirname(require.resolve("@medusajs/medusa")), "api/admin");
@@ -309,20 +309,23 @@ describe("request paths: an encoded / only for reading a private file (#22)", ()
 });
 
 describe("menu links hidden per role", () => {
-  it("the Owner sees every link; a role with no keys sees none of the listed ones", () => {
-    expect(hiddenMenu(role("owner"))).toEqual([]);
-    expect(hiddenMenu({ role: "sales_showroom", permissions: [], disabled: false })).toEqual(
-      Object.keys(MENU_PAGES),
-    );
+  const scope = {} as MedusaContainer; // no listed page has a rule that reads the DB
+  it("the Owner sees every link; a role with no keys sees none of the listed ones", async () => {
+    expect(await hiddenMenu(role("owner"), scope)).toEqual([]);
+    expect(
+      await hiddenMenu({ role: "sales_showroom", permissions: [], disabled: false }, scope),
+    ).toEqual(Object.keys(MENU_PAGES));
   });
 
-  it("Sales keeps orders, products and customers; loses promotions, staff and developer pages", () => {
-    const hidden = hiddenMenu(role("sales_showroom"));
+  it("Sales keeps orders, products and customers; loses promotions, staff and developer pages", async () => {
+    const hidden = await hiddenMenu(role("sales_showroom"), scope);
     expect(hidden).toEqual(
       expect.arrayContaining([
         "/promotions",
         "/campaigns",
+        "/settings/store",
         "/settings/users",
+        "/settings/business",
         "/settings/staff-roles",
         "/settings/activity-log",
         "/settings/publishable-api-keys",
@@ -332,13 +335,26 @@ describe("menu links hidden per role", () => {
     for (const open of ["/orders", "/products", "/customers"]) expect(hidden).not.toContain(open);
   });
 
+  it("a page that needs two requests is hidden when either is refused", async () => {
+    // Draft orders open a customer picker: orders.view alone is not enough.
+    const access = { role: "warehouse_stock", permissions: ["orders.view"], disabled: false };
+    expect(await hiddenMenu(access, scope)).toContain("/draft-orders");
+    expect(await hiddenMenu(access, scope)).not.toContain("/orders");
+  });
+
+  it("Business & legal follows its own rule: settings.view or content.publish", async () => {
+    expect(await hiddenMenu(role("content_seo"), scope)).not.toContain("/settings/business");
+    expect(await hiddenMenu(role("accounts"), scope)).not.toContain("/settings/business");
+  });
+
   it("every listed page maps to a core or custom list route", () => {
     const known = new Set([
       ...adminRoutes(ADMIN_API, /^route\.ts$/, /export (?:async )?(?:function|const) (GET)\b/g),
       ...adminRoutes(CORE_ADMIN_API, /^route\.js$/, /exports\.(GET) =/g),
     ]);
-    for (const api of Object.values(MENU_PAGES))
-      expect([api, known.has(`GET ${api}`)]).toEqual([api, true]);
+    const routes = [...known].map((r) => r.slice("GET ".length));
+    for (const api of Object.values(MENU_PAGES).flat())
+      expect([api, routes.some((r) => matches(r, api))]).toEqual([api, true]);
   });
 });
 
