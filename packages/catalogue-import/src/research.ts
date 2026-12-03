@@ -33,17 +33,12 @@ export function researchProblems(row: Record<string, unknown>, clientDomains: st
   const problems: string[] = [];
   const str = (k: string) => typeof row[k] === "string";
   if (!Number.isInteger(row.id)) problems.push("id is not an integer");
-  for (const k of [
-    "brand",
-    "model_number",
-    "name",
-    "category",
-    "subcategory",
-    "short_description",
-    "source_url",
-    "notes",
-  ]) {
+  for (const k of ["brand", "name", "category", "subcategory", "short_description", "notes"]) {
     if (!str(k)) problems.push(`${k} is not a string`);
+  }
+  // Unknown model number or source page = null (never invented).
+  for (const k of ["model_number", "source_url"]) {
+    if (row[k] !== null && !str(k)) problems.push(`${k} is not a string or null`);
   }
   if (!["high", "medium", "low"].includes(row.confidence as string))
     problems.push("bad confidence");
