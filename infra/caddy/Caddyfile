@@ -67,8 +67,29 @@ http://{$DOMAIN}:8080, http://www.{$DOMAIN}:8080 {
 	# Exact segments only: product/category handles like /apiary or /administrator-… must reach
 	# the storefront.
 	@not_public path /admin /admin/* /api /api/*
-	respond @not_public 404
-	import upstream storefront:3000
+	handle @not_public {
+		respond 404
+	}
+	# Maintenance page (#268, docs/runbooks/maintenance.md): MAINTENANCE=on in the env file, then
+	# `up -d caddy`. The shop hosts answer 503 with a static page; api., admin. and cms. keep
+	# working, so staff can still use the admin.
+	@maintenance expression `"{$MAINTENANCE:off}" == "on"`
+	handle @maintenance {
+		root * /etc/caddy
+		rewrite * /maintenance.html
+		header {
+			Retry-After 600
+			Cache-Control no-store
+			X-Content-Type-Options nosniff
+			Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+		}
+		file_server {
+			status 503
+		}
+	}
+	handle {
+		import upstream storefront:3000
+	}
 }
 
 # Payload CMS admin (same storefront app), behind Access.

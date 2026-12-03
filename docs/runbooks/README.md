@@ -9,6 +9,7 @@ Short step lists for running one client installation. Design and background: `in
 | [incident.md](incident.md) | Something is wrong and you need to know where to start |
 | [deploy.md](deploy.md) | Releasing a version to staging, then production |
 | [rollback.md](rollback.md) | A release is bad |
+| [maintenance.md](maintenance.md) | Closing the shop for a short time (planned work) |
 | [restore.md](restore.md) | Data is lost or wrong, or for the restore drill |
 | [catalogue-reimport.md](catalogue-reimport.md) | Refreshing prices from the ERP **before** launch |
 | [search-reindex.md](search-reindex.md) | After a deploy or import, or when search shows stale products |

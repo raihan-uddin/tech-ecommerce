@@ -113,7 +113,8 @@ smoke_test() {
   expect "$v" 404 "$DOMAIN" /api/users/login || ok=1
   expect "$v" 404 "$DOMAIN" /api/graphql || ok=1
   # ...but look-alike product handles are (they must reach the storefront, not Caddy's 404).
-  if [[ ",${COMPOSE_PROFILES:-}," == *,storefront,* ]]; then
+  # (Not while the maintenance page is on: Caddy then answers for the storefront.)
+  if [[ ",${COMPOSE_PROFILES:-}," == *,storefront,* && "${MAINTENANCE:-off}" != on ]]; then
     if proxied "$v" "$DOMAIN" /apiary; then log "  ✔ $DOMAIN/apiary → storefront"
     else log "  ✖ $DOMAIN/apiary was blocked by Caddy, expected the storefront"; ok=1; fi
   fi

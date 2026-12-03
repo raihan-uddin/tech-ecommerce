@@ -6,6 +6,7 @@ One Docker Compose stack per client installation and environment, on any Ubuntu 
 |---|---|
 | `compose.prod.yaml` | The stack: postgres 17, redis 7, meilisearch, medusa-server, medusa-worker, storefront (profile), caddy, cloudflared. No published ports. |
 | `caddy/Caddyfile` | Allow-list routing behind the tunnel (non-root, :8080): `DOMAIN`/`www` → storefront (no `/admin`), `cms` → Payload admin, `api` → Medusa store/customer-auth/hooks/health + two search paths only, `admin` → Medusa admin. `admin`/`cms` refuse requests without Cloudflare Access (403). |
+| `caddy/maintenance.html` | The static 503 page Caddy shows on the shop hosts while `MAINTENANCE=on` (`docs/runbooks/maintenance.md`) |
 | `postgres/init-users.sh` | First start: databases `medusa` and `payload`, each with its own login role |
 | `docker/*.Dockerfile` | Multi-arch images (built by `.github/workflows/release.yml` on a `vX.Y.Z` tag, pushed to GHCR) |
 | `production.env.example` | Every variable of the server env file, with dummy values |
@@ -35,6 +36,7 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
    - creates the first admin from `BOOTSTRAP_ADMIN_*` (then delete those two lines) and installs the nightly backup cron (02:00 Asia/Dhaka).
    - installs the log watch (every 5 minutes; set the `ALERT_*` SMTP values first).
    - prints two new Meilisearch keys, both limited to the `products` index: a **search-only** public key (`MEILI_SEARCH_KEY`) and a backend indexing key (`MEILI_ADMIN_KEY`). Put them into the env file and the vault, then run the same deploy again.
+   - Then, in the admin, before the shop opens (#800): **Settings → Business & legal** → fill the বাংলা address fields (they start empty, so `/bn` shows the English address until then); **Integrations → Transactional email** → Brevo key and sender, mode **live** on production (until then the order confirmation promises an email that is never sent).
    - Env file values must not contain spaces, quotes, backslashes or `$`; the scripts refuse the file otherwise.
 
 ## 3. Deploy a release
