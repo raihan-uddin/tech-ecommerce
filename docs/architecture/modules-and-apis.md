@@ -72,11 +72,11 @@
 ### 1.6 `shop_settings` (business details and store rules; renamed from `settings` because Medusa 2.23 core ships `@medusajs/settings`): backend-engineer + admin-engineer · #367, #323, #369
 | Kind | Items |
 |---|---|
-| Keys at launch | `business` (#367), `stock` (thresholds, listing rules), `demand` (switches), `accounts` (phone required/unique locked on; email verification), `checkout` (COD on, pay-at-showroom on, store pickup on, COD max amount, allowed districts), `tax` (VAT rate, inclusive or not: owner decision "configurable") |
-| Workflows | `update-setting` (zod validation per key + audit), `seed-settings` (from `clients/<id>/client.json`, never overwrites) |
-| Admin API | `GET /admin/settings/:key` (`settings.view`); `POST /admin/settings/:key` (`settings.edit`) |
-| Store API | `GET /store/settings/business` (public subset), `GET /store/settings/storefront` (stock, demand and checkout switches the storefront needs) |
-| Events | `settings.updated {key}` → revalidate tag `settings`; `business` or `storefront` → one Cloudflare purge-everything (header and footer change on every page) |
+| Keys at launch | `business` (#367, contract in data-model.md §2.8), `stock` (`in_stock_min`), `demand` (`notify_me`, `product_requests` switches), `checkout` (`cod_confirm_note` EN/বাংলা), `tax` (`vat_rate_pct`, `prices_include_tax`; kept in sync with Medusa's VAT rate and BDT price preference), `order_alerts` (`emails`; the only place order-alert recipients live), `couriers` (`tracking_url_templates` per courier slug, https with `{tracking_number}`). Schemas: `packages/clients/src/settings.ts` (shared with the storefront) |
+| Workflows | `update-shop-setting` (save + Medusa tax sync for `tax` + audit step, fail-closed); `seedSettings` in `pnpm seed` (from `clients/<id>/client.json`, never overwrites) |
+| Admin API | `GET /admin/settings/:key` → `{key, value}` (`settings.view`; `business` also `content.publish`); `POST /admin/settings/:key {value}` → whole value, 400 with readable errors (`settings.edit`; `tax` Owner only; a `business` save that changes only `highlights` also `content.publish`) |
+| Store API | `GET /store/settings/business` → `{business}` (the whole value: it is public; never put secrets in it); `GET /store/settings/storefront` → `{storefront: {delivery: {inside_dhaka, outside_dhaka, pickup}}}` read live from the seeded shipping options. Cache tag `settings` |
+| Revalidation | after a save of `business`, `stock`, `demand`, `checkout` or `tax`: signed `POST <STOREFRONT_URL>/api/revalidate {tags: ["settings"]}` (best effort). Cloudflare purge-everything for header/footer changes is post-launch |
 | Admin UI | settings routes `Business & legal`, `Stock & demand`, `Checkout`, `Tax` |
 
 ### 1.7 `staff_rbac` (minimal; not `rbac`, which Medusa 2.23 core reserves for its Enterprise RBAC module): backend-engineer, security-engineer review · #281, #282, #284, #285

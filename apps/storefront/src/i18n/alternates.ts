@@ -32,15 +32,23 @@ export function getAlternates(
   return out;
 }
 
-/** Next.js metadata `alternates`: self canonical + hreflang set. */
+/**
+ * Next.js metadata `alternates`: self canonical + hreflang set. `query` (e.g. "page=2") is added
+ * to every URL, so a paginated page is self-canonical in each locale (technical-seo-spec §3).
+ */
 export function pageAlternates(
   path: string,
   locale: Locale,
   origin: string,
   locales: readonly Locale[],
+  query = "",
 ): Metadata["alternates"] {
-  return {
-    canonical: localeUrl(path, locale, origin),
-    languages: locales.length > 1 ? getAlternates(path, origin, locales) : undefined,
-  };
+  const q = query ? `?${query}` : "";
+  const languages =
+    locales.length > 1
+      ? Object.fromEntries(
+          Object.entries(getAlternates(path, origin, locales)).map(([l, url]) => [l, url + q]),
+        )
+      : undefined;
+  return { canonical: localeUrl(path, locale, origin) + q, languages };
 }

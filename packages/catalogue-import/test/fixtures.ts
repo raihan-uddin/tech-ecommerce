@@ -86,7 +86,6 @@ export function research(over: Partial<Research> = {}): Research {
     confidence: "high",
     discontinued: false,
     notes: "",
-    erp_sell_price: "1000.00",
     ...over,
   };
 }

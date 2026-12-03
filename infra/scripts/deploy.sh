@@ -61,14 +61,62 @@ expect() { # <version> <expected status> <host> <path> [extra wget args]
   if [ "$got" = "$want" ]; then log "  ✔ $host$path → $got"; else log "  ✖ $host$path → ${got:-no answer}, expected $want"; return 1; fi
 }
 
+# True when Caddy passed the request to an upstream (reverse_proxy adds "Via: … Caddy"),
+# whatever status the upstream answered; Caddy's own `respond 404` has no Via header.
+proxied() { # <version> <host> <path>
+  compose "$1" exec -T caddy wget -S -q -O /dev/null --header "Host: $2" "http://127.0.0.1:8080$3" 2>&1 \
+    | grep -qi '^ *Via: .*Caddy'
+}
+
+# Private R2 bucket (security review M4): no r2.dev URL, no custom domain. R2's S3 endpoint
+# refuses unsigned requests even for public buckets, so only the Cloudflare API can tell.
+check_private_bucket() { # <version>
+  local v=$1
+  [ -n "${S3_PRIVATE_BUCKET:-}" ] || return 0
+  if [ -n "${R2_PRIVATE_PUBLIC_URL:-}" ]; then
+    log "  ✖ R2_PRIVATE_PUBLIC_URL is set: the private bucket must have no public URL"; return 1
+  fi
+  if [ -z "${CF_ACCOUNT_ID:-}" ] || [ -z "${CF_R2_READ_TOKEN:-}" ]; then
+    log "  ⚠⚠⚠ MANUAL CHECK NEEDED: private bucket $S3_PRIVATE_BUCKET was NOT verified."
+    log "  ⚠⚠⚠ In Cloudflare → R2 → $S3_PRIVATE_BUCKET → Settings: Public access (r2.dev) DISABLED and NO custom domain."
+    log "  ⚠⚠⚠ Or set CF_ACCOUNT_ID and CF_R2_READ_TOKEN (read-only) so deploy checks it."
+    return 0
+  fi
+  # Runs with node from the backend image; the token goes in on stdin.
+  if printf '%s' "$CF_R2_READ_TOKEN" | docker run --rm -i --network bridge \
+      --security-opt no-new-privileges:true --cap-drop ALL \
+      -v "$SCRIPTS/check-r2-private.mjs:/check-r2-private.mjs:ro" --entrypoint node \
+      "$IMAGE_REGISTRY/backend:$v" /check-r2-private.mjs "$CF_ACCOUNT_ID" "$S3_PRIVATE_BUCKET" \
+      >> "$LOG" 2>&1; then
+    log "  ✔ private bucket $S3_PRIVATE_BUCKET: public access disabled, no custom domain"
+  else
+    log "  ✖ private bucket $S3_PRIVATE_BUCKET is public or could not be checked (see above)"; return 1
+  fi
+}
+
 smoke_test() {
   local v=$1 ok=0
   expect "$v" 200 "api.$DOMAIN" /health || ok=1
   # The admin must never be reachable on the public API host, nor without Cloudflare Access.
   expect "$v" 404 "api.$DOMAIN" /app || ok=1
   expect "$v" 404 "api.$DOMAIN" /admin/users || ok=1
+  expect "$v" 404 "api.$DOMAIN" /auth/user/emailpass || ok=1
   expect "$v" 403 "admin.$DOMAIN" /app || ok=1
+  expect "$v" 403 "cms.$DOMAIN" / || ok=1
+  # Local-file exports are never public, even with a (fake) Access token (security review M4).
+  expect "$v" 404 "api.$DOMAIN" /static/private-smoke-test.csv || ok=1
+  expect "$v" 404 "admin.$DOMAIN" /static/private-smoke-test.csv \
+    --header "Cf-Access-Jwt-Assertion: smoke.test.token" || ok=1
+  check_private_bucket "$v" || ok=1
+  # Payload's admin and REST/GraphQL API are never served on the shop host...
   expect "$v" 404 "$DOMAIN" /admin || ok=1
+  expect "$v" 404 "$DOMAIN" /api/users/login || ok=1
+  expect "$v" 404 "$DOMAIN" /api/graphql || ok=1
+  # ...but look-alike product handles are (they must reach the storefront, not Caddy's 404).
+  if [[ ",${COMPOSE_PROFILES:-}," == *,storefront,* ]]; then
+    if proxied "$v" "$DOMAIN" /apiary; then log "  ✔ $DOMAIN/apiary → storefront"
+    else log "  ✖ $DOMAIN/apiary was blocked by Caddy, expected the storefront"; ok=1; fi
+  fi
   # Readiness (Postgres + Redis) is internal only: checked inside the medusa-server container.
   if compose "$v" exec -T medusa-server node -e \
     "fetch('http://127.0.0.1:9000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
@@ -144,10 +192,15 @@ echo "$VERSION" > "$ENV_DIR/current-release"
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
 
 if [ "$FIRST_INSTALL" = true ]; then
-  # Nightly backup at 02:00 server time (Asia/Dhaka), installed once, idempotent.
-  line="0 2 * * * $SCRIPTS/backup.sh $ENV_DIR nightly >> $ENV_DIR/backup.log 2>&1"
-  ( crontab -l 2>/dev/null | grep -vF "$SCRIPTS/backup.sh $ENV_DIR " ; echo "$line" ) | crontab -
-  log "nightly backup cron installed"
+  # Nightly backup at 02:00 server time (Asia/Dhaka) and the 5-minute log watch (#29).
+  # Installed once per installation, idempotent (existing lines for this env dir are replaced).
+  backup="0 2 * * * $SCRIPTS/backup.sh $ENV_DIR nightly >> $ENV_DIR/backup.log 2>&1"
+  alerts="*/5 * * * * $SCRIPTS/log-alerts.sh $ENV_DIR >> $ENV_DIR/log-alerts.log 2>&1"
+  # (|| true: with no crontab yet, or nothing left after filtering, grep exits 1.)
+  ( { crontab -l 2>/dev/null | grep -vF "$SCRIPTS/backup.sh $ENV_DIR " \
+      | grep -vF "$SCRIPTS/log-alerts.sh $ENV_DIR "; } || true
+    echo "$backup"; echo "$alerts" ) | crontab -
+  log "cron installed: nightly backup, log alerts every 5 minutes"
 fi
 
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
