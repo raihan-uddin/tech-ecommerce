@@ -3,7 +3,7 @@
 You enrich one batch of products from the client's ERP. The client sells CCTV and security equipment in Bangladesh: analog/HDCVI/TVI cameras, IP cameras, Wi-Fi cameras, NVR/DVR/XVR, PoE and network switches, routers, cables, HDDs, monitors, UPS, intercoms, access control, PA systems and accessories.
 
 ## Input
-`batches/<batch>.tsv`, tab-separated: `id, model_name, code, erp_category, sell_price`.
+`batches/<batch>.tsv`, tab-separated: `id, model_name, code, erp_category`. If an older batch file still has a `sell_price` column, ignore it: **never copy a price or cost into the output** (prices live only in the git-ignored ERP extract).
 - `model_name` is typed by shop staff. It is often UPPERCASE and messy, and sometimes contains the brand.
 - `code` is sometimes the real model number and sometimes an internal placeholder (`TME-0123`). Ignore placeholders.
 - `erp_category` is the shop's own rough category. It is not a brand.
@@ -14,7 +14,11 @@ You enrich one batch of products from the client's ERP. The client sells CCTV an
 3. **Never** use any TMEBD / "tme" website or listing. The client's current site is dummy data.
 4. Record the facts below. **Write descriptions in your own words. Never copy marketing text verbatim.** Use specs as stated by the source.
 5. If you cannot identify the product confidently, set `confidence: "low"`, fill only what you know, and explain in `notes`. **Never invent specs.**
-6. Generic or unbranded items (for example "BNC connector", "DC pin", "4U rack") get `brand: "Generic"`, a sensible description and common specs. Mark them `confidence: "medium"` and give no image_url unless a representative image is clearly available.
+6. Set `confidence` by where the facts come from (lead, 3 Dec 2026):
+   - **high**: the official manufacturer product page or datasheet for the exact model, **read directly**.
+   - **medium**: an exact-model page on a retailer or distributor site; or a manufacturer page known only through search-result snippets (not read directly).
+   - **low**: inferred, e.g. specs decoded from the model-code naming convention, a similar model, or the ERP name. The import drops `key_specs` from low rows, so they never reach a published page.
+7. Generic or unbranded items (for example "BNC connector", "DC pin", "4U rack") get `brand: "Generic"`, a sensible description and common specs. Mark them `confidence: "medium"` and give no image_url unless a representative image is clearly available.
 
 ## Output
 Write `enriched/<batch>.json`: a JSON array with one object per input row, in the same order, all ids included:

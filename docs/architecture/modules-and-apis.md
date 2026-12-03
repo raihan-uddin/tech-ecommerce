@@ -79,19 +79,19 @@
 | Events | `settings.updated {key}` → revalidate tag `settings`; `business` or `storefront` → one Cloudflare purge-everything (header and footer change on every page) |
 | Admin UI | settings routes `Business & legal`, `Stock & demand`, `Checkout`, `Tax` |
 
-### 1.7 `rbac` (minimal): backend-engineer, security-engineer review · #281, #282, #284, #285
+### 1.7 `staff_rbac` (minimal; not `rbac`, which Medusa 2.23 core reserves for its Enterprise RBAC module): backend-engineer, security-engineer review · #281, #282, #284, #285
 | Kind | Items |
 |---|---|
 | Links | `user` 1—1 `user_role`; `user` 1—1 `staff_security` |
 | Source of truth | `packages/permissions/default-matrix.json` (proposal, data-model.md §2.9) |
 | Workflows | `seed-roles` (10 roles; updates default roles, never custom), `assign-role` (+ audit), `disable-user` (+ revoke sessions + audit) |
-| Middleware | `apps/backend/src/api/middlewares.ts`: route table `METHOD path → key` for **all** core and custom `/admin/*` routes, deny by default (unmapped → Owner only), 403 with a readable reason. A login-lockout check on `POST /auth/user/emailpass` (5 failures → 15 min lock). A disabled-user check. |
-| Admin API | `GET /admin/me/permissions` (any signed-in user); `GET /admin/roles` (`staff.manage`); `POST /admin/users/:id/role` (`staff.manage`, or `staff.invite_limited` for the Sales/Warehouse roles); `POST /admin/users/:id/disable` (`staff.manage`) |
+| Middleware | `apps/backend/src/lib/rbac/route-table.ts` + guard on `/admin/*` in `src/api/middlewares.ts`: route table `METHOD path → key` for **all** core and custom `/admin/*` routes, deny by default (unmapped → Owner only), 403 with a readable reason. A disabled-user check. Login lockout on `POST /auth/user/emailpass` is post-launch (Cloudflare Access is the gate at launch). Core `/rbac/*` routes answer 404. |
+| Admin API | `GET /admin/me/permissions` (any signed-in user); `GET /admin/roles` (`staff.manage`); `POST /admin/users/:id/role` (`staff.manage`, or `staff.invite_limited` for the Sales/Warehouse roles); `POST /admin/users/:id/disable` and `/enable` (`staff.manage`); assigning Developer switches the account off |
 | Admin UI | settings route `Roles & staff` (list, assign role, disable); `usePermission(key)` hook so our widgets hide what a role cannot use |
 | Tests | matrix-driven: for each of the 10 roles × each mapped route, the expected 200/403 (#296) |
 | Post-launch | location scope, break-glass grants, custom-role editor, invite preview, Payload SSO |
 
-### 1.8 `audit`: backend-engineer · #294, #295
+### 1.8 `audit_log` (not `audit`, reserved by Medusa 2.23 core for its Enterprise audit module): backend-engineer · #294, #295
 | Kind | Items |
 |---|---|
 | Service | `audit.record({actor, action, entity, before, after, source})` with secrets masked; append-only (no update/delete; the DB grant is revoked by migration) |

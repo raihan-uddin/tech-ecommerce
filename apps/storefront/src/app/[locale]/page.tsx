@@ -1,33 +1,50 @@
-import type { HttpTypes } from "@medusajs/types";
-import { Price } from "@technova/ui";
+import { CategoryTile, SectionTitle } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { connection } from "next/server";
+import { CategoryIcon } from "../../components/CategoryIcon.tsx";
+import { Hero, type HeroBanner } from "../../components/home/Hero.tsx";
+import { ProductGrid } from "../../components/ProductGrid.tsx";
 import { pageAlternates } from "../../i18n/alternates.ts";
-import { Link } from "../../i18n/navigation.ts";
 import { routing } from "../../i18n/routing.ts";
+import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
+import { featured, toCardProduct, type ProductRecord } from "../../lib/catalog/products.ts";
+import { listCategories } from "../../lib/data/categories.ts";
 import { listProducts } from "../../lib/data/products.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 
-// Placeholder home (Day 1): proves the Medusa wiring. The real home comes from Figma 283:1159.
+// Home (T-01 198:4, M01 27:14731 / TM-01): hero, category tiles, featured products. Further
+// sections (trust strip, banners, brands, showroom, FAQ) follow with Payload content.
+
+const FEATURED = 12;
+// Newest products, a page at a time, until FEATURED indexable cards are available. Products
+// flagged `featured` in admin are picked first from what is loaded (the Store API cannot filter
+// on metadata; a backend filter can replace this scan later).
+const PAGE = 100;
+const MAX_SCAN = 500;
+
+async function featuredCandidates() {
+  const all: ProductRecord[] = [];
+  for (let offset = 0; offset < MAX_SCAN; offset += PAGE) {
+    const { products, count } = await listProducts({ limit: PAGE, offset, order: "-created_at" });
+    all.push(...products);
+    const indexable = all.filter((p) => p.metadata?.seo_noindex !== true).length;
+    if (indexable >= FEATURED || offset + PAGE >= count) break;
+  }
+  return all;
+}
 
 export async function generateMetadata({ params }: PageProps<"/[locale]">): Promise<Metadata> {
   const { locale } = await params;
   return { alternates: pageAlternates("/", locale as Locale, siteUrl(), routing.locales) };
 }
 
-function lowestPrice(product: HttpTypes.StoreProduct): number | undefined {
-  const amounts = (product.variants ?? [])
-    .map((v) => v.calculated_price?.calculated_amount)
-    .filter((a): a is number => typeof a === "number");
-  return amounts.length ? Math.min(...amounts) : undefined;
-}
-
-async function loadProducts() {
+async function load() {
   try {
-    return await listProducts({ limit: 12 });
+    const [categories, products] = await Promise.all([listCategories(), featuredCandidates()]);
+    return { categories, products };
   } catch (err) {
     if (!(err instanceof MedusaUnavailableError)) throw err;
     // Backend down or not configured: render per request instead of caching this state
@@ -38,71 +55,76 @@ async function loadProducts() {
   }
 }
 
+/** Tiles: categories flagged `featured` in admin (leaf or top level), else the top level. */
+function tiles(tree: CategoryNode[]): CategoryNode[] {
+  const all = tree.flatMap((c) => [c, ...c.children]);
+  const flagged = all.filter((c) => c.featured);
+  return (flagged.length ? flagged : tree).slice(0, 12);
+}
+
 export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const t = await getTranslations({ locale, namespace: "home" });
-  const tCommon = await getTranslations({ locale, namespace: "common" });
-  const result = await loadProducts();
+  const [t, tProduct, data] = await Promise.all([
+    getTranslations({ locale, namespace: "home" }),
+    getTranslations({ locale, namespace: "product" }),
+    load(),
+  ]);
+  const tree = data ? buildCategoryTree(data.categories, locale) : [];
+  const top = tree[0];
+  const banners: HeroBanner[] = tree.slice(1, 3).map((c) => ({
+    eyebrow: t("bannerEyebrow"),
+    title: c.name,
+    cta: { label: t("bannerCta"), href: href(c.path, locale) },
+  }));
+  const products = data ? featured(data.products.map(toCardProduct), FEATURED) : [];
 
   return (
-    <main id="main" className="mx-auto max-w-page px-gutter py-8">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-h1">{t("title", { store: site.name })}</h1>
-        <nav aria-label={tCommon("language")}>
-          <ul className="flex gap-3 text-body">
-            {routing.locales.map((l) => (
-              <li key={l}>
-                <Link
-                  href="/"
-                  locale={l}
-                  lang={l}
-                  hrefLang={l}
-                  aria-current={l === locale ? "true" : undefined}
-                  className="text-brand-primary-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring aria-[current]:font-semibold"
-                >
-                  {l === "en" ? "English" : "বাংলা"}
-                </Link>
+    <main id="main" className="mx-auto flex max-w-page flex-col gap-section px-gutter py-6">
+      <Hero
+        slide={{
+          eyebrow: t("heroEyebrow"),
+          title: t("heroTitle", { store: site.name }),
+          subtitle: t("heroSubtitle"),
+          cta: top
+            ? { label: t("heroCta", { category: top.name }), href: href(top.path, locale) }
+            : { label: t("viewAll"), href: href("/", locale) },
+        }}
+        banners={banners}
+      />
+
+      {tree.length ? (
+        <section aria-labelledby="home-categories" className="flex flex-col gap-5">
+          <SectionTitle id="home-categories" title={t("categories")} />
+          <ul className="grid grid-cols-3 gap-2.5 md:grid-cols-4 lg:grid-cols-6">
+            {tiles(tree).map((c) => (
+              <li key={c.id}>
+                <CategoryTile
+                  href={href(c.path, locale)}
+                  name={c.name}
+                  icon={<CategoryIcon name={c.icon} />}
+                  className="h-full"
+                />
               </li>
             ))}
           </ul>
-        </nav>
-      </div>
+        </section>
+      ) : null}
 
-      <section aria-labelledby="products" className="mt-8">
-        <h2 id="products" className="text-h2">
-          {t("products")}
-        </h2>
-        {result === null ? (
-          <p role="status" className="mt-4 text-fg-secondary">
+      <section aria-labelledby="home-featured" className="flex flex-col gap-5">
+        <SectionTitle
+          id="home-featured"
+          title={t("featured")}
+          {...(top ? { link: { href: href(top.path, locale), label: t("viewAll") } } : {})}
+        />
+        {data === null ? (
+          <p role="status" className="text-fg-secondary">
             {t("unavailable")}
           </p>
-        ) : result.products.length === 0 ? (
-          <p className="mt-4 text-fg-secondary">{t("empty")}</p>
+        ) : products.length === 0 ? (
+          <p className="text-fg-secondary">{t("empty")}</p>
         ) : (
-          <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="product-list">
-            {result.products.map((p) => {
-              const price = lowestPrice(p);
-              return (
-                <li
-                  key={p.id}
-                  className="rounded-card border border-line-default bg-surface-card p-4"
-                >
-                  {/* Product text stays English on /bn at launch (HANDOFF §2). */}
-                  <p lang="en" className="text-body font-semibold">
-                    {p.title}
-                  </p>
-                  <p className="mt-2">
-                    {price === undefined ? (
-                      <span className="text-body text-fg-secondary">{t("priceOnRequest")}</span>
-                    ) : (
-                      <Price amount={price} />
-                    )}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
+          <ProductGrid products={products} locale={locale} t={tProduct} />
         )}
       </section>
     </main>

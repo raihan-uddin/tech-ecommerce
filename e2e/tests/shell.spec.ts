@@ -1,0 +1,106 @@
+import { expect, test } from "@playwright/test";
+
+// Storefront shell smoke (#129 #131-#134): header, mega menu, mobile menu, bottom bar, footer.
+// Runs against E2E_BASE_URL. With E2E_MOCK=1 the storefront talks to e2e/mock/store-api.ts and
+// the data-dependent checks (categories, business settings) run too.
+test.skip(!process.env.E2E_BASE_URL, "set E2E_BASE_URL to a running storefront");
+const mock = !!process.env.E2E_MOCK;
+
+test.describe("desktop", () => {
+  test.skip(({ isMobile }) => isMobile, "desktop only");
+
+  test("header: search, account, cart, language switch", async ({ page }) => {
+    await page.goto("/");
+    const search = page.getByRole("search").filter({ visible: true });
+    await expect(search.getByRole("searchbox")).toBeVisible();
+    await expect(search).toHaveAttribute("action", "/search");
+    await expect(page.locator("header").getByRole("link", { name: /Account/ })).toBeVisible();
+    await page.getByRole("link", { name: "বাংলা" }).first().click();
+    await expect(page).toHaveURL(/\/bn$/);
+    await expect(page.locator("html")).toHaveAttribute("lang", "bn");
+  });
+
+  test("mega menu: links in SSR HTML, opens on hover, Esc closes and returns focus", async ({
+    page,
+    request,
+  }) => {
+    test.skip(!mock, "needs categories (E2E_MOCK=1)");
+    const html = await (await request.get("/")).text();
+    expect(html).toContain('href="/cctv-camera/ip-camera"');
+    await page.goto("/");
+    const item = page.locator("#category-nav li[data-menu]").first();
+    const panel = item.locator("div").first();
+    await expect(panel).toBeHidden();
+    await item.hover();
+    await expect(panel).toBeVisible();
+    await item.getByRole("link").first().focus();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(item.getByRole("link").first()).toBeFocused();
+  });
+
+  test("sticky main bar does not shift layout on scroll", async ({ page }) => {
+    await page.goto("/");
+    const bar = page.locator("header.sticky");
+    await page.mouse.wheel(0, 800);
+    await expect(bar).toBeInViewport();
+  });
+});
+
+test.describe("mobile", () => {
+  test.skip(({ isMobile }) => !isMobile, "mobile only");
+
+  test("menu drawer opens, traps focus in a modal dialog and closes on Esc", async ({ page }) => {
+    await page.goto("/");
+    const opener = page.locator("header").getByRole("button", { name: "Menu" });
+    await opener.click();
+    const dialog = page.locator("dialog#mobile-menu");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Login / Register" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+
+  test("bottom bar is fixed and does not cover the footer", async ({ page }) => {
+    await page.goto("/");
+    const bar = page.getByRole("navigation", { name: "Menu" }).last();
+    await expect(bar).toBeVisible();
+    await page.keyboard.press("End");
+    const footer = page.locator("footer");
+    const [f, b] = [await footer.boundingBox(), await bar.boundingBox()];
+    const scrollH = await page.evaluate(() => document.documentElement.scrollHeight);
+    // body padding keeps the footer above the bar (2 px for sub-pixel layout)
+    expect((f?.y ?? 0) + (f?.height ?? 0)).toBeLessThanOrEqual(scrollH - (b?.height ?? 0) + 2);
+  });
+});
+
+test("icons: SVG, 48 px PNG (/favicon.ico) and apple-touch icon are linked and served", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  for (const sel of [
+    'link[rel="icon"][type="image/svg+xml"]',
+    'link[rel="icon"][sizes="48x48"]',
+    'link[rel="apple-touch-icon"]',
+  ]) {
+    const href = await page.locator(sel).getAttribute("href");
+    const res = await request.get(href!);
+    expect(res.status(), sel).toBe(200);
+  }
+  const ico = await request.get("/favicon.ico");
+  expect(ico.headers()["content-type"]).toBe("image/png");
+});
+
+test("footer: business details come from settings; empty legal ids are hidden", async ({
+  page,
+}) => {
+  test.skip(!mock, "needs settings (E2E_MOCK=1)");
+  await page.goto("/");
+  const footer = page.locator("footer");
+  await expect(footer.getByText("01700-000000")).toBeVisible();
+  await expect(footer.getByText("TRAD/0000")).toBeVisible();
+  await expect(footer.getByText("BIN (VAT)")).toHaveCount(0);
+  await expect(footer.getByText("Cash on delivery")).toBeVisible();
+});

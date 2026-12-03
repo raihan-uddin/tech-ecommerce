@@ -24,7 +24,7 @@ Dark mode is off for shoppers at launch; `data-appearance="dark"` / `"system"` a
 
 Utilities: `bg-brand-primary`, `bg-brand-accent text-brand-on-accent` (buy buttons), `text-fg-primary|secondary|muted`, `border-line-default|strong`, `text-status-success-text`, `bg-surface-card`, `rounded-card|button|input|badge`, `shadow-card`, `text-body|caption|price|h1…`, `max-w-page`, `px-gutter`. Tailwind's default palette, radii, shadows and font sizes are removed, so `bg-blue-500` does not exist. Outside Tailwind use the CSS variables: `var(--tn-brand-primary)`.
 
-Fonts: `font-family` is `"Inter", "Hind Siliguri"`, so Bangla and ৳ render in Hind Siliguri with no extra markup. English pages download Inter (47 KB) plus a 2.4 KB taka-only face; the full Bengali face (~72 KB per weight) loads only when Bangla text is shown. With `next/font/local`, take the files from `dist/fonts/` (`manifest.json` lists them) and preload only Inter.
+Fonts: `font-family` is `"Inter", "Hind Siliguri"`, so Bangla and ৳ render in Hind Siliguri with no extra markup. English pages download Inter (47 KB) plus a 2.4 KB taka-only face; the full Bengali face (~72 KB per weight) loads only when Bangla text is shown. Bangla UI labels on English pages (the "বাং" / "বাংলা" language switch) use `font-bangla-ui`: a 2.7 KB "Hind Siliguri UI" subset with just those glyphs (SemiBold), so English pages never download the full Bengali file. With `next/font/local`, take the files from `dist/fonts/` (`manifest.json` lists them) and preload only Inter.
 
 ## Commands
 

@@ -51,7 +51,7 @@ describe("names and sizes", () => {
   it("takes every loaded product with an own photo, never excluded ones", () => {
     const list = productsWithPhotos([
       product(3),
-      product(1, { status: "discontinued" }),
+      product(1, { status: "draft" }),
       product(2, { status: "excluded" }),
       product(4, { photo: { local: null, manufacturer_url: "https://x/a.png", erp_image: null } }),
     ]);

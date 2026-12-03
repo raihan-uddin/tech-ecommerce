@@ -1,5 +1,5 @@
 {
-  "$comment": "Default role matrix for launch, owner-confirmed 3 Dec 2026 (docs/architecture/data-model.md §2.9). Source of truth for seeding the rbac module, admin guards and Payload access. refunds.create is Owner only until the refund feature ships.",
+  "$comment": "Default role matrix for launch, owner-confirmed 3 Dec 2026 (docs/architecture/data-model.md §2.9). Source of truth for seeding the rbac module, admin guards and Payload access. refunds.create is Owner only until the refund feature ships. Labels and role texts (EN + বাংলা) drive the role screen's can / can't lists (#281).",
   "status": "owner-confirmed-2026-12-03",
   "keys": [
     "audit.export",
@@ -22,6 +22,7 @@
     "orders.edit",
     "orders.fulfil",
     "orders.view",
+    "payments.mark_paid",
     "prices.edit",
     "prices.view",
     "refunds.create",
@@ -35,8 +36,150 @@
     "theme.publish",
     "theme.view"
   ],
+  "key_labels": {
+    "audit.export": {
+      "en": "Export the activity log",
+      "bn": "কার্যকলাপের লগ এক্সপোর্ট করা"
+    },
+    "audit.view": {
+      "en": "View the activity log",
+      "bn": "কার্যকলাপের লগ দেখা"
+    },
+    "catalogue.edit": {
+      "en": "Create and delete products, categories, brands and attributes",
+      "bn": "পণ্য, ক্যাটাগরি, ব্র্যান্ড ও অ্যাট্রিবিউট তৈরি ও মুছে ফেলা"
+    },
+    "catalogue.edit_content": {
+      "en": "Edit product text, specs, photos and SEO fields",
+      "bn": "পণ্যের লেখা, স্পেসিফিকেশন, ছবি ও SEO তথ্য সম্পাদনা করা"
+    },
+    "catalogue.view": {
+      "en": "View products and categories",
+      "bn": "পণ্য ও ক্যাটাগরি দেখা"
+    },
+    "content.edit": {
+      "en": "Write and edit draft pages and posts",
+      "bn": "খসড়া পেজ ও পোস্ট লেখা ও সম্পাদনা করা"
+    },
+    "content.publish": {
+      "en": "Publish pages and posts",
+      "bn": "পেজ ও পোস্ট প্রকাশ করা"
+    },
+    "content.view": {
+      "en": "View pages and posts",
+      "bn": "পেজ ও পোস্ট দেখা"
+    },
+    "cost.edit": {
+      "en": "Change cost prices",
+      "bn": "ক্রয়মূল্য পরিবর্তন করা"
+    },
+    "cost.view": {
+      "en": "View cost prices and margins",
+      "bn": "ক্রয়মূল্য ও মার্জিন দেখা"
+    },
+    "customers.export": {
+      "en": "Export customer lists",
+      "bn": "গ্রাহক তালিকা এক্সপোর্ট করা"
+    },
+    "customers.view": {
+      "en": "View customers",
+      "bn": "গ্রাহকদের তথ্য দেখা"
+    },
+    "demand.edit": {
+      "en": "Update the call-back status of requests",
+      "bn": "অনুরোধের কল-ব্যাক অবস্থা হালনাগাদ করা"
+    },
+    "demand.view": {
+      "en": "View Notify me alerts and product requests",
+      "bn": "\"জানাবেন\" অনুরোধ ও পণ্যের অনুরোধ দেখা"
+    },
+    "integrations.keys.edit": {
+      "en": "Enter and change integration keys",
+      "bn": "ইন্টিগ্রেশন কী দেওয়া ও পরিবর্তন করা"
+    },
+    "integrations.keys.view_status": {
+      "en": "See whether integrations are connected",
+      "bn": "ইন্টিগ্রেশন সংযুক্ত আছে কি না দেখা"
+    },
+    "orders.create": {
+      "en": "Create phone and showroom orders",
+      "bn": "ফোন ও শোরুমের অর্ডার তৈরি করা"
+    },
+    "orders.edit": {
+      "en": "Confirm COD orders, cancel orders, add notes and tracking numbers",
+      "bn": "ক্যাশ অন ডেলিভারি অর্ডার নিশ্চিত ও বাতিল করা, নোট ও ট্র্যাকিং নম্বর যোগ করা"
+    },
+    "orders.fulfil": {
+      "en": "Pack, ship and hand over orders",
+      "bn": "অর্ডার প্যাক করা, পাঠানো ও হস্তান্তর করা"
+    },
+    "orders.view": {
+      "en": "View orders",
+      "bn": "অর্ডার দেখা"
+    },
+    "payments.mark_paid": {
+      "en": "Mark payments as received",
+      "bn": "পেমেন্ট গৃহীত হিসেবে চিহ্নিত করা"
+    },
+    "prices.edit": {
+      "en": "Change selling prices",
+      "bn": "বিক্রয়মূল্য পরিবর্তন করা"
+    },
+    "prices.view": {
+      "en": "View selling prices",
+      "bn": "বিক্রয়মূল্য দেখা"
+    },
+    "refunds.create": {
+      "en": "Issue refunds",
+      "bn": "টাকা ফেরত দেওয়া"
+    },
+    "settings.edit": {
+      "en": "Change business, stock, checkout and tax settings",
+      "bn": "ব্যবসা, স্টক, চেকআউট ও ট্যাক্স সেটিংস পরিবর্তন করা"
+    },
+    "settings.view": {
+      "en": "View store settings",
+      "bn": "স্টোরের সেটিংস দেখা"
+    },
+    "staff.invite_limited": {
+      "en": "Invite Sales and Warehouse staff",
+      "bn": "সেলস ও ওয়্যারহাউস স্টাফকে আমন্ত্রণ জানানো"
+    },
+    "staff.manage": {
+      "en": "Manage staff accounts and roles",
+      "bn": "স্টাফ অ্যাকাউন্ট ও রোল পরিচালনা করা"
+    },
+    "stock.edit": {
+      "en": "Adjust and count stock",
+      "bn": "স্টক সমন্বয় ও গণনা করা"
+    },
+    "stock.view": {
+      "en": "View stock levels",
+      "bn": "স্টকের পরিমাণ দেখা"
+    },
+    "theme.edit": {
+      "en": "Edit the theme and layout",
+      "bn": "থিম ও লেআউট সম্পাদনা করা"
+    },
+    "theme.publish": {
+      "en": "Publish theme changes",
+      "bn": "থিমের পরিবর্তন প্রকাশ করা"
+    },
+    "theme.view": {
+      "en": "View the theme and layout",
+      "bn": "থিম ও লেআউট দেখা"
+    }
+  },
   "roles": {
     "owner": {
+      "name": {
+        "en": "Owner",
+        "bn": "মালিক"
+      },
+      "description": {
+        "en": "Full control of the shop, including staff, cost prices and refunds.",
+        "bn": "স্টাফ, ক্রয়মূল্য ও রিফান্ডসহ দোকানের পূর্ণ নিয়ন্ত্রণ।"
+      },
       "permissions": [
         "audit.export",
         "audit.view",
@@ -58,6 +201,7 @@
         "orders.edit",
         "orders.fulfil",
         "orders.view",
+        "payments.mark_paid",
         "prices.edit",
         "prices.view",
         "refunds.create",
@@ -72,6 +216,14 @@
       ]
     },
     "manager": {
+      "name": {
+        "en": "Manager",
+        "bn": "ম্যানেজার"
+      },
+      "description": {
+        "en": "Runs the shop day to day: catalogue, prices, orders and content. Cannot change settings or staff roles.",
+        "bn": "প্রতিদিনের দোকান পরিচালনা করেন: পণ্য, দাম, অর্ডার ও কনটেন্ট। সেটিংস বা স্টাফের রোল বদলাতে পারেন না।"
+      },
       "permissions": [
         "audit.view",
         "catalogue.edit",
@@ -90,6 +242,7 @@
         "orders.edit",
         "orders.fulfil",
         "orders.view",
+        "payments.mark_paid",
         "prices.edit",
         "prices.view",
         "settings.view",
@@ -100,6 +253,14 @@
       ]
     },
     "order_manager": {
+      "name": {
+        "en": "Order manager",
+        "bn": "অর্ডার ম্যানেজার"
+      },
+      "description": {
+        "en": "Handles orders from confirmation to delivery, and customer requests.",
+        "bn": "নিশ্চিত করা থেকে ডেলিভারি পর্যন্ত অর্ডার এবং গ্রাহকের অনুরোধ সামলান।"
+      },
       "permissions": [
         "catalogue.view",
         "customers.view",
@@ -114,6 +275,14 @@
       ]
     },
     "sales_showroom": {
+      "name": {
+        "en": "Sales / Showroom",
+        "bn": "সেলস / শোরুম"
+      },
+      "description": {
+        "en": "Serves customers in the showroom and by phone; creates and confirms orders. Never sees cost prices.",
+        "bn": "শোরুমে ও ফোনে গ্রাহকদের সেবা দেন; অর্ডার তৈরি ও নিশ্চিত করেন। ক্রয়মূল্য কখনো দেখতে পান না।"
+      },
       "permissions": [
         "catalogue.view",
         "customers.view",
@@ -127,6 +296,14 @@
       ]
     },
     "warehouse_stock": {
+      "name": {
+        "en": "Warehouse / Stock",
+        "bn": "ওয়্যারহাউস / স্টক"
+      },
+      "description": {
+        "en": "Keeps stock counts right and packs and ships orders.",
+        "bn": "স্টকের হিসাব ঠিক রাখেন এবং অর্ডার প্যাক করে পাঠান।"
+      },
       "permissions": [
         "catalogue.view",
         "demand.view",
@@ -138,6 +315,14 @@
       ]
     },
     "accounts": {
+      "name": {
+        "en": "Accounts",
+        "bn": "হিসাব"
+      },
+      "description": {
+        "en": "Sees orders, prices, cost and margin for bookkeeping; changes nothing.",
+        "bn": "হিসাব রাখার জন্য অর্ডার, দাম, ক্রয়মূল্য ও মার্জিন দেখেন; কিছু পরিবর্তন করেন না।"
+      },
       "permissions": [
         "audit.view",
         "catalogue.view",
@@ -146,12 +331,21 @@
         "customers.view",
         "integrations.keys.view_status",
         "orders.view",
+        "payments.mark_paid",
         "prices.view",
         "settings.view",
         "stock.view"
       ]
     },
     "content_seo": {
+      "name": {
+        "en": "Content & SEO",
+        "bn": "কনটেন্ট ও SEO"
+      },
+      "description": {
+        "en": "Writes and publishes product copy, pages and blog posts.",
+        "bn": "পণ্যের বিবরণ, পেজ ও ব্লগ পোস্ট লেখেন এবং প্রকাশ করেন।"
+      },
       "permissions": [
         "catalogue.edit_content",
         "catalogue.view",
@@ -165,9 +359,25 @@
       ]
     },
     "writer": {
+      "name": {
+        "en": "Writer",
+        "bn": "লেখক"
+      },
+      "description": {
+        "en": "Writes product text and draft pages; cannot publish pages.",
+        "bn": "পণ্যের লেখা ও খসড়া পেজ লেখেন; পেজ প্রকাশ করতে পারেন না।"
+      },
       "permissions": ["catalogue.edit_content", "catalogue.view", "content.edit", "content.view"]
     },
     "support_readonly": {
+      "name": {
+        "en": "Support (read-only)",
+        "bn": "সাপোর্ট (শুধু দেখা)"
+      },
+      "description": {
+        "en": "Looks up orders, products and customers to answer questions; cannot change anything.",
+        "bn": "প্রশ্নের উত্তর দিতে অর্ডার, পণ্য ও গ্রাহকের তথ্য দেখেন; কিছু পরিবর্তন করতে পারেন না।"
+      },
       "permissions": [
         "catalogue.view",
         "content.view",
@@ -180,6 +390,14 @@
       ]
     },
     "developer": {
+      "name": {
+        "en": "Developer / our support",
+        "bn": "ডেভেলপার / আমাদের সাপোর্ট"
+      },
+      "description": {
+        "en": "Our technical support. The account stays off until the Owner switches it on for a support session.",
+        "bn": "আমাদের কারিগরি সাপোর্ট। মালিক সাপোর্টের জন্য চালু না করা পর্যন্ত অ্যাকাউন্টটি বন্ধ থাকে।"
+      },
       "permissions": [
         "audit.view",
         "catalogue.edit",

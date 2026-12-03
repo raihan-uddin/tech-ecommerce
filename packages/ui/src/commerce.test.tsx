@@ -120,6 +120,21 @@ describe("ProductCard", () => {
     expect(card.className).not.toContain("focus-within");
     expect(await axeViolations(container)).toEqual([]);
   });
+  it("call for price (price null): shows the label, no amount, no discount signals", () => {
+    render(
+      <ProductCard
+        {...base}
+        price={null}
+        priceOnRequestLabel="Call for price"
+        stock="in_stock"
+        stockLabel="In stock"
+      />,
+    );
+    expect(screen.getByText("Call for price")).toBeInTheDocument();
+    expect(screen.queryByText(/৳/)).toBeNull();
+    expect(screen.queryByText("-8%")).toBeNull();
+    expect(document.querySelector("s")).toBeNull();
+  });
   it("out of stock: muted price, no discount badge, no former price, no badges", () => {
     render(
       <ProductCard

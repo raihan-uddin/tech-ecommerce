@@ -10,6 +10,11 @@
 //     browser picks it (CSS Fonts: overlapping unicode-range faces are checked
 //     in reverse order of declaration). English pages with prices download only this.
 //   - full Bengali subset (~72 KB): downloaded only when Bangla text is on the page.
+//
+// "Hind Siliguri UI": a separate family with only the glyphs of Bangla UI labels that appear on
+// English pages (the language switch "বাং" / "বাংলা"), SemiBold as in Figma. Labels use
+// `font-bangla-ui`; a separate family (not a unicode-range slice of "Hind Siliguri") keeps every
+// Bangla text run shaped by one font file, so /bn text never mixes two files mid-word.
 
 export interface FontFile {
   /** file name in dist/fonts */
@@ -29,6 +34,14 @@ export const INTER_LATIN_RANGE =
 export const BENGALI_RANGE =
   "U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+25CC, U+A8F1";
 export const TAKA = "৳";
+/** Glyphs of Bangla UI labels shown on English pages (language switch). */
+export const BANGLA_UI_GLYPHS = "বাংলা";
+
+/** unicode-range for exactly the code points of `text`, e.g. "U+0982, U+09AC". */
+export function unicodeRangeOf(text: string): string {
+  const cps = [...new Set([...text].map((c) => c.codePointAt(0)!))].sort((a, b) => a - b);
+  return cps.map((cp) => `U+${cp.toString(16).toUpperCase().padStart(4, "0")}`).join(", ");
+}
 
 /** Hind Siliguri weights used in Figma (Regular, SemiBold, Bold). */
 export const BANGLA_WEIGHTS = [400, 600, 700] as const;
@@ -49,6 +62,14 @@ export const FONT_FILES: FontFile[] = [
     weight: String(w),
     unicodeRange: BENGALI_RANGE,
   })),
+  {
+    file: "hind-siliguri-ui-600.woff2",
+    from: "node_modules/@fontsource/hind-siliguri/files/hind-siliguri-bengali-600-normal.woff2",
+    family: "Hind Siliguri UI",
+    weight: "600",
+    unicodeRange: unicodeRangeOf(BANGLA_UI_GLYPHS),
+    subset: BANGLA_UI_GLYPHS,
+  },
   // taka faces last: they win for U+09F3
   ...BANGLA_WEIGHTS.map((w) => ({
     file: `hind-siliguri-taka-${w}.woff2`,
