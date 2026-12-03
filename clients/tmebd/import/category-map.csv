@@ -1,0 +1,44 @@
+erp_category,category_handle,refine,note
+CCTV,cctv-camera,yes,"Mixed: analog + IP cameras, some recorders and switches; rules pick the leaf"
+HD CAMERA,hd-analog-camera,yes,
+IP CAMERA,ip-camera,yes,"Also holds some NVRs, Wi-Fi and 4G cameras"
+WIFI CAMERA,wifi-camera,yes,
+PTZ,ptz-camera,no,
+NVR,nvr,no,
+DVR,dvr-xvr,yes,"A few NVRs are filed here"
+XVR,dvr-xvr,no,
+POE,poe-switch,yes,"Also holds some non-PoE switches"
+ETHERNET SWITCH,network-switch,yes,
+SWITCH,network-switch,yes,
+NETWORKING,network-switch,yes,"Mixed: switches, connectors, boxes; rules pick the leaf"
+ROUTER,router-wifi,no,
+HDD,hard-disk-storage,no,
+SSD,hard-disk-storage,no,
+UPS,ups-power,no,
+BATTERY,ups-power,no,
+MULTIPLUG,ups-power,no,Power strips
+ACCESS CONTROL,access-control,yes,
+INTERCOM,intercom-telephone,no,"PABX, telephones, intercom"
+MONITOR,monitor,yes,"Also holds LED TVs"
+ANDROIDTV,smart-tv-media,no,
+MULTIMEDIA PROJECTOR WITH SCREEN RENT,projector,no,"Rental service, not a product: owner to confirm if listed"
+MULTIMEDIA PROJECTOR RENT,projector,no,"Rental service, not a product: owner to confirm if listed"
+PA SYSTEM,pa-sound-system,no,
+SOUND SYSTEM,pa-sound-system,no,
+SPEAKER,pa-sound-system,no,
+AMPLIFIRE,pa-sound-system,no,ERP spelling of amplifier
+COMPUTER ACCESSORIES,computer-accessories,yes,"Mixed: cables, UPS, TV boxes, racks; rules pick the leaf"
+MOUSE,computer-accessories,no,
+KEYBOARD,computer-accessories,no,
+KVM EXTENDER,computer-accessories,no,
+TONER,printer-toner,no,
+PRINTER,printer-toner,no,
+LAPTOP,laptop-desktop,no,
+LAPTOP EXCERIOUS,computer-accessories,no,ERP spelling of laptop accessories
+PC,laptop-desktop,no,
+CCTV ACCESSORIES,cctv-accessories,yes,"Mixed: racks, pipes, adapters, baluns, memory cards; rules pick the leaf"
+CABLE,cable-connectors,no,
+UTP CABLE,cable-connectors,no,
+FIBER CABLE,cable-connectors,no,
+HDMI,cable-connectors,no,
+PATCH PANEL,cable-connectors,no,
