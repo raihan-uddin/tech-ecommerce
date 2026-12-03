@@ -62,5 +62,18 @@ export default defineConfig({
     disable:
       process.env.DISABLE_MEDUSA_ADMIN === "true" || process.env.MEDUSA_WORKER_MODE === "worker",
   },
-  modules: [...redisModules],
+  modules: [
+    ...redisModules,
+    // Catalogue modules (data-model.md §2.1–2.3)
+    { resolve: "./src/modules/brand" },
+    { resolve: "./src/modules/attribute" },
+    { resolve: "./src/modules/pricing-extras" },
+    {
+      // COD = Medusa's built-in pp_system_default; pay at showroom = pp_showroom_default (#625).
+      resolve: "@medusajs/medusa/payment",
+      options: {
+        providers: [{ resolve: "./src/modules/payment-showroom", id: "default" }],
+      },
+    },
+  ],
 });

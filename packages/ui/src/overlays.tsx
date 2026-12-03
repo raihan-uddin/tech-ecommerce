@@ -1,0 +1,157 @@
+"use client";
+
+import { useId, useRef, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { cx } from "./cx.ts";
+import { IconX } from "./icons/generated.tsx";
+import { useDialog } from "./useDialog.ts";
+
+interface DialogBaseProps {
+  open: boolean;
+  onClose: () => void;
+  /** Visible title; also the dialog's accessible name. */
+  title: ReactNode;
+  /** Accessible name of the close button ("Close" / "বন্ধ করুন"). Required: no English defaults. */
+  closeLabel: string;
+  children: ReactNode;
+  /** Footer actions (buttons). */
+  footer?: ReactNode;
+  /** Element to focus when opening; defaults to the first focusable element. */
+  initialFocus?: RefObject<HTMLElement | null>;
+  /** Close when the backdrop is clicked (default true). */
+  dismissOnBackdrop?: boolean;
+  className?: string;
+}
+
+const closeBtn =
+  "inline-flex size-11 md:size-9 shrink-0 items-center justify-center rounded-md text-fg-secondary hover:bg-surface-page hover:text-fg-primary " +
+  "focus-visible:outline-2 focus-visible:outline-focus-ring";
+
+function Header({
+  titleId,
+  title,
+  closeLabel,
+  onClose,
+}: {
+  titleId: string;
+  title: ReactNode;
+  closeLabel: string;
+  onClose: () => void;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <h2 id={titleId} className="text-h3 text-fg-primary">
+        {title}
+      </h2>
+      <button type="button" className={closeBtn} aria-label={closeLabel} onClick={onClose}>
+        <IconX size={20} />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Modal (Figma 47:19590): centred card from md up, bottom sheet on phones.
+ * Rendered in a portal on <body>; the rest of the page is inert while open.
+ * Focus trap, Esc closes (top dialog only), focus returns to the opener,
+ * page scroll locked. Renders nothing when closed. Client component.
+ */
+export function Modal({
+  open,
+  onClose,
+  title,
+  closeLabel,
+  children,
+  footer,
+  initialFocus,
+  dismissOnBackdrop = true,
+  className,
+}: DialogBaseProps) {
+  const panel = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useDialog(open, onClose, panel, root, initialFocus);
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
+    <div
+      ref={root}
+      className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6"
+    >
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-overlay"
+        onClick={dismissOnBackdrop ? onClose : undefined}
+      />
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className={cx(
+          "relative flex max-h-9/10 w-full flex-col gap-4 overflow-y-auto bg-surface-card p-5 shadow-overlay outline-none",
+          "rounded-t-modal md:max-w-120 md:rounded-modal md:p-7",
+          className,
+        )}
+      >
+        <Header titleId={titleId} title={title} closeLabel={closeLabel} onClose={onClose} />
+        <div className="text-body text-fg-secondary">{children}</div>
+        {footer ? <div className="flex flex-wrap justify-end gap-2.5">{footer}</div> : null}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export interface DrawerProps extends DialogBaseProps {
+  /** Edge it slides from: right for the cart, left for the mobile menu. */
+  side?: "left" | "right";
+}
+
+/** Side drawer for the cart and the mobile menu. Same behaviour as Modal. Client component. */
+export function Drawer({
+  open,
+  onClose,
+  title,
+  closeLabel,
+  children,
+  footer,
+  initialFocus,
+  dismissOnBackdrop = true,
+  side = "right",
+  className,
+}: DrawerProps) {
+  const panel = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useDialog(open, onClose, panel, root, initialFocus);
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
+    <div ref={root} className="fixed inset-0 z-50">
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-overlay"
+        onClick={dismissOnBackdrop ? onClose : undefined}
+      />
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className={cx(
+          "absolute top-0 bottom-0 flex w-full max-w-100 flex-col bg-surface-card shadow-overlay outline-none",
+          side === "right" ? "right-0" : "left-0",
+          className,
+        )}
+      >
+        <div className="border-b border-line-default p-4">
+          <Header titleId={titleId} title={title} closeLabel={closeLabel} onClose={onClose} />
+        </div>
+        <div className="flex-1 overflow-y-auto p-4">{children}</div>
+        {footer ? <div className="border-t border-line-default p-4">{footer}</div> : null}
+      </div>
+    </div>,
+    document.body,
+  );
+}

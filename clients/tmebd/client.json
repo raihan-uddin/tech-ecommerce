@@ -9,7 +9,8 @@
   "currency": "BDT",
   "theme": {
     "preset": "tmebd",
-    "appearance": "light"
+    "appearance": "light",
+    "logo": "A"
   },
   "features": {
     "installation": true,
@@ -43,6 +44,14 @@
         "phone": "01832-298761",
         "pickup": true
       }
-    ]
+    ],
+    "tax": {
+      "vatRatePct": 0,
+      "pricesIncludeTax": true
+    },
+    "delivery": {
+      "insideDhaka": 60,
+      "outsideDhaka": 120
+    }
   }
 }

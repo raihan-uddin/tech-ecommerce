@@ -1,0 +1,67 @@
+{
+  "$comment": "Header logo options A-D (Figma Logo set 17:5188, \"arvex\" variants) and favicon, exported read-only from Figma by packages/ui/scripts/export-logos.figma.js. The option shown is client.json theme.logo (A-D). Files are served by the app from this folder.",
+  "options": {
+    "A": {
+      "label": "ARVEX | TECHNOLOGIES (current)",
+      "light": {
+        "src": "logo-a.svg",
+        "width": 317,
+        "height": 30,
+        "figmaNode": "72:849"
+      },
+      "dark": {
+        "src": "logo-a-dark.svg",
+        "width": 317,
+        "height": 30,
+        "figmaNode": "72:863"
+      }
+    },
+    "B": {
+      "label": "Stacked compact",
+      "light": {
+        "src": "logo-b.svg",
+        "width": 147,
+        "height": 41,
+        "figmaNode": "72:876"
+      },
+      "dark": {
+        "src": "logo-b-dark.svg",
+        "width": 147,
+        "height": 41,
+        "figmaNode": "72:889"
+      }
+    },
+    "C": {
+      "label": "Wordmark only",
+      "light": {
+        "src": "logo-c.svg",
+        "width": 144,
+        "height": 28,
+        "figmaNode": "72:900"
+      },
+      "dark": {
+        "src": "logo-c-dark.svg",
+        "width": 144,
+        "height": 28,
+        "figmaNode": "72:911"
+      }
+    },
+    "D": {
+      "label": "Icon only",
+      "light": {
+        "src": "logo-d.svg",
+        "width": 43,
+        "height": 36,
+        "figmaNode": "72:917"
+      },
+      "dark": {
+        "src": "logo-d-dark.svg",
+        "width": 43,
+        "height": 36,
+        "figmaNode": "72:923"
+      }
+    }
+  },
+  "favicon": "favicon.svg",
+  "faviconFigmaNode": "61:1529"
+}

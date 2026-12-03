@@ -1,0 +1,67 @@
+{
+  "$comment": "Header logo options A-D (Figma Logo set 17:5188, \"tmebd\" variants) and favicon, exported read-only from Figma by packages/ui/scripts/export-logos.figma.js. The option shown is client.json theme.logo (A-D). Files are served by the app from this folder.",
+  "options": {
+    "A": {
+      "label": "One-line (current)",
+      "light": {
+        "src": "logo-a.svg",
+        "width": 266,
+        "height": 40,
+        "figmaNode": "72:682"
+      },
+      "dark": {
+        "src": "logo-a-dark.svg",
+        "width": 266,
+        "height": 40,
+        "figmaNode": "72:705"
+      }
+    },
+    "B": {
+      "label": "One-line small",
+      "light": {
+        "src": "logo-b.svg",
+        "width": 214,
+        "height": 32,
+        "figmaNode": "72:728"
+      },
+      "dark": {
+        "src": "logo-b-dark.svg",
+        "width": 214,
+        "height": 32,
+        "figmaNode": "72:751"
+      }
+    },
+    "C": {
+      "label": "Compact two-line",
+      "light": {
+        "src": "logo-c.svg",
+        "width": 150,
+        "height": 40,
+        "figmaNode": "72:775"
+      },
+      "dark": {
+        "src": "logo-c-dark.svg",
+        "width": 150,
+        "height": 40,
+        "figmaNode": "72:799"
+      }
+    },
+    "D": {
+      "label": "Icon only",
+      "light": {
+        "src": "logo-d.svg",
+        "width": 40,
+        "height": 40,
+        "figmaNode": "72:817"
+      },
+      "dark": {
+        "src": "logo-d-dark.svg",
+        "width": 40,
+        "height": 40,
+        "figmaNode": "72:835"
+      }
+    }
+  },
+  "favicon": "favicon.svg",
+  "faviconFigmaNode": "69:672"
+}
