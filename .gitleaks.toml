@@ -1,0 +1,8 @@
+# Extends gitleaks' default rules. Only allow-list values that are public identifiers, never real secrets.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public identifiers that look like keys"
+# Figma file key: appears in every Figma URL of the project's design file; not a credential.
+regexes = ['''XlHxTqtXj2tf95Hhx6WPWV''']
