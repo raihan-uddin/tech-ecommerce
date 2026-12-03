@@ -6,9 +6,10 @@ import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
+import { Consent } from "../../../components/consent/Consent.tsx";
 import { routing } from "../../../i18n/routing.ts";
 import { href } from "../../../lib/catalog/categories.ts";
-import { getBusinessSettings } from "../../../lib/data/settings.ts";
+import { getBusinessSettings, getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { routes } from "../../../lib/routes.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 
@@ -33,11 +34,13 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
   const { locale } = (await params) as { locale: Locale };
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
-  const [t, tCommon, messages, settings] = await Promise.all([
+  const [t, tCommon, tConsent, messages, settings, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "checkout" }),
     getTranslations({ locale, namespace: "common" }),
+    getTranslations({ locale, namespace: "consent" }),
     getMessages({ locale }),
     getBusinessSettings(),
+    getStorefrontSettings(),
   ]);
   const hotline = settings?.hotline;
 
@@ -78,6 +81,18 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
           messages={{ checkout: messages.checkout, cart: messages.cart, error: messages.error }}
         >
           {children}
+          {/* Same banner and GA4 gating as the shop (#549); on phones it sits above the pay bar. */}
+          <Consent
+            measurementId={storefront?.analytics?.ga4_measurement_id ?? null}
+            privacyHref={href(routes.privacy, locale)}
+            labels={{
+              label: tConsent("label"),
+              text: tConsent("text"),
+              privacy: tConsent("privacy"),
+              accept: tConsent("accept"),
+              reject: tConsent("reject"),
+            }}
+          />
         </NextIntlClientProvider>
         <footer className="mt-auto border-t border-line-default bg-surface-card">
           <p className="mx-auto max-w-page px-gutter py-4 text-caption text-fg-muted">

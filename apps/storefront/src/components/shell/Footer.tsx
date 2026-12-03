@@ -12,6 +12,7 @@ import type { Locale } from "next-intl";
 import type { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
+import { CookieSettingsButton } from "../consent/Consent.tsx";
 import {
   addressLine,
   pickL10n,
@@ -57,6 +58,8 @@ export interface FooterProps {
   settings: BusinessSettings | null;
   installation: boolean;
   year: number;
+  /** "Cookie settings" (reopens the consent banner); only when the store loads analytics. */
+  cookieSettings?: string | undefined;
 }
 
 /**
@@ -74,6 +77,7 @@ export function Footer({
   settings: s,
   installation,
   year,
+  cookieSettings,
 }: FooterProps) {
   const icons = {
     delivery: <IconTruck size={20} />,
@@ -273,6 +277,12 @@ export function Footer({
                   </div>
                 ))}
               </dl>
+            ) : null}
+            {cookieSettings ? (
+              <CookieSettingsButton
+                label={cookieSettings}
+                className={cx(link, "self-start text-caption")}
+              />
             ) : null}
           </div>
           <div className="flex flex-col gap-2.5 lg:items-end">

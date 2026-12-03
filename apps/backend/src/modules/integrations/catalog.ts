@@ -1,11 +1,14 @@
 import { z } from "@medusajs/framework/zod";
 
 /**
- * Connectors this installation knows (#432). Launch: email only (#487). Every field is a string
+ * Connectors this installation knows (#432). Launch: email (#487) and GA4 (#549). Every field is a string
  * (the admin screen sends `{values: {key: string}}`); `secret` fields are stored encrypted and
  * never returned. A connector is "configured" when every `required` field has a value.
  * Post-launch connectors (gateways, couriers, SMS) are added here.
  */
+/** GA4 measurement id, e.g. G-ABC123XYZ9. The storefront checks the same pattern. */
+export const GA4_ID = /^G-[A-Z0-9]{4,20}$/;
+
 export type FieldDef = {
   key: string;
   label: string;
@@ -48,6 +51,20 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
         schema: z.string().min(1).max(100),
       },
       { key: "reply_to", label: "Reply-to email", schema: z.email() },
+    ],
+  },
+  // GA4 (#549): the measurement id is public (it ships in every page's script), so it is a plain
+  // setting, and GET /store/settings/storefront exposes it to the storefront. Nothing else here.
+  ga4: {
+    name: "Google Analytics 4",
+    category: "analytics",
+    fields: [
+      {
+        key: "measurement_id",
+        label: "Measurement ID (G-XXXXXXXXXX)",
+        required: true,
+        schema: z.string().regex(GA4_ID, "a GA4 measurement id looks like G-XXXXXXXXXX"),
+      },
     ],
   },
 };

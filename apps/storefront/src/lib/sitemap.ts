@@ -1,0 +1,144 @@
+import type { Locale } from "next-intl";
+import { getAlternates, localeUrl } from "../i18n/alternates.ts";
+import type { CategoryNode } from "./catalog/categories.ts";
+import { contentIndexable, type ContentDoc } from "./content-doc.ts";
+import { indexableLocales } from "./catalog/products.ts";
+
+// XML sitemaps (technical-seo-spec §6, #264, #258): /sitemap.xml is an index of the child
+// sitemaps below; every URL is indexable, with its hreflang set (xhtml:link) when the page exists
+// indexable in more than one locale. Pure functions; the routes fetch the data.
+
+export const SITEMAPS = ["pages", "categories", "products"] as const;
+export type SitemapName = (typeof SITEMAPS)[number];
+
+export interface SitemapUrl {
+  loc: string;
+  /** W3C date (ISO 8601) of the real last change; omitted when unknown. */
+  lastmod?: string;
+  /** hreflang → absolute URL, x-default included. */
+  alternates?: Record<string, string>;
+}
+
+const escapeXml = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot", "'": "apos" }[c]};`,
+  );
+
+export function sitemapIndexXml(locs: readonly string[]): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...locs.map((loc) => `<sitemap><loc>${escapeXml(loc)}</loc></sitemap>`),
+    "</sitemapindex>",
+  ].join("\n");
+}
+
+export function urlsetXml(urls: readonly SitemapUrl[]): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ...urls.map((u) =>
+      [
+        "<url>",
+        `<loc>${escapeXml(u.loc)}</loc>`,
+        ...(u.lastmod ? [`<lastmod>${escapeXml(u.lastmod)}</lastmod>`] : []),
+        ...Object.entries(u.alternates ?? {}).map(
+          ([lang, href]) =>
+            `<xhtml:link rel="alternate" hreflang="${escapeXml(lang)}" href="${escapeXml(href)}"/>`,
+        ),
+        "</url>",
+      ].join(""),
+    ),
+    "</urlset>",
+  ].join("\n");
+}
+
+/** `path` in every locale, each entry carrying the full hreflang set (only for 2+ locales). */
+function inEveryLocale(
+  path: string,
+  origin: string,
+  locales: readonly Locale[],
+  lastmod?: string,
+): SitemapUrl[] {
+  const alternates = locales.length > 1 ? getAlternates(path, origin, locales) : undefined;
+  return locales.map((l) => ({
+    loc: localeUrl(path, l, origin),
+    ...(lastmod ? { lastmod } : {}),
+    ...(alternates ? { alternates } : {}),
+  }));
+}
+
+export interface ContentEntry {
+  /** Locale-free path, e.g. "/privacy". */
+  path: string;
+  docs: Partial<Record<Locale, ContentDoc | undefined>>;
+}
+
+/**
+ * The home page in every locale, plus info/policy pages (#757) in each locale whose text is
+ * approved; hreflang only between approved versions (drafts are noindex).
+ */
+export function pageUrls(
+  origin: string,
+  locales: readonly Locale[],
+  content: readonly ContentEntry[] = [],
+): SitemapUrl[] {
+  return [
+    ...inEveryLocale("/", origin, locales),
+    ...content.flatMap(({ path, docs }) =>
+      inEveryLocale(
+        path,
+        origin,
+        locales.filter((l) => contentIndexable(docs[l])),
+      ),
+    ),
+  ];
+}
+
+/** Every category and sub-category, in every locale (/bn category pages are indexable). */
+export function categoryUrls(
+  tree: readonly CategoryNode[],
+  origin: string,
+  locales: readonly Locale[],
+  lastmod: (id: string) => string | undefined = () => undefined,
+): SitemapUrl[] {
+  return tree
+    .flatMap((top) => [top, ...top.children])
+    .flatMap((c) => inEveryLocale(c.path, origin, locales, lastmod(c.id)));
+}
+
+export interface SitemapProduct {
+  handle: string;
+  updated_at?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+/**
+ * Indexable products only: never `seo_noindex` (no photo, unchecked copy), never a handle that a
+ * category owns (the category page wins that URL). /bn product pages are noindex until translated
+ * (HANDOFF §2), so products are listed in English without a hreflang set.
+ */
+export function productUrls(
+  products: readonly SitemapProduct[],
+  origin: string,
+  locales: readonly Locale[],
+  categoryHandles: ReadonlySet<string>,
+): SitemapUrl[] {
+  return products
+    .filter((p) => !categoryHandles.has(p.handle))
+    .flatMap((p) => {
+      const noindex = p.metadata?.seo_noindex === true;
+      const indexable = indexableLocales(noindex, locales);
+      if (!indexable.length) return [];
+      const lastmod = p.updated_at ?? undefined;
+      return indexable.length > 1
+        ? inEveryLocale(`/${p.handle}`, origin, indexable, lastmod)
+        : [
+            {
+              loc: localeUrl(`/${p.handle}`, indexable[0]!, origin),
+              ...(lastmod ? { lastmod } : {}),
+            },
+          ];
+    });
+}

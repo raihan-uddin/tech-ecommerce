@@ -33,7 +33,7 @@ import {
   toProductDetail,
   type ProductDetail,
 } from "../../lib/catalog/product-detail.ts";
-import { toCardProduct } from "../../lib/catalog/products.ts";
+import { indexableLocales, productIndexable, toCardProduct } from "../../lib/catalog/products.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { getProduct, listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
@@ -84,13 +84,17 @@ function categoryTrail(p: ProductDetail, tree: CategoryNode[]): CategoryNode[] {
 export async function productMetadata({ product: p }: Found, locale: Locale): Promise<Metadata> {
   const t = await getTranslations({ locale, namespace: "pdp" });
   const name = seoName(p);
-  // /bn shows English product text with a notice and stays noindex until translated (HANDOFF §2);
-  // products flagged seo_noindex (no photo, unchecked copy) are noindex in every locale.
-  const noindex = p.noindex || locale !== "en";
+  const noindex = !productIndexable(p.noindex, locale);
   return {
     title: t("title", { name }),
     description: t("metaDescription", { name: p.title, store: site.name }),
-    alternates: pageAlternates(p.path, locale, siteUrl(), routing.locales),
+    // hreflang only between indexable versions (#258): none while /bn product pages are noindex.
+    alternates: pageAlternates(
+      p.path,
+      locale,
+      siteUrl(),
+      indexableLocales(p.noindex, routing.locales),
+    ),
     openGraph: {
       type: "website",
       title: p.title,
@@ -194,6 +198,13 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     <p className="text-fg-secondary">{t("noSpecs")}</p>
   );
 
+  // Call for price: BreadcrumbList only (no Offer = no valid Product).
+  const productLd = productJsonLd(p, {
+    url: localeUrl(p.path, locale, origin),
+    imageBase: origin,
+    seller: site.name,
+  });
+
   return (
     <main
       id="main"
@@ -209,13 +220,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           item: localeUrl(c.path, locale, origin),
         })),
       })}
-      {jsonLd(
-        productJsonLd(p, {
-          url: localeUrl(p.path, locale, origin),
-          imageBase: origin,
-          seller: site.name,
-        }),
-      )}
+      {productLd ? jsonLd(productLd) : null}
 
       <Breadcrumb
         label={t("breadcrumb")}

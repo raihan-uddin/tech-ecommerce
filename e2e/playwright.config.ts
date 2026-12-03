@@ -1,14 +1,27 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // End-to-end tests run against a running storefront: E2E_BASE_URL (default http://localhost:3000).
+const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+
 export default defineConfig({
   testDir: "./tests",
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
+    baseURL,
     trace: "retain-on-failure",
+    // Cookie choice already made, so the consent banner (#269) never covers what a journey clicks.
+    // consent.spec.ts starts without it.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: new URL(baseURL).origin,
+          localStorage: [{ name: "tn_consent", value: "denied" }],
+        },
+      ],
+    },
   },
   projects: [
     {

@@ -84,6 +84,8 @@ export async function getBusinessSettings(): Promise<BusinessSettings | null> {
 export interface StorefrontSettings {
   /** Fees in taka; `pickup` is the showroom pickup fee (0 = free). */
   delivery?: { inside_dhaka?: number; outside_dhaka?: number; pickup?: number };
+  /** GA4 measurement id from admin Integrations (#549); null when not set. Public by nature. */
+  analytics?: { ga4_measurement_id?: string | null };
 }
 
 /** Storefront settings, or null when the route is missing or Medusa is down (fees are hidden). */

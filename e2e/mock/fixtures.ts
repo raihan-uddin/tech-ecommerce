@@ -118,8 +118,14 @@ export const products = Array.from({ length: 36 }, (_, i) => {
   };
 });
 
-/** `GET /store/settings/storefront` (lead contract, 3 Dec): delivery fees in taka. */
-export const storefront = { delivery: { inside_dhaka: 60, outside_dhaka: 120, pickup: 0 } };
+/**
+ * `GET /store/settings/storefront` (lead contract, 3 Dec): delivery fees in taka, and the GA4 id
+ * from admin Integrations (#549; a test id, so the cookie banner shows).
+ */
+export const storefront = {
+  delivery: { inside_dhaka: 60, outside_dhaka: 120, pickup: 0 },
+  analytics: { ga4_measurement_id: "G-TEST000001" },
+};
 
 export const settings = {
   trading_name: { en: "Sample Store", bn: "স্যাম্পল স্টোর" },

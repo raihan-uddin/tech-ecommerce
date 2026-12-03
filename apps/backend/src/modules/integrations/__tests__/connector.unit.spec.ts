@@ -98,8 +98,24 @@ describe("integration connectors (#432)", () => {
     });
   });
 
+  it("ga4: one plain (non-secret) measurement id, checked for the G-… shape (#549)", () => {
+    const ga4 = CONNECTORS.ga4!;
+    expect(ga4.fields.map((f) => [f.key, !!f.secret, !!f.required])).toEqual([
+      ["measurement_id", false, true],
+    ]);
+    expect(prepareValues("ga4", ga4, { measurement_id: " G-ABC123XYZ9 " })).toEqual({
+      settings: { measurement_id: "G-ABC123XYZ9" },
+      secrets: {},
+      errors: [],
+    });
+    for (const bad of ["UA-12345-1", "GTM-ABC123", "G-abc</script>", "G-"]) {
+      expect(prepareValues("ga4", ga4, { measurement_id: bad }).errors).toHaveLength(1);
+    }
+  });
+
   it("knows only catalogued connectors", () => {
     expect(connectorDef("email")).not.toBeNull();
+    expect(connectorDef("ga4")).not.toBeNull();
     expect(connectorDef("toString")).toBeNull();
     expect(connectorDef("bkash")).toBeNull();
   });

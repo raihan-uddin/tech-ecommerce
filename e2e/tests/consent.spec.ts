@@ -1,0 +1,144 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+
+// Cookie consent + GA4 (#269, #549). Needs the mock Store API (its storefront settings carry the
+// test GA4 id G-TEST000001). gtag.js is stubbed: no request ever reaches Google.
+test.skip(!process.env.E2E_MOCK, "needs the mock Store API (E2E_MOCK=1)");
+test.skip(!process.env.CLIENT, "needs CLIENT=<id> (the client the storefront was built for)");
+
+const ID = "G-TEST000001";
+const base = new URL(process.env.E2E_BASE_URL ?? "http://localhost:3000");
+// The client's production domain (clients/<CLIENT>/client.json), resolved to this server below.
+const domain: string = process.env.CLIENT
+  ? JSON.parse(
+      readFileSync(
+        new URL(`../../clients/${process.env.CLIENT}/client.json`, import.meta.url),
+        "utf8",
+      ),
+    ).domains[0]
+  : "example.invalid";
+
+test.use({
+  // No saved choice: the banner must show.
+  storageState: { cookies: [], origins: [] },
+  // The client's own domain resolves to the test server, so a page can run as on production.
+  launchOptions: { args: [`--host-resolver-rules=MAP ${domain} ${base.hostname}`] },
+});
+
+/** Records every request to Google's tag servers and answers it with an empty script. */
+async function stubGoogle(page: Page): Promise<string[]> {
+  const hits: string[] = [];
+  await page.route(/googletagmanager\.com|google-analytics\.com/, (route) => {
+    hits.push(route.request().url());
+    return route.fulfill({ contentType: "text/javascript", body: "" });
+  });
+  return hits;
+}
+
+const banner = (page: Page) => page.getByRole("region", { name: "Cookie consent" });
+
+test.describe("staging / localhost host", () => {
+  test("banner first; accept is remembered, and no tag ever loads off production", async ({
+    page,
+  }) => {
+    const hits = await stubGoogle(page);
+    await page.goto("/");
+    await expect(banner(page)).toBeVisible();
+    await expect(banner(page).getByRole("link", { name: "Privacy policy" })).toHaveAttribute(
+      "href",
+      "/privacy",
+    );
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await expect(banner(page)).toBeHidden();
+
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    await expect(banner(page)).toBeHidden();
+    expect(hits).toEqual([]);
+    expect(await page.evaluate(() => "gtag" in window)).toBe(false);
+  });
+
+  test("reject is remembered; Cookie settings in the footer reopens the banner", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await banner(page).getByRole("button", { name: "Reject" }).click();
+    await expect(banner(page)).toBeHidden();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Cookie settings" })).toBeVisible();
+    await expect(banner(page)).toBeHidden();
+    await page.getByRole("button", { name: "Cookie settings" }).click();
+    await expect(banner(page)).toBeVisible();
+  });
+
+  test("বাংলা banner on /bn", async ({ page }) => {
+    await page.goto("/bn");
+    const bn = page.getByRole("region", { name: "কুকি সম্মতি" });
+    await expect(bn).toBeVisible();
+    await expect(bn.getByRole("button", { name: "সম্মতি দিন" })).toBeVisible();
+    await expect(bn.getByRole("link", { name: "গোপনীয়তা নীতি" })).toHaveAttribute(
+      "href",
+      "/bn/privacy",
+    );
+  });
+
+  test("phones: the banner sits above the bottom navigation", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "bottom navigation is phones only");
+    await page.goto("/");
+    const box = await banner(page).boundingBox();
+    const nav = await page.locator("nav.fixed.bottom-0").boundingBox();
+    expect(box && nav && box.y + box.height <= nav.y + 1).toBe(true);
+  });
+});
+
+test.describe("production host", () => {
+  const prod = `http://${domain}:${base.port || 80}`;
+
+  test("no GA request before accept; accept loads gtag.js with Consent Mode v2", async ({
+    page,
+  }) => {
+    const hits = await stubGoogle(page);
+    await page.goto(`${prod}/`);
+    await expect(banner(page)).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(hits).toEqual([]);
+
+    const loaded = page.waitForRequest(/googletagmanager\.com\/gtag\/js/);
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    expect((await loaded).url()).toContain(`id=${ID}`);
+    const queue = await page.evaluate(() =>
+      ((window as unknown as { dataLayer: IArguments[] }).dataLayer ?? []).map((a) =>
+        Array.from(a).slice(0, 3),
+      ),
+    );
+    expect(queue.slice(0, 2)).toEqual([
+      [
+        "consent",
+        "default",
+        {
+          ad_storage: "denied",
+          ad_user_data: "denied",
+          ad_personalization: "denied",
+          analytics_storage: "denied",
+        },
+      ],
+      ["consent", "update", { analytics_storage: "granted" }],
+    ]);
+    expect(queue).toContainEqual(["config", ID]);
+
+    // Remembered: the next visit loads GA without asking again.
+    hits.length = 0;
+    await page.goto(`${prod}/`);
+    await expect(banner(page)).toBeHidden();
+    await expect.poll(() => hits.some((u) => u.includes("gtag/js"))).toBe(true);
+  });
+
+  test("reject: no tag on production either", async ({ page }) => {
+    const hits = await stubGoogle(page);
+    await page.goto(`${prod}/`);
+    await banner(page).getByRole("button", { name: "Reject" }).click();
+    await page.goto(`${prod}/`);
+    await page.waitForLoadState("networkidle");
+    expect(hits).toEqual([]);
+  });
+});

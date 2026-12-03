@@ -78,6 +78,20 @@ export function productStock(p: {
     : { stock };
 }
 
+/**
+ * Whether a product page is indexable in `locale`: /bn shows English product text with a notice
+ * and stays noindex until translated (HANDOFF §2); products flagged `seo_noindex` (no photo,
+ * unchecked copy) are noindex in every locale. The page's robots tag and the sitemap use this.
+ */
+export function productIndexable(noindex: boolean, locale: string): boolean {
+  return !noindex && locale === "en";
+}
+
+/** The locales a product page is indexable in; its hreflang set and the sitemap use these. */
+export function indexableLocales<L extends string>(noindex: boolean, locales: readonly L[]): L[] {
+  return locales.filter((l) => productIndexable(noindex, l));
+}
+
 export function toCardProduct(p: ProductRecord): CardProduct {
   const variants = p.variants ?? [];
   const priced = variants

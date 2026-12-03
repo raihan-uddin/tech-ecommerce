@@ -6,6 +6,7 @@ import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { Consent } from "../../components/consent/Consent.tsx";
 import { Footer } from "../../components/shell/Footer.tsx";
 import { Header } from "../../components/shell/Header.tsx";
 import { LocaleSwitch } from "../../components/shell/LocaleSwitch.tsx";
@@ -13,7 +14,9 @@ import { BottomNav, MobileMenu } from "../../components/shell/MobileNav.tsx";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree } from "../../lib/catalog/categories.ts";
 import { listCategories } from "../../lib/data/categories.ts";
-import { getBusinessSettings, pickL10n } from "../../lib/data/settings.ts";
+import { href } from "../../lib/catalog/categories.ts";
+import { getBusinessSettings, getStorefrontSettings, pickL10n } from "../../lib/data/settings.ts";
+import { routes } from "../../lib/routes.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 
@@ -61,15 +64,20 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const { locale } = (await params) as { locale: Locale };
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
-  const [t, tHeader, tFooter, tDays, messages, categories, settings] = await Promise.all([
-    getTranslations({ locale, namespace: "common" }),
-    getTranslations({ locale, namespace: "header" }),
-    getTranslations({ locale, namespace: "footer" }),
-    getTranslations({ locale, namespace: "days" }),
-    getMessages({ locale }),
-    loadCategories(),
-    getBusinessSettings(),
-  ]);
+  const [t, tHeader, tFooter, tDays, tConsent, messages, categories, settings, storefront] =
+    await Promise.all([
+      getTranslations({ locale, namespace: "common" }),
+      getTranslations({ locale, namespace: "header" }),
+      getTranslations({ locale, namespace: "footer" }),
+      getTranslations({ locale, namespace: "days" }),
+      getTranslations({ locale, namespace: "consent" }),
+      getMessages({ locale }),
+      loadCategories(),
+      getBusinessSettings(),
+      getStorefrontSettings(),
+    ]);
+  // GA4 id from admin Integrations (#549): no id = no banner and no tag.
+  const ga4 = storefront?.analytics?.ga4_measurement_id ?? null;
   const tree = buildCategoryTree(categories, locale);
   const hotline = settings?.hotline;
   const switchProps = { locales: routing.locales, current: locale, label: t("language") };
@@ -108,6 +116,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             settings={settings}
             installation={site.features.installation}
             year={new Date().getFullYear()}
+            cookieSettings={ga4 ? tConsent("settings") : undefined}
           />
           <MobileMenu
             id={MENU_ID}
@@ -124,6 +133,17 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             homeLabel={t("home")}
             menuDialogId={MENU_ID}
             builder={site.features.packageBuilder}
+          />
+          <Consent
+            measurementId={ga4}
+            privacyHref={href(routes.privacy, locale)}
+            labels={{
+              label: tConsent("label"),
+              text: tConsent("text"),
+              privacy: tConsent("privacy"),
+              accept: tConsent("accept"),
+              reject: tConsent("reject"),
+            }}
           />
         </NextIntlClientProvider>
       </body>
