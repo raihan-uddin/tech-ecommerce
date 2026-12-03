@@ -43,6 +43,35 @@ describe("Button (#46)", () => {
     await userEvent.click(b);
     expect(onClick).not.toHaveBeenCalled();
   });
+  it("a loading submit button does not submit the form (Enter or click)", async () => {
+    const onSubmit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <input aria-label="Phone" />
+        <Button type="submit" loading>
+          Place order
+        </Button>
+      </form>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Place order" }));
+    await user.type(screen.getByLabelText("Phone"), "017{Enter}");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Place order" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+  it("a disabled ButtonLink drops onClick", async () => {
+    const onClick = vi.fn();
+    render(
+      <ButtonLink href="/x" disabled onClick={onClick}>
+        Go
+      </ButtonLink>,
+    );
+    await userEvent.click(screen.getByText("Go"));
+    expect(onClick).not.toHaveBeenCalled();
+  });
   it("disabled link has aria-disabled and no href", () => {
     render(
       <ButtonLink href="/x" disabled>
@@ -118,7 +147,14 @@ describe("form controls (#47)", () => {
   it("QuantityStepper clamps to min/max and supports arrow keys", async () => {
     const onChange = vi.fn();
     const { container } = render(
-      <QuantityStepper label="Quantity" min={1} max={3} onChange={onChange} />,
+      <QuantityStepper
+        label="Quantity"
+        decreaseLabel="Decrease quantity"
+        increaseLabel="Increase quantity"
+        min={1}
+        max={3}
+        onChange={onChange}
+      />,
     );
     const user = userEvent.setup();
     const dec = screen.getByRole("button", { name: "Decrease quantity" });
