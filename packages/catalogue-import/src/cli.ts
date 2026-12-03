@@ -10,8 +10,10 @@ import { parseArgs } from "node:util";
 import { loadBrands } from "./brand.ts";
 import { loadCategoryConfig, unmappedErpCategories } from "./category.ts";
 import { parseCsv, parseTsv } from "./csv.ts";
+import { liveCashPrices, readErp } from "./erp.ts";
 import { buildSnapshot, ERP_QUERY, excludeParam, type ErpRow, type Snapshot } from "./extract.ts";
 import { mergeCatalogue, type Research } from "./merge.ts";
+import { loadOverrides } from "./overrides.ts";
 import { renderReport, spotCheckSample, type SpotCheck } from "./report.ts";
 
 type ImportConfig = {
@@ -34,26 +36,6 @@ type ImportConfig = {
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const abs = (p: string) => (isAbsolute(p) ? p : join(repoRoot, p));
 const read = (p: string) => readFileSync(abs(p), "utf8");
-
-/** One SELECT inside a READ ONLY transaction. */
-async function readErp<T>(cfg: ImportConfig, sql: string, params: unknown[]): Promise<T[]> {
-  const mysql = await import("mysql2/promise");
-  const db = await mysql.createConnection({
-    host: process.env.ERP_DB_HOST ?? "127.0.0.1",
-    port: Number(process.env.ERP_DB_PORT ?? 3306),
-    user: process.env.ERP_DB_USER ?? "root",
-    password: process.env.ERP_DB_PASSWORD ?? "",
-    database: process.env.ERP_DB_NAME ?? cfg.erpDatabase,
-  });
-  try {
-    await db.query("START TRANSACTION READ ONLY");
-    const [rows] = await db.query(sql, params);
-    await db.query("ROLLBACK");
-    return rows as T[];
-  } finally {
-    await db.end();
-  }
-}
 
 function write(path: string, content: string, dryRun: boolean) {
   const rel = relative(repoRoot, abs(path));
@@ -94,7 +76,9 @@ async function main() {
   if (values["from-snapshot"]) {
     snapshot = JSON.parse(read(snapshotPath)) as Snapshot;
   } else {
-    const rows = await readErp<ErpRow>(cfg, ERP_QUERY, [excludeParam(cfg.excludeItemIds ?? [])]);
+    const rows = await readErp<ErpRow>(cfg.erpDatabase, ERP_QUERY, [
+      excludeParam(cfg.excludeItemIds ?? []),
+    ]);
     snapshot = buildSnapshot(rows, {
       database: process.env.ERP_DB_NAME ?? cfg.erpDatabase,
       placeholder: new RegExp(cfg.placeholderCodePattern),
@@ -114,6 +98,16 @@ async function main() {
   if (!values["from-snapshot"])
     write(snapshotPath, JSON.stringify(snapshot, null, 1) + "\n", dryRun);
 
+  // Product-owner overrides (optional file): fail on any row that cannot be applied exactly.
+  const overridesPath = `${importDir}/overrides.csv`;
+  const overrides = existsSync(abs(overridesPath))
+    ? loadOverrides(
+        parseCsv(read(overridesPath)),
+        categories,
+        new Set(snapshot.products.map((p) => p.erp_id)),
+      )
+    : new Map();
+
   // #61–#63 merge, categories, handles
   const photos = (values["photo-dir"] ?? cfg.photoDirs).map((dir) => ({
     dir,
@@ -127,6 +121,7 @@ async function main() {
     brands: loadBrands(parseCsv(read(`${importDir}/brands.csv`))),
     categories,
     photos,
+    overrides,
     policy: {
       skuFallbackPrefix: cfg.skuFallbackPrefix,
       excludeErpCategories: cfg.excludeErpCategories.map((c) => c.trim().toUpperCase()),
@@ -151,17 +146,10 @@ async function main() {
       merged.filter((m) => m.published),
       20,
     );
-    const live = await readErp<{ id: number; sell_price: string | null }>(
-      cfg,
-      "SELECT id, sell_price FROM prod_models WHERE id IN (?)",
-      [sample.length ? sample.map((m) => m.erp_id) : [-1]],
-    );
     // Compare what we import: the live ERP price rounded up to whole taka. Re-run at #67.
-    const erp = new Map(
-      live.map((r) => [
-        r.id,
-        Number(r.sell_price ?? 0) > 0 ? Math.ceil(Number(r.sell_price)) : null,
-      ]),
+    const erp = await liveCashPrices(
+      cfg.erpDatabase,
+      sample.map((m) => m.erp_id),
     );
     spotCheck = {
       checked: sample.length,
@@ -190,7 +178,8 @@ async function main() {
   console.log(
     `${merged.length} products: ${merged.filter((m) => m.published).length} published at launch; ` +
       `${by("published")} priced, ${by("call_for_price")} call for price, ${by("draft")} draft, ` +
-      `${by("discontinued")} discontinued, ${by("excluded")} excluded`,
+      `${by("excluded")} excluded; ` +
+      `${merged.filter((m) => m.metadata.manufacturer_discontinued).length} discontinued by the maker`,
   );
 }
 

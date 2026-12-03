@@ -4,7 +4,7 @@ import type {
   MedusaRequest,
   MedusaResponse,
 } from "@medusajs/framework/http";
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import type { StaffAccess } from "../../modules/staff-rbac/service";
@@ -20,11 +20,11 @@ export const COST_FIELDS = new Set(["cost_amount", "margin_pct", "margin", "vari
 
 /**
  * List limits for roles without `customers.export` (#285, product-owner decision M2): at most
- * 50 rows a page and no rows past the first 200, on the customer and order lists.
+ * 50 rows a page and no rows past the first 200, on the customer, order and draft-order lists.
  */
 export const LIST_PAGE_CAP = 50;
 export const LIST_DEPTH_CAP = 200;
-const CAPPED_LISTS = ["/admin/customers", "/admin/orders"];
+const CAPPED_LISTS = ["/admin/customers", "/admin/orders", "/admin/draft-orders"];
 
 /** Admin paths Medusa serves without a signed-in user; anything else without one is refused. */
 export const PUBLIC_ADMIN_PATHS = ["/admin/invites/accept", "/admin/feature-flags"];
@@ -70,7 +70,31 @@ export function peekStaffAccess(req: MedusaRequest): StaffAccess | undefined {
   return (req as unknown as WithAccess)[ACCESS];
 }
 
-function deny(res: MedusaResponse, message: string, required: string[] = [], status = 403) {
+/**
+ * Refuses the request and logs one line for monitoring (`[rbac] denied …`; devops alerts on
+ * bursts of it). Only ids, the role, the method, the path (no query string) and the keys: never
+ * request bodies or personal data.
+ */
+function deny(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  message: string,
+  required: string[] = [],
+  status = 403,
+) {
+  const actor = (req as AuthenticatedMedusaRequest).auth_context;
+  const role =
+    peekStaffAccess(req)?.role ?? (actor?.actor_type === "user" ? "-" : (actor?.actor_type ?? "-"));
+  const path = (req.originalUrl ?? req.url)
+    .split("?")[0]!
+    .replace(/[^\x21-\x7e]/g, "?")
+    .slice(0, 200);
+  req.scope
+    .resolve(ContainerRegistrationKeys.LOGGER)
+    .warn(
+      `[rbac] denied user=${actor?.actor_id ?? "-"} role=${role} ${req.method} ${path} ` +
+        `required=${required.join(",") || "-"} status=${status}`,
+    );
   res
     .status(status)
     .json({ type: status === 403 ? "not_allowed" : "invalid_data", message, required });
@@ -100,30 +124,32 @@ export function requestPath(req: MedusaRequest): string | null {
  */
 export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const path = requestPath(req);
-  if (!path) return deny(res, "Malformed path", [], 400);
+  if (!path) return deny(req, res, "Malformed path", [], 400);
 
   const actor = (req as AuthenticatedMedusaRequest).auth_context;
   if (!actor?.actor_id) {
     // Only the routes Medusa itself serves without a login; everything else is refused.
     if (PUBLIC_ADMIN_PATHS.includes(path.toLowerCase())) return next();
-    return deny(res, "Sign in first", [], 401);
+    return deny(req, res, "Sign in first", [], 401);
   }
   // Secret API keys: nothing needs them at launch (security review L1).
-  if (actor.actor_type !== "user") return deny(res, "Only staff accounts can use the admin API");
+  if (actor.actor_type !== "user")
+    return deny(req, res, "Only staff accounts can use the admin API");
 
   // A deleted user's token must stop working at once (security review H1).
   const [user] = await req.scope
     .resolve(Modules.USER)
     .listUsers({ id: actor.actor_id }, { select: ["id"], take: 1 });
-  if (!user) return deny(res, "This staff account no longer exists.");
+  if (!user) return deny(req, res, "This staff account no longer exists.");
 
   const access = await req.scope
     .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
     .getAccess(actor.actor_id);
   (req as unknown as WithAccess)[ACCESS] = access;
 
-  if (access.disabled) return deny(res, "This staff account is switched off. Ask the Owner.");
-  if (!access.role) return deny(res, "This account has no role yet. Ask the Owner to assign one.");
+  if (access.disabled) return deny(req, res, "This staff account is switched off. Ask the Owner.");
+  if (!access.role)
+    return deny(req, res, "This account has no role yet. Ask the Owner to assign one.");
 
   const rule = findRule(req.method, path);
   const need: ResolvedNeed = rule
@@ -135,8 +161,8 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
     : { owner: true };
   if (!satisfies(access, need)) {
     return "owner" in need
-      ? deny(res, "Only the Owner can do this.")
-      : deny(res, `Your role (${access.role}) does not allow this.`, requiredKeys(need));
+      ? deny(req, res, "Only the Owner can do this.")
+      : deny(req, res, `Your role (${access.role}) does not allow this.`, requiredKeys(need));
   }
 
   if (
@@ -150,6 +176,7 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
     const offset = Number(query.offset ?? 0);
     if (!(offset >= 0) || offset + capped > LIST_DEPTH_CAP) {
       return deny(
+        req,
         res,
         `Your role sees the first ${LIST_DEPTH_CAP} rows of this list only. Use search or filters.`,
         ["customers.export"],
@@ -172,7 +199,7 @@ export function requireKeys(...keys: string[]) {
   return (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
     const access = peekStaffAccess(req);
     if (!access || !keys.every((k) => can(access, k))) {
-      return deny(res, "Your role does not allow this.", keys);
+      return deny(req, res, "Your role does not allow this.", keys);
     }
     next();
   };

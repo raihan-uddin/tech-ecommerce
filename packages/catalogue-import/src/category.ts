@@ -15,7 +15,7 @@ export type CategoryConfig = {
 export type CategoryResult = {
   handle: string;
   path: string;
-  source: "research" | "rule" | "erp_map";
+  source: "research" | "rule" | "erp_map" | "override";
   rule?: string;
   is_leaf: boolean;
 };
