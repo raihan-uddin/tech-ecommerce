@@ -1,4 +1,5 @@
 import {
+  callBy,
   codCalls,
   codStatus,
   courierName,
@@ -8,28 +9,33 @@ import {
   shipmentBody,
   trackingUrlError,
   waitingForCourier,
-  withCodCall,
   withPickupReady,
 } from "../orders";
 
 const call = (outcome: "confirmed" | "no_answer") => ({
   at: "2026-12-10T05:00:00Z",
-  by: "rafi@shop.test",
   outcome,
   note: "",
+  staff_id: "user_1",
+  staff_email: "rafi@shop.test",
 });
 
 describe("COD confirmation calls", () => {
-  it("appends calls and keeps every other metadata key", () => {
-    const m1 = withCodCall({ source: "web" }, call("no_answer"));
-    const m2 = withCodCall(m1, call("confirmed"));
-    expect(m2.source).toBe("web");
-    expect(codCalls(m2).map((c) => c.outcome)).toEqual(["no_answer", "confirmed"]);
+  it("reads the server's call list in order", () => {
+    const m = { source: "web", cod_call: [call("no_answer"), call("confirmed")] };
+    expect(codCalls(m).map((c) => c.outcome)).toEqual(["no_answer", "confirmed"]);
   });
   it("the latest call is the state; no call yet = null", () => {
-    expect(codStatus(withCodCall(null, call("no_answer")))).toBe("no_answer");
+    expect(codStatus({ cod_call: [call("confirmed"), call("no_answer")] })).toBe("no_answer");
     expect(codStatus({})).toBeNull();
     expect(codStatus({ cod_call: "junk" })).toBeNull();
+  });
+  it("shows who called: staff email, else the older `by`, else the staff id", () => {
+    expect(callBy(call("confirmed"))).toBe("rafi@shop.test");
+    expect(callBy({ ...call("confirmed"), staff_email: null })).toBe("user_1");
+    expect(callBy({ at: "t", outcome: "confirmed", note: "", by: "old@shop.test" })).toBe(
+      "old@shop.test",
+    );
   });
 });
 

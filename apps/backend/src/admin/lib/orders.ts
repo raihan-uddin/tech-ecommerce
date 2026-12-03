@@ -1,10 +1,12 @@
+import type { Text } from "./i18n";
+
 // Order helper widget (#340, #342, #343 launch parts; manual courier = N1 #624). Lead decision
-// 3 Dec: COD call notes in order `metadata.cod_call`, pickup in `metadata.pickup_ready`, manual
+// 3 Dec: COD call notes in order `metadata.cod_call` (appended by the server, POST
+// /admin/orders/:id/cod-call), pickup in `metadata.pickup_ready`, manual
 // courier = core shipment labels + the courier name on the fulfilment (`fulfillment.metadata.courier`,
 // written by a backend hook from the shipment's `additional_data.courier`, because Medusa's
 // shipment workflow drops shipment `metadata`).
 
-export type Text = { en: string; bn: string };
 export type Metadata = Record<string, unknown> | null | undefined;
 
 export const COD_PROVIDER = "pp_system_default"; // same id as lib/seed-store.ts
@@ -24,13 +26,21 @@ export const COURIERS = [
 export type CodOutcome = "confirmed" | "no_answer" | "call_again" | "cancel_requested";
 export const COD_OUTCOMES: Record<CodOutcome, { label: Text; color: "green" | "orange" | "red" }> =
   {
-    confirmed: { label: { en: "Confirmed", bn: "নিশ্চিত" }, color: "green" },
+    confirmed: { label: { en: "Confirmed", bn: "কনফার্ম হয়েছে" }, color: "green" },
     no_answer: { label: { en: "No answer", bn: "ফোন ধরেননি" }, color: "orange" },
-    call_again: { label: { en: "Call again later", bn: "পরে আবার কল" }, color: "orange" },
+    call_again: { label: { en: "Call again later", bn: "পরে আবার কল করতে হবে" }, color: "orange" },
     cancel_requested: { label: { en: "Wants to cancel", bn: "বাতিল করতে চান" }, color: "red" },
   };
 
-export type CodCall = { at: string; by: string; outcome: CodOutcome; note: string };
+/** One call as the server stores it; `by` is the older client-written form (staff email). */
+export type CodCall = {
+  at: string;
+  outcome: CodOutcome;
+  note: string;
+  staff_id?: string;
+  staff_email?: string | null;
+  by?: string;
+};
 
 export function codCalls(metadata: Metadata): CodCall[] {
   const v = metadata?.cod_call;
@@ -42,12 +52,9 @@ export function codStatus(metadata: Metadata): CodOutcome | null {
   return codCalls(metadata).at(-1)?.outcome ?? null;
 }
 
-/**
- * New metadata with the call appended. Medusa replaces the whole metadata object on update, so
- * every other key is carried over.
- */
-export function withCodCall(metadata: Metadata, call: CodCall): Record<string, unknown> {
-  return { ...(metadata ?? {}), cod_call: [...codCalls(metadata), call] };
+/** Who made the call: the staff email, else the staff id. */
+export function callBy(call: CodCall): string {
+  return call.staff_email || call.by || call.staff_id || "—";
 }
 
 export type PickupReady = { at: string; by: string } | null;

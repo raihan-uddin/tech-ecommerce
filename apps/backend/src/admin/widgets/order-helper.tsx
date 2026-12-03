@@ -18,6 +18,7 @@ import { useState } from "react";
 import { Help } from "../components/notices";
 import { shortDate } from "../lib/dates";
 import {
+  callBy,
   COD_OUTCOMES,
   codCalls,
   codStatus,
@@ -29,14 +30,13 @@ import {
   shipmentBody,
   trackingUrlError,
   waitingForCourier,
-  withCodCall,
   withPickupReady,
   type CodOutcome,
   type Fulfillment,
   type Metadata,
 } from "../lib/orders";
 import { usePermissions } from "../lib/permissions";
-import { apiGet, apiPost, errorMessage, isApiMissing } from "../lib/sdk";
+import { apiGet, apiPost, errorMessage } from "../lib/sdk";
 
 type OrderView = {
   id: string;
@@ -92,23 +92,9 @@ function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
   const [note, setNote] = useState("");
   const qc = useQueryClient();
   const save = useMutation({
-    // POST /admin/orders/:id/cod-call stamps staff and time on the server (lead, 3 Dec). Until
-    // it is deployed, the call is appended to the order metadata here (interim).
-    mutationFn: async () => {
-      try {
-        await apiPost(`/admin/orders/${order.id}/cod-call`, { outcome, note: note.trim() });
-      } catch (err) {
-        if (!isApiMissing(err)) throw err;
-        await apiPost(`/admin/orders/${order.id}`, {
-          metadata: withCodCall(order.metadata, {
-            at: new Date().toISOString(),
-            by: data.me,
-            outcome,
-            note: note.trim(),
-          }),
-        });
-      }
-    },
+    // The server appends the call with the staff member and time (#701), under a lock per order.
+    mutationFn: () =>
+      apiPost(`/admin/orders/${order.id}/cod-call`, { outcome, note: note.trim() }),
     onSuccess: () => {
       toast.success("Call saved");
       setNote("");
@@ -141,7 +127,7 @@ function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
           {calls.map((c, i) => (
             <li key={i}>
               <Text size="xsmall" className="text-ui-fg-subtle">
-                {shortDate(c.at)} · {c.by} · {COD_OUTCOMES[c.outcome]?.label.en ?? c.outcome}
+                {shortDate(c.at)} · {callBy(c)} · {COD_OUTCOMES[c.outcome]?.label.en ?? c.outcome}
               </Text>
               {c.note && <Text size="small">{c.note}</Text>}
             </li>
