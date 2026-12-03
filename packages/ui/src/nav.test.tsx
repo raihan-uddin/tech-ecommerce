@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
+import { Breadcrumb, Pagination, paginationRange, pageHref } from "./nav.tsx";
+import { Tabs } from "./Tabs.tsx";
+import { axeViolations } from "../test/axe.ts";
+
+describe("Breadcrumb", () => {
+  it("is a nav landmark with an ordered list and the current page marked", async () => {
+    const { container } = render(
+      <Breadcrumb
+        label="Breadcrumb"
+        items={[
+          { label: "Home", href: "/" },
+          { label: "IP Camera", href: "/c/ip-camera" },
+          { label: "Uniview IPC3612LB" },
+        ]}
+      />,
+    );
+    const nav = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(within(nav).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(nav).getAllByRole("link")).toHaveLength(2);
+    expect(screen.getByText("Uniview IPC3612LB")).toHaveAttribute("aria-current", "page");
+    expect(await axeViolations(container)).toEqual([]);
+  });
+});
+
+describe("Pagination", () => {
+  it("builds self-canonical URLs that keep filters", () => {
+    expect(pageHref("/c/ip-camera", 1, "brand=dahua&page=3")).toBe("/c/ip-camera?brand=dahua");
+    expect(pageHref("/c/ip-camera", 2)).toBe("/c/ip-camera?page=2");
+    expect(pageHref("/c/ip-camera", 4, "sort=price")).toBe("/c/ip-camera?sort=price&page=4");
+  });
+  it("shows first, last, neighbours and gaps", () => {
+    expect(paginationRange(1, 5)).toEqual([1, 2, 3, 4, 5]);
+    expect(paginationRange(6, 12)).toEqual([1, null, 5, 6, 7, null, 12]);
+    expect(paginationRange(2, 12)).toEqual([1, 2, 3, 4, null, 12]);
+    expect(paginationRange(12, 12)).toEqual([1, null, 9, 10, 11, 12]);
+  });
+  it("renders crawlable anchors with aria-current and prev/next rels (server-rendered)", async () => {
+    const { container } = render(
+      <Pagination
+        page={2}
+        totalPages={8}
+        basePath="/c/nvr"
+        label="Pagination"
+        previousLabel="Previous page"
+        nextLabel="Next page"
+        pageLabel="Page"
+      />,
+    );
+    const links = screen.getAllByRole("link");
+    expect(links.every((a) => a.getAttribute("href")?.startsWith("/c/nvr"))).toBe(true);
+    expect(screen.getByRole("link", { name: "Page 2" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Previous page" })).toHaveAttribute("href", "/c/nvr");
+    expect(screen.getByRole("link", { name: "Next page" })).toHaveAttribute("rel", "next");
+    expect(await axeViolations(container)).toEqual([]);
+    expect(
+      renderToString(
+        <Pagination
+          page={1}
+          totalPages={3}
+          basePath="/c/x"
+          label="Pagination"
+          previousLabel="Previous page"
+          nextLabel="Next page"
+          pageLabel="Page"
+        />,
+      ),
+    ).toContain('href="/c/x?page=2"');
+  });
+  it("renders nothing for a single page", () => {
+    const { container } = render(
+      <Pagination
+        page={1}
+        totalPages={1}
+        basePath="/c/x"
+        label="Pagination"
+        previousLabel="Previous page"
+        nextLabel="Next page"
+        pageLabel="Page"
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("Tabs (WAI-ARIA tabs pattern)", () => {
+  const items = [
+    { id: "specs", label: "Specifications", panel: <p>Spec table</p> },
+    { id: "desc", label: "Description", panel: <p>Long text</p> },
+    { id: "warranty", label: "Warranty", panel: <p>2 years</p> },
+  ];
+  it("has one tab stop, arrow keys move selection, panels stay in the DOM", async () => {
+    const { container } = render(<Tabs label="Product details" items={items} />);
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1]);
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Spec table");
+    expect(screen.getByText("Long text", { selector: "p" })).not.toBeVisible();
+    const user = userEvent.setup();
+    await user.tab();
+    expect(tabs[0]).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(tabs[1]).toHaveFocus();
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Long text");
+    await user.keyboard("{End}");
+    expect(tabs[2]).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{ArrowRight}");
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(await axeViolations(container)).toEqual([]);
+  });
+});

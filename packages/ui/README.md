@@ -31,6 +31,14 @@ Shared React components for the storefront (and later the B · Modern admin), bu
 | `ProductCard`, `ProductCardSkeleton`                         | 2:244, 47:19601          | One link target (stretched title link) plus separate `action` / `secondaryActions` slots. Out of stock: muted price and image, no discount badge or former price. `image` takes `{ src, alt }` or a node (next/image). `emi` only when the EMI flag is on. |
 | `SectionTitle`, `CategoryTile`                               | 3:323, 3:317             | Heading with "View all" link; category link tile with icon, name and count.                                                                                                                                                                                |
 
+### Navigation
+
+| Export                                      | Figma    | Notes                                                                                                                                                               |
+| ------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Breadcrumb`                                | 3:291    | `nav` > `ol`, last item `aria-current="page"`. The app renders the BreadcrumbList JSON-LD from the same items.                                                      |
+| `Pagination`, `pageHref`, `paginationRange` | 47:19538 | Crawlable `<a href>` links: page 1 is the bare path (self-canonical), others `?page=n`, other query params kept. `rel` prev/next, `aria-current`. Server component. |
+| `Tabs` (client)                             | 47:19537 | WAI-ARIA tabs (Underline, Pill): one tab stop, arrows, Home/End. Every panel stays in the HTML (`hidden`), so it is indexed.                                        |
+
 **No English defaults:** every visible string is a required prop (`StockBadge` children, `stockLabel`, `cashLabel`/`cardLabel`, `compareAtLabel` whenever `compareAt` is set, stepper button labels), so nothing ships untranslated on `/bn`.
 
 ## Commands
