@@ -14,7 +14,7 @@ import {
 import { shortDate } from "../../../lib/dates";
 import { useLang } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
-import { apiGet, errorMessage } from "../../../lib/sdk";
+import { apiGet, errorText } from "../../../lib/sdk";
 
 type Entry = {
   id: string;
@@ -207,7 +207,7 @@ const ActivityLogPage = () => {
         }}
       />
       {q.isError ? (
-        <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
         <Table>
           <Table.Header>
