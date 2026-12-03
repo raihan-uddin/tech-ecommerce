@@ -164,9 +164,47 @@ medusaIntegrationTestRunner({
         expect((await lookup(body, "198.51.100.78")).status).toBe(200);
       });
 
-      it("429 after 10 failed tries for one phone in a day (walking through order numbers)", async () => {
+      it("an order older than 60 days and a draft order get the same 404", async () => {
         const { order, lookup } = await setup();
-        for (let i = 1; i <= 10; i++) {
+        const body = { display_id: order.display_id, phone: PHONE };
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        expect((await lookup(body)).status).toBe(200);
+
+        await pg.raw(`update "order" set is_draft_order = true where id = ?`, [order.id]);
+        const draft = await lookup(body);
+        expect(draft.status).toBe(404);
+        expect(draft.data).toEqual(NOT_FOUND);
+        await pg.raw(`update "order" set is_draft_order = false where id = ?`, [order.id]);
+
+        // 59 days old: still found. 61 days old: gone.
+        const age = (days: number) =>
+          pg.raw(`update "order" set created_at = now() - make_interval(days => ?) where id = ?`, [
+            days,
+            order.id,
+          ]);
+        await age(59);
+        expect((await lookup(body)).status).toBe(200);
+        await age(61);
+        const old = await lookup(body);
+        expect(old.status).toBe(404);
+        expect(old.data).toEqual(NOT_FOUND);
+      });
+
+      it("429 after 120 requests of any kind from one IP, right answers included", async () => {
+        const { order, lookup } = await setup();
+        const body = { display_id: order.display_id, phone: PHONE };
+        for (let i = 0; i < 120; i++) {
+          expect((await lookup(body, "198.51.100.90")).status).toBe(200);
+        }
+        const blocked = await lookup(body, "198.51.100.90");
+        expect(blocked.status).toBe(429);
+        expect(blocked.headers["retry-after"]).toBe("900");
+        expect((await lookup(body, "198.51.100.91")).status).toBe(200);
+      });
+
+      it("429 after 5 failed tries for one phone in a day (walking through order numbers)", async () => {
+        const { order, lookup } = await setup();
+        for (let i = 1; i <= 5; i++) {
           const res = await lookup(
             { display_id: order.display_id + i, phone: PHONE },
             `198.51.100.${i}`,

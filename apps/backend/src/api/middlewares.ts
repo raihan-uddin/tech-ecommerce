@@ -286,12 +286,14 @@ export default defineMiddlewares({
     },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).
     // 15 min: 30 per IP (shared mobile IPs) and 5 per order number, so a phone cannot be guessed
-    // for a known order. 24 h: 10 per phone, so the (sequential) order numbers of a known phone
-    // cannot be walked through from many IPs.
+    // for a known order. 24 h: 5 per phone, so the (sequential) order numbers of a known phone
+    // cannot be walked through from many IPs. Before both: 120 requests of any kind per IP in
+    // 15 min, so right answers cannot be polled without limit either.
     {
       matcher: "/store/orders/lookup",
       methods: ["POST"],
       middlewares: [
+        rateLimit({ name: "order-lookup-all", windowSec: 900, perIp: 120 }),
         rateLimit({
           name: "order-lookup",
           windowSec: 900,
@@ -307,7 +309,7 @@ export default defineMiddlewares({
           name: "order-lookup-phone",
           windowSec: 86400,
           perIp: 200,
-          perIdentifier: 10,
+          perIdentifier: 5,
           countStatuses: [400, 404],
           identifiers: (req) => [lookupInput(req.body).phone],
         }),

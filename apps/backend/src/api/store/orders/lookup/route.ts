@@ -15,6 +15,9 @@ export const OrderLookupBody = z.object({
   phone: z.string().max(40),
 });
 
+/** Only recent orders can be looked up: an old order number + phone pair stops working. */
+export const LOOKUP_MAX_AGE_DAYS = 60;
+
 type Row = TrackingOrderRow & {
   created_at: string | Date;
   shipping_address?: { phone?: string | null } | null;
@@ -24,8 +27,9 @@ type Row = TrackingOrderRow & {
  * POST /store/orders/lookup {display_id, phone} (#710): a guest's order status and courier
  * tracking, by order number + the phone given at checkout. Rate-limited in middlewares.ts.
  *
- * - One answer for every failure (unknown number, wrong phone, unusable input): 404, so the route
- *   does not tell which order numbers exist.
+ * - One answer for every failure (unknown number, wrong phone, unusable input, an order older
+ *   than LOOKUP_MAX_AGE_DAYS, a draft order): 404, so the route does not tell which order
+ *   numbers exist.
  * - No personal data: status, courier, tracking number and link, dates. No name, address, email
  *   or items, and **no order id** (core `GET /store/orders/:id` answers anyone who has the id).
  */
@@ -38,7 +42,11 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       entity: "order",
       fields: [...TRACKING_FIELDS, "created_at", "shipping_address.phone"],
       // The generated filter type takes display_id as text; the column is an integer.
-      filters: { display_id: displayId as unknown as string },
+      filters: {
+        display_id: displayId as unknown as string,
+        is_draft_order: false,
+        created_at: { $gte: new Date(Date.now() - LOOKUP_MAX_AGE_DAYS * 86_400_000) },
+      },
     });
     order = (data as unknown as Row[]).find(
       (o) => normalizeBdMobile(o.shipping_address?.phone ?? "") === phone,

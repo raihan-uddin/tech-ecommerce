@@ -143,7 +143,9 @@ test("a wrong phone and a wrong number get the same message; then a rate-limit m
   }
   await submit.click();
   await expect(
-    main.getByText("Too many attempts. Please wait 15 minutes and try again."),
+    main.getByText(
+      "Too many attempts. Please wait 15 minutes and try again, sign in to see your orders, or call us.",
+    ),
   ).toBeVisible();
 });
 

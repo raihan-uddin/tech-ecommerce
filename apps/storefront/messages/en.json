@@ -484,7 +484,7 @@
     "required": "This field is required.",
     "submit": "Track order",
     "notFound": "We could not find an order with this order number and mobile number. Check both and try again, or call us.",
-    "rate": "Too many attempts. Please wait {minutes} minutes and try again.",
+    "rate": "Too many attempts. Please wait {minutes} minutes and try again, sign in to see your orders, or call us.",
     "error": "Something went wrong. Please try again or call us."
   },
   "account": {
