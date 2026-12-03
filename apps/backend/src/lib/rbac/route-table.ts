@@ -206,7 +206,7 @@ export const ROUTE_TABLE: Rule[] = [
     need: key("integrations.keys.view_status"),
   },
   { methods: ["POST"], path: "/admin/integrations/:slug", need: key("integrations.keys.edit") },
-  { methods: ["GET"], path: "/admin/couriers", need: key("orders.view") },
+  { methods: ["GET"], path: "/admin/couriers", need: any("orders.view", "settings.view") },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
   { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },

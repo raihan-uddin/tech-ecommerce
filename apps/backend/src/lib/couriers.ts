@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { safeUrl } from "./email/templates";
+import { COURIER_SLUGS } from "./settings/schemas";
 
 /**
  * Manual courier booking (#624): staff book on the courier's portal and enter the courier and
@@ -7,15 +8,20 @@ import { safeUrl } from "./email/templates";
  * backend's shipment hook from `additional_data.courier`); the tracking number and URL are core
  * fulfilment labels.
  */
-export const COURIERS = [
-  { code: "pathao", name: "Pathao" },
-  { code: "steadfast", name: "Steadfast" },
-  { code: "redx", name: "RedX" },
-  { code: "paperfly", name: "Paperfly" },
-  { code: "ecourier", name: "eCourier" },
-  { code: "sundarban", name: "Sundarban Courier" },
+const NAMES: Record<string, string> = {
+  pathao: "Pathao",
+  steadfast: "Steadfast",
+  redx: "RedX",
+  paperfly: "Paperfly",
+  ecourier: "eCourier",
+  sundarban: "Sundarban Courier",
+};
+
+/** The courier list: slugs from the shared settings package (one source), plus "Other". */
+export const COURIERS: readonly { code: string; name: string }[] = [
+  ...COURIER_SLUGS.map((code) => ({ code, name: NAMES[code] ?? code })),
   { code: "other", name: "Other" },
-] as const;
+];
 
 /** Display name for a stored courier (code or name, any case); unknown text is shown as typed. */
 export function courierName(value: unknown): string | null {

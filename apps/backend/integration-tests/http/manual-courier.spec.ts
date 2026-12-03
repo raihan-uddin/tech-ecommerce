@@ -205,6 +205,29 @@ medusaIntegrationTestRunner({
         expect((await track(other)).status).toBe(404);
       });
 
+      it("GET /admin/couriers: shared slugs + Other, for orders.view or settings.view", async () => {
+        const container = getContainer();
+        const accounts = await staffUser(container, "accounts"); // settings.view
+        const writer = await staffUser(container, "writer"); // neither
+        const res = await api.get("/admin/couriers", opts(accounts.headers));
+        expect(res.status).toBe(200);
+        expect(res.data.couriers.map((c: { code: string }) => c.code)).toEqual([
+          "pathao",
+          "steadfast",
+          "redx",
+          "paperfly",
+          "ecourier",
+          "sundarban",
+          "other",
+        ]);
+        expect(res.data.couriers[0]).toEqual({
+          code: "pathao",
+          name: "Pathao",
+          tracking_url_template: TEMPLATE,
+        });
+        expect((await api.get("/admin/couriers", opts(writer.headers))).status).toBe(403);
+      });
+
       it("pickup order marked ready → one ready-for-pickup email and status", async () => {
         const container = getContainer();
         const first = await placeOrder(api, container, {
