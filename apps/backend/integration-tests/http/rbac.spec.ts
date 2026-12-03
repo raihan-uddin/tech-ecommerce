@@ -267,6 +267,23 @@ medusaIntegrationTestRunner({
           }
         });
 
+        it("every denial logs one [rbac] denied line, without bodies or query strings", async () => {
+          const logger = getContainer().resolve(ContainerRegistrationKeys.LOGGER);
+          const warn = jest.spyOn(logger, "warn");
+          const sales = await staffUser(getContainer(), "sales_showroom");
+          await call("post", "/admin/customers/export?email=x@y.z", sales.headers, {
+            secret_note: "do-not-log",
+          });
+          const lines = warn.mock.calls
+            .map((c) => String(c[0]))
+            .filter((l) => l.includes("[rbac]"));
+          warn.mockRestore();
+          expect(lines).toEqual([
+            `[rbac] denied user=${sales.user.id} role=sales_showroom POST /admin/customers/export required=customers.export status=403`,
+          ]);
+          expect(lines.join("")).not.toMatch(/do-not-log|x@y\.z/);
+        });
+
         it("fallback: unmapped routes are Owner only, in any case", async () => {
           const manager = await staffUser(getContainer(), "manager");
           const owner = await staffUser(getContainer(), "owner");
@@ -380,12 +397,43 @@ medusaIntegrationTestRunner({
           );
           expect(cancel.status).toBe(403);
           expect(cancel.data.required).toEqual(["orders.edit", "refunds.create"]);
+
+          // G1: free delivery on a draft order is a price change too.
+          const sales = await staffUser(container, "sales_showroom");
+          const shipping = await call(
+            "post",
+            "/admin/draft-orders/order_x/edit/shipping-methods",
+            sales.headers,
+            { shipping_option_id: "so_x", amount: 0 },
+          );
+          expect(shipping.status).toBe(403);
+          expect(shipping.data.required).toEqual(["orders.create", "prices.edit"]);
+        });
+
+        it("G2: only roles with customers.export may export orders", async () => {
+          const container = getContainer();
+          for (const role of [
+            "warehouse_stock",
+            "support_readonly",
+            "sales_showroom",
+            "order_manager",
+          ]) {
+            const user = await staffUser(container, role);
+            expect([
+              role,
+              (await call("post", "/admin/orders/export", user.headers)).status,
+            ]).toEqual([role, 403]);
+          }
+          const accounts = await staffUser(container, "accounts");
+          expect((await call("post", "/admin/orders/export", accounts.headers)).status).not.toBe(
+            403,
+          );
         });
 
         it("M2: roles without customers.export see the first 200 customers and orders only", async () => {
           const sales = await staffUser(getContainer(), "sales_showroom");
           const accounts = await staffUser(getContainer(), "accounts");
-          for (const list of ["/admin/customers", "/admin/orders"]) {
+          for (const list of ["/admin/customers", "/admin/orders", "/admin/draft-orders"]) {
             expect((await call("get", `${list}?offset=150&limit=50`, sales.headers)).status).toBe(
               200,
             );
