@@ -13,6 +13,7 @@ const p = (erp_id: number, over: Partial<MergedProduct> = {}): MergedProduct =>
     category: { handle: "nvr", path: "recorder/nvr" },
     stock: { erp_raw: 10, erp_clamped: 10, trusted: false },
     prices: { cash: 98765, cash_erp: 98765, card: null, cost: 87654 },
+    metadata: {},
     ...over,
   }) as MergedProduct;
 
@@ -76,10 +77,38 @@ describe("count import (#629)", () => {
       [7, "not_a_whole_number"],
     ]);
     expect(r.levels).toEqual([
-      { sku: "SKU-1", erp_id: 1, location: "showroom", status: "problem", quantity: null },
-      { sku: "SKU-2", erp_id: 2, location: "showroom", status: "problem", quantity: null },
-      { sku: "SKU-3", erp_id: 3, location: "showroom", status: "problem", quantity: null },
-      { sku: "SKU-5", erp_id: 5, location: "showroom", status: "not_counted", quantity: 0 },
+      {
+        sku: "SKU-1",
+        erp_id: 1,
+        location: "showroom",
+        status: "problem",
+        quantity: null,
+        unpublish: false,
+      },
+      {
+        sku: "SKU-2",
+        erp_id: 2,
+        location: "showroom",
+        status: "problem",
+        quantity: null,
+        unpublish: false,
+      },
+      {
+        sku: "SKU-3",
+        erp_id: 3,
+        location: "showroom",
+        status: "problem",
+        quantity: null,
+        unpublish: false,
+      },
+      {
+        sku: "SKU-5",
+        erp_id: 5,
+        location: "showroom",
+        status: "not_counted",
+        quantity: 0,
+        unpublish: false,
+      },
     ]);
     expect(r.recount).toEqual(["SKU-1", "SKU-2", "SKU-3"]);
     expect(r.notCounted).toEqual(["SKU-5"]);
@@ -112,6 +141,25 @@ describe("count import (#629)", () => {
       ["SKU-3", "counted", 0],
     ]);
     expect(validateCount(rows, products, "Showroom")).toEqual(a);
+  });
+
+  it("unpublishes discontinued products at 0 stock, never in-stock or unknown ones (lead, 3 Dec)", () => {
+    const disc = { metadata: { manufacturer_discontinued: true as const } };
+    const list = [p(1, disc), p(2, disc), p(3, disc), p(4, disc), p(5)];
+    const r = validateCount(
+      [row(2, "SKU-1", "0"), row(3, "SKU-2", "3"), row(4, "SKU-4", "x"), row(5, "SKU-5", "0")],
+      list,
+      "showroom",
+    );
+    // 1 counted 0, 3 not counted (0): unpublish. 2 in stock, 4 a problem, 5 not discontinued: keep.
+    expect(r.levels.map((l) => [l.sku, l.unpublish])).toEqual([
+      ["SKU-1", true],
+      ["SKU-2", false],
+      ["SKU-3", true],
+      ["SKU-4", false],
+      ["SKU-5", false],
+    ]);
+    expect(r.unpublishDiscontinued).toEqual(["SKU-1", "SKU-3"]);
   });
 
   it("flags counts that differ from ERP stock by more than 20%", () => {

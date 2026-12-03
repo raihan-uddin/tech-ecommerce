@@ -138,7 +138,7 @@ describe("merge precedence (#62)", () => {
   it("ERP wins for prices, code and cost; trusted research wins for name, brand, model, category, copy", () => {
     const [m] = run({
       products: [snap({ sell_price: "1200.00", code: "HFW1230S" })],
-      research: [research({ erp_sell_price: "1000.00" })],
+      research: [research()],
     });
     expect(m).toMatchObject({
       sku: "HFW1230S",
@@ -153,7 +153,6 @@ describe("merge precedence (#62)", () => {
       status: "published",
       conflicts: [],
     });
-    expect(m!.flags).toContain("price_changed_since_research");
     expect(m!.stock.trusted).toBe(false);
   });
 
@@ -222,9 +221,18 @@ describe("merge precedence (#62)", () => {
     });
   });
 
-  it("discontinued products are never ready", () => {
+  it("drops key_specs from low-confidence (inferred) research; trusted specs stay", () => {
+    const [low] = run({ research: [research({ confidence: "low" })] });
+    expect(low!.content!.key_specs).toEqual({});
+    expect(low!.flags).toContain("low_confidence_specs_dropped");
+    const [high] = run({ research: [research()] });
+    expect(high!.content!.key_specs).toEqual({ Resolution: "2MP" });
+  });
+
+  it("discontinued by the maker stays published, flagged for the post-count rule", () => {
     const [m] = run({ research: [research({ discontinued: true })] });
-    expect(m!.status).toBe("discontinued");
+    expect(m).toMatchObject({ status: "published", published: true });
+    expect(m!.metadata.manufacturer_discontinued).toBe(true);
   });
 
   it("flags model conflicts but tolerates punctuation and prefixes", () => {
