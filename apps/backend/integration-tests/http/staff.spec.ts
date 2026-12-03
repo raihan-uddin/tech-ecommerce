@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner, TestEventUtils } from "@medusajs/test-utils";
 import { Modules } from "@medusajs/framework/utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -10,6 +11,8 @@ import { staffUser } from "../helpers/staff";
 jest.setTimeout(180 * 1000);
 
 const ok = { validateStatus: () => true };
+// Built at run time: a throwaway login for the throwaway test database, never a real secret.
+const TEST_PW = "test-pw-" + randomUUID();
 
 medusaIntegrationTestRunner({
   env: {},
@@ -26,11 +29,15 @@ medusaIntegrationTestRunner({
       const invite = (body: object, headers: object) =>
         api.post("/admin/staff/invites", body, { headers, ...ok });
 
+      /** The invite token, as the invite email would carry it. */
+      const tokenOf = async (inviteId: string) =>
+        (await getContainer().resolve(Modules.USER).retrieveInvite(inviteId)).token;
+
       /** Registers an emailpass identity and accepts the invite with it (as the admin UI does). */
       async function accept(token: string, email: string, bodyEmail?: string) {
         const reg = await api.post(
           "/auth/user/emailpass/register",
-          { email, password: "s3cret-Pass!" },
+          { email, password: TEST_PW },
           ok,
         );
         expect(reg.status).toBe(200);
@@ -122,7 +129,8 @@ medusaIntegrationTestRunner({
           actor_role: "manager",
           after: { email: "rafiq@shop.test", role: "warehouse_stock" },
         });
-        expect(JSON.stringify(entries[0]!.after)).not.toContain(res.data.invite.token);
+        expect(res.data.invite).not.toHaveProperty("token"); // the invite email carries it
+        expect(JSON.stringify(entries[0]!.after)).not.toContain(await tokenOf(res.data.invite.id));
       });
 
       it("accepting the invite gives the recorded role, with the invited email", async () => {
@@ -130,7 +138,11 @@ medusaIntegrationTestRunner({
         const owner = await staffUser(container, "owner");
         const res = await invite({ email: "writer@shop.test", role: "writer" }, owner.headers);
         // The accepting client tries another email: the account still gets the invited one.
-        const user = await accept(res.data.invite.token, "writer@shop.test", "boss@shop.test");
+        const user = await accept(
+          await tokenOf(res.data.invite.id),
+          "writer@shop.test",
+          "boss@shop.test",
+        );
         expect(user.email).toBe("writer@shop.test");
         expect(await rbac.getAccess(user.id)).toMatchObject({ role: "writer", disabled: false });
 
@@ -142,6 +154,15 @@ medusaIntegrationTestRunner({
       it("an invite made through core /admin/invites (metadata) gives no role", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");
+        const manager = await staffUser(container, "manager");
+        // Managers must use /admin/staff/invites (role checked); core invites need staff.manage.
+        const viaCore = await api.post(
+          "/admin/invites",
+          { email: "m@shop.test" },
+          { headers: manager.headers, ...ok },
+        );
+        expect(viaCore.status).toBe(403);
+        expect(viaCore.data.required).toEqual(["staff.manage"]);
         const core = await api.post(
           "/admin/invites",
           { email: "sneaky@shop.test", metadata: { role: "owner" } },
@@ -156,7 +177,7 @@ medusaIntegrationTestRunner({
         const container = getContainer();
         const owner = await staffUser(container, "owner");
         const res = await invite({ email: "dev@shop.test", role: "developer" }, owner.headers);
-        const user = await accept(res.data.invite.token, "dev@shop.test");
+        const user = await accept(await tokenOf(res.data.invite.id), "dev@shop.test");
         expect(await rbac.getAccess(user.id)).toMatchObject({ role: "developer", disabled: true });
       });
     });
