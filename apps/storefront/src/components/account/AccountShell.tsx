@@ -4,7 +4,9 @@ import {
   IconChevronRight,
   IconHome,
   IconLogout,
+  IconMapPin,
   IconPackage,
+  IconUser,
 } from "@technova/ui/icons";
 import type { HttpTypes } from "@medusajs/types";
 import type { Locale } from "next-intl";
@@ -19,7 +21,7 @@ import { routes } from "../../lib/routes.ts";
 // dashboard and a "My account" back link on the other pages. Menu entries for features that are off at
 // launch (wishlist, alerts, points, warranty, quotations) are left out.
 
-export type AccountSection = "dashboard" | "orders";
+export type AccountSection = "dashboard" | "orders" | "addresses" | "profile";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -27,6 +29,8 @@ const focus =
 const SECTIONS = [
   { id: "dashboard", path: routes.account, Icon: IconHome },
   { id: "orders", path: routes.accountOrders, Icon: IconPackage },
+  { id: "addresses", path: routes.accountAddresses, Icon: IconMapPin },
+  { id: "profile", path: routes.accountProfile, Icon: IconUser },
 ] as const;
 
 export const customerName = (c: HttpTypes.StoreCustomer) =>

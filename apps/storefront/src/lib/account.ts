@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { localePath } from "../i18n/alternates.ts";
+import { toSavedAddress, type SavedAddress } from "./addresses.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "./backend-headers.ts";
 import { medusa } from "./medusa.ts";
 import { toOrderRow, type OrderRow, type Tracking } from "./orders.ts";
@@ -72,6 +73,16 @@ export const listOrders = cache(async (locale: Locale, path: string): Promise<Or
   );
   return orders.map(toOrderRow);
 });
+
+/** The customer's saved addresses, the default first (GET /store/customers/me/addresses). */
+export const listAddresses = cache(
+  async (locale: Locale, path: string): Promise<SavedAddress[]> => {
+    const { addresses } = await signedIn(locale, path, async () =>
+      medusa().store.customer.listAddress({ limit: 50 }, await backendClientHeaders()),
+    );
+    return addresses.map(toSavedAddress).sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+  },
+);
 
 export interface OrderDetail {
   order: HttpTypes.StoreOrder;

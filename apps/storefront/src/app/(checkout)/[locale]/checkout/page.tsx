@@ -3,7 +3,11 @@ import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { CheckoutSteps } from "../../../../components/cart/CheckoutSteps.tsx";
-import { CheckoutForm } from "../../../../components/checkout/CheckoutForm.tsx";
+import {
+  CheckoutForm,
+  type CheckoutDefaults,
+} from "../../../../components/checkout/CheckoutForm.tsx";
+import { currentCustomer, listAddresses } from "../../../../lib/account.ts";
 import { getCart } from "../../../../lib/cart.ts";
 import { toCartView } from "../../../../lib/cart-view.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
@@ -13,8 +17,31 @@ import { DELIVERY_DHAKA, DELIVERY_OUTSIDE } from "../../../../lib/checkout.ts";
 import { addressLine, getBusinessSettings } from "../../../../lib/data/settings.ts";
 import { routes } from "../../../../lib/routes.ts";
 
-// Checkout /checkout (#204-#209; T-07 198:7688, M08 30:15107, M40 171:1251). Guest checkout at
-// launch. Delivery fees and payment methods are read live for this cart (never hard-coded).
+// Checkout /checkout (#204-#209; T-07 198:7688, M08 30:15107, M40 171:1251). Guests can check
+// out; a signed-in customer's details and default saved address are filled in (#222). Delivery
+// fees and payment methods are read live for this cart (never hard-coded).
+
+/** Starting values for a signed-in customer: their default address, else just name and number. */
+async function customerDefaults(locale: Locale): Promise<CheckoutDefaults | undefined> {
+  const customer = await currentCustomer();
+  if (!customer) return undefined;
+  const saved = (await listAddresses(locale, routes.checkout)).find((a) => a.isDefault);
+  return {
+    name: saved?.name || [customer.first_name, customer.last_name].filter(Boolean).join(" "),
+    phone: saved?.phone || (customer.phone ?? ""),
+    email: customer.email ?? "",
+    ...(saved?.division && saved.district
+      ? {
+          address: {
+            division: saved.division,
+            district: saved.district,
+            area: saved.area,
+            line: saved.line,
+          },
+        }
+      : {}),
+  };
+}
 
 type Props = PageProps<"/[locale]/checkout">;
 
@@ -30,12 +57,13 @@ export default async function CheckoutPage({ params }: Props) {
   const raw = await getCart();
   if (!raw?.items?.length) redirect(href(routes.cart, locale));
   const cart = toCartView(raw);
-  const [t, tCart, choices, payment, settings] = await Promise.all([
+  const [t, tCart, choices, payment, settings, defaults] = await Promise.all([
     getTranslations({ locale, namespace: "checkout" }),
     getTranslations({ locale, namespace: "cart" }),
     listShippingChoices(cart.id),
     getPaymentMethods(cart.id),
     getBusinessSettings(),
+    customerDefaults(locale),
   ]);
   const inside = choices.find((c) => c.code === DELIVERY_DHAKA);
   const outside = choices.find((c) => c.code === DELIVERY_OUTSIDE);
@@ -60,6 +88,7 @@ export default async function CheckoutPage({ params }: Props) {
           delivery: payment.by_shipping.delivery[0]?.code,
           pickup: payment.by_shipping.pickup[0]?.code,
         }}
+        defaults={defaults}
         legalPages={{
           terms: hasContentPage("terms", locale),
           privacy: hasContentPage("privacy", locale),
