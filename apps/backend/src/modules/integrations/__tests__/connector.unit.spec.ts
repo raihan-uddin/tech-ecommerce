@@ -46,6 +46,7 @@ describe("integration connectors (#432)", () => {
     expect(view.fields.find((f) => f.key === "api_key")).toEqual({
       key: "api_key",
       label: "API key",
+      label_bn: "API কী",
       secret: true,
       required: true,
       value: "••••WXYZ",

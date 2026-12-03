@@ -47,6 +47,7 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
   return (
     <Container className="divide-y p-0">
       <PageHeader
+        level="h2"
         langSwitch={false}
         title={{ en: "Search engines (SEO)", bn: "সার্চ ইঞ্জিন (SEO)" }}
         help={{

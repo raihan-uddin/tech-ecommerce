@@ -11,14 +11,17 @@ import {
   Text,
   Textarea,
   toast,
+  usePrompt,
 } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
+import { formatTaka } from "../lib/money";
 import {
   callBy,
+  cashToRecord,
   codCallBody,
   COD_OUTCOMES,
   codCalls,
@@ -39,6 +42,7 @@ import {
   type Courier,
   type Fulfillment,
   type Metadata,
+  type Payment,
 } from "../lib/orders";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
@@ -48,12 +52,15 @@ type OrderView = {
   metadata: Metadata;
   fulfillments?: Fulfillment[];
   shipping_methods?: { shipping_option_id?: string | null }[];
-  payment_collections?: { payment_sessions?: { provider_id: string }[] }[];
+  payment_collections?: {
+    payment_sessions?: { provider_id: string }[];
+    payments?: Payment[];
+  }[];
 };
 type Loaded = { order: OrderView; pickup: boolean; cod: boolean; me: string };
 
 const FIELDS =
-  "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions";
+  "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments";
 
 async function load(id: string): Promise<Loaded> {
   const [{ order }, { user }] = await Promise.all([
@@ -299,7 +306,7 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
                   href={l.tracking_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-ui-fg-interactive"
+                  className="text-ui-fg-interactive-hover hover:underline"
                 >
                   {t({ en: "Track", bn: "ট্র্যাক করুন" })}
                 </a>
@@ -325,6 +332,76 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
           bn='আগে ওপরে "Fulfill items" দিয়ে পণ্য প্যাক করুন, তারপর কুরিয়ার বুক করুন।'
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * Cash on Delivery money (#801): after delivery the payment is still only authorised, and nothing
+ * on Medusa's page asks for it. This records the cash with the core capture route (audited).
+ */
+function CashSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
+  const { lang, t } = useLang();
+  const prompt = usePrompt();
+  const qc = useQueryClient();
+  const { order } = data;
+  const due = cashToRecord(
+    order.fulfillments,
+    (order.payment_collections ?? []).flatMap((c) => c.payments ?? []),
+  );
+  const capture = useMutation({
+    mutationFn: (p: Payment) => apiPost(`/admin/payments/${p.id}/capture`, {}),
+    onSuccess: () => {
+      toast.success(t({ en: "Cash recorded", bn: "ক্যাশ পাওয়ার তথ্য সেভ হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  if (!due.length) return null;
+  async function confirm(p: Payment) {
+    const amount = formatTaka(p.amount);
+    const ok = await prompt({
+      variant: "confirmation",
+      title: t({ en: `Cash received: ${amount}?`, bn: `${amount} ক্যাশ পেয়েছেন?` }),
+      description: t({
+        en: "Confirm only when the shop has the money. This marks the order as paid and cannot be undone here.",
+        bn: "টাকা দোকানে পৌঁছালে তবেই নিশ্চিত করুন। অর্ডারটি পেইড হিসেবে মার্ক হবে, এখান থেকে আর বদলানো যাবে না।",
+      }),
+      confirmText: t({ en: "Cash received", bn: "ক্যাশ পেয়েছি" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) capture.mutate(p);
+  }
+  return (
+    <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
+      <div className="flex items-center justify-between">
+        <Text weight="plus">
+          {t({ en: "Cash on Delivery money", bn: "ক্যাশ অন ডেলিভারির টাকা" })}
+        </Text>
+        <Badge size="2xsmall" color="orange">
+          {t({ en: "Not recorded yet", bn: "এখনো রেকর্ড হয়নি" })}
+        </Badge>
+      </div>
+      <Help
+        en="The order is delivered. Record the cash once the courier or the customer has paid the shop."
+        bn="অর্ডার ডেলিভারি হয়েছে। কুরিয়ার বা গ্রাহক দোকানে টাকা দিলে ক্যাশ রেকর্ড করুন।"
+      />
+      {canEdit &&
+        due.map((p) => (
+          <Button
+            key={p.id}
+            size="small"
+            className="self-start"
+            disabled={capture.isPending}
+            onClick={() => confirm(p)}
+          >
+            {t({
+              en: `Cash received (${formatTaka(p.amount)})`,
+              bn: `ক্যাশ পেয়েছি (${formatTaka(p.amount)})`,
+            })}
+          </Button>
+        ))}
     </div>
   );
 }
@@ -422,7 +499,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const note = d && customerNote(d.order.metadata);
   return (
     <Container className="divide-y p-0">
-      <PageHeader title={{ en: "Order handling", bn: "অর্ডার হ্যান্ডলিং" }} />
+      <PageHeader title={{ en: "Order handling", bn: "অর্ডার হ্যান্ডলিং" }} level="h2" />
       {q.isError && (
         <div className="px-6 py-4">
           <Text size="small" className="text-ui-fg-error">
@@ -438,6 +515,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         ) : (
           <CourierSection data={d} canFulfil={can("orders.fulfil")} />
         ))}
+      {d && d.cod && <CashSection data={d} canEdit={can("orders.edit")} />}
     </Container>
   );
 };

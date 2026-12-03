@@ -206,6 +206,8 @@ export function settingsAccess(me: MyPermissions | undefined) {
 export type IntegrationField = {
   key: string;
   label: string;
+  /** Missing from a server older than this screen: the English label is shown. */
+  label_bn?: string;
   secret: boolean;
   required: boolean;
   value: string | null; // secrets arrive masked (••••1234)
