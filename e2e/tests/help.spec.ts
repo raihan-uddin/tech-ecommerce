@@ -30,8 +30,10 @@ test("faq: accordion opens from the keyboard, all answers are in the HTML, charg
 }) => {
   await page.goto("/faq");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Frequently asked questions");
-  const summary = page.getByText("Do you give refunds?", { exact: true });
-  const details = page.locator("details", { has: summary });
+  const details = page.locator("main details", {
+    has: page.getByText("Do you give refunds?", { exact: true }),
+  });
+  const summary = details.locator("summary");
   await expect(details).not.toHaveAttribute("open", "");
   // The answer is in the DOM before the item is opened.
   expect(await page.content()).toContain("we do not give refunds");
@@ -42,7 +44,7 @@ test("faq: accordion opens from the keyboard, all answers are in the HTML, charg
   await page.keyboard.press("Enter");
   await expect(details).not.toHaveAttribute("open", "");
   // Delivery charges come from admin settings (the mock has them), never from the text.
-  const cost = page.locator("details", { hasText: "How much does delivery cost?" });
+  const cost = page.locator("main details", { hasText: "How much does delivery cost?" });
   await expect(cost).toContainText("outside Dhaka");
   expect(await page.content()).not.toContain("{{");
 });
@@ -53,7 +55,7 @@ test("faq: FAQPage JSON-LD is valid and matches the visible questions", async ({
   const faq = scripts.map((s) => JSON.parse(s)).find((d) => d["@type"] === "FAQPage");
   expect(faq).toBeTruthy();
   expect(jsonLdProblems(faq)).toEqual([]);
-  const visible = await page.locator("details > summary").allTextContents();
+  const visible = await page.locator("main details > summary").allTextContents();
   expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(visible.map((v) => v.trim()));
 });
 
@@ -91,7 +93,9 @@ test("contact form: validation, then a success state", async ({ page }) => {
   const form = page.getByRole("form", { name: "Send us a message" });
   await form.getByRole("button", { name: "Send message" }).click();
   await expect(form.getByText("Fill in this box").first()).toBeVisible();
-  await expect(form.getByText("Give a mobile number or an email so we can reply")).toBeVisible();
+  await expect(
+    form.getByRole("alert").filter({ hasText: "Give a mobile number or an email so we can reply" }),
+  ).toBeVisible();
 
   await form.getByLabel("Your name").fill("Rahim Uddin");
   await form.getByLabel("Mobile number").fill("01712345678");

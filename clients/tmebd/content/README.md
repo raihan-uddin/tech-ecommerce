@@ -21,6 +21,8 @@ These are the info and policy pages for the 10 Dec 2026 launch. The owner can ch
 | Privacy policy                                          | [privacy.en.md](privacy.en.md)         | [privacy.bn.md](privacy.bn.md)         | `/privacy`     |
 | Terms and conditions                                    | [terms.en.md](terms.en.md)             | [terms.bn.md](terms.bn.md)             | `/terms`       |
 | Order tracking help (text shown with the tracking form) | [track-order.en.md](track-order.en.md) | [track-order.bn.md](track-order.bn.md) | `/track-order` |
+| Help Center (links to the pages above, contact details) | [help.en.md](help.en.md)               | [help.bn.md](help.bn.md)               | `/help`        |
+| FAQ (accordion + FAQPage JSON-LD)                       | [faq.en.md](faq.en.md)                 | [faq.bn.md](faq.bn.md)                 | `/faq`         |
 
 Bangla pages use the same English slug under `/bn` (`/bn/delivery`), per `docs/l10n/glossary.md` §7.
 
@@ -65,4 +67,21 @@ Bangla pages use the same English slug under `/bn` (`/bn/delivery`), per `docs/l
 5. Company history and facts for About us (founding year, brands they are authorised for).
 6. A native-speaker check of the Bangla wording.
 
-Not drafted here (in #626 but not in the fixed slug list): FAQ and a separate Store pickup page. Pickup is covered on the Delivery page and payment on How to buy.
+Not drafted here: a separate Store pickup page. Pickup is covered on the Delivery page and payment on How to buy.
+
+## FAQ format (`faq.<locale>.md`, issues 527 and 249)
+
+The `faq` page is shown as an accordion, and its questions go into FAQPage structured data (Google shows every question and answer on the page, so write nothing in the Markdown that you would not want visible).
+
+- `# Title` and any text before the first `##` is the intro.
+- `## Topic` starts a group of questions.
+- `### Question` is one question: **plain text**, no bold, links or placeholders. Everything up to the next heading is the answer (paragraphs, lists, bold and links are fine; **no tables**).
+- Keep the same questions in the same order in the English and Bangla files (a test checks the count).
+- A line with an empty setting placeholder is left out. A question left with no answer is hidden, so put a charge on its own line (as the delivery-cost answer does) and the rest of the answer stays.
+- Charges and contact details are placeholders, never typed in. The answers must say what the policy pages above say: change both together.
+
+The `help` page is ordinary Markdown (links and contact placeholders).
+
+## Contact form
+
+`/contact` shows the page text and, below it, a message form (name, mobile number or email, optional order number, message). It posts to the backend `POST /store/contact`, which emails the "new order" alert recipients (Admin → Settings) through the email connector. Nothing is stored. With no email connector or no recipient set, the form still says "sent" but no email goes out (a warning is logged): fill in both before launch.
