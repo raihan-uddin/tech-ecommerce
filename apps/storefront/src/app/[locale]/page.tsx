@@ -14,7 +14,6 @@ import { listCategories } from "../../lib/data/categories.ts";
 import { listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, pickL10n } from "../../lib/data/settings.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
-import { routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
 
@@ -111,7 +110,6 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         websiteJsonLd({
           name,
           home: localeUrl("/", locale, origin),
-          search: localeUrl(routes.search, locale, origin),
         }),
       )}
       <Hero

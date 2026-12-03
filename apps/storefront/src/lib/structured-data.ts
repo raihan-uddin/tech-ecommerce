@@ -1,6 +1,6 @@
 import type { BusinessSettings } from "./data/settings.ts";
 
-// Home page JSON-LD (technical-seo-spec §4, #263): Organization and WebSite + SearchAction.
+// Home page JSON-LD (technical-seo-spec §4, #263): Organization and WebSite.
 // Contact details come from admin settings (#367) only; missing ones are left out.
 
 export function organizationJsonLd({
@@ -38,25 +38,10 @@ export function organizationJsonLd({
   };
 }
 
-/** `home` and `search` are absolute URLs in the page's locale. */
-export function websiteJsonLd({
-  name,
-  home,
-  search,
-}: {
-  name: string;
-  home: string;
-  search: string;
-}) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    name,
-    url: home,
-    potentialAction: {
-      "@type": "SearchAction",
-      target: { "@type": "EntryPoint", urlTemplate: `${search}?q={search_term_string}` },
-      "query-input": "required name=search_term_string",
-    },
-  };
+/**
+ * WebSite with the site name (Google's site-name source). No SearchAction: Google retired the
+ * sitelinks search box, and #263 asks not to promise one.
+ */
+export function websiteJsonLd({ name, home }: { name: string; home: string }) {
+  return { "@context": "https://schema.org", "@type": "WebSite", name, url: home };
 }

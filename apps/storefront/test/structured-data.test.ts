@@ -44,21 +44,12 @@ describe("organizationJsonLd", () => {
 });
 
 describe("websiteJsonLd", () => {
-  it("SearchAction points at the search page in the page's locale", () => {
-    expect(
-      websiteJsonLd({
-        name: "Shop",
-        home: "https://shop.test/bn",
-        search: "https://shop.test/bn/search",
-      }),
-    ).toMatchObject({
+  it("site name and home URL in the page's locale, no search box promise", () => {
+    expect(websiteJsonLd({ name: "Shop", home: "https://shop.test/bn" })).toEqual({
+      "@context": "https://schema.org",
       "@type": "WebSite",
+      name: "Shop",
       url: "https://shop.test/bn",
-      potentialAction: {
-        "@type": "SearchAction",
-        target: { urlTemplate: "https://shop.test/bn/search?q={search_term_string}" },
-        "query-input": "required name=search_term_string",
-      },
     });
   });
 });
