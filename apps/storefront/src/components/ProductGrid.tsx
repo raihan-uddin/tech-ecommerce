@@ -12,7 +12,7 @@ export type ProductT = Awaited<ReturnType<typeof getTranslations<"product">>>;
 const SIZES = "(min-width: 80rem) 232px, (min-width: 64rem) 22vw, (min-width: 48rem) 30vw, 46vw";
 
 /** Placeholder for products without a photo (`needs_photo`); the page is noindex for them. */
-function NoPhoto({ label }: { label: string }) {
+export function NoPhoto({ label }: { label: string }) {
   return (
     <span className="flex size-full flex-col items-center justify-center gap-2 bg-surface-page text-fg-muted">
       <IconCamera size={24} />
