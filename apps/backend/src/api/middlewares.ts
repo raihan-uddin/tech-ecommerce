@@ -116,6 +116,51 @@ function inviteEmailOnly(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
 
+/**
+ * A staff save of `seo_noindex` through the core product route makes the flag staff-owned: the
+ * loader's `seo_noindex_auto` reasons are deleted (empty string = remove, Medusa merges
+ * metadata), so neither a re-import nor `import:images` changes it afterwards (#65).
+ */
+export function staffOwnsNoindex(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  // Core validation may already have run (validatedBody) or not (body): mark both.
+  for (const b of [req.body, req.validatedBody]) {
+    const meta = (b as { metadata?: unknown } | undefined)?.metadata;
+    if (meta && typeof meta === "object" && !Array.isArray(meta) && "seo_noindex" in meta) {
+      (meta as Record<string, unknown>).seo_noindex_auto = "";
+    }
+  }
+  next();
+}
+
+/** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
+export function hideLoaderMetadata(
+  _req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const strip = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(strip);
+    if (!v || typeof v !== "object" || v instanceof Date) return v;
+    return Object.fromEntries(
+      Object.entries(v).map(([k, x]) => {
+        if (k === "metadata" && x && typeof x === "object" && !Array.isArray(x)) {
+          const rest = { ...(x as Record<string, unknown>) };
+          delete rest.seo_noindex_auto;
+          return [k, rest];
+        }
+        return [k, strip(x)];
+      }),
+    );
+  };
+  const json = res.json.bind(res);
+  res.json = (body: unknown) => json(strip(body));
+  next();
+}
+
 export default defineMiddlewares({
   routes: [
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
@@ -139,6 +184,7 @@ export default defineMiddlewares({
       middlewares: [requireKeys("refunds.create")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    { matcher: "/admin/products/:id", methods: ["POST"], middlewares: [staffOwnsNoindex] },
     {
       matcher: "/admin/users/:id/role",
       methods: ["POST"],
@@ -263,12 +309,16 @@ export default defineMiddlewares({
     { matcher: "/store/orders/*", middlewares: [stripPrivateOrderMetadata] },
     { matcher: "/store/customers/me/orders", middlewares: [stripPrivateOrderMetadata] },
     { matcher: "/store/customers/me/orders/*", middlewares: [stripPrivateOrderMetadata] },
-    // Stock state instead of the exact quantity (#182): stock_state, low_stock_qty when low.
-    { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields, addStoreStock] },
+    // Stock state instead of the exact quantity (#182); loader bookkeeping hidden (#65).
+    {
+      matcher: "/store/products",
+      methods: ["GET"],
+      middlewares: [addLinkedFields, addStoreStock, hideLoaderMetadata],
+    },
     {
       matcher: "/store/products/:id",
       methods: ["GET"],
-      middlewares: [addLinkedFields, addStoreStock],
+      middlewares: [addLinkedFields, addStoreStock, hideLoaderMetadata],
     },
   ],
 });
