@@ -2,7 +2,7 @@
 title: Order tracking help
 slug: track-order
 locale: en
-status: draft
+status: approved
 seo_title: "How to track your order | {{business.tradingName}}"
 seo_description: "Sign in to see the status of your {{business.tradingName}} order and its courier tracking number."
 ---
@@ -21,11 +21,9 @@ Orders placed without signing in are not listed in an account. For those, call u
 
 | Status           | Meaning                                                                                        |
 | ---------------- | ---------------------------------------------------------------------------------------------- |
-| Pending          | We have received your order. We will call you to confirm it.                                   |
-| Confirmed        | You confirmed the order by phone and we are preparing it.                                      |
-| Processing       | We are packing your order.                                                                     |
-| Shipped          | We handed the parcel to the courier. The **courier tracking number** is shown with your order. |
+| Processing       | We have received your order. We call you to confirm it, then prepare it.                       |
 | Ready for pickup | Your order is waiting for you at the showroom.                                                 |
+| Shipped          | We handed the parcel to the courier. The **courier tracking number** is shown with your order. |
 | Delivered        | You have received your order.                                                                  |
 | Cancelled        | The order was cancelled. Call us if you did not expect this.                                   |
 
@@ -36,5 +34,3 @@ When your order is shipped, we add the courier's name and tracking number to you
 ## Need help?
 
 Call {{contact.hotline}} with your order number. Opening hours: {{hours}}.
-
-**[TMEBD to confirm: status names match how staff will use them]**
