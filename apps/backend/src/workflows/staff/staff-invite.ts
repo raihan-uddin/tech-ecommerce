@@ -84,7 +84,6 @@ export const createStaffInviteWorkflow = createWorkflow("create-staff-invite", (
       id: invite.id,
       email: invite.email,
       role: input.role,
-      token: invite.token,
       expires_at: invite.expires_at,
       accepted: invite.accepted,
     })),
