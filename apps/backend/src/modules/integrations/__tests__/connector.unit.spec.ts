@@ -1,10 +1,16 @@
-import { encryptJson } from "../../../lib/secrets/encryption";
-import { applyValues } from "../../../workflows/integrations/update-connector";
+import { decryptSecret } from "../../../lib/secrets/encryption";
 import { CONNECTORS, connectorDef } from "../catalog";
-import { maskSecret, publicView, type ConnectorRow } from "../service";
+import {
+  encryptField,
+  maskSecret,
+  prepareValues,
+  publicView,
+  secretAad,
+  type ConnectorRow,
+} from "../service";
 
 const email = CONNECTORS.email!;
-const SECRET = "xkeysib-abcdefghijkl-WXYZ";
+const SECRET = "test-api-key-abcdefghijkl-WXYZ"; // obviously fake
 const ready = {
   provider: "brevo",
   mode: "sandbox",
@@ -16,7 +22,7 @@ const row = (over: Partial<ConnectorRow> = {}): ConnectorRow => ({
   id: "intc_1",
   slug: "email",
   settings: ready,
-  credentials: encryptJson({ api_key: SECRET }),
+  credentials: { api_key: encryptField("email", "api_key", SECRET) },
   last_test_at: null,
   last_test_ok: null,
   last_test_message: null,
@@ -35,7 +41,7 @@ describe("integration connectors (#432)", () => {
     const view = publicView("email", email, r);
     const json = JSON.stringify(view);
     expect(json).not.toContain("abcdefghijkl");
-    expect(json).not.toContain(r.credentials!);
+    expect(json).not.toContain(r.credentials!.api_key);
     expect(view.configured).toBe(true);
     expect(view.fields.find((f) => f.key === "api_key")).toEqual({
       key: "api_key",
@@ -56,30 +62,34 @@ describe("integration connectors (#432)", () => {
     );
   });
 
-  describe("applyValues", () => {
-    const current = { settings: { from_name: "Shop" }, secrets: { api_key: SECRET } };
+  it("refuses an envelope copied from another connector", () => {
+    const copied = row({ slug: "sms" }); // same ciphertext, different row
+    expect(() => publicView("sms", email, copied)).toThrow();
+  });
 
-    it("keeps a secret when it is blank, replaces it when given", () => {
-      expect(applyValues(email, current, { api_key: "  " })).toMatchObject({
-        secrets: { api_key: SECRET },
-        changed: [],
-        errors: [],
+  describe("prepareValues", () => {
+    it("encrypts secrets before they leave the route, bound to slug and field", () => {
+      const { secrets, settings, errors } = prepareValues("email", email, {
+        api_key: SECRET,
+        from_name: "Shop",
       });
-      expect(applyValues(email, current, { api_key: "xkeysib-new-key-0001" })).toMatchObject({
-        secrets: { api_key: "xkeysib-new-key-0001" },
-        changed: ["api_key"],
-      });
+      expect(errors).toEqual([]);
+      expect(settings).toEqual({ from_name: "Shop" });
+      expect(secrets.api_key).toMatch(/^enc:v1:/);
+      expect(JSON.stringify(secrets)).not.toContain("abcdefghijkl");
+      expect(decryptSecret(secrets.api_key!, { aad: secretAad("email", "api_key") })).toBe(SECRET);
     });
 
-    it("clears a blank non-secret field", () => {
-      expect(applyValues(email, current, { from_name: "" })).toMatchObject({
-        settings: {},
-        changed: ["from_name"],
+    it("blank secret = keep (not sent); blank setting = clear (null)", () => {
+      expect(prepareValues("email", email, { api_key: "  ", from_name: "" })).toEqual({
+        settings: { from_name: null },
+        secrets: {},
+        errors: [],
       });
     });
 
     it("validates each field and rejects unknown ones", () => {
-      const { errors } = applyValues(email, current, {
+      const { errors } = prepareValues("email", email, {
         from_email: "nope",
         mode: "production",
         password: "x",

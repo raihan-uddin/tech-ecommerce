@@ -5,7 +5,7 @@ import { BREVO_API, sendBrevoEmail, type BrevoConfig } from "../brevo";
 // Contract test for the Brevo provider (#487): the request we send and how we read the reply.
 // External API mocked with fixtures; never a real key or a real call.
 
-const KEY = "xkeysib-test-0000000000000000-ABCD";
+const KEY = "test-api-key-0000000000000000-ABCD";
 const cfg: BrevoConfig = {
   api_key: KEY,
   mode: "live",

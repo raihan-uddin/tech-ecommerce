@@ -1,12 +1,12 @@
 import { Migration } from "@medusajs/framework/mikro-orm/migrations";
 
-export class Migration20261203104040 extends Migration {
+export class Migration20261203105601 extends Migration {
   override async up(): Promise<void> {
     this.addSql(
       `alter table if exists "integration_connector" drop constraint if exists "integration_connector_slug_unique";`,
     );
     this.addSql(
-      `create table if not exists "integration_connector" ("id" text not null, "slug" text not null, "settings" jsonb null, "credentials" text null, "last_test_at" timestamptz null, "last_test_ok" boolean null, "last_test_message" text null, "created_at" timestamptz not null default now(), "updated_at" timestamptz not null default now(), "deleted_at" timestamptz null, constraint "integration_connector_pkey" primary key ("id"));`,
+      `create table if not exists "integration_connector" ("id" text not null, "slug" text not null, "settings" jsonb null, "credentials" jsonb null, "last_test_at" timestamptz null, "last_test_ok" boolean null, "last_test_message" text null, "created_at" timestamptz not null default now(), "updated_at" timestamptz not null default now(), "deleted_at" timestamptz null, constraint "integration_connector_pkey" primary key ("id"));`,
     );
     this.addSql(
       `CREATE UNIQUE INDEX IF NOT EXISTS "IDX_integration_connector_slug_unique" ON "integration_connector" ("slug") WHERE deleted_at IS NULL;`,

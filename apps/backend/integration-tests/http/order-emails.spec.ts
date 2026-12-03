@@ -10,6 +10,8 @@ import {
   SHOWROOM_PROVIDER,
   STORE_PICKUP,
 } from "../../src/lib/seed-store";
+import { CONNECTORS } from "../../src/modules/integrations/catalog";
+import { prepareValues } from "../../src/modules/integrations/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
 import { placeOrder } from "../helpers/checkout";
 
@@ -22,18 +24,16 @@ let brevoDown = false;
 let alertEmails: string[] = [];
 
 async function configureEmail(container: MedusaContainer) {
+  // Same path as the admin route: validate + encrypt, then the workflow.
+  const { settings, secrets } = prepareValues("email", CONNECTORS.email!, {
+    provider: "brevo",
+    mode: "sandbox",
+    api_key: "test-api-key-0000000000000000-ABCD",
+    from_email: "orders@example.test",
+    from_name: "Test Shop",
+  });
   await updateConnectorWorkflow(container).run({
-    input: {
-      slug: "email",
-      actor: { user_id: null, role: null },
-      values: {
-        provider: "brevo",
-        mode: "sandbox",
-        api_key: "xkeysib-test-0000000000000000-ABCD",
-        from_email: "orders@example.test",
-        from_name: "Test Shop",
-      },
-    },
+    input: { slug: "email", actor: { user_id: null, role: null }, settings, secrets },
   });
 }
 
