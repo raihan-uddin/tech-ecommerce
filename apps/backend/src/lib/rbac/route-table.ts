@@ -275,6 +275,15 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: READ, path: "/admin/views/*", need: SIGNED_IN },
   { methods: WRITE, path: "/admin/views/:entity/configurations/:id", need: viewWrite },
   { methods: WRITE, path: "/admin/views/*", need: viewWrite },
+  // Read-only admin chrome the dashboard loads on every Settings page (#739). Denying them made
+  // the admin retry in a tight loop (~230 req/s per tab). Module keys, the user's own and the
+  // default layout configuration, search-index status and Medusa announcements: no shop data.
+  // Writes (layout saves, reindex, delete) stay Owner only.
+  { methods: ["GET"], path: "/admin/modules", need: SIGNED_IN },
+  { methods: ["GET"], path: "/admin/layouts/configurations", need: SIGNED_IN },
+  { methods: ["GET"], path: "/admin/layouts/:zone/configuration", need: SIGNED_IN },
+  { methods: ["GET"], path: "/admin/search-indexes", need: SIGNED_IN },
+  { methods: ["GET"], path: "/admin/cloud/announcements", need: SIGNED_IN },
 
   // --- Catalogue ---
   // Literal paths before /admin/products/:id (which would also match "export").
@@ -391,7 +400,7 @@ export const ROUTE_TABLE: Rule[] = [
   ...resource("/admin/users", key("staff.manage"), key("staff.manage")),
 
   // Everything else (api-keys, promotions, campaigns, workflows-executions, index, search,
-  // layouts, modules, audit-logs of Medusa Enterprise …) falls through: Owner only.
+  // layout writes, search reindex, audit-logs of Medusa Enterprise …) falls through: Owner only.
 ];
 
 /** Splits a request path; literal pattern segments compare case-insensitively. */

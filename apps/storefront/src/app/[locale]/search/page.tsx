@@ -5,15 +5,19 @@ import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { ListingControls } from "../../../components/category/ListingControls.tsx";
+import { listingFilters } from "../../../components/listing/listingFilters.tsx";
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
 import { RequestProductButton } from "../../../components/stock/Demand.tsx";
 import { href } from "../../../lib/catalog/categories.ts";
+import { filterEntries, hasFilters, parseFilters } from "../../../lib/catalog/filters.ts";
 import { listingQuery, parseListing, type ListingState } from "../../../lib/catalog/listing.ts";
+import { listBrands } from "../../../lib/data/facets.ts";
 import { routes } from "../../../lib/routes.ts";
 import { parseQuery, searchProducts } from "../../../lib/search.ts";
 
 // Search results /search?q= (#163; T-04 198:4927). Always noindex,follow (technical-seo-spec §1).
-// Sort, availability and paging work like the category listing; facets come with Meilisearch.
+// Sort, availability, brand facets and paging like the category listing. Brand facets only when
+// the results come from Meilisearch (lib/search.ts falls back to the Store API without them).
 
 type Props = PageProps<"/[locale]/search">;
 
@@ -34,6 +38,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
   const state = parseListing(query);
   if (!state) notFound();
   const q = parseQuery(query.q);
+  const filters = parseFilters(query);
   const [t, tCategory, tCommon, tProduct, messages] = await Promise.all([
     getTranslations({ locale, namespace: "search" }),
     getTranslations({ locale, namespace: "category" }),
@@ -41,7 +46,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
     getTranslations({ locale, namespace: "product" }),
     getMessages({ locale }),
   ]);
-  const result = q ? await searchProducts(q, state) : null;
+  const result = q ? await searchProducts(q, state, filters) : null;
   if (result && state.page > result.totalPages) notFound();
   const basePath = href(routes.search, locale);
   const sortLabels: Record<ListingState["sort"], string> = {
@@ -50,7 +55,20 @@ export default async function SearchPage({ params, searchParams }: Props) {
     price_desc: tCategory("sortPriceDesc"),
     newest: tCategory("sortNewest"),
   };
-  const pageQuery = [`q=${encodeURIComponent(q)}`, listingQuery(state)].filter(Boolean).join("&");
+  // Kept on filter changes: the query, sort, size and availability (page resets).
+  const keep: [string, string][] = [["q", q], ...new URLSearchParams(listingQuery(state))];
+  const pageQuery = new URLSearchParams([...keep, ...filterEntries(filters)]).toString();
+  const { sidebar, chips } = result?.indexed
+    ? await listingFilters({
+        locale,
+        basePath,
+        keep,
+        filters,
+        facets: result.facets,
+        definitions: [],
+        brands: await listBrands(),
+      })
+    : { sidebar: null, chips: null };
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5">
@@ -73,7 +91,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
           <IconSearch size={20} className="shrink-0 text-fg-muted" />
           {t("prompt")}
         </p>
-      ) : result.total === 0 && !state.inStock ? (
+      ) : result.total === 0 && !state.inStock && !hasFilters(filters) ? (
         // Zero results: suggestions + Request this product with the query pre-filled (#163, #186).
         <section className="flex flex-col items-center gap-3 rounded-card border border-line-default bg-surface-card p-8 text-center">
           <IconSearch size={24} className="text-fg-muted" />
@@ -86,46 +104,60 @@ export default async function SearchPage({ params, searchParams }: Props) {
           </NextIntlClientProvider>
         </section>
       ) : (
-        <section aria-label={t("heading")} className="flex flex-col gap-4">
-          <div className="rounded-card border border-line-default bg-surface-card p-4">
-            <ListingControls
-              action={basePath}
-              hidden={{ q }}
-              sort={state.sort}
-              limit={String(state.limit)}
-              inStock={state.inStock}
-              sortOptions={(Object.keys(sortLabels) as ListingState["sort"][]).map((s) => ({
-                value: s,
-                label: sortLabels[s],
-              }))}
-              limitOptions={["20", "40", "60"].map((v) => ({ value: v, label: v }))}
-              labels={{
-                filters: tCategory("filters"),
-                availability: tCategory("availability"),
-                inStockOnly: tCategory("inStockOnly"),
-                sort: tCategory("sort"),
-                show: tCategory("show"),
-                apply: tCategory("apply"),
-              }}
+        <div
+          className={
+            sidebar ? "flex flex-col gap-4 lg:grid lg:grid-cols-4 lg:items-start lg:gap-6" : ""
+          }
+        >
+          {sidebar}
+          <section aria-label={t("heading")} className="flex flex-col gap-4 lg:col-span-3">
+            {chips}
+            <div className="rounded-card border border-line-default bg-surface-card p-4">
+              <ListingControls
+                action={basePath}
+                hidden={[["q", q], ...filterEntries(filters)]}
+                sort={state.sort}
+                limit={String(state.limit)}
+                inStock={state.inStock}
+                sortOptions={(Object.keys(sortLabels) as ListingState["sort"][]).map((s) => ({
+                  value: s,
+                  label: sortLabels[s],
+                }))}
+                limitOptions={["20", "40", "60"].map((v) => ({ value: v, label: v }))}
+                labels={{
+                  filters: tCategory("filters"),
+                  availability: tCategory("availability"),
+                  inStockOnly: tCategory("inStockOnly"),
+                  sort: tCategory("sort"),
+                  show: tCategory("show"),
+                  apply: tCategory("apply"),
+                }}
+              />
+            </div>
+            {result.items.length ? (
+              <ProductGrid
+                products={result.items}
+                locale={locale}
+                t={tProduct}
+                priorityCount={2}
+                columns={sidebar ? 4 : 5}
+              />
+            ) : (
+              <p className="text-fg-secondary">{tCategory("emptyFiltered")}</p>
+            )}
+            <Pagination
+              page={state.page}
+              totalPages={result.totalPages}
+              basePath={basePath}
+              query={pageQuery}
+              label={tCategory("pagination")}
+              previousLabel={tCategory("previous")}
+              nextLabel={tCategory("next")}
+              pageLabel={tCategory("page")}
+              className="self-center"
             />
-          </div>
-          {result.items.length ? (
-            <ProductGrid products={result.items} locale={locale} t={tProduct} priorityCount={2} />
-          ) : (
-            <p className="text-fg-secondary">{tCategory("emptyFiltered")}</p>
-          )}
-          <Pagination
-            page={state.page}
-            totalPages={result.totalPages}
-            basePath={basePath}
-            query={pageQuery}
-            label={tCategory("pagination")}
-            previousLabel={tCategory("previous")}
-            nextLabel={tCategory("next")}
-            pageLabel={tCategory("page")}
-            className="self-center"
-          />
-        </section>
+          </section>
+        </div>
       )}
     </main>
   );
