@@ -98,6 +98,19 @@ describe("canAddToCart", () => {
     expect(canAddToCart(toProductDetail(record, "en"))).toBe(true);
   });
 
+  it("no stock_state at all: unknown (no badge), never out of stock, Add to cart allowed", () => {
+    const p = toProductDetail(base({ stock_state: undefined }), "en");
+    expect(p.stock).toBeNull();
+    expect(canAddToCart(p)).toBe(true);
+    // JSON-LD makes no availability claim either.
+    const ld = productJsonLd(p, {
+      url: "https://shop.test/x",
+      imageBase: "https://shop.test",
+      seller: "Shop",
+    });
+    expect(ld.offers).not.toHaveProperty("availability");
+  });
+
   it("low stock still sells; out of stock and call for price do not", () => {
     expect(canAddToCart(toProductDetail(base({ stock_state: "low" }), "en"))).toBe(true);
     expect(canAddToCart(toProductDetail(base({ stock_state: "out" }), "en"))).toBe(false);

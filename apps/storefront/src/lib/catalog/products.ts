@@ -41,7 +41,8 @@ export interface CardProduct {
   price: number | null;
   /** Former price, only when higher than the price (no strike-through otherwise). */
   compareAt?: number;
-  stock: StockState;
+  /** null = unknown (the backend sent no stock_state): no badge, still sellable. */
+  stock: StockState | null;
   /** Units left, only when low (for "Only N left"); shoppers never see other counts. */
   quantity?: number;
   specs: string[];
@@ -64,13 +65,14 @@ const API_STATE: Record<ApiStockState, StockState> = {
 /**
  * The UI stock state and the count to show ("Only N left", low stock only), from the backend's
  * computed `stock_state` and `low_stock_qty`. A missing state (the backend's lookup failed and
- * it returned the product without one) shows as in stock: the cart still checks real stock.
+ * it returned the product without one) is unknown (null): no stock badge, and Add to cart stays
+ * available because the backend still refuses out-of-stock items (lead, 3 Dec).
  */
 export function productStock(p: {
   stock_state?: ApiStockState | string | null;
   low_stock_qty?: number | null;
-}): { stock: StockState; quantity?: number } {
-  const stock = API_STATE[p.stock_state as ApiStockState] ?? "in_stock";
+}): { stock: StockState | null; quantity?: number } {
+  const stock = API_STATE[p.stock_state as ApiStockState] ?? null;
   return stock === "low_stock" && typeof p.low_stock_qty === "number"
     ? { stock, quantity: p.low_stock_qty }
     : { stock };
@@ -121,8 +123,9 @@ export function toCardProduct(p: ProductRecord): CardProduct {
 const STOCK_ORDER: Record<StockState, number> = { in_stock: 0, low_stock: 0, out_of_stock: 1 };
 
 /** Out-of-stock products last, never hidden (HANDOFF §2); otherwise keeps the given order. */
-export function inStockFirst<T extends { stock: StockState }>(list: readonly T[]): T[] {
-  return [...list].sort((a, b) => STOCK_ORDER[a.stock] - STOCK_ORDER[b.stock]);
+export function inStockFirst<T extends { stock: StockState | null }>(list: readonly T[]): T[] {
+  const rank = (s: StockState | null) => (s ? STOCK_ORDER[s] : 0);
+  return [...list].sort((a, b) => rank(a.stock) - rank(b.stock));
 }
 
 /**

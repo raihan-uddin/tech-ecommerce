@@ -256,9 +256,12 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 {p.brand.name}
               </a>
             ) : null}
-            <StockBadge state={p.stock} className="font-semibold">
-              {stockLabel}
-            </StockBadge>
+            {/* Unknown stock (no stock_state from the backend): no badge. */}
+            {p.stock ? (
+              <StockBadge state={p.stock} className="font-semibold">
+                {stockLabel}
+              </StockBadge>
+            ) : null}
           </div>
 
           {/* Product text stays English on /bn at launch (HANDOFF §2). */}

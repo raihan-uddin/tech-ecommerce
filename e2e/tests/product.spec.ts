@@ -52,6 +52,22 @@ test("add to cart posts to the server action and confirms", async ({ page, isMob
   await expect(page.getByRole("status").getByText("Added to cart.")).toBeVisible();
 });
 
+test("no stock_state (unknown): no 'Out of stock', no stock badge, Add to cart shown", async ({
+  page,
+}) => {
+  await page.goto("/dahua-ipc2110-3mp");
+  const main = page.locator("main").locator("section").first();
+  await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.locator("main").getByText("Out of stock")).toHaveCount(0);
+  await expect(main.locator("[data-stock]")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Add to cart" }).first()).toBeVisible();
+  // The listing card shows no stock line for it either.
+  await page.goto("/cctv-camera/ip-camera?limit=60");
+  const card = page.getByRole("article").filter({ hasText: "Dahua IPC2110-3MP" });
+  await expect(card.locator("[data-stock]")).toHaveCount(0);
+  await expect(card.getByText("Out of stock")).toHaveCount(0);
+});
+
 test("stock_state in, no inventory_quantity in the payload: Add to cart is shown", async ({
   page,
   request,

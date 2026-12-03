@@ -31,8 +31,9 @@ describe("productStock (stock_state in|low|out from the backend)", () => {
     [{ stock_state: "out" }, { stock: "out_of_stock" }],
     // A count is shown only when low, even if one is sent.
     [{ stock_state: "in", low_stock_qty: 3 }, { stock: "in_stock" }],
-    // The backend's stock lookup failed (no state): shown in stock, the cart checks real stock.
-    [{}, { stock: "in_stock" }],
+    // No state (the backend's stock lookup failed): unknown, not out of stock.
+    [{}, { stock: null }],
+    [{ stock_state: null }, { stock: null }],
   ] as const)("%o -> %o", (input, expected) => expect(productStock(input)).toEqual(expected));
 });
 

@@ -76,8 +76,8 @@ function ProductItem({
       priceOnRequestLabel={t("callForPrice")}
       {...compare}
       {...(discount ? { discountLabel: discount } : {})}
-      stock={p.stock}
-      stockLabel={stockLabel}
+      // Unknown stock (no stock_state): the card shows no stock line.
+      {...(p.stock ? { stock: p.stock, stockLabel } : {})}
       headingLevel={headingLevel}
     />
   );

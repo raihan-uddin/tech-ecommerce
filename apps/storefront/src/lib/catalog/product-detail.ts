@@ -65,7 +65,8 @@ export interface ProductDetail {
   /** Card / regular price (display only), when set and above the cash price. */
   card?: number;
   compareAt?: number;
-  stock: StockState;
+  /** null = unknown (no stock_state from the backend): no badge, Add to cart allowed. */
+  stock: StockState | null;
   quantity?: number;
   /** Sold by the metre (`metadata.unit = "m"`): price is per metre, quantity in metres. */
   perMetre: boolean;
@@ -219,7 +220,8 @@ export function productJsonLd(
             url,
             price: p.price,
             priceCurrency: "BDT",
-            availability: availability(p.stock),
+            // Unknown stock (no stock_state): no availability claim.
+            ...(p.stock ? { availability: availability(p.stock) } : {}),
             itemCondition: "https://schema.org/NewCondition",
             seller: { "@type": "Organization", name: seller },
           },
