@@ -39,7 +39,7 @@ describe("canCant (invite preview)", () => {
     const en = canCant(role("writer"), "en");
     expect(en.can).toContain("Edit product text, specs, photos and SEO fields");
     expect(en.cannot).toContain("View cost prices and margins");
-    expect(canCant(role("writer"), "bn").cannot).toContain("ক্রয়মূল্য ও মার্জিন দেখা");
+    expect(canCant(role("writer"), "bn").cannot).toContain("কেনা দাম ও মার্জিন দেখা");
   });
 });
 
