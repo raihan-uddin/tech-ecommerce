@@ -1,0 +1,39 @@
+import "server-only";
+import type { HttpTypes } from "@medusajs/types";
+import { getRegion } from "./regions.ts";
+import { storeGet } from "./store.ts";
+import { tags } from "./tags.ts";
+
+// Variants with their region price and stock; product text stays English at launch (HANDOFF §2).
+const PRODUCT_FIELDS = "id,handle,title,thumbnail,*variants.calculated_price,+variants.inventory_quantity";
+
+export interface ListProductsInput {
+  limit?: number;
+  offset?: number;
+  categoryId?: string;
+}
+
+export async function listProducts({ limit = 12, offset = 0, categoryId }: ListProductsInput = {}) {
+  const region = await getRegion();
+  const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
+    query: {
+      fields: PRODUCT_FIELDS,
+      region_id: region.id,
+      limit,
+      offset,
+      ...(categoryId ? { category_id: [categoryId] } : {}),
+    },
+    tags: [tags.listing],
+  });
+  return { products: res?.products ?? [], count: res?.count ?? 0 };
+}
+
+/** One product by handle, or null (caller calls notFound()). */
+export async function getProduct(handle: string): Promise<HttpTypes.StoreProduct | null> {
+  const region = await getRegion();
+  const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
+    query: { handle, fields: PRODUCT_FIELDS, region_id: region.id, limit: 1 },
+    tags: [tags.product(handle)],
+  });
+  return res?.products[0] ?? null;
+}

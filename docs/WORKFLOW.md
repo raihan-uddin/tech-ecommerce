@@ -115,7 +115,7 @@ Every code-writing or reviewing agent loads the skill `andrej-karpathy-skills:ka
 ### Keeping CI free
 GitHub private repos on a personal account include 2,000 Actions minutes a month; with **no payment method / spending limit $0**, CI stops at the limit and is **never charged**. To stay well inside it:
 - Every workflow uses `concurrency` with `cancel-in-progress` and a `timeout-minutes`.
-- Docs-only changes (`docs/**`, `*.md`) skip build/test CI via `paths-ignore`; heavy jobs (e2e, Lighthouse, both-client matrix) run on pull requests only, not on every branch push.
+- Docs-only changes (`docs/**`, `*.md`) skip build/test CI: on PRs a few-second `detect code changes` job skips the jobs (so required checks still pass), on `main` via `paths-ignore`; heavy jobs (e2e, Lighthouse, both-client matrix) run on pull requests only, not on every branch push.
 - pnpm store and Turborepo caches are restored in CI.
 - Secret scanning uses the free gitleaks CLI, not a licensed action.
 - If minutes ever run short: register a **self-hosted runner** on the dev Mac (free, no minutes used) instead of paying.
