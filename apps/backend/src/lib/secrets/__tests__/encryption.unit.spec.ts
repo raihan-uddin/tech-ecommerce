@@ -55,6 +55,14 @@ describe("settings encryption (#432)", () => {
     expect(decryptSecret(encryptSecret("x", { NODE_ENV: "test" }), { NODE_ENV: "test" })).toBe("x");
   });
 
+  it("accepts a hex key (openssl rand -hex 32)", () => {
+    const hex = {
+      NODE_ENV: "production",
+      SETTINGS_ENCRYPTION_KEY: crypto.randomBytes(32).toString("hex"),
+    };
+    expect(decryptSecret(encryptSecret("x", hex), hex)).toBe("x");
+  });
+
   it("rejects a key that is not 32 bytes", () => {
     expect(() => encryptSecret("x", { SETTINGS_ENCRYPTION_KEY: "c2hvcnQ=" })).toThrow("32 bytes");
   });
