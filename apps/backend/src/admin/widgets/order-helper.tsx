@@ -158,7 +158,7 @@ function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
             rows={2}
             placeholder={t({
               en: "Note (only staff see this)",
-              bn: "নোট (শুধু কর্মীরা দেখতে পাবেন)",
+              bn: "নোট (শুধু স্টাফরা দেখতে পাবেন)",
             })}
             value={note}
             onChange={(e) => setNote(e.target.value)}
@@ -251,7 +251,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
           isLoading={ship.isPending}
           onClick={() => ship.mutate()}
         >
-          {t({ en: "Mark as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে চিহ্নিত করুন" })}
+          {t({ en: "Mark as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে বলে মার্ক করুন" })}
         </Button>
       </div>
     </div>
@@ -274,7 +274,7 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
       <Text weight="plus">{t({ en: "Courier booking (manual)", bn: "কুরিয়ার বুকিং (হাতে)" })}</Text>
       <Help
         en="Book on the courier's website, then enter the tracking number here. The customer gets the shipped email."
-        bn="কুরিয়ারের ওয়েবসাইটে বুক করুন, তারপর এখানে ট্র্যাকিং নম্বর দিন। গ্রাহক পাঠানোর ইমেইল পাবেন।"
+        bn='কুরিয়ারের ওয়েবসাইটে বুকিং দিন, তারপর এখানে ট্র্যাকিং নম্বর লিখুন। গ্রাহক "কুরিয়ারে দেওয়া হয়েছে" ইমেইল পাবেন।'
       />
       {shipped.flatMap((f) =>
         (f.labels ?? []).map((l) => (
@@ -311,7 +311,7 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
       {canFulfil && waiting.length === 0 && shipped.length === 0 && (
         <Help
           en="First create the fulfilment (Fulfill items) above, then book the courier."
-          bn="আগে ওপরে পণ্য প্যাক (Fulfill items) করুন, তারপর কুরিয়ার বুক করুন।"
+          bn='আগে ওপরে "Fulfill items" দিয়ে পণ্য প্যাক করুন, তারপর কুরিয়ার বুক করুন।'
         />
       )}
     </div>
@@ -323,13 +323,13 @@ function PickupSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
   const ready = pickupReady(data.order.metadata);
   const save = useSaveMetadata(data.order.id, {
     en: "Pickup status saved",
-    bn: "পিকআপের অবস্থা সেভ হয়েছে",
+    bn: "পিকআপের স্ট্যাটাস সেভ হয়েছে",
   });
   return (
     <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
       <div className="flex items-center justify-between">
         <Label htmlFor="pickup-ready">
-          {t({ en: "Ready for pickup at the showroom", bn: "শোরুমে নেওয়ার জন্য প্রস্তুত" })}
+          {t({ en: "Ready for pickup at the showroom", bn: "শোরুম থেকে নেওয়ার জন্য প্রস্তুত" })}
         </Label>
         <Switch
           id="pickup-ready"
@@ -348,12 +348,12 @@ function PickupSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
       {ready ? (
         <Help
           en={`Marked ready ${shortDate(ready.at, "en")} by ${ready.by}.`}
-          bn={`${shortDate(ready.at, "bn")}-এ ${ready.by} প্রস্তুত হিসেবে চিহ্নিত করেছেন।`}
+          bn={`${shortDate(ready.at, "bn")}-এ ${ready.by} প্রস্তুত বলে মার্ক করেছেন।`}
         />
       ) : (
         <Help
           en="Switch on when the order is packed and waiting at the counter."
-          bn="অর্ডার প্যাক হয়ে কাউন্টারে অপেক্ষা করলে চালু করুন।"
+          bn="অর্ডার প্যাক করে কাউন্টারে রাখা হলে চালু করুন।"
         />
       )}
     </div>
@@ -376,7 +376,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const d = q.data;
   return (
     <Container className="divide-y p-0">
-      <PageHeader title={{ en: "Order handling", bn: "অর্ডার পরিচালনা" }} />
+      <PageHeader title={{ en: "Order handling", bn: "অর্ডার হ্যান্ডলিং" }} />
       {q.isError && (
         <div className="px-6 py-4">
           <Text size="small" className="text-ui-fg-error">
