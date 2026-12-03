@@ -1,0 +1,99 @@
+/**
+ * Minimal Meilisearch HTTP client for the backend indexer (ADR 0007). Uses the backend-scoped key
+ * from the env (`MEILISEARCH_API_KEY` = the deploy script's `MEILI_ADMIN_KEY`, limited to the
+ * `products` index). No SDK: the indexer needs five endpoints.
+ */
+
+export type MeiliConfig = { host: string; key: string; index: string };
+
+/** null when search is not configured (e.g. a dev machine without Meilisearch): sync is skipped. */
+export function meiliConfig(env = process.env): MeiliConfig | null {
+  const host = env.MEILISEARCH_HOST?.replace(/\/+$/, "");
+  if (!host) return null;
+  return {
+    host,
+    key: env.MEILISEARCH_API_KEY ?? "",
+    index: env.MEILISEARCH_INDEX || "products",
+  };
+}
+
+export class MeiliError extends Error {}
+
+export async function meili<T = unknown>(
+  cfg: MeiliConfig,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const res = await fetch(`${cfg.host}${path}`, {
+    method,
+    headers: {
+      "content-type": "application/json",
+      ...(cfg.key ? { authorization: `Bearer ${cfg.key}` } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  const json = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    throw new MeiliError(`meilisearch ${method} ${path} → ${res.status} ${json?.code ?? ""}`);
+  }
+  return json as T;
+}
+
+type Task = { taskUid: number };
+type TaskStatus = { status: string; error?: { code?: string; message?: string } | null };
+
+/** Waits for an enqueued task; throws if it failed. */
+export async function waitForTask(cfg: MeiliConfig, task: Task, timeoutMs = 60_000) {
+  const end = Date.now() + timeoutMs;
+  for (let delay = 50; Date.now() < end; delay = Math.min(delay * 2, 1000)) {
+    const t = await meili<TaskStatus>(cfg, "GET", `/tasks/${task.taskUid}`);
+    if (t.status === "succeeded") return;
+    if (t.status === "failed" || t.status === "canceled") {
+      throw new MeiliError(`meilisearch task ${task.taskUid} ${t.status}: ${t.error?.code ?? ""}`);
+    }
+    await new Promise((r) => setTimeout(r, delay));
+  }
+  throw new MeiliError(`meilisearch task ${task.taskUid} timed out`);
+}
+
+const idx = (cfg: MeiliConfig) => `/indexes/${encodeURIComponent(cfg.index)}`;
+
+export async function upsertDocuments(cfg: MeiliConfig, docs: object[]) {
+  if (!docs.length) return;
+  await waitForTask(
+    cfg,
+    await meili<Task>(cfg, "POST", `${idx(cfg)}/documents?primaryKey=id`, docs),
+  );
+}
+
+export async function deleteDocuments(cfg: MeiliConfig, ids: string[]) {
+  if (!ids.length) return;
+  await waitForTask(cfg, await meili<Task>(cfg, "POST", `${idx(cfg)}/documents/delete-batch`, ids));
+}
+
+export async function updateSettings(cfg: MeiliConfig, settings: object) {
+  await waitForTask(cfg, await meili<Task>(cfg, "PATCH", `${idx(cfg)}/settings`, settings));
+}
+
+/** Every document id in the index (the catalogue is small: ~1,200 products). */
+export async function allDocumentIds(cfg: MeiliConfig): Promise<string[]> {
+  const ids: string[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page = await meili<{ results: { id: string }[]; total: number }>(
+      cfg,
+      "GET",
+      `${idx(cfg)}/documents?fields=id&limit=1000&offset=${offset}`,
+    ).catch((e: Error) => {
+      if (/→ 404/.test(e.message)) return { results: [], total: 0 }; // no index yet
+      throw e;
+    });
+    ids.push(...page.results.map((d) => d.id));
+    if (page.results.length < 1000) return ids;
+  }
+}
+
+export function searchIndex<T = unknown>(cfg: MeiliConfig, params: object) {
+  return meili<T>(cfg, "POST", `${idx(cfg)}/search`, params);
+}
