@@ -89,7 +89,7 @@ export function Footer({
         text: { [locale]: t(`${kind === "installation" ? "install" : kind}Text`) },
       }));
   const highlights = source
-    // Installation wording only for clients that install (Arvex does not).
+    // Installation wording only for clients that install (features.installation).
     .filter((h) => installation || h.kind !== "installation")
     .map((h) => ({
       icon: icons[h.kind ?? "support"],
