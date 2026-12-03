@@ -90,8 +90,10 @@ test("Bangla home at /bn renders Bangla in Hind Siliguri", async ({ page }) => {
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/bn$/);
 });
 
-test("the language links keep the page and switch locale", async ({ page }) => {
+test("the language links keep the page and switch locale", async ({ page, isMobile }) => {
   await page.goto("/");
+  // On phones the switch is in the menu drawer (M02).
+  if (isMobile) await page.locator("header").getByRole("button", { name: "Menu" }).click();
   await page.getByRole("link", { name: "বাংলা" }).click();
   await expect(page).toHaveURL(/\/bn$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
