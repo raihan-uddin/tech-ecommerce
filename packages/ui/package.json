@@ -6,7 +6,8 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./icons": "./src/icons/index.ts"
+    "./icons": "./src/icons/index.ts",
+    "./format": "./src/format.ts"
   },
   "scripts": {
     "lint": "eslint . && node ../tokens/src/lint/cli.ts src",

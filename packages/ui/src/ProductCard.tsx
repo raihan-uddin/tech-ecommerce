@@ -1,0 +1,168 @@
+import type { ReactNode } from "react";
+import { cx } from "./cx.ts";
+import { Badge } from "./Badge.tsx";
+import { Price, type CompareAtProps } from "./Price.tsx";
+import { StockBadge, type StockState } from "./StockBadge.tsx";
+
+/** Card image file. It is decorative (alt=""): the title link already names the product. */
+export interface ProductCardImage {
+  src: string;
+  width?: number;
+  height?: number;
+}
+
+export type ProductCardProps = CompareAtProps & {
+  /** Product page URL. The whole card is one link target (stretched title link). */
+  href: string;
+  /** Full product name; clamped to 3 lines (model number stays in the first lines). */
+  title: string;
+  /** An image file, or a ReactNode (e.g. next/image with alt="") that fills the 101:85 frame. */
+  image: ProductCardImage | ReactNode;
+  /** Up to 3 key specs, one line each. */
+  specs?: readonly string[];
+  price: number;
+  stock: StockState;
+  /** Translated stock text ("In stock · official warranty", "Only 2 left — order soon"…). Required. */
+  stockLabel: ReactNode;
+  /** Discount badge text, e.g. "-12%" / "১২% ছাড়"; shown only with a higher compareAt and in stock. */
+  discountLabel?: string;
+  /** Extra badges (New, Accent…) on the image; hidden when out of stock. */
+  badges?: ReactNode;
+  /** EMI line; pass it only when the EMI add-on flag is on. */
+  emi?: ReactNode;
+  /** Main action (client component), e.g. Add to Cart (in stock) or Notify me (out of stock). */
+  action?: ReactNode;
+  /** Secondary icon buttons (wishlist, compare): post-launch. */
+  secondaryActions?: ReactNode;
+  /** Heading level of the title in the page outline. */
+  headingLevel?: 2 | 3 | 4;
+  className?: string;
+};
+
+function isImage(x: unknown): x is ProductCardImage {
+  return typeof x === "object" && x !== null && "src" in x && !("props" in x);
+}
+
+/**
+ * Product card (Figma 2:244 as used on 283:1159 and the stock states S-01
+ * 235:9416): image → title → specs → price → stock → actions. 232 px wide in
+ * the 5-column desktop grid; fills its grid cell. Server component.
+ *
+ * Out of stock (product-owner rule): muted image and price, and no discount
+ * signals at all (no discount badge, no former price, no extra badges).
+ */
+export function ProductCard({
+  href,
+  title,
+  image,
+  specs = [],
+  price,
+  compareAt,
+  compareAtLabel,
+  stock,
+  stockLabel,
+  discountLabel,
+  badges,
+  emi,
+  action,
+  secondaryActions,
+  headingLevel = 3,
+  className,
+}: ProductCardProps) {
+  const out = stock === "out_of_stock";
+  const discounted = !out && compareAt !== undefined && compareAt > price;
+  const showBadges = !out && ((discounted && discountLabel) || badges);
+  const H = `h${headingLevel}` as "h2" | "h3" | "h4";
+  return (
+    <article
+      className={cx(
+        "group relative flex h-full flex-col gap-2.5 rounded-card border border-line-default bg-surface-card p-3.5 shadow-card",
+        // ring only when the card's link has keyboard focus, not its buttons
+        "has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus-ring",
+        className,
+      )}
+      data-stock={stock}
+    >
+      <div className="relative aspect-101/85 overflow-hidden rounded-md bg-surface-card">
+        <div className={cx("flex size-full items-center justify-center", out && "opacity-55")}>
+          {isImage(image) ? (
+            <img
+              src={image.src}
+              alt=""
+              width={image.width ?? 404}
+              height={image.height ?? 340}
+              loading="lazy"
+              decoding="async"
+              className="size-full object-contain"
+            />
+          ) : (
+            image
+          )}
+        </div>
+        {showBadges ? (
+          <div className="absolute top-0 left-0 flex flex-wrap gap-1">
+            {discounted && discountLabel ? <Badge variant="discount">{discountLabel}</Badge> : null}
+            {badges}
+          </div>
+        ) : null}
+      </div>
+
+      <H className="line-clamp-3 min-h-15 text-body font-medium text-fg-primary">
+        <a
+          href={href}
+          className="outline-none after:absolute after:inset-0 after:rounded-card hover:text-brand-primary-text"
+        >
+          {title}
+        </a>
+      </H>
+
+      {specs.length ? (
+        <ul className="flex list-inside list-disc flex-col text-caption text-fg-secondary">
+          {specs.slice(0, 3).map((s, i) => (
+            <li key={i} className="truncate">
+              {s}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="mt-auto flex flex-col gap-1">
+        {discounted ? (
+          <Price amount={price} compareAt={compareAt} compareAtLabel={compareAtLabel ?? ""} />
+        ) : (
+          <Price amount={price} muted={out} />
+        )}
+        <StockBadge state={stock}>{stockLabel}</StockBadge>
+        {emi ? <p className="text-caption text-fg-muted">{emi}</p> : null}
+      </div>
+
+      {action || secondaryActions ? (
+        <div className="relative z-10 flex flex-wrap items-center gap-2">
+          {action}
+          {secondaryActions}
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+/** Loading placeholder with the card's footprint (Figma 47:19601). Decorative. */
+export function ProductCardSkeleton({ className }: { className?: string }) {
+  const bar = "rounded-xs bg-line-default";
+  return (
+    <div
+      aria-hidden
+      className={cx(
+        "flex h-full animate-pulse flex-col gap-2.5 rounded-card border border-line-default bg-surface-card p-3.5 motion-reduce:animate-none",
+        className,
+      )}
+    >
+      <div className={cx(bar, "aspect-101/85 w-full")} />
+      <div className={cx(bar, "h-3 w-full")} />
+      <div className={cx(bar, "h-3 w-3/4")} />
+      <div className={cx(bar, "h-2.5 w-1/2")} />
+      <div className={cx(bar, "h-4.5 w-2/5")} />
+      <div className={cx(bar, "h-9 w-full")} />
+    </div>
+  );
+}
