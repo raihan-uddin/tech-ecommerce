@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Conventional Commits: type(scope)?: subject   (docs/WORKFLOW.md §5)
+msg=$(head -1 "$1")
+if ! echo "$msg" | grep -Eq '^(feat|fix|chore|docs|design|test|refactor|perf|ci|build|revert)(\([a-z0-9/._-]+\))?!?: .+'; then
+  case "$msg" in Merge*|Revert*|fixup!*|squash!*) exit 0 ;; esac
+  echo "✖ Commit message must be Conventional: feat(scope): what changed (#issue)"; echo "  got: $msg"; exit 1
+fi

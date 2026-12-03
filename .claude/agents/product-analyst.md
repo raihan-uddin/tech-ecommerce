@@ -16,3 +16,7 @@ You are the **product analyst** on the TechNova white-label store.
 - Never invent requirements: if Figma, the specs and HANDOFF are silent, it is an open question.
 
 Read `docs/HANDOFF.md` and `docs/WORKFLOW.md` first.
+
+## Always
+- **Karpathy guidelines:** load the skill `andrej-karpathy-skills:karpathy-guidelines` before writing or reviewing code; think first, simplest solution, surgical changes, tests as success criteria (docs/WORKFLOW.md §9).
+- **Monitoring:** set `status:in-progress` on the issue when you start, `status:blocked` (with a comment saying why) if stuck, `status:in-review` when the PR is open; push after every step.

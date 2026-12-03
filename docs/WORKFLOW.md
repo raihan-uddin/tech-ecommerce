@@ -90,3 +90,23 @@ Figma is the master design, so it must never be the only copy.
 - **Never commit design exports to git** (`.fig`, PDFs, PNG/JPG/SVG exports, zips). They make every clone huge. Large files go on **GitHub Releases** (not part of git history) or the local backup folder. GitHub issues link to Figma frames instead of embedding images.
 - **Assets:** components with export settings (logos, icons, visiting cards) are exported with ⇧⌘E and sorted by `tools/figma_export_to_ai.py`.
 - **Tokens:** Figma variables live in code in `packages/tokens` (issue A-06).
+
+## 9. How we write code: Karpathy guidelines (mandatory)
+Every code-writing or reviewing agent loads the skill `andrej-karpathy-skills:karpathy-guidelines` first and follows it:
+1. **Think before coding.** State assumptions; if the issue allows two readings, say so in the PR (or ask the lead) instead of picking silently.
+2. **Simplicity first.** Minimum code for the issue: no speculative features, abstractions or config nobody asked for. If 200 lines could be 50, rewrite.
+3. **Surgical changes.** Every changed line traces to the issue. Don't reformat or "improve" neighbouring code; mention unrelated problems instead of fixing them.
+4. **Goal-driven.** Turn acceptance criteria into tests first, then make them pass; write a short plan with a check for each step.
+
+`project-reviewer` rejects PRs that add unrequested scope, speculative abstractions or unrelated changes.
+
+## 10. Monitoring: keeping everything on track
+| Layer | What | Where |
+|---|---|---|
+| **Prevent** | Git hooks block commits/pushes to `main`, design exports, files > 5 MB, `.env` files and obvious secrets; Conventional Commit messages | `.githooks/` (run `tools/guardrails/install.sh` once per clone; worktrees inherit it) |
+| **Prevent** | The same checks + gitleaks + branch-name check on every PR | `.github/workflows/guardrails.yml` |
+| **Detect** | One-command status: milestones (progress, overdue), PRs (CI, conflicts, waiting > 3 days), branches without PRs, in-progress/blocked issues, recent CI failures, open owner decisions | `python3 tools/status/status.py` |
+| **Detect** | Daily status issue "📊 Project status", updated 08:00 Dhaka | `.github/workflows/daily-status.yml` (runs once merged to `main`) |
+| **Respond** | Status labels `status:in-progress`, `status:blocked`, `status:in-review` set by whoever starts, blocks or opens a PR on an issue | GitHub issues |
+
+**Routine.** The lead runs the status script at the start of every session and after every agent report; blocked items and owner questions are asked to the owner in the chat, not left in issues. Agents push after each deliverable so a restart loses nothing.

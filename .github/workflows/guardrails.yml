@@ -1,0 +1,29 @@
+name: Guardrails
+on:
+  pull_request:
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  guardrails:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Files in this PR (design exports, size, secrets)
+        run: |
+          git diff --name-only --diff-filter=ACM origin/${{ github.base_ref }}...HEAD > changed.txt
+          cat changed.txt
+          [ -s changed.txt ] || exit 0
+          tr '\n' '\0' < changed.txt | xargs -0 bash tools/guardrails/check-files.sh
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: PR targets main and links an issue
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          echo "$HEAD" | grep -Eq '^(feat|fix|chore|docs|design|test|refactor|perf|ci)/' || { echo "Branch must be type/<issue#>-<slug>"; exit 1; }
+          echo "$BODY" | grep -Eiq '(closes|fixes|resolves|refs|issue:?) *#[0-9]+' || echo "::warning::PR body should reference an issue (Closes #n)"
