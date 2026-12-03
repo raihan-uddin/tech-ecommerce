@@ -273,9 +273,11 @@ function StaffTableRow(props: {
           <Text size="small" weight="plus">
             {displayName(row)}
           </Text>
-          <Text size="small" className="text-ui-fg-subtle">
-            {row.email}
-          </Text>
+          {displayName(row) !== row.email && (
+            <Text size="small" className="text-ui-fg-subtle">
+              {row.email}
+            </Text>
+          )}
         </div>
       </Table.Cell>
       <Table.Cell>
@@ -368,8 +370,8 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
     <Container className="divide-y p-0">
       <PageHeader
         title="Waiting invites"
-        en="People who have not accepted yet. After they accept, give them their role above."
-        bn="যাঁরা এখনো আমন্ত্রণ গ্রহণ করেননি। গ্রহণের পর ওপরে তাঁদের ভূমিকা দিন।"
+        en="People who have not accepted yet. They get the chosen role when they accept; check it above afterwards."
+        bn="যাঁরা এখনো আমন্ত্রণ গ্রহণ করেননি। গ্রহণ করলে বেছে নেওয়া ভূমিকা পাবেন; পরে ওপরে মিলিয়ে দেখুন।"
       />
       <Table>
         <Table.Body>
