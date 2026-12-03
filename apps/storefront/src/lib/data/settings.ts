@@ -76,6 +76,29 @@ export async function getBusinessSettings(): Promise<BusinessSettings | null> {
   }
 }
 
+/**
+ * Store rules the storefront shows (modules-and-apis §1.6 `GET /store/settings/storefront`).
+ * Typed stub until the backend publishes the key: delivery fees are editable in admin (HANDOFF §2:
+ * ৳60 inside Dhaka, ৳120 outside, pickup free), so they are never hard-coded here.
+ */
+export interface StorefrontSettings {
+  /** Fees in taka; `pickup` is the showroom pickup fee (0 = free). */
+  delivery?: { inside_dhaka?: number; outside_dhaka?: number; pickup?: number };
+}
+
+/** Storefront settings, or null when the route is missing or Medusa is down (fees are hidden). */
+export async function getStorefrontSettings(): Promise<StorefrontSettings | null> {
+  try {
+    const res = await storeGet<{ storefront: StorefrontSettings }>("/store/settings/storefront", {
+      tags: [tags.settings],
+    });
+    return res?.storefront ?? null;
+  } catch (err) {
+    if (err instanceof MedusaUnavailableError) return null;
+    throw err;
+  }
+}
+
 /** The value for `locale`, falling back to English (Bangla text is optional). */
 export function pickL10n(value: L10n | undefined, locale: Locale): string | undefined {
   return (locale === "bn" ? value?.bn : undefined) || value?.en || undefined;

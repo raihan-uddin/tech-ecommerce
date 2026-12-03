@@ -4,7 +4,7 @@
 // MEDUSA_BACKEND_URL=http://localhost:9100 MEDUSA_PUBLISHABLE_KEY=pk_mock.
 // Fixture values are sample data (not a client's real details).
 import { createServer } from "node:http";
-import { categories, products, region, settings } from "./fixtures.ts";
+import { categories, products, region, settings, storefront } from "./fixtures.ts";
 
 const port = Number(process.argv[2] ?? 9100);
 
@@ -44,7 +44,16 @@ createServer((req, res) => {
     }
     case "/store/settings/business":
       return json(res, 200, { business: settings });
-    default:
-      return json(res, 404, { type: "not_found", message: `${url.pathname} not found` });
+    case "/store/settings/storefront":
+      return json(res, 200, { storefront });
+    case "/store/carts":
+      if (req.method === "POST") return json(res, 200, { cart: { id: `cart_${Date.now()}` } });
+      break;
   }
+  // Add to cart: POST /store/carts/:id/line-items (no stock or price checks in the mock).
+  const lineItems = /^\/store\/carts\/([^/]+)\/line-items$/.exec(url.pathname);
+  if (req.method === "POST" && lineItems) {
+    return json(res, 200, { cart: { id: lineItems[1], items: [] } });
+  }
+  return json(res, 404, { type: "not_found", message: `${url.pathname} not found` });
 }).listen(port, () => console.log(`mock store api on http://localhost:${port}`));
