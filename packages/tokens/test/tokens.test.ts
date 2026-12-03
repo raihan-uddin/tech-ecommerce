@@ -1,8 +1,15 @@
-import { test } from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { loadFigma, resolveAll, loadThemeDefs, createResolver } from "../src/model.ts";
+import {
+  loadFigma,
+  resolveAll,
+  loadThemeDefs,
+  createResolver,
+  selectThemeDefs,
+  unmappedModes,
+} from "../src/model.ts";
 import { COLOR_TOKENS } from "../src/semantic.ts";
 import { TEXT } from "../src/scales.ts";
 import { checkContrast } from "../src/contrast.ts";
@@ -34,18 +41,33 @@ test("Figma export is intact (hash and counts)", () => {
   );
 });
 
-test("every Figma mode is a theme, and both client themes exist", () => {
-  const modes = figma.collections
-    .find((c) => c.name === "Theme Colors")!
-    .modes.map((m) => m.name)
-    .sort();
-  assert.deepEqual(themes.map((t) => t.figmaMode).sort(), modes);
-  assert.ok(clientDirs.length >= 2, "at least two client theme files");
+test("each clients/<id>/theme.json defines a theme named after the client", () => {
+  assert.ok(clientDirs.length >= 1, "at least one client theme file");
   for (const id of clientDirs)
     assert.ok(
       themes.some((t) => t.id === id),
       `clients/${id}/theme.json must define a theme with id "${id}"`,
     );
+});
+
+test("a Figma mode without a theme file is a warning, not a failure (one client per checkout)", () => {
+  const defs = loadThemeDefs();
+  const oneClient = defs.filter((d) => d.source !== `clients/${clientDirs[0]}/theme.json`);
+  const missing = unmappedModes(figma, oneClient);
+  assert.ok(missing.length > 0);
+  assert.doesNotThrow(() => resolveAll(figma, oneClient));
+});
+
+test("CLIENT selects only that client's themes; templates only on request", () => {
+  const defs = loadThemeDefs();
+  const id = clientDirs[0]!;
+  const own = selectThemeDefs(defs, { client: id });
+  assert.ok(own.length > 0);
+  assert.ok(own.every((d) => d.source === `clients/${id}/theme.json`));
+  const withTemplates = selectThemeDefs(defs, { client: id, includeTemplates: true });
+  assert.ok(withTemplates.some((d) => !d.source.startsWith("clients/")));
+  assert.throws(() => selectThemeDefs(defs, { client: "no-such-client" }));
+  assert.equal(selectThemeDefs(defs).length, defs.length);
 });
 
 test("every theme resolves every token to a hex colour in light and dark", () => {

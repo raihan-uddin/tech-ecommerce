@@ -36,7 +36,7 @@
     "build": "node scripts/clean.ts && tsc -p tsconfig.build.json && node scripts/build-css.ts && node scripts/build-fonts.ts",
     "lint": "eslint .",
     "typecheck": "tsc",
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "vitest run",
     "contrast": "node scripts/contrast-report.ts",
     "contrast:propose": "node scripts/propose-fixes.ts",
     "figma:save": "node figma/save-export.mjs"
@@ -50,6 +50,7 @@
     "eslint": "10.16.0",
     "subset-font": "2.10.0",
     "tailwindcss": "4.3.5",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
   }
 }
