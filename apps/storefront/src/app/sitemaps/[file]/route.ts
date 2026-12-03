@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { routing } from "../../../i18n/routing.ts";
-import { buildCategoryTree } from "../../../lib/catalog/categories.ts";
+import { buildCategoryTree, categoriesWithProducts } from "../../../lib/catalog/categories.ts";
 import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/content.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { listProductsForSitemap } from "../../../lib/data/products.ts";
@@ -37,21 +37,26 @@ async function urls(name: SitemapName): Promise<SitemapUrl[]> {
     }));
     return pageUrls(origin, locales, content);
   }
-  const categories = await listCategories();
+  const [categories, products] = await Promise.all([listCategories(), listProductsForSitemap()]);
   if (name === "categories") {
     const updated = new Map(categories.map((c) => [c.id, c.updated_at ?? undefined]));
     const lastmod = (id: string) => {
       const v = updated.get(id);
       return v ? new Date(v).toISOString() : undefined;
     };
-    return categoryUrls(buildCategoryTree(categories, "en"), origin, locales, lastmod);
+    const withProducts = categoriesWithProducts(
+      categories,
+      products.flatMap((p) => (p.categories ?? []).map((c) => c.id)),
+    );
+    return categoryUrls(
+      buildCategoryTree(categories, "en"),
+      origin,
+      locales,
+      withProducts,
+      lastmod,
+    );
   }
-  return productUrls(
-    await listProductsForSitemap(),
-    origin,
-    locales,
-    new Set(categories.map((c) => c.handle)),
-  );
+  return productUrls(products, origin, locales, new Set(categories.map((c) => c.handle)));
 }
 
 export async function GET(_request: Request, { params }: RouteContext<"/sitemaps/[file]">) {

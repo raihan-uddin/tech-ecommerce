@@ -1,7 +1,7 @@
 import type { StockState } from "@technova/ui";
 import type { Locale } from "next-intl";
 import bn from "../../../messages/bn.json" with { type: "json" };
-import { toCardProduct, type CardProduct, type ProductRecord } from "./products.ts";
+import { productNoindex, toCardProduct, type CardProduct, type ProductRecord } from "./products.ts";
 
 /** Product page fields on top of the card fields (lib/data/products.ts DETAIL_FIELDS). */
 export interface ProductDetailRecord extends ProductRecord {
@@ -199,8 +199,7 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
     stock: card.stock,
     ...(card.quantity !== undefined ? { quantity: card.quantity } : {}),
     perMetre: meta.unit === "m",
-    // No photo means noindex too (HANDOFF §2), even if the flag was not set.
-    noindex: card.noindex || card.image === null,
+    noindex: productNoindex(p),
     categoryIds: (p.categories ?? []).map((c) => c.id),
   };
 }

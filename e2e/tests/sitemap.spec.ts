@@ -20,7 +20,9 @@ test("index lists the pages, categories and products sitemaps", async ({ request
   ]);
 });
 
-test("categories: every category in English and Bangla with hreflang", async ({ request }) => {
+test("categories: every category with products in English and Bangla with hreflang", async ({
+  request,
+}) => {
   const xml = await (await request.get("/sitemaps/categories.xml")).text();
   const paths = locs(xml);
   for (const p of [
@@ -32,6 +34,22 @@ test("categories: every category in English and Bangla with hreflang", async ({ 
     expect(paths).toContain(p);
   }
   expect(xml).toContain('hreflang="x-default"');
+  // No products in the mock: left out, like its noindex page (issue 798).
+  expect(paths).not.toContain("/display-media");
+  expect(paths).not.toContain("/bn/display-media/monitor");
+});
+
+test("a category without products is noindex, with no hreflang set (issue 798)", async ({
+  page,
+}) => {
+  for (const path of ["/display-media/monitor", "/bn/display-media"]) {
+    await page.goto(path);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
+    await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
+  }
+  await page.goto("/cctv-camera");
+  await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+  await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(3);
 });
 
 test("products: indexable ones only, English only", async ({ request }) => {
