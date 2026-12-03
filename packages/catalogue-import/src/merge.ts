@@ -47,7 +47,12 @@ export type MergedProduct = {
   } | null;
   brand_status: "known" | "generic" | "unknown";
   category: CategoryResult;
-  prices: SnapshotProduct["prices"];
+  /** cash = ERP cash price rounded up to whole taka; cash_erp = the ERP value as read. */
+  prices: SnapshotProduct["prices"] & { cash_erp: number | null };
+  /** variant_price_info.call_for_price: no cash price, otherwise sellable (owner, 3 Dec). */
+  call_for_price: boolean;
+  /** Product metadata for the import: `{ unit: "m", sell_by_length: true }` for per-metre items. */
+  metadata: { unit?: "m"; sell_by_length?: true };
   warranty: number | null;
   stock: SnapshotProduct["stock"];
   sold_120d: number;
@@ -67,9 +72,25 @@ export type MergedProduct = {
   photo: { local: string | null; manufacturer_url: string | null; erp_image: string | null };
   seo: { title: string; description: string | null };
   needs_check: boolean;
-  status: "ready" | "draft" | "discontinued";
+  status: "ready" | "call_for_price" | "draft" | "discontinued" | "excluded";
+  /** Published at launch: ready, call for price, or a draft with a valid price and a photo. */
+  published: boolean;
+  /** ERP code with a likely letter-O-for-zero typo, and the suggested code (fixed in admin). */
+  code_typo: { erp: string; suggested: string } | null;
   flags: string[];
   conflicts: Conflict[];
+};
+
+/** Client rules from import.json (owner decisions). */
+export type StorePolicy = {
+  /** ERP categories that never go to the store (e.g. rental services). */
+  excludeErpCategories: string[];
+  /** Decimal-priced items whose name matches are sold per metre. */
+  metreName: RegExp;
+  /** Matches the letter O that staff typed for a zero in a model code. */
+  codeTypo: RegExp | null;
+  /** SKU for a row with an empty ERP code: prefix + ERP id. */
+  skuFallbackPrefix: string;
 };
 
 /** Flags that keep a product a draft until someone checks it (launch-range gate, #66). */
@@ -133,6 +154,11 @@ export function sameModel(a: string, b: string): boolean {
   return x !== "" && y !== "" && (x.includes(y) || y.includes(x));
 }
 
+/** The ERP code when it is a usable model code: not a placeholder and not suspect (spaces). */
+function realCodeOf(p: SnapshotProduct): string | null {
+  return !p.code_is_placeholder && !p.flags.includes("code_suspect") ? p.code : null;
+}
+
 function truncate(text: string, max: number): string {
   if (text.length <= max) return text;
   const cut = text.slice(0, max - 1);
@@ -147,6 +173,7 @@ export type MergeInputs = {
   categories: CategoryConfig;
   /** File names available per photo folder, e.g. `{ "data/x/web": ["12.png"] }`. */
   photos: { dir: string; files: string[] }[];
+  policy: StorePolicy;
 };
 
 /**
@@ -163,9 +190,12 @@ export function mergeProduct(
 ): Omit<MergedProduct, "handle"> {
   const r = inputs.research;
   const trusted = !!r && (r.confidence === "high" || r.confidence === "medium");
-  const flags = p.flags.filter((f) => f !== "code_placeholder" && f !== "code_suspect");
+  // missing_name is re-checked below: trusted research can supply the name.
+  const flags = p.flags.filter(
+    (f) => f !== "code_placeholder" && f !== "code_suspect" && f !== "missing_name",
+  );
   const conflicts: Conflict[] = [];
-  const realCode = !p.code_is_placeholder && !p.flags.includes("code_suspect") ? p.code : null;
+  const realCode = realCodeOf(p);
 
   if (!r) flags.push("not_researched");
   else if (!trusted) flags.push("research_low_confidence");
@@ -269,20 +299,58 @@ export function mergeProduct(
   if (!local && !manufacturerUrl) flags.push("missing_photo");
   else if (!local && manufacturerUrl && !trusted) flags.push("photo_unverified");
 
-  const name = trusted && r ? r.name.trim() : p.model_name;
+  // Prices: round decimals up to whole taka; decimal-priced cables are sold per metre (owner, 3 Dec)
+  const cashErp = p.prices.cash;
+  const cash = cashErp === null ? null : Math.ceil(cashErp);
+  const metadata: MergedProduct["metadata"] = {};
+  if (cashErp !== null && cash !== cashErp) {
+    if (inputs.policy.metreName.test(p.model_name)) {
+      metadata.unit = "m";
+      metadata.sell_by_length = true;
+    } else flags.push("decimal_price_not_metre");
+  }
+
+  // Letter-O-for-zero typos in ERP codes: listed for the shop to fix in admin, never auto-fixed
+  const typo = inputs.policy.codeTypo;
+  const codeTypo =
+    typo && typo.test(p.code) ? { erp: p.code, suggested: p.code.replace(typo, "0") } : null;
+  if (codeTypo) flags.push("code_o_for_zero");
+
+  const name = (trusted && r?.name.trim()) || p.model_name;
+  if (!name) flags.push("missing_name");
   const discontinued = !!r?.discontinued;
   if (discontinued) flags.push("discontinued");
-  const needsCheck = flags.some((f) => BLOCKING_FLAGS.has(f) || f === "attributes_need_check");
-  const status: MergedProduct["status"] = discontinued
-    ? "discontinued"
-    : flags.some((f) => BLOCKING_FLAGS.has(f))
-      ? "draft"
-      : "ready";
+  const excluded = inputs.policy.excludeErpCategories.includes(p.erp_category.toUpperCase());
+  if (excluded) flags.push("excluded_by_owner");
+  const blocking = flags.filter((f) => BLOCKING_FLAGS.has(f));
+  const needsCheck = blocking.length > 0 || flags.includes("attributes_need_check");
+  const hasPhoto = !!local || !!manufacturerUrl;
+  // Call for price: no cash price but otherwise sellable: it would be published if it had a price
+  // (ready, or has a photo), and has a leaf category, a name, and a brand, model number or research.
+  const callForPrice =
+    cash === null &&
+    (blocking.every((f) => f === "missing_cash_price") || hasPhoto) &&
+    category.is_leaf &&
+    name !== "" &&
+    (brandStatus !== "unknown" || modelNumber !== null || trusted);
+  const status: MergedProduct["status"] = excluded
+    ? "excluded"
+    : discontinued
+      ? "discontinued"
+      : blocking.length === 0
+        ? "ready"
+        : callForPrice
+          ? "call_for_price"
+          : "draft";
+  const published =
+    status === "ready" ||
+    status === "call_for_price" ||
+    (status === "draft" && cash !== null && hasPhoto);
 
   return {
     erp_id: p.erp_id,
     external_id: String(p.erp_id),
-    sku: p.code,
+    sku: p.code || `${inputs.policy.skuFallbackPrefix}${p.erp_id}`,
     model_number: modelNumber,
     mpn: modelNumber,
     name,
@@ -290,7 +358,9 @@ export function mergeProduct(
     brand,
     brand_status: brandStatus,
     category,
-    prices: p.prices,
+    prices: { ...p.prices, cash, cash_erp: cashErp },
+    call_for_price: status === "call_for_price",
+    metadata,
     warranty: p.warranty,
     stock: p.stock,
     sold_120d: p.sold_120d,
@@ -318,6 +388,8 @@ export function mergeProduct(
     },
     needs_check: needsCheck,
     status,
+    published,
+    code_typo: codeTypo,
     flags,
     conflicts,
   };
@@ -334,9 +406,7 @@ export function mergeCatalogue(inputs: MergeInputs): MergedProduct[] {
       attributes: attributes.get(p.erp_id),
     }),
   );
-  const realCodes = new Map(
-    inputs.products.map((p) => [p.erp_id, p.code_is_placeholder ? null : p.code]),
-  );
+  const realCodes = new Map(inputs.products.map((p) => [p.erp_id, realCodeOf(p)]));
   const handles = assignHandles(
     merged.map((m) => ({
       erp_id: m.erp_id,

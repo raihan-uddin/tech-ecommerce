@@ -10,6 +10,7 @@ export function renderReport(
   snapshot: Snapshot,
   products: MergedProduct[],
   cfg: CategoryConfig,
+  photoFolders: { dir: string; found: boolean; files: number }[],
 ): string {
   const count = (pred: (p: MergedProduct) => boolean) => products.filter(pred).length;
   const has = (flag: string) => (p: MergedProduct) => p.flags.includes(flag);
@@ -27,7 +28,7 @@ export function renderReport(
     [
       `| ${head.join(" | ")} |`,
       `|${head.map(() => "---").join("|")}|`,
-      ...rows.map((r) => `| ${r.join(" | ")} |`),
+      ...rows.map((r) => `| ${r.map((c) => String(c).replace(/\|/g, "/")).join(" | ")} |`),
     ].join("\n");
 
   const n = products.length;
@@ -54,13 +55,26 @@ export function renderReport(
         ["… low confidence (draft, needs check)", count((p) => p.research?.confidence === "low")],
         ["Not researched", n - researched.length],
         ["Discontinued (not published)", count((p) => p.status === "discontinued")],
+        ["Excluded by the owner (e.g. rental services)", count((p) => p.status === "excluded")],
       ],
     ),
     "",
     "## Publish status",
-    "`ready` = researched (high/medium), priced, known or generic brand, leaf category. Everything else is a draft until checked (launch-range gate, #66).",
+    `**Published at launch: ${count((p) => p.published)}** (owner decision, 3 Dec 2026).`,
     "",
-    table(["Status", "Count"], tally(products.map((p) => p.status))),
+    "- `ready`: researched (high/medium), priced, known or generic brand, leaf category.",
+    "- `call_for_price`: no cash price but otherwise sellable (would be published with a price; leaf category, name, and a brand, model number or research). Imported with `call_for_price = true`.",
+    "- `draft` with a valid price **and** a photo is also published; other drafts stay unpublished.",
+    "- `discontinued` and `excluded` are never published.",
+    "",
+    table(
+      ["Status", "Products", "Published"],
+      tally(products.map((p) => p.status)).map(([s, c]) => [
+        s,
+        c,
+        products.filter((p) => p.status === s && p.published).length,
+      ]),
+    ),
     "",
     "Why drafts are drafts (one product can have several reasons):",
     "",
@@ -84,10 +98,16 @@ export function renderReport(
         ["Brand (unknown: not in `brands.csv`, not researched)", count(has("brand_unknown"))],
         ["Brand: generic / unbranded (by research)", count((p) => p.brand_status === "generic")],
         ["Cash price (0 or empty in the ERP)", count(has("missing_cash_price"))],
-        ["Cash price has decimals (per-metre items?)", count(has("cash_price_has_decimals"))],
+        [
+          "Cash price has decimals (rounded up to whole taka)",
+          count(has("cash_price_has_decimals")),
+        ],
+        ["… sold per metre (`unit: m`, `sell_by_length`)", count((p) => p.metadata.unit === "m")],
+        ["… decimal price but not a cable (check unit)", count(has("decimal_price_not_metre"))],
         ["Card / EMI price (the ERP has no such column)", count((p) => p.prices.card === null)],
         ["Cost price", count(has("missing_cost"))],
         ["Photo (no own photo and no manufacturer image)", count(has("missing_photo"))],
+        ["Name (ERP and research both empty)", count(has("missing_name"))],
         ["Photo only from low-confidence research", count(has("photo_unverified"))],
         ["Specs and copy (not researched)", count((p) => !p.content)],
       ],
@@ -162,7 +182,35 @@ export function renderReport(
       ],
     ),
     "",
-    `- Possible duplicates (ERP ids): ${ids(has("possible_duplicate"))}`,
+    `Photo folders read: ${
+      photoFolders
+        .map((f) => `\`${f.dir}\` (${f.found ? `${f.files} files` : "not found"})`)
+        .join(", ") || "none"
+    }`,
+    "",
+    "## For the shop to fix in admin",
+    "Listed only: nothing is merged or renamed automatically.",
+    "",
+    "Possible duplicates (same brand + model or same name on several ERP rows; rows of one group sit together):",
+    "",
+    table(
+      ["ERP id", "Handle", "ERP name"],
+      products
+        .filter(has("possible_duplicate"))
+        .sort((a, b) => a.handle.localeCompare(b.handle))
+        .map((p) => [p.erp_id, p.handle, p.erp_name]),
+    ),
+    "",
+    "ERP codes with the letter O typed for a zero:",
+    "",
+    table(
+      ["ERP id", "ERP code", "Suggested code"],
+      products
+        .filter((p) => p.code_typo)
+        .map((p) => [p.erp_id, p.code_typo!.erp, p.code_typo!.suggested]),
+    ),
+    "",
+    `Decimal price but not a cable (check the selling unit): ${ids(has("decimal_price_not_metre"))}`,
     "",
     "## Attributes",
     table(

@@ -4,9 +4,16 @@ import { loadCategoryConfig } from "../src/category.ts";
 import { parseCsv } from "../src/csv.ts";
 import type { ErpRow, SnapshotProduct } from "../src/extract.ts";
 import { toSnapshotProduct } from "../src/extract.ts";
-import type { Research } from "../src/merge.ts";
+import type { Research, StorePolicy } from "../src/merge.ts";
 
 export const placeholder = /^PH-\d+$/;
+
+export const policy: StorePolicy = {
+  excludeErpCategories: ["PROJECTOR RENT"],
+  metreName: /\bCABLE\b|\bCAT[ -]?6\b/i,
+  codeTypo: /(?<=^DS-2C[ED]\w*[A-Z])O(?=T)/,
+  skuFallbackPrefix: "PH-",
+};
 
 export const brands = loadBrands(
   parseCsv(`brand,aliases,model_pattern
@@ -32,6 +39,7 @@ cctv-accessories,accessories,CCTV Accessories,CCTV Accessories
 CCTV,cctv-camera,yes,mixed
 NVR,nvr,no,
 CCTV ACCESSORIES,cctv-accessories,no,
+PROJECTOR RENT,cctv-accessories,no,
 `),
   parseCsv(`pattern,category_handle,note
 \\bNVR,nvr,

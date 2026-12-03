@@ -1,5 +1,5 @@
 // One-time catalogue import, steps #60–#63: ERP extract → category map → research merge → handles → report.
-// Usage: pnpm --filter @technova/catalogue-import import -- --client <id> [--dry-run] [--from-snapshot]
+// Usage: pnpm --filter @technova/catalogue-import run import --client <id> [--dry-run] [--from-snapshot]
 //        [--photo-dir <dir> …]
 // Reads MySQL with SELECT only, inside a READ ONLY transaction. Writes JSON to the client's outDir
 // (git-ignored: it holds prices and cost) and the counts-only report into clients/<id>/import/.
@@ -10,7 +10,7 @@ import { parseArgs } from "node:util";
 import { loadBrands } from "./brand.ts";
 import { loadCategoryConfig, unmappedErpCategories } from "./category.ts";
 import { parseCsv, parseTsv } from "./csv.ts";
-import { buildSnapshot, ERP_QUERY, type ErpRow, type Snapshot } from "./extract.ts";
+import { buildSnapshot, ERP_QUERY, excludeParam, type ErpRow, type Snapshot } from "./extract.ts";
 import { mergeCatalogue, type Research } from "./merge.ts";
 import { renderReport } from "./report.ts";
 
@@ -18,6 +18,10 @@ type ImportConfig = {
   erpDatabase: string;
   excludeItemIds: number[];
   placeholderCodePattern: string;
+  excludeErpCategories: string[];
+  metreNamePattern: string;
+  codeTypoPattern: string | null;
+  skuFallbackPrefix: string;
   rawExport: string;
   research: string;
   attributes: string;
@@ -41,7 +45,7 @@ async function readErp(cfg: ImportConfig): Promise<ErpRow[]> {
   });
   try {
     await db.query("START TRANSACTION READ ONLY");
-    const [rows] = await db.query(ERP_QUERY, [cfg.excludeItemIds]);
+    const [rows] = await db.query(ERP_QUERY, [excludeParam(cfg.excludeItemIds ?? [])]);
     await db.query("ROLLBACK");
     return rows as ErpRow[];
   } finally {
@@ -109,17 +113,24 @@ async function main() {
     write(snapshotPath, JSON.stringify(snapshot, null, 1) + "\n", dryRun);
 
   // #61–#63 merge, categories, handles
-  const photoDirs = values["photo-dir"] ?? cfg.photoDirs;
+  const photos = (values["photo-dir"] ?? cfg.photoDirs).map((dir) => ({
+    dir,
+    files: existsSync(abs(dir)) ? readdirSync(abs(dir)).sort() : [],
+    found: existsSync(abs(dir)),
+  }));
   const merged = mergeCatalogue({
     products: snapshot.products,
     research: JSON.parse(read(cfg.research)) as Research[],
     attributes: parseCsv(read(cfg.attributes)),
     brands: loadBrands(parseCsv(read(`${importDir}/brands.csv`))),
     categories,
-    photos: photoDirs.map((dir) => ({
-      dir,
-      files: existsSync(abs(dir)) ? readdirSync(abs(dir)).sort() : [],
-    })),
+    photos,
+    policy: {
+      skuFallbackPrefix: cfg.skuFallbackPrefix,
+      excludeErpCategories: cfg.excludeErpCategories.map((c) => c.trim().toUpperCase()),
+      metreName: new RegExp(cfg.metreNamePattern, "i"),
+      codeTypo: cfg.codeTypoPattern ? new RegExp(cfg.codeTypoPattern) : null,
+    },
   });
   const handles = new Set(merged.map((m) => m.handle));
   if (handles.size !== merged.length)
@@ -132,7 +143,13 @@ async function main() {
   );
   // Format with the repo's Prettier config so `pnpm format:check` passes on the committed report.
   const prettier = await import("prettier");
-  const report = await prettier.format(renderReport(snapshot, merged, categories), {
+  // Folder names only (from the last `data/` segment), so the report is the same on every machine.
+  const photoSummary = photos.map((p) => ({
+    dir: p.dir.includes("data/") ? p.dir.slice(p.dir.lastIndexOf("data/")) : p.dir,
+    found: p.found,
+    files: p.files.length,
+  }));
+  const report = await prettier.format(renderReport(snapshot, merged, categories, photoSummary), {
     ...(await prettier.resolveConfig(abs(cfg.report))),
     filepath: abs(cfg.report),
   });
@@ -140,7 +157,9 @@ async function main() {
 
   const by = (s: string) => merged.filter((m) => m.status === s).length;
   console.log(
-    `${merged.length} products: ${by("ready")} ready, ${by("draft")} draft, ${by("discontinued")} discontinued`,
+    `${merged.length} products: ${merged.filter((m) => m.published).length} published at launch; ` +
+      `${by("ready")} ready, ${by("call_for_price")} call for price, ${by("draft")} draft, ` +
+      `${by("discontinued")} discontinued, ${by("excluded")} excluded`,
   );
 }
 

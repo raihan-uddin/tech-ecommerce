@@ -52,8 +52,13 @@ SELECT m.id, m.item_id, m.model_name, m.code, b.brand_name AS erp_category,
                FROM sell_order_details d JOIN sell_order s ON s.id = d.sell_order_id
               WHERE IFNULL(d.is_deleted, 0) = 0 AND s.date >= CURDATE() - INTERVAL 120 DAY
               GROUP BY d.model_id) sales ON sales.model_id = m.id
- WHERE m.status = 1 AND m.item_id NOT IN (?)
+ WHERE m.status = 1 AND IFNULL(m.item_id, 0) NOT IN (?)
  ORDER BY m.id`;
+
+/** Parameter for `NOT IN (?)`: never empty (`NOT IN ()` is a syntax error); -1 matches no item. */
+export function excludeParam(itemIds: number[]): number[] {
+  return itemIds.length > 0 ? itemIds : [-1];
+}
 
 const num = (v: string | number | null | undefined): number | null => {
   if (v === null || v === undefined || String(v).trim() === "" || String(v).trim() === "NULL")

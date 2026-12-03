@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { buildSnapshot, ERP_QUERY } from "../src/extract.ts";
+import { buildSnapshot, ERP_QUERY, excludeParam } from "../src/extract.ts";
 import { erpRow, placeholder, snap } from "./fixtures.ts";
 
 describe("ERP extract", () => {
   it("only reads: the query is a single SELECT", () => {
     expect(ERP_QUERY.trim()).toMatch(/^SELECT/);
     expect(ERP_QUERY).not.toMatch(/\b(INSERT|UPDATE|DELETE|REPLACE|ALTER|DROP|CREATE|TRUNCATE)\b/i);
+  });
+
+  it("never sends an empty NOT IN list", () => {
+    expect(excludeParam([])).toEqual([-1]);
+    expect(excludeParam([1, 3])).toEqual([1, 3]);
   });
 
   it("normalises a row and keeps the raw name and category", () => {

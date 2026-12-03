@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildSnapshot } from "../src/extract.ts";
 import { mergeCatalogue, parseAttributes, sameModel, type MergeInputs } from "../src/merge.ts";
 import { renderReport } from "../src/report.ts";
-import { brands, categories, erpRow, placeholder, research, snap } from "./fixtures.ts";
+import { brands, categories, erpRow, placeholder, policy, research, snap } from "./fixtures.ts";
 
 const run = (over: Partial<MergeInputs> = {}) =>
   mergeCatalogue({
@@ -12,8 +12,77 @@ const run = (over: Partial<MergeInputs> = {}) =>
     brands,
     categories,
     photos: [],
+    policy,
     ...over,
   });
+
+describe("owner decisions (3 Dec)", () => {
+  const unpriced = { sell_price: "0.00" };
+
+  it("no cash price + otherwise ready → call for price, published", () => {
+    const [m] = run({ products: [snap(unpriced)], research: [research()] });
+    expect(m).toMatchObject({ status: "call_for_price", call_for_price: true, published: true });
+    expect(m!.prices.cash).toBeNull();
+  });
+
+  it("no cash price and not sellable otherwise → draft", () => {
+    const [m] = run({
+      products: [snap({ ...unpriced, model_name: "BULB", code: "PH-1", erp_category: "CCTV" })],
+    });
+    expect(m).toMatchObject({ status: "draft", call_for_price: false, published: false });
+  });
+
+  it("decimal cable prices round up and sell per metre; other decimals are flagged", () => {
+    const [cable, connector] = run({
+      products: [
+        snap({ id: 1, model_name: "CAT 6 CABLE", sell_price: "23.30" }),
+        snap({ id: 2, model_name: "RJ45 CONNECTOR", sell_price: "4.50" }),
+      ],
+    });
+    expect(cable!.prices).toMatchObject({ cash: 24, cash_erp: 23.3 });
+    expect(cable!.metadata).toEqual({ unit: "m", sell_by_length: true });
+    expect(connector!.prices.cash).toBe(5);
+    expect(connector!.metadata).toEqual({});
+    expect(connector!.flags).toContain("decimal_price_not_metre");
+  });
+
+  it("excluded ERP categories are never published", () => {
+    const [m] = run({
+      products: [snap({ erp_category: "PROJECTOR RENT" })],
+      research: [research()],
+    });
+    expect(m).toMatchObject({ status: "excluded", published: false });
+  });
+
+  it("an unresearched draft with a price and a photo is published", () => {
+    const [m] = run({ photos: [{ dir: "p", files: ["1.jpg"] }] });
+    expect(m).toMatchObject({ status: "draft", published: true });
+  });
+
+  it("lists O-for-zero code typos with a suggestion, without changing the SKU", () => {
+    const [m] = run({ products: [snap({ code: "DS-2CE16DOT-EXLPF" })] });
+    expect(m!.code_typo).toEqual({ erp: "DS-2CE16DOT-EXLPF", suggested: "DS-2CE16D0T-EXLPF" });
+    expect(m!.sku).toBe("DS-2CE16DOT-EXLPF");
+  });
+
+  it("never leaves an empty SKU or name", () => {
+    const [m] = run({ products: [snap({ code: "", model_name: "  " })] });
+    expect(m!.sku).toBe("PH-1");
+    expect(m!.flags).toContain("missing_name");
+    const [named] = run({ products: [snap({ model_name: "  " })], research: [research()] });
+    expect(named!.flags).not.toContain("missing_name");
+  });
+
+  it("does not use suspect codes as handle suffixes", () => {
+    const out = run({
+      products: [
+        snap({ id: 1, model_name: "NVR", code: "PH-1", erp_category: "NVR" }),
+        snap({ id: 2, model_name: "NVR", code: "4G SOLAR PAN", erp_category: "NVR" }),
+      ],
+    });
+    expect(out.map((m) => m.handle)).toEqual(["nvr-2", "nvr-3"]);
+  });
+});
 
 describe("merge precedence (#62)", () => {
   it("ERP wins for prices, code and cost; trusted research wins for name, brand, model, category, copy", () => {
@@ -189,10 +258,14 @@ describe("report", () => {
       brands,
       categories,
       photos: [],
+      policy,
     });
-    const md = renderReport(s, merged, categories);
+    const folders = [{ dir: "data/x/web", found: false, files: 0 }];
+    const md = renderReport(s, merged, categories, folders);
+    expect(md).toContain("`data/x/web` (not found)");
+    expect(md).toContain("**Published at launch: 1**");
     for (const secret of ["98765", "87654", "4321", "2026-12-03"]) expect(md).not.toContain(secret);
     expect(md).toContain("| Active ERP products (excluding service items) | 1 |");
-    expect(renderReport(s, merged, categories)).toBe(md);
+    expect(renderReport(s, merged, categories, folders)).toBe(md);
   });
 });

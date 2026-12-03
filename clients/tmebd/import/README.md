@@ -15,16 +15,19 @@ Reviewable config for the one-time ERP import (#57: #60–#63), read by `package
 
 ```sh
 export PATH=/opt/homebrew/bin:$PATH
-pnpm --filter @technova/catalogue-import import -- --client tmebd --dry-run   # nothing written
-pnpm --filter @technova/catalogue-import import -- --client tmebd             # writes .out/ + REPORT.md
+pnpm --filter @technova/catalogue-import run import --client tmebd --dry-run   # nothing written
+pnpm --filter @technova/catalogue-import run import --client tmebd             # writes .out/ + REPORT.md
 ```
 
 - MySQL defaults: `127.0.0.1`, user `root`, no password, database from `import.json`. Override with `ERP_DB_HOST`, `ERP_DB_PORT`, `ERP_DB_USER`, `ERP_DB_PASSWORD`, `ERP_DB_NAME`. The script runs one SELECT inside a `READ ONLY` transaction.
+- Recommended: on any shared or copied ERP database, use a dedicated user with SELECT only, e.g. `CREATE USER 'import_ro'@'localhost' IDENTIFIED BY '…'; GRANT SELECT ON tmebd_prod.* TO 'import_ro'@'localhost';` and pass it via `ERP_DB_USER` / `ERP_DB_PASSWORD`. Root without a password is only for the local copy.
 - `--from-snapshot` re-runs the merge from the last `erp_snapshot.json` without MySQL.
 - `--photo-dir <dir>` (repeatable) overrides `photoDirs`, e.g. when the git-ignored `data/tmebd/web/` lives in another checkout.
 - Re-running on the same data gives the same output (only `extractedAt` and the 120-day sales window move). Use it again for the pre-launch price refresh (#67).
 
-## Category tree (decision by the data engineer, for owner sign-off)
+## Category tree
+
+**Category tree approved by product owner (lead), 3 Dec 2026.**
 
 Nine top-level groups as in ADR 0008 §1. The research categories (`RESEARCH_BRIEF.md`) are the leaves, so researched products drop straight in.
 
@@ -55,6 +58,18 @@ A product that ends on a top-level group (no leaf found) is flagged `category_no
 - Brand: research brand (canonicalised through `brands.csv`), else the earliest curated alias in `model_name`, else a curated model prefix (`DH-` = Dahua). Unknown brands are reported, never guessed. Research "Generic" = no brand.
 - Conflicts (brand, model number, category) are listed per product and counted in the report. Price drift since research is flagged.
 - `discontinued: true` → status `discontinued`, never published.
+
+## Product-owner decisions (lead, 3 Dec 2026)
+
+| Topic                         | Rule in the import                                                                                                                                                                                                                |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Card price                    | Left null; the storefront shows no card price at launch.                                                                                                                                                                          |
+| No cash price                 | `call_for_price` (`variant_price_info.call_for_price = true`) only when the product would otherwise be published (ready, or has a photo) and has a leaf category, a name, and a brand, model number or research. Otherwise draft. |
+| Decimal prices                | Rounded up to whole taka (`prices.cash`; ERP value kept as `cash_erp`). Items whose name matches `metreNamePattern` (cables) get `metadata.unit = "m"`, `sell_by_length: true`; other decimal items are listed for a unit check.  |
+| Rental lines                  | ERP categories in `excludeErpCategories` (projector rent) get status `excluded` and never reach the store.                                                                                                                        |
+| SKU                           | ERP code (`skuFallbackPrefix` + ERP id if the code is ever empty).                                                                                                                                                                |
+| Published at launch           | `ready`, `call_for_price`, and any draft with a valid price **and** a photo. Count in `REPORT.md`.                                                                                                                                |
+| Duplicates and O/0 code typos | Listed in `REPORT.md` for the shop to fix in admin; never merged or renamed automatically (`codeTypoPattern`).                                                                                                                    |
 
 ## Handles (#63)
 
