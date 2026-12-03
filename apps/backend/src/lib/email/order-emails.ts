@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
-import type { OrderEmailData, TemplateId } from "./templates";
+import type { Locale, OrderEmailData, TemplateId } from "./templates";
 
 /**
  * Order emails (#487): builds the template data from an order and queues the email through
@@ -157,10 +157,16 @@ export async function orderAlertRecipients(container: MedusaContainer): Promise<
     : [];
 }
 
+/**
+ * What a notification row stores: ids only (review B1, PII). The provider rebuilds the email
+ * from the order at send time, so no name, phone, address or items sit in the notification table.
+ */
+export type EmailRef = { order_id: string; locale: Locale };
+
 export type QueuedEmail = {
   to: string;
   template: TemplateId;
-  data: OrderEmailData;
+  ref: EmailRef;
   /** Same key = same email: sent once, retried only while it has failed. */
   idempotency_key: string;
   trigger: string;
@@ -173,10 +179,10 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
       to: email.to,
       channel: "email",
       template: email.template,
-      data: email.data,
+      data: email.ref,
       idempotency_key: email.idempotency_key,
       trigger_type: email.trigger,
-      resource_id: email.data.order.id,
+      resource_id: email.ref.order_id,
       resource_type: "order",
     });
   } catch (err) {
@@ -184,4 +190,15 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
       .resolve(ContainerRegistrationKeys.LOGGER)
       .warn(`[email] ${email.idempotency_key} not sent yet, will retry: ${(err as Error).message}`);
   }
+}
+
+/** The template data for a stored ref, built from the order now (provider, retry job). */
+export async function emailDataFor(
+  container: MedusaContainer,
+  ref: Partial<EmailRef> | null | undefined,
+): Promise<OrderEmailData> {
+  if (!ref?.order_id) throw new Error("Email has no order_id");
+  const data = await buildOrderEmailData(container, ref.order_id);
+  if (!data) throw new Error(`Order ${ref.order_id} has no email address`);
+  return ref.locale === "bn" || ref.locale === "en" ? { ...data, locale: ref.locale } : data;
 }

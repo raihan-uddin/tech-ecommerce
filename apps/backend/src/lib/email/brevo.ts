@@ -37,8 +37,9 @@ function headers(cfg: BrevoConfig): Record<string, string> {
 async function failure(res: Response, action: string): Promise<Error> {
   let detail = "";
   try {
-    const body = (await res.json()) as { code?: string; message?: string };
-    detail = [body.code, body.message].filter(Boolean).join(": ").slice(0, 200);
+    // Brevo's `code` only: its `message` can quote the recipient's address (PII in logs).
+    const body = (await res.json()) as { code?: unknown };
+    detail = typeof body.code === "string" ? body.code.slice(0, 50) : "";
   } catch {
     // non-JSON error body
   }

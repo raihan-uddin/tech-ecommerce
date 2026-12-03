@@ -15,7 +15,7 @@ export default async function orderPlacedEmail({
   await queueEmail(container, {
     to: email.order.email,
     template: "order-placed",
-    data: email,
+    ref: { order_id: data.id, locale: email.locale },
     idempotency_key: `order-placed:${data.id}`,
     trigger: name,
   });
@@ -23,7 +23,7 @@ export default async function orderPlacedEmail({
     await queueEmail(container, {
       to,
       template: "staff-new-order",
-      data: email,
+      ref: { order_id: data.id, locale: email.locale },
       idempotency_key: `staff-new-order:${data.id}:${to.toLowerCase()}`,
       trigger: name,
     });

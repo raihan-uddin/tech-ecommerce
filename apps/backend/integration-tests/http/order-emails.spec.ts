@@ -37,7 +37,13 @@ async function configureEmail(container: MedusaContainer) {
   });
 }
 
-type Row = { to: string; template: string; status: string; idempotency_key: string };
+type Row = {
+  to: string;
+  template: string;
+  status: string;
+  idempotency_key: string;
+  data: Record<string, unknown>;
+};
 
 async function waitForNotifications(container: MedusaContainer, n: number, timeoutMs = 8000) {
   const service = container.resolve(Modules.NOTIFICATION);
@@ -104,6 +110,15 @@ medusaIntegrationTestRunner({
         expect(customer.text).toContain("৳5,060"); // 5000 + 60 delivery inside Dhaka
         expect(customer.sandbox).toBe(true);
         expect(sent.find((s) => s.to === "staff@example.test")!.subject).toContain("COD");
+
+        // No PII in the notification table: ids only; the email was rebuilt at send time.
+        for (const r of rows) expect(Object.keys(r.data).sort()).toEqual(["locale", "order_id"]);
+        expect(rows[0]!.data).toEqual({ order_id: order.id, locale: "bn" });
+        const stored = JSON.stringify(rows.map((r) => r.data));
+        for (const pii of ["01700000000", "Road 1", "Test Shopper", "Test camera"]) {
+          expect(stored).not.toContain(pii);
+        }
+        expect(sent.find((s) => s.to === "staff@example.test")!.text).toContain("01700000000");
 
         // The same event again sends nothing new (idempotent).
         await container

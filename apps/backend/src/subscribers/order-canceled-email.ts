@@ -11,7 +11,7 @@ export default async function orderCanceledEmail({
   await queueEmail(container, {
     to: email.order.email,
     template: "order-canceled",
-    data: email,
+    ref: { order_id: data.id, locale: email.locale },
     idempotency_key: `order-canceled:${data.id}`,
     trigger: name,
   });

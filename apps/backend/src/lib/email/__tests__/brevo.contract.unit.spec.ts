@@ -61,7 +61,8 @@ describe("Brevo transactional email contract (#487)", () => {
   it("reports Brevo errors without the API key", async () => {
     const f = mockFetch(unauthorized);
     const err = await sendBrevoEmail(cfg, msg, f as unknown as typeof fetch).catch((e) => e);
-    expect(err.message).toBe("Brevo send failed (HTTP 401, unauthorized: Key not found)");
+    expect(err.message).toBe("Brevo send failed (HTTP 401, unauthorized)");
+    expect(err.message).not.toContain("Key not found"); // Brevo's message can quote an address
     expect(err.message).not.toContain(KEY);
   });
 });
