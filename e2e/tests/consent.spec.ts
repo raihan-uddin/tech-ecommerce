@@ -4,16 +4,19 @@ import { expect, test, type Page } from "@playwright/test";
 // Cookie consent + GA4 (#269, #549). Needs the mock Store API (its storefront settings carry the
 // test GA4 id G-TEST000001). gtag.js is stubbed: no request ever reaches Google.
 test.skip(!process.env.E2E_MOCK, "needs the mock Store API (E2E_MOCK=1)");
+test.skip(!process.env.CLIENT, "needs CLIENT=<id> (the client the storefront was built for)");
 
 const ID = "G-TEST000001";
 const base = new URL(process.env.E2E_BASE_URL ?? "http://localhost:3000");
 // The client's production domain (clients/<CLIENT>/client.json), resolved to this server below.
-const domain: string = JSON.parse(
-  readFileSync(
-    new URL(`../../clients/${process.env.CLIENT ?? "tmebd"}/client.json`, import.meta.url),
-    "utf8",
-  ),
-).domains[0];
+const domain: string = process.env.CLIENT
+  ? JSON.parse(
+      readFileSync(
+        new URL(`../../clients/${process.env.CLIENT}/client.json`, import.meta.url),
+        "utf8",
+      ),
+    ).domains[0]
+  : "example.invalid";
 
 test.use({
   // No saved choice: the banner must show.
