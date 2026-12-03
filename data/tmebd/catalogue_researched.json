@@ -21124,5 +21124,1527 @@
   "confidence": "low",
   "discontinued": false,
   "notes": "No exact model in the ERP name, not searched. Copy written from the ERP name only; no specs recorded. Desktop or laptop format and speed are not in the ERP name."
+ },
+ {
+  "id": 1228,
+  "brand": "E-Link",
+  "model_number": null,
+  "name": "E-Link 24-Port PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "24 Port",
+  "short_description": "A 24-port PoE switch from E-Link for powering and connecting IP cameras over the network cable.",
+  "key_specs": {},
+  "features": [
+   "24 ports",
+   "Power over Ethernet for IP cameras"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; port speed, number of PoE ports and PoE budget not recorded. Copy written from the ERP name only."
+ },
+ {
+  "id": 1232,
+  "brand": "ZKTeco",
+  "model_number": "SenseFace 7A",
+  "name": "ZKTeco SenseFace 7A Face and Fingerprint Access Control Terminal",
+  "category": "Access Control & Attendance",
+  "subcategory": "Face Recognition Terminal",
+  "short_description": "An access control and attendance terminal with a 7-inch touch screen that identifies people by face, fingerprint, card or password. It also works as a video intercom door unit.",
+  "key_specs": {
+   "Display": "7-inch TFT colour touch screen (600×1024)",
+   "Camera": "WDR binocular camera, 1MP",
+   "Authentication": "Fingerprint / face / card / password (virtual keypad)",
+   "Fingerprint sensor": "In-glass fingerprint (Z-ID)",
+   "Face templates": "10,000 (1:N)",
+   "Fingerprint templates": "10,000 (1:N)",
+   "Cards": "50,000",
+   "Users": "50,000",
+   "Transaction records": "300,000",
+   "Face recognition distance": "30 cm to 200 cm",
+   "Verification speed": "Under 0.5 s (fingerprint), under 0.35 s (face)",
+   "Operating system": "Linux",
+   "Hardware": "Dual-core 1 GHz CPU, 512 MB RAM, 8 GB ROM"
+  },
+  "features": [
+   "Face, fingerprint, card and password in one terminal",
+   "7-inch touch screen",
+   "Fingerprint reader built into the glass",
+   "Video intercom with SIP indoor units",
+   "Anti-spoofing against photo and video attacks"
+  ],
+  "image_url": null,
+  "source_url": "https://www.zkteco.com/en/SenseFaceSeries/SenseFace_7_Series",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from ZKTeco's SenseFace 7 Series page (standard 7A column; a Big Capacity Version with 50,000 templates also exists). Dimensions differ between sources, so not recorded."
+ },
+ {
+  "id": 1234,
+  "brand": "Logitech",
+  "model_number": "BCC950",
+  "name": "Logitech BCC950 ConferenceCam Full HD Webcam and Speakerphone",
+  "category": "Computer Accessories",
+  "subcategory": "Conference Camera",
+  "short_description": "An all-in-one USB conference camera and speakerphone for a desk or a small meeting room. The camera sits on a stem, pans by remote control and the base handles the sound.",
+  "key_specs": {
+   "Video": "Full HD 1080p (up to 1920×1080)",
+   "Field of view": "78° diagonal, 70.42° horizontal, 43.3° vertical",
+   "Zoom": "1.2× HD zoom",
+   "Extender stem": "228 mm",
+   "Speakerphone": "Full duplex with echo and noise cancellation",
+   "Microphone": "Omnidirectional, 2.4 m diameter range",
+   "Speaker": "Max output 80 dB SPL at 0.3 m",
+   "Remote control": "IR, 3 m range, CR2032 battery included",
+   "Connection": "USB plug and play, 2.4 m cable",
+   "Power": "AC power adapter",
+   "Warranty (maker)": "2-year limited hardware"
+  },
+  "features": [
+   "Full HD 1080p video calls",
+   "Built-in speakerphone with echo and noise cancellation",
+   "Motorised pan controlled from the remote or the base",
+   "Extender stem raises the camera to eye level",
+   "Works with Zoom, Teams, Google Meet and other USB-camera apps"
+  ],
+  "image_url": null,
+  "source_url": "https://www.logitech.com/en-sg/products/video-conferencing/conference-cameras/bcc950-conferencecam.960-000939.html",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from Logitech's product page."
+ },
+ {
+  "id": 1235,
+  "brand": "Uniview",
+  "model_number": "MW3222-XS",
+  "name": "Uniview MW3222-XS 22-inch Borderless Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "22 inch",
+  "short_description": "A 22-inch class borderless monitor from Uniview for CCTV viewing or office use.",
+  "key_specs": {},
+  "features": [
+   "22-inch class screen",
+   "Borderless design"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No page or datasheet found for MW3222-XS. Uniview lists a sister model MW3222-X (21.5 inch, 1920×1080, VGA + HDMI), but those figures are not confirmed for the -XS and are not recorded."
+ },
+ {
+  "id": 1236,
+  "brand": "HTDZ",
+  "model_number": "HT-3388R",
+  "name": "HTDZ HT-3388R UHF Wireless Conference System Receiver (Main Unit)",
+  "category": "PA & Sound System",
+  "subcategory": "Conference System",
+  "short_description": "The central receiver of the HT-3388 wireless conference system. It links the chairman and delegate microphone units by UHF radio and can record the meeting to a USB drive.",
+  "key_specs": {
+   "Transmission": "UHF wireless",
+   "Display": "LCD, 160×32",
+   "Speaking modes": "FIFO (1/2/3/4)",
+   "Recording": "Built-in digital recorder to USB",
+   "Power": "12–15 V DC, 7 W",
+   "Mounting": "19-inch rack",
+   "Weight": "About 7 kg"
+  },
+  "features": [
+   "Central unit for HT-3388 wireless microphones",
+   "Records meetings to a USB drive",
+   "Limits how many microphones are open at once",
+   "19-inch rack mount"
+  ],
+  "image_url": null,
+  "source_url": "https://www.la-bs.com/objetsmultimedia/46834/FR/HT-3388R_HTDZ_dt.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a distributor datasheet for HT-3388R as shown in search results. Another listing also mentions Limit and Chairman Only modes; frequency band and range were found only for the related HT-2288 series, so they are not recorded."
+ },
+ {
+  "id": 1237,
+  "brand": "HTDZ",
+  "model_number": "HT-3388C",
+  "name": "HTDZ HT-3388C UHF Wireless Conference Chairman Microphone Unit",
+  "category": "PA & Sound System",
+  "subcategory": "Conference System",
+  "short_description": "The wireless chairman microphone unit of the HT-3388 conference system, with a built-in speaker. It works with the HT-3388R receiver.",
+  "key_specs": {
+   "Type": "Wireless chairman unit",
+   "Speaker": "Built in",
+   "System": "HT-3388 (receiver HT-3388R)"
+  },
+  "features": [
+   "Wireless: no cabling between seats",
+   "Built-in speaker",
+   "Chairman unit for the HT-3388 system"
+  ],
+  "image_url": null,
+  "source_url": "https://www.la-bs.com/objetsmultimedia/46834/FR/HT-3388R_HTDZ_dt.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a distributor datasheet for the HT-3388 system as shown in search results; it names this unit as part of the system. Frequency band and range were found only for the related HT-2288 series, so they are not recorded."
+ },
+ {
+  "id": 1238,
+  "brand": "HTDZ",
+  "model_number": "HT-3388D",
+  "name": "HTDZ HT-3388D UHF Wireless Conference Delegate Microphone Unit",
+  "category": "PA & Sound System",
+  "subcategory": "Conference System",
+  "short_description": "The wireless delegate microphone unit of the HT-3388 conference system, with a built-in speaker. It works with the HT-3388R receiver.",
+  "key_specs": {
+   "Type": "Wireless delegate unit",
+   "Speaker": "Built in",
+   "System": "HT-3388 (receiver HT-3388R)"
+  },
+  "features": [
+   "Wireless: no cabling between seats",
+   "Built-in speaker",
+   "Delegate unit for the HT-3388 system"
+  ],
+  "image_url": null,
+  "source_url": "https://www.la-bs.com/objetsmultimedia/46834/FR/HT-3388R_HTDZ_dt.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a distributor datasheet for the HT-3388 system as shown in search results; it names this unit as part of the system. Frequency band and range were found only for the related HT-2288 series, so they are not recorded."
+ },
+ {
+  "id": 1239,
+  "brand": "HTDZ",
+  "model_number": "HT-3388B",
+  "name": "HTDZ HT-3388B Battery Charger for HT-3388 Wireless Conference Units",
+  "category": "PA & Sound System",
+  "subcategory": "Conference System",
+  "short_description": "The battery charger for the wireless microphone units of the HT-3388 conference system.",
+  "key_specs": {
+   "Type": "Battery charger",
+   "System": "HT-3388"
+  },
+  "features": [
+   "Charges the batteries of HT-3388 microphone units"
+  ],
+  "image_url": null,
+  "source_url": "https://www.la-bs.com/objetsmultimedia/46834/FR/HT-3388R_HTDZ_dt.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "The distributor datasheet for the HT-3388 system (search result) names HT-3388B as its battery charger; number of charging slots not found."
+ },
+ {
+  "id": 1240,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE18D0T-LFS",
+  "name": "Hikvision DS-2CE18D0T-LFS 2MP Smart Hybrid Light Turbo HD Bullet Camera with Mic (3.6 mm)",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with both infrared and white light, so it can record in colour at night when needed and a built-in microphone. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "3.6 mm fixed",
+   "Night vision": "Smart dual light (IR + white light)",
+   "Audio": "Built-in microphone",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Minimum illumination": "0.01 Lux @ F2.0, 0 Lux with white light"
+  },
+  "features": [
+   "2MP video",
+   "Smart dual light: infrared or colour at night",
+   "Built-in microphone records sound",
+   "Works with CVI, TVI, AHD and CVBS recorders",
+   "Audio over the coaxial cable"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce18d0t-lfs",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product page and datasheet as shown in search results (the site is not read automatically). Lens from the ERP name. Light distance and IP rating not confirmed from the maker's text, so not recorded."
+ },
+ {
+  "id": 1241,
+  "brand": "Alimoto",
+  "model_number": null,
+  "name": "Alimoto 128GB SSD",
+  "category": "Hard Disk & Storage",
+  "subcategory": "SSD",
+  "short_description": "A 128 GB solid-state drive from Alimoto.",
+  "key_specs": {},
+  "features": [
+   "128 GB capacity",
+   "Solid-state drive"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; form factor and interface (2.5-inch SATA or M.2) not stated. Copy written from the ERP name only."
+ },
+ {
+  "id": 1247,
+  "brand": "ZKTeco",
+  "model_number": "MB20",
+  "name": "ZKTeco MB20 Face and Fingerprint Time Attendance Terminal",
+  "category": "Access Control & Attendance",
+  "subcategory": "Time Attendance",
+  "short_description": "A compact time attendance terminal that identifies staff by face, fingerprint or password, with simple access control for one door. Suited to small offices and shops.",
+  "key_specs": {
+   "Face capacity": "200",
+   "Fingerprint capacity": "500",
+   "User capacity": "1,000",
+   "Record capacity": "50,000"
+  },
+  "features": [
+   "Face and fingerprint attendance in one device",
+   "Stores up to 50,000 attendance records",
+   "Basic access control for one door"
+  ],
+  "image_url": null,
+  "source_url": "https://zkteco.com.eg/en/shop/mb20/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Capacities are the figures most retailer listings agree on (search results); a few listings give other numbers, and the MB20-VL is a different model. Screen size and connections not recorded."
+ },
+ {
+  "id": 1297,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Modular Crimping Tool W-319",
+  "category": "Cable & Connectors",
+  "subcategory": "Crimping Tool",
+  "short_description": "A hand crimping tool for fitting modular plugs to network and telephone cable.",
+  "key_specs": {},
+  "features": [
+   "Hand crimping tool for modular plugs"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy from the ERP name only (model W-319; '298' in the ERP name is not explained). Plug types not stated in the ERP name."
+ },
+ {
+  "id": 1255,
+  "brand": "Dahua",
+  "model_number": "DH-PFS3005-5ET-L",
+  "name": "Dahua DH-PFS3005-5ET-L 5-Port Fast Ethernet Desktop Switch",
+  "category": "Network Switch",
+  "subcategory": "5 Port",
+  "short_description": "A small unmanaged 5-port 10/100 Mbps switch for adding a few wired network sockets at home or in a small office. It has no PoE.",
+  "key_specs": {
+   "Ports": "5 × 10/100 Base-T",
+   "Port speed": "100 Mbps",
+   "Power supply": "5 V DC, 1 A (adapter included)",
+   "Power consumption": "Idle 0.1 W, full load 0.5 W",
+   "Switching capacity": "1 Gbit",
+   "Packet forwarding rate": "0.744 Mpps",
+   "MAC table": "2K",
+   "Operating temperature": "0 °C to 45 °C"
+  },
+  "features": [
+   "Five 10/100 Mbps ports",
+   "Unmanaged: plug and play",
+   "Small, light desktop case",
+   "Power adapter included"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/Transmission/Ethernet-Switches/Unmanaged-Desktop-Switch/PFS3005-5ET-L",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from Dahua's product page. The ERP name says 4 port; the model is a 5-port switch. Not a PoE switch."
+ },
+ {
+  "id": 1257,
+  "brand": "Nexakey",
+  "model_number": null,
+  "name": "Nexakey 8-Port Smart PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "8 Port",
+  "short_description": "An 8-port PoE switch from Nexakey for powering and connecting IP cameras over the network cable.",
+  "key_specs": {},
+  "features": [
+   "8 ports",
+   "Power over Ethernet for IP cameras"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; port speed, uplinks and PoE budget not recorded. Copy written from the ERP name only."
+ },
+ {
+  "id": 1258,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Printer Delivery Unit for Canon / HP 6030",
+  "category": "Printer & Toner",
+  "subcategory": "Printer Spare Part",
+  "short_description": "A replacement delivery (paper output) unit for laser printers, sold as a spare part.",
+  "key_specs": {},
+  "features": [
+   "Printer spare part",
+   "Paper delivery / output assembly"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Spare part named only as 'CANON/HP-6030' in the ERP name; the exact printer models it fits are not confirmed. Copy written from the ERP name only."
+ },
+ {
+  "id": 1267,
+  "brand": "Hikvision",
+  "model_number": "DS-D6024F2-BP2",
+  "name": "Hikvision DS-D6024F2-BP2 24-inch Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "24 inch",
+  "short_description": "A 24-inch class monitor from Hikvision for CCTV viewing or office use.",
+  "key_specs": {},
+  "features": [
+   "24-inch class screen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No page found for DS-D6024F2-BP2. Search results show only DS-D5024F2-BP2 (23.8 inch FHD 100 Hz IPS); the ERP code may be a typing mistake for it, but that is not confirmed, so no specs are recorded. Check the box label."
+ },
+ {
+  "id": 1269,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD1067G2H-LIU",
+  "name": "Hikvision DS-2CD1067G2H-LIU 6MP ColorVu Smart Hybrid Light Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 6MP network (IP) bullet camera with both infrared and white light, so it can record in colour at night when needed. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "6MP",
+   "Night vision": "Smart dual light (IR + white light)"
+  },
+  "features": [
+   "6MP video",
+   "Smart dual light: infrared or colour at night"
+  ],
+  "image_url": null,
+  "source_url": "https://hubtechonlineshop.co.ke/hikvision-ds-2cd1067g2h-liu-6-mp-colorvu-bullet-ip-camera/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a retailer listing of this exact model (search result): 6 MP ColorVu with Smart Hybrid Light fixed bullet. No maker datasheet found for the exact code; sensor, lens, light distance and IP rating were found only for sister models and are not recorded. Lens version not in the ERP name."
+ },
+ {
+  "id": 1270,
+  "brand": "Dahua",
+  "model_number": "NVR2208-8P-4KS3",
+  "name": "Dahua NVR2208-8P-4KS3 8-Channel 8-PoE Lite NVR",
+  "category": "NVR",
+  "subcategory": "8 Channel PoE",
+  "short_description": "An 8-channel network video recorder with eight built-in PoE ports and two hard-disk bays. IP cameras plug straight into the recorder for power and video.",
+  "key_specs": {
+   "Channels": "8 IP cameras",
+   "PoE ports": "8",
+   "Camera resolution": "Up to 12MP",
+   "Bandwidth": "144 / 144 / 72 Mbps incoming / recording / outgoing",
+   "Decoding": "6 × 1080p@30 fps",
+   "HDD": "2 bays, up to 20 TB each",
+   "Form factor": "1U",
+   "AI by recorder": "4-channel SMD"
+  },
+  "features": [
+   "Eight PoE ports power the cameras directly",
+   "Records up to 8 IP cameras, up to 12MP",
+   "Two hard-disk bays, up to 20 TB each",
+   "Smart motion detection filters people and vehicles"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/network-products/network-recorders/lite-series/nvr2-4ks3-series/nvr2208-8p-4ks3",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from Dahua's product page. Total PoE power budget not read from the page, so not recorded."
+ },
+ {
+  "id": 1271,
+  "brand": "EZVIZ",
+  "model_number": null,
+  "name": "EZVIZ 64GB microSD Card",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Memory Card",
+  "short_description": "A 64 GB memory card from EZVIZ for recording video inside Wi-Fi cameras.",
+  "key_specs": {},
+  "features": [
+   "64 GB capacity",
+   "For local recording in Wi-Fi cameras"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; speed class not recorded. Copy written from the ERP name only."
+ },
+ {
+  "id": 1272,
+  "brand": "EZVIZ",
+  "model_number": null,
+  "name": "EZVIZ 128GB microSD Card",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Memory Card",
+  "short_description": "A 128 GB memory card from EZVIZ for recording video inside Wi-Fi cameras.",
+  "key_specs": {},
+  "features": [
+   "128 GB capacity",
+   "For local recording in Wi-Fi cameras"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; speed class not recorded. Copy written from the ERP name only."
+ },
+ {
+  "id": 1276,
+  "brand": "Hikvision",
+  "model_number": "iDS-7116HQHI-M1/S",
+  "name": "Hikvision iDS-7116HQHI-M1/S 16-Channel AcuSense Turbo HD DVR",
+  "category": "DVR / XVR",
+  "subcategory": "16 Channel",
+  "short_description": "A 16-channel mini 1U DVR for analog HD cameras with H.265 compression and smart detection that tells people and vehicles from other movement.",
+  "key_specs": {
+   "Channels": "16 analog",
+   "Compression": "H.265 Pro+",
+   "Smart detection": "Motion detection 2.0 on all analog channels; 4-channel line crossing and intrusion detection",
+   "HDD": "1 SATA bay, up to 10 TB",
+   "Power": "12 V DC, under 15 W",
+   "Dimensions": "285 × 210 × 45 mm",
+   "Operating temperature": "-10 °C to 55 °C"
+  },
+  "features": [
+   "Records 16 analog HD cameras",
+   "Human and vehicle filtering cuts false alarms",
+   "H.265 Pro+ compression saves disk space",
+   "Compact 1U case"
+  ],
+  "image_url": null,
+  "source_url": "https://www.securityinformed.com/hikvision-ids-7116hqhi-m1-s-digital-video-recorder-dvr-technical-details.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from trade-directory and retailer listings of this exact model (search results). Listings describe it as a 1080p recorder (up to 4MP lite), while the ERP name says 5MP: maximum camera resolution not recorded. One retailer marks the model end of life; not confirmed by Hikvision."
+ },
+ {
+  "id": 1278,
+  "brand": "A4Tech",
+  "model_number": "PK-910H",
+  "name": "A4Tech PK-910H 1080p Full HD Webcam",
+  "category": "Computer Accessories",
+  "subcategory": "Webcam",
+  "short_description": "A Full HD USB webcam with a built-in microphone for video calls and online classes. It clips onto a monitor and needs no driver.",
+  "key_specs": {
+   "Resolution": "Full HD 1080p (1920×1080)",
+   "Frame rate": "30 fps",
+   "Lens": "Glass lens, fixed focus (60 cm and beyond)",
+   "Viewing angle": "70°",
+   "Microphone": "Built-in digital microphone",
+   "Output format": "MJPEG",
+   "Connection": "USB 2.0",
+   "Works with": "Windows 7 or later, macOS 10.10+, Linux, Chrome OS, Android 6.0+"
+  },
+  "features": [
+   "Full HD 1080p video at 30 fps",
+   "Built-in noise-cancelling microphone",
+   "Plug and play over USB",
+   "Swivel head for adjusting the view"
+  ],
+  "image_url": null,
+  "source_url": "https://www.a4tech.com/product.aspx?id=36",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from A4Tech's product page."
+ },
+ {
+  "id": 1280,
+  "brand": "Panasonic",
+  "model_number": "KX-TSC60SX",
+  "name": "Panasonic KX-TSC60SX Corded Telephone with Caller ID",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Telephone Set",
+  "short_description": "A slim corded desk telephone with a display and caller ID, for a home or office line or a PABX extension.",
+  "key_specs": {
+   "Caller ID": "Compatible",
+   "Call log": "30 entries",
+   "Redial memory": "5 numbers",
+   "Display": "16-digit with clock",
+   "Colours": "Black, white"
+  },
+  "features": [
+   "Caller ID with a 30-entry call log",
+   "Redial memory for the last 5 numbers",
+   "Clock display",
+   "Slim body"
+  ],
+  "image_url": null,
+  "source_url": "https://www.panasonic.com/in/business/phones-communication/phones/corded-phone-integrated-telephone-systems/kx-tsc60sx.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Panasonic India's product page as shown in search results (the site is not read automatically). Caller ID needs the service from the phone company or PABX."
+ },
+ {
+  "id": 1294,
+  "brand": "TP-Link",
+  "model_number": "Archer C50",
+  "name": "TP-Link Archer C50 AC1200 Dual Band Wi-Fi Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 5 Router",
+  "short_description": "A dual-band AC1200 home router with four external antennas, suited to everyday browsing and video streaming in a small or mid-size home.",
+  "key_specs": {
+   "Wi-Fi standard": "Wi-Fi 5 (802.11ac), dual band",
+   "Wi-Fi speed": "5 GHz 867 Mbps + 2.4 GHz 300 Mbps",
+   "Antennas": "4 external",
+   "Security": "WPA3",
+   "Modes": "Router, Access Point",
+   "Mesh": "EasyMesh"
+  },
+  "features": [
+   "AC1200 dual-band Wi-Fi",
+   "Four external antennas",
+   "EasyMesh support",
+   "Access Point mode",
+   "IPTV support (IGMP proxy/snooping, VLAN)"
+  ],
+  "image_url": null,
+  "source_url": "https://www.tp-link.com/en/home-networking/wifi-router/archer-c50/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from TP-Link's product page, which describes hardware version V6.20; the ERP name gives no version and older versions (V4, V6) differ in details such as EasyMesh and WPA3. Ethernet port speed not read from the page, so not recorded."
+ },
+ {
+  "id": 1293,
+  "brand": "Atlas",
+  "model_number": null,
+  "name": "Atlas 19-inch Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "19 inch",
+  "short_description": "A 19-inch monitor from Atlas for CCTV viewing or basic office use.",
+  "key_specs": {},
+  "features": [
+   "19-inch screen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; resolution and inputs not recorded. Copy written from the ERP name only."
+ },
+ {
+  "id": 1303,
+  "brand": "Philips",
+  "model_number": "221V8/89",
+  "name": "Philips 221V8 21.5-inch Full HD Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "22 inch",
+  "short_description": "A 21.5-inch Full HD monitor from Philips' V Line for office desks and CCTV viewing.",
+  "key_specs": {
+   "Screen size": "21.5 inch (54.6 cm)",
+   "Panel": "VA, W-LED backlight",
+   "Resolution": "1920×1080 (Full HD)"
+  },
+  "features": [
+   "21.5-inch Full HD screen",
+   "VA panel",
+   "Adaptive-Sync",
+   "LowBlue mode and flicker-free backlight"
+  ],
+  "image_url": null,
+  "source_url": "https://www.philips.com.eg/c-p/221V8_89/lcd-monitor/support",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Philips' datasheet for 221V8/89 as shown in search results (not read directly). Ports and refresh rate were not in the result text, so they are left out."
+ },
+ {
+  "id": 1304,
+  "brand": "D-Tech",
+  "model_number": null,
+  "name": "D-Tech 3 m Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Cable",
+  "short_description": "A 3-metre cable from D-Tech.",
+  "key_specs": {},
+  "features": [
+   "3 m length"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "The ERP name does not say what kind of cable this is (HDMI, VGA, USB…) and gives no model. Copy written from the ERP name only; no specs recorded. Needs the shop to confirm the cable type."
+ },
+ {
+  "id": 1305,
+  "brand": "Generic",
+  "model_number": "YT-DT200",
+  "name": "Tilting TV Wall Mount for 14–32 inch Screens (YT-DT200)",
+  "category": "Smart TV & Media",
+  "subcategory": "TV Wall Mount",
+  "short_description": "A tilting wall bracket for LCD and LED TVs and monitors from 14 to 32 inches.",
+  "key_specs": {
+   "Screen size": "14–32 inch",
+   "Type": "Tilting wall mount"
+  },
+  "features": [
+   "Fits 14 to 32 inch LCD/LED screens",
+   "Tilts to adjust the viewing angle"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only. Load limit and VESA pattern not stated."
+ },
+ {
+  "id": 1307,
+  "brand": "Dahua",
+  "model_number": "IPC-HFW1439S1-A-IL",
+  "name": "Dahua IPC-HFW1439S1-A-IL 4MP Smart Dual Light Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 4MP network (IP) bullet camera with both infrared and white light, so it can record in colour at night when needed. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "4MP (2560×1440)",
+   "Night vision": "Smart dual light (IR + white light)",
+   "Sensor": "1/2.9\" CMOS"
+  },
+  "features": [
+   "4MP video",
+   "Smart dual light: infrared or colour at night"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/de/products/All-Products/Network-Cameras/Entry-Series/IPC-HFW1439S1-A-IL=S6",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Dahua's product page for IPC-HFW1439S1-A-IL (S6) as shown in search results: 4MP entry smart dual light fixed-focal bullet, 1/2.9\" CMOS. The page opened with rfetch but its spec text is loaded by script, so lens, light distance, IP rating and audio could not be confirmed and are left out. The ERP name calls it Full-Color; Dahua calls it Smart Dual Light."
+ },
+ {
+  "id": 1308,
+  "brand": "Panasonic",
+  "model_number": "KX-TDA100D",
+  "name": "Panasonic KX-TDA100D Hybrid IP-PBX System (96-Line Configuration)",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "A modular hybrid IP-PBX telephone exchange for offices, supplied here in a 96-line configuration. Lines are added with plug-in trunk and extension cards.",
+  "key_specs": {
+   "Type": "Hybrid IP-PBX",
+   "Expansion": "Up to 7 trunk cards and 7 extension cards",
+   "Configuration": "96 lines (as sold, per the ERP name)"
+  },
+  "features": [
+   "Hybrid IP-PBX for office telephone networks",
+   "Expands with plug-in trunk and extension cards",
+   "Supplied as a 96-line system"
+  ],
+  "image_url": null,
+  "source_url": "https://docs.connect.panasonic.com/office/products/pbx/products/pbx/kx_tda/specifications/index.html",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Card-slot limits from a copy of Panasonic's spec sheet as shown in search results; Panasonic's own specification page (search result, not read directly) marks the KX-TDA series as production discontinued. The 96-line figure is the shop's card configuration from the ERP name, not a maker spec; the exact cards included are not stated."
+ },
+ {
+  "id": 1309,
+  "brand": "Panasonic",
+  "model_number": "KX-TDA100D",
+  "name": "Panasonic KX-TDA100D Hybrid IP-PBX System (72-Line Configuration)",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "A modular hybrid IP-PBX telephone exchange for offices, supplied here in a 72-line configuration. Lines are added with plug-in trunk and extension cards.",
+  "key_specs": {
+   "Type": "Hybrid IP-PBX",
+   "Expansion": "Up to 7 trunk cards and 7 extension cards",
+   "Configuration": "72 lines (as sold, per the ERP name)"
+  },
+  "features": [
+   "Hybrid IP-PBX for office telephone networks",
+   "Expands with plug-in trunk and extension cards",
+   "Supplied as a 72-line system"
+  ],
+  "image_url": null,
+  "source_url": "https://docs.connect.panasonic.com/office/products/pbx/products/pbx/kx_tda/specifications/index.html",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Card-slot limits from a copy of Panasonic's spec sheet as shown in search results; Panasonic's own specification page (search result, not read directly) marks the KX-TDA series as production discontinued. The 72-line figure is the shop's card configuration from the ERP name, not a maker spec; the exact cards included are not stated."
+ },
+ {
+  "id": 1310,
+  "brand": "Panasonic",
+  "model_number": "KX-TDA100D",
+  "name": "Panasonic KX-TDA100D Hybrid IP-PBX System (48-Line Configuration)",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "A modular hybrid IP-PBX telephone exchange for offices, supplied here in a 48-line configuration. Lines are added with plug-in trunk and extension cards.",
+  "key_specs": {
+   "Type": "Hybrid IP-PBX",
+   "Expansion": "Up to 7 trunk cards and 7 extension cards",
+   "Configuration": "48 lines (as sold, per the ERP name)"
+  },
+  "features": [
+   "Hybrid IP-PBX for office telephone networks",
+   "Expands with plug-in trunk and extension cards",
+   "Supplied as a 48-line system"
+  ],
+  "image_url": null,
+  "source_url": "https://docs.connect.panasonic.com/office/products/pbx/products/pbx/kx_tda/specifications/index.html",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Card-slot limits from a copy of Panasonic's spec sheet as shown in search results; Panasonic's own specification page (search result, not read directly) marks the KX-TDA series as production discontinued. The 48-line figure is the shop's card configuration from the ERP name, not a maker spec; the exact cards included are not stated. ERP code reads KX-TDA100D48."
+ },
+ {
+  "id": 1311,
+  "brand": "Panasonic",
+  "model_number": "KX-NS300",
+  "name": "Panasonic KX-NS300 Smart Hybrid PBX (32-Line Configuration)",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "A smart hybrid PBX for small and mid-size offices that handles analog and IP phones, supplied here in a 32-line configuration.",
+  "key_specs": {
+   "Type": "Smart hybrid PBX",
+   "Base capacity": "6 analog trunks, 18 extensions",
+   "Maximum capacity": "Up to 192 extensions with expansion units",
+   "Configuration": "32 lines (as sold, per the ERP name)"
+  },
+  "features": [
+   "Starts with 6 analog trunks and 18 extensions",
+   "Grows to 192 extensions with expansion units",
+   "Built-in voice mail that can be expanded",
+   "Supplied as a 32-line system"
+  ],
+  "image_url": null,
+  "source_url": "https://docs.connect.panasonic.com/office/products/pbx/products/pbx/kx_ns300/specifications/index.html",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Capacity from a Panasonic KX-NS300 brochure as shown in search results; Panasonic's own specification page (search result, not read directly) marks the model as production discontinued. The 32-line figure is the shop's configuration from the ERP name."
+ },
+ {
+  "id": 1312,
+  "brand": "Panasonic",
+  "model_number": "KX-TES824",
+  "name": "Panasonic KX-TES824 Advanced Hybrid PABX (24-Line Configuration)",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "An analog hybrid PABX for small offices, shops and homes, supplied here in a 24-line configuration.",
+  "key_specs": {
+   "Type": "Advanced hybrid analog PABX",
+   "Base capacity": "3 outside (CO) lines, 8 extensions",
+   "Maximum capacity": "8 outside (CO) lines, 24 extensions with optional cards",
+   "Configuration": "24 lines (as sold, per the ERP name)"
+  },
+  "features": [
+   "Starts with 3 outside lines and 8 extensions",
+   "Expands to 8 outside lines and 24 extensions with optional cards",
+   "Supplied as a 24-line system"
+  ],
+  "image_url": null,
+  "source_url": "https://www.britishtelephones.com/pana/documents/kxtes824_brochure.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Capacity from Panasonic's KX-TES824 brochure as shown in search results (base 3 CO / 8 extensions, maximum 8 CO / 24 extensions). 24 lines matches the fully expanded extension count. Same base unit as the other KX-TES824 entries (ERP ids 1312, 1313, 1314) in different card configurations."
+ },
+ {
+  "id": 1313,
+  "brand": "Panasonic",
+  "model_number": "KX-TES824",
+  "name": "Panasonic KX-TES824 Advanced Hybrid PABX (16-Line Configuration)",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "An analog hybrid PABX for small offices, shops and homes, supplied here in a 16-line configuration.",
+  "key_specs": {
+   "Type": "Advanced hybrid analog PABX",
+   "Base capacity": "3 outside (CO) lines, 8 extensions",
+   "Maximum capacity": "8 outside (CO) lines, 24 extensions with optional cards",
+   "Configuration": "16 lines (as sold, per the ERP name)"
+  },
+  "features": [
+   "Starts with 3 outside lines and 8 extensions",
+   "Expands to 8 outside lines and 24 extensions with optional cards",
+   "Supplied as a 16-line system"
+  ],
+  "image_url": null,
+  "source_url": "https://www.britishtelephones.com/pana/documents/kxtes824_brochure.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Capacity from Panasonic's KX-TES824 brochure as shown in search results (base 3 CO / 8 extensions, maximum 8 CO / 24 extensions). The 16-line figure is the shop's card configuration from the ERP name. Same base unit as the other KX-TES824 entries (ERP ids 1312, 1313, 1314) in different card configurations."
+ },
+ {
+  "id": 1314,
+  "brand": "Panasonic",
+  "model_number": "KX-TES824",
+  "name": "Panasonic KX-TES824 Advanced Hybrid PABX (8-Line Configuration)",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "An analog hybrid PABX for small offices, shops and homes, supplied here in a 8-line configuration.",
+  "key_specs": {
+   "Type": "Advanced hybrid analog PABX",
+   "Base capacity": "3 outside (CO) lines, 8 extensions",
+   "Maximum capacity": "8 outside (CO) lines, 24 extensions with optional cards",
+   "Configuration": "8 lines (as sold, per the ERP name)"
+  },
+  "features": [
+   "Starts with 3 outside lines and 8 extensions",
+   "Expands to 8 outside lines and 24 extensions with optional cards",
+   "Supplied as a 8-line system"
+  ],
+  "image_url": null,
+  "source_url": "https://www.britishtelephones.com/pana/documents/kxtes824_brochure.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Capacity from Panasonic's KX-TES824 brochure as shown in search results (base 3 CO / 8 extensions, maximum 8 CO / 24 extensions). 8 lines matches the base unit without expansion cards. Same base unit as the other KX-TES824 entries (ERP ids 1312, 1313, 1314) in different card configurations."
+ },
+ {
+  "id": 1316,
+  "brand": "Panasonic",
+  "model_number": "KX-T7665",
+  "name": "Panasonic KX-T7665 Digital Proprietary Telephone (White)",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX Telephone",
+  "short_description": "A corded digital desk phone for Panasonic KX-TDA series PABX systems, with a one-line display and programmable line keys.",
+  "key_specs": {
+   "Type": "Digital proprietary telephone",
+   "Display": "1 line, 16 characters",
+   "Programmable keys": "8 CO keys with two-colour LED",
+   "Speakerphone": "Yes",
+   "Colour": "White (per the ERP name)"
+  },
+  "features": [
+   "One-line display for caller ID, time and date",
+   "8 programmable line keys",
+   "Hands-free speakerphone",
+   "Works with Panasonic digital PABX systems"
+  ],
+  "image_url": null,
+  "source_url": "https://www.mtech.co.ke/catalogue/panasonic-kx-t7665-digital-phone_10318/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a retailer listing and Panasonic's KX-T7665 brochure as shown in search results. It needs a compatible Panasonic digital PABX; it is not a standalone phone."
+ },
+ {
+  "id": 1322,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE70KF0T-MFS",
+  "name": "Hikvision DS-2CE70KF0T-MFS 3K ColorVu Turbo HD Turret Camera with Mic",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 5MP analog HD turret camera with a warm-white light for colour video at night, reaching about 20 m and a built-in microphone. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "3K (2960×1665)",
+   "Lens": "2.8 mm or 3.6 mm fixed (version not in the ERP name)",
+   "Night vision": "Full-colour (warm light), up to 20 m",
+   "Audio": "Built-in microphone",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC",
+   "Aperture": "F1.0"
+  },
+  "features": [
+   "5MP video",
+   "Colour video day and night",
+   "Built-in microphone records sound",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/content/dam/hikvision/usa/data-sheet/DS-2CE70KF0T-MFS-DataSheet.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's datasheet and product page as shown in search results (the site is not read automatically), plus trade-directory spec pages for the power and IP rating. ERP name typed with letter O (DS-2CE70KFOT). Lens version not in the ERP name."
+ },
+ {
+  "id": 1324,
+  "brand": "Nexakey",
+  "model_number": null,
+  "name": "Nexakey Box Adaptor",
+  "category": "Access Control & Attendance",
+  "subcategory": "Accessories",
+  "short_description": "A box adaptor from Nexakey, sold with access control equipment.",
+  "key_specs": {},
+  "features": [],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name and the product type is unclear (power adaptor or mounting box). Copy written from the ERP name only; no specs recorded. Needs the shop to confirm what it is."
+ },
+ {
+  "id": 1325,
+  "brand": "Gigasonic",
+  "model_number": null,
+  "name": "Gigasonic 19.5-inch Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "20 inch",
+  "short_description": "A 19.5-inch monitor from Gigasonic for desktop or CCTV viewing.",
+  "key_specs": {},
+  "features": [
+   "19.5-inch screen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1335,
+  "brand": "Uniview",
+  "model_number": "CAB-LC3100A-E-IN",
+  "name": "Uniview CAB-LC3100A-E-IN Cat6 UTP Network Cable, 305 m (Orange)",
+  "category": "Cable & Connectors",
+  "subcategory": "Network Cable (Cat6)",
+  "short_description": "A 305-metre box of Cat6 UTP network cable with copper conductors and an orange jacket, for IP camera and LAN wiring indoors.",
+  "key_specs": {
+   "Category": "Cat6 UTP, 4 pairs",
+   "Conductor": "0.52 mm (24 AWG) oxygen-free copper",
+   "Jacket": "PVC, orange, about 5.8 mm outer diameter",
+   "Length": "305 m",
+   "Operating temperature": "-20 °C to 60 °C"
+  },
+  "features": [
+   "Cat6 UTP, 4 twisted pairs",
+   "Oxygen-free copper conductors",
+   "305 m box",
+   "Orange PVC jacket"
+  ],
+  "image_url": null,
+  "source_url": "https://global.uniview.com/Products/Transmission/Cables/Network_Cables/CAB-LC3100A-E-IN",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's product page and datasheet as shown in search results (the page loads its specs by script, so it was not read directly)."
+ },
+ {
+  "id": 1336,
+  "brand": "IKE",
+  "model_number": null,
+  "name": "IKE 32-Port PABX",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "A 32-port PABX telephone exchange from IKE for office intercom and extension calling.",
+  "key_specs": {},
+  "features": [
+   "32 ports"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1339,
+  "brand": "ONV",
+  "model_number": null,
+  "name": "ONV RJ45 Connector",
+  "category": "Cable & Connectors",
+  "subcategory": "RJ45 Connector",
+  "short_description": "RJ45 plugs from ONV for terminating network cable.",
+  "key_specs": {},
+  "features": [
+   "RJ45 plug for network cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name (Cat5e / Cat6, shielded or not, and pack size are not stated). Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1340,
+  "brand": "Cudy",
+  "model_number": "M1200",
+  "name": "Cudy M1200 AC1200 Dual-Band Mesh Wi-Fi System (3-Pack)",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Mesh Wi-Fi",
+  "short_description": "A set of three AC1200 mesh units that work together to spread one Wi-Fi network through a larger home or office.",
+  "key_specs": {
+   "Wi-Fi": "Wi-Fi 5 (802.11ac), dual band",
+   "Speed": "867 Mbps (5 GHz) + 300 Mbps (2.4 GHz)",
+   "Ethernet": "2 Fast Ethernet (10/100) ports per unit",
+   "Pack": "3 units"
+  },
+  "features": [
+   "Three units form one mesh network",
+   "Dual-band AC1200 Wi-Fi",
+   "MU-MIMO and beamforming",
+   "Devices roam between units automatically"
+  ],
+  "image_url": null,
+  "source_url": "https://www.cudy.com/products/m1200-2-0",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Cudy's M1200 datasheet as shown in search results (Cudy's site is not read automatically). Cudy lists hardware versions 1.0 and 2.0; the ERP name does not say which."
+ },
+ {
+  "id": 1341,
+  "brand": "E-Link",
+  "model_number": null,
+  "name": "E-Link 4-Port PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "4 Port",
+  "short_description": "A small PoE switch from E-Link for powering and connecting up to four IP cameras.",
+  "key_specs": {},
+  "features": [
+   "4 ports",
+   "Power and data over one cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1342,
+  "brand": "IKE",
+  "model_number": null,
+  "name": "IKE 56-Port PABX",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "A 56-port PABX telephone exchange from IKE for office intercom and extension calling.",
+  "key_specs": {},
+  "features": [
+   "56 ports"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1346,
+  "brand": "Toten",
+  "model_number": null,
+  "name": "Toten 22U Server Rack (600 × 600 × 1200 mm)",
+  "category": "CCTV Accessories",
+  "subcategory": "Server Rack",
+  "short_description": "A 22U floor-standing rack cabinet from Toten for recorders, switches and other network equipment.",
+  "key_specs": {},
+  "features": [
+   "22U height",
+   "600 × 600 mm footprint (per the ERP name)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact Toten model in the ERP name. Size (22U, 600 × 600 × 1200 mm) is as typed in the ERP name; no other specs recorded."
+ },
+ {
+  "id": 1347,
+  "brand": "Realview",
+  "model_number": "RV215G2",
+  "name": "Realview RV215G2 21.45-inch Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "22 inch",
+  "short_description": "A 21.45-inch monitor from Realview for desktop or CCTV viewing.",
+  "key_specs": {},
+  "features": [
+   "21.45-inch screen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Exact model RV215G2 not found; search results cover the sister models RV215G1, RV215GPRO and RV215GW, which differ in panel and refresh rate. No specs recorded."
+ },
+ {
+  "id": 1349,
+  "brand": "Uniview",
+  "model_number": "UAC-T132-F28",
+  "name": "Uniview UAC-T132-F28 2MP IR HD analog Turret Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP analog HD turret camera with infrared night vision up to 20 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm fixed",
+   "Night vision": "IR, up to 20 m",
+   "Power": "12 V DC, max 1.9 W",
+   "Sensor": "1/3.2\" CMOS",
+   "Video output": "TVI / AHD / CVI / CVBS",
+   "Body": "Plastic"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 20 m",
+   "Works with CVI, TVI, AHD and CVBS recorders",
+   "Works with TVI, AHD, CVI and CVBS recorders",
+   "Wide 2.8 mm lens"
+  ],
+  "image_url": null,
+  "source_url": "https://global.uniview.com/Products/Analog_Cameras/Dolphin_Series/Dolphin_Series/UAC-T132-F28",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's datasheet for UAC-T132-F28(40) as shown in search results. The datasheet gives no ingress-protection rating (one reseller claims IP67, not confirmed), so none is recorded."
+ },
+ {
+  "id": 1350,
+  "brand": "Cudy",
+  "model_number": "WR3000",
+  "name": "Cudy WR3000 AX3000 Dual-Band Wi-Fi 6 Gigabit Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 6 Router",
+  "short_description": "A dual-band Wi-Fi 6 router with gigabit ports for homes and small offices with many devices.",
+  "key_specs": {
+   "Wi-Fi": "Wi-Fi 6 (802.11ax), dual band",
+   "Speed": "2402 Mbps (5 GHz) + 574 Mbps (2.4 GHz)",
+   "LAN ports": "4 Gigabit",
+   "Antennas": "4 external"
+  },
+  "features": [
+   "AX3000 dual-band Wi-Fi 6",
+   "Gigabit Ethernet ports",
+   "Works as part of a Cudy mesh network",
+   "Built-in VPN support (WireGuard, OpenVPN)"
+  ],
+  "image_url": null,
+  "source_url": "https://www.cudy.com/products/wr3000-1-0",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Cudy's product pages and retailer listings as shown in search results (Cudy's site is not read automatically). Several hardware versions exist (1.0, 2.0, 3.0) and differ in processor; the ERP name does not say which. ERP name typed as 'UDY WR3000'."
+ },
+ {
+  "id": 1353,
+  "brand": "Giga Link",
+  "model_number": "RR-FS82A",
+  "name": "Giga Link RR-FS82A Outdoor Waterproof 8-Port PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "8 Port",
+  "short_description": "An outdoor waterproof PoE switch from Giga Link with 8 PoE ports and 2 uplink ports, for powering IP cameras on poles and walls.",
+  "key_specs": {},
+  "features": [
+   "8 PoE ports for IP cameras",
+   "2 uplink ports",
+   "Waterproof case for outdoor mounting"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not searched: the session's web-search limit was reached, and the brief treats this local brand as name-only. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1354,
+  "brand": "Giga Link",
+  "model_number": "RR-FS42A",
+  "name": "Giga Link RR-FS42A Outdoor Waterproof 4-Port PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "4 Port",
+  "short_description": "An outdoor waterproof PoE switch from Giga Link with 4 PoE ports and 2 uplink ports, for powering IP cameras on poles and walls.",
+  "key_specs": {},
+  "features": [
+   "4 PoE ports for IP cameras",
+   "2 uplink ports",
+   "Waterproof case for outdoor mounting"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not searched: the session's web-search limit was reached, and the brief treats this local brand as name-only. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1355,
+  "brand": "Dahua",
+  "model_number": "DH-IPC-HFW3430S-SS",
+  "name": "Dahua DH-IPC-HFW3430S-SS 4MP WDR IR Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 4MP network (IP) bullet camera from Dahua with infrared night vision. It records to an NVR over the network.",
+  "key_specs": {},
+  "features": [
+   "4MP video",
+   "Infrared night vision",
+   "Bullet body for outdoor walls"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Exact model not found: the search returned only other Dahua bullets, and Dahua's page for this model shows no spec text to an automated reader. The ERP name states 4 MP, WDR and 40 m IR, but these are not confirmed by a source, so no specs recorded."
+ },
+ {
+  "id": 1356,
+  "brand": "Miracall",
+  "model_number": "TAD-424",
+  "name": "Miracall TAD-424 PABX",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "A PABX telephone exchange sold under the Miracall name for office intercom and extension calling.",
+  "key_specs": {},
+  "features": [],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Exact model not found online; that it is a PABX is taken from the store category and the 424 model code, not from a source. No specs recorded."
+ },
+ {
+  "id": 1357,
+  "brand": "TP-Link",
+  "model_number": "TL-SG116",
+  "name": "TP-Link TL-SG116 16-Port Gigabit Desktop Switch",
+  "category": "Network Switch",
+  "subcategory": "16 Port",
+  "short_description": "An unmanaged 16-port gigabit switch in a metal desktop case, for adding wired network ports in an office or CCTV system. It does not supply PoE.",
+  "key_specs": {
+   "Ports": "16 × 10/100/1000 Mbps RJ45",
+   "Cooling": "Fanless",
+   "Power": "External adapter, 12 V DC / 1.0 A",
+   "Max power consumption": "10 W",
+   "MAC address table": "8K",
+   "Dimensions": "286 × 111.7 × 25.4 mm"
+  },
+  "features": [
+   "16 gigabit ports",
+   "Plug and play, no setup",
+   "Fanless, silent operation",
+   "QoS and IGMP snooping for smoother video traffic"
+  ],
+  "image_url": null,
+  "source_url": "https://www.tp-link.com/en/home-networking/soho-switch/tl-sg116/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from TP-Link's product page for TL-SG116, read directly."
+ },
+ {
+  "id": 1367,
+  "brand": "Gigasonic",
+  "model_number": null,
+  "name": "Gigasonic 20.5-inch Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "20 inch",
+  "short_description": "A 20.5-inch monitor from Gigasonic for desktop or CCTV viewing.",
+  "key_specs": {},
+  "features": [
+   "20.5-inch screen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1378,
+  "brand": "Logitech",
+  "model_number": "M190",
+  "name": "Logitech M190 Full-Size Wireless Mouse",
+  "category": "Computer Accessories",
+  "subcategory": "Mouse",
+  "short_description": "A full-size wireless mouse with a shape that suits either hand, connected through a small USB receiver.",
+  "key_specs": {
+   "Connection": "2.4 GHz wireless via USB receiver",
+   "Range": "Up to 10 m",
+   "Sensor": "Optical",
+   "Battery": "1 × AA, up to 18 months"
+  },
+  "features": [
+   "Full-size shape for left or right hand",
+   "Wireless range up to 10 m",
+   "About 18 months on one AA battery",
+   "Plug and play USB receiver"
+  ],
+  "image_url": null,
+  "source_url": "https://www.logitech.com/en-us/shop/p/m190-wireless-mouse",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from Logitech's product page for M190, read directly. Colour not stated in the ERP name."
+ },
+ {
+  "id": 1382,
+  "brand": "Pixel",
+  "model_number": null,
+  "name": "Pixel Multi-Purpose Crimping Tool",
+  "category": "Cable & Connectors",
+  "subcategory": "Crimping Tool",
+  "short_description": "A hand crimping tool from Pixel for fitting connectors to network and telephone cable.",
+  "key_specs": {},
+  "features": [
+   "Hand crimping tool"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name; which connector sizes it crimps is not stated. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1384,
+  "brand": "Hikvision",
+  "model_number": "DS-K1T342EFWX",
+  "name": "Hikvision DS-K1T342EFWX Value Series Face Access Terminal",
+  "category": "Access Control & Attendance",
+  "subcategory": "Face Recognition Terminal",
+  "short_description": "A face recognition terminal from Hikvision's Value Series for opening doors and recording staff attendance.",
+  "key_specs": {},
+  "features": [
+   "Face recognition access control",
+   "Hikvision Value Series"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Only the PoE variant DS-K1T342EFWX-E1 was found (Hikvision product page in search results: 4.3-inch touch screen, 1500 faces, 3000 fingerprints, 3000 cards). That is a different variant, so its figures are not recorded here. Hikvision's site is not read automatically."
+ },
+ {
+  "id": 1386,
+  "brand": "Generic",
+  "model_number": "HTB-3100A/B-25KM",
+  "name": "HTB-3100A/B Fibre Media Converter Pair, 25 km",
+  "category": "Network Switch",
+  "subcategory": "Media Converter",
+  "short_description": "A pair of fibre media converters (A and B ends) that link two network points over fibre, used to carry IP camera or network traffic over long distances.",
+  "key_specs": {
+   "Model": "HTB-3100A/B",
+   "Fibre reach": "25 km (per the ERP name)",
+   "Set": "A and B units"
+  },
+  "features": [
+   "Converts network cable to fibre and back",
+   "A/B pair, one for each end",
+   "Reach up to 25 km"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "No brand in the ERP name (HTB-3100 is a model code used by several makers). Copy and specs from the ERP name only; speed and fibre type not stated."
+ },
+ {
+  "id": 1387,
+  "brand": "Cudy",
+  "model_number": "GS1010PE",
+  "name": "Cudy GS1010PE 8-Port Gigabit PoE+ Switch with 2 Gigabit Uplinks",
+  "category": "PoE Switch",
+  "subcategory": "8 Port",
+  "short_description": "An unmanaged gigabit switch with 8 PoE+ ports and 2 uplink ports, for powering and connecting IP cameras and access points.",
+  "key_specs": {
+   "PoE ports": "8 × Gigabit PoE+ (802.3af/at)",
+   "Uplink ports": "2 × Gigabit (data only)",
+   "PoE per port": "Up to 30 W",
+   "Management": "Unmanaged",
+   "Cooling": "Fanless, metal case"
+  },
+  "features": [
+   "8 gigabit PoE+ ports",
+   "2 gigabit uplink ports",
+   "Extend, VLAN and Watchdog modes by switch",
+   "Watchdog restarts a camera that stops responding",
+   "Fanless metal case"
+  ],
+  "image_url": null,
+  "source_url": "https://www.cudy.com/products/gs1010pe-1-0",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Cudy's pages and retailer listings as shown in search results (Cudy's site is not read automatically). Total PoE budget left out: retailers say 120 W, Cudy's V2.0 datasheet says 130 W, and the ERP name does not give the version."
+ },
+ {
+  "id": 1388,
+  "brand": "V-SOL",
+  "model_number": "V2801RD",
+  "name": "V-SOL V2801RD Single-Port XPON ONU",
+  "category": "Router & Wi-Fi",
+  "subcategory": "ONU (Fibre)",
+  "short_description": "A small fibre ONU with one gigabit network port, used to bring a fibre internet line into a router. It has no Wi-Fi.",
+  "key_specs": {
+   "PON port": "1 × XPON (EPON / GPON, auto-detect), SC/UPC",
+   "Ethernet": "1 × Gigabit RJ45",
+   "Wi-Fi": "No",
+   "Power": "12 V / 0.5 A adapter"
+  },
+  "features": [
+   "Works on both EPON and GPON networks",
+   "One gigabit network port",
+   "Compact wired-only unit"
+  ],
+  "image_url": null,
+  "source_url": "https://powerhouseexpress.com.pk/products/vsol-v2801rd-1ge-secure-optical-network-unit",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from retailer listings for this exact model as shown in search results."
+ },
+ {
+  "id": 1390,
+  "brand": "D-Link",
+  "model_number": "1000-BWSC-20SB",
+  "name": "D-Link 20 km Gigabit Fibre Media Converter (Pair)",
+  "category": "Network Switch",
+  "subcategory": "Media Converter",
+  "short_description": "A pair of gigabit fibre media converters sold under the D-Link name, for linking two network points over fibre up to about 20 km apart.",
+  "key_specs": {},
+  "features": [
+   "Gigabit fibre link",
+   "Sold as a pair, one for each end"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "The code 1000-BWSC-20SB is not a model in D-Link's catalogue (D-Link's own 20 km gigabit pair is DMC-G20SC-BXD/BXU, a different product). Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1394,
+  "brand": "ZKTeco",
+  "model_number": "F35",
+  "name": "ZKTeco F35 Fingerprint Access Control and Time Attendance Terminal",
+  "category": "Access Control & Attendance",
+  "subcategory": "Fingerprint Terminal",
+  "short_description": "A slim fingerprint terminal with a colour screen and camera that controls a door and can also record staff attendance.",
+  "key_specs": {
+   "Display": "2.4-inch colour TFT LCD",
+   "Camera": "2MP",
+   "Fingerprint sensor": "In-glass",
+   "Operating system": "Linux",
+   "Protection": "IP65",
+   "Video intercom": "One-way, SIP"
+  },
+  "features": [
+   "In-glass fingerprint sensor",
+   "Colour screen and 2MP camera",
+   "One-way video intercom to an indoor monitor (SIP)",
+   "Works for time attendance with ZKBioTime software",
+   "IP65 aluminium frame for outdoor doors"
+  ],
+  "image_url": null,
+  "source_url": "https://zkteco.com/en/FSeries/F35",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from ZKTeco's product page for F35, read directly. User capacities were not in the part read; reseller listings (search results) give 10,000 fingerprints and 10,000 cards, not recorded as specs."
+ },
+ {
+  "id": 1396,
+  "brand": "Uniview",
+  "model_number": "IPC3512LE-ADF28K-WP",
+  "name": "Uniview IPC3512LE-ADF28K-WP 2MP ColorHunter Dome IP Camera with Mic",
+  "category": "IP Camera",
+  "subcategory": "Dome",
+  "short_description": "A 2MP network (IP) dome camera with a built-in microphone. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm fixed, F1.0",
+   "Audio": "Built-in microphone",
+   "Protection": "IP67",
+   "Power": "PoE",
+   "Night vision": "ColorHunter (colour in low light)",
+   "WDR": "120 dB",
+   "Vandal resistance": "IK10",
+   "Storage": "microSD up to 512 GB",
+   "Compression": "Ultra 265 / H.265 / H.264"
+  },
+  "features": [
+   "2MP video",
+   "Built-in microphone records sound",
+   "IP67 weatherproof",
+   "ColorHunter colour video in low light",
+   "IK10 vandal-resistant dome",
+   "120 dB WDR for strong backlight"
+  ],
+  "image_url": null,
+  "source_url": "https://global.uniview.com/id/Products/Cameras/Easy/IPC3512LE-ADF28(40)K-WP",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Uniview's datasheet and product page for IPC3512LE-ADF28(40)K-WP as shown in search results (specs load by script, not read directly). Sensor size left out: the datasheet says 1/2.9\" and the product page 1/2.7\". Light type and range not in the result text."
  }
 ]
