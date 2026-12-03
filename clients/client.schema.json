@@ -83,6 +83,16 @@
             "dynamic"
           ]
         },
+        "logo": {
+          "default": "A",
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
         "header": {
           "default": "default",
           "type": "string",

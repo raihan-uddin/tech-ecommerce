@@ -9,7 +9,8 @@
   "currency": "BDT",
   "theme": {
     "preset": "tmebd",
-    "appearance": "light"
+    "appearance": "light",
+    "logo": "A"
   },
   "features": {
     "installation": true,

@@ -9,7 +9,8 @@
   "currency": "BDT",
   "theme": {
     "preset": "arvex",
-    "appearance": "light"
+    "appearance": "light",
+    "logo": "A"
   },
   "features": {
     "installation": false,
