@@ -1,5 +1,5 @@
 import { contactLines } from "../order-emails";
-import { renderEmail, TEMPLATES, type OrderEmailData } from "../templates";
+import { renderEmail, renderPasswordReset, TEMPLATES, type OrderEmailData } from "../templates";
 
 const base: OrderEmailData = {
   locale: "en",
@@ -159,5 +159,29 @@ describe("order email templates (#487)", () => {
   it("matches the reviewed copy", () => {
     expect(renderEmail("order-placed", bn(base))).toMatchSnapshot();
     expect(renderEmail("order-shipped", bn(base))).toMatchSnapshot();
+  });
+});
+
+describe("password reset email (#213, #216)", () => {
+  const link = "https://shop.example.test/bn/account/reset-password?token=a.b.c";
+
+  it("has the link, the time limit and the 'ignore it' line in EN and বাংলা", () => {
+    for (const locale of ["en", "bn"] as const) {
+      const m = renderPasswordReset(locale, {
+        store: base.store,
+        reset_url: link,
+        ttl_minutes: 30,
+      });
+      expect(m.text).toContain(link);
+      expect(m.text).toContain("30");
+      expect(m.html).toContain(`lang="${locale}"`);
+    }
+    const bnMail = renderPasswordReset("bn", {
+      store: base.store,
+      reset_url: link,
+      ttl_minutes: 30,
+    });
+    expect(bnMail.subject).toBe("আপনার পাসওয়ার্ড রিসেট করুন");
+    expect(bnMail.text).toContain("উপেক্ষা করুন");
   });
 });

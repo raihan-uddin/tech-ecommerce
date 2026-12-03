@@ -42,3 +42,38 @@ describe("rateLimit (in-memory fallback)", () => {
     expect(memoryCounterCount()).toBeLessThanOrEqual(MEMORY_MAX_KEYS);
   });
 });
+
+describe("rateLimit countStatuses (failed logins only, #213)", () => {
+  beforeEach(() => {
+    delete process.env.REDIS_URL;
+    resetRateLimits();
+  });
+
+  /** One request that ends with `status`; resolves to the status the client saw. */
+  async function attempt(limit: ReturnType<typeof rateLimit>, status: number) {
+    const r = res();
+    let finish: () => void = () => {};
+    (r as unknown as { on: (e: string, f: () => void) => void }).on = (_e, f) => (finish = f);
+    const next = jest.fn();
+    await limit({ ip: "1.1.1.1", body: { identifier: "01712345678" } } as MedusaRequest, r, next);
+    if (!next.mock.calls.length) return r.statusCode;
+    r.statusCode = status;
+    finish();
+    await new Promise((done) => setImmediate(done));
+    return status;
+  }
+
+  it("counts only the listed statuses and blocks once they pass the limit", async () => {
+    const limit = rateLimit({
+      name: "login",
+      windowSec: 60,
+      perIp: 10,
+      perIdentifier: 2,
+      countStatuses: [401],
+      identifiers: (req) => [(req.body as { identifier: string }).identifier],
+    });
+    const seen: number[] = [];
+    for (const s of [200, 200, 200, 401, 401, 200]) seen.push(await attempt(limit, s));
+    expect(seen).toEqual([200, 200, 200, 401, 401, 429]);
+  });
+});
