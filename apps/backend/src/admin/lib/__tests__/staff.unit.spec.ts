@@ -1,0 +1,94 @@
+import matrix from "@technova/permissions/default-matrix.json";
+import {
+  assignableRoles,
+  canCant,
+  isLastActiveOwner,
+  rowActions,
+  type RoleInfo,
+  type StaffRow,
+} from "../staff";
+
+type MatrixRole = {
+  name: RoleInfo["name"];
+  description: RoleInfo["description"];
+  permissions: string[];
+};
+const roles: RoleInfo[] = Object.entries(matrix.roles as Record<string, MatrixRole>).map(
+  ([key, r]) => ({ key, ...r }),
+);
+const role = (key: string) => roles.find((r) => r.key === key)!;
+const ownerMe = { role: "owner", permissions: role("owner").permissions };
+const managerMe = { role: "manager", permissions: role("manager").permissions };
+const supportMe = { role: "support_readonly", permissions: role("support_readonly").permissions };
+
+const owner: StaffRow = { id: "u1", email: "o@x", role: "owner", disabled: false };
+const owner2: StaffRow = { id: "u2", email: "o2@x", role: "owner", disabled: false };
+const sales: StaffRow = { id: "u3", email: "s@x", role: "sales_showroom", disabled: false };
+const accounts: StaffRow = { id: "u4", email: "a@x", role: "accounts", disabled: false };
+
+describe("canCant (invite preview)", () => {
+  it("matches the matrix for every default role", () => {
+    for (const r of roles) {
+      const { can, cannot } = canCant(r, "en");
+      expect(can).toHaveLength(r.permissions.length);
+      expect(can.length + cannot.length).toBe(matrix.keys.length);
+    }
+  });
+  it("Writer can edit product text but cannot see cost (EN + বাংলা)", () => {
+    const en = canCant(role("writer"), "en");
+    expect(en.can).toContain("Edit product text, specs, photos and SEO fields");
+    expect(en.cannot).toContain("View cost prices and margins");
+    expect(canCant(role("writer"), "bn").cannot).toContain("ক্রয়মূল্য ও মার্জিন দেখা");
+  });
+});
+
+describe("assignableRoles", () => {
+  it("Owner may give any role", () => {
+    expect(assignableRoles(ownerMe, roles)).toHaveLength(roles.length);
+  });
+  it("Manager may give Sales / Showroom and Warehouse / Stock only", () => {
+    expect(
+      assignableRoles(managerMe, roles)
+        .map((r) => r.key)
+        .sort(),
+    ).toEqual(["sales_showroom", "warehouse_stock"]);
+  });
+  it("other roles may give none", () => {
+    expect(assignableRoles(supportMe, roles)).toEqual([]);
+  });
+});
+
+describe("last-Owner rule", () => {
+  it("the only active Owner is locked", () => {
+    expect(isLastActiveOwner(owner, [owner, sales])).toBe(true);
+    const a = rowActions(owner, [owner, sales], ownerMe, "other");
+    expect(a).toMatchObject({ changeRole: false, toggleActive: false });
+    expect(a.note?.en).toMatch(/Owner role first/);
+  });
+  it("a second active Owner unlocks both", () => {
+    expect(isLastActiveOwner(owner, [owner, owner2])).toBe(false);
+    expect(rowActions(owner, [owner, owner2], ownerMe, "u2").toggleActive).toBe(true);
+  });
+  it("a switched-off Owner does not count", () => {
+    expect(isLastActiveOwner(owner, [owner, { ...owner2, disabled: true }])).toBe(true);
+  });
+});
+
+describe("rowActions", () => {
+  it("nobody switches off their own account", () => {
+    expect(rowActions(sales, [owner, owner2, sales], ownerMe, "u3").toggleActive).toBe(false);
+  });
+  it("Manager may change Sales staff only and never switches accounts", () => {
+    expect(rowActions(sales, [owner, sales], managerMe, "m")).toMatchObject({
+      changeRole: true,
+      toggleActive: false,
+    });
+    expect(rowActions(accounts, [owner, accounts], managerMe, "m").changeRole).toBe(false);
+  });
+  it("read-only roles get no actions", () => {
+    expect(rowActions(sales, [owner, sales], supportMe, "s")).toMatchObject({
+      changeRole: false,
+      toggleActive: false,
+    });
+  });
+});
