@@ -2,6 +2,7 @@
 
 import { FetchError } from "@medusajs/js-sdk";
 import { cookies } from "next/headers";
+import { backendClientHeaders } from "../backend-headers.ts";
 import { getRegion } from "../data/regions.ts";
 import { medusa } from "../medusa.ts";
 
@@ -13,9 +14,9 @@ const MAX_QUANTITY = 999;
 
 export type AddToCartState = { status: "idle" | "added" | "error" };
 
-async function newCart(): Promise<string> {
+async function newCart(headers: Record<string, string>): Promise<string> {
   const region = await getRegion();
-  const { cart } = await medusa().store.cart.create({ region_id: region.id });
+  const { cart } = await medusa().store.cart.create({ region_id: region.id }, {}, headers);
   (await cookies()).set(CART_COOKIE, cart.id, {
     httpOnly: true,
     sameSite: "lax",
@@ -35,13 +36,20 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
   }
   const item = { variant_id: variantId, quantity };
   try {
+    // The shopper's IP (per-shopper rate limit) and customer session, not the server's.
+    const headers = await backendClientHeaders();
     const existing = (await cookies()).get(CART_COOKIE)?.value;
     try {
-      await medusa().store.cart.createLineItem(existing ?? (await newCart()), item);
+      await medusa().store.cart.createLineItem(
+        existing ?? (await newCart(headers)),
+        item,
+        {},
+        headers,
+      );
     } catch (err) {
       // A cart that was completed or deleted: start a new one once.
       if (!(existing && err instanceof FetchError && err.status === 404)) throw err;
-      await medusa().store.cart.createLineItem(await newCart(), item);
+      await medusa().store.cart.createLineItem(await newCart(headers), item, {}, headers);
     }
     return { status: "added" };
   } catch (err) {

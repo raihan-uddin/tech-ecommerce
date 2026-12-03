@@ -55,5 +55,40 @@ createServer((req, res) => {
   if (req.method === "POST" && lineItems) {
     return json(res, 200, { cart: { id: lineItems[1], items: [] } });
   }
+  // Demand store routes (#685): always 201 {ok: true}, no ids or numbers. Like the backend's
+  // strict validators, unknown keys get a 400. A name or email starting with "fail" gets a 503,
+  // so the storefront's failure state can be tested.
+  const demandKeys: Record<string, string[]> = {
+    "/store/demand/alerts": ["variant_id", "email", "phone", "locale", "website"],
+    "/store/demand/requests": [
+      "variant_id",
+      "product_id",
+      "product_text",
+      "quantity",
+      "name",
+      "phone",
+      "email",
+      "note",
+      "locale",
+      "website",
+    ],
+  };
+  const allowed = demandKeys[url.pathname];
+  if (req.method === "POST" && allowed) {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = JSON.parse(raw || "{}") as Record<string, unknown>;
+      const unknown = Object.keys(body).filter((k) => !allowed.includes(k));
+      if (unknown.length) {
+        return json(res, 400, { type: "invalid_data", message: `unknown keys: ${unknown}` });
+      }
+      if (/^fail/i.test(String(body.name ?? body.email ?? ""))) {
+        return json(res, 503, { type: "unavailable", message: "mock failure" });
+      }
+      json(res, 201, { ok: true });
+    });
+    return;
+  }
   return json(res, 404, { type: "not_found", message: `${url.pathname} not found` });
 }).listen(port, () => console.log(`mock store api on http://localhost:${port}`));
