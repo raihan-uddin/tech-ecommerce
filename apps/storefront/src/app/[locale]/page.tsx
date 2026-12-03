@@ -6,14 +6,17 @@ import { connection } from "next/server";
 import { CategoryIcon } from "../../components/CategoryIcon.tsx";
 import { Hero, type HeroBanner } from "../../components/home/Hero.tsx";
 import { ProductGrid } from "../../components/ProductGrid.tsx";
-import { pageAlternates } from "../../i18n/alternates.ts";
+import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { featured, toCardProduct, type ProductRecord } from "../../lib/catalog/products.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listProducts } from "../../lib/data/products.ts";
+import { getBusinessSettings, pickL10n } from "../../lib/data/settings.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
+import { routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
+import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
 
 // Home (T-01 198:4, M01 27:14731 / TM-01): hero, category tiles, featured products. Further
 // sections (trust strip, banners, brands, showroom, FAQ) follow with Payload content.
@@ -62,14 +65,29 @@ function tiles(tree: CategoryNode[]): CategoryNode[] {
   return (flagged.length ? flagged : tree).slice(0, 12);
 }
 
+function jsonLd(data: unknown) {
+  return (
+    <script
+      type="application/ld+json"
+      // JSON.stringify output with "<" escaped cannot close the script element.
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }}
+    />
+  );
+}
+
 export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const [t, tProduct, data] = await Promise.all([
+  const [t, tProduct, data, settings] = await Promise.all([
     getTranslations({ locale, namespace: "home" }),
     getTranslations({ locale, namespace: "product" }),
     load(),
+    getBusinessSettings(),
   ]);
+  const origin = siteUrl();
+  // One Organization name everywhere (the English trading name); the WebSite name follows the page.
+  const orgName = pickL10n(settings?.trading_name, "en") || site.name;
+  const name = pickL10n(settings?.trading_name, locale) || site.name;
   const tree = data ? buildCategoryTree(data.categories, locale) : [];
   const top = tree[0];
   const banners: HeroBanner[] = tree.slice(1, 3).map((c) => ({
@@ -81,6 +99,21 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-section px-gutter py-6">
+      {jsonLd(
+        organizationJsonLd({
+          name: orgName,
+          origin,
+          logo: `${origin}/brand/${site.logos.options[site.logo].light.src}`,
+          settings,
+        }),
+      )}
+      {jsonLd(
+        websiteJsonLd({
+          name,
+          home: localeUrl("/", locale, origin),
+          search: localeUrl(routes.search, locale, origin),
+        }),
+      )}
       <Hero
         slide={{
           eyebrow: t("heroEyebrow"),
