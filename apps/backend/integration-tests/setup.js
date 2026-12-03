@@ -14,5 +14,3 @@ if (process.env.DATABASE_URL) {
 
 // Tests run on Medusa's in-memory event bus, workflow engine and locking.
 delete process.env.REDIS_URL;
-// Seeds read the client from CLIENT; default to tmebd for tests.
-process.env.CLIENT ??= "tmebd";
