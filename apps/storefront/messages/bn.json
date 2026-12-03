@@ -91,7 +91,14 @@
     "previousPrice": "আগের দাম",
     "discount": "{percent}% ছাড়",
     "noPhoto": "ছবি শীঘ্রই আসছে",
-    "lowStockShort": "স্টক সীমিত — দ্রুত অর্ডার করুন"
+    "lowStockShort": "স্টক সীমিত — দ্রুত অর্ডার করুন",
+    "quickView": "এক নজরে দেখুন",
+    "quickViewFor": "এক নজরে দেখুন: {title}",
+    "close": "বন্ধ করুন",
+    "addToCart": "কার্টে যোগ করুন",
+    "buyNow": "এখনই কিনুন",
+    "addError": "কার্টে যোগ করা যায়নি। আবার চেষ্টা করুন।",
+    "viewDetails": "সম্পূর্ণ বিবরণ দেখুন"
   },
   "category": {
     "title": "বাংলাদেশে {category}-এর দাম",

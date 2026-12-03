@@ -91,7 +91,14 @@
     "previousPrice": "Previous price",
     "discount": "-{percent}%",
     "noPhoto": "Photo coming soon",
-    "lowStockShort": "Low stock — order soon"
+    "lowStockShort": "Low stock — order soon",
+    "quickView": "Quick view",
+    "quickViewFor": "Quick view: {title}",
+    "close": "Close",
+    "addToCart": "Add to cart",
+    "buyNow": "Buy now",
+    "addError": "Could not add to cart. Please try again.",
+    "viewDetails": "View full details"
   },
   "category": {
     "title": "{category} Price in Bangladesh",

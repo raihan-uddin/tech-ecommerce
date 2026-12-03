@@ -1,10 +1,11 @@
 import { cx, ProductCard, type CompareAtProps } from "@technova/ui";
 import { IconCamera } from "@technova/ui/icons";
-import type { Locale } from "next-intl";
+import { NextIntlClientProvider, type AbstractIntlMessages, type Locale } from "next-intl";
 import type { getTranslations } from "next-intl/server";
 import Image from "next/image";
 import { href } from "../lib/catalog/categories.ts";
 import type { CardProduct } from "../lib/catalog/products.ts";
+import { QuickView } from "./listing/QuickView.tsx";
 
 export type ProductT = Awaited<ReturnType<typeof getTranslations<"product">>>;
 
@@ -27,12 +28,14 @@ function ProductItem({
   t,
   priority,
   headingLevel,
+  quickView,
 }: {
   p: CardProduct;
   locale: Locale;
   t: ProductT;
   priority: boolean;
   headingLevel: 2 | 3;
+  quickView: boolean;
 }) {
   const stockLabel =
     p.stock === "out_of_stock"
@@ -79,6 +82,52 @@ function ProductItem({
       // Unknown stock (no stock_state): the card shows no stock line.
       {...(p.stock ? { stock: p.stock, stockLabel } : {})}
       headingLevel={headingLevel}
+      {...(quickView
+        ? {
+            hoverAction: (
+              <QuickView
+                locale={locale}
+                product={{
+                  title: p.title,
+                  href: href(p.path, locale),
+                  image: p.image ? (
+                    <Image
+                      src={p.image}
+                      alt=""
+                      width={808}
+                      height={680}
+                      sizes="(min-width: 48rem) 368px, 90vw"
+                      unoptimized={p.image.endsWith(".svg")}
+                      className="size-full object-contain"
+                    />
+                  ) : (
+                    <NoPhoto label={t("noPhoto")} />
+                  ),
+                  price: p.price,
+                  priceOnRequest: t("callForPrice"),
+                  ...(p.compareAt && p.stock !== "out_of_stock"
+                    ? { compareAt: { amount: p.compareAt, label: t("previousPrice") } }
+                    : {}),
+                  ...(p.stock ? { stock: { state: p.stock, label: stockLabel } } : {}),
+                  specs: p.specs,
+                  // The backend refuses anything else; the modal just does not offer it.
+                  ...(p.price !== null && p.variantId && p.stock !== "out_of_stock"
+                    ? { variantId: p.variantId }
+                    : {}),
+                }}
+                labels={{
+                  open: t("quickView"),
+                  openFor: t("quickViewFor", { title: p.title }),
+                  close: t("close"),
+                  addToCart: t("addToCart"),
+                  buyNow: t("buyNow"),
+                  error: t("addError"),
+                  details: t("viewDetails"),
+                }}
+              />
+            ),
+          }
+        : {})}
     />
   );
 }
@@ -95,6 +144,7 @@ export function ProductGrid({
   priorityCount = 0,
   headingLevel = 3,
   columns = 5,
+  quickView,
   className,
 }: {
   products: readonly CardProduct[];
@@ -105,9 +155,14 @@ export function ProductGrid({
   headingLevel?: 2 | 3;
   /** Columns from xl up: 5 full width (T-01/T-02), 4 next to the filter sidebar. */
   columns?: 4 | 5;
+  /**
+   * Listings (issue 177): a Quick view button on each card for desktop pointers. Pass the "cart"
+   * messages: the cart drawer that opens after an add reads them.
+   */
+  quickView?: { cart: AbstractIntlMessages };
   className?: string;
 }) {
-  return (
+  const grid = (
     <ul
       className={cx(
         "grid grid-cols-2 gap-2.5 md:grid-cols-3",
@@ -124,9 +179,15 @@ export function ProductGrid({
             t={t}
             priority={i < priorityCount}
             headingLevel={headingLevel}
+            quickView={!!quickView}
           />
         </li>
       ))}
     </ul>
+  );
+  return quickView ? (
+    <NextIntlClientProvider messages={quickView}>{grid}</NextIntlClientProvider>
+  ) : (
+    grid
   );
 }
