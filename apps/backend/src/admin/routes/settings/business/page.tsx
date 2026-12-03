@@ -30,7 +30,11 @@ import {
   parseEmails,
   setPath,
   settingsAccess,
+  DEMAND_DEFAULT,
+  STOCK_DEFAULT,
+  stockErrors,
   taxErrors,
+  thresholdHelp,
   TIME_ERROR,
   timeInputValue,
   courierErrors,
@@ -38,8 +42,10 @@ import {
   trackableCouriers,
   type Couriers,
   type BusinessSettings,
+  type DemandSettings,
   type IntegrationField,
   type OrderAlerts,
+  type StockSettings,
   type TaxSettings,
 } from "../../../lib/settings";
 
@@ -755,6 +761,182 @@ function TaxSection() {
   );
 }
 
+/**
+ * Stock and out-of-stock settings (#314, #323): the low-stock threshold (`stock`) and the two
+ * customer forms on out-of-stock products (`demand`). Each has its own Save; both are audited
+ * and reach the website at once.
+ */
+function StockSection({ canEdit }: { canEdit: boolean }) {
+  const { t } = useLang();
+  const qc = useQueryClient();
+  const stockQ = useQuery({
+    queryKey: ["settings", "stock"],
+    queryFn: () => apiGet<{ value: StockSettings | null }>("/admin/settings/stock"),
+  });
+  const demandQ = useQuery({
+    queryKey: ["settings", "demand"],
+    queryFn: () => apiGet<{ value: DemandSettings | null }>("/admin/settings/demand"),
+  });
+  const savedStock = stockQ.data?.value ?? STOCK_DEFAULT;
+  const savedDemand = demandQ.data?.value ?? DEMAND_DEFAULT;
+  const [stock, setStock] = useState<StockSettings>(STOCK_DEFAULT);
+  const [demand, setDemand] = useState<DemandSettings>(DEMAND_DEFAULT);
+  useEffect(() => {
+    if (stockQ.data) setStock(stockQ.data.value ?? STOCK_DEFAULT);
+  }, [stockQ.data]);
+  useEffect(() => {
+    if (demandQ.data) setDemand(demandQ.data.value ?? DEMAND_DEFAULT);
+  }, [demandQ.data]);
+  useUnsaved("stock", !!stockQ.data && !same(stock, savedStock));
+  useUnsaved("demand", !!demandQ.data && !same(demand, savedDemand));
+  const errors = stockErrors(stock);
+  const saveStock = useMutation({
+    mutationFn: () => apiPost("/admin/settings/stock", { value: stock }),
+    onSuccess: () => {
+      toast.success(t({ en: "Stock setting saved", bn: "স্টক সেটিং সেভ হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["settings", "stock"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const saveDemand = useMutation({
+    mutationFn: () => apiPost("/admin/settings/demand", { value: demand }),
+    onSuccess: () => {
+      toast.success(t({ en: "Out-of-stock settings saved", bn: "স্টকে নেই সেটিং সেভ হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["settings", "demand"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const min = stock.in_stock_min;
+  const toggles: { key: keyof DemandSettings; label: Pair; help: Pair }[] = [
+    {
+      key: "notify_me",
+      label: {
+        en: "Show “Notify me” on out-of-stock products",
+        bn: "স্টকে নেই এমন পণ্যে “স্টকে এলে জানান” দেখান",
+      },
+      help: {
+        en: "Customers leave an email and get a message when the product is back in stock.",
+        bn: "গ্রাহক ইমেইল দিয়ে রাখেন; পণ্য স্টকে এলে তাঁকে ইমেইলে জানানো হয়।",
+      },
+    },
+    {
+      key: "product_requests",
+      label: {
+        en: "Show the “Request this product” form",
+        bn: "“পণ্যটির জন্য অনুরোধ করুন” ফর্ম দেখান",
+      },
+      help: {
+        en: "Customers ask for a product and leave a phone number. Requests appear on the Demand page.",
+        bn: "গ্রাহক পণ্য চেয়ে ফোন নম্বর দিয়ে রাখেন। অনুরোধগুলো চাহিদা পেজে দেখা যায়।",
+      },
+    },
+  ];
+  return (
+    <>
+      <Container className="divide-y p-0">
+        <PageHeader
+          title={{ en: "Low stock", bn: "স্টক সীমিত" }}
+          help={{
+            en: "Customers see In stock, Low stock or Out of stock. The exact count is shown only when stock is low (“Only N left”).",
+            bn: "গ্রাহক স্টকে আছে, স্টক সীমিত বা স্টকে নেই দেখেন। সঠিক সংখ্যা দেখানো হয় শুধু স্টক সীমিত হলে (“মাত্র N টি বাকি”)।",
+          }}
+          langSwitch={false}
+          level="h2"
+        />
+        {stockQ.isError ? (
+          <Text className="text-ui-fg-error px-6 py-4">{t(errorText(stockQ.error))}</Text>
+        ) : (
+          <div className="flex flex-col gap-y-3 px-6 py-4">
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="flex flex-col gap-y-1">
+                <Label htmlFor="in_stock_min">
+                  {t({
+                    en: "“In stock” from this many units",
+                    bn: "কমপক্ষে এতগুলো থাকলে “স্টকে আছে”",
+                  })}
+                </Label>
+                <Input
+                  id="in_stock_min"
+                  type="number"
+                  min={1}
+                  step={1}
+                  className="w-32"
+                  value={Number.isFinite(min) ? String(min) : ""}
+                  disabled={!canEdit}
+                  aria-invalid={!!errors.in_stock_min}
+                  onChange={(e) =>
+                    setStock({ in_stock_min: e.target.value === "" ? NaN : Number(e.target.value) })
+                  }
+                />
+              </div>
+              {canEdit && (
+                <Button
+                  size="small"
+                  disabled={Object.keys(errors).length > 0 || same(stock, savedStock)}
+                  isLoading={saveStock.isPending}
+                  onClick={() => saveStock.mutate()}
+                >
+                  {t({ en: "Save", bn: "সেভ করুন" })}
+                </Button>
+              )}
+            </div>
+            {errors.in_stock_min ? (
+              <Text size="xsmall" className="text-ui-fg-error">
+                {t(errors.in_stock_min)}
+              </Text>
+            ) : (
+              <Help {...thresholdHelp(min)} />
+            )}
+          </div>
+        )}
+      </Container>
+      <Container className="divide-y p-0">
+        <PageHeader
+          title={{ en: "Out-of-stock products", bn: "স্টকে নেই এমন পণ্য" }}
+          help={{
+            en: "What customers can do on a product that is out of stock.",
+            bn: "স্টকে না থাকা পণ্যের পেজে গ্রাহক কী করতে পারবেন।",
+          }}
+          langSwitch={false}
+          level="h2"
+        />
+        {demandQ.isError ? (
+          <Text className="text-ui-fg-error px-6 py-4">{t(errorText(demandQ.error))}</Text>
+        ) : (
+          <div className="flex flex-col gap-y-4 px-6 py-4">
+            {toggles.map((x) => (
+              <div key={x.key} className="flex items-center justify-between gap-x-4">
+                <div>
+                  <Label htmlFor={x.key}>{t(x.label)}</Label>
+                  <Help {...x.help} />
+                </div>
+                <Switch
+                  id={x.key}
+                  checked={demand[x.key]}
+                  disabled={!canEdit}
+                  onCheckedChange={(v) => setDemand({ ...demand, [x.key]: v })}
+                />
+              </div>
+            ))}
+            {canEdit && (
+              <div className="flex justify-end">
+                <Button
+                  size="small"
+                  disabled={same(demand, savedDemand)}
+                  isLoading={saveDemand.isPending}
+                  onClick={() => saveDemand.mutate()}
+                >
+                  {t({ en: "Save", bn: "সেভ করুন" })}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </Container>
+    </>
+  );
+}
+
 type Courier = { code: string; name: string };
 
 /** Courier list from GET /admin/couriers (backend #702); "not yet" while it is not deployed. */
@@ -1058,6 +1240,11 @@ const BusinessSettingsPage = () => {
       key: "order_alerts",
       label: { en: "Order alerts", bn: "অর্ডার অ্যালার্ট" },
       content: settingsView && <OrderAlertsSection canEdit={access.edit} />,
+    },
+    {
+      key: "stock",
+      label: { en: "Stock", bn: "স্টক" },
+      content: settingsView && <StockSection canEdit={access.edit} />,
     },
     { key: "tax", label: { en: "VAT", bn: "ভ্যাট" }, content: access.tax && <TaxSection /> },
     {

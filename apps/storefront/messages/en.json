@@ -98,7 +98,9 @@
     "addToCart": "Add to cart",
     "buyNow": "Buy now",
     "addError": "Could not add to cart. Please try again.",
-    "viewDetails": "View full details"
+    "viewDetails": "View full details",
+    "discontinued": "Discontinued model — available while stock lasts",
+    "discontinuedOut": "Discontinued model — will not be restocked"
   },
   "category": {
     "title": "{category} Price in Bangladesh",

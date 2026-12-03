@@ -175,7 +175,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     <span className="text-caption text-fg-secondary"> {t("perMetre")}</span>
   ) : null;
   const fees = storefront?.delivery;
-  const demand = demandFlags(storefront?.demand);
+  const flags = demandFlags(storefront?.demand);
+  // A discontinued model is not restocked, so there is nothing to notify about (issue 314).
+  const demand = { ...flags, notify: flags.notify && !p.discontinued };
   const fee = (amount: number | undefined) =>
     amount === undefined ? undefined : amount === 0 ? t("free") : formatPrice(amount);
   const total = p.images.length;
@@ -284,6 +286,11 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               <StockBadge state={p.stock} className="font-semibold">
                 {stockLabel}
               </StockBadge>
+            ) : null}
+            {p.discontinued ? (
+              <span className="text-caption text-fg-secondary">
+                {tProduct(out ? "discontinuedOut" : "discontinued")}
+              </span>
             ) : null}
           </div>
 

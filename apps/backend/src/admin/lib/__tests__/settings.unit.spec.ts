@@ -14,7 +14,9 @@ import {
   parseEmails,
   setPath,
   settingsAccess,
+  stockErrors,
   taxErrors,
+  thresholdHelp,
   timeInputValue,
   trackableCouriers,
   type IntegrationField,
@@ -180,6 +182,17 @@ describe("form helpers", () => {
     expect(taxErrors({ vat_rate_pct: 120, prices_include_tax: true })).toHaveProperty(
       "vat_rate_pct",
     );
+  });
+  it("low-stock threshold: a whole number from 1, explained in both languages (#314)", () => {
+    expect(stockErrors({ in_stock_min: 4 })).toEqual({});
+    for (const bad of [0, 2.5, NaN, 1001]) {
+      const e = stockErrors({ in_stock_min: bad });
+      expect(e.in_stock_min?.bn).toBeTruthy();
+      expect(e.in_stock_min?.bn).not.toBe(e.in_stock_min?.en);
+    }
+    expect(thresholdHelp(4).en).toBe("4 or more: In stock. 1 to 3: Low stock. 0: Out of stock.");
+    expect(thresholdHelp(4).bn).toContain("1 থেকে 3: স্টক সীমিত");
+    expect(thresholdHelp(1).en).toContain("Nothing shows as Low stock");
   });
   it("order alert emails", () => {
     expect(parseEmails("a@x.com, b@x.com\nc@x.com")).toEqual(["a@x.com", "b@x.com", "c@x.com"]);

@@ -1,0 +1,319 @@
+import { defineRouteConfig } from "@medusajs/admin-sdk";
+import { Badge, Button, Container, Table, Text, toast, usePrompt } from "@medusajs/ui";
+import { useMutation } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { Help, NoAccess, PageHeader } from "../../components/notices";
+import { useLang } from "../../lib/i18n";
+import { usePermissions } from "../../lib/permissions";
+import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import {
+  difference,
+  isCsvFile,
+  problemText,
+  SHOWN_ROWS,
+  type CountPreview,
+  type CountResult,
+} from "../../lib/stock-count";
+
+type Sheet = { name: string; csv: string; preview: CountPreview };
+
+function downloadCsv(name: string, csv: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Stock count (#318): upload a count sheet (CSV), see what it would change, then apply. The
+ * server works out the diff and applies it; only roles with `stock.edit` get here.
+ */
+const StockCountPage = () => {
+  const { t } = useLang();
+  const prompt = usePrompt();
+  const { can, isLoading } = usePermissions();
+  const input = useRef<HTMLInputElement>(null);
+  const [sheet, setSheet] = useState<Sheet>();
+  const [done, setDone] = useState<CountResult>();
+
+  const template = useMutation({
+    mutationFn: () => apiGet<{ csv: string }>("/admin/stock-count/template"),
+    onSuccess: ({ csv }) => downloadCsv("stock-count.csv", csv),
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const preview = useMutation({
+    mutationFn: async (file: File) => {
+      if (!isCsvFile(file.name)) {
+        throw new Error(
+          t({
+            en: "Choose a .csv file. In Excel: File → Save As → CSV.",
+            bn: "একটি .csv ফাইল বেছে নিন। Excel-এ: File → Save As → CSV।",
+          }),
+        );
+      }
+      const csv = await file.text();
+      const res = await apiPost<CountPreview>("/admin/stock-count/preview", { csv });
+      return { name: file.name, csv, preview: res };
+    },
+    onSuccess: (s) => {
+      setDone(undefined);
+      setSheet(s);
+    },
+    onError: (e) => {
+      setSheet(undefined);
+      toast.error(t(errorText(e)));
+    },
+  });
+  const apply = useMutation({
+    mutationFn: (s: Sheet) =>
+      apiPost<CountResult>("/admin/stock-count/apply", { csv: s.csv, token: s.preview.token }),
+    onSuccess: (r) => {
+      setSheet(undefined);
+      setDone(r);
+      toast.success(t({ en: "Stock updated", bn: "স্টক আপডেট হয়েছে" }));
+    },
+    // 409: stock moved since the preview. The message says to preview the file again.
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+
+  if (isLoading) return null;
+  if (!can("stock.edit")) return <NoAccess />;
+
+  const p = sheet?.preview;
+  const confirmApply = async () => {
+    if (!sheet || !p) return;
+    const ok = await prompt({
+      title: t({ en: "Update stock now?", bn: "এখনই স্টক আপডেট করবেন?" }),
+      description: t({
+        en: `${p.changes.length} stock quantities will change. The website shows the new stock right away.`,
+        bn: `${p.changes.length}টি পণ্যের স্টকের পরিমাণ বদলাবে। ওয়েবসাইটে সঙ্গে সঙ্গে নতুন স্টক দেখাবে।`,
+      }),
+      confirmText: t({ en: "Update stock", bn: "স্টক আপডেট করুন" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+      variant: "confirmation",
+    });
+    if (ok) apply.mutate(sheet);
+  };
+
+  return (
+    <div className="flex flex-col gap-y-3">
+      <Container className="divide-y p-0">
+        <PageHeader
+          title={{ en: "Stock count", bn: "স্টক গণনা" }}
+          help={{
+            en: "Set the stock of many products at once from a count sheet. Products that are not in the file keep their stock.",
+            bn: "গণনার শিট থেকে একসঙ্গে অনেক পণ্যের স্টক ঠিক করুন। ফাইলে না থাকা পণ্যের স্টক আগের মতোই থাকবে।",
+          }}
+        />
+        <div className="flex flex-col gap-y-3 px-6 py-4">
+          <Help
+            en="1. Download the sheet. 2. Write the counted quantity for each product (leave it empty if you did not count it). 3. Save as CSV and upload it here. You see every change before anything is saved."
+            bn="1. শিট ডাউনলোড করুন। 2. প্রতিটি পণ্যের গোনা পরিমাণ লিখুন (না গুনলে ফাঁকা রাখুন)। 3. CSV হিসেবে সেভ করে এখানে আপলোড করুন। সেভ হওয়ার আগে প্রতিটি পরিবর্তন দেখে নিতে পারবেন।"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="small"
+              variant="secondary"
+              isLoading={template.isPending}
+              onClick={() => template.mutate()}
+            >
+              {t({ en: "Download count sheet", bn: "গণনার শিট ডাউনলোড করুন" })}
+            </Button>
+            <Button
+              size="small"
+              isLoading={preview.isPending}
+              onClick={() => input.current?.click()}
+            >
+              {t({ en: "Upload filled sheet (CSV)", bn: "পূরণ করা শিট আপলোড করুন (CSV)" })}
+            </Button>
+            <input
+              ref={input}
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              aria-label={t({ en: "Count sheet file (CSV)", bn: "গণনার শিট ফাইল (CSV)" })}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = ""; // the same file can be chosen again after a fix
+                if (file) preview.mutate(file);
+              }}
+            />
+          </div>
+        </div>
+      </Container>
+
+      {done && (
+        <Container className="flex flex-col gap-y-2 px-6 py-4" role="status">
+          <Text weight="plus">
+            {done.updated
+              ? t({
+                  en: `Stock updated for ${done.updated} products.`,
+                  bn: `${done.updated}টি পণ্যের স্টক আপডেট হয়েছে।`,
+                })
+              : t({
+                  en: "Nothing to change: the stock already matches the file.",
+                  bn: "কিছু বদলানোর নেই: স্টক আগে থেকেই ফাইলের সঙ্গে মিলে আছে।",
+                })}
+          </Text>
+          {done.batch_id && (
+            <Help
+              en={`Every change is in the Activity log under batch ${done.batch_id}.`}
+              bn={`প্রতিটি পরিবর্তন অ্যাক্টিভিটি লগে ব্যাচ ${done.batch_id} নামে আছে।`}
+            />
+          )}
+          {done.issues.length > 0 && (
+            <Help
+              en={`${done.issues.length} rows were not used. Fix them in the file and upload it again.`}
+              bn={`${done.issues.length}টি সারি ব্যবহার হয়নি। ফাইলে ঠিক করে আবার আপলোড করুন।`}
+            />
+          )}
+        </Container>
+      )}
+
+      {sheet && p && (
+        <>
+          <Container className="divide-y p-0">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+              <div className="flex flex-col gap-y-2">
+                <Text weight="plus">{sheet.name}</Text>
+                <div className="flex flex-wrap gap-2">
+                  <Badge size="2xsmall" color={p.changes.length ? "blue" : "grey"}>
+                    {t({
+                      en: `${p.changes.length} will change`,
+                      bn: `${p.changes.length}টি বদলাবে`,
+                    })}
+                  </Badge>
+                  <Badge size="2xsmall" color="grey">
+                    {t({
+                      en: `${p.unchanged} already correct`,
+                      bn: `${p.unchanged}টি আগে থেকেই ঠিক`,
+                    })}
+                  </Badge>
+                  <Badge size="2xsmall" color={p.issues.length ? "red" : "grey"}>
+                    {t({
+                      en: `${p.issues.length} rows with a problem`,
+                      bn: `${p.issues.length}টি সারিতে সমস্যা`,
+                    })}
+                  </Badge>
+                </div>
+                <Help
+                  en="Nothing is saved yet. Rows with a problem are skipped; the other rows are applied."
+                  bn="এখনো কিছু সেভ হয়নি। সমস্যাযুক্ত সারি বাদ যাবে; বাকি সারিগুলো প্রয়োগ হবে।"
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button size="small" variant="secondary" onClick={() => setSheet(undefined)}>
+                  {t({ en: "Cancel", bn: "বাতিল" })}
+                </Button>
+                <Button
+                  size="small"
+                  disabled={!p.changes.length}
+                  isLoading={apply.isPending}
+                  onClick={confirmApply}
+                >
+                  {t({
+                    en: `Update ${p.changes.length} stock quantities`,
+                    bn: `${p.changes.length}টি স্টকের পরিমাণ আপডেট করুন`,
+                  })}
+                </Button>
+              </div>
+            </div>
+          </Container>
+
+          {p.issues.length > 0 && (
+            <Container className="divide-y p-0">
+              <PageHeader
+                title={{ en: "Rows with a problem (skipped)", bn: "সমস্যাযুক্ত সারি (বাদ যাবে)" }}
+                langSwitch={false}
+                level="h2"
+              />
+              <Table>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.HeaderCell>{t({ en: "Line", bn: "লাইন" })}</Table.HeaderCell>
+                    <Table.HeaderCell>SKU</Table.HeaderCell>
+                    <Table.HeaderCell>{t({ en: "Problem", bn: "সমস্যা" })}</Table.HeaderCell>
+                    <Table.HeaderCell>
+                      {t({ en: "In the file", bn: "ফাইলে লেখা" })}
+                    </Table.HeaderCell>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {p.issues.slice(0, SHOWN_ROWS).map((i) => (
+                    <Table.Row key={`${i.line}-${i.problem}`}>
+                      <Table.Cell>{i.line}</Table.Cell>
+                      <Table.Cell>{i.sku}</Table.Cell>
+                      <Table.Cell>{t(problemText(i.problem))}</Table.Cell>
+                      <Table.Cell>{i.value || "—"}</Table.Cell>
+                    </Table.Row>
+                  ))}
+                </Table.Body>
+              </Table>
+              <More shown={SHOWN_ROWS} total={p.issues.length} />
+            </Container>
+          )}
+
+          {p.changes.length > 0 && (
+            <Container className="divide-y p-0">
+              <PageHeader
+                title={{ en: "Changes", bn: "যা বদলাবে" }}
+                langSwitch={false}
+                level="h2"
+              />
+              <Table>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.HeaderCell>SKU</Table.HeaderCell>
+                    <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
+                    <Table.HeaderCell>{t({ en: "Location", bn: "লোকেশন" })}</Table.HeaderCell>
+                    <Table.HeaderCell className="text-right">
+                      {t({ en: "Now", bn: "এখন" })}
+                    </Table.HeaderCell>
+                    <Table.HeaderCell className="text-right">
+                      {t({ en: "Counted", bn: "গোনা হয়েছে" })}
+                    </Table.HeaderCell>
+                    <Table.HeaderCell className="text-right">
+                      {t({ en: "Difference", bn: "পার্থক্য" })}
+                    </Table.HeaderCell>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {p.changes.slice(0, SHOWN_ROWS).map((c) => (
+                    <Table.Row key={`${c.sku}-${c.location}`}>
+                      <Table.Cell>{c.sku}</Table.Cell>
+                      <Table.Cell>{c.title}</Table.Cell>
+                      <Table.Cell>{c.location}</Table.Cell>
+                      <Table.Cell className="text-right">{c.from}</Table.Cell>
+                      <Table.Cell className="text-right">{c.to}</Table.Cell>
+                      <Table.Cell className="text-right">{difference(c)}</Table.Cell>
+                    </Table.Row>
+                  ))}
+                </Table.Body>
+              </Table>
+              <More shown={SHOWN_ROWS} total={p.changes.length} />
+            </Container>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
+
+/** "Showing the first 200 of 1,180": the tables stay short, the totals above count every row. */
+function More({ shown, total }: { shown: number; total: number }) {
+  if (total <= shown) return null;
+  return (
+    <div className="px-6 py-3">
+      <Help
+        en={`Showing the first ${shown} of ${total}. All ${total} are included.`}
+        bn={`${total}টির মধ্যে প্রথম ${shown}টি দেখানো হচ্ছে। সব ${total}টিই ধরা হবে।`}
+      />
+    </div>
+  );
+}
+
+export const config = defineRouteConfig({ label: "Stock count", nested: "/inventory" });
+
+export default StockCountPage;

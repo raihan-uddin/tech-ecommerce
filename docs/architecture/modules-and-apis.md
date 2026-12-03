@@ -67,7 +67,7 @@
 | Admin API | `GET /admin/demand/summary` → `{alerts_active, requests_open, requests_called, created_last_7d}`; `GET /admin/demand/alerts` and `GET /admin/demand/requests` (`?status&q&limit&offset`; `status` may be a comma list; `q` matches name, phone, email, product) (`demand.view`; **without `customers.view` rows carry no name/phone/email or customer note (staff note stays) and `q` matches the product only**); `POST /admin/demand/requests/:id {status?, note?}` (`note` = staff note) and `POST /admin/demand/alerts/:id {status}` (`demand.edit`, audited) |
 | Events | `demand.stock_alert.created`, `demand.product_request.created` `{id}` → email to staff; `demand.stock_alert.back_in_stock {id}` (one per alert) → the email provider sends it and sets the alert `notified` + `notified_at`. Triggered by `inventory-level.created/updated` and `reservation-item.deleted` (no `stock.restocked` event needed) |
 | Jobs | none at launch |
-| Admin UI | route `Demand` (KPIs + table); settings in `Settings → Stock & demand` |
+| Admin UI | route `Demand` (KPIs + table); settings in `Settings → Business & legal → Stock` |
 
 ### 1.6 `shop_settings` (business details and store rules; renamed from `settings` because Medusa 2.23 core ships `@medusajs/settings`): backend-engineer + admin-engineer · #367, #323, #369
 | Kind | Items |
@@ -77,7 +77,7 @@
 | Admin API | `GET /admin/settings/:key` → `{key, value}` (`settings.view`; `business` also `content.publish`); `POST /admin/settings/:key {value}` → whole value, 400 with readable errors (`settings.edit`; `tax` Owner only; a `business` save that changes only `highlights` also `content.publish`) |
 | Store API | `GET /store/settings/business` → `{business}` (the whole value: it is public; never put secrets in it); `GET /store/settings/storefront` → `{storefront: {delivery: {inside_dhaka, outside_dhaka, pickup}, demand: {notify_me, product_requests}}}`: delivery read live from the seeded shipping options, `demand` from the `demand` setting (off = the storefront hides the button and the store route answers 400, #323). Cache tag `settings` |
 | Revalidation | after a save of `business`, `stock`, `demand`, `checkout` or `tax`: signed `POST <STOREFRONT_INTERNAL_URL>/api/revalidate {tags: ["settings"]}` (best effort). Cloudflare purge-everything for header/footer changes is post-launch |
-| Admin UI | settings routes `Business & legal`, `Stock & demand`, `Checkout`, `Tax` |
+| Admin UI | settings route `Business & legal` with tabs (details, order alerts, `Stock` = threshold + demand switches, VAT, couriers, integrations) |
 
 ### 1.7 `staff_rbac` (minimal; not `rbac`, which Medusa 2.23 core reserves for its Enterprise RBAC module): backend-engineer, security-engineer review · #281, #282, #284, #285
 | Kind | Items |

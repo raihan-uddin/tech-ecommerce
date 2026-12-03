@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { auditActor } from "../../../../lib/audit/actor";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { isSettingKey, validateSetting } from "../../../../lib/settings/schemas";
+import { refreshStockStates } from "../../../../lib/stock-refresh";
 import { SHOP_SETTINGS_MODULE } from "../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../modules/shop-settings/service";
 import { updateShopSettingWorkflow } from "../../../../workflows/settings/update-shop-setting";
@@ -44,6 +45,10 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
   });
   if (STOREFRONT_KEYS.has(key)) {
     void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
+  }
+  // A new low-stock threshold changes product states: search index and product pages follow.
+  if (key === "stock" && result.previous?.in_stock_min !== result.value.in_stock_min) {
+    void refreshStockStates(req.scope);
   }
   res.json({ key, value: result.value });
 }
