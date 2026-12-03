@@ -73,6 +73,14 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - **Medusa Enterprise RBAC/audit** (`@medusajs/rbac`, `@medusajs/audit`) are proprietary and not used; their module keys `rbac` and `audit` are reserved, so ours are `staff_rbac` and `audit_log`. Core `/rbac/*` routes answer 404.
 - **Core route map:** `route-table.unit.spec.ts` snapshots the requirement of every core Medusa admin route. After a Medusa upgrade, review the snapshot diff before updating it (`jest -u`).
 
+## Shop settings (#367, #627)
+
+- Module `shop_settings` (service `getSetting(key)` → the validated value or `null`): keys `business`, `stock`, `demand`, `checkout`, `tax`, `order_alerts`. Schemas and seed defaults: `packages/clients/src/settings.ts`; contract: data-model.md §2.8.
+- `pnpm seed` writes the first values from `clients/<id>/client.json`; existing keys are never overwritten.
+- Admin: `GET /admin/settings/:key` → `{key, value}`, `POST /admin/settings/:key {value}` (whole value, validated, audited). `tax` is Owner only and updates Medusa's VAT rate and the BDT tax-inclusive preference in the same workflow; Content & SEO may save `business` when only `highlights` change.
+- Store: `GET /store/settings/business` → `{business}` (all public: never put secrets there); `GET /store/settings/storefront` → delivery fees from the shipping options.
+- A save of a storefront-visible key calls the storefront's `/api/revalidate` with tag `settings` (needs `STOREFRONT_URL` and `REVALIDATE_SECRET`; skipped with a warning otherwise).
+
 ## Audit log (#294)
 
 - **Our writes** (roles, account on/off, cost, and settings next): the workflow ends with `recordAuditStep`. If the entry cannot be written, the workflow fails and the change is compensated (**fail-closed**). New workflows that change prices, stock, cost, settings or roles must end with this step.
