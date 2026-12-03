@@ -6,6 +6,7 @@ import {
 import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
+import { CreateRedirectBody } from "./admin/redirects/route";
 import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route";
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
@@ -237,6 +238,11 @@ export default defineMiddlewares({
       matcher: "/admin/brands/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateBrandBody)],
+    },
+    {
+      matcher: "/admin/redirects",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CreateRedirectBody)],
     },
     {
       matcher: "/admin/products/:id/attributes",
