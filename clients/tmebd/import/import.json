@@ -1,0 +1,11 @@
+{
+  "erpDatabase": "tmebd_prod",
+  "excludeItemIds": [1],
+  "placeholderCodePattern": "^TME-\\d+$",
+  "rawExport": "data/tmebd/products_raw.tsv",
+  "research": "data/tmebd/catalogue_researched.json",
+  "attributes": "data/tmebd/builder_attributes.csv",
+  "photoDirs": ["data/tmebd/web", "data/tmebd/trimmed"],
+  "outDir": "data/tmebd/.out",
+  "report": "clients/tmebd/import/REPORT.md"
+}
