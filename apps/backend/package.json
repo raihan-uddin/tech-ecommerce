@@ -35,8 +35,7 @@
     "@technova/permissions": "workspace:*",
     "@technova/ui": "workspace:*",
     "ioredis": "6.1.1",
-    "react-router-dom": "7.18.5",
-    "scrypt-kdf": "4.0.0"
+    "react-router-dom": "7.18.5"
   },
   "devDependencies": {
     "@medusajs/test-utils": "2.23.1",

@@ -5,23 +5,25 @@ import type {
   AuthIdentityProviderService,
   ProviderIdentityDTO,
 } from "@medusajs/framework/types";
+import { randomBytes, scrypt, type ScryptOptions, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import { AbstractAuthModuleProvider, MedusaError } from "@medusajs/framework/utils";
 import { normalizeBdMobile } from "../../lib/bd-mobile";
 import { isStrongPassword, PHONE_TAKEN, PHONEPASS, WRONG_CREDENTIALS } from "./policy";
 
-type Scrypt = {
-  kdf(password: string, params: { logN: number; r: number; p: number }): Promise<Uint8Array>;
-  verify(key: Uint8Array, password: string): Promise<boolean>;
-};
-let scrypt: Scrypt | undefined;
-// scrypt-kdf is ESM-only; Jest with --experimental-vm-modules refuses require() of ESM (as emailpass).
-async function loadScrypt(): Promise<Scrypt> {
-  scrypt ??= ((await import("scrypt-kdf")) as unknown as { default: Scrypt }).default;
-  return scrypt;
-}
+// Node's own scrypt: the ESM-only scrypt-kdf (used by emailpass) cannot be loaded from our
+// CommonJS build or under Jest.
+const scryptAsync = promisify(scrypt) as (
+  password: string,
+  salt: Buffer,
+  keylen: number,
+  options: ScryptOptions,
+) => Promise<Buffer>;
 
-/** Same parameters as Medusa's emailpass provider. */
-const HASH = { logN: 15, r: 8, p: 1 };
+/** Same cost as Medusa's emailpass provider (N = 2^15, r = 8, p = 1). */
+const HASH = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const SALT_BYTES = 16;
+const KEY_BYTES = 64;
 
 let dummyHash: Promise<string> | undefined;
 
@@ -37,14 +39,20 @@ class PhonePassAuthService extends AbstractAuthModuleProvider {
   static identifier = PHONEPASS;
   static DISPLAY_NAME = "Phone and password";
 
+  /** "scrypt$<salt base64>$<key base64>"; the cost is the fixed HASH above. */
   async hashPassword(password: string) {
-    const kdf = await (await loadScrypt()).kdf(password, HASH);
-    return Buffer.from(kdf).toString("base64");
+    const salt = randomBytes(SALT_BYTES);
+    const key = await scryptAsync(password, salt, KEY_BYTES, HASH);
+    return `scrypt$${salt.toString("base64")}$${key.toString("base64")}`;
   }
 
   private async verify(password: string, hash: unknown) {
     if (typeof hash !== "string") return false;
-    return (await loadScrypt()).verify(Buffer.from(hash, "base64"), password);
+    const [scheme, salt, key] = hash.split("$");
+    const expected = Buffer.from(key ?? "", "base64");
+    if (scheme !== "scrypt" || !salt || expected.length !== KEY_BYTES) return false;
+    const actual = await scryptAsync(password, Buffer.from(salt, "base64"), KEY_BYTES, HASH);
+    return timingSafeEqual(actual, expected);
   }
 
   private identity(a: AuthIdentityDTO) {
