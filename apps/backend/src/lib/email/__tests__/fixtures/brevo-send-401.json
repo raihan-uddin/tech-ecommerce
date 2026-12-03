@@ -1,0 +1,5 @@
+{
+  "_source": "Brevo API v3 reference, error response shape. Not a live call.",
+  "status": 401,
+  "body": { "code": "unauthorized", "message": "Key not found" }
+}

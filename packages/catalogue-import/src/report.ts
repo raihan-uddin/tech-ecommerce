@@ -148,6 +148,10 @@ export function renderReport(
           "… manufacturer image on a never-fetched host (not a photo)",
           count(has("manufacturer_image_host_blocked")),
         ],
+        [
+          "… manufacturer image URL cannot be parsed (not a photo)",
+          count(has("manufacturer_image_url_invalid")),
+        ],
         ["Specs and copy (not researched)", count((p) => !p.content)],
         [
           "Specs dropped: low-confidence (inferred) research",
@@ -279,7 +283,7 @@ export function renderReport(
     "",
     `Decimal price but not a cable (check the selling unit): ${ids(has("decimal_price_not_metre"))}`,
     "",
-    `Warranty is converted to months (365 days = 12). Values that are neither months (1–60) nor whole years in days are left empty: ${ids(has("warranty_unclear"))}`,
+    `Warranty in months: 6, 12, 18, 24, 36, 48 or 60 are taken as months, 365 and 730 as days (12 and 24 months). Any other value is left empty for the shop to check: ${ids(has("warranty_unclear"))}`,
     "",
     "## Attributes",
     table(

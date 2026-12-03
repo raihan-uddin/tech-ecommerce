@@ -10,12 +10,18 @@ import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
+import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
+import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
+import { z } from "@medusajs/framework/zod";
+import { stripPrivateOrderMetadata } from "../lib/order-privacy";
+import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
 import { rateLimit } from "../lib/rate-limit";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { protectLastOwner } from "../lib/rbac/owners";
+import { addStoreStock } from "../lib/store-stock";
 
 /**
  * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
@@ -30,7 +36,7 @@ import { protectLastOwner } from "../lib/rbac/owners";
 export const STORE_PRODUCT_LINK_FIELDS: Record<string, readonly string[]> = {
   brand: ["id", "name", "handle", "logo_url"],
   attribute_values: ["value_text", "value_list", "value_number", "value_bool"],
-  "attribute_values.attribute": ["key", "label", "unit", "type"],
+  "attribute_values.attribute": ["key", "label", "unit", "type", "options"],
   "variants.price_info": ["call_for_price", "card_amount"],
 };
 
@@ -50,6 +56,45 @@ export function linkedStoreFields(fieldsParam: unknown): string[] {
     }
     return ALLOWED.has(f) ? [f] : [];
   });
+}
+
+/**
+ * Manual courier (#624): a shipment needs the tracking number the courier gave. Core Medusa
+ * accepts a shipment without labels, so it is refused here with a clear message.
+ */
+export function requireTrackingNumber(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  type Label = { tracking_number?: unknown; tracking_url?: unknown };
+  const labels = (req.body as { labels?: Label[] } | undefined)?.labels;
+  const ok =
+    Array.isArray(labels) &&
+    labels.length > 0 &&
+    labels.every((l) => typeof l?.tracking_number === "string" && l.tracking_number.trim());
+  if (!ok) {
+    res.status(400).json({
+      type: "invalid_data",
+      message: "Enter the courier's tracking number before marking the order shipped.",
+    });
+    return;
+  }
+  // Only http(s) tracking links are stored (they end up in emails and the account page).
+  const unsafe = labels.some(
+    (l) =>
+      typeof l.tracking_url === "string" &&
+      l.tracking_url.trim() !== "" &&
+      !/^https?:\/\//i.test(l.tracking_url.trim()),
+  );
+  if (unsafe) {
+    res.status(400).json({
+      type: "invalid_data",
+      message: "The tracking URL must start with http:// or https://.",
+    });
+    return;
+  }
+  next();
 }
 
 function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) {
@@ -128,6 +173,22 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(SetCostBody)],
     },
     {
+      matcher: "/admin/integrations/:slug",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateConnectorBody)],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
+      methods: ["POST"],
+      middlewares: [requireTrackingNumber],
+    },
+    {
+      // Own orders only (#624): the route also checks the order's customer.
+      matcher: "/store/orders/:id/tracking",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
       matcher: "/admin/demand/alerts/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateAlertBody)],
@@ -178,7 +239,31 @@ export default defineMiddlewares({
         }),
       ],
     },
-    { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields] },
-    { matcher: "/store/products/:id", methods: ["GET"], middlewares: [addLinkedFields] },
+    {
+      matcher: "/admin/orders/:id/cod-call",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CodCallBody)],
+    },
+    // Manual courier name for the shipment hook (workflows/hooks/shipment-courier.ts, #624).
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
+      methods: ["POST"],
+      additionalDataValidator: { courier: z.string().trim().max(60).optional() },
+    },
+    // Customers never see staff metadata (COD call notes …) on their orders: allowlist only.
+    // Shoppers may set only locale and note on a cart; it becomes the order's metadata (#720).
+    { matcher: "/store/carts", methods: ["POST"], middlewares: [cartMetadataAllowlist] },
+    { matcher: "/store/carts/:id", methods: ["POST"], middlewares: [cartMetadataAllowlist] },
+    { matcher: "/store/orders", middlewares: [stripPrivateOrderMetadata] },
+    { matcher: "/store/orders/*", middlewares: [stripPrivateOrderMetadata] },
+    { matcher: "/store/customers/me/orders", middlewares: [stripPrivateOrderMetadata] },
+    { matcher: "/store/customers/me/orders/*", middlewares: [stripPrivateOrderMetadata] },
+    // Stock state instead of the exact quantity (#182): stock_state, low_stock_qty when low.
+    { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields, addStoreStock] },
+    {
+      matcher: "/store/products/:id",
+      methods: ["GET"],
+      middlewares: [addLinkedFields, addStoreStock],
+    },
   ],
 });

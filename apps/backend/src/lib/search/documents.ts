@@ -1,0 +1,212 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { getStockState, type StockState } from "../stock-state";
+
+/**
+ * The Meilisearch `products` document (ADR 0007; contract in modules-and-apis.md §2.1).
+ * Built only from public catalogue data. **Never** cost, margin, supplier or the exact stock
+ * quantity (#285): `variant_cost` has no link, so it cannot be selected here at all.
+ */
+export type SearchDocument = {
+  id: string;
+  handle: string;
+  title: string;
+  model_number: string | null;
+  /** model without `-`, `/`, `.` and spaces, lower case: `ipc3612` finds `IPC3612LB-AF28K-DL`. */
+  model_compact: string | null;
+  brand: string | null;
+  brand_handle: string | null;
+  /** The product's categories and all their ancestors. */
+  category_ids: string[];
+  category_handles: string[];
+  category_names_en: string[];
+  category_names_bn: string[];
+  /** One "Root > … > Leaf" per assigned category, for display. */
+  category_paths: string[];
+  /** Typed spec values by attribute key: enum/text → string, enum_multi → string[], number, boolean. */
+  attrs: Record<string, string | string[] | number | boolean>;
+  /** Lowest base price (whole BDT) in the store currency; null when call for price or unpriced. */
+  price: number | null;
+  call_for_price: boolean;
+  stock_state: StockState;
+  in_stock: boolean;
+  /** 0 in stock, 1 low, 2 out: sorts out of stock last. */
+  stock_rank: number;
+  seo_noindex: boolean;
+  thumbnail: string | null;
+  /** Unix seconds, for "newest". */
+  created_at: number;
+};
+
+const STOCK_RANK: Record<StockState, number> = { in: 0, low: 1, out: 2 };
+
+export function compactModel(model: string | null): string | null {
+  const c = model?.replace(/[-/.\s_]+/g, "").toLowerCase();
+  return c || null;
+}
+
+type Category = {
+  id: string;
+  handle: string;
+  name: string;
+  parent_category_id: string | null;
+  metadata?: Record<string, unknown> | null;
+};
+
+/** The category and its ancestors, root first. */
+function lineage(id: string, byId: Map<string, Category>): Category[] {
+  const out: Category[] = [];
+  const seen = new Set<string>();
+  for (let c = byId.get(id); c && !seen.has(c.id); c = byId.get(c.parent_category_id ?? "")) {
+    seen.add(c.id);
+    out.unshift(c);
+  }
+  return out;
+}
+
+type AttrValue = {
+  value_text?: string | null;
+  value_list?: string[] | null;
+  value_number?: unknown;
+  value_bool?: boolean | null;
+  attribute?: { key?: string; type?: string } | null;
+};
+
+export function attrValue(v: AttrValue): string | string[] | number | boolean | null {
+  switch (v.attribute?.type) {
+    case "enum_multi":
+      return v.value_list?.length ? v.value_list : null;
+    case "number":
+      return v.value_number === null || v.value_number === undefined
+        ? null
+        : Number(v.value_number);
+    case "boolean":
+      return typeof v.value_bool === "boolean" ? v.value_bool : null;
+    default:
+      return v.value_text ?? null;
+  }
+}
+
+type ProductRow = {
+  id: string;
+  handle: string;
+  title: string;
+  status: string;
+  thumbnail?: string | null;
+  created_at: string | Date;
+  metadata?: Record<string, unknown> | null;
+  categories?: { id: string }[];
+  brand?: { name?: string; handle?: string } | null;
+  attribute_values?: AttrValue[];
+  variants?: {
+    prices?: { amount?: unknown; currency_code?: string; price_list_id?: string | null }[];
+    price_info?: { call_for_price?: boolean | null } | null;
+  }[];
+};
+
+const PRODUCT_FIELDS = [
+  "id",
+  "handle",
+  "title",
+  "status",
+  "thumbnail",
+  "created_at",
+  "metadata",
+  "categories.id",
+  "brand.name",
+  "brand.handle",
+  "attribute_values.value_text",
+  "attribute_values.value_list",
+  "attribute_values.value_number",
+  "attribute_values.value_bool",
+  "attribute_values.attribute.key",
+  "attribute_values.attribute.type",
+  "variants.prices.amount",
+  "variants.prices.currency_code",
+  "variants.prices.price_list_id",
+  "variants.price_info.call_for_price",
+];
+
+async function storeCurrency(container: MedusaContainer): Promise<string | null> {
+  const [store] = await container
+    .resolve(Modules.STORE)
+    .listStores({}, { relations: ["supported_currencies"], take: 1 });
+  return store?.supported_currencies?.find((c) => c.is_default)?.currency_code ?? null;
+}
+
+/**
+ * Documents for the given products (all products when `ids` is undefined). Products that are
+ * missing or not published come back in `remove`.
+ */
+export async function buildSearchDocuments(
+  container: MedusaContainer,
+  ids?: string[],
+): Promise<{ docs: SearchDocument[]; remove: string[] }> {
+  const query = container.resolve(ContainerRegistrationKeys.QUERY);
+  const [{ data: products }, { data: categories }, currency] = await Promise.all([
+    query.graph({
+      entity: "product",
+      fields: PRODUCT_FIELDS,
+      filters: ids ? { id: ids } : {},
+    }),
+    query.graph({
+      entity: "product_category",
+      fields: ["id", "handle", "name", "parent_category_id", "metadata"],
+    }),
+    storeCurrency(container),
+  ]);
+  const byId = new Map((categories as Category[]).map((c) => [c.id, c]));
+  const published = (products as ProductRow[]).filter((p) => p.status === "published");
+  const stock = await getStockState(
+    container,
+    published.map((p) => p.id),
+  );
+
+  const docs = published.map((p): SearchDocument => {
+    const meta = p.metadata ?? {};
+    const model = typeof meta.model_number === "string" ? meta.model_number : null;
+    const lines = (p.categories ?? []).map((c) => lineage(c.id, byId)).filter((l) => l.length);
+    const cats = [...new Map(lines.flat().map((c) => [c.id, c])).values()];
+    const attrs: SearchDocument["attrs"] = {};
+    for (const v of p.attribute_values ?? []) {
+      const key = v.attribute?.key;
+      const value = attrValue(v);
+      if (key && value !== null) attrs[key] = value;
+    }
+    const callForPrice = (p.variants ?? []).some((v) => v.price_info?.call_for_price === true);
+    const amounts = (p.variants ?? [])
+      .flatMap((v) => v.prices ?? [])
+      .filter((pr) => !pr.price_list_id && (!currency || pr.currency_code === currency))
+      .map((pr) => Number(pr.amount))
+      .filter((n) => Number.isFinite(n));
+    const s = stock[p.id]!.stock_state;
+    return {
+      id: p.id,
+      handle: p.handle,
+      title: p.title,
+      model_number: model,
+      model_compact: compactModel(model),
+      brand: p.brand?.name ?? null,
+      brand_handle: p.brand?.handle ?? null,
+      category_ids: cats.map((c) => c.id),
+      category_handles: cats.map((c) => c.handle),
+      category_names_en: cats.map((c) => c.name),
+      category_names_bn: cats.flatMap((c) =>
+        typeof c.metadata?.name_bn === "string" ? [c.metadata.name_bn] : [],
+      ),
+      category_paths: lines.map((l) => l.map((c) => c.name).join(" > ")),
+      attrs,
+      price: callForPrice || !amounts.length ? null : Math.min(...amounts),
+      call_for_price: callForPrice,
+      stock_state: s,
+      in_stock: s !== "out",
+      stock_rank: STOCK_RANK[s],
+      seo_noindex: meta.seo_noindex === true || meta.seo_noindex === "true",
+      thumbnail: p.thumbnail ?? null,
+      created_at: Math.floor(new Date(p.created_at).getTime() / 1000),
+    };
+  });
+  const kept = new Set(docs.map((d) => d.id));
+  const remove = ids ? ids.filter((id) => !kept.has(id)) : [];
+  return { docs, remove };
+}

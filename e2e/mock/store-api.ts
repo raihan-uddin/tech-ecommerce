@@ -1,10 +1,11 @@
 // Minimal Medusa Store API stand-in for local review and Playwright smoke tests of the storefront
-// without a backend: regions, product categories, products, business settings (issue 367 shape).
+// without a backend: regions, product categories, products, business settings (issue 367 shape), carts and checkout (carts.ts).
 // Run: node e2e/mock/store-api.ts [port=9100]; then start the storefront with
 // MEDUSA_BACKEND_URL=http://localhost:9100 MEDUSA_PUBLISHABLE_KEY=pk_mock.
 // Fixture values are sample data (not a client's real details).
 import { createServer } from "node:http";
-import { categories, products, region, settings } from "./fixtures.ts";
+import { handleCarts } from "./carts.ts";
+import { categories, products, region, settings, storefront } from "./fixtures.ts";
 
 const port = Number(process.argv[2] ?? 9100);
 
@@ -32,6 +33,9 @@ createServer((req, res) => {
       const catIds = [...q].filter(([k]) => k.startsWith("category_id")).map(([, v]) => v);
       let list = products;
       if (handle) list = list.filter((p) => p.handle === handle);
+      // Core `q`: a case-insensitive match on the title (the search page until Meilisearch).
+      const text = q.get("q")?.toLowerCase();
+      if (text) list = list.filter((p) => p.title.toLowerCase().includes(text));
       if (catIds.length) list = list.filter((p) => p.categories.some((c) => catIds.includes(c.id)));
       if (q.get("order") === "-created_at")
         list = [...list].sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -44,7 +48,45 @@ createServer((req, res) => {
     }
     case "/store/settings/business":
       return json(res, 200, { business: settings });
-    default:
-      return json(res, 404, { type: "not_found", message: `${url.pathname} not found` });
+    case "/store/settings/storefront":
+      return json(res, 200, { storefront });
   }
+  // Carts, shipping options, payment sessions, complete and orders (carts.ts).
+  if (handleCarts(req, res, url)) return;
+  // Demand store routes (#685): always 201 {ok: true}, no ids or numbers. Like the backend's
+  // strict validators, unknown keys get a 400. A name or email starting with "fail" gets a 503,
+  // so the storefront's failure state can be tested.
+  const demandKeys: Record<string, string[]> = {
+    "/store/demand/alerts": ["variant_id", "email", "phone", "locale", "website"],
+    "/store/demand/requests": [
+      "variant_id",
+      "product_id",
+      "product_text",
+      "quantity",
+      "name",
+      "phone",
+      "email",
+      "note",
+      "locale",
+      "website",
+    ],
+  };
+  const allowed = demandKeys[url.pathname];
+  if (req.method === "POST" && allowed) {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = JSON.parse(raw || "{}") as Record<string, unknown>;
+      const unknown = Object.keys(body).filter((k) => !allowed.includes(k));
+      if (unknown.length) {
+        return json(res, 400, { type: "invalid_data", message: `unknown keys: ${unknown}` });
+      }
+      if (/^fail/i.test(String(body.name ?? body.email ?? ""))) {
+        return json(res, 503, { type: "unavailable", message: "mock failure" });
+      }
+      json(res, 201, { ok: true });
+    });
+    return;
+  }
+  return json(res, 404, { type: "not_found", message: `${url.pathname} not found` });
 }).listen(port, () => console.log(`mock store api on http://localhost:${port}`));

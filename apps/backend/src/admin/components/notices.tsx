@@ -1,6 +1,7 @@
 import { Button, Container, Heading, Text } from "@medusajs/ui";
 import type { ReactNode } from "react";
 import { useLang, type Lang, type Text as Pair } from "../lib/i18n";
+import "./bangla.css";
 
 /** Help text in the staff member's chosen language (English or বাংলা, one at a time). */
 export function Help({ en, bn }: Pair) {
@@ -82,7 +83,7 @@ export function NoAccess() {
     <Container className="flex items-start justify-between gap-x-4 px-6 py-4">
       <Help
         en="Your role cannot open this page. Ask the Owner if you need it."
-        bn="আপনার ভূমিকায় এই পাতা খোলা যায় না। দরকার হলে মালিককে বলুন।"
+        bn="আপনার রোলে এই পেজ খোলা যায় না। দরকার হলে মালিককে বলুন।"
       />
       <LangSwitch />
     </Container>
