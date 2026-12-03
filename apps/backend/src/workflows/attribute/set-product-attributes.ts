@@ -10,6 +10,7 @@ import { emitEventStep } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { ATTRIBUTE_MODULE } from "../../modules/attribute";
 import type AttributeModuleService from "../../modules/attribute/service";
+import { syncSearchStep } from "../search/sync-search-step";
 
 // Spec values of one product (#302): full replace, typed validation in the module service (one
 // transaction). Audited fail-closed; `attribute.product.updated` lets search reindex the product.
@@ -87,6 +88,7 @@ export const setProductAttributesWorkflow = createWorkflow(
       eventName: ATTRIBUTE_PRODUCT_UPDATED,
       data: transform({ input }, ({ input }) => ({ product_id: input.product_id })),
     });
+    syncSearchStep(transform({ input }, ({ input }) => ({ product_ids: [input.product_id] })));
     return new WorkflowResponse(transform({ result }, ({ result }) => result.rows));
   },
 );
