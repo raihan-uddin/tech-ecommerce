@@ -1,5 +1,5 @@
 import type { HttpTypes } from "@medusajs/types";
-import { formatPrice } from "@technova/ui/format";
+import { Price } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -92,8 +92,12 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
                   <p lang="en" className="text-body font-semibold">
                     {p.title}
                   </p>
-                  <p className="mt-2 text-price text-brand-accent-text">
-                    {price === undefined ? t("priceOnRequest") : formatPrice(price)}
+                  <p className="mt-2">
+                    {price === undefined ? (
+                      <span className="text-body text-fg-secondary">{t("priceOnRequest")}</span>
+                    ) : (
+                      <Price amount={price} />
+                    )}
                   </p>
                 </li>
               );

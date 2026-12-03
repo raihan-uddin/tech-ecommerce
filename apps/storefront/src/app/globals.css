@@ -1,6 +1,8 @@
 @import "tailwindcss";
 /* Tailwind v4 theme from the tokens: token utilities only (no default palette or sizes). */
 @import "@technova/tokens/tailwind.css";
+/* Tailwind scans the UI kit source (it ships TypeScript, transpiled via next.config). */
+@source "../../../../packages/ui/src";
 /* Fonts, radius, shadows, type scale and the :lang(bn) line heights. */
 @import "@technova/tokens/base.css";
 /* Self-hosted Inter + Hind Siliguri (Bangla and ৳). */
