@@ -14,6 +14,9 @@ import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
+import { createWorkflow, WorkflowResponse } from "@medusajs/framework/workflows-sdk";
+import { syncSearchStep } from "../../src/workflows/search/sync-search-step";
+import searchReindexJob, { config as searchJobConfig } from "../../src/jobs/search-reindex";
 
 jest.setTimeout(180 * 1000);
 
@@ -49,6 +52,9 @@ medusaIntegrationTestRunner({
       let productId: string;
       let variantId: string;
       let inventoryItemId: string;
+      let leafId: string;
+      let brandId: string;
+      let attrIds: Record<string, string>;
 
       const search = (q: string, extra: object = {}) =>
         searchIndex<{ hits: Hit[]; facetDistribution?: Record<string, Record<string, number>> }>(
@@ -126,6 +132,7 @@ medusaIntegrationTestRunner({
             ],
           },
         });
+        leafId = leaf!.id;
         productId = result[0]!.id;
         variantId = result[0]!.variants[0]!.id;
         const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -140,6 +147,7 @@ medusaIntegrationTestRunner({
         const brand = await container
           .resolve<BrandModuleService>(BRAND_MODULE)
           .createBrands({ name: "Uniview", handle: "uniview" });
+        brandId = brand.id;
         await container.resolve(ContainerRegistrationKeys.LINK).create({
           [Modules.PRODUCT]: { product_id: productId },
           [BRAND_MODULE]: { brand_id: brand.id },
@@ -160,6 +168,7 @@ medusaIntegrationTestRunner({
           },
           { key: "night_vision", label: { en: "Night vision", bn: "নাইট ভিশন" }, type: "boolean" },
         ]);
+        attrIds = { mp: mp!.id, power: power!.id, nv: nv!.id };
         await attributes.createProductAttributeValues([
           { product_id: productId, attribute_id: mp!.id, value_number: 4 },
           { product_id: productId, attribute_id: power!.id, value_list: ["PoE", "12V"] },
@@ -303,6 +312,91 @@ medusaIntegrationTestRunner({
         const p = list.data.products.find((x: { id: string }) => x.id === productId);
         expect(p.stock_state).toBe("out");
         expect(JSON.stringify(list.data)).not.toContain("inventory_quantity");
+      });
+
+      it('store payload contract: stock_state "in" and no inventory_quantity', async () => {
+        const res = await api.get(`/store/products/${productId}`, {
+          headers: { "x-publishable-api-key": seeded.publishableKey },
+        });
+        expect(res.data.product.stock_state).toBe("in");
+        expect(res.data.product).not.toHaveProperty("inventory_quantity");
+        for (const v of res.data.product.variants)
+          expect(v).not.toHaveProperty("inventory_quantity");
+      });
+
+      it("GET /store/categories/:handle/facets: facet definitions in order, with option labels", async () => {
+        const attributes = getContainer().resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        await attributes.updateAttributes({
+          id: attrIds.power!,
+          options: [
+            { value: "PoE", label: { en: "PoE", bn: "পিওই" } },
+            { value: "12V", label: { en: "12 V DC", bn: "১২ ভোল্ট" } },
+          ] as unknown as Record<string, unknown>,
+        });
+        await attributes.createCategoryAttributes([
+          { category_id: leafId, attribute_id: attrIds.mp!, rank: 2, display: "range" },
+          { category_id: leafId, attribute_id: attrIds.power!, rank: 1 },
+          { category_id: leafId, attribute_id: attrIds.nv!, rank: 0, is_facet: false },
+        ]);
+        const headers = { "x-publishable-api-key": seeded.publishableKey };
+        const res = await api.get("/store/categories/ip-camera/facets", { headers });
+        expect(res.status).toBe(200);
+        expect(res.data).toEqual({
+          category: { id: leafId, handle: "ip-camera" },
+          facets: [
+            {
+              key: "power",
+              label: { en: "Power", bn: "পাওয়ার" },
+              type: "enum_multi",
+              unit: null,
+              display: "checkbox",
+              options: [
+                { value: "PoE", label: { en: "PoE", bn: "পিওই" } },
+                { value: "12V", label: { en: "12 V DC", bn: "১২ ভোল্ট" } },
+              ],
+            },
+            {
+              key: "resolution_mp",
+              label: { en: "Resolution", bn: "রেজোলিউশন" },
+              type: "number",
+              unit: "MP",
+              display: "range",
+              options: null,
+            },
+          ],
+        });
+        // A category without attributes: empty list (brand, price, stock facets are generic).
+        expect((await api.get("/store/categories/cctv/facets", { headers })).data.facets).toEqual(
+          [],
+        );
+        const missing = await api.get("/store/categories/nope/facets", {
+          headers,
+          validateStatus: () => true,
+        });
+        expect(missing.status).toBe(404);
+        const noKey = await api.get("/store/categories/ip-camera/facets", {
+          validateStatus: () => true,
+        });
+        expect(noKey.status).toBe(400);
+      });
+
+      it("sync step (brand edits) and the nightly job keep the index current", async () => {
+        const container = getContainer();
+        await container
+          .resolve<BrandModuleService>(BRAND_MODULE)
+          .updateBrands({ id: brandId, name: "Uniview Tech" });
+        const wf = createWorkflow("test-brand-sync", (input: { brand_ids: string[] }) => {
+          syncSearchStep(input);
+          return new WorkflowResponse(undefined);
+        });
+        await wf(container).run({ input: { brand_ids: [brandId] } });
+        expect((await doc(productId))?.brand).toBe("Uniview Tech");
+
+        await meili(cfg, "POST", `/indexes/${cfg.index}/documents`, [{ id: "prod_stray2" }]);
+        await new Promise((r) => setTimeout(r, 500));
+        await searchReindexJob(container);
+        expect(await doc("prod_stray2")).toBeUndefined();
+        expect(searchJobConfig.schedule).toBe("0 21 * * *");
       });
     });
   },

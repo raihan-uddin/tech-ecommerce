@@ -170,19 +170,23 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 ### 2.6 `demand`: notify me and product requests (#321, #324) · LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
-| `stock_alert` | variant_id | text | |
+| `stock_alert` | variant_id, product_id | text | |
 | | customer_id | text, null | guests allowed |
-| | email, phone | text, null | at least one |
-| | channels | json `["email","whatsapp"]` | SMS once the gateway exists |
-| | status | enum `active` \| `notified` \| `cancelled` | |
+| | email | text | lower case; launch sends by email only |
+| | phone | text, null | `01XXXXXXXXX` |
+| | locale | enum `en` \| `bn` | language of the notice |
+| | status | enum `active` \| `sending` \| `notified` \| `cancelled` | `sending` = back in stock, handed to the email provider |
 | | notified_at | timestamptz, null | |
-| `product_request` | variant_id | text, null | or free text |
+| `product_request` | variant_id, product_id | text, null | or free text |
 | | product_text | text, null | |
 | | quantity | int | |
-| | name, phone, email, note | text | |
+| | name, phone | text | phone `01XXXXXXXXX` |
+| | email, note | text, null | `note` is the customer's |
+| | locale | enum `en` \| `bn` | |
 | | status | enum `open` \| `called` \| `fulfilled` \| `closed` | |
+| | staff_note | text, null | call-back notes |
 
-Unique active alert per `(variant_id, email|phone)`.
+Unique active alert per `(variant_id, email)` (partial unique index). All of it is PII: only admin routes with `demand.view` return it.
 
 ### 2.7 `installation`: package-value bands (#336, #337) · POST-LAUNCH
 | Model | Field | Type | Notes |

@@ -1,8 +1,16 @@
-import { defineMiddlewares, validateAndTransformBody } from "@medusajs/framework/http";
+import {
+  authenticate,
+  defineMiddlewares,
+  validateAndTransformBody,
+} from "@medusajs/framework/http";
+import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
+import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
+import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
+import { rateLimit } from "../lib/rate-limit";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreStock } from "../lib/store-stock";
@@ -50,6 +58,9 @@ function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
   next();
 }
 
+/** Counts every demand form POST per IP before any parsing or DB work. */
+const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
+
 export default defineMiddlewares({
   routes: [
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
@@ -82,6 +93,57 @@ export default defineMiddlewares({
       matcher: "/admin/variants/:id/cost",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetCostBody)],
+    },
+    {
+      matcher: "/admin/demand/alerts/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateAlertBody)],
+    },
+    {
+      matcher: "/admin/demand/requests/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateRequestBody)],
+    },
+    // Public demand forms (#185, #186): a cheap per-IP cap on every POST (invalid ones too),
+    // then no account needed (a signed-in customer is linked), validation, and per-IP and
+    // per-contact limits on valid ones. Limits allow a shared mobile (CGNAT) IP.
+    {
+      matcher: "/store/demand/alerts",
+      methods: ["POST"],
+      middlewares: [
+        demandIpGuard,
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(StoreCreateAlert),
+        rateLimit({
+          name: "demand-alert",
+          windowSec: 600,
+          perIp: 30,
+          perIdentifier: 10,
+          identifiers: (req) => {
+            const b = req.validatedBody as { email?: string; phone?: string };
+            return [b.email, b.phone];
+          },
+        }),
+      ],
+    },
+    {
+      matcher: "/store/demand/requests",
+      methods: ["POST"],
+      middlewares: [
+        demandIpGuard,
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(StoreCreateRequest),
+        rateLimit({
+          name: "demand-request",
+          windowSec: 600,
+          perIp: 20,
+          perIdentifier: 5,
+          identifiers: (req) => {
+            const b = req.validatedBody as { email?: string; phone?: string };
+            return [b.email, b.phone];
+          },
+        }),
+      ],
     },
     // Stock state instead of the exact quantity (#182): stock_state, low_stock_qty when low.
     { matcher: "/store/products", methods: ["GET"], middlewares: [addLinkedFields, addStoreStock] },

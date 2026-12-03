@@ -47,7 +47,7 @@
 | Links | `product_category` 1—* `category_attribute`; `product` 1—* `product_attribute_value` |
 | Workflows | `upsert-attribute`, `set-category-attributes` (order, facet on/off), `set-product-attribute-values` (typed validation against the attribute) |
 | Admin API | `GET/POST /admin/attributes`, `POST /admin/attributes/:id` (`catalogue.edit`); `GET/POST /admin/categories/:id/attributes` (`catalogue.edit`); `GET/POST /admin/products/:id/attributes` (`catalogue.edit_content`) |
-| Store API | `GET /store/categories/:handle/facets`: facet definitions (labels `{en,bn}`, type, unit, order). Counts come from Meilisearch. Product reads accept `fields=+attributes.*`. |
+| Store API | `GET /store/categories/:handle/facets` (publishable key) → `{category: {id, handle}, facets: [{key, label: {en, bn}, type, unit, display: "checkbox" \| "range", options: [{value, label: {en, bn}}] \| null}]}`: the category's `is_facet` attributes in `rank` order; `key` = Meilisearch `attrs.<key>`. Brand, price and stock facets are generic (not listed). 404 for an unknown or inactive category. Counts come from Meilisearch. Product reads accept `fields=+attribute_values.*,+attribute_values.attribute.*` (incl. `options`). |
 | Events | `attribute.category.updated` → update Meilisearch `filterableAttributes`; `attribute.product.updated` → batch |
 | Admin UI | route `Catalogue → Attributes`; widgets `product_category.details.after` (facets), `product.details.after` (spec values) |
 
@@ -61,11 +61,11 @@
 ### 1.5 `demand` (notify me, request this product): backend-engineer (API) + storefront-engineer (forms) + admin-engineer (board) · #321–#324, #185, #186
 | Kind | Items |
 |---|---|
-| Links | `product_variant` 1—* `stock_alert`, `product_request`; `customer` 1—* `stock_alert` |
-| Workflows | `create-stock-alert` (dedupe per contact + variant), `create-product-request`, `update-request-status`, `notify-restock` (on `stock.restocked`: send in the order people asked, stamp `notified_at`, idempotent per restock) |
-| Store API | `POST /store/stock-alerts`, `POST /store/product-requests` (rate-limited); `GET /store/customers/me/stock-alerts`, `DELETE /store/customers/me/stock-alerts/:id` |
-| Admin API | `GET /admin/demand/summary` (KPIs), `GET /admin/demand/alerts`, `GET /admin/demand/requests` (`demand.view`); `POST /admin/demand/requests/:id` (`demand.edit`) |
-| Events | `demand.alert.created`, `demand.request.created` → email to staff (Order manager) |
+| Links | none: `variant_id`, `product_id`, `customer_id` are plain ids (no link, so demand PII can never be pulled into a product read) |
+| Workflows | `create-stock-alert` (one active alert per variant + email; a repeat answers the same), `create-product-request`, `update-product-request` + `update-stock-alert-status` (audited), `demand-back-in-stock` (active alerts of variants that now have stock → `sending`, oldest first; once marked they are not active, so a later stock change sends nothing) |
+| Store API | `POST /store/demand/alerts {variant_id, email, phone?, locale?}`, `POST /store/demand/requests {variant_id?\|product_id?\|product_text?, quantity, name, phone, email?, note?, locale?}`: no account (a signed-in customer is linked), BD mobile via `normalizeBdMobile`, honeypot field `website`, rate-limited per IP before validation, then per IP and per contact (Redis; bounded in-memory fallback); answer `201 {ok: true}` only. Customer self-service (`/store/customers/me/stock-alerts`) post-launch |
+| Admin API | `GET /admin/demand/summary` → `{alerts_active, requests_open, requests_called, created_last_7d}`; `GET /admin/demand/alerts` and `GET /admin/demand/requests` (`?status&q&limit&offset`; `status` may be a comma list; `q` matches name, phone, email, product) (`demand.view`; **without `customers.view` rows carry no name/phone/email or customer note (staff note stays) and `q` matches the product only**); `POST /admin/demand/requests/:id {status?, note?}` (`note` = staff note) and `POST /admin/demand/alerts/:id {status}` (`demand.edit`, audited) |
+| Events | `demand.stock_alert.created`, `demand.product_request.created` `{id}` → email to staff; `demand.stock_alert.back_in_stock {id}` (one per alert) → the email provider sends it and sets the alert `notified` + `notified_at`. Triggered by `inventory-level.created/updated` and `reservation-item.deleted` (no `stock.restocked` event needed) |
 | Jobs | none at launch |
 | Admin UI | route `Demand` (KPIs + table); settings in `Settings → Stock & demand` |
 
@@ -136,7 +136,7 @@
 | Home delivery, manual courier | a manual fulfilment provider with delivery options and fees per zone (Dhaka / outside Dhaka) from seed; staff create the fulfilment and enter the courier name + tracking number (core fulfilment labels) → `order.fulfillment_created` email | backend-engineer |
 | VAT | the Medusa tax region `bd` default rate, seeded from `client.json` `seed.tax` and edited in Medusa admin (product-owner decision 3 Dec 2026; a `shop_settings` sync may come later) | backend-engineer |
 | One stock location | seed "Showroom" linked to the `web` sales channel | backend-engineer |
-| Search sync | `src/lib/search/*` (small HTTP client, document builder, settings) + subscriber `search-sync` + `pnpm --filter @technova/backend search:reindex` (ADR 0007; contract in §2.1). Nightly reindex job: not built yet | backend-engineer |
+| Search sync | `src/lib/search/*` (small HTTP client, document builder, settings) + subscriber `search-sync` + `pnpm --filter @technova/backend search:reindex` (ADR 0007; contract in §2.1) + nightly job `src/jobs/search-reindex.ts` | backend-engineer |
 | Revalidation | worker subscriber → storefront `/api/revalidate` (HMAC) + Cloudflare URL purge (ADR 0006) | backend-engineer + storefront-engineer |
 | Import | `import-erp-catalogue` workflow (idempotent per `external_id`) + `pnpm --filter backend import:tmebd` script (#57, #64, #67) | data-engineer |
 
@@ -197,7 +197,7 @@ The storefront queries Meilisearch **directly** (server: `lib/search.ts`; browse
 
 Quote filter values with `"` and escape `"` and `\` inside them; take attribute keys only from the facet definitions (`[a-z0-9_]+`).
 
-**Freshness:** subscriber `search-sync` re-indexes the affected products on `product.*`, `product-variant.*` (incl. price edits), `product-category.updated`, `inventory-item.updated` and inventory module level/reservation events; usually within a second or two. Brand, attribute-value and call-for-price edits have no event yet: run `search:reindex` (idempotent) after bulk edits and after the catalogue import.
+**Freshness:** subscriber `search-sync` re-indexes the affected products on `product.*`, `product-variant.*` (incl. price edits), `product-category.updated`, `inventory-item.updated` and inventory module level/reservation events; usually within a second or two. Our own workflows (brand, attribute values, price info) end with `syncSearchStep({brand_ids | product_ids | variant_ids})` (`src/workflows/search/sync-search-step.ts`). A **nightly job** (`src/jobs/search-reindex.ts`, 03:00 Dhaka) runs the full reindex; run `search:reindex` by hand after the catalogue import.
 
 ## 3. Payload (in the storefront): storefront-engineer (collections) + admin-engineer (admin theme) · #574–#589
 | Kind | Items |
