@@ -1,0 +1,156 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
+import { Button, ButtonLink, IconButton } from "./Button.tsx";
+import { Input, Select, Checkbox, Radio, Toggle } from "./forms.tsx";
+import { QuantityStepper } from "./QuantityStepper.tsx";
+import { Badge } from "./Badge.tsx";
+import { Logo } from "./Logo.tsx";
+import { IconSearch, IconHeart, iconNames } from "./icons/generated.tsx";
+import { axeViolations } from "../test/axe.ts";
+
+describe("icons (#45)", () => {
+  it("exports every Figma icon and inherits text colour", () => {
+    expect(iconNames.length).toBe(71);
+    const { container } = render(<IconSearch />);
+    const svg = container.querySelector("svg")!;
+    expect(svg.getAttribute("stroke")).toBe("currentColor");
+    expect(svg).toHaveAttribute("aria-hidden", "true");
+  });
+  it("is announced when given a title", () => {
+    render(<IconHeart title="Wishlist" size={16} />);
+    expect(screen.getByRole("img", { name: "Wishlist" })).toHaveAttribute("width", "16");
+  });
+});
+
+describe("Button (#46)", () => {
+  it("renders variants as native buttons with type=button", () => {
+    render(<Button variant="accent">Buy now</Button>);
+    const b = screen.getByRole("button", { name: "Buy now" });
+    expect(b).toHaveAttribute("type", "button");
+    expect(b.className).toContain("bg-brand-accent");
+  });
+  it("loading keeps the label for screen readers, sets aria-busy and blocks clicks", async () => {
+    const onClick = vi.fn();
+    render(
+      <Button loading onClick={onClick}>
+        Place order
+      </Button>,
+    );
+    const b = screen.getByRole("button", { name: "Place order" });
+    expect(b).toHaveAttribute("aria-busy", "true");
+    await userEvent.click(b);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+  it("disabled link has aria-disabled and no href", () => {
+    render(
+      <ButtonLink href="/x" disabled>
+        See newer model
+      </ButtonLink>,
+    );
+    const a = screen.getByText("See newer model").closest("a")!;
+    expect(a).toHaveAttribute("aria-disabled", "true");
+    expect(a).not.toHaveAttribute("href");
+  });
+  it("icon button needs a name", () => {
+    render(<IconButton label="Add to wishlist" icon={<IconHeart size={18} />} />);
+    expect(screen.getByRole("button", { name: "Add to wishlist" })).toBeInTheDocument();
+  });
+  it("renders on the server (no client JS needed)", () => {
+    expect(renderToString(<Button>Go</Button>)).toContain("Go");
+  });
+});
+
+describe("form controls (#47)", () => {
+  it("Input links label, helper and error; error is announced", async () => {
+    const { container } = render(
+      <Input
+        label="Mobile number"
+        prefix="+880"
+        helper="11 digits"
+        error="Enter a valid 11-digit mobile number"
+      />,
+    );
+    const input = screen.getByLabelText("Mobile number");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription("11 digits Enter a valid 11-digit mobile number");
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a valid");
+    expect(await axeViolations(container)).toEqual([]);
+  });
+  it("Input works with Bangla labels", () => {
+    render(<Input label="মোবাইল নম্বর" lang="bn" />);
+    expect(screen.getByLabelText("মোবাইল নম্বর")).toBeInTheDocument();
+  });
+  it("Select is a labelled native select", async () => {
+    const { container } = render(
+      <Select
+        label="Sort by"
+        options={[
+          { value: "price", label: "Price" },
+          { value: "new", label: "Newest" },
+        ]}
+      />,
+    );
+    await userEvent.selectOptions(screen.getByLabelText("Sort by"), "new");
+    expect(screen.getByLabelText("Sort by")).toHaveValue("new");
+    expect(await axeViolations(container)).toEqual([]);
+  });
+  it("Checkbox, Radio and Toggle are keyboard operable native inputs", async () => {
+    const { container } = render(
+      <form>
+        <Checkbox label="In stock only" meta="(24)" />
+        <Radio name="d" label="Home delivery" />
+        <Radio name="d" label="Store pickup" />
+        <Toggle label="Email me" />
+      </form>,
+    );
+    const user = userEvent.setup();
+    await user.tab();
+    expect(screen.getByLabelText(/In stock only/)).toHaveFocus();
+    await user.keyboard(" ");
+    expect(screen.getByLabelText(/In stock only/)).toBeChecked();
+    await user.click(screen.getByLabelText("Store pickup"));
+    expect(screen.getByLabelText("Store pickup")).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Email me" })).not.toBeChecked();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+  it("QuantityStepper clamps to min/max and supports arrow keys", async () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <QuantityStepper label="Quantity" min={1} max={3} onChange={onChange} />,
+    );
+    const user = userEvent.setup();
+    const dec = screen.getByRole("button", { name: "Decrease quantity" });
+    const inc = screen.getByRole("button", { name: "Increase quantity" });
+    expect(dec).toBeDisabled();
+    await user.click(inc);
+    await user.click(inc);
+    expect(inc).toBeDisabled();
+    const spin = screen.getByRole("spinbutton", { name: "Quantity" });
+    expect(spin).toHaveAttribute("aria-valuenow", "3");
+    spin.focus();
+    await user.keyboard("{ArrowDown}{Home}");
+    expect(spin).toHaveAttribute("aria-valuenow", "1");
+    expect(onChange).toHaveBeenLastCalledWith(1);
+    expect(await axeViolations(container)).toEqual([]);
+  });
+});
+
+describe("Badge and Logo", () => {
+  it("Badge variants map to tokens", () => {
+    render(<Badge variant="discount">-12%</Badge>);
+    expect(screen.getByText("-12%").className).toContain("bg-status-danger");
+  });
+  it("Logo uses the business name as alt, keeps aspect ratio and picks the dark file", () => {
+    const logo = {
+      light: { src: "/l.svg", width: 400, height: 100 },
+      dark: { src: "/d.svg", width: 400, height: 100 },
+    };
+    render(<Logo logo={logo} name="Store name" surface="dark" height={40} />);
+    const img = screen.getByAltText("Store name");
+    expect(img).toHaveAttribute("src", "/d.svg");
+    expect(img).toHaveAttribute("width", "160");
+    expect(img).toHaveAttribute("height", "40");
+  });
+});
