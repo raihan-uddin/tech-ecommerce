@@ -33,7 +33,8 @@
     "@technova/clients": "workspace:*",
     "@technova/permissions": "workspace:*",
     "@technova/ui": "workspace:*",
-    "ioredis": "6.1.1"
+    "ioredis": "6.1.1",
+    "react-router-dom": "7.18.5"
   },
   "devDependencies": {
     "@medusajs/test-utils": "2.23.1",
