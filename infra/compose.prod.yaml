@@ -11,6 +11,12 @@ x-service: &service
     driver: json-file
     options: { max-size: 10m, max-file: "5" }
 
+# App containers (not the databases, whose entrypoints need to chown/setuid): no privilege
+# escalation and no Linux capabilities at all.
+x-hardened: &hardened
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
 x-backend-env: &backend-env
   NODE_ENV: production
   MEDUSA_DISABLE_TELEMETRY: "true"
@@ -29,7 +35,7 @@ x-backend-env: &backend-env
 services:
   postgres:
     <<: *service
-    image: postgres:17.12-alpine
+    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
@@ -55,7 +61,7 @@ services:
 
   redis:
     <<: *service
-    image: redis:7.4.12-alpine
+    image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?}
     command:
@@ -81,7 +87,7 @@ services:
 
   meilisearch:
     <<: *service
-    image: getmeili/meilisearch:v1.59.0
+    image: getmeili/meilisearch:v1.59.0@sha256:159db8c7967f7443f7f4b73fe0382e31cbdc27727641d9867d246c71685ad0e5
     environment:
       MEILI_ENV: production
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?}
@@ -97,7 +103,7 @@ services:
       retries: 20
 
   medusa-server:
-    <<: *service
+    <<: [*service, *hardened]
     image: ${IMAGE_REGISTRY:?}/backend:${RELEASE:?}
     environment:
       <<: *backend-env
@@ -109,7 +115,7 @@ services:
     mem_limit: ${MEDUSA_SERVER_MEM_LIMIT:-1024m}
 
   medusa-worker:
-    <<: *service
+    <<: [*service, *hardened]
     image: ${IMAGE_REGISTRY:?}/backend:${RELEASE:?}
     environment:
       <<: *backend-env
@@ -125,7 +131,7 @@ services:
 
   # Enabled with COMPOSE_PROFILES=storefront in the env file once apps/storefront ships an image.
   storefront:
-    <<: *service
+    <<: [*service, *hardened]
     profiles: [storefront]
     image: ${IMAGE_REGISTRY:?}/storefront-${CLIENT:?}:${RELEASE:?}
     environment:
@@ -156,13 +162,18 @@ services:
       retries: 5
 
   caddy:
-    <<: *service
-    image: caddy:2.11.9-alpine
+    <<: [*service, *hardened]
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    # Non-root, listening on :8080; no certificates to keep (TLS ends at Cloudflare), so its
+    # data and config dirs are in-memory.
+    user: "65534:65534"
     environment:
       DOMAIN: ${DOMAIN:?}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
+    tmpfs:
+      - /data:uid=65534,gid=65534,mode=0700
+      - /config:uid=65534,gid=65534,mode=0700
     depends_on:
       medusa-server: { condition: service_healthy }
     mem_limit: ${CADDY_MEM_LIMIT:-64m}
@@ -173,8 +184,8 @@ services:
       retries: 5
 
   cloudflared:
-    <<: *service
-    image: cloudflare/cloudflared:2026.11.2
+    <<: [*service, *hardened]
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARED_TOKEN:?}
@@ -186,4 +197,3 @@ volumes:
   postgres-data:
   redis-data:
   meili-data:
-  caddy-data:
