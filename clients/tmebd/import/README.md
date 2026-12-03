@@ -26,6 +26,24 @@ pnpm --filter @technova/catalogue-import run import --client tmebd             #
 - `--photo-dir <dir>` (repeatable) overrides `photoDirs`, e.g. when the git-ignored `data/tmebd/web/` lives in another checkout.
 - Re-running on the same data gives the same output (only `extractedAt` and the 120-day sales window move). Use it again for the pre-launch price refresh (#67).
 
+## Pre-launch price check (#67)
+
+One read-only command, run **before** re-importing:
+
+```sh
+pnpm --filter @technova/catalogue-import run price-check --client tmebd
+```
+
+- It compares every published product in the last import (`catalogue_merged.json`, what the store was loaded with) with the live ERP cash price, rounded up the same way the import rounds.
+- It prints counts only:
+  - checked and changed
+  - up and down
+  - newly priced (call for price → a price) and no longer priced
+  - missing from the ERP
+- The details go to `<outDir>/price-check-<date>.csv`: ERP id, SKU, name, imported price, ERP price now. The file is git-ignored because it holds prices. The owner signs off on this file.
+- After sign-off, re-run `import` (the report's 20-product spot check runs again) and then the backend loader. The loader refreshes only prices, cost and call for price on existing products.
+- Dry run on 3 Dec 2026: 960 published checked, 0 changed.
+
 ## Category tree
 
 **Category tree approved by product owner (lead), 3 Dec 2026.**
