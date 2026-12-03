@@ -1,0 +1,14 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/clients/*/theme.json"],
+      "env": ["TN_CLIENTS_DIR", "TN_INCLUDE_TEMPLATES"]
+    },
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/clients/*/theme.json"],
+      "env": ["TN_CLIENTS_DIR"]
+    }
+  }
+}

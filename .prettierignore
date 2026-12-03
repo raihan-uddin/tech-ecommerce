@@ -7,4 +7,5 @@ tools/backlog/
 dist/
 playwright-report/
 test-results/
-.medusa/
+# Raw Figma export: written byte-for-byte by save-export.mjs (re-runs must not diff)
+packages/tokens/figma/

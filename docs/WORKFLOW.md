@@ -19,12 +19,15 @@
 - **CMS:** Payload runs **inside** the storefront Next.js app; its admin is themed and linked from the B icon rail.
 - **Repo layout:**
   ```
-  apps/storefront   Next.js + Tailwind + Payload
-  apps/admin        Next.js, B · Modern (after launch)
-  apps/backend      Medusa v2 (+ custom modules)
-  packages/ui       shared components
-  packages/tokens   tokens exported from Figma variables
-  clients/<id>/     client.json, theme, logos, presets
+  apps/storefront      Next.js + Tailwind + Payload
+  apps/admin           Next.js, B · Modern (after launch)
+  apps/backend         Medusa v2 (+ custom modules, admin extensions)
+  packages/ui          shared components
+  packages/tokens      tokens built from Figma variables (+ fonts)
+  packages/clients     client.json schema + loader
+  packages/permissions default role matrix
+  packages/config      shared tsconfig / ESLint / Prettier
+  clients/<id>/        client.json, theme.json, logos, presets
   data/ docs/ tools/
   ```
 

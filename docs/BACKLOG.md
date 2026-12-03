@@ -4,6 +4,10 @@ Generated 3 Dec 2026 from `tools/backlog/merged.json`. Issues live on GitHub; th
 
 **93 epics, 620 issues in total** (527 sub-issues, each linked under its epic).
 
+## Current focus
+
+**Launch · 10 Dec 2026** (milestone 14): 256 issues = 250 selected from the backlog + 6 new (#624–#629). Selection and day plan: `docs/sprints/launch-plan.md` and `launch-issues.json`. The other 370 issues stay in the milestones below as the post-launch roadmap.
+
 ## Milestones
 
 | Milestone | Due | Epics | Issues |

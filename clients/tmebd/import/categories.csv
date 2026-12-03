@@ -1,0 +1,34 @@
+handle,parent,name_en,research_category
+cctv-camera,,CCTV Camera,
+ip-camera,cctv-camera,IP Camera,IP Camera
+hd-analog-camera,cctv-camera,HD Analog Camera,HD Analog Camera
+wifi-camera,cctv-camera,Wi-Fi Camera,Wi-Fi Camera
+4g-solar-camera,cctv-camera,4G / Solar Camera,4G / Solar Camera
+ptz-camera,cctv-camera,PTZ Camera,PTZ Camera
+recorder,,Recorder (NVR / DVR),
+nvr,recorder,NVR,NVR
+dvr-xvr,recorder,DVR / XVR,DVR / XVR
+network,,Network,
+poe-switch,network,PoE Switch,PoE Switch
+network-switch,network,Network Switch,Network Switch
+router-wifi,network,Router & Wi-Fi,Router & Wi-Fi
+storage,,Storage,
+hard-disk-storage,storage,Hard Disk & Memory,Hard Disk & Storage
+power,,Power,
+ups-power,power,UPS & Power Supply,UPS & Power
+access-intercom,,Access & Intercom,
+access-control,access-intercom,Access Control & Attendance,Access Control & Attendance
+intercom-telephone,access-intercom,Intercom & Telephone,Intercom & Doorbell
+display-media,,Display & Media,
+monitor,display-media,Monitor,Monitor & Display
+smart-tv-media,display-media,Smart TV & Media,Smart TV & Media
+projector,display-media,Projector,Projector
+pa-sound-system,display-media,PA & Sound System,PA & Sound System
+office,,Office & Computer,
+computer-accessories,office,Computer Accessories,Computer Accessories
+printer-toner,office,Printer & Toner,Printer & Toner
+laptop-desktop,office,Laptop & Desktop,
+accessories,,Accessories,
+cctv-accessories,accessories,CCTV Accessories,CCTV Accessories
+cable-connectors,accessories,Cable & Connectors,Cable & Connectors
+other,accessories,Other,Other
