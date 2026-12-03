@@ -1,0 +1,222 @@
+import { z } from "zod";
+import type { Client } from "./schema.ts";
+
+/**
+ * Admin settings stored by the backend `shop_settings` module (#367, #627; data-model.md §2.8).
+ * Shared by the backend (validation on save) and the storefront (types of
+ * `GET /store/settings/business`). No `import.meta` here: the backend's Jest loads this file.
+ */
+
+/** EN + বাংলা text; Bangla may be empty until translated. */
+const text = (max = 300) => z.strictObject({ en: z.string().max(max), bn: z.string().max(max) });
+const nullable = <T extends z.ZodType>(t: T) => t.nullable().default(null);
+
+/** BD mobile: 01XXXXXXXXX (spaces/dashes allowed, optional +880 instead of the leading 0). */
+export const bdMobile = z
+  .string()
+  .refine((v) => /^(?:\+?880|0)1[3-9]\d{8}$/.test(v.replace(/[\s-]/g, "")), {
+    message: "BD mobile number like 01XXXXXXXXX",
+  });
+/** Any phone number (landline hotlines included). */
+const phone = z.string().regex(/^\+?[\d][\d\s-]{5,19}$/, "phone number");
+const email = nullable(z.email());
+const url = nullable(z.url());
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM");
+
+const addressText = z.strictObject({
+  street: z.string().max(200),
+  building: z.string().max(100),
+  floor: z.string().max(50),
+  shop: z.string().max(100),
+  area: z.string().max(100),
+  city: z.string().max(100),
+  postcode: z.string().max(20),
+});
+
+export const businessSettingsSchema = z.strictObject({
+  trading_name: text(120),
+  legal_name: z.string().min(1).max(200),
+  short_name: z.string().min(1).max(60),
+  tagline: text(160),
+  hotline: bdMobile,
+  phones: z
+    .array(
+      z.strictObject({
+        label: z.enum(["sales", "support", "installation", "accounts", "other"]),
+        number: phone,
+      }),
+    )
+    .max(10),
+  whatsapp: nullable(bdMobile),
+  emails: z.strictObject({ info: email, sales: email, support: email }),
+  domain: z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, "domain like example.com"),
+  // Address: text per language; country and map pin once (lead decision, 3 Dec 2026).
+  address: z.strictObject({
+    en: addressText,
+    bn: addressText,
+    country: z.string().length(2),
+    lat: nullable(z.number().min(-90).max(90)),
+    lng: nullable(z.number().min(-180).max(180)),
+    maps_url: url,
+  }),
+  opening_hours: z
+    .array(
+      z.strictObject({
+        day: z.enum(["sat", "sun", "mon", "tue", "wed", "thu", "fri"]),
+        open: nullable(time),
+        close: nullable(time),
+        closed: z.boolean(),
+      }),
+    )
+    .max(7),
+  holiday_note: text(300),
+  social: z.strictObject({
+    facebook: url,
+    youtube: url,
+    instagram: url,
+    tiktok: url,
+    linkedin: url,
+  }),
+  // Shown publicly (footer, invoices). TIN: 12 digits; BIN: 9 or 13 digits.
+  legal: z.strictObject({
+    trade_licence: nullable(z.string().max(60)),
+    tin: nullable(z.string().regex(/^\d{12}$/, "TIN: 12 digits")),
+    bin: nullable(z.string().regex(/^\d{9}(\d{4})?$/, "BIN: 9 or 13 digits")),
+    dbid: nullable(z.string().max(60)),
+  }),
+  support: z.strictObject({ hours: z.string().max(120), return_policy_summary: text(600) }),
+  // Up to 4 short claims for the footer, e.g. "Official warranty" (Owner or Content & SEO).
+  highlights: z.array(text(60)).max(4),
+});
+
+export const stockSettingsSchema = z.strictObject({
+  /** Available quantity at or above this is "In stock"; 1 … below is "Low stock". */
+  in_stock_min: z.number().int().min(1).max(1000),
+});
+
+export const demandSettingsSchema = z.strictObject({
+  notify_me: z.boolean(),
+  product_requests: z.boolean(),
+});
+
+export const checkoutSettingsSchema = z.strictObject({
+  /** Shown at checkout and in the order email: staff phone to confirm COD orders. */
+  cod_confirm_note: text(400),
+});
+
+export const taxSettingsSchema = z.strictObject({
+  vat_rate_pct: z.number().min(0).max(100),
+  prices_include_tax: z.boolean(),
+});
+
+/** Staff addresses that get the new-order alert. */
+export const orderAlertsSettingsSchema = z.strictObject({
+  emails: z.array(z.email()).max(10),
+});
+
+/** Courier slugs with a public tracking page (#624's list in `GET /admin/couriers`, minus "other"). */
+export const COURIER_SLUGS = [
+  "pathao",
+  "steadfast",
+  "redx",
+  "paperfly",
+  "ecourier",
+  "sundarban",
+] as const;
+
+/** An https link with `{tracking_number}` where the number goes. */
+const trackingUrlTemplate = z
+  .url({ protocol: /^https$/ })
+  .max(500)
+  .refine((v) => v.includes("{tracking_number}"), {
+    message: "must be an https link containing {tracking_number}",
+  });
+
+/** Tracking link per courier; empty until staff set them (we do not guess courier URLs). */
+export const couriersSettingsSchema = z.strictObject({
+  tracking_url_templates: z.partialRecord(z.enum(COURIER_SLUGS), trackingUrlTemplate),
+});
+
+export const SETTINGS_SCHEMAS = {
+  business: businessSettingsSchema,
+  stock: stockSettingsSchema,
+  demand: demandSettingsSchema,
+  checkout: checkoutSettingsSchema,
+  tax: taxSettingsSchema,
+  order_alerts: orderAlertsSettingsSchema,
+  couriers: couriersSettingsSchema,
+} as const;
+
+export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
+export type BusinessSettings = z.output<typeof businessSettingsSchema>;
+export type ShopSettings = { [K in SettingKey]: z.output<(typeof SETTINGS_SCHEMAS)[K]> };
+
+const blank = { en: "", bn: "" };
+
+/**
+ * First values for a fresh installation, from `clients/<id>/client.json` (#367). The seed
+ * writes them only where a key is missing; after that the admin is the source.
+ */
+export function defaultSettings(client: Client): ShopSettings {
+  const { contact, legal, social, tax } = client.seed;
+  const addr = { building: "", floor: "", shop: "", area: "", postcode: "" };
+  return {
+    business: {
+      trading_name: { en: client.legalName, bn: "" },
+      legal_name: client.legalName,
+      short_name: client.displayName,
+      tagline: blank,
+      hotline: contact.phone,
+      phones: [],
+      whatsapp: null,
+      emails: { info: contact.email ?? null, sales: null, support: null },
+      domain: client.domains[0]!,
+      address: {
+        en: { ...addr, street: contact.address.street, city: contact.address.locality },
+        bn: { ...addr, street: "", city: "" },
+        country: contact.address.country,
+        lat: contact.address.geo?.lat ?? null,
+        lng: contact.address.geo?.lng ?? null,
+        maps_url: null,
+      },
+      opening_hours: [],
+      holiday_note: blank,
+      social: {
+        facebook: social.facebook ?? null,
+        youtube: social.youtube ?? null,
+        instagram: social.instagram ?? null,
+        tiktok: social.tiktok ?? null,
+        linkedin: social.linkedin ?? null,
+      },
+      legal: {
+        trade_licence: legal.tradeLicence ?? null,
+        tin: legal.tin ?? null,
+        bin: legal.bin ?? null,
+        dbid: legal.dbid ?? null,
+      },
+      support: { hours: "", return_policy_summary: blank },
+      highlights: [],
+    },
+    stock: { in_stock_min: 4 },
+    demand: { notify_me: true, product_requests: true },
+    checkout: {
+      cod_confirm_note: {
+        en: "We will phone you to confirm your order before we ship it.",
+        bn: "পাঠানোর আগে আমরা ফোন করে আপনার অর্ডার নিশ্চিত করব।",
+      },
+    },
+    tax: { vat_rate_pct: tax.vatRatePct, prices_include_tax: tax.pricesIncludeTax },
+    order_alerts: { emails: contact.email ? [contact.email] : [] },
+    couriers: { tracking_url_templates: {} },
+  };
+}
+
+/** Readable validation errors for an admin form. */
+export function validateSetting(key: string, value: unknown) {
+  const schema = SETTINGS_SCHEMAS[key as SettingKey];
+  if (!schema) return { ok: false as const, error: `Unknown setting: ${key}` };
+  const result = schema.safeParse(value);
+  return result.success
+    ? { ok: true as const, value: result.data }
+    : { ok: false as const, error: z.prettifyError(result.error) };
+}

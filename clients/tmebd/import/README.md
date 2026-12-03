@@ -143,6 +143,7 @@ Official images from the manufacturer's or a distributor's **public product page
 pnpm --filter @technova/catalogue-import run photos worklist --client tmebd --limit 50
 pnpm --filter @technova/catalogue-import run photos fetch --client tmebd --id <erp_id> --page <product page url> [--image <url>] [--note "…"]
 pnpm --filter @technova/catalogue-import run photos record --client tmebd --id <erp_id> --status not_found --note "…"
+pnpm --filter @technova/catalogue-import run photos research-images --client tmebd [--limit 50]
 ```
 
 - **Worklist:** published products with `needs_photo` and a brand + model number, ordered by ERP sales (120 days), then category leaders (cameras, NVR/DVR, HDD, PoE switches), then the rest.
@@ -157,4 +158,29 @@ pnpm --filter @technova/catalogue-import run photos record --client tmebd --id <
   - hikvision.com serves a JavaScript captcha challenge.
   - Dahua's image host `material.dahuasecurity.com` disallows all paths in robots.txt.
   - Uniview disallows `/Products/Dedicated/` (the "-A1"/regional models).
-- R2 upload happens once the server exists (#65).
+- **Never-fetch hosts:** `neverFetchHosts` in `import.json` (Dahua's image hosts, hikvision.com), every host logged `blocked`, and every image host whose robots.txt disallowed an image. Each entry covers the domain and all its subdomains (`hikvision.com` also blocks `assets.hikvision.com`: a brand that blocks bots on its main site is not used through another host, owner 3 Dec). No request goes to them again, not even for robots.txt (`--retry-blocked-host` lifts only the logged ones, never the configured list).
+- **research-images** fetches the `image_url` of trusted (high/medium) research for products with no own photo, once per URL: a URL already in `photo-sources.csv` is never tried again. Images on a never-fetch host are logged `blocked` without a request. Every download still gets the visual check.
+
+## Photos to R2 (#65)
+
+```sh
+pnpm --filter @technova/catalogue-import run import --client tmebd               # handles first
+pnpm --filter @technova/catalogue-import run media build --client tmebd [--dry-run]
+pnpm --filter @technova/catalogue-import run media upload --client tmebd --dry-run # once R2 exists: drop --dry-run
+```
+
+- **build** reads only photos already in the photo folders (checked by eye). It never downloads anything.
+  - One image per product the loader creates (excluded products skipped).
+  - Each photo is flattened on white and made in AVIF, WebP and JPEG at 400, 800 and 1200 px on the long edge. Sizes are never upscaled, so a 1000 px photo gives 400/800/1000.
+  - Files go to `<outDir>/media/`, and `<outDir>/media-manifest.json` is written. Both are git-ignored.
+- **Keys** are `products/{handle}-{n}-{hash8}-{width}.{ext}`, where `hash8` is the first 8 hex digits of the SHA-256 of the source photo.
+  - The same photo always gives the same key, so re-running makes nothing.
+  - A replaced photo gets a new key, so the CDN can cache with `immutable`.
+- **upload** sends only the keys the bucket does not have, with `Cache-Control: public, max-age=31536000, immutable`.
+  - It uses the server's `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (environments.md §3.1).
+  - Without them, `--dry-run` reports what would upload, and a real run stops.
+- **Manifest for the loader** (attach by `external_id` = ERP id). For each image:
+  - Medusa `images[].url` = `S3_FILE_URL/` + `url_key` (largest JPEG: works in feeds and order emails).
+  - `thumbnail` = `S3_FILE_URL/` + `thumbnail_key` (400 px JPEG).
+  - `alt` = brand + model + category name.
+  - `files[]` lists every format and width with the real pixel size, for `srcset` and CLS-free dimensions.
