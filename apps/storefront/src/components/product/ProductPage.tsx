@@ -40,6 +40,7 @@ import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/setti
 import { demandFlags } from "../../lib/demand.ts";
 import { routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
+import { vatNote } from "../../lib/vat.ts";
 import { NoPhoto, ProductGrid } from "../ProductGrid.tsx";
 import { NothingSimilar, OutOfStockPanel } from "../stock/Demand.tsx";
 import { QuickAdd } from "../stock/QuickAdd.tsx";
@@ -152,6 +153,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     ],
   );
   const origin = siteUrl();
+  const vat = vatNote(storefront?.tax);
   const trail = categoryTrail(p, tree);
   const crumbs = [
     { label: tCommon("home"), href: href("/", locale), path: "/" },
@@ -330,6 +332,11 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 {...compare}
               />
               {priceUnit}
+              {vat ? (
+                <p className="text-caption text-fg-secondary">
+                  {tCommon(vat.key, { rate: vat.rate })}
+                </p>
+              ) : null}
             </div>
           )}
 

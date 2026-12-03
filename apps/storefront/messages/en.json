@@ -6,7 +6,9 @@
   "common": {
     "skipToContent": "Skip to content",
     "language": "Language",
-    "home": "Home"
+    "home": "Home",
+    "vatIncluded": "Prices include {rate}% VAT",
+    "vatExcluded": "Prices exclude {rate}% VAT"
   },
   "home": {
     "heroEyebrow": "Genuine · official warranty",

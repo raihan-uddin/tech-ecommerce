@@ -101,6 +101,8 @@ export interface StorefrontSettings {
   analytics?: { ga4_measurement_id?: string | null };
   /** Notify me and Request this product switches (issue 323); read with `demandFlags`. */
   demand?: { notify_me?: boolean; product_requests?: boolean };
+  /** VAT from admin Settings → Tax (issue 627); read with `vatNote`. */
+  tax?: { vat_rate_pct?: number; prices_include_tax?: boolean };
 }
 
 /** Storefront settings, or null when the route is missing or Medusa is down (fees are hidden). */
