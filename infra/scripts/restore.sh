@@ -8,6 +8,8 @@
 # it on the server. This REPLACES the database contents, so it asks for confirmation.
 # Stop the apps first: docker compose -p <project> ... stop medusa-server medusa-worker storefront
 set -euo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
 
 [ $# -eq 4 ] || { echo "usage: $0 <env-dir> <medusa|payload> <file.dump.age> <age-identity-file>" >&2; exit 2; }
 ENV_DIR=$(cd "$1" && pwd)
@@ -15,7 +17,7 @@ DB=$2
 FILE=$3
 IDENTITY=$4
 case "$DB" in medusa | payload) ;; *) echo "✖ db must be medusa or payload" >&2; exit 2 ;; esac
-set -a; . "$ENV_DIR/.env"; set +a
+load_env "$ENV_DIR/.env"
 : "${COMPOSE_PROJECT_NAME:?}"
 
 PG=$(docker ps -qf "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
