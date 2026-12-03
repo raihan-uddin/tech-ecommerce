@@ -109,4 +109,13 @@ Every code-writing or reviewing agent loads the skill `andrej-karpathy-skills:ka
 | **Detect** | Daily status issue "📊 Project status", updated 08:00 Dhaka | `.github/workflows/daily-status.yml` (runs once merged to `main`) |
 | **Respond** | Status labels `status:in-progress`, `status:blocked`, `status:in-review` set by whoever starts, blocks or opens a PR on an issue | GitHub issues |
 
+### Keeping CI free
+GitHub private repos on a personal account include 2,000 Actions minutes a month; with **no payment method / spending limit $0**, CI stops at the limit and is **never charged**. To stay well inside it:
+- Every workflow uses `concurrency` with `cancel-in-progress` and a `timeout-minutes`.
+- Docs-only changes (`docs/**`, `*.md`) skip build/test CI via `paths-ignore`; heavy jobs (e2e, Lighthouse, both-client matrix) run on pull requests only, not on every branch push.
+- pnpm store and Turborepo caches are restored in CI.
+- Secret scanning uses the free gitleaks CLI, not a licensed action.
+- If minutes ever run short: register a **self-hosted runner** on the dev Mac (free, no minutes used) instead of paying.
+- `python3 tools/status/status.py` shows recent CI runs; check minutes used under GitHub → Settings → Billing.
+
 **Routine.** The lead runs the status script at the start of every session and after every agent report; blocked items and owner questions are asked to the owner in the chat, not left in issues. Agents push after each deliverable so a restart loses nothing.
