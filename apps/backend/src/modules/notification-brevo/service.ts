@@ -5,12 +5,8 @@ import type {
   ProviderSendNotificationResultsDTO,
 } from "@medusajs/framework/types";
 import { sendBrevoEmail, type BrevoConfig } from "../../lib/email/brevo";
-import {
-  renderEmail,
-  TEMPLATES,
-  type OrderEmailData,
-  type TemplateId,
-} from "../../lib/email/templates";
+import { emailDataFor, type EmailRef } from "../../lib/email/order-emails";
+import { renderEmail, TEMPLATES, type TemplateId } from "../../lib/email/templates";
 import { INTEGRATIONS_MODULE } from "../integrations";
 import type IntegrationsModuleService from "../integrations/service";
 
@@ -33,7 +29,9 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
       .getConfig("email");
     if (!config) throw new Error("The email connector is not configured in admin");
 
-    const message = renderEmail(n.template as TemplateId, n.data as OrderEmailData);
+    // The row stores ids only (no PII); the email is rebuilt from the order now.
+    const data = await emailDataFor(appContainer, n.data as Partial<EmailRef>);
+    const message = renderEmail(n.template as TemplateId, data);
     const { messageId } = await sendBrevoEmail(config.values as unknown as BrevoConfig, {
       to: [{ email: n.to }],
       ...message,
