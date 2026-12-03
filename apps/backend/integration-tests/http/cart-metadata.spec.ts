@@ -147,6 +147,14 @@ medusaIntegrationTestRunner({
         const res = await createCart({ locale: "fr", note: "x".repeat(NOTE_MAX + 1) });
         expect(res.status).toBe(200);
         expect(res.data.cart.metadata ?? {}).toEqual({});
+        // Prototype keys are not allowed keys (no `in` lookup), and __proto__ is no 500.
+        const proto = await createCart(
+          JSON.parse(
+            '{"toString":"x","constructor":"y","valueOf":"z","__proto__":{"cod_call":[1]},"note":"ok"}',
+          ),
+        );
+        expect(proto.status).toBe(200);
+        expect(proto.data.cart.metadata).toEqual({ note: "ok" });
         const okNote = await createCart({ locale: "en", note: "y".repeat(NOTE_MAX) });
         expect(okNote.data.cart.metadata).toEqual({ locale: "en", note: "y".repeat(NOTE_MAX) });
       });

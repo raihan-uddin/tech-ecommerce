@@ -19,7 +19,7 @@ export function allowedCartMetadata(metadata: unknown): unknown {
   if (metadata === null || metadata === undefined) return metadata;
   if (typeof metadata !== "object" || Array.isArray(metadata)) return {};
   return Object.fromEntries(
-    Object.entries(metadata).filter(([k, v]) => k in ALLOWED && ALLOWED[k]!(v)),
+    Object.entries(metadata).filter(([k, v]) => Object.hasOwn(ALLOWED, k) && ALLOWED[k]!(v)),
   );
 }
 
