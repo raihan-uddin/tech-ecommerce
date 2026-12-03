@@ -13,7 +13,8 @@ const PRODUCT_FIELDS =
 export interface ListProductsInput {
   limit?: number;
   offset?: number;
-  categoryId?: string;
+  /** Products in any of these categories (a parent category passes its children too). */
+  categoryIds?: readonly string[];
   /** Medusa order, e.g. "-created_at" (newest first). */
   order?: string;
 }
@@ -21,7 +22,7 @@ export interface ListProductsInput {
 export async function listProducts({
   limit = 12,
   offset = 0,
-  categoryId,
+  categoryIds,
   order,
 }: ListProductsInput = {}) {
   const region = await getRegion();
@@ -31,7 +32,7 @@ export async function listProducts({
       region_id: region.id,
       limit,
       offset,
-      ...(categoryId ? { category_id: [categoryId] } : {}),
+      ...(categoryIds?.length ? { category_id: [...categoryIds] } : {}),
       ...(order ? { order } : {}),
     },
     tags: [tags.listing],
