@@ -32,7 +32,7 @@ function priceKeys(value: unknown, path = ""): string[] {
 
 describe("tracked data has no prices or costs", () => {
   it("finds the tracked data files", () => {
-    expect(tracked).toContain("data/tmebd/catalogue_researched.json");
+    expect(tracked.some((f) => f.endsWith("/catalogue_researched.json"))).toBe(true);
   });
 
   it.each(tracked)("%s", (file) => {

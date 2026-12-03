@@ -30,7 +30,7 @@ Launch gate (#66, product owner, 3 Dec 2026):
 - `call_for_price`: the same, with no cash price. Imported with `call_for_price = true`.
 - Published without a photo: `metadata.needs_photo = true` (placeholder shown). Published without a photo **or** without checked (high/medium) research copy: `metadata.seo_noindex = true`.
 - `draft`: fails the gate. `excluded` (rentals, ERP placeholders) never goes live.
-- Discontinued by the maker (lead, 3 Dec): a flag, not a status (`metadata.manufacturer_discontinued`). The product stays published while TMEBD has stock; after the go-live count, discontinued products with 0 stock are unpublished (`stock count`, `unpublish: true`).
+- Discontinued by the maker (lead, 3 Dec): a flag, not a status (`metadata.manufacturer_discontinued`). The product stays published while the shop has stock; after the go-live count, discontinued products with 0 stock are unpublished (`stock count`, `unpublish: true`).
 - Low-confidence research is inferred (RESEARCH_BRIEF.md): its `key_specs` are dropped, so they never reach a page.
 
 | Status         | Products |
@@ -43,8 +43,8 @@ Launch gate (#66, product owner, 3 Dec 2026):
 | Published                          | Products |
 | ---------------------------------- | -------- |
 | Indexed (photo + checked copy)     | 168      |
-| Noindex: no photo                  | 804      |
-| Noindex: photo but no checked copy | 9        |
+| Noindex: no photo                  | 800      |
+| Noindex: photo but no checked copy | 13       |
 
 Why drafts are drafts (one product can have several reasons):
 
@@ -70,7 +70,7 @@ Spot check (#66): 20 published products re-read from the ERP, 0 cash-price misma
 | … decimal price but not a cable (check unit)                    | 3        |
 | Card / EMI price (the ERP has no such column)                   | 1232     |
 | Cost price                                                      | 91       |
-| Photo (no own photo and no manufacturer image)                  | 1055     |
+| Photo (no own photo and no manufacturer image)                  | 1051     |
 | Name (ERP and research both empty)                              | 0        |
 | Photo only from low-confidence research                         | 0        |
 | Specs and copy (not researched)                                 | 805      |
@@ -107,7 +107,7 @@ Product-owner decisions from `overrides.csv`, applied over ERP and research. The
 | Override     | Products | ERP ids                                                                                                    |
 | ------------ | -------- | ---------------------------------------------------------------------------------------------------------- |
 | exclude      | 1        | 71                                                                                                         |
-| discontinued | 2        | 24, 1497                                                                                                   |
+| discontinued | 0        | none                                                                                                       |
 | category     | 4        | 658, 962, 1497, 1651                                                                                       |
 | model_number | 19       | 142, 806, 807, 958, 959, 986, 1026, 1125, 1141, 1174, 1245, 1277, 1317, 1322, 1348, 1503, 1600, 1608, 1667 |
 
@@ -268,7 +268,7 @@ Researched brands missing from `brands.csv`: none
 | Needed a counter suffix                                 | 13       |
 | Possible duplicates (same brand + model as another row) | 23       |
 
-Photo folders read: `data/tmebd/web` (162 files), `data/tmebd/trimmed` (23 files)
+Photo folders read: `data/tmebd/web` (176 files), `data/tmebd/trimmed` (23 files)
 
 ## For the shop to fix in admin
 
@@ -302,7 +302,7 @@ Possible duplicates (same brand + model or same name on several ERP rows; rows o
 | 1443   | rosenberger-hdcs-cat6-utp-solid-copper-network-cable   | ROSENBERGER CAT 6 CABLE FULL COPPER                       |
 | 1449   | rosenberger-hdcs-cat6-utp-solid-copper-network-cable-2 | ROSENBERGER HDCS APUS CAT 6 CABLE FULL COPPER             |
 
-ERP codes with the letter O typed for a zero (the store model number is corrected only by an owner override; the rest need TMEBD to check the box label):
+ERP codes with the letter O typed for a zero (the store model number is corrected only by an owner override; the rest need the shop to check the box label):
 
 | ERP id | ERP code            | Suggested code      | Store model number             |
 | ------ | ------------------- | ------------------- | ------------------------------ |
@@ -313,14 +313,14 @@ ERP codes with the letter O typed for a zero (the store model number is correcte
 | 959    | DS-2CE76DOT-EXIPF   | DS-2CE76D0T-EXIPF   | DS-2CE76D0T-EXIPF (override)   |
 | 1026   | DS-2CE16KOT-LPFS    | DS-2CE16K0T-LPFS    | DS-2CE16K0T-LPFS (override)    |
 | 1125   | DS-2CE17DOT-LFS     | DS-2CE17D0T-LFS     | DS-2CE17D0T-LFS (override)     |
-| 1140   | DS-2CE76DOT         | DS-2CE76D0T         | TMEBD to check                 |
+| 1140   | DS-2CE76DOT         | DS-2CE76D0T         | the shop to check              |
 | 1141   | DS-2CE16DOT-EXLPF   | DS-2CE16D0T-EXLPF   | DS-2CE16D0T-EXLPF (override)   |
 | 1174   | DS-2CE16DOT-IRP/ECO | DS-2CE16D0T-IRP/ECO | DS-2CE16D0T-IRP/ECO (override) |
 | 1245   | DS-2CE16DOT-ITPF    | DS-2CE16D0T-ITPF    | DS-2CE16D0T-ITPF (override)    |
 | 1277   | DS-2CE16KOT-LFS     | DS-2CE16K0T-LFS     | DS-2CE16K0T-LFS (override)     |
 | 1322   | DS-2CE70KFOT-MFS    | DS-2CE70KF0T-MFS    | DS-2CE70KF0T-MFS (override)    |
 | 1348   | DS-2CE70DFOT-MFS    | DS-2CE70DF0T-MFS    | DS-2CE70DF0T-MFS (override)    |
-| 1513   | DS-2CE10FOT-LFS     | DS-2CE10F0T-LFS     | TMEBD to check                 |
+| 1513   | DS-2CE10FOT-LFS     | DS-2CE10F0T-LFS     | the shop to check              |
 | 1600   | DS-2CE17HOT-IT3F    | DS-2CE17H0T-IT3F    | DS-2CE17H0T-IT3F (override)    |
 | 1608   | DS-2CE76GOT-LPFS    | DS-2CE76G0T-LPFS    | DS-2CE76G0T-LPFS (override)    |
 | 1667   | DS-2CE70DFOT-LMFS   | DS-2CE70DF0T-LMFS   | DS-2CE70DF0T-LMFS (override)   |

@@ -65,7 +65,7 @@ export type MergedProduct = {
     sell_by_length?: true;
     needs_photo?: true;
     seo_noindex?: true;
-    /** Research or owner: the maker discontinued it. Still sold while TMEBD has stock (lead, 3 Dec). */
+    /** Research or owner: the maker discontinued it. Still sold while the shop has stock (lead, 3 Dec). */
     manufacturer_discontinued?: true;
   };
   warranty: number | null;
@@ -351,7 +351,7 @@ export function mergeProduct(
   const name = (trusted && r?.name.trim()) || erpName;
   if (!name) flags.push("missing_name");
   const discontinued = !!r?.discontinued || !!o.discontinued;
-  // Discontinued by the maker is a flag, not a status: TMEBD sells its remaining stock. After the
+  // Discontinued by the maker is a flag, not a status: the shop sells its remaining stock. After the
   // go-live count, discontinued products with 0 stock are unpublished (stock.ts, lead 3 Dec).
   if (discontinued) {
     flags.push("discontinued");

@@ -1,7 +1,5 @@
 erp_id,field,value,reason
 71,exclude,yes,"ERP placeholder ""ACCESSORIES"" (SRV-005), not a product"
-24,discontinued,yes,Dahua HAC-HFW1200RP: PAL code of a discontinued model (research PR #657)
-1497,discontinued,yes,Uniview NVR304-16B-IQ: marked discontinued by a retailer (research PR #657)
 658,category,nvr,Hikvision DS-7616NI-Q1 is an NVR filed under CCTV ACCESSORIES
 962,category,hd-analog-camera,Hikvision DS-2CE10DF0T-F is an analog camera filed under IP CAMERA
 1497,category,nvr,Uniview NVR304-16B-IQ is an NVR filed under IP CAMERA
