@@ -1,0 +1,75 @@
+import path from "node:path";
+import { defineConfig, loadEnv, Modules } from "@medusajs/framework/utils";
+
+// One .env at the repo root serves every app (see /.env.example).
+loadEnv(process.env.NODE_ENV || "development", path.resolve(__dirname, "../.."));
+
+const redisUrl = process.env.REDIS_URL;
+
+// Boot secrets come from the server env file. Fail closed: the fallback exists only for
+// NODE_ENV development or test; any other (or unset) NODE_ENV without the secret stops boot.
+function secret(name: "JWT_SECRET" | "COOKIE_SECRET"): string {
+  const value = process.env[name];
+  if (value) return value;
+  if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") {
+    return "local-dev-only";
+  }
+  throw new Error(`${name} is not set (NODE_ENV=${process.env.NODE_ENV ?? "unset"})`);
+}
+
+// Redis-backed infrastructure modules (ADR 0002 §2). Without REDIS_URL (integration
+// tests) Medusa falls back to its in-memory event bus, workflow engine and locking.
+const redisModules = redisUrl
+  ? [
+      { resolve: "@medusajs/medusa/event-bus-redis", options: { redisUrl } },
+      {
+        resolve: "@medusajs/medusa/workflow-engine-redis",
+        options: { redis: { redisUrl } },
+      },
+      {
+        key: Modules.LOCKING,
+        resolve: "@medusajs/medusa/locking",
+        options: {
+          providers: [
+            {
+              resolve: "@medusajs/medusa/locking-redis",
+              id: "locking-redis",
+              is_default: true,
+              options: { redisUrl },
+            },
+          ],
+        },
+      },
+    ]
+  : [];
+
+export default defineConfig({
+  projectConfig: {
+    databaseUrl: process.env.DATABASE_URL,
+    redisUrl,
+    // server = HTTP + admin, worker = subscribers/jobs, shared = both (local dev).
+    workerMode: (process.env.MEDUSA_WORKER_MODE as "shared" | "worker" | "server") || "shared",
+    http: {
+      storeCors: process.env.STORE_CORS || "http://localhost:3000",
+      adminCors: process.env.ADMIN_CORS || "http://localhost:9000",
+      authCors: process.env.AUTH_CORS || "http://localhost:3000,http://localhost:9000",
+      jwtSecret: secret("JWT_SECRET"),
+      cookieSecret: secret("COOKIE_SECRET"),
+    },
+  },
+  admin: {
+    // The worker process never serves the admin.
+    disable:
+      process.env.DISABLE_MEDUSA_ADMIN === "true" || process.env.MEDUSA_WORKER_MODE === "worker",
+  },
+  modules: [
+    ...redisModules,
+    {
+      // COD = Medusa's built-in pp_system_default; pay at showroom = pp_showroom_default (#625).
+      resolve: "@medusajs/medusa/payment",
+      options: {
+        providers: [{ resolve: "./src/modules/payment-showroom", id: "default" }],
+      },
+    },
+  ],
+});

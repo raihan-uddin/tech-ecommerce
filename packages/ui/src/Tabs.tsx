@@ -1,0 +1,129 @@
+"use client";
+
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { cx } from "./cx.ts";
+
+export interface TabItem {
+  id: string;
+  label: ReactNode;
+  panel: ReactNode;
+}
+
+export interface TabsProps {
+  items: readonly TabItem[];
+  /** Figma 47:19537: Underline (product page sections) or Pill. */
+  variant?: "underline" | "pill";
+  /** Accessible name of the tab list. */
+  label: string;
+  defaultTab?: string;
+  /** Controlled selection. */
+  value?: string;
+  onChange?: (id: string) => void;
+  className?: string;
+}
+
+/**
+ * WAI-ARIA tabs (automatic activation): one tab stop, arrow keys move and
+ * select, Home/End jump. All panels are rendered (inactive ones `hidden`) so
+ * their content stays in the HTML for SEO. Client component.
+ */
+export function Tabs({
+  items,
+  variant = "underline",
+  label,
+  defaultTab,
+  value,
+  onChange,
+  className,
+}: TabsProps) {
+  const base = useId();
+  const [inner, setInner] = useState(defaultTab ?? items[0]?.id);
+  const selected = value ?? inner;
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const select = (i: number) => {
+    const item = items[(i + items.length) % items.length];
+    if (!item) return;
+    if (value === undefined) setInner(item.id);
+    onChange?.(item.id);
+    refs.current[(i + items.length) % items.length]?.focus();
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const map: Record<string, number> = {
+      ArrowRight: i + 1,
+      ArrowLeft: i - 1,
+      Home: 0,
+      End: items.length - 1,
+    };
+    const next = map[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    select(next);
+  };
+
+  return (
+    <div className={className}>
+      <div
+        role="tablist"
+        aria-label={label}
+        className={cx(
+          "flex overflow-x-auto",
+          variant === "underline"
+            ? "gap-6 border-b border-line-default"
+            : "w-fit gap-1.5 rounded-lg bg-surface-page p-1.5",
+        )}
+      >
+        {items.map((t, i) => {
+          const active = t.id === selected;
+          return (
+            <button
+              key={t.id}
+              ref={(el) => {
+                refs.current[i] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`${base}-tab-${t.id}`}
+              aria-selected={active}
+              aria-controls={`${base}-panel-${t.id}`}
+              tabIndex={active ? 0 : -1}
+              onClick={() => select(i)}
+              onKeyDown={(e) => onKeyDown(e, i)}
+              className={cx(
+                "shrink-0 whitespace-nowrap text-body font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+                variant === "underline"
+                  ? cx(
+                      "-mb-px border-b-2 py-2.5",
+                      active
+                        ? "border-brand-primary text-brand-primary-text"
+                        : "border-transparent text-fg-secondary hover:text-fg-primary",
+                    )
+                  : cx(
+                      "rounded-md px-4 py-2.5",
+                      active
+                        ? "bg-surface-card text-fg-primary shadow-card"
+                        : "text-fg-secondary hover:text-fg-primary",
+                    ),
+              )}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+      {items.map((t) => (
+        <div
+          key={t.id}
+          role="tabpanel"
+          id={`${base}-panel-${t.id}`}
+          aria-labelledby={`${base}-tab-${t.id}`}
+          hidden={t.id !== selected}
+          tabIndex={0}
+          className="pt-4 focus-visible:outline-2 focus-visible:outline-focus-ring"
+        >
+          {t.panel}
+        </div>
+      ))}
+    </div>
+  );
+}

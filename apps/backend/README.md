@@ -1,10 +1,51 @@
 # apps/backend
 
-Medusa v2 commerce backend (+ Medusa admin and its extensions in `src/admin`).
+Medusa v2 commerce backend (**2.23.1, every `@medusajs/*` pinned exactly**) plus the Medusa admin and its extensions in `src/admin`. One installation serves one client (ADR 0004); the client comes from `CLIENT=tmebd|arvex` and is read with `loadClient()` from `@technova/clients`, for seed data only.
 
-**Placeholder.** The backend engineer scaffolds Medusa here. To plug into the monorepo:
+## Run locally
 
-- package name `@technova/backend`
-- scripts `dev`, `build`, `lint`, `typecheck`, `test` (unit), `test:integration` (`@medusajs/test-utils`) so Turborepo picks them up
-- local services from the root `docker compose` (`pnpm services:up`); connection strings in the root `.env.example`
-- read the client with `loadClient()` from `@technova/clients` (`CLIENT=tmebd|arvex`) for seed data only; business details live in admin settings (#367)
+```sh
+export PATH=/opt/homebrew/bin:$PATH      # Homebrew Node 26
+cp .env.example .env                     # repo root; medusa-config.ts loads it
+pnpm services:up                         # compose Postgres (DB "medusa"), Redis, Meilisearch
+pnpm --filter @technova/backend db:migrate
+pnpm --filter @technova/backend user:bootstrap   # first admin from BOOTSTRAP_ADMIN_* (warns and skips if unset)
+pnpm --filter @technova/backend seed     # store set-up for $CLIENT from clients/<id>/client.json
+pnpm --filter @technova/backend dev      # http://localhost:9000, admin at /app
+```
+
+## Store seed (`pnpm seed`, `src/lib/seed-store.ts`)
+
+Creates what is missing, never overwrites (staff edits in the admin win; a re-run prints "nothing to do"):
+
+| What                                                                                                                             | From `client.json`                        |
+| -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| store name (`legalName`), currency BDT (tax-inclusive), defaults                                                                 | `legalName`, `seed.tax.pricesIncludeTax`  |
+| sales channel **Web** + publishable key (printed; put it in the storefront env)                                                  | —                                         |
+| region **Bangladesh** (`bdt`, country `bd`), payment providers COD `pp_system_default` and pay at showroom `pp_showroom_default` | —                                         |
+| tax region `bd`, default rate **VAT**                                                                                            | `seed.tax.vatRatePct` (0 until confirmed) |
+| one stock location per showroom (phone, hours, `is_pickup_point` in metadata), linked to Web                                     | `seed.showrooms[]`                        |
+| shipping: "Delivery inside Dhaka" / "Delivery outside Dhaka" from the first location; free "Store pickup" per pickup showroom    | `seed.delivery`, `showrooms[].pickup`     |
+
+The VAT rate and the fees are then edited in Medusa admin (Settings → Tax Regions, Locations & Shipping). Records are found again by `metadata.seed_key` (the publishable key by its link to Web), so renaming them in the admin causes no duplicate; links and shipping options are checked on every run, so a run that crashed half-way is completed by the next one.
+
+**Checkout rule (#625, `src/workflows/hooks/payment-matches-shipping.ts`):** cart completion refuses pay at showroom without store pickup and COD with store pickup.
+
+| Endpoint      | Meaning                                                                                                                                            |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health` | Medusa's built-in liveness check, always `OK` while the process runs (cannot be overridden)                                                        |
+| `GET /ready`  | dependencies: 200 `{postgres:"ok", redis:"ok"}`, or **503** naming the dependency that is down. Use this for monitoring and the deploy smoke test. |
+
+`MEDUSA_WORKER_MODE` = `shared` (local default), `server` (HTTP + admin) or `worker` (subscribers, jobs; admin disabled). With `REDIS_URL` set, the event bus, workflow engine and locking use Redis; without it (tests) Medusa's in-memory modules are used.
+
+## Tests
+
+| Command                                            | What                                                                                                                                                                                                                                                        |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm --filter @technova/backend test`             | unit tests (`src/**/__tests__/*.unit.spec.ts`), no DB                                                                                                                                                                                                       |
+| `pnpm --filter @technova/backend test:integration` | `@medusajs/test-utils` HTTP and module tests (`integration-tests/**`, `src/**/__tests__/*.spec.ts`). Each run creates and drops its own throwaway DB (`medusa-integration-*`) on the compose Postgres; it never touches `medusa`. Needs `pnpm services:up`. |
+
+## Notes
+
+- `@technova/clients` is TypeScript ESM. Medusa runs it through Node 26's native type stripping (`ts-node` ignores `/packages/`), so the production image must include `packages/clients` and `clients/`.
+- The admin build needs `@medusajs/*`, `@tanstack/react-query`, `react-i18next` and `react-router-dom` hoisted; the patterns are in the root `.npmrc`.
