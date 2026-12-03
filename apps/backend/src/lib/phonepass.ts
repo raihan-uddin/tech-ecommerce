@@ -21,9 +21,6 @@ import { normalizeBdMobile } from "./bd-mobile";
  * middlewares around Medusa's /auth/customer/phonepass routes. Wired in src/api/middlewares.ts.
  */
 
-/** Emitted with {customer_id, token} when a reset link should be emailed. */
-export const PASSWORD_RESET_EVENT = "phonepass.password_reset";
-
 const password = z
   .string()
   .refine(isStrongPassword, `Use at least ${PASSWORD_MIN} characters including a number.`);
@@ -41,7 +38,11 @@ export const LoginBody = z.object({
   password: z.string().min(1).max(PASSWORD_MAX),
 });
 
-export const ResetBody = z.object({ identifier: z.string().trim().min(1).max(254) });
+export const ResetBody = z.object({
+  identifier: z.string().trim().min(1).max(254),
+  // Language of the email and of the storefront link (/bn/...); English when left out.
+  locale: z.enum(["en", "bn"]).optional(),
+});
 export type ResetBody = z.infer<typeof ResetBody>;
 
 export const UpdateBody = z.object({ token: z.string().min(1).max(4096), password });
@@ -116,6 +117,17 @@ export function tokenFromBody(req: MedusaRequest, _res: MedusaResponse, next: Me
   next();
 }
 
+/** The phonepass number ("01XXXXXXXXX") of an auth identity, or undefined for other logins. */
+export async function phonepassLogin(
+  scope: MedusaContainer,
+  authIdentityId: string,
+): Promise<string | undefined> {
+  const ai = await scope
+    .resolve(Modules.AUTH)
+    .retrieveAuthIdentity(authIdentityId, { relations: ["provider_identities"] });
+  return ai.provider_identities?.find((p) => p.provider === PHONEPASS)?.entity_id;
+}
+
 /** True when another account (phonepass login or a customer account) has this number. */
 async function phoneTaken(scope: MedusaContainer, phone: string, self: string | undefined) {
   const account = await findAccount(scope, phone);
@@ -154,12 +166,7 @@ export async function customerPhoneGuard(
     return;
   }
 
-  const ai = await req.scope
-    .resolve(Modules.AUTH)
-    .retrieveAuthIdentity(req.auth_context.auth_identity_id, {
-      relations: ["provider_identities"],
-    });
-  const login = ai.provider_identities?.find((p) => p.provider === PHONEPASS)?.entity_id;
+  const login = await phonepassLogin(req.scope, req.auth_context.auth_identity_id);
 
   let phone = given;
   if (login) {
@@ -175,13 +182,11 @@ export async function customerPhoneGuard(
     given &&
     (await phoneTaken(req.scope, given, req.auth_context.actor_id || undefined))
   ) {
-    res
-      .status(409)
-      .json({
-        type: "conflict",
-        code: PHONE_TAKEN,
-        message: "This mobile number is already registered.",
-      });
+    res.status(409).json({
+      type: "conflict",
+      code: PHONE_TAKEN,
+      message: "This mobile number is already registered.",
+    });
     return;
   }
   if (phone) {
