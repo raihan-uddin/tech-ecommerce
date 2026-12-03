@@ -44,6 +44,11 @@ export type ProductCardProps = CompareAtProps & {
   action?: ReactNode;
   /** Secondary icon buttons (wishlist, compare): post-launch. */
   secondaryActions?: ReactNode;
+  /**
+   * A button over the photo (client component), e.g. Quick view (Figma 252:44627): desktop
+   * pointers only, shown on card hover or when it has keyboard focus.
+   */
+  hoverAction?: ReactNode;
   /** Heading level of the title in the page outline. */
   headingLevel?: 2 | 3 | 4;
   className?: string;
@@ -77,6 +82,7 @@ export function ProductCard({
   emi,
   action,
   secondaryActions,
+  hoverAction,
   headingLevel = 3,
   className,
 }: ProductCardProps) {
@@ -117,6 +123,12 @@ export function ProductCard({
           <div className="absolute top-0 left-0 flex flex-wrap gap-1">
             {discounted && discountLabel ? <Badge variant="discount">{discountLabel}</Badge> : null}
             {badges}
+          </div>
+        ) : null}
+        {hoverAction ? (
+          // From lg up with a mouse: appears on hover; with a keyboard: when it takes focus.
+          <div className="absolute inset-x-0 bottom-2 z-10 hidden justify-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 lg:[@media(hover:hover)]:flex">
+            {hoverAction}
           </div>
         ) : null}
       </div>

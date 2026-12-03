@@ -21,7 +21,12 @@
     "featured": "Featured products",
     "viewAll": "View all",
     "empty": "No products yet.",
-    "unavailable": "Products are temporarily unavailable. Please try again in a few minutes."
+    "unavailable": "Products are temporarily unavailable. Please try again in a few minutes.",
+    "trust": "Our service",
+    "productTabs": "Product lists",
+    "newArrivals": "New arrivals",
+    "viewAllIn": "View all in {category}",
+    "promos": "Popular picks"
   },
   "header": {
     "search": "Search products",
@@ -89,6 +94,13 @@
     "discount": "-{percent}%",
     "noPhoto": "Photo coming soon",
     "lowStockShort": "Low stock — order soon",
+    "quickView": "Quick view",
+    "quickViewFor": "Quick view: {title}",
+    "close": "Close",
+    "addToCart": "Add to cart",
+    "buyNow": "Buy now",
+    "addError": "Could not add to cart. Please try again.",
+    "viewDetails": "View full details",
     "discontinued": "Discontinued model — available while stock lasts",
     "discontinuedOut": "Discontinued model — will not be restocked"
   },
@@ -152,6 +164,7 @@
     "decrease": "Decrease quantity",
     "increase": "Increase quantity",
     "addToCart": "Add to cart",
+    "buyNow": "Buy now",
     "added": "Added to cart.",
     "viewCart": "View cart",
     "addError": "Could not add to cart. Please try again.",

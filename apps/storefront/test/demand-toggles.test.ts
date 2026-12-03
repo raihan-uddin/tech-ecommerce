@@ -19,7 +19,14 @@ const html = (node: ReactElement) =>
     }),
   ).replaceAll("&#x27;", "'");
 const panel = (flags: { notify?: boolean; request?: boolean }) =>
-  html(createElement(OutOfStockPanel, { variantId: "v1", product: { title: "Camera" }, ...flags }));
+  html(
+    createElement(OutOfStockPanel, {
+      variantId: "v1",
+      product: { title: "Camera" },
+      sticky: { title: "Camera", thumb: null },
+      ...flags,
+    }),
+  );
 
 const { notifyMe, notifyShort, requestCta, requestShort, requestTitle } = en.stock;
 

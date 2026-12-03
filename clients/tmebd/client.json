@@ -24,6 +24,28 @@
     "dealerMode": false,
     "smsOtp": false
   },
+  "home": {
+    "promoBanners": [
+      {
+        "category": "wifi-camera",
+        "eyebrow": { "en": "Home security", "bn": "বাড়ির নিরাপত্তা" },
+        "title": { "en": "Wi-Fi cameras for home", "bn": "বাসার জন্য Wi-Fi ক্যামেরা" },
+        "cta": { "en": "Shop Wi-Fi cameras", "bn": "Wi-Fi ক্যামেরা দেখুন" }
+      },
+      {
+        "category": "cable-connectors",
+        "eyebrow": { "en": "Cabling", "bn": "ক্যাবলিং" },
+        "title": { "en": "Cables & connectors", "bn": "ক্যাবল ও কানেক্টর" },
+        "cta": { "en": "Shop cables", "bn": "ক্যাবল দেখুন" }
+      },
+      {
+        "category": "hard-disk-storage",
+        "eyebrow": { "en": "Storage", "bn": "স্টোরেজ" },
+        "title": { "en": "Hard disks & memory", "bn": "হার্ডডিস্ক ও মেমোরি" },
+        "cta": { "en": "Shop storage", "bn": "স্টোরেজ দেখুন" }
+      }
+    ]
+  },
   "seed": {
     "contact": {
       "phone": "01832-298761",

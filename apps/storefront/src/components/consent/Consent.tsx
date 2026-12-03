@@ -138,6 +138,8 @@ export function Consent({
             "fixed inset-x-0 bottom-16 z-50 px-gutter pb-2 lg:bottom-0 lg:pb-4",
             // Product page on phones: sit above its sticky add-to-cart bar too.
             "max-lg:[body:has([data-sticky-cta])_&]:bottom-32",
+            // Desktop: above the product page's sticky buy bar (h-18) while it shows.
+            "lg:[body:has([data-sticky-buy])_&]:bottom-18",
           )}
         >
           <div className="mx-auto flex max-w-page flex-col gap-3 rounded-card border border-line-default bg-surface-card p-4 shadow-overlay md:flex-row md:items-center md:gap-6">

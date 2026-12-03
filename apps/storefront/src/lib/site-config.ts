@@ -19,6 +19,8 @@ export interface SiteConfig {
   logos: LogoManifest;
   /** Feature flags the shell reads (builder button, installation wording). */
   features: Pick<Client["features"], "packageBuilder" | "installation">;
+  /** Home promo banners (client.json `home.promoBanners`; no CMS at launch, issue 140). */
+  promoBanners: Client["home"]["promoBanners"];
 }
 
 export function toSiteConfig(client: Client, logos: LogoManifest): SiteConfig {
@@ -40,5 +42,6 @@ export function toSiteConfig(client: Client, logos: LogoManifest): SiteConfig {
       packageBuilder: client.features.packageBuilder,
       installation: client.features.installation,
     },
+    promoBanners: client.home.promoBanners,
   };
 }

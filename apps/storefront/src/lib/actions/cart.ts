@@ -4,11 +4,14 @@ import { FetchError } from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/types";
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { CART_COOKIE } from "../cart.ts";
 import { toCartView, type CartView } from "../cart-view.ts";
 import { getRegion } from "../data/regions.ts";
 import { medusa } from "../medusa.ts";
+import { routes } from "../routes.ts";
 
 // Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
 // Medusa checks stock and price on every call: a quantity above stock, or a call-for-price variant
@@ -75,12 +78,18 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
         headers,
       ));
     }
-    // `at` makes every add a new state, so the drawer reopens on a second add of the same item.
-    return { status: "added", cart: toCartView(cart), at: Date.now() };
+    // "Buy now" (issue 170) goes on to the checkout below, after the line is saved.
+    if (form.get("intent") !== "buy") {
+      // `at` makes every add a new state, so the drawer reopens on a second add of the same item.
+      return { status: "added", cart: toCartView(cart), at: Date.now() };
+    }
   } catch (err) {
     console.error("add to cart failed", err);
     return { status: "error" };
   }
+  // Only reached when Medusa accepted the line (stock and call-for-price are checked there), and
+  // only after its answer: the checkout never opens on a cart older than this add (issue 758).
+  redirect(localePath(routes.checkout, form.get("locale") === "bn" ? "bn" : "en"));
 }
 
 async function lineCall(

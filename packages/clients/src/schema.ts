@@ -31,6 +31,9 @@ export const featureFlagsSchema = z.strictObject({
   smsOtp: z.boolean().default(false),
 });
 
+/** Short text in English, with optional বাংলা (English shows when it is missing). */
+const l10nText = z.strictObject({ en: z.string().min(1), bn: z.string().min(1).optional() });
+
 export const clientSchema = z.strictObject({
   $schema: z.string().optional(),
   id: z.string().regex(/^[a-z0-9-]+$/, "lowercase letters, digits and dashes only"),
@@ -55,6 +58,23 @@ export const clientSchema = z.strictObject({
     cardStyle: z.string().min(1).default("default"),
   }),
   features: featureFlagsSchema.default(featureFlagsSchema.parse({})),
+  // Home page content kept in the client config until the CMS (Payload) holds it (issue 140).
+  home: z
+    .strictObject({
+      /** Up to 3 promo banners; each links to a category of the catalogue by handle. */
+      promoBanners: z
+        .array(
+          z.strictObject({
+            category: z.string().regex(/^[a-z0-9-]+$/),
+            eyebrow: l10nText.optional(),
+            title: l10nText,
+            cta: l10nText,
+          }),
+        )
+        .max(3)
+        .default([]),
+    })
+    .default({ promoBanners: [] }),
   seed: z.strictObject({
     contact: z.strictObject({
       phone: z.string().min(1),

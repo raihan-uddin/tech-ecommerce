@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useActionState, useId, useRef, useState, type ReactNode } from "react";
 import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/demand.ts";
 import type { FieldError } from "../../lib/demand.ts";
+import { StickyBuyBar, type StickyProduct } from "../product/StickyBuyBar.tsx";
 
 // Stock-state UI (S-02 235:9557, S-03 235:10552, S-05 236:10231, S-06 243:13627): Notify me and
 // Request this product. Strings come from the "stock" messages (passed by StockMessages).
@@ -243,16 +244,20 @@ export function OutOfStockPanel({
   product,
   notify = true,
   request = true,
+  sticky,
   children,
 }: {
   variantId: string;
   product: RequestProductProps["product"];
   notify?: boolean;
   request?: boolean;
+  /** Photo and name for the desktop sticky bar. */
+  sticky: StickyProduct;
   children?: ReactNode;
 }) {
   const t = useTranslations("stock");
   const [notifyOpen, setNotifyOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
   const formRegion = useRef<HTMLDivElement>(null);
   const regionId = useId();
   const outText =
@@ -273,7 +278,10 @@ export function OutOfStockPanel({
   };
   return (
     <>
-      <div className="flex flex-col gap-3.5 rounded-xl border border-line-strong bg-surface-card p-5">
+      <div
+        ref={panel}
+        className="flex flex-col gap-3.5 rounded-xl border border-line-strong bg-surface-card p-5"
+      >
         <div className="flex items-center gap-3">
           <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-primary-soft text-brand-primary-text">
             <IconBell size={20} />
@@ -311,6 +319,15 @@ export function OutOfStockPanel({
         ) : null}
       </div>
       {children}
+
+      {notify ? (
+        // Desktop: Notify me in the sticky bar instead of the buy buttons (issue 176).
+        <StickyBuyBar anchor={panel} product={sticky}>
+          <Button className="shrink-0" icon={<IconBell size={18} />} onClick={showNotify}>
+            {t("notifyShort")}
+          </Button>
+        </StickyBuyBar>
+      ) : null}
 
       {notify || request ? (
         <div className="fixed inset-x-0 bottom-16 z-30 flex gap-2.5 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
