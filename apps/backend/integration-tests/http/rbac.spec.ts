@@ -416,6 +416,42 @@ medusaIntegrationTestRunner({
           expect(lines.join("")).not.toMatch(/do-not-log|x@y\.z/);
         });
 
+        it("#739: the admin shell a Settings page loads never 403s, so the admin never retries", async () => {
+          const writer = await staffUser(getContainer(), "writer");
+          // What the 2.23.1 dashboard loads on a Settings page (QA probe), in one pass.
+          const shell = [
+            "/admin/users/me",
+            "/admin/stores",
+            "/admin/feature-flags",
+            "/admin/modules",
+            "/admin/me/permissions",
+            "/admin/notifications",
+            "/admin/layouts/configurations",
+            "/admin/layouts/settings.sidebar/configuration",
+            "/admin/layouts/topbar/configuration",
+            "/admin/search-indexes",
+            "/admin/cloud/announcements",
+          ];
+          expect(shell.length).toBeLessThan(30);
+          for (const path of shell) {
+            const status = (await call("get", path, writer.headers)).status;
+            // 200, or 404 where an optional module is absent: anything but a 403 retry.
+            expect([path, status === 403]).toEqual([path, false]);
+          }
+          // Writes on the same routes stay Owner only.
+          for (const [method, path] of [
+            ["post", "/admin/layouts/topbar/configuration"],
+            ["post", "/admin/search-indexes/products/reindex"],
+          ] as const) {
+            expect([path, (await call(method, path, writer.headers)).status]).toEqual([path, 403]);
+          }
+          const del = await api.delete("/admin/layouts/topbar/configuration", {
+            headers: writer.headers,
+            validateStatus: () => true,
+          });
+          expect(del.status).toBe(403);
+        });
+
         it("fallback: unmapped routes are Owner only, in any case", async () => {
           const manager = await staffUser(getContainer(), "manager");
           const owner = await staffUser(getContainer(), "owner");

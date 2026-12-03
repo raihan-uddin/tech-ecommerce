@@ -6,6 +6,10 @@ const schema = z.object({
   MEDUSA_BACKEND_URL: z.url().default("http://localhost:9000"),
   MEDUSA_PUBLISHABLE_KEY: z.string().min(1).optional(),
   REVALIDATE_SECRET: z.string().min(32).optional(),
+  // Meilisearch (modules-and-apis §2.1): search-only key limited to index `products`, server
+  // side only. Unset = search and listings use the Medusa Store API fallback.
+  MEILISEARCH_HOST: z.url().optional(),
+  MEILISEARCH_SEARCH_KEY: z.string().min(1).optional(),
 });
 
 export type ServerEnv = z.output<typeof schema>;
