@@ -26,6 +26,7 @@ import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import {
+  canAddToCart,
   productJsonLd,
   seoName,
   similarInStock,
@@ -255,9 +256,12 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 {p.brand.name}
               </a>
             ) : null}
-            <StockBadge state={p.stock} className="font-semibold">
-              {stockLabel}
-            </StockBadge>
+            {/* Unknown stock (no stock_state from the backend): no badge. */}
+            {p.stock ? (
+              <StockBadge state={p.stock} className="font-semibold">
+                {stockLabel}
+              </StockBadge>
+            ) : null}
           </div>
 
           {/* Product text stays English on /bn at launch (HANDOFF §2). */}
@@ -322,7 +326,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             </div>
           )}
 
-          {p.price !== null && !out && p.variantId ? (
+          {canAddToCart(p) && p.price !== null && p.variantId ? (
             // The cart drawer (opened after an add) reads the "cart" messages.
             <NextIntlClientProvider messages={{ cart: messages.cart }}>
               <AddToCart

@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   featured,
   inStockFirst,
-  stockState,
+  productStock,
   toCardProduct,
   type ProductRecord,
 } from "../src/lib/catalog/products.ts";
 
+// Store API shape after #712: stock_state (+ low_stock_qty when low), never inventory_quantity.
 const base = (over: Partial<ProductRecord> = {}): ProductRecord => ({
   id: "p",
   handle: "dahua-ipc-1",
@@ -14,28 +15,30 @@ const base = (over: Partial<ProductRecord> = {}): ProductRecord => ({
   thumbnail: "https://media.shop.test/p.webp",
   created_at: "2026-11-01T00:00:00Z",
   metadata: {},
-  variants: [
-    {
-      inventory_quantity: 10,
-      manage_inventory: true,
-      calculated_price: { calculated_amount: 1000, original_amount: 1000 },
-    },
-  ],
+  stock_state: "in",
+  variants: [{ id: "v1", calculated_price: { calculated_amount: 1000, original_amount: 1000 } }],
   ...over,
 });
 
-describe("stockState (launch states: in, low 1-3, out)", () => {
+describe("productStock (stock_state in|low|out from the backend)", () => {
   it.each([
-    [0, "out_of_stock"],
-    [1, "low_stock"],
-    [3, "low_stock"],
-    [4, "in_stock"],
-    [undefined, "in_stock"],
-  ] as const)("%s units -> %s", (n, state) => expect(stockState(n)).toBe(state));
+    [{ stock_state: "in" }, { stock: "in_stock" }],
+    [
+      { stock_state: "low", low_stock_qty: 2 },
+      { stock: "low_stock", quantity: 2 },
+    ],
+    [{ stock_state: "low" }, { stock: "low_stock" }],
+    [{ stock_state: "out" }, { stock: "out_of_stock" }],
+    // A count is shown only when low, even if one is sent.
+    [{ stock_state: "in", low_stock_qty: 3 }, { stock: "in_stock" }],
+    // No state (the backend's stock lookup failed): unknown, not out of stock.
+    [{}, { stock: null }],
+    [{ stock_state: null }, { stock: null }],
+  ] as const)("%o -> %o", (input, expected) => expect(productStock(input)).toEqual(expected));
 });
 
 describe("toCardProduct", () => {
-  it("maps price, stock, URL and key specs", () => {
+  it("maps price, stock, URL and key specs; no inventory_quantity needed", () => {
     const p = toCardProduct(
       base({
         metadata: { key_specs: { Resolution: "4MP", Lens: "2.8 mm", IR: "30 m", PoE: "Yes" } },
@@ -45,6 +48,7 @@ describe("toCardProduct", () => {
       path: "/dahua-ipc-1",
       price: 1000,
       stock: "in_stock",
+      variantId: "v1",
       noindex: false,
     });
     // Shoppers never get an exact count; only a low count is kept (product owner, 3 Dec).
@@ -53,28 +57,17 @@ describe("toCardProduct", () => {
     expect(p.compareAt).toBeUndefined();
   });
 
-  it("prefers the backend's computed stock_state and low_stock_qty", () => {
+  it("low and out come from stock_state", () => {
     expect(toCardProduct(base({ stock_state: "low", low_stock_qty: 2 }))).toMatchObject({
       stock: "low_stock",
       quantity: 2,
     });
-    const out = toCardProduct(base({ stock_state: "out" }));
-    expect(out.stock).toBe("out_of_stock");
-    expect(out.quantity).toBeUndefined();
-    // stock_state wins over a (stale) inventory count.
-    expect(toCardProduct(base({ stock_state: "in", low_stock_qty: 3 })).quantity).toBeUndefined();
-  });
-
-  it("fallback keeps only a low count", () => {
-    const low = base();
-    low.variants![0]!.inventory_quantity = 2;
-    expect(toCardProduct(low)).toMatchObject({ stock: "low_stock", quantity: 2 });
+    expect(toCardProduct(base({ stock_state: "out" })).stock).toBe("out_of_stock");
   });
 
   it("price_info.call_for_price hides the price even when Medusa has one", () => {
     const v = [
       {
-        inventory_quantity: 5,
         calculated_price: { calculated_amount: 900, original_amount: 1000 },
         price_info: { call_for_price: true },
       },
@@ -85,18 +78,11 @@ describe("toCardProduct", () => {
   });
 
   it("a variant without any price cannot show one either (null)", () => {
-    expect(
-      toCardProduct(base({ variants: [{ inventory_quantity: 5, calculated_price: null }] })).price,
-    ).toBeNull();
+    expect(toCardProduct(base({ variants: [{ calculated_price: null }] })).price).toBeNull();
   });
 
   it("keeps a former price only when it is higher", () => {
-    const v = [
-      {
-        inventory_quantity: 5,
-        calculated_price: { calculated_amount: 900, original_amount: 1000 },
-      },
-    ];
+    const v = [{ calculated_price: { calculated_amount: 900, original_amount: 1000 } }];
     expect(toCardProduct(base({ variants: v })).compareAt).toBe(1000);
   });
 
@@ -104,12 +90,6 @@ describe("toCardProduct", () => {
     const p = toCardProduct(base({ metadata: { needs_photo: true, seo_noindex: true } }));
     expect(p.image).toBeNull();
     expect(p.noindex).toBe(true);
-  });
-
-  it("untracked inventory never shows out of stock", () => {
-    expect(
-      toCardProduct(base({ variants: [{ manage_inventory: false, inventory_quantity: 0 }] })).stock,
-    ).toBe("in_stock");
   });
 });
 

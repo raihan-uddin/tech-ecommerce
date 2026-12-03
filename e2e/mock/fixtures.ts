@@ -97,7 +97,8 @@ export const products = Array.from({ length: 36 }, (_, i) => {
     },
     categories: [{ id: `pcat_${cat}` }],
     // Computed by the backend (#182): shoppers get no exact counts, only a count when low.
-    stock_state: stock === 0 ? "out" : stock <= 3 ? "low" : "in",
+    // i = 10 has no stock_state (the backend's lookup failed): unknown, not out of stock.
+    ...(i === 10 ? {} : { stock_state: stock === 0 ? "out" : stock <= 3 ? "low" : "in" }),
     ...(stock > 0 && stock <= 3 ? { low_stock_qty: stock } : {}),
     variants: [
       {

@@ -1,16 +1,35 @@
 import "server-only";
 import { applyListing, type ListingState } from "./catalog/listing.ts";
-import { toCardProduct } from "./catalog/products.ts";
-import { searchProductsByText } from "./data/products.ts";
+import {
+  facetQueries,
+  NO_FILTERS,
+  searchBody,
+  toIndexResult,
+  type IndexQuery,
+  type IndexResult,
+  type ListingFilters,
+} from "./catalog/meili.ts";
+import { toCardProduct, type ProductRecord } from "./catalog/products.ts";
+import { listProducts, searchProductsByText } from "./data/products.ts";
+import { serverEnv } from "./env.ts";
 
-// Search for the /search page (#163). ADR 0007 / modules-and-apis §2: search reads Meilisearch
-// from here with the search key once the index from #161 exists. Until then it uses Medusa's core
-// `q` match and sorts and pages in the app, like the category listing (backend agreed, 3 Dec).
+// Search and category listings (ADR 0007, modules-and-apis §2.1): the storefront server queries
+// the Meilisearch `products` index directly with the search-only key (never sent to browsers).
+// If Meilisearch is not configured or fails, both fall back to the Medusa Store API: core `q`
+// for search, the whole category for listings, sorted and paged in the app, without facets.
 
-/** Matches loaded per query for in-app sorting (search pages show 20 at a time). */
-const MAX_MATCHES = 200;
-/** Longest query sent to the backend. */
+/** Longest query sent to the index or the backend. */
 export const MAX_QUERY = 100;
+/** Search fallback: matches loaded per query for in-app sorting. */
+const MAX_MATCHES = 200;
+/** Category fallback: products per Store API call while loading a whole category. */
+const PAGE = 200;
+const TIMEOUT_MS = 3000;
+
+export interface ListingResult extends IndexResult {
+  /** false = Medusa fallback (no facet counts, filters other than "in stock" not applied). */
+  indexed: boolean;
+}
 
 /** The trimmed query from `?q=`, or "" (no search yet). */
 export function parseQuery(raw: string | string[] | undefined): string {
@@ -18,7 +37,85 @@ export function parseQuery(raw: string | string[] | undefined): string {
   return (q ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY);
 }
 
-export async function searchProducts(q: string, state: ListingState) {
+/** One index query, or null when Meilisearch is not configured or fails (logged). */
+async function queryIndex(query: IndexQuery): Promise<IndexResult | null> {
+  const { MEILISEARCH_HOST: host, MEILISEARCH_SEARCH_KEY: key } = serverEnv();
+  if (!host || !key) return null;
+  try {
+    // Main query + one facet-only query per applied facet group (disjunctive counts).
+    const extra = facetQueries(query);
+    const queries = [searchBody(query), ...extra.map((e) => e.body)].map((q) => ({
+      indexUid: "products",
+      ...q,
+    }));
+    const res = await fetch(`${host.replace(/\/$/, "")}/multi-search`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify({ queries }),
+      // Free text and filter combinations must not grow the data cache.
+      cache: "no-store",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const { results } = (await res.json()) as { results: Parameters<typeof toIndexResult>[0][] };
+    const result = toIndexResult(results[0]!, query.state);
+    extra.forEach((e, i) => {
+      const counts = results[i + 1]?.facetDistribution?.[e.facet];
+      if (counts) result.facets[e.facet] = counts;
+    });
+    return result;
+  } catch (err) {
+    console.error("meilisearch query failed, using the Store API fallback", err);
+    return null;
+  }
+}
+
+/** /search results: Meilisearch with brand facets, else Medusa core `q`. */
+export async function searchProducts(
+  q: string,
+  state: ListingState,
+  filters: ListingFilters = NO_FILTERS,
+): Promise<ListingResult> {
+  const hit = await queryIndex({ q, state, filters, facets: ["brand_handle"] });
+  if (hit) return { ...hit, indexed: true };
   const products = await searchProductsByText(q, MAX_MATCHES);
-  return applyListing(products.map(toCardProduct), state);
+  return { ...applyListing(products.map(toCardProduct), state), facets: {}, indexed: false };
+}
+
+async function loadCategoryProducts(categoryIds: string[]): Promise<ProductRecord[]> {
+  const all: ProductRecord[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const { products, count } = await listProducts({ categoryIds, limit: PAGE, offset });
+    all.push(...products);
+    if (!products.length || all.length >= count) return all;
+  }
+}
+
+/**
+ * A category listing (#146, #156): Meilisearch filtered on `category_handles` (children included,
+ * the index stores ancestors), facets for brand and the category's spec attributes; else the
+ * whole category from Medusa (`categoryIds` = the category and its children).
+ */
+export async function listCategory(input: {
+  handle: string;
+  categoryIds: string[];
+  state: ListingState;
+  filters: ListingFilters;
+  attrKeys: readonly string[];
+  numericAttrs: ReadonlySet<string>;
+}): Promise<ListingResult> {
+  const hit = await queryIndex({
+    state: input.state,
+    category: input.handle,
+    filters: input.filters,
+    numericAttrs: input.numericAttrs,
+    facets: ["brand_handle", ...input.attrKeys.map((k) => `attrs.${k}`)],
+  });
+  if (hit) return { ...hit, indexed: true };
+  const products = await loadCategoryProducts(input.categoryIds);
+  return {
+    ...applyListing(products.map(toCardProduct), input.state),
+    facets: {},
+    indexed: false,
+  };
 }

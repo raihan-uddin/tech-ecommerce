@@ -356,5 +356,20 @@
     "continue": "Continue shopping",
     "missingTitle": "No recent order found",
     "missingText": "If you placed an order, check your email or call us with your mobile number."
+  },
+  "filters": {
+    "title": "Filters",
+    "open": "Filters",
+    "openCount": "Filters ({n})",
+    "brand": "Brand",
+    "applied": "Applied filters",
+    "clearAll": "Clear all",
+    "remove": "Remove filter: {label}",
+    "showResults": "Show results",
+    "apply": "Apply",
+    "close": "Close",
+    "yes": "Yes",
+    "no": "No",
+    "count": "{label} ({n})"
   }
 }
