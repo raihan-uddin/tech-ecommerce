@@ -1,6 +1,7 @@
 import "server-only";
 import type { HttpTypes } from "@medusajs/types";
 import type { ProductDetailRecord } from "../catalog/product-detail.ts";
+import type { SitemapProduct } from "../sitemap.ts";
 import { getRegion } from "./regions.ts";
 import { storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
@@ -65,6 +66,25 @@ const DETAIL_FIELDS = [
   "+attribute_values.*,+attribute_values.attribute.*",
   "+variants.sku,+variants.price_info.card_amount",
 ].join(",");
+
+const SITEMAP_PAGE = 200;
+
+/**
+ * Every published product's handle, last change and metadata (seo_noindex), for the sitemap:
+ * pages of 200, no prices (~1,200 products = 6 cached requests).
+ */
+export async function listProductsForSitemap(): Promise<SitemapProduct[]> {
+  const out: SitemapProduct[] = [];
+  for (let offset = 0; ; offset += SITEMAP_PAGE) {
+    const res = await storeGet<{ products: SitemapProduct[]; count: number }>("/store/products", {
+      query: { fields: "handle,updated_at,metadata", limit: SITEMAP_PAGE, offset },
+      tags: [tags.listing],
+    });
+    const page = res?.products ?? [];
+    out.push(...page);
+    if (!page.length || out.length >= (res?.count ?? 0)) return out;
+  }
+}
 
 /** One product by handle with the product page fields, or null (caller calls notFound()). */
 export async function getProduct(handle: string): Promise<ProductDetailRecord | null> {

@@ -33,7 +33,7 @@ import {
   toProductDetail,
   type ProductDetail,
 } from "../../lib/catalog/product-detail.ts";
-import { toCardProduct } from "../../lib/catalog/products.ts";
+import { productIndexable, toCardProduct } from "../../lib/catalog/products.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { getProduct, listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
@@ -84,9 +84,7 @@ function categoryTrail(p: ProductDetail, tree: CategoryNode[]): CategoryNode[] {
 export async function productMetadata({ product: p }: Found, locale: Locale): Promise<Metadata> {
   const t = await getTranslations({ locale, namespace: "pdp" });
   const name = seoName(p);
-  // /bn shows English product text with a notice and stays noindex until translated (HANDOFF §2);
-  // products flagged seo_noindex (no photo, unchecked copy) are noindex in every locale.
-  const noindex = p.noindex || locale !== "en";
+  const noindex = !productIndexable(p.noindex, locale);
   return {
     title: t("title", { name }),
     description: t("metaDescription", { name: p.title, store: site.name }),

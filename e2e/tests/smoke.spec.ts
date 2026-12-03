@@ -133,8 +133,11 @@ test("a non-production host is kept out of search engines", async ({ request }) 
   expect(await robots.text()).toMatch(/Disallow: \/\s*$/m);
 });
 
-test("sitemap.xml lists both locales", async ({ request }) => {
-  const sitemap = await request.get("/sitemap.xml");
-  expect(sitemap.status()).toBe(200);
-  expect(await sitemap.text()).toContain('hreflang="bn"');
+test("sitemap.xml is an index; the pages sitemap lists both locales", async ({ request }) => {
+  const index = await request.get("/sitemap.xml");
+  expect(index.status()).toBe(200);
+  expect(await index.text()).toContain("/sitemaps/pages.xml</loc>");
+  const pages = await request.get("/sitemaps/pages.xml");
+  expect(pages.status()).toBe(200);
+  expect(await pages.text()).toContain('hreflang="bn"');
 });

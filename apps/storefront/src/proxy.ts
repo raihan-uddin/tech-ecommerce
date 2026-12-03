@@ -9,7 +9,7 @@ import { site } from "./lib/site.ts";
 const intl = createMiddleware(routing);
 
 /** Paths served as-is, without the locale rewrite. */
-const NO_LOCALE = /^\/(?:api\/|robots\.txt$|sitemap\.xml$)/;
+const NO_LOCALE = /^\/(?:api\/|robots\.txt$|sitemap\.xml$|sitemaps\/)/;
 
 export default function proxy(request: NextRequest) {
   const response = NO_LOCALE.test(request.nextUrl.pathname) ? NextResponse.next() : intl(request);
@@ -22,6 +22,12 @@ export default function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Pages (no file extension), plus the API, robots.txt and sitemap.xml for the staging header.
-  matcher: ["/((?!api|_next|_vercel|.*\\..*).*)", "/api/:path*", "/robots.txt", "/sitemap.xml"],
+  // Pages (no file extension), plus the API, robots.txt and the sitemaps for the staging header.
+  matcher: [
+    "/((?!api|_next|_vercel|.*\\..*).*)",
+    "/api/:path*",
+    "/robots.txt",
+    "/sitemap.xml",
+    "/sitemaps/:path*",
+  ],
 };

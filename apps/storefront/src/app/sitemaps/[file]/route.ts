@@ -1,0 +1,66 @@
+import { connection } from "next/server";
+import { routing } from "../../../i18n/routing.ts";
+import { buildCategoryTree } from "../../../lib/catalog/categories.ts";
+import { listCategories } from "../../../lib/data/categories.ts";
+import { listProductsForSitemap } from "../../../lib/data/products.ts";
+import { MedusaUnavailableError } from "../../../lib/data/store.ts";
+import { siteUrl } from "../../../lib/site.ts";
+import {
+  categoryUrls,
+  pageUrls,
+  productUrls,
+  SITEMAPS,
+  urlsetXml,
+  type SitemapName,
+  type SitemapUrl,
+} from "../../../lib/sitemap.ts";
+
+// Child sitemaps /sitemaps/{pages,categories,products}.xml (technical-seo-spec §6). Built from the
+// cached Store API data (tag `listing`), so a product or category change refreshes them too.
+
+export const dynamicParams = false;
+// Static, refreshed by the `listing` tag; this is the safety net (store.ts SAFETY_REVALIDATE_SECONDS).
+export const revalidate = 600;
+
+export function generateStaticParams() {
+  return SITEMAPS.map((name) => ({ file: `${name}.xml` }));
+}
+
+async function urls(name: SitemapName): Promise<SitemapUrl[]> {
+  const origin = siteUrl();
+  const locales = routing.locales;
+  if (name === "pages") return pageUrls(origin, locales);
+  const categories = await listCategories();
+  if (name === "categories") {
+    const updated = new Map(categories.map((c) => [c.id, c.updated_at ?? undefined]));
+    const lastmod = (id: string) => {
+      const v = updated.get(id);
+      return v ? new Date(v).toISOString() : undefined;
+    };
+    return categoryUrls(buildCategoryTree(categories, "en"), origin, locales, lastmod);
+  }
+  return productUrls(
+    await listProductsForSitemap(),
+    origin,
+    locales,
+    new Set(categories.map((c) => c.handle)),
+  );
+}
+
+export async function GET(_request: Request, { params }: RouteContext<"/sitemaps/[file]">) {
+  const name = (await params).file.replace(/\.xml$/, "") as SitemapName;
+  try {
+    return new Response(urlsetXml(await urls(name)), {
+      headers: { "content-type": "application/xml; charset=utf-8" },
+    });
+  } catch (err) {
+    if (!(err instanceof MedusaUnavailableError)) throw err;
+    // Backend down: answer per request (never cache an empty sitemap); crawlers retry later.
+    await connection();
+    console.error(err);
+    return new Response("Sitemap temporarily unavailable", {
+      status: 503,
+      headers: { "retry-after": "600" },
+    });
+  }
+}
