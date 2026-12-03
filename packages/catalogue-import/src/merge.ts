@@ -1,3 +1,4 @@
+import type { AttributeFixes } from "./attribute-fixes.ts";
 import { canonicalBrand, detectBrand, type Brand } from "./brand.ts";
 import {
   categoryPath,
@@ -122,6 +123,11 @@ export type StorePolicy = {
    * manufacturer image there can never be hosted by us, so it is not a photo (owner, 3 Dec).
    */
   blockedImageHosts?: Set<string>;
+  /**
+   * Attributes that make no sense in a category (import.json `attributesNotFor`): category handle
+   * → attribute keys dropped for it and everything under it, e.g. a resolution on a switch (#775).
+   */
+  attributesNotFor?: Record<string, string[]>;
 };
 
 /** Flags that mark a product as needing a human check (`needs_check`); they no longer block publishing. */
@@ -134,7 +140,7 @@ export const BLOCKING_FLAGS = new Set([
   "missing_name",
 ]);
 
-const NUMBER_ATTRS = [
+export const NUMBER_ATTRS = [
   "resolution_mp",
   "channels",
   "poe_ports",
@@ -237,6 +243,8 @@ export type MergeInputs = {
   policy: StorePolicy;
   /** Product-owner overrides by ERP id (overrides.csv); they win over ERP and research. */
   overrides?: Map<number, ProductOverride>;
+  /** Reviewed attribute corrections by ERP id (attribute-fixes.csv); they win over the sheet. */
+  attributeFixes?: AttributeFixes;
 };
 
 /**
@@ -246,10 +254,14 @@ export type MergeInputs = {
  */
 export function mergeProduct(
   p: SnapshotProduct,
-  inputs: Omit<MergeInputs, "products" | "research" | "attributes" | "overrides"> & {
+  inputs: Omit<
+    MergeInputs,
+    "products" | "research" | "attributes" | "overrides" | "attributeFixes"
+  > & {
     research: Research | undefined;
     attributes: Record<string, string> | undefined;
     override?: ProductOverride | undefined;
+    attributeFix?: Record<string, number | null> | undefined;
   },
 ): Omit<MergedProduct, "handle"> {
   const r = inputs.research;
@@ -349,6 +361,21 @@ export function mergeProduct(
     const parsed = parseAttributes(inputs.attributes);
     attributes = parsed.values;
     flags.push(...parsed.flags);
+  }
+  // A sheet value that cannot belong to this category (a resolution on a switch) is dropped.
+  for (const handle of category.path.split("/")) {
+    for (const key of inputs.policy.attributesNotFor?.[handle] ?? []) {
+      if (key in attributes) {
+        delete attributes[key];
+        flags.push(`attribute_not_for_category:${key}`);
+      }
+    }
+  }
+  // Reviewed corrections win over the sheet: a number sets the value, null removes it.
+  for (const [key, value] of Object.entries(inputs.attributeFix ?? {})) {
+    if (value === null) delete attributes[key];
+    else attributes[key] = value;
+    flags.push(`attribute_fixed:${key}`);
   }
 
   // Photos: our own files first, then the manufacturer image (downloaded and hosted later, #65)
@@ -496,6 +523,7 @@ export function mergeCatalogue(inputs: MergeInputs): MergedProduct[] {
       research: research.get(p.erp_id),
       attributes: attributes.get(p.erp_id),
       override: inputs.overrides?.get(p.erp_id),
+      attributeFix: inputs.attributeFixes?.get(p.erp_id),
     }),
   );
   const realCodes = new Map(

@@ -7,12 +7,13 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { loadAttributeFixes } from "./attribute-fixes.ts";
 import { loadBrands } from "./brand.ts";
 import { loadCategoryConfig, unmappedErpCategories } from "./category.ts";
 import { parseCsv, parseTsv } from "./csv.ts";
 import { liveCashPrices, readErp } from "./erp.ts";
 import { buildSnapshot, ERP_QUERY, excludeParam, type ErpRow, type Snapshot } from "./extract.ts";
-import { mergeCatalogue, type Research } from "./merge.ts";
+import { mergeCatalogue, NUMBER_ATTRS, type Research } from "./merge.ts";
 import { loadOverrides } from "./overrides.ts";
 import { blockedHostsOf, readSources } from "./photos.ts";
 import { renderReport, spotCheckSample, type SpotCheck } from "./report.ts";
@@ -31,6 +32,7 @@ type ImportConfig = {
   attributes: string;
   photoDirs: string[];
   neverFetchHosts?: string[];
+  attributesNotFor?: Record<string, string[]>;
   outDir: string;
   report: string;
 };
@@ -110,6 +112,21 @@ async function main() {
       )
     : new Map();
 
+  // Reviewed attribute corrections (optional file), checked as strictly as the overrides.
+  const fixesPath = `${importDir}/attribute-fixes.csv`;
+  const attributeFixes = existsSync(abs(fixesPath))
+    ? loadAttributeFixes(
+        parseCsv(read(fixesPath)),
+        NUMBER_ATTRS,
+        new Set(snapshot.products.map((p) => p.erp_id)),
+      )
+    : new Map();
+  const unknownCategory = Object.keys(cfg.attributesNotFor ?? {}).find(
+    (handle) => !categories.tree.has(handle),
+  );
+  if (unknownCategory)
+    throw new Error(`import.json attributesNotFor: unknown category "${unknownCategory}"`);
+
   // #61–#63 merge, categories, handles
   const photos = (values["photo-dir"] ?? cfg.photoDirs).map((dir) => ({
     dir,
@@ -124,7 +141,9 @@ async function main() {
     categories,
     photos,
     overrides,
+    attributeFixes,
     policy: {
+      attributesNotFor: cfg.attributesNotFor ?? {},
       skuFallbackPrefix: cfg.skuFallbackPrefix,
       excludeErpCategories: cfg.excludeErpCategories.map((c) => c.trim().toUpperCase()),
       metreName: new RegExp(cfg.metreNamePattern, "i"),

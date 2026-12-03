@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { AttributeFixError, loadAttributeFixes } from "../src/attribute-fixes.ts";
+import { parseCsv } from "../src/csv.ts";
+import { mergeCatalogue, NUMBER_ATTRS, type MergeInputs } from "../src/merge.ts";
+import { brands, categories, policy, snap } from "./fixtures.ts";
+
+const load = (csv: string, ids = [1, 2]) =>
+  loadAttributeFixes(parseCsv(`erp_id,attribute,value,source\n${csv}`), NUMBER_ATTRS, new Set(ids));
+
+const run = (over: Partial<MergeInputs> = {}) =>
+  mergeCatalogue({
+    products: [snap({ code: "SW-8P", model_name: "8 PORT POE SWITCH", erp_category: "NVR" })],
+    research: [],
+    attributes: [],
+    brands,
+    categories,
+    photos: [],
+    policy,
+    ...over,
+  });
+
+describe("loadAttributeFixes", () => {
+  it("collects several attributes per ERP id; an empty value removes", () => {
+    const fixes = load("1,poe_ports,8,ERP name\n1,poe_budget_w,,per-port limit\n2,poe_ports,4,x");
+    expect(fixes.get(1)).toEqual({ poe_ports: 8, poe_budget_w: null });
+    expect(fixes.get(2)).toEqual({ poe_ports: 4 });
+  });
+
+  it.each([
+    ["9,poe_ports,8,stale", /not in the ERP extract/],
+    ["1,lens,4 mm,not a number attribute", /not a number attribute/],
+    ["1,sell_price,10,no prices", /not a number attribute/],
+    ["1,poe_ports,eight,bad", /not a number/],
+    ["1,poe_ports,8,", /source is required/],
+    ["1,poe_ports,8,a\n1,poe_ports,4,b", /given twice/],
+  ])("rejects %s", (csv, message) => {
+    expect(() => load(csv)).toThrow(AttributeFixError);
+    expect(() => load(csv)).toThrow(message);
+  });
+});
+
+describe("attribute rules in the merge", () => {
+  const sheet = [{ id: "1", resolution_mp: "49", poe_budget_w: "30", channels: "8" }];
+
+  it("a fix sets a missing value, replaces a wrong one and removes one", () => {
+    const [m] = run({
+      attributes: sheet,
+      attributeFixes: load("1,poe_ports,8,ERP name\n1,poe_budget_w,120,research\n1,channels,,x"),
+    });
+    expect(m!.attributes).toEqual({ resolution_mp: 49, poe_ports: 8, poe_budget_w: 120 });
+    expect(m!.flags).toEqual(
+      expect.arrayContaining([
+        "attribute_fixed:poe_ports",
+        "attribute_fixed:poe_budget_w",
+        "attribute_fixed:channels",
+      ]),
+    );
+  });
+
+  it("a fix applies to a product that has no sheet row", () => {
+    const [m] = run({ attributeFixes: load("1,poe_ports,8,ERP name") });
+    expect(m!.attributes).toEqual({ poe_ports: 8 });
+  });
+
+  it("drops attributes that are not for the category, on the category and below it", () => {
+    for (const handle of ["nvr", "recorder"]) {
+      const [m] = run({
+        attributes: sheet,
+        policy: { ...policy, attributesNotFor: { [handle]: ["resolution_mp", "lens"] } },
+      });
+      expect(m!.category.path).toBe("recorder/nvr");
+      expect(m!.attributes).toEqual({ poe_budget_w: 30, channels: 8 });
+      expect(m!.flags).toContain("attribute_not_for_category:resolution_mp");
+      expect(m!.flags).not.toContain("attribute_not_for_category:lens");
+    }
+  });
+
+  it("keeps the attribute in other categories", () => {
+    const [m] = run({
+      attributes: sheet,
+      policy: { ...policy, attributesNotFor: { "cctv-camera": ["resolution_mp"] } },
+    });
+    expect(m!.attributes.resolution_mp).toBe(49);
+  });
+});
