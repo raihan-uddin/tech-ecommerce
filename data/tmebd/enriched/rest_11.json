@@ -1,0 +1,766 @@
+[
+ {
+  "id": 1228,
+  "brand": "E-Link",
+  "model_number": null,
+  "name": "E-Link 24-Port PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "24 Port",
+  "short_description": "A 24-port PoE switch from E-Link for powering and connecting IP cameras over the network cable.",
+  "key_specs": {},
+  "features": [
+   "24 ports",
+   "Power over Ethernet for IP cameras"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; port speed, number of PoE ports and PoE budget not recorded. Copy written from the ERP name only."
+ },
+ {
+  "id": 1232,
+  "brand": "ZKTeco",
+  "model_number": "SenseFace 7A",
+  "name": "ZKTeco SenseFace 7A Face and Fingerprint Access Control Terminal",
+  "category": "Access Control & Attendance",
+  "subcategory": "Face Recognition Terminal",
+  "short_description": "An access control and attendance terminal with a 7-inch touch screen that identifies people by face, fingerprint, card or password. It also works as a video intercom door unit.",
+  "key_specs": {
+   "Display": "7-inch TFT colour touch screen (600×1024)",
+   "Camera": "WDR binocular camera, 1MP",
+   "Authentication": "Fingerprint / face / card / password (virtual keypad)",
+   "Fingerprint sensor": "In-glass fingerprint (Z-ID)",
+   "Face templates": "10,000 (1:N)",
+   "Fingerprint templates": "10,000 (1:N)",
+   "Cards": "50,000",
+   "Users": "50,000",
+   "Transaction records": "300,000",
+   "Face recognition distance": "30 cm to 200 cm",
+   "Verification speed": "Under 0.5 s (fingerprint), under 0.35 s (face)",
+   "Operating system": "Linux",
+   "Hardware": "Dual-core 1 GHz CPU, 512 MB RAM, 8 GB ROM"
+  },
+  "features": [
+   "Face, fingerprint, card and password in one terminal",
+   "7-inch touch screen",
+   "Fingerprint reader built into the glass",
+   "Video intercom with SIP indoor units",
+   "Anti-spoofing against photo and video attacks"
+  ],
+  "image_url": null,
+  "source_url": "https://www.zkteco.com/en/SenseFaceSeries/SenseFace_7_Series",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from ZKTeco's SenseFace 7 Series page (standard 7A column; a Big Capacity Version with 50,000 templates also exists). Dimensions differ between sources, so not recorded."
+ },
+ {
+  "id": 1234,
+  "brand": "Logitech",
+  "model_number": "BCC950",
+  "name": "Logitech BCC950 ConferenceCam Full HD Webcam and Speakerphone",
+  "category": "Computer Accessories",
+  "subcategory": "Conference Camera",
+  "short_description": "An all-in-one USB conference camera and speakerphone for a desk or a small meeting room. The camera sits on a stem, pans by remote control and the base handles the sound.",
+  "key_specs": {
+   "Video": "Full HD 1080p (up to 1920×1080)",
+   "Field of view": "78° diagonal, 70.42° horizontal, 43.3° vertical",
+   "Zoom": "1.2× HD zoom",
+   "Extender stem": "228 mm",
+   "Speakerphone": "Full duplex with echo and noise cancellation",
+   "Microphone": "Omnidirectional, 2.4 m diameter range",
+   "Speaker": "Max output 80 dB SPL at 0.3 m",
+   "Remote control": "IR, 3 m range, CR2032 battery included",
+   "Connection": "USB plug and play, 2.4 m cable",
+   "Power": "AC power adapter",
+   "Warranty (maker)": "2-year limited hardware"
+  },
+  "features": [
+   "Full HD 1080p video calls",
+   "Built-in speakerphone with echo and noise cancellation",
+   "Motorised pan controlled from the remote or the base",
+   "Extender stem raises the camera to eye level",
+   "Works with Zoom, Teams, Google Meet and other USB-camera apps"
+  ],
+  "image_url": null,
+  "source_url": "https://www.logitech.com/en-sg/products/video-conferencing/conference-cameras/bcc950-conferencecam.960-000939.html",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from Logitech's product page."
+ },
+ {
+  "id": 1235,
+  "brand": "Uniview",
+  "model_number": "MW3222-XS",
+  "name": "Uniview MW3222-XS 22-inch Borderless Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "22 inch",
+  "short_description": "A 22-inch class borderless monitor from Uniview for CCTV viewing or office use.",
+  "key_specs": {},
+  "features": [
+   "22-inch class screen",
+   "Borderless design"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No page or datasheet found for MW3222-XS. Uniview lists a sister model MW3222-X (21.5 inch, 1920×1080, VGA + HDMI), but those figures are not confirmed for the -XS and are not recorded."
+ },
+ {
+  "id": 1236,
+  "brand": "HTDZ",
+  "model_number": "HT-3388R",
+  "name": "HTDZ HT-3388R UHF Wireless Conference System Receiver (Main Unit)",
+  "category": "PA & Sound System",
+  "subcategory": "Conference System",
+  "short_description": "The central receiver of the HT-3388 wireless conference system. It links the chairman and delegate microphone units by UHF radio and can record the meeting to a USB drive.",
+  "key_specs": {
+   "Transmission": "UHF wireless",
+   "Display": "LCD, 160×32",
+   "Speaking modes": "FIFO (1/2/3/4)",
+   "Recording": "Built-in digital recorder to USB",
+   "Power": "12–15 V DC, 7 W",
+   "Mounting": "19-inch rack",
+   "Weight": "About 7 kg"
+  },
+  "features": [
+   "Central unit for HT-3388 wireless microphones",
+   "Records meetings to a USB drive",
+   "Limits how many microphones are open at once",
+   "19-inch rack mount"
+  ],
+  "image_url": null,
+  "source_url": "https://www.la-bs.com/objetsmultimedia/46834/FR/HT-3388R_HTDZ_dt.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a distributor datasheet for HT-3388R as shown in search results. Another listing also mentions Limit and Chairman Only modes; frequency band and range were found only for the related HT-2288 series, so they are not recorded."
+ },
+ {
+  "id": 1237,
+  "brand": "HTDZ",
+  "model_number": "HT-3388C",
+  "name": "HTDZ HT-3388C UHF Wireless Conference Chairman Microphone Unit",
+  "category": "PA & Sound System",
+  "subcategory": "Conference System",
+  "short_description": "The wireless chairman microphone unit of the HT-3388 conference system, with a built-in speaker. It works with the HT-3388R receiver.",
+  "key_specs": {
+   "Type": "Wireless chairman unit",
+   "Speaker": "Built in",
+   "System": "HT-3388 (receiver HT-3388R)"
+  },
+  "features": [
+   "Wireless: no cabling between seats",
+   "Built-in speaker",
+   "Chairman unit for the HT-3388 system"
+  ],
+  "image_url": null,
+  "source_url": "https://www.la-bs.com/objetsmultimedia/46834/FR/HT-3388R_HTDZ_dt.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a distributor datasheet for the HT-3388 system as shown in search results; it names this unit as part of the system. Frequency band and range were found only for the related HT-2288 series, so they are not recorded."
+ },
+ {
+  "id": 1238,
+  "brand": "HTDZ",
+  "model_number": "HT-3388D",
+  "name": "HTDZ HT-3388D UHF Wireless Conference Delegate Microphone Unit",
+  "category": "PA & Sound System",
+  "subcategory": "Conference System",
+  "short_description": "The wireless delegate microphone unit of the HT-3388 conference system, with a built-in speaker. It works with the HT-3388R receiver.",
+  "key_specs": {
+   "Type": "Wireless delegate unit",
+   "Speaker": "Built in",
+   "System": "HT-3388 (receiver HT-3388R)"
+  },
+  "features": [
+   "Wireless: no cabling between seats",
+   "Built-in speaker",
+   "Delegate unit for the HT-3388 system"
+  ],
+  "image_url": null,
+  "source_url": "https://www.la-bs.com/objetsmultimedia/46834/FR/HT-3388R_HTDZ_dt.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a distributor datasheet for the HT-3388 system as shown in search results; it names this unit as part of the system. Frequency band and range were found only for the related HT-2288 series, so they are not recorded."
+ },
+ {
+  "id": 1239,
+  "brand": "HTDZ",
+  "model_number": "HT-3388B",
+  "name": "HTDZ HT-3388B Battery Charger for HT-3388 Wireless Conference Units",
+  "category": "PA & Sound System",
+  "subcategory": "Conference System",
+  "short_description": "The battery charger for the wireless microphone units of the HT-3388 conference system.",
+  "key_specs": {
+   "Type": "Battery charger",
+   "System": "HT-3388"
+  },
+  "features": [
+   "Charges the batteries of HT-3388 microphone units"
+  ],
+  "image_url": null,
+  "source_url": "https://www.la-bs.com/objetsmultimedia/46834/FR/HT-3388R_HTDZ_dt.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "The distributor datasheet for the HT-3388 system (search result) names HT-3388B as its battery charger; number of charging slots not found."
+ },
+ {
+  "id": 1240,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE18D0T-LFS",
+  "name": "Hikvision DS-2CE18D0T-LFS 2MP Smart Hybrid Light Turbo HD Bullet Camera with Mic (3.6 mm)",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with both infrared and white light, so it can record in colour at night when needed and a built-in microphone. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "3.6 mm fixed",
+   "Night vision": "Smart dual light (IR + white light)",
+   "Audio": "Built-in microphone",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Minimum illumination": "0.01 Lux @ F2.0, 0 Lux with white light"
+  },
+  "features": [
+   "2MP video",
+   "Smart dual light: infrared or colour at night",
+   "Built-in microphone records sound",
+   "Works with CVI, TVI, AHD and CVBS recorders",
+   "Audio over the coaxial cable"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce18d0t-lfs",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product page and datasheet as shown in search results (the site is not read automatically). Lens from the ERP name. Light distance and IP rating not confirmed from the maker's text, so not recorded."
+ },
+ {
+  "id": 1241,
+  "brand": "Alimoto",
+  "model_number": null,
+  "name": "Alimoto 128GB SSD",
+  "category": "Hard Disk & Storage",
+  "subcategory": "SSD",
+  "short_description": "A 128 GB solid-state drive from Alimoto.",
+  "key_specs": {},
+  "features": [
+   "128 GB capacity",
+   "Solid-state drive"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; form factor and interface (2.5-inch SATA or M.2) not stated. Copy written from the ERP name only."
+ },
+ {
+  "id": 1247,
+  "brand": "ZKTeco",
+  "model_number": "MB20",
+  "name": "ZKTeco MB20 Face and Fingerprint Time Attendance Terminal",
+  "category": "Access Control & Attendance",
+  "subcategory": "Time Attendance",
+  "short_description": "A compact time attendance terminal that identifies staff by face, fingerprint or password, with simple access control for one door. Suited to small offices and shops.",
+  "key_specs": {
+   "Face capacity": "200",
+   "Fingerprint capacity": "500",
+   "User capacity": "1,000",
+   "Record capacity": "50,000"
+  },
+  "features": [
+   "Face and fingerprint attendance in one device",
+   "Stores up to 50,000 attendance records",
+   "Basic access control for one door"
+  ],
+  "image_url": null,
+  "source_url": "https://zkteco.com.eg/en/shop/mb20/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Capacities are the figures most retailer listings agree on (search results); a few listings give other numbers, and the MB20-VL is a different model. Screen size and connections not recorded."
+ },
+ {
+  "id": 1297,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Modular Crimping Tool W-319",
+  "category": "Cable & Connectors",
+  "subcategory": "Crimping Tool",
+  "short_description": "A hand crimping tool for fitting modular plugs to network and telephone cable.",
+  "key_specs": {},
+  "features": [
+   "Hand crimping tool for modular plugs"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy from the ERP name only (model W-319; '298' in the ERP name is not explained). Plug types not stated in the ERP name."
+ },
+ {
+  "id": 1255,
+  "brand": "Dahua",
+  "model_number": "DH-PFS3005-5ET-L",
+  "name": "Dahua DH-PFS3005-5ET-L 5-Port Fast Ethernet Desktop Switch",
+  "category": "Network Switch",
+  "subcategory": "5 Port",
+  "short_description": "A small unmanaged 5-port 10/100 Mbps switch for adding a few wired network sockets at home or in a small office. It has no PoE.",
+  "key_specs": {
+   "Ports": "5 × 10/100 Base-T",
+   "Port speed": "100 Mbps",
+   "Power supply": "5 V DC, 1 A (adapter included)",
+   "Power consumption": "Idle 0.1 W, full load 0.5 W",
+   "Switching capacity": "1 Gbit",
+   "Packet forwarding rate": "0.744 Mpps",
+   "MAC table": "2K",
+   "Operating temperature": "0 °C to 45 °C"
+  },
+  "features": [
+   "Five 10/100 Mbps ports",
+   "Unmanaged: plug and play",
+   "Small, light desktop case",
+   "Power adapter included"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/Transmission/Ethernet-Switches/Unmanaged-Desktop-Switch/PFS3005-5ET-L",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from Dahua's product page. The ERP name says 4 port; the model is a 5-port switch. Not a PoE switch."
+ },
+ {
+  "id": 1257,
+  "brand": "Nexakey",
+  "model_number": null,
+  "name": "Nexakey 8-Port Smart PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "8 Port",
+  "short_description": "An 8-port PoE switch from Nexakey for powering and connecting IP cameras over the network cable.",
+  "key_specs": {},
+  "features": [
+   "8 ports",
+   "Power over Ethernet for IP cameras"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; port speed, uplinks and PoE budget not recorded. Copy written from the ERP name only."
+ },
+ {
+  "id": 1258,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Printer Delivery Unit for Canon / HP 6030",
+  "category": "Printer & Toner",
+  "subcategory": "Printer Spare Part",
+  "short_description": "A replacement delivery (paper output) unit for laser printers, sold as a spare part.",
+  "key_specs": {},
+  "features": [
+   "Printer spare part",
+   "Paper delivery / output assembly"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Spare part named only as 'CANON/HP-6030' in the ERP name; the exact printer models it fits are not confirmed. Copy written from the ERP name only."
+ },
+ {
+  "id": 1267,
+  "brand": "Hikvision",
+  "model_number": "DS-D6024F2-BP2",
+  "name": "Hikvision DS-D6024F2-BP2 24-inch Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "24 inch",
+  "short_description": "A 24-inch class monitor from Hikvision for CCTV viewing or office use.",
+  "key_specs": {},
+  "features": [
+   "24-inch class screen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No page found for DS-D6024F2-BP2. Search results show only DS-D5024F2-BP2 (23.8 inch FHD 100 Hz IPS); the ERP code may be a typing mistake for it, but that is not confirmed, so no specs are recorded. Check the box label."
+ },
+ {
+  "id": 1269,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD1067G2H-LIU",
+  "name": "Hikvision DS-2CD1067G2H-LIU 6MP ColorVu Smart Hybrid Light Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 6MP network (IP) bullet camera with both infrared and white light, so it can record in colour at night when needed. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "6MP",
+   "Night vision": "Smart dual light (IR + white light)"
+  },
+  "features": [
+   "6MP video",
+   "Smart dual light: infrared or colour at night"
+  ],
+  "image_url": null,
+  "source_url": "https://hubtechonlineshop.co.ke/hikvision-ds-2cd1067g2h-liu-6-mp-colorvu-bullet-ip-camera/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a retailer listing of this exact model (search result): 6 MP ColorVu with Smart Hybrid Light fixed bullet. No maker datasheet found for the exact code; sensor, lens, light distance and IP rating were found only for sister models and are not recorded. Lens version not in the ERP name."
+ },
+ {
+  "id": 1270,
+  "brand": "Dahua",
+  "model_number": "NVR2208-8P-4KS3",
+  "name": "Dahua NVR2208-8P-4KS3 8-Channel 8-PoE Lite NVR",
+  "category": "NVR",
+  "subcategory": "8 Channel PoE",
+  "short_description": "An 8-channel network video recorder with eight built-in PoE ports and two hard-disk bays. IP cameras plug straight into the recorder for power and video.",
+  "key_specs": {
+   "Channels": "8 IP cameras",
+   "PoE ports": "8",
+   "Camera resolution": "Up to 12MP",
+   "Bandwidth": "144 / 144 / 72 Mbps incoming / recording / outgoing",
+   "Decoding": "6 × 1080p@30 fps",
+   "HDD": "2 bays, up to 20 TB each",
+   "Form factor": "1U",
+   "AI by recorder": "4-channel SMD"
+  },
+  "features": [
+   "Eight PoE ports power the cameras directly",
+   "Records up to 8 IP cameras, up to 12MP",
+   "Two hard-disk bays, up to 20 TB each",
+   "Smart motion detection filters people and vehicles"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/network-products/network-recorders/lite-series/nvr2-4ks3-series/nvr2208-8p-4ks3",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from Dahua's product page. Total PoE power budget not read from the page, so not recorded."
+ },
+ {
+  "id": 1271,
+  "brand": "EZVIZ",
+  "model_number": null,
+  "name": "EZVIZ 64GB microSD Card",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Memory Card",
+  "short_description": "A 64 GB memory card from EZVIZ for recording video inside Wi-Fi cameras.",
+  "key_specs": {},
+  "features": [
+   "64 GB capacity",
+   "For local recording in Wi-Fi cameras"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; speed class not recorded. Copy written from the ERP name only."
+ },
+ {
+  "id": 1272,
+  "brand": "EZVIZ",
+  "model_number": null,
+  "name": "EZVIZ 128GB microSD Card",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Memory Card",
+  "short_description": "A 128 GB memory card from EZVIZ for recording video inside Wi-Fi cameras.",
+  "key_specs": {},
+  "features": [
+   "128 GB capacity",
+   "For local recording in Wi-Fi cameras"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; speed class not recorded. Copy written from the ERP name only."
+ },
+ {
+  "id": 1276,
+  "brand": "Hikvision",
+  "model_number": "iDS-7116HQHI-M1/S",
+  "name": "Hikvision iDS-7116HQHI-M1/S 16-Channel AcuSense Turbo HD DVR",
+  "category": "DVR / XVR",
+  "subcategory": "16 Channel",
+  "short_description": "A 16-channel mini 1U DVR for analog HD cameras with H.265 compression and smart detection that tells people and vehicles from other movement.",
+  "key_specs": {
+   "Channels": "16 analog",
+   "Compression": "H.265 Pro+",
+   "Smart detection": "Motion detection 2.0 on all analog channels; 4-channel line crossing and intrusion detection",
+   "HDD": "1 SATA bay, up to 10 TB",
+   "Power": "12 V DC, under 15 W",
+   "Dimensions": "285 × 210 × 45 mm",
+   "Operating temperature": "-10 °C to 55 °C"
+  },
+  "features": [
+   "Records 16 analog HD cameras",
+   "Human and vehicle filtering cuts false alarms",
+   "H.265 Pro+ compression saves disk space",
+   "Compact 1U case"
+  ],
+  "image_url": null,
+  "source_url": "https://www.securityinformed.com/hikvision-ids-7116hqhi-m1-s-digital-video-recorder-dvr-technical-details.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from trade-directory and retailer listings of this exact model (search results). Listings describe it as a 1080p recorder (up to 4MP lite), while the ERP name says 5MP: maximum camera resolution not recorded. One retailer marks the model end of life; not confirmed by Hikvision."
+ },
+ {
+  "id": 1278,
+  "brand": "A4Tech",
+  "model_number": "PK-910H",
+  "name": "A4Tech PK-910H 1080p Full HD Webcam",
+  "category": "Computer Accessories",
+  "subcategory": "Webcam",
+  "short_description": "A Full HD USB webcam with a built-in microphone for video calls and online classes. It clips onto a monitor and needs no driver.",
+  "key_specs": {
+   "Resolution": "Full HD 1080p (1920×1080)",
+   "Frame rate": "30 fps",
+   "Lens": "Glass lens, fixed focus (60 cm and beyond)",
+   "Viewing angle": "70°",
+   "Microphone": "Built-in digital microphone",
+   "Output format": "MJPEG",
+   "Connection": "USB 2.0",
+   "Works with": "Windows 7 or later, macOS 10.10+, Linux, Chrome OS, Android 6.0+"
+  },
+  "features": [
+   "Full HD 1080p video at 30 fps",
+   "Built-in noise-cancelling microphone",
+   "Plug and play over USB",
+   "Swivel head for adjusting the view"
+  ],
+  "image_url": null,
+  "source_url": "https://www.a4tech.com/product.aspx?id=36",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from A4Tech's product page."
+ },
+ {
+  "id": 1280,
+  "brand": "Panasonic",
+  "model_number": "KX-TSC60SX",
+  "name": "Panasonic KX-TSC60SX Corded Telephone with Caller ID",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Telephone Set",
+  "short_description": "A slim corded desk telephone with a display and caller ID, for a home or office line or a PABX extension.",
+  "key_specs": {
+   "Caller ID": "Compatible",
+   "Call log": "30 entries",
+   "Redial memory": "5 numbers",
+   "Display": "16-digit with clock",
+   "Colours": "Black, white"
+  },
+  "features": [
+   "Caller ID with a 30-entry call log",
+   "Redial memory for the last 5 numbers",
+   "Clock display",
+   "Slim body"
+  ],
+  "image_url": null,
+  "source_url": "https://www.panasonic.com/in/business/phones-communication/phones/corded-phone-integrated-telephone-systems/kx-tsc60sx.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Panasonic India's product page as shown in search results (the site is not read automatically). Caller ID needs the service from the phone company or PABX."
+ },
+ {
+  "id": 1294,
+  "brand": "TP-Link",
+  "model_number": "Archer C50",
+  "name": "TP-Link Archer C50 AC1200 Dual Band Wi-Fi Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 5 Router",
+  "short_description": "A dual-band AC1200 home router with four external antennas, suited to everyday browsing and video streaming in a small or mid-size home.",
+  "key_specs": {
+   "Wi-Fi standard": "Wi-Fi 5 (802.11ac), dual band",
+   "Wi-Fi speed": "5 GHz 867 Mbps + 2.4 GHz 300 Mbps",
+   "Antennas": "4 external",
+   "Security": "WPA3",
+   "Modes": "Router, Access Point",
+   "Mesh": "EasyMesh"
+  },
+  "features": [
+   "AC1200 dual-band Wi-Fi",
+   "Four external antennas",
+   "EasyMesh support",
+   "Access Point mode",
+   "IPTV support (IGMP proxy/snooping, VLAN)"
+  ],
+  "image_url": null,
+  "source_url": "https://www.tp-link.com/en/home-networking/wifi-router/archer-c50/",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from TP-Link's product page, which describes hardware version V6.20; the ERP name gives no version and older versions (V4, V6) differ in details such as EasyMesh and WPA3. Ethernet port speed not read from the page, so not recorded."
+ },
+ {
+  "id": 1293,
+  "brand": "Atlas",
+  "model_number": null,
+  "name": "Atlas 19-inch Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "19 inch",
+  "short_description": "A 19-inch monitor from Atlas for CCTV viewing or basic office use.",
+  "key_specs": {},
+  "features": [
+   "19-inch screen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model number in the ERP name; resolution and inputs not recorded. Copy written from the ERP name only."
+ },
+ {
+  "id": 1281,
+  "brand": "Hikvision",
+  "model_number": "DS-1LN6U-SC0",
+  "name": "Hikvision DS-1LN6U-SC0 CAT6 UTP Network Cable, 305 m (Solid Copper)",
+  "category": "Cable & Connectors",
+  "subcategory": "CAT6 Cable",
+  "short_description": "A 305 m box of Cat 6 unshielded network cable with solid copper conductors, for wiring IP cameras, PoE switches and office networks.",
+  "key_specs": {
+   "Category": "Cat 6 U/UTP",
+   "Conductor": "Solid bare copper, 0.55 mm (23 AWG)",
+   "Length": "305 m",
+   "Jacket": "PVC, orange, 6.0 mm outer diameter",
+   "Insulation": "HDPE",
+   "Standards": "ISO/IEC 11801, ANSI/TIA-568-C.2",
+   "Operating temperature": "-20 °C to 75 °C"
+  },
+  "features": [
+   "Solid copper conductors, not copper-clad aluminium",
+   "305 m per box",
+   "Cat 6 rated for gigabit networks",
+   "Suitable for PoE cameras",
+   "Rip-cord for easy stripping"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/es-co/products/display-and-control/cables/network-cables/ds-1ln6u-sc0/",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product pages as shown in search results (the site is not read automatically)."
+ },
+ {
+  "id": 1283,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE70KF0T-LMFS",
+  "name": "Hikvision DS-2CE70KF0T-LMFS 3K ColorVu Smart Hybrid Light Turret Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 3K analog HD turret camera from Hikvision's ColorVu range with a wide F1.0 lens for colour video in low light. It records to a DVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "3K (2960×1665)",
+   "Lens": "2.8 mm or 3.6 mm fixed (by version), F1.0",
+   "Dimensions": "Ø 85.1 × 77.62 mm",
+   "Weight": "About 330 g"
+  },
+  "features": [
+   "3K video, sharper than 2MP",
+   "F1.0 lens for colour video in low light",
+   "Smart hybrid light",
+   "Compact turret body"
+  ],
+  "image_url": null,
+  "source_url": "https://assets.hikvision.com/prd/normal/all/doc/m000104681/fr-fr/DS-2CE70KF0T-LMFS_Datasheet_20250304.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's datasheet and distributor listings as shown in search results (the site is not read automatically). Built-in microphone, IP rating, light distance and power were found only for the sister model DS-2CE70KF0T-MFS, so they are not recorded. Lens version not in the ERP name."
+ },
+ {
+  "id": 1285,
+  "brand": "EZVIZ",
+  "model_number": "CS-H6c-R105-1J5WF",
+  "name": "EZVIZ H6c Pro 3K Indoor Pan & Tilt Wi-Fi Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Indoor Pan & Tilt",
+  "short_description": "An indoor pan-and-tilt Wi-Fi camera with 3K video, for watching a room, a child or a pet from the phone. It connects by dual-band Wi-Fi or a network cable.",
+  "key_specs": {
+   "Resolution": "3K (2880×1620)",
+   "Sensor": "1/2.7\" CMOS",
+   "Lens": "4 mm F1.6, 87° horizontal view",
+   "Night vision": "IR up to 10 m",
+   "Wi-Fi": "2.4 GHz and 5 GHz (802.11a/b/g/n)",
+   "Wired network": "1 × RJ45 10/100 Mbps",
+   "Storage": "microSD up to 512 GB",
+   "Power": "5 V / 2 A, USB Type-C, 8 W max",
+   "Operating temperature": "-10 °C to 45 °C",
+   "Dimensions": "88 × 88.2 × 119 mm",
+   "Weight": "213 g"
+  },
+  "features": [
+   "3K video",
+   "Pans and tilts to cover the whole room",
+   "Human shape and loud-noise detection",
+   "Dual-band Wi-Fi or wired network",
+   "Records to a microSD card or the cloud"
+  ],
+  "image_url": null,
+  "source_url": "https://www.ezviz.com/inter/product/h6c-pro-3k/58943",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from EZVIZ's international product page. Some regional EZVIZ pages list 2.4 GHz Wi-Fi only; check the box. The page gives no megapixel figure, so no resolution filter value is recorded."
+ },
+ {
+  "id": 1286,
+  "brand": "EZVIZ",
+  "model_number": "CS-CB2-R100-2D2WF",
+  "name": "EZVIZ CB2 1080p Wi-Fi Battery Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Battery Camera",
+  "short_description": "A palm-sized, battery-powered Wi-Fi camera on a magnetic base, with 1080p video and two-way talk. It suits indoor use such as a baby or pet monitor.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080), 15 fps",
+   "Sensor": "1/2.8\" CMOS",
+   "Lens": "4 mm F1.6, 46° horizontal view",
+   "Night vision": "IR up to 5 m",
+   "Battery": "2,000 mAh rechargeable",
+   "Wi-Fi": "2.4 GHz (802.11b/g/n)",
+   "Storage": "microSD up to 512 GB, optional cloud",
+   "Charging": "5 V / 1 A (adapter not included)",
+   "Operating temperature": "-10 °C to 45 °C",
+   "Dimensions": "50.5 × 39.1 × 39.1 mm",
+   "Weight": "86.8 g"
+  },
+  "features": [
+   "No wiring: runs on a rechargeable battery",
+   "Magnetic base for quick placement",
+   "Human motion detection",
+   "Two-way talk",
+   "Records to a microSD card or the cloud"
+  ],
+  "image_url": null,
+  "source_url": "https://www.ezviz.com/my/product/cb2/64101",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from EZVIZ's product page for the Wi-Fi CB2. A separate CB2 4G version exists with different specs; the ERP name does not say 4G."
+ },
+ {
+  "id": 1287,
+  "brand": "EZVIZ",
+  "model_number": "CS-CB3 (1080P)",
+  "name": "EZVIZ CB3 2MP Wire-Free Battery Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Battery Camera",
+  "short_description": "A wire-free outdoor Wi-Fi camera with a rechargeable battery, 1080p video and colour night vision. It needs no power cable and can be topped up from an EZVIZ solar panel.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080), up to 15 fps",
+   "Sensor": "1/2.9\" CMOS",
+   "Lens": "2.8 mm F2.0, 108° horizontal view",
+   "Night vision": "IR 15 m, colour 15 m",
+   "Battery": "5,200 mAh rechargeable",
+   "Wi-Fi": "2.4 GHz (802.11b/g/n)",
+   "Storage": "microSD up to 256 GB, optional cloud",
+   "Charging": "5 V / 2 A (adapter not included)",
+   "Operating temperature": "-20 °C to 50 °C",
+   "Dimensions": "105.9 × 62.8 × 62.8 mm",
+   "Weight": "480 g"
+  },
+  "features": [
+   "No wiring: runs on a rechargeable battery",
+   "Colour night vision with two spotlights",
+   "Human motion detection",
+   "Two-way talk, siren and strobe light",
+   "Works with EZVIZ solar panels (sold separately)"
+  ],
+  "image_url": null,
+  "source_url": "https://www.ezviz.com/my/product/CB3/47981",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts read from EZVIZ's product page for the 1080p CB3. The page says 'weatherproof design' without an IP code, so no IP rating is recorded. The 3MP CB3 (AOV) is ERP id 1288."
+ }
+]

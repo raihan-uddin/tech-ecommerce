@@ -1,0 +1,764 @@
+[
+ {
+  "id": 930,
+  "brand": "Deli",
+  "model_number": null,
+  "name": "Delipower Strip Multiplug",
+  "category": "UPS & Power",
+  "subcategory": "Power Strip",
+  "short_description": "A multi-way power strip from Delipower.",
+  "key_specs": {},
+  "features": [
+   "Delipower Strip Multiplug"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 938,
+  "brand": "TP-Link",
+  "model_number": null,
+  "name": "TP-Link Deco Whole Home Mesh Wi-Fi Unit AC1300",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Mesh Wi-Fi",
+  "short_description": "A single unit of a whole-home mesh Wi-Fi system rated AC1300. The exact Deco model is not in the ERP name.",
+  "key_specs": {},
+  "features": [
+   "AC1300",
+   "Whole-home mesh Wi-Fi"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 943,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "EPON ONU 1G",
+  "category": "Router & Wi-Fi",
+  "subcategory": "ONU",
+  "short_description": "An EPON ONU (fibre network terminal) with a 1G port.",
+  "key_specs": {},
+  "features": [
+   "EPON",
+   "1G"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 944,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "DVR Power Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Power Cable",
+  "short_description": "A power cable for a DVR.",
+  "key_specs": {},
+  "features": [
+   "DVR power cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 945,
+  "brand": "Mini Sky",
+  "model_number": null,
+  "name": "Mini Sky 10M VGA Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "VGA Cable",
+  "short_description": "A 10 m VGA cable from Mini Sky.",
+  "key_specs": {},
+  "features": [
+   "10 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 950,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Desktop Power Cable 3 Pin",
+  "category": "Cable & Connectors",
+  "subcategory": "Power Cable",
+  "short_description": "A 3-pin power cable for a desktop computer.",
+  "key_specs": {
+   "Plug": "3 pin"
+  },
+  "features": [
+   "3-pin"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 957,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "6U Server Rack",
+  "category": "CCTV Accessories",
+  "subcategory": "Rack",
+  "short_description": "A 6U rack for housing a recorder, switch and other equipment.",
+  "key_specs": {
+   "Height": "6U"
+  },
+  "features": [
+   "6U"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 965,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "PoE Converter",
+  "category": "Computer Accessories",
+  "subcategory": "PoE Converter",
+  "short_description": "A converter used to supply or convert PoE power for a network device.",
+  "key_specs": {},
+  "features": [
+   "PoE converter"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 969,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 1.5 m Red",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "A red HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "1.5 m",
+   "Colour": "Red"
+  },
+  "features": [
+   "1.5 m long",
+   "Red"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 970,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 3 m Red",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "A red HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "3 m",
+   "Colour": "Red"
+  },
+  "features": [
+   "3 m long",
+   "Red"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 971,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 5 m Red",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "A red HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "5 m",
+   "Colour": "Red"
+  },
+  "features": [
+   "5 m long",
+   "Red"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 972,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "VGA Cable 3 m",
+  "category": "Cable & Connectors",
+  "subcategory": "VGA Cable",
+  "short_description": "A VGA cable for connecting a monitor or projector.",
+  "key_specs": {
+   "Length": "3 m"
+  },
+  "features": [
+   "3 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 973,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "24 inch TV",
+  "category": "Smart TV & Media",
+  "subcategory": "Television",
+  "short_description": "A 24 inch television.",
+  "key_specs": {
+   "Screen size": "24 inch"
+  },
+  "features": [
+   "24 inch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 987,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Intercom Cable",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Intercom Cable",
+  "short_description": "A cable for intercom wiring.",
+  "key_specs": {},
+  "features": [
+   "Intercom cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 988,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "6 Pin Connector",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Connector",
+  "short_description": "A 6-pin connector.",
+  "key_specs": {
+   "Pins": "6"
+  },
+  "features": [
+   "6 pins"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 995,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Bulb Dual Lanes",
+  "category": "Other",
+  "subcategory": "Bulb",
+  "short_description": "A bulb-type item listed as Bulb Dual Lanes; the ERP name gives no further detail.",
+  "key_specs": {},
+  "features": [
+   "Bulb type"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 998,
+  "brand": "Giga",
+  "model_number": null,
+  "name": "Giga Fiber Optic Media Converter A&B Pair",
+  "category": "Cable & Connectors",
+  "subcategory": "Media Converter",
+  "short_description": "A pair (A and B units) of fibre-optic media converters from Giga.",
+  "key_specs": {},
+  "features": [
+   "A and B pair"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1004,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "TJ Box",
+  "category": "CCTV Accessories",
+  "subcategory": "Junction Box",
+  "short_description": "A TJ box, a small box used for cable joints and connections.",
+  "key_specs": {},
+  "features": [
+   "TJ box"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1005,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "6 Core Fiber Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Fiber Cable",
+  "short_description": "A fibre-optic cable with 6 cores.",
+  "key_specs": {
+   "Cores": "6"
+  },
+  "features": [
+   "6 cores"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1029,
+  "brand": "Rafo",
+  "model_number": null,
+  "name": "Rafo Keyboard",
+  "category": "Computer Accessories",
+  "subcategory": "Keyboard",
+  "short_description": "A computer keyboard from Rafo.",
+  "key_specs": {},
+  "features": [
+   "Rafo Keyboard"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1044,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "12 V Router Adapter",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Power Adapter",
+  "short_description": "A 12 volt power adapter for a router.",
+  "key_specs": {
+   "Voltage": "12 V"
+  },
+  "features": [
+   "12 V output"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1045,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "9V Router / ONU Adapter",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Power Adapter",
+  "short_description": "A 9 volt power adapter for a router or ONU.",
+  "key_specs": {
+   "Voltage": "9 V"
+  },
+  "features": [
+   "9 V output"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1068,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Wooden Box",
+  "category": "CCTV Accessories",
+  "subcategory": "Box",
+  "short_description": "A wooden box.",
+  "key_specs": {
+   "Material": "Wood"
+  },
+  "features": [
+   "Wooden"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1071,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "VNC Jack",
+  "category": "CCTV Accessories",
+  "subcategory": "Jack",
+  "short_description": "A jack-type connector listed as VNC Jack (likely a BNC-style jack; the name does not say).",
+  "key_specs": {},
+  "features": [
+   "Jack connector"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1088,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Android TV Stick 4K",
+  "category": "Smart TV & Media",
+  "subcategory": "TV Stick",
+  "short_description": "An Android TV stick that adds smart features to a TV, listed as 4K.",
+  "key_specs": {
+   "Resolution": "4K"
+  },
+  "features": [
+   "4K",
+   "Android TV stick"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1089,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "TX30 Pro Android TV Box 8K",
+  "category": "Smart TV & Media",
+  "subcategory": "TV Box",
+  "short_description": "An Android TV box named TX30 Pro, listed as 8K.",
+  "key_specs": {
+   "Resolution": "8K"
+  },
+  "features": [
+   "8K (as named)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1090,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "MXQ Pro Android TV Box 8K",
+  "category": "Smart TV & Media",
+  "subcategory": "TV Box",
+  "short_description": "An Android TV box named MXQ Pro, listed as 8K.",
+  "key_specs": {
+   "Resolution": "8K"
+  },
+  "features": [
+   "8K (as named)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1091,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "9X Pro Android TV Box 6K",
+  "category": "Smart TV & Media",
+  "subcategory": "TV Box",
+  "short_description": "An Android TV box named 9X Pro, listed as 6K.",
+  "key_specs": {
+   "Resolution": "6K"
+  },
+  "features": [
+   "6K (as named)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1092,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Full PC Setup, Intel Core i5 6th Gen",
+  "category": "Computer Accessories",
+  "subcategory": "Desktop Computer",
+  "short_description": "A complete desktop PC setup with an Intel Core i5 6th-generation processor.",
+  "key_specs": {
+   "Processor": "Intel Core i5, 6th generation"
+  },
+  "features": [
+   "Intel Core i5 6th gen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1096,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "PoE Splitter",
+  "category": "CCTV Accessories",
+  "subcategory": "PoE Splitter",
+  "short_description": "A splitter that separates power and data from a PoE cable.",
+  "key_specs": {},
+  "features": [
+   "PoE splitter"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1097,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "USB Printer Cable",
+  "category": "Computer Accessories",
+  "subcategory": "Printer Cable",
+  "short_description": "A USB cable for connecting a printer to a computer.",
+  "key_specs": {},
+  "features": [
+   "USB printer cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1098,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 20 m (3D, HDTV, 1.4a)",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "A 20 m HDMI cable listed as 3D and HDTV capable, version 1.4a.",
+  "key_specs": {
+   "Length": "20 m",
+   "Version": "1.4a"
+  },
+  "features": [
+   "20 m long",
+   "HDMI 1.4a",
+   "3D"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1100,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Splitter 4K x 2K 1 to 2 Port",
+  "category": "CCTV Accessories",
+  "subcategory": "HDMI Splitter",
+  "short_description": "An HDMI splitter that sends one source to two screens, listed as 4K x 2K.",
+  "key_specs": {
+   "Ports": "1 in, 2 out",
+   "Resolution": "4K x 2K"
+  },
+  "features": [
+   "1 in, 2 out",
+   "4K x 2K"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1102,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Barcode Label Printer Ribbon",
+  "category": "Printer & Toner",
+  "subcategory": "Printer Ribbon",
+  "short_description": "A ribbon for a barcode label printer.",
+  "key_specs": {},
+  "features": [
+   "Label printer ribbon"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1103,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Sticker Paper Roll 1 inch to 1.5 inch",
+  "category": "Printer & Toner",
+  "subcategory": "Label Roll",
+  "short_description": "A roll of sticker label paper.",
+  "key_specs": {
+   "Width": "1 inch to 1.5 inch"
+  },
+  "features": [
+   "Sticker paper roll"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1129,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "RJ45 Console Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Console Cable",
+  "short_description": "An RJ45 console cable for managing network equipment.",
+  "key_specs": {
+   "Connector": "RJ45"
+  },
+  "features": [
+   "RJ45 console cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1139,
+  "brand": "Logic",
+  "model_number": null,
+  "name": "Logic VGA Cable 10 M",
+  "category": "Cable & Connectors",
+  "subcategory": "VGA Cable",
+  "short_description": "A 10 m VGA cable from Logic.",
+  "key_specs": {},
+  "features": [
+   "10 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1153,
+  "brand": "TP-Link",
+  "model_number": null,
+  "name": "TP-Link Deco Whole Home Mesh Wi-Fi System AC1900",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Mesh Wi-Fi",
+  "short_description": "A whole-home mesh Wi-Fi system rated AC1900. The exact Deco model is not in the ERP name.",
+  "key_specs": {},
+  "features": [
+   "AC1900",
+   "Whole-home mesh Wi-Fi"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1155,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "22 inch LED TV",
+  "category": "Smart TV & Media",
+  "subcategory": "Television",
+  "short_description": "A 22 inch LED television.",
+  "key_specs": {
+   "Screen size": "22 inch"
+  },
+  "features": [
+   "22 inch",
+   "LED"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ }
+]

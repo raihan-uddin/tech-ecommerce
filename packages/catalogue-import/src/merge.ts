@@ -155,6 +155,11 @@ export const NUMBER_ATTRS = [
   "max_hdd_tb",
   "bitrate_mbps_est",
 ];
+/** Text attributes a reviewed fix may set, with the one format the category filters use. */
+export const TEXT_ATTR_FORMATS: Record<string, RegExp> = {
+  lens: /^\d+(\.\d*[1-9])?(-\d+(\.\d*[1-9])?)? mm$/,
+  ip_rating: /^IP\d{2}$/,
+};
 const SIGNALS: Record<string, string> = { ip: "ip", "hd analog": "hd_analog", hybrid: "hybrid" };
 
 /** Typed attribute values from one builder_attributes.csv row (ADR 0008 §5). Unparseable values are flagged, not guessed. */
@@ -267,7 +272,7 @@ export function mergeProduct(
     research: Research | undefined;
     attributes: Record<string, string> | undefined;
     override?: ProductOverride | undefined;
-    attributeFix?: Record<string, number | null> | undefined;
+    attributeFix?: Record<string, number | string | null> | undefined;
   },
 ): Omit<MergedProduct, "handle"> {
   const r = inputs.research;
