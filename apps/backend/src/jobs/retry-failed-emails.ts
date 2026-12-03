@@ -1,8 +1,12 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, NotificationStatus } from "@medusajs/framework/utils";
+import { MAX_EMAIL_ATTEMPTS } from "../lib/email/order-emails";
+import { DEMAND_MODULE } from "../modules/demand";
+import type DemandModuleService from "../modules/demand/service";
+import { backInStockWorkflow } from "../workflows/demand/back-in-stock";
 
-/** Failed emails are retried every 10 minutes, at most this many times, for one day. */
-export const MAX_EMAIL_ATTEMPTS = 6;
+/** Failed emails are retried every 10 minutes, at most MAX_EMAIL_ATTEMPTS times, for one day. */
+export { MAX_EMAIL_ATTEMPTS };
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -47,8 +51,28 @@ export async function retryFailedEmails(container: MedusaContainer) {
   }
 }
 
+/**
+ * "Notify me" alerts (#496). Waiting alerts whose product has stock are handed over again: they
+ * waited because the email connector was not configured, or a stock event was missed. An alert
+ * left in `sending` for a day (its email was never queued or never settled) becomes `failed`.
+ */
+export async function sweepStockAlerts(container: MedusaContainer) {
+  const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+  await demand.updateStockAlerts({
+    selector: { status: "sending", updated_at: { $lt: new Date(Date.now() - WINDOW_MS) } },
+    data: { status: "failed" },
+  });
+  const waiting = await demand.listStockAlerts(
+    { status: "active" },
+    { select: ["variant_id"], take: 1000, order: { created_at: "ASC" } },
+  );
+  const variant_ids = [...new Set(waiting.map((a) => a.variant_id))];
+  if (variant_ids.length) await backInStockWorkflow(container).run({ input: { variant_ids } });
+}
+
 export default async function job(container: MedusaContainer) {
   await retryFailedEmails(container);
+  await sweepStockAlerts(container);
 }
 
 export const config = { name: "retry-failed-emails", schedule: "*/10 * * * *" };

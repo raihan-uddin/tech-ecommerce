@@ -6,6 +6,7 @@ import {
   DELIVERY_OUTSIDE,
   STORE_PICKUP,
 } from "../../../../lib/seed-store";
+import { demandSettings } from "../../../../lib/demand-settings";
 import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
 import type IntegrationsModuleService from "../../../../modules/integrations/service";
 
@@ -22,6 +23,9 @@ type Option = {
  *
  * `analytics.ga4_measurement_id` (#549): the GA4 id from the `ga4` integration (admin Business &
  * legal → Integrations), or null. Only that public id is read; no other connector value is exposed.
+ *
+ * `demand {notify_me, product_requests}` (#323): whether the storefront shows the Notify me and
+ * Request this product buttons.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -38,6 +42,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   res.json({
     storefront: {
       analytics: { ga4_measurement_id: ga4?.settings?.measurement_id ?? null },
+      demand: await demandSettings(req.scope),
       delivery: {
         inside_dhaka: amount(DELIVERY_DHAKA),
         outside_dhaka: amount(DELIVERY_OUTSIDE),

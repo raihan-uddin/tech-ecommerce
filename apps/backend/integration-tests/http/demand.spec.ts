@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner, TestEventUtils } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createInventoryLevelsWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { retryFailedEmails, sweepStockAlerts } from "../../src/jobs/retry-failed-emails";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
@@ -8,8 +9,11 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { DEMAND_MODULE } from "../../src/modules/demand";
 import type DemandModuleService from "../../src/modules/demand/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { DEMAND_EVENTS } from "../../src/workflows/demand/store-demand";
 import { loadAllClients } from "../helpers/clients";
+import { configureEmail, mockBrevo } from "../helpers/email";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -27,9 +31,19 @@ medusaIntegrationTestRunner({
       let productId: string;
       let inventoryItemId: string;
       let locationId: string;
+      let brevo: ReturnType<typeof mockBrevo>;
+      const storefrontUrl = process.env.STOREFRONT_URL;
+
+      afterEach(() => {
+        jest.restoreAllMocks();
+        if (storefrontUrl === undefined) delete process.env.STOREFRONT_URL;
+        else process.env.STOREFRONT_URL = storefrontUrl;
+      });
 
       beforeEach(async () => {
         resetRateLimits();
+        brevo = mockBrevo();
+        process.env.STOREFRONT_URL = "https://shop.example.test";
         const container = getContainer();
         const seeded = await seedStore(container, client!);
         await seedRoles(container);
@@ -79,6 +93,45 @@ medusaIntegrationTestRunner({
         api.post("/store/demand/alerts", body, { headers: store, ...ok });
       const request = (body: object) =>
         api.post("/store/demand/requests", body, { headers: store, ...ok });
+
+      /** Sets the stock in admin and waits for the back-in-stock subscriber. */
+      const restock = async (stocked_quantity: number) => {
+        const container = getContainer();
+        const eventBus = container.resolve(Modules.EVENT_BUS);
+        const owner = await staffUser(container, "owner");
+        const done = TestEventUtils.waitSubscribersExecution("inventory-level.updated", eventBus);
+        const res = await api.post(
+          `/admin/inventory-items/${inventoryItemId}/location-levels/${locationId}`,
+          { stocked_quantity },
+          { headers: owner.headers, ...ok },
+        );
+        expect(res.status).toBe(200);
+        await done;
+      };
+
+      /** Alert status by email, once `ready` holds (emails are sent after the stock event). */
+      const statuses = async (ready: (s: Record<string, string>) => boolean = () => true) => {
+        const read = async () =>
+          Object.fromEntries((await demand.listStockAlerts({})).map((a) => [a.email, a.status]));
+        for (const end = Date.now() + 8000; Date.now() < end;) {
+          const now = await read();
+          if (ready(now)) return now;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        return read();
+      };
+      const noneSending = (s: Record<string, string>) => !Object.values(s).includes("sending");
+
+      type Notification = { to: string; status: string; data: Record<string, unknown> };
+      const notifications = async (status?: string) => {
+        const service = getContainer().resolve(Modules.NOTIFICATION);
+        for (const end = Date.now() + 8000; Date.now() < end;) {
+          const rows = (await service.listNotifications({})) as unknown as Notification[];
+          if (rows.length && rows.every((r) => r.status === (status ?? r.status))) return rows;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        return (await service.listNotifications({})) as unknown as Notification[];
+      };
 
       it("store: a guest signs up once per product; the answer holds no personal data", async () => {
         const body = {
@@ -353,64 +406,47 @@ medusaIntegrationTestRunner({
         expect(await audit.listAuditEntries({ entity_id: req!.id })).toHaveLength(1);
       });
 
-      it("back in stock: 0 → >0 marks active alerts for sending once and emits one event each", async () => {
+      it("back in stock: 0 → >0 hands active alerts over once, one event and one email each", async () => {
         const container = getContainer();
+        await configureEmail(container);
         await alert({ variant_id: variantId, email: "one@example.com" });
         await alert({ variant_id: variantId, email: "two@example.com" });
         const [cancelled] = await demand.listStockAlerts({ email: "two@example.com" });
         await demand.updateStockAlerts({ id: cancelled!.id, status: "cancelled" });
         await alert({ variant_id: variantId, email: "three@example.com" });
 
-        const eventBus = container.resolve(Modules.EVENT_BUS);
-        const emit = jest.spyOn(eventBus, "emit");
-        const owner = await staffUser(container, "owner");
-        const restock = async (stocked_quantity: number) => {
-          const done = TestEventUtils.waitSubscribersExecution("inventory-level.updated", eventBus);
-          const res = await api.post(
-            `/admin/inventory-items/${inventoryItemId}/location-levels/${locationId}`,
-            { stocked_quantity },
-            { headers: owner.headers, ...ok },
-          );
-          expect(res.status).toBe(200);
-          await done;
-        };
+        const emit = jest.spyOn(container.resolve(Modules.EVENT_BUS), "emit");
 
         await restock(0); // still nothing to sell: nothing happens
         expect((await demand.listStockAlerts({ status: "active" })).length).toBe(2);
 
         await restock(5);
-        const byEmail = Object.fromEntries(
-          (await demand.listStockAlerts({})).map((a) => [a.email, a.status]),
-        );
-        expect(byEmail).toEqual({
-          "one@example.com": "sending",
+        expect(await statuses(noneSending)).toEqual({
+          "one@example.com": "notified",
           "two@example.com": "cancelled",
-          "three@example.com": "sending",
+          "three@example.com": "notified",
         });
-        const sent = () =>
+        const events = () =>
           emit.mock.calls
             .flatMap(([m]) => (Array.isArray(m) ? m : [m]))
             .filter((m) => (m as { name: string }).name === DEMAND_EVENTS.backInStock);
-        expect(sent()).toHaveLength(2);
-        expect(Object.keys((sent()[0] as { data: object }).data)).toEqual(["id"]); // no PII
+        expect(events()).toHaveLength(2);
+        expect(Object.keys((events()[0] as { data: object }).data)).toEqual(["id"]); // no PII
+        // Oldest sign-up first.
+        expect(brevo.sent.map((m) => m.to)).toEqual(["one@example.com", "three@example.com"]);
 
         await restock(6); // already handed over: no second send
-        expect(sent()).toHaveLength(2);
-        emit.mockRestore();
+        expect(events()).toHaveLength(2);
+        expect(brevo.sent).toHaveLength(2);
       });
 
       it("back in stock: a released reservation (cancelled order) also counts", async () => {
         const container = getContainer();
+        await configureEmail(container);
         const owner = await staffUser(container, "owner");
         const eventBus = container.resolve(Modules.EVENT_BUS);
         const h = { headers: owner.headers, ...ok };
-        let done = TestEventUtils.waitSubscribersExecution("inventory-level.updated", eventBus);
-        await api.post(
-          `/admin/inventory-items/${inventoryItemId}/location-levels/${locationId}`,
-          { stocked_quantity: 1 },
-          h,
-        );
-        await done;
+        await restock(1);
         const reservation = await api.post(
           "/admin/reservations",
           { inventory_item_id: inventoryItemId, location_id: locationId, quantity: 1 },
@@ -419,12 +455,144 @@ medusaIntegrationTestRunner({
         expect(reservation.status).toBe(200);
         await alert({ variant_id: variantId, email: "one@example.com" }); // 0 available now
 
-        done = TestEventUtils.waitSubscribersExecution("reservation-item.deleted", eventBus);
+        const done = TestEventUtils.waitSubscribersExecution("reservation-item.deleted", eventBus);
         expect(
           (await api.delete(`/admin/reservations/${reservation.data.reservation.id}`, h)).status,
         ).toBe(200);
         await done;
-        expect((await demand.listStockAlerts({}))[0]!.status).toBe("sending");
+        expect(await statuses(noneSending)).toEqual({ "one@example.com": "notified" });
+      });
+
+      it("back-in-stock email: product, price and link in the alert's language; alert notified", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        await alert({ variant_id: variantId, email: "en@example.com" });
+        await alert({ variant_id: variantId, email: "bn@example.com", locale: "bn" });
+
+        await restock(5);
+        expect(await statuses(noneSending)).toEqual({
+          "en@example.com": "notified",
+          "bn@example.com": "notified",
+        });
+        for (const a of await demand.listStockAlerts({})) expect(a.notified_at).toBeTruthy();
+
+        const en = brevo.sent.find((m) => m.to === "en@example.com")!;
+        expect(en.subject).toBe("Back in stock: Dome camera 4MP");
+        expect(en.text).toContain("Price: ৳3,500");
+        expect(en.text).toContain("View product: https://shop.example.test/dome-camera-4mp");
+        expect(en.text).toContain("You asked us to email you when this product is back in stock");
+        expect(en.html).toContain('lang="en"');
+
+        const bn = brevo.sent.find((m) => m.to === "bn@example.com")!;
+        expect(bn.subject).toBe("স্টকে এসেছে: Dome camera 4MP");
+        expect(bn.text).toContain("দাম: ৳3,500");
+        expect(bn.text).toContain("https://shop.example.test/bn/dome-camera-4mp");
+        expect(bn.html).toContain('lang="bn"');
+
+        // The notification table stores ids only; the email is rebuilt at send time.
+        const rows = await notifications("success");
+        expect(rows).toHaveLength(2);
+        for (const r of rows) {
+          expect(Object.keys(r.data).sort()).toEqual(["locale", "stock_alert_id"]);
+        }
+      });
+
+      it("back-in-stock email: retried like order emails, then the alert is failed", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        brevo.down = true;
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        await restock(5);
+        expect((await notifications("failure"))[0]!.status).toBe("failure");
+
+        for (let i = 0; i < 4; i++) await retryFailedEmails(container);
+        expect(await statuses()).toEqual({ "one@example.com": "sending" }); // 5 of 6 tries used
+
+        await retryFailedEmails(container); // the last try
+        expect(await statuses()).toEqual({ "one@example.com": "failed" });
+
+        brevo.down = false;
+        await retryFailedEmails(container); // nothing left to retry
+        await sweepStockAlerts(container); // a failed alert is not picked up again
+        expect(brevo.sent).toHaveLength(0);
+        expect(await statuses()).toEqual({ "one@example.com": "failed" });
+      });
+
+      it("back-in-stock email: a retry that works marks the alert notified", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        brevo.down = true;
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        await restock(5);
+        await notifications("failure");
+
+        brevo.down = false;
+        await retryFailedEmails(container);
+        expect(await statuses()).toEqual({ "one@example.com": "notified" });
+        expect(brevo.sent).toHaveLength(1);
+      });
+
+      it("back-in-stock email: without the email connector the alert waits for the next run", async () => {
+        const container = getContainer();
+        const warn = jest.spyOn(container.resolve("logger"), "warn");
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        await restock(5);
+        expect(await statuses()).toEqual({ "one@example.com": "active" });
+        const warned = warn.mock.calls.map(([m]) => String(m)).filter((m) => /stock alert/.test(m));
+        expect(warned).toHaveLength(1);
+        expect(warned[0]).not.toContain("one@example.com"); // a count, never the address
+
+        await configureEmail(container);
+        await sweepStockAlerts(container); // the scheduled job
+        expect(await statuses(noneSending)).toEqual({ "one@example.com": "notified" });
+        expect(brevo.sent).toHaveLength(1);
+      });
+
+      it("back-in-stock email: an alert left in sending for a day becomes failed", async () => {
+        const container = getContainer();
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        const [row] = await demand.listStockAlerts({});
+        await demand.updateStockAlerts({ id: row!.id, status: "sending" }); // its event was lost
+
+        await sweepStockAlerts(container);
+        expect(await statuses()).toEqual({ "one@example.com": "sending" }); // still within a day
+
+        const later = Date.now() + 25 * 60 * 60 * 1000;
+        const now = jest.spyOn(Date, "now").mockReturnValue(later);
+        await sweepStockAlerts(container);
+        now.mockRestore();
+        expect(await statuses()).toEqual({ "one@example.com": "failed" });
+      });
+
+      it("store: a demand toggle that is off refuses new sign-ups and requests", async () => {
+        const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        const body = { variant_id: variantId, email: "one@example.com" };
+        const ask = { product_text: "Fingerprint lock", name: "Karim", phone: "01812345678" };
+        const flags = async () =>
+          (await api.get("/store/settings/storefront", { headers: store })).data.storefront.demand;
+        expect(await flags()).toEqual({ notify_me: true, product_requests: true }); // never set
+
+        const row = await settings.createShopSettings({
+          key: "demand",
+          value: { notify_me: false, product_requests: true },
+        });
+        const refused = await alert(body);
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toBe("Stock alerts are turned off for this shop");
+        expect((await request(ask)).status).toBe(201);
+        expect(await demand.listStockAlerts({})).toHaveLength(0);
+        expect(await flags()).toEqual({ notify_me: false, product_requests: true });
+
+        await settings.updateShopSettings({
+          id: row.id,
+          value: { notify_me: true, product_requests: false },
+        });
+        expect((await alert(body)).status).toBe(201);
+        const refusedRequest = await request(ask);
+        expect(refusedRequest.status).toBe(400);
+        expect(refusedRequest.data.message).toBe("Product requests are turned off for this shop");
+        expect(await demand.listProductRequests({})).toHaveLength(1);
+        expect(await flags()).toEqual({ notify_me: true, product_requests: false });
       });
     });
   },

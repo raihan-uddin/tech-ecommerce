@@ -3,7 +3,7 @@ import { model } from "@medusajs/framework/utils";
 // data-model.md §2.6: notify me (stock alerts) and request this product. Both hold customer
 // contact details (PII): only admin routes with `demand.view` return them, never a store route.
 
-export const ALERT_STATUSES = ["active", "sending", "notified", "cancelled"] as const;
+export const ALERT_STATUSES = ["active", "sending", "notified", "failed", "cancelled"] as const;
 export type AlertStatus = (typeof ALERT_STATUSES)[number];
 export const REQUEST_STATUSES = ["open", "called", "fulfilled", "closed"] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
@@ -12,7 +12,8 @@ export const LOCALES = ["en", "bn"] as const;
 /**
  * One "notify me" sign-up. `active` → `sending` when the variant is back in stock (the
  * back-in-stock subscriber emits `demand.stock_alert.back_in_stock`) → `notified` once the
- * email provider has sent it. One active alert per variant and email.
+ * email provider has sent it, or `failed` when the last retry failed (#496). One active alert
+ * per variant and email.
  */
 export const StockAlert = model
   .define("stock_alert", {

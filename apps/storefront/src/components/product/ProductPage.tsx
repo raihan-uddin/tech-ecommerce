@@ -37,6 +37,7 @@ import { indexableLocales, productIndexable, toCardProduct } from "../../lib/cat
 import { listCategories } from "../../lib/data/categories.ts";
 import { getProduct, listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
+import { demandFlags } from "../../lib/demand.ts";
 import { routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { NoPhoto, ProductGrid } from "../ProductGrid.tsx";
@@ -173,6 +174,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     <span className="text-caption text-fg-secondary"> {t("perMetre")}</span>
   ) : null;
   const fees = storefront?.delivery;
+  const demand = demandFlags(storefront?.demand);
   const fee = (amount: number | undefined) =>
     amount === undefined ? undefined : amount === 0 ? t("free") : formatPrice(amount);
   const total = p.images.length;
@@ -365,6 +367,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             <NextIntlClientProvider messages={{ stock: messages.stock, cart: messages.cart }}>
               <OutOfStockPanel
                 variantId={p.variantId}
+                notify={demand.notify}
+                request={demand.request}
                 product={{
                   title: p.title,
                   ...(p.price !== null
@@ -428,7 +432,12 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                     </ul>
                   </section>
                 ) : (
-                  <NothingSimilar variantId={p.variantId} product={{ title: p.title }} />
+                  <NothingSimilar
+                    variantId={p.variantId}
+                    product={{ title: p.title }}
+                    alsoNotify={demand.notify}
+                    request={demand.request}
+                  />
                 )}
               </OutOfStockPanel>
             </NextIntlClientProvider>

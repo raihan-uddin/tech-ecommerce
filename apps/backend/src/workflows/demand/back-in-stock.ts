@@ -10,12 +10,16 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
 import { DEMAND_MODULE } from "../../modules/demand";
+import { INTEGRATIONS_MODULE } from "../../modules/integrations";
+import type IntegrationsModuleService from "../../modules/integrations/service";
 import type DemandModuleService from "../../modules/demand/service";
 import { DEMAND_EVENTS } from "./store-demand";
 
 // When stock arrives (#324, #185): active alerts of variants that now have stock become
 // `sending`, and one `demand.stock_alert.back_in_stock {id}` event per alert is emitted, oldest
-// sign-up first. The email provider (integrations) sends it and marks the alert `notified`.
+// sign-up first. The `demand-back-in-stock-email` subscriber queues the email; the email provider
+// marks the alert `notified`, or `failed` after the last retry (#496). While the email connector
+// is not configured the alerts stay `active`; the `retry-failed-emails` job runs this again.
 // Alerts exist only while people wait for stock, so "has active alerts and now has stock" is the
 // 0 → >0 change; once marked, an alert is not active, so a second stock update sends nothing.
 
@@ -69,8 +73,19 @@ const markStep = createStep(
       ...new Set(alerts.map((a) => a.variant_id)),
     ]);
     const ids = alerts.filter((a) => (stock.get(a.variant_id) ?? 0) > 0).map((a) => a.id);
-    if (ids.length)
-      await demand.updateStockAlerts({ selector: { id: ids }, data: { status: "sending" } });
+    if (!ids.length) return new StepResponse([] as string[], [] as string[]);
+    const email = await container
+      .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+      .getConfig("email");
+    if (!email) {
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(
+          `[demand] ${ids.length} stock alert(s) wait: the email connector is not configured in admin`,
+        );
+      return new StepResponse([] as string[], [] as string[]);
+    }
+    await demand.updateStockAlerts({ selector: { id: ids }, data: { status: "sending" } });
     return new StepResponse(ids, ids);
   },
   async (ids, { container }) => {

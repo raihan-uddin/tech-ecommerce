@@ -5,7 +5,7 @@
 import type { Text } from "./i18n";
 
 export type RequestStatus = "open" | "called" | "fulfilled" | "closed";
-export type AlertStatus = "active" | "sending" | "notified" | "cancelled";
+export type AlertStatus = "active" | "sending" | "notified" | "failed" | "cancelled";
 export type Stage = "new" | "called" | "done";
 
 export const STAGES: { stage: Stage; label: Text; color: "orange" | "blue" | "green" }[] = [
@@ -36,11 +36,12 @@ export function requestStatusFilter(stage: Stage | "all"): string | undefined {
 
 export const ALERT_STATUS: Record<
   AlertStatus,
-  { label: Text; color: "orange" | "green" | "grey" }
+  { label: Text; color: "orange" | "green" | "red" | "grey" }
 > = {
   active: { label: { en: "Waiting", bn: "অপেক্ষায়" }, color: "orange" },
   sending: { label: { en: "Sending", bn: "পাঠানো হচ্ছে" }, color: "orange" },
   notified: { label: { en: "Notified", bn: "জানানো হয়েছে" }, color: "green" },
+  failed: { label: { en: "Email failed", bn: "ইমেইল যায়নি" }, color: "red" },
   cancelled: { label: { en: "Cancelled", bn: "বাতিল" }, color: "grey" },
 };
 

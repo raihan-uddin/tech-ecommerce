@@ -12,6 +12,8 @@ import { href } from "../../../lib/catalog/categories.ts";
 import { filterEntries, hasFilters, parseFilters } from "../../../lib/catalog/filters.ts";
 import { listingQuery, parseListing, type ListingState } from "../../../lib/catalog/listing.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
+import { getStorefrontSettings } from "../../../lib/data/settings.ts";
+import { demandFlags } from "../../../lib/demand.ts";
 import { routes } from "../../../lib/routes.ts";
 import { parseQuery, searchProducts } from "../../../lib/search.ts";
 
@@ -39,13 +41,15 @@ export default async function SearchPage({ params, searchParams }: Props) {
   if (!state) notFound();
   const q = parseQuery(query.q);
   const filters = parseFilters(query);
-  const [t, tCategory, tCommon, tProduct, messages] = await Promise.all([
+  const [t, tCategory, tCommon, tProduct, messages, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "search" }),
     getTranslations({ locale, namespace: "category" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "product" }),
     getMessages({ locale }),
+    getStorefrontSettings(),
   ]);
+  const canRequest = demandFlags(storefront?.demand).request;
   const result = q ? await searchProducts(q, state, filters) : null;
   if (result && state.page > result.totalPages) notFound();
   const basePath = href(routes.search, locale);
@@ -105,12 +109,16 @@ export default async function SearchPage({ params, searchParams }: Props) {
         <section className="flex flex-col items-center gap-3 rounded-card border border-line-default bg-surface-card p-8 text-center">
           <IconSearch size={24} className="text-fg-muted" />
           <h2 className="text-h3 text-fg-primary">{t("emptyTitle", { q })}</h2>
-          <p className="max-w-prose text-body text-fg-secondary">{t("emptyText")}</p>
-          <NextIntlClientProvider messages={{ stock: messages.stock }}>
-            <RequestProductButton productText={q} buttonProps={{ variant: "primary" }}>
-              {t("request")}
-            </RequestProductButton>
-          </NextIntlClientProvider>
+          <p className="max-w-prose text-body text-fg-secondary">
+            {canRequest ? t("emptyText") : t("emptyTextNoRequest")}
+          </p>
+          {canRequest ? (
+            <NextIntlClientProvider messages={{ stock: messages.stock }}>
+              <RequestProductButton productText={q} buttonProps={{ variant: "primary" }}>
+                {t("request")}
+              </RequestProductButton>
+            </NextIntlClientProvider>
+          ) : null}
         </section>
       ) : (
         <div

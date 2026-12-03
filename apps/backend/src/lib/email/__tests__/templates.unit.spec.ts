@@ -1,5 +1,11 @@
 import { contactLines } from "../order-emails";
-import { renderEmail, renderPasswordReset, TEMPLATES, type OrderEmailData } from "../templates";
+import {
+  renderBackInStock,
+  renderEmail,
+  renderPasswordReset,
+  TEMPLATES,
+  type OrderEmailData,
+} from "../templates";
 
 const base: OrderEmailData = {
   locale: "en",
@@ -183,5 +189,40 @@ describe("password reset email (#213, #216)", () => {
     });
     expect(bnMail.subject).toBe("আপনার পাসওয়ার্ড রিসেট করুন");
     expect(bnMail.text).toContain("উপেক্ষা করুন");
+  });
+});
+
+describe("back-in-stock email", () => {
+  const product = {
+    title: "Hikvision <DS-2CD1023G0E-I>",
+    price: 125000,
+    url: "https://shop.example.test/hikvision-ds-2cd1023g0e-i",
+  };
+
+  it("has the product, price, link and the 'you asked' line in EN and বাংলা", () => {
+    const en = renderBackInStock({ locale: "en", store: base.store, product });
+    expect(en.subject).toBe("Back in stock: Hikvision <DS-2CD1023G0E-I>");
+    expect(en.text).toContain("Price: ৳1,25,000");
+    expect(en.text).toContain(`View product: ${product.url}`);
+    expect(en.text).toContain("You asked us to email you");
+    expect(en.text).toContain("Hotline: 01900000000");
+    expect(en.html).toContain("Hikvision &#60;DS-2CD1023G0E-I&#62;"); // escaped
+
+    const bnMail = renderBackInStock({ locale: "bn", store: base.store, product });
+    expect(bnMail.subject).toBe("স্টকে এসেছে: Hikvision <DS-2CD1023G0E-I>");
+    expect(bnMail.text).toContain("দাম: ৳1,25,000");
+    expect(bnMail.text).toContain("আপনি অনুরোধ করেছিলেন");
+    expect(bnMail.html).toContain('lang="bn"');
+    expect(`${bnMail.subject}${bnMail.text}`).not.toMatch(/[০-৯]/);
+  });
+
+  it("leaves the price out for a call-for-price product", () => {
+    const m = renderBackInStock({
+      locale: "en",
+      store: base.store,
+      product: { ...product, price: null },
+    });
+    expect(m.text).not.toContain("Price");
+    expect(m.text).not.toContain("৳");
   });
 });

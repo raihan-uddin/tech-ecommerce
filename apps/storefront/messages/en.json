@@ -185,6 +185,8 @@
   "stock": {
     "outTitle": "Out of stock right now",
     "outText": "Get an email the moment it's back, or ask us to source it for you.",
+    "outTextNotify": "Get an email the moment it's back.",
+    "outTextRequest": "Ask us to source it for you.",
     "notifyMe": "Notify me when available",
     "notifyShort": "Notify me",
     "notifyTitle": "Get an email when it's back",
@@ -233,6 +235,7 @@
     "prompt": "Type a product name, brand or model number in the search box.",
     "emptyTitle": "No products found for “{q}”",
     "emptyText": "Check the spelling, try a shorter model number, or ask us to source it for you.",
+    "emptyTextNoRequest": "Check the spelling or try a shorter model number.",
     "request": "Request this product",
     "bestMatch": "Best match"
   },

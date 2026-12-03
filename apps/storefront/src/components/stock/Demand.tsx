@@ -93,6 +93,8 @@ export interface RequestProductProps {
   product?: { title: string; lastPrice?: string; image?: ReactNode };
   /** Pre-filled free text (the search query). */
   productText?: string;
+  /** Offer "also notify me"; false when the shop turned Notify me off. */
+  alsoNotify?: boolean;
 }
 
 /** Request this product form (S-03), with the validation (S-06 #4) and sent (S-06 #3) states. */
@@ -100,6 +102,7 @@ function RequestForm({
   variantId,
   product,
   productText,
+  alsoNotify = true,
   onDone,
 }: RequestProductProps & { onDone: () => void }) {
   const t = useTranslations("stock");
@@ -182,7 +185,9 @@ function RequestForm({
         <Input name="company" autoComplete="organization" label={t("company")} />
       </div>
       <Input name="note" label={t("note")} placeholder={t("notePlaceholder")} />
-      {variantId ? <Checkbox name="also_notify" value="1" label={t("alsoNotify")} /> : null}
+      {variantId && alsoNotify ? (
+        <Checkbox name="also_notify" value="1" label={t("alsoNotify")} />
+      ) : null}
       {state.status === "failed" ? (
         <Alert variant="error" live>
           {t("failed")}
@@ -230,21 +235,34 @@ export function RequestProductButton({
 /**
  * Out-of-stock buy box (S-02 235:10507): Notify me (inline form) and Request this product
  * (modal), then the similar-in-stock list (`children`). Phones get both actions in a sticky bar
- * above the bottom navigation (S-05).
+ * above the bottom navigation (S-05). `notify` and `request` are the shop's demand switches
+ * (admin settings): an action that is off is not shown.
  */
 export function OutOfStockPanel({
   variantId,
   product,
+  notify = true,
+  request = true,
   children,
 }: {
   variantId: string;
   product: RequestProductProps["product"];
+  notify?: boolean;
+  request?: boolean;
   children?: ReactNode;
 }) {
   const t = useTranslations("stock");
   const [notifyOpen, setNotifyOpen] = useState(false);
   const formRegion = useRef<HTMLDivElement>(null);
   const regionId = useId();
+  const outText =
+    notify && request
+      ? t("outText")
+      : notify
+        ? t("outTextNotify")
+        : request
+          ? t("outTextRequest")
+          : null;
   const showNotify = () => {
     setNotifyOpen(true);
     // After render: bring the form into view and focus its first field.
@@ -262,10 +280,10 @@ export function OutOfStockPanel({
           </span>
           <div className="flex flex-col gap-0.5">
             <p className="text-h4 text-fg-primary">{t("outTitle")}</p>
-            <p className="text-body text-fg-secondary">{t("outText")}</p>
+            {outText ? <p className="text-body text-fg-secondary">{outText}</p> : null}
           </div>
         </div>
-        {notifyOpen ? null : (
+        {notifyOpen || !notify ? null : (
           <Button
             block
             size="lg"
@@ -280,47 +298,63 @@ export function OutOfStockPanel({
         <div id={regionId} ref={formRegion} hidden={!notifyOpen}>
           {notifyOpen ? <NotifyForm variantId={variantId} /> : null}
         </div>
-        <RequestProductButton
-          variantId={variantId}
-          product={product}
-          buttonProps={{ block: true, size: "lg" }}
-        >
-          {/* Long label: wrap on phones instead of widening the page. */}
-          <span className="whitespace-normal">{t("requestCta")}</span>
-        </RequestProductButton>
+        {request ? (
+          <RequestProductButton
+            variantId={variantId}
+            product={product}
+            alsoNotify={notify}
+            buttonProps={{ block: true, size: "lg" }}
+          >
+            {/* Long label: wrap on phones instead of widening the page. */}
+            <span className="whitespace-normal">{t("requestCta")}</span>
+          </RequestProductButton>
+        ) : null}
       </div>
       {children}
 
-      <div className="fixed inset-x-0 bottom-16 z-30 flex gap-2.5 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
-        <Button className="flex-1" icon={<IconBell size={18} />} onClick={showNotify}>
-          {t("notifyShort")}
-        </Button>
-        <RequestProductButton
-          variantId={variantId}
-          product={product}
-          buttonProps={{ variant: "accent", className: "flex-1" }}
-        >
-          {t("requestShort")}
-        </RequestProductButton>
-      </div>
+      {notify || request ? (
+        <div className="fixed inset-x-0 bottom-16 z-30 flex gap-2.5 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
+          {notify ? (
+            <Button className="flex-1" icon={<IconBell size={18} />} onClick={showNotify}>
+              {t("notifyShort")}
+            </Button>
+          ) : null}
+          {request ? (
+            <RequestProductButton
+              variantId={variantId}
+              product={product}
+              alsoNotify={notify}
+              buttonProps={{ variant: "accent", className: "flex-1" }}
+            >
+              {t("requestShort")}
+            </RequestProductButton>
+          ) : null}
+        </div>
+      ) : null}
     </>
   );
 }
 
-/** "Nothing similar in stock" (S-06 #7). */
+/** "Nothing similar in stock" (S-06 #7). `request` off: the notice without the request offer. */
 export function NothingSimilar({
   variantId,
   product,
-}: Pick<RequestProductProps, "variantId" | "product">) {
+  alsoNotify,
+  request = true,
+}: Pick<RequestProductProps, "variantId" | "product" | "alsoNotify"> & { request?: boolean }) {
   const t = useTranslations("stock");
   return (
     <div className="flex flex-col items-center gap-2 rounded-xl border border-line-default bg-surface-card p-5 text-center">
       <IconPackage size={24} className="text-fg-muted" />
       <p className="text-body font-semibold text-fg-primary">{t("nothingSimilar")}</p>
-      <p className="text-body text-fg-secondary">{t("nothingSimilarText")}</p>
-      <RequestProductButton variantId={variantId} product={product}>
-        {t("requestTitle")}
-      </RequestProductButton>
+      {request ? (
+        <>
+          <p className="text-body text-fg-secondary">{t("nothingSimilarText")}</p>
+          <RequestProductButton variantId={variantId} product={product} alsoNotify={alsoNotify}>
+            {t("requestTitle")}
+          </RequestProductButton>
+        </>
+      ) : null}
     </div>
   );
 }

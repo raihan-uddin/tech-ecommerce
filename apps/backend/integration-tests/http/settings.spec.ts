@@ -120,6 +120,7 @@ medusaIntegrationTestRunner({
         expect(res.data).toEqual({
           storefront: {
             analytics: { ga4_measurement_id: null },
+            demand: { notify_me: true, product_requests: true },
             delivery: {
               inside_dhaka: delivery.insideDhaka,
               outside_dhaka: delivery.outsideDhaka,
