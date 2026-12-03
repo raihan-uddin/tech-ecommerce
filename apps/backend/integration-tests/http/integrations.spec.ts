@@ -1,0 +1,120 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { INTEGRATIONS_MODULE } from "../../src/modules/integrations";
+import type IntegrationsModuleService from "../../src/modules/integrations/service";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+// Obviously fake test value (no provider prefix); no real key is ever used in tests.
+const API_KEY = "test-api-key-0000000000000000-ABCD";
+const VALUES = {
+  provider: "brevo",
+  mode: "sandbox",
+  api_key: API_KEY,
+  from_email: "orders@example.test",
+  from_name: "Shop",
+};
+
+type Field = { key: string; value: string | null };
+const field = (data: { integration: { fields: Field[] } }, key: string) =>
+  data.integration.fields.find((f) => f.key === key)!.value;
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("integrations connector store (#432)", () => {
+      const call = (method: "get" | "post", path: string, headers: object, body?: object) =>
+        method === "get"
+          ? api.get(path, { headers, validateStatus: () => true })
+          : api.post(path, body, { headers, validateStatus: () => true });
+
+      beforeEach(async () => {
+        await seedRoles(getContainer());
+      });
+
+      it("saves the key encrypted, masks it everywhere and audits without the value", async () => {
+        const container = getContainer();
+        const { headers, user } = await staffUser(container, "owner");
+
+        const saved = await call("post", "/admin/integrations/email", headers, { values: VALUES });
+        expect(saved.status).toBe(200);
+        expect(saved.data.integration).toMatchObject({ slug: "email", configured: true });
+        expect(field(saved.data, "api_key")).toBe("••••ABCD");
+
+        const list = await call("get", "/admin/integrations", headers);
+        expect(list.data.integrations).toEqual([
+          expect.objectContaining({ slug: "email", name: expect.any(String), configured: true }),
+        ]);
+        const one = await call("get", "/admin/integrations/email", headers);
+        for (const res of [saved, list, one]) {
+          expect(JSON.stringify(res.data)).not.toContain("0000000000000000");
+        }
+
+        // Stored as ciphertext; the server-side reader decrypts it.
+        const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+        const row = await service.getRow("email");
+        expect(row!.credentials!.api_key).toMatch(/^enc:v1:/);
+        expect(JSON.stringify(row)).not.toContain(API_KEY);
+        expect((await service.getConfig("email"))!.values.api_key).toBe(API_KEY);
+
+        // Exactly one audit entry: ours (names only). The core-write middleware skips this route.
+        await new Promise((r) => setTimeout(r, 500)); // core-write entries are written after the response
+        const entries = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({});
+        const ours = entries.filter((e) => JSON.stringify(e).includes("integration"));
+        expect(ours).toHaveLength(1);
+        const entry = ours[0];
+        expect(entry).toMatchObject({ action: "integration.update", entity_id: "email" });
+        expect(entry).toMatchObject({ actor_user_id: user.id, actor_role: "owner" });
+        expect(entry!.after).toMatchObject({ mode: "sandbox", rotated_fields: ["api_key"] });
+        expect(JSON.stringify(entries)).not.toContain("0000000000000000");
+        expect(JSON.stringify(entries)).not.toContain("enc:v");
+      });
+
+      it("keeps the key when the secret is blank", async () => {
+        const { headers } = await staffUser(getContainer(), "owner");
+        await call("post", "/admin/integrations/email", headers, { values: VALUES });
+        const kept = await call("post", "/admin/integrations/email", headers, {
+          values: { api_key: "", from_name: "Shop 2" },
+        });
+        expect(kept.status).toBe(200);
+        expect(field(kept.data, "api_key")).toBe("••••ABCD");
+        expect(field(kept.data, "from_name")).toBe("Shop 2");
+        const service = getContainer().resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+        expect((await service.getConfig("email"))!.values.api_key).toBe(API_KEY);
+      });
+
+      it("refuses bad input without saving anything", async () => {
+        const { headers } = await staffUser(getContainer(), "owner");
+        const post = (body: object) => call("post", "/admin/integrations/email", headers, body);
+        expect((await post({ values: { from_email: "nope" } })).status).toBe(400);
+        expect((await post({ values: { password: "x" } })).status).toBe(400);
+        expect((await post({ values: { mode: 1 } })).status).toBe(400);
+        expect((await post({ surprise: 1 })).status).toBe(400);
+        expect(
+          (await call("post", "/admin/integrations/bkash", headers, { values: {} })).status,
+        ).toBe(404);
+        const service = getContainer().resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+        expect(await service.getRow("email")).toBeNull();
+        expect(await service.getConfig("email")).toBeNull();
+      });
+
+      it("enforces integrations.keys.view_status / integrations.keys.edit", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager"); // view status only
+        const sales = await staffUser(container, "sales_showroom"); // neither
+        expect((await call("get", "/admin/integrations", manager.headers)).status).toBe(200);
+        expect(
+          (await call("post", "/admin/integrations/email", manager.headers, { values: VALUES }))
+            .status,
+        ).toBe(403);
+        expect((await call("get", "/admin/integrations", sales.headers)).status).toBe(403);
+        expect((await call("get", "/admin/integrations/email", sales.headers)).status).toBe(403);
+      });
+    });
+  },
+});

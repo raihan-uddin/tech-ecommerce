@@ -112,7 +112,7 @@
 | Kind | Items |
 |---|---|
 | Launch use | the email provider (Brevo or Resend free tier) for order emails, demand notices and staff invites. Later: social login keys, gateways, couriers, SMS. |
-| Service | `getConfig(slug)` (server-only, decrypted with `APP_ENCRYPTION_KEY`), `setConfig`, `testConnection` |
+| Service | `getConfig(slug)` (server-only, decrypted with `SETTINGS_ENCRYPTION_KEY`); writes through the `update-integration-connector` workflow (secrets encrypted in the route, so only ciphertext reaches the workflow) |
 | Admin API | `GET /admin/integrations` (`integrations.keys.view_status`: status only, secrets masked `••••1234`); `POST /admin/integrations/:slug` (`integrations.keys.edit`; write-only secret fields; audited without the values); `POST /admin/integrations/:slug/test` |
 | Notification provider | a Medusa notification provider `email-brevo` (or `email-resend`) that reads its key from this store at send time. Order emails: `order.placed`, `order.canceled`, `order.fulfillment_created` (tracking number), COD confirmation; templates are code (React Email or MJML) with EN + বাংলা |
 | Admin UI | settings route `Integrations` (email card only at launch) |

@@ -7,6 +7,7 @@ import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
+import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { z } from "@medusajs/framework/zod";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
@@ -95,6 +96,11 @@ export default defineMiddlewares({
       matcher: "/admin/variants/:id/cost",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetCostBody)],
+    },
+    {
+      matcher: "/admin/integrations/:slug",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateConnectorBody)],
     },
     {
       matcher: "/admin/demand/alerts/:id",

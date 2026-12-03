@@ -112,6 +112,8 @@ export default defineConfig({
     { resolve: "./src/modules/staff-rbac" },
     // Append-only audit log (data-model.md §2.10); our own, not Medusa Enterprise audit.
     { resolve: "./src/modules/audit-log" },
+    // Encrypted integration keys (#432)
+    { resolve: "./src/modules/integrations" },
     // Business details and store rules (data-model.md §2.8).
     { resolve: "./src/modules/shop-settings" },
     {
