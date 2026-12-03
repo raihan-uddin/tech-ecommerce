@@ -109,7 +109,7 @@ function Kpis() {
     { label: "People waiting · অপেক্ষায়", value: s?.alerts_active },
     { label: "New requests · নতুন অনুরোধ", value: s?.requests_open },
     { label: "Called back · কল করা হয়েছে", value: s?.requests_called },
-    { label: "New in 7 days · ৭ দিনে নতুন", value: s?.created_last_7d },
+    { label: "New in 7 days · 7 দিনে নতুন", value: s?.created_last_7d },
   ];
   return (
     <div className="grid grid-cols-2 gap-3 px-6 py-4 md:grid-cols-4">
