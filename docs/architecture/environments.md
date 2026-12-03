@@ -36,7 +36,7 @@ flowchart LR
 - **Ingress: Cloudflare Tunnel** (`cloudflared` container, free). The host opens **no inbound HTTP ports**; only SSH (key-only, named users, #123) is reachable, limited to our IPs where the host allows. This works the same on any VPS, on Oracle Cloud and even behind NAT, with no certificate on the host (TLS ends at Cloudflare, and the tunnel is encrypted). It replaces the Caddy-with-origin-certificate option. Caddy stays inside for host and path routing.
 - Services and limits: see ADR 0006 §7 (8 GB and 24 GB columns). All services have `restart: always`, healthchecks, named volumes, and `logging: json-file` with rotation (10 MB × 5).
 - Multi-arch: CI builds `linux/amd64` and `linux/arm64` images. Third-party images (postgres, redis/valkey, getmeili/meilisearch, caddy, cloudflare/cloudflared, axllent/mailpit) are pinned by version tag and digest.
-- Compose files: `infra/compose.yaml` (base, shared with local and CI), `infra/compose.prod.yaml` (limits, tunnel, backups), `infra/compose.staging.yaml` (smaller limits, project name, staging hostnames). Production runs with `docker compose -p tmebd-prod -f compose.yaml -f compose.prod.yaml --env-file /srv/tmebd-prod/.env up -d`.
+- Compose file: one `infra/compose.prod.yaml` for staging and production; the env file sets the project name, hostnames and memory limits. Local development keeps the root `compose.yaml` (services only). `infra/scripts/deploy.sh` runs it as `docker compose -p <project> -f releases/<version>/infra/compose.prod.yaml --env-file /srv/<project>/.env up -d --wait`. Runbook: `infra/README.md`.
 
 ## 3. Configuration and secrets
 Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot secrets) → **admin settings in the DB** (business details, theme, flags, and integration keys encrypted).
@@ -44,7 +44,7 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 ### 3.1 Server env file (`/srv/tmebd-<env>/.env`, mode 600, owned by the deploy user, never in git)
 | Variable | Used by | Notes |
 |---|---|---|
-| `CLIENT_ID=tmebd` | all | selects `clients/tmebd/` for seeding |
+| `CLIENT=tmebd` | all | selects `clients/tmebd/` (same variable as local dev and CI) |
 | `NODE_ENV`, `APP_ENV` (`staging`\|`production`) | all | |
 | `POSTGRES_PASSWORD`, `MEDUSA_DB_PASSWORD`, `PAYLOAD_DB_PASSWORD` | postgres, apps | separate DB users per database |
 | `DATABASE_URL` (Medusa), `PAYLOAD_DATABASE_URL` | apps | built from the above |
@@ -81,18 +81,18 @@ In the team password manager (a free tier such as Bitwarden Free or the client's
 flowchart LR
     PR["PR to main<br/>CI: lint, typecheck, tests,<br/>build tmebd + arvex"] -->|owner merges| M[main]
     M -->|tag vX.Y.Z| CI["GitHub Actions: buildx multi-arch<br/>backend image (shared)<br/>storefront image per client"]
-    CI --> REL["Images as .tar.zst assets<br/>on the GitHub Release vX.Y.Z"]
+    CI --> REL["Images in GHCR (private)<br/>tagged vX.Y.Z"]
     REL --> STG["staging: deploy.sh vX.Y.Z<br/>backup → migrate → up → smoke test"]
     STG -->|owner OK| PRD["production: deploy.sh vX.Y.Z"]
 ```
-- **Image transport:** images are attached to the GitHub Release as compressed tarballs, and the host's `infra/deploy.sh` downloads them with a read-only fine-grained token and runs `docker load`. We avoid GHCR because private package storage on the free plan is small (**unverified exact quota**). Release assets need no registry. If the repo becomes public or GHCR's free quota is enough, switch to `docker pull` (one line in the script).
-- `deploy.sh <version>` on the host (run by a named DevOps user over SSH; the script name is not `pnpm deploy`, which is a built-in pnpm command):
+- **Image transport (owner-approved, 3 Dec 2026): GHCR.** `.github/workflows/release.yml` pushes the images to the repo's private GHCR packages; the host pulls them with a classic token that has only `read:packages`. GitHub's billing docs: "Container image storage and bandwidth for the Container registry is currently free", with at least one month's notice before any change (the 500 MB / 1 GB free Packages quota applies to the other package types). If that ever changes, fall back to image tarballs on the GitHub Release (`docker save` / `docker load`).
+- `infra/scripts/deploy.sh <env-dir> <version>` on the host (run by a named DevOps user over SSH; the script name is not `pnpm deploy`, which is a built-in pnpm command):
   1. pre-deploy `pg_dump` of both DBs to R2 (§5)
-  2. load images
-  3. run Medusa migrations: `docker compose run --rm medusa-server npx medusa db:migrate`
-  4. run Payload migrations: `docker compose run --rm storefront payload migrate`
-  5. `docker compose up -d` (server, worker, storefront)
-  6. smoke test: `/health`, home, one PDP, add to cart
+  2. pull images
+  3. run Medusa migrations: `docker compose run --rm medusa-server medusa db:migrate`
+  4. run Payload migrations (added with the storefront image)
+  5. `docker compose up -d --wait` (server, worker, storefront)
+  6. smoke test through Caddy: `/health` and `/ready` (home, one PDP and add to cart once the storefront exists)
   7. on failure, redeploy the previous version tag; DB rollback = restore the pre-deploy dump (runbook #28)
 - Expected downtime: a few seconds while containers restart. Cloudflare keeps serving cached pages. Zero-downtime deploys are left out.
 - **Arm64 builds:** CI uses QEMU emulation through buildx (slow but free), or native arm64 runners if the plan provides them (**unverified** for private repos).
@@ -158,9 +158,10 @@ Staging and production of one client share only the host (when they do). Each ha
 | Medusa server/worker split, `medusa user`, `db:migrate` | see ADR 0002 sources | docs v2.23.1 |
 | Payload production migrations | https://payloadcms.com/docs/v3/database/migrations.md | v3 docs |
 | Next.js standalone output for Docker | https://nextjs.org/docs/app/api-reference/config/next-config-js/output | 1 Dec 2026 |
+| GHCR container storage and bandwidth currently free | https://docs.github.com/en/billing/concepts/product-billing/github-packages | checked 3 Dec 2026 |
 
 **Unverified:**
 - Cloudflare Tunnel free-plan terms. Widely documented as free, but not re-checked this round.
 - Oracle Cloud Always Free ARM capacity and region availability.
-- GitHub free-plan Packages quota and arm64 runners for private repos.
+- Native arm64 runners for private repos (arm64 images are built with QEMU on amd64 runners meanwhile).
 - Free-tier limits of the email (Brevo/Resend), uptime and error-tracking services.

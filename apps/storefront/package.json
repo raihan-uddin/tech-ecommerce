@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/copy-brand.ts && next dev",
+    "build": "node scripts/copy-brand.ts && next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "TN_TYPEGEN=1 next typegen && tsc --noEmit",

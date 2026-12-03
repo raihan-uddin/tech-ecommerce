@@ -3,7 +3,8 @@ import type { HttpTypes } from "@medusajs/types";
 import { storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
 
-const CATEGORY_FIELDS = "id,name,handle,parent_category_id,rank,*category_children";
+// metadata: icon, featured, name_bn (set in Medusa admin).
+const CATEGORY_FIELDS = "id,name,handle,parent_category_id,rank,metadata,*category_children";
 
 export async function listCategories(): Promise<HttpTypes.StoreProductCategory[]> {
   const res = await storeGet<HttpTypes.StoreProductCategoryListResponse>("/store/product-categories", {
