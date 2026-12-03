@@ -5,6 +5,7 @@ import { z } from "zod";
 import { clientSchema, type Client, type FeatureFlag } from "./schema.ts";
 
 export { clientSchema, featureFlagsSchema, type Client, type FeatureFlag } from "./schema.ts";
+export * from "./settings.ts";
 
 /** Repo-level `clients/` folder. */
 export const defaultClientsDir = fileURLToPath(new URL("../../../clients/", import.meta.url));
