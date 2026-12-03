@@ -57,8 +57,7 @@
   "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Cooper-Series/5MP/HAC-T1A21-U-IL-A",
   "confidence": "high",
   "discontinued": false,
-  "notes": "P = PAL version of HAC-T1A21-U-IL-A. Dahua's datasheet says the XVR firmware must be V4.001.0000004.1.R.220323 or later to use the Smart Dual Light function. Lens (2.8 or 3.6 mm) is not specified in the ERP.",
-  "erp_sell_price": "1550.00"
+  "notes": "P = PAL version of HAC-T1A21-U-IL-A. Dahua's datasheet says the XVR firmware must be V4.001.0000004.1.R.220323 or later to use the Smart Dual Light function. Lens (2.8 or 3.6 mm) is not specified in the ERP."
  },
  {
   "id": 926,
@@ -89,8 +88,7 @@
   "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Cooper-Series/5MP/HAC-B1A21-U-IL-A",
   "confidence": "high",
   "discontinued": false,
-  "notes": "P = PAL version of HAC-B1A21-U-IL-A. Lens size not specified in the ERP.",
-  "erp_sell_price": "1250.00"
+  "notes": "P = PAL version of HAC-B1A21-U-IL-A. Lens size not specified in the ERP."
  },
  {
   "id": 1437,
@@ -122,8 +120,7 @@
   "source_url": "https://www.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC3612LB-AF28K-DL/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP calls it a 'dome'; Uniview classifies it as a turret. Do not confuse with IPC3612LB-AF28K-DL2 (different model).",
-  "erp_sell_price": "2850.00"
+  "notes": "ERP calls it a 'dome'; Uniview classifies it as a turret. Do not confuse with IPC3612LB-AF28K-DL2 (different model)."
  },
  {
   "id": 1427,
@@ -155,8 +152,7 @@
   "source_url": "https://www.imou.com/en/product/specs/ranger2-pro-3mp",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "The ERP name gives no resolution. Imou sells Ranger 2 Pro in 3MP (IPC-S2EP-3R1S) and 5MP versions, both with a 3.6 mm lens. The 3MP version was chosen based on the price point. Confirm with the box label.",
-  "erp_sell_price": "2330.00"
+  "notes": "The ERP name gives no resolution. Imou sells Ranger 2 Pro in 3MP (IPC-S2EP-3R1S) and 5MP versions, both with a 3.6 mm lens. The 3MP version was chosen based on the price point. Confirm with the box label."
  },
  {
   "id": 1106,
@@ -188,8 +184,7 @@
   "source_url": "https://www.dahuasecurity.com/bd/products/Dedicated-Products/Project-Exclusive/Network-Cameras/DH-IPC-HDW1439V-A-IL",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Listed on Dahua Bangladesh's site under Project-Exclusive network cameras. Lens size not specified in the ERP.",
-  "erp_sell_price": "4220.00"
+  "notes": "Listed on Dahua Bangladesh's site under Project-Exclusive network cameras. Lens size not specified in the ERP."
  },
  {
   "id": 701,
@@ -220,8 +215,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC2122LB-SF28-A/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Uniview's shared IPC2122LB-SF28(40)-A page covers both lenses; specs given are for the 4.0 mm (SF40) variant. The image comes from the shared page and shows the same housing.",
-  "erp_sell_price": "1900.00"
+  "notes": "Uniview's shared IPC2122LB-SF28(40)-A page covers both lenses; specs given are for the 4.0 mm (SF40) variant. The image comes from the shared page and shows the same housing."
  },
  {
   "id": 1171,
@@ -253,8 +247,7 @@
   "source_url": "https://www.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC3614LB-AF28K-DL/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP calls it an eyeball; Uniview's main page calls it a turret (the US page says eyeball). Do not confuse with IPC3614LB-AF28K-DL2.",
-  "erp_sell_price": "3900.00"
+  "notes": "ERP calls it an eyeball; Uniview's main page calls it a turret (the US page says eyeball). Do not confuse with IPC3614LB-AF28K-DL2."
  },
  {
   "id": 38,
@@ -285,8 +278,7 @@
   "source_url": "https://www.dahuasecurity.com/products/All-Products/HDCVI-Recorders/Cooper-I-Series/XVR1B08-I=V2",
   "confidence": "high",
   "discontinued": true,
-  "notes": "Dahua's international site lists this page under Discontinued Products > HDCVI Recorders. A newer XVR1B08-I/T exists. The ERP title says '1U' but Dahua lists the unit as 197 × 203 × 41.5 mm (a compact case, not a full 19\" 1U rack).",
-  "erp_sell_price": "3350.00"
+  "notes": "Dahua's international site lists this page under Discontinued Products > HDCVI Recorders. A newer XVR1B08-I/T exists. The ERP title says '1U' but Dahua lists the unit as 197 × 203 × 41.5 mm (a compact case, not a full 19\" 1U rack)."
  },
  {
   "id": 1105,
@@ -318,8 +310,7 @@
   "source_url": "https://www.dahuasecurity.com/bd/products/Dedicated-Products/Project-Exclusive/Network-Cameras/DH-IPC-HFW1439TL1-A-IL",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Older Dahua datasheets for this model list 40 m or 50 m IR; the current Dahua Bangladesh page lists 30 m, which is used here.",
-  "erp_sell_price": "4300.00"
+  "notes": "Older Dahua datasheets for this model list 40 m or 50 m IR; the current Dahua Bangladesh page lists 30 m, which is used here."
  },
  {
   "id": 1318,
@@ -350,8 +341,7 @@
   "source_url": "https://www.uniview.com/Products/Analog_Cameras/Dolphin_Series/Dolphin_Series/UAC-T112-AF28-DL/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Uniview's shared UAC-T112-AF28(40)-DL page covers both lenses; specs given are for the 4.0 mm variant. The image comes from the shared page and shows the same housing.",
-  "erp_sell_price": "1180.00"
+  "notes": "Uniview's shared UAC-T112-AF28(40)-DL page covers both lenses; specs given are for the 4.0 mm variant. The image comes from the shared page and shows the same housing."
  },
  {
   "id": 1119,
@@ -385,8 +375,7 @@
   "source_url": "https://www.uniview.com/res/202405/11/20240511_1902277_%E3%80%90Datasheet%E3%80%91UNV%20NVR508-B%20Series%20Network%20Video%20Recorder20240411%EF%BC%88Public%EF%BC%89_990902_168459_0.pdf",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs are from Uniview's official NVR508-B series datasheet (2024). Older pages list 12 TB per disk and a 4 kg weight. ERP code 'NVR-64' is a placeholder. The image is Uniview's photo of the NVR508-16B, which shares the same chassis; no image is published for the 64B itself.",
-  "erp_sell_price": "45500.00"
+  "notes": "Specs are from Uniview's official NVR508-B series datasheet (2024). Older pages list 12 TB per disk and a 4 kg weight. ERP code 'NVR-64' is a placeholder. The image is Uniview's photo of the NVR508-16B, which shares the same chassis; no image is published for the 64B itself."
  },
  {
   "id": 649,
@@ -437,8 +426,7 @@
   "source_url": "https://www.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC3612LB-SF28-A/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP calls it a 'fixed dome'; Uniview's product page calls it a turret (some datasheets title it 'Fixed Dome').",
-  "erp_sell_price": "1900.00"
+  "notes": "ERP calls it a 'fixed dome'; Uniview's product page calls it a turret (some datasheets title it 'Fixed Dome')."
  },
  {
   "id": 1579,
@@ -468,8 +456,7 @@
   "source_url": "https://www.seguridadparati.com/storage/resources/pa/descarga/1781020831-ficha-tecnica-dahua-technology.pdf",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Specs are from the Dahua ECO series datasheet PDF hosted by a distributor (Seguridad Para Ti). No official dahuasecurity.com product page was found. The spec table pages of that PDF were corrupted, so lens size and FOV are not confirmed (a reseller lists 2.8 mm). No official image found.",
-  "erp_sell_price": "3050.00"
+  "notes": "Specs are from the Dahua ECO series datasheet PDF hosted by a distributor (Seguridad Para Ti). No official dahuasecurity.com product page was found. The spec table pages of that PDF were corrupted, so lens size and FOV are not confirmed (a reseller lists 2.8 mm). No official image found."
  },
  {
   "id": 1512,
@@ -502,8 +489,7 @@
   "source_url": "https://www.seguridadparati.com/storage/resources/pa/descarga/1782832536-ficha-tecnica-dahua-technology.pdf",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs are from Dahua's official ECO series datasheet PDF, hosted by a distributor; no dahuasecurity.com product page was found. No official image found. A reseller lists a 1/2.8\" sensor, but the Dahua datasheet says 1/3\".",
-  "erp_sell_price": "3000.00"
+  "notes": "Specs are from Dahua's official ECO series datasheet PDF, hosted by a distributor; no dahuasecurity.com product page was found. No official image found. A reseller lists a 1/2.8\" sensor, but the Dahua datasheet says 1/3\"."
  },
  {
   "id": 651,
@@ -535,8 +521,7 @@
   "source_url": "https://assets.hikvision.com/prd/public/all/doc/m000007721/DS-2CD1323G0E-I-C_Datasheet_20240828.pdf",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP calls it a 'mini dome'; Hikvision classifies it as a fixed turret. Specs are from Hikvision's official datasheet (2024, (C) revision). Hikvision's product page could not be fetched (it blocks automated requests), so no image URL was taken. A search snippet suggested the original non-(C) version may be marked discontinued on the global site while the (C) revision is current; this is not verified. Lens size not specified in the ERP.",
-  "erp_sell_price": "2800.00"
+  "notes": "ERP calls it a 'mini dome'; Hikvision classifies it as a fixed turret. Specs are from Hikvision's official datasheet (2024, (C) revision). Hikvision's product page could not be fetched (it blocks automated requests), so no image URL was taken. A search snippet suggested the original non-(C) version may be marked discontinued on the global site while the (C) revision is current; this is not verified. Lens size not specified in the ERP."
  },
  {
   "id": 713,
@@ -567,8 +552,7 @@
   "source_url": "https://www.uniview.com/Products/Analog_Cameras/Whale_Series/Whale_Series/UAC-T122-AF28M-W/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP calls it a 'mini dome'; Uniview classifies it as a turret. It uses white light only, with no IR.",
-  "erp_sell_price": "1500.00"
+  "notes": "ERP calls it a 'mini dome'; Uniview classifies it as a turret. It uses white light only, with no IR."
  },
  {
   "id": 548,
@@ -620,8 +604,7 @@
   "source_url": "https://www.uniview.com/res/202405/11/20240511_1902295_%E3%80%90Datasheet%E3%80%91UNV%20NVR301-S3%20Series%20Network%20Video%20Recorder20240206%EF%BC%88Public%EF%BC%89_990920_168459_0.pdf",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs are from Uniview's official NVR301-S3 series datasheet (2024). An older datasheet lists 8 TB max per HDD. The image is Uniview's photo of the NVR301-04S3, which shares the same chassis. Not to be confused with the PoE model NVR301-08S3-P8.",
-  "erp_sell_price": "5300.00"
+  "notes": "Specs are from Uniview's official NVR301-S3 series datasheet (2024). An older datasheet lists 8 TB max per HDD. The image is Uniview's photo of the NVR301-04S3, which shares the same chassis. Not to be confused with the PoE model NVR301-08S3-P8."
  },
  {
   "id": 1319,
@@ -652,8 +635,7 @@
   "source_url": "https://www.uniview.com/Products/Analog_Cameras/Dolphin_Series/Dolphin_Series/UAC-B112-AF28-DL/",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "The ERP name 'UAC-B112-AF28(40)-DL' covers both the 2.8 mm and 4.0 mm versions; the code field says AF28, so the 2.8 mm version is assumed. Confirm which lens is stocked.",
-  "erp_sell_price": "1180.00"
+  "notes": "The ERP name 'UAC-B112-AF28(40)-DL' covers both the 2.8 mm and 4.0 mm versions; the code field says AF28, so the 2.8 mm version is assumed. Confirm which lens is stocked."
  },
  {
   "id": 1048,
@@ -684,8 +666,7 @@
   "source_url": "https://www.ezviz.com/product/h6c+pro+2k/59574",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Do not confuse with the H6c Pro 2K+ (4MP, dual-band) or the 1080p H6c Pro.",
-  "erp_sell_price": "2250.00"
+  "notes": "Do not confuse with the H6c Pro 2K+ (4MP, dual-band) or the 1080p H6c Pro."
  },
  {
   "id": 1439,
@@ -717,8 +698,7 @@
   "source_url": "https://www.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC2122LB-AF28K-DL2/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "The ERP name 'IPC2122LB-AF(40)K-DL2' is read as the 4.0 mm version, IPC2122LB-AF40K-DL2; its specs are on Uniview's shared AF28K-DL2 page. The image shows the same housing.",
-  "erp_sell_price": "2950.00"
+  "notes": "The ERP name 'IPC2122LB-AF(40)K-DL2' is read as the 4.0 mm version, IPC2122LB-AF40K-DL2; its specs are on Uniview's shared AF28K-DL2 page. The image shows the same housing."
  },
  {
   "id": 1368,
@@ -749,8 +729,7 @@
   "source_url": "https://www.ezviz.com/product/ty1+pro+2k/59977",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP calls it a 'dome IP camera'; it is a pan-and-tilt indoor Wi-Fi camera. Do not confuse with the TY1 Pro 2K+ (4MP, dual-band).",
-  "erp_sell_price": "2330.00"
+  "notes": "ERP calls it a 'dome IP camera'; it is a pan-and-tilt indoor Wi-Fi camera. Do not confuse with the TY1 Pro 2K+ (4MP, dual-band)."
  },
  {
   "id": 546,
@@ -804,8 +783,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1323g2-liu-f---ab-/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Shop staff called it 'full color'; Hikvision describes it as Smart Hybrid Light (IR + white light). SD slot is only on the LIUF variant. Image URL may need a browser User-Agent (Hikvision CDN).",
-  "erp_sell_price": "3300.00"
+  "notes": "Shop staff called it 'full color'; Hikvision describes it as Smart Hybrid Light (IR + white light). SD slot is only on the LIUF variant. Image URL may need a browser User-Agent (Hikvision CDN)."
  },
  {
   "id": 1021,
@@ -835,8 +813,7 @@
   "source_url": "https://www.toshiba-storage.com/products/s300-surveillance-hard-drive-2020/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Part number inferred from capacity (Toshiba lists HDWT720UZSVA as the 2TB S300). Image is the S300 family photo.",
-  "erp_sell_price": "6500.00"
+  "notes": "Part number inferred from capacity (Toshiba lists HDWT720UZSVA as the 2TB S300). Image is the S300 family photo."
  },
  {
   "id": 1503,
@@ -889,8 +866,7 @@
   "source_url": "https://rin.rosenberger.com/product/cat6-utp-data-cable/",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP gives no part number; price is per metre. Probably the same product as id 1449 (both 'Rosenberger Cat6 full copper'). Image is the generic Rosenberger Cat6 UTP photo.",
-  "erp_sell_price": "63.94"
+  "notes": "ERP gives no part number; price is per metre. Probably the same product as id 1449 (both 'Rosenberger Cat6 full copper'). Image is the generic Rosenberger Cat6 UTP photo."
  },
  {
   "id": 616,
@@ -923,8 +899,7 @@
   "source_url": "https://global.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-04F/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Official page covers XVR301-04F/08F/16F together; image shows the 04F chassis.",
-  "erp_sell_price": "2800.00"
+  "notes": "Official page covers XVR301-04F/08F/16F together; image shows the 04F chassis."
  },
  {
   "id": 1080,
@@ -956,8 +931,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Ultra-Series/ds-7764ni-m4/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Image URL may need a browser User-Agent (Hikvision CDN).",
-  "erp_sell_price": "64000.00"
+  "notes": "Image URL may need a browser User-Agent (Hikvision CDN)."
  },
  {
   "id": 1249,
@@ -985,8 +959,7 @@
   "source_url": "https://www.galaxus.ch/en/s1/product/meari-s1-360-panoramic-indoor-wifi-camera-2304-x-1296-pixels-network-camera-67137384",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "No official Meari product page found; specs from retailer listings, which disagree on pan/tilt ranges. Not to be confused with the Meari S1 Plus.",
-  "erp_sell_price": "2250.00"
+  "notes": "No official Meari product page found; specs from retailer listings, which disagree on pan/tilt ranges. Not to be confused with the Meari S1 Plus."
  },
  {
   "id": 1529,
@@ -1040,8 +1013,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC2124LB-AF28K-DL/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Official page covers the 2.8 mm and 4 mm versions together.",
-  "erp_sell_price": "3900.00"
+  "notes": "Official page covers the 2.8 mm and 4 mm versions together."
  },
  {
   "id": 737,
@@ -1071,8 +1043,7 @@
   "source_url": "https://www.dahuasecurity.com/products/hdcvi-products/hdcvi-cameras/lite-series/1080p/smart-dual-light/hac-hfw1200cl-il-a=s6",
   "confidence": "high",
   "discontinued": false,
-  "notes": "The 'P' in CLP denotes the PAL version of HAC-HFW1200CL-IL-A. Smart Dual Light requires XVR firmware V4.001.0000004.1.R.220323 or later.",
-  "erp_sell_price": "1650.00"
+  "notes": "The 'P' in CLP denotes the PAL version of HAC-HFW1200CL-IL-A. Smart Dual Light requires XVR firmware V4.001.0000004.1.R.220323 or later."
  },
  {
   "id": 954,
@@ -1102,8 +1073,7 @@
   "source_url": "https://en.tiandy.com/ak-network-camera/63692564.html",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs from the TC-C321N Spec:I3/E/Y/2.8mm variant; other lens/spec variants exist.",
-  "erp_sell_price": "2110.00"
+  "notes": "Specs from the TC-C321N Spec:I3/E/Y/2.8mm variant; other lens/spec variants exist."
  },
  {
   "id": 47,
@@ -1133,8 +1103,7 @@
   "source_url": "https://www.uniview.com/us/Products/Analog_Cameras/Dolphin_Series/Dolphin_Series/UAC-B112-F28/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Official page covers the F28 and F40 lens versions together.",
-  "erp_sell_price": "790.00"
+  "notes": "Official page covers the F28 and F40 lens versions together."
  },
  {
   "id": 1189,
@@ -1165,8 +1134,7 @@
   "source_url": "https://www.westerndigital.com/products/internal-drives/wd-purple-pro-sata-hdd?sku=WD102PURP",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP says only 'WD 10 TB hard drive'. WD's current standard Purple line tops out at 8TB, so the 10TB surveillance model is the Purple Pro WD102PURP; older stock could be WD101PURP or a different WD line.",
-  "erp_sell_price": "34000.00"
+  "notes": "ERP says only 'WD 10 TB hard drive'. WD's current standard Purple line tops out at 8TB, so the 10TB surveillance model is the Purple Pro WD102PURP; older stock could be WD101PURP or a different WD line."
  },
  {
   "id": 1225,
@@ -1198,8 +1166,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Video_Recorders/Easy_Series/2HDD/NVR302-09B-IQ/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Official page is shared by NVR302-09B/16B/32B-IQ; image is the shared chassis.",
-  "erp_sell_price": "17000.00"
+  "notes": "Official page is shared by NVR302-09B/16B/32B-IQ; image is the shared chassis."
  },
  {
   "id": 1498,
@@ -1230,8 +1197,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Owlview_Series/Owlview/IPC2314LE-ADF28K-WP-L/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Official page covers the 2.8 mm and 4 mm versions together.",
-  "erp_sell_price": "4500.00"
+  "notes": "Official page covers the 2.8 mm and 4 mm versions together."
  },
  {
   "id": 1502,
@@ -1262,8 +1228,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC2122LB-AF28K-DL/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Official page covers the 2.8 mm and 4 mm versions together.",
-  "erp_sell_price": "3100.00"
+  "notes": "Official page covers the 2.8 mm and 4 mm versions together."
  },
  {
   "id": 952,
@@ -1316,8 +1281,7 @@
   "source_url": "https://en.tiandy.com/ak-network-camera/63692568.html",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs from the TC-C320N Spec:I3/E/Y/2.8mm variant.",
-  "erp_sell_price": "2120.00"
+  "notes": "Specs from the TC-C320N Spec:I3/E/Y/2.8mm variant."
  },
  {
   "id": 1379,
@@ -1344,8 +1308,7 @@
   "source_url": "https://www.hikvision.com/sa/products/premises-distribution-system/copper/copper-cables/ds-1ln6u-z-cca",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Specs as reported from Hikvision's South Asia product page (now redirects to the cable category; may be listed under HiLook). CCA cable is not recommended for long PoE runs. No reliable direct image found.",
-  "erp_sell_price": "26.89"
+  "notes": "Specs as reported from Hikvision's South Asia product page (now redirects to the cable category; may be listed under HiLook). CCA cable is not recommended for long PoE runs. No reliable direct image found."
  },
  {
   "id": 702,
@@ -1375,8 +1338,7 @@
   "source_url": "https://www.dahuasecurity.com/products/All-Products/HDCVI-Cameras/Lite-Series/1080P/Smart-Dual-Light/HAC-HDW1200CLQ-IL-A=S6",
   "confidence": "high",
   "discontinued": false,
-  "notes": "CLQP = PAL version of HAC-HDW1200CLQ-IL-A. Image is a large (~3 MB) PNG.",
-  "erp_sell_price": "1480.00"
+  "notes": "CLQP = PAL version of HAC-HDW1200CLQ-IL-A. Image is a large (~3 MB) PNG."
  },
  {
   "id": 1093,
@@ -1405,8 +1367,7 @@
   "source_url": "https://www.dahuasecurity.com/products/network-products/network-recorders/wizsense-series/nvr-5-ei-series/nvr5864-ei",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Full-size image on Dahua CDN returns 403, so a small official thumbnail is used. Newer successor is NVR5864-EI2.",
-  "erp_sell_price": "73000.00"
+  "notes": "Full-size image on Dahua CDN returns 403, so a small official thumbnail is used. Newer successor is NVR5864-EI2."
  },
  {
   "id": 1500,
@@ -1437,8 +1398,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Owlview_Series/Owlview/IPC3624LE-ADF28K-WP-L/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP title says 'dome'; Uniview calls it a turret.",
-  "erp_sell_price": "4500.00"
+  "notes": "ERP title says 'dome'; Uniview calls it a turret."
  },
  {
   "id": 1470,
@@ -1467,8 +1427,7 @@
   "source_url": "https://www.toshiba-storage.com/products/s300-surveillance-hard-drive-2020/",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP just says 'Toshiba 6TB HDD'; assumed S300 surveillance (6TB bulk part HDWT860UZSVA; retail kit sold as HDWT360UZSVAR). Could also be a different Toshiba line.",
-  "erp_sell_price": "18000.00"
+  "notes": "ERP just says 'Toshiba 6TB HDD'; assumed S300 surveillance (6TB bulk part HDWT860UZSVA; retail kit sold as HDWT360UZSVAR). Could also be a different Toshiba line."
  },
  {
   "id": 696,
@@ -1572,8 +1531,7 @@
   "source_url": "https://global.uniview.com/Products/Analog_Cameras/Whale_Series/Whale_Series/UAC-B122-AF28M-W/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Official page covers the 2.8 mm and 4 mm versions together.",
-  "erp_sell_price": "1850.00"
+  "notes": "Official page covers the 2.8 mm and 4 mm versions together."
  },
  {
   "id": 956,
@@ -1605,8 +1563,7 @@
   "source_url": "https://en.tiandy.com/ak-nvr/63692356.html",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs from TC-R3108 Spec:I/B/P8/C/Eu/L/S; some regional variants add VGA output.",
-  "erp_sell_price": "4750.00"
+  "notes": "Specs from TC-R3108 Spec:I/B/P8/C/Eu/L/S; some regional variants add VGA output."
  },
  {
   "id": 1364,
@@ -1636,8 +1593,7 @@
   "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/DVR/Value-Series/ds-7108hghi-m1-t/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Image URL may need a browser User-Agent (Hikvision CDN).",
-  "erp_sell_price": "3350.00"
+  "notes": "Image URL may need a browser User-Agent (Hikvision CDN)."
  },
  {
   "id": 4,
@@ -1661,8 +1617,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP 'Video Balloon' is taken to mean video balun. Brand, HD rating and transmission distance unknown.",
-  "erp_sell_price": "150.00"
+  "notes": "ERP 'Video Balloon' is taken to mean video balun. Brand, HD rating and transmission distance unknown."
  },
  {
   "id": 1334,
@@ -1692,8 +1647,7 @@
   "source_url": "https://global.uniview.com/Products/Analog_Cameras/Whale_Series/Whale_Series/UAC-B142-AF28LM-DL/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Official page covers the 2.8 mm and 4 mm versions together. ERP name has a typo ('UNIVEIW').",
-  "erp_sell_price": "1700.00"
+  "notes": "Official page covers the 2.8 mm and 4 mm versions together. ERP name has a typo ('UNIVEIW')."
  },
  {
   "id": 654,
@@ -1725,8 +1679,7 @@
   "source_url": "https://www.westerndigital.com/products/internal-drives/wd-purple-sata-hdd?sku=WD64PURZ",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP says 'WD 6TB HDD' (not explicitly Purple); WD Purple WD64PURZ assumed as the current 6TB surveillance model. Older stock may be WD62PURZ/WD63PURZ.",
-  "erp_sell_price": "17100.00"
+  "notes": "ERP says 'WD 6TB HDD' (not explicitly Purple); WD Purple WD64PURZ assumed as the current 6TB surveillance model. Older stock may be WD62PURZ/WD63PURZ."
  },
  {
   "id": 17,
@@ -1777,8 +1730,7 @@
   "source_url": "https://global.uniview.com/Products/Dedicated/Display_Control/MW3222-X/",
   "confidence": "medium",
   "discontinued": true,
-  "notes": "Uniview's page no longer resolves and a Bangladeshi retailer marks it discontinued. Specs as summarised from Uniview's page in search results; ports and speakers from retailer listings.",
-  "erp_sell_price": "7100.00"
+  "notes": "Uniview's page no longer resolves and a Bangladeshi retailer marks it discontinued. Specs as summarised from Uniview's page in search results; ports and speakers from retailer listings."
  },
  {
   "id": 614,
@@ -1806,8 +1758,7 @@
   "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce12df0t-fs/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Image URL may need a browser User-Agent (Hikvision CDN).",
-  "erp_sell_price": "2950.00"
+  "notes": "Image URL may need a browser User-Agent (Hikvision CDN)."
  },
  {
   "id": 1446,
@@ -1861,8 +1812,7 @@
   "source_url": "https://www.dahuasecurity.com/bd/products/All-Products/Dedicated-Products/Project-Exclusive/Network-Cameras/DH-IPC-HDW1239V-A-IL",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Listed under Dahua Bangladesh 'project exclusive' products.",
-  "erp_sell_price": "3600.00"
+  "notes": "Listed under Dahua Bangladesh 'project exclusive' products."
  },
  {
   "id": 542,
@@ -1891,8 +1841,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1t23g0-i-uf-/",
   "confidence": "medium",
   "discontinued": true,
-  "notes": "Hikvision Malaysia page marks DS-2CD1T23G0-I discontinued; global page now lists DS-2CD1T23G0-I(UF). Specs from Hikvision pages as reported in search results; product image could not be extracted.",
-  "erp_sell_price": "2900.00"
+  "notes": "Hikvision Malaysia page marks DS-2CD1T23G0-I discontinued; global page now lists DS-2CD1T23G0-I(UF). Specs from Hikvision pages as reported in search results; product image could not be extracted."
  },
  {
   "id": 849,
@@ -1920,8 +1869,7 @@
   "source_url": "https://global.uniview.com/Products/NVR/Easy/NVR301-S3/",
   "confidence": "medium",
   "discontinued": true,
-  "notes": "Uniview's S3 product page no longer resolves; probably discontinued. Specs from Uniview datasheets as reported in search results (older sheet says 8 TB per HDD).",
-  "erp_sell_price": "8800.00"
+  "notes": "Uniview's S3 product page no longer resolves; probably discontinued. Specs from Uniview datasheets as reported in search results (older sheet says 8 TB per HDD)."
  },
  {
   "id": 1087,
@@ -1950,8 +1898,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7632nxi-k2-d-/",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Specs and image from the current DS-7632NXI-K2(D) page; the shop's unit may be an earlier K2 revision. Image URL may need a browser User-Agent.",
-  "erp_sell_price": "23000.00"
+  "notes": "Specs and image from the current DS-7632NXI-K2(D) page; the shop's unit may be an earlier K2 revision. Image URL may need a browser User-Agent."
  },
  {
   "id": 1163,
@@ -1981,8 +1928,7 @@
   "source_url": "https://www.dahuasecurity.com/products/network-products/network-recorders/Lite-Series/NVR4-4KS3-Series/2HDD/NVR4232-4KS3",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Image is a large (~3.8 MB) PNG.",
-  "erp_sell_price": "18000.00"
+  "notes": "Image is a large (~3.8 MB) PNG."
  },
  {
   "id": 1449,
@@ -2010,8 +1956,7 @@
   "source_url": "https://rin.rosenberger.com/product/cat6-utp-data-cable/",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "'Apus' could not be confirmed as a Rosenberger product name. Probably the same product as id 1443 typed differently.",
-  "erp_sell_price": "55.74"
+  "notes": "'Apus' could not be confirmed as a Rosenberger product name. Probably the same product as id 1443 typed differently."
  },
  {
   "id": 1391,
@@ -2040,8 +1985,7 @@
   "source_url": "https://zkteco.com/en/NetworkCableYsr/XL600-C-L",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Official image is small (150 × 150 px). CCA cable is not ideal for long PoE runs.",
-  "erp_sell_price": "19.00"
+  "notes": "Official image is small (150 × 150 px). CCA cable is not ideal for long PoE runs."
  },
  {
   "id": 1014,
@@ -2073,8 +2017,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1t43g2-liu-f-/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Product image file is named after the shared bullet housing. Image URL may need a browser User-Agent.",
-  "erp_sell_price": "5100.00"
+  "notes": "Product image file is named after the shared bullet housing. Image URL may need a browser User-Agent."
  },
  {
   "id": 1222,
@@ -2102,8 +2045,7 @@
   "source_url": "https://global.uniview.com/Products/NVR/Pro/NVR516_Series/",
   "confidence": "medium",
   "discontinued": true,
-  "notes": "ERP code 'NVR516-64/128' is ambiguous; 128-channel model assumed from the name. Specs from Uniview NVR516 series datasheet as reported in search results; several retailers list it as discontinued (successor NVR516-128E-R).",
-  "erp_sell_price": "225000.00"
+  "notes": "ERP code 'NVR516-64/128' is ambiguous; 128-channel model assumed from the name. Specs from Uniview NVR516 series datasheet as reported in search results; several retailers list it as discontinued (successor NVR516-128E-R)."
  },
  {
   "id": 1551,
@@ -2123,8 +2065,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "ERP says '16GB HDD', which is almost certainly 16TB given the price (56,000 BDT). Exact line unknown (could be SkyHawk AI ST16000VE002, IronWolf or Exos); confirm before publishing.",
-  "erp_sell_price": "56000.00"
+  "notes": "ERP says '16GB HDD', which is almost certainly 16TB given the price (56,000 BDT). Exact line unknown (could be SkyHawk AI ST16000VE002, IronWolf or Exos); confirm before publishing."
  },
  {
   "id": 657,
@@ -2156,8 +2097,7 @@
   "source_url": "https://www.westerndigital.com/products/internal-drives/wd-purple-sata-hdd?sku=WD85PURZ",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Current 8TB WD Purple SKU assumed; older stock may be WD84PURZ.",
-  "erp_sell_price": "35000.00"
+  "notes": "Current 8TB WD Purple SKU assumed; older stock may be WD84PURZ."
  },
  {
   "id": 1148,
@@ -2190,8 +2130,7 @@
   "source_url": "https://global.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-04F/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Official page covers XVR301-04F/08F/16F together; image shows the 04F chassis.",
-  "erp_sell_price": "4900.00"
+  "notes": "Official page covers XVR301-04F/08F/16F together; image shows the 04F chassis."
  },
  {
   "id": 1062,
@@ -2223,8 +2162,7 @@
   "source_url": "https://www.ezviz.com/inter/product/h8c-poe-2k/57976",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP lists it under Wi-Fi camera and as a 'dome', but this model is wired PoE with no Wi-Fi. Image is EZVIZ's official dimension drawing (front and side views on white).",
-  "erp_sell_price": "4200.00"
+  "notes": "ERP lists it under Wi-Fi camera and as a 'dome', but this model is wired PoE with no Wi-Fi. Image is EZVIZ's official dimension drawing (front and side views on white)."
  },
  {
   "id": 37,
@@ -2253,8 +2191,7 @@
   "source_url": "https://www.dahuasecurity.com/products/All-Products/HDCVI-Recorders/Cooper-I-Series/XVR1B04-I=V2",
   "confidence": "high",
   "discontinued": true,
-  "notes": "Dahua lists this model as discontinued / end-of-life. Image is a large (~4.6 MB) PNG.",
-  "erp_sell_price": "2650.00"
+  "notes": "Dahua lists this model as discontinued / end-of-life. Image is a large (~4.6 MB) PNG."
  },
  {
   "id": 1571,
@@ -2283,8 +2220,7 @@
   "source_url": "https://www.dahuasecurity.com/bd/products/All-Products/HDCVI-Cameras/Lite-Series/1080P/DH-HAC-HFW1209TLMP-IL-A",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Full-size image returns 403 on Dahua CDN, so the official thumbnail is used. Requires XVR firmware V4.001.0000004.1.R.220323 or later for Smart Dual Light.",
-  "erp_sell_price": "2270.00"
+  "notes": "Full-size image returns 403 on Dahua CDN, so the official thumbnail is used. Requires XVR firmware V4.001.0000004.1.R.220323 or later for Smart Dual Light."
  },
  {
   "id": 71,
@@ -2328,8 +2264,7 @@
   "source_url": "https://www.startech.com.bd/meari-s2-plus-ptz-camera",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "No official Meari page found; retailer listings disagree on resolution (3MP vs 4MP).",
-  "erp_sell_price": "4450.00"
+  "notes": "No official Meari page found; retailer listings disagree on resolution (3MP vs 4MP)."
  },
  {
   "id": 1104,
@@ -2361,8 +2296,7 @@
   "source_url": "https://material.dahuasecurity.com/uploads/soft/20220518/DHI-NVR2216-4KS2_datasheet_20220518.pdf",
   "confidence": "high",
   "discontinued": true,
-  "notes": "No live product page found on dahuasecurity.com (likely discontinued); specs from the official datasheet PDF. No direct product image available.",
-  "erp_sell_price": "11500.00"
+  "notes": "No live product page found on dahuasecurity.com (likely discontinued); specs from the official datasheet PDF. No direct product image available."
  },
  {
   "id": 1124,
@@ -2392,8 +2326,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1327g2h-liu-f-/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Image URL may need a browser User-Agent (Hikvision CDN).",
-  "erp_sell_price": "3900.00"
+  "notes": "Image URL may need a browser User-Agent (Hikvision CDN)."
  },
  {
   "id": 598,
@@ -2420,8 +2353,7 @@
   "source_url": "https://www.xmart.jo/en/products/imou-st2-64-s1-64gb-microsd-card-for-video-surveillance-st2-64-s1",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Model ST2-64-S1 assumed (Imou's 64GB surveillance card). No official Imou product page found; specs from retailer listings (one says 35 MB/s write).",
-  "erp_sell_price": "1150.00"
+  "notes": "Model ST2-64-S1 assumed (Imou's 64GB surveillance card). No official Imou product page found; specs from retailer listings (one says 35 MB/s write)."
  },
  {
   "id": 615,
@@ -2454,8 +2386,7 @@
   "source_url": "https://global.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-04F/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Official page covers XVR301-04F/08F/16F together; image shows the 04F chassis.",
-  "erp_sell_price": "2300.00"
+  "notes": "Official page covers XVR301-04F/08F/16F together; image shows the 04F chassis."
  },
  {
   "id": 1295,
@@ -2482,8 +2413,7 @@
   "source_url": "https://global.uniview.com/Products/Transmission/Cables/Network_Cables/CAB-LC3100A-E-IN/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "49.51"
+  "notes": ""
  },
  {
   "id": 1013,
@@ -2514,8 +2444,7 @@
   "source_url": "https://www.dahuasecurity.com/products/network-products/network-cameras/Wireless-Series/Indoor-Camera/Hero-Series/H3A",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "1900.00"
+  "notes": ""
  },
  {
   "id": 928,
@@ -2540,8 +2469,7 @@
   "source_url": "https://www.techlandbd.com/toten-22u-600-x-600mm-server-rack",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "TOTEN makes several 22U 600×600 racks; SKU GS.6622.7801 taken from a Bangladeshi retailer and not confirmed on TOTEN's own site. No direct manufacturer image found.",
-  "erp_sell_price": "21100.00"
+  "notes": "TOTEN makes several 22U 600×600 racks; SKU GS.6622.7801 taken from a Bangladeshi retailer and not confirmed on TOTEN's own site. No direct manufacturer image found."
  },
  {
   "id": 691,
@@ -2571,8 +2499,7 @@
   "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Lite-Series/1080P/Smart-Dual-Light/DH-HAC-HDW1209CLQP-IL-A",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Dahua's product photo is filed under the HDW1200CLQP-IL-A (S6) name; it is the image shown on the HDW1209CLQP-IL-A product page. Possibly related to row 692 (see notes there).",
-  "erp_sell_price": "1450.00"
+  "notes": "Dahua's product photo is filed under the HDW1200CLQP-IL-A (S6) name; it is the image shown on the HDW1209CLQP-IL-A product page. Possibly related to row 692 (see notes there)."
  },
  {
   "id": 1306,
@@ -2629,8 +2556,7 @@
   "source_url": "https://www.ezviz.com/product/h6c/43027",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP only says 'EZVIZ H6C'. EZVIZ also sells H6c 2K+, H6c Pro and H6c G1 variants with higher resolution; specs here are for the original 1080p H6c (CS-H6c-R101). Confirm the variant from the box label.",
-  "erp_sell_price": "1700.00"
+  "notes": "ERP only says 'EZVIZ H6C'. EZVIZ also sells H6c 2K+, H6c Pro and H6c G1 variants with higher resolution; specs here are for the original 1080p H6c (CS-H6c-R101). Confirm the variant from the box label."
  },
  {
   "id": 877,
@@ -2653,8 +2579,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official Pentanik product page or datasheet found (web search budget ran out). Resolution, Android version, RAM/storage and ports are unverified; check the box or local distributor before publishing.",
-  "erp_sell_price": "22500.00"
+  "notes": "No official Pentanik product page or datasheet found (web search budget ran out). Resolution, Android version, RAM/storage and ports are unverified; check the box or local distributor before publishing."
  },
  {
   "id": 63,
@@ -2674,8 +2599,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "ERP does not say which WD line (Purple surveillance, Blue desktop, etc.) or model number; could not verify (web search budget ran out). For a CCTV shop this is most likely WD Purple (e.g. WD22PURZ/WD23PURZ) but that is an assumption - confirm the label before adding specs or an image.",
-  "erp_sell_price": "3950.00"
+  "notes": "ERP does not say which WD line (Purple surveillance, Blue desktop, etc.) or model number; could not verify (web search budget ran out). For a CCTV shop this is most likely WD Purple (e.g. WD22PURZ/WD23PURZ) but that is an assumption - confirm the label before adding specs or an image."
  },
  {
   "id": 873,
@@ -2726,8 +2650,7 @@
   "source_url": "https://material.dahuasecurity.com/uploads/soft/20230918/DH-IPC-HFW1230TL2_datasheet_202308081.pdf",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Specs are from Dahua's datasheet for DH-IPC-HFW1230TL2 (no -S5 suffix); no product page for the exact -S5 model was found. DH-IPC-HFW1230TL2-S5 does appear by name in a Dahua 'Affected Models' document (materialfile.dahuasecurity.com/uploads/soft/20250723/Affected-Models.pdf) whose context is not stated. No official image found.",
-  "erp_sell_price": "2440.00"
+  "notes": "Specs are from Dahua's datasheet for DH-IPC-HFW1230TL2 (no -S5 suffix); no product page for the exact -S5 model was found. DH-IPC-HFW1230TL2-S5 does appear by name in a Dahua 'Affected Models' document (materialfile.dahuasecurity.com/uploads/soft/20250723/Affected-Models.pdf) whose context is not stated. No official image found."
  },
  {
   "id": 912,
@@ -2757,8 +2680,7 @@
   "source_url": "https://material.dahuasecurity.com/uploads/soft/20230918/DH-IPC-HDW1230T2_datasheet_20230808.pdf",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Specs from Dahua's datasheet for DH-IPC-HDW1230T2 (no -S5 suffix); the -S5 model is listed by name in Dahua's 'Affected Models' PDF (context not stated). No product page or image found.",
-  "erp_sell_price": "2850.00"
+  "notes": "Specs from Dahua's datasheet for DH-IPC-HDW1230T2 (no -S5 suffix); the -S5 model is listed by name in Dahua's 'Affected Models' PDF (context not stated). No product page or image found."
  },
  {
   "id": 622,
@@ -2789,8 +2711,7 @@
   "source_url": "https://www.dahuasecurity.com/bd/products/All-Products/Dedicated-Products/Project-Exclusive/Network-Cameras/DH-IPC-HFW1239TL1-A-IL",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Listed on Dahua Bangladesh under Project-Exclusive products. Illumination range differs between sources (30 m on product page, 50 m on a 2025 datasheet).",
-  "erp_sell_price": "3220.00"
+  "notes": "Listed on Dahua Bangladesh under Project-Exclusive products. Illumination range differs between sources (30 m on product page, 50 m on a 2025 datasheet)."
  },
  {
   "id": 1327,
@@ -2820,8 +2741,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC322LB-SF28K-A/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly).",
-  "erp_sell_price": "2400.00"
+  "notes": "Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly)."
  },
  {
   "id": 140,
@@ -2851,8 +2771,7 @@
   "source_url": "https://www.uniview.com/us/Products/Analog_Cameras/Dolphin_Series/Dolphin_Series/UAC-T112-F28/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Power adapter sold separately. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly).",
-  "erp_sell_price": "800.00"
+  "notes": "Power adapter sold separately. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly)."
  },
  {
   "id": 1361,
@@ -2881,8 +2800,7 @@
   "source_url": "https://assets.hikvision.com/prd/public/all/doc/m000158689/DS-2CE16G0T-LPFS_Datasheet_20250324.pdf",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP name ends with '/S' (regional suffix). Hikvision product pages are behind a bot check, so no image URL could be retrieved.",
-  "erp_sell_price": "1750.00"
+  "notes": "ERP name ends with '/S' (regional suffix). Hikvision product pages are behind a bot check, so no image URL could be retrieved."
  },
  {
   "id": 1469,
@@ -2905,8 +2823,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Exact Hikvision model number not given and could not be confirmed (Hikvision site blocked automated access; search budget ran out). Conductor material and AWG unverified. sell_price looks like a per-metre price. Possibly the same product as row 791 (both Hikvision Cat6 UTP 305 m) - check.",
-  "erp_sell_price": "60.66"
+  "notes": "Exact Hikvision model number not given and could not be confirmed (Hikvision site blocked automated access; search budget ran out). Conductor material and AWG unverified. sell_price looks like a per-metre price. Possibly the same product as row 791 (both Hikvision Cat6 UTP 305 m) - check."
  },
  {
   "id": 1012,
@@ -2938,8 +2855,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Owlview_Series/Owlview/IPC2312LE-ADF28KM-WP/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP name 'ADF28(40)' covers both the 2.8 mm and 4.0 mm versions; the ERP code suggests 2.8 mm. Image is the 2.8 mm version. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly).",
-  "erp_sell_price": "3600.00"
+  "notes": "ERP name 'ADF28(40)' covers both the 2.8 mm and 4.0 mm versions; the ERP code suggests 2.8 mm. Image is the 2.8 mm version. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly)."
  },
  {
   "id": 837,
@@ -2969,8 +2885,7 @@
   "source_url": "https://www.dahuasecurity.com/in/products/network-products/network-recorders/Lite-Series/DHI-NVR1108HS-S3/H",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP category was 'CCTV ACCESSORIES'.",
-  "erp_sell_price": "6200.00"
+  "notes": "ERP category was 'CCTV ACCESSORIES'."
  },
  {
   "id": 1499,
@@ -3002,8 +2917,7 @@
   "source_url": "https://global.uniview.com/id/Products/Cameras/Easy/IPC2314LE-ADF28(40)KM-WP/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Detailed specs taken from the global product page of the same family (IPC2314LE-ADF28KM-WP), which lists the 4.0 mm values; image is from the ADF28(40) family page.",
-  "erp_sell_price": "5600.00"
+  "notes": "Detailed specs taken from the global product page of the same family (IPC2314LE-ADF28KM-WP), which lists the 4.0 mm values; image is from the ADF28(40) family page."
  },
  {
   "id": 1366,
@@ -3026,8 +2940,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Unbranded in ERP; range, throughput and antenna gain depend on the actual model and are not specified.",
-  "erp_sell_price": "7500.00"
+  "notes": "Unbranded in ERP; range, throughput and antenna gain depend on the actual model and are not specified."
  },
  {
   "id": 1604,
@@ -3059,8 +2972,7 @@
   "source_url": "https://www.dahuasecurity.com/products/wireless-products/indoor-cameras/hero-series/hero-h3as=s2",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "The original Hero H3AS is listed by Dahua as discontinued (EOL); specs and image here are from the current H3AS (=S2) revision. Confirm which revision is stocked.",
-  "erp_sell_price": "2350.00"
+  "notes": "The original Hero H3AS is listed by Dahua as discontinued (EOL); specs and image here are from the current H3AS (=S2) revision. Confirm which revision is stocked."
  },
  {
   "id": 1246,
@@ -3084,8 +2996,7 @@
   "source_url": "https://www.smartview.com.bd/product/uniview-mw3218-l-18-5-inch-60hz-va-panel-led-monitor",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "No official Uniview datasheet found for MW3218-L; specs come from a Bangladeshi retailer listing. Inputs and power not verified.",
-  "erp_sell_price": "7400.00"
+  "notes": "No official Uniview datasheet found for MW3218-L; specs come from a Bangladeshi retailer listing. Inputs and power not verified."
  },
  {
   "id": 1362,
@@ -3114,8 +3025,7 @@
   "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce76g0t-lpfs/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP code ends with '/S' (regional variant). Hikvision pages are behind a bot check, so no image URL could be retrieved.",
-  "erp_sell_price": "1760.00"
+  "notes": "ERP code ends with '/S' (regional variant). Hikvision pages are behind a bot check, so no image URL could be retrieved."
  },
  {
   "id": 1040,
@@ -3145,8 +3055,7 @@
   "source_url": "https://global.uniview.com/res/202303/23/20230323_1877236_UNV%E3%80%90Datasheet%E3%80%91NVR304-S%20Series%20V1.08-EN_837919_168459_0.pdf",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs from Uniview's NVR304-S series datasheet. Image is the NVR304-S series photo from Uniview's site (series image, not a model-specific shot).",
-  "erp_sell_price": "20000.00"
+  "notes": "Specs from Uniview's NVR304-S series datasheet. Image is the NVR304-S series photo from Uniview's site (series image, not a model-specific shot)."
  },
  {
   "id": 791,
@@ -3168,8 +3077,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "ERP code 'DS-1LN6UZCO' could not be matched to an official Hikvision page (site blocked automated access; search budget ran out). It may be a mis-typed Hikvision cable code (DS-1LN6U-…). Conductor and colour unverified. sell_price looks like a per-metre price. Possibly the same product as row 1469.",
-  "erp_sell_price": "49.18"
+  "notes": "ERP code 'DS-1LN6UZCO' could not be matched to an official Hikvision page (site blocked automated access; search budget ran out). It may be a mis-typed Hikvision cable code (DS-1LN6U-…). Conductor and colour unverified. sell_price looks like a per-metre price. Possibly the same product as row 1469."
  },
  {
   "id": 869,
@@ -3190,8 +3098,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Brand 'UNIT' could not be identified (search budget ran out). Speed class and card type (microSDXC, U1/U3) unverified.",
-  "erp_sell_price": "950.00"
+  "notes": "Brand 'UNIT' could not be identified (search budget ran out). Speed class and card type (microSDXC, U1/U3) unverified."
  },
  {
   "id": 1116,
@@ -3240,8 +3147,7 @@
   "source_url": "https://www.dahuasecurity.com/mena/products/All-Products/HDCVI-Recorders/Cooper-I-Series/XVR1B16-I/T",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP code TME-0123 is a placeholder; model taken from the name. The /T page could not be read directly, so most specs come from the base XVR1B16-I (V2) page; the /T variant adds 16-ch two-way talk per Dahua MENA. Image is the XVR1B16-I (V2) photo (same housing). Related to row 39 (base model) but not the same product.",
-  "erp_sell_price": "6000.00"
+  "notes": "ERP code TME-0123 is a placeholder; model taken from the name. The /T page could not be read directly, so most specs come from the base XVR1B16-I (V2) page; the /T variant adds 16-ch two-way talk per Dahua MENA. Image is the XVR1B16-I (V2) photo (same housing). Related to row 39 (base model) but not the same product."
  },
  {
   "id": 1216,
@@ -3268,8 +3174,7 @@
   "source_url": "https://zkteco.com/en/SenseFaceSeries/SenseFace_2A",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Some hardware figures (CPU/RAM) come from retailer listings. Sold in kits (A/B/D) with lock and exit button in some markets.",
-  "erp_sell_price": "9800.00"
+  "notes": "Some hardware figures (CPU/RAM) come from retailer listings. Sold in kits (A/B/D) with lock and exit button in some markets."
  },
  {
   "id": 1042,
@@ -3299,8 +3204,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1143g2-liu-f---ab-/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "The base LIU model has no microSD slot (the -F variant adds one, up to 512 GB). Hikvision pages are behind a bot check, so no image URL could be retrieved.",
-  "erp_sell_price": "5100.00"
+  "notes": "The base LIU model has no microSD slot (the -F variant adds one, up to 512 GB). Hikvision pages are behind a bot check, so no image URL could be retrieved."
  },
  {
   "id": 925,
@@ -3329,8 +3233,7 @@
   "source_url": "https://global.uniview.com/Products/Transmission/Switches/Access_Switches/NSW2010-10T-PoE-IN",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP code 'NSW2010-10ET' does not exist on Uniview's site; closest match is NSW2010-10T-PoE-IN (8 PoE + 2 uplink). PoE budget figure not shown on the official page text extracted. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly).",
-  "erp_sell_price": "3300.00"
+  "notes": "ERP code 'NSW2010-10ET' does not exist on Uniview's site; closest match is NSW2010-10T-PoE-IN (8 PoE + 2 uplink). PoE budget figure not shown on the official page text extracted. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly)."
  },
  {
   "id": 688,
@@ -3358,8 +3261,7 @@
   "source_url": "https://www.startech.com.bd/zkteco-k40-attendance-machine",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "No official ZKTeco K40 datasheet found; specs from retailer listings. Fingerprint and record capacities differ between sellers (1,000-2,000 fingerprints; 80k-120k records) so they are left out.",
-  "erp_sell_price": "6100.00"
+  "notes": "No official ZKTeco K40 datasheet found; specs from retailer listings. Fingerprint and record capacities differ between sellers (1,000-2,000 fingerprints; 80k-120k records) so they are left out."
  },
  {
   "id": 692,
@@ -3388,8 +3290,7 @@
   "source_url": "https://dahuasecurity.com/in/products/All-Products/HDCVI-Cameras/Lite-Series/1080P/Smart-Dual-Light/DH-HAC-HFW1209CLP-IL-A",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP model 'DH-HAC-HDW1209CLP-IL-A' does not exist on Dahua's site. Most likely the bullet DH-HAC-HFW1209CLP-IL-A (used here); it could instead be a mistyped duplicate of row 691 (eyeball DH-HAC-HDW1209CLQP-IL-A). Image is filed under the HFW1200CLP-IL-A (S6) name on the product page.",
-  "erp_sell_price": "1520.00"
+  "notes": "ERP model 'DH-HAC-HDW1209CLP-IL-A' does not exist on Dahua's site. Most likely the bullet DH-HAC-HFW1209CLP-IL-A (used here); it could instead be a mistyped duplicate of row 691 (eyeball DH-HAC-HDW1209CLQP-IL-A). Image is filed under the HFW1200CLP-IL-A (S6) name on the product page."
  },
  {
   "id": 1594,
@@ -3420,8 +3321,7 @@
   "source_url": "https://www.dahuasecurity.com/products/network-products/network-recorders/wizsense-series/nvr-4-ei-series/nvr4432-ei",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Per-HDD capacity differs between product page (20 TB) and an older datasheet (16 TB).",
-  "erp_sell_price": "27000.00"
+  "notes": "Per-HDD capacity differs between product page (20 TB) and an older datasheet (16 TB)."
  },
  {
   "id": 1265,
@@ -3444,8 +3344,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Unbranded in ERP; door type, load rating and accessories unverified.",
-  "erp_sell_price": "4800.00"
+  "notes": "Unbranded in ERP; door type, load rating and accessories unverified."
  },
  {
   "id": 1363,
@@ -3473,8 +3372,7 @@
   "source_url": "https://www.hikvision.com/pl/products/Turbo-HD-Products/DVR/Value-Series/ds-7104hghi-m1-t",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Product page confirmed via search summary only (Hikvision site blocks automated access); output and HDD figures come from a retailer listing. No image URL retrieved.",
-  "erp_sell_price": "2700.00"
+  "notes": "Product page confirmed via search summary only (Hikvision site blocks automated access); output and HDD figures come from a retailer listing. No image URL retrieved."
  },
  {
   "id": 1493,
@@ -3505,8 +3403,7 @@
   "source_url": "https://dahuasecurity.com/products/All-Products/Network-Cameras/WizSense-Series/2-Series/WizColor/IPC-HFW2449M-S-B-PRO=S1",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "8500.00"
+  "notes": ""
  },
  {
   "id": 1656,
@@ -3536,8 +3433,7 @@
   "source_url": "https://www.dahuasecurity.com/products/All-Products/PTZ-Cameras/WizSense-Series/SD5/SD5A432GB-HNR",
   "confidence": "high",
   "discontinued": false,
-  "notes": "One regional Dahua page is reported to list this model as EOL; check availability. Focal length shown as 4.8–144 mm on one regional page vs 154 mm on the main datasheet.",
-  "erp_sell_price": "68000.00"
+  "notes": "One regional Dahua page is reported to list this model as EOL; check availability. Focal length shown as 4.8–144 mm on one regional page vs 154 mm on the main datasheet."
  },
  {
   "id": 599,
@@ -3566,8 +3462,7 @@
   "source_url": "https://material.dahuasecurity.com/uploads/soft/20220517/DHI-NVR1104HS-S3H_datasheet_20220517.pdf",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP category was 'IP CAMERA'. Product page could not be loaded for an image, so image_url is null.",
-  "erp_sell_price": "4700.00"
+  "notes": "ERP category was 'IP CAMERA'. Product page could not be loaded for an image, so image_url is null."
  },
  {
   "id": 1400,
@@ -3592,8 +3487,7 @@
   "source_url": "https://www.gigabyte.com/Laptop/GIGABYTE-GAMING-A16-GA6H/sp",
   "confidence": "low",
   "discontinued": false,
-  "notes": "The 'GMH' SKU could not be confirmed (Gigabyte site blocked automated access); GPU, RAM and SSD vary by SKU. Specs above are family-level for GAMING A16 GA6H. No category for laptops in the allowed list, so 'Computer Accessories' is used.",
-  "erp_sell_price": "135000.00"
+  "notes": "The 'GMH' SKU could not be confirmed (Gigabyte site blocked automated access); GPU, RAM and SSD vary by SKU. Specs above are family-level for GAMING A16 GA6H. No category for laptops in the allowed list, so 'Computer Accessories' is used."
  },
  {
   "id": 888,
@@ -3616,8 +3510,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Unbranded; ERP name includes '|| M9B' which may be a supplier code. Door type, load rating and accessories unverified.",
-  "erp_sell_price": "11500.00"
+  "notes": "Unbranded; ERP name includes '|| M9B' which may be a supplier code. Door type, load rating and accessories unverified."
  },
  {
   "id": 1016,
@@ -3668,8 +3561,7 @@
   "source_url": "https://www.hikvision.com/africa/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10df0t-lpfs/",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP code ends with '/S' (regional variant). Specs from search summaries of Hikvision pages and an EU brochure; Hikvision pages block automated access, so no image URL.",
-  "erp_sell_price": "2200.00"
+  "notes": "ERP code ends with '/S' (regional variant). Specs from search summaries of Hikvision pages and an EU brochure; Hikvision pages block automated access, so no image URL."
  },
  {
   "id": 581,
@@ -3692,8 +3584,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official Pentanik page found (search budget ran out). Resolution, Android version and ports unverified. ERP category was 'COMPUTER ACCESSORIES'.",
-  "erp_sell_price": "13500.00"
+  "notes": "No official Pentanik page found (search budget ran out). Resolution, Android version and ports unverified. ERP category was 'COMPUTER ACCESSORIES'."
  },
  {
   "id": 1501,
@@ -3725,8 +3616,7 @@
   "source_url": "https://global.uniview.com/Products/PTZ_Cameras/Easy_Series/Easy_Series/IPC675LFW-AX4DUPKC-VG/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "An older 2023 datasheet lists F1.2 aperture and 256 GB microSD; current page lists F1.6 and 512 GB. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly).",
-  "erp_sell_price": "13000.00"
+  "notes": "An older 2023 datasheet lists F1.2 aperture and 256 GB microSD; current page lists F1.6 and 512 GB. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly)."
  },
  {
   "id": 3,
@@ -3747,8 +3637,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Brand/specs not identified; 'CCD' and 'double circuit' are local trade terms. Output current unknown; check the label.",
-  "erp_sell_price": "180.00"
+  "notes": "Brand/specs not identified; 'CCD' and 'double circuit' are local trade terms. Output current unknown; check the label."
  },
  {
   "id": 1434,
@@ -3778,8 +3667,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1063g2-liu-f-/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Base LIU model has no microSD slot (the -F variant adds one, up to 256 GB). No image URL (Hikvision site blocks automated access).",
-  "erp_sell_price": "5500.00"
+  "notes": "Base LIU model has no microSD slot (the -F variant adds one, up to 256 GB). No image URL (Hikvision site blocks automated access)."
  },
  {
   "id": 1630,
@@ -3810,8 +3698,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Owlview_Series/Owlview/IPC3624LE-ADF28K-WP/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly).",
-  "erp_sell_price": "6500.00"
+  "notes": "Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly)."
  },
  {
   "id": 977,
@@ -3832,8 +3719,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Brand 'UNIT' could not be identified (search budget ran out). Speed class unverified.",
-  "erp_sell_price": "1300.00"
+  "notes": "Brand 'UNIT' could not be identified (search budget ran out). Speed class unverified."
  },
  {
   "id": 539,
@@ -3858,8 +3744,7 @@
   "source_url": "https://www.flipkart.com/imou-microsdxc-memory-card-128-gb-class-10-95-mb-s/p/itm04a8380070852",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Model ST2-128-S1 assumed (Imou's standard 128 GB card); ERP gives no code. Speeds and warranty differ between retailers. No manufacturer image retrieved.",
-  "erp_sell_price": "1550.00"
+  "notes": "Model ST2-128-S1 assumed (Imou's standard 128 GB card); ERP gives no code. Speeds and warranty differ between retailers. No manufacturer image retrieved."
  },
  {
   "id": 1328,
@@ -3889,8 +3774,7 @@
   "source_url": "https://global.uniview.com/th/Products/Cameras/Easy/IPC2122LB-ASF28(40)K-A/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs from the global IPC2122LB-ASF28K-A page, which lists both 2.8 mm and 4.0 mm values. Image is the 2.8 mm (ASF28K-A) version; same housing. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly).",
-  "erp_sell_price": "2250.00"
+  "notes": "Specs from the global IPC2122LB-ASF28K-A page, which lists both 2.8 mm and 4.0 mm values. Image is the 2.8 mm (ASF28K-A) version; same housing. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly)."
  },
  {
   "id": 1581,
@@ -3920,8 +3804,7 @@
   "source_url": "https://www.ezviz.com/product/h90+dual+2k%E2%81%BA/62160",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP says '3K 5MP'; EZVIZ global lists the H90 Dual as 2K+ & 2K+, while the EZVIZ Thailand site sells the same model code (CS-H90-R100-8H44WKFL) as 'H90 Dual 5MP'. Not the same as the battery HB90 Dual 3K Kit.",
-  "erp_sell_price": "7500.00"
+  "notes": "ERP says '3K 5MP'; EZVIZ global lists the H90 Dual as 2K+ & 2K+, while the EZVIZ Thailand site sells the same model code (CS-H90-R100-8H44WKFL) as 'H90 Dual 5MP'. Not the same as the battery HB90 Dual 3K Kit."
  },
  {
   "id": 867,
@@ -3978,8 +3861,7 @@
   "source_url": "https://www.uniview.com/id/Products/NVR/Easy/NVR302-32S/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs from Uniview datasheet V1.07 (2023).",
-  "erp_sell_price": "13400.00"
+  "notes": "Specs from Uniview datasheet V1.07 (2023)."
  },
  {
   "id": 1612,
@@ -4010,8 +3892,7 @@
   "source_url": "https://www.dahuasecurity.com/products/All-Products/Network-Cameras/WizSense-Series/2-Series/WizColor/IPC-HFW2449TL-S-PRO=S1",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "7700.00"
+  "notes": ""
  },
  {
   "id": 1418,
@@ -4039,8 +3920,7 @@
   "source_url": "https://www.hikvision.com/en/products/transmission/soho-networking/wi-fi-router/ds-3wr12c",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Ports are Fast Ethernet (100 Mbps), not Gigabit. Variants DS-3WR12C-E/-H have different details. No image URL (Hikvision site blocks automated access).",
-  "erp_sell_price": "1800.00"
+  "notes": "Ports are Fast Ethernet (100 Mbps), not Gigabit. Variants DS-3WR12C-E/-H have different details. No image URL (Hikvision site blocks automated access)."
  },
  {
   "id": 1360,
@@ -4067,8 +3947,7 @@
   "source_url": "https://www.hikvision.com/ph/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce70df0t-lpfs/",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP code ends with '/S' (regional variant). Specs from search summaries of a Hikvision regional page and EU brochure; no image URL (Hikvision site blocks automated access).",
-  "erp_sell_price": "2200.00"
+  "notes": "ERP code ends with '/S' (regional variant). Specs from search summaries of a Hikvision regional page and EU brochure; no image URL (Hikvision site blocks automated access)."
  },
  {
   "id": 1260,
@@ -4091,8 +3970,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Unbranded; door type, load rating and accessories unverified.",
-  "erp_sell_price": "6000.00"
+  "notes": "Unbranded; door type, load rating and accessories unverified."
  },
  {
   "id": 934,
@@ -4122,8 +4000,7 @@
   "source_url": "https://www.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/2HDD/XVR302-32Q3/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP code '302-32Q3' is missing the 'XVR' prefix. HDD limit shown as 16 TB on the current page; other pages list 8 TB or 24 TB. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly).",
-  "erp_sell_price": "19700.00"
+  "notes": "ERP code '302-32Q3' is missing the 'XVR' prefix. HDD limit shown as 16 TB on the current page; other pages list 8 TB or 24 TB. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly)."
  },
  {
   "id": 39,
@@ -4154,8 +4031,7 @@
   "source_url": "https://www.dahuasecurity.com/products/All-Products/Discontinued-Products/HDCVI-Recorders/XVR1B16-I",
   "confidence": "high",
   "discontinued": true,
-  "notes": "Dahua lists the original XVR1B16-I as discontinued (EOL); a V2 revision is still listed in some regions. Related to row 1570 (/T two-way talk variant), not a duplicate.",
-  "erp_sell_price": "5800.00"
+  "notes": "Dahua lists the original XVR1B16-I as discontinued (EOL); a V2 revision is still listed in some regions. Related to row 1570 (/T two-way talk variant), not a duplicate."
  },
  {
   "id": 1417,
@@ -4185,8 +4061,7 @@
   "source_url": "https://material.dahuasecurity.com/uploads/cpq/prm-os-srv-res/smart/datasheetzipfiles/IPC-HFW1239TC1-A-LED_S6_datasheet_20240702.pdf",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Datasheet applies to the 1239-S6 series. No product page/image found.",
-  "erp_sell_price": "3150.00"
+  "notes": "Datasheet applies to the 1239-S6 series. No product page/image found."
  },
  {
   "id": 824,
@@ -4215,8 +4090,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC2124LB-SF28-A/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs from the IPC2124LB-SF28-A page, which lists both 2.8 mm and 4.0 mm values; image is the 2.8 mm version (same housing). No built-in mic or microSD slot listed. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly).",
-  "erp_sell_price": "2500.00"
+  "notes": "Specs from the IPC2124LB-SF28-A page, which lists both 2.8 mm and 4.0 mm values; image is the 2.8 mm version (same housing). No built-in mic or microSD slot listed. Uniview image URL is served as application/octet-stream (displays in <img> tags but may download if opened directly)."
  },
  {
   "id": 1370,
@@ -4242,8 +4116,7 @@
   "source_url": "https://www.ryans.com/uniview-mw-lc22is3-22-inch-fhd-display-monitor",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "No official Uniview datasheet for MW-LC22IS3 found; specs from Bangladeshi retailer listings. The related Uniview MW-LC22IS is 21.45\" with HDMI + VGA.",
-  "erp_sell_price": "8300.00"
+  "notes": "No official Uniview datasheet for MW-LC22IS3 found; specs from Bangladeshi retailer listings. The related Uniview MW-LC22IS is 21.45\" with HDMI + VGA."
  },
  {
   "id": 139,
@@ -4287,8 +4160,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Unbranded rack. Dimension order (W × D × H) is as typed in the ERP and is not confirmed. 19-inch mounting and wall-mount use are assumptions typical of 6U cabinets.",
-  "erp_sell_price": "7500.00"
+  "notes": "Unbranded rack. Dimension order (W × D × H) is as typed in the ERP and is not confirmed. 19-inch mounting and wall-mount use are assumptions typical of 6U cabinets."
  },
  {
   "id": 1145,
@@ -4336,8 +4208,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Not researched: hikvision.com blocks automated fetches (bot challenge), WebFetch returned an empty page, and web search quota was exhausted. Only ERP information is given; specs, image and source need to be filled in later.",
-  "erp_sell_price": "6200.00"
+  "notes": "Not researched: hikvision.com blocks automated fetches (bot challenge), WebFetch returned an empty page, and web search quota was exhausted. Only ERP information is given; specs, image and source need to be filled in later."
  },
  {
   "id": 1079,
@@ -4353,8 +4224,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Not researched: hikvision.com blocks automated fetches (bot challenge), WebFetch returned an empty page, and web search quota was exhausted. Only ERP information is given; specs, image and source need to be filled in later.",
-  "erp_sell_price": "5100.00"
+  "notes": "Not researched: hikvision.com blocks automated fetches (bot challenge), WebFetch returned an empty page, and web search quota was exhausted. Only ERP information is given; specs, image and source need to be filled in later."
  },
  {
   "id": 602,
@@ -4376,8 +4246,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "The original F18 is no longer listed on zkteco.com (only the newer F18 Pro appears in ZKTeco site search), so detailed specs such as user/fingerprint capacity and communication ports could not be confirmed from an official page and were left out. No official image found.",
-  "erp_sell_price": "9900.00"
+  "notes": "The original F18 is no longer listed on zkteco.com (only the newer F18 Pro appears in ZKTeco site search), so detailed specs such as user/fingerprint capacity and communication ports could not be confirmed from an official page and were left out. No official image found."
  },
  {
   "id": 537,
@@ -4407,8 +4276,7 @@
   "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Recorders/1080N720p-Series/XVR4232AN-I",
   "confidence": "high",
   "discontinued": true,
-  "notes": "Dahua lists this model under Discontinued Products. Specs above are from the Dahua datasheet (hardware version 2.0). No product image was available on the official page.",
-  "erp_sell_price": "21000.00"
+  "notes": "Dahua lists this model under Discontinued Products. Specs above are from the Dahua datasheet (hardware version 2.0). No product image was available on the official page."
  },
  {
   "id": 1230,
@@ -4461,8 +4329,7 @@
   "source_url": "https://www.ezviz.com/inter/product/h9c-dual-2kr105/195009",
   "confidence": "high",
   "discontinued": false,
-  "notes": "The ERP description (2.8 mm + 6 mm, 3 MP + 3 MP) matches the H9c Dual 2K. The only product photo found on the EZVIZ page is a white-background view with dimension lines.",
-  "erp_sell_price": "7200.00"
+  "notes": "The ERP description (2.8 mm + 6 mm, 3 MP + 3 MP) matches the H9c Dual 2K. The only product photo found on the EZVIZ page is a white-background view with dimension lines."
  },
  {
   "id": 1168,
@@ -4529,8 +4396,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Not researched: hikvision.com blocks automated fetches (bot challenge), WebFetch returned an empty page, and web search quota was exhausted. Only ERP information is given; specs, image and source need to be filled in later.",
-  "erp_sell_price": "39900.00"
+  "notes": "Not researched: hikvision.com blocks automated fetches (bot challenge), WebFetch returned an empty page, and web search quota was exhausted. Only ERP information is given; specs, image and source need to be filled in later."
  },
  {
   "id": 1161,
@@ -4583,8 +4449,7 @@
   "source_url": "https://ezviz.com/product/H8c-Pro-2K/55416",
   "confidence": "high",
   "discontinued": false,
-  "notes": "EZVIZ also sells H8c Pro 2K⁺ and 3K versions with different specs; the 3MP/2K description in the ERP matches the 2K model. Image is the official white-background view with dimension lines. The EZVIZ page lists the model code as CS-H8c-R200-1K3WKFL.",
-  "erp_sell_price": "4400.00"
+  "notes": "EZVIZ also sells H8c Pro 2K⁺ and 3K versions with different specs; the 3MP/2K description in the ERP matches the 2K model. Image is the official white-background view with dimension lines. The EZVIZ page lists the model code as CS-H8c-R200-1K3WKFL."
  },
  {
   "id": 722,
@@ -4607,8 +4472,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Unbranded; \"Z6B\" in the ERP name may be a supplier code. Dimension order not confirmed.",
-  "erp_sell_price": "11000.00"
+  "notes": "Unbranded; \"Z6B\" in the ERP name may be a supplier code. Dimension order not confirmed."
  },
  {
   "id": 685,
@@ -4655,8 +4519,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Brand and model not given in the ERP (category ANDROIDTV suggests an Android smart TV). Cannot identify the product.",
-  "erp_sell_price": "50500.00"
+  "notes": "Brand and model not given in the ERP (category ANDROIDTV suggests an Android smart TV). Cannot identify the product."
  },
  {
   "id": 1376,
@@ -4677,8 +4540,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official E-Link page found. Uplink ports, port speed and PoE budget not confirmed.",
-  "erp_sell_price": "12000.00"
+  "notes": "No official E-Link page found. Uplink ports, port speed and PoE budget not confirmed."
  },
  {
   "id": 1164,
@@ -4694,8 +4556,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Not researched: hikvision.com blocks automated fetches (bot challenge), WebFetch returned an empty page, and web search quota was exhausted. Only ERP information is given; specs, image and source need to be filled in later.",
-  "erp_sell_price": "3250.00"
+  "notes": "Not researched: hikvision.com blocks automated fetches (bot challenge), WebFetch returned an empty page, and web search quota was exhausted. Only ERP information is given; specs, image and source need to be filled in later."
  },
  {
   "id": 1143,
@@ -4713,8 +4574,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Not researched: hikvision.com blocks automated fetches (bot challenge), WebFetch returned an empty page, and web search quota was exhausted. Only ERP information is given; specs, image and source need to be filled in later.",
-  "erp_sell_price": "9800.00"
+  "notes": "Not researched: hikvision.com blocks automated fetches (bot challenge), WebFetch returned an empty page, and web search quota was exhausted. Only ERP information is given; specs, image and source need to be filled in later."
  },
  {
   "id": 1115,
@@ -4770,8 +4630,7 @@
   "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Cooper-Series/5MP/HAC-T1A21-U-IL",
   "confidence": "high",
   "discontinued": false,
-  "notes": "P = PAL version of HAC-T1A21-U-IL. Unlike the -A version (id 927 in pilot), this model has no built-in microphone. Dahua image file is large (~2.7 MB).",
-  "erp_sell_price": "1250.00"
+  "notes": "P = PAL version of HAC-T1A21-U-IL. Unlike the -A version (id 927 in pilot), this model has no built-in microphone. Dahua image file is large (~2.7 MB)."
  },
  {
   "id": 1620,
@@ -4800,8 +4659,7 @@
   "source_url": "https://www.zkteco.com/en/CMP200/CMP200",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ZKTeco lists CMP200 with 3 m, 4.5 m and 6 m boom options; the \"L\" in CMP200L is assumed to denote left-hand arm direction. Boom type (straight/telescopic) not stated in the ERP.",
-  "erp_sell_price": "47500.00"
+  "notes": "ZKTeco lists CMP200 with 3 m, 4.5 m and 6 m boom options; the \"L\" in CMP200L is assumed to denote left-hand arm direction. Boom type (straight/telescopic) not stated in the ERP."
  },
  {
   "id": 1495,
@@ -4822,8 +4680,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "EZVIZ's site lists CP1 3MP and CP1 4MP but no \"CP1 Lite\" or 2MP CP1, so the exact product could not be identified. It may be a regional model or a different EZVIZ indoor PT camera.",
-  "erp_sell_price": "1850.00"
+  "notes": "EZVIZ's site lists CP1 3MP and CP1 4MP but no \"CP1 Lite\" or 2MP CP1, so the exact product could not be identified. It may be a regional model or a different EZVIZ indoor PT camera."
  },
  {
   "id": 763,
@@ -4843,8 +4700,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Product line not stated (could be S300 Pro surveillance, N300 NAS or MG enterprise). Could not confirm the model; check the drive label.",
-  "erp_sell_price": "33000.00"
+  "notes": "Product line not stated (could be S300 Pro surveillance, N300 NAS or MG enterprise). Could not confirm the model; check the drive label."
  },
  {
   "id": 1393,
@@ -4874,8 +4730,7 @@
   "source_url": "https://global.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-16Q3/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP typo \"XVE301\"/\"UNIVEIW\". ERP says 4MP; the unit records up to 8MP Lite.",
-  "erp_sell_price": "7800.00"
+  "notes": "ERP typo \"XVE301\"/\"UNIVEIW\". ERP says 4MP; the unit records up to 8MP Lite."
  },
  {
   "id": 1031,
@@ -4895,8 +4750,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Voltage/current not stated; \"298\" appears to be a supplier code. Most CCTV box adapters are 12 V, but this is not confirmed.",
-  "erp_sell_price": "115.00"
+  "notes": "Voltage/current not stated; \"298\" appears to be a supplier code. Most CCTV box adapters are 12 V, but this is not confirmed."
  },
  {
   "id": 1497,
@@ -4979,8 +4833,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Specs are taken from the product name; no official Safenet page found. Conductor material (copper or CCA) not confirmed. sell_price 58.04 looks like a per-metre price.",
-  "erp_sell_price": "58.04"
+  "notes": "Specs are taken from the product name; no official Safenet page found. Conductor material (copper or CCA) not confirmed. sell_price 58.04 looks like a per-metre price."
  },
  {
   "id": 1422,
@@ -5063,8 +4916,7 @@
   "source_url": "https://www.imou.com/en/product/specs/ranger-mini",
   "confidence": "high",
   "discontinued": false,
-  "notes": "The Imou spec page does not print the model code; IPC-K2MP-3H1WE is the 3MP Ranger Mini per distributor datasheets (a separate IPC-K2MP-5H1WE is 5MP).",
-  "erp_sell_price": "2400.00"
+  "notes": "The Imou spec page does not print the model code; IPC-K2MP-3H1WE is the 3MP Ranger Mini per distributor datasheets (a separate IPC-K2MP-5H1WE is 5MP)."
  },
  {
   "id": 658,
@@ -5116,8 +4968,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official Giga Link page found. Uplink/SFP ports and PoE budget not confirmed.",
-  "erp_sell_price": "17000.00"
+  "notes": "No official Giga Link page found. Uplink/SFP ports and PoE budget not confirmed."
  },
  {
   "id": 1109,
@@ -5146,8 +4997,7 @@
   "source_url": "https://www.dahuasecurity.com/au/products/HDCVI-Cameras/Lite-Series/5MP/Smart-Dual-Light/HAC-HFW1500CL-IL-A=S2",
   "confidence": "high",
   "discontinued": true,
-  "notes": "P = PAL version of HAC-HFW1500CL-IL-A (S2). Several Dahua regional sites list it under Discontinued. No product image was available on the official pages checked.",
-  "erp_sell_price": "2350.00"
+  "notes": "P = PAL version of HAC-HFW1500CL-IL-A (S2). Several Dahua regional sites list it under Discontinued. No product image was available on the official pages checked."
  },
  {
   "id": 164,
@@ -5226,8 +5076,7 @@
   "source_url": "https://www.dahuasecurity.com/es/products/Transmission/Cloud-Managed-Switches/CS4010-8ET-60",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Total PoE budget is only 60 W, so it cannot power eight 30 W devices at once. Dahua image file is large (~4.8 MB).",
-  "erp_sell_price": "3550.00"
+  "notes": "Total PoE budget is only 60 W, so it cannot power eight 30 W devices at once. Dahua image file is large (~4.8 MB)."
  },
  {
   "id": 618,
@@ -5259,8 +5108,7 @@
   "source_url": "https://www.dahuasecurity.com/products/HDCVI-Recorders/Cooper-I-Series/XVR1B08H-I",
   "confidence": "high",
   "discontinued": true,
-  "notes": "Dahua marks the original XVR1B08H-I as EOL; a newer XVR1B08H-I=V2 is current. The image is taken from the official V2 page (same model name); confirm which hardware version is stocked. Specs are from the original datasheet.",
-  "erp_sell_price": "6200.00"
+  "notes": "Dahua marks the original XVR1B08H-I as EOL; a newer XVR1B08H-I=V2 is current. The image is taken from the official V2 page (same model name); confirm which hardware version is stocked. Specs are from the original datasheet."
  },
  {
   "id": 1494,
@@ -5288,8 +5136,7 @@
   "source_url": "https://www.dahuasecurity.com/th/products/All-Products/DE-2564/12.--(Network-Video-Recorder)--32-/NVR5432-EI",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs from Dahua datasheet NVR5432-EI_S0 (2026). No product image found on the official page.",
-  "erp_sell_price": "42500.00"
+  "notes": "Specs from Dahua datasheet NVR5432-EI_S0 (2026). No product image found on the official page."
  },
  {
   "id": 1556,
@@ -5319,8 +5166,7 @@
   "source_url": "https://www.zkteco.com/en/SenseFPSeries/SenseFP_M2_SenseFace_M2F_LR",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "10800.00"
+  "notes": ""
  },
  {
   "id": 1122,
@@ -5342,8 +5188,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official Pentanik page found; details from the ERP name only.",
-  "erp_sell_price": "13000.00"
+  "notes": "No official Pentanik page found; details from the ERP name only."
  },
  {
   "id": 1261,
@@ -5366,8 +5211,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Unbranded. Dimension order not confirmed.",
-  "erp_sell_price": "8000.00"
+  "notes": "Unbranded. Dimension order not confirmed."
  },
  {
   "id": 620,
@@ -5397,8 +5241,7 @@
   "source_url": "https://www.dahuasecurity.com/mena/products/All-Products/Discontinued-Products/HDCVI-Cameras/HAC-HDW1500TLM-IL-A=S2",
   "confidence": "high",
   "discontinued": true,
-  "notes": "P = PAL version. Dahua lists the S2 version as discontinued. 5MP 16:9 mode needs recent XVR firmware. Dahua image file is large (~3.8 MB).",
-  "erp_sell_price": "3250.00"
+  "notes": "P = PAL version. Dahua lists the S2 version as discontinued. 5MP 16:9 mode needs recent XVR firmware. Dahua image file is large (~3.8 MB)."
  },
  {
   "id": 1430,
@@ -5421,8 +5264,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Unbranded.",
-  "erp_sell_price": "38000.00"
+  "notes": "Unbranded."
  },
  {
   "id": 805,
@@ -5442,8 +5284,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Assumed to be a microSD card for cameras; speed class and exact model not stated. No official page found.",
-  "erp_sell_price": "950.00"
+  "notes": "Assumed to be a microSD card for cameras; speed class and exact model not stated. No official page found."
  },
  {
   "id": 803,
@@ -5504,8 +5345,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC3614LB-SF28-A/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "2500.00"
+  "notes": ""
  },
  {
   "id": 887,
@@ -5526,8 +5366,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Not found on global.uniview.com (site search and URL checks), and web search quota ran out. Only resolution and zoom from the model/ERP name are given.",
-  "erp_sell_price": "24000.00"
+  "notes": "Not found on global.uniview.com (site search and URL checks), and web search quota ran out. Only resolution and zoom from the model/ERP name are given."
  },
  {
   "id": 1375,
@@ -5550,8 +5389,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Unbranded. Dimension order not confirmed.",
-  "erp_sell_price": "7000.00"
+  "notes": "Unbranded. Dimension order not confirmed."
  },
  {
   "id": 730,
@@ -5572,8 +5410,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "HP930C is not listed on kstar.com global online-UPS pages; output wattage, battery configuration and backup time could not be confirmed.",
-  "erp_sell_price": "35500.00"
+  "notes": "HP930C is not listed on kstar.com global online-UPS pages; output wattage, battery configuration and backup time could not be confirmed."
  },
  {
   "id": 1420,
@@ -5591,8 +5428,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Not researched: hikvision.com blocks automated fetches (bot challenge), WebFetch returned an empty page, and web search quota was exhausted. Only ERP information is given; specs, image and source need to be filled in later.",
-  "erp_sell_price": "6000.00"
+  "notes": "Not researched: hikvision.com blocks automated fetches (bot challenge), WebFetch returned an empty page, and web search quota was exhausted. Only ERP information is given; specs, image and source need to be filled in later."
  },
  {
   "id": 1035,
@@ -5624,8 +5460,7 @@
   "source_url": "https://www.imou.com/en/product/specs/cruiser4g",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Model number IPC-S21FTP comes from retailer listings; the Imou page shows the name only. LTE bands differ by regional version (EU/LA). Imou says Cruiser 4G does not support cloud storage. ERP category says WIFI CAMERA.",
-  "erp_sell_price": "4600.00"
+  "notes": "Model number IPC-S21FTP comes from retailer listings; the Imou page shows the name only. LTE bands differ by regional version (EU/LA). Imou says Cruiser 4G does not support cloud storage. ERP category says WIFI CAMERA."
  },
  {
   "id": 874,
@@ -5646,8 +5481,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official Uniarch page could be reached and web search quota ran out. Indoor/outdoor use and specs not confirmed.",
-  "erp_sell_price": "1600.00"
+  "notes": "No official Uniarch page could be reached and web search quota ran out. Indoor/outdoor use and specs not confirmed."
  },
  {
   "id": 1496,
@@ -5679,8 +5513,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyStar_Series/IPC2124LE-ADF28KMC-DL/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP name \"IPC2124LE-ADF28(40)KMC-DL\" covers both the 2.8 mm and 4 mm versions; lens stocked is not specified.",
-  "erp_sell_price": "5500.00"
+  "notes": "ERP name \"IPC2124LE-ADF28(40)KMC-DL\" covers both the 2.8 mm and 4 mm versions; lens stocked is not specified."
  },
  {
   "id": 705,
@@ -5708,8 +5541,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "No Dahua product page found for this exact model; specs are from a Dahua Lite series datasheet hosted by a distributor (as summarised during search) that lists DH-HAC-HFW1209TLMP-A-LED in its ordering table. Not re-verified against an official Dahua page. P = PAL.",
-  "erp_sell_price": "2400.00"
+  "notes": "No Dahua product page found for this exact model; specs are from a Dahua Lite series datasheet hosted by a distributor (as summarised during search) that lists DH-HAC-HFW1209TLMP-A-LED in its ordering table. Not re-verified against an official Dahua page. P = PAL."
  },
  {
   "id": 1329,
@@ -5754,8 +5586,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Not found on global.uniview.com and web search quota ran out. Only resolution and lens from the model code are given.",
-  "erp_sell_price": "4700.00"
+  "notes": "Not found on global.uniview.com and web search quota ran out. Only resolution and lens from the model code are given."
  },
  {
   "id": 1207,
@@ -5775,8 +5606,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "No official Nexakey page found; output rating from the ERP name.",
-  "erp_sell_price": "110.00"
+  "notes": "No official Nexakey page found; output rating from the ERP name."
  },
  {
   "id": 141,
@@ -5806,8 +5636,7 @@
   "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce16d0t-lpfs/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Lens (2.8 or 3.6 mm) not specified in ERP. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "1350.00"
+  "notes": "Lens (2.8 or 3.6 mm) not specified in ERP. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 684,
@@ -5837,8 +5666,7 @@
   "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Recorders/Cooper-I-Series/XVR1B16H-I",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "10500.00"
+  "notes": ""
  },
  {
   "id": 1414,
@@ -5867,8 +5695,7 @@
   "source_url": "https://www.dahuasecurity.com/products/access-control-&-time-attendance/ai/standalone/lite/asi6214s-d",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "16000.00"
+  "notes": ""
  },
  {
   "id": 1584,
@@ -5893,8 +5720,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Could not find an official Safenet product page (web search budget ran out). Specs come only from the ERP name; box length not confirmed (price 31,500 suggests a 305 m box).",
-  "erp_sell_price": "31500.00"
+  "notes": "Could not find an official Safenet product page (web search budget ran out). Specs come only from the ERP name; box length not confirmed (price 31,500 suggests a 305 m box)."
  },
  {
   "id": 815,
@@ -5916,8 +5742,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official ELINK source found; port speeds, PoE budget and uplink count unverified.",
-  "erp_sell_price": "4200.00"
+  "notes": "No official ELINK source found; port speeds, PoE budget and uplink count unverified."
  },
  {
   "id": 1330,
@@ -5968,8 +5793,7 @@
   "source_url": "https://www.dahuasecurity.com/in/products/network-recorders/wizsense-series/nvr-5-ei-series/nvr5464-ei",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "61200.00"
+  "notes": ""
  },
  {
   "id": 1433,
@@ -5992,8 +5816,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official Pentanik product page found (web search budget ran out). Only the ERP name is confirmed.",
-  "erp_sell_price": "60000.00"
+  "notes": "No official Pentanik product page found (web search budget ran out). Only the ERP name is confirmed."
  },
  {
   "id": 1333,
@@ -6024,8 +5847,7 @@
   "source_url": "https://global.uniview.com/res/202307/07/20230707_1883706_UNV%E3%80%90Datasheet%E3%80%91NVR301-LS2%20Series%20V1.03-EN_973288_168459_0.pdf",
   "confidence": "high",
   "discontinued": true,
-  "notes": "Product page no longer on Uniview global site (appears superseded by NVR301-04LS3); specs from official datasheet. No official image found.",
-  "erp_sell_price": "3300.00"
+  "notes": "Product page no longer on Uniview global site (appears superseded by NVR301-04LS3); specs from official datasheet. No official image found."
  },
  {
   "id": 1518,
@@ -6054,8 +5876,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1027g3-liu-f---sx-/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "3400.00"
+  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 536,
@@ -6077,8 +5898,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Exact item not verifiable from the name \"CCD BOX ADAPTOR\"; may instead be a power adaptor sold for box cameras. Confirm with stock.",
-  "erp_sell_price": "110.00"
+  "notes": "Exact item not verifiable from the name \"CCD BOX ADAPTOR\"; may instead be a power adaptor sold for box cameras. Confirm with stock."
  },
  {
   "id": 1464,
@@ -6099,8 +5919,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official Giga Link source found; PoE budget and port speeds unverified.",
-  "erp_sell_price": "4500.00"
+  "notes": "No official Giga Link source found; PoE budget and port speeds unverified."
  },
  {
   "id": 36,
@@ -6129,8 +5948,7 @@
   "source_url": "https://www.ezviz.com/inter/product/C6N-G1-3K/189684",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Model number from EZVIZ spec table; ERP code is a placeholder. Image is the one EZVIZ uses for C6N G1 3K in its EU/MY catalogues.",
-  "erp_sell_price": "2950.00"
+  "notes": "Model number from EZVIZ spec table; ERP code is a placeholder. Image is the one EZVIZ uses for C6N G1 3K in its EU/MY catalogues."
  },
  {
   "id": 1108,
@@ -6159,8 +5977,7 @@
   "source_url": "https://www.dahuasecurity.com/products/HDCVI-Cameras/Lite-Series/5MP/Smart-Dual-Light/HAC-HDW1500CLQ-IL-A=S3",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP model \"HAC-FDW1500CLQP-IL-A\" does not exist; assumed typo for HAC-HDW1500CLQ(P)-IL-A (P = PAL). ERP calls it a dome, but this is an eyeball housing. Specs are for the current S3 version; earlier S2 version listed 20 m IR.",
-  "erp_sell_price": "2300.00"
+  "notes": "ERP model \"HAC-FDW1500CLQP-IL-A\" does not exist; assumed typo for HAC-HDW1500CLQ(P)-IL-A (P = PAL). ERP calls it a dome, but this is an eyeball housing. Specs are for the current S3 version; earlier S2 version listed 20 m IR."
  },
  {
   "id": 1000,
@@ -6210,8 +6027,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7616ni-q2/",
   "confidence": "high",
   "discontinued": true,
-  "notes": "Marked Discontinued on Hikvision site. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "12600.00"
+  "notes": "Marked Discontinued on Hikvision site. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 1157,
@@ -6233,8 +6049,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Brand inferred: Dahua has a Hero Wi-Fi camera series, but no \"Hero A1\" appears on Dahua's current Hero series page (A12/A13/A14/A63/H8JE listed). Confirm brand/model with stock.",
-  "erp_sell_price": "2790.00"
+  "notes": "Brand inferred: Dahua has a Hero Wi-Fi camera series, but no \"Hero A1\" appears on Dahua's current Hero series page (A12/A13/A14/A63/H8JE listed). Confirm brand/model with stock."
  },
  {
   "id": 1081,
@@ -6287,8 +6102,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Model not on Uniview global site; likely a regional \"G\" variant. Appears to be the same product as id 1331 (UAC-D114-F28G).",
-  "erp_sell_price": "800.00"
+  "notes": "Model not on Uniview global site; likely a regional \"G\" variant. Appears to be the same product as id 1331 (UAC-D114-F28G)."
  },
  {
   "id": 718,
@@ -6315,8 +6129,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Value-Series/ds-7108ni-q1/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP category says IP CAMERA but this is an NVR. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "5900.00"
+  "notes": "ERP category says IP CAMERA but this is an NVR. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 1468,
@@ -6344,8 +6157,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1067g2h-liu-f-/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "6250.00"
+  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 1406,
@@ -6366,8 +6178,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official source found; specs unverified. Similar listing id 1473 (RR-GQ1621B) is a different code.",
-  "erp_sell_price": "11500.00"
+  "notes": "No official source found; specs unverified. Similar listing id 1473 (RR-GQ1621B) is a different code."
  },
  {
   "id": 1524,
@@ -6388,8 +6199,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Material and mounting type not specified.",
-  "erp_sell_price": "1500.00"
+  "notes": "Material and mounting type not specified."
  },
  {
   "id": 1438,
@@ -6409,8 +6219,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Output voltage/current not given in ERP; 12 V 1–2 A is typical for this price.",
-  "erp_sell_price": "200.00"
+  "notes": "Output voltage/current not given in ERP; 12 V 1–2 A is typical for this price."
  },
  {
   "id": 1533,
@@ -6455,8 +6264,7 @@
   "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce76d0t-exlpf/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP typed \"DOT\" (letter O) and calls it a colour dome; correct model uses zero. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "1250.00"
+  "notes": "ERP typed \"DOT\" (letter O) and calls it a colour dome; correct model uses zero. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 764,
@@ -6485,8 +6293,7 @@
   "source_url": "https://www.dahuasecurity.com/products/network-products/network-recorders/Lite-Series/NVR4-4KS3-Series/1HDD/NVR4116HS-4KS3",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "11000.00"
+  "notes": ""
  },
  {
   "id": 1266,
@@ -6508,8 +6315,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Door type and load rating not specified. Note: ERP dimension order (W×H×D) unclear.",
-  "erp_sell_price": "5500.00"
+  "notes": "Door type and load rating not specified. Note: ERP dimension order (W×H×D) unclear."
  },
  {
   "id": 1557,
@@ -6538,8 +6344,7 @@
   "source_url": "https://www.dahuasecurity.com/products/All-Products/HDCVI-Cameras/Lite-Series/5MP/Smart-Dual-Light/HAC-HFW1500RL-IL-A=S3",
   "confidence": "high",
   "discontinued": false,
-  "notes": "P = PAL variant.",
-  "erp_sell_price": "2450.00"
+  "notes": "P = PAL variant."
  },
  {
   "id": 1063,
@@ -6568,8 +6373,7 @@
   "source_url": "https://www.ezviz.com/inter/product/h8c-pro-3k/55562",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Full CS- model code not confirmed. Tilt range and sensor size vary between EZVIZ regional pages. Image is the one EZVIZ EU/MY catalogues use for H8c Pro 3K.",
-  "erp_sell_price": "5000.00"
+  "notes": "Full CS- model code not confirmed. Tilt range and sensor size vary between EZVIZ regional pages. Image is the one EZVIZ EU/MY catalogues use for H8c Pro 3K."
  },
  {
   "id": 1196,
@@ -6599,8 +6403,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7732nxi-k4-d-/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "28000.00"
+  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 1424,
@@ -6629,8 +6432,7 @@
   "source_url": "https://www.hikvision.com/id/products/IP-Products/Network-Cameras/value-series/ds-2cd1321-i",
   "confidence": "high",
   "discontinued": true,
-  "notes": "Marked Discontinued on Hikvision site. PoE support stated by distributor datasheet, not the Hikvision page. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "2550.00"
+  "notes": "Marked Discontinued on Hikvision site. PoE support stated by distributor datasheet, not the Hikvision page. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 669,
@@ -6652,8 +6454,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Length per unit not specified (likely sold per piece/feet).",
-  "erp_sell_price": "25.00"
+  "notes": "Length per unit not specified (likely sold per piece/feet)."
  },
  {
   "id": 1027,
@@ -6684,8 +6485,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Prime_Series/PRIMEI_Series/IPC2225SB-ADF40KM-I1/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP name \"IPC 2225SB-ADF40KM-|1\" and category MONITOR are wrong; this is a camera. Uniview ubox image URLs may be served as application/octet-stream (display fine in <img>).",
-  "erp_sell_price": "8800.00"
+  "notes": "ERP name \"IPC 2225SB-ADF40KM-|1\" and category MONITOR are wrong; this is a camera. Uniview ubox image URLs may be served as application/octet-stream (display fine in <img>)."
  },
  {
   "id": 1504,
@@ -6738,8 +6538,7 @@
   "source_url": "https://global.uniview.com/Products/Analog_Cameras/Whale_Series/Whale_Series/UAC-B125-AF28M-W/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP calls it \"LightHunter HD IR\"; Uniview lists this -W model as white-light (ColorHunter). Image is the shared AF28M-W/AF40M-W page image. Uniview ubox image URLs may be served as application/octet-stream (display fine in <img>).",
-  "erp_sell_price": "2500.00"
+  "notes": "ERP calls it \"LightHunter HD IR\"; Uniview lists this -W model as white-light (ColorHunter). Image is the shared AF28M-W/AF40M-W page image. Uniview ubox image URLs may be served as application/octet-stream (display fine in <img>)."
  },
  {
   "id": 1118,
@@ -6760,8 +6559,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Model code not recorded (placeholder); specs unverified.",
-  "erp_sell_price": "9500.00"
+  "notes": "Model code not recorded (placeholder); specs unverified."
  },
  {
   "id": 1432,
@@ -6784,8 +6582,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "IPS brand/model not specified; only the bundle description is known.",
-  "erp_sell_price": "52500.00"
+  "notes": "IPS brand/model not specified; only the bundle description is known."
  },
  {
   "id": 1645,
@@ -6814,8 +6611,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC3612LB-AF28K-DL2/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP suffix \"|| FGY\" ignored. ERP says dome; Uniview housing is a turret. Uniview ubox image URLs may be served as application/octet-stream (display fine in <img>).",
-  "erp_sell_price": "2950.00"
+  "notes": "ERP suffix \"|| FGY\" ignored. ERP says dome; Uniview housing is a turret. Uniview ubox image URLs may be served as application/octet-stream (display fine in <img>)."
  },
  {
   "id": 1348,
@@ -6844,8 +6640,7 @@
   "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce70df0t-mfs/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "2550.00"
+  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 1419,
@@ -6871,8 +6666,7 @@
   "source_url": "https://www.hikvision.com/en/products/transmission/soho-networking/wi-fi-router/ds-3wr15x/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "3250.00"
+  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 894,
@@ -6903,8 +6697,7 @@
   "source_url": "https://www.hikvision.com/en/products/display-and-control/monitors/commercial-monitor/ds-d5022f2-2p2/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "9800.00"
+  "notes": "Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 1492,
@@ -6932,8 +6725,7 @@
   "source_url": "https://reyee.ruijie.com/en-global/products/reyee-switch/smart-cctv-switch/es200gsp/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "24700.00"
+  "notes": ""
  },
  {
   "id": 142,
@@ -6960,8 +6752,7 @@
   "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/smart-hybrid-light-series/ds-2ce76d0t-lpfs/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP typed \"DOT\" (letter O). Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "1380.00"
+  "notes": "ERP typed \"DOT\" (letter O). Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 863,
@@ -6982,8 +6773,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Model not on Uniview global site; likely a regional \"G\" variant. Bullet counterpart of the UAC-D114-F28G dome (ids 864/1331).",
-  "erp_sell_price": "800.00"
+  "notes": "Model not on Uniview global site; likely a regional \"G\" variant. Bullet counterpart of the UAC-D114-F28G dome (ids 864/1331)."
  },
  {
   "id": 1331,
@@ -7006,8 +6796,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Not on Uniview global site; likely regional variant. Duplicate of id 864.",
-  "erp_sell_price": "800.00"
+  "notes": "Not on Uniview global site; likely regional variant. Duplicate of id 864."
  },
  {
   "id": 1373,
@@ -7029,8 +6818,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Door type and accessories not specified.",
-  "erp_sell_price": "7000.00"
+  "notes": "Door type and accessories not specified."
  },
  {
   "id": 1146,
@@ -7057,8 +6845,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Specs from distributor copies of the BDCOM S1500-P series datasheet (official bdcomnetworks.com page returned 404/blocked). PoE budget and capacity should be double-checked.",
-  "erp_sell_price": "11500.00"
+  "notes": "Specs from distributor copies of the BDCOM S1500-P series datasheet (official bdcomnetworks.com page returned 404/blocked). PoE budget and capacity should be double-checked."
  },
  {
   "id": 1632,
@@ -7088,8 +6875,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Video_Recorders/Easy_Series/4HDD/NVR304-16B-IQ/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Uniview lists NVR304-16B-IQ and NVR304-32B-IQ on one page; image is the shared series photo (labelled NVR304-16B-IQ). Uniview ubox image URLs may be served as application/octet-stream (display fine in <img>).",
-  "erp_sell_price": "23500.00"
+  "notes": "Uniview lists NVR304-16B-IQ and NVR304-32B-IQ on one page; image is the shared series photo (labelled NVR304-16B-IQ). Uniview ubox image URLs may be served as application/octet-stream (display fine in <img>)."
  },
  {
   "id": 813,
@@ -7131,8 +6917,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Shielding and pass-through design not specified.",
-  "erp_sell_price": "20.00"
+  "notes": "Shielding and pass-through design not specified."
  },
  {
   "id": 1482,
@@ -7159,8 +6944,7 @@
   "source_url": "https://www.grandstream.com/products/facility-management/intercoms-paging/product/gsc3506",
   "confidence": "high",
   "discontinued": false,
-  "notes": "A V2 hardware revision also exists (GSC3506 V2) with PoE++ and line-out; confirm which is stocked.",
-  "erp_sell_price": "23000.00"
+  "notes": "A V2 hardware revision also exists (GSC3506 V2) with PoE++ and line-out; confirm which is stocked."
  },
  {
   "id": 1365,
@@ -7182,8 +6966,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official source found; specs unverified.",
-  "erp_sell_price": "9000.00"
+  "notes": "No official source found; specs unverified."
  },
  {
   "id": 879,
@@ -7212,8 +6995,7 @@
   "source_url": "https://www.dahuasecurity.com/products/All-Products/Discontinued-Products/Network-Recorders/NVR4832-4KS2/I",
   "confidence": "high",
   "discontinued": true,
-  "notes": "Listed under Discontinued (EOL) on Dahua site.",
-  "erp_sell_price": "45000.00"
+  "notes": "Listed under Discontinued (EOL) on Dahua site."
  },
  {
   "id": 1513,
@@ -7240,8 +7022,7 @@
   "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10df0t-lfs/",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP typed \"DS-2CE10FOT-LFS\"; assumed DS-2CE10DF0T-LFS (2MP ColorVu, same price as other 2MP ColorVu items). Could instead be a 3K/5MP variant (e.g. DS-2CE10KF0T-LFS) — confirm. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "2550.00"
+  "notes": "ERP typed \"DS-2CE10FOT-LFS\"; assumed DS-2CE10DF0T-LFS (2MP ColorVu, same price as other 2MP ColorVu items). Could instead be a 3K/5MP variant (e.g. DS-2CE10KF0T-LFS) — confirm. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 1473,
@@ -7262,8 +7043,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official source found; specs unverified. Similar to id 1406 (RR-GQ1622B) but a different code.",
-  "erp_sell_price": "12500.00"
+  "notes": "No official source found; specs unverified. Similar to id 1406 (RR-GQ1622B) but a different code."
  },
  {
   "id": 908,
@@ -7286,8 +7066,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Brand unknown; supported resolution typically 1080p for this class.",
-  "erp_sell_price": "2800.00"
+  "notes": "Brand unknown; supported resolution typically 1080p for this class."
  },
  {
   "id": 1611,
@@ -7314,8 +7093,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/PTZ-Cameras/Pro-Series/ds-2se4c425mwg-e-14/",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP code DS-2SE4C425MWG lacks suffix; assumed the standard -E/14 (non-4G) version. Variants -4G/14 and -E/14(F0) also exist. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor.",
-  "erp_sell_price": "43500.00"
+  "notes": "ERP code DS-2SE4C425MWG lacks suffix; assumed the standard -E/14 (non-4G) version. Variants -4G/14 and -E/14(F0) also exist. Hikvision asset images return HTTP 403 to non-browser clients (EdgeOne bot protection) but load normally in a browser <img>. | image_url removed: link was obtained through a browser past Hikvision bot protection; use official media from the Hikvision distributor."
  },
  {
   "id": 717,
@@ -7345,8 +7123,7 @@
   "source_url": "https://www.imou.com/en/product/specs/cruiser-dual",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Imou page lists the newer IPC-S7XP-6M1W (Wi-Fi 6); stocked IPC-S7XP-6M0WED is the earlier 6MP version and may differ in Wi-Fi spec. Retailers list IP66 for 6M0WED. Image is the banner-style specs image from Imou.",
-  "erp_sell_price": "6900.00"
+  "notes": "Imou page lists the newer IPC-S7XP-6M1W (Wi-Fi 6); stocked IPC-S7XP-6M0WED is the earlier 6MP version and may differ in Wi-Fi spec. Retailers list IP66 for 6M0WED. Image is the banner-style specs image from Imou."
  },
  {
   "id": 1478,
@@ -7373,8 +7150,7 @@
   "source_url": "https://www.dahuasecurity.com/products/accessories/cabling/cables/network-cable/pfm923i-6un-c=v1",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Sell price 62 looks like a per-metre price. CPR class differs between Dahua pages (Dca vs Eca).",
-  "erp_sell_price": "62.00"
+  "notes": "Sell price 62 looks like a per-metre price. CPR class differs between Dahua pages (Dca vs Eca)."
  },
  {
   "id": 862,
@@ -7407,8 +7183,7 @@
   "source_url": "https://global.uniview.com/Products/Analog_Cameras/Whale_Series/Whale_Series/UAC-T124-AF28LM/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP writes 'UAC-T124-AF28(40)LM', Uniview's shared name for the 2.8 mm (AF28LM) and 4 mm (AF40LM) versions; ERP code says AF28. The ERP prefix 'LM' and 'ANALOG CAMERA' match. Uniview image URLs may be served as a download if opened directly.",
-  "erp_sell_price": "1950.00"
+  "notes": "ERP writes 'UAC-T124-AF28(40)LM', Uniview's shared name for the 2.8 mm (AF28LM) and 4 mm (AF40LM) versions; ERP code says AF28. The ERP prefix 'LM' and 'ANALOG CAMERA' match. Uniview image URLs may be served as a download if opened directly."
  },
  {
   "id": 1547,
@@ -7444,8 +7219,7 @@
   "source_url": "https://global.uniview.com/us/res/202206/10/20220610_1832353_UNV%20NVR302-16S%20V1.06%20EN_934096_168459_0.pdf",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs from Uniview's official NVR302-16S datasheet (V1.06). The model no longer has a product page on Uniview's global site and looks to have been replaced by the NVR302-S2/S3 series, so no official product photo was found. No built-in PoE ports.",
-  "erp_sell_price": "12500.00"
+  "notes": "Specs from Uniview's official NVR302-16S datasheet (V1.06). The model no longer has a product page on Uniview's global site and looks to have been replaced by the NVR302-S2/S3 series, so no official product photo was found. No built-in PoE ports."
  },
  {
   "id": 1195,
@@ -7477,8 +7251,7 @@
   "source_url": "https://global.uniview.com/Products/Transmission/Switches/Access_Switches/NSW2020-24T1GT1GC-POE-IN/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "14000.00"
+  "notes": ""
  },
  {
   "id": 1509,
@@ -7537,8 +7310,7 @@
   "source_url": "https://www.zkteco.com/en/SenseFaceSeries/SenseFace_4_Series",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Capacities quoted are for the Standard version; the Entry version holds up to 3,000 faces/fingerprints.",
-  "erp_sell_price": "21500.00"
+  "notes": "Capacities quoted are for the Standard version; the Entry version holds up to 3,000 faces/fingerprints."
  },
  {
   "id": 1683,
@@ -7571,8 +7343,7 @@
   "source_url": "https://www.dahuasecurity.com/products/wireless-products/indoor-cameras/hero-series/hero-h5as=s2",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Dahua lists two versions: the original Hero H5AS (now marked EOL) and the current Hero H5AS=S2. Specs and image are from the S2 page; the original also has a 2880×1620 sensor and 10 m night vision. Confirm which version is in stock.",
-  "erp_sell_price": "2770.00"
+  "notes": "Dahua lists two versions: the original Hero H5AS (now marked EOL) and the current Hero H5AS=S2. Specs and image are from the S2 page; the original also has a 2880×1620 sensor and 10 m night vision. Confirm which version is in stock."
  },
  {
   "id": 1626,
@@ -7605,8 +7376,7 @@
   "source_url": "https://www.ezviz.com/product/h9c-dual-4g/195024",
   "confidence": "high",
   "discontinued": false,
-  "notes": "4G bands differ by region (EU vs LA versions); check that the stocked unit supports Bangladesh operator bands. Needs a nano SIM with a data plan for 4G.",
-  "erp_sell_price": "8250.00"
+  "notes": "4G bands differ by region (EU vs LA versions); check that the stocked unit supports Bangladesh operator bands. Needs a nano SIM with a data plan for 4G."
  },
  {
   "id": 1398,
@@ -7628,8 +7398,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official BRB product page was checked. '23/76' is a strand designation (23 strands); exact cross-section, insulation, core count and voltage rating are not confirmed. sell_price 51 looks like a per-foot price.",
-  "erp_sell_price": "51.00"
+  "notes": "No official BRB product page was checked. '23/76' is a strand designation (23 strands); exact cross-section, insulation, core count and voltage rating are not confirmed. sell_price 51 looks like a per-foot price."
  },
  {
   "id": 617,
@@ -7661,8 +7430,7 @@
   "source_url": "https://www.dahuasecurity.com/products/HDCVI-Recorders/Cooper-I-Series/XVR1B04H-I",
   "confidence": "high",
   "discontinued": true,
-  "notes": "Dahua marks this model end-of-life. 'H' = H.265 version. SMD is disabled once extra IP channels are added.",
-  "erp_sell_price": "4300.00"
+  "notes": "Dahua marks this model end-of-life. 'H' = H.265 version. SMD is disabled once extra IP channels are added."
  },
  {
   "id": 999,
@@ -7682,8 +7450,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official Giga Link page or datasheet found for RR-GB82A. Uplink ports, port speed, PoE standard and power budget are unconfirmed. Different from RR-GV82M (id 1531) and RR-GQ82B (id 1030).",
-  "erp_sell_price": "3500.00"
+  "notes": "No official Giga Link page or datasheet found for RR-GB82A. Uplink ports, port speed, PoE standard and power budget are unconfirmed. Different from RR-GV82M (id 1531) and RR-GQ82B (id 1030)."
  },
  {
   "id": 1412,
@@ -7716,8 +7483,7 @@
   "source_url": "https://www.dahuasecurity.com/products/access-control-&-time-attendance/ai/standalone/lite/asi3204e-dw",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Some Dahua pages list the card type as ID, others as IC; the global page says ID card.",
-  "erp_sell_price": "9000.00"
+  "notes": "Some Dahua pages list the card type as ID, others as IC; the global page says ID card."
  },
  {
   "id": 1525,
@@ -7741,8 +7507,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official page or datasheet for 'MW-LC24-C' was found on Uniview or UNV Display sites. Close models are MW-LC24 (75 Hz) and MW-LC24-E (100 Hz, VA panel). Panel type, refresh rate and inputs come from the ERP name only; confirm against the box.",
-  "erp_sell_price": "13000.00"
+  "notes": "No official page or datasheet for 'MW-LC24-C' was found on Uniview or UNV Display sites. Close models are MW-LC24 (75 Hz) and MW-LC24-E (100 Hz, VA panel). Panel type, refresh rate and inputs come from the ERP name only; confirm against the box."
  },
  {
   "id": 1377,
@@ -7764,8 +7529,7 @@
   "source_url": "https://www.kstar.com/product/index/online-ups-systems.html",
   "confidence": "low",
   "discontinued": false,
-  "notes": "KSTAR's online UPS pages load their product data by script, so the HP910CS model page and its specs (watts, battery type, backup time, sockets) could not be confirmed. The 'S' suffix usually means a standard model with internal batteries, but this is not verified.",
-  "erp_sell_price": "19000.00"
+  "notes": "KSTAR's online UPS pages load their product data by script, so the HP910CS model page and its specs (watts, battery type, backup time, sockets) could not be confirmed. The 'S' suffix usually means a standard model with internal batteries, but this is not verified."
  },
  {
   "id": 711,
@@ -7797,8 +7561,7 @@
   "source_url": "https://global.uniview.com/Products/Analog_Cameras/Dolphin_Series/Dolphin_Series/UAC-B112-AF28-W/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Uniview publishes the 2.8 mm and 4 mm versions on one page as UAC-B112-AF28(40)-W; this item is the 4 mm (AF40) version.",
-  "erp_sell_price": "1250.00"
+  "notes": "Uniview publishes the 2.8 mm and 4 mm versions on one page as UAC-B112-AF28(40)-W; this item is the 4 mm (AF40) version."
  },
  {
   "id": 1152,
@@ -7818,8 +7581,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "ERP writes 'DS-7108HGHI-ECO/M1'; no Hikvision model with 'ECO' was found. The closest is DS-7108HGHI-M1, which retailers describe as an 8-ch 720p Mini 1U H.265 DVR with 2 IP channels, but listings conflict (720p vs 1080p) and the official page could not be read. Hikvision's site serves a bot-protection challenge to automated fetches, so the official page could not be read directly and no image URL is given.",
-  "erp_sell_price": "3300.00"
+  "notes": "ERP writes 'DS-7108HGHI-ECO/M1'; no Hikvision model with 'ECO' was found. The closest is DS-7108HGHI-M1, which retailers describe as an 8-ch 720p Mini 1U H.265 DVR with 2 IP channels, but listings conflict (720p vs 1080p) and the official page could not be read. Hikvision's site serves a bot-protection challenge to automated fetches, so the official page could not be read directly and no image URL is given."
  },
  {
   "id": 1277,
@@ -7847,8 +7609,7 @@
   "source_url": "https://www.hikvision.com/sg/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce16k0t-lfs",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP typed 'DS-2CE16KOT-LFS' (letter O instead of zero). Specs are from web search summaries of Hikvision's regional pages; a Hikvision PDF calls it a 'Dual-Light' model. Not a ColorVu model. Hikvision's site serves a bot-protection challenge to automated fetches, so the official page could not be read directly and no image URL is given.",
-  "erp_sell_price": "2350.00"
+  "notes": "ERP typed 'DS-2CE16KOT-LFS' (letter O instead of zero). Specs are from web search summaries of Hikvision's regional pages; a Hikvision PDF calls it a 'Dual-Light' model. Not a ColorVu model. Hikvision's site serves a bot-protection challenge to automated fetches, so the official page could not be read directly and no image URL is given."
  },
  {
   "id": 1558,
@@ -7905,8 +7666,7 @@
   "source_url": "https://www.dahuasecurity.com/products/wireless-products/outdoor-camera/picoo-series/p3i-pv",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Image is Dahua's thumbnail; the full-size version of this render was not publicly accessible (403).",
-  "erp_sell_price": "3450.00"
+  "notes": "Image is Dahua's thumbnail; the full-size version of this render was not publicly accessible (403)."
  },
  {
   "id": 964,
@@ -7935,8 +7695,7 @@
   "source_url": "https://www.hikvision.com/sa/products/transmission/Network-Switches/unmanaged-switch/ds-3e0110mp-e-m",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Specs from web search summary of Hikvision's listing. Surge rating unconfirmed (a retailer says 2 kV). Hikvision's site serves a bot-protection challenge to automated fetches, so the official page could not be read directly and no image URL is given.",
-  "erp_sell_price": "3200.00"
+  "notes": "Specs from web search summary of Hikvision's listing. Surge rating unconfirmed (a retailer says 2 kV). Hikvision's site serves a bot-protection challenge to automated fetches, so the official page could not be read directly and no image URL is given."
  },
  {
   "id": 1646,
@@ -7970,8 +7729,7 @@
   "source_url": "https://global.uniview.com/Products/PTZ_Cameras/Easy_Series/Easy_Series/IPC6325LFW-AX5C-VG/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "12000.00"
+  "notes": ""
  },
  {
   "id": 847,
@@ -8033,8 +7791,7 @@
   "source_url": "https://www.imou.com/en/product/specs/ps3d-3mp",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Matched by the ERP code to Imou's 'PS3D 3MP'. Imou's spec page lists a built-in mic only (no speaker), so 'one way talk' in the ERP means audio recording, not two-way talk. Retailers disagree on sensor size (1/3\" vs 1/2.8\"); 1/3\" is from Imou.",
-  "erp_sell_price": "3150.00"
+  "notes": "Matched by the ERP code to Imou's 'PS3D 3MP'. Imou's spec page lists a built-in mic only (no speaker), so 'one way talk' in the ERP means audio recording, not two-way talk. Retailers disagree on sensor size (1/3\" vs 1/2.8\"); 1/3\" is from Imou."
  },
  {
   "id": 1117,
@@ -8055,8 +7812,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Generic-style connector sold under the Pixel name; category rating (Cat5e/Cat6), shielding and pass-through design are not stated in the ERP. Price 4.50 is per piece.",
-  "erp_sell_price": "4.50"
+  "notes": "Generic-style connector sold under the Pixel name; category rating (Cat5e/Cat6), shielding and pass-through design are not stated in the ERP. Price 4.50 is per piece."
  },
  {
   "id": 636,
@@ -8106,8 +7862,7 @@
   "source_url": "https://www.hikvision.com/ro/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce76k0t-lmfs/",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Specs from web search summaries of Hikvision's Romanian and Czech pages, which differ slightly; verify against the datasheet. Lens size not specified in the ERP. Hikvision's site serves a bot-protection challenge to automated fetches, so the official page could not be read directly and no image URL is given.",
-  "erp_sell_price": "2300.00"
+  "notes": "Specs from web search summaries of Hikvision's Romanian and Czech pages, which differ slightly; verify against the datasheet. Lens size not specified in the ERP. Hikvision's site serves a bot-protection challenge to automated fetches, so the official page could not be read directly and no image URL is given."
  },
  {
   "id": 42,
@@ -8140,8 +7895,7 @@
   "source_url": "https://global.uniview.com/id/res/202403/26/20240326_1900638_UNV%20XVR301-G3%20Series%20Digital%20Video%20Recorder_958086_168459_0.pdf",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs from Uniview's XVR301-G3 series datasheet. The 08G3 no longer has its own page on Uniview's global site; the image is the 4-channel XVR301-04G3 from the same G3 series (same chassis size per datasheet). Replace if an 08G3-specific photo is needed.",
-  "erp_sell_price": "4250.00"
+  "notes": "Specs from Uniview's XVR301-G3 series datasheet. The 08G3 no longer has its own page on Uniview's global site; the image is the 4-channel XVR301-04G3 from the same G3 series (same chassis size per datasheet). Replace if an 08G3-specific photo is needed."
  },
  {
   "id": 1586,
@@ -8186,8 +7940,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Brand not given. Dimensions are from the ERP (likely W × D × H or W × H × D). Door type, fans and load rating not confirmed.",
-  "erp_sell_price": "8500.00"
+  "notes": "Brand not given. Dimensions are from the ERP (likely W × D × H or W × H × D). Door type, fans and load rating not confirmed."
  },
  {
   "id": 653,
@@ -8205,8 +7958,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "ERP says '6 TB HARD DISK WD' with a placeholder code, filed under CCTV accessories. It is likely a WD Purple surveillance drive (e.g. WD64PURZ) but this is not confirmed. Check the drive label.",
-  "erp_sell_price": "17000.00"
+  "notes": "ERP says '6 TB HARD DISK WD' with a placeholder code, filed under CCTV accessories. It is likely a WD Purple surveillance drive (e.g. WD64PURZ) but this is not confirmed. Check the drive label."
  },
  {
   "id": 982,
@@ -8231,8 +7983,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Generic part. Usually sold as a pair (transmitter + receiver); price 80 may be per piece. Supported distance depends on resolution and cable quality.",
-  "erp_sell_price": "80.00"
+  "notes": "Generic part. Usually sold as a pair (transmitter + receiver); price 80 may be per piece. Supported distance depends on resolution and cable quality."
  },
  {
   "id": 1033,
@@ -8260,8 +8011,7 @@
   "source_url": "https://sgcdn1.uniview.com/Products/Dedicated/Display_Control/MW-LC22IS2",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Brightness, contrast and box contents are from a Uniview regional product page (sgcdn1.uniview.com, which has an expired TLS certificate and could not be opened directly here). The IPS panel and 100 Hz refresh come from the ERP and a retailer; inputs (likely HDMI + VGA) are unconfirmed. No downloadable official image found.",
-  "erp_sell_price": "8300.00"
+  "notes": "Brightness, contrast and box contents are from a Uniview regional product page (sgcdn1.uniview.com, which has an expired TLS certificate and could not be opened directly here). The IPS panel and 100 Hz refresh come from the ERP and a retailer; inputs (likely HDMI + VGA) are unconfirmed. No downloadable official image found."
  },
  {
   "id": 1292,
@@ -8292,8 +8042,7 @@
   "source_url": "https://www.dahuasecurity.com/bd/products/All-Products/HDCVI-Cameras/Lite-Series/1080P/DH-HAC-HFW1209CMP-IL-A",
   "confidence": "high",
   "discontinued": false,
-  "notes": "P = PAL version. To use Smart Dual Light, the XVR firmware must be V4.001.0000004.1.R.220323 or later.",
-  "erp_sell_price": "1950.00"
+  "notes": "P = PAL version. To use Smart Dual Light, the XVR firmware must be V4.001.0000004.1.R.220323 or later."
  },
  {
   "id": 1475,
@@ -8328,8 +8077,7 @@
   "source_url": "https://www.dahuasecurity.com/products/network-products/network-cameras/wizsense-2-series/ir/ipc-hfw2441s-s",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Lens size not specified in the ERP.",
-  "erp_sell_price": "5600.00"
+  "notes": "Lens size not specified in the ERP."
  },
  {
   "id": 1352,
@@ -8349,8 +8097,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official Giga Link page found and the ERP code is a placeholder. Uplink ports, speed, PoE budget and what 'AI' covers are unconfirmed. Possibly related to RR-GM41D (id 1082), which is also a 4-port Giga Link switch.",
-  "erp_sell_price": "2400.00"
+  "notes": "No official Giga Link page found and the ERP code is a placeholder. Uplink ports, speed, PoE budget and what 'AI' covers are unconfirmed. Possibly related to RR-GM41D (id 1082), which is also a 4-port Giga Link switch."
  },
  {
   "id": 1608,
@@ -8401,8 +8148,7 @@
   "source_url": "https://global.uniview.com/Products/Analog_Cameras/Dolphin_Series/Dolphin_Series/UAC-T112-AF28-W/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "The ERP calls this a 'fixed bullet' camera, but Uniview's T112 is a turret; the bullet version is UAC-B112 (id 711). Uniview lists 2.8 and 4 mm versions on one page as UAC-T112-AF28(40)-W.",
-  "erp_sell_price": "1350.00"
+  "notes": "The ERP calls this a 'fixed bullet' camera, but Uniview's T112 is a turret; the bullet version is UAC-B112 (id 711). Uniview lists 2.8 and 4 mm versions on one page as UAC-T112-AF28(40)-W."
  },
  {
   "id": 1380,
@@ -8425,8 +8171,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official Xtech datasheet found. Conductor (pure copper vs CCA), gauge and shielding are unconfirmed. sell_price 15.00 looks like a per-metre price.",
-  "erp_sell_price": "15.00"
+  "notes": "No official Xtech datasheet found. Conductor (pure copper vs CCA), gauge and shielding are unconfirmed. sell_price 15.00 looks like a per-metre price."
  },
  {
   "id": 933,
@@ -8451,8 +8196,7 @@
   "source_url": "https://www.netgear.com/support/product/gs324",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "NETGEAR's product page now redirects to its support page, which loads by script, so detailed specs (switching capacity, fanless design, power) and an image could not be pulled. Port count and type come from the model name and ERP.",
-  "erp_sell_price": "10850.00"
+  "notes": "NETGEAR's product page now redirects to its support page, which loads by script, so detailed specs (switching capacity, fanless design, power) and an image could not be pulled. Port count and type come from the model name and ERP."
  },
  {
   "id": 1167,
@@ -8484,8 +8228,7 @@
   "source_url": "https://www.zkteco.com/en/SenseFaceSeries/SenseFace_3_Series",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "16500.00"
+  "notes": ""
  },
  {
   "id": 606,
@@ -8506,8 +8249,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No ZKTeco page for LM-2802 was found on zkteco.com. Holding force (often 280 kg/600 lb for this naming), voltage and lock-status output are unconfirmed.",
-  "erp_sell_price": "2300.00"
+  "notes": "No ZKTeco page for LM-2802 was found on zkteco.com. Holding force (often 280 kg/600 lb for this naming), voltage and lock-status output are unconfirmed."
  },
  {
   "id": 1030,
@@ -8529,8 +8271,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official Giga Link page or datasheet found for RR-GQ82B. Uplink count, PoE standard and budget are unconfirmed.",
-  "erp_sell_price": "4000.00"
+  "notes": "No official Giga Link page or datasheet found for RR-GQ82B. Uplink count, PoE standard and budget are unconfirmed."
  },
  {
   "id": 1082,
@@ -8552,8 +8293,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official Giga Link page found. Uplink count, PoE standard and budget are unconfirmed. Possibly the same item as id 1352 ('Giga Link 4 port AI PoE switch'), but the names differ (AI vs full gigabit), so they are kept separate.",
-  "erp_sell_price": "2900.00"
+  "notes": "No official Giga Link page found. Uplink count, PoE standard and budget are unconfirmed. Possibly the same item as id 1352 ('Giga Link 4 port AI PoE switch'), but the names differ (AI vs full gigabit), so they are kept separate."
  },
  {
   "id": 861,
@@ -8586,8 +8326,7 @@
   "source_url": "https://global.uniview.com/Products/Analog_Cameras/Dolphin_Series/Dolphin_Series/UAC-P112-AF40-W/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Surge protection: 4 kV power/video, 6 kV RS485.",
-  "erp_sell_price": "3300.00"
+  "notes": "Surge protection: 4 kV power/video, 6 kV RS485."
  },
  {
   "id": 1409,
@@ -8619,8 +8358,7 @@
   "source_url": "https://www.dahuasecurity.com/bd/products/Dedicated-Products/Project-Exclusive/Network-Cameras/DH-IPC-HDW1439V-PV",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Listed by Dahua Bangladesh under project-exclusive products. The product image on that page links to a related model's file that is not publicly accessible, so no image URL is given. Lens size not specified in the ERP.",
-  "erp_sell_price": "5100.00"
+  "notes": "Listed by Dahua Bangladesh under project-exclusive products. The product image on that page links to a related model's file that is not publicly accessible, so no image URL is given. Lens size not specified in the ERP."
  },
  {
   "id": 1534,
@@ -8650,8 +8388,7 @@
   "source_url": "https://www.imou.com/en/product/detail/n110-n118",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP code NVR-N110-8A0E matches Imou's N110 (retail code NVR-N110-8A0E-P). Imou's page covers both N110 (10-ch) and N118 (18-ch). Network port speed, PoE (none expected) and power supply are not stated on the page. Do not confuse with the Wi-Fi N110W.",
-  "erp_sell_price": "5800.00"
+  "notes": "ERP code NVR-N110-8A0E matches Imou's N110 (retail code NVR-N110-8A0E-P). Imou's page covers both N110 (10-ch) and N118 (18-ch). Network port speed, PoE (none expected) and power supply are not stated on the page. Do not confuse with the Wi-Fi N110W."
  },
  {
   "id": 21,
@@ -8681,8 +8418,7 @@
   "source_url": "https://dahuasecurity.com/in/products/All-Products/HDCVI-Cameras/Lite-Series/1080P/Full-color/DH-HAC-HDW1209CLQP-A-LED",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP writes 'HAC-HDW-1209CLQP-A-LED' and mentions 'IR distance 20 m'; the camera uses white LED light (not IR), range 20 m. P = PAL version.",
-  "erp_sell_price": "1750.00"
+  "notes": "ERP writes 'HAC-HDW-1209CLQP-A-LED' and mentions 'IR distance 20 m'; the camera uses white LED light (not IR), range 20 m. P = PAL version."
  },
  {
   "id": 851,
@@ -8705,8 +8441,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "ERP gives only a description and a placeholder code. Uniview sells several 2MP full-colour mic bullets (e.g. ColorHunter IPC2122 variants). Check the model on the camera label before filling specs.",
-  "erp_sell_price": "2700.00"
+  "notes": "ERP gives only a description and a placeholder code. Uniview sells several 2MP full-colour mic bullets (e.g. ColorHunter IPC2122 variants). Check the model on the camera label before filling specs."
  },
  {
   "id": 1531,
@@ -8750,8 +8485,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "TOTEN makes several cabinet series (e.g. G2/G3/A3); the exact series, door type, fans and shelves are not given in the ERP.",
-  "erp_sell_price": "30200.00"
+  "notes": "TOTEN makes several cabinet series (e.g. G2/G3/A3); the exact series, door type, fans and shelves are not given in the ERP."
  },
  {
   "id": 1627,
@@ -8774,8 +8508,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Brand not given. The ERP dimension '530X400X2100' cannot be right for a 4U cabinet (2100 mm is a 42U height); it is probably a typo (e.g. 210 mm height). Confirm actual size.",
-  "erp_sell_price": "5000.00"
+  "notes": "Brand not given. The ERP dimension '530X400X2100' cannot be right for a 4U cabinet (2100 mm is a 42U height); it is probably a typo (e.g. 210 mm height). Confirm actual size."
  },
  {
   "id": 1621,
@@ -8806,8 +8539,7 @@
   "source_url": "https://www.zkteco.com/en/VR30/VR30",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "15000.00"
+  "notes": ""
  },
  {
   "id": 1169,
@@ -8863,8 +8595,7 @@
   "source_url": "https://www.dahuasecurity.com/products/hdcvi-products/hdcvi-cameras/lite-series/1080p/1080-p/hac-hfw1200d=s6",
   "confidence": "high",
   "discontinued": false,
-  "notes": "P = PAL version of HAC-HFW1200D. Specs from the current S6 revision; older S5 units also offered an 8 mm lens. Power figure is from Dahua's S6 listing. Image file is large (~5.6 MB).",
-  "erp_sell_price": "3300.00"
+  "notes": "P = PAL version of HAC-HFW1200D. Specs from the current S6 revision; older S5 units also offered an 8 mm lens. Power figure is from Dahua's S6 listing. Image file is large (~5.6 MB)."
  },
  {
   "id": 1170,
@@ -8920,8 +8651,7 @@
   "source_url": "https://www.dahuasecurity.com/bd/products/All-Products/Dedicated-Products/Project-Exclusive/Network-Cameras/DH-IPC-HDW1239T1P-A-IL",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP writes 'DH-IPC-HWD1239T1-A-IL' (HWD is a typo for HDW). Matched to Dahua Bangladesh's DH-IPC-HDW1239T1P-A-IL (P = PAL). The product image linked on that page is not publicly accessible, so no image URL is given.",
-  "erp_sell_price": "3220.00"
+  "notes": "ERP writes 'DH-IPC-HWD1239T1-A-IL' (HWD is a typo for HDW). Matched to Dahua Bangladesh's DH-IPC-HDW1239T1P-A-IL (P = PAL). The product image linked on that page is not publicly accessible, so no image URL is given."
  },
  {
   "id": 1578,
@@ -8949,8 +8679,7 @@
   "source_url": "https://www.dahuasecurity.com/it/products/Transmission/PoE-Switches/Desktop-PoE-Switch/S3010-8ET2ET-60",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Source is Dahua's Italian regional page (specs in English). Image file is large (~9 MB).",
-  "erp_sell_price": "3200.00"
+  "notes": "Source is Dahua's Italian regional page (specs in English). Image file is large (~9 MB)."
  },
  {
   "id": 840,
@@ -9006,8 +8735,7 @@
   "source_url": "https://www.imou.com/en/product/specs/ranger2",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP gives only 'IMOU RANGER 2'. The base Ranger 2 (IPC-A22EP, 2MP) was chosen based on the price; Imou also sells 3MP, 4MP and 5MP Ranger 2 versions. No clean official product photo could be extracted from Imou's page.",
-  "erp_sell_price": "2000.00"
+  "notes": "ERP gives only 'IMOU RANGER 2'. The base Ranger 2 (IPC-A22EP, 2MP) was chosen based on the price; Imou also sells 3MP, 4MP and 5MP Ranger 2 versions. No clean official product photo could be extracted from Imou's page."
  },
  {
   "id": 1369,
@@ -9040,8 +8768,7 @@
   "source_url": "https://www.ezviz.com/product/ty1+pro+3k/59863",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP calls it a 'smart dome' camera; it is a pan-and-tilt indoor camera. EZVIZ uses the same product photo for the TY1 Pro 3K and 2K versions.",
-  "erp_sell_price": "2850.00"
+  "notes": "ERP calls it a 'smart dome' camera; it is a pan-and-tilt indoor camera. EZVIZ uses the same product photo for the TY1 Pro 3K and 2K versions."
  },
  {
   "id": 1282,
@@ -9071,8 +8798,7 @@
   "source_url": "https://www.hikvision.com/cz/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10kf0t-lfs/",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Specs from web search summary of Hikvision's Czech page; a Norbain distributor document lists both 2.8 and 3.6 mm versions. Lens size not specified in the ERP. Hikvision's site serves a bot-protection challenge to automated fetches, so the official page could not be read directly and no image URL is given.",
-  "erp_sell_price": "3250.00"
+  "notes": "Specs from web search summary of Hikvision's Czech page; a Norbain distributor document lists both 2.8 and 3.6 mm versions. Lens size not specified in the ERP. Hikvision's site serves a bot-protection challenge to automated fetches, so the official page could not be read directly and no image URL is given."
  },
  {
   "id": 686,
@@ -9096,8 +8822,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Staff typed '1509MHP-A-LED' with no brand. The naming matches Dahua's Lite full-colour HDCVI pattern (HAC-HFW/HDW1509MH(P)-A-LED; P = PAL), but no official page was found to confirm the housing (bullet vs eyeball) or specs. Sell price 4800 is high for an entry HDCVI camera; verify the item.",
-  "erp_sell_price": "4800.00"
+  "notes": "Staff typed '1509MHP-A-LED' with no brand. The naming matches Dahua's Lite full-colour HDCVI pattern (HAC-HFW/HDW1509MH(P)-A-LED; P = PAL), but no official page was found to confirm the housing (bullet vs eyeball) or specs. Sell price 4800 is high for an entry HDCVI camera; verify the item."
  },
  {
   "id": 565,
@@ -9127,8 +8852,7 @@
   "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Lite-Series/1080P/Full-color/DH-HAC-HFW1209CLP-LED",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Dahua notes the published parameters apply to the 1209-S2 series. The image is Dahua's render of the -A (audio) variant, which shares the same housing.",
-  "erp_sell_price": "1200.00"
+  "notes": "Dahua notes the published parameters apply to the 1209-S2 series. The image is Dahua's render of the -A (audio) variant, which shares the same housing."
  },
  {
   "id": 664,
@@ -9158,8 +8882,7 @@
   "source_url": "https://www.uniview.com/vn/Products/Analog/UAC-B112-F28(40)-W/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Product page is on Uniview's Vietnam site; the current global catalogue lists the newer UAC-B112-F28-W-X instead, so this model may be phased out.",
-  "erp_sell_price": "1300.00"
+  "notes": "Product page is on Uniview's Vietnam site; the current global catalogue lists the newer UAC-B112-F28-W-X instead, so this model may be phased out."
  },
  {
   "id": 1516,
@@ -9187,8 +8910,7 @@
   "source_url": "https://bdcom.cn/switch1/6.html",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "BDCOM's site blocked automated access, so specs come from search snippets of the official page and datasheet; no image could be retrieved. ERP category says POE but this model has no PoE.",
-  "erp_sell_price": "9300.00"
+  "notes": "BDCOM's site blocked automated access, so specs come from search snippets of the official page and datasheet; no image could be retrieved. ERP category says POE but this model has no PoE."
  },
  {
   "id": 1603,
@@ -9216,8 +8938,7 @@
   "source_url": "https://sunnyentps.in/product/sdvr-hikvision-ids-7108hqhi-m1t-8-channel-1080p-mini-1u-h265-acusense-dvr-motion-detection-human-vehicle-analysis-hdmi-vga-1-sata-interface-white-sk8lvm",
   "confidence": "low",
   "discontinued": false,
-  "notes": "Hikvision.com blocks automated access (bot challenge), so the official page could not be read. Specs come from a retailer listing; Hikvision's own pages found cover the sibling iDS-7108HQHI-M1/S. Confirm the /T recording resolution and audio specs before publishing.",
-  "erp_sell_price": "6200.00"
+  "notes": "Hikvision.com blocks automated access (bot challenge), so the official page could not be read. Specs come from a retailer listing; Hikvision's own pages found cover the sibling iDS-7108HQHI-M1/S. Confirm the /T recording resolution and audio specs before publishing."
  },
  {
   "id": 1275,
@@ -9240,8 +8961,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Generic accessory; material and finish vary by supplier.",
-  "erp_sell_price": "750.00"
+  "notes": "Generic accessory; material and finish vary by supplier."
  },
  {
   "id": 690,
@@ -9262,8 +8982,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No model code given (TME placeholder). Uniview sells several Cat6 cables (e.g. CAB-LC3100B-IN solid copper and CAB-LC3100B-CCA-IN copper-clad aluminium); the conductor type and box length cannot be confirmed. Sell price 7100 suggests a full 305 m box. See batch pilot entry 1317 for a similar Uniview cable.",
-  "erp_sell_price": "7100.00"
+  "notes": "No model code given (TME placeholder). Uniview sells several Cat6 cables (e.g. CAB-LC3100B-IN solid copper and CAB-LC3100B-CCA-IN copper-clad aluminium); the conductor type and box length cannot be confirmed. Sell price 7100 suggests a full 305 m box. See batch pilot entry 1317 for a similar Uniview cable."
  },
  {
   "id": 1263,
@@ -9287,8 +9006,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Generic rack; door, fan and colour details depend on the supplier.",
-  "erp_sell_price": "8500.00"
+  "notes": "Generic rack; door, fan and colour details depend on the supplier."
  },
  {
   "id": 882,
@@ -9309,8 +9027,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Gigasonic is a local/regional brand; no official product page was found, so the resolution, panel type and inputs are unknown.",
-  "erp_sell_price": "5800.00"
+  "notes": "Gigasonic is a local/regional brand; no official product page was found, so the resolution, panel type and inputs are unknown."
  },
  {
   "id": 1385,
@@ -9337,8 +9054,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "This exact model is not in the S1500-P datasheet found (which lists S1500-8P2G, -16P2S, -24P2S, -24P2S-370). Port layout is taken from the model name; PoE budget is unknown. BDCOM's site blocked automated access.",
-  "erp_sell_price": "13500.00"
+  "notes": "This exact model is not in the S1500-P datasheet found (which lists S1500-8P2G, -16P2S, -24P2S, -24P2S-370). Port layout is taken from the model name; PoE budget is unknown. BDCOM's site blocked automated access."
  },
  {
   "id": 1602,
@@ -9366,8 +9082,7 @@
   "source_url": "https://www.imou.com/en/product/detail/ranger2c",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Image is Imou's lifestyle shot of the camera on a shelf, not a plain white-background photo. Several suffixes exist (-L, -B, -D, -G) for different regions.",
-  "erp_sell_price": "1730.00"
+  "notes": "Image is Imou's lifestyle shot of the camera on a shelf, not a plain white-background photo. Several suffixes exist (-L, -B, -D, -G) for different regions."
  },
  {
   "id": 1078,
@@ -9388,8 +9103,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No manufacturer page found for 'Giga Link' RR-GQ1621A; uplink count and PoE budget are unknown.",
-  "erp_sell_price": "7800.00"
+  "notes": "No manufacturer page found for 'Giga Link' RR-GQ1621A; uplink count and PoE budget are unknown."
  },
  {
   "id": 1618,
@@ -9444,8 +9158,7 @@
   "source_url": "https://www.dahuasecurity.com/products/network-products/network-recorders/wizsense-series/nvr5-ei2-series/nvr5232-ei2",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "26000.00"
+  "notes": ""
  },
  {
   "id": 820,
@@ -9473,8 +9186,7 @@
   "source_url": "https://global.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-04Q3/",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Uniview image URLs are served as application/octet-stream; they display in <img> tags but may download if opened directly.",
-  "erp_sell_price": "3150.00"
+  "notes": "Uniview image URLs are served as application/octet-stream; they display in <img> tags but may download if opened directly."
  },
  {
   "id": 1023,
@@ -9502,8 +9214,7 @@
   "source_url": "https://www.hikvision.com/mena-en/products/IP-Products/Network-Video-Recorders/Value-Series/ds-7104ni-q1/",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Hikvision.com blocks automated access, so the page could not be read directly; specs come from search snippets of the official page and a datasheet copy, which disagree on max camera resolution (4MP vs 6MP for the (C) revision). HDD bay count not confirmed.",
-  "erp_sell_price": "4100.00"
+  "notes": "Hikvision.com blocks automated access, so the page could not be read directly; specs come from search snippets of the official page and a datasheet copy, which disagree on max camera resolution (4MP vs 6MP for the (C) revision). HDD bay count not confirmed."
  },
  {
   "id": 1374,
@@ -9527,8 +9238,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Generic rack; the '||' in the ERP name is a typing artefact.",
-  "erp_sell_price": "9000.00"
+  "notes": "Generic rack; the '||' in the ERP name is a typing artefact."
  },
  {
   "id": 589,
@@ -9551,8 +9261,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Generic adapter; connector size and input range are typical values, not confirmed.",
-  "erp_sell_price": "750.00"
+  "notes": "Generic adapter; connector size and input range are typical values, not confirmed."
  },
  {
   "id": 644,
@@ -9573,8 +9282,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official IKE page found; the exact model and the number of CO lines are unknown.",
-  "erp_sell_price": "6000.00"
+  "notes": "No official IKE page found; the exact model and the number of CO lines are unknown."
  },
  {
   "id": 1332,
@@ -9619,8 +9327,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Generic item; sell price 20 is likely per foot or metre.",
-  "erp_sell_price": "20.00"
+  "notes": "Generic item; sell price 20 is likely per foot or metre."
  },
  {
   "id": 830,
@@ -9649,8 +9356,7 @@
   "source_url": "https://www.uniview.com/vn/Products/Cameras/Easy/IPC3614LB-SF28(40)K-G/",
   "confidence": "high",
   "discontinued": true,
-  "notes": "ERP category is CCTV ACCESSORIES but this is an IP camera. A reseller lists it as discontinued, replaced by EC-T4F28M; it is not in Uniview's current global catalogue. ERP text '(40)' refers to the 4 mm variant (IPC3614LB-SF40K-G); code says 28.",
-  "erp_sell_price": "3500.00"
+  "notes": "ERP category is CCTV ACCESSORIES but this is an IP camera. A reseller lists it as discontinued, replaced by EC-T4F28M; it is not in Uniview's current global catalogue. ERP text '(40)' refers to the 4 mm variant (IPC3614LB-SF40K-G); code says 28."
  },
  {
   "id": 1229,
@@ -9676,8 +9382,7 @@
   "source_url": "https://www.hikvision.com/my/products/display-and-control/cables/network-cables/ds-1ln6uu-cca",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Hikvision.com blocks automated access, so specs come from search snippets of the official page. CCA cable has higher resistance than solid copper, so long PoE runs are not recommended. Sell price 28.69 looks like a per-metre price.",
-  "erp_sell_price": "28.69"
+  "notes": "Hikvision.com blocks automated access, so specs come from search snippets of the official page. CCA cable has higher resistance than solid copper, so long PoE runs are not recommended. Sell price 28.69 looks like a per-metre price."
  },
  {
   "id": 1540,
@@ -9707,8 +9412,7 @@
   "source_url": "https://www.imou.com/en/product/detail/ps3d-5mp",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Imou's datasheet lists a built-in microphone only; it does not mention a speaker, so the ERP 'one way talk' wording is correct (listen only). Image is a lifestyle shot.",
-  "erp_sell_price": "3550.00"
+  "notes": "Imou's datasheet lists a built-in microphone only; it does not mention a speaker, so the ERP 'one way talk' wording is correct (listen only). Image is a lifestyle shot."
  },
  {
   "id": 1227,
@@ -9752,8 +9456,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Service item, not a physical product. Rental period (e.g. per day) and projector model are not stated in the ERP.",
-  "erp_sell_price": "3000.00"
+  "notes": "Service item, not a physical product. Rental period (e.g. per day) and projector model are not stated in the ERP."
  },
  {
   "id": 1562,
@@ -9774,8 +9477,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Manufacturer site could not be reached; read/write speeds are not stated to avoid guessing. Web search budget was exhausted before this row could be researched; entry is based on ERP info only.",
-  "erp_sell_price": "2350.00"
+  "notes": "Manufacturer site could not be reached; read/write speeds are not stated to avoid guessing. Web search budget was exhausted before this row could be researched; entry is based on ERP info only."
  },
  {
   "id": 1522,
@@ -9803,8 +9505,7 @@
   "source_url": "https://www.dahuasecurity.com/products/hdcvi-products/hdcvi-recorders/cooper-i-series/xvr1b16-i/t",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "5550.00"
+  "notes": ""
  },
  {
   "id": 1141,
@@ -9832,8 +9533,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP typed 'DOT' for 'D0T' (zero). Hikvision.com blocks automated access, so specs come from retailer and manual snippets; illumination distances are not stated to avoid guessing.",
-  "erp_sell_price": "850.00"
+  "notes": "ERP typed 'DOT' for 'D0T' (zero). Hikvision.com blocks automated access, so specs come from retailer and manual snippets; illumination distances are not stated to avoid guessing."
  },
  {
   "id": 1552,
@@ -9862,8 +9562,7 @@
   "source_url": "https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1t47g3-liu-f--ls-l--rb-",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Hikvision.com blocks automated access; specs come from search snippets of the official page. The -LIU base model has no on-board microSD (the -LIUF has). Power and PoE details not directly verified.",
-  "erp_sell_price": "5800.00"
+  "notes": "Hikvision.com blocks automated access; specs come from search snippets of the official page. The -LIU base model has no on-board microSD (the -LIUF has). Power and PoE details not directly verified."
  },
  {
   "id": 1451,
@@ -9883,8 +9582,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Core size, number of cores and coil length are not given in the ERP (sell price 4700 suggests a full coil).",
-  "erp_sell_price": "4700.00"
+  "notes": "Core size, number of cores and coil length are not given in the ERP (sell price 4700 suggests a full coil)."
  },
  {
   "id": 1252,
@@ -9907,8 +9605,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Meari is an OEM smart-camera maker; no official page for a 'V1' 4G solar PTZ was found. Specs only from the ERP name.",
-  "erp_sell_price": "11500.00"
+  "notes": "Meari is an OEM smart-camera maker; no official page for a 'V1' 4G solar PTZ was found. Specs only from the ERP name."
  },
  {
   "id": 1226,
@@ -9930,8 +9627,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No manufacturer page found for this E-Link model; PoE budget and uplink type (RJ45/SFP) are unknown.",
-  "erp_sell_price": "7500.00"
+  "notes": "No manufacturer page found for this E-Link model; PoE budget and uplink type (RJ45/SFP) are unknown."
  },
  {
   "id": 886,
@@ -9961,8 +9657,7 @@
   "source_url": "https://global.uniview.com/us/res/202007/09/20200709_1776947_UNV IPC3614LR3-PF28(40)-D 4MP Fixed Dome Network Camera V1.9_804405_168459_0.pdf",
   "confidence": "medium",
   "discontinued": true,
-  "notes": "Specs from Uniview's official datasheet (V1.9) as summarised in search results; no live product page was found, so the model appears to be discontinued. ERP code is a placeholder; staff omitted the -D suffix.",
-  "erp_sell_price": "3500.00"
+  "notes": "Specs from Uniview's official datasheet (V1.9) as summarised in search results; no live product page was found, so the model appears to be discontinued. ERP code is a placeholder; staff omitted the -D suffix."
  },
  {
   "id": 698,
@@ -9992,8 +9687,7 @@
   "source_url": "https://www.zkteco.com/en/FSeries/F22",
   "confidence": "high",
   "discontinued": false,
-  "notes": "The official page shows no product photo that could be extracted (only banner images), so image_url is null.",
-  "erp_sell_price": "10500.00"
+  "notes": "The official page shows no product photo that could be extracted (only banner images), so image_url is null."
  },
  {
   "id": 1546,
@@ -10021,8 +9715,7 @@
   "source_url": "https://www.imou.com/en/product/detail/cruiser-triple",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Image is Imou's lifestyle shot of the camera at dusk.",
-  "erp_sell_price": "11500.00"
+  "notes": "Image is Imou's lifestyle shot of the camera at dusk."
  },
  {
   "id": 1320,
@@ -10077,8 +9770,7 @@
   "source_url": "https://www.comx-computers.co.za/download/uniview/265939_PDF1.pdf",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP calls it a 'doll camera' (Uniarch Panda-style design). Specs from a datasheet copy hosted by a distributor; Uniview's official page for this exact model was not found and no image was retrieved.",
-  "erp_sell_price": "1950.00"
+  "notes": "ERP calls it a 'doll camera' (Uniarch Panda-style design). Specs from a datasheet copy hosted by a distributor; Uniview's official page for this exact model was not found and no image was retrieved."
  },
  {
   "id": 1254,
@@ -10106,8 +9798,7 @@
   "source_url": "https://www.dahuasecurity.com/products/Transmission/Access-Switches/Plastic/PFS3008-8ET-L",
   "confidence": "high",
   "discontinued": false,
-  "notes": "",
-  "erp_sell_price": "700.00"
+  "notes": ""
  },
  {
   "id": 911,
@@ -10128,8 +9819,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "No official page found; topology, wattage and battery details are unknown.",
-  "erp_sell_price": "6500.00"
+  "notes": "No official page found; topology, wattage and battery details are unknown."
  },
  {
   "id": 1019,
@@ -10149,8 +9839,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Panasonic's product page could not be located (web search budget exhausted); features are from general knowledge of the KX-T7705 and kept minimal. MX = Latin America/Asia regional variant. Web search budget was exhausted before this row could be researched; entry is based on ERP info only.",
-  "erp_sell_price": "1550.00"
+  "notes": "Panasonic's product page could not be located (web search budget exhausted); features are from general knowledge of the KX-T7705 and kept minimal. MX = Latin America/Asia regional variant. Web search budget was exhausted before this row could be researched; entry is based on ERP info only."
  },
  {
   "id": 1399,
@@ -10173,8 +9862,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Generic accessory.",
-  "erp_sell_price": "1500.00"
+  "notes": "Generic accessory."
  },
  {
   "id": 694,
@@ -10198,8 +9886,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Generic item; supported resolution depends on the specific unit.",
-  "erp_sell_price": "5500.00"
+  "notes": "Generic item; supported resolution depends on the specific unit."
  },
  {
   "id": 1206,
@@ -10255,8 +9942,7 @@
   "source_url": "https://www.ezviz.com/inter/product/H6c-G1-2K/293403",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Model number taken from search snippet of EZVIZ's listing; regional variants may differ.",
-  "erp_sell_price": "2300.00"
+  "notes": "Model number taken from search snippet of EZVIZ's listing; regional variants may differ."
  },
  {
   "id": 1583,
@@ -10286,8 +9972,7 @@
   "source_url": "https://www.ezviz.com/inter/product/DP2C/38395",
   "confidence": "high",
   "discontinued": false,
-  "notes": "ERP category says WIFI CAMERA; it is a peephole doorbell. Image shows the silver version.",
-  "erp_sell_price": "10250.00"
+  "notes": "ERP category says WIFI CAMERA; it is a peephole doorbell. Image shows the silver version."
  },
  {
   "id": 1543,
@@ -10317,8 +10002,7 @@
   "source_url": "https://www.imou.com/en/product/detail/ps8e-3mp",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Imou has a PS8E 3MP product page but its spec text was not readable; specs follow the official PS8E 5MP datasheet with 3MP resolution (as in Imou's PS8D 3MP sheet). Image is a lifestyle shot shared by the PS8E 3MP and 5MP pages.",
-  "erp_sell_price": "3450.00"
+  "notes": "Imou has a PS8E 3MP product page but its spec text was not readable; specs follow the official PS8E 5MP datasheet with 3MP resolution (as in Imou's PS8D 3MP sheet). Image is a lifestyle shot shared by the PS8E 3MP and 5MP pages."
  },
  {
   "id": 827,
@@ -10348,8 +10032,7 @@
   "source_url": "https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyStar_Series/IPC2124LE-ADF28KMC-WL/",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP code IPC2124LE-ADF28KC-WL does not exist on Uniview's site; the closest match is IPC2124LE-ADF28KMC-WL (M = mic). The ERP name also says '(4.0MM)' while the code says 28 (2.8 mm), and calls it an 'eyeball bullet'. Confirm lens size. Uniview image URLs are served as application/octet-stream.",
-  "erp_sell_price": "5000.00"
+  "notes": "ERP code IPC2124LE-ADF28KC-WL does not exist on Uniview's site; the closest match is IPC2124LE-ADF28KMC-WL (M = mic). The ERP name also says '(4.0MM)' while the code says 28 (2.8 mm), and calls it an 'eyeball bullet'. Confirm lens size. Uniview image URLs are served as application/octet-stream."
  },
  {
   "id": 729,
@@ -10378,8 +10061,7 @@
   "source_url": "https://www.dahuasecurity.com/products/All-Products/Discontinued-Products/Network-Recorders/NVR4232-4KS2/L",
   "confidence": "high",
   "discontinued": true,
-  "notes": "Dahua lists this model under Discontinued Products (EOL).",
-  "erp_sell_price": "20000.00"
+  "notes": "Dahua lists this model under Discontinued Products (EOL)."
  },
  {
   "id": 809,
@@ -10400,8 +10082,7 @@
   "source_url": null,
   "confidence": "low",
   "discontinued": false,
-  "notes": "Seagate's site blocked automated access and no model number was given (TME placeholder). Seagate has sold several 4TB SkyHawk models (e.g. ST4000VX007/013/015/016) with different cache and specs; confirm the label before listing detailed specs. ERP category COMPUTER ACCESSORIES is misleading. Web search budget was exhausted before this row could be researched; entry is based on ERP info only.",
-  "erp_sell_price": "10500.00"
+  "notes": "Seagate's site blocked automated access and no model number was given (TME placeholder). Seagate has sold several 4TB SkyHawk models (e.g. ST4000VX007/013/015/016) with different cache and specs; confirm the label before listing detailed specs. ERP category COMPUTER ACCESSORIES is misleading. Web search budget was exhausted before this row could be researched; entry is based on ERP info only."
  },
  {
   "id": 190,
@@ -10431,8 +10112,7 @@
   "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Lite-Series/1080P/Full-color/DH-HAC-HDW1209CLQP-LED",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Image is Dahua's render of the -A (audio) variant with the same housing.",
-  "erp_sell_price": "1650.00"
+  "notes": "Image is Dahua's render of the -A (audio) variant with the same housing."
  },
  {
   "id": 716,
@@ -10461,8 +10141,7 @@
   "source_url": "https://www.imou.com/en/product/detail/ranger-dual",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Imou's page covers 3+3, 3+5 and 5+5MP versions; the 6MP code is the 3+3MP version. Image is a lifestyle shot.",
-  "erp_sell_price": "4800.00"
+  "notes": "Imou's page covers 3+3, 3+5 and 5+5MP versions; the 6MP code is the 3+3MP version. Image is a lifestyle shot."
  },
  {
   "id": 1204,
@@ -10513,8 +10192,7 @@
   "source_url": "https://www.imou.com/en/product/detail/bullet2e",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Model code not in ERP (placeholder). Retailers list the Bullet 2E 3MP as IPC-F32FP, and newer stock as IPC-K3DP-3H0WF; confirm on the box. Image is a lifestyle shot.",
-  "erp_sell_price": "3200.00"
+  "notes": "Model code not in ERP (placeholder). Retailers list the Bullet 2E 3MP as IPC-F32FP, and newer stock as IPC-K3DP-3H0WF; confirm on the box. Image is a lifestyle shot."
  },
  {
   "id": 1528,
@@ -10559,8 +10237,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Generic adapter; connector size and input range are typical values.",
-  "erp_sell_price": "1500.00"
+  "notes": "Generic adapter; connector size and input range are typical values."
  },
  {
   "id": 1242,
@@ -10582,8 +10259,7 @@
   "source_url": null,
   "confidence": "medium",
   "discontinued": false,
-  "notes": "Generic cable; HDMI version and supported resolution depend on the supplier.",
-  "erp_sell_price": "1050.00"
+  "notes": "Generic cable; HDMI version and supported resolution depend on the supplier."
  },
  {
   "id": 1051,
@@ -10613,8 +10289,7 @@
   "source_url": "https://www.ezviz.com/in/product/H8c-4G/58381",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Model number from search snippets of retailer/EZVIZ pages; 4G band support varies by region variant.",
-  "erp_sell_price": "4500.00"
+  "notes": "Model number from search snippets of retailer/EZVIZ pages; 4G band support varies by region variant."
  },
  {
   "id": 1542,
@@ -10644,8 +10319,7 @@
   "source_url": "https://www.imou.com/en/product/detail/ps8e-5mp",
   "confidence": "high",
   "discontinued": false,
-  "notes": "Specs from Imou's official PS8E 5MP datasheet. Retail SKU is usually written IPC-PS8EP-5V0 (P = PAL); ERP omits the P. Image is a lifestyle shot.",
-  "erp_sell_price": "3850.00"
+  "notes": "Specs from Imou's official PS8E 5MP datasheet. Retail SKU is usually written IPC-PS8EP-5V0 (P = PAL); ERP omits the P. Image is a lifestyle shot."
  },
  {
   "id": 893,
@@ -10673,8 +10347,7 @@
   "source_url": "https://www.imou.com/en/product/detail/ranger2-3mp",
   "confidence": "medium",
   "discontinued": false,
-  "notes": "ERP category says MONITOR; this is a Wi-Fi camera. No model code in ERP; retailers list the Ranger 2 3MP as IPC-A32EP-L and newer stock as IPC-K2EP-3H1W/3H3W. Confirm on the box.",
-  "erp_sell_price": "2350.00"
+  "notes": "ERP category says MONITOR; this is a Wi-Fi camera. No model code in ERP; retailers list the Ranger 2 3MP as IPC-A32EP-L and newer stock as IPC-K2EP-3H1W/3H3W. Confirm on the box."
  },
  {
   "id": 1015,
@@ -10843,9 +10516,9 @@
   ],
   "image_url": null,
   "source_url": "https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10df0t-lfs",
-  "confidence": "high",
+  "confidence": "medium",
   "discontinued": false,
-  "notes": "Specs from Hikvision official page/datasheet as indexed by search (hikvision.com not fetched directly due to bot protection)."
+  "notes": "Specs from Hikvision official page/datasheet as indexed by search (hikvision.com not fetched directly due to bot protection). Confidence medium (lead, 3 Dec): the specs come only from search snippets of hikvision.com, not the page read directly."
  },
  {
   "id": 1214,

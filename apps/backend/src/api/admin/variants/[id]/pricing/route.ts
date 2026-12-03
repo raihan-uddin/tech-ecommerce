@@ -1,0 +1,45 @@
+import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { can, staffAccess } from "../../../../../lib/rbac/guard";
+import { CURRENCY } from "../../../../../lib/seed-store";
+import { PRICING_EXTRAS_MODULE } from "../../../../../modules/pricing-extras";
+import type PricingExtrasModuleService from "../../../../../modules/pricing-extras/service";
+
+/**
+ * GET /admin/variants/:id/pricing (`prices.view`, modules-and-apis §1.2): cash price, card price,
+ * call for price; cost and margin only with `cost.view` (#285). The response filter strips them
+ * again for any role without it.
+ */
+export async function GET(req: MedusaRequest, res: MedusaResponse) {
+  const variantId = req.params.id!;
+  const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product_variant",
+    fields: ["id", "prices.amount", "prices.currency_code"],
+    filters: { id: variantId },
+  });
+  const variant = data[0] as
+    { id: string; prices?: { amount: number; currency_code: string }[] } | undefined;
+  if (!variant) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Variant not found");
+
+  const pricing = req.scope.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+  const [info] = await pricing.listVariantPriceInfos({ variant_id: variantId });
+  const amount = variant.prices?.find((p) => p.currency_code === CURRENCY)?.amount ?? null;
+
+  const body: Record<string, unknown> = {
+    variant_id: variantId,
+    amount,
+    card_amount: info?.card_amount ?? null,
+    call_for_price: info?.call_for_price ?? false,
+    price_updated_at: info?.price_updated_at ?? null,
+  };
+  if (can(staffAccess(req), "cost.view")) {
+    const [cost] = await pricing.listVariantCosts({ variant_id: variantId });
+    const costAmount = cost ? Number(cost.cost_amount) : null;
+    body.cost_amount = costAmount;
+    body.margin_pct =
+      costAmount !== null && amount
+        ? Math.round(((amount - costAmount) / amount) * 1000) / 10
+        : null;
+  }
+  res.json({ pricing: body });
+}
