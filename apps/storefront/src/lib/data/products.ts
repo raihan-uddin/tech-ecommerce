@@ -57,9 +57,10 @@ export async function searchProductsByText(q: string, limit: number) {
 }
 
 // Product page: card fields plus text, photos, categories, brand, typed specs, SKU and card price.
+// Categories must be `*categories`: Medusa 2.23.1 silently drops `categories.id` (#735).
 const DETAIL_FIELDS = [
   PRODUCT_FIELDS,
-  "description,*images,categories.id",
+  "description,*images,*categories",
   "+brand.name,+brand.handle",
   "+attribute_values.*,+attribute_values.attribute.*",
   "+variants.sku,+variants.price_info.card_amount",
