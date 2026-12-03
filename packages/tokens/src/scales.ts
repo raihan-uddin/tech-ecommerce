@@ -1,0 +1,83 @@
+// Non-colour tokens. Figma has no variables or styles for these yet, so they
+// are kept here, taken from docs/design/design-system.md §4–§6 (measured from
+// 283:1159; off-scale values snapped, lead decision 3 Dec 2026). Text sizes and
+// line heights come from the Figma text styles in figma/variables.json and are
+// checked against them by test/build.test.ts.
+
+const rem = (px: number) => `${+(px / 16).toFixed(4)}rem`;
+export { rem };
+
+export const FONT = {
+  sans: '"Inter", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif',
+  /** Theme display font (G6). Inter at launch; a theme can override --tn-font-display. */
+  display: "var(--tn-font-sans)",
+  bangla: '"Hind Siliguri", "Inter", ui-sans-serif, system-ui, sans-serif',
+  mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+} as const;
+
+/**
+ * Type scale. `figmaStyle` names the Figma text style it must match.
+ * `bn` is the line height used under :lang(bn) (Hind Siliguri needs more room
+ * for vowel signs and conjuncts; design-system.md §4.3).
+ */
+export const TEXT = [
+  { name: "display", figmaStyle: "Display", size: 40, leading: 48, weight: 700, bn: 56 },
+  { name: "h1", figmaStyle: "H1", size: 32, leading: 40, weight: 700, bn: 46 },
+  { name: "h2", figmaStyle: "H2", size: 24, leading: 32, weight: 700, bn: 36 },
+  { name: "h3", figmaStyle: "H3", size: 18, leading: 26, weight: 600, bn: 28 },
+  { name: "h4", figmaStyle: null, size: 20, leading: 28, weight: 700, bn: 30 },
+  { name: "price", figmaStyle: "Price", size: 18, leading: 24, weight: 700, bn: 28 },
+  { name: "body-lg", figmaStyle: "Body/Large", size: 16, leading: 24, weight: 400, bn: 26 },
+  { name: "body", figmaStyle: "Body", size: 14, leading: 20, weight: 400, bn: 22 },
+  { name: "body-sm", figmaStyle: null, size: 13, leading: 18, weight: 400, bn: 20 },
+  { name: "caption", figmaStyle: "Caption", size: 12, leading: 16, weight: 400, bn: 18 },
+] as const;
+
+/** Radius scale (px). `card` is a component token a theme may change (#353). */
+export const RADIUS = {
+  xs: 4,
+  sm: 6,
+  md: 8,
+  lg: 10,
+  xl: 12,
+  "2xl": 16,
+  "3xl": 20,
+  full: 9999,
+} as const;
+
+export const COMPONENT_RADIUS = {
+  card: "var(--tn-radius-xl)",
+  button: "var(--tn-radius-md)",
+  input: "var(--tn-radius-md)",
+  badge: "var(--tn-radius-xs)",
+  modal: "var(--tn-radius-2xl)",
+} as const;
+
+/** Shadow colour: Figma #0F1729 snapped to text-primary light #0F172A (15 23 42). */
+export const SHADOW = {
+  card: "0 2px 8px rgb(15 23 42 / 0.05)",
+  dropdown: "0 8px 24px rgb(15 23 42 / 0.06)",
+  sticky: "0 4px 16px rgb(0 0 0 / 0.18)",
+  overlay: "0 16px 40px rgb(15 23 42 / 0.2)",
+  focus: "0 0 0 3px var(--tn-focus-ring-soft)",
+  pressed: "inset 0 2px 4px rgb(0 0 0 / 0.22)",
+} as const;
+
+/** Breakpoints (min-width, px). Design frames: 390 mobile, 834 tablet, 1440 desktop. */
+export const BREAKPOINT = { md: 768, lg: 1024, xl: 1280 } as const;
+
+/** Page container and gutters (px). */
+export const LAYOUT = {
+  container: 1200,
+  gutterMobile: 16,
+  gutterTablet: 32,
+  sectionGap: 48,
+  productGridGap: 10,
+  productGridColumns: 5,
+} as const;
+
+/** Tailwind spacing base: 4px, so p-4 = 16px. Allowed steps are listed for the lint rule. */
+export const SPACING_BASE = 4;
+export const SPACING_STEPS = [
+  0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 10, 12, 16, 20, 30,
+] as const;

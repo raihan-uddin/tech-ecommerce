@@ -1,0 +1,179 @@
+<!doctype html>
+<!-- Token test page (#37): switch theme and appearance with no rebuild.
+     Build first (pnpm --filter @technova/tokens build), then open this file. -->
+<html lang="en" data-appearance="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Token test page</title>
+    <link rel="stylesheet" href="../dist/fonts.css" />
+    <link rel="stylesheet" href="../dist/tokens.css" />
+    <style>
+      body {
+        margin: 0;
+        background: var(--tn-surface-page);
+        color: var(--tn-text-primary);
+        font-family: var(--tn-font-sans);
+        font-size: var(--tn-text-body-size);
+        line-height: var(--tn-text-body-leading);
+      }
+      header {
+        background: var(--tn-brand-primary-dark);
+        color: var(--tn-text-inverse);
+        padding: 0.75rem var(--tn-gutter);
+        display: flex;
+        gap: 0.75rem;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      main {
+        max-width: var(--tn-container);
+        margin: 0 auto;
+        padding: var(--tn-gutter);
+        display: grid;
+        gap: 1.5rem;
+      }
+      .card {
+        background: var(--tn-surface-card);
+        border: 1px solid var(--tn-border-default);
+        border-radius: var(--tn-radius-card);
+        box-shadow: var(--tn-shadow-card);
+        padding: 0.875rem;
+        max-width: 15rem;
+      }
+      h1 {
+        font-size: var(--tn-text-h2-size);
+        line-height: var(--tn-text-h2-leading);
+        margin: 0;
+      }
+      .price {
+        font-size: var(--tn-text-price-size);
+        line-height: var(--tn-text-price-leading);
+        font-weight: 700;
+        color: var(--tn-brand-accent-text);
+      }
+      .muted {
+        color: var(--tn-text-muted);
+        font-size: var(--tn-text-caption-size);
+        line-height: var(--tn-text-caption-leading);
+      }
+      .ok {
+        color: var(--tn-status-success-text);
+      }
+      .warn {
+        color: var(--tn-status-warning-text);
+      }
+      .bad {
+        color: var(--tn-status-danger-text);
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        border: 0;
+        border-radius: var(--tn-radius-button);
+        padding: 0.625rem 1rem;
+        cursor: pointer;
+      }
+      button:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--tn-focus-ring);
+        outline-offset: 2px;
+      }
+      .primary {
+        background: var(--tn-brand-primary);
+        color: var(--tn-brand-on-primary);
+      }
+      .accent {
+        background: var(--tn-brand-accent);
+        color: var(--tn-brand-on-accent);
+      }
+      .badge {
+        display: inline-block;
+        border-radius: var(--tn-radius-badge);
+        padding: 0.1875rem 0.5rem;
+        font-size: var(--tn-text-caption-size);
+        font-weight: 600;
+      }
+      .new {
+        background: var(--tn-status-success);
+        color: var(--tn-status-on-success);
+      }
+      .disc {
+        background: var(--tn-status-danger);
+        color: var(--tn-status-on-danger);
+      }
+      .info {
+        background: var(--tn-brand-primary-soft);
+        color: var(--tn-brand-primary-text);
+      }
+      .row {
+        display: flex;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Token test page</strong>
+      <label
+        >Theme
+        <select id="theme"></select
+      ></label>
+      <label
+        >Appearance
+        <select id="appearance">
+          <option>light</option>
+          <option>dark</option>
+          <option>system</option>
+        </select>
+      </label>
+    </header>
+    <main>
+      <h1>CCTV cameras · সিসিটিভি ক্যামেরা</h1>
+      <div class="row">
+        <div class="card">
+          <span class="badge disc">-12%</span> <span class="badge new">New</span>
+          <span class="badge info">Info</span>
+          <p>Hikvision DS-2CD1043G2-LIU 4MP Smart Hybrid Light IP Camera</p>
+          <div class="price">৳4,250</div>
+          <div class="muted">EMI from ৳354/month</div>
+          <p class="ok">● In stock · official warranty</p>
+          <p class="warn">● Only 2 left — order soon</p>
+          <p class="bad">● Out of stock</p>
+          <div class="row">
+            <button class="accent">Buy Now</button><button class="primary">Compare</button>
+          </div>
+        </div>
+        <div class="card" lang="bn">
+          <p>হাইকভিশন ৪ মেগাপিক্সেল স্মার্ট হাইব্রিড লাইট আইপি ক্যামেরা, রাতে রঙিন ছবি ও অডিও সহ।</p>
+          <div class="price">৳৪,২৫০</div>
+          <p class="muted">কিস্তিতে মাসে ৳৩৫৪ থেকে</p>
+        </div>
+      </div>
+    </main>
+    <script>
+      // Theme list comes from the generated CSS selectors, so the page never lists ids by hand.
+      const ids = [
+        ...new Set(
+          [...document.styleSheets]
+            .flatMap((s) => {
+              try {
+                return [...s.cssRules];
+              } catch {
+                return [];
+              }
+            })
+            .map((r) => (r.selectorText || "").match(/^\[data-theme="([^"]+)"\]$/)?.[1])
+            .filter(Boolean),
+        ),
+      ];
+      const themeSel = document.getElementById("theme");
+      themeSel.innerHTML = ids.map((id) => `<option>${id}</option>`).join("");
+      document.documentElement.dataset.theme = themeSel.value; // first theme
+      themeSel.onchange = () => (document.documentElement.dataset.theme = themeSel.value);
+      const app = document.getElementById("appearance");
+      app.onchange = () => (document.documentElement.dataset.appearance = app.value);
+    </script>
+  </body>
+</html>
