@@ -168,7 +168,7 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
     mutationFn: (v: { id: string; stage: Stage }) =>
       apiPost(`/admin/demand/requests/${v.id}`, { status: statusFor(v.stage) }),
     onSuccess: () => {
-      toast.success(t({ en: "Status saved", bn: "অবস্থা সেভ হয়েছে" }));
+      toast.success(t({ en: "Status saved", bn: "স্ট্যাটাস সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["demand"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
@@ -184,11 +184,11 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
             setOffset(0);
           }}
         >
-          <Select.Trigger className="w-48" aria-label={t({ en: "Status", bn: "অবস্থা" })}>
+          <Select.Trigger className="w-48" aria-label={t({ en: "Status", bn: "স্ট্যাটাস" })}>
             <Select.Value />
           </Select.Trigger>
           <Select.Content>
-            <Select.Item value="all">{t({ en: "All statuses", bn: "সব অবস্থা" })}</Select.Item>
+            <Select.Item value="all">{t({ en: "All statuses", bn: "সব স্ট্যাটাস" })}</Select.Item>
             {STAGES.map((s) => (
               <Select.Item key={s.stage} value={s.stage}>
                 {t(s.label)}
@@ -225,7 +225,7 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
               )}
               <Table.HeaderCell>{t({ en: "Note", bn: "নোট" })}</Table.HeaderCell>
               <Table.HeaderCell>{t({ en: "Asked on", bn: "অনুরোধের তারিখ" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Status", bn: "অবস্থা" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Status", bn: "স্ট্যাটাস" })}</Table.HeaderCell>
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -253,7 +253,7 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
                       >
                         <Select.Trigger
                           className="w-40"
-                          aria-label={t({ en: "Change status", bn: "অবস্থা বদলান" })}
+                          aria-label={t({ en: "Change status", bn: "স্ট্যাটাস বদলান" })}
                         >
                           <Select.Value />
                         </Select.Trigger>
@@ -307,11 +307,11 @@ function AlertsTable({ contacts }: { contacts: boolean }) {
             setOffset(0);
           }}
         >
-          <Select.Trigger className="w-48" aria-label={t({ en: "Status", bn: "অবস্থা" })}>
+          <Select.Trigger className="w-48" aria-label={t({ en: "Status", bn: "স্ট্যাটাস" })}>
             <Select.Value />
           </Select.Trigger>
           <Select.Content>
-            <Select.Item value="all">{t({ en: "All statuses", bn: "সব অবস্থা" })}</Select.Item>
+            <Select.Item value="all">{t({ en: "All statuses", bn: "সব স্ট্যাটাস" })}</Select.Item>
             {(Object.keys(ALERT_STATUS) as AlertStatus[]).map((s) => (
               <Select.Item key={s} value={s}>
                 {t(ALERT_STATUS[s].label)}
@@ -346,7 +346,7 @@ function AlertsTable({ contacts }: { contacts: boolean }) {
                 <Table.HeaderCell>{t({ en: "Contact", bn: "যোগাযোগ" })}</Table.HeaderCell>
               )}
               <Table.HeaderCell>{t({ en: "Asked on", bn: "অনুরোধের তারিখ" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Status", bn: "অবস্থা" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Status", bn: "স্ট্যাটাস" })}</Table.HeaderCell>
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -394,7 +394,7 @@ const DemandPage = () => {
         title={{ en: "Demand", bn: "চাহিদা" }}
         help={{
           en: "Customers asking for products that are out of stock. Call them back and mark the status.",
-          bn: "স্টকে নেই এমন পণ্যের জন্য গ্রাহকদের অনুরোধ। কল করে অবস্থা হালনাগাদ করুন।",
+          bn: "স্টকে নেই এমন পণ্যের জন্য গ্রাহকদের অনুরোধ। গ্রাহককে কল করে স্ট্যাটাস আপডেট করুন।",
         }}
       />
       <Kpis />

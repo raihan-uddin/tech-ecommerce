@@ -11,7 +11,7 @@ export type Stage = "new" | "called" | "done";
 export const STAGES: { stage: Stage; label: Text; color: "orange" | "blue" | "green" }[] = [
   { stage: "new", label: { en: "New", bn: "নতুন" }, color: "orange" },
   { stage: "called", label: { en: "Called back", bn: "কল করা হয়েছে" }, color: "blue" },
-  { stage: "done", label: { en: "Done", bn: "সম্পন্ন" }, color: "green" },
+  { stage: "done", label: { en: "Done", bn: "হয়ে গেছে" }, color: "green" },
 ];
 
 export function stageOf(status: RequestStatus): Stage {
