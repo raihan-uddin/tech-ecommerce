@@ -68,6 +68,8 @@ export default defineConfig({
     { resolve: "./src/modules/brand" },
     { resolve: "./src/modules/attribute" },
     { resolve: "./src/modules/pricing-extras" },
+    // Staff roles and permissions (data-model.md §2.9); our own, not Medusa Enterprise RBAC.
+    { resolve: "./src/modules/staff-rbac" },
     {
       // COD = Medusa's built-in pp_system_default; pay at showroom = pp_showroom_default (#625).
       resolve: "@medusajs/medusa/payment",
