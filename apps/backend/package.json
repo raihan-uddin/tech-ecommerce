@@ -16,6 +16,7 @@
     "import:catalogue": "medusa exec ./src/scripts/import-catalogue.ts",
     "import:images": "medusa exec ./src/scripts/attach-images.ts",
     "search:reindex": "medusa exec ./src/scripts/search-reindex.ts",
+    "error-tracking:test": "medusa exec ./src/scripts/error-tracking-test.ts",
     "user:bootstrap": "node scripts/bootstrap-admin.mjs"
   },
   "engines": {
