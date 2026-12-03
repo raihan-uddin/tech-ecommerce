@@ -2,7 +2,8 @@
 // (data-model §2.6); staff see plain words. Lead decision 3 Dec: open = New, called = Called back,
 // fulfilled / closed = Done.
 
-export type Text = { en: string; bn: string };
+import type { Text } from "./i18n";
+
 export type RequestStatus = "open" | "called" | "fulfilled" | "closed";
 export type AlertStatus = "active" | "sending" | "notified" | "cancelled";
 export type Stage = "new" | "called" | "done";
@@ -25,11 +26,12 @@ export function statusFor(stage: Stage): RequestStatus {
 }
 
 /**
- * `status` filter for the requests list (the API takes one status). Done = `fulfilled`, the only
- * done status this board saves; `closed` rows still show under "All statuses".
+ * `status` filter for the requests list. Done covers both done statuses (`fulfilled,closed`: the
+ * demand API takes a comma list), so closed requests show under Done too.
  */
-export function requestStatusFilter(stage: Stage | "all"): RequestStatus | undefined {
-  return stage === "all" ? undefined : statusFor(stage);
+export function requestStatusFilter(stage: Stage | "all"): string | undefined {
+  if (stage === "all") return undefined;
+  return stage === "done" ? "fulfilled,closed" : statusFor(stage);
 }
 
 export const ALERT_STATUS: Record<
@@ -50,16 +52,4 @@ export function showContacts(permissions: string[] | undefined): boolean {
 /** Admin link to the product, or null for a free-text request ("a product we don't list"). */
 export function productHref(productId: string | null | undefined): string | null {
   return productId ? `/products/${productId}` : null;
-}
-
-/** "a few minutes ago"-free date for a table cell: 3 Dec 2026, 14:05 (Dhaka time). */
-export function shortDate(iso: string): string {
-  return new Date(iso).toLocaleString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Asia/Dhaka",
-  });
 }
