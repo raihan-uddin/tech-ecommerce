@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canAddToCart,
+  enumDisplay,
   productJsonLd,
   seoName,
   similarInStock,
@@ -155,7 +156,48 @@ describe("specRows", () => {
     expect(specRows(record, "bn")[0]).toEqual({ label: "রেজোলিউশন", value: "2 MP" });
   });
 
-  it("enum and enum_multi values use the option labels; unknown values print as stored", () => {
+  it("spec labels without Bangla use the glossary terms on /bn; unknown labels stay English", () => {
+    const r = base({
+      metadata: { key_specs: { Compression: "H.265", "Bitrate (estimate)": "4 Mbps", Zoom: "4x" } },
+      attribute_values: [
+        { value_text: "ip", attribute: { key: "signal", label: { en: "Signal", bn: "" } } },
+        { value_bool: true, attribute: { key: "audio", label: { en: "Audio" } } },
+      ],
+    });
+    expect(specRows(r, "bn").map((row) => row.label)).toEqual([
+      "সিগন্যাল",
+      "অডিও",
+      "কম্প্রেশন",
+      "বিটরেট (আনুমানিক)",
+      "Zoom",
+    ]);
+    expect(specRows(r, "en").map((row) => row.label)).toEqual([
+      "Signal",
+      "Audio",
+      "Compression",
+      "Bitrate (estimate)",
+      "Zoom",
+    ]);
+  });
+
+  it("an enum value without an option label prints in display case, never the raw key", () => {
+    const r = base({
+      metadata: {},
+      attribute_values: [
+        { value_text: "ip", attribute: { key: "signal", label: { en: "Signal" }, type: "enum" } },
+        { value_text: "IP67", attribute: { key: "note", label: { en: "Note" }, type: "text" } },
+      ],
+    });
+    expect(specRows(r, "en")).toEqual([
+      { label: "Signal", value: "IP" },
+      { label: "Note", value: "IP67" },
+    ]);
+    expect(enumDisplay("hd_analog")).toBe("HD analog");
+    expect(enumDisplay("indoor")).toBe("Indoor");
+    expect(enumDisplay("H.265+")).toBe("H.265+");
+  });
+
+  it("enum and enum_multi values use the option labels", () => {
     const opts = [
       { value: "hd_analog", label: { en: "HD analog", bn: "HD অ্যানালগ" } },
       { value: "poe", label: { en: "PoE" } },
@@ -176,9 +218,9 @@ describe("specRows", () => {
     });
     expect(specRows(r, "en")).toEqual([
       { label: "Signal", value: "HD analog" },
-      { label: "Power", value: "12V DC, PoE, solar" },
+      { label: "Power", value: "12V DC, PoE, Solar" },
     ]);
-    expect(specRows(r, "bn")[0]).toEqual({ label: "Signal", value: "HD অ্যানালগ" });
+    expect(specRows(r, "bn")[0]).toEqual({ label: "সিগন্যাল", value: "HD অ্যানালগ" });
   });
 });
 

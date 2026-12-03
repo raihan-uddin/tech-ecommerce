@@ -2,8 +2,9 @@
 
 import { QuantityStepper } from "@technova/ui";
 import { IconTrash } from "@technova/ui/icons";
-import { startTransition, useActionState } from "react";
+import { startTransition, useActionState, useEffect } from "react";
 import { removeLine, updateLine, type LineState } from "../../lib/actions/cart.ts";
+import type { CartView } from "../../lib/cart-view.ts";
 import { useCartPending } from "./CartPending.tsx";
 
 export interface CartLineLabels {
@@ -18,16 +19,20 @@ export interface CartLineLabels {
 /**
  * Quantity stepper and Remove for one cart line (T-06 198:6717, M07 30:15012; #199/#201). A change
  * posts the new quantity at once; the page re-renders with Medusa's totals. Medusa refuses a
- * quantity above stock, which shows the stock message.
+ * quantity above stock, which shows the stock message. The cart drawer passes `onCart` to show the
+ * cart each change returns (issue 763).
  */
 export function CartLineControls({
   lineId,
   quantity,
   labels,
+  onCart,
 }: {
   lineId: string;
   quantity: number;
   labels: CartLineLabels;
+  /** Called with the cart after each saved change. Must be stable (a state setter). */
+  onCart?: (cart: CartView) => void;
 }) {
   const [updated, update, updating] = useActionState<LineState, FormData>(updateLine, {
     status: "idle",
@@ -37,6 +42,12 @@ export function CartLineControls({
   });
   // Checkout waits while this line is saving (#758).
   useCartPending(updating || removing);
+  useEffect(() => {
+    if (updated.cart) onCart?.(updated.cart);
+  }, [updated, onCart]);
+  useEffect(() => {
+    if (removed.cart) onCart?.(removed.cart);
+  }, [removed, onCart]);
   const failed = [updated.status, removed.status].find((s) => s !== "idle");
   return (
     <div className="flex flex-col gap-1.5">

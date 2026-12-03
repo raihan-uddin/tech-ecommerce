@@ -136,6 +136,10 @@ test("/bn product: Bangla UI, English product text with notice, noindex", async 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Uniview IPC2101-3MP IP Camera");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await expect(page.locator("main").getByText("৳2,350").first()).toBeVisible();
+  // Spec labels are UI: Bangla from the attribute or the glossary; values stay English (issue 763).
+  await expect(page.getByRole("row", { name: /রেজোলিউশন 3 MP/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /লেন্স 2\.8 mm/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /অডিও/ })).toBeVisible();
 });
 
 test("gallery lightbox opens and closes with Esc", async ({ page }) => {

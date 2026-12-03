@@ -145,7 +145,9 @@ export function CheckoutForm(p: CheckoutFormProps) {
       ? p.pickups.map((o) => ({
           value: o.id,
           title: t("pickup"),
-          description: (p.pickups.length === 1 && p.pickupAddress) || o.name,
+          // One showroom: its address (the option name is the admin's English label and only
+          // repeats the title). Several: the names tell them apart.
+          description: p.pickups.length === 1 ? p.pickupAddress : o.name,
           meta: fees(o.amount),
           icon: <IconHome size={20} />,
         }))
