@@ -33,6 +33,9 @@ test("featured: indexable only, in stock first, out-of-stock without discount ba
   expect(states.length).toBeGreaterThan(0);
   const firstOut = states.indexOf("out_of_stock");
   if (firstOut >= 0) expect(states.slice(firstOut).every((s) => s === "out_of_stock")).toBe(true);
+  // Admin-flagged products (mock: 6 and 30) come first; 12 cards.
+  expect(states).toHaveLength(12);
+  await expect(grid.locator(":scope > li").first()).toContainText(/IPC2106|NVR4130/);
   // Mock: products with needs_photo are also seo_noindex, so none shows the placeholder here.
   await expect(grid.getByText("Photo coming soon")).toHaveCount(0);
   await expect(grid.locator('li[data-stock="out_of_stock"]').getByText(/^-\d+%$/)).toHaveCount(0);

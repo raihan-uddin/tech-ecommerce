@@ -5,17 +5,25 @@ import { storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
 
 // Variants with their region price and stock; product text stays English at launch (HANDOFF §2).
-// metadata: needs_photo, seo_noindex, key_specs (ADR 0008).
+// metadata: needs_photo, seo_noindex, key_specs, featured (ADR 0008).
+// variants.price_info.call_for_price: read-only link field from pricing_extras (issue 301).
 const PRODUCT_FIELDS =
-  "id,handle,title,thumbnail,created_at,metadata,*variants.calculated_price,+variants.inventory_quantity,+variants.manage_inventory";
+  "id,handle,title,thumbnail,created_at,metadata,*variants.calculated_price,+variants.inventory_quantity,+variants.manage_inventory,+variants.price_info.call_for_price";
 
 export interface ListProductsInput {
   limit?: number;
   offset?: number;
   categoryId?: string;
+  /** Medusa order, e.g. "-created_at" (newest first). */
+  order?: string;
 }
 
-export async function listProducts({ limit = 12, offset = 0, categoryId }: ListProductsInput = {}) {
+export async function listProducts({
+  limit = 12,
+  offset = 0,
+  categoryId,
+  order,
+}: ListProductsInput = {}) {
   const region = await getRegion();
   const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
     query: {
@@ -24,6 +32,7 @@ export async function listProducts({ limit = 12, offset = 0, categoryId }: ListP
       limit,
       offset,
       ...(categoryId ? { category_id: [categoryId] } : {}),
+      ...(order ? { order } : {}),
     },
     tags: [tags.listing],
   });

@@ -32,6 +32,8 @@ createServer((req, res) => {
       let list = products;
       if (handle) list = list.filter((p) => p.handle === handle);
       if (catIds.length) list = list.filter((p) => p.categories.some((c) => catIds.includes(c.id)));
+      if (q.get("order") === "-created_at")
+        list = [...list].sort((a, b) => b.created_at.localeCompare(a.created_at));
       return json(res, 200, {
         products: list.slice(offset, offset + limit),
         count: list.length,

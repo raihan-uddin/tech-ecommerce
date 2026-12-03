@@ -9,7 +9,7 @@ import { ProductGrid } from "../../components/ProductGrid.tsx";
 import { pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
-import { featured, toCardProduct } from "../../lib/catalog/products.ts";
+import { featured, toCardProduct, type ProductRecord } from "../../lib/catalog/products.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listProducts } from "../../lib/data/products.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
@@ -18,9 +18,23 @@ import { site, siteUrl } from "../../lib/site.ts";
 // Home (T-01 198:4, M01 27:14731 / TM-01): hero, category tiles, featured products. Further
 // sections (trust strip, banners, brands, showroom, FAQ) follow with Payload content.
 
-const FEATURED = 10;
-// Candidates for Featured: enough to fill the row after dropping noindex products.
-const CANDIDATES = 60;
+const FEATURED = 12;
+// Newest products, a page at a time, until FEATURED indexable cards are available. Products
+// flagged `featured` in admin are picked first from what is loaded (the Store API cannot filter
+// on metadata; a backend filter can replace this scan later).
+const PAGE = 100;
+const MAX_SCAN = 500;
+
+async function featuredCandidates() {
+  const all: ProductRecord[] = [];
+  for (let offset = 0; offset < MAX_SCAN; offset += PAGE) {
+    const { products, count } = await listProducts({ limit: PAGE, offset, order: "-created_at" });
+    all.push(...products);
+    const indexable = all.filter((p) => p.metadata?.seo_noindex !== true).length;
+    if (indexable >= FEATURED || offset + PAGE >= count) break;
+  }
+  return all;
+}
 
 export async function generateMetadata({ params }: PageProps<"/[locale]">): Promise<Metadata> {
   const { locale } = await params;
@@ -29,11 +43,8 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
 
 async function load() {
   try {
-    const [categories, products] = await Promise.all([
-      listCategories(),
-      listProducts({ limit: CANDIDATES }),
-    ]);
-    return { categories, products: products.products };
+    const [categories, products] = await Promise.all([listCategories(), featuredCandidates()]);
+    return { categories, products };
   } catch (err) {
     if (!(err instanceof MedusaUnavailableError)) throw err;
     // Backend down or not configured: render per request instead of caching this state

@@ -16,6 +16,8 @@ export interface ProductRecord {
           calculated_amount?: number | null;
           original_amount?: number | null;
         } | null;
+        /** pricing_extras link (issue 301): call for price hides the price and Add to cart. */
+        price_info?: { call_for_price?: boolean | null } | null;
       }[]
     | null;
 }
@@ -28,7 +30,7 @@ export interface CardProduct {
   title: string;
   /** null = no photo yet (`metadata.needs_photo`): the card shows the placeholder. */
   image: string | null;
-  /** Lowest cash price; null = call for price (no price in Medusa): no Add to cart. */
+  /** Lowest cash price; null = call for price (`price_info.call_for_price`): no Add to cart. */
   price: number | null;
   /** Former price, only when higher than the price (no strike-through otherwise). */
   compareAt?: number;
@@ -38,6 +40,8 @@ export interface CardProduct {
   specs: string[];
   /** `metadata.seo_noindex`: kept out of indexable lists such as home Featured. */
   noindex: boolean;
+  /** `metadata.featured`: picked for home Featured in admin. */
+  featured: boolean;
   createdAt: string;
 }
 
@@ -75,19 +79,22 @@ export function toCardProduct(p: ProductRecord): CardProduct {
           .map(([k, v]) => `${k}: ${v}`)
       : [];
   const original = cheapest?.original_amount ?? undefined;
+  // Call for price is the admin flag; a variant without any price cannot show one either.
+  const callForPrice = variants.some((v) => v.price_info?.call_for_price === true) || !cheapest;
   return {
     id: p.id,
     path: `/${p.handle}`,
     title: p.title,
     image: meta.needs_photo === true || !p.thumbnail ? null : p.thumbnail,
-    price: cheapest?.calculated_amount ?? null,
-    ...(cheapest && original && original > cheapest.calculated_amount
+    price: callForPrice || !cheapest ? null : cheapest.calculated_amount,
+    ...(!callForPrice && cheapest && original && original > cheapest.calculated_amount
       ? { compareAt: original }
       : {}),
     stock: stockState(quantity),
     ...(quantity !== undefined ? { quantity } : {}),
     specs,
     noindex: meta.seo_noindex === true,
+    featured: meta.featured === true,
     createdAt: p.created_at ?? "",
   };
 }
@@ -100,12 +107,12 @@ export function inStockFirst<T extends { stock: StockState }>(list: readonly T[]
 }
 
 /**
- * Home "Featured": published (the Store API returns only published products) and indexable,
- * in stock first, newest first within each group.
+ * Home "Featured" (product owner): products flagged `featured` in admin first, then the newest,
+ * until `limit` cards; only indexable ones (published is implied by the Store API), in stock
+ * first within the result. `list` is expected newest first (order=-created_at).
  */
 export function featured(list: readonly CardProduct[], limit: number): CardProduct[] {
-  const newest = [...list]
-    .filter((p) => !p.noindex)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return inStockFirst(newest).slice(0, limit);
+  const indexable = list.filter((p) => !p.noindex);
+  const picked = [...indexable.filter((p) => p.featured), ...indexable.filter((p) => !p.featured)];
+  return inStockFirst(picked.slice(0, limit));
 }
