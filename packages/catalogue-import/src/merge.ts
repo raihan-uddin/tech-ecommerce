@@ -178,17 +178,32 @@ export function parseAttributes(row: Record<string, string>): {
   return { values, flags };
 }
 
+/** Warranty periods accepted as months; ERP values in days that map to months (lead, 3 Dec). */
+const WARRANTY_MONTHS = new Set([6, 12, 18, 24, 36, 48, 60]);
+const WARRANTY_DAYS: Record<number, number> = { 365: 12, 730: 24 };
+
 /**
- * ERP warranty in months (lead, 3 Dec). Up to 60 the value is already months; a whole number of
- * years in days (365, 730 …) becomes months. Anything else is unclear: no warranty shown, and the
- * product is listed in the report for the shop to check.
+ * ERP warranty in months (lead, 3 Dec). Only the usual periods are accepted as months, and 365/730
+ * as days; anything else (for example a day-style 7, 15 or 30) is unclear: no warranty shown, and
+ * the product is listed in the report for the shop to check.
  */
 export function warrantyMonths(value: number | null): { months: number | null; unclear: boolean } {
   if (value === null) return { months: null, unclear: false };
-  if (Number.isInteger(value) && value > 0 && value <= 60) return { months: value, unclear: false };
-  if (Number.isInteger(value) && value > 0 && value % 365 === 0)
-    return { months: (value / 365) * 12, unclear: false };
+  if (WARRANTY_MONTHS.has(value)) return { months: value, unclear: false };
+  const fromDays = WARRANTY_DAYS[value];
+  if (fromDays !== undefined) return { months: fromDays, unclear: false };
   return { months: null, unclear: true };
+}
+
+/** Hostname of an http(s) URL, or null when it cannot be parsed or is not a web URL. */
+function hostOf(url: string): string | null {
+  try {
+    const u = new URL(url);
+    // Only web image links count: javascript:, data: and the like are invalid.
+    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname ? u.hostname : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Same model when one compact form contains the other (`LC3100B` vs `CAB-LC3100B-IN`). */
@@ -344,11 +359,15 @@ export function mergeProduct(
     }
   }
   const manufacturerUrl = r?.image_url || null;
+  // An unparseable URL is unusable (flagged), never a reason to stop the merge.
+  const imageHost = manufacturerUrl ? hostOf(manufacturerUrl) : null;
+  const imageUrlInvalid = !!manufacturerUrl && imageHost === null;
   const imageHostBlocked =
-    !!manufacturerUrl &&
+    !!imageHost &&
     !!inputs.policy.blockedImageHosts &&
-    isBlockedHost(new URL(manufacturerUrl).hostname, inputs.policy.blockedImageHosts);
-  const usableManufacturerUrl = imageHostBlocked ? null : manufacturerUrl;
+    isBlockedHost(imageHost, inputs.policy.blockedImageHosts);
+  const usableManufacturerUrl = imageHostBlocked || imageUrlInvalid ? null : manufacturerUrl;
+  if (imageUrlInvalid) flags.push("manufacturer_image_url_invalid");
   if (imageHostBlocked && !local) flags.push("manufacturer_image_host_blocked");
   if (!local && !usableManufacturerUrl) flags.push("missing_photo");
   else if (!local && usableManufacturerUrl && !trusted) flags.push("photo_unverified");

@@ -1,0 +1,51 @@
+import { model } from "@medusajs/framework/utils";
+
+// data-model.md §2.6: notify me (stock alerts) and request this product. Both hold customer
+// contact details (PII): only admin routes with `demand.view` return them, never a store route.
+
+export const ALERT_STATUSES = ["active", "sending", "notified", "cancelled"] as const;
+export type AlertStatus = (typeof ALERT_STATUSES)[number];
+export const REQUEST_STATUSES = ["open", "called", "fulfilled", "closed"] as const;
+export type RequestStatus = (typeof REQUEST_STATUSES)[number];
+export const LOCALES = ["en", "bn"] as const;
+
+/**
+ * One "notify me" sign-up. `active` → `sending` when the variant is back in stock (the
+ * back-in-stock subscriber emits `demand.stock_alert.back_in_stock`) → `notified` once the
+ * email provider has sent it. One active alert per variant and email.
+ */
+export const StockAlert = model
+  .define("stock_alert", {
+    id: model.id({ prefix: "salert" }).primaryKey(),
+    variant_id: model.text(),
+    product_id: model.text(),
+    customer_id: model.text().nullable(), // guests allowed
+    email: model.text(), // lower case
+    phone: model.text().nullable(), // 01XXXXXXXXX
+    locale: model.enum([...LOCALES]).default("en"),
+    status: model.enum([...ALERT_STATUSES]).default("active"),
+    notified_at: model.dateTime().nullable(),
+  })
+  .indexes([
+    { on: ["variant_id", "email"], unique: true, where: "status = 'active'" },
+    { on: ["variant_id", "status"] },
+  ]);
+
+/** "Request this product": a call-back for a product we do not stock or that is out of stock. */
+export const ProductRequest = model
+  .define("product_request", {
+    id: model.id({ prefix: "preq" }).primaryKey(),
+    variant_id: model.text().nullable(),
+    product_id: model.text().nullable(),
+    product_text: model.text().nullable(), // free text when the product is not in the catalogue
+    quantity: model.number().default(1),
+    customer_id: model.text().nullable(),
+    name: model.text(),
+    phone: model.text(), // 01XXXXXXXXX
+    email: model.text().nullable(),
+    note: model.text().nullable(), // from the customer
+    locale: model.enum([...LOCALES]).default("en"),
+    status: model.enum([...REQUEST_STATUSES]).default("open"),
+    staff_note: model.text().nullable(), // call-back notes from staff
+  })
+  .indexes([{ on: ["status"] }]);
