@@ -106,6 +106,8 @@ export default defineConfig({
     { resolve: "./src/modules/brand" },
     { resolve: "./src/modules/attribute" },
     { resolve: "./src/modules/pricing-extras" },
+    // Notify me and product requests (data-model.md §2.6)
+    { resolve: "./src/modules/demand" },
     // Staff roles and permissions (data-model.md §2.9); our own, not Medusa Enterprise RBAC.
     { resolve: "./src/modules/staff-rbac" },
     // Append-only audit log (data-model.md §2.10); our own, not Medusa Enterprise audit.
