@@ -34,6 +34,9 @@ export interface AxeViolation {
 
 /** axe violations on the current page: WCAG 2 A/AA and best practice (issue 799). */
 export async function axeViolations(page: Page): Promise<AxeViolation[]> {
+  // Metadata is streamed: after a server action re-renders the page, the title can be absent for
+  // a moment (seen on CI). Scan the settled page.
+  await page.waitForFunction(() => document.title !== "");
   await page.evaluate(axeSource);
   return page.evaluate(async () => {
     type Result = { id: string; impact: string | null; nodes: { target: unknown[] }[] };
