@@ -141,6 +141,18 @@ describe("order email templates (#487)", () => {
     });
     expect(contactLines(business, "en").hours).toBe("Sat 10:00–20:00; Fri closed");
     expect(contactLines(null, "en")).toEqual({ hotline: null, address: null, hours: null });
+    // As seeded (#684): Bangla address fields all empty → the English address is shown.
+    const empty = {
+      building: "",
+      floor: "",
+      shop: "",
+      area: "",
+      postcode: "",
+      street: "",
+      city: "",
+    };
+    const seeded = { ...business, address: { en: business.address.en, bn: empty } };
+    expect(contactLines(seeded, "bn").address).toBe("Shop 1, Test Road, Dhaka");
   });
 
   it("matches the reviewed copy", () => {
