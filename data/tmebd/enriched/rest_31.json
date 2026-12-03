@@ -1,0 +1,477 @@
+[
+ {
+  "id": 1596,
+  "brand": "Ugreen",
+  "model_number": null,
+  "name": "Ugreen RJ45 Connector",
+  "category": "Cable & Connectors",
+  "subcategory": "RJ45 Connector",
+  "short_description": "An RJ45 plug from Ugreen for terminating network cables.",
+  "key_specs": {},
+  "features": [
+   "RJ45 network connector"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1622,
+  "brand": "IKE",
+  "model_number": null,
+  "name": "IKE 64 Port PABX Machine",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "A 64-port PABX machine from IKE for connecting office telephone extensions.",
+  "key_specs": {},
+  "features": [
+   "64-port PABX",
+   "For office telephone extensions"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1625,
+  "brand": "Atlas",
+  "model_number": null,
+  "name": "Atlas 22-inch Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "22 inch",
+  "short_description": "A 22-inch monitor from Atlas for office or CCTV viewing.",
+  "key_specs": {},
+  "features": [
+   "22-inch screen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1643,
+  "brand": "Cudy",
+  "model_number": null,
+  "name": "Cudy 5-Port Desktop Switch",
+  "category": "Network Switch",
+  "subcategory": "5 Port",
+  "short_description": "A 5-port desktop network switch from Cudy for small home or office networks.",
+  "key_specs": {},
+  "features": [
+   "5 ports",
+   "Desktop switch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1652,
+  "brand": "D-Tech",
+  "model_number": null,
+  "name": "D-Tech RJ45 to USB Adapter",
+  "category": "Computer Accessories",
+  "subcategory": "Adapter",
+  "short_description": "An adapter that links an RJ45 network connection with a USB port.",
+  "key_specs": {},
+  "features": [
+   "RJ45 to USB adapter"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1661,
+  "brand": "Western Digital",
+  "model_number": null,
+  "name": "WD Storage Drive",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Hard Disk",
+  "short_description": "A storage drive from Western Digital. The ERP name gives no capacity or type.",
+  "key_specs": {},
+  "features": [
+   "Western Digital storage drive"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1668,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Metal Exit Button (TM04.METAL)",
+  "category": "Access Control & Attendance",
+  "subcategory": "Exit Button",
+  "short_description": "A metal push button placed beside a door to release an electric lock from the inside.",
+  "key_specs": {},
+  "features": [
+   "Metal body",
+   "Door release button"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy from the ERP name only. No specs stated."
+ },
+ {
+  "id": 1684,
+  "brand": "E-Link",
+  "model_number": null,
+  "name": "E-Link PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "PoE Switch",
+  "short_description": "A PoE switch from E-Link for powering IP cameras over network cable.",
+  "key_specs": {},
+  "features": [
+   "PoE switch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "ERP name is garbled (EL-/7+); no model identified. Port count not stated."
+ },
+ {
+  "id": 1685,
+  "brand": "E-Link",
+  "model_number": "EL-308",
+  "name": "E-Link EL-308 10 Port Gigabit Switch 120W",
+  "category": "Network Switch",
+  "subcategory": "10 Port",
+  "short_description": "A 10-port gigabit network switch from E-Link.",
+  "key_specs": {},
+  "features": [
+   "10 ports",
+   "Gigabit"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "ERP name mentions 120W; nothing else verified. No specs recorded."
+ },
+ {
+  "id": 1633,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "2KV 8MP Black Video Balun",
+  "category": "CCTV Accessories",
+  "subcategory": "Video Balun",
+  "short_description": "A pair-style video balun that carries analog camera video over twisted-pair cable.",
+  "key_specs": {
+   "Rating": "2 kV",
+   "Resolution": "8MP"
+  },
+  "features": [
+   "For 8MP analog video",
+   "2 kV rating"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: values as written in the ERP name."
+ },
+ {
+  "id": 1480,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Electrical Power Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Power Cable",
+  "short_description": "A general electrical power cable for wiring equipment.",
+  "key_specs": {},
+  "features": [
+   "Power cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 966,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 1.5 Black",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "A black HDMI cable for connecting a monitor, TV or recorder to a source.",
+  "key_specs": {
+   "Length": "1.5 (unit not stated, likely metres)",
+   "Colour": "Black"
+  },
+  "features": [
+   "Black HDMI cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1321,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "1 Feet Camera Stand",
+  "category": "CCTV Accessories",
+  "subcategory": "Camera Stand",
+  "short_description": "A short camera stand for mounting a camera.",
+  "key_specs": {
+   "Height": "1 foot"
+  },
+  "features": [
+   "1 foot long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 555,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "RJ45 Connector",
+  "category": "Cable & Connectors",
+  "subcategory": "RJ45 Connector",
+  "short_description": "An RJ45 plug for terminating network cables.",
+  "key_specs": {},
+  "features": [
+   "RJ45 network connector"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 582,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Moving TV Wall Mount",
+  "category": "Smart TV & Media",
+  "subcategory": "Wall Mount",
+  "short_description": "A TV wall mount that can be moved or tilted for viewing angle.",
+  "key_specs": {},
+  "features": [
+   "Moving (adjustable) mount"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1447,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Camera Junction Box Plastic Body",
+  "category": "CCTV Accessories",
+  "subcategory": "Junction Box",
+  "short_description": "A plastic junction box that holds camera cable connections.",
+  "key_specs": {
+   "Material": "Plastic body"
+  },
+  "features": [
+   "Plastic body"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 645,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Rojet Box",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Telephone Box",
+  "short_description": "A small box from the telephone and intercom range. Its exact use is not stated.",
+  "key_specs": {},
+  "features": [
+   "Telephone / intercom accessory"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: ERP name only; exact function unclear."
+ },
+ {
+  "id": 29,
+  "brand": "V380",
+  "model_number": null,
+  "name": "V380 Wi-Fi Smart Bulb Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Bulb Camera",
+  "short_description": "A Wi-Fi smart camera built into a light-bulb style body, used with the V380 app.",
+  "key_specs": {},
+  "features": [
+   "Bulb-style camera",
+   "Wi-Fi"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 143,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Box Adapter",
+  "category": "UPS & Power",
+  "subcategory": "Power Adapter",
+  "short_description": "A boxed power adapter for running small electronics.",
+  "key_specs": {},
+  "features": [
+   "Box-type adapter"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1650,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "RFID Card",
+  "category": "Access Control & Attendance",
+  "subcategory": "RFID Card",
+  "short_description": "An RFID card used with door access and attendance readers.",
+  "key_specs": {},
+  "features": [
+   "RFID card"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 584,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 1.5M",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "An HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "1.5 m"
+  },
+  "features": [
+   "1.5 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1605,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Multi Socket with MK Box",
+  "category": "CCTV Accessories",
+  "subcategory": "Power Socket",
+  "short_description": "A multi-way power socket supplied with an MK box.",
+  "key_specs": {},
+  "features": [
+   "Multi socket",
+   "MK box"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 967,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 3M Black",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "A black HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "3 m",
+   "Colour": "Black"
+  },
+  "features": [
+   "3 m long",
+   "Black"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1435,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Dome Camera Stand",
+  "category": "CCTV Accessories",
+  "subcategory": "Camera Stand",
+  "short_description": "A stand for mounting a dome camera.",
+  "key_specs": {},
+  "features": [
+   "Dome camera stand"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 709,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Big Size Housing",
+  "category": "CCTV Accessories",
+  "subcategory": "Camera Housing",
+  "short_description": "A large housing used to enclose a camera.",
+  "key_specs": {
+   "Size": "Big"
+  },
+  "features": [
+   "Big-size housing"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ }
+]

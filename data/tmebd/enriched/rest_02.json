@@ -1,0 +1,1009 @@
+[
+ {
+  "id": 6,
+  "brand": "D-Link",
+  "model_number": "DIR-615",
+  "name": "D-Link DIR-615 Wireless N300 Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 4 Router",
+  "short_description": "A basic single-band N300 Wi-Fi router with four LAN ports, for small homes with a modest internet connection.",
+  "key_specs": {
+   "Wi-Fi standard": "802.11n/g/b, 2.4 GHz",
+   "Wi-Fi speed": "Up to 300 Mbps",
+   "Antennas": "2 fixed external",
+   "Ethernet ports": "1 × 10/100 WAN + 4 × 10/100 LAN",
+   "Security": "WPA / WPA2, WPS"
+  },
+  "features": [
+   "N300 Wi-Fi on 2.4 GHz",
+   "Four wired LAN ports",
+   "Can work as a repeater",
+   "Web-based setup wizard"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dlink.com/in/en/products/dir-615-wireless-n-300-router",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from D-Link's product page as shown in search results. Several hardware revisions exist; some D-Link regions list the model as end of life."
+ },
+ {
+  "id": 7,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HFW1209CP-LED",
+  "name": "Dahua DH-HAC-HFW1209CP-LED 2MP Full-Color HDCVI Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with a warm-white light for colour video at night, reaching about 20 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm fixed (3.6 mm optional)",
+   "Night vision": "Full-colour (warm light), up to 20 m",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC ±30%",
+   "Sensor": "1/2.8\" CMOS"
+  },
+  "features": [
+   "2MP video",
+   "Colour video day and night",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Lite-Series/1080P/Full-color/HAC-HFW1209CP-LED",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Lens version is not in the ERP name; check the box."
+ },
+ {
+  "id": 8,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-B1A21P",
+  "name": "Dahua DH-HAC-B1A21P 2MP IR HDCVI Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with infrared night vision up to 20 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "3.6 mm fixed (2.8 mm and 6 mm versions exist)",
+   "Night vision": "IR, up to 20 m",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 20 m",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/in/products/All-Products/HDCVI-Cameras/Cooper-Series/1080P/DH-HAC-B1A21P",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Lens version is not in the ERP name; check the box."
+ },
+ {
+  "id": 9,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-T1A21P",
+  "name": "Dahua DH-HAC-T1A21P 2MP IR HDCVI Eyeball Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP analog HD eyeball camera with infrared night vision up to 20 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "3.6 mm fixed (2.8 mm optional)",
+   "Night vision": "IR, up to 20 m",
+   "Video output": "CVI / TVI / AHD / CVBS switchable"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 20 m",
+   "Works with CVI, TVI, AHD and CVBS recorders",
+   "Quick-to-install eyeball body"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Cooper-Series/1080P/DH-HAC-T1A21P",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Lens version is not in the ERP name; check the box. IP rating not stated in the page's key points, so not recorded."
+ },
+ {
+  "id": 10,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HFW1200TLP",
+  "name": "Dahua DH-HAC-HFW1200TLP 2MP IR HDCVI Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with infrared night vision. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm, 3.6 mm or 6 mm fixed (by version)",
+   "Night vision": "IR",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/All-Products/HDCVI-Cameras/Lite-Series/1080P/1080-P/HAC-HFW1200TL=S6",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Dahua's page for HAC-HFW1200TL (S6) as shown in search results; TLP is its PAL version. IR distance differs by revision, so not recorded."
+ },
+ {
+  "id": 11,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HDW1200TLP-A",
+  "name": "Dahua DH-HAC-HDW1200TLP-A 2MP IR HDCVI Eyeball Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP analog HD eyeball camera with infrared night vision up to 30 m and a built-in microphone. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 3.6 mm fixed (by version)",
+   "Night vision": "IR, up to 30 m",
+   "Audio": "Built-in microphone",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC",
+   "Sensor": "1/2.7\" CMOS"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 30 m",
+   "Built-in microphone records sound",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.techlandbd.com/dahua-hac-hdw1200tlp-a-camera",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a retailer's spec page for this exact model, as shown in search results. Dahua lists the TL-A generation as discontinued."
+ },
+ {
+  "id": 13,
+  "brand": "Dahua",
+  "model_number": "DH-IPC-HFW1230MP-A-I2",
+  "name": "Dahua DH-IPC-HFW1230MP-A-I2 2MP IR Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP network (IP) bullet camera with infrared night vision. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Night vision": "IR",
+   "Power": "12 V DC or PoE (802.3af)",
+   "Compression": "H.265 / H.264"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision"
+  ],
+  "image_url": null,
+  "source_url": "https://tm.by/sites/default/files/content/pf/202402/f645855.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from the Dahua datasheet for IPC-HFW1230M-A-I2-B-S5 (which lists the PAL MP version), hosted by a distributor, as shown in search results. Lens and IR distance not confirmed, so not recorded."
+ },
+ {
+  "id": 14,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HFW1200TP-A",
+  "name": "Dahua DH-HAC-HFW1200TP-A 2MP IR HDCVI Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with infrared night vision up to 30 m and a built-in microphone. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 3.6 mm fixed (by version)",
+   "Night vision": "IR, up to 30 m",
+   "Audio": "Built-in microphone",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Housing": "Metal"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 30 m",
+   "Built-in microphone records sound",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/HDCVI-Cameras/Lite-Series/1080P/1080-P/HAC-HFW1200T(-A)=S6",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Dahua's page for HAC-HFW1200T(-A) as shown in search results; TP-A is its PAL version with microphone."
+ },
+ {
+  "id": 15,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HDW1209TLQP-LED",
+  "name": "Dahua DH-HAC-HDW1209TLQP-LED 2MP Full-Color HDCVI Eyeball Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP analog HD eyeball camera with a warm-white light for colour video at night, reaching about 20 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 3.6 mm fixed (by version)",
+   "Night vision": "Full-colour (warm light), up to 20 m",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC"
+  },
+  "features": [
+   "2MP video",
+   "Colour video day and night",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders",
+   "Quick-to-install eyeball body"
+  ],
+  "image_url": null,
+  "source_url": "https://res.cloudinary.com/seguridadparati-soporte-panama/image/upload/v1687538160/supports/1687538159-ficha-tecnica-dahua-technology_owcf5q.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from the Dahua datasheet hosted by a distributor, as shown in search results. The ERP name says dome; Dahua calls this body an eyeball."
+ },
+ {
+  "id": 16,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HFW1209CLP-A-LED",
+  "name": "Dahua DH-HAC-HFW1209CLP-A-LED 2MP Full-Color HDCVI Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with a warm-white light for colour video at night, reaching about 20 m and a built-in microphone. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "3.6 mm fixed (2.8 mm optional)",
+   "Night vision": "Full-colour (warm light), up to 20 m",
+   "Audio": "Built-in microphone",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC"
+  },
+  "features": [
+   "2MP video",
+   "Colour video day and night",
+   "Built-in microphone records sound",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/in/products/All-Products/HDCVI-Cameras/Lite-Series/1080P/Full-color/DH-HAC-HFW1209CLP-A-LED",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "The ERP row names two models (HFW1209CP-A-LED / HFW1209CLP-A-LED). Facts are from Dahua's page for the CLP-A-LED (1209-S2 series), read directly; the CP-A-LED S3 datasheet gives 30 m illumination. Check which one is on the shelf."
+ },
+ {
+  "id": 18,
+  "brand": "Jovision",
+  "model_number": "JVS-A816-HYC",
+  "name": "Jovision JVS-A816-HYC 2MP Full-Color HD Analog Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera from Jovision with full-colour night video.",
+  "key_specs": {},
+  "features": [
+   "2MP video",
+   "Full-colour night video",
+   "Bullet body"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No maker page or datasheet found for JVS-A816-HYC. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 20,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HDW1209TLQP-A-LED",
+  "name": "Dahua DH-HAC-HDW1209TLQP-A-LED 2MP Full-Color HDCVI Eyeball Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP analog HD eyeball camera with a warm-white light for colour video at night, reaching about 20 m and a built-in microphone. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 3.6 mm fixed (by version)",
+   "Night vision": "Full-colour (warm light), up to 20 m",
+   "Audio": "Built-in microphone",
+   "Video output": "CVI / TVI / AHD / CVBS switchable"
+  },
+  "features": [
+   "2MP video",
+   "Colour video day and night",
+   "Built-in microphone records sound",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://download.securityrussia.com/HAC-HDW1209TLQP-A-LED_datasheet.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "The ERP row names two models (HDW1209TLQP-A-LED / HDW1209CLQP-A-LED). Facts from the Dahua datasheet for the TLQP(-A)-LED hosted by a distributor, as shown in search results. IP rating not confirmed for this exact model, so not recorded."
+ },
+ {
+  "id": 22,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-B2A21P",
+  "name": "Dahua DH-HAC-B2A21P 2MP IR HDCVI Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with infrared night vision up to 20 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "3.6 mm fixed (2.8 mm and 6 mm versions exist)",
+   "Night vision": "IR, up to 20 m",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 20 m",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Cooper-Series/1080P/DH-HAC-B2A21P",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Lens version is not in the ERP name; check the box. Dahua lists the base HAC-B2A21 as discontinued in some regions."
+ },
+ {
+  "id": 23,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-T2A21P",
+  "name": "Dahua DH-HAC-T2A21P 2MP IR HDCVI Eyeball Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP analog HD eyeball camera with infrared night vision up to 20 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "3.6 mm fixed (2.8 mm and 6 mm versions exist)",
+   "Night vision": "IR, up to 20 m",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 20 m",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Cooper-Series/1080P/DH-HAC-T2A21P",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Lens version is not in the ERP name; check the box. The ERP name says dome; Dahua calls this body an eyeball."
+ },
+ {
+  "id": 25,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HDW1200RP",
+  "name": "Dahua DH-HAC-HDW1200RP 2MP HDCVI IR Eyeball Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP analog HD camera from Dahua's HDCVI range with infrared night vision.",
+  "key_specs": {},
+  "features": [
+   "2MP HDCVI video",
+   "Infrared night vision"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Exact model not found; sources cover the varifocal HDW1200RP-VF and the HDBW1200R dome, which are different cameras. No specs recorded."
+ },
+ {
+  "id": 26,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HFW1200CP-A",
+  "name": "Dahua DH-HAC-HFW1200CP-A 2MP IR HDCVI Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with infrared night vision up to 30 m and a built-in microphone. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Night vision": "IR, up to 30 m",
+   "Audio": "Built-in microphone",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 30 m",
+   "Built-in microphone records sound",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/HDCVI-Cameras/Lite-Series/1080P/1080-P/HAC-HFW1200C(-A)=S6",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Page is for HAC-HFW1200C(-A) S6, read directly; CP-A is its PAL version with microphone. Older S5 stock may differ. Lens version not in the ERP name."
+ },
+ {
+  "id": 27,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HDW1200TRQP-A",
+  "name": "Dahua DH-HAC-HDW1200TRQP-A 2MP IR HDCVI Eyeball Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP analog HD eyeball camera with infrared night vision up to 30 m and a built-in microphone. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Night vision": "IR, up to 30 m",
+   "Audio": "Built-in microphone",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP50"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 30 m",
+   "Built-in microphone records sound",
+   "IP50 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders",
+   "Quick-to-install body"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/HDCVI-Cameras/Lite-Series/1080P/1080-P/HAC-HDW1200TRQ(-A)=S6",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Page is for HAC-HDW1200TRQ(-A) S6, read directly; TRQP-A is its PAL version with microphone. The earlier S5 generation lists 25 m IR. IP50 means indoor use."
+ },
+ {
+  "id": 28,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HFW1200SP",
+  "name": "Dahua DH-HAC-HFW1200SP 2MP IR HDCVI Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with infrared night vision up to 20 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "3.6 mm fixed (2.8 mm and 6 mm versions exist)",
+   "Night vision": "IR, up to 20 m",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Protection": "IP67",
+   "Power": "12 V DC",
+   "Sensor": "1/2.9\" CMOS"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 20 m",
+   "IP67 weatherproof",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.securityinformed.com/dahua-technology-dh-hac-hfw1200sp-cctv-camera-technical-details.html",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Facts from a trade directory's spec page for this exact model, as shown in search results. Dahua lists the HFW1200S generation as discontinued."
+ },
+ {
+  "id": 30,
+  "brand": "Jovision",
+  "model_number": "JVS-A836-HYC",
+  "name": "Jovision JVS-A836-HYC 2MP Full-Color HD Analog Dome Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Dome",
+  "short_description": "A 2MP analog HD dome camera from Jovision with full-colour night video.",
+  "key_specs": {},
+  "features": [
+   "2MP video",
+   "Full-colour night video",
+   "Dome body"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No maker page, datasheet or listing found for this exact model. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 31,
+  "brand": "Jovision",
+  "model_number": "JVS-A835-YWC",
+  "name": "Jovision JVS-A835-YWC 2MP HD Analog Indoor Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Dome",
+  "short_description": "A 2MP analog HD camera from Jovision for indoor use.",
+  "key_specs": {},
+  "features": [
+   "2MP video",
+   "For indoor use"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No maker page, datasheet or listing found for this exact model. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 32,
+  "brand": "Jovision",
+  "model_number": "JVS-A815-YWC",
+  "name": "Jovision JVS-A815-YWC 2MP HD Analog Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera from Jovision.",
+  "key_specs": {},
+  "features": [
+   "2MP video",
+   "Bullet body"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No maker page, datasheet or listing found for this exact model. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 33,
+  "brand": "Jovision",
+  "model_number": "JVS-H930E",
+  "name": "Jovision JVS-H930E 3MP Wi-Fi Pan/Tilt Camera with Two-Way Talk",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Indoor Pan & Tilt",
+  "short_description": "A 3MP Wi-Fi camera from Jovision that pans and tilts and supports two-way talk.",
+  "key_specs": {},
+  "features": [
+   "3MP video",
+   "Wi-Fi connection",
+   "Pan and tilt",
+   "Two-way talk"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No maker page, datasheet or listing found for this exact model. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 34,
+  "brand": "D-Link",
+  "model_number": null,
+  "name": "D-Link Cat6 UTP Network Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Network Cable (Cat6)",
+  "short_description": "Cat6 UTP network cable from D-Link for IP cameras and LAN wiring.",
+  "key_specs": {},
+  "features": [
+   "Cat6 UTP"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact model in the ERP name (box length and conductor type not stated). Copy written from the ERP name only."
+ },
+ {
+  "id": 40,
+  "brand": "Hikvision",
+  "model_number": "DS-7104HGHI-K1",
+  "name": "Hikvision DS-7104HGHI-K1 4-Channel 1080p Lite Turbo HD DVR",
+  "category": "DVR / XVR",
+  "subcategory": "4 Channel",
+  "short_description": "A compact 4-channel DVR for analog HD cameras with H.265 compression, for small home and shop systems.",
+  "key_specs": {
+   "Channels": "4 analog",
+   "IP camera inputs": "Up to 5 in total, up to 2MP",
+   "Recording": "1080p Lite",
+   "Compression": "H.265",
+   "Case": "Mini 1U"
+  },
+  "features": [
+   "Records 4 analog HD cameras",
+   "H.265 compression saves disk space",
+   "Can add IP cameras",
+   "Compact mini 1U case"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/tr/products/Turbo-HD-Products/DVR/Value-Series/ds-7104hghi-k1",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's product page as shown in search results (the site is not read automatically)."
+ },
+ {
+  "id": 41,
+  "brand": "Hikvision",
+  "model_number": "DS-7108HGHI-F1/N",
+  "name": "Hikvision DS-7108HGHI-F1/N 8-Channel 1080p Lite Turbo HD DVR",
+  "category": "DVR / XVR",
+  "subcategory": "8 Channel",
+  "short_description": "An 8-channel mini DVR for analog HD cameras from Hikvision's older H.264 range, with one hard-disk bay.",
+  "key_specs": {
+   "Channels": "8 analog (HDTVI / AHD / CVI / CVBS)",
+   "IP camera inputs": "Up to 10 in total",
+   "Recording": "Up to 1080p Lite",
+   "Compression": "H.264+ / H.264",
+   "Video output": "HDMI + VGA, up to 1920×1080",
+   "HDD": "1 SATA, up to 6 TB"
+  },
+  "features": [
+   "Records 8 analog HD cameras",
+   "Accepts TVI, AHD, CVI and CVBS signals",
+   "HDMI and VGA outputs",
+   "One hard-disk bay"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/mena-en/products/Turbo-HD-Products/DVR/Value-Series/DS-7108HGHI-F1-N/",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Facts from Hikvision's product page as shown in search results; the page marks the model as discontinued."
+ },
+ {
+  "id": 43,
+  "brand": "TVT",
+  "model_number": "TD-2004NS-HL",
+  "name": "TVT TD-2004NS-HL 4-Channel Hybrid DVR",
+  "category": "DVR / XVR",
+  "subcategory": "4 Channel",
+  "short_description": "A 4-channel hybrid DVR from TVT that records analog HD cameras and can add IP cameras, with H.265 compression.",
+  "key_specs": {
+   "Channels": "4 analog (TVI / AHD / CVI)",
+   "IP camera inputs": "2",
+   "Recording": "1080p / 1080p Lite / 720p",
+   "Compression": "H.265"
+  },
+  "features": [
+   "Records 4 analog HD cameras",
+   "Adds 2 IP cameras",
+   "H.265 compression"
+  ],
+  "image_url": null,
+  "source_url": "https://www.asmag.com/product_detail.aspx?id=38553",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a trade listing for the TD-2004/08NS-HL family, as shown in search results. The ERP name gives no brand; the model code is TVT's."
+ },
+ {
+  "id": 44,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE56D0T-IRP/ECO",
+  "name": "Hikvision DS-2CE56D0T-IRP/ECO 2MP Turbo HD Indoor Dome Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Dome",
+  "short_description": "A 2MP analog HD indoor dome (turret) camera from Hikvision's value range with infrared night vision.",
+  "key_specs": {},
+  "features": [
+   "2MP video",
+   "Infrared night vision",
+   "Indoor turret body"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "The /ECO version was not found. Hikvision's page for DS-2CE56D0T-IRP gives 2.8 / 3.6 mm lens and 20 m IR, but that is not confirmed for /ECO, so no specs recorded."
+ },
+ {
+  "id": 45,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE56C0T-IRPF",
+  "name": "Hikvision DS-2CE56C0T-IRPF 1MP (720p) Turbo HD Indoor Turret Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 1MP (720p) analog HD indoor turret camera with infrared night vision up to 20 m. Hikvision has discontinued the model.",
+  "key_specs": {
+   "Resolution": "1MP (1280×720)",
+   "Night vision": "Smart IR up to 20 m",
+   "Video output": "TVI / AHD / CVI / CVBS switchable",
+   "Use": "Indoor"
+  },
+  "features": [
+   "720p HD video",
+   "20 m infrared night vision",
+   "4-in-1 video output",
+   "For indoor use"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/ph/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce56c0t-irpf/",
+  "confidence": "medium",
+  "discontinued": true,
+  "notes": "Facts from Hikvision's product page as shown in search results; the page marks the model as discontinued."
+ },
+ {
+  "id": 46,
+  "brand": "Hikvision",
+  "model_number": "DS-2CE16D0T-IRP/ECO",
+  "name": "Hikvision DS-2CE16D0T-IRP/ECO 2MP Turbo HD Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera from Hikvision's value range with infrared night vision.",
+  "key_specs": {},
+  "features": [
+   "2MP video",
+   "Infrared night vision",
+   "Bullet body"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "The /ECO version was not found in any source; no specs recorded."
+ },
+ {
+  "id": 48,
+  "brand": "Dahua",
+  "model_number": "DH-IPC-HFW1230S1-S5",
+  "name": "Dahua DH-IPC-HFW1230S1-S5 2MP IR Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP network (IP) bullet camera with infrared night vision. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Night vision": "IR"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision"
+  ],
+  "image_url": null,
+  "source_url": "https://download.securityrussia.com/DH-IPC-HFW1230S1-S5_S5_datasheet_20231031_RU.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Dahua's datasheets list this model as a 2MP entry IR fixed-focal bullet network camera (search results); lens, IR distance and power were only found for sister models, so they are not recorded. The ERP name says 30 m IR."
+ },
+ {
+  "id": 51,
+  "brand": "TVT",
+  "model_number": "TD-7420TS2L",
+  "name": "TVT TD-7420TS2L 2MP HD Analog IR Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera from TVT with infrared night vision.",
+  "key_specs": {},
+  "features": [
+   "2MP video",
+   "Infrared night vision",
+   "Bullet body"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No maker page, datasheet or listing found for this exact model. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 52,
+  "brand": "TVT",
+  "model_number": "TD-7520TS2S",
+  "name": "TVT TD-7520TS2S 2MP HD Analog IR Dome Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Dome",
+  "short_description": "A 2MP analog HD dome camera from TVT with infrared night vision.",
+  "key_specs": {},
+  "features": [
+   "2MP video",
+   "Infrared night vision",
+   "Dome body"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No maker page, datasheet or listing found for this exact model. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 56,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Wall Mount Speaker 6-inch 15 W (WS-ABS-6-15W)",
+  "category": "PA & Sound System",
+  "subcategory": "Wall Speaker",
+  "short_description": "A wall-mount speaker for public-address and background-music systems.",
+  "key_specs": {
+   "Power": "15 W"
+  },
+  "features": [
+   "Wall mounting",
+   "15 W rated power"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy from the ERP name only. The model code reads as ABS body, 6 inch, 15 W; only the 15 W in the name is recorded."
+ },
+ {
+  "id": 57,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "100 W PA Amplifier, 4 Zone, Bluetooth (A-BT-4Z-100W)",
+  "category": "PA & Sound System",
+  "subcategory": "Amplifier",
+  "short_description": "A 100 W public-address amplifier for driving ceiling and wall speakers.",
+  "key_specs": {
+   "Power": "100 W"
+  },
+  "features": [
+   "100 W output"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy from the ERP name only. The model code suggests Bluetooth and 4 zones, not confirmed."
+ },
+ {
+  "id": 61,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "1 TB Hard Disk",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Internal HDD",
+  "short_description": "A 1 TB hard disk for DVR/NVR recording or desktop storage.",
+  "key_specs": {
+   "Capacity": "1 TB"
+  },
+  "features": [
+   "1 TB capacity"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: brand and model not stated in the ERP name."
+ },
+ {
+  "id": 65,
+  "brand": "Generic",
+  "model_number": "CT-770",
+  "name": "Canleen CT-770 Headphone",
+  "category": "Computer Accessories",
+  "subcategory": "Headphone",
+  "short_description": "A wired headphone sold under the Canleen name.",
+  "key_specs": {},
+  "features": [
+   "Wired headphone"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No source found for Canleen CT-770 (a Cosonic CT-770 wired headphone exists and may be the same product). Copy from the ERP name only."
+ },
+ {
+  "id": 68,
+  "brand": "Panasonic",
+  "model_number": "KX-TS880MX",
+  "name": "Panasonic KX-TS880MX Corded Telephone with Caller ID and Speakerphone",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Telephone Set",
+  "short_description": "A single-line corded desk phone with a 3-line display, caller ID memory and speakerphone, commonly used as a master phone on office PABX systems.",
+  "key_specs": {
+   "Lines": "1",
+   "Display": "3-line LCD",
+   "Phonebook": "50 entries",
+   "Caller ID memory": "50 entries (needs caller ID service)",
+   "One-touch dial": "20 stations",
+   "Redial memory": "20 numbers",
+   "Speakerphone": "Yes",
+   "Mounting": "Desk or wall",
+   "Power": "3 × AA batteries or telephone line"
+  },
+  "features": [
+   "Caller ID with 50-number memory",
+   "Hands-free speakerphone",
+   "50-entry phonebook and 20 one-touch dial keys",
+   "Desk or wall mounting"
+  ],
+  "image_url": null,
+  "source_url": "https://www.panasonic.com/africa/consumer/telephones/telephone/corded/kx-ts880.specs.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Same product as ERP id 643 (possible duplicate). Facts from Panasonic's spec page as shown in search results (the page refused automated reading)."
+ },
+ {
+  "id": 127,
+  "brand": "Jovision",
+  "model_number": null,
+  "name": "Jovision XVR",
+  "category": "DVR / XVR",
+  "subcategory": "XVR",
+  "short_description": "A hybrid video recorder (XVR) from Jovision for analog HD and IP cameras.",
+  "key_specs": {},
+  "features": [
+   "Records analog HD and IP cameras"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model or channel count in the ERP name. Copy written from the ERP name only."
+ },
+ {
+  "id": 138,
+  "brand": "Hikvision",
+  "model_number": "DS-7108HGHI-K1",
+  "name": "Hikvision DS-7108HGHI-K1 8-Channel 1080p Lite Turbo HD DVR",
+  "category": "DVR / XVR",
+  "subcategory": "8 Channel",
+  "short_description": "An 8-channel mini DVR for analog HD cameras with H.265 compression, for home and small business systems.",
+  "key_specs": {
+   "Channels": "8 analog",
+   "IP camera inputs": "2 (up to 10 channels in total)",
+   "Compression": "H.265 Pro+",
+   "Power": "12 V DC, under 17 W without HDD",
+   "Dimensions": "200 × 200 × 45 mm",
+   "Operating temperature": "-10 °C to 55 °C"
+  },
+  "features": [
+   "Records 8 analog HD cameras",
+   "H.265 Pro+ compression saves disk space",
+   "Can add IP cameras",
+   "Compact mini 1U case"
+  ],
+  "image_url": null,
+  "source_url": "https://www.securityinformed.com/hikvision-ds-7108hghi-k1-digital-video-recorder-dvr-technical-details.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from trade-directory spec pages for this exact model, as shown in search results."
+ },
+ {
+  "id": 153,
+  "brand": "TP-Link",
+  "model_number": null,
+  "name": "TP-Link Mesh Wi-Fi Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Mesh Wi-Fi",
+  "short_description": "A mesh-capable Wi-Fi router from TP-Link.",
+  "key_specs": {},
+  "features": [
+   "Mesh Wi-Fi"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name. Copy written from the ERP name only."
+ },
+ {
+  "id": 188,
+  "brand": "Jovision",
+  "model_number": "JVS-ND6016-D2",
+  "name": "Jovision JVS-ND6016-D2 16-Channel NVR",
+  "category": "NVR",
+  "subcategory": "16 Channel",
+  "short_description": "A 16-channel network video recorder from Jovision with two hard-disk bays, recording IP cameras up to 5MP.",
+  "key_specs": {},
+  "features": [
+   "Records up to 16 IP cameras",
+   "Two SATA hard-disk bays",
+   "Cameras up to 5MP"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No source found for JVS-ND6016-D2. Channel count, 2 SATA and 5MP are from the ERP name."
+ },
+ {
+  "id": 189,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HDW1200CLQP-LED",
+  "name": "Dahua DH-HAC-HDW1200CLQP-LED 2MP Full-Color HDCVI Eyeball Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP analog HD eyeball camera from Dahua with a warm-white light for colour video at night.",
+  "key_specs": {},
+  "features": [
+   "2MP HDCVI video",
+   "Full-colour night video"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Exact model not found; sources cover the sister models HDW1209CLQ-LED and HDW1200CLQ-IL-A. No specs recorded."
+ }
+]

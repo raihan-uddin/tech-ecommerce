@@ -1,0 +1,871 @@
+[
+ {
+  "id": 394,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-T1A21P-A",
+  "name": "Dahua DH-HAC-T1A21P-A 2MP IR HDCVI Eyeball Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Eyeball / Turret",
+  "short_description": "A 2MP analog HD eyeball camera with infrared night vision up to 20 m and a built-in microphone. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "3.6 mm fixed (2.8 mm and 6 mm optional)",
+   "Night vision": "IR, up to 20 m",
+   "Audio": "Built-in microphone",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Power": "12 V DC",
+   "Frame rate": "Up to 30 fps at 1080p"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 20 m",
+   "Built-in microphone records sound",
+   "Works with CVI, TVI, AHD and CVBS recorders"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Cooper-Series/1080P/DH-HAC-T1A21P-A",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Lens version is not in the ERP name; check the box. IP rating not stated in the page's key points, so not recorded."
+ },
+ {
+  "id": 517,
+  "brand": "Dahua",
+  "model_number": "DH-IPC-HFW1431S1P-S4",
+  "name": "Dahua DH-IPC-HFW1431S1P-S4 4MP IR Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 4MP network (IP) bullet camera with infrared night vision up to 30 m. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "4MP (2560×1440)",
+   "Night vision": "IR, up to 30 m",
+   "Protection": "IP67",
+   "Power": "12 V DC or PoE",
+   "Sensor": "1/3\" CMOS",
+   "Compression": "H.265 / H.264",
+   "Frame rate": "25/30 fps at 2560×1440; 20 fps at 2688×1520"
+  },
+  "features": [
+   "4MP video",
+   "Infrared night vision up to 30 m",
+   "IP67 weatherproof",
+   "Powered over the network cable (PoE) or 12 V",
+   "H.265 compression saves disk space"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/in/products/Dedicated-Products/Project-Exclusive/Network-Cameras/IPC-HFW1431S1P-S4",
+  "confidence": "high",
+  "discontinued": false,
+  "notes": "Facts from Dahua's page for this exact model, read directly. Lens version is not in the ERP name."
+ },
+ {
+  "id": 551,
+  "brand": "Dahua",
+  "model_number": "DHI-NVR4216-4KS2/L",
+  "name": "Dahua DHI-NVR4216-4KS2/L 16-Channel 4K NVR",
+  "category": "NVR",
+  "subcategory": "16 Channel",
+  "short_description": "A 16-channel network video recorder with two hard-disk bays that records IP cameras up to 8MP. It has no built-in PoE, so cameras need a PoE switch. Dahua has discontinued the model.",
+  "key_specs": {
+   "Channels": "16 IP cameras",
+   "Recording resolution": "Up to 8MP",
+   "Bandwidth": "160 Mbps incoming",
+   "Decoding": "8 × 1080p at 30 fps",
+   "Video output": "1 × HDMI + 1 × VGA",
+   "Compression": "Smart H.265 / H.265 / Smart H.264 / H.264 / MJPEG",
+   "HDD": "2 bays",
+   "Case": "1U",
+   "Camera protocols": "ONVIF, RTSP"
+  },
+  "features": [
+   "Records up to 16 IP cameras, up to 8MP",
+   "Two hard-disk bays",
+   "HDMI and VGA outputs",
+   "Works with ONVIF cameras from other brands"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/All-Products/Discontinued-Products/Network-Recorders/NVR4216-4KS2/L",
+  "confidence": "high",
+  "discontinued": true,
+  "notes": "Facts from Dahua's page for NVR4216-4KS2/L, read directly; the page sits under Discontinued Products."
+ },
+ {
+  "id": 557,
+  "brand": "Dahua",
+  "model_number": "DH-IPC-HFW2441T-AS",
+  "name": "Dahua DH-IPC-HFW2441T-AS 4MP IR Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 4MP network (IP) bullet camera with infrared night vision up to 80 m and a built-in microphone. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "4MP (2688×1520)",
+   "Lens": "3.6 mm, 6 mm or 8 mm fixed (by version)",
+   "Night vision": "IR, up to 80 m",
+   "Audio": "Built-in microphone",
+   "Protection": "IP67",
+   "Power": "12 V DC or PoE (802.3af)",
+   "Sensor": "1/2.9\" CMOS",
+   "Storage": "microSD up to 256 GB",
+   "Compression": "H.265+ / H.264+"
+  },
+  "features": [
+   "4MP video",
+   "Infrared night vision up to 80 m",
+   "Built-in microphone records sound",
+   "IP67 weatherproof",
+   "Tells people and vehicles apart to cut false alarms"
+  ],
+  "image_url": null,
+  "source_url": "https://www.dahuasecurity.com/products/All-Products/Network-Cameras/WizSense-Series/2-Series/4MP/IPC-HFW2441T-AS",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "The ERP name is loosely typed ('HFW 2441 T AS 80 MT1'); it is read as IPC-HFW2441T-AS, the 4MP bullet with 80 m IR. Facts from Dahua's page for that model (read directly; IP67 and power from the same page as shown in search results). Check the label on the box. Lens version not in the ERP name."
+ },
+ {
+  "id": 558,
+  "brand": "Dahua",
+  "model_number": "DH-IPC-HFW1230M-A-I2-S5",
+  "name": "Dahua DH-IPC-HFW1230M-A-I2-S5 2MP IR Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP network (IP) bullet camera with infrared night vision. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Night vision": "IR",
+   "Power": "12 V DC or PoE (802.3af)",
+   "Compression": "H.265 / H.264"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision"
+  ],
+  "image_url": null,
+  "source_url": "https://tm.by/sites/default/files/content/pf/202402/f645855.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from the Dahua datasheet for IPC-HFW1230M-A-I2-B-S5 hosted by a distributor, as shown in search results; no page found for the code without -B. Lens and IR distance not confirmed, so not recorded. Likely the same camera as ERP id 13 (DH-IPC-HFW1230MP-A-I2)."
+ },
+ {
+  "id": 577,
+  "brand": "Dahua",
+  "model_number": "DH-HAC-HFW1200THP-I8",
+  "name": "Dahua DH-HAC-HFW1200THP-I8 2MP IR HDCVI Bullet Camera",
+  "category": "HD Analog Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP analog HD bullet camera with infrared night vision up to 80 m. It records to a DVR/XVR over coaxial cable.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Night vision": "IR, up to 80 m",
+   "Video output": "CVI / TVI / AHD / CVBS switchable",
+   "Sensor": "1/2.7\" CMOS"
+  },
+  "features": [
+   "2MP video",
+   "Infrared night vision up to 80 m",
+   "Works with CVI, TVI, AHD and CVBS recorders",
+   "Long-range infrared for yards and car parks"
+  ],
+  "image_url": null,
+  "source_url": "https://ormsystems.com/product/hac-hfw1200th-i8",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Resolution and sensor from a distributor listing for HAC-HFW1200TH-I8 (THP = PAL version), as shown in search results. The 80 m IR distance is in the ERP name and on Dahua's page for the microphone version (HAC-HFW1200TH-I8-A). IP rating and lens were only confirmed for that -A version, so they are not recorded."
+ },
+ {
+  "id": 593,
+  "brand": "Hikvision",
+  "model_number": "DS-2CD1027G0-L",
+  "name": "Hikvision DS-2CD1027G0-L 2MP ColorVu Bullet IP Camera",
+  "category": "IP Camera",
+  "subcategory": "Bullet",
+  "short_description": "A 2MP network (IP) bullet camera with a warm-white light for colour video at night, reaching about 30 m. It records to an NVR over the network.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "2.8 mm or 4 mm fixed, F1.0 (by version)",
+   "Night vision": "Full-colour (warm light), up to 30 m",
+   "Protection": "IP67",
+   "Sensor": "1/2.8\" progressive scan CMOS",
+   "Compression": "H.265+ / H.265 / H.264+ / H.264",
+   "Protocols": "ONVIF (Profile S, G), ISAPI"
+  },
+  "features": [
+   "2MP video",
+   "Colour video day and night",
+   "IP67 weatherproof",
+   "ONVIF compatible"
+  ],
+  "image_url": null,
+  "source_url": "https://aacgroup.com.my/uploads/product_pdf/DS-2CD1027G0-L(UF)%20(C)_Datasheet_V5.5.122_20210719.pdf",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from the Hikvision datasheet hosted by a distributor, as shown in search results. Power figures differ between listings, so not recorded. Lens version not in the ERP name."
+ },
+ {
+  "id": 543,
+  "brand": "Hikvision",
+  "model_number": "DS-7604NI-Q1",
+  "name": "Hikvision DS-7604NI-Q1 4-Channel 4K NVR",
+  "category": "NVR",
+  "subcategory": "4 Channel",
+  "short_description": "A 4-channel network video recorder with one hard-disk bay and 4K HDMI output, for small IP camera systems. This version has no built-in PoE ports.",
+  "key_specs": {
+   "Channels": "4 IP cameras",
+   "Recording resolution": "Up to 8MP",
+   "Bandwidth": "40 Mbps incoming / 80 Mbps outgoing",
+   "Compression": "H.265+ / H.265 / H.264+ / H.264",
+   "Video output": "HDMI up to 4K (3840×2160)",
+   "HDD": "1 SATA bay"
+  },
+  "features": [
+   "Records up to 4 IP cameras, up to 8MP",
+   "4K HDMI output",
+   "H.265+ compression saves disk space",
+   "One hard-disk bay"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hikvision.com/hk/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7604ni-q1",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from Hikvision's DS-7600NI-Q1 series datasheet and product page as shown in search results (the site is not read automatically). Most listings describe the /4P PoE version; PoE details are left out here."
+ },
+ {
+  "id": 590,
+  "brand": "Imou",
+  "model_number": "IPC-S21FEP",
+  "name": "Imou Cruiser SE+ 2MP Outdoor Pan & Tilt Wi-Fi Camera (IPC-S21FEP)",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Outdoor Pan & Tilt",
+  "short_description": "An outdoor Wi-Fi camera with 1080p video that pans and tilts to cover a wide area, with a built-in spotlight and siren. Suits house fronts, yards and shop entrances.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Pan / tilt": "0–355° / 0–90°",
+   "Lens": "3.6 mm or 6 mm (by version)",
+   "Night vision": "Up to 30 m",
+   "Network": "Wi-Fi 802.11b/g/n (2 antennas) + 100 Mbps Ethernet port",
+   "Protection": "IP66"
+  },
+  "features": [
+   "1080p video",
+   "Pans and tilts to follow movement",
+   "Built-in spotlight and siren",
+   "Two-way talk",
+   "Wi-Fi or wired network connection",
+   "IP66 weatherproof"
+  ],
+  "image_url": null,
+  "source_url": "https://dateks.lv/en/cenas/video-noverosanas-kameras/923658-imou-cruiser-2mp-se-1080p-full-hd-app-smart-tracking-spotlight-siren-white",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from retailer listings of the Cruiser SE+ 2MP as shown in search results. Lens version not in the ERP name."
+ },
+ {
+  "id": 591,
+  "brand": "Imou",
+  "model_number": "IPC-S41FEP",
+  "name": "Imou Cruiser SE+ 4MP Outdoor Pan & Tilt Wi-Fi Camera (IPC-S41FEP)",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Outdoor Pan & Tilt",
+  "short_description": "An outdoor Wi-Fi camera with 4MP video that pans and tilts to cover a wide area, with a built-in spotlight and siren.",
+  "key_specs": {
+   "Resolution": "4MP (2560×1440)",
+   "Lens": "3.6 mm",
+   "Pan / tilt": "0–355° / 0–90°",
+   "Storage": "microSD up to 256 GB, optional cloud"
+  },
+  "features": [
+   "4MP video",
+   "Pans and tilts to follow movement",
+   "Built-in spotlight and siren",
+   "Two-way talk",
+   "Human detection"
+  ],
+  "image_url": null,
+  "source_url": "https://en.ivel.pl/p25716,imou-ipc-s41fep-cruiser-se-4mpx-ip-kamera.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from retailer listings of the Cruiser SE+ 4MP as shown in search results. Listings disagree on the sensor size, so it is not recorded; IP rating and night-vision distance were only found for the 2MP version."
+ },
+ {
+  "id": 592,
+  "brand": "Imou",
+  "model_number": "IPC-A23EP",
+  "name": "Imou Ranger S2 2MP Indoor Pan & Tilt Wi-Fi Camera (IPC-A23EP)",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Indoor Pan & Tilt",
+  "short_description": "A small indoor Wi-Fi camera with 1080p video that pans and tilts to look around a room, for homes, baby rooms and small shops.",
+  "key_specs": {
+   "Resolution": "2MP (1920×1080)",
+   "Lens": "3.6 mm fixed",
+   "Night vision": "IR up to 10 m",
+   "Zoom": "8× digital"
+  },
+  "features": [
+   "1080p video",
+   "Pans and tilts to cover the whole room",
+   "Infrared night vision",
+   "Wi-Fi connection, viewed in the Imou app"
+  ],
+  "image_url": null,
+  "source_url": "https://www.applegadgetsbd.com/product/imou-ranger-2-s2-ipc-a23ep-2mp-360-degree-portable-wi-fi-camera",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from one retailer listing for this exact model, as shown in search results. Pan/tilt angles and sensor were only found for the Ranger 2 (IPC-A22EP), a different model, so they are not recorded."
+ },
+ {
+  "id": 523,
+  "brand": "Allen & Heath",
+  "model_number": "AE8562",
+  "name": "Allen & Heath AE8562 Touch Screen Display for GLD-112 Mixer",
+  "category": "PA & Sound System",
+  "subcategory": "Spare Part",
+  "short_description": "A replacement touch screen display for the Allen & Heath GLD-112 digital mixing console. It is a service part, not a stand-alone product.",
+  "key_specs": {
+   "Part number": "AE8562",
+   "Fits": "Allen & Heath GLD-112 digital mixer"
+  },
+  "features": [
+   "Replacement touch screen for the GLD-112",
+   "Genuine Allen & Heath spare part"
+  ],
+  "image_url": null,
+  "source_url": "https://www.fullcompass.com/prod/287919-allen-heath-ae8562-touch-screen-display-for-gld-112",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Identified from a retailer's listing for this exact part, as shown in search results. The ERP code column holds the mixer model (GLD-112); the part number is AE8562. A retailer marks the GLD-112 mixer as discontinued."
+ },
+ {
+  "id": 579,
+  "brand": "HP",
+  "model_number": "CF276A",
+  "name": "HP 76A Black Original LaserJet Toner Cartridge (CF276A)",
+  "category": "Printer & Toner",
+  "subcategory": "Toner Cartridge",
+  "short_description": "A standard-capacity black toner cartridge for HP LaserJet Pro M404 and M428 series printers.",
+  "key_specs": {
+   "Colour": "Black",
+   "Page yield": "About 3,000 pages",
+   "For printers": "HP LaserJet Pro M404, M428 series"
+  },
+  "features": [
+   "Black toner, about 3,000 pages",
+   "For HP LaserJet Pro M404 and M428 printers"
+  ],
+  "image_url": null,
+  "source_url": "https://hp.com/sg-en/shop/hp-76a-black-original-laserjet-toner-cartridge-cf276a.html",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Yield from HP's product page as shown in search results; printer list from retailer listings (some also list Enterprise M406 / M430). The ERP name is only the code CF276A, so it is not known whether the stock is the original HP cartridge or a compatible one."
+ },
+ {
+  "id": 192,
+  "brand": "HP",
+  "model_number": "CE285A",
+  "name": "HP 85A Black Original LaserJet Toner Cartridge (CE285A)",
+  "category": "Printer & Toner",
+  "subcategory": "Toner Cartridge",
+  "short_description": "A black toner cartridge for small HP LaserJet Pro printers such as the P1102 and M1132.",
+  "key_specs": {
+   "Colour": "Black",
+   "Page yield": "About 1,600 pages (ISO/IEC 19752)",
+   "For printers": "HP LaserJet Pro P1102 / P1102w, P1109, M1130 / M1132, M1212, M1217"
+  },
+  "features": [
+   "Black toner, about 1,600 pages",
+   "For HP LaserJet Pro P1102 and M1132 family printers"
+  ],
+  "image_url": null,
+  "source_url": "https://www.hp.com/sa-en/products/ink-toner/product-details/product-specifications/4080236",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Yield from HP's product page as shown in search results; printer list from retailer listings. The ERP name says only 'HP LaserJet 85A'; it is read as the 85A toner cartridge."
+ },
+ {
+  "id": 144,
+  "brand": "HP",
+  "model_number": "CE505A",
+  "name": "HP 05A Black Original LaserJet Toner Cartridge (CE505A)",
+  "category": "Printer & Toner",
+  "subcategory": "Toner Cartridge",
+  "short_description": "A black toner cartridge for HP LaserJet P2035 and P2055 series printers.",
+  "key_specs": {
+   "Colour": "Black",
+   "Page yield": "About 2,300 pages",
+   "For printers": "HP LaserJet P2035, P2055 series"
+  },
+  "features": [
+   "Black toner, about 2,300 pages",
+   "For HP LaserJet P2035 and P2055 printers"
+  ],
+  "image_url": null,
+  "source_url": "https://www.cdw.com/product/HP-05A-Black-Toner-Cartridge/1602822",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Facts from a retailer's listing for the HP 05A as shown in search results; HP's own page could not be read. Confirm the yield on the box."
+ },
+ {
+  "id": 191,
+  "brand": "HP",
+  "model_number": "CF280A",
+  "name": "HP 80A Black Original LaserJet Toner Cartridge (CF280A)",
+  "category": "Printer & Toner",
+  "subcategory": "Toner Cartridge",
+  "short_description": "A black toner cartridge for HP LaserJet Pro M401 and M425 series printers.",
+  "key_specs": {
+   "Colour": "Black",
+   "For printers": "HP LaserJet Pro M401, M425 series"
+  },
+  "features": [
+   "Black toner",
+   "For HP LaserJet Pro M401 and M425 printers"
+  ],
+  "image_url": null,
+  "source_url": "https://www.newegg.com/global/kw-en/black-hp-80a/p/N82E16828415432",
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Printer list from a retailer's listing as shown in search results. The page yield was not confirmed from HP, so it is not recorded. The ERP name says only 'HP LaserJet 80A'; it is read as the 80A toner cartridge."
+ },
+ {
+  "id": 580,
+  "brand": "Generic",
+  "model_number": "C7115A / EP-25",
+  "name": "Compatible Toner Cartridge for HP 15A (C7115A) / Canon EP-25",
+  "category": "Printer & Toner",
+  "subcategory": "Toner Cartridge",
+  "short_description": "A black toner cartridge for laser printers that take the HP 15A (C7115A) or Canon EP-25 cartridge, such as the HP LaserJet 1200.",
+  "key_specs": {},
+  "features": [
+   "Replaces HP C7115A (15A) / Canon EP-25",
+   "Black toner"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "The ERP name is only the code 'H-7115A/C-EP25', which reads as a cartridge for both HP C7115A and Canon EP-25 printers; the brand of the cartridge is not stated. Retailers list the HP 15A for the LaserJet 1200 series. No specs recorded."
+ },
+ {
+  "id": 215,
+  "brand": "Generic",
+  "model_number": "S9000",
+  "name": "S9000 Wireless Mouse",
+  "category": "Computer Accessories",
+  "subcategory": "Mouse",
+  "short_description": "A wireless mouse for desktop and laptop computers.",
+  "key_specs": {},
+  "features": [
+   "Wireless connection"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Brand not stated in the ERP name; S9000 alone does not identify a maker. Copy written from the ERP name only."
+ },
+ {
+  "id": 265,
+  "brand": "Apollo",
+  "model_number": null,
+  "name": "Apollo UPS",
+  "category": "UPS & Power",
+  "subcategory": "Offline UPS",
+  "short_description": "A UPS from Apollo that keeps a computer, recorder or router running through short power cuts.",
+  "key_specs": {},
+  "features": [
+   "Battery backup during power cuts"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model or capacity in the ERP name. Copy written from the ERP name only."
+ },
+ {
+  "id": 586,
+  "brand": "Apollo",
+  "model_number": null,
+  "name": "Apollo 650VA UPS",
+  "category": "UPS & Power",
+  "subcategory": "Offline UPS",
+  "short_description": "A 650 VA UPS that keeps a desktop PC, recorder or router running through short power cuts.",
+  "key_specs": {},
+  "features": [
+   "650 VA capacity",
+   "Battery backup during power cuts"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 588,
+  "brand": "Apollo",
+  "model_number": null,
+  "name": "Apollo 1200VA UPS",
+  "category": "UPS & Power",
+  "subcategory": "Offline UPS",
+  "short_description": "A 1200 VA UPS that keeps a PC, recorder or network equipment running through short power cuts.",
+  "key_specs": {},
+  "features": [
+   "1200 VA capacity",
+   "Battery backup during power cuts"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 334,
+  "brand": "F&D",
+  "model_number": null,
+  "name": "F&D 4.1 Multimedia Speaker",
+  "category": "Computer Accessories",
+  "subcategory": "Speaker",
+  "short_description": "A 4.1 multimedia speaker set from F&D: four satellite speakers and a subwoofer for a PC or TV.",
+  "key_specs": {},
+  "features": [
+   "4.1 speaker set with subwoofer"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name. Copy written from the ERP name only."
+ },
+ {
+  "id": 370,
+  "brand": "Hi-Power",
+  "model_number": "HI-1901",
+  "name": "Hi-Power HI-1901 19-inch LED Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "19 inch",
+  "short_description": "A 19-inch LED monitor for CCTV viewing or office use.",
+  "key_specs": {},
+  "features": [
+   "19-inch LED screen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Local brand; not searched. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 371,
+  "brand": "Hi-Power",
+  "model_number": "HI-1701",
+  "name": "Hi-Power HI-1701 17-inch LED Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "17 inch",
+  "short_description": "A 17-inch LED monitor for CCTV viewing or office use.",
+  "key_specs": {},
+  "features": [
+   "17-inch LED screen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Local brand; not searched. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 404,
+  "brand": "Ayzo",
+  "model_number": "A-BT-4Z-680W",
+  "name": "Ayzo A-BT-4Z 680 W Mixer Amplifier",
+  "category": "PA & Sound System",
+  "subcategory": "Amplifier",
+  "short_description": "A 680 W mixer amplifier from Ayzo for public-address systems, driving ceiling and wall speakers.",
+  "key_specs": {},
+  "features": [
+   "680 W output (per the ERP name)",
+   "Mixer amplifier for PA systems"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Obscure brand; not searched. The model code suggests Bluetooth and 4 zones, not confirmed. Copy written from the ERP name only."
+ },
+ {
+  "id": 408,
+  "brand": "Ayzo",
+  "model_number": "WS-5",
+  "name": "Ayzo WS-5 30 W Speaker",
+  "category": "PA & Sound System",
+  "subcategory": "Wall Speaker",
+  "short_description": "A 30 W speaker from Ayzo for public-address and background-music systems.",
+  "key_specs": {},
+  "features": [
+   "30 W rated power (per the ERP name)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Obscure brand; not searched. Copy written from the ERP name only."
+ },
+ {
+  "id": 409,
+  "brand": "Ayzo",
+  "model_number": "WS-MT-5",
+  "name": "Ayzo WS-MT-5 30 W Speaker",
+  "category": "PA & Sound System",
+  "subcategory": "Wall Speaker",
+  "short_description": "A 30 W speaker from Ayzo for public-address and background-music systems.",
+  "key_specs": {},
+  "features": [
+   "30 W rated power (per the ERP name)"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Obscure brand; not searched. Copy written from the ERP name only."
+ },
+ {
+  "id": 410,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "200 W PA Amplifier (A-BT-4Z)",
+  "category": "PA & Sound System",
+  "subcategory": "Amplifier",
+  "short_description": "A 200 W public-address amplifier for driving ceiling and wall speakers.",
+  "key_specs": {
+   "Power": "200 W"
+  },
+  "features": [
+   "200 W output"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy from the ERP name only. No brand in the ERP name; the same model code appears on the shop's Ayzo amplifiers. The code suggests Bluetooth and 4 zones, not confirmed."
+ },
+ {
+  "id": 430,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Gooseneck Microphone (380-AS)",
+  "category": "PA & Sound System",
+  "subcategory": "Microphone",
+  "short_description": "A desktop gooseneck microphone for announcements, meetings and paging on a PA system.",
+  "key_specs": {},
+  "features": [
+   "Flexible gooseneck stem",
+   "For PA and conference use"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy from the ERP name only. Brand not stated."
+ },
+ {
+  "id": 406,
+  "brand": "TP-Link",
+  "model_number": null,
+  "name": "TP-Link 8-Port Switch",
+  "category": "Network Switch",
+  "subcategory": "8 Port",
+  "short_description": "An 8-port desktop Ethernet switch from TP-Link.",
+  "key_specs": {},
+  "features": [
+   "Eight Ethernet ports",
+   "Plug and play"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact model in the ERP name (fast-Ethernet or gigabit not stated). Copy written from the ERP name only."
+ },
+ {
+  "id": 572,
+  "brand": "TP-Link",
+  "model_number": null,
+  "name": "TP-Link 300 Mbps Wireless N Router",
+  "category": "Router & Wi-Fi",
+  "subcategory": "Wi-Fi 4 Router",
+  "short_description": "A basic single-band Wi-Fi router from TP-Link with speeds up to 300 Mbps, for small homes.",
+  "key_specs": {},
+  "features": [
+   "300 Mbps Wireless N Wi-Fi"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name. Copy written from the ERP name only."
+ },
+ {
+  "id": 547,
+  "brand": "Dahua",
+  "model_number": null,
+  "name": "Dahua 128 GB SSD",
+  "category": "Hard Disk & Storage",
+  "subcategory": "SSD",
+  "short_description": "A 128 GB solid-state drive from Dahua for a PC or laptop.",
+  "key_specs": {},
+  "features": [
+   "128 GB capacity"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name (SATA or M.2 not stated). Copy written from the ERP name only."
+ },
+ {
+  "id": 552,
+  "brand": "Western Digital",
+  "model_number": null,
+  "name": "WD 6 TB Hard Disk",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Internal HDD",
+  "short_description": "A 6 TB hard disk from Western Digital for DVR/NVR recording or desktop storage.",
+  "key_specs": {},
+  "features": [
+   "6 TB capacity"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model or series in the ERP name (Purple, Blue etc. not stated). Copy written from the ERP name only."
+ },
+ {
+  "id": 553,
+  "brand": "Hikvision",
+  "model_number": null,
+  "name": "Hikvision Cat6 UTP Network Cable (Grey)",
+  "category": "Cable & Connectors",
+  "subcategory": "Network Cable (Cat6)",
+  "short_description": "Grey Cat6 UTP network cable from Hikvision for IP cameras and LAN wiring.",
+  "key_specs": {},
+  "features": [
+   "Cat6 UTP",
+   "Grey jacket"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No exact model in the ERP name (box length and conductor type not stated). Copy written from the ERP name only."
+ },
+ {
+  "id": 570,
+  "brand": "Dahua",
+  "model_number": null,
+  "name": "Dahua USB Flash Drive",
+  "category": "Computer Accessories",
+  "subcategory": "USB Flash Drive",
+  "short_description": "A USB flash drive from Dahua for carrying files and exporting CCTV footage.",
+  "key_specs": {},
+  "features": [
+   "USB flash drive"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model or capacity in the ERP name. Copy written from the ERP name only."
+ },
+ {
+  "id": 571,
+  "brand": "Hikvision",
+  "model_number": null,
+  "name": "Hikvision 128 GB microSD Card",
+  "category": "Hard Disk & Storage",
+  "subcategory": "Memory Card",
+  "short_description": "A 128 GB microSD card from Hikvision for Wi-Fi cameras, IP cameras with a card slot and dash cams.",
+  "key_specs": {},
+  "features": [
+   "128 GB capacity",
+   "microSD format"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model or series in the ERP name. Copy written from the ERP name only."
+ },
+ {
+  "id": 574,
+  "brand": "D-Tech",
+  "model_number": null,
+  "name": "D-Tech HDMI Cable 30 m",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "A 30-metre HDMI cable from D-Tech for connecting a recorder or computer to a distant screen.",
+  "key_specs": {},
+  "features": [
+   "30 m length",
+   "HDMI to HDMI"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name. Copy written from the ERP name only."
+ },
+ {
+  "id": 575,
+  "brand": "D-Tech",
+  "model_number": null,
+  "name": "D-Tech HDMI Cable 20 m",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "A 20-metre HDMI cable from D-Tech for connecting a recorder or computer to a distant screen.",
+  "key_specs": {},
+  "features": [
+   "20 m length",
+   "HDMI to HDMI"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name. Copy written from the ERP name only."
+ },
+ {
+  "id": 578,
+  "brand": "Dahua",
+  "model_number": null,
+  "name": "Dahua Power Adapter",
+  "category": "UPS & Power",
+  "subcategory": "Power Adapter",
+  "short_description": "A power adapter from Dahua for CCTV cameras and related equipment.",
+  "key_specs": {},
+  "features": [
+   "Power adapter for CCTV equipment"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model, voltage or current in the ERP name. Copy written from the ERP name only."
+ },
+ {
+  "id": 585,
+  "brand": "Dahua",
+  "model_number": null,
+  "name": "Dahua 22-inch LED Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "22 inch",
+  "short_description": "A 22-inch LED monitor from Dahua for CCTV viewing or office use.",
+  "key_specs": {},
+  "features": [
+   "22-inch LED screen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "No model in the ERP name. Copy written from the ERP name only."
+ }
+]

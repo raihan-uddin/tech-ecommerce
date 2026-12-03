@@ -1,0 +1,704 @@
+[
+ {
+  "id": 152,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "32 GB Memory",
+  "category": "Computer Accessories",
+  "subcategory": "Memory",
+  "short_description": "A 32 GB memory device. The ERP name does not say whether it is a card or a stick.",
+  "key_specs": {
+   "Capacity": "32 GB"
+  },
+  "features": [
+   "32 GB"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 160,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "128 GB Memory",
+  "category": "Computer Accessories",
+  "subcategory": "Memory",
+  "short_description": "A 128 GB memory device. The ERP name does not say whether it is a card or a stick.",
+  "key_specs": {
+   "Capacity": "128 GB"
+  },
+  "features": [
+   "128 GB"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 165,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "CR 1220",
+  "category": "Computer Accessories",
+  "subcategory": "Battery",
+  "short_description": "A CR1220 coin-cell battery.",
+  "key_specs": {
+   "Type": "CR1220"
+  },
+  "features": [
+   "CR1220 size"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 198,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Monitor 22 inch",
+  "category": "Monitor & Display",
+  "subcategory": "22 inch",
+  "short_description": "A 22-inch monitor.",
+  "key_specs": {
+   "Size": "22 inch"
+  },
+  "features": [
+   "22-inch screen"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 206,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "12 Volt Battery",
+  "category": "UPS & Power",
+  "subcategory": "Battery",
+  "short_description": "A 12 V battery.",
+  "key_specs": {
+   "Voltage": "12 V"
+  },
+  "features": [
+   "12 V"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 216,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "TV Wall Mount",
+  "category": "Smart TV & Media",
+  "subcategory": "Wall Mount",
+  "short_description": "A wall bracket for mounting a TV.",
+  "key_specs": {},
+  "features": [
+   "Wall mount"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 217,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "3 M USB Extension",
+  "category": "Computer Accessories",
+  "subcategory": "USB Extension",
+  "short_description": "A USB extension cable.",
+  "key_specs": {
+   "Length": "3 m"
+  },
+  "features": [
+   "3 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 218,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "5 M USB Extension",
+  "category": "Computer Accessories",
+  "subcategory": "USB Extension",
+  "short_description": "A USB extension cable.",
+  "key_specs": {
+   "Length": "5 m"
+  },
+  "features": [
+   "5 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 270,
+  "brand": "G-Link",
+  "model_number": null,
+  "name": "G-Link",
+  "category": "CCTV Accessories",
+  "subcategory": "Accessory",
+  "short_description": "A product from G-Link. The ERP name gives no product type.",
+  "key_specs": {},
+  "features": [
+   "G-Link brand item"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 354,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Converter Cat6 to HDMI",
+  "category": "Cable & Connectors",
+  "subcategory": "Converter",
+  "short_description": "A converter between Cat6 network cable and HDMI.",
+  "key_specs": {
+   "Input": "Cat6",
+   "Output": "HDMI"
+  },
+  "features": [
+   "Cat6 to HDMI"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 392,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "SATA Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "SATA Cable",
+  "short_description": "A SATA cable for connecting a drive to a board or recorder.",
+  "key_specs": {},
+  "features": [
+   "SATA cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 403,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "XVR Battery",
+  "category": "UPS & Power",
+  "subcategory": "Battery",
+  "short_description": "A battery for an XVR.",
+  "key_specs": {},
+  "features": [
+   "XVR battery"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 405,
+  "brand": "Jovision",
+  "model_number": "JVS-N933-K1-PE",
+  "name": "Jovision JVS-N933-K1-PE Camera",
+  "category": "IP Camera",
+  "subcategory": "Camera",
+  "short_description": "A camera from the Jovision brand.",
+  "key_specs": {},
+  "features": [
+   "Jovision camera"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Obscure local brand; no source found. Copy from the ERP name only."
+ },
+ {
+  "id": 407,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Electric Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Power Cable",
+  "short_description": "An electric cable for wiring.",
+  "key_specs": {},
+  "features": [
+   "Electric cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 429,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "VGA Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "VGA Cable",
+  "short_description": "A VGA cable for connecting a monitor.",
+  "key_specs": {},
+  "features": [
+   "VGA cable"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 509,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Power Supply Adaptor 220VAC 12VDC",
+  "category": "UPS & Power",
+  "subcategory": "Power Adapter",
+  "short_description": "A power adaptor that turns 220 V AC into 12 V DC.",
+  "key_specs": {
+   "Input": "220 V AC",
+   "Output": "12 V DC"
+  },
+  "features": [
+   "220 V AC input",
+   "12 V DC output"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: 'ENG-E.E' in the ERP name is not a clear brand."
+ },
+ {
+  "id": 538,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Door Lock",
+  "category": "Access Control & Attendance",
+  "subcategory": "Door Lock",
+  "short_description": "A door lock.",
+  "key_specs": {},
+  "features": [
+   "Door lock"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 554,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Network Rack 6 U",
+  "category": "CCTV Accessories",
+  "subcategory": "Rack",
+  "short_description": "A 6U rack for network equipment.",
+  "key_specs": {
+   "Height": "6U"
+  },
+  "features": [
+   "6U rack"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 560,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Wireless with 2 Microphones",
+  "category": "PA & Sound System",
+  "subcategory": "Wireless Microphone",
+  "short_description": "A wireless microphone set that comes with two microphones.",
+  "key_specs": {
+   "Microphones": "2"
+  },
+  "features": [
+   "Wireless",
+   "2 microphones"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 566,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Processor",
+  "category": "Computer Accessories",
+  "subcategory": "Processor",
+  "short_description": "A computer processor.",
+  "key_specs": {},
+  "features": [
+   "Processor"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 569,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Cooling Fan",
+  "category": "Computer Accessories",
+  "subcategory": "Cooling Fan",
+  "short_description": "A cooling fan for a computer or equipment.",
+  "key_specs": {},
+  "features": [
+   "Cooling fan"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 573,
+  "brand": "Drech",
+  "model_number": null,
+  "name": "Drech HDMI Cable 20 Meter",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "A 20 m HDMI cable from Drech.",
+  "key_specs": {},
+  "features": [
+   "20 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 576,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Wall Mounted Speaker",
+  "category": "PA & Sound System",
+  "subcategory": "Speaker",
+  "short_description": "A speaker made to be fixed on a wall.",
+  "key_specs": {},
+  "features": [
+   "Wall mounted"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 583,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 10M",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "An HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "10 m"
+  },
+  "features": [
+   "10 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 597,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 30M",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "An HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "30 m"
+  },
+  "features": [
+   "30 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 625,
+  "brand": "Jovision",
+  "model_number": "JVS-N955-HY",
+  "name": "Jovision JVS-N955-HY Camera",
+  "category": "IP Camera",
+  "subcategory": "Camera",
+  "short_description": "A camera from the Jovision brand.",
+  "key_specs": {},
+  "features": [
+   "Jovision camera"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Obscure local brand; no source found. Copy from the ERP name only."
+ },
+ {
+  "id": 626,
+  "brand": "Jovision",
+  "model_number": "JVS-ND6610-HD",
+  "name": "Jovision JVS-ND6610-HD",
+  "category": "Other",
+  "subcategory": "Jovision Device",
+  "short_description": "A product from the Jovision brand. The ERP name does not say what type it is.",
+  "key_specs": {},
+  "features": [
+   "Jovision product"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Obscure local brand; no source found. Copy from the ERP name only."
+ },
+ {
+  "id": 627,
+  "brand": "Jovision",
+  "model_number": "JVS-N513-K1",
+  "name": "Jovision JVS-N513-K1 PE Camera",
+  "category": "IP Camera",
+  "subcategory": "Camera",
+  "short_description": "A camera from the Jovision brand.",
+  "key_specs": {},
+  "features": [
+   "Jovision camera"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Obscure local brand; no source found. Copy from the ERP name only."
+ },
+ {
+  "id": 628,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "16 Port Gigabit Ethernet Switch",
+  "category": "Network Switch",
+  "subcategory": "16 Port",
+  "short_description": "A 16-port gigabit Ethernet network switch.",
+  "key_specs": {
+   "Ports": "16",
+   "Speed": "Gigabit"
+  },
+  "features": [
+   "16 ports",
+   "Gigabit"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 638,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "TX9 Pro 6K Ultra HD TV Box",
+  "category": "Smart TV & Media",
+  "subcategory": "TV Box",
+  "short_description": "A TV box for streaming video on a TV.",
+  "key_specs": {
+   "Resolution": "6K Ultra HD"
+  },
+  "features": [
+   "6K Ultra HD"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: no brand in the ERP name; TX9 Pro is the name as written."
+ },
+ {
+  "id": 650,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "RJ45 Connector SZADP",
+  "category": "Cable & Connectors",
+  "subcategory": "RJ45 Connector",
+  "short_description": "An RJ45 plug for terminating network cables.",
+  "key_specs": {},
+  "features": [
+   "RJ45 network connector"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: 'SZADP' in the ERP name is not a clearly known brand."
+ },
+ {
+  "id": 652,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "24 Port Fast Ethernet Unmanaged PoE Switch",
+  "category": "PoE Switch",
+  "subcategory": "24 Port",
+  "short_description": "A 24-port unmanaged PoE switch with Fast Ethernet ports.",
+  "key_specs": {
+   "Ports": "24",
+   "Speed": "Fast Ethernet",
+   "Management": "Unmanaged"
+  },
+  "features": [
+   "24 ports",
+   "Unmanaged",
+   "PoE"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: PoE port count and budget not stated."
+ },
+ {
+  "id": 670,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "3/4 inch PVC Pipe",
+  "category": "CCTV Accessories",
+  "subcategory": "Pipe",
+  "short_description": "A PVC pipe for running cables.",
+  "key_specs": {
+   "Size": "3/4 inch"
+  },
+  "features": [
+   "3/4 inch",
+   "PVC"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 672,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "3/4 inch Flexible Pipe",
+  "category": "CCTV Accessories",
+  "subcategory": "Pipe",
+  "short_description": "A flexible pipe for running cables.",
+  "key_specs": {
+   "Size": "3/4 inch"
+  },
+  "features": [
+   "3/4 inch",
+   "Flexible"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 673,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "1 inch Plastic Channel",
+  "category": "CCTV Accessories",
+  "subcategory": "Cable Channel",
+  "short_description": "A plastic channel for running cables along walls.",
+  "key_specs": {
+   "Size": "1 inch"
+  },
+  "features": [
+   "1 inch",
+   "Plastic"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 674,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "1.5 inch Plastic Channel",
+  "category": "CCTV Accessories",
+  "subcategory": "Cable Channel",
+  "short_description": "A plastic channel for running cables along walls.",
+  "key_specs": {
+   "Size": "1.5 inch"
+  },
+  "features": [
+   "1.5 inch",
+   "Plastic"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ }
+]

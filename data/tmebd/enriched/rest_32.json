@@ -1,0 +1,717 @@
+[
+ {
+  "id": 740,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "AC/DC Box Adapter",
+  "category": "UPS & Power",
+  "subcategory": "Power Adapter",
+  "short_description": "A boxed AC to DC power adapter.",
+  "key_specs": {},
+  "features": [
+   "AC/DC adapter"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 968,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 5M Black",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "A black HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "5 m",
+   "Colour": "Black"
+  },
+  "features": [
+   "5 m long",
+   "Black"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1011,
+  "brand": "PV",
+  "model_number": null,
+  "name": "PV Video Balun",
+  "category": "CCTV Accessories",
+  "subcategory": "Video Balun",
+  "short_description": "A video balun from PV for carrying analog camera video over twisted-pair cable.",
+  "key_specs": {},
+  "features": [
+   "Video balun"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 412,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "DVR Battery",
+  "category": "UPS & Power",
+  "subcategory": "Battery",
+  "short_description": "A battery for a DVR.",
+  "key_specs": {},
+  "features": [
+   "DVR battery"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1403,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI 5 Meter Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "An HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "5 m"
+  },
+  "features": [
+   "5 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 158,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI 3M",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "An HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "3 m"
+  },
+  "features": [
+   "3 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 646,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Line Cord",
+  "category": "Intercom & Doorbell",
+  "subcategory": "Telephone Cord",
+  "short_description": "A cord for connecting a telephone to the line.",
+  "key_specs": {},
+  "features": [
+   "Telephone line cord"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 735,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Optical Gaming Mouse",
+  "category": "Computer Accessories",
+  "subcategory": "Mouse",
+  "short_description": "An optical mouse for gaming.",
+  "key_specs": {},
+  "features": [
+   "Optical mouse",
+   "Gaming style"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 758,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "1M UTP Cat 6 Patch Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Patch Cable",
+  "short_description": "A Cat 6 UTP network patch cable.",
+  "key_specs": {
+   "Length": "1 m",
+   "Category": "Cat 6 UTP"
+  },
+  "features": [
+   "1 m long",
+   "Cat 6 UTP"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1613,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "2U Server Rack for CCTV",
+  "category": "CCTV Accessories",
+  "subcategory": "Rack",
+  "short_description": "A 2U rack for housing a recorder and CCTV equipment.",
+  "key_specs": {
+   "Height": "2U"
+  },
+  "features": [
+   "2U rack"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 59,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Multiplug",
+  "category": "UPS & Power",
+  "subcategory": "Power Strip",
+  "short_description": "A multi-way plug socket for powering several devices.",
+  "key_specs": {},
+  "features": [
+   "Multi-way plug"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 159,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 5M",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "An HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "5 m"
+  },
+  "features": [
+   "5 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 759,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "3M UTP Cat 6 Patch Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Patch Cable",
+  "short_description": "A Cat 6 UTP network patch cable.",
+  "key_specs": {
+   "Length": "3 m",
+   "Category": "Cat 6 UTP"
+  },
+  "features": [
+   "3 m long",
+   "Cat 6 UTP"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1244,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 15 Meter",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "An HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "15 m"
+  },
+  "features": [
+   "15 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1273,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI 60M Extender",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Extender",
+  "short_description": "An HDMI extender for sending video to a screen far from the source.",
+  "key_specs": {
+   "Range": "60 m"
+  },
+  "features": [
+   "60 m range"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1617,
+  "brand": "Click",
+  "model_number": null,
+  "name": "Click Multiplug 2 Pin 3 Port",
+  "category": "UPS & Power",
+  "subcategory": "Power Strip",
+  "short_description": "A multi-way plug from Click with three sockets for two-pin plugs.",
+  "key_specs": {},
+  "features": [
+   "3 ports",
+   "2-pin"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1642,
+  "brand": "Kingspace",
+  "model_number": null,
+  "name": "Kingspace SSD 128 SATA",
+  "category": "Hard Disk & Storage",
+  "subcategory": "SSD",
+  "short_description": "A SATA solid-state drive from Kingspace. The name suggests 128 (GB), but the unit is not written.",
+  "key_specs": {},
+  "features": [
+   "SATA SSD"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 568,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "RAM",
+  "category": "Computer Accessories",
+  "subcategory": "Memory",
+  "short_description": "A RAM memory module for computers.",
+  "key_specs": {},
+  "features": [
+   "RAM module"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 736,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Keyboard",
+  "category": "Computer Accessories",
+  "subcategory": "Keyboard",
+  "short_description": "A computer keyboard.",
+  "key_specs": {},
+  "features": [
+   "Computer keyboard"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 753,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "TP HDMI Cable 3 M",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "An HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "3 m"
+  },
+  "features": [
+   "3 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: 'TP' in the ERP name is not clearly a brand."
+ },
+ {
+  "id": 774,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Wired Barcode Scanner (M10)",
+  "category": "Computer Accessories",
+  "subcategory": "Barcode Scanner",
+  "short_description": "A wired scanner for reading barcodes at a sales counter.",
+  "key_specs": {},
+  "features": [
+   "Wired scanner"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: 'M10' appears to be a model code but no brand is named; copy from the ERP name only."
+ },
+ {
+  "id": 1020,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "DB Box",
+  "category": "CCTV Accessories",
+  "subcategory": "Distribution Box",
+  "short_description": "A box for housing wiring connections.",
+  "key_specs": {},
+  "features": [
+   "Wiring box"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1136,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Splitter 4K*2K 1*4 Port",
+  "category": "CCTV Accessories",
+  "subcategory": "HDMI Splitter",
+  "short_description": "An HDMI splitter that sends one source to four screens.",
+  "key_specs": {
+   "Resolution": "4K*2K",
+   "Ports": "1 in, 4 out"
+  },
+  "features": [
+   "1 input to 4 outputs"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1243,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 20 Meter",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "An HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "20 m"
+  },
+  "features": [
+   "20 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1262,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Server Rack 6U (600X450X350)",
+  "category": "CCTV Accessories",
+  "subcategory": "Rack",
+  "short_description": "A 6U rack for housing network and CCTV equipment.",
+  "key_specs": {
+   "Height": "6U",
+   "Size": "600 x 450 x 350"
+  },
+  "features": [
+   "6U rack"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1532,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Video Capture 4K 30Hz",
+  "category": "CCTV Accessories",
+  "subcategory": "Video Capture",
+  "short_description": "A capture device for recording HDMI video on a computer.",
+  "key_specs": {
+   "Resolution": "4K",
+   "Frame rate": "30 Hz"
+  },
+  "features": [
+   "4K 30 Hz capture"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1616,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Server Rack 12U (600X450X650)",
+  "category": "CCTV Accessories",
+  "subcategory": "Rack",
+  "short_description": "A 12U rack for housing network and CCTV equipment.",
+  "key_specs": {
+   "Height": "12U",
+   "Size": "600 x 450 x 650"
+  },
+  "features": [
+   "12U rack"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 5,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Camera Stand",
+  "category": "CCTV Accessories",
+  "subcategory": "Camera Stand",
+  "short_description": "A stand for mounting a camera.",
+  "key_specs": {},
+  "features": [
+   "Camera stand"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 35,
+  "brand": "V380",
+  "model_number": null,
+  "name": "V380 Smart Wi-Fi Camera Doll",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Mini Camera",
+  "short_description": "A doll-style Wi-Fi smart camera used with the V380 app.",
+  "key_specs": {},
+  "features": [
+   "Doll-style body",
+   "Wi-Fi"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 55,
+  "brand": "V380",
+  "model_number": null,
+  "name": "V380 HD Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Wi-Fi Camera",
+  "short_description": "An HD Wi-Fi camera used with the V380 app.",
+  "key_specs": {},
+  "features": [
+   "HD video",
+   "Wi-Fi"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 62,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Pendrive 128 GB",
+  "category": "Hard Disk & Storage",
+  "subcategory": "USB Flash Drive",
+  "short_description": "A USB flash drive for carrying files.",
+  "key_specs": {
+   "Capacity": "128 GB"
+  },
+  "features": [
+   "128 GB"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 64,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "64 GB Memory",
+  "category": "Computer Accessories",
+  "subcategory": "Memory",
+  "short_description": "A 64 GB memory device. The ERP name does not say whether it is a card or a stick.",
+  "key_specs": {
+   "Capacity": "64 GB"
+  },
+  "features": [
+   "64 GB"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 67,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "PABX Machine with Service Charge",
+  "category": "Intercom & Doorbell",
+  "subcategory": "PABX",
+  "short_description": "A PABX machine sold together with a service charge.",
+  "key_specs": {},
+  "features": [
+   "PABX machine",
+   "Service charge included"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 70,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Camera",
+  "category": "CCTV Accessories",
+  "subcategory": "Camera",
+  "short_description": "A camera. The ERP name gives no type or details.",
+  "key_specs": {},
+  "features": [
+   "Camera"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 72,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Monitor",
+  "category": "Monitor & Display",
+  "subcategory": "Monitor",
+  "short_description": "A computer monitor.",
+  "key_specs": {},
+  "features": [
+   "Monitor"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 137,
+  "brand": "AD Link",
+  "model_number": null,
+  "name": "AD Link UTP Cat 6",
+  "category": "Cable & Connectors",
+  "subcategory": "Network Cable",
+  "short_description": "A Cat 6 UTP network cable from AD Link.",
+  "key_specs": {},
+  "features": [
+   "Cat 6 UTP"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 145,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Power Supply",
+  "category": "UPS & Power",
+  "subcategory": "Power Supply",
+  "short_description": "A power supply unit.",
+  "key_specs": {},
+  "features": [
+   "Power supply"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ }
+]

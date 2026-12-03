@@ -1,0 +1,454 @@
+[
+ {
+  "id": 1460,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "3/4 inch PVC Tee",
+  "category": "CCTV Accessories",
+  "subcategory": "PVC Fitting",
+  "short_description": "A PVC tee fitting for conduit.",
+  "key_specs": {
+   "Size": "3/4 inch"
+  },
+  "features": [
+   "3/4 inch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1461,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "3/4 inch PVC Socket",
+  "category": "CCTV Accessories",
+  "subcategory": "PVC Fitting",
+  "short_description": "A PVC socket fitting for conduit.",
+  "key_specs": {
+   "Size": "3/4 inch"
+  },
+  "features": [
+   "3/4 inch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1462,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "3/4 inch Hose Pipe",
+  "category": "CCTV Accessories",
+  "subcategory": "Hose Pipe",
+  "short_description": "A hose pipe used to protect cables.",
+  "key_specs": {
+   "Size": "3/4 inch"
+  },
+  "features": [
+   "3/4 inch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1466,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "VGA Cable 10 m",
+  "category": "Cable & Connectors",
+  "subcategory": "VGA Cable",
+  "short_description": "A VGA cable for connecting a monitor or projector.",
+  "key_specs": {
+   "Length": "10 m"
+  },
+  "features": [
+   "10 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1479,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "USB Sound Adapter",
+  "category": "Computer Accessories",
+  "subcategory": "Sound Adapter",
+  "short_description": "A USB adapter that adds audio output to a computer.",
+  "key_specs": {
+   "Interface": "USB"
+  },
+  "features": [
+   "USB sound adapter"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1487,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "DB Box Plastic Body 800F 16 x 12 x 4.5",
+  "category": "CCTV Accessories",
+  "subcategory": "Distribution Box",
+  "short_description": "A plastic distribution box listed as 800F, size 16 x 12 x 4.5.",
+  "key_specs": {
+   "Model name": "800F",
+   "Size": "16 x 12 x 4.5",
+   "Material": "Plastic"
+  },
+  "features": [
+   "Plastic body"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1488,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Camera Stand 10 inch",
+  "category": "CCTV Accessories",
+  "subcategory": "Camera Stand",
+  "short_description": "A 10 inch stand for mounting a camera.",
+  "key_specs": {
+   "Size": "10 inch"
+  },
+  "features": [
+   "10 inch"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1515,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "K-35 Microphone",
+  "category": "PA & Sound System",
+  "subcategory": "Microphone",
+  "short_description": "A microphone listed as K-35.",
+  "key_specs": {},
+  "features": [
+   "K-35"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1544,
+  "brand": "Integra",
+  "model_number": null,
+  "name": "Integra Cat 6 Cable",
+  "category": "Cable & Connectors",
+  "subcategory": "Network Cable",
+  "short_description": "A Cat 6 network cable from Integra.",
+  "key_specs": {},
+  "features": [
+   "Cat 6"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1555,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Tripod 5 Feet",
+  "category": "CCTV Accessories",
+  "subcategory": "Tripod",
+  "short_description": "A tripod, 5 feet in size.",
+  "key_specs": {
+   "Size": "5 feet"
+  },
+  "features": [
+   "5 feet"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1560,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Mouse Pad",
+  "category": "Computer Accessories",
+  "subcategory": "Mouse Pad",
+  "short_description": "A pad for use with a computer mouse.",
+  "key_specs": {},
+  "features": [
+   "Mouse pad"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1563,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Star Screwdriver",
+  "category": "CCTV Accessories",
+  "subcategory": "Tool",
+  "short_description": "A star (Phillips-type) screwdriver.",
+  "key_specs": {},
+  "features": [
+   "Star screwdriver"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1564,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Cutting Pliers",
+  "category": "CCTV Accessories",
+  "subcategory": "Tool",
+  "short_description": "Cutting pliers for cutting wire and cable.",
+  "key_specs": {},
+  "features": [
+   "Cutting pliers"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1565,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Nose Pliers",
+  "category": "CCTV Accessories",
+  "subcategory": "Tool",
+  "short_description": "Nose pliers for gripping and bending wire.",
+  "key_specs": {},
+  "features": [
+   "Nose pliers"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1566,
+  "brand": "Mega",
+  "model_number": null,
+  "name": "Mega Hand Blower Machine",
+  "category": "CCTV Accessories",
+  "subcategory": "Tool",
+  "short_description": "A hand blower machine from Mega.",
+  "key_specs": {},
+  "features": [
+   "Mega Hand Blower Machine"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Not identified online: no exact model in the ERP name, or no source found. Copy written from the ERP name only; no specs recorded."
+ },
+ {
+  "id": 1568,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "DC Mini UPS",
+  "category": "UPS & Power",
+  "subcategory": "Mini UPS",
+  "short_description": "A small DC UPS.",
+  "key_specs": {},
+  "features": [
+   "DC mini UPS"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1591,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "HDMI Cable 30 m",
+  "category": "Cable & Connectors",
+  "subcategory": "HDMI Cable",
+  "short_description": "An HDMI cable for connecting a screen to a source.",
+  "key_specs": {
+   "Length": "30 m"
+  },
+  "features": [
+   "30 m long"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1606,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Server Rack 12U (600 x 600)",
+  "category": "CCTV Accessories",
+  "subcategory": "Rack",
+  "short_description": "A 12U server rack.",
+  "key_specs": {
+   "Height": "12U",
+   "Dimensions": "600 x 600"
+  },
+  "features": [
+   "12U",
+   "600 x 600"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1614,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Server Rack 2U (430 x 330 x 100)",
+  "category": "CCTV Accessories",
+  "subcategory": "Rack",
+  "short_description": "A 2U server rack.",
+  "key_specs": {
+   "Height": "2U",
+   "Dimensions": "430 x 330 x 100"
+  },
+  "features": [
+   "2U",
+   "430 x 330 x 100"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1615,
+  "brand": "Generic",
+  "model_number": null,
+  "name": "Tool Box",
+  "category": "CCTV Accessories",
+  "subcategory": "Tool Box",
+  "short_description": "A box for storing tools.",
+  "key_specs": {},
+  "features": [
+   "Tool box"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "medium",
+  "discontinued": false,
+  "notes": "Generic item: copy and specs from the ERP name only."
+ },
+ {
+  "id": 1671,
+  "brand": "Hero",
+  "model_number": "H3JS",
+  "name": "Hero H3JS 3MP Indoor Wi-Fi Pan & Tilt Network Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Pan & Tilt",
+  "short_description": "An indoor Wi-Fi pan and tilt network camera from Hero, listed as 3MP.",
+  "key_specs": {},
+  "features": [
+   "Indoor",
+   "Wi-Fi",
+   "Pan and tilt",
+   "3MP"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Obscure brand; copy from the ERP name only."
+ },
+ {
+  "id": 1673,
+  "brand": "Hero",
+  "model_number": "H5JS",
+  "name": "Hero H5JS 5MP Indoor Wi-Fi Pan & Tilt Network Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Pan & Tilt",
+  "short_description": "An indoor Wi-Fi pan and tilt network camera from Hero, listed as 5MP.",
+  "key_specs": {},
+  "features": [
+   "Indoor",
+   "Wi-Fi",
+   "Pan and tilt",
+   "5MP"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Obscure brand; copy from the ERP name only."
+ },
+ {
+  "id": 1675,
+  "brand": "Generic",
+  "model_number": "H5D-5F",
+  "name": "H5D-5F 5+5MP Indoor Wi-Fi Dual-Lens Pan & Tilt Camera",
+  "category": "Wi-Fi Camera",
+  "subcategory": "Pan & Tilt",
+  "short_description": "An indoor Wi-Fi dual-lens pan and tilt camera, listed as 5+5MP. The brand is not in the ERP name.",
+  "key_specs": {},
+  "features": [
+   "Indoor",
+   "Wi-Fi",
+   "Dual lens",
+   "Pan and tilt",
+   "5+5MP"
+  ],
+  "image_url": null,
+  "source_url": null,
+  "confidence": "low",
+  "discontinued": false,
+  "notes": "Brand not stated in the ERP name (sister listings are Hero, not confirmed). Copy from the ERP name only."
+ }
+]
