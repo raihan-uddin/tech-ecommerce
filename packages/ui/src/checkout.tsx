@@ -1,0 +1,200 @@
+import type { ReactNode } from "react";
+import { cx } from "./cx.ts";
+import { Input, type InputProps } from "./forms.tsx";
+import { formatPrice } from "./format.ts";
+
+export type PhoneInputProps = Omit<InputProps, "type" | "inputMode" | "prefix">;
+
+/**
+ * BD mobile number field (checkout T-07, login/register): 11 digits
+ * "01XXXXXXXXX", numeric keypad, autofill as a national number. Validate
+ * with `normalizeBdMobile` / `isValidBdMobile`; pass the translated error
+ * ("Please enter a valid 11-digit mobile number"). Server component.
+ */
+export function PhoneInput({ placeholder = "01XXXXXXXXX", ...rest }: PhoneInputProps) {
+  return (
+    <Input
+      type="tel"
+      inputMode="numeric"
+      autoComplete="tel-national"
+      maxLength={16}
+      placeholder={placeholder}
+      {...rest}
+    />
+  );
+}
+
+export interface RadioCardOption {
+  value: string;
+  title: ReactNode;
+  description?: ReactNode;
+  /** Right-hand meta, e.g. price "৳60" or "FREE" / "ফ্রি". */
+  meta?: ReactNode;
+  icon?: ReactNode;
+  disabled?: boolean;
+}
+
+export interface RadioCardGroupProps {
+  /** Group label (fieldset legend), e.g. "Delivery method" / "ডেলিভারি পদ্ধতি". */
+  legend: ReactNode;
+  /** Hide the legend visually when the section already has a heading. */
+  hideLegend?: boolean;
+  name: string;
+  options: readonly RadioCardOption[];
+  defaultValue?: string;
+  /** Controlled value; pair with onChange (client usage). */
+  value?: string;
+  onChange?: (value: string) => void;
+  /** Grid columns from md up (payment methods use 3). */
+  columns?: 1 | 2 | 3;
+  required?: boolean;
+  className?: string;
+}
+
+const cols = { 1: "md:grid-cols-1", 2: "md:grid-cols-2", 3: "md:grid-cols-3" } as const;
+
+/**
+ * Radio cards for delivery, pickup and payment (checkout 198:7688): native
+ * radios in a fieldset, the whole card is the label, selected card gets the
+ * primary border and soft fill. Works as a server component (uncontrolled).
+ */
+export function RadioCardGroup({
+  legend,
+  hideLegend,
+  name,
+  options,
+  defaultValue,
+  value,
+  onChange,
+  columns = 1,
+  required,
+  className,
+}: RadioCardGroupProps) {
+  return (
+    <fieldset className={cx("min-w-0", className)}>
+      <legend
+        className={cx("mb-3 text-body font-semibold text-fg-primary", hideLegend && "sr-only")}
+      >
+        {legend}
+      </legend>
+      <div className={cx("grid grid-cols-1 gap-3", cols[columns])}>
+        {options.map((o) => (
+          <label
+            key={o.value}
+            className={cx(
+              "flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border border-line-default bg-surface-card px-4 py-3",
+              "has-checked:border-2 has-checked:border-brand-primary has-checked:bg-brand-primary-soft",
+              "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus-ring",
+              o.disabled && "cursor-not-allowed opacity-50",
+            )}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={o.value}
+              disabled={o.disabled}
+              required={required}
+              {...(value !== undefined
+                ? { checked: value === o.value, onChange: () => onChange?.(o.value) }
+                : { defaultChecked: defaultValue === o.value })}
+              className="size-4.5 shrink-0 cursor-pointer appearance-none rounded-full border border-line-strong bg-surface-card checked:border-6 checked:border-brand-primary focus-visible:outline-none"
+            />
+            {o.icon ? (
+              <span aria-hidden className="shrink-0 text-fg-secondary">
+                {o.icon}
+              </span>
+            ) : null}
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-body font-semibold text-fg-primary">{o.title}</span>
+              {o.description ? (
+                <span className="text-caption text-fg-muted">{o.description}</span>
+              ) : null}
+            </span>
+            {o.meta ? (
+              <span className="shrink-0 text-body font-semibold text-fg-primary">{o.meta}</span>
+            ) : null}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export interface OrderSummaryLine {
+  label: ReactNode;
+  /** Amount in taka; negative for discounts. Omit when `display` is given. */
+  amount?: number;
+  /** Text instead of an amount, e.g. "FREE" / "ফ্রি". */
+  display?: ReactNode;
+}
+
+export interface OrderSummaryProps {
+  /** e.g. "Your order (4)" / "আপনার অর্ডার (৪)". */
+  title: ReactNode;
+  /** Item rows (product thumbnails etc.) rendered above the totals. */
+  items?: ReactNode;
+  /** Subtotal, delivery, discounts… in order. */
+  lines: readonly OrderSummaryLine[];
+  totalLabel: ReactNode;
+  total: number;
+  /** Header action, e.g. an "Edit cart" link. */
+  action?: ReactNode;
+  /** Terms checkbox, Place order button, trust line. */
+  children?: ReactNode;
+  className?: string;
+}
+
+/** Order summary card (checkout 198:7688 right column, cart). Server component. */
+export function OrderSummary({
+  title,
+  items,
+  lines,
+  totalLabel,
+  total,
+  action,
+  children,
+  className,
+}: OrderSummaryProps) {
+  return (
+    <section
+      className={cx(
+        "flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5",
+        className,
+      )}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-h3 text-fg-primary">{title}</h2>
+        {action}
+      </div>
+      {items ? <div className="flex flex-col gap-3">{items}</div> : null}
+      <dl className="flex flex-col gap-2.5 border-t border-line-default pt-4 text-body">
+        {lines.map((l, i) => {
+          const negative = l.amount !== undefined && l.amount < 0;
+          return (
+            <div key={i} className="flex items-baseline justify-between gap-3">
+              <dt className="text-fg-secondary">{l.label}</dt>
+              <dd
+                className={cx(
+                  "tabular-nums",
+                  negative ? "text-status-success-text" : "text-fg-primary",
+                )}
+              >
+                {l.display ??
+                  (l.amount !== undefined
+                    ? negative
+                      ? `− ${formatPrice(-l.amount)}`
+                      : formatPrice(l.amount)
+                    : null)}
+              </dd>
+            </div>
+          );
+        })}
+        <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-line-default pt-4">
+          <dt className="text-body-lg font-semibold text-fg-primary">{totalLabel}</dt>
+          <dd className="text-h2 tabular-nums text-fg-primary">{formatPrice(total)}</dd>
+        </div>
+      </dl>
+      {children ? <div className="flex flex-col gap-3">{children}</div> : null}
+    </section>
+  );
+}
