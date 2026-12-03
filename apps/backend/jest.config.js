@@ -1,0 +1,27 @@
+// Jest for Medusa (@medusajs/test-utils). Integration tests create and drop their own
+// throwaway database (name prefixed "medusa-integration-"), never the dev DB.
+const path = require("node:path");
+const { loadEnv } = require("@medusajs/framework/utils");
+
+loadEnv("development", path.resolve(__dirname, "../.."));
+
+module.exports = {
+  transform: {
+    "^.+\\.[jt]sx?$": [
+      "@swc/jest",
+      { jsc: { parser: { syntax: "typescript", decorators: true } } },
+    ],
+  },
+  testEnvironment: "node",
+  moduleFileExtensions: ["js", "ts", "json"],
+  modulePathIgnorePatterns: ["dist/", "<rootDir>/.medusa/"],
+  setupFiles: ["./integration-tests/setup.js"],
+  testMatch:
+    process.env.TEST_TYPE === "integration"
+      ? ["**/integration-tests/**/*.spec.[jt]s", "**/src/**/__tests__/**/*.spec.[jt]s"]
+      : ["**/src/**/__tests__/**/*.unit.spec.[jt]s"],
+  testPathIgnorePatterns:
+    process.env.TEST_TYPE === "integration"
+      ? ["\\.unit\\.spec\\.[jt]s$", "/node_modules/"]
+      : ["/node_modules/"],
+};
