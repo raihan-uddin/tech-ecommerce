@@ -2,44 +2,38 @@
 title: Returns and warranty
 slug: warranty
 locale: en
-status: draft
+status: approved
 seo_title: "Returns and warranty | {{business.tradingName}}"
-seo_description: "How to return a product or make a warranty claim at {{business.tradingName}}: by phone or at our showroom."
+seo_description: "How {{business.tradingName}} handles a problem with a product and how to make a manufacturer warranty claim: by phone or at our showroom."
 ---
 
 # Returns and warranty
 
 ## Returns
 
-Returns are handled **by phone or at our showroom**. There is no online return or refund form.
+**We do not give refunds.** If there is a problem with a product you bought from us, we look at it case by case, **by phone or at our showroom**. There is no online return form.
 
 1. Call us on {{contact.hotline}} with your order number, or visit the showroom at {{address.full}}.
-2. Tell us what is wrong. We check the product and explain the next step.
+2. Tell us what is wrong. We check the product and explain what we can do.
 
-**[TMEBD to confirm: return window in days]**
-
-**[TMEBD to confirm: which products can be returned (for example unused, in original box with all accessories) and which cannot]**
-
-**[TMEBD to confirm: what happens when a return is accepted: replacement, exchange or money back, and how and when money is given back]**
+Please keep the product, its box, all accessories and the invoice until the matter is settled.
 
 ### Wrong or damaged product
 
-If you receive a wrong, damaged or incomplete product, call us **as soon as possible** after delivery. **[TMEBD to confirm: time limit, e.g. within N hours or days]**
+If you receive a wrong, damaged or incomplete product, call us **as soon as possible** after delivery, the same day if you can.
 
 ## Warranty
 
-The warranty period for each product is shown on its product page and on your invoice.
+Products carry the **manufacturer's warranty**. The warranty period for each product is shown on its product page and on your invoice. You make the claim through {{business.tradingName}}: you do not have to contact the manufacturer yourself.
 
 To make a warranty claim:
 
-1. Bring or send the product with the **invoice** (and warranty card, if any) to our showroom.
-2. We check the product and send it for repair or replacement under the warranty terms.
+1. Bring the product with the **invoice** (and warranty card, if any) to our showroom. Call us first if you need to send it by courier.
+2. We check the product and send it for repair or replacement under the manufacturer's warranty terms.
 
-**[TMEBD to confirm: who handles claims (TMEBD or the brand's service centre) and usual turnaround time]**
+How long a claim takes depends on the manufacturer. We will tell you what to expect when you bring the product.
 
-**[TMEBD to confirm: what the warranty does not cover, e.g. physical damage, burn, water, power surge, broken seal or sticker]**
-
-**[TMEBD to confirm: whether delivery costs for warranty claims are paid by the customer]**
+The manufacturer's terms decide what is covered. A warranty normally does not cover physical damage, burn, water or power-surge damage, or a product whose serial number or warranty sticker was removed or damaged.
 
 ## Questions
 

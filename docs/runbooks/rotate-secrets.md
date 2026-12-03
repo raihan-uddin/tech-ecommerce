@@ -1,0 +1,35 @@
+# Rotate secrets
+
+Source: `infra/production.env.example`, `docs/architecture/environments.md` §3, `.env.example`, `infra/README.md`.
+
+**When:** someone with access leaves; a secret may have leaked (pasted in a chat, committed, a lost laptop); once a year. On a suspected leak, rotate first and investigate after.
+
+## How every env-file secret is changed
+1. Generate the new value: `openssl rand -hex 32` (hex only: the scripts refuse spaces, quotes, backslashes and `$`).
+2. Put it in the **vault** first, then in `/srv/<project>/.env` (keep mode 600). Where the same password also sits inside a URL (`DATABASE_URL`, `REDIS_URL`), change both places.
+3. Deploy the current version again so the containers get it ([deploy.md](deploy.md)):
+   `~/tech-ecommerce/infra/scripts/deploy.sh /srv/<project> "$(cat /srv/<project>/current-release)"`
+4. Check the shop and the admin. Run `infra/scripts/backup.sh /srv/<project> manual` so the new env file is in the encrypted backup.
+5. Staging and production have **different** values. Do one installation at a time, staging first.
+
+## Per secret
+| Secret | Extra steps and effect |
+|---|---|
+| `JWT_SECRET`, `COOKIE_SECRET` | Everyone is signed out (staff and customers). Login rate-limit counters start again (their keys derive from `COOKIE_SECRET`). Do it at a quiet time and tell staff. |
+| `REVALIDATE_SECRET` | Used by backend and storefront from the same env file; one deploy changes both. |
+| `PAYLOAD_SECRET` | CMS sessions end. |
+| `REDIS_PASSWORD` (+ `REDIS_URL`) | Redis restarts with the new password in the same deploy. **Unverified.** |
+| `POSTGRES_PASSWORD`, `MEDUSA_DB_PASSWORD`, `PAYLOAD_DB_PASSWORD` | The env file sets these **only when the database is first created**. Changing the file alone locks the apps out. Change the role's password in Postgres first (`dc exec -it postgres psql -U postgres`, then `\password medusa`), then the env file and its URL, then deploy. **Unverified: try on staging.** |
+| `SETTINGS_ENCRYPTION_KEY` | Encrypts the integration keys stored in the database. Designed rotation (`.env.example`): new key, raise `SETTINGS_ENCRYPTION_KEY_VERSION`, keep the old key as `SETTINGS_ENCRYPTION_KEY_V<old>` until every value has been saved again in admin. **Blocked today:** `infra/compose.prod.yaml` does not pass `SETTINGS_ENCRYPTION_KEY_V<n>` to the containers, so the old key would not be readable. Until that is fixed, rotating means re-entering every integration key in admin afterwards (at launch: the email key only). The owner's offline copy must be replaced too. |
+| `MEILI_MASTER_KEY`, `MEILI_ADMIN_KEY`, `MEILI_SEARCH_KEY` | The two API keys were created from the master key by the first-install deploy. **No script rotates them yet. Unverified.** They are limited to the `products` index, which holds public data only. |
+| `S3_*` (media and private buckets), `BACKUP_R2_*`, `CF_R2_READ_TOKEN`, `CLOUDFLARED_TOKEN` | In the client's Cloudflare account, create a new token with the **same narrow scope** (`infra/README.md` §2), update vault and env file, deploy, check (upload a product image; `backup.sh … manual`; the tunnel is up), then delete the old token. |
+| `ALERT_SMTP_PASSWORD` | Env file only. The cron job reads the file on every run; no deploy needed. |
+| `SENTRY_DSN` (once error tracking, #30, is in) | Not a login, but it lets anyone send events. Replace it in the error-tracking service, then as any env value. |
+| Backup encryption (`BACKUP_AGE_RECIPIENT`) | New key pair on the owner's machine (`age-keygen`); the public key goes into the env file. **Keep the old private key** until the backups made with it have expired (up to 180 days). |
+| Email, and later payment, courier and SMS keys | Not in the env file. Create a new key at the provider, paste it into admin → Integrations, send a test, delete the old key at the provider. |
+| GHCR pull token | New classic token with `read:packages` only; `docker login ghcr.io` again on the host (`infra/README.md` §1). |
+| SSH keys | One key per person. Remove the person's line from the deploy user's `~/.ssh/authorized_keys`. The deploy user is root-equivalent. |
+| People | Remove them from Cloudflare Access ([cloudflare-access.md](cloudflare-access.md)) **and** switch their admin account off. Remove them from the vault, GitHub and the Cloudflare account. |
+
+## If a secret was committed to git
+Rotate it at once; the repository is public, so treat it as known to everyone. Do not rewrite history yourself: tell the lead. CI (gitleaks) and the git hooks should have blocked it; say how it got through.

@@ -170,9 +170,11 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
   const meta = p.metadata ?? {};
   const variant = p.variants?.[0];
   const cardAmount = variant?.price_info?.card_amount;
-  const images = card.image
-    ? [...new Set([card.image, ...(p.images ?? []).map((i) => i.url)])]
-    : [];
+  // The gallery shows the product's images. `thumbnail` is the card's small copy of the first
+  // one (the loader stores its smallest JPEG there), never an extra photo: it is used only when
+  // the product has no images.
+  const urls = [...new Set((p.images ?? []).map((i) => i.url))];
+  const images = !card.image ? [] : urls.length ? urls : [card.image];
   const warranty = typeof meta.warranty === "number" && meta.warranty > 0 ? meta.warranty : null;
   return {
     id: p.id,

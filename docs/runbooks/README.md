@@ -1,0 +1,37 @@
+# Runbooks
+
+Short step lists for running one client installation. Design and background: `infra/README.md` and `docs/architecture/environments.md`. Commands come from `infra/scripts/*` and the READMEs.
+
+**Status, 4 Dec 2026: no host exists yet, so none of these has been run on a real server.** Each step marked **unverified** is a best reading of the scripts and must be tried on staging first. Fix the runbook in the same sitting when a step turns out different.
+
+| Runbook | Use it when |
+|---|---|
+| [incident.md](incident.md) | Something is wrong and you need to know where to start |
+| [deploy.md](deploy.md) | Releasing a version to staging, then production |
+| [rollback.md](rollback.md) | A release is bad |
+| [restore.md](restore.md) | Data is lost or wrong, or for the restore drill |
+| [catalogue-reimport.md](catalogue-reimport.md) | Refreshing prices from the ERP **before** launch |
+| [search-reindex.md](search-reindex.md) | After a deploy or import, or when search shows stale products |
+| [rotate-secrets.md](rotate-secrets.md) | Someone leaves, a secret may have leaked, or once a year |
+| [order-emails.md](order-emails.md) | Customers or staff say order emails do not arrive |
+| [cloudflare-access.md](cloudflare-access.md) | Giving or removing admin access; staff cannot open the admin |
+
+## Rules that apply to every runbook
+- **Production needs the owner's approval** before a deploy, and before anything destructive (`restore.sh`, `docker volume rm`, `down -v`). Staging first, always.
+- One installation = one folder on the host: `/srv/<project>` (`tmebd-staging`, `tmebd-prod`). Never copy a file, key or dump between installations or between clients.
+- Secrets live in `/srv/<project>/.env` (mode 600) and the vault. Never paste one into a chat, an issue or a commit. This repository is public.
+- Write down what you did and when (issue comment or the launch log). `deploy.sh` logs to `/srv/<project>/deploy.log`.
+
+## The shell helper used below
+Run on the host as the deploy user. `dc` is the same call `deploy.sh` makes (`compose()` in `infra/scripts/deploy.sh`), for the release that is live now.
+
+```sh
+P=tmebd-staging                               # the project: tmebd-staging or tmebd-prod
+V=$(cat /srv/$P/current-release)              # the live version, e.g. v0.1.0
+dc() { RELEASE="$V" docker compose -p "$P" -f "/srv/$P/releases/$V/infra/compose.prod.yaml" --env-file "/srv/$P/.env" "$@"; }
+
+dc ps                                         # what is running, and is it healthy
+dc logs --since 15m medusa-server             # also: medusa-worker, storefront, caddy, cloudflared
+```
+
+Services: `postgres`, `redis`, `meilisearch`, `medusa-server`, `medusa-worker`, `storefront`, `caddy`, `cloudflared`.

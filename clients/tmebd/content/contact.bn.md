@@ -2,7 +2,7 @@
 title: যোগাযোগ করুন
 slug: contact
 locale: bn
-status: draft
+status: approved
 seo_title: "যোগাযোগ | {{business.tradingName}}"
 seo_description: "{{business.tradingName}}-এ কল করুন {{contact.hotline}} নম্বরে, অথবা আমাদের শোরুমে আসুন: {{address.full}}।"
 ---
@@ -29,7 +29,7 @@ seo_description: "{{business.tradingName}}-এ কল করুন {{contact.hot
 
 ## অর্ডার নিয়ে যোগাযোগ
 
-আপনার **অর্ডার নম্বর** এবং যে **মোবাইল নম্বর** দিয়ে অর্ডার করেছেন, তা হাতের কাছে রাখুন। [অর্ডার ট্র্যাক পেজে](/bn/track-order) নিজেও অর্ডারের অবস্থা দেখতে পারবেন।
+আপনার **অর্ডার নম্বর** এবং যে **মোবাইল নম্বর** দিয়ে অর্ডার করেছেন, তা হাতের কাছে রাখুন। [অর্ডার ট্র্যাক পেজে](/bn/track-order) নিজেও অর্ডারের স্ট্যাটাস দেখতে পারবেন।
 
 ## প্রতিষ্ঠানের তথ্য
 
@@ -38,5 +38,3 @@ seo_description: "{{business.tradingName}}-এ কল করুন {{contact.hot
 - টিআইএন: {{legal.tin}}
 - বিআইএন (ভ্যাট): {{legal.bin}}
 - ডিবিআইডি: {{legal.dbid}}
-
-**[TMEBD নিশ্চিত করবে: কোন আইনি নম্বরগুলো ওয়েবসাইটে দেখানো হবে]**

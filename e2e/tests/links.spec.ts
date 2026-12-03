@@ -37,14 +37,21 @@ test("account links are shown and lead to sign in (#736)", async ({ page }) => {
   expect(new URL(page.url()).searchParams.get("next")).toBe("/account");
 });
 
-test("info page: heading, canonical, draft rules, Bangla text at /bn", async ({ page }) => {
+test("info page: heading, canonical, indexable with hreflang, Bangla text at /bn", async ({
+  page,
+}) => {
   await page.goto("/terms");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Terms and conditions");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/terms$/);
-  // Drafts (the client has not approved the text yet, #671) are kept out of search, and a
-  // noindex page has no hreflang set (issue 798).
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-  await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
+  // The e2e client's pages are approved: indexable, with hreflang between the approved versions.
+  // A draft would be noindex with no hreflang set (issue 798).
+  await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
+  await expect(page.locator('link[rel="alternate"][hreflang="bn"]')).toHaveAttribute(
+    "href",
+    /\/bn\/terms$/,
+  );
+  // No review note reaches a customer.
+  await expect(page.locator("main")).not.toContainText("to confirm");
   await page.goto("/bn/terms");
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("শর্তাবলি");

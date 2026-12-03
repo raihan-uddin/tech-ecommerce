@@ -1,0 +1,39 @@
+# Deploy a release
+
+Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new host or installation: `infra/README.md` §1–§2 (not repeated here).
+
+**Before you start**
+- The change is merged to `main` and CI is green.
+- For production: the owner has approved this version, and it has been checked on staging.
+- Expect a few seconds of errors while containers restart. Deploy when the shop is quiet.
+
+## Steps
+1. **Tag the release.** On `main`: `git tag vX.Y.Z && git push origin vX.Y.Z`. The tag starts `.github/workflows/release.yml`, which builds the images and pushes them to GHCR. Wait until it has finished (`gh run watch`); arm64 images are slow.
+2. **Staging.** On the host as the deploy user:
+   ```sh
+   ~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-staging vX.Y.Z
+   ```
+   The script takes the `infra/` folder from the tag, backs up both databases to R2 (`db/predeploy-vX.Y.Z/`), pulls the images, runs the Medusa migrations, starts everything and runs the smoke test. If containers are not healthy or the smoke test fails, it starts the previous release again and exits non-zero.
+3. **Check staging by hand:** home page, one category, one product, add to cart, a test order, sign in to the admin. Check `dc ps` shows every service healthy.
+4. **Production, after the owner's yes:**
+   ```sh
+   ~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-prod vX.Y.Z
+   ```
+5. **After the deploy**
+   - The last line must read `✔ vX.Y.Z is live on tmebd-prod`. The log is `/srv/tmebd-prod/deploy.log`.
+   - Reindex search if the release changed products, attributes or search settings: [search-reindex.md](search-reindex.md).
+   - Open the shop and the admin once. If error tracking is on, watch for new errors for 15 minutes.
+
+## If it fails
+- The script has already started the previous release again. Read the last lines of `deploy.log` and `dc logs`.
+- **Migrations may already have run.** The old code then runs against the new schema. If the shop works, leave it and fix forward. If it does not, see [rollback.md](rollback.md).
+- Running the same deploy twice is safe: it only restarts containers whose configuration changed.
+
+## Notes
+- An env-file change (a new key, a rotated secret) takes effect with the next deploy of the same version.
+- Payload migrations are not part of `deploy.sh` yet (comment in the script). **Unverified:** nothing to run until Payload ships.
+- `deploy.sh` itself is the copy in `~/tech-ecommerce` on the host; only the `infra/` folder it deploys comes from the tag. Update the clone (`git -C ~/tech-ecommerce pull`) when the script changed. **Unverified.**
+- `deploy.sh` first checks the release's Compose file (`docker compose config`) and stops before touching anything if it is not valid.
+
+## Known problem (4 Dec 2026)
+`infra/compose.prod.yaml` on `main` is **not valid**: `STOREFRONT_URL` is defined twice for the backend, and Docker Compose v5 refuses the file (`mapping key "STOREFRONT_URL" already defined`). No deploy can pass until this is fixed and a new tag is cut. Details: [order-emails.md](order-emails.md).

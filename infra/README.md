@@ -1,6 +1,6 @@
 # infra/: production and staging, on any host
 
-One Docker Compose stack per client installation and environment, on any Ubuntu 24.04 host (amd64 or arm64: a VPS or Oracle Cloud Always Free ARM). Free and open-source parts only. Design: `docs/architecture/environments.md`.
+One Docker Compose stack per client installation and environment, on any Ubuntu 24.04 host (amd64 or arm64: a VPS or Oracle Cloud Always Free ARM). Free and open-source parts only. Design: `docs/architecture/environments.md`. Step-by-step runbooks (deploy, rollback, restore, secrets, …): `docs/runbooks/`.
 
 | Path | What |
 |---|---|
@@ -57,10 +57,38 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
   4. Delete the key file from the host, start the apps (`deploy.sh` with the current version) and check the shop.
 - Meilisearch and Redis are not backed up: reindex from Postgres.
 
-## 5. Later (post-launch tickets)
+## 5. Security headers (#34)
+Each header is set in one place only:
+
+| Header | Where | Why there |
+|---|---|---|
+| `Strict-Transport-Security: max-age=31536000` | Caddy, `(common)`: every host | One line covers the shop, `api.`, `admin.` and `cms.`, and it is in git. **Leave Cloudflare's own HSTS setting off** (it would replace this value). No `includeSubDomains`/`preload` until the owner confirms that every sub-domain of the client's domain is HTTPS. `media.` is served by R2, not Caddy: it has no HSTS. |
+| Storefront (`DOMAIN`, `www`, `cms.`): `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` (`no-referrer` on the reset-password page), `Permissions-Policy` | `apps/storefront/next.config.ts` (`src/lib/security-headers.ts`) | The policy depends on the app (client media domain, GA4 hosts, `eval` in development only), and CI tests it on the production build without Caddy (`e2e/tests/security-headers.spec.ts`). |
+| `api.` and `admin.`: the same four headers with `Referrer-Policy: no-referrer`, and a small CSP | Caddy, `(security_headers)` | Medusa sets none. `api.` (JSON): `default-src 'none'; frame-ancestors 'none'`. `admin.`: `frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`. |
+
+**Storefront CSP trade-off.** The policy is static and allows inline scripts (`'unsafe-inline'`): Next.js puts its page data in inline scripts, and page HTML is cached at Cloudflare, so a per-request nonce would be replayed to every visitor. It still blocks scripts, frames, form posts and connections to any host not listed (own domain, `media.`, and for GA4 after consent `googletagmanager.com` / `google-analytics.com`). A new third-party script, embed or font host must be added to `security-headers.ts`, or the browser blocks it.
+
+**Not yet verified (needs staging):** that Cloudflare passes Caddy's HSTS header through unchanged; the `admin.` policy in a browser against the real Medusa admin; real GA4 hits under the CSP (GA4 only loads on the production domain: check the browser console once after go-live, with cookies accepted); the securityheaders.com grade.
+
+## 6. Later (post-launch tickets)
 - Audit table owned by a separate DB role; the app role keeps only INSERT and SELECT on `audit_entry` (today the append-only trigger is the guard, and the app role owns the table).
 
-## 6. Rules
+## 7. Rules
 - Secrets live only in `/srv/<project>/.env` (mode 600) and the vault. Never in git, never in images.
 - Sandbox integration keys on staging, live keys on production only.
 - Never run destructive commands on production without the owner's go-ahead (`restore.sh`, `docker volume rm`, `down -v`).
+
+## Error tracking (#30)
+Unexpected server errors from the storefront and from Medusa (server and worker) go to a **Sentry-compatible** service. It is **off until `SENTRY_DSN` is set** in the env file.
+
+**Which service.** Use the **Sentry free plan** (hosted; nothing to run on the host). Self-hosted GlitchTip speaks the same protocol but needs its own web, worker, Postgres and Redis containers, which the 8 GB host has no room for (ADR 0006); its hosted free plan also works. Switching later = changing the DSN. Free-plan limits (events per month, one user, retention) are **unverified: read them at sign-up**. At most 30 events a minute leave each container, so an outage cannot use up a month's quota in one night.
+
+**Switch it on** (per installation; staging and production may share one project, events carry the environment):
+1. Create the account in the client's name and one project (platform: Node.js). Copy its DSN.
+2. Put `SENTRY_DSN=<dsn>` into `/srv/<project>/.env` and the vault, then deploy the current version again (containers pick up the new variable).
+3. Send a test event: `docker compose -p <project> -f /srv/<project>/releases/<v>/infra/compose.prod.yaml --env-file /srv/<project>/.env run --rm --no-deps medusa-server medusa exec ./src/scripts/error-tracking-test.js` (the same script as `pnpm --filter @technova/backend error-tracking:test` locally; **not yet run in the production image**). The event must show up in the dashboard with environment `<project>` and release `<v>`.
+4. In the service, keep the default "email me on a new issue" alert pointed at the on-call mailbox.
+
+**What is sent.** Only what `error-tracking.ts` builds: error type, message, stack frames, release tag, environment (the Compose project name), client id, and the route *pattern* (`/[locale]/checkout`, never the URL). Emails and phone-like numbers are removed from messages and messages are cut to 300 characters. Request bodies, headers, cookies, query strings, customers, IP addresses and log lines are never read. An address has no pattern to match, so the rule for code is: **never put customer data into an error message; name the field, not its value.**
+
+**What is reported.** Storefront: errors thrown on the server while rendering a page or running a route handler or server action (`onRequestError`). Backend: every error-level log line (a request ending in 5xx, a failed job, subscriber or workflow step); 4xx answers are not errors. **Not reported:** errors that happen only in the visitor's browser (no tag, no third-party request and no DSN in the page), and a process that crashes outright (see `docker compose logs` and the uptime monitor). Storefront stack frames point into the built bundles (no source maps are uploaded); type, message and route are readable.

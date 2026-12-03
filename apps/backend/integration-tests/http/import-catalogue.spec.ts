@@ -458,6 +458,55 @@ medusaIntegrationTestRunner({
         expect(staff).not.toHaveProperty("seo_noindex_auto");
       });
 
+      it("copyApproved: unchecked_copy is not added, and is removed on re-import", async () => {
+        const container = getContainer();
+        await seedStore(container, client!);
+        const low = (erp: number, needsPhoto: boolean) =>
+          product(erp, {
+            metadata: { seo_noindex: true, ...(needsPhoto ? { needs_photo: true as const } : {}) },
+            research: { confidence: "low" },
+          });
+        const noCopy = product(4, {
+          metadata: { seo_noindex: true },
+          content: { short_description: "", key_specs: {}, features: [] },
+          research: null,
+        });
+        const meta = async (erp: string) => {
+          const id = (await productRows(container)).get(erp)!.id;
+          const p = await container
+            .resolve(Modules.PRODUCT)
+            .retrieveProduct(id, { select: ["id", "metadata"] });
+          return { id, metadata: p.metadata! };
+        };
+        // Before the approval: 1 and 2 are noindex for unchecked copy; 3 is owned by staff.
+        const before = [low(1, false), low(2, true), low(3, false)];
+        await importCatalogue(container, { categories, products: before });
+        expect((await meta("1")).metadata.seo_noindex_auto).toEqual(["unchecked_copy"]);
+        await container.resolve(Modules.PRODUCT).updateProducts((await meta("3")).id, {
+          metadata: { seo_noindex: true, seo_noindex_auto: "" },
+        });
+
+        await importCatalogue(
+          container,
+          { categories, products: [...before, noCopy, low(5, false)] },
+          { copyApproved: true },
+        );
+        // Photo + approved copy: indexable. No photo: `no_photo` stays.
+        expect((await meta("1")).metadata).not.toHaveProperty("seo_noindex");
+        expect((await meta("1")).metadata).not.toHaveProperty("seo_noindex_auto");
+        expect((await meta("2")).metadata).toMatchObject({
+          seo_noindex: true,
+          seo_noindex_auto: ["no_photo"],
+        });
+        // Staff saved the flag: never overridden.
+        expect((await meta("3")).metadata.seo_noindex).toBe(true);
+        expect((await meta("3")).metadata).not.toHaveProperty("seo_noindex_auto");
+        // No description at all: there is no copy to approve.
+        expect((await meta("4")).metadata.seo_noindex_auto).toEqual(["unchecked_copy"]);
+        // Created after the approval from a merged file that still carries the flag.
+        expect((await meta("5")).metadata).not.toHaveProperty("seo_noindex");
+      });
+
       it("public metadata only: ERP name, review flags and confidence stay in the report", async () => {
         const container = getContainer();
         const seeded = await seedStore(container, client!);

@@ -68,6 +68,21 @@ export function productsWithPhotos(products: MergedProduct[]): MergedProduct[] {
     .sort((a, b) => a.erp_id - b.erp_id);
 }
 
+/**
+ * A product's photos in rank order: the main photo `<erp_id>.<ext>`, then the other angles saved
+ * beside it as `<erp_id>-2.<ext>`, `<erp_id>-3.<ext>`… (`files`: the names in the main photo's folder).
+ */
+export function photoSources(local: string, files: string[]): string[] {
+  const slash = local.lastIndexOf("/");
+  const dir = local.slice(0, slash + 1);
+  const stem = local.slice(slash + 1).replace(/\.[^.]+$/, "");
+  const extras = files
+    .map((f) => ({ f, m: /^(.+)-(\d+)\.[^.]+$/.exec(f) }))
+    .filter((x) => x.m?.[1] === stem && Number(x.m[2]) >= 2)
+    .sort((x, y) => Number(x.m![2]) - Number(y.m![2]));
+  return [local, ...extras.map((x) => dir + x.f)];
+}
+
 /** Keys missing from the bucket, in manifest order (an upload re-run sends only these). */
 export function missingKeys(manifest: Manifest, existing: Set<string>): ManifestFile[] {
   return manifest.products

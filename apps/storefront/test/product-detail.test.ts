@@ -66,6 +66,28 @@ describe("toProductDetail", () => {
     expect(toProductDetail(record, "en").card).toBeUndefined();
   });
 
+  it("the thumbnail is never an extra photo: one image gives one photo", () => {
+    // The loader's thumbnail is a smaller file of the first image, so its URL differs.
+    const one = base({
+      thumbnail: "https://media.shop.test/products/a-400.jpg",
+      images: [{ url: "https://media.shop.test/products/a-1600.jpg" }],
+    });
+    expect(toProductDetail(one, "en").images).toEqual([
+      "https://media.shop.test/products/a-1600.jpg",
+    ]);
+    const repeated = base({
+      images: [
+        { url: "https://media.shop.test/a.webp" },
+        { url: "https://media.shop.test/a.webp" },
+      ],
+    });
+    expect(toProductDetail(repeated, "en").images).toEqual(["https://media.shop.test/a.webp"]);
+    // A thumbnail without images (staff set only the thumbnail) is still shown.
+    expect(toProductDetail(base({ images: [] }), "en").images).toEqual([
+      "https://media.shop.test/a.webp",
+    ]);
+  });
+
   it("needs_photo: no images and noindex", () => {
     const p = toProductDetail(base({ metadata: { needs_photo: true } }), "en");
     expect(p.images).toEqual([]);
