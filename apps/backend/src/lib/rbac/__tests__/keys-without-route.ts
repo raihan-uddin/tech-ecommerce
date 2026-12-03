@@ -2,7 +2,8 @@
  * Matrix keys that no backend route enforces yet (#296). Each is enforced elsewhere or by an
  * admin screen that does not exist at launch:
  *
- * - `content.view`, `content.edit`: Payload's admin (inside the storefront app, after launch).
+ * - `content.edit`: Payload's admin (inside the storefront app, after launch). `content.view`
+ *   already guards the redirects list (GET /admin/redirects).
  * - `theme.view`, `theme.edit`, `theme.publish`: the Theme & Layout screen (admin extension).
  * - `audit.export`: the audit CSV export (post-launch, see modules-and-apis.md).
  *
@@ -13,7 +14,6 @@
 export const KEYS_WITHOUT_BACKEND_ROUTE = [
   "audit.export",
   "content.edit",
-  "content.view",
   "theme.edit",
   "theme.publish",
   "theme.view",

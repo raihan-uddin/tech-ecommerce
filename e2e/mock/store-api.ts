@@ -85,6 +85,20 @@ createServer((req, res) => {
       return json(res, 200, { business: settings });
     case "/store/settings/storefront":
       return json(res, 200, { storefront });
+    // The admin's 301 list (apps/backend GET /store/redirects): a plain rule, a chain, a loop
+    // (the admin refuses loops; the storefront must still survive one) and a rule to the home page.
+    case "/store/redirects":
+      return json(res, 200, {
+        redirects: [
+          { from_path: "/old-cameras", to_path: "/cctv-camera" },
+          { from_path: "/old-chain-a", to_path: "/old-chain-b" },
+          { from_path: "/old-chain-b", to_path: "/old-chain-c" },
+          { from_path: "/old-chain-c", to_path: "/cctv-camera/ip-camera" },
+          { from_path: "/old-loop-a", to_path: "/old-loop-b" },
+          { from_path: "/old-loop-b", to_path: "/old-loop-a" },
+          { from_path: "/old-shop", to_path: "/" },
+        ],
+      });
     case "/store/brands": {
       const list = [...new Map(products.map((p) => [p.brand.handle, p.brand])).values()];
       return json(res, 200, { brands: list, count: list.length, limit, offset });
