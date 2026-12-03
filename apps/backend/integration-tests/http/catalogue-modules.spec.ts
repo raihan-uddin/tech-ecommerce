@@ -151,6 +151,17 @@ medusaIntegrationTestRunner({
           "dahua",
         ]);
 
+        expect(list.data).toMatchObject({ count: 2, limit: 50, offset: 0 });
+
+        const page = await api.get("/store/brands?limit=1&offset=1", { headers });
+        expect(page.data).toMatchObject({ count: 2, limit: 1, offset: 1 });
+        expect(page.data.brands.map((b: { handle: string }) => b.handle)).toEqual(["dahua"]);
+
+        for (const q of ["limit=-1", "limit=abc", "limit=1000", "offset=1.5"]) {
+          const bad = await api.get(`/store/brands?${q}`, { headers, validateStatus: () => true });
+          expect(bad.status).toBe(400);
+        }
+
         const one = await api.get("/store/brands/dahua", { headers });
         expect(one.data.brand).toMatchObject({ name: "Dahua", handle: "dahua" });
 
@@ -219,6 +230,26 @@ medusaIntegrationTestRunner({
           /Unknown attribute: nope/,
         );
         expect(await attributes.listProductAttributeValues({ product_id: productId })).toEqual([]);
+      });
+
+      it("attribute: a failed write rolls back the whole replace (one transaction)", async () => {
+        await attributes.createAttributes([
+          { key: "audio", label: { en: "Audio", bn: "অডিও" }, type: "boolean" },
+          { key: "channels", label: { en: "Channels", bn: "চ্যানেল" }, type: "number" },
+        ]);
+        await attributes.setProductAttributeValues(productId, { audio: true });
+
+        // audio is deleted, then the create of channels fails.
+        const spy = jest
+          .spyOn(attributes, "createProductAttributeValues")
+          .mockRejectedValueOnce(new Error("boom"));
+        await expect(
+          attributes.setProductAttributeValues(productId, { channels: 8 }),
+        ).rejects.toThrow("boom");
+        spy.mockRestore();
+
+        const left = await attributes.listProductAttributeValues({ product_id: productId });
+        expect(left.map((v) => v.value_bool)).toEqual([true]);
       });
 
       it("attribute: category facets are readable on the category", async () => {

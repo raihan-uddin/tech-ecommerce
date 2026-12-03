@@ -15,9 +15,9 @@ describe("linkedStoreFields: exact allowlist for linked store product fields", (
   });
 
   it("keeps exact allowed fields", () => {
-    expect(linkedStoreFields("+attribute_values.attribute.key,attribute_values.value_text")).toEqual(
-      ["attribute_values.attribute.key", "attribute_values.value_text"],
-    );
+    expect(
+      linkedStoreFields("+attribute_values.attribute.key,attribute_values.value_text"),
+    ).toEqual(["attribute_values.attribute.key", "attribute_values.value_text"]);
   });
 
   it("drops anything that walks through a link or is not listed", () => {
