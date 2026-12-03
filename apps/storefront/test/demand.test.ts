@@ -8,11 +8,18 @@ const form = (fields: Record<string, string>) => {
 };
 
 describe("parseStockAlert (notify me: email required, mobile optional)", () => {
-  it("valid email only: email channel, no phone", () => {
+  it("valid email only: exactly the backend's keys (strict validator), English by default", () => {
     expect(parseStockAlert(form({ variant_id: "v1", email: "a@b.co" }))).toEqual({
       ok: true,
-      body: { variant_id: "v1", email: "a@b.co", channels: ["email"] },
+      body: { variant_id: "v1", email: "a@b.co", locale: "en" },
     });
+  });
+
+  it("passes the page locale; anything else becomes en", () => {
+    const bn = parseStockAlert(form({ variant_id: "v1", email: "a@b.co", locale: "bn" }));
+    expect(bn).toMatchObject({ body: { locale: "bn" } });
+    const odd = parseStockAlert(form({ variant_id: "v1", email: "a@b.co", locale: "fr" }));
+    expect(odd).toMatchObject({ body: { locale: "en" } });
   });
 
   it("normalises an optional BD mobile", () => {
@@ -51,6 +58,7 @@ describe("parseProductRequest", () => {
         phone: "01712345678",
         email: "r@x.co",
         note: "Office\nCompany: ACME\nNeeded by: 2026-12-15",
+        locale: "en",
       },
     });
   });

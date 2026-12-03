@@ -55,23 +55,38 @@ createServer((req, res) => {
   if (req.method === "POST" && lineItems) {
     return json(res, 200, { cart: { id: lineItems[1], items: [] } });
   }
-  // Demand module (#321/#324): notify me and request this product. A name or email starting with
-  // "fail" gets a 503, so the storefront's failure state can be tested.
-  if (
-    req.method === "POST" &&
-    (url.pathname === "/store/stock-alerts" || url.pathname === "/store/product-requests")
-  ) {
+  // Demand store routes (#685): always 201 {ok: true}, no ids or numbers. Like the backend's
+  // strict validators, unknown keys get a 400. A name or email starting with "fail" gets a 503,
+  // so the storefront's failure state can be tested.
+  const demandKeys: Record<string, string[]> = {
+    "/store/demand/alerts": ["variant_id", "email", "phone", "locale", "website"],
+    "/store/demand/requests": [
+      "variant_id",
+      "product_id",
+      "product_text",
+      "quantity",
+      "name",
+      "phone",
+      "email",
+      "note",
+      "locale",
+      "website",
+    ],
+  };
+  const allowed = demandKeys[url.pathname];
+  if (req.method === "POST" && allowed) {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
-      const body = JSON.parse(raw || "{}") as { name?: string; email?: string };
-      if (/^fail/i.test(body.name ?? body.email ?? "")) {
+      const body = JSON.parse(raw || "{}") as Record<string, unknown>;
+      const unknown = Object.keys(body).filter((k) => !allowed.includes(k));
+      if (unknown.length) {
+        return json(res, 400, { type: "invalid_data", message: `unknown keys: ${unknown}` });
+      }
+      if (/^fail/i.test(String(body.name ?? body.email ?? ""))) {
         return json(res, 503, { type: "unavailable", message: "mock failure" });
       }
-      if (url.pathname === "/store/stock-alerts") {
-        return json(res, 200, { stock_alert: { id: `salert_${Date.now()}`, ...body } });
-      }
-      json(res, 200, { product_request: { id: `preq_${Date.now()}`, number: "TME-R-0001" } });
+      json(res, 201, { ok: true });
     });
     return;
   }

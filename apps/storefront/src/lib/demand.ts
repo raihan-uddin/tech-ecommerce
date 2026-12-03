@@ -1,18 +1,19 @@
 import { normalizeBdMobile } from "@technova/ui";
 
-// Demand forms (#185 notify me, #186 request this product). Request bodies follow the `demand`
-// module contract (modules-and-apis §1.5, data-model §2.6): POST /store/stock-alerts and
-// POST /store/product-requests. Validation runs in the server action; the same rules are on the
-// inputs (required, type=email, pattern) so most mistakes never leave the browser.
+// Demand forms (#185 notify me, #186 request this product). Bodies match the backend's strict
+// store validators (#685): POST /store/demand/alerts and POST /store/demand/requests; unknown
+// keys are rejected there, so nothing else is sent. Validation runs in the server action; the
+// same rules are on the inputs (required, type=email) so most mistakes never leave the browser.
 
 export type FieldError = "required" | "email" | "phone" | "quantity";
+export type DemandLocale = "en" | "bn";
 
 export interface StockAlertBody {
   variant_id: string;
   email: string;
   phone?: string;
-  /** Email only at launch (HANDOFF §2); WhatsApp/SMS later. */
-  channels: ["email"];
+  /** Language of the back-in-stock email. Email only at launch (HANDOFF §2). */
+  locale: DemandLocale;
 }
 
 export interface ProductRequestBody {
@@ -24,6 +25,7 @@ export interface ProductRequestBody {
   phone: string;
   email?: string;
   note?: string;
+  locale: DemandLocale;
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -33,6 +35,8 @@ const text = (form: FormData, key: string) => {
   const v = form.get(key);
   return typeof v === "string" ? v.trim().slice(0, MAX_TEXT) : "";
 };
+
+const localeOf = (form: FormData): DemandLocale => (text(form, "locale") === "bn" ? "bn" : "en");
 
 type Parsed<T> = { ok: true; body: T } | { ok: false; errors: Record<string, FieldError> };
 
@@ -49,7 +53,7 @@ export function parseStockAlert(form: FormData): Parsed<StockAlertBody> {
   if (!variant || Object.keys(errors).length) return { ok: false, errors };
   return {
     ok: true,
-    body: { variant_id: variant, email, ...(phone ? { phone } : {}), channels: ["email"] },
+    body: { variant_id: variant, email, ...(phone ? { phone } : {}), locale: localeOf(form) },
   };
 }
 
@@ -66,7 +70,8 @@ export function parseProductRequest(form: FormData): Parsed<ProductRequestBody> 
   const rawPhone = text(form, "phone");
   const phone = normalizeBdMobile(rawPhone);
   const email = text(form, "email");
-  if (!variant && !product) errors.product_text = "required";
+  // The backend needs at least 2 characters of free text.
+  if (!variant && product.length < 2) errors.product_text = "required";
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) errors.quantity = "quantity";
   if (!name) errors.name = "required";
   if (!rawPhone) errors.phone = "required";
@@ -85,10 +90,11 @@ export function parseProductRequest(form: FormData): Parsed<ProductRequestBody> 
     body: {
       ...(variant ? { variant_id: variant } : { product_text: product }),
       quantity,
-      name,
+      name: name.slice(0, 120),
       phone: phone!,
       ...(email ? { email } : {}),
       ...(note ? { note } : {}),
+      locale: localeOf(form),
     },
   };
 }
