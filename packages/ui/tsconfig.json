@@ -3,7 +3,7 @@
   "compilerOptions": {
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
-    "types": ["node", "@testing-library/jest-dom"]
+    "types": ["node", "@testing-library/jest-dom", "vite/client"]
   },
   "include": ["src", "scripts", "test", ".storybook", "vitest.config.ts"]
 }

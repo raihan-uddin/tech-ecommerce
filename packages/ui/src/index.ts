@@ -57,4 +57,12 @@ export {
 } from "./nav.tsx";
 export { Tabs, type TabsProps, type TabItem } from "./Tabs.tsx";
 export { formatPrice, formatNumber, formatDate, TAKA, type Locale } from "./format.ts";
-export { Logo, type LogoProps, type LogoAsset, type LogoSet, type LogoOption } from "./Logo.tsx";
+export {
+  Logo,
+  logoSetFrom,
+  type LogoProps,
+  type LogoAsset,
+  type LogoSet,
+  type LogoOption,
+  type LogoManifest,
+} from "./Logo.tsx";
