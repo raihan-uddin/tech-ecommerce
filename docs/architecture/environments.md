@@ -100,7 +100,7 @@ flowchart LR
 ### 4.2 First install (one bootstrap path)
 1. Create the host, the Cloudflare zone and tunnel, the R2 buckets and tokens (all in TMEBD's name, #119–#121).
 2. Write the env file from the vault. `deploy.sh vX.Y.Z --first-install` runs the migrations, then **`seed`**: store, BDT region, VAT setting, sales channel `web`, the **showroom stock location**, store pickup and delivery options, the 10 roles, business settings and theme preset from `clients/tmebd/`, the publishable key, and the Meilisearch keys and index settings.
-3. `npx medusa user -e $BOOTSTRAP_ADMIN_EMAIL -p $BOOTSTRAP_ADMIN_PASSWORD`. The seed assigns that user the **Owner** role. The owner signs in, changes the password, and the bootstrap variables are deleted from the env file.
+3. `npx medusa user -e $BOOTSTRAP_ADMIN_EMAIL -p $BOOTSTRAP_ADMIN_PASSWORD`. The seed assigns that user the **Owner** role. The owner signs in, changes the password, and the bootstrap variables are deleted from the env file. The wrapper is `pnpm --filter @technova/backend user:bootstrap` (it reads the env, never sources the env file as a shell script). **The Medusa user CLI only accepts the password as a command-line argument, so it is visible in the process list (`ps`) while the command runs:** run it once on the fresh host with no other users logged in, and treat that password as temporary (changed at first login).
 4. Create the first Payload editor user (a CLI script) for the Content & SEO person.
 5. Import the catalogue (#64), reindex search, and enter the stock count (#78, due 9 Dec).
 

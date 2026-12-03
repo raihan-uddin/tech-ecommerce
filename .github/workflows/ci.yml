@@ -60,3 +60,46 @@ jobs:
 
       - name: Generated client schema is committed
         run: git diff --exit-code -- clients/client.schema.json
+
+  backend-integration:
+    # Medusa integration tests against real Postgres 17 + Redis 7 (#9, #12).
+    # Pull requests only, to keep inside the free Actions minutes.
+    if: github.event_name == 'pull_request'
+    name: backend integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_USER: technova
+          POSTGRES_PASSWORD: technova
+          POSTGRES_DB: medusa
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U technova -d medusa"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7.4.12-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # CI-only throwaway credentials for the service containers above.
+      DATABASE_URL: postgres://technova:technova@localhost:5432/medusa
+      REDIS_URL: redis://localhost:6379
+      CLIENT: tmebd
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @technova/backend test:integration
