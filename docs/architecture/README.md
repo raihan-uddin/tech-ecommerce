@@ -119,7 +119,8 @@ sequenceDiagram
         SF-->>CF: HTML from cached data
       else tag expired by an event
         SF->>MS: GET /store/products?handle=…&fields=+brand,+attributes,+stock_state (publishable key, region bd)
-        SF->>CMS: menus, business settings via Medusa /store/settings (tag settings)
+        SF->>MS: GET /store/settings/business (tag settings)
+        SF->>CMS: menus global (tag menu)
         MS-->>SF: product JSON (cash price, card price, stock_state)
         SF-->>CF: HTML + JSON-LD Product/Offer
       end
