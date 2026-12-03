@@ -1,0 +1,49 @@
+{
+  "$schema": "../client.schema.json",
+  "id": "arvex",
+  "displayName": "Arvex",
+  "legalName": "Arvex Technologies",
+  "domains": ["arvextech.com"],
+  "locales": ["en", "bn"],
+  "defaultLocale": "en",
+  "currency": "BDT",
+  "theme": {
+    "preset": "arvex",
+    "appearance": "light"
+  },
+  "features": {
+    "installation": false,
+    "packageBuilder": false,
+    "onlinePayments": false,
+    "courierApi": false,
+    "darkMode": false,
+    "bangla": true,
+    "emi": false,
+    "quantityPrices": false,
+    "dealerMode": false,
+    "smsOtp": false
+  },
+  "seed": {
+    "contact": {
+      "phone": "01609-254301",
+      "email": "info@arvextech.com",
+      "address": {
+        "street": "583 Anamika Concorde, 1st floor, Shop 202",
+        "locality": "Dhaka",
+        "country": "BD"
+      }
+    },
+    "showrooms": [
+      {
+        "name": "Showroom",
+        "address": {
+          "street": "583 Anamika Concorde, 1st floor, Shop 202",
+          "locality": "Dhaka",
+          "country": "BD"
+        },
+        "phone": "01609-254301",
+        "pickup": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "../client.schema.json",
+  "id": "tmebd",
+  "displayName": "TMEBD",
+  "legalName": "The Mihan Engineer’s",
+  "domains": ["tmebd.com"],
+  "locales": ["en", "bn"],
+  "defaultLocale": "en",
+  "currency": "BDT",
+  "theme": {
+    "preset": "tmebd",
+    "appearance": "light"
+  },
+  "features": {
+    "installation": true,
+    "packageBuilder": false,
+    "onlinePayments": false,
+    "courierApi": false,
+    "darkMode": false,
+    "bangla": true,
+    "emi": false,
+    "quantityPrices": false,
+    "dealerMode": false,
+    "smsOtp": false
+  },
+  "seed": {
+    "contact": {
+      "phone": "01832-298761",
+      "address": {
+        "street": "583 Anamika Concorde, 1st floor, Shop 243–245",
+        "locality": "Dhaka",
+        "country": "BD"
+      }
+    },
+    "showrooms": [
+      {
+        "name": "Showroom",
+        "address": {
+          "street": "583 Anamika Concorde, 1st floor, Shop 243–245",
+          "locality": "Dhaka",
+          "country": "BD"
+        },
+        "phone": "01832-298761",
+        "pickup": true
+      }
+    ]
+  }
+}
