@@ -239,6 +239,7 @@
     "title": "Shopping cart",
     "heading": "Shopping cart",
     "drawerTitle": "Your cart ({n})",
+    "added": "Added to your cart",
     "close": "Close",
     "steps": "Checkout steps",
     "stepCart": "Cart",
@@ -252,7 +253,6 @@
     "decrease": "Decrease quantity",
     "increase": "Increase quantity",
     "removeItem": "Remove {title}",
-    "qty": "Qty {n}",
     "summary": "Order summary",
     "subtotal": "Subtotal ({count, plural, one {{n} item} other {{n} items}})",
     "delivery": "Delivery",
@@ -431,6 +431,7 @@
     "clearAll": "Clear all",
     "remove": "Remove filter: {label}",
     "showResults": "Show results",
+    "showCount": "Show {count, plural, one {{n} result} other {{n} results}}",
     "apply": "Apply",
     "close": "Close",
     "yes": "Yes",
@@ -447,5 +448,25 @@
   },
   "content": {
     "pages": "Help and policies"
+  },
+  "specLabels": {
+    "signal": "Signal",
+    "resolution": "Resolution",
+    "lens": "Lens",
+    "ip_rating": "IP rating",
+    "bitrate_estimate": "Bitrate (estimate)",
+    "protection": "Protection",
+    "compression": "Compression",
+    "channels": "Channels",
+    "poe": "PoE",
+    "poe_ports": "PoE ports",
+    "poe_budget": "PoE budget",
+    "hdd_bays": "HDD bays",
+    "max_hdd_per_bay": "Max HDD per bay",
+    "audio": "Audio",
+    "power": "Power",
+    "indoor_outdoor": "Indoor / outdoor",
+    "colour_at_night": "Colour at night",
+    "storage": "Storage"
   }
 }

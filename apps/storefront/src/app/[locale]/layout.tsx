@@ -15,7 +15,7 @@ import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree } from "../../lib/catalog/categories.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { href } from "../../lib/catalog/categories.ts";
-import { getBusinessSettings, getStorefrontSettings, pickL10n } from "../../lib/data/settings.ts";
+import { getBusinessSettings, getStorefrontSettings, ownL10n } from "../../lib/data/settings.ts";
 import { routes } from "../../lib/routes.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { site, siteUrl } from "../../lib/site.ts";
@@ -100,7 +100,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             logo={logo}
             categories={tree}
             hotline={hotline}
-            tagline={pickL10n(settings?.tagline, locale)}
+            tagline={ownL10n(settings?.tagline, locale)}
             builder={site.features.packageBuilder}
             menuDialogId={MENU_ID}
             localeSwitch={<LocaleSwitch {...switchProps} />}

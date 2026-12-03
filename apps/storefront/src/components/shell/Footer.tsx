@@ -15,6 +15,7 @@ import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { CookieSettingsButton } from "../consent/Consent.tsx";
 import {
   addressLine,
+  ownL10n,
   pickL10n,
   type BusinessSettings,
   type ServiceHighlight,
@@ -156,8 +157,8 @@ export function Footer({
       <div className="mx-auto grid max-w-page gap-8 px-gutter py-12 md:grid-cols-2 lg:grid-cols-4">
         <div className="flex flex-col gap-3.5">
           <Logo logo={logo} name={name} surface="dark" height={40} loading="lazy" />
-          {pickL10n(s?.tagline, locale) ? (
-            <p className="text-body text-fg-inverse/75">{pickL10n(s?.tagline, locale)}</p>
+          {ownL10n(s?.tagline, locale) ? (
+            <p className="text-body text-fg-inverse/75">{ownL10n(s?.tagline, locale)}</p>
           ) : null}
           <address className="flex flex-col gap-3 text-body not-italic">
             {s?.hotline ? (

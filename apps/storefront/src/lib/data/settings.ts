@@ -40,10 +40,23 @@ export interface BusinessSettings {
   whatsapp?: string;
   emails?: { info?: string; sales?: string; support?: string };
   domain?: string;
-  address?: { en?: AddressLines; bn?: AddressLines; country?: string; lat?: number; lng?: number; maps_url?: string };
+  address?: {
+    en?: AddressLines;
+    bn?: AddressLines;
+    country?: string;
+    lat?: number;
+    lng?: number;
+    maps_url?: string;
+  };
   opening_hours?: OpeningHours[];
   holiday_note?: L10n;
-  social?: { facebook?: string; youtube?: string; instagram?: string; tiktok?: string; linkedin?: string };
+  social?: {
+    facebook?: string;
+    youtube?: string;
+    instagram?: string;
+    tiktok?: string;
+    linkedin?: string;
+  };
   legal?: { trade_licence?: string; tin?: string; bin?: string; dbid?: string };
   support?: { hours?: string; return_policy_summary?: L10n };
   /**
@@ -106,10 +119,22 @@ export function pickL10n(value: L10n | undefined, locale: Locale): string | unde
   return (locale === "bn" ? value?.bn : undefined) || value?.en || undefined;
 }
 
-/** One-line address in `locale` (falls back to English): shop, floor, building, street, area, city. */
+/**
+ * The value for `locale` only, with no English fallback: for optional lines such as the tagline,
+ * which are hidden on /bn when the Bangla text is empty instead of showing English (issue 763).
+ */
+export function ownL10n(value: L10n | undefined, locale: Locale): string | undefined {
+  return (locale === "bn" ? value?.bn : value?.en)?.trim() || undefined;
+}
+
+/**
+ * One-line address in `locale`: shop, floor, building, street, area, city. Falls back to the
+ * English address when the Bangla one is missing or has no lines.
+ */
 export function addressLine(settings: BusinessSettings, locale: Locale): string | undefined {
-  const a = (locale === "bn" ? settings.address?.bn : undefined) ?? settings.address?.en;
-  if (!a) return undefined;
-  const parts = [a.shop, a.floor, a.building, a.street, a.area, a.city].filter((p) => p?.trim());
-  return parts.length ? parts.join(", ") : undefined;
+  const line = (a: AddressLines | undefined) =>
+    [a?.shop, a?.floor, a?.building, a?.street, a?.area, a?.city]
+      .filter((p) => p?.trim())
+      .join(", ");
+  return (locale === "bn" && line(settings.address?.bn)) || line(settings.address?.en) || undefined;
 }

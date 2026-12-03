@@ -37,6 +37,47 @@ test("add opens the drawer; cart page changes quantity, removes and shows the em
   await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
 });
 
+// Issue 763: the drawer's lines are the cart page's controls.
+test("drawer: Added line, linked title, stepper, remove, Continue shopping", async ({
+  page,
+  isMobile,
+}) => {
+  const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await expect(drawer.getByRole("status").first()).toHaveText("Added to your cart");
+  await expect(
+    drawer.getByRole("link", { name: "Hikvision IPC2102-4MP IP Camera" }),
+  ).toHaveAttribute("href", "/hikvision-ipc2102-4mp");
+
+  await drawer.getByRole("button", { name: "Increase quantity" }).click();
+  // While the change is saving, Checkout cannot be followed (#758): no href, so no link role.
+  await expect(
+    drawer.locator("a[aria-disabled=true]", { hasText: "Checkout" }),
+  ).not.toHaveAttribute("href");
+  await expect(drawer.getByRole("heading", { name: "Your cart (2)" })).toBeVisible();
+  await expect(drawer.getByRole("link", { name: "Checkout · ৳6,400" })).toHaveAttribute(
+    "href",
+    "/checkout",
+  );
+  await expect(drawer.getByText("Added to your cart")).toHaveCount(0);
+
+  await drawer.getByRole("button", { name: /^Remove / }).click();
+  await expect(drawer.getByText("Your cart is empty")).toBeVisible();
+  await expect(drawer.getByRole("link", { name: /^Checkout/ })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Continue shopping" }).click();
+  await expect(drawer).toBeHidden();
+  await page.goto("/cart");
+  await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+});
+
+test("drawer: more than the stock is refused with a message", async ({ page, isMobile }) => {
+  const drawer = await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
+  await drawer.getByRole("button", { name: "Increase quantity" }).click();
+  await expect(drawer.getByRole("heading", { name: "Your cart (2)" })).toBeVisible();
+  await drawer.getByRole("button", { name: "Increase quantity" }).click();
+  await expect(drawer.getByText(/Not enough stock/)).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Your cart (2)" })).toBeVisible();
+});
+
 test("more than the stock is refused with a message", async ({ page, isMobile }) => {
   const drawer = await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
   await expect(drawer).toBeVisible();
@@ -71,7 +112,18 @@ test("two products, then the checkout link; no horizontal scroll", async ({ page
 });
 
 test("/bn cart: Bangla UI, Latin-digit prices", async ({ page, isMobile }) => {
-  await addFromProductPage(page, "/bn/hikvision-ipc2102-4mp", isMobile, "কার্টে যোগ করুন");
+  const drawer = await addFromProductPage(
+    page,
+    "/bn/hikvision-ipc2102-4mp",
+    isMobile,
+    "কার্টে যোগ করুন",
+  );
+  await expect(drawer.getByText("কার্টে যোগ হয়েছে")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "পরিমাণ বাড়ান" })).toBeVisible();
+  await expect(drawer.getByRole("link", { name: /^চেকআউট/ })).toHaveAttribute(
+    "href",
+    "/bn/checkout",
+  );
   await page.goto("/bn/cart");
   await expect(page.getByText("সাবটোটাল (1টি পণ্য)")).toBeVisible();
   await expect(

@@ -6,7 +6,7 @@ import {
   href,
   type CategoryRecord,
 } from "../src/lib/catalog/categories.ts";
-import { addressLine, pickL10n, type BusinessSettings } from "../src/lib/data/settings.ts";
+import { addressLine, ownL10n, pickL10n, type BusinessSettings } from "../src/lib/data/settings.ts";
 
 const cats: CategoryRecord[] = [
   { id: "r", name: "Recorder", handle: "recorder", parent_category_id: null, rank: 1 },
@@ -100,5 +100,20 @@ describe("business settings helpers", () => {
     expect(addressLine(s, "en")).toBe("Shop 1, 1st floor, Tower, 1 Road, Dhaka");
     expect(addressLine(s, "bn")).toBe("দোকান ১, ঢাকা");
     expect(addressLine({}, "en")).toBeUndefined();
+  });
+
+  it("an empty Bangla address falls back to the English one (pickup card on /bn)", () => {
+    const empty: BusinessSettings = { address: { en: { shop: "Shop 1", city: "Dhaka" }, bn: {} } };
+    expect(addressLine(empty, "bn")).toBe("Shop 1, Dhaka");
+    expect(addressLine({ address: { en: { city: "Dhaka" }, bn: { city: " " } } }, "bn")).toBe(
+      "Dhaka",
+    );
+  });
+
+  it("the tagline has no English fallback: hidden on /bn when the Bangla one is empty", () => {
+    expect(ownL10n(s.tagline, "bn")).toBeUndefined();
+    expect(ownL10n({ en: "x", bn: " " }, "bn")).toBeUndefined();
+    expect(ownL10n({ en: "x", bn: "য" }, "bn")).toBe("য");
+    expect(ownL10n(s.tagline, "en")).toBe("CCTV & security");
   });
 });
