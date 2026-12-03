@@ -267,6 +267,23 @@ medusaIntegrationTestRunner({
           }
         });
 
+        it("every denial logs one [rbac] denied line, without bodies or query strings", async () => {
+          const logger = getContainer().resolve(ContainerRegistrationKeys.LOGGER);
+          const warn = jest.spyOn(logger, "warn");
+          const sales = await staffUser(getContainer(), "sales_showroom");
+          await call("post", "/admin/customers/export?email=x@y.z", sales.headers, {
+            secret_note: "do-not-log",
+          });
+          const lines = warn.mock.calls
+            .map((c) => String(c[0]))
+            .filter((l) => l.includes("[rbac]"));
+          warn.mockRestore();
+          expect(lines).toEqual([
+            `[rbac] denied user=${sales.user.id} role=sales_showroom POST /admin/customers/export required=customers.export status=403`,
+          ]);
+          expect(lines.join("")).not.toMatch(/do-not-log|x@y\.z/);
+        });
+
         it("fallback: unmapped routes are Owner only, in any case", async () => {
           const manager = await staffUser(getContainer(), "manager");
           const owner = await staffUser(getContainer(), "owner");
