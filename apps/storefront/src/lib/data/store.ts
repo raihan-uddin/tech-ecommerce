@@ -10,28 +10,41 @@ export class MedusaUnavailableError extends Error {
 
 export const SAFETY_REVALIDATE_SECONDS = 600;
 
-interface StoreGetOptions {
+type StoreGetOptions = {
   query?: Record<string, unknown>;
-  /** Next.js cache tags; the response is cached until one of them is revalidated (ADR 0006). */
-  tags: string[];
-}
+} & (
+  | {
+      /** Next.js cache tags; the response is cached until one of them is revalidated (ADR 0006). */
+      tags: string[];
+      noStore?: false;
+    }
+  | {
+      /** Never cached: free-text queries (search) must not grow the data cache. */
+      noStore: true;
+      tags?: never;
+    }
+);
 
 /**
  * GET a Store API route through the JS SDK, cached with tags.
  * Returns null for 404 (callers turn it into notFound()); network errors and 5xx become
  * MedusaUnavailableError; other errors (4xx = our bug) are rethrown unchanged.
  */
-export async function storeGet<T>(path: string, { query, tags }: StoreGetOptions): Promise<T | null> {
+export async function storeGet<T>(path: string, options: StoreGetOptions): Promise<T | null> {
   if (!serverEnv().MEDUSA_PUBLISHABLE_KEY) {
     throw new MedusaUnavailableError("MEDUSA_PUBLISHABLE_KEY is not set");
   }
   try {
     return await medusa().client.fetch<T>(path, {
       method: "GET",
-      query,
-      cache: "force-cache",
-      // Tags give instant updates; the 10-minute expiry is a safety net if a webhook is lost.
-      next: { tags, revalidate: SAFETY_REVALIDATE_SECONDS },
+      query: options.query,
+      ...(options.noStore
+        ? { cache: "no-store" as const }
+        : {
+            cache: "force-cache" as const,
+            // Tags give instant updates; the 10-minute expiry is a safety net if a webhook is lost.
+            next: { tags: options.tags, revalidate: SAFETY_REVALIDATE_SECONDS },
+          }),
     });
   } catch (err) {
     if (err instanceof FetchError) {
