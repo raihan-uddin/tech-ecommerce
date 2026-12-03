@@ -50,10 +50,19 @@ const SECRET_WORDS = new Set([
 
 /**
  * Fragments that mark a key as secret wherever they appear in a word (#663 re-test A1):
- * `clientsecret`, `accesstoken`, `oauth`, `dbpwd`, `bearertoken`. Short words like `key` and
+ * `clientsecret`, `accesstoken`, `oauth`, `dbpwd`, `bearertoken`, `jwt`. Short words like `key` and
  * `pin` stay whole-word only, so `monkey` and `shipping_*` are kept.
  */
-const SECRET_FRAGMENTS = ["secret", "token", "apikey", "privatekey", "auth", "pwd", "bearer"];
+const SECRET_FRAGMENTS = [
+  "secret",
+  "token",
+  "apikey",
+  "privatekey",
+  "auth",
+  "pwd",
+  "bearer",
+  "jwt",
+];
 
 export function isSecretKey(key: string): boolean {
   const words = key

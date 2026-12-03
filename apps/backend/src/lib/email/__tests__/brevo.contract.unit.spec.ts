@@ -1,0 +1,68 @@
+import ok from "./fixtures/brevo-send-201.json";
+import unauthorized from "./fixtures/brevo-send-401.json";
+import { BREVO_API, sendBrevoEmail, type BrevoConfig } from "../brevo";
+
+// Contract test for the Brevo provider (#487): the request we send and how we read the reply.
+// External API mocked with fixtures; never a real key or a real call.
+
+const KEY = "test-api-key-0000000000000000-ABCD";
+const cfg: BrevoConfig = {
+  api_key: KEY,
+  mode: "live",
+  from_email: "orders@example.test",
+  from_name: "Shop",
+  reply_to: "help@example.test",
+};
+const msg = {
+  to: [{ email: "shopper@example.test" }],
+  subject: "Order #1 received",
+  html: "<p>Hi</p>",
+  text: "Hi",
+  tags: ["order-placed"],
+};
+
+function mockFetch(fixture: { status: number; body: unknown }) {
+  return jest.fn<Promise<Response>, [string, RequestInit?]>(
+    async () => new Response(JSON.stringify(fixture.body), { status: fixture.status }),
+  );
+}
+
+describe("Brevo transactional email contract (#487)", () => {
+  it("POSTs /v3/smtp/email with the api-key header and Brevo's body shape", async () => {
+    const f = mockFetch(ok);
+    const res = await sendBrevoEmail(cfg, msg, f as unknown as typeof fetch);
+    expect(res.messageId).toBe(ok.body.messageId);
+
+    const [url, init] = f.mock.calls[0]!;
+    expect(url).toBe(`${BREVO_API}/smtp/email`);
+    expect(init!.method).toBe("POST");
+    expect(init!.headers).toEqual({
+      "api-key": KEY,
+      accept: "application/json",
+      "content-type": "application/json",
+    });
+    expect(JSON.parse(init!.body as string)).toEqual({
+      sender: { email: "orders@example.test", name: "Shop" },
+      to: [{ email: "shopper@example.test" }],
+      replyTo: { email: "help@example.test" },
+      subject: "Order #1 received",
+      htmlContent: "<p>Hi</p>",
+      textContent: "Hi",
+      tags: ["order-placed"],
+    });
+  });
+
+  it("sandbox mode asks Brevo to drop the email (nothing is delivered)", async () => {
+    const f = mockFetch(ok);
+    await sendBrevoEmail({ ...cfg, mode: "sandbox" }, msg, f as unknown as typeof fetch);
+    expect((f.mock.calls[0]![1]!.headers as Record<string, string>)["X-Sib-Sandbox"]).toBe("drop");
+  });
+
+  it("reports Brevo errors without the API key", async () => {
+    const f = mockFetch(unauthorized);
+    const err = await sendBrevoEmail(cfg, msg, f as unknown as typeof fetch).catch((e) => e);
+    expect(err.message).toBe("Brevo send failed (HTTP 401, unauthorized)");
+    expect(err.message).not.toContain("Key not found"); // Brevo's message can quote an address
+    expect(err.message).not.toContain(KEY);
+  });
+});

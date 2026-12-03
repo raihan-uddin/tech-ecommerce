@@ -1,9 +1,10 @@
 // Minimal Medusa Store API stand-in for local review and Playwright smoke tests of the storefront
-// without a backend: regions, product categories, products, business settings (issue 367 shape).
+// without a backend: regions, product categories, products, business settings (issue 367 shape), carts and checkout (carts.ts).
 // Run: node e2e/mock/store-api.ts [port=9100]; then start the storefront with
 // MEDUSA_BACKEND_URL=http://localhost:9100 MEDUSA_PUBLISHABLE_KEY=pk_mock.
 // Fixture values are sample data (not a client's real details).
 import { createServer } from "node:http";
+import { handleCarts } from "./carts.ts";
 import { categories, products, region, settings, storefront } from "./fixtures.ts";
 
 const port = Number(process.argv[2] ?? 9100);
@@ -49,15 +50,9 @@ createServer((req, res) => {
       return json(res, 200, { business: settings });
     case "/store/settings/storefront":
       return json(res, 200, { storefront });
-    case "/store/carts":
-      if (req.method === "POST") return json(res, 200, { cart: { id: `cart_${Date.now()}` } });
-      break;
   }
-  // Add to cart: POST /store/carts/:id/line-items (no stock or price checks in the mock).
-  const lineItems = /^\/store\/carts\/([^/]+)\/line-items$/.exec(url.pathname);
-  if (req.method === "POST" && lineItems) {
-    return json(res, 200, { cart: { id: lineItems[1], items: [] } });
-  }
+  // Carts, shipping options, payment sessions, complete and orders (carts.ts).
+  if (handleCarts(req, res, url)) return;
   // Demand store routes (#685): always 201 {ok: true}, no ids or numbers. Like the backend's
   // strict validators, unknown keys get a 400. A name or email starting with "fail" gets a 503,
   // so the storefront's failure state can be tested.

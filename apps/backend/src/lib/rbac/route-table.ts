@@ -226,6 +226,14 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/variants/:id/cost", need: key("cost.edit") },
   { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
+  { methods: ["GET"], path: "/admin/integrations", need: key("integrations.keys.view_status") },
+  {
+    methods: ["GET"],
+    path: "/admin/integrations/:slug",
+    need: key("integrations.keys.view_status"),
+  },
+  { methods: ["POST"], path: "/admin/integrations/:slug", need: key("integrations.keys.edit") },
+  { methods: ["GET"], path: "/admin/couriers", need: any("orders.view", "settings.view") },
   // Demand board (#322): lists hold customer contact details.
   { methods: ["GET"], path: "/admin/demand/summary", need: key("demand.view") },
   { methods: ["GET"], path: "/admin/demand/alerts", need: key("demand.view") },

@@ -76,6 +76,16 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - **Medusa Enterprise RBAC/audit** (`@medusajs/rbac`, `@medusajs/audit`) are proprietary and not used; their module keys `rbac` and `audit` are reserved, so ours are `staff_rbac` and `audit_log`. Core `/rbac/*` routes answer 404.
 - **Core route map:** `route-table.unit.spec.ts` snapshots the requirement of every core Medusa admin route. After a Medusa upgrade, review the snapshot diff before updating it (`jest -u`).
 
+## Search index (#161, ADR 0007)
+
+- The backend **writes** the Meilisearch `products` index; the storefront reads it directly with the search-only key. Contract (fields, filters, facets, sorts): `docs/architecture/modules-and-apis.md` §2.1.
+- Env: `MEILISEARCH_HOST`, `MEILISEARCH_API_KEY` (the backend key from `infra/scripts/deploy.sh`, limited to `products`). Without a host, syncing is skipped (dev without search).
+- `CLIENT=<id> pnpm --filter @technova/backend search:reindex` applies the settings (synonyms: `src/lib/search/settings.ts` + optional `clients/<id>/search/synonyms.json`) and rebuilds every document; idempotent. Run it after the catalogue import.
+- Subscriber `src/subscribers/search-sync.ts` re-indexes affected products on product, variant (price), category and inventory events. Failures are logged (`[search] sync failed`), never thrown.
+- Our own workflows that change brands, attribute values or price info end with `syncSearchStep({ brand_ids | product_ids | variant_ids })`. A nightly job (`src/jobs/search-reindex.ts`, 21:00 UTC = 03:00 Dhaka) runs the full reindex.
+- `GET /store/categories/:handle/facets`: the category's facet definitions (contract in modules-and-apis §1.3).
+- Never indexed: cost, margin, exact stock counts. Store product reads return `stock_state` `in` | `low` | `out` (+ `low_stock_qty` only when low) and never `inventory_quantity` (`src/lib/store-stock.ts`).
+
 ## Shop settings (#367, #627)
 
 - Module `shop_settings` (service `getSetting(key)` → the validated value or `null`): keys `business`, `stock`, `demand`, `checkout`, `tax`, `order_alerts`. Schemas and seed defaults: `packages/clients/src/settings.ts`; contract: data-model.md §2.8.

@@ -214,6 +214,7 @@ export const SELF_AUDITED = [
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
   "/admin/variants/:id/cost",
+  "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)
   "/admin/settings/:key",
   "/admin/demand/alerts/:id",
   "/admin/demand/requests/:id",
@@ -222,12 +223,26 @@ export const SELF_AUDITED = [
 
 /**
  * Personal data: only field names reach the audit log, never values (decision M5; #663 A2).
- * Customers, draft orders (phone and showroom orders) and order transfers always; any other
- * body as soon as a key at any depth looks like an email, phone, address or a person's name
- * (`first_name`, `company_name`, `username`; a bare `name`, as on categories, is not personal).
+ * Customers, draft orders (phone and showroom orders) and every order-side write (orders,
+ * edits, changes, returns, claims, exchanges, fulfilments: metadata and notes; #711) always;
+ * order routes with a status snapshot store that snapshot and no body. Any other body as soon as a key at any depth looks like
+ * contact details, an address, a national ID or a person's name (`first_name`, `company_name`,
+ * `username`; a bare `name`, as on categories, is not personal).
  */
-const NAMES_ONLY = ["/admin/customers/*", "/admin/draft-orders/*", "/admin/orders/:id/transfer"];
-const PII_KEY = /email|phone|address|.name$/i;
+const NAMES_ONLY = [
+  "/admin/customers/*",
+  "/admin/draft-orders/*",
+  "/admin/orders/*",
+  "/admin/order-edits/*",
+  "/admin/order-changes/*",
+  "/admin/returns/*",
+  "/admin/claims/*",
+  "/admin/exchanges/*",
+  "/admin/fulfillments/*",
+];
+/** `nid` only as its own word (`nid`, `customer_nid`, `nid_no`), not inside `nidhi`. */
+const PII_KEY =
+  /email|phone|mobile|whatsapp|contact|address|national_id|(^|[^a-z])nid([^a-z]|$)|.name$/i;
 
 function hasPiiKey(body: unknown): boolean {
   if (Array.isArray(body)) return body.some(hasPiiKey);
