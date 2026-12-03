@@ -82,6 +82,24 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - Subscriber `src/subscribers/search-sync.ts` re-indexes affected products on product, variant (price), category and inventory events. Failures are logged (`[search] sync failed`), never thrown.
 - Never indexed: cost, margin, exact stock counts. Store product reads return `stock_state` (+ `low_stock_qty` only when low) and never `inventory_quantity` (`src/lib/store-stock.ts`).
 
+## Shop settings (#367, #627)
+
+- Module `shop_settings` (service `getSetting(key)` → the validated value or `null`): keys `business`, `stock`, `demand`, `checkout`, `tax`, `order_alerts`. Schemas and seed defaults: `packages/clients/src/settings.ts`; contract: data-model.md §2.8.
+- `pnpm seed` writes the first values from `clients/<id>/client.json`; existing keys are never overwritten.
+- Admin: `GET /admin/settings/:key` → `{key, value}`, `POST /admin/settings/:key {value}` (whole value, validated, audited). `tax` is Owner only and updates Medusa's VAT rate and the BDT tax-inclusive preference in the same workflow; Content & SEO may save `business` when only `highlights` change.
+- Store: `GET /store/settings/business` → `{business}` (all public: never put secrets there); `GET /store/settings/storefront` → delivery fees from the shipping options.
+- A save of a storefront-visible key calls the storefront's `/api/revalidate` with tag `settings` (needs `STOREFRONT_URL` and `REVALIDATE_SECRET`; skipped with a warning otherwise).
+
+## Audit log (#294)
+
+- **Our writes** (roles, account on/off, cost, and settings next): the workflow ends with `recordAuditStep`. If the entry cannot be written, the workflow fails and the change is compensated (**fail-closed**). New workflows that change prices, stock, cost, settings or roles must end with this step.
+- **Core Medusa writes:** `auditCoreWrites` (after the guard on `/admin/*`, same path normalisation) logs every successful non-GET request when the handler sends its response (also if the client has disconnected). Prices (variant, product and variant batches, price lists), stock (single and batch levels: the go-live count), order and payment status (`order.update`, `order.cancel` …) and tax rates get **before → after** snapshots (`SNAPSHOTS` in `src/lib/audit/core-writes.ts`); batch entries also keep the request. Customer routes record only the changed field names. Other routes record the validated request body. A failed write is retried 3 times, then a minimal entry (`after: {_unstorable: true}`) is written; only if that fails too, `[audit] ALERT …` is logged (no values) (**fail-open**: the change already happened). Monitoring should alert on that line.
+- **Catalogue loader:** price and cost refreshes of existing products are written as `source: system` entries (`price.update`, `cost.update`, before → after).
+- **Deep paging** (offset + limit over 200) through customers or orders is logged as `customers.list_deep` / `orders.list_deep`.
+- Secrets are masked before storage: any key containing a word such as key, secret, token, pass…, credential, auth, signature, private, otp, pin, cvv, cookie or session (`isSecretKey`, split on `-`, `_` and camelCase). NUL characters are removed. `before` / `after` over 16 KB are cut and flagged `_truncated`.
+- Append-only: there is no update or delete route, and DB triggers reject `UPDATE`, `DELETE` and `TRUNCATE` on `audit_entry` (TRUNCATE only with the session setting `technova.audit_allow_truncate = on`, which only the integration-test cleanup sets). The migration's `down()` refuses to drop a log that has entries.
+- Read: `GET /admin/audit?action=price.&entity_id=…&from=…&to=…&limit=…&offset=…` (`audit.view`), newest first.
+
 ## Migrations and rollback
 
 - Every custom module (`src/modules/*/migrations`) has a reversible migration: `npx medusa db:rollback <module>` (e.g. `brand`) runs its `down()` and drops that module's tables.
