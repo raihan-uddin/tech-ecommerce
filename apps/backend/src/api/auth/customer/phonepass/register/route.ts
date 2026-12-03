@@ -1,7 +1,8 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { generateJwtTokenForAuthIdentity } from "@medusajs/medusa/api/auth/utils/generate-jwt-token";
-import type { RegisterBody } from "../../../../../lib/phonepass";
+import { normalizeBdMobile } from "../../../../../lib/bd-mobile";
+import { customerHasPhone, type RegisterBody } from "../../../../../lib/phonepass";
 import { PHONE_TAKEN, PHONEPASS } from "../../../../../modules/auth-phonepass/policy";
 
 /**
@@ -13,6 +14,18 @@ import { PHONE_TAKEN, PHONEPASS } from "../../../../../modules/auth-phonepass/po
  * customer with it (POST /store/customers), then logs in.
  */
 export const POST = async (req: MedusaRequest<RegisterBody>, res: MedusaResponse) => {
+  const taken = () =>
+    res.status(409).json({
+      type: "conflict",
+      code: PHONE_TAKEN,
+      message: "This mobile number is already registered.",
+    });
+  // A customer of another login type (or added by staff) may already have the number.
+  const phone = normalizeBdMobile(req.validatedBody.phone);
+  if (phone && (await customerHasPhone(req.scope, phone, undefined))) {
+    taken();
+    return;
+  }
   const { success, error, authIdentity } = await req.scope
     .resolve(Modules.AUTH)
     .register(PHONEPASS, {
@@ -24,11 +37,7 @@ export const POST = async (req: MedusaRequest<RegisterBody>, res: MedusaResponse
     });
   if (!success || !authIdentity) {
     if (error === PHONE_TAKEN) {
-      res.status(409).json({
-        type: "conflict",
-        code: PHONE_TAKEN,
-        message: "This mobile number is already registered.",
-      });
+      taken();
       return;
     }
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "Could not register with these details.");

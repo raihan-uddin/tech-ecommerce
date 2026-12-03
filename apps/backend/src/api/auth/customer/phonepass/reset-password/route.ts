@@ -57,6 +57,14 @@ async function sendResetLink(scope: MedusaContainer, body: ResetBody) {
     return;
   }
 
+  // Fail closed: a link to the localhost fallback would be useless or point somewhere wrong.
+  if (!process.env.STOREFRONT_URL && process.env.NODE_ENV === "production") {
+    scope
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .error("phonepass reset: STOREFRONT_URL is not set; no link sent");
+    return;
+  }
+
   const { jti } = await scope.resolve(Modules.AUTH).createPasswordResetToken({
     provider: PHONEPASS,
     entity_id: account.phone,

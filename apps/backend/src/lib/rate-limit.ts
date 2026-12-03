@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import Redis from "ioredis";
 
@@ -103,7 +103,18 @@ export function resetRateLimits() {
   memory.clear();
 }
 
-const digest = (v: string) => createHash("sha256").update(v).digest("hex").slice(0, 32);
+let keySecret: Buffer | undefined;
+/**
+ * Keyed hash of an identifier, so a Redis dump cannot be matched against the small space of
+ * BD mobile numbers. The key is derived from COOKIE_SECRET (required in production by
+ * medusa-config.ts; "local-dev-only" there in dev and tests).
+ */
+const digest = (v: string) => {
+  keySecret ??= createHash("sha256")
+    .update(`technova:rate-limit:${process.env.COOKIE_SECRET || "local-dev-only"}`)
+    .digest();
+  return createHmac("sha256", keySecret).update(v).digest("hex").slice(0, 32);
+};
 
 export function rateLimit(opts: RateLimit) {
   return async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {

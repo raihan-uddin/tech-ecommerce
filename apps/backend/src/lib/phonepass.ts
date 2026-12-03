@@ -128,16 +128,32 @@ export async function phonepassLogin(
   return ai.provider_identities?.find((p) => p.provider === PHONEPASS)?.entity_id;
 }
 
-/** True when another account (phonepass login or a customer account) has this number. */
-async function phoneTaken(scope: MedusaContainer, phone: string, self: string | undefined) {
-  const account = await findAccount(scope, phone);
-  if (account && account.customerId !== self) return true;
+/** True when a customer account other than `self` has this number (any login type). */
+export async function customerHasPhone(
+  scope: MedusaContainer,
+  phone: string,
+  self: string | undefined,
+) {
   const customers = await scope
     .resolve(Modules.CUSTOMER)
     // `phone` is a real customer column but missing from FilterableCustomerProps.
     .listCustomers({ phone, has_account: true } as { has_account: boolean }, { select: ["id"] });
   return customers.some((c) => c.id !== self);
 }
+
+/** True when another account (phonepass login or a customer account) has this number. */
+async function phoneTaken(scope: MedusaContainer, phone: string, self: string | undefined) {
+  const account = await findAccount(scope, phone);
+  if (account && account.customerId !== self) return true;
+  return customerHasPhone(scope, phone, self);
+}
+
+const phoneTakenAnswer = (res: MedusaResponse) =>
+  res.status(409).json({
+    type: "conflict",
+    code: PHONE_TAKEN,
+    message: "This mobile number is already registered.",
+  });
 
 /**
  * POST /store/customers and /store/customers/me: one account per mobile number. A phonepass
@@ -170,23 +186,27 @@ export async function customerPhoneGuard(
 
   let phone = given;
   if (login) {
-    if (given && given !== login) {
+    // Another number, or clearing it (null / ""), is refused: the number is the login.
+    if ((given && given !== login) || ("phone" in body && given === undefined)) {
       res.status(400).json({
         type: "invalid_data",
         message: "The mobile number is your login. Ask the shop to change it.",
       });
       return;
     }
-    if (creating) phone = login;
+    if (creating) {
+      // A customer (of another login type, or added by staff) may already have this number.
+      if (await customerHasPhone(req.scope, login, undefined)) {
+        phoneTakenAnswer(res);
+        return;
+      }
+      phone = login;
+    }
   } else if (
     given &&
     (await phoneTaken(req.scope, given, req.auth_context.actor_id || undefined))
   ) {
-    res.status(409).json({
-      type: "conflict",
-      code: PHONE_TAKEN,
-      message: "This mobile number is already registered.",
-    });
+    phoneTakenAnswer(res);
     return;
   }
   if (phone) {
