@@ -283,6 +283,12 @@ export default defineMiddlewares({
       middlewares: [authenticate("customer", ["session", "bearer"])],
     },
     {
+      // Own orders only (#345): the route also checks the order's customer.
+      matcher: "/store/orders/:id/invoice.pdf",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
       matcher: "/admin/demand/alerts/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateAlertBody)],
