@@ -1,0 +1,222 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { contactLines, fulfilmentType } from "../email/order-emails";
+import type { Locale } from "../email/templates";
+import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
+
+/**
+ * What one printed invoice shows (#345). Built from the order and from `shop_settings`
+ * (`business`, `tax`) at print time: no business detail is typed into the template.
+ */
+export type InvoiceData = {
+  seller: {
+    name: string;
+    legal_name: string | null;
+    address: string | null;
+    hotline: string | null;
+    email: string | null;
+    /** `trade_licence` is always listed (null prints a dash); the other ids only when set. */
+    legal: { id: LegalId; value: string | null }[];
+  };
+  /** The order's display number: invoice no. and order no. are the same number. */
+  number: number;
+  date: string;
+  customer: { name: string | null; phone: string | null; email: string | null };
+  /** Delivery address, one line; null for store pickup. */
+  address: string | null;
+  fulfilment: "delivery" | "pickup";
+  payment: "cod" | "showroom" | "other";
+  items: {
+    title: string;
+    sku: string | null;
+    quantity: number;
+    unit_price: number;
+    total: number;
+  }[];
+  subtotal: number;
+  discount: number;
+  shipping: number;
+  /** null when the shop's VAT rate is 0: the invoice then has no VAT line. */
+  vat: { rate_pct: number; amount: number; included: boolean } | null;
+  total: number;
+};
+
+export type LegalId = "trade_licence" | "tin" | "bin" | "dbid";
+const LEGAL_IDS: LegalId[] = ["trade_licence", "tin", "bin", "dbid"];
+
+type L10n = { en?: string; bn?: string } | null | undefined;
+export type BusinessSetting = Parameters<typeof contactLines>[0] & {
+  trading_name?: L10n;
+  legal_name?: string | null;
+  short_name?: string | null;
+  emails?: { info?: string | null; support?: string | null } | null;
+  legal?: Partial<Record<LegalId, string | null>> | null;
+};
+export type TaxSetting = { vat_rate_pct?: number; prices_include_tax?: boolean } | null;
+
+export type InvoiceOrder = {
+  id: string;
+  display_id: number;
+  created_at: string | Date;
+  email?: string | null;
+  customer_id?: string | null;
+  item_subtotal: number;
+  discount_total: number;
+  shipping_total: number;
+  tax_total: number;
+  total: number;
+  items?: {
+    title: string;
+    product_title?: string | null;
+    variant_title?: string | null;
+    variant_sku?: string | null;
+    quantity: number;
+    unit_price: number;
+    total: number;
+  }[];
+  shipping_address?: Record<string, string | null> | null;
+  shipping_methods?: { shipping_option_id?: string | null }[];
+  payment_collections?: { payment_sessions?: { provider_id: string }[] }[];
+};
+
+export const INVOICE_ORDER_FIELDS = [
+  "id",
+  "display_id",
+  "created_at",
+  "email",
+  "customer_id",
+  "item_subtotal",
+  "discount_total",
+  "shipping_total",
+  "tax_total",
+  "total",
+  "items.title",
+  "items.product_title",
+  "items.variant_title",
+  "items.variant_sku",
+  "items.quantity",
+  "items.unit_price",
+  "items.total",
+  "shipping_address.first_name",
+  "shipping_address.last_name",
+  "shipping_address.address_1",
+  "shipping_address.address_2",
+  "shipping_address.city",
+  "shipping_address.province",
+  "shipping_address.phone",
+  "shipping_methods.shipping_option_id",
+  "payment_collections.payment_sessions.provider_id",
+];
+
+const text = (v: string | null | undefined) => v?.trim() || null;
+
+/** The seller block in the invoice's language (Bangla falls back to English when empty). */
+export function sellerOf(b: BusinessSetting | null, locale: Locale): InvoiceData["seller"] {
+  const contact = contactLines(b, locale);
+  const name =
+    text(b?.trading_name?.[locale]) ??
+    text(b?.trading_name?.en) ??
+    text(b?.short_name) ??
+    text(b?.legal_name) ??
+    "";
+  const legalName = text(b?.legal_name);
+  return {
+    name,
+    legal_name: legalName !== name ? legalName : null,
+    address: contact.address,
+    hotline: contact.hotline,
+    email: text(b?.emails?.support) ?? text(b?.emails?.info),
+    legal: LEGAL_IDS.map((id) => ({ id, value: text(b?.legal?.[id]) })).filter(
+      (l) => l.id === "trade_licence" || l.value,
+    ),
+  };
+}
+
+export function invoiceOf(
+  order: InvoiceOrder,
+  fulfilment: "delivery" | "pickup",
+  business: BusinessSetting | null,
+  tax: TaxSetting,
+  locale: Locale,
+): InvoiceData {
+  const a = order.shipping_address ?? {};
+  const providers = (order.payment_collections ?? []).flatMap((c) =>
+    (c.payment_sessions ?? []).map((s) => s.provider_id),
+  );
+  const rate = Number(tax?.vat_rate_pct ?? 0);
+  return {
+    seller: sellerOf(business, locale),
+    number: order.display_id,
+    date: new Date(order.created_at).toISOString(),
+    customer: {
+      name: [a.first_name, a.last_name].filter(Boolean).join(" ") || null,
+      phone: text(a.phone),
+      email: text(order.email),
+    },
+    address:
+      fulfilment === "delivery"
+        ? [a.address_1, a.address_2, a.city, a.province].filter(Boolean).join(", ") || null
+        : null,
+    fulfilment,
+    payment: providers.includes(COD_PROVIDER)
+      ? "cod"
+      : providers.includes(SHOWROOM_PROVIDER)
+        ? "showroom"
+        : "other",
+    items: (order.items ?? []).map((i) => ({
+      title: [
+        i.product_title ?? i.title,
+        i.variant_title && i.variant_title !== "Default" ? i.variant_title : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      sku: text(i.variant_sku),
+      quantity: Number(i.quantity),
+      unit_price: Number(i.unit_price),
+      total: Number(i.total),
+    })),
+    subtotal: Number(order.item_subtotal),
+    discount: Number(order.discount_total),
+    shipping: Number(order.shipping_total),
+    vat:
+      rate > 0
+        ? { rate_pct: rate, amount: Number(order.tax_total), included: !!tax?.prices_include_tax }
+        : null,
+    total: Number(order.total),
+  };
+}
+
+/**
+ * Invoices for `orderIds`, in that order; an id with no order is left out. `customerId` limits
+ * the result to that customer's own orders (store route).
+ */
+export async function buildInvoices(
+  container: MedusaContainer,
+  orderIds: string[],
+  locale: Locale,
+  customerId?: string,
+): Promise<InvoiceData[]> {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: INVOICE_ORDER_FIELDS,
+    filters: { id: orderIds },
+  });
+  const orders = (data as unknown as InvoiceOrder[]).filter(
+    (o) => customerId === undefined || o.customer_id === customerId,
+  );
+  const settings = container.resolve<{ getSetting(key: string): Promise<unknown> }>(
+    "shop_settings",
+  );
+  const [business, tax] = (await Promise.all([
+    settings.getSetting("business"),
+    settings.getSetting("tax"),
+  ])) as [BusinessSetting | null, TaxSetting];
+  const byId = new Map(orders.map((o) => [o.id, o]));
+  const invoices: InvoiceData[] = [];
+  for (const id of orderIds) {
+    const order = byId.get(id);
+    if (!order) continue;
+    invoices.push(invoiceOf(order, await fulfilmentType(container, order), business, tax, locale));
+  }
+  return invoices;
+}
