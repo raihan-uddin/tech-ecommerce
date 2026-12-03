@@ -64,3 +64,18 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
 - Secrets live only in `/srv/<project>/.env` (mode 600) and the vault. Never in git, never in images.
 - Sandbox integration keys on staging, live keys on production only.
 - Never run destructive commands on production without the owner's go-ahead (`restore.sh`, `docker volume rm`, `down -v`).
+
+## Error tracking (#30)
+Unexpected server errors from the storefront and from Medusa (server and worker) go to a **Sentry-compatible** service. It is **off until `SENTRY_DSN` is set** in the env file.
+
+**Which service.** Use the **Sentry free plan** (hosted; nothing to run on the host). Self-hosted GlitchTip speaks the same protocol but needs its own web, worker, Postgres and Redis containers, which the 8 GB host has no room for (ADR 0006); its hosted free plan also works. Switching later = changing the DSN. Free-plan limits (events per month, one user, retention) are **unverified: read them at sign-up**. At most 30 events a minute leave each container, so an outage cannot use up a month's quota in one night.
+
+**Switch it on** (per installation; staging and production may share one project, events carry the environment):
+1. Create the account in the client's name and one project (platform: Node.js). Copy its DSN.
+2. Put `SENTRY_DSN=<dsn>` into `/srv/<project>/.env` and the vault, then deploy the current version again (containers pick up the new variable).
+3. Send a test event: `docker compose -p <project> -f /srv/<project>/releases/<v>/infra/compose.prod.yaml --env-file /srv/<project>/.env run --rm --no-deps medusa-server medusa exec ./src/scripts/error-tracking-test.js` (the same script as `pnpm --filter @technova/backend error-tracking:test` locally; **not yet run in the production image**). The event must show up in the dashboard with environment `<project>` and release `<v>`.
+4. In the service, keep the default "email me on a new issue" alert pointed at the on-call mailbox.
+
+**What is sent.** Only what `error-tracking.ts` builds: error type, message, stack frames, release tag, environment (the Compose project name), client id, and the route *pattern* (`/[locale]/checkout`, never the URL). Emails and phone-like numbers are removed from messages and messages are cut to 300 characters. Request bodies, headers, cookies, query strings, customers, IP addresses and log lines are never read. An address has no pattern to match, so the rule for code is: **never put customer data into an error message; name the field, not its value.**
+
+**What is reported.** Storefront: errors thrown on the server while rendering a page or running a route handler or server action (`onRequestError`). Backend: every error-level log line (a request ending in 5xx, a failed job, subscriber or workflow step); 4xx answers are not errors. **Not reported:** errors that happen only in the visitor's browser (no tag, no third-party request and no DSN in the page), and a process that crashes outright (see `docker compose logs` and the uptime monitor). Storefront stack frames point into the built bundles (no source maps are uploaded); type, message and route are readable.

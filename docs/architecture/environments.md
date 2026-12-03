@@ -66,7 +66,7 @@ Three layers (ADR 0004): `clients/tmebd/` in git → **server env file** (boot s
 | `CLOUDFLARED_TOKEN` | cloudflared | tunnel for this environment only |
 | `BACKUP_R2_*`, `BACKUP_AGE_RECIPIENT` | backup cron | write-only token on `tmebd-backups`; the age **private** key is held by the owner off-server |
 | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | first install only | used once by `medusa user` (§4.2), then removed from the file |
-| `SENTRY_DSN` or `GLITCHTIP_DSN`, `HEARTBEAT_URL` | apps, backup | free tiers (§6) |
+| `SENTRY_DSN` (Sentry or GlitchTip; empty = off), `HEARTBEAT_URL` | apps, backup | free tiers (§6) |
 
 `.env.example` in git lists every variable with a dummy value (#2). gitleaks runs in CI and as a pre-commit hook (#124).
 
@@ -121,7 +121,7 @@ flowchart LR
 | Need | Tool | Notes |
 |---|---|---|
 | Uptime + heartbeat | a free uptime service (e.g. UptimeRobot or Better Stack free) | home, PDP, `/health`, backup heartbeat. **Free-tier limits unverified.** |
-| Errors | Sentry free tier, or self-hosted GlitchTip if the free tier is too small | storefront + backend. **Unverified** quota. |
+| Errors | Sentry free tier (any Sentry-compatible service works: GlitchTip if the free tier is too small) | storefront + backend, server side, no personal data (`infra/README.md` "Error tracking"). **Unverified** quota. |
 | Host metrics + logs | `docker stats`, Compose logs with rotation, a small cron that alerts on disk > 80 % and on container restarts | Prometheus/Grafana left out at launch |
 | Job failures | the worker logs failed jobs and emails the Owner via the email connector | #31 |
 
