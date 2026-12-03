@@ -1,0 +1,1978 @@
+{
+  "fnv1a": "a18d7d8f",
+  "format": "technova/figma-variables-export@1",
+  "source": {
+    "fileKey": "XlHxTqtXj2tf95Hhx6WPWV",
+    "designSystemPage": "47:19608",
+    "script": "packages/tokens/figma/export-variables.js"
+  },
+  "counts": {
+    "collections": 2,
+    "variables": 63,
+    "textStyles": 11,
+    "effectStyles": 0,
+    "paintStyles": 0,
+    "gridStyles": 0
+  },
+  "collections": [
+    {
+      "id": "VariableCollectionId:167:2",
+      "name": "Appearance",
+      "defaultModeId": "167:0",
+      "modes": [
+        {
+          "modeId": "167:0",
+          "name": "Light"
+        },
+        {
+          "modeId": "167:1",
+          "name": "Dark"
+        }
+      ],
+      "variables": [
+        {
+          "id": "VariableID:167:26",
+          "name": "appearance/border/default",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Light": {
+              "alias": "_light/border/default",
+              "id": "VariableID:167:24"
+            },
+            "Dark": {
+              "alias": "_dark/border/default",
+              "id": "VariableID:167:25"
+            }
+          }
+        },
+        {
+          "id": "VariableID:167:29",
+          "name": "appearance/border/strong",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Light": {
+              "alias": "_light/border/strong",
+              "id": "VariableID:167:27"
+            },
+            "Dark": {
+              "alias": "_dark/border/strong",
+              "id": "VariableID:167:28"
+            }
+          }
+        },
+        {
+          "id": "VariableID:167:35",
+          "name": "appearance/brand/accent-soft",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Light": {
+              "alias": "_light/brand/accent-soft",
+              "id": "VariableID:167:33"
+            },
+            "Dark": {
+              "alias": "_dark/brand/accent-soft",
+              "id": "VariableID:167:34"
+            }
+          }
+        },
+        {
+          "id": "VariableID:167:41",
+          "name": "appearance/brand/accent-text",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Light": {
+              "alias": "_light/brand/accent-text",
+              "id": "VariableID:167:39"
+            },
+            "Dark": {
+              "alias": "_dark/brand/accent-text",
+              "id": "VariableID:167:40"
+            }
+          }
+        },
+        {
+          "id": "VariableID:167:32",
+          "name": "appearance/brand/primary-soft",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Light": {
+              "alias": "_light/brand/primary-soft",
+              "id": "VariableID:167:30"
+            },
+            "Dark": {
+              "alias": "_dark/brand/primary-soft",
+              "id": "VariableID:167:31"
+            }
+          }
+        },
+        {
+          "id": "VariableID:167:38",
+          "name": "appearance/brand/primary-text",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Light": {
+              "alias": "_light/brand/primary-text",
+              "id": "VariableID:167:36"
+            },
+            "Dark": {
+              "alias": "_dark/brand/primary-text",
+              "id": "VariableID:167:37"
+            }
+          }
+        },
+        {
+          "id": "VariableID:167:8",
+          "name": "appearance/surface/card",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Light": {
+              "alias": "_light/surface/card",
+              "id": "VariableID:167:6"
+            },
+            "Dark": {
+              "alias": "_dark/surface/card",
+              "id": "VariableID:167:7"
+            }
+          }
+        },
+        {
+          "id": "VariableID:167:11",
+          "name": "appearance/surface/dark",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Light": {
+              "alias": "_light/surface/dark",
+              "id": "VariableID:167:9"
+            },
+            "Dark": {
+              "alias": "_dark/surface/dark",
+              "id": "VariableID:167:10"
+            }
+          }
+        },
+        {
+          "id": "VariableID:167:14",
+          "name": "appearance/surface/dark-2",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Light": {
+              "alias": "_light/surface/dark-2",
+              "id": "VariableID:167:12"
+            },
+            "Dark": {
+              "alias": "_dark/surface/dark-2",
+              "id": "VariableID:167:13"
+            }
+          }
+        },
+        {
+          "id": "VariableID:167:5",
+          "name": "appearance/surface/page",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Light": {
+              "alias": "_light/surface/page",
+              "id": "VariableID:167:3"
+            },
+            "Dark": {
+              "alias": "_dark/surface/page",
+              "id": "VariableID:167:4"
+            }
+          }
+        },
+        {
+          "id": "VariableID:167:23",
+          "name": "appearance/text/muted",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Light": {
+              "alias": "_light/text/muted",
+              "id": "VariableID:167:21"
+            },
+            "Dark": {
+              "alias": "_dark/text/muted",
+              "id": "VariableID:167:22"
+            }
+          }
+        },
+        {
+          "id": "VariableID:167:17",
+          "name": "appearance/text/primary",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Light": {
+              "alias": "_light/text/primary",
+              "id": "VariableID:167:15"
+            },
+            "Dark": {
+              "alias": "_dark/text/primary",
+              "id": "VariableID:167:16"
+            }
+          }
+        },
+        {
+          "id": "VariableID:167:20",
+          "name": "appearance/text/secondary",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Light": {
+              "alias": "_light/text/secondary",
+              "id": "VariableID:167:18"
+            },
+            "Dark": {
+              "alias": "_dark/text/secondary",
+              "id": "VariableID:167:19"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "VariableCollectionId:2:4",
+      "name": "Theme Colors",
+      "defaultModeId": "2:0",
+      "modes": [
+        {
+          "modeId": "2:0",
+          "name": "Theme 1 · Blue + Orange"
+        },
+        {
+          "modeId": "17:0",
+          "name": "Theme 2 · Emerald + Amber"
+        },
+        {
+          "modeId": "17:1",
+          "name": "Theme 3 · Crimson + Sky"
+        },
+        {
+          "modeId": "17:2",
+          "name": "Theme 4 · Yellow + Black"
+        },
+        {
+          "modeId": "17:3",
+          "name": "Theme 5 · Violet + Pink"
+        },
+        {
+          "modeId": "56:0",
+          "name": "Client · The Mihan Engineer’s"
+        },
+        {
+          "modeId": "56:1",
+          "name": "Client · Arvex Technologies"
+        },
+        {
+          "modeId": "77:0",
+          "name": "Mihan · Option 2 · Blue + Amber"
+        },
+        {
+          "modeId": "77:1",
+          "name": "Mihan · Option 3 · Navy + Green"
+        },
+        {
+          "modeId": "77:2",
+          "name": "Arvex · Option 2 · Navy + Amber"
+        }
+      ],
+      "variables": [
+        {
+          "id": "VariableID:167:25",
+          "name": "_dark/border/default",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#243049",
+            "Theme 2 · Emerald + Amber": "#243049",
+            "Theme 3 · Crimson + Sky": "#243049",
+            "Theme 4 · Yellow + Black": "#243049",
+            "Theme 5 · Violet + Pink": "#243049",
+            "Client · The Mihan Engineer’s": "#243049",
+            "Client · Arvex Technologies": "#243049",
+            "Mihan · Option 2 · Blue + Amber": "#243049",
+            "Mihan · Option 3 · Navy + Green": "#243049",
+            "Arvex · Option 2 · Navy + Amber": "#243049"
+          }
+        },
+        {
+          "id": "VariableID:167:28",
+          "name": "_dark/border/strong",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#334155",
+            "Theme 2 · Emerald + Amber": "#334155",
+            "Theme 3 · Crimson + Sky": "#334155",
+            "Theme 4 · Yellow + Black": "#334155",
+            "Theme 5 · Violet + Pink": "#334155",
+            "Client · The Mihan Engineer’s": "#334155",
+            "Client · Arvex Technologies": "#334155",
+            "Mihan · Option 2 · Blue + Amber": "#334155",
+            "Mihan · Option 3 · Navy + Green": "#334155",
+            "Arvex · Option 2 · Navy + Amber": "#334155"
+          }
+        },
+        {
+          "id": "VariableID:167:34",
+          "name": "_dark/brand/accent-soft",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#3D2323",
+            "Theme 2 · Emerald + Amber": "#493A23",
+            "Theme 3 · Crimson + Sky": "#0F2D47",
+            "Theme 4 · Yellow + Black": "#131A29",
+            "Theme 5 · Violet + Pink": "#431D3C",
+            "Client · The Mihan Engineer’s": "#1C2333",
+            "Client · Arvex Technologies": "#11192B",
+            "Mihan · Option 2 · Blue + Amber": "#493A23",
+            "Mihan · Option 3 · Navy + Green": "#0F3135",
+            "Arvex · Option 2 · Navy + Amber": "#493A23"
+          }
+        },
+        {
+          "id": "VariableID:167:40",
+          "name": "_dark/brand/accent-text",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#CE673D",
+            "Theme 2 · Emerald + Amber": "#F59E0B",
+            "Theme 3 · Crimson + Sky": "#3F8DB8",
+            "Theme 4 · Yellow + Black": "#FACC15",
+            "Theme 5 · Violet + Pink": "#E25292",
+            "Client · The Mihan Engineer’s": "#4587E6",
+            "Client · Arvex Technologies": "#5E80E9",
+            "Mihan · Option 2 · Blue + Amber": "#F59E0B",
+            "Mihan · Option 3 · Navy + Green": "#369379",
+            "Arvex · Option 2 · Navy + Amber": "#F59E0B"
+          }
+        },
+        {
+          "id": "VariableID:167:31",
+          "name": "_dark/brand/primary-soft",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#152654",
+            "Theme 2 · Emerald + Amber": "#0F3135",
+            "Theme 3 · Crimson + Sky": "#3C182E",
+            "Theme 4 · Yellow + Black": "#4A4525",
+            "Theme 5 · Violet + Pink": "#291D54",
+            "Client · The Mihan Engineer’s": "#142D56",
+            "Client · Arvex Technologies": "#162756",
+            "Mihan · Option 2 · Blue + Amber": "#142D56",
+            "Mihan · Option 3 · Navy + Green": "#142D56",
+            "Arvex · Option 2 · Navy + Amber": "#162756"
+          }
+        },
+        {
+          "id": "VariableID:167:37",
+          "name": "_dark/brand/primary-text",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#5C80E3",
+            "Theme 2 · Emerald + Amber": "#369379",
+            "Theme 3 · Crimson + Sky": "#D35E7A",
+            "Theme 4 · Yellow + Black": "#FACC15",
+            "Theme 5 · Violet + Pink": "#9C6DE5",
+            "Client · The Mihan Engineer’s": "#4587E6",
+            "Client · Arvex Technologies": "#5E80E9",
+            "Mihan · Option 2 · Blue + Amber": "#4587E6",
+            "Mihan · Option 3 · Navy + Green": "#4587E6",
+            "Arvex · Option 2 · Navy + Amber": "#5E80E9"
+          }
+        },
+        {
+          "id": "VariableID:167:7",
+          "name": "_dark/surface/card",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#131A2A",
+            "Theme 2 · Emerald + Amber": "#131A2A",
+            "Theme 3 · Crimson + Sky": "#131A2A",
+            "Theme 4 · Yellow + Black": "#131A2A",
+            "Theme 5 · Violet + Pink": "#131A2A",
+            "Client · The Mihan Engineer’s": "#131A2A",
+            "Client · Arvex Technologies": "#131A2A",
+            "Mihan · Option 2 · Blue + Amber": "#131A2A",
+            "Mihan · Option 3 · Navy + Green": "#131A2A",
+            "Arvex · Option 2 · Navy + Amber": "#131A2A"
+          }
+        },
+        {
+          "id": "VariableID:167:10",
+          "name": "_dark/surface/dark",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#070B14",
+            "Theme 2 · Emerald + Amber": "#070B14",
+            "Theme 3 · Crimson + Sky": "#070B14",
+            "Theme 4 · Yellow + Black": "#070B14",
+            "Theme 5 · Violet + Pink": "#070B14",
+            "Client · The Mihan Engineer’s": "#070B14",
+            "Client · Arvex Technologies": "#070B14",
+            "Mihan · Option 2 · Blue + Amber": "#070B14",
+            "Mihan · Option 3 · Navy + Green": "#070B14",
+            "Arvex · Option 2 · Navy + Amber": "#070B14"
+          }
+        },
+        {
+          "id": "VariableID:167:13",
+          "name": "_dark/surface/dark-2",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#0E1424",
+            "Theme 2 · Emerald + Amber": "#0E1424",
+            "Theme 3 · Crimson + Sky": "#0E1424",
+            "Theme 4 · Yellow + Black": "#0E1424",
+            "Theme 5 · Violet + Pink": "#0E1424",
+            "Client · The Mihan Engineer’s": "#0E1424",
+            "Client · Arvex Technologies": "#0E1424",
+            "Mihan · Option 2 · Blue + Amber": "#0E1424",
+            "Mihan · Option 3 · Navy + Green": "#0E1424",
+            "Arvex · Option 2 · Navy + Amber": "#0E1424"
+          }
+        },
+        {
+          "id": "VariableID:167:4",
+          "name": "_dark/surface/page",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#0B0F1A",
+            "Theme 2 · Emerald + Amber": "#0B0F1A",
+            "Theme 3 · Crimson + Sky": "#0B0F1A",
+            "Theme 4 · Yellow + Black": "#0B0F1A",
+            "Theme 5 · Violet + Pink": "#0B0F1A",
+            "Client · The Mihan Engineer’s": "#0B0F1A",
+            "Client · Arvex Technologies": "#0B0F1A",
+            "Mihan · Option 2 · Blue + Amber": "#0B0F1A",
+            "Mihan · Option 3 · Navy + Green": "#0B0F1A",
+            "Arvex · Option 2 · Navy + Amber": "#0B0F1A"
+          }
+        },
+        {
+          "id": "VariableID:167:22",
+          "name": "_dark/text/muted",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#94A3B8",
+            "Theme 2 · Emerald + Amber": "#94A3B8",
+            "Theme 3 · Crimson + Sky": "#94A3B8",
+            "Theme 4 · Yellow + Black": "#94A3B8",
+            "Theme 5 · Violet + Pink": "#94A3B8",
+            "Client · The Mihan Engineer’s": "#94A3B8",
+            "Client · Arvex Technologies": "#94A3B8",
+            "Mihan · Option 2 · Blue + Amber": "#94A3B8",
+            "Mihan · Option 3 · Navy + Green": "#94A3B8",
+            "Arvex · Option 2 · Navy + Amber": "#94A3B8"
+          }
+        },
+        {
+          "id": "VariableID:167:16",
+          "name": "_dark/text/primary",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#F1F5F9",
+            "Theme 2 · Emerald + Amber": "#F1F5F9",
+            "Theme 3 · Crimson + Sky": "#F1F5F9",
+            "Theme 4 · Yellow + Black": "#F1F5F9",
+            "Theme 5 · Violet + Pink": "#F1F5F9",
+            "Client · The Mihan Engineer’s": "#F1F5F9",
+            "Client · Arvex Technologies": "#F1F5F9",
+            "Mihan · Option 2 · Blue + Amber": "#F1F5F9",
+            "Mihan · Option 3 · Navy + Green": "#F1F5F9",
+            "Arvex · Option 2 · Navy + Amber": "#F1F5F9"
+          }
+        },
+        {
+          "id": "VariableID:167:19",
+          "name": "_dark/text/secondary",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#CBD5E1",
+            "Theme 2 · Emerald + Amber": "#CBD5E1",
+            "Theme 3 · Crimson + Sky": "#CBD5E1",
+            "Theme 4 · Yellow + Black": "#CBD5E1",
+            "Theme 5 · Violet + Pink": "#CBD5E1",
+            "Client · The Mihan Engineer’s": "#CBD5E1",
+            "Client · Arvex Technologies": "#CBD5E1",
+            "Mihan · Option 2 · Blue + Amber": "#CBD5E1",
+            "Mihan · Option 3 · Navy + Green": "#CBD5E1",
+            "Arvex · Option 2 · Navy + Amber": "#CBD5E1"
+          }
+        },
+        {
+          "id": "VariableID:167:24",
+          "name": "_light/border/default",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#E2E8F0",
+            "Theme 2 · Emerald + Amber": "#E2E8F0",
+            "Theme 3 · Crimson + Sky": "#E2E8F0",
+            "Theme 4 · Yellow + Black": "#E2E8F0",
+            "Theme 5 · Violet + Pink": "#E2E8F0",
+            "Client · The Mihan Engineer’s": "#E2E8F0",
+            "Client · Arvex Technologies": "#E2E8F0",
+            "Mihan · Option 2 · Blue + Amber": "#E2E8F0",
+            "Mihan · Option 3 · Navy + Green": "#E2E8F0",
+            "Arvex · Option 2 · Navy + Amber": "#E2E8F0"
+          }
+        },
+        {
+          "id": "VariableID:167:27",
+          "name": "_light/border/strong",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#CBD5E1",
+            "Theme 2 · Emerald + Amber": "#CBD5E1",
+            "Theme 3 · Crimson + Sky": "#CBD5E1",
+            "Theme 4 · Yellow + Black": "#CBD5E1",
+            "Theme 5 · Violet + Pink": "#CBD5E1",
+            "Client · The Mihan Engineer’s": "#CBD5E1",
+            "Client · Arvex Technologies": "#CBD5E1",
+            "Mihan · Option 2 · Blue + Amber": "#CBD5E1",
+            "Mihan · Option 3 · Navy + Green": "#CBD5E1",
+            "Arvex · Option 2 · Navy + Amber": "#CBD5E1"
+          }
+        },
+        {
+          "id": "VariableID:167:33",
+          "name": "_light/brand/accent-soft",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#FFEDD5",
+            "Theme 2 · Emerald + Amber": "#FEF3C7",
+            "Theme 3 · Crimson + Sky": "#E0F2FE",
+            "Theme 4 · Yellow + Black": "#E5E7EB",
+            "Theme 5 · Violet + Pink": "#FCE7F3",
+            "Client · The Mihan Engineer’s": "#E5E7EB",
+            "Client · Arvex Technologies": "#E6E9F2",
+            "Mihan · Option 2 · Blue + Amber": "#FEF3C7",
+            "Mihan · Option 3 · Navy + Green": "#D1FAE5",
+            "Arvex · Option 2 · Navy + Amber": "#FEF3C7"
+          }
+        },
+        {
+          "id": "VariableID:167:39",
+          "name": "_light/brand/accent-text",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#C2410C",
+            "Theme 2 · Emerald + Amber": "#B45309",
+            "Theme 3 · Crimson + Sky": "#0369A1",
+            "Theme 4 · Yellow + Black": "#111827",
+            "Theme 5 · Violet + Pink": "#BE185D",
+            "Client · The Mihan Engineer’s": "#374151",
+            "Client · Arvex Technologies": "#0B1530",
+            "Mihan · Option 2 · Blue + Amber": "#B45309",
+            "Mihan · Option 3 · Navy + Green": "#047857",
+            "Arvex · Option 2 · Navy + Amber": "#B45309"
+          }
+        },
+        {
+          "id": "VariableID:167:30",
+          "name": "_light/brand/primary-soft",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#DBEAFE",
+            "Theme 2 · Emerald + Amber": "#D1FAE5",
+            "Theme 3 · Crimson + Sky": "#FFE4E6",
+            "Theme 4 · Yellow + Black": "#FEF9C3",
+            "Theme 5 · Violet + Pink": "#EDE9FE",
+            "Client · The Mihan Engineer’s": "#DCEBFC",
+            "Client · Arvex Technologies": "#E3EAFF",
+            "Mihan · Option 2 · Blue + Amber": "#DCEBFC",
+            "Mihan · Option 3 · Navy + Green": "#DCEBFC",
+            "Arvex · Option 2 · Navy + Amber": "#E3EAFF"
+          }
+        },
+        {
+          "id": "VariableID:167:36",
+          "name": "_light/brand/primary-text",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#1D4ED8",
+            "Theme 2 · Emerald + Amber": "#047857",
+            "Theme 3 · Crimson + Sky": "#BE123C",
+            "Theme 4 · Yellow + Black": "#A16207",
+            "Theme 5 · Violet + Pink": "#6D28D9",
+            "Client · The Mihan Engineer’s": "#1462C9",
+            "Client · Arvex Technologies": "#1C44C9",
+            "Mihan · Option 2 · Blue + Amber": "#1462C9",
+            "Mihan · Option 3 · Navy + Green": "#1462C9",
+            "Arvex · Option 2 · Navy + Amber": "#1C44C9"
+          }
+        },
+        {
+          "id": "VariableID:167:6",
+          "name": "_light/surface/card",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#FFFFFF",
+            "Theme 2 · Emerald + Amber": "#FFFFFF",
+            "Theme 3 · Crimson + Sky": "#FFFFFF",
+            "Theme 4 · Yellow + Black": "#FFFFFF",
+            "Theme 5 · Violet + Pink": "#FFFFFF",
+            "Client · The Mihan Engineer’s": "#FFFFFF",
+            "Client · Arvex Technologies": "#FFFFFF",
+            "Mihan · Option 2 · Blue + Amber": "#FFFFFF",
+            "Mihan · Option 3 · Navy + Green": "#FFFFFF",
+            "Arvex · Option 2 · Navy + Amber": "#FFFFFF"
+          }
+        },
+        {
+          "id": "VariableID:167:9",
+          "name": "_light/surface/dark",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#0B1220",
+            "Theme 2 · Emerald + Amber": "#0B1220",
+            "Theme 3 · Crimson + Sky": "#0B1220",
+            "Theme 4 · Yellow + Black": "#0B1220",
+            "Theme 5 · Violet + Pink": "#0B1220",
+            "Client · The Mihan Engineer’s": "#0B1220",
+            "Client · Arvex Technologies": "#0B1220",
+            "Mihan · Option 2 · Blue + Amber": "#0B1220",
+            "Mihan · Option 3 · Navy + Green": "#0B1220",
+            "Arvex · Option 2 · Navy + Amber": "#0B1220"
+          }
+        },
+        {
+          "id": "VariableID:167:12",
+          "name": "_light/surface/dark-2",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#111A2E",
+            "Theme 2 · Emerald + Amber": "#111A2E",
+            "Theme 3 · Crimson + Sky": "#111A2E",
+            "Theme 4 · Yellow + Black": "#111A2E",
+            "Theme 5 · Violet + Pink": "#111A2E",
+            "Client · The Mihan Engineer’s": "#111A2E",
+            "Client · Arvex Technologies": "#111A2E",
+            "Mihan · Option 2 · Blue + Amber": "#111A2E",
+            "Mihan · Option 3 · Navy + Green": "#111A2E",
+            "Arvex · Option 2 · Navy + Amber": "#111A2E"
+          }
+        },
+        {
+          "id": "VariableID:167:3",
+          "name": "_light/surface/page",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#F3F5F9",
+            "Theme 2 · Emerald + Amber": "#F3F5F9",
+            "Theme 3 · Crimson + Sky": "#F3F5F9",
+            "Theme 4 · Yellow + Black": "#F3F5F9",
+            "Theme 5 · Violet + Pink": "#F3F5F9",
+            "Client · The Mihan Engineer’s": "#F3F5F9",
+            "Client · Arvex Technologies": "#F3F5F9",
+            "Mihan · Option 2 · Blue + Amber": "#F3F5F9",
+            "Mihan · Option 3 · Navy + Green": "#F3F5F9",
+            "Arvex · Option 2 · Navy + Amber": "#F3F5F9"
+          }
+        },
+        {
+          "id": "VariableID:167:21",
+          "name": "_light/text/muted",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#64748B",
+            "Theme 2 · Emerald + Amber": "#64748B",
+            "Theme 3 · Crimson + Sky": "#64748B",
+            "Theme 4 · Yellow + Black": "#64748B",
+            "Theme 5 · Violet + Pink": "#64748B",
+            "Client · The Mihan Engineer’s": "#64748B",
+            "Client · Arvex Technologies": "#64748B",
+            "Mihan · Option 2 · Blue + Amber": "#64748B",
+            "Mihan · Option 3 · Navy + Green": "#64748B",
+            "Arvex · Option 2 · Navy + Amber": "#64748B"
+          }
+        },
+        {
+          "id": "VariableID:167:15",
+          "name": "_light/text/primary",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#0F172A",
+            "Theme 2 · Emerald + Amber": "#0F172A",
+            "Theme 3 · Crimson + Sky": "#0F172A",
+            "Theme 4 · Yellow + Black": "#0F172A",
+            "Theme 5 · Violet + Pink": "#0F172A",
+            "Client · The Mihan Engineer’s": "#0F172A",
+            "Client · Arvex Technologies": "#0F172A",
+            "Mihan · Option 2 · Blue + Amber": "#0F172A",
+            "Mihan · Option 3 · Navy + Green": "#0F172A",
+            "Arvex · Option 2 · Navy + Amber": "#0F172A"
+          }
+        },
+        {
+          "id": "VariableID:167:18",
+          "name": "_light/text/secondary",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#475569",
+            "Theme 2 · Emerald + Amber": "#475569",
+            "Theme 3 · Crimson + Sky": "#475569",
+            "Theme 4 · Yellow + Black": "#475569",
+            "Theme 5 · Violet + Pink": "#475569",
+            "Client · The Mihan Engineer’s": "#475569",
+            "Client · Arvex Technologies": "#475569",
+            "Mihan · Option 2 · Blue + Amber": "#475569",
+            "Mihan · Option 3 · Navy + Green": "#475569",
+            "Arvex · Option 2 · Navy + Amber": "#475569"
+          }
+        },
+        {
+          "id": "VariableID:2:18",
+          "name": "border/default",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "STROKE_COLOR"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": {
+              "alias": "appearance/border/default",
+              "id": "VariableID:167:26"
+            },
+            "Theme 2 · Emerald + Amber": {
+              "alias": "appearance/border/default",
+              "id": "VariableID:167:26"
+            },
+            "Theme 3 · Crimson + Sky": {
+              "alias": "appearance/border/default",
+              "id": "VariableID:167:26"
+            },
+            "Theme 4 · Yellow + Black": {
+              "alias": "appearance/border/default",
+              "id": "VariableID:167:26"
+            },
+            "Theme 5 · Violet + Pink": {
+              "alias": "appearance/border/default",
+              "id": "VariableID:167:26"
+            },
+            "Client · The Mihan Engineer’s": {
+              "alias": "appearance/border/default",
+              "id": "VariableID:167:26"
+            },
+            "Client · Arvex Technologies": {
+              "alias": "appearance/border/default",
+              "id": "VariableID:167:26"
+            },
+            "Mihan · Option 2 · Blue + Amber": {
+              "alias": "appearance/border/default",
+              "id": "VariableID:167:26"
+            },
+            "Mihan · Option 3 · Navy + Green": {
+              "alias": "appearance/border/default",
+              "id": "VariableID:167:26"
+            },
+            "Arvex · Option 2 · Navy + Amber": {
+              "alias": "appearance/border/default",
+              "id": "VariableID:167:26"
+            }
+          }
+        },
+        {
+          "id": "VariableID:2:19",
+          "name": "border/strong",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "STROKE_COLOR"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": {
+              "alias": "appearance/border/strong",
+              "id": "VariableID:167:29"
+            },
+            "Theme 2 · Emerald + Amber": {
+              "alias": "appearance/border/strong",
+              "id": "VariableID:167:29"
+            },
+            "Theme 3 · Crimson + Sky": {
+              "alias": "appearance/border/strong",
+              "id": "VariableID:167:29"
+            },
+            "Theme 4 · Yellow + Black": {
+              "alias": "appearance/border/strong",
+              "id": "VariableID:167:29"
+            },
+            "Theme 5 · Violet + Pink": {
+              "alias": "appearance/border/strong",
+              "id": "VariableID:167:29"
+            },
+            "Client · The Mihan Engineer’s": {
+              "alias": "appearance/border/strong",
+              "id": "VariableID:167:29"
+            },
+            "Client · Arvex Technologies": {
+              "alias": "appearance/border/strong",
+              "id": "VariableID:167:29"
+            },
+            "Mihan · Option 2 · Blue + Amber": {
+              "alias": "appearance/border/strong",
+              "id": "VariableID:167:29"
+            },
+            "Mihan · Option 3 · Navy + Green": {
+              "alias": "appearance/border/strong",
+              "id": "VariableID:167:29"
+            },
+            "Arvex · Option 2 · Navy + Amber": {
+              "alias": "appearance/border/strong",
+              "id": "VariableID:167:29"
+            }
+          }
+        },
+        {
+          "id": "VariableID:2:8",
+          "name": "brand/accent",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#C2410C",
+            "Theme 2 · Emerald + Amber": "#F59E0B",
+            "Theme 3 · Crimson + Sky": "#0369A1",
+            "Theme 4 · Yellow + Black": "#111827",
+            "Theme 5 · Violet + Pink": "#DB2777",
+            "Client · The Mihan Engineer’s": "#374151",
+            "Client · Arvex Technologies": "#0B1530",
+            "Mihan · Option 2 · Blue + Amber": "#F59E0B",
+            "Mihan · Option 3 · Navy + Green": "#047857",
+            "Arvex · Option 2 · Navy + Amber": "#F59E0B"
+          }
+        },
+        {
+          "id": "VariableID:2:9",
+          "name": "brand/accent-soft",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": {
+              "alias": "appearance/brand/accent-soft",
+              "id": "VariableID:167:35"
+            },
+            "Theme 2 · Emerald + Amber": {
+              "alias": "appearance/brand/accent-soft",
+              "id": "VariableID:167:35"
+            },
+            "Theme 3 · Crimson + Sky": {
+              "alias": "appearance/brand/accent-soft",
+              "id": "VariableID:167:35"
+            },
+            "Theme 4 · Yellow + Black": {
+              "alias": "appearance/brand/accent-soft",
+              "id": "VariableID:167:35"
+            },
+            "Theme 5 · Violet + Pink": {
+              "alias": "appearance/brand/accent-soft",
+              "id": "VariableID:167:35"
+            },
+            "Client · The Mihan Engineer’s": {
+              "alias": "appearance/brand/accent-soft",
+              "id": "VariableID:167:35"
+            },
+            "Client · Arvex Technologies": {
+              "alias": "appearance/brand/accent-soft",
+              "id": "VariableID:167:35"
+            },
+            "Mihan · Option 2 · Blue + Amber": {
+              "alias": "appearance/brand/accent-soft",
+              "id": "VariableID:167:35"
+            },
+            "Mihan · Option 3 · Navy + Green": {
+              "alias": "appearance/brand/accent-soft",
+              "id": "VariableID:167:35"
+            },
+            "Arvex · Option 2 · Navy + Amber": {
+              "alias": "appearance/brand/accent-soft",
+              "id": "VariableID:167:35"
+            }
+          }
+        },
+        {
+          "id": "VariableID:17:5133",
+          "name": "brand/accent-text",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": {
+              "alias": "appearance/brand/accent-text",
+              "id": "VariableID:167:41"
+            },
+            "Theme 2 · Emerald + Amber": {
+              "alias": "appearance/brand/accent-text",
+              "id": "VariableID:167:41"
+            },
+            "Theme 3 · Crimson + Sky": {
+              "alias": "appearance/brand/accent-text",
+              "id": "VariableID:167:41"
+            },
+            "Theme 4 · Yellow + Black": {
+              "alias": "appearance/brand/accent-text",
+              "id": "VariableID:167:41"
+            },
+            "Theme 5 · Violet + Pink": {
+              "alias": "appearance/brand/accent-text",
+              "id": "VariableID:167:41"
+            },
+            "Client · The Mihan Engineer’s": {
+              "alias": "appearance/brand/accent-text",
+              "id": "VariableID:167:41"
+            },
+            "Client · Arvex Technologies": {
+              "alias": "appearance/brand/accent-text",
+              "id": "VariableID:167:41"
+            },
+            "Mihan · Option 2 · Blue + Amber": {
+              "alias": "appearance/brand/accent-text",
+              "id": "VariableID:167:41"
+            },
+            "Mihan · Option 3 · Navy + Green": {
+              "alias": "appearance/brand/accent-text",
+              "id": "VariableID:167:41"
+            },
+            "Arvex · Option 2 · Navy + Amber": {
+              "alias": "appearance/brand/accent-text",
+              "id": "VariableID:167:41"
+            }
+          }
+        },
+        {
+          "id": "VariableID:51:2",
+          "name": "brand/highlight",
+          "type": "COLOR",
+          "description": "CTA/badge colour on the dark header bar (brand/primary-dark).",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#F97316",
+            "Theme 2 · Emerald + Amber": "#F59E0B",
+            "Theme 3 · Crimson + Sky": "#38BDF8",
+            "Theme 4 · Yellow + Black": "#FACC15",
+            "Theme 5 · Violet + Pink": "#F472B6",
+            "Client · The Mihan Engineer’s": "#4FA3FF",
+            "Client · Arvex Technologies": "#5B8CFF",
+            "Mihan · Option 2 · Blue + Amber": "#FBBF24",
+            "Mihan · Option 3 · Navy + Green": "#34D399",
+            "Arvex · Option 2 · Navy + Amber": "#FBBF24"
+          }
+        },
+        {
+          "id": "VariableID:17:5131",
+          "name": "brand/on-accent",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#FFFFFF",
+            "Theme 2 · Emerald + Amber": "#1F2937",
+            "Theme 3 · Crimson + Sky": "#FFFFFF",
+            "Theme 4 · Yellow + Black": "#FFFFFF",
+            "Theme 5 · Violet + Pink": "#FFFFFF",
+            "Client · The Mihan Engineer’s": "#FFFFFF",
+            "Client · Arvex Technologies": "#FFFFFF",
+            "Mihan · Option 2 · Blue + Amber": "#1F2937",
+            "Mihan · Option 3 · Navy + Green": "#FFFFFF",
+            "Arvex · Option 2 · Navy + Amber": "#0B1530"
+          }
+        },
+        {
+          "id": "VariableID:51:3",
+          "name": "brand/on-highlight",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#111827",
+            "Theme 2 · Emerald + Amber": "#1F2937",
+            "Theme 3 · Crimson + Sky": "#0F172A",
+            "Theme 4 · Yellow + Black": "#111827",
+            "Theme 5 · Violet + Pink": "#1F2937",
+            "Client · The Mihan Engineer’s": "#0F172A",
+            "Client · Arvex Technologies": "#0B1530",
+            "Mihan · Option 2 · Blue + Amber": "#1F2937",
+            "Mihan · Option 3 · Navy + Green": "#0B1F3A",
+            "Arvex · Option 2 · Navy + Amber": "#0B1530"
+          }
+        },
+        {
+          "id": "VariableID:17:5130",
+          "name": "brand/on-primary",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#FFFFFF",
+            "Theme 2 · Emerald + Amber": "#FFFFFF",
+            "Theme 3 · Crimson + Sky": "#FFFFFF",
+            "Theme 4 · Yellow + Black": "#111827",
+            "Theme 5 · Violet + Pink": "#FFFFFF",
+            "Client · The Mihan Engineer’s": "#FFFFFF",
+            "Client · Arvex Technologies": "#FFFFFF",
+            "Mihan · Option 2 · Blue + Amber": "#FFFFFF",
+            "Mihan · Option 3 · Navy + Green": "#FFFFFF",
+            "Arvex · Option 2 · Navy + Amber": "#FFFFFF"
+          }
+        },
+        {
+          "id": "VariableID:2:5",
+          "name": "brand/primary",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#1D4ED8",
+            "Theme 2 · Emerald + Amber": "#047857",
+            "Theme 3 · Crimson + Sky": "#BE123C",
+            "Theme 4 · Yellow + Black": "#FACC15",
+            "Theme 5 · Violet + Pink": "#6D28D9",
+            "Client · The Mihan Engineer’s": "#1769E0",
+            "Client · Arvex Technologies": "#1F4FE0",
+            "Mihan · Option 2 · Blue + Amber": "#1769E0",
+            "Mihan · Option 3 · Navy + Green": "#1769E0",
+            "Arvex · Option 2 · Navy + Amber": "#1F4FE0"
+          }
+        },
+        {
+          "id": "VariableID:2:6",
+          "name": "brand/primary-dark",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#1E3A8A",
+            "Theme 2 · Emerald + Amber": "#064E3B",
+            "Theme 3 · Crimson + Sky": "#881337",
+            "Theme 4 · Yellow + Black": "#111827",
+            "Theme 5 · Violet + Pink": "#4C1D95",
+            "Client · The Mihan Engineer’s": "#2B2F36",
+            "Client · Arvex Technologies": "#0B1530",
+            "Mihan · Option 2 · Blue + Amber": "#0F2F5C",
+            "Mihan · Option 3 · Navy + Green": "#0B1F3A",
+            "Arvex · Option 2 · Navy + Amber": "#0B1530"
+          }
+        },
+        {
+          "id": "VariableID:2:7",
+          "name": "brand/primary-soft",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": {
+              "alias": "appearance/brand/primary-soft",
+              "id": "VariableID:167:32"
+            },
+            "Theme 2 · Emerald + Amber": {
+              "alias": "appearance/brand/primary-soft",
+              "id": "VariableID:167:32"
+            },
+            "Theme 3 · Crimson + Sky": {
+              "alias": "appearance/brand/primary-soft",
+              "id": "VariableID:167:32"
+            },
+            "Theme 4 · Yellow + Black": {
+              "alias": "appearance/brand/primary-soft",
+              "id": "VariableID:167:32"
+            },
+            "Theme 5 · Violet + Pink": {
+              "alias": "appearance/brand/primary-soft",
+              "id": "VariableID:167:32"
+            },
+            "Client · The Mihan Engineer’s": {
+              "alias": "appearance/brand/primary-soft",
+              "id": "VariableID:167:32"
+            },
+            "Client · Arvex Technologies": {
+              "alias": "appearance/brand/primary-soft",
+              "id": "VariableID:167:32"
+            },
+            "Mihan · Option 2 · Blue + Amber": {
+              "alias": "appearance/brand/primary-soft",
+              "id": "VariableID:167:32"
+            },
+            "Mihan · Option 3 · Navy + Green": {
+              "alias": "appearance/brand/primary-soft",
+              "id": "VariableID:167:32"
+            },
+            "Arvex · Option 2 · Navy + Amber": {
+              "alias": "appearance/brand/primary-soft",
+              "id": "VariableID:167:32"
+            }
+          }
+        },
+        {
+          "id": "VariableID:17:5132",
+          "name": "brand/primary-text",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": {
+              "alias": "appearance/brand/primary-text",
+              "id": "VariableID:167:38"
+            },
+            "Theme 2 · Emerald + Amber": {
+              "alias": "appearance/brand/primary-text",
+              "id": "VariableID:167:38"
+            },
+            "Theme 3 · Crimson + Sky": {
+              "alias": "appearance/brand/primary-text",
+              "id": "VariableID:167:38"
+            },
+            "Theme 4 · Yellow + Black": {
+              "alias": "appearance/brand/primary-text",
+              "id": "VariableID:167:38"
+            },
+            "Theme 5 · Violet + Pink": {
+              "alias": "appearance/brand/primary-text",
+              "id": "VariableID:167:38"
+            },
+            "Client · The Mihan Engineer’s": {
+              "alias": "appearance/brand/primary-text",
+              "id": "VariableID:167:38"
+            },
+            "Client · Arvex Technologies": {
+              "alias": "appearance/brand/primary-text",
+              "id": "VariableID:167:38"
+            },
+            "Mihan · Option 2 · Blue + Amber": {
+              "alias": "appearance/brand/primary-text",
+              "id": "VariableID:167:38"
+            },
+            "Mihan · Option 3 · Navy + Green": {
+              "alias": "appearance/brand/primary-text",
+              "id": "VariableID:167:38"
+            },
+            "Arvex · Option 2 · Navy + Amber": {
+              "alias": "appearance/brand/primary-text",
+              "id": "VariableID:167:38"
+            }
+          }
+        },
+        {
+          "id": "VariableID:2:21",
+          "name": "status/danger",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#DC2626",
+            "Theme 2 · Emerald + Amber": "#DC2626",
+            "Theme 3 · Crimson + Sky": "#DC2626",
+            "Theme 4 · Yellow + Black": "#DC2626",
+            "Theme 5 · Violet + Pink": "#DC2626",
+            "Client · The Mihan Engineer’s": "#DC2626",
+            "Client · Arvex Technologies": "#DC2626",
+            "Mihan · Option 2 · Blue + Amber": "#DC2626",
+            "Mihan · Option 3 · Navy + Green": "#DC2626",
+            "Arvex · Option 2 · Navy + Amber": "#DC2626"
+          }
+        },
+        {
+          "id": "VariableID:2:20",
+          "name": "status/success",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#16A34A",
+            "Theme 2 · Emerald + Amber": "#16A34A",
+            "Theme 3 · Crimson + Sky": "#16A34A",
+            "Theme 4 · Yellow + Black": "#16A34A",
+            "Theme 5 · Violet + Pink": "#16A34A",
+            "Client · The Mihan Engineer’s": "#16A34A",
+            "Client · Arvex Technologies": "#16A34A",
+            "Mihan · Option 2 · Blue + Amber": "#16A34A",
+            "Mihan · Option 3 · Navy + Green": "#16A34A",
+            "Arvex · Option 2 · Navy + Amber": "#16A34A"
+          }
+        },
+        {
+          "id": "VariableID:2:22",
+          "name": "status/warning",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#F59E0B",
+            "Theme 2 · Emerald + Amber": "#F59E0B",
+            "Theme 3 · Crimson + Sky": "#F59E0B",
+            "Theme 4 · Yellow + Black": "#F59E0B",
+            "Theme 5 · Violet + Pink": "#F59E0B",
+            "Client · The Mihan Engineer’s": "#F59E0B",
+            "Client · Arvex Technologies": "#F59E0B",
+            "Mihan · Option 2 · Blue + Amber": "#F59E0B",
+            "Mihan · Option 3 · Navy + Green": "#F59E0B",
+            "Arvex · Option 2 · Navy + Amber": "#F59E0B"
+          }
+        },
+        {
+          "id": "VariableID:2:11",
+          "name": "surface/card",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": {
+              "alias": "appearance/surface/card",
+              "id": "VariableID:167:8"
+            },
+            "Theme 2 · Emerald + Amber": {
+              "alias": "appearance/surface/card",
+              "id": "VariableID:167:8"
+            },
+            "Theme 3 · Crimson + Sky": {
+              "alias": "appearance/surface/card",
+              "id": "VariableID:167:8"
+            },
+            "Theme 4 · Yellow + Black": {
+              "alias": "appearance/surface/card",
+              "id": "VariableID:167:8"
+            },
+            "Theme 5 · Violet + Pink": {
+              "alias": "appearance/surface/card",
+              "id": "VariableID:167:8"
+            },
+            "Client · The Mihan Engineer’s": {
+              "alias": "appearance/surface/card",
+              "id": "VariableID:167:8"
+            },
+            "Client · Arvex Technologies": {
+              "alias": "appearance/surface/card",
+              "id": "VariableID:167:8"
+            },
+            "Mihan · Option 2 · Blue + Amber": {
+              "alias": "appearance/surface/card",
+              "id": "VariableID:167:8"
+            },
+            "Mihan · Option 3 · Navy + Green": {
+              "alias": "appearance/surface/card",
+              "id": "VariableID:167:8"
+            },
+            "Arvex · Option 2 · Navy + Amber": {
+              "alias": "appearance/surface/card",
+              "id": "VariableID:167:8"
+            }
+          }
+        },
+        {
+          "id": "VariableID:2:12",
+          "name": "surface/dark",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": {
+              "alias": "appearance/surface/dark",
+              "id": "VariableID:167:11"
+            },
+            "Theme 2 · Emerald + Amber": {
+              "alias": "appearance/surface/dark",
+              "id": "VariableID:167:11"
+            },
+            "Theme 3 · Crimson + Sky": {
+              "alias": "appearance/surface/dark",
+              "id": "VariableID:167:11"
+            },
+            "Theme 4 · Yellow + Black": {
+              "alias": "appearance/surface/dark",
+              "id": "VariableID:167:11"
+            },
+            "Theme 5 · Violet + Pink": {
+              "alias": "appearance/surface/dark",
+              "id": "VariableID:167:11"
+            },
+            "Client · The Mihan Engineer’s": {
+              "alias": "appearance/surface/dark",
+              "id": "VariableID:167:11"
+            },
+            "Client · Arvex Technologies": {
+              "alias": "appearance/surface/dark",
+              "id": "VariableID:167:11"
+            },
+            "Mihan · Option 2 · Blue + Amber": {
+              "alias": "appearance/surface/dark",
+              "id": "VariableID:167:11"
+            },
+            "Mihan · Option 3 · Navy + Green": {
+              "alias": "appearance/surface/dark",
+              "id": "VariableID:167:11"
+            },
+            "Arvex · Option 2 · Navy + Amber": {
+              "alias": "appearance/surface/dark",
+              "id": "VariableID:167:11"
+            }
+          }
+        },
+        {
+          "id": "VariableID:2:13",
+          "name": "surface/dark-2",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": {
+              "alias": "appearance/surface/dark-2",
+              "id": "VariableID:167:14"
+            },
+            "Theme 2 · Emerald + Amber": {
+              "alias": "appearance/surface/dark-2",
+              "id": "VariableID:167:14"
+            },
+            "Theme 3 · Crimson + Sky": {
+              "alias": "appearance/surface/dark-2",
+              "id": "VariableID:167:14"
+            },
+            "Theme 4 · Yellow + Black": {
+              "alias": "appearance/surface/dark-2",
+              "id": "VariableID:167:14"
+            },
+            "Theme 5 · Violet + Pink": {
+              "alias": "appearance/surface/dark-2",
+              "id": "VariableID:167:14"
+            },
+            "Client · The Mihan Engineer’s": {
+              "alias": "appearance/surface/dark-2",
+              "id": "VariableID:167:14"
+            },
+            "Client · Arvex Technologies": {
+              "alias": "appearance/surface/dark-2",
+              "id": "VariableID:167:14"
+            },
+            "Mihan · Option 2 · Blue + Amber": {
+              "alias": "appearance/surface/dark-2",
+              "id": "VariableID:167:14"
+            },
+            "Mihan · Option 3 · Navy + Green": {
+              "alias": "appearance/surface/dark-2",
+              "id": "VariableID:167:14"
+            },
+            "Arvex · Option 2 · Navy + Amber": {
+              "alias": "appearance/surface/dark-2",
+              "id": "VariableID:167:14"
+            }
+          }
+        },
+        {
+          "id": "VariableID:2:10",
+          "name": "surface/page",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": {
+              "alias": "appearance/surface/page",
+              "id": "VariableID:167:5"
+            },
+            "Theme 2 · Emerald + Amber": {
+              "alias": "appearance/surface/page",
+              "id": "VariableID:167:5"
+            },
+            "Theme 3 · Crimson + Sky": {
+              "alias": "appearance/surface/page",
+              "id": "VariableID:167:5"
+            },
+            "Theme 4 · Yellow + Black": {
+              "alias": "appearance/surface/page",
+              "id": "VariableID:167:5"
+            },
+            "Theme 5 · Violet + Pink": {
+              "alias": "appearance/surface/page",
+              "id": "VariableID:167:5"
+            },
+            "Client · The Mihan Engineer’s": {
+              "alias": "appearance/surface/page",
+              "id": "VariableID:167:5"
+            },
+            "Client · Arvex Technologies": {
+              "alias": "appearance/surface/page",
+              "id": "VariableID:167:5"
+            },
+            "Mihan · Option 2 · Blue + Amber": {
+              "alias": "appearance/surface/page",
+              "id": "VariableID:167:5"
+            },
+            "Mihan · Option 3 · Navy + Green": {
+              "alias": "appearance/surface/page",
+              "id": "VariableID:167:5"
+            },
+            "Arvex · Option 2 · Navy + Amber": {
+              "alias": "appearance/surface/page",
+              "id": "VariableID:167:5"
+            }
+          }
+        },
+        {
+          "id": "VariableID:2:17",
+          "name": "text/inverse",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": "#FFFFFF",
+            "Theme 2 · Emerald + Amber": "#FFFFFF",
+            "Theme 3 · Crimson + Sky": "#FFFFFF",
+            "Theme 4 · Yellow + Black": "#FFFFFF",
+            "Theme 5 · Violet + Pink": "#FFFFFF",
+            "Client · The Mihan Engineer’s": "#FFFFFF",
+            "Client · Arvex Technologies": "#FFFFFF",
+            "Mihan · Option 2 · Blue + Amber": "#FFFFFF",
+            "Mihan · Option 3 · Navy + Green": "#FFFFFF",
+            "Arvex · Option 2 · Navy + Amber": "#FFFFFF"
+          }
+        },
+        {
+          "id": "VariableID:2:16",
+          "name": "text/muted",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": {
+              "alias": "appearance/text/muted",
+              "id": "VariableID:167:23"
+            },
+            "Theme 2 · Emerald + Amber": {
+              "alias": "appearance/text/muted",
+              "id": "VariableID:167:23"
+            },
+            "Theme 3 · Crimson + Sky": {
+              "alias": "appearance/text/muted",
+              "id": "VariableID:167:23"
+            },
+            "Theme 4 · Yellow + Black": {
+              "alias": "appearance/text/muted",
+              "id": "VariableID:167:23"
+            },
+            "Theme 5 · Violet + Pink": {
+              "alias": "appearance/text/muted",
+              "id": "VariableID:167:23"
+            },
+            "Client · The Mihan Engineer’s": {
+              "alias": "appearance/text/muted",
+              "id": "VariableID:167:23"
+            },
+            "Client · Arvex Technologies": {
+              "alias": "appearance/text/muted",
+              "id": "VariableID:167:23"
+            },
+            "Mihan · Option 2 · Blue + Amber": {
+              "alias": "appearance/text/muted",
+              "id": "VariableID:167:23"
+            },
+            "Mihan · Option 3 · Navy + Green": {
+              "alias": "appearance/text/muted",
+              "id": "VariableID:167:23"
+            },
+            "Arvex · Option 2 · Navy + Amber": {
+              "alias": "appearance/text/muted",
+              "id": "VariableID:167:23"
+            }
+          }
+        },
+        {
+          "id": "VariableID:2:14",
+          "name": "text/primary",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": {
+              "alias": "appearance/text/primary",
+              "id": "VariableID:167:17"
+            },
+            "Theme 2 · Emerald + Amber": {
+              "alias": "appearance/text/primary",
+              "id": "VariableID:167:17"
+            },
+            "Theme 3 · Crimson + Sky": {
+              "alias": "appearance/text/primary",
+              "id": "VariableID:167:17"
+            },
+            "Theme 4 · Yellow + Black": {
+              "alias": "appearance/text/primary",
+              "id": "VariableID:167:17"
+            },
+            "Theme 5 · Violet + Pink": {
+              "alias": "appearance/text/primary",
+              "id": "VariableID:167:17"
+            },
+            "Client · The Mihan Engineer’s": {
+              "alias": "appearance/text/primary",
+              "id": "VariableID:167:17"
+            },
+            "Client · Arvex Technologies": {
+              "alias": "appearance/text/primary",
+              "id": "VariableID:167:17"
+            },
+            "Mihan · Option 2 · Blue + Amber": {
+              "alias": "appearance/text/primary",
+              "id": "VariableID:167:17"
+            },
+            "Mihan · Option 3 · Navy + Green": {
+              "alias": "appearance/text/primary",
+              "id": "VariableID:167:17"
+            },
+            "Arvex · Option 2 · Navy + Amber": {
+              "alias": "appearance/text/primary",
+              "id": "VariableID:167:17"
+            }
+          }
+        },
+        {
+          "id": "VariableID:2:15",
+          "name": "text/secondary",
+          "type": "COLOR",
+          "description": "",
+          "scopes": [
+            "FRAME_FILL",
+            "SHAPE_FILL",
+            "STROKE_COLOR",
+            "TEXT_FILL"
+          ],
+          "valuesByMode": {
+            "Theme 1 · Blue + Orange": {
+              "alias": "appearance/text/secondary",
+              "id": "VariableID:167:20"
+            },
+            "Theme 2 · Emerald + Amber": {
+              "alias": "appearance/text/secondary",
+              "id": "VariableID:167:20"
+            },
+            "Theme 3 · Crimson + Sky": {
+              "alias": "appearance/text/secondary",
+              "id": "VariableID:167:20"
+            },
+            "Theme 4 · Yellow + Black": {
+              "alias": "appearance/text/secondary",
+              "id": "VariableID:167:20"
+            },
+            "Theme 5 · Violet + Pink": {
+              "alias": "appearance/text/secondary",
+              "id": "VariableID:167:20"
+            },
+            "Client · The Mihan Engineer’s": {
+              "alias": "appearance/text/secondary",
+              "id": "VariableID:167:20"
+            },
+            "Client · Arvex Technologies": {
+              "alias": "appearance/text/secondary",
+              "id": "VariableID:167:20"
+            },
+            "Mihan · Option 2 · Blue + Amber": {
+              "alias": "appearance/text/secondary",
+              "id": "VariableID:167:20"
+            },
+            "Mihan · Option 3 · Navy + Green": {
+              "alias": "appearance/text/secondary",
+              "id": "VariableID:167:20"
+            },
+            "Arvex · Option 2 · Navy + Amber": {
+              "alias": "appearance/text/secondary",
+              "id": "VariableID:167:20"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "textStyles": [
+    {
+      "id": "S:99fcb5ae029309b6cd07f6cb954b135547b1404f,",
+      "name": "Body",
+      "description": "",
+      "fontFamily": "Inter",
+      "fontStyle": "Regular",
+      "fontSize": 14,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 20
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      },
+      "paragraphSpacing": 0,
+      "textCase": "ORIGINAL",
+      "textDecoration": "NONE",
+      "boundVariables": {}
+    },
+    {
+      "id": "S:025bd927b9b69a2195dcfe5d9f146cea91cc2473,",
+      "name": "Body/Large",
+      "description": "",
+      "fontFamily": "Inter",
+      "fontStyle": "Regular",
+      "fontSize": 16,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 24
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      },
+      "paragraphSpacing": 0,
+      "textCase": "ORIGINAL",
+      "textDecoration": "NONE",
+      "boundVariables": {}
+    },
+    {
+      "id": "S:3b5038b8bad45348dccb2db5ff4a045a001f7ab7,",
+      "name": "Body/Medium",
+      "description": "",
+      "fontFamily": "Inter",
+      "fontStyle": "Medium",
+      "fontSize": 14,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 20
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      },
+      "paragraphSpacing": 0,
+      "textCase": "ORIGINAL",
+      "textDecoration": "NONE",
+      "boundVariables": {}
+    },
+    {
+      "id": "S:d88af0e92cdf5ee695169cf35bd3566aa5460136,",
+      "name": "Body/Semibold",
+      "description": "",
+      "fontFamily": "Inter",
+      "fontStyle": "Semi Bold",
+      "fontSize": 14,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 20
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      },
+      "paragraphSpacing": 0,
+      "textCase": "ORIGINAL",
+      "textDecoration": "NONE",
+      "boundVariables": {}
+    },
+    {
+      "id": "S:017fdf61be5ae116073a9b0cea2cc3ebb1fd4e0f,",
+      "name": "Caption",
+      "description": "",
+      "fontFamily": "Inter",
+      "fontStyle": "Regular",
+      "fontSize": 12,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 16
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      },
+      "paragraphSpacing": 0,
+      "textCase": "ORIGINAL",
+      "textDecoration": "NONE",
+      "boundVariables": {}
+    },
+    {
+      "id": "S:d762379c49b71da016c0af8b7d8fc5b1c03e8942,",
+      "name": "Caption/Semibold",
+      "description": "",
+      "fontFamily": "Inter",
+      "fontStyle": "Semi Bold",
+      "fontSize": 12,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 16
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      },
+      "paragraphSpacing": 0,
+      "textCase": "ORIGINAL",
+      "textDecoration": "NONE",
+      "boundVariables": {}
+    },
+    {
+      "id": "S:72e0ea75d514912759f3b7051a1964ff6618a6d0,",
+      "name": "Display",
+      "description": "",
+      "fontFamily": "Inter",
+      "fontStyle": "Bold",
+      "fontSize": 40,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 48
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      },
+      "paragraphSpacing": 0,
+      "textCase": "ORIGINAL",
+      "textDecoration": "NONE",
+      "boundVariables": {}
+    },
+    {
+      "id": "S:09f92c3fa5e6f743d95c6744b7e2d758846665c9,",
+      "name": "H1",
+      "description": "",
+      "fontFamily": "Inter",
+      "fontStyle": "Bold",
+      "fontSize": 32,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 40
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      },
+      "paragraphSpacing": 0,
+      "textCase": "ORIGINAL",
+      "textDecoration": "NONE",
+      "boundVariables": {}
+    },
+    {
+      "id": "S:354ec1b638e336d7f0191072091cadcb0dd1b0e7,",
+      "name": "H2",
+      "description": "",
+      "fontFamily": "Inter",
+      "fontStyle": "Bold",
+      "fontSize": 24,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 32
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      },
+      "paragraphSpacing": 0,
+      "textCase": "ORIGINAL",
+      "textDecoration": "NONE",
+      "boundVariables": {}
+    },
+    {
+      "id": "S:91a2180adff8c8e0bc965c111e58ab70c09635be,",
+      "name": "H3",
+      "description": "",
+      "fontFamily": "Inter",
+      "fontStyle": "Semi Bold",
+      "fontSize": 18,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 26
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      },
+      "paragraphSpacing": 0,
+      "textCase": "ORIGINAL",
+      "textDecoration": "NONE",
+      "boundVariables": {}
+    },
+    {
+      "id": "S:fd7edd4cc0629774f473402078e3689261f84408,",
+      "name": "Price",
+      "description": "",
+      "fontFamily": "Inter",
+      "fontStyle": "Bold",
+      "fontSize": 18,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 24
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      },
+      "paragraphSpacing": 0,
+      "textCase": "ORIGINAL",
+      "textDecoration": "NONE",
+      "boundVariables": {}
+    }
+  ],
+  "effectStyles": [],
+  "paintStyles": [],
+  "gridStyles": []
+}
