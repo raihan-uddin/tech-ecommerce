@@ -1,0 +1,41 @@
+# syntax=docker/dockerfile:1
+# Medusa backend image: one image for medusa-server and medusa-worker (MEDUSA_WORKER_MODE).
+# Multi-arch (linux/amd64 + linux/arm64). The JS and the admin are built once on the build
+# platform (fast, no emulation); only the production install runs on the target platform.
+# Build from the repo root: docker build -f infra/docker/backend.Dockerfile .
+ARG NODE_IMAGE=node:26.14.0-bookworm-slim
+ARG PNPM_VERSION=10.33.0
+
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
+ARG PNPM_VERSION
+RUN npm install -g pnpm@${PNPM_VERSION}
+WORKDIR /repo
+COPY . .
+RUN pnpm install --frozen-lockfile --filter "@technova/backend..." \
+ && pnpm --filter @technova/backend build
+# Workspace manifests only, so the runtime install matches the lockfile.
+RUN mkdir /manifests \
+ && cp package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc /manifests/ \
+ && find apps packages e2e -name package.json -not -path "*/node_modules/*" \
+      -exec cp --parents {} /manifests/ \;
+
+FROM ${NODE_IMAGE} AS runtime
+ARG PNPM_VERSION
+ENV NODE_ENV=production
+RUN npm install -g pnpm@${PNPM_VERSION}
+WORKDIR /app
+COPY --from=build /manifests/ ./
+RUN pnpm install --prod --frozen-lockfile --filter "@technova/backend..." \
+ && pnpm store prune && rm -rf /root/.cache /root/.npm
+# Workspace TS packages are loaded through Node type stripping, so they keep their
+# monorepo paths (outside node_modules); clients/ holds the per-client seed config.
+COPY --from=build /repo/clients ./clients
+COPY --from=build /repo/packages/clients/src ./packages/clients/src
+COPY --from=build /repo/apps/backend/.medusa/server ./apps/backend/.medusa/server
+WORKDIR /app/apps/backend/.medusa/server
+ENV PATH=/app/apps/backend/node_modules/.bin:$PATH
+USER node
+EXPOSE 9000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
+  CMD node -e "fetch('http://127.0.0.1:9000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["medusa", "start"]
