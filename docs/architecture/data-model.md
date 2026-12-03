@@ -341,7 +341,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | environment | enum `sandbox` \| `live` | |
 | | enabled | bool | |
 | | status | enum `connected` \| `sandbox` \| `not_connected` \| `error` | |
-| | credentials | text (AES-256-GCM JSON) | key `APP_ENCRYPTION_KEY` from the server env file (boot secret); never returned in full. The same helper (`packages/config` crypto, key versioned for rotation) encrypts any secret value in `shop_settings` (e.g. social-login secrets); non-secret business settings stay plain JSON |
+| | credentials | jsonb `{field: envelope}` (AES-256-GCM per field, additional data `<slug>.<field>`) | key `SETTINGS_ENCRYPTION_KEY` from the server env file (boot secret); never returned in full. The same helper (`apps/backend/src/lib/secrets/encryption.ts`, key versioned for rotation) encrypts any secret value in `shop_settings` (e.g. social-login secrets); non-secret business settings stay plain JSON |
 | | settings | json | public, non-secret settings |
 | | last_test_at, last_test_result | | |
 | `payment_method_config` | connector_id | fk | one per payment connector |
