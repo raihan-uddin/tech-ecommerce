@@ -1,4 +1,8 @@
 {
   "extends": "@technova/config/tsconfig/base.json",
+  "compilerOptions": {
+    // page.evaluate() callbacks run in the browser.
+    "lib": ["ES2024", "DOM", "DOM.Iterable"]
+  },
   "include": ["playwright.config.ts", "tests"]
 }

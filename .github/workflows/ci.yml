@@ -1,9 +1,11 @@
 name: CI
 # Lint, typecheck, unit tests and builds for every client (#12).
 # Kept inside the free Actions minutes: see docs/WORKFLOW.md §10 "Keeping CI free".
+# The jobs below are required checks on main. A path-filtered workflow would leave them
+# "pending" forever on docs-only PRs, so docs-only changes are detected here instead and the
+# jobs are skipped (a skipped job counts as passed). The detection job costs a few seconds.
 on:
   pull_request:
-    paths-ignore: ["docs/**", "**/*.md"]
   push:
     branches: [main]
     paths-ignore: ["docs/**", "**/*.md"]
@@ -16,8 +18,32 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: detect code changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          code=true
+          if [ -n "$PR" ] && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename'); then
+            echo "$files"
+            echo "$files" | grep -Evq '^docs/|\.md$' || code=false
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   check:
     name: lint · typecheck · test · build (every client)
+    needs: changes
+    # Runs unless detection succeeded AND found docs only (a failed detection still runs CI).
+    if: ${{ !cancelled() && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -68,7 +94,8 @@ jobs:
   backend-integration:
     # Medusa integration tests against real Postgres 17 + Redis 7 (#9, #12).
     # Pull requests only, to keep inside the free Actions minutes.
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
     name: backend integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 15

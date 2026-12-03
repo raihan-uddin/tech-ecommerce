@@ -1,0 +1,99 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const revalidateTag = vi.fn();
+vi.mock("next/cache", () => ({ revalidateTag }));
+
+const SECRET = "x".repeat(32);
+process.env.REVALIDATE_SECRET = SECRET;
+process.env.SITE_URL = "https://shop.test";
+
+const { sign, verifySignature, purgeUrls } = await import("../src/lib/revalidate.ts");
+const { POST } = await import("../src/app/api/revalidate/route.ts");
+
+function request(body: string, headers: Record<string, string>) {
+  return new Request("https://shop.test/api/revalidate", {
+    method: "POST",
+    body,
+    headers: { "content-length": String(Buffer.byteLength(body)), ...headers },
+  });
+}
+
+function signed(body: string, secret = SECRET, ts = String(Math.floor(Date.now() / 1000))) {
+  return request(body, {
+    "x-revalidate-timestamp": ts,
+    "x-revalidate-signature": sign(secret, ts, body),
+  });
+}
+
+describe("verifySignature", () => {
+  const body = '{"tags":["listing"]}';
+  const now = 1_800_000_000;
+  const ts = String(now);
+
+  it("accepts a valid signature", () => {
+    expect(verifySignature(SECRET, ts, body, sign(SECRET, ts, body), now)).toBe(true);
+  });
+
+  it("rejects a wrong secret, a changed body, a missing header and an old timestamp", () => {
+    expect(verifySignature(SECRET, ts, body, sign("y".repeat(32), ts, body), now)).toBe(false);
+    expect(verifySignature(SECRET, ts, body + " ", sign(SECRET, ts, body), now)).toBe(false);
+    expect(verifySignature(SECRET, ts, body, null, now)).toBe(false);
+    expect(verifySignature(SECRET, ts, body, sign(SECRET, ts, body), now + 301)).toBe(false);
+  });
+});
+
+describe("POST /api/revalidate", () => {
+  beforeEach(() => {
+    revalidateTag.mockClear();
+  });
+
+  it("rejects unsigned calls and purges nothing", async () => {
+    const res = await POST(request('{"tags":["listing"]}', {}));
+    expect(res.status).toBe(401);
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("rejects calls signed with another secret", async () => {
+    const res = await POST(signed('{"tags":["listing"]}', "z".repeat(32)));
+    expect(res.status).toBe(401);
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("rejects bodies over 16 KB before reading them", async () => {
+    const big = JSON.stringify({ tags: ["x".repeat(17 * 1024)] });
+    const res = await POST(signed(big));
+    expect(res.status).toBe(413);
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("requires Content-Length", async () => {
+    const res = await POST(request('{"tags":["listing"]}', { "content-length": "" }));
+    expect(res.status).toBe(411);
+  });
+
+  it("rejects a signed body without tags", async () => {
+    const res = await POST(signed('{"tags":[]}'));
+    expect(res.status).toBe(400);
+  });
+
+  it("revalidates exactly the given tags and returns the product URLs to purge", async () => {
+    const res = await POST(signed('{"tags":["product:dahua-hac-t1a21p","listing"]}'));
+    expect(res.status).toBe(200);
+    expect(revalidateTag.mock.calls).toEqual([
+      ["product:dahua-hac-t1a21p", { expire: 0 }],
+      ["listing", { expire: 0 }],
+    ]);
+    const json = await res.json();
+    expect(json.purge).toEqual(
+      purgeUrls(["product:dahua-hac-t1a21p"], "https://shop.test", ["en", "bn"]),
+    );
+  });
+});
+
+describe("purgeUrls", () => {
+  it("returns the product page in every locale and ignores other tags", () => {
+    expect(
+      purgeUrls(["product:abc", "listing", "category:x"], "https://shop.test", ["en", "bn"]),
+    ).toEqual(["https://shop.test/abc", "https://shop.test/bn/abc"]);
+  });
+});

@@ -1,0 +1,23 @@
+import "server-only";
+import type { HttpTypes } from "@medusajs/types";
+import { storeGet } from "./store.ts";
+import { tags } from "./tags.ts";
+
+const CATEGORY_FIELDS = "id,name,handle,parent_category_id,rank,*category_children";
+
+export async function listCategories(): Promise<HttpTypes.StoreProductCategory[]> {
+  const res = await storeGet<HttpTypes.StoreProductCategoryListResponse>("/store/product-categories", {
+    query: { fields: CATEGORY_FIELDS, limit: 500 },
+    tags: [tags.listing],
+  });
+  return res?.product_categories ?? [];
+}
+
+/** One category by handle, or null (caller calls notFound()). */
+export async function getCategory(handle: string): Promise<HttpTypes.StoreProductCategory | null> {
+  const res = await storeGet<HttpTypes.StoreProductCategoryListResponse>("/store/product-categories", {
+    query: { handle, fields: CATEGORY_FIELDS, limit: 1 },
+    tags: [tags.category(handle)],
+  });
+  return res?.product_categories[0] ?? null;
+}
