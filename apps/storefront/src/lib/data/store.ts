@@ -1,0 +1,49 @@
+import "server-only";
+import { FetchError } from "@medusajs/js-sdk";
+import { serverEnv } from "../env.ts";
+import { medusa } from "../medusa.ts";
+
+/** Medusa is down, unreachable or not configured. Pages show the "temporarily unavailable" state. */
+export class MedusaUnavailableError extends Error {
+  override name = "MedusaUnavailableError";
+}
+
+interface StoreGetOptions {
+  query?: Record<string, unknown>;
+  /** Next.js cache tags; the response is cached until one of them is revalidated (ADR 0006). */
+  tags: string[];
+}
+
+/**
+ * GET a Store API route through the JS SDK, cached with tags.
+ * Returns null for 404 (callers turn it into notFound()); network errors and 5xx become
+ * MedusaUnavailableError; other errors (4xx = our bug) are rethrown unchanged.
+ */
+export async function storeGet<T>(path: string, { query, tags }: StoreGetOptions): Promise<T | null> {
+  if (!serverEnv().MEDUSA_PUBLISHABLE_KEY) {
+    throw new MedusaUnavailableError("MEDUSA_PUBLISHABLE_KEY is not set");
+  }
+  try {
+    return await medusa().client.fetch<T>(path, {
+      method: "GET",
+      query,
+      cache: "force-cache",
+      next: { tags },
+    });
+  } catch (err) {
+    if (err instanceof FetchError) {
+      if (err.status === 404) return null;
+      if (err.status === undefined || err.status >= 500) {
+        throw new MedusaUnavailableError(`Medusa ${path}: ${err.status ?? ""} ${err.message}`, {
+          cause: err,
+        });
+      }
+      throw err;
+    }
+    // fetch() itself failed: DNS, refused connection, timeout.
+    if (err instanceof TypeError) {
+      throw new MedusaUnavailableError(`Medusa ${path}: ${err.message}`, { cause: err });
+    }
+    throw err;
+  }
+}

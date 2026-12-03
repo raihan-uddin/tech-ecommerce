@@ -1,0 +1,15 @@
+@import "tailwindcss";
+/* Tailwind v4 theme from the tokens: token utilities only (no default palette or sizes). */
+@import "@technova/tokens/tailwind.css";
+/* Fonts, radius, shadows, type scale and the :lang(bn) line heights. */
+@import "@technova/tokens/base.css";
+/* Self-hosted Inter + Hind Siliguri (Bangla and ৳). */
+@import "@technova/tokens/fonts.css";
+/* The client's colour theme is imported by the root layout ("client-theme.css" alias), so only
+   that one theme file is in the bundle. */
+
+@layer base {
+  body {
+    @apply bg-surface-page text-fg-primary font-sans text-body;
+  }
+}

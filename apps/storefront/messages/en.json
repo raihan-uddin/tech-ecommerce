@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "description": "CCTV, security and IT products with prices in Bangladesh at {store}."
+  },
+  "common": {
+    "skipToContent": "Skip to content",
+    "language": "Language",
+    "home": "Home"
+  },
+  "home": {
+    "title": "Welcome to {store}",
+    "products": "Products",
+    "empty": "No products yet.",
+    "unavailable": "Products are temporarily unavailable. Please try again in a few minutes.",
+    "priceOnRequest": "Price on request"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The page you are looking for does not exist or has moved.",
+    "back": "Back to home"
+  },
+  "error": {
+    "title": "Something went wrong",
+    "body": "We could not load this page. Please try again.",
+    "retry": "Try again"
+  }
+}

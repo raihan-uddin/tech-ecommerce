@@ -1,0 +1,120 @@
+// Data layer against a mocked Medusa JS SDK (no backend needed).
+import { FetchError } from "@medusajs/js-sdk";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const fetchMock = vi.fn();
+vi.mock("../src/lib/medusa.ts", () => ({ medusa: () => ({ client: { fetch: fetchMock } }) }));
+
+process.env.MEDUSA_PUBLISHABLE_KEY = "pk_test";
+
+const { storeGet, MedusaUnavailableError } = await import("../src/lib/data/store.ts");
+const { getRegion } = await import("../src/lib/data/regions.ts");
+const { getProduct, listProducts } = await import("../src/lib/data/products.ts");
+const { getCategory } = await import("../src/lib/data/categories.ts");
+
+const bd = { id: "reg_bd", currency_code: "bdt", countries: [{ iso_2: "bd" }] };
+const other = { id: "reg_eu", currency_code: "eur", countries: [{ iso_2: "de" }] };
+
+/** Route the mocked fetch by path. */
+function respond(routes: Record<string, unknown>) {
+  fetchMock.mockImplementation(async (path: string) => {
+    if (path in routes) return routes[path];
+    throw new FetchError("Not Found", "Not Found", 404);
+  });
+}
+
+// Braces matter: a function returned from beforeEach is run as a teardown.
+beforeEach(() => {
+  fetchMock.mockReset();
+});
+
+describe("storeGet", () => {
+  it("caches with the given tags through the SDK", async () => {
+    fetchMock.mockResolvedValue({ ok: 1 });
+    await storeGet("/store/x", { query: { a: 1 }, tags: ["listing"] });
+    expect(fetchMock).toHaveBeenCalledWith("/store/x", {
+      method: "GET",
+      query: { a: 1 },
+      cache: "force-cache",
+      next: { tags: ["listing"] },
+    });
+  });
+
+  it("maps 404 to null", async () => {
+    fetchMock.mockRejectedValue(new FetchError("Not Found", "Not Found", 404));
+    await expect(storeGet("/store/x", { tags: [] })).resolves.toBeNull();
+  });
+
+  it("maps 5xx and network failures to MedusaUnavailableError", async () => {
+    fetchMock.mockRejectedValueOnce(new FetchError("Bad Gateway", "Bad Gateway", 502));
+    await expect(storeGet("/store/x", { tags: [] })).rejects.toBeInstanceOf(MedusaUnavailableError);
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    await expect(storeGet("/store/x", { tags: [] })).rejects.toBeInstanceOf(MedusaUnavailableError);
+  });
+
+  it("rethrows other client errors (our bug, not an outage)", async () => {
+    const err = new FetchError("Bad Request", "Bad Request", 400);
+    fetchMock.mockRejectedValue(err);
+    await expect(storeGet("/store/x", { tags: [] })).rejects.toBe(err);
+  });
+});
+
+describe("getRegion", () => {
+  it("picks the BD region with BDT", async () => {
+    respond({ "/store/regions": { regions: [other, bd] } });
+    await expect(getRegion()).resolves.toMatchObject({ id: "reg_bd" });
+  });
+
+  it("fails clearly when the backend has no BD/BDT region", async () => {
+    respond({ "/store/regions": { regions: [other] } });
+    await expect(getRegion()).rejects.toThrow(/bd.*bdt/);
+  });
+});
+
+describe("products and categories", () => {
+  it("lists products in the BD region, tagged listing", async () => {
+    respond({
+      "/store/regions": { regions: [bd] },
+      "/store/products": { products: [{ id: "p1" }], count: 1 },
+    });
+    await expect(listProducts({ limit: 5 })).resolves.toEqual({
+      products: [{ id: "p1" }],
+      count: 1,
+    });
+    const [, init] = fetchMock.mock.calls.find(([p]) => p === "/store/products")!;
+    expect(init.query).toMatchObject({ region_id: "reg_bd", limit: 5 });
+    expect(init.next.tags).toEqual(["listing"]);
+  });
+
+  it("gets one product by handle, tagged product:<handle>", async () => {
+    respond({
+      "/store/regions": { regions: [bd] },
+      "/store/products": { products: [{ id: "p1", handle: "cam" }], count: 1 },
+    });
+    await expect(getProduct("cam")).resolves.toMatchObject({ handle: "cam" });
+    const [, init] = fetchMock.mock.calls.find(([p]) => p === "/store/products")!;
+    expect(init.query).toMatchObject({ handle: "cam" });
+    expect(init.next.tags).toEqual(["product:cam"]);
+  });
+
+  it("returns null for an unknown product or category (pages call notFound())", async () => {
+    respond({
+      "/store/regions": { regions: [bd] },
+      "/store/products": { products: [], count: 0 },
+      "/store/product-categories": { product_categories: [] },
+    });
+    await expect(getProduct("nope")).resolves.toBeNull();
+    await expect(getCategory("nope")).resolves.toBeNull();
+  });
+});
+
+describe("configuration", () => {
+  it("treats a missing publishable key as unavailable", async () => {
+    vi.resetModules();
+    const saved = process.env.MEDUSA_PUBLISHABLE_KEY;
+    delete process.env.MEDUSA_PUBLISHABLE_KEY;
+    const fresh = await import("../src/lib/data/store.ts");
+    await expect(fresh.storeGet("/store/x", { tags: [] })).rejects.toThrow(/PUBLISHABLE_KEY/);
+    process.env.MEDUSA_PUBLISHABLE_KEY = saved;
+  });
+});
