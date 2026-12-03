@@ -1,4 +1,5 @@
 import Medusa, { FetchError } from "@medusajs/js-sdk";
+import type { Text } from "./i18n";
 
 /**
  * One SDK client for every admin extension (#278). The admin is served by the backend itself
@@ -33,7 +34,41 @@ export function isApiMissing(err: unknown): boolean {
   return err instanceof FetchError && err.status === 404;
 }
 
+const FALLBACK = "Something went wrong. Try again.";
+
 /** The server's readable reason (our guard returns `{message}` on 400/403). */
 export function errorMessage(err: unknown): string {
-  return err instanceof Error && err.message ? err.message : "Something went wrong. Try again.";
+  return err instanceof Error && err.message ? err.message : FALLBACK;
+}
+
+/** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
+const KNOWN_BN: Record<string, string> = {
+  [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
+  "Your role does not allow this.": "আপনার ভূমিকায় এটি করা যায় না।",
+  "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
+  "This staff account is switched off. Ask the Owner.": "এই কর্মী অ্যাকাউন্টটি বন্ধ আছে। মালিককে বলুন।",
+  "This account has no role yet. Ask the Owner to assign one.":
+    "এই অ্যাকাউন্টের এখনো কোনো ভূমিকা নেই। মালিককে একটি ভূমিকা দিতে বলুন।",
+  "You cannot switch off your own account.": "নিজের অ্যাকাউন্ট নিজে বন্ধ করা যায় না।",
+  "The shop needs an active Owner: give another user the Owner role first.":
+    "দোকানে একজন সক্রিয় মালিক থাকতে হবে: আগে অন্য কাউকে মালিকের ভূমিকা দিন।",
+  "You can give only the Sales / Showroom or Warehouse / Stock role.":
+    "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক ভূমিকা দিতে পারেন।",
+};
+
+/**
+ * The error in both languages for `t()`: known server messages and common statuses get বাংলা;
+ * anything else keeps the server's English.
+ */
+export function errorText(err: unknown): Text {
+  const en = errorMessage(err);
+  const known = KNOWN_BN[en];
+  if (known) return { en, bn: known };
+  const status = err instanceof FetchError ? err.status : undefined;
+  if (status === 401) return { en, bn: "আবার সাইন ইন করুন।" };
+  if (status === 403) return { en, bn: "আপনার ভূমিকায় এটি করা যায় না।" };
+  if (status !== undefined && status >= 500) {
+    return { en, bn: "সার্ভারে সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।" };
+  }
+  return { en, bn: en };
 }
