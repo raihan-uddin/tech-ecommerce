@@ -121,6 +121,12 @@ const bodyKey = (field: string) => (req: MedusaRequest) => [
   identifierKey((req.body as Record<string, unknown> | undefined)?.[field]),
 ];
 
+/** 405 for a method a route must not serve (customer password logins are POST only). */
+function methodNotAllowed(_req: MedusaRequest, res: MedusaResponse) {
+  res.setHeader("Allow", "POST");
+  res.status(405).json({ type: "not_allowed", message: "Method not allowed." });
+}
+
 /** Drops `email` from the invite-accept body, so the user is created with the invite's email. */
 function inviteEmailOnly(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) {
   for (const body of [req.body, (req as { validatedBody?: unknown }).validatedBody]) {
@@ -342,7 +348,28 @@ export default defineMiddlewares({
         }),
         validateAndTransformBody(LoginBody),
         resolveLoginIdentifier,
+        // Again on the account's number, so its phone and its email share one counter.
+        rateLimit({
+          name: "phonepass-login-account",
+          windowSec: 900,
+          perIp: 30,
+          perIdentifier: 5,
+          countStatuses: [401],
+          identifiers: bodyKey("identifier"),
+        }),
       ],
+    },
+    {
+      // Core also logs in on GET, with a JSON body, past every limit above: refuse it.
+      // (Customer emailpass is off: authMethodsPerActor in medusa-config.ts.)
+      matcher: "/auth/customer/phonepass",
+      methods: ["GET"],
+      middlewares: [methodNotAllowed],
+    },
+    {
+      matcher: "/auth/customer/emailpass",
+      methods: ["GET"],
+      middlewares: [methodNotAllowed],
     },
     {
       matcher: "/auth/customer/phonepass/reset-password",

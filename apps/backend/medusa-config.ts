@@ -92,7 +92,9 @@ export default defineConfig({
       authCors: process.env.AUTH_CORS || "http://localhost:3000,http://localhost:9000",
       // Customers log in with phone + password (#213); emailpass stays for email-only accounts.
       // Staff use emailpass only.
-      authMethodsPerActor: { user: ["emailpass"], customer: ["phonepass", "emailpass"] },
+      // Customers sign in only with phonepass (phone or email, rate-limited, #213); the
+      // storefront never uses customer emailpass, so its unlimited login is switched off.
+      authMethodsPerActor: { user: ["emailpass"], customer: ["phonepass"] },
       jwtSecret: secret("JWT_SECRET"),
       cookieSecret: secret("COOKIE_SECRET"),
     },

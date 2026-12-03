@@ -69,6 +69,16 @@ http://api.{$DOMAIN}:8080 {
 	handle @search {
 		import upstream meilisearch:7700
 	}
+	# Customer sign-in, register and reset are POST only (#213); Medusa would also log in on GET
+	# with a JSON body. OPTIONS stays for CORS preflight. Social login (GET redirects) needs its
+	# own provider paths here when it comes.
+	@customer_auth_not_post {
+		path /auth/customer/*
+		not method POST OPTIONS
+	}
+	handle @customer_auth_not_post {
+		respond 405
+	}
 	@medusa path /store/* /auth/customer/* /hooks/* /health
 	handle @medusa {
 		import upstream medusa-server:9000
