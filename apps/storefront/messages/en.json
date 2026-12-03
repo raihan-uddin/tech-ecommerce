@@ -50,6 +50,8 @@
     "customerCare": "Customer care",
     "shop": "Shop",
     "company": "Company",
+    "help": "Help Center",
+    "faq": "FAQ",
     "trackOrder": "Track your order",
     "howToBuy": "How to buy",
     "delivery": "Delivery information",
@@ -479,6 +481,28 @@
   },
   "content": {
     "pages": "Help and policies"
+  },
+  "contact": {
+    "title": "Send us a message",
+    "intro": "Give a mobile number or an email so we can reply.",
+    "name": "Your name",
+    "phone": "Mobile number",
+    "email": "Email",
+    "orderNumber": "Order number (optional)",
+    "orderNumberHelp": "If your message is about an order.",
+    "message": "Your message",
+    "submit": "Send message",
+    "sentTitle": "Message sent",
+    "sentText": "Thank you. We will contact you on the mobile number or email you gave.",
+    "failed": "We could not send your message. Please try again or call us.",
+    "unavailable": "We can't take messages online right now. Please call {hotline} or visit the showroom.",
+    "unavailableNoHotline": "We can't take messages online right now. Please call us or visit the showroom.",
+    "limited": "Too many messages sent. Please try again later or call us.",
+    "errorRequired": "Fill in this box",
+    "errorEmail": "Enter a valid email address",
+    "errorPhone": "Enter a valid mobile number (01XXXXXXXXX)",
+    "errorReach": "Give a mobile number or an email so we can reply",
+    "errorShort": "Write at least 5 characters"
   },
   "track": {
     "title": "Track your order",

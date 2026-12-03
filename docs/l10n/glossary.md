@@ -223,6 +223,9 @@ Months: জানুয়ারি, ফেব্রুয়ারি, মা�
 | Terms & conditions   | শর্তাবলি              |
 | How to buy           | কীভাবে কিনবেন        |
 | Order tracking help  | অর্ডার ট্র্যাকিং সহায়তা |
+| Help Center          | সহায়তা কেন্দ্র         |
+| FAQ                  | সাধারণ জিজ্ঞাসা        |
+| Send us a message    | আমাদের মেসেজ পাঠান    |
 | Company              | কোম্পানি              |
 | Customer care        | গ্রাহক সেবা           |
 | Follow us            | আমাদের সাথে থাকুন     |
