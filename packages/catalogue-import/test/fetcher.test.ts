@@ -127,6 +127,15 @@ describe("B3 and politeness", () => {
     expect(f.calls).toEqual([]);
   });
 
+  it("refuses every subdomain of a blocked domain, without any request", async () => {
+    const f = fake({}, { blockedHosts: new Set(["maker.example"]) });
+    expect(await f.fetcher.get("https://assets.maker.example/i/a.png")).toMatchObject({
+      ok: false,
+      status: "blocked_host",
+    });
+    expect(f.calls).toEqual([]);
+  });
+
   it("caches robots.txt per host and pauses before every request, robots.txt included", async () => {
     const f = fake({
       "https://maker.example/robots.txt": { status: 200, body: "" },

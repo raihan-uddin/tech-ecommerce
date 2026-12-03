@@ -20,6 +20,9 @@ importers:
 
   apps/backend:
     dependencies:
+      '@fontsource/hind-siliguri':
+        specifier: 5.3.0
+        version: 5.3.0
       '@medusajs/admin-sdk':
         specifier: 2.23.1
         version: 2.23.1
@@ -29,15 +32,30 @@ importers:
       '@medusajs/framework':
         specifier: 2.23.1
         version: 2.23.1(@medusajs/cli@2.23.1(@types/node@26.6.11))(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(zod@4.6.7)
+      '@medusajs/icons':
+        specifier: 2.23.1
+        version: 2.23.1(react@19.3.1)
+      '@medusajs/js-sdk':
+        specifier: 2.23.1
+        version: 2.23.1
       '@medusajs/medusa':
         specifier: 2.23.1
         version: 2.23.1(e0c15662cf0eaf2f5d79f34090679284)
+      '@medusajs/ui':
+        specifier: 4.3.1
+        version: 4.3.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
+      '@tanstack/react-query':
+        specifier: 5.107.1
+        version: 5.107.1(@types/react@19.3.3)(react@19.3.1)
       '@technova/clients':
         specifier: workspace:*
         version: link:../../packages/clients
       '@technova/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
+      '@technova/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       ioredis:
         specifier: 6.1.1
         version: 6.1.1
@@ -172,6 +190,9 @@ importers:
 
   packages/catalogue-import:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: 3.1184.0
+        version: 3.1184.0
       '@technova/clients':
         specifier: workspace:*
         version: link:../clients
@@ -184,6 +205,9 @@ importers:
       prettier:
         specifier: 3.10.1
         version: 3.10.1
+      sharp:
+        specifier: 0.35.6
+        version: 0.35.6(@types/node@26.6.11)
     devDependencies:
       '@technova/config':
         specifier: workspace:*
@@ -9540,7 +9564,7 @@ snapshots:
     dependencies:
       '@graphql-codegen/plugin-helpers': 8.0.0(graphql@17.1.0)
       graphql: 17.1.0
-      tslib: 2.8.1
+      tslib: 2.9.1
 
   '@graphql-codegen/typescript@7.0.1(graphql@17.1.0)':
     dependencies:
@@ -9563,7 +9587,7 @@ snapshots:
       graphql: 17.1.0
       graphql-tag: 2.12.7(graphql@17.1.0)
       parse-filepath: 1.0.2
-      tslib: 2.8.1
+      tslib: 2.9.1
 
   '@graphql-tools/apollo-engine-loader@9.0.10(graphql@17.1.0)':
     dependencies:
@@ -9582,14 +9606,14 @@ snapshots:
   '@graphql-tools/optimize@3.0.0(graphql@17.1.0)':
     dependencies:
       graphql: 17.1.0
-      tslib: 2.8.1
+      tslib: 2.9.1
 
   '@graphql-tools/relay-operation-optimizer@8.0.10(graphql@17.1.0)':
     dependencies:
       '@ardatan/relay-compiler': 13.0.4(graphql@17.1.0)
       '@graphql-tools/utils': 13.2.3(graphql@17.1.0)
       graphql: 17.1.0
-      tslib: 2.8.1
+      tslib: 2.9.1
 
   '@graphql-tools/schema@11.0.10(graphql@17.1.0)':
     dependencies:
@@ -9652,8 +9676,7 @@ snapshots:
 
   '@humanwhocodes/retry@0.4.3': {}
 
-  '@img/colour@1.1.0':
-    optional: true
+  '@img/colour@1.1.0': {}
 
   '@img/sharp-darwin-arm64@0.35.6':
     optionalDependencies:
@@ -14829,7 +14852,7 @@ snapshots:
   graphql-tag@2.12.7(graphql@17.1.0):
     dependencies:
       graphql: 17.1.0
-      tslib: 2.8.1
+      tslib: 2.9.1
 
   graphql@17.1.0: {}
 
@@ -17046,7 +17069,6 @@ snapshots:
       '@img/sharp-win32-ia32': 0.35.6
       '@img/sharp-win32-x64': 0.35.6
       '@types/node': 26.6.11
-    optional: true
 
   shebang-command@2.0.0:
     dependencies:

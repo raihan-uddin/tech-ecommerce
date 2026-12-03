@@ -6,6 +6,8 @@ export const AuditEntry = model
   .define("audit_entry", {
     id: model.id({ prefix: "audit" }).primaryKey(),
     actor_user_id: model.text().nullable(), // null = system
+    // Email at write time, so readers without staff access (Accounts) can see who it was.
+    actor_email: model.text().nullable(),
     actor_role: model.text().nullable(), // role at the time
     breakglass: model.boolean().default(false),
     action: model.text(), // price.update, stock.adjust, role.change, order.cancel …

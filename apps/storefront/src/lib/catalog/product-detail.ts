@@ -1,0 +1,220 @@
+import type { StockState } from "@technova/ui";
+import type { Locale } from "next-intl";
+import { toCardProduct, type CardProduct, type ProductRecord } from "./products.ts";
+
+/** Product page fields on top of the card fields (lib/data/products.ts DETAIL_FIELDS). */
+export interface ProductDetailRecord extends ProductRecord {
+  description?: string | null;
+  images?: { url: string }[] | null;
+  categories?: { id: string }[] | null;
+  /** Read-only link from the brand module (#299). */
+  brand?: { name: string; handle: string } | null;
+  /** Typed attribute values (#302); label and unit come from the attribute. */
+  attribute_values?:
+    | {
+        value_text?: string | null;
+        value_list?: string[] | null;
+        value_number?: number | string | null;
+        value_bool?: boolean | null;
+        attribute?: {
+          key: string;
+          label?: { en?: string; bn?: string } | null;
+          unit?: string | null;
+          type?: string | null;
+        } | null;
+      }[]
+    | null;
+  variants?:
+    | (NonNullable<ProductRecord["variants"]>[number] & {
+        id: string;
+        sku?: string | null;
+        price_info?: { call_for_price?: boolean | null; card_amount?: number | null } | null;
+      })[]
+    | null;
+}
+
+/** One spec row; `value` is null for a yes/no attribute (the page prints Yes / No). */
+export interface SpecRow {
+  label: string;
+  value: string | null;
+  bool?: boolean;
+}
+
+export interface ProductDetail {
+  id: string;
+  handle: string;
+  path: string;
+  title: string;
+  description: string | null;
+  brand: { name: string; handle: string } | null;
+  model: string | null;
+  sku: string | null;
+  mpn: string | null;
+  /** Warranty in months (ERP value), when set. */
+  warrantyMonths: number | null;
+  /** Product photos; empty when the product has no photo yet (`needs_photo`). */
+  images: string[];
+  features: string[];
+  specs: SpecRow[];
+  /** The variant the buy box adds to the cart (launch products have one variant). */
+  variantId: string | null;
+  /** Cash price; null = call for price. */
+  price: number | null;
+  /** Card / regular price (display only), when set and above the cash price. */
+  card?: number;
+  compareAt?: number;
+  stock: StockState;
+  quantity?: number;
+  /** Sold by the metre (`metadata.unit = "m"`): price is per metre, quantity in metres. */
+  perMetre: boolean;
+  noindex: boolean;
+  categoryIds: string[];
+}
+
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
+  return (p.attribute_values ?? []).flatMap((v): SpecRow[] => {
+    const a = v.attribute;
+    if (!a) return [];
+    const label = (locale === "bn" ? a.label?.bn : undefined) || a.label?.en || a.key;
+    if (typeof v.value_bool === "boolean") return [{ label, value: null, bool: v.value_bool }];
+    const raw = v.value_list?.length
+      ? v.value_list.join(", ")
+      : v.value_number !== null && v.value_number !== undefined && v.value_number !== ""
+        ? String(Number(v.value_number))
+        : str(v.value_text);
+    if (!raw) return [];
+    return [{ label, value: a.unit ? `${raw} ${a.unit}` : raw }];
+  });
+}
+
+/**
+ * Spec table rows: typed attributes first (label in `locale`), then the display-only `key_specs`
+ * whose label is not already listed. Product values stay English (HANDOFF §2).
+ */
+export function specRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
+  const rows = attributeRows(p, locale);
+  const seen = new Set(
+    (p.attribute_values ?? []).flatMap((v) =>
+      [v.attribute?.label?.en, v.attribute?.key].filter(Boolean).map((s) => s!.toLowerCase()),
+    ),
+  );
+  const keySpecs = p.metadata?.key_specs;
+  if (keySpecs && typeof keySpecs === "object") {
+    for (const [label, value] of Object.entries(keySpecs as Record<string, unknown>)) {
+      if (seen.has(label.toLowerCase())) continue;
+      if (typeof value === "string" || typeof value === "number") {
+        rows.push({ label, value: String(value) });
+      }
+    }
+  }
+  return rows;
+}
+
+export function toProductDetail(p: ProductDetailRecord, locale: Locale): ProductDetail {
+  const card = toCardProduct(p);
+  const meta = p.metadata ?? {};
+  const variant = p.variants?.[0];
+  const cardAmount = variant?.price_info?.card_amount;
+  const images = card.image
+    ? [...new Set([card.image, ...(p.images ?? []).map((i) => i.url)])]
+    : [];
+  const warranty = typeof meta.warranty === "number" && meta.warranty > 0 ? meta.warranty : null;
+  return {
+    id: p.id,
+    handle: p.handle,
+    path: card.path,
+    title: p.title,
+    description: str(p.description),
+    brand: p.brand ?? null,
+    model: str(meta.model_number),
+    sku: str(variant?.sku),
+    mpn: str(meta.mpn),
+    warrantyMonths: warranty,
+    images,
+    features: Array.isArray(meta.features)
+      ? meta.features.filter((f) => typeof f === "string")
+      : [],
+    specs: specRows(p, locale),
+    variantId: variant?.id ?? null,
+    price: card.price,
+    ...(card.price !== null && typeof cardAmount === "number" && cardAmount > card.price
+      ? { card: cardAmount }
+      : {}),
+    ...(card.compareAt ? { compareAt: card.compareAt } : {}),
+    stock: card.stock,
+    ...(card.quantity !== undefined ? { quantity: card.quantity } : {}),
+    perMetre: meta.unit === "m",
+    // No photo means noindex too (HANDOFF §2), even if the flag was not set.
+    noindex: card.noindex || card.image === null,
+    categoryIds: (p.categories ?? []).map((c) => c.id),
+  };
+}
+
+/**
+ * Similar products for the page (#184): same category, in stock only, never this product; the
+ * closest in price first. Out-of-stock products are never suggested.
+ */
+export function similarInStock(
+  list: readonly CardProduct[],
+  self: { id: string; price: number | null },
+  limit: number,
+): CardProduct[] {
+  const distance = (c: CardProduct) =>
+    self.price === null || c.price === null
+      ? Number.MAX_SAFE_INTEGER
+      : Math.abs(c.price - self.price);
+  return list
+    .filter((c) => c.id !== self.id && c.stock !== "out_of_stock")
+    .sort((a, b) => distance(a) - distance(b))
+    .slice(0, limit);
+}
+
+/** schema.org availability for the Offer (technical-seo-spec §4). Low stock is still InStock. */
+export function availability(stock: StockState): string {
+  return stock === "out_of_stock" ? "https://schema.org/OutOfStock" : "https://schema.org/InStock";
+}
+
+/**
+ * Product + Offer JSON-LD. Call for price has no Offer (no price to state). No aggregateRating:
+ * there are no verified reviews at launch.
+ */
+export function productJsonLd(
+  p: ProductDetail,
+  { url, imageBase, seller }: { url: string; imageBase: string; seller: string },
+) {
+  const abs = (src: string) => (/^https?:\/\//.test(src) ? src : imageBase + src);
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: p.title,
+    url,
+    ...(p.images.length ? { image: p.images.map(abs) } : {}),
+    ...(p.description ? { description: p.description } : {}),
+    ...(p.sku ? { sku: p.sku } : {}),
+    ...(p.mpn || p.model ? { mpn: p.mpn ?? p.model } : {}),
+    ...(p.brand ? { brand: { "@type": "Brand", name: p.brand.name } } : {}),
+    ...(p.price !== null
+      ? {
+          offers: {
+            "@type": "Offer",
+            url,
+            price: p.price,
+            priceCurrency: "BDT",
+            availability: availability(p.stock),
+            itemCondition: "https://schema.org/NewCondition",
+            seller: { "@type": "Organization", name: seller },
+          },
+        }
+      : {}),
+  };
+}
+
+/** Page title text: "{Brand} {Model}" when the model is known, else the product title. */
+export function seoName(p: ProductDetail): string {
+  if (!p.model) return p.title;
+  return p.brand && !p.model.toLowerCase().startsWith(p.brand.name.toLowerCase())
+    ? `${p.brand.name} ${p.model}`
+    : p.model;
+}

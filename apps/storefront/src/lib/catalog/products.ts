@@ -8,8 +8,16 @@ export interface ProductRecord {
   thumbnail?: string | null;
   created_at?: string | null;
   metadata?: Record<string, unknown> | null;
+  /**
+   * Computed by the backend (#182, product-owner decision 3 Dec): shoppers never get exact
+   * counts. `low_stock_qty` is set only when low (1-3). Until the backend sends these, the state
+   * falls back to `variants.inventory_quantity` (drop that field from the reads once it does).
+   */
+  stock_state?: "in" | "low" | "out" | null;
+  low_stock_qty?: number | null;
   variants?:
     | {
+        id?: string;
         inventory_quantity?: number | null;
         manage_inventory?: boolean | null;
         calculated_price?: {
@@ -25,6 +33,8 @@ export interface ProductRecord {
 /** What a product card shows. */
 export interface CardProduct {
   id: string;
+  /** First variant (launch products have one), for one-tap Add in lists. */
+  variantId?: string;
   /** Locale-free product URL: "/{handle}" (technical-seo-spec §2, one URL per product). */
   path: string;
   title: string;
@@ -35,7 +45,7 @@ export interface CardProduct {
   /** Former price, only when higher than the price (no strike-through otherwise). */
   compareAt?: number;
   stock: StockState;
-  /** Units on hand (for "Only N left"); undefined when stock is not tracked. */
+  /** Units left, only when low (for "Only N left"); shoppers never see other counts. */
   quantity?: number;
   specs: string[];
   /** `metadata.seo_noindex`: kept out of indexable lists such as home Featured. */
@@ -54,6 +64,31 @@ export function stockState(quantity: number | undefined): StockState {
   return quantity <= LOW_STOCK_MAX ? "low_stock" : "in_stock";
 }
 
+const API_STATE: Record<"in" | "low" | "out", StockState> = {
+  in: "in_stock",
+  low: "low_stock",
+  out: "out_of_stock",
+};
+
+/**
+ * Stock state and the count to show ("Only N left", low stock only). Prefers the backend's
+ * computed `stock_state`; the fallback sums tracked variants (an untracked one never runs out).
+ */
+export function productStock(p: ProductRecord): { stock: StockState; quantity?: number } {
+  if (p.stock_state && p.stock_state in API_STATE) {
+    const stock = API_STATE[p.stock_state];
+    return stock === "low_stock" && typeof p.low_stock_qty === "number"
+      ? { stock, quantity: p.low_stock_qty }
+      : { stock };
+  }
+  const variants = p.variants ?? [];
+  if (!variants.every((v) => v.manage_inventory !== false)) return { stock: "in_stock" };
+  const total = variants.reduce((n, v) => n + Math.max(0, v.inventory_quantity ?? 0), 0);
+  const stock = stockState(total);
+  // Only a low count is ever shown, so only that one is kept.
+  return stock === "low_stock" ? { stock, quantity: total } : { stock };
+}
+
 export function toCardProduct(p: ProductRecord): CardProduct {
   const variants = p.variants ?? [];
   const priced = variants
@@ -64,11 +99,7 @@ export function toCardProduct(p: ProductRecord): CardProduct {
     )
     .sort((a, b) => a.calculated_amount - b.calculated_amount);
   const cheapest = priced[0];
-  // Stock is the sum over tracked variants; a product with an untracked variant never runs out.
-  const tracked = variants.every((v) => v.manage_inventory !== false);
-  const quantity = tracked
-    ? variants.reduce((n, v) => n + Math.max(0, v.inventory_quantity ?? 0), 0)
-    : undefined;
+  const { stock, quantity } = productStock(p);
   const meta = p.metadata ?? {};
   const keySpecs = meta.key_specs;
   const specs =
@@ -83,6 +114,7 @@ export function toCardProduct(p: ProductRecord): CardProduct {
   const callForPrice = variants.some((v) => v.price_info?.call_for_price === true) || !cheapest;
   return {
     id: p.id,
+    ...(variants[0]?.id ? { variantId: variants[0].id } : {}),
     path: `/${p.handle}`,
     title: p.title,
     image: meta.needs_photo === true || !p.thumbnail ? null : p.thumbnail,
@@ -90,7 +122,7 @@ export function toCardProduct(p: ProductRecord): CardProduct {
     ...(!callForPrice && cheapest && original && original > cheapest.calculated_amount
       ? { compareAt: original }
       : {}),
-    stock: stockState(quantity),
+    stock,
     ...(quantity !== undefined ? { quantity } : {}),
     specs,
     noindex: meta.seo_noindex === true,

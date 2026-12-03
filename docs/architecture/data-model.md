@@ -198,28 +198,36 @@ Unique active alert per `(variant_id, email|phone)`.
 
 The pricing method (`bands` \| `per_device` \| `survey_only`) is a `shop_settings` key. Bands must not overlap or leave gaps (validated on save). Arvex: `flags.installation = false`, the module is installed but unused.
 
-### 2.8 `shop_settings`: business settings and store rules (#367, #323, #369, #368) · LAUNCH (`notification_template` post-launch)
-One module for everything that is "one value per store". Every key has a zod schema in `packages/config`.
+### 2.8 `shop_settings`: business settings and store rules (#367, #627, #323, #369) · LAUNCH (`notification_template` post-launch)
+One module for everything that is "one value per store". Every key has a zod schema in `packages/clients/src/settings.ts` (shared by the backend and the storefront); `POST /admin/settings/:key` validates the whole value before saving.
 | Model | Field | Type | Notes |
 |---|---|---|---|
-| `setting` | key | text, unique | `business`, `stock`, `demand`, `accounts`, `pricing`, `installation`, `checkout.cod` … |
+| `shop_setting` | key | text, unique | `business`, `stock`, `demand`, `checkout`, `tax`, `order_alerts`, `couriers` |
 | | value | json | validated by the key's schema |
-| | updated_by | text | |
-| `notification_template` | event | text | `order.placed`, `stock.back_in_stock` … |
+| | updated_by | text, null | user id; null = seed |
+| `notification_template` (post-launch) | event | text | `order.placed`, `stock.back_in_stock` … |
 | | channel | enum `email` \| `sms` \| `whatsapp` \| `push` | |
 | | locale | enum `en` \| `bn` | |
 | | subject, body | text | variables like `{order_no}` |
 
-The `business` value (#367):
+The `business` value (#367), returned as `{ "business": … }` by `GET /store/settings/business`. **Everything in it is public** (the footer shows the legal IDs); never put secrets in it. `{en,bn}` = EN + বাংলা text (Bangla may be empty until translated).
 ```
 { trading_name{en,bn}, legal_name, short_name, tagline{en,bn},
-  hotline, phones:[{label, number}], whatsapp, emails:{info,sales,support}, domain,
-  address:{street, building, floor, shop, area, city, postcode, country, lat, lng, maps_url}{en,bn},
-  opening_hours:[{day, open, close, closed}], holiday_note{en,bn},
-  social:{facebook, youtube, instagram, tiktok, linkedin},
-  legal:{trade_licence, tin, bin, dbid}, support:{hours, return_policy_summary{en,bn}} }
+  hotline,                                   // BD mobile 01XXXXXXXXX
+  phones:[{label: sales|support|installation|accounts|other, number}], whatsapp|null,
+  emails:{info, sales, support} (each email|null), domain,
+  address:{ en:{street, building, floor, shop, area, city, postcode},
+            bn:{street, building, floor, shop, area, city, postcode},
+            country (ISO-2), lat|null, lng|null, maps_url|null },
+  opening_hours:[{day: sat…fri, open "HH:MM"|null, close "HH:MM"|null, closed}], holiday_note{en,bn},
+  social:{facebook, youtube, instagram, tiktok, linkedin} (each url|null),
+  legal:{trade_licence, tin (12 digits), bin (9 or 13 digits), dbid} (each |null),
+  support:{hours, return_policy_summary{en,bn}},
+  highlights:[{en,bn}] (up to 4 short claims, e.g. "Official warranty"; Owner or Content & SEO) }
 ```
-Seeded from `clients/<id>/client.json`; the admin edits it; `GET /store/settings/business` returns the public subset.
+Other keys: `stock {in_stock_min}`, `demand {notify_me, product_requests}`, `checkout {cod_confirm_note{en,bn}}`, `tax {vat_rate_pct, prices_include_tax}` (Owner only; synced to Medusa's `vat` tax rate and the BDT currency and region price preferences in the same workflow; core `/admin/tax-rates` writes are blocked), `order_alerts {emails[]}`, `couriers {tracking_url_templates{<courier_slug>: "https://…{tracking_number}…"}}` (`settings.edit`; seeded empty; read by #624).
+
+Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overwrites a key that exists; the admin edits it. `GET /store/settings/storefront` adds the delivery fees from the shipping options.
 
 ### 2.9 `rbac`: roles and permissions (#281–#291) · LAUNCH (minimal)
 | Model | Field | Type | Notes |
