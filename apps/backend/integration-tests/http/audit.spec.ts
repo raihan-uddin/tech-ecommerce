@@ -50,6 +50,7 @@ medusaIntegrationTestRunner({
     describe("audit log (#294)", () => {
       let productId: string;
       let variantId: string;
+      let regionId: string;
       let audit: AuditLogModuleService;
       const post = (path: string, body: object, headers: object) =>
         api.post(path, body, { headers, validateStatus: () => true });
@@ -57,7 +58,7 @@ medusaIntegrationTestRunner({
       beforeEach(async () => {
         const container = getContainer();
         audit = container.resolve(AUDIT_LOG_MODULE);
-        await seedStore(container, client!);
+        regionId = (await seedStore(container, client!)).regionId;
         await seedRoles(container);
         const { result } = await createProductsWorkflow(container).run({
           input: {
@@ -387,6 +388,31 @@ medusaIntegrationTestRunner({
         const customer = await waitForEntry(container, { action: "customers.create" });
         expect(customer.after).toEqual({ fields: expect.arrayContaining(["email", "phone"]) });
         expect(JSON.stringify(customer)).not.toMatch(/secret\.person|Rahim|01700000000/);
+      });
+
+      it("draft orders (phone/showroom orders) keep field names only (#663 A2)", async () => {
+        const container = getContainer();
+        const sales = await staffUser(container, "sales_showroom");
+        const res = await post(
+          "/admin/draft-orders",
+          {
+            email: "walkin.buyer@example.test",
+            region_id: regionId,
+            shipping_address: {
+              first_name: "Karim",
+              phone: "01811111111",
+              address_1: "House 9, Road 2",
+              country_code: "bd",
+            },
+          },
+          sales.headers,
+        );
+        expect(res.status).toBe(200);
+        const entry = await waitForEntry(container, { action: "draft-orders.create" });
+        expect(entry.after).toEqual({
+          fields: expect.arrayContaining(["email", "shipping_address.phone"]),
+        });
+        expect(JSON.stringify(entry)).not.toMatch(/walkin|Karim|01811111111|House 9/);
       });
 
       it("deep paging through customers is audit-logged", async () => {
