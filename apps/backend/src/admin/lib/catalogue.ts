@@ -37,21 +37,24 @@ export function toField(def: AttributeDef, v: AttributeValue | undefined): Field
   }
 }
 
+/** What POST /admin/products/:id/attributes takes per attribute (#693). */
+export type ValueInput = { attribute_id: string; value: string | string[] | number | boolean };
+
 /** One typed value, or null when the field is empty (the attribute is then cleared). */
-export function toValue(def: AttributeDef, field: FieldValue): AttributeValue | null {
-  const id = def.id;
+export function toValue(def: AttributeDef, field: FieldValue): ValueInput | null {
+  const attribute_id = def.id;
   switch (def.type) {
     case "enum_multi":
-      return Array.isArray(field) && field.length ? { attribute_id: id, value_list: field } : null;
-    case "number": {
-      if (typeof field !== "string" || field.trim() === "") return null;
-      return { attribute_id: id, value_number: Number(field.trim()) };
-    }
+      return Array.isArray(field) && field.length ? { attribute_id, value: field } : null;
+    case "number":
+      return typeof field === "string" && field.trim() !== ""
+        ? { attribute_id, value: Number(field.trim()) }
+        : null;
     case "boolean":
-      return typeof field === "boolean" ? { attribute_id: id, value_bool: field } : null;
+      return typeof field === "boolean" ? { attribute_id, value: field } : null;
     default:
       return typeof field === "string" && field.trim()
-        ? { attribute_id: id, value_text: field.trim() }
+        ? { attribute_id, value: field.trim() }
         : null;
   }
 }

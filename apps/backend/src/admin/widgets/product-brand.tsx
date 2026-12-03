@@ -22,7 +22,7 @@ const ProductBrandWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) 
   });
   const brands = useQuery({
     queryKey: ["brands", "all"],
-    queryFn: () => apiGet<{ brands: Brand[] }>("/admin/brands", { limit: 500 }),
+    queryFn: () => apiGet<{ brands: Brand[] }>("/admin/brands", { limit: 200 }),
     enabled: can("catalogue.edit"),
   });
   const save = useMutation({
