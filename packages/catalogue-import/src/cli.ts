@@ -14,6 +14,7 @@ import { liveCashPrices, readErp } from "./erp.ts";
 import { buildSnapshot, ERP_QUERY, excludeParam, type ErpRow, type Snapshot } from "./extract.ts";
 import { mergeCatalogue, type Research } from "./merge.ts";
 import { loadOverrides } from "./overrides.ts";
+import { blockedHostsOf, readSources } from "./photos.ts";
 import { renderReport, spotCheckSample, type SpotCheck } from "./report.ts";
 
 type ImportConfig = {
@@ -29,6 +30,7 @@ type ImportConfig = {
   research: string;
   attributes: string;
   photoDirs: string[];
+  neverFetchHosts?: string[];
   outDir: string;
   report: string;
 };
@@ -128,6 +130,12 @@ async function main() {
       metreName: new RegExp(cfg.metreNamePattern, "i"),
       codeTypo: cfg.codeTypoPattern ? new RegExp(cfg.codeTypoPattern) : null,
       publishRequiresPhoto: cfg.publishRequiresPhoto,
+      blockedImageHosts: blockedHostsOf(
+        existsSync(abs(`${importDir}/photo-sources.csv`))
+          ? readSources(read(`${importDir}/photo-sources.csv`))
+          : [],
+        cfg.neverFetchHosts ?? [],
+      ),
     },
   });
   const handles = new Set(merged.map((m) => m.handle));
