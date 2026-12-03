@@ -49,7 +49,10 @@ describe("integration connectors (#432)", () => {
       secret: true,
       required: true,
       value: "••••WXYZ",
+      options: null,
     });
+    expect(view.fields.find((f) => f.key === "mode")!.options).toEqual(["sandbox", "live"]);
+    expect(view.fields.find((f) => f.key === "provider")!.options).toEqual(["brevo"]);
     expect(view.fields.find((f) => f.key === "from_email")!.value).toBe("orders@example.test");
     expect(view.fields.find((f) => f.key === "reply_to")!.value).toBeNull();
   });

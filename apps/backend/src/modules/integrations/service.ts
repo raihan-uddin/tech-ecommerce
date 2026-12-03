@@ -96,6 +96,8 @@ export function publicView(slug: string, def: ConnectorDef, row: ConnectorRow | 
       secret: !!f.secret,
       required: !!f.required,
       value: f.secret ? maskSecret(values[f.key]) : (values[f.key] ?? null),
+      // The allowed values of a fixed-list field, so the admin shows a select, not a text box.
+      options: f.schema instanceof z.ZodEnum ? (f.schema.options as string[]) : null,
     })),
     last_test_at: row?.last_test_at ?? null,
     last_test_ok: row?.last_test_ok ?? null,

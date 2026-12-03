@@ -258,6 +258,13 @@ Our admin extensions show one language at a time (EN / বাংলা switch). 
 | button                                | বাটন                         | বোতাম                                                                      |
 | sales                                 | সেলস                         | বিক্রয়                                                                      |
 | integration                           | ইন্টিগ্রেশন                    |                                                                            |
+| sandbox / live (integration mode) | স্যান্ডবক্স (টেস্ট) / লাইভ | |
+| unsaved changes | পরিবর্তন সেভ হয়নি | অসংরক্ষিত পরিবর্তন |
+| leave without saving / stay here | সেভ না করে যান / এখানে থাকুন | |
+| box (form field) | ঘর | ফিল্ড, ক্ষেত্র |
+| enter a valid … (form error) | সঠিক … দিন (_সঠিক ইমেইল ঠিকানা দিন_) | বৈধ |
+| must be … or more / or less | … বা তার বেশি / কম হতে হবে | |
+| up to … (limit) | সর্বোচ্চ … | |
 
 Brand and product names stay Latin here too: WhatsApp, Google, Google Maps, Pathao, Steadfast. Medusa's own button names stay in English and are quoted: _আগে ওপরে "Fulfill items" দিয়ে পণ্য প্যাক করুন_.
 

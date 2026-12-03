@@ -1,5 +1,5 @@
-import { Button, Container, Heading, Text } from "@medusajs/ui";
-import type { ReactNode } from "react";
+import { Button, Container, Heading, Input, Text } from "@medusajs/ui";
+import type { ComponentProps, ReactNode } from "react";
 import { useLang, type Lang, type Text as Pair } from "../lib/i18n";
 import "./bangla.css";
 
@@ -38,23 +38,31 @@ export function LangSwitch() {
   );
 }
 
-/** Heading with help text. `langSwitch` adds the EN / বাংলা switch (page and widget headers). */
+/**
+ * Heading with help text. `langSwitch` adds the EN / বাংলা switch: one per Medusa page, so a
+ * screen with several of our sections or widgets shows it once (#764). `level="h2"` is for a
+ * section under the page's own heading.
+ */
 export function PageHeader({
   title,
   help,
   actions,
   langSwitch = true,
+  level = "h1",
 }: {
   title: Pair;
   help?: Pair;
   actions?: ReactNode;
   langSwitch?: boolean;
+  level?: "h1" | "h2";
 }) {
   const { t, lang } = useLang();
   return (
     <div className="flex items-start justify-between gap-x-4 px-6 py-4">
       <div className="flex flex-col gap-y-1">
-        <Heading lang={lang}>{t(title)}</Heading>
+        <Heading level={level} lang={lang}>
+          {t(title)}
+        </Heading>
         {help && <Help {...help} />}
       </div>
       <div className="flex items-center gap-x-2">
@@ -62,6 +70,23 @@ export function PageHeader({
         {langSwitch && <LangSwitch />}
       </div>
     </div>
+  );
+}
+
+/**
+ * Search box named by its placeholder. Medusa UI draws the magnifier as an unnamed `role="img"`
+ * (axe: role-img-alt, #738); it is decoration, so it is hidden from screen readers.
+ */
+export function SearchInput(props: Omit<ComponentProps<typeof Input>, "type">) {
+  return (
+    <Input
+      type="search"
+      aria-label={props.placeholder}
+      {...props}
+      ref={(el) => {
+        el?.parentElement?.querySelector('[role="img"]')?.setAttribute("aria-hidden", "true");
+      }}
+    />
   );
 }
 

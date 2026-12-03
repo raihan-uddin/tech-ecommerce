@@ -4,10 +4,12 @@ import { defaultSettings } from "@technova/clients/settings";
 import {
   businessErrors,
   businessToSave,
+  CHECK_VALUE,
   courierErrors,
   couriersValue,
   fullWeek,
   integrationBody,
+  issueText,
   orderAlertErrors,
   parseEmails,
   setPath,
@@ -40,7 +42,7 @@ describe("businessErrors (shared schema)", () => {
     const b = seeded(CLIENTS[0]!).business;
     const bad = setPath(setPath(b, "whatsapp", "1832298761"), "emails.sales", "sales@");
     const e = businessErrors(setPath(bad, "highlights", Array(5).fill({ en: "x", bn: "" })));
-    expect(e.whatsapp).toMatch(/01XXXXXXXXX/);
+    expect(e.whatsapp!.en).toMatch(/01XXXXXXXXX/);
     expect(Object.keys(e)).toEqual(
       expect.arrayContaining(["whatsapp", "emails.sales", "highlights"]),
     );
@@ -49,7 +51,10 @@ describe("businessErrors (shared schema)", () => {
     const b = setPath(seeded(CLIENTS[0]!).business, "opening_hours", [
       { day: "fri", open: "20:00", close: "10:00", closed: false },
     ]);
-    expect(businessErrors(b)["opening_hours.0"]).toMatch(/after/);
+    expect(businessErrors(b)["opening_hours.0"]).toEqual({
+      en: "Closing time must be after opening time",
+      bn: "বন্ধের সময় খোলার সময়ের পরে হতে হবে",
+    });
   });
   it("a half-typed time (10am) blocks the save instead of becoming empty (#760)", () => {
     const typed = (value: string, badInput: boolean) =>
@@ -81,6 +86,77 @@ describe("businessErrors (shared schema)", () => {
     expect(businessErrors({ ...base, opening_hours: saved })).toEqual({});
     // A fresh install (no hours saved) can still save other details.
     expect(businessErrors({ ...base, opening_hours: fullWeek(base.opening_hours) })).toEqual({});
+  });
+});
+
+describe("form errors in English and বাংলা (#773)", () => {
+  const BANGLA = /[\u0980-\u09FF]/;
+  /** One value that breaks every kind of rule in the business schema. */
+  function broken() {
+    let b = seeded(CLIENTS[0]!).business;
+    const edits: Record<string, unknown> = {
+      "trading_name.en": "x".repeat(121),
+      legal_name: "",
+      hotline: "12345",
+      phones: [{ label: "sales", number: "abc" }],
+      whatsapp: "1832298761",
+      "emails.sales": "sales@",
+      domain: "https://example.com",
+      "address.country": "BGD",
+      "address.lat": 91,
+      "address.lng": -181,
+      "address.maps_url": "maps",
+      opening_hours: [
+        { day: "sat", open: "10am", close: "20:00", closed: false },
+        { day: "sun", open: null, close: "20:00", closed: false },
+        { day: "mon", open: "20:00", close: "10:00", closed: false },
+      ],
+      "social.youtube": "youtube",
+      "legal.tin": "123",
+      "legal.bin": "123",
+      highlights: Array(5).fill({ en: "x", bn: "" }),
+    };
+    for (const [path, v] of Object.entries(edits)) b = setPath(b, path, v);
+    return { errors: businessErrors(b), paths: Object.keys(edits) };
+  }
+
+  it("every business form error has its own বাংলা text, never the schema's English", () => {
+    const { errors, paths } = broken();
+    const expected = paths
+      .filter((p) => p !== "phones" && p !== "opening_hours")
+      .concat("phones.0.number", "opening_hours.0.open", "opening_hours.1.open", "opening_hours.2");
+    expect(Object.keys(errors).sort()).toEqual(expected.sort());
+    for (const [path, text] of Object.entries(errors)) {
+      expect([path, text.bn]).toEqual([path, expect.stringMatching(BANGLA)]);
+      expect([path, text.en]).not.toEqual([path, expect.stringMatching(BANGLA)]);
+      expect([path, text]).not.toEqual([path, CHECK_VALUE]);
+      // Latin digits in Bangla text (docs/l10n/glossary.md rule 3).
+      expect([path, text.bn]).not.toEqual([path, expect.stringMatching(/[০-৯]/)]);
+    }
+  });
+  it("words the common rules plainly", () => {
+    const { errors } = broken();
+    expect(errors.legal_name).toEqual({ en: "This field is required", bn: "এই ঘরটি পূরণ করুন" });
+    expect(errors["emails.sales"]!.bn).toBe("সঠিক ইমেইল ঠিকানা দিন");
+    expect(errors["trading_name.en"]!.en).toBe("Too long: use up to 120 characters");
+    expect(errors["address.lat"]!.bn).toBe("90 বা তার কম হতে হবে");
+    expect(errors["address.lng"]!.en).toBe("Must be -180 or more");
+    expect(errors["address.country"]!.en).toBe("Must be exactly 2 letters");
+    expect(errors.highlights!.bn).toBe("সর্বোচ্চ 4টি দেওয়া যায়");
+    expect(errors["opening_hours.1.open"]).toBe(errors["opening_hours.0.open"]);
+  });
+  it("VAT and order-alert errors are bilingual too", () => {
+    expect(taxErrors({ vat_rate_pct: 120, prices_include_tax: true }).vat_rate_pct).toEqual({
+      en: "Must be 100 or less",
+      bn: "100 বা তার কম হতে হবে",
+    });
+    expect(orderAlertErrors({ emails: ["nope"] })!.bn).toBe("সঠিক ইমেইল ঠিকানা দিন");
+    const eleven = Array.from({ length: 11 }, (_, i) => `a${i}@x.com`);
+    expect(orderAlertErrors({ emails: eleven })!.bn).toBe("সর্বোচ্চ 10টি দেওয়া যায়");
+  });
+  it("a rule nobody has worded yet still shows in both languages", () => {
+    expect(issueText({ path: ["x"], message: "Some new rule", code: "custom" })).toBe(CHECK_VALUE);
+    expect(CHECK_VALUE.bn).toMatch(BANGLA);
   });
 });
 
@@ -154,6 +230,24 @@ describe("integrationBody", () => {
   ];
   it("never sends a blank secret (keeps the stored key) or unchanged fields", () => {
     expect(integrationBody(fields, { api_key: "", from_email: "a@x.com" })).toBeNull();
+  });
+  it("a field with one allowed value (the provider) goes with the first real change", () => {
+    const fixed = (key: string, value: string | null, options: string[]): IntegrationField => ({
+      key,
+      label: key,
+      secret: false,
+      required: true,
+      value,
+      options,
+    });
+    const mode = fixed("mode", null, ["sandbox", "live"]);
+    const unset = [fixed("provider", null, ["brevo"]), mode, ...fields];
+    expect(integrationBody(unset, {})).toBeNull();
+    expect(integrationBody(unset, { mode: "live" })).toEqual({
+      values: { mode: "live", provider: "brevo" },
+    });
+    const set = [fixed("provider", "brevo", ["brevo"]), mode, ...fields];
+    expect(integrationBody(set, { mode: "live" })).toEqual({ values: { mode: "live" } });
   });
   it("sends a new secret and changed fields only", () => {
     expect(integrationBody(fields, { api_key: " xkeysib-new ", reply_to: "o@x.com" })).toEqual({

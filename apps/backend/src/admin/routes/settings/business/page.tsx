@@ -8,13 +8,16 @@ import {
   Label,
   Select,
   Switch,
+  Tabs,
   Text,
   Textarea,
   toast,
+  usePrompt,
 } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
-import { ApiPending, NoAccess, PageHeader } from "../../../components/notices";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { useBlocker } from "react-router-dom";
+import { ApiPending, Help, NoAccess, PageHeader } from "../../../components/notices";
 import { useLang, type Text as Pair } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
 import { apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
@@ -66,6 +69,32 @@ const ADDRESS_PARTS: { key: string; label: Pair }[] = [
   { key: "postcode", label: { en: "Postcode", bn: "পোস্টকোড" } },
 ];
 const MAX_HIGHLIGHTS = 4;
+const SOCIAL: Record<string, string> = {
+  facebook: "Facebook",
+  youtube: "YouTube",
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  linkedin: "LinkedIn",
+};
+/** Names for the values of fixed-list integration fields (the server sends the values). */
+const OPTION_NAMES: Record<string, Pair> = {
+  sandbox: { en: "Sandbox (test, nothing is sent)", bn: "স্যান্ডবক্স (টেস্ট, কিছু পাঠানো হয় না)" },
+  live: { en: "Live", bn: "লাইভ" },
+};
+
+/**
+ * Unsaved edits (#764). Each part of the screen has its own Save; it reports here while it holds
+ * edits that are not saved, and the page warns before a tab switch or leaving would drop them.
+ */
+const UnsavedContext = createContext<(key: string, unsaved: boolean) => void>(() => {});
+function useUnsaved(key: string, unsaved: boolean) {
+  const report = useContext(UnsavedContext);
+  useEffect(() => {
+    report(key, unsaved);
+    return () => report(key, false);
+  }, [report, key, unsaved]);
+}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 function get(obj: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], obj);
@@ -74,7 +103,7 @@ function get(obj: unknown, path: string): unknown {
 function Section(props: { title: Pair; help: Pair; children: ReactNode }) {
   return (
     <Container className="divide-y p-0">
-      <PageHeader title={props.title} help={props.help} langSwitch={false} />
+      <PageHeader title={props.title} help={props.help} langSwitch={false} level="h2" />
       <div className="grid grid-cols-1 gap-4 px-6 py-4 md:grid-cols-2">{props.children}</div>
     </Container>
   );
@@ -83,7 +112,7 @@ function Section(props: { title: Pair; help: Pair; children: ReactNode }) {
 type FormCtx = {
   value: BusinessSettings;
   set: (path: string, v: unknown) => void;
-  errors: Record<string, string>;
+  errors: Record<string, Pair>;
   disabled: boolean;
 };
 
@@ -133,7 +162,7 @@ function Field(props: {
       )}
       {err && (
         <Text size="xsmall" className="text-ui-fg-error">
-          {err}
+          {t(err)}
         </Text>
       )}
     </div>
@@ -186,6 +215,7 @@ function BusinessForm(props: {
   const withWeek = (b: BusinessSettings) => ({ ...b, opening_hours: fullWeek(b.opening_hours) });
   const [value, setValue] = useState<BusinessSettings>(() => withWeek(initial));
   useEffect(() => setValue(withWeek(initial)), [initial]);
+  useUnsaved("business", !same(value, withWeek(initial)));
   const errors = businessErrors(value);
   const ctx: FormCtx = {
     value,
@@ -376,6 +406,12 @@ function BusinessForm(props: {
           bn: "যোগাযোগ পেজে ও Google-এর ফলাফলে দেখায়।",
         }}
       >
+        <div className="md:col-span-2">
+          <Help
+            en="Give each open day both an opening and a closing time. Switch a day off when the shop is closed."
+            bn="প্রতিটি খোলা দিনের খোলার ও বন্ধের সময় দুটিই দিন। দোকান বন্ধ থাকলে দিনটি বন্ধ করুন।"
+          />
+        </div>
         {hours.map((h, i) => {
           const set = (patch: object) =>
             ctx.set(
@@ -436,7 +472,7 @@ function BusinessForm(props: {
               )}
               {errors[`opening_hours.${i}`] && (
                 <Text size="xsmall" className="text-ui-fg-error">
-                  {errors[`opening_hours.${i}`]}
+                  {t(errors[`opening_hours.${i}`]!)}
                 </Text>
               )}
             </div>
@@ -450,14 +486,7 @@ function BusinessForm(props: {
         help={{ en: "Full links, starting with https://", bn: "পূর্ণ লিংক দিন, https:// দিয়ে শুরু।" }}
       >
         {(["facebook", "youtube", "instagram", "tiktok", "linkedin"] as const).map((k) => (
-          <Field
-            key={k}
-            ctx={ctx}
-            path={`social.${k}`}
-            label={k[0]!.toUpperCase() + k.slice(1)}
-            type="url"
-            optional
-          />
+          <Field key={k} ctx={ctx} path={`social.${k}`} label={SOCIAL[k]!} type="url" optional />
         ))}
       </Section>
 
@@ -596,6 +625,7 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
   const [text, setText] = useState("");
   useEffect(() => q.data && setText(q.data.value.emails.join("\n")), [q.data]);
   const value = { emails: parseEmails(text) };
+  useUnsaved("order_alerts", !!q.data && !same(value, q.data.value));
   const error = orderAlertErrors(value);
   const save = useMutation({
     mutationFn: () => apiPost("/admin/settings/order_alerts", { value }),
@@ -616,6 +646,7 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
           bn: "প্রতিটি নতুন অর্ডারে যে স্টাফদের ইমেইল যাবে (প্রতি লাইনে একটি, সর্বোচ্চ 10টি)।",
         }}
         langSwitch={false}
+        level="h2"
       />
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
@@ -630,7 +661,7 @@ function OrderAlertsSection({ canEdit }: { canEdit: boolean }) {
           />
           {error && text.trim() !== "" && (
             <Text size="xsmall" className="text-ui-fg-error">
-              {error}
+              {t(error)}
             </Text>
           )}
           {canEdit && (
@@ -660,6 +691,7 @@ function TaxSection() {
   });
   const [tax, setTax] = useState<TaxSettings>({ vat_rate_pct: 0, prices_include_tax: true });
   useEffect(() => q.data && setTax(q.data.value), [q.data]);
+  useUnsaved("tax", !!q.data && !same(tax, q.data.value));
   const errors = taxErrors(tax);
   const save = useMutation({
     mutationFn: () => apiPost("/admin/settings/tax", { value: tax }),
@@ -678,6 +710,7 @@ function TaxSection() {
           bn: "বদলানোর আগে হিসাবরক্ষকের সঙ্গে কথা বলুন। শুধু নতুন অর্ডারে প্রযোজ্য।",
         }}
         langSwitch={false}
+        level="h2"
       />
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
@@ -694,7 +727,7 @@ function TaxSection() {
             />
             {errors.vat_rate_pct && (
               <Text size="xsmall" className="text-ui-fg-error">
-                {errors.vat_rate_pct}
+                {t(errors.vat_rate_pct)}
               </Text>
             )}
           </div>
@@ -748,6 +781,10 @@ function CouriersSection({ canEdit }: { canEdit: boolean }) {
     if (saved.data) setEdits({ ...saved.data.value.tracking_url_templates });
   }, [saved.data]);
   const value = couriersValue(edits);
+  useUnsaved(
+    "couriers",
+    !!saved.data && !same(value, couriersValue(saved.data.value.tracking_url_templates)),
+  );
   const errors = courierErrors(value);
   const save = useMutation({
     mutationFn: () => apiPost("/admin/settings/couriers", { value }),
@@ -768,6 +805,7 @@ function CouriersSection({ canEdit }: { canEdit: boolean }) {
           bn: "প্রতিটি কুরিয়ারের ট্র্যাকিং লিংক, যাতে গ্রাহক পার্সেল ট্র্যাক করতে পারেন। কুরিয়ারের https লিংক দিন, নম্বরের জায়গায় {tracking_number} লিখুন। কুরিয়ারের ট্র্যাকিং পেজ না থাকলে ঘরটি ফাঁকা রাখুন।",
         }}
         langSwitch={false}
+        level="h2"
       />
       {list.data?.pending && <ApiPending api="GET /admin/couriers" />}
       {error ? (
@@ -835,6 +873,7 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
   const qc = useQueryClient();
   const [edits, setEdits] = useState<Record<string, string>>({});
   const body = integrationBody(item.fields, edits);
+  useUnsaved(`integration.${item.slug}`, !!body);
   const save = useMutation({
     mutationFn: () => apiPost(`/admin/integrations/${item.slug}`, body!),
     onSuccess: () => {
@@ -861,7 +900,30 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
               {f.label}
               {f.required ? " *" : ""}
             </Label>
-            {canEdit ? (
+            {f.options?.length === 1 ? (
+              // One allowed value: fixed by the card, saved with the other fields.
+              <Text size="small">{f.options[0]}</Text>
+            ) : !canEdit ? (
+              <Text size="small">
+                {f.value ? (OPTION_NAMES[f.value] ? t(OPTION_NAMES[f.value]!) : f.value) : "—"}
+              </Text>
+            ) : f.options ? (
+              <Select
+                value={edits[f.key] ?? f.value ?? ""}
+                onValueChange={(v) => setEdits({ ...edits, [f.key]: v })}
+              >
+                <Select.Trigger id={`i-${item.slug}-${f.key}`}>
+                  <Select.Value placeholder={t({ en: "Choose", bn: "নির্বাচন করুন" })} />
+                </Select.Trigger>
+                <Select.Content>
+                  {f.options.map((o) => (
+                    <Select.Item key={o} value={o}>
+                      {OPTION_NAMES[o] ? t(OPTION_NAMES[o]!) : o}
+                    </Select.Item>
+                  ))}
+                </Select.Content>
+              </Select>
+            ) : (
               <Input
                 id={`i-${item.slug}-${f.key}`}
                 type={f.secret ? "password" : "text"}
@@ -877,8 +939,6 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
                 value={edits[f.key] ?? (f.secret ? "" : (f.value ?? ""))}
                 onChange={(e) => setEdits({ ...edits, [f.key]: e.target.value })}
               />
-            ) : (
-              <Text size="small">{f.value ?? "—"}</Text>
             )}
           </div>
         ))}
@@ -922,6 +982,7 @@ function IntegrationsSection({ canEdit }: { canEdit: boolean }) {
           bn: "কী এনক্রিপ্ট করে রাখা হয় এবং আর দেখানো হয় না। আগের কী রাখতে ঘরটি ফাঁকা রাখুন।",
         }}
         langSwitch={false}
+        level="h2"
       />
       {q.data?.pending && <ApiPending api="GET /admin/integrations" />}
       {q.isError ? (
@@ -936,6 +997,7 @@ function IntegrationsSection({ canEdit }: { canEdit: boolean }) {
 /** Business & legal settings (#367): one place for every contact and legal detail. */
 const BusinessSettingsPage = () => {
   const { t } = useLang();
+  const prompt = usePrompt();
   const { me, isLoading } = usePermissions();
   const access = settingsAccess(me);
   const q = useQuery({
@@ -943,33 +1005,114 @@ const BusinessSettingsPage = () => {
     queryFn: () => apiGet<{ value: BusinessSettings }>("/admin/settings/business"),
     enabled: access.view,
   });
+  const [chosen, setChosen] = useState<string>();
+  const [unsaved, setUnsaved] = useState<string[]>([]);
+  const report = useCallback((key: string, on: boolean) => {
+    setUnsaved((cur) =>
+      cur.includes(key) === on ? cur : on ? [...cur, key] : cur.filter((k) => k !== key),
+    );
+  }, []);
+  const dirty = unsaved.length > 0;
+
+  const confirmLeave = () =>
+    prompt({
+      title: t({ en: "Leave without saving?", bn: "সেভ না করে চলে যাবেন?" }),
+      description: t({
+        en: "You have changes that are not saved. If you leave now, they are lost.",
+        bn: "আপনার কিছু পরিবর্তন সেভ করা হয়নি। এখন চলে গেলে সেগুলো হারিয়ে যাবে।",
+      }),
+      confirmText: t({ en: "Leave without saving", bn: "সেভ না করে যান" }),
+      cancelText: t({ en: "Stay here", bn: "এখানে থাকুন" }),
+    });
+  // Leaving for another admin page, and closing or reloading the tab (the browser's own warning).
+  const blocker = useBlocker(dirty);
+  useEffect(() => {
+    if (blocker.state !== "blocked") return;
+    void confirmLeave().then((ok) => (ok ? blocker.proceed() : blocker.reset()));
+  }, [blocker.state]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
   if (isLoading) return null;
   if (!access.view && !access.integrations) return <NoAccess />;
 
-  return (
-    <div className="flex flex-col gap-y-3">
-      <Container className="p-0">
-        <PageHeader
-          title={{ en: "Business & legal", bn: "ব্যবসা ও আইনি তথ্য" }}
-          help={{
-            en: "Contact details, address, hours and legal numbers. The website, emails and invoices read them from here.",
-            bn: "যোগাযোগ, ঠিকানা, সময় ও আইনি নম্বর। ওয়েবসাইট, ইমেইল ও ইনভয়েস এখান থেকেই নেয়।",
-          }}
-        />
-        {q.isError && <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>}
-      </Container>
-      {q.data && (
+  const settingsView = !!me?.permissions.includes("settings.view");
+  // One part at a time, each with its own Save; only the parts this role may open.
+  const tabs: { key: string; label: Pair; content: ReactNode }[] = [
+    {
+      key: "details",
+      label: { en: "Business details", bn: "ব্যবসার তথ্য" },
+      content: access.view && q.data && (
         <BusinessForm
           initial={q.data.value}
           canEdit={access.edit}
           highlightsOnly={access.highlightsOnly}
         />
-      )}
-      {me?.permissions.includes("settings.view") && <OrderAlertsSection canEdit={access.edit} />}
-      {access.tax && <TaxSection />}
-      {me?.permissions.includes("settings.view") && <CouriersSection canEdit={access.edit} />}
-      {access.integrations && <IntegrationsSection canEdit={access.integrationsEdit} />}
-    </div>
+      ),
+    },
+    {
+      key: "order_alerts",
+      label: { en: "Order alerts", bn: "অর্ডার অ্যালার্ট" },
+      content: settingsView && <OrderAlertsSection canEdit={access.edit} />,
+    },
+    { key: "tax", label: { en: "VAT", bn: "ভ্যাট" }, content: access.tax && <TaxSection /> },
+    {
+      key: "couriers",
+      label: { en: "Couriers", bn: "কুরিয়ার" },
+      content: settingsView && <CouriersSection canEdit={access.edit} />,
+    },
+    {
+      key: "integrations",
+      label: { en: "Integrations", bn: "ইন্টিগ্রেশন" },
+      content: access.integrations && <IntegrationsSection canEdit={access.integrationsEdit} />,
+    },
+  ].filter((tab) => tab.content !== false);
+  const tab = chosen ?? (access.view ? "details" : tabs[0]?.key);
+
+  return (
+    <UnsavedContext.Provider value={report}>
+      <Tabs
+        value={tab}
+        onValueChange={async (next) => {
+          if (!dirty || (await confirmLeave())) setChosen(next);
+        }}
+        className="flex flex-col gap-y-3"
+      >
+        <Container className="divide-y p-0">
+          <PageHeader
+            title={{ en: "Business & legal", bn: "ব্যবসা ও আইনি তথ্য" }}
+            help={{
+              en: "Contact details, address, hours and legal numbers. The website, emails and invoices read them from here.",
+              bn: "যোগাযোগ, ঠিকানা, সময় ও আইনি নম্বর। ওয়েবসাইট, ইমেইল ও ইনভয়েস এখান থেকেই নেয়।",
+            }}
+          />
+          {q.isError && <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
+            <Tabs.List>
+              {tabs.map((x) => (
+                <Tabs.Trigger key={x.key} value={x.key}>
+                  {t(x.label)}
+                </Tabs.Trigger>
+              ))}
+            </Tabs.List>
+            {dirty && (
+              <Badge size="2xsmall" color="orange" role="status">
+                {t({ en: "Unsaved changes", bn: "পরিবর্তন সেভ হয়নি" })}
+              </Badge>
+            )}
+          </div>
+        </Container>
+        {tabs.map((x) => (
+          <Tabs.Content key={x.key} value={x.key} className="flex flex-col gap-y-3">
+            {x.content}
+          </Tabs.Content>
+        ))}
+      </Tabs>
+    </UnsavedContext.Provider>
   );
 };
 
