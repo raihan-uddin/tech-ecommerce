@@ -1,0 +1,152 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { asValue } from "@medusajs/framework/awilix";
+import { Modules } from "@medusajs/framework/utils";
+import { BREVO_API } from "../../src/lib/email/brevo";
+import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
+import {
+  COD_PROVIDER,
+  DELIVERY_DHAKA,
+  SHOWROOM_PROVIDER,
+  STORE_PICKUP,
+} from "../../src/lib/seed-store";
+import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
+import { placeOrder } from "../helpers/checkout";
+
+jest.setTimeout(180 * 1000);
+
+// Brevo is mocked: no email leaves the test. Other fetch calls pass through.
+const realFetch = global.fetch;
+let sent: { to: string; subject: string; text: string; sandbox: boolean }[] = [];
+let brevoDown = false;
+let alertEmails: string[] = [];
+
+async function configureEmail(container: MedusaContainer) {
+  await updateConnectorWorkflow(container).run({
+    input: {
+      slug: "email",
+      actor: { user_id: null, role: null },
+      values: {
+        provider: "brevo",
+        mode: "sandbox",
+        api_key: "xkeysib-test-0000000000000000-ABCD",
+        from_email: "orders@example.test",
+        from_name: "Test Shop",
+      },
+    },
+  });
+}
+
+type Row = { to: string; template: string; status: string; idempotency_key: string };
+
+async function waitForNotifications(container: MedusaContainer, n: number, timeoutMs = 8000) {
+  const service = container.resolve(Modules.NOTIFICATION);
+  for (const end = Date.now() + timeoutMs; Date.now() < end;) {
+    const rows = (await service.listNotifications({})) as unknown as Row[];
+    if (rows.length >= n && rows.every((r) => r.status !== "pending")) return rows;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return (await service.listNotifications({})) as unknown as Row[];
+}
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("order emails (#487)", () => {
+      beforeEach(() => {
+        sent = [];
+        brevoDown = false;
+        alertEmails = [];
+        // Stand-in for backend2's shop_settings module (contract: getSetting(key) → value | null).
+        getContainer().register(
+          "shop_settings",
+          asValue({
+            getSetting: async (key: string) =>
+              key === "order_alerts" ? { emails: alertEmails } : null,
+          }),
+        );
+        jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
+          if (!String(url).startsWith(BREVO_API)) return realFetch(url, init);
+          if (brevoDown) return new Response("{}", { status: 503 });
+          const body = JSON.parse(String(init!.body));
+          const headers = init!.headers as Record<string, string>;
+          sent.push({
+            to: body.to[0].email,
+            subject: body.subject,
+            text: body.textContent,
+            sandbox: headers["X-Sib-Sandbox"] === "drop",
+          });
+          return new Response(JSON.stringify({ messageId: `<m${sent.length}@test>` }), {
+            status: 201,
+          });
+        });
+      });
+      afterEach(() => jest.restoreAllMocks());
+
+      it("COD order: Bangla confirmation once, plus the staff alert from order_alerts", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        alertEmails = ["staff@example.test"];
+        const { order } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+          locale: "bn",
+        });
+        const rows = await waitForNotifications(container, 2);
+        expect(rows.map((r) => [r.template, r.status]).sort()).toEqual([
+          ["order-placed", "success"],
+          ["staff-new-order", "success"],
+        ]);
+
+        const customer = sent.find((s) => s.to === "shopper@example.test")!;
+        expect(customer.subject).toBe(`অর্ডার #${order.display_id} গ্রহণ করা হয়েছে`);
+        expect(customer.text).toContain("আমরা আপনাকে কল করব");
+        expect(customer.text).toContain("৳5,060"); // 5000 + 60 delivery inside Dhaka
+        expect(customer.sandbox).toBe(true);
+        expect(sent.find((s) => s.to === "staff@example.test")!.subject).toContain("COD");
+
+        // The same event again sends nothing new (idempotent).
+        await container
+          .resolve(Modules.EVENT_BUS)
+          .emit({ name: "order.placed", data: { id: order.id } });
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(sent).toHaveLength(2);
+      });
+
+      it("pickup order says we'll tell you when it's ready", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        await placeOrder(api, container, { option: STORE_PICKUP, provider: SHOWROOM_PROVIDER });
+        await waitForNotifications(container, 1);
+        expect(sent).toHaveLength(1);
+        expect(sent[0]!.text).toContain("We'll tell you when your order is ready");
+      });
+
+      it("never blocks checkout: no connector or Brevo down → order placed, email retried later", async () => {
+        const container = getContainer();
+        brevoDown = true;
+        const { order } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        expect(order.id).toBeTruthy();
+        let [row] = await waitForNotifications(container, 1);
+        expect(row!.status).toBe("failure"); // not configured yet
+
+        await configureEmail(container);
+        await retryFailedEmails(container);
+        [row] = await waitForNotifications(container, 1);
+        expect(row!.status).toBe("failure"); // configured, but Brevo is down
+
+        brevoDown = false;
+        await retryFailedEmails(container);
+        [row] = await waitForNotifications(container, 1);
+        expect(row!.status).toBe("success");
+        expect(sent).toHaveLength(1);
+
+        await retryFailedEmails(container); // nothing left to retry
+        expect(sent).toHaveLength(1);
+      });
+    });
+  },
+});

@@ -75,6 +75,19 @@ export default defineConfig({
     // Encrypted integration keys (#432)
     { resolve: "./src/modules/integrations" },
     {
+      // Order emails (#487): Brevo free tier; the key comes from the integrations store.
+      resolve: "@medusajs/medusa/notification",
+      options: {
+        providers: [
+          {
+            resolve: "./src/modules/notification-brevo",
+            id: "brevo",
+            options: { channels: ["email"] },
+          },
+        ],
+      },
+    },
+    {
       // COD = Medusa's built-in pp_system_default; pay at showroom = pp_showroom_default (#625).
       resolve: "@medusajs/medusa/payment",
       options: {

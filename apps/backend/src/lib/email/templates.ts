@@ -42,7 +42,8 @@ const T = {
   en: {
     placedSubject: (n: number) => `Order #${n} received`,
     placedHeading: "Thank you, your order is placed",
-    codNext: "We'll call you to confirm your order before we send it. Pay cash when it is delivered.",
+    codNext:
+      "We'll call you to confirm your order before we send it. Pay cash when it is delivered.",
     pickupNext:
       "We'll tell you when your order is ready to collect at our showroom. Pay at the showroom when you collect it.",
     shippedSubject: (n: number) => `Order #${n} is on its way`,
@@ -103,12 +104,10 @@ const T = {
 
 type Strings = (typeof T)["en"];
 
-export const escapeHtml = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Only http(s) links are ever put in an email (a tracking URL comes from staff input). */
-export const safeUrl = (u: string | null | undefined) =>
-  u && /^https?:\/\//i.test(u) ? u : null;
+export const safeUrl = (u: string | null | undefined) => (u && /^https?:\/\//i.test(u) ? u : null);
 
 type Block =
   | { p: string }
@@ -127,7 +126,10 @@ function render(locale: Locale, subject: string, blocks: Block[], store: OrderEm
         return `<p><a href="${escapeHtml(b.link.href)}">${escapeHtml(b.link.label)}</a></p>`;
       }
       const rows = b.rows
-        .map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0">${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`)
+        .map(
+          ([k, v]) =>
+            `<tr><td style="padding:4px 12px 4px 0">${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`,
+        )
         .join("");
       return `<table role="presentation" cellpadding="0" cellspacing="0">${rows}</table>`;
     })
@@ -168,7 +170,12 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
       ? ([[t.paymentMethod, o.payment === "cod" ? t.cod : t.showroom]] as [string, string][])
       : []),
   ];
-  return [{ rows: [[t.orderNumber, `#${o.display_id}`]] }, { rows: items }, { rows: totals }, { rows: method }];
+  return [
+    { rows: [[t.orderNumber, `#${o.display_id}`]] },
+    { rows: items },
+    { rows: totals },
+    { rows: method },
+  ];
 }
 
 /** Subject, HTML and text for one template. Staff alerts are always in English. */

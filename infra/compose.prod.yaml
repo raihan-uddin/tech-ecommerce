@@ -28,6 +28,8 @@ x-backend-env: &backend-env
   COOKIE_SECRET: ${COOKIE_SECRET:?}
   # Encrypts integration keys stored in the DB (#432); losing it loses those keys.
   SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:?}
+  # Links in customer emails (#487).
+  STOREFRONT_URL: https://${DOMAIN:?}
   STORE_CORS: ${STORE_CORS:?}
   ADMIN_CORS: ${ADMIN_CORS:?}
   AUTH_CORS: ${AUTH_CORS:?}
