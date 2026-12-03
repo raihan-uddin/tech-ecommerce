@@ -32,6 +32,17 @@ export type R2FileOptions = {
 
 export const PRIVATE_PREFIX = "private/";
 
+/**
+ * Medusa's export steps (customers, orders, products, inventory) upload without `access`, so an
+ * export would land in the public bucket. Any file named like an export (`…-exports.csv`) is
+ * private, whatever `access` says.
+ */
+export const EXPORT_FILE = /-exports\.[a-z0-9]+$/i;
+
+export function isPrivateUpload(file: { filename?: string; access?: string }): boolean {
+  return file.access === "private" || EXPORT_FILE.test(file.filename ?? "");
+}
+
 type PresignedUpload = {
   filename: string;
   mimeType?: string;
@@ -85,7 +96,7 @@ class R2FileProviderService extends AbstractFileProviderService {
   }
 
   upload(file: Upload) {
-    return (file.access === "private" ? this.private_ : this.public_).upload(file);
+    return (isPrivateUpload(file) ? this.private_ : this.public_).upload(file);
   }
 
   async delete(files: Key | Key[]) {
@@ -101,11 +112,11 @@ class R2FileProviderService extends AbstractFileProviderService {
   }
 
   getPresignedUploadUrl(file: PresignedUpload) {
-    return (file.access === "private" ? this.private_ : this.public_).getPresignedUploadUrl(file);
+    return (isPrivateUpload(file) ? this.private_ : this.public_).getPresignedUploadUrl(file);
   }
 
   getUploadStream(file: Parameters<FileService["getUploadStream"]>[0]) {
-    return (file.access === "private" ? this.private_ : this.public_).getUploadStream(file);
+    return (isPrivateUpload(file) ? this.private_ : this.public_).getUploadStream(file);
   }
 
   getDownloadStream(file: Key) {

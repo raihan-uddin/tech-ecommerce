@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { satisfies, stripCost, stripFiles } from "../guard";
+import { requestPath, satisfies, stripCost, stripFiles } from "../guard";
 import { MATRIX } from "../matrix";
 import { findRule, paramsOf, resolveNeed, ROUTE_TABLE, type Need } from "../route-table";
 
@@ -233,6 +233,36 @@ describe("export files (reviewer gap: uploads and notifications)", () => {
     expect(sales.notifications[1]!.data.file.url).toBe("https://x/2");
     expect(JSON.stringify(stripFiles(body, role("writer")))).not.toMatch(/customer-exports|x\/1/);
     expect(stripFiles(body, role("accounts"))).toEqual(body);
+  });
+});
+
+describe("request paths: an encoded / only for reading a private file (#22)", () => {
+  const path = (method: string, url: string) =>
+    requestPath({ method, originalUrl: url, url } as never);
+
+  it("accepts GET /admin/uploads/private%2F<safe name>", () => {
+    for (const url of [
+      "/admin/uploads/private%2F1733-customer-exports-01JABC.csv",
+      "/admin/uploads/private%2f1733-order-exports-01JABC.csv",
+    ]) {
+      expect(path("GET", url)).toBe(url);
+    }
+  });
+
+  it("still refuses %2F anywhere else, with any other method or unsafe names", () => {
+    for (const [method, url] of [
+      ["DELETE", "/admin/uploads/private%2F1733-customer-exports.csv"],
+      ["POST", "/admin/uploads/private%2F1733-customer-exports.csv"],
+      ["GET", "/admin/uploads/private%2F..%2Fsecret"],
+      ["GET", "/admin/uploads/private%2F%2e%2e"],
+      ["GET", "/admin/uploads/private%2F.hidden"],
+      ["GET", "/admin/uploads/private%2Fa/b"],
+      ["GET", "/admin/uploads/public%2Fa.csv"],
+      ["GET", "/admin/customers%2Fexport"],
+      ["GET", "/admin/uploads%2Fprivate%2Fa.csv"],
+    ]) {
+      expect([method, url, path(method!, url!)]).toEqual([method, url, null]);
+    }
   });
 });
 

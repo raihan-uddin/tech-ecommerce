@@ -74,6 +74,32 @@ describe("R2 file provider (#22)", () => {
     expect(pub.delete).toHaveBeenCalledWith([{ fileKey: "products/y.jpg" }]);
   });
 
+  it("export files go to the private bucket even without access: private", async () => {
+    const { service, pub, priv } = setup();
+    // Medusa's export steps: getUploadStream({filename, mimeType}) with no access.
+    for (const name of [
+      "1733-customer-exports.csv",
+      "1733-order-exports.csv",
+      "1733-product-exports.csv",
+      "1733-inventory-item-exports.csv",
+    ]) {
+      await service.getUploadStream({ filename: name, mimeType: "text/csv" } as never);
+    }
+    await service.upload({ filename: "1-order-exports.csv", mimeType: "text/csv", content: "" });
+    await service.getPresignedUploadUrl({ filename: "2-customer-exports.csv", access: "public" });
+    expect(priv.getUploadStream).toHaveBeenCalledTimes(4);
+    expect(priv.upload).toHaveBeenCalledTimes(1);
+    expect(priv.getPresignedUploadUrl).toHaveBeenCalledTimes(1);
+    expect(pub.getUploadStream).not.toHaveBeenCalled();
+
+    await service.upload({
+      filename: "camera-exports-guide.jpg",
+      mimeType: "image/jpeg",
+      content: "",
+    });
+    expect(pub.upload).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses a missing private bucket or the same bucket for both", () => {
     expect(() =>
       R2FileProviderService.validateOptions({ public: options.public } as never),

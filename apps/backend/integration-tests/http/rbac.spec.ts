@@ -287,6 +287,30 @@ medusaIntegrationTestRunner({
           expect(ok.data.file.url).toBeTruthy();
         });
 
+        it("private files: GET /admin/uploads/private%2F… works, authorised by export key", async () => {
+          const files = getContainer().resolve(Modules.FILE);
+          const [file] = await files.createFiles([
+            {
+              filename: `private/${Date.now()}-customer-exports.csv`,
+              mimeType: "text/csv",
+              content: Buffer.from("email\na@b.c").toString("base64"),
+            },
+          ]);
+          expect(file!.id.startsWith("private/")).toBe(true);
+          const path = `/admin/uploads/${encodeURIComponent(file!.id)}`;
+          const sales = await staffUser(getContainer(), "sales_showroom");
+          expect((await call("get", path, sales.headers)).status).toBe(403);
+          const accounts = await staffUser(getContainer(), "accounts");
+          const ok = await call("get", path, accounts.headers);
+          expect(ok.status).toBe(200);
+          expect(ok.data.file.id).toBe(file!.id);
+          // DELETE with an encoded slash is still refused.
+          expect(
+            (await api.delete(path, { headers: accounts.headers, validateStatus: () => true }))
+              .status,
+          ).toBe(400);
+        });
+
         it("every denial logs one [rbac] denied line, without bodies or query strings", async () => {
           const logger = getContainer().resolve(ContainerRegistrationKeys.LOGGER);
           const warn = jest.spyOn(logger, "warn");

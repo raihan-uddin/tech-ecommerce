@@ -127,6 +127,9 @@ function requiredKeys(need: ResolvedNeed): string[] {
   return [];
 }
 
+/** `GET /admin/uploads/private%2F<name>`: a private file id, safe characters only. */
+export const PRIVATE_UPLOAD_PATH = /^\/admin\/uploads\/private%2f[a-z0-9_-][a-z0-9._-]*$/i;
+
 /**
  * The request path as the router sees it, or null when it is ambiguous. Encoded slashes or
  * dots, backslashes, `;` parameters and empty segments are refused, so the rule table and
@@ -134,6 +137,8 @@ function requiredKeys(need: ResolvedNeed): string[] {
  */
 export function requestPath(req: MedusaRequest): string | null {
   const raw = (req.originalUrl ?? req.url).split("?")[0]!;
+  // One exception: reading a private file by its id, which contains one encoded "/" (#22).
+  if (req.method === "GET" && PRIVATE_UPLOAD_PATH.test(raw)) return raw;
   if (/%2f|%2e|%5c|\\|;|\/\//i.test(raw)) return null;
   return raw.replace(/\/+$/, "") || "/";
 }
