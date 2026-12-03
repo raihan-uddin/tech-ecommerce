@@ -816,7 +816,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
       },
       help: {
         en: "Customers leave an email and get a message when the product is back in stock.",
-        bn: "ক্রেতা ইমেইল দিয়ে রাখেন; পণ্য স্টকে এলে তাঁকে ইমেইলে জানানো হয়।",
+        bn: "গ্রাহক ইমেইল দিয়ে রাখেন; পণ্য স্টকে এলে তাঁকে ইমেইলে জানানো হয়।",
       },
     },
     {
@@ -827,7 +827,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
       },
       help: {
         en: "Customers ask for a product and leave a phone number. Requests appear on the Demand page.",
-        bn: "ক্রেতা পণ্য চেয়ে ফোন নম্বর দিয়ে রাখেন। অনুরোধগুলো চাহিদা পেজে দেখা যায়।",
+        bn: "গ্রাহক পণ্য চেয়ে ফোন নম্বর দিয়ে রাখেন। অনুরোধগুলো চাহিদা পেজে দেখা যায়।",
       },
     },
   ];
@@ -838,7 +838,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
           title={{ en: "Low stock", bn: "স্টক সীমিত" }}
           help={{
             en: "Customers see In stock, Low stock or Out of stock. The exact count is shown only when stock is low (“Only N left”).",
-            bn: "ক্রেতা স্টকে আছে, স্টক সীমিত বা স্টকে নেই দেখেন। সঠিক সংখ্যা দেখানো হয় শুধু স্টক সীমিত হলে (“মাত্র N টি বাকি”)।",
+            bn: "গ্রাহক স্টকে আছে, স্টক সীমিত বা স্টকে নেই দেখেন। সঠিক সংখ্যা দেখানো হয় শুধু স্টক সীমিত হলে (“মাত্র N টি বাকি”)।",
           }}
           langSwitch={false}
           level="h2"
@@ -895,7 +895,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
           title={{ en: "Out-of-stock products", bn: "স্টকে নেই এমন পণ্য" }}
           help={{
             en: "What customers can do on a product that is out of stock.",
-            bn: "স্টকে না থাকা পণ্যের পেজে ক্রেতা কী করতে পারবেন।",
+            bn: "স্টকে না থাকা পণ্যের পেজে গ্রাহক কী করতে পারবেন।",
           }}
           langSwitch={false}
           level="h2"

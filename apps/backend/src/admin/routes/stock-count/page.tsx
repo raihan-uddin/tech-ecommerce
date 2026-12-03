@@ -160,7 +160,7 @@ const StockCountPage = () => {
           {done.batch_id && (
             <Help
               en={`Every change is in the Activity log under batch ${done.batch_id}.`}
-              bn={`প্রতিটি পরিবর্তন Activity log-এ ব্যাচ ${done.batch_id} নামে আছে।`}
+              bn={`প্রতিটি পরিবর্তন অ্যাক্টিভিটি লগে ব্যাচ ${done.batch_id} নামে আছে।`}
             />
           )}
           {done.issues.length > 0 && (
