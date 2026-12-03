@@ -8,7 +8,7 @@ import { parseTaka } from "../lib/catalogue";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
-import { apiGet, apiPost, errorMessage } from "../lib/sdk";
+import { apiGet, apiPost, errorText } from "../lib/sdk";
 
 type Pricing = {
   variant_id: string;
@@ -74,13 +74,13 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
       qc.setQueryData(key, res);
       done({ en: "Price info saved", bn: "দামের তথ্য সেভ হয়েছে" })();
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
   const saveCost = useMutation({
     mutationFn: () =>
       apiPost(`/admin/variants/${variant.id}/cost`, { cost_amount: parseTaka(cost) as number }),
     onSuccess: done({ en: "Cost price saved", bn: "ক্রয়মূল্য সেভ হয়েছে" }),
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
 
   if (!can("prices.view")) return null;
@@ -94,7 +94,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
     <Container className="divide-y p-0">
       <PageHeader title={{ en: "Price info", bn: "দামের তথ্য" }} />
       {q.isError ? (
-        <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : !p ? null : (
         <div className="flex flex-col gap-y-3 px-6 py-4">
           <Row label={{ en: "Cash price", bn: "নগদ দাম" }}>

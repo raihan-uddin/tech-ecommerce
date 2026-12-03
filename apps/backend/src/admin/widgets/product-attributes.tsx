@@ -14,7 +14,7 @@ import {
 } from "../lib/catalogue";
 import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
-import { apiGet, apiPost, errorMessage } from "../lib/sdk";
+import { apiGet, apiPost, errorText } from "../lib/sdk";
 
 type Payload = { attributes: AttributeDef[]; values: AttributeValue[] };
 const EMPTY = "__empty";
@@ -115,7 +115,7 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
       toast.success(t({ en: "Specifications saved", bn: "স্পেসিফিকেশন সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["product-attributes", product.id] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
 
   return (
@@ -128,7 +128,7 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
         }}
       />
       {q.isError ? (
-        <Text className="text-ui-fg-error px-6 py-4">{errorMessage(q.error)}</Text>
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : defs.length === 0 && q.data ? (
         <div className="px-6 py-4">
           <Help

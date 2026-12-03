@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PageHeader } from "../components/notices";
 import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
-import { apiGet, apiPost, errorMessage } from "../lib/sdk";
+import { apiGet, apiPost, errorText } from "../lib/sdk";
 
 type Brand = { id: string; name: string };
 const NONE = "__none";
@@ -34,7 +34,7 @@ const ProductBrandWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) 
       toast.success(t({ en: "Brand saved", bn: "ব্র্যান্ড সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["product-brand", product.id] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
 
   const brand = current.data?.product.brand ?? null;
@@ -50,7 +50,7 @@ const ProductBrandWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) 
       <div className="flex flex-col gap-y-2 px-6 py-4">
         {brands.isError ? (
           <Text size="small" className="text-ui-fg-error">
-            {errorMessage(brands.error)}
+            {t(errorText(brands.error))}
           </Text>
         ) : can("catalogue.edit") ? (
           <Select

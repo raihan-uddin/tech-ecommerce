@@ -20,7 +20,7 @@ import { NoAccess, PageHeader } from "../../components/notices";
 import { slugify } from "../../lib/catalogue";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
-import { apiDelete, apiGet, apiPost, errorMessage, sdk } from "../../lib/sdk";
+import { apiDelete, apiGet, apiPost, errorText, sdk } from "../../lib/sdk";
 
 type Brand = {
   id: string;
@@ -55,7 +55,7 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
   const upload = useMutation({
     mutationFn: (file: File) => sdk.admin.upload.create({ files: [file] }),
     onSuccess: ({ files }) => setD({ ...d, logo_url: files[0]?.url ?? null }),
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
   const save = useMutation({
     mutationFn: () =>
@@ -67,7 +67,7 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
       qc.invalidateQueries({ queryKey: ["brands"] });
       props.onClose();
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
 
   return (
@@ -213,7 +213,7 @@ const BrandsPage = () => {
       qc.invalidateQueries({ queryKey: ["brands"] });
     },
     // The server refuses while products still use the brand and says so.
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
 
   if (isLoading) return null;
@@ -264,7 +264,7 @@ const BrandsPage = () => {
       </div>
       {list.isError ? (
         <div className="px-6 py-4">
-          <Text className="text-ui-fg-error">{errorMessage(list.error)}</Text>
+          <Text className="text-ui-fg-error">{t(errorText(list.error))}</Text>
         </div>
       ) : (
         <Table>

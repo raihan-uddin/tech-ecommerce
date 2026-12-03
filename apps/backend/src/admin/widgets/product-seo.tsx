@@ -7,7 +7,7 @@ import { Help, PageHeader } from "../components/notices";
 import { useLang } from "../lib/i18n";
 import { SEO_LIMITS, seoFromMetadata, seoPatch, type Seo } from "../lib/catalogue";
 import { usePermissions } from "../lib/permissions";
-import { apiPost, errorMessage } from "../lib/sdk";
+import { apiPost, errorText } from "../lib/sdk";
 
 /**
  * SEO title, description and "hide from Google" on the product page. Stored in product metadata
@@ -32,7 +32,7 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
       qc.invalidateQueries({ queryKey: ["product", product.id] });
       qc.invalidateQueries({ queryKey: ["products"] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(t(errorText(e))),
   });
 
   const counter = (k: keyof typeof SEO_LIMITS) => (
