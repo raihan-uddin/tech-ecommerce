@@ -23,15 +23,22 @@ const assignRoleStep = createStep(
   async ({ user_id, role }: AssignInput, { container }) => {
     await container.resolve(Modules.USER).retrieveUser(user_id); // 404 for an unknown user
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
-    const previous = await withOwnerLock(container, async () => {
+    const { previous, wasDisabled } = await withOwnerLock(container, async () => {
       if (role !== OWNER_ROLE) await assertNotLastActiveOwner(container, user_id);
-      return rbac.setUserRole(user_id, role);
+      // Developer / our support accounts start switched off; the Owner enables them when
+      // needed. Switch off first, so no failure can leave an active Developer (#659 P1).
+      const current = (await rbac.getAccess(user_id)).role;
+      const wasDisabled =
+        role === DEVELOPER_ROLE && current !== DEVELOPER_ROLE
+          ? await rbac.setUserDisabled(user_id, true)
+          : undefined;
+      try {
+        return { previous: await rbac.setUserRole(user_id, role), wasDisabled };
+      } catch (err) {
+        if (wasDisabled !== undefined) await rbac.setUserDisabled(user_id, wasDisabled);
+        throw err;
+      }
     });
-    // Developer / our support accounts start switched off; the Owner enables them when needed.
-    const wasDisabled =
-      role === DEVELOPER_ROLE && previous !== DEVELOPER_ROLE
-        ? await rbac.setUserDisabled(user_id, true)
-        : undefined;
     return new StepResponse(
       { user_id, role, previous_role: previous, disabled: wasDisabled !== undefined },
       { user_id, previous, wasDisabled },
@@ -40,6 +47,7 @@ const assignRoleStep = createStep(
   async (undo, { container }) => {
     if (!undo) return;
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+    // Role first, then the switch: if restoring the role fails, the account stays off.
     if (undo.previous) await rbac.setUserRole(undo.user_id, undo.previous);
     else {
       const [row] = await rbac.listUserRoles({ user_id: undo.user_id });

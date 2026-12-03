@@ -474,6 +474,112 @@ medusaIntegrationTestRunner({
           ).toBe(200);
         });
 
+        it("#659 P1: a failed Developer assignment never leaves an active Developer", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const toDev = (id: string) =>
+            call("post", `/admin/users/${id}/role`, owner.headers, { role: "developer" });
+
+          // Switching off fails: the role is not changed.
+          const a = await staffUser(container, "support_readonly");
+          const off = jest
+            .spyOn(rbac, "setUserDisabled")
+            .mockRejectedValueOnce(new Error("forced"));
+          expect((await toDev(a.user.id)).status).toBeGreaterThanOrEqual(400);
+          off.mockRestore();
+          expect(await rbac.getAccess(a.user.id)).toMatchObject({
+            role: "support_readonly",
+            disabled: false,
+          });
+
+          // Setting the role fails after the switch-off: the switch is put back, role unchanged.
+          const b = await staffUser(container, "support_readonly");
+          const set = jest.spyOn(rbac, "setUserRole").mockRejectedValueOnce(new Error("forced"));
+          expect((await toDev(b.user.id)).status).toBeGreaterThanOrEqual(400);
+          set.mockRestore();
+          expect(await rbac.getAccess(b.user.id)).toMatchObject({
+            role: "support_readonly",
+            disabled: false,
+          });
+
+          // The happy path still gives a switched-off Developer.
+          expect((await toDev(b.user.id)).status).toBe(200);
+          expect(await rbac.getAccess(b.user.id)).toMatchObject({
+            role: "developer",
+            disabled: true,
+          });
+        });
+
+        it("#659 P1: two parallel deletes of the last two Owners: exactly one succeeds", async () => {
+          const container = getContainer();
+          const a = await staffUser(container, "owner");
+          const b = await staffUser(container, "owner");
+          // Slow the core delete down, so both requests overlap between check and delete.
+          const users = container.resolve(Modules.USER);
+          const original = users.deleteUsers.bind(users);
+          const slow = jest
+            .spyOn(users, "deleteUsers")
+            .mockImplementation(async (...args: Parameters<typeof original>) => {
+              await new Promise((r) => setTimeout(r, 500));
+              return original(...args);
+            });
+          const del = (target: string, headers: object) =>
+            api.delete(`/admin/users/${target}`, { headers, validateStatus: () => true });
+          const results = await Promise.all([del(b.user.id, a.headers), del(a.user.id, b.headers)]);
+          slow.mockRestore();
+          expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+          const left = await users.listUsers({ id: [a.user.id, b.user.id] });
+          expect(left).toHaveLength(1);
+        });
+
+        it("#659 P1: list caps hold at the layer the core handler reads (rows, not just metadata)", async () => {
+          const container = getContainer();
+          const sales = await staffUser(container, "sales_showroom");
+          const accounts = await staffUser(container, "accounts");
+          await container
+            .resolve(Modules.CUSTOMER)
+            .createCustomers(
+              Array.from({ length: 60 }, (_, n) => ({ email: `cap${n}@example.test` })),
+            );
+          await container.resolve(Modules.ORDER).createOrders(
+            Array.from({ length: 60 }, (_, n) => ({
+              currency_code: "bdt",
+              email: `cap${n}@example.test`,
+              items: [{ title: "Camera", quantity: 1, unit_price: 100 }],
+            })),
+          );
+          await container.resolve(Modules.ORDER).createOrders(
+            Array.from({ length: 60 }, (_, n) => ({
+              currency_code: "bdt",
+              email: `draft${n}@example.test`,
+              status: "draft" as const,
+              is_draft_order: true,
+              items: [{ title: "Camera", quantity: 1, unit_price: 100 }],
+            })),
+          );
+          for (const [list, rows] of [
+            ["/admin/customers", "customers"],
+            ["/admin/orders", "orders"],
+            ["/admin/draft-orders", "draft_orders"],
+          ] as const) {
+            for (const q of ["limit=1000", "limit=1000&limit=1000", "limit=-1", "limit=0"]) {
+              const res = await call("get", `${list}?${q}`, sales.headers);
+              expect([list, q, res.status]).toEqual([list, q, 200]);
+              expect(res.data[rows].length).toBeLessThanOrEqual(50);
+              expect(res.data[rows].length).toBeGreaterThan(0);
+            }
+            for (const q of ["offset=500", "offset=200", "offset=0&offset=500", "offset=-1"]) {
+              expect([list, q, (await call("get", `${list}?${q}`, sales.headers)).status]).toEqual([
+                list,
+                q,
+                403,
+              ]);
+            }
+            const all = await call("get", `${list}?limit=1000`, accounts.headers);
+            expect(all.data[rows].length).toBeGreaterThanOrEqual(60);
+          }
+        });
+
         it("B2: Writer edits text and SEO title only; not status, handle or noindex", async () => {
           const writer = await staffUser(getContainer(), "writer");
           const seo = await staffUser(getContainer(), "content_seo");
