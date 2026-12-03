@@ -15,6 +15,11 @@ export type RateLimit = {
   /** Values from the validated body to count separately (normalised email, phone …). */
   identifiers?: (req: MedusaRequest) => (string | null | undefined)[];
   perIdentifier?: number;
+  /**
+   * Count only responses with these status codes (e.g. [401] = failed logins); other requests
+   * are checked against the counters but not counted. Default: every request counts.
+   */
+  countStatuses?: number[];
 };
 
 let redis: Redis | null | undefined;
@@ -72,6 +77,20 @@ async function hit(key: string, windowSec: number): Promise<number> {
   return ++entry.n;
 }
 
+/** The count in the current window without adding a hit. */
+async function peek(key: string): Promise<number> {
+  const r = client();
+  if (r) {
+    try {
+      return Number(await r.get(key)) || 0;
+    } catch {
+      // Redis down: fall through to this process's counters.
+    }
+  }
+  const entry = memory.get(key);
+  return entry && entry.resetAt > Date.now() ? entry.n : 0;
+}
+
 /** Test helper: clears the in-memory counters. */
 export function resetRateLimits() {
   memory.clear();
@@ -86,14 +105,23 @@ export function rateLimit(opts: RateLimit) {
       // Hashed, so no personal data sits in Redis keys.
       if (id) keys.push([`rl:${opts.name}:id:${digest(id)}`, opts.perIdentifier ?? opts.perIp]);
     }
+    const statuses = opts.countStatuses;
     for (const [key, limit] of keys) {
-      if ((await hit(key, opts.windowSec)) > limit) {
+      const n = statuses ? (await peek(key)) + 1 : await hit(key, opts.windowSec);
+      if (n > limit) {
         res.setHeader("Retry-After", String(opts.windowSec));
         res
           .status(429)
           .json({ type: "too_many_requests", message: "Too many requests. Try later." });
         return;
       }
+    }
+    if (statuses) {
+      res.on("finish", () => {
+        if (statuses.includes(res.statusCode)) {
+          for (const [key] of keys) void hit(key, opts.windowSec);
+        }
+      });
     }
     next();
   };
