@@ -26,6 +26,9 @@ x-backend-env: &backend-env
   REDIS_URL: ${REDIS_URL:?}
   JWT_SECRET: ${JWT_SECRET:?}
   COOKIE_SECRET: ${COOKIE_SECRET:?}
+  # Encrypts integration keys stored in the DB (#432); losing it loses those keys.
+  SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:?}
+  SETTINGS_ENCRYPTION_KEY_VERSION: ${SETTINGS_ENCRYPTION_KEY_VERSION:-1}
   STORE_CORS: ${STORE_CORS:?}
   ADMIN_CORS: ${ADMIN_CORS:?}
   AUTH_CORS: ${AUTH_CORS:?}
