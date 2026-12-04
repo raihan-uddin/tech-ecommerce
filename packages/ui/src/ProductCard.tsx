@@ -137,10 +137,11 @@ export function ProductCard({
         ) : null}
       </div>
 
-      <H className="text-body-sm font-semibold text-fg-primary max-md:truncate max-md:leading-4 md:line-clamp-3 md:text-body md:font-medium">
+      <H className="text-body-sm font-semibold text-fg-primary max-md:leading-4 md:line-clamp-3 md:text-body md:font-medium">
         <a
           href={href}
-          className="outline-none after:absolute after:inset-0 after:rounded-card hover:text-brand-primary-text"
+          // One line on phones: the link itself is the clipped box, so its hit area stays in the card.
+          className="outline-none after:absolute after:inset-0 after:rounded-card hover:text-brand-primary-text max-md:block max-md:truncate"
         >
           {title}
         </a>
@@ -156,7 +157,7 @@ export function ProductCard({
         </ul>
       ) : null}
 
-      <div className="mt-auto flex flex-col gap-1">
+      <div className="mt-auto flex flex-col gap-1 md:gap-2.5">
         {price === null ? (
           <span className="text-body font-semibold text-fg-primary">{priceOnRequestLabel}</span>
         ) : discounted ? (
