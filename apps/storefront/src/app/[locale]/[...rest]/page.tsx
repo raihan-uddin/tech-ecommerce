@@ -263,7 +263,9 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     keep,
     filters: !landing || listing.indexed ? filters : extra,
     // Facets only when the listing came from the index (the fallback has no counts).
-    facets: listing.indexed ? listing.facets : {},
+    indexed: listing.indexed,
+    facets: listing.facets,
+    priceBounds: listing.priceBounds,
     definitions,
     brands: listing.indexed ? await listBrands() : [],
     sort: state.sort,
@@ -343,12 +345,13 @@ export default async function CategoryPage({ params, searchParams }: Props) {
 
       <div
         className={
-          sidebar ? "flex flex-col gap-4 lg:grid lg:grid-cols-4 lg:items-start lg:gap-6" : ""
+          sidebar
+              ? "flex flex-col gap-4 lg:grid lg:grid-cols-[--spacing(70)_minmax(0,1fr)] lg:items-start lg:gap-6"
+              : ""
         }
       >
         {sidebar}
-        <section aria-labelledby="listing-heading" className="flex flex-col gap-4 lg:col-span-3">
-          {filterChips}
+        <section aria-labelledby="listing-heading" className="flex min-w-0 flex-col gap-4">
           <div className="flex items-stretch gap-2 lg:items-center lg:justify-between lg:gap-5 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-4">
             <h2
               id="listing-heading"
@@ -381,6 +384,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               }}
             />
           </div>
+          {filterChips}
 
           {listing.items.length ? (
             <ProductGrid
@@ -388,7 +392,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               locale={locale}
               t={tProduct}
               priorityCount={2}
-              columns={sidebar ? 4 : 5}
+              columns={sidebar ? 3 : 5}
               quickView={{ cart: messages.cart }}
             />
           ) : (

@@ -85,7 +85,9 @@ export default async function SearchPage({ params, searchParams }: Props) {
         keep,
         filters,
         // Facets only when the results came from the index (the fallback has no counts).
-        facets: result.indexed ? result.facets : {},
+        indexed: result.indexed,
+        facets: result.facets,
+        priceBounds: result.priceBounds,
         definitions: [],
         brands: result.indexed ? await listBrands() : [],
         sort: state.sort,
@@ -135,12 +137,13 @@ export default async function SearchPage({ params, searchParams }: Props) {
       ) : (
         <div
           className={
-            sidebar ? "flex flex-col gap-4 lg:grid lg:grid-cols-4 lg:items-start lg:gap-6" : ""
+            sidebar
+              ? "flex flex-col gap-4 lg:grid lg:grid-cols-[--spacing(70)_minmax(0,1fr)] lg:items-start lg:gap-6"
+              : ""
           }
         >
           {sidebar}
-          <section aria-label={t("heading")} className="flex flex-col gap-4 lg:col-span-3">
-            {chips}
+          <section aria-label={t("heading")} className="flex min-w-0 flex-col gap-4">
             <div className="flex items-stretch gap-2 lg:justify-end lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-4">
               {sheet}
               <ListingControls
@@ -160,6 +163,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
                 }}
               />
             </div>
+            {chips}
             {result.items.length ? (
               <ProductGrid
                 products={result.items}
@@ -168,7 +172,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
                 priorityCount={2}
                 // No section heading above the results here: cards follow the page's h1.
                 headingLevel={2}
-                columns={sidebar ? 4 : 5}
+                columns={sidebar ? 3 : 5}
                 quickView={{ cart: messages.cart }}
               />
             ) : (
