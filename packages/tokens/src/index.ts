@@ -32,13 +32,6 @@ export {
   SPACING_STEPS,
 } from "./scales.ts";
 export { cssVar } from "./css.ts";
-export {
-  CARD_RADIUS_PRESETS,
-  CARD_STYLE_PRESETS,
-  HEADING_FONT_PRESETS,
-  presetCss,
-  type Presets,
-} from "./presets.ts";
 
 /** Attribute names the storefront sets on <html>. */
 export const THEME_ATTRIBUTE = "data-theme";

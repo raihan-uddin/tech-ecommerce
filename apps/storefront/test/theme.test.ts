@@ -8,9 +8,6 @@ const palettes = JSON.parse(process.env.TN_PALETTES!) as Record<string, string>;
 const other = Object.keys(palettes)[0]!;
 const defaults = {
   palette: site.theme,
-  radius: "rounded",
-  card_style: "elevated",
-  heading_font: "inter",
   flags: { installation: site.features.installation, shopper_dark_mode: false },
 };
 
@@ -39,24 +36,11 @@ describe("siteTheme", () => {
     expect(theme.css).toBe(palettes[other]);
   });
 
-  it("card and heading presets override tokens; the heading font is named only when chosen", () => {
-    const css = (patch: object) => siteTheme({ ...defaults, ...patch }).css;
-    expect(css({ radius: "soft" })).toBe("html[data-theme]{--tn-radius-card:var(--tn-radius-2xl)}");
-    expect(css({ radius: "sharp" })).toBe("html[data-theme]{--tn-radius-card:var(--tn-radius-md)}");
-    expect(css({ card_style: "flat" })).toBe("html[data-theme]{--tn-shadow-card:none}");
-    expect(css({ heading_font: "poppins" })).toBe(
-      'html[data-theme]{--tn-font-display:"Poppins",var(--tn-font-sans)}' +
-        "h1,h2,h3,h4{font-family:var(--tn-font-display)}",
-    );
-    expect(css({ radius: "soft", card_style: "flat" })).not.toContain("font");
-  });
-
   it("values this build does not know keep the default (no free colours or sizes reach the page)", () => {
     const theme = siteTheme({
       palette: "x}body{display:none",
       radius: "99px",
       card_style: "</style>",
-      heading_font: "comic",
       flags: { installation: "yes", shopper_dark_mode: 1 },
     });
     expect(theme).toEqual({ palette: site.theme, css: "", flags: defaults.flags });

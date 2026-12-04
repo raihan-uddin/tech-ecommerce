@@ -147,13 +147,11 @@ export const couriersSettingsSchema = z.strictObject({
 });
 
 /**
- * Theme & Layout (issue 353): what the shop may switch in admin. Curated options only, never a
- * free colour or size. `palette` is one of the ids in `clients/<id>/theme.json` (the designed
- * Figma modes); the backend checks it against that file on save.
+ * Theme & Layout (issue 353): what the shop may switch in admin. Designed options only, never
+ * a free colour or size. `palette` is one of the ids in `clients/<id>/theme.json` (the designed
+ * Figma modes); the backend checks it against that file on save. A new switch (card style,
+ * heading font …) joins this schema as an enum once its options are drawn in Figma.
  */
-export const THEME_RADII = ["sharp", "rounded", "soft"] as const;
-export const THEME_CARD_STYLES = ["elevated", "flat"] as const;
-export const THEME_HEADING_FONTS = ["inter", "poppins", "montserrat"] as const;
 
 /**
  * Feature flag registry (issue 355): the switches a shop may flip at runtime. `seed` is the first
@@ -179,20 +177,14 @@ export const themeSettingsSchema = z.strictObject({
     .string()
     .regex(/^[a-z0-9-]+$/, "palette id")
     .max(60),
-  radius: z.enum(THEME_RADII),
-  card_style: z.enum(THEME_CARD_STYLES),
-  heading_font: z.enum(THEME_HEADING_FONTS),
   flags: z.strictObject({ installation: z.boolean(), shopper_dark_mode: z.boolean() }),
 });
 export type ThemeSettings = z.output<typeof themeSettingsSchema>;
 
-/** The look every installation starts with: the client's palette and today's card and font. */
+/** The look every installation starts with: the client's own palette. */
 export function defaultTheme(client: Client): ThemeSettings {
   return {
     palette: client.theme.preset,
-    radius: "rounded",
-    card_style: "elevated",
-    heading_font: "inter",
     flags: {
       installation: FEATURE_FLAGS.installation.seed(client),
       shopper_dark_mode: FEATURE_FLAGS.shopper_dark_mode.seed(client),

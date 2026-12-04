@@ -80,9 +80,6 @@ describe("shop settings schemas (#367)", () => {
     const theme = defaultSettings(client).theme;
     expect(theme).toEqual({
       palette: client.theme.preset,
-      radius: "rounded",
-      card_style: "elevated",
-      heading_font: "inter",
       flags: { installation: client.features.installation, shopper_dark_mode: false },
     });
     // The default palette is one of the client's designed palettes, listed first.
@@ -93,9 +90,10 @@ describe("shop settings schemas (#367)", () => {
     const base = defaultSettings(loadClient(listClients()[0])).theme;
     const ok = (patch: object) => validateSetting("theme", { ...base, ...patch }).ok;
     expect(ok({})).toBe(true);
-    expect(ok({ radius: "soft", card_style: "flat", heading_font: "poppins" })).toBe(true);
-    expect(ok({ radius: "14px" })).toBe(false);
-    expect(ok({ heading_font: "comic-sans" })).toBe(false);
+    // Not designed yet, so not a switch: corners, card style, heading font.
+    expect(ok({ radius: "soft" })).toBe(false);
+    expect(ok({ card_style: "flat" })).toBe(false);
+    expect(ok({ heading_font: "poppins" })).toBe(false);
     expect(ok({ palette: "rgb(1,2,3)" })).toBe(false);
     expect(ok({ primary: "red" })).toBe(false);
     expect(ok({ flags: { ...base.flags, wishlist: true } })).toBe(false);

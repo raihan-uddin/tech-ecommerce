@@ -46,14 +46,6 @@ export function unicodeRangeOf(text: string): string {
 /** Hind Siliguri weights used in Figma (Regular, SemiBold, Bold). */
 export const BANGLA_WEIGHTS = [400, 600, 700] as const;
 
-/**
- * Heading fonts a shop may pick in Theme & Layout (issue 361), Latin, in the two heading weights
- * of the type scale. A browser requests a face only when text uses its family, so shops that
- * keep Inter headings never download these.
- */
-export const HEADING_FAMILIES = { poppins: "Poppins", montserrat: "Montserrat" } as const;
-export const HEADING_WEIGHTS = [600, 700] as const;
-
 export const FONT_FILES: FontFile[] = [
   {
     file: "inter-latin-wght.woff2",
@@ -63,15 +55,6 @@ export const FONT_FILES: FontFile[] = [
     unicodeRange: INTER_LATIN_RANGE,
     preload: true,
   },
-  ...Object.entries(HEADING_FAMILIES).flatMap(([id, family]) =>
-    HEADING_WEIGHTS.map((w) => ({
-      file: `${id}-latin-${w}.woff2`,
-      from: `node_modules/@fontsource/${id}/files/${id}-latin-${w}-normal.woff2`,
-      family,
-      weight: String(w),
-      unicodeRange: INTER_LATIN_RANGE,
-    })),
-  ),
   ...BANGLA_WEIGHTS.map((w) => ({
     file: `hind-siliguri-bengali-${w}.woff2`,
     from: `node_modules/@fontsource/hind-siliguri/files/hind-siliguri-bengali-${w}-normal.woff2`,
@@ -101,8 +84,6 @@ export const FONT_FILES: FontFile[] = [
 export const FONT_LICENSES = [
   { file: "LICENSE-Inter-OFL.txt", from: "node_modules/@fontsource-variable/inter/LICENSE" },
   { file: "LICENSE-HindSiliguri-OFL.txt", from: "node_modules/@fontsource/hind-siliguri/LICENSE" },
-  { file: "LICENSE-Poppins-OFL.txt", from: "node_modules/@fontsource/poppins/LICENSE" },
-  { file: "LICENSE-Montserrat-OFL.txt", from: "node_modules/@fontsource/montserrat/LICENSE" },
 ];
 
 /** fonts.css, with urls relative to the css file (dist/fonts.css -> dist/fonts/*). */

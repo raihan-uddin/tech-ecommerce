@@ -4,7 +4,7 @@ import type { SiteTheme } from "../../lib/theme.ts";
 
 /**
  * The children of <html>: `body`, plus what Theme & Layout switched on (issue 353): the CSS of a
- * non-default palette or preset (React moves the style into <head>), and for shopper dark mode
+ * non-default palette (React moves the style into <head>), and for shopper dark mode
  * the script that applies a saved light / dark choice before paint and runs the switch. With
  * neither, the result is `body` itself, so the default page is the same element tree as before,
  * down to the ids React generates. A function, not a component, for that reason.

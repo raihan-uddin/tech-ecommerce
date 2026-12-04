@@ -98,9 +98,6 @@ medusaIntegrationTestRunner({
           // Theme & Layout starts as the look the client was built with (issue 356).
           expect(await settings.getSetting("theme")).toEqual({
             palette: (c as unknown as { theme: { preset: string } }).theme.preset,
-            radius: "rounded",
-            card_style: "elevated",
-            heading_font: "inter",
             flags: {
               installation: (c as unknown as { features: { installation: boolean } }).features
                 .installation,
@@ -324,26 +321,24 @@ medusaIntegrationTestRunner({
         const { palettes, defaults } = options.data;
         expect(palettes.length).toBeGreaterThan(1);
         expect(palettes[0].id).toBe(defaults.palette);
-        expect(defaults).toMatchObject({
-          radius: "rounded",
-          card_style: "elevated",
-          heading_font: "inter",
-          flags: { shopper_dark_mode: false },
-        });
+        expect(defaults.flags.shopper_dark_mode).toBe(false);
         expect((await api.get("/admin/theme/options", opts(accounts.headers))).status).toBe(403);
 
         // Read: theme.view. Write: theme.edit + theme.publish (Owner, Developer).
         expect((await getSetting("theme", manager.headers)).status).toBe(200);
         expect((await getSetting("theme", accounts.headers)).status).toBe(403);
-        const next = { ...defaults, palette: palettes[1].id, radius: "soft" };
+        const next = {
+          palette: palettes[1].id,
+          flags: { ...defaults.flags, shopper_dark_mode: true },
+        };
         expect((await postSetting("theme", next, manager.headers)).status).toBe(403);
         expect((await postSetting("theme", next, accounts.headers)).status).toBe(403);
 
-        // Only this shop's designed palettes and the curated options are accepted.
+        // Only this shop's designed palettes; switches that are not designed yet do not exist.
         for (const bad of [
           { ...defaults, palette: "no-such-palette" },
-          { ...defaults, radius: "14px" },
-          { ...defaults, heading_font: "papyrus" },
+          { ...defaults, radius: "soft" },
+          { ...defaults, heading_font: "poppins" },
           { ...defaults, primary: "red" },
           { ...defaults, flags: { ...defaults.flags, wishlist: true } },
         ]) {
@@ -357,7 +352,8 @@ medusaIntegrationTestRunner({
           .listAuditEntries({ action: "settings.theme.update" });
         expect(entry).toMatchObject({
           actor_user_id: owner.user.id,
-          after: expect.objectContaining({ palette: palettes[1].id, radius: "soft" }),
+          before: expect.objectContaining({ palette: expect.any(String) }),
+          after: expect.objectContaining({ palette: palettes[1].id }),
         });
       });
 

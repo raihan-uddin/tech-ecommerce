@@ -8,12 +8,10 @@ import {
   FONT_FILES,
   FONT_LICENSES,
   fontsCss,
-  HEADING_FAMILIES,
   TAKA,
   unicodeRangeOf,
 } from "../src/fonts.ts";
 import { baseCss, tailwindCss } from "../src/css.ts";
-import { HEADING_FONT_PRESETS, presetCss } from "../src/presets.ts";
 
 const pkg = fileURLToPath(new URL("../", import.meta.url));
 
@@ -76,40 +74,4 @@ test("font-bangla-ui: the subset family first, then full Hind Siliguri (Tailwind
   assert.match(baseCss(), /--tn-font-bangla-ui: "Hind Siliguri UI", "Hind Siliguri"/);
   assert.match(tailwindCss(), /--font-bangla-ui: var\(--tn-font-bangla-ui\)/);
   assert.match(fontsCss(), /font-family: "Hind Siliguri UI";[^}]*hind-siliguri-ui-600\.woff2/);
-});
-
-test("heading fonts (issue 361): every preset family has faces; none is preloaded or used by default", () => {
-  const families = Object.values(HEADING_FONT_PRESETS).filter((f) => f !== null);
-  assert.deepEqual(families, Object.values(HEADING_FAMILIES));
-  for (const family of families) {
-    const faces = FONT_FILES.filter((f) => f.family === family);
-    assert.deepEqual(
-      faces.map((f) => f.weight),
-      ["600", "700"],
-    );
-    assert.ok(faces.every((f) => !f.preload));
-    // Not named by any base token: the browser requests the files only once a shop picks it.
-    assert.doesNotMatch(baseCss() + tailwindCss(), new RegExp(family));
-  }
-});
-
-test("presetCss: the defaults add nothing; each preset overrides one token", () => {
-  const base = { radius: "rounded", cardStyle: "elevated", headingFont: "inter" } as const;
-  assert.equal(presetCss(base), "");
-  assert.equal(
-    presetCss({ ...base, radius: "soft" }),
-    "html[data-theme]{--tn-radius-card:var(--tn-radius-2xl)}",
-  );
-  assert.equal(
-    presetCss({ ...base, cardStyle: "flat" }),
-    "html[data-theme]{--tn-shadow-card:none}",
-  );
-  assert.equal(
-    presetCss({ radius: "sharp", cardStyle: "flat", headingFont: "montserrat" }),
-    'html[data-theme]{--tn-radius-card:var(--tn-radius-md);--tn-shadow-card:none;--tn-font-display:"Montserrat",var(--tn-font-sans)}' +
-      "h1,h2,h3,h4{font-family:var(--tn-font-display)}",
-  );
-  // The overridden tokens exist in base.css.
-  for (const token of ["--tn-radius-card", "--tn-shadow-card", "--tn-font-display"])
-    assert.match(baseCss(), new RegExp(`${token}:`));
 });

@@ -105,12 +105,12 @@
 
 | Kind | Items |
 |---|---|
-| Value | `{palette, radius, card_style, heading_font, flags: {installation, shopper_dark_mode}}`. Schema, curated option lists and the flag registry (`FEATURE_FLAGS`): `packages/clients/src/settings.ts`. `palette` must be an id from `clients/<id>/theme.json` (the designed Figma modes); anything else is `400` |
+| Value | `{palette, flags: {installation, shopper_dark_mode}}`: only what is designed in Figma (lead decision, 4 Dec 2026; card style, corners and heading fonts join the schema once they are drawn). Schema and the flag registry (`FEATURE_FLAGS`): `packages/clients/src/settings.ts`. `palette` must be an id from `clients/<id>/theme.json` (the designed Figma modes); anything else is `400` |
 | Admin API | `GET /admin/settings/theme` (`theme.view`; `null` until the shop saves); `POST /admin/settings/theme {value}` (`theme.edit` + `theme.publish`); `GET /admin/theme/options` → `{palettes, defaults}` (`theme.view`) |
 | Store API | `GET /store/settings/storefront` → `storefront.theme` (the saved value or `null` = the look the storefront was built with) |
 | Revalidation | storefront tag `settings` |
-| Seed | `seedSettings` writes `defaultTheme(client)` (the client's own palette, today's card and font) where the key is missing |
-| Admin UI | route `Theme & Layout` (curated presets only) |
+| Seed | `seedSettings` writes `defaultTheme(client)` (the client's own palette) where the key is missing |
+| Admin UI | route `Theme & Layout` (designed options only) |
 
 ### 1.10 `integrations` (minimal: encrypted keys): integrations-engineer · #432
 | Kind | Items |

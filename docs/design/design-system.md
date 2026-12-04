@@ -366,7 +366,7 @@ The status-colour, muted-on-page and border failures repeat in every palette bec
 >   - In the theme files: lighter dark `brand-primary-text` / `brand-accent-text` per theme.
 >   - The focus ring uses `brand-primary-text`.
 >   - All 10 themes pass every AA text pair in light and dark.
-> - Theme & Layout (issue 353, 4 Dec 2026): the admin presets (palette, card corners and style, heading font, shopper dark mode) and the tokens they override are listed in `packages/tokens/README.md`. Poppins and Montserrat are heading choices in code; Figma still has no heading style for them (§10 item 10), and the default stays Inter.
+> - Theme & Layout (issue 353, 4 Dec 2026): admin switches only what is designed: the palette (the client's Figma modes) and shopper dark mode (off). Card style, corner and heading-font switches wait for Figma (§10 item 10); see `packages/tokens/README.md`.
 
 ### 9.1 Layers
 

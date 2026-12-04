@@ -1,16 +1,6 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { Palette as PaletteIcon } from "@medusajs/icons";
-import {
-  Badge,
-  Button,
-  Container,
-  Label,
-  Select,
-  Switch,
-  Text,
-  toast,
-  usePrompt,
-} from "@medusajs/ui";
+import { Badge, Button, Container, Label, Switch, Text, toast, usePrompt } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import figma from "@technova/tokens/figma/variables.json";
 import { useEffect, useState, type ReactNode } from "react";
@@ -19,11 +9,7 @@ import { useLang, type Text as Pair } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../../lib/sdk";
 import {
-  CARD_STYLE_NAMES,
   FLAG_NAMES,
-  HEADING_FONT_NAMES,
-  RADIUS_NAMES,
-  RADIUS_PX,
   swatches,
   themeAccess,
   type Palette,
@@ -103,55 +89,18 @@ function PaletteCards(props: {
   );
 }
 
-function Pick<V extends string>(props: {
-  id: string;
-  label: Pair;
-  value: V;
-  names: Record<V, Pair | string>;
-  disabled: boolean;
-  onChange: (v: V) => void;
-}) {
-  const { t } = useLang();
-  const name = (n: Pair | string) => (typeof n === "string" ? n : t(n));
-  return (
-    <div className="flex flex-col gap-1">
-      <Label htmlFor={props.id}>{t(props.label)}</Label>
-      <Select
-        value={props.value}
-        disabled={props.disabled}
-        onValueChange={(v) => props.onChange(v as V)}
-      >
-        <Select.Trigger id={props.id}>
-          <Select.Value />
-        </Select.Trigger>
-        <Select.Content>
-          {(Object.keys(props.names) as V[]).map((key) => (
-            <Select.Item key={key} value={key}>
-              {name(props.names[key])}
-            </Select.Item>
-          ))}
-        </Select.Content>
-      </Select>
-    </div>
-  );
-}
-
-/** A product card drawn with the chosen palette, corner and card style. Decoration only. */
-function Preview({ theme, palette }: { theme: ThemeSettings; palette: Palette | undefined }) {
+/** A product card drawn with the chosen palette. Decoration only. */
+function Preview({ palette }: { palette: Palette | undefined }) {
   const { t } = useLang();
   const c = palette && swatches(figma, palette.figmaMode);
   if (!c) return null;
-  const radius = RADIUS_PX[theme.radius];
   return (
     <div aria-hidden className="border-ui-border-base overflow-hidden rounded-lg border">
       <div className="px-3 py-2" style={{ background: c.primaryDark }}>
         <span className="block h-2 w-24 rounded" style={{ background: c.highlight }} />
       </div>
       <div className="bg-ui-bg-subtle p-3">
-        <div
-          className={`border-ui-border-base bg-ui-bg-base flex flex-col gap-2 border p-3 ${theme.card_style === "elevated" ? "shadow-elevation-card-rest" : ""}`}
-          style={{ borderRadius: radius }}
-        >
+        <div className="border-ui-border-base bg-ui-bg-base shadow-elevation-card-rest flex flex-col gap-2 rounded-xl border p-3">
           <Text size="small" weight="plus">
             {t({ en: "Product name", bn: "প্রোডাক্টের নাম" })}
           </Text>
@@ -308,42 +257,7 @@ const ThemePage = () => {
           disabled={locked}
           onChange={(palette) => set({ palette })}
         />
-        <Preview theme={theme} palette={palettes.find((p) => p.id === theme.palette)} />
-      </Section>
-
-      <Section
-        title={{ en: "Cards and headings", bn: "কার্ড ও হেডিং" }}
-        help={{
-          en: "Product card corners and style, and the font of headings. Body text stays Inter; বাংলা and ৳ stay Hind Siliguri.",
-          bn: "প্রোডাক্ট কার্ডের কোনা ও স্টাইল, আর হেডিংয়ের ফন্ট। সাধারণ লেখা Inter-এ থাকে; বাংলা ও ৳ Hind Siliguri-তে থাকে।",
-        }}
-      >
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <Pick
-            id="theme-radius"
-            label={{ en: "Card corners", bn: "কার্ডের কোনা" }}
-            value={theme.radius}
-            names={RADIUS_NAMES}
-            disabled={locked}
-            onChange={(radius) => set({ radius })}
-          />
-          <Pick
-            id="theme-card-style"
-            label={{ en: "Card style", bn: "কার্ডের স্টাইল" }}
-            value={theme.card_style}
-            names={CARD_STYLE_NAMES}
-            disabled={locked}
-            onChange={(card_style) => set({ card_style })}
-          />
-          <Pick
-            id="theme-heading-font"
-            label={{ en: "Heading font", bn: "হেডিংয়ের ফন্ট" }}
-            value={theme.heading_font}
-            names={HEADING_FONT_NAMES}
-            disabled={locked}
-            onChange={(heading_font) => set({ heading_font })}
-          />
-        </div>
+        <Preview palette={palettes.find((p) => p.id === theme.palette)} />
       </Section>
 
       <Section

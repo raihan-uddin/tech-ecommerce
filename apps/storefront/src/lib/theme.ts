@@ -1,11 +1,5 @@
 import "server-only";
 import type { ThemeSettings } from "@technova/clients/settings";
-import {
-  CARD_RADIUS_PRESETS,
-  CARD_STYLE_PRESETS,
-  HEADING_FONT_PRESETS,
-  presetCss,
-} from "@technova/tokens";
 import { site } from "./site.ts";
 
 // Theme & Layout (issue 353): the look the shop published in admin, applied on the server so
@@ -18,14 +12,11 @@ const PALETTES: Record<string, string> = JSON.parse(process.env.TN_PALETTES ?? "
 export interface SiteTheme {
   /** `data-theme` on <html>. */
   palette: string;
-  /** Inline CSS for a non-default palette or preset; "" when everything is the default. */
+  /** Inline CSS of a non-default palette; "" for the default one (it is in the bundle). */
   css: string;
   /** Feature flags (registry: `FEATURE_FLAGS` in @technova/clients). */
   flags: ThemeSettings["flags"];
 }
-
-const pick = <T extends object>(options: T, value: unknown, fallback: keyof T): keyof T =>
-  typeof value === "string" && Object.hasOwn(options, value) ? (value as keyof T) : fallback;
 
 /**
  * `saved` is `storefront.theme` from the Store API. Every value is checked again here: anything
@@ -45,13 +36,7 @@ export function siteTheme(
     typeof value === "boolean" ? value : fallback;
   return {
     palette,
-    css:
-      (palette === defaults.palette ? "" : palettes[palette]) +
-      presetCss({
-        radius: pick(CARD_RADIUS_PRESETS, s.radius, "rounded"),
-        cardStyle: pick(CARD_STYLE_PRESETS, s.card_style, "elevated"),
-        headingFont: pick(HEADING_FONT_PRESETS, s.heading_font, "inter"),
-      }),
+    css: palette === defaults.palette ? "" : palettes[palette]!,
     flags: {
       installation: flag(s.flags?.installation, defaults.installation),
       shopper_dark_mode: flag(s.flags?.shopper_dark_mode, false),

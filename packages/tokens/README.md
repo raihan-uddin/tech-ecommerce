@@ -46,16 +46,13 @@ Test page: build, then open `demo/index.html` and switch theme and appearance (n
 3. `clients/<id>/theme.json` and `themes/templates.json`: theme id → Figma mode, plus per-theme overrides (dark brand text). Client names live only there.
 4. `src/scales.ts`: spacing, radius, shadows, type scale, breakpoints (Figma has no variables for these yet).
 
-## Theme & Layout presets (issue 353)
+## Theme & Layout (issue 353)
 
-What a shop may switch in admin is a fixed list, and each choice only overrides a token:
+What a shop may switch in admin is only what is designed in Figma:
 
-| Switch                 | Choices                                                        | Token                                                                |
+| Switch                 | Choices                                                        | How                                                                  |
 | ---------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------- |
 | Palette                | the themes in `clients/<id>/theme.json` (designed Figma modes) | `data-theme` + that theme's CSS                                      |
-| Card corners           | rounded 12 (default) · sharp 8 · soft 16                       | `--tn-radius-card` → a step of the radius scale                      |
-| Card style             | elevated (default) · flat                                      | `--tn-shadow-card`                                                   |
-| Heading font           | Inter (default) · Poppins · Montserrat                         | `--tn-font-display`, applied to `h1`–`h4`                            |
 | Dark mode for shoppers | off (default) · on                                             | `data-appearance="system"`; a shopper's choice sets `light` / `dark` |
 
-`presetCss({ radius, cardStyle, headingFont })` (`src/presets.ts`) returns the override CSS, and `""` for the defaults, so a shop that changed nothing gets no extra CSS. Poppins and Montserrat (Latin, 600 and 700) are in `fonts.css`; a browser requests a face only when text uses the family. A new palette is a new Figma mode plus an entry in the client's `theme.json`; the build fails if it breaks a WCAG AA text pair, so it cannot reach the admin list.
+A new palette is a new Figma mode plus an entry in the client's `theme.json`; the build fails if it breaks a WCAG AA text pair, so it cannot reach the admin list. Card corners, card style and heading font are not switches: Figma has one card and no heading font other than Inter. `--tn-radius-card`, `--tn-shadow-card` and `--tn-font-display` are the tokens such a switch would override once it is designed.

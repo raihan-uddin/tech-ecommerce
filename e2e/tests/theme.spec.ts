@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import { axeViolations } from "./helpers.ts";
 
 // Theme & Layout (issue 353): what the shop publishes in admin shows on the storefront, and with
@@ -25,9 +25,6 @@ function palettes(): string[] {
 
 const preset = (patch: object = {}) => ({
   palette: palettes()[0],
-  radius: "rounded",
-  card_style: "elevated",
-  heading_font: "inter",
   flags: { installation: true, shopper_dark_mode: false },
   ...patch,
 });
@@ -50,13 +47,6 @@ async function publish(request: APIRequestContext, theme: object | null) {
 }
 
 const html = async (request: APIRequestContext, path = "/") => (await request.get(path)).text();
-const fontFiles = (page: Page) => {
-  const seen: string[] = [];
-  page.on("request", (r) => {
-    if (r.url().endsWith(".woff2")) seen.push(r.url());
-  });
-  return seen;
-};
 
 test.afterAll(async ({ request }) => {
   await publish(request, null);
@@ -76,21 +66,16 @@ test("nothing published, or the defaults published: the built look and no theme 
     expect(page).not.toContain("tn_appearance");
   }
 
-  const fonts = fontFiles(page);
   await page.goto("/");
   await expect(page.getByRole("switch")).toHaveCount(0);
-  expect(fonts.filter((f) => /poppins|montserrat/.test(f))).toEqual([]);
 });
 
-test("another palette, soft flat cards and a heading font: there on first paint, only what was chosen is loaded", async ({
+test("another palette: there on first paint, and it is the only one added to the page", async ({
   request,
   page,
 }) => {
   const [, other] = palettes();
-  await publish(
-    request,
-    preset({ palette: other, radius: "soft", card_style: "flat", heading_font: "poppins" }),
-  );
+  await publish(request, preset({ palette: other }));
 
   // Server-rendered: the first bytes already carry the palette, so there is no flash.
   const first = await html(request);
@@ -99,16 +84,13 @@ test("another palette, soft flat cards and a heading font: there on first paint,
   const style = /<style[^>]*data-href="tn-theme"[^>]*>(.*?)<\/style>/s.exec(first)?.[1] ?? "";
   expect(style.match(/\[data-theme="[^"]+"\]/g)?.every((s) => s.includes(other!))).toBe(true);
 
-  const fonts = fontFiles(page);
+  // Colours follow the palette: the header bar is not the default palette's.
   await page.goto("/");
-  const card = page.locator("main article").first();
-  await expect(card).toHaveCSS("border-radius", "16px");
-  await expect(card).toHaveCSS("box-shadow", "none");
-  await expect(page.locator("h1").first()).toHaveCSS("font-family", /^"?Poppins/);
-  // Body text keeps Inter.
-  await expect(page.locator("body")).toHaveCSS("font-family", /^"?Inter/);
-  await expect.poll(() => fonts.some((f) => f.includes("poppins"))).toBe(true);
-  expect(fonts.filter((f) => f.includes("montserrat"))).toEqual([]);
+  const bar = () =>
+    page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue("--tn-brand-primary-dark"),
+    );
+  const chosen = await bar();
 
   for (const path of [
     "/",
@@ -123,10 +105,17 @@ test("another palette, soft flat cards and a heading font: there on first paint,
   }
   await page.goto("/checkout");
   await expect(page.locator("html")).toHaveAttribute("data-theme", other!);
+
+  await publish(request, preset());
+  await page.goto("/");
+  expect(await bar()).not.toBe(chosen);
 });
 
 test("a value the shop was not built with keeps the default look", async ({ request }) => {
-  await publish(request, preset({ palette: "no-such-palette", radius: "99px" }));
+  await publish(
+    request,
+    preset({ palette: "no-such-palette", radius: "soft", heading_font: "poppins" }),
+  );
   const page = await html(request);
   expect(page).toContain(`data-theme="${palettes()[0]}"`);
   expect(page).not.toContain("tn-theme");
