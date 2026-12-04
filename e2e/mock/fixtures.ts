@@ -170,6 +170,8 @@ export const settings = {
   ],
   support: {
     return_policy_summary: { en: "7-day replacement policy", bn: "7 দিনের রিপ্লেসমেন্ট পলিসি" },
+    return_period_days: 7,
+    survey_area: { en: "Dhaka city & nearby", bn: "ঢাকা শহর ও আশপাশে" },
   },
   social: {
     facebook: "https://facebook.example.com/sample",

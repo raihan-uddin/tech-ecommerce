@@ -47,22 +47,42 @@ describe("serviceHighlights", () => {
     ]);
   });
 
-  it("home trust strip (198:91, issue 880): free delivery over the shop's threshold, else plain delivery", () => {
-    const trust = (installation: boolean, freeOver?: number) =>
-      serviceHighlights(null, "en", installation, t, { kinds: TRUST_KINDS, freeOver });
-    expect(titles(trust(true, 5000))).toEqual([
+  // Home trust strip (198:91, issue 880): every promise follows the shop's settings.
+  const policy = { en: "Our replacement policy" };
+  const trust = (
+    settings: Parameters<typeof serviceHighlights>[0],
+    freeOver?: unknown,
+    installation = true,
+  ) => serviceHighlights(settings, "en", installation, t, { kinds: TRUST_KINDS, freeOver });
+
+  it("trust strip: free delivery only with a threshold above 0", () => {
+    expect(titles(trust(null, 5000))[0]).toBe("t:freeDeliveryTitle");
+    expect(trust(null, 5000)[0]!.text).toBe("t:freeDeliveryText(৳5,000)");
+    for (const none of [undefined, 0, "5000"])
+      expect(titles(trust(null, none))[0]).toBe("t:deliveryTitle");
+  });
+
+  it("trust strip: replacement only with a return policy, days and survey area from settings", () => {
+    const full = {
+      support: {
+        return_policy_summary: policy,
+        return_period_days: 7,
+        survey_area: { en: "Dhaka city & nearby" },
+      },
+    };
+    expect(titles(trust(full, 5000))).toEqual([
       "t:freeDeliveryTitle",
       "t:genuineTitle",
       "t:installTitle",
-      "t:replacementTitle",
+      "t:replacementDaysTitle",
       "t:surveyTitle",
     ]);
-    expect(trust(true, 5000)[0]!.text).toBe("t:freeDeliveryText(৳5,000)");
-    // No threshold: no free-delivery promise. A client that does not install: no install or survey.
-    expect(titles(trust(false))).toEqual([
-      "t:deliveryTitle",
-      "t:genuineTitle",
-      "t:replacementTitle",
-    ]);
+    expect(trust(full)[4]!.text).toBe("Dhaka city & nearby");
+    // Policy without days or area: no number, no area.
+    const bare = trust({ support: { return_policy_summary: policy } });
+    expect(titles(bare)).toContain("t:replacementTitle");
+    expect(bare.find((h) => h.title === "t:surveyTitle")!.text).toBeUndefined();
+    // No policy: no replacement promise. A client that does not install: no install or survey.
+    expect(titles(trust(null, undefined, false))).toEqual(["t:deliveryTitle", "t:genuineTitle"]);
   });
 });

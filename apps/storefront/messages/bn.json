@@ -107,10 +107,10 @@
     "freeDeliveryText": "{amount}-এর বেশি অর্ডারে",
     "genuineTitle": "আসল পণ্য",
     "genuineText": "অফিশিয়াল ব্র্যান্ড ওয়ারেন্টি",
-    "replacementTitle": "7 দিনের রিপ্লেসমেন্ট",
+    "replacementTitle": "সহজ রিপ্লেসমেন্ট",
+    "replacementDaysTitle": "{days} দিনের রিপ্লেসমেন্ট",
     "replacementText": "ঝামেলাহীন রিটার্ন",
-    "surveyTitle": "ফ্রি সাইট সার্ভে",
-    "surveyText": "ঢাকা শহর ও আশপাশে"
+    "surveyTitle": "ফ্রি সাইট সার্ভে"
   },
   "product": {
     "inStock": "স্টকে আছে",

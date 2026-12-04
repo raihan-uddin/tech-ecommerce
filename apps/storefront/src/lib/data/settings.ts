@@ -60,7 +60,14 @@ export interface BusinessSettings {
     linkedin?: string;
   };
   legal?: { trade_licence?: string; tin?: string; bin?: string; dbid?: string };
-  support?: { hours?: string; return_policy_summary?: L10n };
+  support?: {
+    hours?: string;
+    return_policy_summary?: L10n;
+    /** Days in "7-Day Replacement" (trust strip); null = no number. */
+    return_period_days?: number | null;
+    /** Where the free site survey is offered; blank = no area. */
+    survey_area?: L10n;
+  };
   /**
    * Service highlights for the footer and the home trust strip, editable by the store (claims
    * such as "Official warranty"). Admin saves up to 4 short claims as `{ en, bn }` (settings

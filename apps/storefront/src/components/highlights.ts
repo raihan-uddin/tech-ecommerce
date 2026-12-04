@@ -72,45 +72,51 @@ export const TRUST_KINDS: readonly Kind[] = [
 /**
  * The highlights to show in `locale`. Admin saves each claim as `{ en, bn }` (settings schema):
  * a title only, used by both strips. Until it saves any, `kinds` picks the default copy: the
- * footer's five or the trust strip's. "Free delivery over ৳X" needs the shop's threshold
- * (`freeOver`, storefront settings); without it the plain delivery claim shows. Installation
- * wording shows only for clients that install; the returns claim only when the shop has a
- * return policy summary.
+ * footer's five or the trust strip's. Every promise follows the shop's own settings:
+ * - "Free delivery over ৳X" only with a threshold above 0 (`freeOver`), else the delivery claim;
+ * - returns and replacement only with a return policy summary, the number of days only from
+ *   `support.return_period_days`;
+ * - the site survey area only from `support.survey_area`;
+ * - installation and survey only for clients that install.
  */
 export function serviceHighlights(
   settings: BusinessSettings | null,
   locale: Locale,
   installation: boolean,
   t: FooterT,
-  {
-    kinds = FOOTER_KINDS,
-    freeOver,
-  }: { kinds?: readonly Kind[]; freeOver?: number | undefined } = {},
+  { kinds = FOOTER_KINDS, freeOver }: { kinds?: readonly Kind[]; freeOver?: unknown } = {},
 ) {
+  const offer = typeof freeOver === "number" && freeOver > 0 ? freeOver : null;
+  const support = settings?.support;
+  const days = support?.return_period_days;
+  const text = (kind: Kind): L10n | undefined => {
+    if (kind === "freeDelivery" && offer)
+      return { [locale]: t("freeDeliveryText", { amount: formatPrice(offer) }) };
+    if (kind === "survey") return support?.survey_area;
+    return { [locale]: t(`${PREFIX[kind]}Text`) };
+  };
+  const title = (kind: Kind): string =>
+    kind === "replacement" && days
+      ? t("replacementDaysTitle", { days })
+      : t(`${PREFIX[kind]}Title`);
   const source: readonly (ServiceHighlight | L10n)[] = settings?.highlights?.length
     ? settings.highlights
     : kinds
-        .map((kind): Kind => (kind === "freeDelivery" && !freeOver ? "delivery" : kind))
-        .map((kind) => ({
-          kind,
-          title: { [locale]: t(`${PREFIX[kind]}Title`) },
-          text: {
-            [locale]:
-              kind === "freeDelivery" && freeOver
-                ? t("freeDeliveryText", { amount: formatPrice(freeOver) })
-                : t(`${PREFIX[kind]}Text`),
-          },
-        }));
+        .map((kind): Kind => (kind === "freeDelivery" && !offer ? "delivery" : kind))
+        .map((kind) => {
+          const body = text(kind);
+          return { kind, title: { [locale]: title(kind) }, ...(body ? { text: body } : {}) };
+        });
   // Returns are mentioned only when the shop has a return policy (admin: Support).
-  const returns = !!pickL10n(settings?.support?.return_policy_summary, locale)?.trim();
+  const returns = !!pickL10n(support?.return_policy_summary, locale)?.trim();
   return source
     .map((h): ServiceHighlight => ("title" in h ? h : { title: h }))
     .filter((h) => installation || !h.kind || !INSTALLER_ONLY.has(h.kind))
-    .filter((h) => returns || h.kind !== "returns")
+    .filter((h) => returns || (h.kind !== "returns" && h.kind !== "replacement"))
     .map((h) => ({
       Icon: ICONS[h.kind ?? "warranty"],
       title: pickL10n(h.title, locale) ?? "",
-      text: pickL10n(h.text, locale),
+      text: pickL10n(h.text, locale)?.trim() || undefined,
     }))
     .filter((h) => h.title);
 }

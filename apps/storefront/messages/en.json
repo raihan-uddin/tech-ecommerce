@@ -107,10 +107,10 @@
     "freeDeliveryText": "On orders over {amount}",
     "genuineTitle": "Genuine Products",
     "genuineText": "Official brand warranty",
-    "replacementTitle": "7-Day Replacement",
+    "replacementTitle": "Easy Replacement",
+    "replacementDaysTitle": "{days}-Day Replacement",
     "replacementText": "Hassle-free returns",
-    "surveyTitle": "Free site survey",
-    "surveyText": "Dhaka city & nearby"
+    "surveyTitle": "Free site survey"
   },
   "product": {
     "inStock": "In stock",
