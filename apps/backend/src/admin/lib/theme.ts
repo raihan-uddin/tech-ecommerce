@@ -14,11 +14,11 @@ export const FLAG_NAMES: Record<keyof ThemeSettings["flags"], { label: Text; hel
     label: { en: "Installation service", bn: "ইনস্টলেশন সার্ভিস" },
     help: {
       en: "Shows the installation wording on product pages, the home page and the footer.",
-      bn: "প্রোডাক্ট পেজ, হোম পেজ ও ফুটারে ইনস্টলেশনের লেখা দেখায়।",
+      bn: "পণ্যের পেজ, হোম পেজ ও ফুটারে ইনস্টলেশনের লেখা দেখায়।",
     },
   },
   shopper_dark_mode: {
-    label: { en: "Dark mode for shoppers", bn: "ক্রেতাদের জন্য ডার্ক মোড" },
+    label: { en: "Dark mode for shoppers", bn: "গ্রাহকদের জন্য ডার্ক মোড" },
     help: {
       en: "Adds a light / dark switch to the shop's header.",
       bn: "দোকানের হেডারে লাইট / ডার্ক সুইচ যোগ করে।",

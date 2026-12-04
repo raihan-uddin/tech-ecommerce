@@ -127,7 +127,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
                   </Label>
                   <Help
                     en="Hides the price and Add to cart; shoppers call you. Switching it on removes the cash price; set it again in the price editor."
-                    bn='দাম ও "কার্টে যোগ করুন" বাটন লুকানো থাকবে; ক্রেতা আপনাকে কল করবেন। চালু করলে ক্যাশে দাম মুছে যাবে; পরে প্রাইস এডিটরে আবার দিন।'
+                    bn='দাম ও "কার্টে যোগ করুন" বাটন লুকানো থাকবে; গ্রাহক আপনাকে কল করবেন। চালু করলে ক্যাশে দাম মুছে যাবে; পরে প্রাইস এডিটরে আবার দিন।'
                   />
                 </div>
                 <Switch id="call_for_price" checked={cfp} onCheckedChange={setCfp} />

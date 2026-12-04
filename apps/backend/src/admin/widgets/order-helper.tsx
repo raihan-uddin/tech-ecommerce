@@ -262,7 +262,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
             {pending
               ? t({
                   en: `I checked the courier portal: book with ${courier.name} again`,
-                  bn: `কুরিয়ার পোর্টাল দেখেছি: ${courier.name}-এ আবার বুক করুন`,
+                  bn: `কুরিয়ার পোর্টালে দেখেছি, ${courier.name}-এ আবার বুক করুন`,
                 })
               : t({ en: `Book with ${courier.name}`, bn: `${courier.name}-এ বুক করুন` })}
           </Button>
@@ -270,7 +270,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
             <Text size="small" className="text-ui-fg-error">
               {t({
                 en: `An earlier booking got no clear answer. Look for reference ${pending.reference} on the courier portal first. If the parcel is there, enter its tracking number below instead of booking again.`,
-                bn: `আগের বুকিংয়ের পরিষ্কার উত্তর পাওয়া যায়নি। আগে কুরিয়ার পোর্টালে ${pending.reference} রেফারেন্সটি খুঁজুন। পার্সেলটি সেখানে থাকলে আবার বুক না করে নিচে তার ট্র্যাকিং নম্বর লিখুন।`,
+                bn: `আগের বুকিংয়ের কোনো স্পষ্ট উত্তর পাওয়া যায়নি। আগে কুরিয়ার পোর্টালে ${pending.reference} রেফারেন্সটি খুঁজুন। পার্সেলটি সেখানে থাকলে আবার বুক না করে নিচে তার ট্র্যাকিং নম্বর লিখুন।`,
               })}
             </Text>
           )}

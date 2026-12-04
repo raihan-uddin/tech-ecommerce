@@ -272,7 +272,7 @@ Our admin extensions show one language at a time (EN / বাংলা switch). 
 | button                                | বাটন                         | বোতাম                                                                      |
 | sales                                 | সেলস                         | বিক্রয়                                                                      |
 | integration                           | ইন্টিগ্রেশন                    |                                                                            |
-| sandbox / live (integration mode) | স্যান্ডবক্স (টেস্ট) / লাইভ | |
+| sandbox / live (integration mode) | স্যান্ডবক্স (শুধু টেস্ট, আসল কিছু হয় না) / লাইভ | One text for email, payments and couriers. It must not say what is "sent" (true for email only). |
 | unsaved changes | পরিবর্তন সেভ হয়নি | অসংরক্ষিত পরিবর্তন |
 | leave without saving / stay here | সেভ না করে যান / এখানে থাকুন | |
 | box (form field) | ঘর | ফিল্ড, ক্ষেত্র |
@@ -348,3 +348,17 @@ One pass over storefront, content pages, admin, emails, invoice and `client.json
 | home security (promo eyebrow) | বাসার নিরাপত্তা | বাড়ির নিরাপত্তা | `client.json`, same word as the address label _বাসা_ |
 
 Also settled: the pickup words in §4 are _শোরুম থেকে পিকআপ_ (place) and _নেওয়ার জন্য প্রস্তুত_ (status); "Place order" is the checkout button and "Order confirmed" the page title.
+
+## 13. Second launch review (4 Dec 2026)
+
+Covers text merged after the first review: payments, couriers, Theme & Layout, header cart, contact form, FAQ.
+
+| Topic | Use | Not | Where it applied |
+| --- | --- | --- | --- |
+| bKash | bKash | বিকাশ | brand names stay Latin (rule 2), like SSLCOMMERZ: checkout payment step |
+| Pathao (admin) | Pathao | পাঠাও | connector field labels, like the order helper |
+| payment provider (customer) | পেমেন্ট সার্ভিস | পেমেন্ট সেবা | checkout error. _সেবা_ stays in _গ্রাহক সেবা_ only. |
+| shopper (admin, theme screen) | গ্রাহক | ক্রেতা | one word for the customer everywhere |
+| product (admin theme screen, feature help) | পণ্য, পণ্যের পেজ | প্রোডাক্ট | admin |
+| "do not pay again" warnings | one warning, then the next step as its own sentence ended with । | a colon between two instructions | payment return page |
+| button that confirms a risky choice | a comma: _আমি পেমেন্ট করিনি, চেকআউটে ফিরে যান_ | a colon | payment return page, courier "book again" button |
