@@ -475,6 +475,49 @@ medusaIntegrationTestRunner({
           expect((await login("01712345678", "new-password-42")).status).toBe(200);
         });
 
+        it("staff cannot change or clear a phonepass customer's phone; refusal is audited, login intact (issue 778)", async () => {
+          const container = getContainer();
+          await seedRoles(container);
+          const customer = await signUp("01712345678");
+          const showroom = await staffUser(container, "sales_showroom");
+          const edit = (body: object) =>
+            api.post(`/admin/customers/${customer.id}`, body, { headers: showroom.headers, ...ok });
+
+          for (const phone of ["01812345678", "+880 1812-345678", "", null]) {
+            const res = await edit({ phone });
+            expect([phone, res.status, res.data.code]).toEqual([phone, 400, "phonepass_login_phone"]);
+          }
+          // The same number in another format, or other fields, still go through.
+          expect((await edit({ phone: "+8801712345678" })).status).toBe(200);
+          expect((await edit({ first_name: "Karim" })).status).toBe(200);
+
+          const kept = await container.resolve(Modules.CUSTOMER).retrieveCustomer(customer.id);
+          expect(kept.phone).toBe("01712345678");
+          expect((await login("01712345678")).status).toBe(200);
+          expect((await login("01812345678")).status).toBe(401);
+
+          const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          const entries = (await audit.listAuditEntries({
+            action: "customer.phone_edit_refused",
+            entity_id: customer.id,
+          })) as { after: unknown }[];
+          expect(entries).toHaveLength(4);
+          expect(JSON.stringify(entries[0]!.after)).not.toContain("0181");
+
+          // A customer without a phonepass login keeps the old behaviour.
+          const other = await api.post(
+            "/admin/customers",
+            { email: "x@example.test", phone: "01612345678" },
+            { headers: (await staffUser(container, "owner")).headers, ...ok },
+          );
+          const moved = await api.post(
+            `/admin/customers/${other.data.customer.id}`,
+            { phone: "01512345678" },
+            { headers: showroom.headers, ...ok },
+          );
+          expect(moved.status).toBe(200);
+        });
+
         it("refuses a weak new password (400) and an expired or session token (401)", async () => {
           await signUp("01712345678", "rahim@example.test");
           const weak = await api.post(

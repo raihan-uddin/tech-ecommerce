@@ -26,6 +26,7 @@ import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators"
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
 import {
+  adminPhonepassPhoneGuard,
   customerPhoneGuard,
   identifierKey,
   LoginBody,
@@ -227,7 +228,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/customers/:id",
       methods: ["POST"],
-      middlewares: [normaliseCustomerPhoneBody],
+      middlewares: [normaliseCustomerPhoneBody, adminPhonepassPhoneGuard],
     },
     { matcher: "/admin/products/:id", methods: ["POST"], middlewares: [staffOwnsNoindex] },
     {
