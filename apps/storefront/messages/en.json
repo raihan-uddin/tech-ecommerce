@@ -270,7 +270,10 @@
     "free": "Free",
     "cod": "Cash on Delivery",
     "codText": "Pay when you receive it",
-    "similar": "Similar products in stock"
+    "similar": "Similar products",
+    "related": "Related Products",
+    "relatedSubtitle": "In stock, from the same category",
+    "viewAll": "View all"
   },
   "stock": {
     "outTitle": "Out of stock right now",

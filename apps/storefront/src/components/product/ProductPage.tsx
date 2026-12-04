@@ -50,6 +50,7 @@ import { routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { vatNote } from "../../lib/vat.ts";
+import { CardAdd } from "../listing/CardAdd.tsx";
 import { NoPhoto, ProductGrid } from "../ProductGrid.tsx";
 import { NothingSimilar, OutOfStockPanel, RequestProductBox } from "../stock/Demand.tsx";
 import { QuickAdd } from "../stock/QuickAdd.tsx";
@@ -756,9 +757,88 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       </div>
 
       {similar.length ? (
-        <section aria-labelledby="similar-heading" className="flex flex-col gap-4">
-          <SectionTitle id="similar-heading" title={t("similar")} />
-          <ProductGrid products={similar} locale={locale} t={tProduct} />
+        <section className="flex flex-col gap-3.5 md:gap-4">
+          {/* T-03 198:3883: the title block is 56 high, "View all" centred beside it. The list is
+              the in-stock products of the same category, and the subtitle says just that. */}
+          <SectionTitle
+            title={t("related")}
+            subtitle={t("relatedSubtitle")}
+            {...(category
+              ? { link: { href: href(category.path, locale), label: t("viewAll") } }
+              : {})}
+            className="max-md:hidden md:items-center"
+          />
+          <ProductGrid products={similar} locale={locale} t={tProduct} className="max-md:hidden" />
+
+          {/* Phones (TM-03 198:11059): a short title and a row of small cards to swipe. */}
+          <h2 className="text-h3 leading-5.5 font-bold text-fg-primary md:hidden">
+            {t("similar")}
+          </h2>
+          <NextIntlClientProvider messages={{ cart: messages.cart }}>
+            <ul
+              data-testid="similar-row"
+              className="-mx-gutter flex gap-3 overflow-x-auto px-gutter md:hidden"
+            >
+              {similar.map((s) => (
+                <li
+                  key={s.id}
+                  data-stock={s.stock}
+                  className="flex w-42.75 shrink-0 flex-col gap-1.5 rounded-card-phone border border-line-default bg-surface-card p-2.5"
+                >
+                  {/* One link for the photo and the name; the button below is its own target. */}
+                  <a
+                    href={href(s.path, locale)}
+                    className="flex flex-col gap-1.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                  >
+                    <span className="h-27.5 overflow-hidden rounded-lg">
+                      {s.image ? (
+                        <Image
+                          src={s.image}
+                          alt=""
+                          width={298}
+                          height={220}
+                          sizes="149px"
+                          unoptimized={s.image.endsWith(".svg")}
+                          className="size-full object-contain"
+                        />
+                      ) : (
+                        <NoPhoto label={tProduct("noPhoto")} />
+                      )}
+                    </span>
+                    <h3
+                      lang="en"
+                      className="truncate text-body-sm leading-4 font-semibold text-fg-primary"
+                    >
+                      {s.title}
+                    </h3>
+                  </a>
+                  <p className="text-price-sm text-brand-accent-text tabular-nums">
+                    {s.price !== null ? formatPrice(s.price) : tProduct("callForPrice")}
+                  </p>
+                  {s.price === null ? null : s.hasOptions ? (
+                    <ButtonLink
+                      href={href(s.path, locale)}
+                      block
+                      aria-label={tProduct("chooseOptionsFor", { title: s.title })}
+                    >
+                      {tProduct("chooseOptions")}
+                    </ButtonLink>
+                  ) : (
+                    <CardAdd
+                      productId={s.id}
+                      variantId={s.variantId}
+                      label={tProduct("addToCart")}
+                      shortLabel={tProduct("add")}
+                      ariaLabel={tProduct("addToCartFor", { title: s.title })}
+                      errorLabel={tProduct("addError")}
+                      // 44 px high here, not the 40 drawn: see CardAdd.
+                      tall
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </NextIntlClientProvider>
         </section>
       ) : null}
     </main>

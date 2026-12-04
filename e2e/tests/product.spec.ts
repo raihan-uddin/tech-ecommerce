@@ -120,8 +120,11 @@ test("out of stock: stays 200, OutOfStock schema, no Add to cart, no former pric
   await expect(page.getByRole("button", { name: "Add to Cart", exact: true })).toHaveCount(0);
   const ld = await ldTypes(page);
   expect(ld[1].offers.availability).toBe("https://schema.org/OutOfStock");
-  // Similar products never include out-of-stock ones.
-  const similar = page.getByTestId("product-grid").locator(":scope > li");
+  // Similar products never include out-of-stock ones (phones show them as a row of small cards).
+  const similar = page
+    .locator('[data-testid="product-grid"], [data-testid="similar-row"]')
+    .filter({ visible: true })
+    .locator(":scope > li");
   await expect(similar.first()).toBeVisible();
   expect(await similar.evaluateAll((els) => els.map((e) => e.dataset.stock))).not.toContain(
     "out_of_stock",
@@ -524,6 +527,59 @@ test("tablet layout follows TT-03: 340 photo beside title, price, stock and butt
   expect(boxes.y).toBeGreaterThan(features.y + features.height);
   // No always-on bar and no bottom navigation at this width.
   await expect(page.locator("[data-sticky-cta]")).toBeHidden();
+});
+
+// Issue 898 (T-03 198:3883, 198:3885; TM-03 198:11059).
+test("related products: titled section with cards; phones get a row of small cards", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/uniview-ipc2106-2mp");
+  const section = page.getByRole("main").locator("> section").last();
+  const rect = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!;
+  const css = (l: import("@playwright/test").Locator, prop: string) =>
+    l.evaluate((e, name) => getComputedStyle(e).getPropertyValue(name), prop);
+  if (isMobile) {
+    const title = section.getByRole("heading", { name: "Similar products" });
+    expect((await rect(title)).height).toBe(22);
+    await expect(section.getByText("View all")).toBeHidden();
+    const cards = section.getByTestId("similar-row").locator("> li");
+    const [a, b] = [await rect(cards.nth(0)), await rect(cards.nth(1))];
+    expect([a.width, a.height]).toEqual([171, 234]);
+    expect([b.y, b.x - (a.x + a.width)]).toEqual([a.y, 12]);
+    const add = cards.nth(0).getByRole("button", { name: /^Add to Cart: / });
+    const button = await rect(add);
+    // 44 high (drawn 40): a full-size tap target inside the scrolling row.
+    expect([button.width, button.height]).toEqual([149, 44]);
+    // The row scrolls sideways inside the page; the page itself does not.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    // The card opens the product; its button adds one to the cart.
+    await expect(cards.nth(0).getByRole("link")).toHaveAttribute("href", /^\/[a-z0-9-]+$/);
+    await add.click();
+    await expect(page.getByRole("dialog").getByText("Added to your cart")).toBeVisible();
+    return;
+  }
+  const head = section.locator("> div").first();
+  expect((await rect(head)).height).toBe(56);
+  const title = head.getByRole("heading", { name: "Related Products" });
+  expect([await css(title, "font-size"), await css(title, "line-height")]).toEqual([
+    "24px",
+    "32px",
+  ]);
+  // The subtitle says what the list is; the link goes to the product's category.
+  await expect(head.getByText("In stock, from the same category")).toBeVisible();
+  const all = head.getByRole("link", { name: "View all" });
+  await expect(all).toHaveAttribute("href", "/cctv-camera/ip-camera");
+  const link = await rect(all);
+  const box = await rect(head);
+  expect(Math.round(link.y + link.height / 2)).toBe(Math.round(box.y + box.height / 2));
+  const cards = section.getByTestId("product-grid").locator("> li");
+  const [a, b] = [await rect(cards.nth(0)), await rect(cards.nth(1))];
+  expect(a.width).toBe(232);
+  expect(b.x - (a.x + a.width)).toBe(10);
+  await expect(cards.nth(0).getByRole("button", { name: /^Add to Cart: / })).toBeVisible();
 });
 
 test("unknown single segment is 404", async ({ request }) => {
