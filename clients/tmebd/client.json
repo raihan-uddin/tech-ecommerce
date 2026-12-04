@@ -25,6 +25,10 @@
     "smsOtp": false
   },
   "home": {
+    "featuredSubtitle": {
+      "en": "Hand-picked by our experts this week",
+      "bn": "এই সপ্তাহে আমাদের বিশেষজ্ঞদের বাছাই"
+    },
     "promoBanners": [
       {
         "category": "wifi-camera",

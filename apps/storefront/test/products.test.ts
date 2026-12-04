@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   categoryRow,
   featured,
+  featuredSubtitle,
   inStockFirst,
-  newArrivals,
   productStock,
   toCardProduct,
   type ProductRecord,
@@ -134,17 +134,23 @@ describe("ordering", () => {
     expect(featured(list, 2).map((p) => p.id)).toEqual(["old-flagged", "new-out"]);
   });
 
-  it("home tabs: new arrivals can be bought now; a category row is in stock first", () => {
+  it("home tabs: a category row is in stock first", () => {
     const list = [
       mk("noindex", "in_stock", "2026-04-01", true),
       mk("new-out", "out_of_stock", "2026-03-01"),
       mk("new-low", "low_stock", "2026-02-01"),
       mk("old-in", "in_stock", "2026-01-01"),
     ];
-    expect(newArrivals(list, 10).map((p) => p.id)).toEqual(["new-low", "old-in"]);
-    expect(newArrivals(list, 1).map((p) => p.id)).toEqual(["new-low"]);
     expect(categoryRow(list, 10).map((p) => p.id)).toEqual(["new-low", "old-in", "new-out"]);
     expect(categoryRow(list, 2).map((p) => p.id)).toEqual(["new-low", "old-in"]);
+  });
+
+  it("featured subtitle only when staff flagged a product in the row (issue 881)", () => {
+    const plain = mk("a", "in_stock", "2026-01-01");
+    const flagged = mk("b", "in_stock", "2026-01-01", false, true);
+    expect(featuredSubtitle([plain], "Preset", "Fallback")).toBeUndefined();
+    expect(featuredSubtitle([plain, flagged], "Preset", "Fallback")).toBe("Preset");
+    expect(featuredSubtitle([flagged], undefined, "Fallback")).toBe("Fallback");
   });
 });
 

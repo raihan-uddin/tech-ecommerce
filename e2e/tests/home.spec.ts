@@ -131,8 +131,8 @@ test("featured: indexable only, in stock first, out-of-stock without discount ba
   expect(states.length).toBeGreaterThan(0);
   const firstOut = states.indexOf("out_of_stock");
   if (firstOut >= 0) expect(states.slice(firstOut).every((s) => s === "out_of_stock")).toBe(true);
-  // Admin-flagged products (mock: 6 and 30) come first; 12 cards.
-  expect(states).toHaveLength(12);
+  // Admin-flagged products (mock: 6 and 30) come first; 10 cards, two desktop rows (issue 881).
+  expect(states).toHaveLength(10);
   await expect(grid.locator(":scope > li").first()).toContainText(/IPC2106|NVR4130/);
   // Mock: products with needs_photo are also seo_noindex, so none shows the placeholder here.
   await expect(grid.getByText("Photo coming soon")).toHaveCount(0);
@@ -152,19 +152,13 @@ test("product tabs: first tab server-rendered, tabs switch by click and arrow ke
   await page.goto("/");
   const region = page.getByRole("region", { name: "Featured Products" });
   const tabs = region.getByRole("tab");
+  // Figma 198:217 (issue 881): "All", then the first five categories of the category strip that
+  // have products (only four of the mock's strip categories have any).
+  await expect(tabs).toHaveText(["All", "CCTV Camera", "IP Camera", "Recorder (NVR / DVR)", "NVR"]);
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
-  // New arrivals: nothing out of stock.
-  await region.getByRole("tab", { name: "New Arrivals" }).click();
-  await expect(region.getByRole("tab", { name: "New Arrivals" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  const cards = region.getByRole("tabpanel").getByTestId("product-grid").locator(":scope > li");
-  await expect(cards.first()).toBeVisible();
-  expect(
-    await cards.evaluateAll((els) => els.map((e) => e.getAttribute("data-stock"))),
-  ).not.toContain("out_of_stock");
+  await expect(region.getByText("Hand-picked by our experts this week")).toBeVisible();
   // A category tab: its products, and a link to the whole category.
+  await tabs.first().click();
   await page.keyboard.press("ArrowRight");
   await expect(region.getByRole("tab", { name: "CCTV Camera" })).toHaveAttribute(
     "aria-selected",
