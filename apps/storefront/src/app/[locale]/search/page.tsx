@@ -90,8 +90,6 @@ export default async function SearchPage({ params, searchParams }: Props) {
         priceBounds: result.priceBounds,
         definitions: [],
         brands: result.indexed ? await listBrands() : [],
-        sort: state.sort,
-        sortOptions,
         inStock: state.inStock,
         total: result.total,
       })

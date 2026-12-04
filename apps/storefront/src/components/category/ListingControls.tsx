@@ -60,7 +60,7 @@ export function ListingControls({
       method="get"
       action={action}
       onChange={(e) => e.currentTarget.requestSubmit()}
-      className="flex min-w-0 flex-1 items-center gap-3 lg:flex-none"
+      className="flex min-w-0 flex-1 items-center gap-2 md:flex-none lg:gap-3"
     >
       {hidden.map(([name, value], i) => (
         <input key={`${name}-${i}`} type="hidden" name={name} value={value} />
@@ -88,9 +88,21 @@ export function ListingControls({
         defaultValue={sort}
         options={sortOptions}
         // Below lg the label is for screen readers only (the bar is one compact row).
-        className="min-w-0 flex-1 max-lg:[&>div]:w-full max-lg:[&>label]:sr-only lg:flex-none"
+        // Phones (M03 198:10830): the box alone, as wide as the Filters button. Tablets (TT-02
+        // 255:32953): "Sort by:" and the choice as plain text. From lg: the toolbar select.
+        className="min-w-0 flex-1 max-md:[&>div]:w-full max-md:[&>label]:sr-only md:flex-none md:max-lg:[&>div]:border-transparent md:max-lg:[&>div]:bg-transparent"
       />
       {view?.current === "list" ? <input type="hidden" name="view" value="list" /> : null}
+      {view ? (
+        // Phones (M03 198:10833): one 34 px button that switches to the other layout.
+        <a
+          href={view.current === "grid" ? view.listHref : view.gridHref}
+          aria-label={view.current === "grid" ? view.list : view.grid}
+          className="tap-target flex size-8.5 shrink-0 items-center justify-center rounded-sm border border-line-strong bg-surface-card text-fg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:hidden"
+        >
+          {view.current === "grid" ? <IconGrid size={16} /> : <IconList size={16} />}
+        </a>
+      ) : null}
       {view ? (
         <div
           role="group"

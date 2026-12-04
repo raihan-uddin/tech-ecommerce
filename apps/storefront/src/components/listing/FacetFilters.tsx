@@ -1,15 +1,6 @@
 "use client";
 
-import {
-  Button,
-  buttonClasses,
-  Checkbox,
-  formatNumber,
-  Modal,
-  Select,
-  TAKA,
-  type SelectOption,
-} from "@technova/ui";
+import { Button, buttonClasses, Checkbox, formatNumber, Modal, TAKA } from "@technova/ui";
 import { IconFilter, IconMinus, IconPlus, IconSearch } from "@technova/ui/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { FacetGroup } from "../../lib/catalog/facet-groups.ts";
@@ -29,7 +20,7 @@ export interface FacetFiltersLabels {
   count: string;
   availability: string;
   inStockOnly: string;
-  sort: string;
+  reset: string;
   /** Sidebar (T-02 198:1929). */
   inStock: string;
   price: string;
@@ -68,23 +59,6 @@ const optionLabel = (template: string, label: string, n: number) =>
 function Hidden({ entries }: { entries: Entries }) {
   return entries.map(([name, value], i) => (
     <input key={`${name}-${i}`} type="hidden" name={name} value={value} />
-  ));
-}
-
-function Groups({ groups, countLabel }: { groups: readonly FacetGroup[]; countLabel: string }) {
-  return groups.map((g) => (
-    <fieldset key={g.param} className="flex flex-col gap-2">
-      <legend className="mb-1 text-body font-semibold text-fg-primary">{g.label}</legend>
-      {g.options.map((o) => (
-        <Checkbox
-          key={o.value}
-          name={g.param}
-          value={o.value}
-          defaultChecked={o.checked}
-          label={optionLabel(countLabel, o.label, o.count)}
-        />
-      ))}
-    </fieldset>
   ));
 }
 
@@ -200,13 +174,22 @@ function OptionList({
 }
 
 /** Pill chips (198:1982) for a facet whose definition asks for them (`display: "chip"`). */
-function ChipOptions({ group, countLabel }: { group: FacetGroup; countLabel: string }) {
+function ChipOptions({
+  group,
+  countLabel,
+  small = false,
+}: {
+  group: FacetGroup;
+  countLabel: string;
+  /** The filter sheet's chips (M04 27:15259): 30 px high, 12 px text, each with a 44 px tap area. */
+  small?: boolean;
+}) {
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className={small ? "flex flex-wrap gap-x-2 gap-y-4" : "flex flex-wrap gap-1.5"}>
       {group.options.map((o) => (
         <label
           key={o.value}
-          className={`inline-flex h-9 cursor-pointer items-center rounded-full border border-line-default bg-surface-card px-3.5 text-body font-medium whitespace-nowrap text-fg-secondary hover:border-brand-primary has-[:checked]:border-brand-primary has-[:checked]:bg-brand-primary-soft has-[:checked]:text-brand-primary-text ${focusWithin}`}
+          className={`inline-flex cursor-pointer items-center justify-center rounded-full border border-line-default bg-surface-card font-medium ${small ? "tap-target h-7.5 min-w-11 px-3 text-caption" : "h-9 px-3.5 text-body"} whitespace-nowrap text-fg-secondary hover:border-brand-primary has-[:checked]:border-brand-primary has-[:checked]:bg-brand-primary-soft has-[:checked]:text-brand-primary-text ${focusWithin}`}
         >
           <input
             type="checkbox"
@@ -224,31 +207,44 @@ function ChipOptions({ group, countLabel }: { group: FacetGroup; countLabel: str
 }
 
 const thumb =
-  "pointer-events-none absolute inset-0 size-full appearance-none bg-transparent outline-none " +
-  "[&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:size-4.5 [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-brand-primary [&::-webkit-slider-thumb]:bg-surface-card " +
+  "absolute inset-y-0 h-full appearance-none bg-transparent outline-none " +
+  "[&::-webkit-slider-thumb]:size-4.5 [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-brand-primary [&::-webkit-slider-thumb]:bg-surface-card " +
   "focus-visible:[&::-webkit-slider-thumb]:outline-2 focus-visible:[&::-webkit-slider-thumb]:outline-offset-2 focus-visible:[&::-webkit-slider-thumb]:outline-focus-ring " +
-  "[&::-moz-range-track]:bg-transparent [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:size-4.5 [&::-moz-range-thumb]:cursor-pointer [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-brand-primary [&::-moz-range-thumb]:bg-surface-card " +
+  "[&::-moz-range-track]:bg-transparent [&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:size-4.5 [&::-moz-range-thumb]:cursor-pointer [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-brand-primary [&::-moz-range-thumb]:bg-surface-card " +
   "focus-visible:[&::-moz-range-thumb]:outline-2 focus-visible:[&::-moz-range-thumb]:outline-offset-2 focus-visible:[&::-moz-range-thumb]:outline-focus-ring";
 
 /**
- * Price range (198:1930): a two-handle slider over the listing's lowest and highest price, with
- * min and max fields. A changed end is sent as `price_min` / `price_max` when a handle is let go
- * or a field is left; an end at the slider's limit is not sent (no filter).
+ * Price range (198:1930; sheet M04 27:15252): a two-handle slider over the listing's lowest and
+ * highest price. The track is two native sliders side by side, split between the handles, so
+ * they never lie on top of each other. An end at the slider's limit is not sent (no filter).
+ *
+ * `variant`: "sidebar" has min and max fields and applies a change when a handle is let go or a
+ * field is left; "sheet" shows the range as text, has a 44 px tall touch track and applies
+ * nothing by itself (the sheet's button submits).
  */
 function PriceRange({
   bounds,
   applied,
   labels,
+  variant = "sidebar",
 }: {
   bounds: PriceBounds;
   applied: { min?: number; max?: number };
   labels: FacetFiltersLabels;
+  variant?: "sidebar" | "sheet";
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const sheet = variant === "sheet";
   const [range, setRange] = useState({
     min: applied.min ?? bounds.min,
     max: applied.max ?? bounds.max,
   });
+  const clamp = (n: number) => Math.min(bounds.max, Math.max(bounds.min, n));
+  // Where the two sliders meet: half-way between the handles, on a step. It moves only when a
+  // handle is let go, so a slider keeps its size while it is dragged.
+  const middle = (r: { min: number; max: number }) =>
+    clamp(Math.round((clamp(r.min) + clamp(r.max)) / 2 / bounds.step) * bounds.step);
+  const [split, setSplit] = useState(() => middle(range));
   const [draft, setDraft] = useState<{ end: "min" | "max"; text: string } | null>(null);
   const [submit, setSubmit] = useState(0);
   // After the hidden fields hold the new range.
@@ -256,16 +252,23 @@ function PriceRange({
     if (submit) root.current?.closest("form")?.requestSubmit();
   }, [submit]);
 
-  const clamp = (n: number) => Math.min(bounds.max, Math.max(bounds.min, n));
   const commit = (next: { min: number; max: number }) => {
     const min = Math.min(clamp(next.min), clamp(next.max));
     const max = Math.max(clamp(next.min), clamp(next.max));
     setRange({ min, max });
+    setSplit(middle({ min, max }));
     const was = { min: applied.min ?? bounds.min, max: applied.max ?? bounds.max };
-    if (min !== was.min || max !== was.max) setSubmit((n) => n + 1);
+    if (!sheet && (min !== was.min || max !== was.max)) setSubmit((n) => n + 1);
   };
   const span = bounds.max - bounds.min;
-  const percent = (n: number) => `${((clamp(n) - bounds.min) / span) * 100}%`;
+  const at = (n: number) => ((clamp(n) - bounds.min) / span) * 100;
+  // A native thumb's centre travels from half a thumb inside one end of its slider to half a
+  // thumb inside the other (the thumb is spacing 4.5 wide).
+  const half = "calc(var(--spacing) * 2.25)";
+  const centre = (value: number, from: number, to: number, start: number, width: number) =>
+    `calc(${start}% + ${half} + ${to > from ? (value - from) / (to - from) : 0} * (${width}% - 2 * ${half}))`;
+  const minAt = centre(clamp(range.min), bounds.min, split, 0, at(split));
+  const maxAt = centre(clamp(range.max), split, bounds.max, at(split), 100 - at(split));
 
   const field = (end: "min" | "max") => (
     <label
@@ -296,47 +299,59 @@ function PriceRange({
     </label>
   );
 
-  const handle = (end: "min" | "max") => (
-    <input
-      type="range"
-      aria-label={end === "min" ? labels.priceMin : labels.priceMax}
-      min={bounds.min}
-      max={bounds.max}
-      step={bounds.step}
-      value={clamp(range[end])}
-      onChange={(e) => {
-        const n = Number(e.target.value);
-        setRange(
+  const handle = (end: "min" | "max") => {
+    const [from, to] = end === "min" ? [bounds.min, split] : [split, bounds.max];
+    // A slider with nothing to choose from (both handles at one end) takes no room.
+    if (to <= from) return null;
+    return (
+      <input
+        type="range"
+        aria-label={end === "min" ? labels.priceMin : labels.priceMax}
+        min={from}
+        max={to}
+        step={bounds.step}
+        value={Math.min(to, Math.max(from, clamp(range[end])))}
+        onChange={(e) => setRange({ ...range, [end]: Number(e.target.value) })}
+        // Applied when the handle is let go; arrow keys apply on leaving it, not at every step.
+        onPointerUp={() => commit(range)}
+        onBlur={() => commit(range)}
+        style={
           end === "min"
-            ? { ...range, min: Math.min(n, range.max) }
-            : { ...range, max: Math.max(n, range.min) },
-        );
-      }}
-      // Applied when the handle is let go; arrow keys apply on leaving it, not at every step.
-      onPointerUp={() => commit(range)}
-      onBlur={() => commit(range)}
-      className={thumb}
-    />
-  );
+            ? { left: 0, width: `${at(split)}%` }
+            : { left: `${at(split)}%`, width: `${100 - at(split)}%` }
+        }
+        className={thumb}
+      />
+    );
+  };
 
   return (
     <div ref={root} className="flex flex-col gap-3">
       {range.min !== bounds.min ? <input type="hidden" name={PRICE_MIN} value={range.min} /> : null}
       {range.max !== bounds.max ? <input type="hidden" name={PRICE_MAX} value={range.max} /> : null}
-      <div className="relative h-5">
+      {/* The sheet's track is 44 px tall for touch; its look is the same 20 px slider. */}
+      <div className={sheet ? "relative -my-3 h-11" : "relative h-5"}>
         <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-line-default" />
         <span
           className="absolute top-1/2 h-1 -translate-y-1/2 bg-brand-primary"
-          style={{ left: percent(range.min), right: `calc(100% - ${percent(range.max)})` }}
+          style={{ left: minAt, right: `calc(100% - ${maxAt})` }}
         />
         {handle("min")}
         {handle("max")}
       </div>
-      <div className="flex items-center gap-2">
-        {field("min")}
-        <span className="text-body text-fg-muted">–</span>
-        {field("max")}
-      </div>
+      {sheet ? (
+        <p className="text-caption text-fg-secondary">
+          {TAKA}
+          {formatNumber(range.min)} – {TAKA}
+          {formatNumber(range.max)}
+        </p>
+      ) : (
+        <div className="flex items-center gap-2">
+          {field("min")}
+          <span className="text-body text-fg-muted">–</span>
+          {field("max")}
+        </div>
+      )}
     </div>
   );
 }
@@ -438,43 +453,45 @@ export function FacetSidebar({
 }
 
 /**
- * Phone and tablet filter sheet (M03 27:15015, #158; issue 762): the Filters button and a bottom
- * sheet with sort, availability and the facet groups in one GET form. Nothing is applied until
- * "Show results". The button carries the current result count until a choice changes (the new
- * count is only known after the search runs).
+ * Phone and tablet filter sheet (M04 27:15175): the Filters button (with the number of applied
+ * filters) and a bottom sheet with a drag-handle bar, "Filters", a red "Clear all", the price
+ * slider, a row of chips per facet group, the in-stock checkbox, then Reset and "Show N results"
+ * in one GET form. Nothing is applied until "Show results". The button carries the current
+ * result count until a choice changes (the new count is only known after the search runs).
+ * Sorting is in the toolbar beside the button, not in the sheet.
  */
 export function FilterSheet({
   action,
   hidden,
   groups,
+  price,
   labels,
   appliedCount,
-  sort,
-  sortOptions,
   inStock,
   clearHref,
 }: {
   action: string;
-  /** Parameters kept as hidden fields; sort and availability are real fields here. */
+  /** Parameters kept as hidden fields; availability and the filters are real fields here. */
   hidden: Entries;
   groups: readonly FacetGroup[];
+  /** The price slider; null when the listing has no price range. */
+  price: { bounds: PriceBounds; applied: { min?: number; max?: number } } | null;
   labels: FacetFiltersLabels;
   appliedCount: number;
-  sort: string;
-  sortOptions: readonly SelectOption[];
   inStock: boolean;
   clearHref: string;
 }) {
   const [open, setOpen] = useState(false);
   const [changed, setChanged] = useState(false);
+  const heading = "text-body font-semibold text-fg-primary";
   return (
-    <div className="min-w-0 flex-1 lg:hidden">
+    <div className="shrink-0 max-md:min-w-0 max-md:flex-1 lg:hidden">
       <Button
         variant="secondary"
         block
-        // As tall as the sort select next to it.
-        className="h-full"
-        icon={<IconFilter size={18} />}
+        // M03 198:10827 and TT-02 255:32940: 38 px on phones (44 px tap area), 41 px on tablets.
+        className="tap-target max-lg:py-0! max-md:min-h-9.5! max-md:rounded-sm md:max-lg:min-h-10.25!"
+        icon={<IconFilter size={16} />}
         aria-haspopup="dialog"
         onClick={() => {
           setChanged(false);
@@ -488,34 +505,69 @@ export function FilterSheet({
         onClose={() => setOpen(false)}
         title={labels.title}
         closeLabel={labels.close}
+        className="gap-3.5!"
+        header={(titleId) => (
+          <>
+            <span aria-hidden="true" className="h-1 w-10 shrink-0 rounded-full bg-line-strong" />
+            <div className="flex items-start justify-between gap-3">
+              <h2 id={titleId} className="text-h2 text-fg-primary">
+                {labels.title}
+              </h2>
+              <a
+                href={clearHref}
+                className={`tap-target rounded-xs text-body font-semibold text-status-danger-text hover:underline ${focus}`}
+              >
+                {labels.clearAll}
+              </a>
+            </div>
+            {/* No close button in the design: tapping outside or Esc closes. Keyboard and
+                screen-reader users get this one, shown when it has focus. */}
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className={`sr-only rounded-xs text-body font-semibold text-brand-primary-text focus:not-sr-only focus:self-start ${focus}`}
+            >
+              {labels.close}
+            </button>
+          </>
+        )}
       >
         <form
           method="get"
           action={action}
           aria-label={labels.title}
           onChange={() => setChanged(true)}
-          className="flex flex-col gap-5"
+          className="flex flex-col gap-3.5"
         >
           <Hidden entries={hidden} />
-          <Select name="sort" label={labels.sort} defaultValue={sort} options={sortOptions} />
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-body font-semibold text-fg-primary">
-              {labels.availability}
-            </legend>
-            <Checkbox
-              name="in_stock"
-              value="1"
-              defaultChecked={inStock}
-              label={labels.inStockOnly}
-            />
-          </fieldset>
-          <Groups groups={groups} countLabel={labels.count} />
+          {price ? (
+            <div role="group" aria-label={labels.price} className="flex flex-col gap-3.5">
+              <p aria-hidden="true" className={heading}>
+                {labels.price}
+              </p>
+              <PriceRange
+                bounds={price.bounds}
+                applied={price.applied}
+                labels={labels}
+                variant="sheet"
+              />
+            </div>
+          ) : null}
+          {groups.map((g) => (
+            <div key={g.param} role="group" aria-label={g.label} className="flex flex-col gap-3.5">
+              <p aria-hidden="true" className={heading}>
+                {g.label}
+              </p>
+              <ChipOptions group={g} countLabel={labels.count} small />
+            </div>
+          ))}
+          <Checkbox name="in_stock" value="1" defaultChecked={inStock} label={labels.inStockOnly} />
           {/* Stays in view while the groups scroll (the sheet's padding is pulled back). */}
-          <div className="sticky -bottom-5 -mx-5 flex items-center gap-3 border-t border-line-default bg-surface-card px-5 py-3 md:-bottom-7 md:-mx-7 md:px-7">
-            <a href={clearHref} className={buttonClasses({ variant: "ghost" })}>
-              {labels.clearAll}
+          <div className="sticky -bottom-5 -mx-5 flex items-center gap-2.5 border-t border-line-default bg-surface-card px-5 py-3 md:-bottom-7 md:-mx-7 md:px-7">
+            <a href={clearHref} className={buttonClasses({ variant: "secondary", size: "lg" })}>
+              {labels.reset}
             </a>
-            <Button type="submit" className="flex-1">
+            <Button type="submit" size="lg" className="flex-1">
               {changed ? labels.showResults : labels.showCount}
             </Button>
           </div>

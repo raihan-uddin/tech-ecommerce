@@ -6,15 +6,18 @@ test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_UR
 
 test("sub-category page: H1, breadcrumb, JSON-LD, in-stock first, self-canonical", async ({
   page,
+  isMobile,
 }) => {
   const res = await page.goto("/cctv-camera/ip-camera");
   expect(res?.status()).toBe(200);
   // No "(Month Year)" until a real "prices updated" stamp exists.
   await expect(page).toHaveTitle(/^IP Camera Price in Bangladesh \| /);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("IP Camera Price in Bangladesh");
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link")).toHaveCount(
-    2,
-  );
+  // The trail is in the page at every width; phones do not show it (TM-02 198:10812, issue 890).
+  const crumbs = page.locator('main nav[aria-label="Breadcrumb"]');
+  await expect(crumbs.locator("a")).toHaveCount(2);
+  if (isMobile) await expect(crumbs).toBeHidden();
+  else await expect(crumbs).toBeVisible();
   const types = await page
     .locator('script[type="application/ld+json"]')
     .evaluateAll((els) => els.map((e) => JSON.parse(e.textContent ?? "{}")["@type"]));
@@ -126,7 +129,7 @@ test("desktop: header card, one-row toolbar, breadcrumb icon and left-aligned pa
   const header = main.locator("header");
   const [titleBottom, countTop] = await header.evaluate((h) => [
     h.querySelector("h1")!.getBoundingClientRect().bottom,
-    h.querySelector("h1 + p")!.getBoundingClientRect().top,
+    h.querySelector("div:has(> h1) + p")!.getBoundingClientRect().top,
   ]);
   expect(countTop - titleBottom).toBe(4);
   const intro = header.getByTestId("listing-intro");
@@ -316,17 +319,21 @@ test("desktop: availability is in the filter sidebar and shows as a chip", async
   await expect(page).toHaveURL(/sort=price_desc/);
 });
 
-test("mobile filter sheet: result count, sort and availability, Clear all", async ({
+// Issue 890 (TM-02 198:10812): the sort is in the toolbar beside the Filters button, not in the
+// sheet.
+test("mobile filter sheet: result count, availability, Clear all; sort in the toolbar", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "mobile sheet");
   await page.goto("/cctv-camera/ip-camera");
+  await page.getByLabel("Sort by").selectOption("price_asc");
+  await expect(page).toHaveURL(/sort=price_asc/);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Filters" });
   // The count of the current results, until a choice changes.
   await expect(sheet.getByRole("button", { name: "Show 30 results" })).toBeVisible();
-  await sheet.getByLabel("Sort by").selectOption("price_asc");
+  await expect(sheet.getByLabel("Sort by")).toHaveCount(0);
   await sheet.getByRole("checkbox", { name: "In stock only" }).check();
   await sheet.getByRole("button", { name: "Show results", exact: true }).click();
   await expect(page).toHaveURL(/in_stock=1/);
@@ -341,6 +348,109 @@ test("mobile filter sheet: result count, sort and availability, Clear all", asyn
     .click();
   await expect(page).not.toHaveURL(/in_stock/);
   await expect(page).toHaveURL(/sort=price_asc/);
+});
+
+// Issue 890: phone TM-02 198:10812 and sheet M04 27:15175.
+test("mobile listing: short title with the count, 28 px chips, one 38 px toolbar row", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "mobile listing");
+  await page.goto("/cctv-camera");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("navigation", { name: "Breadcrumb" })).toBeHidden();
+  // The h1 keeps its full text; a phone shows the name, with the count beside it.
+  const h1 = main.getByRole("heading", { level: 1 });
+  await expect(h1).toHaveText("CCTV Camera Price in Bangladesh");
+  expect(await h1.innerText()).toBe("CCTV Camera");
+  await expect(main.getByTestId("listing-count")).toHaveText("(30)");
+  await expect(h1).toHaveCSS("font-size", "24px");
+  const box = async (l: ReturnType<typeof main.locator>) => (await l.boundingBox())!;
+  const title = await box(h1);
+  const chip = await box(main.locator("header nav a").first());
+  const filter = await box(main.getByRole("button", { name: "Filters", exact: true }));
+  const sort = await box(main.getByLabel("Sort by").locator("xpath=.."));
+  const toggle = await box(main.getByRole("link", { name: "List view" }));
+  const grid = await box(page.getByTestId("product-grid"));
+  expect(chip.height).toBe(28);
+  expect([filter.height, sort.height]).toEqual([38, 38]);
+  expect([toggle.width, toggle.height]).toEqual([34, 34]);
+  // One row; 16 px between the title, the chips, the toolbar and the products.
+  expect(new Set([filter.y, sort.y]).size).toBe(1);
+  expect(chip.y - (title.y + title.height)).toBe(16);
+  expect(filter.y - (chip.y + chip.height)).toBe(16);
+  expect(grid.y - (filter.y + filter.height)).toBe(16);
+
+  // The toggle switches to one product per row and back.
+  await main.getByRole("link", { name: "List view" }).click();
+  await expect(page).toHaveURL(/view=list/);
+  const cards = await page
+    .getByTestId("product-grid")
+    .locator(":scope > li")
+    .evaluateAll((els) => els.slice(0, 3).map((e) => Math.round(e.getBoundingClientRect().left)));
+  expect(new Set(cards).size).toBe(1);
+  await main.getByRole("link", { name: "Grid view" }).click();
+  await expect(page).not.toHaveURL(/view=/);
+});
+
+test("mobile filter sheet: handle, 24 px title, red Clear all, Reset and Show results", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "mobile sheet");
+  await page.goto("/cctv-camera/ip-camera?in_stock=1");
+  await page.getByRole("button", { name: "Filters (1)" }).click();
+  const sheet = page.getByRole("dialog", { name: "Filters" });
+  await expect(sheet.getByRole("heading", { name: "Filters" })).toHaveCSS("font-size", "24px");
+  const clear = sheet.getByRole("link", { name: "Clear all" });
+  await expect(clear).toHaveCSS("color", "rgb(220, 38, 38)");
+  const dialog = (await sheet.boundingBox())!;
+  const handle = (await sheet.locator("span[aria-hidden]").first().boundingBox())!;
+  const title = (await sheet.getByRole("heading", { name: "Filters" }).boundingBox())!;
+  const clearBox = (await clear.boundingBox())!;
+  expect([handle.width, handle.height]).toEqual([40, 4]);
+  expect([handle.x - dialog.x, handle.y - dialog.y]).toEqual([20, 20]);
+  expect(title.y - (handle.y + handle.height)).toBe(14);
+  expect(Math.round(dialog.x + dialog.width - (clearBox.x + clearBox.width))).toBe(20);
+  const reset = sheet.getByRole("link", { name: "Reset" });
+  const show = sheet.getByRole("button", { name: /^Show \d+ results$/ });
+  expect((await reset.boundingBox())!.height).toBe(50);
+  expect((await show.boundingBox())!.height).toBe(48);
+  // Esc closes (the design has no close button).
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await page.getByRole("button", { name: "Filters (1)" }).click();
+  await page.getByRole("dialog", { name: "Filters" }).getByRole("link", { name: "Reset" }).click();
+  await expect(page).not.toHaveURL(/in_stock/);
+});
+
+// Issue 890 (TT-02 255:32890).
+test("tablet listing: title on the page, one row of Filters, chips and sort", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "tablet layout, run in the desktop project");
+  await page.setViewportSize({ width: 834, height: 1100 });
+  await page.goto("/cctv-camera");
+  const main = page.getByRole("main");
+  const h1 = main.getByRole("heading", { level: 1 });
+  await expect(h1).toHaveText("CCTV Camera Price in Bangladesh");
+  await expect(h1).toHaveCSS("font-size", "24px");
+  // No white card behind the title.
+  await expect(main.locator("header")).toHaveCSS("border-top-width", "0px");
+  const filters = (await main.getByRole("button", { name: "Filters", exact: true }).boundingBox())!;
+  const chip = (await main.locator("#listing-heading ~ nav a").first().boundingBox())!;
+  const sort = (await main.getByLabel("Sort by").boundingBox())!;
+  expect(filters.height).toBe(41);
+  expect(chip.height).toBe(36);
+  const mid = (b: { y: number; height: number }) => b.y + b.height / 2;
+  expect(Math.abs(mid(chip) - mid(filters))).toBeLessThanOrEqual(1);
+  expect(Math.abs(mid(sort) - mid(filters))).toBeLessThanOrEqual(1);
+  expect(filters.x).toBeLessThan(chip.x);
+  expect(chip.x).toBeLessThan(sort.x);
+  // The header's own chip row is the phone and desktop one.
+  await expect(main.locator("header nav").first()).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
 
 test("wrong parent path redirects to the one canonical URL", async ({ request }) => {

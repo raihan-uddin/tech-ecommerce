@@ -535,6 +535,7 @@
     "priceUpTo": "Up to {price}",
     "selected": "{n} selected",
     "searchBrand": "Search brand",
+    "reset": "Reset",
     "showMore": "+ Show {n} more",
     "showLess": "Show less",
     "matches": "{n} of {total} match “{q}”"
