@@ -37,6 +37,26 @@ export function isFreeDelivery(subtotal: number, freeOver: unknown): boolean {
   return typeof freeOver === "number" && freeOver > 0 && subtotal >= freeOver;
 }
 
+export interface FreeDeliveryProgress {
+  unlocked: boolean;
+  remaining: number;
+  percent: number;
+}
+
+/** Progress toward `storefront.delivery.free_over`, or null when the shop has no threshold. */
+export function freeDeliveryProgress(
+  subtotal: number,
+  freeOver: unknown,
+): FreeDeliveryProgress | null {
+  if (typeof freeOver !== "number" || freeOver <= 0) return null;
+  const remaining = Math.max(0, freeOver - subtotal);
+  return {
+    unlocked: remaining === 0,
+    remaining,
+    percent: Math.min(100, Math.max(0, Math.round((subtotal / freeOver) * 100))),
+  };
+}
+
 /** Why a cart line cannot be ordered as it is: nothing left, or fewer left than the line asks. */
 export type LineStockIssue = { kind: "out" } | { kind: "short"; left: number };
 

@@ -1,6 +1,11 @@
 import type { HttpTypes } from "@medusajs/types";
 import { describe, expect, it } from "vitest";
-import { isFreeDelivery, lineStockIssue, toCartView } from "../src/lib/cart-view.ts";
+import {
+  freeDeliveryProgress,
+  isFreeDelivery,
+  lineStockIssue,
+  toCartView,
+} from "../src/lib/cart-view.ts";
 
 const line = (over: Partial<HttpTypes.StoreCartLineItem>) =>
   ({
@@ -30,6 +35,27 @@ describe("isFreeDelivery", () => {
     expect(isFreeDelivery(4999, 5000)).toBe(false);
     expect(isFreeDelivery(5000, 5000)).toBe(true);
     expect(isFreeDelivery(8500, 5000)).toBe(true);
+  });
+});
+
+describe("freeDeliveryProgress", () => {
+  it("returns null when free_over is unset or non-positive", () => {
+    expect(freeDeliveryProgress(3200, undefined)).toBeNull();
+    expect(freeDeliveryProgress(3200, 0)).toBeNull();
+    expect(freeDeliveryProgress(3200, -100)).toBeNull();
+  });
+
+  it("computes remaining amount and progress percentage", () => {
+    expect(freeDeliveryProgress(3200, 5000)).toEqual({
+      unlocked: false,
+      remaining: 1800,
+      percent: 64,
+    });
+    expect(freeDeliveryProgress(5550, 5000)).toEqual({
+      unlocked: true,
+      remaining: 0,
+      percent: 100,
+    });
   });
 });
 

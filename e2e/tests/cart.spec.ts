@@ -238,14 +238,26 @@ test("header cart: count after add, quantity change, remove and reload; subtotal
   await expect(named("Cart").first()).toBeVisible();
 });
 
-test("cart page shows 4 steps, Request Quotation link, and Clear Cart empties the cart (#908)", async ({
+test("cart page shows desktop steps / mobile M07 bar, Request Quotation link, and Clear Cart (#908, #911)", async ({
   page,
   isMobile,
 }) => {
   await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
   await page.goto("/cart");
-  const steps = page.getByRole("navigation", { name: "Checkout steps" }).getByRole("listitem");
-  await expect(steps).toHaveCount(4);
+  if (isMobile) {
+    await expect(page.getByRole("heading", { name: "My Cart (1)", level: 1 })).toBeVisible();
+    await expect(page.locator("[data-bottom-nav]")).toBeHidden();
+    const sticky = page.locator("[data-cart-sticky]");
+    await expect(sticky).toBeVisible();
+    const stickyBox = await sticky.boundingBox();
+    expect(Math.round(stickyBox?.height ?? 0)).toBe(84);
+    await expect(page.getByTestId("free-delivery-strip")).toContainText(
+      "Add ৳1,800 more for FREE delivery",
+    );
+  } else {
+    const steps = page.getByRole("navigation", { name: "Checkout steps" }).getByRole("listitem");
+    await expect(steps).toHaveCount(4);
+  }
   // Below storefront.delivery.free_over (৳5,000 in mock): "Calculated at checkout".
   await expect(page.getByText("Calculated at checkout")).toBeVisible();
   await expect(page.getByText(/Move to wishlist|Delivery by/)).toHaveCount(0);
@@ -253,6 +265,11 @@ test("cart page shows 4 steps, Request Quotation link, and Clear Cart empties th
   await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
   await page.goto("/cart");
   await expect(page.getByText("FREE", { exact: true })).toBeVisible();
+  if (isMobile) {
+    await expect(page.getByTestId("free-delivery-strip")).toContainText(
+      "You've unlocked FREE delivery!",
+    );
+  }
   await expect(page.getByRole("link", { name: "Request Quotation (B2B)" })).toHaveAttribute(
     "href",
     "/contact",

@@ -301,6 +301,7 @@
   "cart": {
     "title": "Shopping Cart",
     "heading": "Shopping Cart",
+    "mobileTitle": "My Cart ({n})",
     "drawerTitle": "Your cart ({n})",
     "added": "Added to your cart",
     "close": "Close",
@@ -324,6 +325,8 @@
     "subtotal": "Subtotal ({count, plural, one {{n} item} other {{n} items}})",
     "delivery": "Delivery",
     "free": "FREE",
+    "freeDeliveryUnlocked": "You've unlocked FREE delivery!",
+    "freeDeliveryMore": "Add {amount} more for FREE delivery",
     "deliveryAtCheckout": "Calculated at checkout",
     "drawerNote": "Delivery is calculated at checkout.",
     "checkout": "Proceed to Checkout",

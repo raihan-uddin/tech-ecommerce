@@ -18,4 +18,8 @@
   html:has(dialog[open]) {
     overflow: hidden;
   }
+  /* M07 (#911): non-empty mobile cart owns the bottom edge with its sticky total bar (no tab bar). */
+  body:has([data-cart-sticky]) [data-bottom-nav] {
+    display: none;
+  }
 }

@@ -139,6 +139,8 @@ export interface OrderSummaryProps {
   total: number;
   /** Header action, e.g. an "Edit cart" link. */
   action?: ReactNode;
+  /** On phones (< lg), hide the heading and Total row when a sticky bottom bar owns the Total (M07). */
+  compactOnMobile?: boolean;
   /** Terms checkbox, Place order button, trust line. */
   children?: ReactNode;
   className?: string;
@@ -152,6 +154,7 @@ export function OrderSummary({
   totalLabel,
   total,
   action,
+  compactOnMobile = false,
   children,
   className,
 }: OrderSummaryProps) {
@@ -159,15 +162,26 @@ export function OrderSummary({
     <section
       className={cx(
         "flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-6",
+        compactOnMobile && "max-lg:gap-3 max-lg:p-4",
         className,
       )}
     >
-      <div className="flex items-center justify-between gap-3">
+      <div
+        className={cx(
+          "flex items-center justify-between gap-3",
+          compactOnMobile && "max-lg:hidden",
+        )}
+      >
         <h2 className="text-h3 text-fg-primary">{title}</h2>
         {action}
       </div>
       {items ? <div className="flex flex-col gap-3">{items}</div> : null}
-      <dl className="flex flex-col gap-3.5 border-t border-line-default pt-4 text-body">
+      <dl
+        className={cx(
+          "flex flex-col gap-3.5 border-t border-line-default pt-4 text-body",
+          compactOnMobile && "max-lg:gap-2.5 max-lg:border-t-0 max-lg:pt-0",
+        )}
+      >
         {lines.map((l, i) => {
           const negative = l.amount !== undefined && l.amount < 0;
           return (
@@ -189,12 +203,21 @@ export function OrderSummary({
             </div>
           );
         })}
-        <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-line-default pt-4">
+        <div
+          className={cx(
+            "mt-1 flex items-baseline justify-between gap-3 border-t border-line-default pt-4",
+            compactOnMobile && "max-lg:hidden",
+          )}
+        >
           <dt className="text-h3 text-fg-primary">{totalLabel}</dt>
           <dd className="text-h2 tabular-nums text-fg-primary">{formatPrice(total)}</dd>
         </div>
       </dl>
-      {children ? <div className="flex flex-col gap-3">{children}</div> : null}
+      {children ? (
+        <div className={cx("flex flex-col gap-3", compactOnMobile && "max-lg:empty:hidden")}>
+          {children}
+        </div>
+      ) : null}
     </section>
   );
 }

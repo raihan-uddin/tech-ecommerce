@@ -301,6 +301,7 @@
   "cart": {
     "title": "শপিং কার্ট",
     "heading": "শপিং কার্ট",
+    "mobileTitle": "আমার কার্ট ({n})",
     "drawerTitle": "আপনার কার্ট ({n})",
     "added": "কার্টে যোগ হয়েছে",
     "close": "বন্ধ করুন",
@@ -324,6 +325,8 @@
     "subtotal": "সাবটোটাল ({count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}})",
     "delivery": "ডেলিভারি",
     "free": "ফ্রি",
+    "freeDeliveryUnlocked": "আপনি ফ্রি ডেলিভারি পেয়েছেন!",
+    "freeDeliveryMore": "ফ্রি ডেলিভারির জন্য আরও {amount} যোগ করুন",
     "deliveryAtCheckout": "চেকআউটে হিসাব হবে",
     "drawerNote": "ডেলিভারি চার্জ চেকআউটে হিসাব হবে।",
     "checkout": "চেকআউটে যান",
