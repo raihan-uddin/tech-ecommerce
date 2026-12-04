@@ -1,6 +1,7 @@
 import {
   CSV_HEADER,
   dhakaDay,
+  limitRange,
   matchesFilters,
   queueCsv,
   tabCounts,
@@ -163,6 +164,33 @@ describe("order queue filters and counts (#342)", () => {
     expect(dhakaDay("2026-12-10", true)!.toISOString()).toBe("2026-12-10T18:00:00.000Z");
     expect(dhakaDay("10/12/2026")).toBeNull();
     expect(dhakaDay(undefined)).toBeNull();
+  });
+
+  it("without the export key the range is at most 31 days (security review M1)", () => {
+    const now = new Date("2026-12-10T20:00:00Z"); // 11 Dec, 02:00 in Dhaka
+    // No dates: the last 31 days, ending today in Dhaka.
+    expect(limitRange({}, now)).toEqual({ from: "2026-11-11", to: "2026-12-11" });
+    // A range inside the limit is kept.
+    expect(limitRange({ from: "2026-12-01", to: "2026-12-05" }, now)).toEqual({
+      from: "2026-12-01",
+      to: "2026-12-05",
+    });
+    // Too wide: it keeps `to` and moves `from` forward.
+    expect(limitRange({ from: "2020-01-01", to: "2026-12-05" }, now)).toEqual({
+      from: "2026-11-05",
+      to: "2026-12-05",
+    });
+    // Only `from`: 31 days from there, never past today.
+    expect(limitRange({ from: "2026-01-01" }, now)).toEqual({
+      from: "2026-01-01",
+      to: "2026-01-31",
+    });
+    expect(limitRange({ from: "2026-12-05" }, now)).toEqual({
+      from: "2026-12-05",
+      to: "2026-12-11",
+    });
+    // Only `to`: the 31 days up to it.
+    expect(limitRange({ to: "2026-03-31" }, now)).toEqual({ from: "2026-03-01", to: "2026-03-31" });
   });
 
   it("the CSV has one line per order and no cell a spreadsheet would run as a formula", () => {
