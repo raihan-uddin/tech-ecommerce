@@ -22,9 +22,22 @@ import { routes } from "../routes.ts";
 
 const MAX_QUANTITY = 999;
 
+export interface AddedLineInfo {
+  lineId: string;
+  title: string;
+  /** Quantity before this add (0 when the line was newly created). */
+  previousQuantity: number;
+}
+
 export type AddToCartState =
   | { status: "idle" | "error" }
-  | { status: "added"; cart: CartView; freeOver?: number | null; at: number };
+  | {
+      status: "added";
+      cart: CartView;
+      freeOver?: number | null;
+      addedLine?: AddedLineInfo;
+      at: number;
+    };
 
 /**
  * `at` changes on every refusal, so the stepper resets to the cart's quantity each time. `cart` is
@@ -89,10 +102,25 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
     }
     // "Buy now" (issue 170) goes on to the checkout below, after the line is saved.
     if (form.get("intent") !== "buy") {
+      const view = toCartView(cart);
+      const matched = view.items.find((i) => i.variantId === variantId);
+      const addedLine: AddedLineInfo | undefined = matched
+        ? {
+            lineId: matched.id,
+            title: matched.title,
+            previousQuantity: Math.max(0, matched.quantity - quantity),
+          }
+        : undefined;
       const storefront = await getStorefrontSettings().catch(() => null);
       const freeOver = storefront?.delivery?.free_over ?? null;
       // `at` makes every add a new state, so the drawer reopens on a second add of the same item.
-      return { status: "added", cart: toCartView(cart), freeOver, at: Date.now() };
+      return {
+        status: "added",
+        cart: view,
+        freeOver,
+        ...(addedLine ? { addedLine } : {}),
+        at: Date.now(),
+      };
     }
   } catch (err) {
     console.error("add to cart failed", err);

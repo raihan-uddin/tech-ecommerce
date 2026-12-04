@@ -1,11 +1,16 @@
 "use client";
 
-import { Button, buttonClasses, Drawer, formatPrice } from "@technova/ui";
+import { Button, buttonClasses, Drawer, formatPrice, useOptionalToast } from "@technova/ui";
 import { IconCheck } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { Link } from "../../i18n/navigation.ts";
-import type { AddToCartState } from "../../lib/actions/cart.ts";
+import {
+  removeLine,
+  updateLine,
+  type AddedLineInfo,
+  type AddToCartState,
+} from "../../lib/actions/cart.ts";
 import { publishCart } from "../../lib/cart-summary.ts";
 import type { CartView } from "../../lib/cart-view.ts";
 import { href } from "../../lib/catalog/categories.ts";
@@ -18,30 +23,96 @@ import { FreeDeliveryStrip } from "./FreeDeliveryStrip.tsx";
 const titleLink =
   "text-body font-medium text-fg-primary hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring max-lg:flex max-lg:min-h-11 max-lg:items-center";
 
+function UndoCartButton({
+  line,
+  label,
+  onUndone,
+}: {
+  line: AddedLineInfo;
+  label: string;
+  onUndone: (cart?: CartView) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        startTransition(async () => {
+          const fd = new FormData();
+          fd.set("line_id", line.lineId);
+          if (line.previousQuantity > 0) fd.set("quantity", String(line.previousQuantity));
+          const res =
+            line.previousQuantity > 0
+              ? await updateLine({ status: "idle" }, fd)
+              : await removeLine({ status: "idle" }, fd);
+          setBusy(false);
+          if (res.cart) {
+            publishCart(res.cart);
+            onUndone(res.cart);
+          } else {
+            onUndone();
+          }
+        });
+      }}
+      className="tap-target text-body font-semibold text-brand-highlight hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50"
+    >
+      {label}
+    </button>
+  );
+}
+
 /**
- * Cart drawer after an add (F-15 252:45155; #200, #763, #910): 440 px wide, 72 px header,
+ * Cart drawer after an add (F-15 252:45155; #200, #763, #910, #901): 440 px wide, 72 px header,
  * 24 px padding, settings-gated free-delivery progress strip, 72 px thumbnails, top-right trash,
- * compact stepper, and Checkout (accent) + View Cart footer. Needs the "cart" messages in a
- * NextIntlClientProvider.
+ * compact stepper, Checkout (accent) + View Cart footer, and dark bottom-left toast with real Undo.
+ * Needs the "cart" messages in a NextIntlClientProvider.
  */
 export function CartDrawer({ state }: { state: AddToCartState }) {
   const t = useTranslations("cart");
   const locale = useLocale();
+  const toast = useOptionalToast();
   const [open, setOpen] = useState(false);
   // The cart shown: from the add, then from each quantity change or removal in the drawer.
   const [cart, setCart] = useState<CartView | null>(null);
   const [freeOver, setFreeOver] = useState<number | null>(null);
   const [edited, setEdited] = useState(false);
+  const lastAt = useRef(0);
   const added = state.status === "added" ? state : null;
   // Each add is a new state object (`at`), so a second add of the same item reopens the drawer.
+  // Guard on `lastAt` so a router refresh (which re-creates `t`) never resets an edited cart.
   useEffect(() => {
-    if (!added) return;
+    if (!added || added.at === lastAt.current) return;
+    lastAt.current = added.at;
     setCart(added.cart);
     setFreeOver(added.freeOver ?? null);
     publishCart(added.cart);
     setEdited(false);
     setOpen(true);
-  }, [added]);
+    if (toast && added.addedLine) {
+      const line = added.addedLine;
+      toast({
+        variant: "success",
+        tone: "dark",
+        message: t("addedToast", { title: line.title }),
+        action: (dismiss) => (
+          <UndoCartButton
+            line={line}
+            label={t("undo")}
+            onUndone={(next) => {
+              if (next) {
+                setCart(next);
+                setEdited(true);
+                if (!next.items.length) setOpen(false);
+              }
+              dismiss();
+            }}
+          />
+        ),
+      });
+    }
+  }, [added, toast, t]);
   const [onCart] = useState(() => (next: CartView) => {
     setCart(next);
     setEdited(true);

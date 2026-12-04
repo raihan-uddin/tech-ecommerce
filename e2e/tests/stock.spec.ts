@@ -41,6 +41,7 @@ test("notify me: validation, then success", async ({ page }) => {
   await form.getByLabel("Mobile number (optional)").fill("");
   await form.getByRole("button", { name: "Notify me" }).click();
   await expect(main.getByText("We'll email you when it's back.")).toBeVisible();
+  await expect(page.getByTestId("toast").first()).toContainText("We'll email you when it's back.");
 });
 
 test("notify me: backend failure is shown, not swallowed", async ({ page }) => {

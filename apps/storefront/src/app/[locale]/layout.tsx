@@ -1,6 +1,6 @@
 import "../globals.css";
 import "client-theme.css";
-import { logoSetFrom } from "@technova/ui";
+import { logoSetFrom, ToastProvider } from "@technova/ui";
 import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
@@ -122,61 +122,63 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
               },
             }}
           >
-            <Header
-              locale={locale}
-              t={tHeader}
-              name={site.name}
-              logo={logo}
-              categories={tree}
-              hotline={hotline}
-              tagline={ownL10n(settings?.tagline, locale)}
-              builder={site.features.packageBuilder}
-              menuDialogId={MENU_ID}
-              localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} />)}
-            />
-            {children}
-            <Footer
-              locale={locale}
-              t={tFooter}
-              days={tDays}
-              name={site.name}
-              logo={logo}
-              categories={tree}
-              settings={settings}
-              installation={theme.flags.installation}
-              year={new Date().getFullYear()}
-              cookieSettings={ga4 ? tConsent("settings") : undefined}
-              paymentMarks={storefront?.payment_marks}
-              paymentGateway={storefront?.payment_gateway}
-            />
-            <MobileMenu
-              id={MENU_ID}
-              locale={locale}
-              t={tHeader}
-              categories={tree}
-              languageLabel={t("language")}
-              logo={logo}
-              name={site.name}
-              localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} variant="pills" />)}
-            />
-            <BottomNav
-              locale={locale}
-              t={tHeader}
-              homeLabel={t("home")}
-              menuDialogId={MENU_ID}
-              builder={site.features.packageBuilder}
-            />
-            <Consent
-              measurementId={ga4}
-              privacyHref={href(routes.privacy, locale)}
-              labels={{
-                label: tConsent("label"),
-                text: tConsent("text"),
-                privacy: tConsent("privacy"),
-                accept: tConsent("accept"),
-                reject: tConsent("reject"),
-              }}
-            />
+            <ToastProvider regionLabel={t("notifications")} closeLabel={t("dismiss")}>
+              <Header
+                locale={locale}
+                t={tHeader}
+                name={site.name}
+                logo={logo}
+                categories={tree}
+                hotline={hotline}
+                tagline={ownL10n(settings?.tagline, locale)}
+                builder={site.features.packageBuilder}
+                menuDialogId={MENU_ID}
+                localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} />)}
+              />
+              {children}
+              <Footer
+                locale={locale}
+                t={tFooter}
+                days={tDays}
+                name={site.name}
+                logo={logo}
+                categories={tree}
+                settings={settings}
+                installation={theme.flags.installation}
+                year={new Date().getFullYear()}
+                cookieSettings={ga4 ? tConsent("settings") : undefined}
+                paymentMarks={storefront?.payment_marks}
+                paymentGateway={storefront?.payment_gateway}
+              />
+              <MobileMenu
+                id={MENU_ID}
+                locale={locale}
+                t={tHeader}
+                categories={tree}
+                languageLabel={t("language")}
+                logo={logo}
+                name={site.name}
+                localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} variant="pills" />)}
+              />
+              <BottomNav
+                locale={locale}
+                t={tHeader}
+                homeLabel={t("home")}
+                menuDialogId={MENU_ID}
+                builder={site.features.packageBuilder}
+              />
+              <Consent
+                measurementId={ga4}
+                privacyHref={href(routes.privacy, locale)}
+                labels={{
+                  label: tConsent("label"),
+                  text: tConsent("text"),
+                  privacy: tConsent("privacy"),
+                  accept: tConsent("accept"),
+                  reject: tConsent("reject"),
+                }}
+              />
+            </ToastProvider>
           </NextIntlClientProvider>
         </body>,
       )}

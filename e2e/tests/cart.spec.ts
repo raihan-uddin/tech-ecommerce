@@ -324,3 +324,19 @@ test("listing card: Add to Cart opens the drawer with that product; none on unbu
     grid.locator("li", { hasText: "Call for price" }).getByRole("button", { name: /^Add/ }),
   ).toHaveCount(0);
 });
+
+test("added-to-cart dark toast shows bottom-left with working Undo (#901)", async ({
+  page,
+  isMobile,
+}) => {
+  const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await expect(drawer).toBeVisible();
+  const toast = page.getByTestId("toast").first();
+  await expect(toast).toBeVisible();
+  await expect(toast).toContainText("Added to cart: Hikvision IPC2102-4MP IP Camera");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(toast).toHaveCount(0);
+  await expect(drawer).toBeHidden();
+  await page.goto("/cart");
+  await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+});
