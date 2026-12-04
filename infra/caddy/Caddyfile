@@ -65,9 +65,9 @@
 # apps/storefront/test/public-api-routes.test.ts (which fails for a route missing here).
 http://{$DOMAIN}:8080, http://www.{$DOMAIN}:8080 {
 	import common
-	# The storefront's own browser-facing routes: the header cart count and the customer's
-	# invoice PDF. Handled before the /api block below (the first matching handle wins).
-	@public_api path_regexp ^/api/(cart/summary|account/orders/[\w-]{1,64}/invoice)$
+	# The storefront's own browser-facing routes: the header cart count, the header search
+	# suggestions and the customer's invoice PDF. Handled before the /api block below (the first matching handle wins).
+	@public_api path_regexp ^/api/(cart/summary|search/suggest|account/orders/[\w-]{1,64}/invoice)$
 	handle @public_api {
 		import upstream storefront:3000
 	}

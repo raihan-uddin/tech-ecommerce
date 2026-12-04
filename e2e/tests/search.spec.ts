@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { axeViolations } from "./helpers.ts";
 
 // Search results page (#163) on the mock Store API (E2E_MOCK=1): core `q` matches titles.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
@@ -99,4 +100,88 @@ test("header category select: only that category's results; an unknown category 
   await page.goto("/search?q=dahua&category=bogus");
   await expect(page.locator("main header").getByText("8 products", { exact: true })).toBeVisible();
   await expect(page.locator('main form input[name="category"]')).toHaveCount(0);
+});
+
+// Issue 876 (T-04 198:5037, M05 27:15325): the header's suggestions panel.
+test("search suggestions: products, see all, keyboard, recent searches", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop panel");
+  await page.goto("/");
+  const field = page.locator('form[role="search"]:visible input[name="q"]').first();
+  await expect(field).toHaveAttribute("aria-expanded", "false");
+  await field.click();
+  await field.pressSequentially("dahua");
+  const panel = page.getByRole("listbox", { name: "Search suggestions" });
+  await expect(panel).toBeVisible();
+  await expect(field).toHaveAttribute("aria-expanded", "true");
+  // The first four products with their prices, then "See all" with the real total.
+  const products = panel.getByRole("option").filter({ hasText: /^Dahua / });
+  await expect(products).toHaveCount(4);
+  await expect(products.first()).toContainText("৳");
+  expect((await products.first().boundingBox())!.height).toBe(60);
+  const all = panel.getByRole("option", { name: "See all 8 results for “dahua”" });
+  await expect(all).toHaveAttribute("href", "/search?q=dahua");
+  // Under the search bar, inside the page.
+  const [box, form] = await Promise.all([
+    panel.boundingBox(),
+    page.locator('form[role="search"]:visible').first().boundingBox(),
+  ]);
+  expect(box!.y).toBeGreaterThanOrEqual(form!.y + form!.height);
+  expect(box!.y - (form!.y + form!.height)).toBeLessThanOrEqual(8);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(1440);
+  expect(await axeViolations(page)).toEqual([]);
+
+  // Arrow keys move through the rows; Enter opens the chosen one.
+  await field.press("ArrowDown");
+  const first = panel.getByRole("option").first();
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await expect(field).toHaveAttribute("aria-activedescendant", (await first.getAttribute("id"))!);
+  await field.press("ArrowUp");
+  await expect(all).toHaveAttribute("aria-selected", "true");
+  await field.press("Escape");
+  await expect(panel).toBeHidden();
+  await field.press("ArrowDown");
+  await field.press("Enter");
+  await expect(page).toHaveURL(/\/dahua-[a-z0-9-]+$/);
+
+  // A search that was run comes back as a recent search, and can be removed.
+  await page.goto("/");
+  await field.fill("uniview");
+  await field.press("Enter");
+  await expect(page).toHaveURL(/\/search\?q=uniview$/);
+  await page.goto("/");
+  await field.click();
+  const recent = page
+    .getByRole("listbox", { name: "Search suggestions" })
+    .getByRole("option", { name: "uniview" });
+  await expect(recent).toHaveAttribute("href", "/search?q=uniview");
+  await field.press("ArrowDown");
+  await field.press("Delete");
+  await expect(recent).toHaveCount(0);
+});
+
+test("search suggestions on a phone: the panel fills the screen under the field", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "phone overlay");
+  await page.goto("/bn");
+  const field = page.locator('form[role="search"]:visible').first().getByRole("combobox");
+  await field.click();
+  await field.pressSequentially("dahua");
+  const panel = page.getByRole("listbox", { name: "সার্চ সাজেশন" });
+  await expect(panel).toBeVisible();
+  const box = (await panel.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect([box.x, box.width]).toEqual([0, viewport.width]);
+  expect(Math.round(box.y + box.height)).toBe(viewport.height);
+  const rows = panel.getByRole("option");
+  await expect(rows.filter({ hasText: /^Dahua / })).toHaveCount(4);
+  // Every row is at least 44 px tall.
+  for (const h of await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height)))
+    expect(h).toBeGreaterThanOrEqual(44);
+  await expect(rows.last()).toHaveAttribute("href", "/bn/search?q=dahua");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
