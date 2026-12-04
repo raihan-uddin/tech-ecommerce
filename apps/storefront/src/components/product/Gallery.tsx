@@ -12,20 +12,22 @@ export interface GalleryLabels {
   /** Thumbnail button names per photo ("Show photo 2"). */
   show: readonly string[];
   zoom: string;
+  /** Chip text where the pointer can hover ("Hover to zoom"); the photo magnifies under it. */
+  zoomHover: string;
   close: string;
   previous: string;
   next: string;
 }
 
-// Main image: half of the desktop card (T-03): about 560 px at 1200 content, 680 px at 1440 on wide
-// screens (issue 870); full width on phones.
-const MAIN_SIZES = "(min-width: 105rem) 680px, (min-width: 64rem) 560px, 100vw";
+// Main image: 500 px in the fixed gallery column from 1280 (T-03 198:3339), half of the card
+// between 1024 and 1279, full width on phones.
+const MAIN_SIZES = "(min-width: 80rem) 500px, (min-width: 64rem) 50vw, 100vw";
 const svg = (src: string) => src.endsWith(".svg");
 
 /**
  * Product photos (T-03 198:3338, M06 30:14923): main image (the LCP image, preloaded),
- * thumbnails, and a lightbox for zoom with arrow keys and Esc (Modal). Video and 360 are
- * post-launch.
+ * thumbnails, and a lightbox for zoom with arrow keys and Esc (Modal). With a mouse the photo
+ * also magnifies under the pointer. Video and 360 are not built.
  */
 export function Gallery({ images, labels }: { images: readonly string[]; labels: GalleryLabels }) {
   const [current, setCurrent] = useState(0);
@@ -33,13 +35,21 @@ export function Gallery({ images, labels }: { images: readonly string[]; labels:
   const total = images.length;
   const go = (step: number) => setCurrent((i) => (i + step + total) % total);
   const src = images[current]!;
+  // Hover zoom: the point under the pointer stays put while the photo scales.
+  const [origin, setOrigin] = useState("50% 50%");
 
   return (
     <section aria-label={labels.region} className="flex min-w-0 flex-col gap-3">
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group relative aspect-101/85 w-full overflow-hidden rounded-card bg-surface-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        onMouseMove={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          const x = ((e.clientX - box.left) / box.width) * 100;
+          const y = ((e.clientY - box.top) / box.height) * 100;
+          setOrigin(`${x}% ${y}%`);
+        }}
+        className="group relative aspect-25/21 w-full overflow-hidden rounded-card bg-surface-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring xl:w-125"
       >
         <Image
           src={src}
@@ -49,16 +59,18 @@ export function Gallery({ images, labels }: { images: readonly string[]; labels:
           sizes={MAIN_SIZES}
           priority={current === 0}
           unoptimized={svg(src)}
-          className="size-full object-contain"
+          style={{ transformOrigin: origin }}
+          className="size-full object-contain transition-transform group-hover:scale-200 motion-reduce:transition-none"
         />
-        <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-badge bg-surface-card px-2 py-1 text-caption text-fg-secondary">
-          <IconSearch size={16} />
-          {labels.zoom}
+        <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-sm bg-surface-card px-2.5 py-1.5 text-caption text-fg-secondary">
+          <IconSearch size={14} />
+          <span className="[@media(hover:hover)]:hidden">{labels.zoom}</span>
+          <span className="hidden [@media(hover:hover)]:inline">{labels.zoomHover}</span>
         </span>
       </button>
 
       {total > 1 ? (
-        <ul className="grid grid-cols-5 gap-2.5 sm:grid-cols-6">
+        <ul className="grid grid-cols-5 gap-2.5 sm:grid-cols-6 xl:flex xl:flex-wrap">
           {images.map((img, i) => (
             <li key={img}>
               <button
@@ -67,7 +79,7 @@ export function Gallery({ images, labels }: { images: readonly string[]; labels:
                 aria-current={i === current ? "true" : undefined}
                 onClick={() => setCurrent(i)}
                 className={cx(
-                  "aspect-91/80 w-full overflow-hidden rounded-md border bg-surface-card p-1",
+                  "block aspect-91/80 w-full overflow-hidden rounded-md border bg-surface-card p-1 xl:w-22.75",
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                   i === current ? "border-2 border-brand-primary" : "border-line-default",
                 )}

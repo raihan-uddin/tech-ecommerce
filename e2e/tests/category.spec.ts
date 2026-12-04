@@ -116,13 +116,13 @@ test("desktop: header card, one-row toolbar, breadcrumb icon and left-aligned pa
   test.skip(isMobile, "desktop listing");
   await page.goto("/cctv-camera");
   const main = page.getByRole("main");
-  // Breadcrumb: a 14 px home icon before "Home", 14 px separators.
+  // Breadcrumb: a 14 px home icon, then a 14 px separator before every crumb ("Home" too).
   const crumbs = main.getByRole("navigation", { name: "Breadcrumb" });
   const icons = await crumbs
     .locator("svg")
     .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
-  expect(icons).toEqual([14, 14]);
-  expect(await crumbs.locator("li").first().locator("svg + a").textContent()).toBe("Home");
+  expect(icons).toEqual([14, 14, 14]);
+  expect(await crumbs.locator("li").first().locator("svg + svg + a").textContent()).toBe("Home");
 
   // Header card: the count line 4 px under the title; the client's intro on one line, opened
   // with "Read more"; "Popular:" links to the curated brand pages.

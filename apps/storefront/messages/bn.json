@@ -223,6 +223,7 @@
     "photoAlt": "{title}, ছবি {n}/{total}",
     "showPhoto": "ছবি {n} দেখুন",
     "zoom": "বড় করে দেখতে ক্লিক করুন",
+    "zoomHover": "বড় করে দেখতে মাউস রাখুন",
     "close": "বন্ধ করুন",
     "previousPhoto": "আগের ছবি",
     "nextPhoto": "পরের ছবি",
