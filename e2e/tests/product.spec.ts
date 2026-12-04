@@ -172,7 +172,7 @@ test("/bn product: Bangla UI, English product text with notice, noindex", async 
 
 test("gallery lightbox opens and closes with Esc", async ({ page }) => {
   await page.goto("/uniview-ipc2101-3mp");
-  await page.getByRole("button", { name: /(Click|Hover) to zoom/ }).click();
+  await page.getByRole("button", { name: /Click to zoom/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -203,6 +203,42 @@ test("desktop columns follow Figma T-03: gallery 596 with a 500 x 420 photo, sid
   await expect(home).toHaveAttribute("href", "/");
   expect((await home.locator("svg").boundingBox())!.width).toBe(14);
   expect((await home.boundingBox())!.width).toBe(14);
+
+  // Narrower desktops: the card stays inside the content width and nothing scrolls sideways.
+  for (const width of [1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    const narrow = await box("main > section");
+    const infoBox = await box("main > section > section + div");
+    expect(narrow.x).toBeGreaterThanOrEqual(0);
+    expect(narrow.x + narrow.width).toBeLessThanOrEqual(width);
+    expect(infoBox.x + infoBox.width).toBeLessThanOrEqual(narrow.x + narrow.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  }
+});
+
+test("hover magnifies the photo; with reduced motion it does not, and the chip says click", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "needs a mouse");
+  await page.goto("/uniview-ipc2101-3mp");
+  const photo = page.getByRole("button", { name: /Click to zoom/ });
+  const scale = () => photo.locator("img").evaluate((img) => getComputedStyle(img).scale);
+  await expect(photo.getByText("Hover to zoom")).toBeVisible();
+  await photo.hover();
+  await expect.poll(scale).toBe("2");
+
+  await page.mouse.move(0, 0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(photo.getByText("Hover to zoom")).toBeHidden();
+  await expect(photo.getByText("Click to zoom").first()).toBeVisible();
+  await photo.hover();
+  expect(["none", "1"]).toContain(await scale());
+  expect(await photo.locator("img").evaluate((img) => getComputedStyle(img).transform)).toBe(
+    "none",
+  );
 });
 
 // Issue 896 (T-03 198:3362, 198:3405, 198:3441, 198:3461).
