@@ -528,7 +528,7 @@
     "priceFrom": "{price} থেকে",
     "priceUpTo": "{price} পর্যন্ত",
     "selected": "{n}টি বাছাই করা",
-    "searchIn": "{group} খুঁজুন",
+    "searchBrand": "ব্র্যান্ড খুঁজুন",
     "showMore": "+ আরও {n}টি দেখুন",
     "showLess": "কম দেখুন",
     "matches": "{total}টির মধ্যে {n}টি “{q}”-এর সাথে মিলেছে"

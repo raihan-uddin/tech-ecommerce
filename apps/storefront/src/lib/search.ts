@@ -151,7 +151,12 @@ export async function searchProducts(
   });
   if (hit) return { ...hit, indexed: true };
   const products = await searchProductsByText(q, MAX_MATCHES, category?.ids);
-  return { ...applyListing(products.map(toCardProduct), state), facets: {}, priceBounds: null, indexed: false };
+  return {
+    ...applyListing(products.map(toCardProduct), state),
+    facets: {},
+    priceBounds: null,
+    indexed: false,
+  };
 }
 
 /** Fallback: every product of the categories (all products without them), one brand if given. */
@@ -191,12 +196,7 @@ export async function listCategory(input: {
     category: input.handle,
     filters: input.brand ? { ...input.filters, brands: [input.brand] } : input.filters,
     numericAttrs: input.numericAttrs,
-    facets: [
-      "brand_handle",
-      STOCK_FACET,
-      PRICE_FACET,
-      ...input.attrKeys.map((k) => `attrs.${k}`),
-    ],
+    facets: ["brand_handle", STOCK_FACET, PRICE_FACET, ...input.attrKeys.map((k) => `attrs.${k}`)],
   });
   if (hit) return { ...hit, indexed: true };
   const products = await loadProducts(input.categoryIds, input.brand);
@@ -213,5 +213,10 @@ export async function listBrand(handle: string, state: ListingState): Promise<Li
   const hit = await queryIndex({ state, filters: { brands: [handle], attrs: {} }, facets: [] });
   if (hit) return { ...hit, indexed: true };
   const products = await loadProducts(undefined, handle);
-  return { ...applyListing(products.map(toCardProduct), state), facets: {}, priceBounds: null, indexed: false };
+  return {
+    ...applyListing(products.map(toCardProduct), state),
+    facets: {},
+    priceBounds: null,
+    indexed: false,
+  };
 }

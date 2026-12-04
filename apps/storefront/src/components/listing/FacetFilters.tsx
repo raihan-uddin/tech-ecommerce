@@ -37,8 +37,7 @@ export interface FacetFiltersLabels {
   priceMax: string;
   /** "{n} selected": the badge beside a group's name, for screen readers. */
   selected: string;
-  /** "Search {group}". */
-  searchIn: string;
+  searchBrand: string;
   /** "+ Show {n} more". */
   showMore: string;
   showLess: string;
@@ -155,8 +154,8 @@ function OptionList({
           <IconSearch size={14} className="shrink-0 text-fg-muted" />
           <input
             type="search"
-            aria-label={fill(labels.searchIn, { group: group.label })}
-            placeholder={fill(labels.searchIn, { group: group.label })}
+            aria-label={labels.searchBrand}
+            placeholder={labels.searchBrand}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             // Enter would submit the filter form; the field only narrows the list.
@@ -278,10 +277,12 @@ function PriceRange({
         inputMode="numeric"
         aria-label={end === "min" ? labels.priceMin : labels.priceMax}
         value={draft?.end === end ? draft.text : formatNumber(range[end])}
-        onFocus={() => setDraft({ end, text: String(range[end]) })}
-        onChange={(e) => setDraft({ end, text: e.target.value.replace(/\D/g, "").slice(0, 9) })}
+        // The text is left alone while it is typed (grouping commas included): rewriting it,
+        // or swapping it on focus, would drop the selection and move the caret.
+        onChange={(e) => setDraft({ end, text: e.target.value.replace(/[^\d,]/g, "") })}
         onBlur={() => {
-          if (draft?.end === end && draft.text) commit({ ...range, [end]: Number(draft.text) });
+          const digits = draft?.end === end ? draft.text.replace(/,/g, "").slice(0, 9) : "";
+          if (digits) commit({ ...range, [end]: Number(digits) });
           setDraft(null);
         }}
         onKeyDown={(e) => {
@@ -290,7 +291,7 @@ function PriceRange({
           e.preventDefault();
           e.currentTarget.blur();
         }}
-        className="w-full min-w-0 bg-transparent tabular-nums outline-none"
+        className="w-full min-w-0 bg-transparent outline-none"
       />
     </label>
   );
@@ -311,8 +312,9 @@ function PriceRange({
             : { ...range, max: Math.max(n, range.min) },
         );
       }}
+      // Applied when the handle is let go; arrow keys apply on leaving it, not at every step.
       onPointerUp={() => commit(range)}
-      onKeyUp={() => commit(range)}
+      onBlur={() => commit(range)}
       className={thumb}
     />
   );

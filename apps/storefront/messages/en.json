@@ -528,7 +528,7 @@
     "priceFrom": "From {price}",
     "priceUpTo": "Up to {price}",
     "selected": "{n} selected",
-    "searchIn": "Search {group}",
+    "searchBrand": "Search brand",
     "showMore": "+ Show {n} more",
     "showLess": "Show less",
     "matches": "{n} of {total} match “{q}”"

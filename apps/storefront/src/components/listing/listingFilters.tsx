@@ -70,7 +70,7 @@ export async function listingFilters(input: {
     priceMin: t("priceMin"),
     priceMax: t("priceMax"),
     selected: t("selected", { n: "{n}" }),
-    searchIn: t("searchIn", { group: "{group}" }),
+    searchBrand: t("searchBrand"),
     showMore: t("showMore", { n: "{n}" }),
     showLess: t("showLess"),
     matches: t("matches", { n: "{n}", total: "{total}", q: "{q}" }),

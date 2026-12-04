@@ -85,10 +85,10 @@ export function AppliedFilters({
   ];
   if (!applied.length) return null;
   return (
-    <nav aria-labelledby="active-filters" className="flex items-start gap-2">
+    <nav aria-label={labels.applied} className="flex items-start gap-2">
       {/* Level with the first row of chips (44 px on phones, 36 from md). */}
       <span
-        id="active-filters"
+        aria-hidden="true"
         className="shrink-0 py-3 text-body font-medium text-fg-secondary md:py-2"
       >
         {labels.applied}:

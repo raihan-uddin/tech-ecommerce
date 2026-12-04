@@ -135,13 +135,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
           ) : null}
         </section>
       ) : (
-        <div
-          className={
-            sidebar
-              ? "flex flex-col gap-4 lg:grid lg:grid-cols-[--spacing(70)_minmax(0,1fr)] lg:items-start lg:gap-6"
-              : ""
-          }
-        >
+        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[--spacing(70)_minmax(0,1fr)] lg:items-start lg:gap-6">
           {sidebar}
           <section aria-label={t("heading")} className="flex min-w-0 flex-col gap-4">
             <div className="flex items-stretch gap-2 lg:justify-end lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-4">
@@ -172,7 +166,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
                 priorityCount={2}
                 // No section heading above the results here: cards follow the page's h1.
                 headingLevel={2}
-                columns={sidebar ? 3 : 5}
+                columns={3}
                 quickView={{ cart: messages.cart }}
               />
             ) : (

@@ -28,10 +28,134 @@ test("desktop sidebar: brand filter, chip, noindex, Clear all", async ({ page, i
   const titles = await page.getByTestId("product-grid").getByRole("heading").allTextContents();
   expect(titles.length).toBeGreaterThan(0);
   expect(titles.every((t) => t.startsWith("Dahua"))).toBe(true);
-  const applied = page.getByRole("navigation", { name: "Applied filters" });
+  const applied = page.getByRole("navigation", { name: "Active filters" });
   await expect(applied.getByRole("link", { name: "Remove filter: Dahua" })).toBeVisible();
   await applied.getByRole("link", { name: "Clear all" }).click();
   await expect(page).not.toHaveURL(/brand=/);
+});
+
+// Issue 887 (T-02 198:1929, F-02b 252:43209).
+test("desktop sidebar: a card per group, collapse, brand search, chips, 3-column grid", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop sidebar");
+  await page.goto(IP);
+  const filters = page.getByRole("form", { name: "Filters" });
+  const cards = filters.locator(":scope > details");
+  expect(await cards.locator("summary").allTextContents()).toEqual([
+    "Price Range",
+    "Availability",
+    "Brand",
+    "Resolution",
+    "Audio",
+  ]);
+  const boxes = await cards.evaluateAll((els) =>
+    els.map((e) => {
+      const b = e.getBoundingClientRect();
+      return { w: b.width, top: b.top, bottom: b.bottom, padding: getComputedStyle(e).padding };
+    }),
+  );
+  for (const [i, b] of boxes.entries()) {
+    expect(b.w).toBe(280);
+    expect(b.padding).toBe("18px");
+    if (i) expect(b.top - boxes[i - 1]!.bottom).toBe(12);
+  }
+  // Checkbox rows are 12 px apart.
+  const rows = await filters
+    .getByRole("group", { name: "Brand" })
+    .locator("label:has(input[type=checkbox])")
+    .evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((b) => [b.top, b.bottom]));
+  expect(rows.length).toBeGreaterThan(1);
+  expect(rows[1]![0]! - rows[0]![1]!).toBe(12);
+  // The grid beside the sidebar: 3 columns, 896 wide at 1440.
+  const grid = await page.getByTestId("product-grid").evaluate((e) => ({
+    w: e.getBoundingClientRect().width,
+    cols: getComputedStyle(e).gridTemplateColumns.split(" ").length,
+  }));
+  expect(grid).toEqual({ w: 896, cols: 3 });
+
+  // Collapse and open again with the minus / plus toggle.
+  const brand = filters.getByRole("group", { name: "Brand" });
+  await cards.nth(2).locator("summary").click();
+  await expect(brand).toBeHidden();
+  await cards.nth(2).locator("summary").click();
+  await expect(brand).toBeVisible();
+
+  // The brand search narrows the list and never submits the form.
+  const search = brand.getByRole("searchbox", { name: "Search brand" });
+  await search.fill("uni");
+  await expect(brand.getByRole("checkbox", { name: /^Uniview/ })).toBeVisible();
+  await expect(brand.getByRole("checkbox", { name: /^Dahua/ })).toBeHidden();
+  await expect(brand.getByText(/^1 of 5 match “uni”$/)).toBeVisible();
+  await search.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`${IP}$`));
+
+  // A facet whose definition asks for chips is a row of pills; ticking one filters.
+  await filters.getByRole("group", { name: "Audio" }).getByText("Yes", { exact: true }).click();
+  await expect(page).toHaveURL(/attr_audio=true/);
+  await expect(
+    page.getByRole("form", { name: "Filters" }).locator("details", { hasText: "Audio" }),
+  ).toContainText("1 selected");
+});
+
+test("desktop sidebar: availability and price range are filters with chips", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop sidebar");
+  await page.goto(`${IP}?sort=price_asc`);
+  const filters = page.getByRole("form", { name: "Filters" });
+  await filters.getByRole("checkbox", { name: /^In Stock \(\d+\)$/ }).check();
+  await expect(page).toHaveURL(/in_stock=1/);
+  await expect(page).toHaveURL(/sort=price_asc/);
+  const applied = page.getByRole("navigation", { name: "Active filters" });
+  await expect(applied.getByRole("link", { name: "Remove filter: In Stock" })).toBeVisible();
+
+  // The slider's ends are the listing's lowest and highest price; a changed end is the filter.
+  const price = page.getByRole("form", { name: "Filters" }).getByRole("group", {
+    name: "Price Range",
+  });
+  const max = price.getByRole("textbox", { name: "Maximum price" });
+  // In stock: ৳2,350 to ৳24,450 in the mock, widened to whole steps of 100.
+  await expect(price.getByRole("textbox", { name: "Minimum price" })).toHaveValue("2,300");
+  // The page has just reloaded: the field is interactive once it has hydrated.
+  await page.waitForLoadState("networkidle");
+  await max.fill("5000");
+  await max.press("Enter");
+  await expect(page).toHaveURL(/price_max=5000/);
+  await expect(page).not.toHaveURL(/price_min/);
+  await expect(page).toHaveURL(/in_stock=1/);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  const prices = await page
+    .getByTestId("product-grid")
+    .locator(":scope > li")
+    .evaluateAll((els) =>
+      els.map((e) => Number(/৳([\d,]+)/.exec(e.textContent ?? "")?.[1]?.replace(/,/g, ""))),
+    );
+  expect(prices.length).toBeGreaterThan(0);
+  expect(prices.every((p) => p <= 5000)).toBe(true);
+  // The ends stay the whole listing's, so the range can be widened again.
+  await expect(
+    page.getByRole("form", { name: "Filters" }).getByRole("slider", { name: "Maximum price" }),
+  ).toHaveAttribute("max", "24500");
+  // The row sits under the toolbar: label, chips, then a red Clear all that removes everything.
+  const row = page.getByRole("navigation", { name: "Active filters" });
+  await expect(row).toContainText("Active filters:");
+  await expect(row.getByRole("link", { name: "Remove filter: Up to ৳5,000" })).toBeVisible();
+  const toolbarBottom = await page
+    .locator("#listing-heading")
+    .evaluate((e) => e.parentElement!.getBoundingClientRect().bottom);
+  expect(Math.round((await row.boundingBox())!.y - toolbarBottom)).toBe(16);
+  await row.getByRole("link", { name: "Remove filter: Up to ৳5,000" }).click();
+  await expect(page).not.toHaveURL(/price_max/);
+  await expect(page).toHaveURL(/in_stock=1/);
+  await page
+    .getByRole("navigation", { name: "Active filters" })
+    .getByRole("link", { name: "Clear all" })
+    .click();
+  await expect(page).not.toHaveURL(/in_stock|price_m/);
+  await expect(page).toHaveURL(/sort=price_asc/);
 });
 
 test("spec facet: resolution with unit label; sort and in-stock keep the filter", async ({
@@ -45,7 +169,7 @@ test("spec facet: resolution with unit label; sort and in-stock keep the filter"
   await expect(grid.locator('li[data-stock="out_of_stock"]')).toHaveCount(0);
   await expect(
     page
-      .getByRole("navigation", { name: "Applied filters" })
+      .getByRole("navigation", { name: "Active filters" })
       .getByRole("link", { name: "Remove filter: 3 MP" }),
   ).toBeVisible();
   // The toolbar form carries the filter, so changing sort keeps it.
@@ -57,7 +181,7 @@ test("spec facet: resolution with unit label; sort and in-stock keep the filter"
 test("unknown attribute keys and junk brands are ignored", async ({ page }) => {
   const res = await page.goto(`${IP}?attr_cost=1&brand=Bad%20Brand`);
   expect(res?.status()).toBe(200);
-  await expect(page.getByRole("navigation", { name: "Applied filters" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Active filters" })).toHaveCount(0);
 });
 
 test("mobile: Filters button opens the sheet; Show results applies", async ({ page, isMobile }) => {

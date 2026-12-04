@@ -158,6 +158,36 @@ test("mobile: the first products are on the first screen; chips are one scrollin
   }
 });
 
+// Issue 887: the sidebar is there without the search index too (availability only), so the
+// in-stock filter never disappears and the grid keeps its 3 columns (T-02 198:2013).
+test("desktop: availability is in the filter sidebar and shows as a chip", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop sidebar");
+  await page.goto("/cctv-camera/ip-camera?sort=price_desc");
+  const filters = page.getByRole("form", { name: "Filters" });
+  await expect(page.locator("#listing-heading ~ form").getByRole("checkbox")).toHaveCount(0);
+  await filters
+    .getByRole("group", { name: "Availability" })
+    .getByRole("checkbox", { name: /^In Stock/ })
+    .check();
+  await expect(page).toHaveURL(/in_stock=1/);
+  await expect(page).toHaveURL(/sort=price_desc/);
+  await expect(
+    page.getByTestId("product-grid").locator('li[data-stock="out_of_stock"]'),
+  ).toHaveCount(0);
+  expect(
+    await page
+      .getByTestId("product-grid")
+      .evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length),
+  ).toBe(3);
+  const applied = page.getByRole("navigation", { name: "Active filters" });
+  await applied.getByRole("link", { name: "Remove filter: In Stock" }).click();
+  await expect(page).not.toHaveURL(/in_stock/);
+  await expect(page).toHaveURL(/sort=price_desc/);
+});
+
 test("mobile filter sheet: result count, sort and availability, Clear all", async ({
   page,
   isMobile,
