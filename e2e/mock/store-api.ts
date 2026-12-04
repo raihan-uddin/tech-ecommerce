@@ -18,6 +18,13 @@ const port = Number(process.argv[2] ?? 9100);
  */
 const stockNow = new Map<string, { stock_state: string; low_stock_qty?: number }>();
 
+/**
+ * Test hook (theme.spec.ts): Theme & Layout as the shop published it in admin (issue 353).
+ * POST /__mock/theme with the theme as JSON; an empty body goes back to "nothing published".
+ * The storefront shows it after its `settings` tag is revalidated.
+ */
+let themeNow: unknown = null;
+
 function json(res: import("node:http").ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
@@ -84,7 +91,16 @@ createServer((req, res) => {
     case "/store/settings/business":
       return json(res, 200, { business: settings });
     case "/store/settings/storefront":
-      return json(res, 200, { storefront });
+      return json(res, 200, { storefront: { ...storefront, theme: themeNow } });
+    case "/__mock/theme": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        themeNow = raw ? JSON.parse(raw) : null;
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
     // The admin's 301 list (apps/backend GET /store/redirects): a plain rule, a chain, a loop
     // (the admin refuses loops; the storefront must still survive one) and a rule to the home page.
     case "/store/redirects":

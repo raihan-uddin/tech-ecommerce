@@ -104,6 +104,8 @@ export interface StorefrontSettings {
   demand?: { notify_me?: boolean; product_requests?: boolean };
   /** VAT from admin Settings → Tax (issue 627); read with `vatNote`. */
   tax?: { vat_rate_pct?: number; prices_include_tax?: boolean };
+  /** Theme & Layout as published in admin (issue 353), or null; read with `siteTheme`. */
+  theme?: unknown;
 }
 
 /** Storefront settings, or null when the route is missing or Medusa is down (fees are hidden). */

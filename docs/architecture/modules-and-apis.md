@@ -101,13 +101,16 @@
 | Admin UI | settings route `Activity log` |
 
 ### 1.9 `theme`: backend-engineer + admin-engineer + storefront-engineer · #354, #355, #358
+**As built for launch (4 Dec 2026):** no separate module, drafts or versions. Theme & Layout is the `theme` key of `shop_settings` (§1.6): a save is validated, audited (`settings.theme.update`, before and after) and live at once. Drafts, versions, rollback and the preview token are post-launch.
+
 | Kind | Items |
 |---|---|
-| Workflows | `save-theme-draft`, `publish-theme` (validate with the zod schema from `packages/config`, archive the old version, audit), `reset-theme-draft` |
-| Admin API | `GET/PUT /admin/theme/draft` (`theme.view` / `theme.edit`); `POST /admin/theme/publish` (`theme.publish`) |
-| Store API | `GET /store/theme` (published config + flags); `GET /store/theme/preview?token=` (signed, short-lived) |
-| Events | `theme.published` → revalidate tag `theme` + purge-everything |
-| Admin UI | route `Theme & Layout` (curated presets only, preview link) |
+| Value | `{palette, flags: {installation, shopper_dark_mode}}`: only what is designed in Figma (lead decision, 4 Dec 2026; card style, corners and heading fonts join the schema once they are drawn). Schema and the flag registry (`FEATURE_FLAGS`): `packages/clients/src/settings.ts`. `palette` must be an id from `clients/<id>/theme.json` (the designed Figma modes); anything else is `400` |
+| Admin API | `GET /admin/settings/theme` (`theme.view`; `null` until the shop saves); `POST /admin/settings/theme {value}` (`theme.edit` + `theme.publish`); `GET /admin/theme/options` → `{palettes, defaults}` (`theme.view`) |
+| Store API | `GET /store/settings/storefront` → `storefront.theme` (the saved value or `null` = the look the storefront was built with) |
+| Revalidation | storefront tag `settings` |
+| Seed | `seedSettings` writes `defaultTheme(client)` (the client's own palette) where the key is missing |
+| Admin UI | route `Theme & Layout` (designed options only) |
 
 ### 1.10 `integrations` (minimal: encrypted keys): integrations-engineer · #432
 | Kind | Items |

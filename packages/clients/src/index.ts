@@ -57,6 +57,25 @@ export function loadClient(id = process.env.CLIENT, dir = defaultClientsDir): Cl
   return client;
 }
 
+/** One colour palette a client may pick in admin: a designed Figma mode (clients/<id>/theme.json). */
+export type Palette = { id: string; label: string; figmaMode: string };
+
+const themeFileSchema = z.object({
+  themes: z
+    .array(z.object({ id: z.string().min(1), label: z.string().min(1), figmaMode: z.string() }))
+    .min(1),
+});
+
+/** The curated palettes of a client, in file order. */
+export function loadPalettes(id = process.env.CLIENT, dir = defaultClientsDir): Palette[] {
+  const file = join(dir, loadClient(id, dir).id, "theme.json");
+  const result = themeFileSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
+  if (!result.success) {
+    throw new ClientConfigError(`Invalid ${file}:\n${z.prettifyError(result.error)}`);
+  }
+  return result.data.themes.map(({ id, label, figmaMode }) => ({ id, label, figmaMode }));
+}
+
 export function isEnabled(client: Client, flag: FeatureFlag): boolean {
   return client.features[flag];
 }

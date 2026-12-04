@@ -48,7 +48,8 @@
     "showAll": "Show all {category}",
     "login": "Login / Register",
     "call": "Call {phone}",
-    "trackOrder": "Track order"
+    "trackOrder": "Track order",
+    "darkMode": "Dark mode"
   },
   "footer": {
     "customerCare": "Customer care",

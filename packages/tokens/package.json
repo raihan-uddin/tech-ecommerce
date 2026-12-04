@@ -23,7 +23,8 @@
     "./tailwind.css": "./dist/tailwind.css",
     "./fonts.css": "./dist/fonts.css",
     "./fonts/*": "./dist/fonts/*",
-    "./tokens.json": "./dist/tokens.json"
+    "./tokens.json": "./dist/tokens.json",
+    "./figma/variables.json": "./figma/variables.json"
   },
   "bin": {
     "tn-check-hardcoded": "./dist/lint/cli.js"
