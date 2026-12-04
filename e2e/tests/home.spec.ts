@@ -84,6 +84,30 @@ test("service highlights: home has its trust strip and the footer strip; other p
   await expect(page.getByRole("region", { name: "Why shop with us" })).toBeVisible();
 });
 
+test("category strip (issue 880): one row; icon circles on desktop, photo tiles on phones", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock, "needs categories");
+  await page.goto("/");
+  const strip = page.getByRole("region", { name: "Shop by category" });
+  const items = strip.getByRole("listitem");
+  const tops = await items.evaluateAll((els) =>
+    els.map((e) => Math.round(e.getBoundingClientRect().top)),
+  );
+  // Desktop 198:42 and phone 198:10565: every category in one row (the phone row scrolls sideways).
+  expect(new Set(tops).size).toBe(1);
+  // No visible heading on desktop or phone (tablet only, TT-01).
+  await expect(strip.getByRole("heading")).not.toBeInViewport();
+  const tile = items.first().locator("a > span[aria-hidden]").filter({ visible: true });
+  await expect(tile).toHaveCount(1);
+  const box = await tile.boundingBox();
+  expect([box?.width, box?.height]).toEqual([52, 52]);
+  expect(await tile.evaluate((e) => getComputedStyle(e).borderRadius)).toBe(
+    isMobile ? "14px" : "9999px",
+  );
+});
+
 test("category tiles link to category URLs", async ({ page }) => {
   test.skip(!mock, "needs categories");
   await page.goto("/bn");
@@ -162,6 +186,16 @@ test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)"
   await expect(strip.getByRole("listitem").first()).toBeVisible();
   // The e2e build is a client that installs; a client without installation gets no such item.
   await expect(strip.getByText("Installation", { exact: true })).toBeVisible();
+  if (mock) {
+    // Figma 198:91 (issue 880): five items; free delivery over the shop's threshold (৳5,000 in the mock).
+    await expect(strip.getByRole("listitem")).toHaveText([
+      "Free DeliveryOn orders over ৳5,000",
+      "Genuine ProductsOfficial brand warranty",
+      "InstallationBy trained technicians",
+      "7-Day ReplacementHassle-free returns",
+      "Free site surveyDhaka city & nearby",
+    ]);
+  }
   await page.goto("/bn");
   await expect(
     page.getByRole("region", { name: "আমাদের সেবা" }).getByText("ইনস্টলেশন"),
