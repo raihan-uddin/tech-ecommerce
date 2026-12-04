@@ -107,6 +107,17 @@ describe("form controls (#47)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a valid");
     expect(await axeViolations(container)).toEqual([]);
   });
+  it("compact Input: the label keeps the field's name, the box is the 44 px one", () => {
+    const ref = { current: null as HTMLInputElement | null };
+    render(<Input compact required label="Quantity" ref={ref} />);
+    const input = screen.getByLabelText("Quantity", { exact: true });
+    expect(input).toBeRequired();
+    expect(ref.current).toBe(input);
+    // The asterisk is CSS on the label, never part of its text.
+    expect(screen.getByText("Quantity")).toHaveClass("after:content-['_*']", "text-body-sm");
+    expect(input.parentElement).toHaveClass("rounded-lg", "px-3");
+    expect(input).toHaveClass("py-2.75");
+  });
   it("Input works with Bangla labels", () => {
     render(<Input label="মোবাইল নম্বর" lang="bn" />);
     expect(screen.getByLabelText("মোবাইল নম্বর")).toBeInTheDocument();

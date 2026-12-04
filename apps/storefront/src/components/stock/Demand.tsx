@@ -3,7 +3,7 @@
 import { Alert, Button, Checkbox, Input, Modal, PhoneInput, type ButtonProps } from "@technova/ui";
 import { IconBell, IconCheck, IconPackage } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
-import { useActionState, useId, useRef, useState, type ReactNode } from "react";
+import { useActionState, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/demand.ts";
 import type { FieldError } from "../../lib/demand.ts";
 import { StickyBuyBar, type StickyProduct } from "../product/StickyBuyBar.tsx";
@@ -98,107 +98,140 @@ export interface RequestProductProps {
   alsoNotify?: boolean;
 }
 
-/** Request this product form (S-03), with the validation (S-06 #4) and sent (S-06 #3) states. */
+/**
+ * Request this product form (S-03 235:10553), with the validation (S-06 #4) and sent (S-06 #3)
+ * states. `firstField` is the field the dialog focuses when it opens.
+ */
 function RequestForm({
   variantId,
   product,
   productText,
   alsoNotify = true,
+  firstField,
   onDone,
-}: RequestProductProps & { onDone: () => void }) {
+}: RequestProductProps & { firstField: RefObject<HTMLInputElement | null>; onDone: () => void }) {
   const t = useTranslations("stock");
   const err = useErrorText();
   const [state, action, pending] = useActionState(requestProduct, IDLE);
-  if (state.status === "sent") {
-    return (
-      <div className="flex flex-col items-center gap-3 py-4 text-center" role="status">
-        <span className="inline-flex size-12 items-center justify-center rounded-full bg-status-success-soft text-status-success-text">
-          <IconCheck size={24} />
-        </span>
-        <p className="text-h3 text-fg-primary">{t("requestSent")}</p>
-        <p className="text-body text-fg-secondary">{t("requestSentText")}</p>
-        <Button variant="secondary" onClick={onDone}>
-          {t("keepShopping")}
-        </Button>
-      </div>
-    );
-  }
+  const sent = state.status === "sent";
   return (
-    <form action={action} noValidate className="flex flex-col gap-4">
-      <HiddenFields />
-      {product ? (
-        <div className="flex items-center gap-3 rounded-card bg-surface-page p-3">
-          {product.image ? (
-            <span className="size-13 shrink-0 overflow-hidden rounded-md border border-line-default bg-surface-card">
-              {product.image}
+    <>
+      {/* Always there, so the result is announced when it arrives. */}
+      <div role="status">
+        {sent ? (
+          <div className="flex flex-col items-center gap-2.5 py-4 text-center">
+            <span className="inline-flex size-12 items-center justify-center rounded-full bg-status-success-soft text-status-success-text">
+              <IconCheck size={24} />
             </span>
-          ) : null}
-          <span className="flex min-w-0 flex-col">
-            <span lang="en" className="truncate text-body font-semibold text-fg-primary">
-              {product.title}
-            </span>
-            {product.lastPrice ? (
-              <span className="text-caption font-medium text-status-danger-text">
-                {product.lastPrice}
-              </span>
-            ) : null}
-          </span>
-        </div>
-      ) : null}
-      {variantId ? (
-        <input type="hidden" name="variant_id" value={variantId} />
-      ) : (
-        <Input
-          name="product_text"
-          required
-          defaultValue={productText}
-          label={t("productName")}
-          error={err(state, "product_text")}
-        />
-      )}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Input
-          name="quantity"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          defaultValue={1}
-          required
-          label={t("quantity")}
-          error={err(state, "quantity")}
-        />
-        <Input name="needed_by" type="date" label={t("neededBy")} />
-        <Input
-          name="name"
-          autoComplete="name"
-          required
-          label={t("name")}
-          error={err(state, "name")}
-        />
-        <PhoneInput name="phone" required label={t("phone")} error={err(state, "phone")} />
-        <Input
-          name="email"
-          type="email"
-          autoComplete="email"
-          label={t("emailOptional")}
-          error={err(state, "email")}
-        />
-        <Input name="company" autoComplete="organization" label={t("company")} />
+            <p className="text-h3 leading-6.25 font-bold text-fg-primary">{t("requestSent")}</p>
+            <p className="text-body text-fg-secondary">
+              {state.phone ? t("requestSentCall", { phone: state.phone }) : t("requestSentText")}
+            </p>
+            <Button variant="secondary" size="cta" onClick={onDone}>
+              {t("keepShopping")}
+            </Button>
+          </div>
+        ) : null}
       </div>
-      <Input name="note" label={t("note")} placeholder={t("notePlaceholder")} />
-      {variantId && alsoNotify ? (
-        <Checkbox name="also_notify" value="1" label={t("alsoNotify")} />
-      ) : null}
-      {state.status === "failed" ? (
-        <Alert variant="error" live>
-          {t("failed")}
-        </Alert>
-      ) : null}
-      <Button type="submit" block size="lg" loading={pending}>
-        {t("requestSubmit")}
-      </Button>
-      <p className="text-caption text-fg-muted">{t("requestHelp")}</p>
-    </form>
+      {sent ? null : (
+        <form action={action} noValidate className="flex flex-col gap-4">
+          <HiddenFields />
+          {product ? (
+            <div className="flex items-center gap-3 rounded-xl bg-surface-page p-3">
+              {product.image ? (
+                <span className="size-13 shrink-0 overflow-hidden rounded-lg border border-line-default bg-surface-card">
+                  {product.image}
+                </span>
+              ) : null}
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span lang="en" className="truncate text-body font-semibold text-fg-primary">
+                  {product.title}
+                </span>
+                {product.lastPrice ? (
+                  <span className="text-caption font-medium text-status-danger-text">
+                    <span aria-hidden="true">● </span>
+                    {product.lastPrice}
+                  </span>
+                ) : null}
+              </span>
+            </div>
+          ) : null}
+          {variantId ? (
+            <input type="hidden" name="variant_id" value={variantId} />
+          ) : (
+            <Input
+              ref={firstField}
+              compact
+              name="product_text"
+              required
+              defaultValue={productText}
+              label={t("productName")}
+              error={err(state, "product_text")}
+            />
+          )}
+          {/* Two columns, 12 apart; rows 16 apart (235:10570). One column on phones. */}
+          <div className="grid gap-x-3 gap-y-4 md:grid-cols-2">
+            <Input
+              {...(variantId ? { ref: firstField } : {})}
+              compact
+              name="quantity"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              defaultValue={1}
+              required
+              label={t("quantity")}
+              error={err(state, "quantity")}
+            />
+            <Input compact name="needed_by" type="date" label={t("neededBy")} />
+            <Input
+              compact
+              name="name"
+              autoComplete="name"
+              required
+              label={t("name")}
+              error={err(state, "name")}
+            />
+            <PhoneInput
+              compact
+              name="phone"
+              required
+              label={t("phone")}
+              error={err(state, "phone")}
+            />
+            <Input
+              compact
+              name="email"
+              type="email"
+              autoComplete="email"
+              label={t("email")}
+              placeholder={t("optional")}
+              error={err(state, "email")}
+            />
+            <Input
+              compact
+              name="company"
+              autoComplete="organization"
+              label={t("company")}
+              placeholder={t("companyPlaceholder")}
+            />
+          </div>
+          <Input compact name="note" label={t("note")} placeholder={t("notePlaceholder")} />
+          {variantId && alsoNotify ? (
+            <Checkbox name="also_notify" value="1" label={t("alsoNotify")} />
+          ) : null}
+          {state.status === "failed" ? (
+            <Alert variant="error" live>
+              {t("failed")}
+            </Alert>
+          ) : null}
+          <Button type="submit" block size="cta" loading={pending}>
+            {t("requestSubmit")}
+          </Button>
+          <p className="text-caption text-fg-muted">{t("requestHelp")}</p>
+        </form>
+      )}
+    </>
   );
 }
 
@@ -208,6 +241,7 @@ function useRequestModal(props: RequestProductProps) {
   const [open, setOpen] = useState(false);
   // A fresh form (and action state) every time the modal opens.
   const [key, setKey] = useState(0);
+  const firstField = useRef<HTMLInputElement>(null);
   const close = () => setOpen(false);
   return {
     show: () => {
@@ -215,8 +249,15 @@ function useRequestModal(props: RequestProductProps) {
       setOpen(true);
     },
     modal: (
-      <Modal open={open} onClose={close} title={t("requestTitle")} closeLabel={t("close")}>
-        <RequestForm key={key} {...props} onDone={close} />
+      <Modal
+        open={open}
+        onClose={close}
+        title={t("requestTitle")}
+        closeLabel={t("close")}
+        size="lg"
+        initialFocus={firstField}
+      >
+        <RequestForm key={key} {...props} firstField={firstField} onDone={close} />
       </Modal>
     ),
   };
