@@ -1,4 +1,4 @@
-import { IconHeadset, IconShield, IconTruck, IconWrench } from "@technova/ui/icons";
+import { IconHeadset, IconRefresh, IconShield, IconTruck, IconWrench } from "@technova/ui/icons";
 import type { Locale } from "next-intl";
 import type { getTranslations } from "next-intl/server";
 import {
@@ -10,18 +10,20 @@ import {
 
 // Service highlights ("Official warranty", "Nationwide delivery"…) for the footer band and the
 // home trust strip (issue 140). The store edits these claims in Admin → Settings → Business
-// (up to 4 short claims, EN + বাংলা); until it saves any, the catalogue's default copy shows.
+// (up to 5 short claims, EN + বাংলা); until it saves any, the catalogue's default copy shows.
 
 type FooterT = Awaited<ReturnType<typeof getTranslations<"footer">>>;
 
 const ICONS = {
   delivery: IconTruck,
   warranty: IconShield,
+  returns: IconRefresh,
   installation: IconWrench,
   support: IconHeadset,
 };
 
-const DEFAULT_KINDS = ["delivery", "warranty", "installation", "support"] as const;
+// The five of the master footer (3:154): delivery, warranty, returns, installation, support.
+const DEFAULT_KINDS = ["delivery", "warranty", "returns", "installation", "support"] as const;
 
 /**
  * The highlights to show in `locale`. Admin saves each claim as `{ en, bn }` (settings schema):

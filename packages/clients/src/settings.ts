@@ -94,8 +94,8 @@ export const businessSettingsSchema = z.strictObject({
     dbid: nullable(z.string().max(60)),
   }),
   support: z.strictObject({ hours: z.string().max(120), return_policy_summary: text(600) }),
-  // Up to 4 short claims for the footer, e.g. "Official warranty" (Owner or Content & SEO).
-  highlights: z.array(text(60)).max(4),
+  // Up to 5 short claims for the service strips (Figma 3:154, 198:91), e.g. "Official warranty" (Owner or Content & SEO).
+  highlights: z.array(text(60)).max(5),
 });
 
 export const stockSettingsSchema = z.strictObject({

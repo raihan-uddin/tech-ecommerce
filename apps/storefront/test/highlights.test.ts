@@ -10,6 +10,7 @@ describe("serviceHighlights", () => {
     expect(titles(serviceHighlights(null, "en", true, t))).toEqual([
       "t:deliveryTitle",
       "t:warrantyTitle",
+      "t:returnsTitle",
       "t:installTitle",
       "t:supportTitle",
     ]);
