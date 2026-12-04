@@ -322,7 +322,7 @@ test("share: WhatsApp and Facebook links carry the page URL; copy link; Esc clos
   await share.click();
   const url = await page.locator('link[rel="canonical"]').getAttribute("href");
   expect(url).toContain("/uniview-ipc2106-2mp");
-  await expect(main.getByRole("link", { name: "WhatsApp" })).toHaveAttribute(
+  await expect(main.getByRole("link", { name: "WhatsApp (opens in a new tab)" })).toHaveAttribute(
     "href",
     `https://wa.me/?text=${encodeURIComponent(`Uniview IPC2106-2MP IP Camera ${url}`)}`,
   );
@@ -331,10 +331,45 @@ test("share: WhatsApp and Facebook links carry the page URL; copy link; Esc clos
     `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url!)}`,
   );
   await page.getByRole("button", { name: "Copy link" }).click();
-  await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
+  await expect(main.getByRole("status").filter({ hasText: "Link copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+
+  // Esc with focus on an item inside the menu: it closes and focus returns to the button.
+  await share.focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+  await expect(main.getByRole("button", { name: "Copy link" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(share).toHaveAttribute("aria-expanded", "false");
+  await expect(share).toBeFocused();
+
+  // A tap outside closes it too.
+  await share.click();
+  await expect(share).toHaveAttribute("aria-expanded", "true");
+  await main.getByRole("heading", { level: 1 }).click();
+  await expect(share).toHaveAttribute("aria-expanded", "false");
+});
+
+test("share: without a clipboard the link is shown selected with a hint", async ({ page }) => {
+  // No clipboard API, as on older browsers and plain-http pages.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+  });
+  await page.goto("/uniview-ipc2106-2mp");
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "Share", exact: true }).click();
+  await main.getByRole("button", { name: "Copy link" }).click();
+  const url = await page.locator('link[rel="canonical"]').getAttribute("href");
+  const field = main.getByRole("textbox", { name: "Product link" });
+  await expect(field).toHaveValue(url!);
+  await expect(field).toHaveAttribute("readonly", "");
+  await expect(field).toBeFocused();
+  expect(
+    await field.evaluate((f: HTMLInputElement) =>
+      f.value.slice(f.selectionStart!, f.selectionEnd!),
+    ),
+  ).toBe(url);
+  await expect(main.getByRole("status").filter({ hasText: "Copy this link" })).toBeVisible();
+  await expect(main.getByText("Link copied")).toHaveCount(0);
 });
 
 test("unknown single segment is 404", async ({ request }) => {
