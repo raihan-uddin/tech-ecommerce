@@ -23,7 +23,9 @@ test("title: the shop's name and what it sells, in both languages (issue 800)", 
   await expect(page).toHaveTitle(/^\S.* \| বাংলাদেশে সিসিটিভি, সিকিউরিটি ও আইটি পণ্য$/);
 });
 
-test("service highlights show once: home has its trust strip, other pages the footer band (issue 841)", async ({
+// Issue 885 (Figma 198:386): the footer's service strip is on every page, home included, where
+// the trust strip under the category tiles shows too.
+test("service highlights: home has its trust strip and the footer strip; other pages the footer strip", async ({
   page,
 }) => {
   for (const [path, strip, band] of [
@@ -32,9 +34,8 @@ test("service highlights show once: home has its trust strip, other pages the fo
   ] as const) {
     await page.goto(path);
     await expect(page.getByRole("region", { name: strip })).toBeVisible();
-    // Hidden from everyone (display: none), screen readers included.
-    await expect(page.getByRole("region", { name: band })).toHaveCount(0);
-    await expect(page.locator("footer section").first()).toBeHidden();
+    await expect(page.getByRole("region", { name: band })).toBeVisible();
+    await expect(page.getByRole("region", { name: band }).getByRole("listitem")).toHaveCount(5);
   }
   await page.goto("/cart");
   await expect(page.getByRole("region", { name: "Our service" })).toHaveCount(0);
