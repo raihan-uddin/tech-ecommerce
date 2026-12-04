@@ -485,7 +485,11 @@ medusaIntegrationTestRunner({
 
           for (const phone of ["01812345678", "+880 1812-345678", "", null]) {
             const res = await edit({ phone });
-            expect([phone, res.status, res.data.code]).toEqual([phone, 400, "phonepass_login_phone"]);
+            expect([phone, res.status, res.data.code]).toEqual([
+              phone,
+              400,
+              "phonepass_login_phone",
+            ]);
           }
           // The same number in another format, or other fields, still go through.
           expect((await edit({ phone: "+8801712345678" })).status).toBe(200);
