@@ -140,7 +140,7 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
       {
         key: "store_id",
         label: "Pathao store ID (pickup point)",
-        label_bn: "পাঠাও স্টোর আইডি (পিকআপ পয়েন্ট)",
+        label_bn: "Pathao স্টোর আইডি (পিকআপ পয়েন্ট)",
         required: true,
         schema: z.string().regex(/^\d{1,12}$/, "the store ID is a number"),
       },

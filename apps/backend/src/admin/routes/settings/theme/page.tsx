@@ -102,7 +102,7 @@ function Preview({ palette }: { palette: Palette | undefined }) {
       <div className="bg-ui-bg-subtle p-3">
         <div className="border-ui-border-base bg-ui-bg-base shadow-elevation-card-rest flex flex-col gap-2 rounded-xl border p-3">
           <Text size="small" weight="plus">
-            {t({ en: "Product name", bn: "প্রোডাক্টের নাম" })}
+            {t({ en: "Product name", bn: "পণ্যের নাম" })}
           </Text>
           <div className="flex gap-2">
             <span
@@ -182,7 +182,7 @@ const ThemePage = () => {
       title: t({ en: "Publish to the live shop?", bn: "লাইভ দোকানে প্রকাশ করবেন?" }),
       description: t({
         en: "Every shopper sees the new look within a minute. The change is recorded in the activity log.",
-        bn: "এক মিনিটের মধ্যে সব ক্রেতা নতুন চেহারা দেখবেন। পরিবর্তনটি অ্যাক্টিভিটি লগে থাকবে।",
+        bn: "এক মিনিটের মধ্যে সব গ্রাহক নতুন চেহারা দেখবেন। পরিবর্তনটি অ্যাক্টিভিটি লগে থাকবে।",
       }),
       confirmText: t({ en: "Publish", bn: "প্রকাশ করুন" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),

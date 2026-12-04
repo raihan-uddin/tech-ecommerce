@@ -1,0 +1,35 @@
+import { expect, test } from "@playwright/test";
+
+// Category and product pages must show their key content without JavaScript (issue 260): the
+// server renders it, so a crawler or a phone that blocks scripts still sees what is for sale.
+// Needs the mock Store API (E2E_MOCK=1).
+test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+test.use({ javaScriptEnabled: false });
+
+for (const [name, prefix] of [
+  ["EN", ""],
+  ["বাংলা", "/bn"],
+] as const) {
+  test(`${name} product page shows title and price with JavaScript off`, async ({ page }) => {
+    const res = await page.goto(`${prefix}/uniview-ipc2101-3mp`);
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Uniview IPC2101-3MP IP Camera",
+    );
+    await expect(page.locator("main").getByText("৳2,350").first()).toBeVisible();
+  });
+
+  test(`${name} category page shows its product list with JavaScript off`, async ({ page }) => {
+    const res = await page.goto(`${prefix}/cctv-camera/ip-camera`);
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const items = page.getByTestId("product-grid").locator(":scope > li");
+    await expect(items).toHaveCount(20);
+    // Each card links to its product and shows a name and a price.
+    const first = items.first();
+    await expect(first.getByRole("link").first()).toHaveAttribute("href", /\/[a-z0-9-]+$/);
+    await expect(first).toContainText(/\S/);
+    await expect(page.getByTestId("product-grid")).toContainText("৳");
+  });
+}
