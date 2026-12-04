@@ -112,6 +112,12 @@ export type StorePolicy = {
   excludeErpCategories: string[];
   /** Decimal-priced items whose name matches are sold per metre. */
   metreName: RegExp;
+  /**
+   * Whole-taka items are also sold per metre when the name matches and the amount is under
+   * `below` (import.json `metreWholeAmount`): a per-metre rate the ERP happened to hold without
+   * decimals. A box or a finished lead never costs that little (issue 840).
+   */
+  metreWhole?: { name: RegExp; below: number };
   /** Matches the letter O that staff typed for a zero in a model code. */
   codeTypo: RegExp | null;
   /** SKU for a row with an empty ERP code: prefix + ERP id. */
@@ -416,11 +422,15 @@ export function mergeProduct(
   const cashErp = p.prices.cash;
   const cash = cashErp === null ? null : Math.ceil(cashErp);
   const metadata: MergedProduct["metadata"] = {};
+  const whole = inputs.policy.metreWhole;
   if (cashErp !== null && cash !== cashErp) {
     if (inputs.policy.metreName.test(p.model_name)) {
       metadata.unit = "m";
       metadata.sell_by_length = true;
     } else flags.push("decimal_price_not_metre");
+  } else if (cash !== null && whole && cash < whole.below && whole.name.test(p.model_name)) {
+    metadata.unit = "m";
+    metadata.sell_by_length = true;
   }
 
   // Letter-O-for-zero typos in ERP codes: listed for the shop to fix in the ERP; the store model

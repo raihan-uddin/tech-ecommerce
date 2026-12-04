@@ -24,6 +24,7 @@ type ImportConfig = {
   placeholderCodePattern: string;
   excludeErpCategories: string[];
   metreNamePattern: string;
+  metreWholeAmount?: { namePattern: string; below: number };
   codeTypoPattern: string | null;
   skuFallbackPrefix: string;
   publishRequiresPhoto: boolean;
@@ -149,6 +150,14 @@ async function main() {
       skuFallbackPrefix: cfg.skuFallbackPrefix,
       excludeErpCategories: cfg.excludeErpCategories.map((c) => c.trim().toUpperCase()),
       metreName: new RegExp(cfg.metreNamePattern, "i"),
+      ...(cfg.metreWholeAmount
+        ? {
+            metreWhole: {
+              name: new RegExp(cfg.metreWholeAmount.namePattern, "i"),
+              below: cfg.metreWholeAmount.below,
+            },
+          }
+        : {}),
       codeTypo: cfg.codeTypoPattern ? new RegExp(cfg.codeTypoPattern) : null,
       publishRequiresPhoto: cfg.publishRequiresPhoto,
       copyApproved: cfg.copyApproved === true,
