@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { addFromProductPage, axeViolations } from "./helpers.ts";
 
 // Where a payment gateway sends the shopper back to (issues 210 and 512), on the mock Store API,
@@ -67,11 +67,8 @@ test("a gateway's form POST is forwarded to the return page and its fields are d
 // The mock switches the gateway on for this test's cart only (POST /__mock/carts/:id/gateway)
 // and answers "unpaid" or "paid" like the backend does after asking the gateway. The gateway's
 // own page is never loaded: the browser's request to it is answered here.
-test("a switched-on gateway: choose it, pay on its page, come back, order is paid once", async ({
-  page,
-  isMobile,
-}) => {
-  test.setTimeout(60_000);
+/** Checkout with the gateway chosen, up to the gateway's own page. No order exists yet. */
+async function toGateway(page: Page, isMobile: boolean) {
   const phone = `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
   const orders = async () =>
     (
@@ -82,7 +79,7 @@ test("a switched-on gateway: choose it, pay on its page, come back, order is pai
 
   await addFromProductPage(page, PRODUCT, isMobile);
   const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
-  const gateway = (state: "unpaid" | "paid") =>
+  const gateway = (state: "unpaid" | "paid" | "problem") =>
     page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, { data: { state } });
   await gateway("unpaid");
   await page.route("https://sandbox.sslcommerz.com/**", (route) =>
@@ -111,6 +108,15 @@ test("a switched-on gateway: choose it, pay on its page, come back, order is pai
   // On the gateway's page: no order exists yet.
   await expect(page.getByRole("heading", { name: "Pay here" })).toBeVisible();
   expect(await orders()).toBe(0);
+  return { gateway, orders };
+}
+
+test("a switched-on gateway: choose it, pay on its page, come back, order is paid once", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile);
 
   // Back before the gateway confirms (or with a made-up "success" address): still no order.
   await page.goto("/checkout/payment/return?status=success&val_id=made-up");
@@ -118,6 +124,11 @@ test("a switched-on gateway: choose it, pay on its page, come back, order is pai
     timeout: 20_000,
   });
   expect(await orders()).toBe(0);
+  // Going back to pay another way warns first: the first payment may still have gone through.
+  await page.getByRole("button", { name: "Back to checkout" }).click();
+  await expect(page.getByText(/you will be charged twice/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "I did not pay: back to checkout" })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
 
   // The gateway confirms: the order is placed and shown as paid.
   await gateway("paid");
@@ -131,6 +142,49 @@ test("a switched-on gateway: choose it, pay on its page, come back, order is pai
   await page.goto("/checkout/payment/return");
   await expect(page).toHaveURL(/\/order-confirmed$/);
   expect(await orders()).toBe(1);
+});
+
+test("paid but not confirmed, then ordering again another way: the paid order, no second payment", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile);
+  // The shopper paid, never saw the confirmation, and goes back to checkout to use cash.
+  await gateway("paid");
+  await page.goto("/checkout");
+  await page.getByLabel("Full name").fill("Rahim Ahmed");
+  await page.getByLabel("Mobile number").fill("01712345678");
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  await page.getByLabel("Division").selectOption("dhaka");
+  await page.getByLabel("District").selectOption("dhaka");
+  await page.getByLabel("Upazila / Thana").fill("Mirpur");
+  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
+  await expect(page.getByRole("radio", { name: /Cash on delivery/ })).toBeChecked();
+  await page.getByLabel(/I agree to the/).check();
+  await page.getByRole("button", { name: "Place order" }).click();
+
+  // The payment already made is honoured instead of a second, cash order.
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+  await expect(page.getByText("Paid online")).toBeVisible();
+  expect(await orders()).toBe(1);
+});
+
+test("the order cannot be placed after paying: the shopper is told and given the phone", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile);
+  await gateway("problem");
+  await page.goto("/checkout/payment/return");
+  await expect(
+    page.getByText(/Your payment is safe, but we could not place your order/),
+  ).toBeVisible();
+  await expect(page.getByText(/You can also call us on 01700-000000\./)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Back to checkout/ })).toHaveCount(0);
+  expect(await orders()).toBe(0);
 });
 
 test("a switched-on gateway changes nothing until the shopper chooses it", async ({

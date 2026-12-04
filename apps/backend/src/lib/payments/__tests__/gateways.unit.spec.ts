@@ -283,4 +283,48 @@ describe("bKash", () => {
       expect(String(err.message)).not.toContain(secret);
     }
   });
+
+  it("a refused grant is not asked again for these keys; corrected keys are tried at once", async () => {
+    let answer: object = { statusCode: "9999", statusMessage: "Invalid credentials" };
+    const calls = mockFetch((url) => (url.endsWith("/auth/grant-token") ? answer : completed));
+    await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toThrow(GatewayError);
+    await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toThrow(GatewayError);
+    // bKash allows two grants an hour: one refusal costs one.
+    expect(calls).toHaveLength(1);
+
+    answer = token;
+    const fixed = { ...BKASH, app_secret: fake("newsecret") };
+    expect((await settlePayment(fixed, ID, "5060.00")).state).toBe("paid");
+  });
+
+  it("a grant that got no answer is tried again", async () => {
+    let up = false;
+    mockFetch((url) => (!up ? "down" : url.endsWith("/auth/grant-token") ? token : completed));
+    await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toThrow(GatewayError);
+    up = true;
+    expect((await settlePayment(BKASH, ID, "5060.00")).state).toBe("paid");
+  });
+
+  it.each(["Expired", "Declined", "Cancelled", "Failed"])(
+    "a payment reported as %s after execute refused is failed",
+    async (transactionStatus) => {
+      bkash({ externalCode: "2056" }, { paymentId: ID, transactionStatus });
+      expect((await settlePayment(BKASH, ID, "5060.00")).state).toBe("failed");
+    },
+  );
+
+  it("an unknown status stays open", async () => {
+    bkash({ externalCode: "2056" }, { paymentId: ID, transactionStatus: "Authorized" });
+    await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toThrow(GatewayError);
+  });
+
+  it("looking only (a session being dropped) never executes the payment", async () => {
+    const calls = bkash(completed, completed);
+    expect((await settlePayment(BKASH, ID, "5060.00", false)).state).toBe("paid");
+    jest.restoreAllMocks();
+    const later = bkash(completed, initiated);
+    // Not executed by us, not completed there: no money moved.
+    expect((await settlePayment(BKASH, ID, "5060.00", false)).state).toBe("failed");
+    expect([...calls, ...later].some((c) => c.url.endsWith("/payment/execute"))).toBe(false);
+  });
 });

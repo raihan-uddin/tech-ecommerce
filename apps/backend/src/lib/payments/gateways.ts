@@ -13,6 +13,9 @@ export const GATEWAYS = [
 
 export type GatewaySlug = (typeof GATEWAYS)[number]["slug"];
 
+export const isGatewayProvider = (providerId: unknown) =>
+  GATEWAYS.some((g) => g.provider_id === providerId);
+
 /** Gateways answer within 30 s by their own docs; the shopper is waiting, so we stop there. */
 export const GATEWAY_TIMEOUT_MS = 30_000;
 

@@ -3,6 +3,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
+import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
   COD_PROVIDER,
@@ -38,7 +39,7 @@ const BKASH_KEYS = {
   app_secret: fake("appsecret"),
 };
 
-type SslRow = { status: string; amount: string; currency?: string };
+type SslRow = { status: string; amount: string; currency?: string; risk?: string };
 
 /** Both gateways as the docs describe them; the test decides what each payment did. */
 function mockGateways() {
@@ -90,7 +91,7 @@ function mockGateways() {
           currency: r.currency ?? "BDT",
           card_type: "VISA-Test Bank",
           card_no: "432155******3964",
-          risk_level: "0",
+          risk_level: r.risk ?? "0",
         })),
       });
     }
@@ -157,11 +158,17 @@ medusaIntegrationTestRunner({
       let gw: ReturnType<typeof mockGateways>;
       let container: MedusaContainer;
       let owner: { authorization: string };
+      /** Every warning and error the backend logged in this test. */
+      let logged: () => string[];
 
       beforeEach(async () => {
         container = getContainer();
         gw = mockGateways();
         resetBkashTokens();
+        resetRateLimits();
+        const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+        const spies = [jest.spyOn(logger, "error"), jest.spyOn(logger, "warn")];
+        logged = () => spies.flatMap((s) => s.mock.calls.map((c) => String(c[0])));
         await seedRoles(container);
         owner = (await staffUser(container, "owner")).headers;
       });
@@ -479,6 +486,75 @@ medusaIntegrationTestRunner({
           expect(await cart.session()).toBeUndefined();
         });
 
+        it("paid but never confirmed, then another method: staff are told to refund", async () => {
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const ref = (await cart.session()).data.ref!;
+          // The shopper paid, closed the tab, came back and chose cash on delivery.
+          gw.sslRows.set(ref, [{ status: "VALID", amount: cart.total }]);
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect(logged()).toContainEqual(
+            expect.stringMatching(new RegExp(`REFUND NEEDED BY HAND.*${cart.total} BDT.*${ref}`)),
+          );
+          expect((await cart.complete()).type).toBe("order");
+        });
+
+        it("a session dropped while the gateway does not answer is logged; an unpaid one is not", async () => {
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const unpaid = (await cart.session()).data.ref!;
+          await cart.startPayment(SSL_PROVIDER);
+          expect(logged().join("\n")).not.toContain(unpaid);
+
+          const ref = (await cart.session()).data.ref!;
+          gw.down = true;
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect(logged()).toContainEqual(
+            expect.stringMatching(
+              new RegExp(`session closed without an order, reference ${ref}: check the merchant`),
+            ),
+          );
+        });
+
+        it("a risky payment places the order and warns staff", async () => {
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const ref = (await cart.session()).data.ref!;
+          gw.sslRows.set(ref, [{ status: "VALID", amount: cart.total, risk: "1" }]);
+          expect((await cart.complete()).type).toBe("order");
+          expect(logged()).toContainEqual(
+            expect.stringContaining(`RISKY PAYMENT, check before shipping, reference ${ref}`),
+          );
+        });
+
+        it("a session whose amount is not the cart total never completes the cart", async () => {
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const s = await cart.session();
+          gw.sslRows.set(s.data.ref!, [{ status: "VALID", amount: cart.total }]);
+          // Cannot happen through the Store API (Medusa drops the session when the total
+          // changes); this is the second lock.
+          await container.resolve(Modules.PAYMENT).updatePaymentSession({
+            id: s.id,
+            amount: Number(cart.total) - 1000,
+            currency_code: "bdt",
+            data: s.data,
+          });
+          expect((await cart.complete()).type).toBe("refused");
+        });
+
+        it("starting gateway payments is limited per cart; cash on delivery is not", async () => {
+          const cart = await openCart();
+          for (let i = 0; i < 5; i++) {
+            expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
+          }
+          expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(429);
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          // Another cart from the same address still has room (10 per address).
+          const other = await openCart();
+          expect((await other.startPayment(SSL_PROVIDER)).status).toBe(200);
+        });
+
         describe("IPN", () => {
           const ipn = (fields: Record<string, string>) =>
             api.post("/hooks/payment/sslcommerz_default", new URLSearchParams(fields).toString(), {
@@ -539,6 +615,13 @@ medusaIntegrationTestRunner({
             for (let i = 0; i < 20 && (await orderOf(cart.cartId)); i++) await sleep(500);
             expect(await orderOf(cart.cartId)).toBeUndefined();
             expect((await cart.session()).status).toBe("pending");
+          });
+
+          it("is limited per transaction", async () => {
+            const fields = { status: "VALID", tran_id: "1".repeat(26) };
+            for (let i = 0; i < 5; i++) expect((await ipn(fields)).status).toBe(200);
+            expect((await ipn(fields)).status).toBe(429);
+            expect((await ipn({ ...fields, tran_id: "2".repeat(26) })).status).toBe(200);
           });
         });
       });
@@ -602,6 +685,18 @@ medusaIntegrationTestRunner({
           // A new payment can be started for the same cart.
           expect((await cart.startPayment(BKASH_PROVIDER)).status).toBe(200);
           expect(gw.bkash.size).toBe(2);
+        });
+
+        it("dropping a session the shopper approved never takes their money", async () => {
+          const cart = await openCart();
+          await cart.startPayment(BKASH_PROVIDER);
+          const [paymentId] = [...gw.bkash.keys()];
+          gw.bkash.get(paymentId!)!.approved = true;
+          // Approved on bKash's page, then another method: the payment is only looked at.
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect(gw.bkash.get(paymentId!)!.executed).toBe(0);
+          expect(gw.requests.some((r) => r.url.endsWith("/query/payment"))).toBe(true);
+          expect(logged().join("\n")).not.toContain("REFUND NEEDED");
         });
 
         it("bKash not answering: the payment stays open and is confirmed on the next check", async () => {

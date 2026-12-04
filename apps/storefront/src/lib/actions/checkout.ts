@@ -68,10 +68,58 @@ async function finish(orderId: string, pickup: boolean, locale: "en" | "bn"): Pr
   redirect(localePath(routes.orderConfirmed, locale));
 }
 
+type Completion =
+  | { orderId: string }
+  /** The gateway has not confirmed the payment: Medusa's "was not authorized with the provider". */
+  | { pending: true }
+  /** Anything else (stock, a changed cart, our own server): the shopper may already have paid. */
+  | { problem: string };
+
+/** Medusa's answers while the gateway has not said "paid", or another request is completing. */
+const NOT_AUTHORIZED = /not authorized with the provider|already being completed/i;
+
+/** Completes a cart that went to a gateway; the backend asks the gateway before it does. */
+async function completeGatewayCart(cartId: string): Promise<Completion> {
+  try {
+    const result = await medusa().store.cart.complete(cartId, {}, await backendClientHeaders());
+    if (result.type === "order") return { orderId: result.order.id };
+    // Medusa answers 200 with the cart only for payment-authorization errors.
+    return { pending: true };
+  } catch (err) {
+    if (!(err instanceof FetchError)) throw err;
+    return NOT_AUTHORIZED.test(err.message) ? { pending: true } : { problem: err.message };
+  }
+}
+
+const hasPendingGatewayPayment = (cart: {
+  payment_collection?: { payment_sessions?: { provider_id: string; status: string }[] } | null;
+}) =>
+  (cart.payment_collection?.payment_sessions ?? []).some(
+    (s) => s.status === "pending" && onlinePaymentCode(s.provider_id),
+  );
+
 export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promise<PlaceOrderState> {
   const parsed = parseCheckout(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
   const v = parsed.value;
+
+  // Back from a gateway and ordering again: the first payment may have gone through without
+  // being confirmed (closed tab, slow gateway). Ask once more before anything replaces that
+  // payment, so nobody pays twice for one cart.
+  let paid: string | undefined;
+  try {
+    const cart = await getCart();
+    if (cart && hasPendingGatewayPayment(cart)) {
+      const completion = await completeGatewayCart(cart.id);
+      if ("orderId" in completion) paid = completion.orderId;
+    }
+  } catch (err) {
+    console.error("place order: could not re-check a pending payment", err);
+  }
+  if (paid) {
+    const pickup = (await cookies()).get(PAY_COOKIE)?.value === "pickup";
+    return finish(paid, pickup, v.locale);
+  }
 
   let done: { orderId: string; pickup: boolean };
   try {
@@ -176,7 +224,9 @@ export type ConfirmPaymentState =
   /** The gateway has not confirmed the payment (yet): the shopper may check again. */
   | { status: "pending" }
   /** Nothing is waiting for a payment here. */
-  | { status: "none" };
+  | { status: "none" }
+  /** The order could not be placed for another reason; the shopper may have paid. Staff follow up. */
+  | { status: "problem" };
 
 /**
  * The shopper is back from the payment gateway (#210). Nothing from the gateway's return URL is
@@ -216,14 +266,21 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
   if (!before) return { status: "none" };
   if (before === "failed") return { status: "failed" };
 
-  let orderId: string | undefined;
-  try {
-    const result = await sdk.store.cart.complete(cartId, {}, headers);
-    if (result.type === "order") orderId = result.order.id;
-  } catch (err) {
-    // Medusa answers 4xx while the gateway has not confirmed the payment.
-    if (!(err instanceof FetchError)) throw err;
+  const completion = await completeGatewayCart(cartId);
+  if ("problem" in completion) {
+    // Not "the gateway has not confirmed": the shopper may have paid and still has no order.
+    // Staff find this line and the payment in the merchant panel (docs/runbooks/online-payments.md).
+    console.error(
+      `[payments] cart ${cartId}: paid at gateway? completion failed: ${completion.problem}`,
+    );
+    return { status: "problem" };
   }
-  if (!orderId) return { status: (await waiting()) === "pending" ? "pending" : "failed" };
-  return finish(orderId, jar.get(PAY_COOKIE)?.value === "pickup", locale === "bn" ? "bn" : "en");
+  if ("pending" in completion) {
+    return { status: (await waiting()) === "pending" ? "pending" : "failed" };
+  }
+  return finish(
+    completion.orderId,
+    jar.get(PAY_COOKIE)?.value === "pickup",
+    locale === "bn" ? "bn" : "en",
+  );
 }

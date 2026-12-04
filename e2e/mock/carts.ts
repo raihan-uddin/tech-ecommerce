@@ -24,7 +24,7 @@ type Cart = {
   shipping_option_id?: string;
   provider_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
-  gateway?: "unpaid" | "paid";
+  gateway?: "unpaid" | "paid" | "problem";
   payment_collection_id?: string;
   email?: string;
   shipping_address?: Json;
@@ -245,13 +245,14 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
   }
 
   // Test hook: the client switched the gateway on (this cart only). Body: {state: "unpaid" |
-  // "paid"} = what the gateway answers when the backend asks about this cart's payment.
+  // "paid"} = what the gateway answers when the backend asks about this cart's payment;
+  // "problem" = the cart cannot be completed for a reason that is not the payment.
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
     return run((body) => {
       const c = carts.get(gateway[1]!);
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
-      c.gateway = body.state === "paid" ? "paid" : "unpaid";
+      c.gateway = body.state === "paid" || body.state === "problem" ? body.state : "unpaid";
       json(res, 200, { gateway: c.gateway });
     });
   }
@@ -500,9 +501,11 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
               ? "Pay at showroom is only available with store pickup."
               : c.provider_id === COD && pickup
                 ? "Cash on delivery is only available with home delivery."
-                : c.provider_id === GATEWAY && c.gateway !== "paid"
-                  ? "Session was not authorized with the provider."
-                  : null;
+                : c.provider_id === GATEWAY && c.gateway === "problem"
+                  ? "The payment does not match the cart total. Please start the payment again."
+                  : c.provider_id === GATEWAY && c.gateway !== "paid"
+                    ? "Session was not authorized with the provider."
+                    : null;
       if (error) return json(res, 400, { type: "not_allowed", message: error });
       for (const l of c.items) {
         if (l.quantity > stockOf(l.variant_id)!.stock) {

@@ -11,17 +11,36 @@ import { routes } from "../../lib/routes.ts";
 const TRIES = 3;
 const WAIT_MS = 3000;
 
+type Status = ConfirmPaymentState["status"] | "checking";
+const VARIANT = { pending: "warning", problem: "warning", failed: "error", none: "info" } as const;
+const TEXT = {
+  pending: "payPending",
+  problem: "payProblem",
+  failed: "payFailed",
+  none: "payNone",
+} as const;
+
 /**
  * The shopper is back from the payment gateway. Asks the server to confirm the payment of the
  * cart in this browser; on success the server sends the browser to the order confirmation.
+ * `phone` is the shop's hotline from business settings, shown when staff must follow up.
  */
-export function PaymentReturn({ locale }: { locale: "en" | "bn" }) {
+export function PaymentReturn({
+  locale,
+  phone,
+}: {
+  locale: "en" | "bn";
+  phone?: string | undefined;
+}) {
   const t = useTranslations("checkout");
-  const [status, setStatus] = useState<ConfirmPaymentState["status"] | "checking">("checking");
+  const [status, setStatus] = useState<Status>("checking");
+  /** "Back to checkout" while the payment is unknown warns first: paying again charges twice. */
+  const [leaving, setLeaving] = useState(false);
   const [, startTransition] = useTransition();
 
   const check = useCallback(() => {
     setStatus("checking");
+    setLeaving(false);
     startTransition(async () => {
       let result: ConfirmPaymentState = { status: "pending" };
       try {
@@ -54,23 +73,19 @@ export function PaymentReturn({ locale }: { locale: "en" | "bn" }) {
           {t("payChecking")}
         </p>
       ) : (
-        <Alert
-          variant={status === "pending" ? "warning" : status === "failed" ? "error" : "info"}
-          live
-        >
-          {status === "pending"
-            ? t("payPending")
-            : status === "failed"
-              ? t("payFailed")
-              : t("payNone")}
+        <Alert variant={VARIANT[status]} live>
+          {t(TEXT[status])}
+          {status === "problem" && phone ? <> {t("payProblemCall", { phone })}</> : null}
         </Alert>
       )}
-      {status === "pending" ? (
+      {status === "pending" || status === "problem" ? (
         <div className="flex flex-wrap gap-3">
           <Button onClick={check}>{t("payCheckAgain")}</Button>
-          <ButtonLink href={checkout} variant="secondary">
-            {t("payBack")}
-          </ButtonLink>
+          {status === "pending" && !leaving ? (
+            <Button variant="secondary" onClick={() => setLeaving(true)}>
+              {t("payBack")}
+            </Button>
+          ) : null}
         </div>
       ) : status === "failed" ? (
         <ButtonLink href={checkout} className="self-start">
@@ -84,6 +99,16 @@ export function PaymentReturn({ locale }: { locale: "en" | "bn" }) {
         >
           {t("payCart")}
         </ButtonLink>
+      ) : null}
+      {status === "pending" && leaving ? (
+        <Alert variant="warning" live>
+          <span className="flex flex-col items-start gap-3">
+            {t("payBackWarn")}
+            <ButtonLink href={checkout} variant="secondary">
+              {t("payBackAnyway")}
+            </ButtonLink>
+          </span>
+        </Alert>
       ) : null}
     </section>
   );

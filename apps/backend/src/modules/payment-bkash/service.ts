@@ -37,8 +37,9 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
     });
   }
 
-  protected async check(cfg: GatewayConfig, data: SessionData): Promise<Verdict> {
-    return settlePayment(bkashConfig(cfg), String(data.payment_id), String(data.amount));
+  /** Settling executes the payment (takes the money); looking only queries it. */
+  protected async check(cfg: GatewayConfig, data: SessionData, settle: boolean): Promise<Verdict> {
+    return settlePayment(bkashConfig(cfg), String(data.payment_id), String(data.amount), settle);
   }
 
   /** bKash's checkout has no server notification: the shopper's return starts the check. */

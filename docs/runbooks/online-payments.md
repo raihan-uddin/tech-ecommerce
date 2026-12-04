@@ -48,9 +48,14 @@ Search the backend log for `[payments]`.
 | `could not start a payment` | The gateway did not answer or refused the keys | Check the keys and the mode. The shopper was not charged. |
 | `payment check failed` | The gateway did not answer when we asked | Nothing. The shopper can press **Check again**; SSLCOMMERZ's notification also retries. |
 | `PAID WITH A DIFFERENT AMOUNT OR CURRENCY` | The gateway reports a payment that does not match the order | No order was placed. Look up the reference in the merchant panel and refund or call the customer. |
-| `REFUND NEEDED BY HAND` | A paid order was cancelled or could not be created | Send the money back from the merchant panel. Nothing is refunded automatically. |
+| `REFUND NEEDED BY HAND` | A paid order was cancelled or could not be created, or a shopper paid and then chose another method or changed the cart | Send the money back from the merchant panel. Nothing is refunded automatically. |
+| `session closed without an order, reference X: check the merchant panel` | A started payment was dropped (another method chosen, cart changed) while the gateway did not answer, so we do not know whether it was paid | Look up the reference in the merchant panel. Refund it if it was paid. |
+| `cart <id>: paid at gateway? completion failed: <message>` (storefront log) | The shopper came back from the gateway and the order could not be placed for a reason other than "not paid yet" (out of stock, changed cart, server error). They were told the payment is safe and that we will contact them | Find the cart's payment in the merchant panel. If it was paid, call the customer: place the order by hand or refund. |
+| `RISKY PAYMENT, check before shipping, reference X` | SSLCOMMERZ flagged the payment (`risk_level` 1). The order was placed | Call the customer before shipping. |
 
-**Money in the merchant panel without an order** can happen when a shopper pays and then never returns while the notification also fails, or changes the cart in another tab while paying. Compare the merchant panel with the orders once a day while volumes are low, and refund from the panel.
+**Money in the merchant panel without an order** can still happen when a shopper pays and then never returns while the notification also fails. Compare the merchant panel with the orders once a day while volumes are low, and refund from the panel.
+
+**Limits on requests** (per 15 minutes): 10 gateway payments started per address and 5 per cart; 60 SSLCOMMERZ notifications per address and 5 per transaction. A shopper over the limit sees "could not reach the payment provider" and can still pay cash on delivery. A refused bKash login is not retried for 10 minutes; saving corrected keys retries at once.
 
 ## Limits at launch
 

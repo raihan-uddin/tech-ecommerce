@@ -77,6 +77,8 @@ async function grantToken(cfg: BkashConfig, key: string): Promise<string> {
     body: JSON.stringify({ app_key: cfg.app_key, app_secret: cfg.app_secret }),
   });
   if (res.statusCode !== "0000" || typeof res.id_token !== "string") {
+    // bKash answered and said no: asking again at once only burns the two grants an hour.
+    refused.set(refusalKey(cfg), Date.now() + REFUSAL_SEC * 1000);
     throw new GatewayError(`bKash refused the keys (code ${String(res.statusCode).slice(0, 10)})`);
   }
   const ttl = Math.max(60, (Number(res.expires_in) || 3600) - EXPIRY_MARGIN_SEC);
@@ -90,7 +92,19 @@ async function grantToken(cfg: BkashConfig, key: string): Promise<string> {
   return token.id_token;
 }
 
+// A refused grant is remembered for ten minutes (per process), for exactly these keys: saving
+// corrected keys in admin tries again at once. A grant that got no answer is not remembered.
+const REFUSAL_SEC = 600;
+const refused = new Map<string, number>();
+const refusalKey = (cfg: BkashConfig) =>
+  createHash("sha256")
+    .update([cfg.mode, cfg.username, cfg.password, cfg.app_key, cfg.app_secret].join("|"))
+    .digest("hex");
+
 async function idToken(cfg: BkashConfig): Promise<string> {
+  if ((refused.get(refusalKey(cfg)) ?? 0) > Date.now()) {
+    throw new GatewayError("bKash refused these keys a few minutes ago; not asking again yet");
+  }
   const key = tokenKey(cfg);
   const cached = await cachedToken(key);
   if (cached) return cached.id_token;
@@ -106,6 +120,7 @@ async function idToken(cfg: BkashConfig): Promise<string> {
 /** Test helper: forget every cached token. */
 export function resetBkashTokens() {
   memory.clear();
+  refused.clear();
 }
 
 // --- Payments ----------------------------------------------------------------------------
@@ -160,6 +175,8 @@ export async function createPayment(cfg: BkashConfig, p: BkashPayment) {
   return { payment_id: res.paymentId, redirect_url: url };
 }
 
+const NOT_PAID = new Set(["initiated", "expired", "declined", "cancelled", "canceled", "failed"]);
+
 export type BkashVerdict =
   { state: "paid"; data: Record<string, unknown> } | { state: "mismatch" | "failed" };
 
@@ -173,27 +190,33 @@ export async function settlePayment(
   cfg: BkashConfig,
   paymentId: string,
   amount: string,
+  /** false = only ask (a session being thrown away must never take the shopper's money). */
+  execute = true,
 ): Promise<BkashVerdict> {
   /** What execute itself said: undefined when it did not answer (it may still go through). */
   let executed: Record<string, unknown> | undefined;
-  try {
-    executed = await call(cfg, "/payment/execute", { paymentId });
-  } catch (err) {
-    if (!(err instanceof GatewayError)) throw err;
+  if (execute) {
+    try {
+      executed = await call(cfg, "/payment/execute", { paymentId });
+    } catch (err) {
+      if (!(err instanceof GatewayError)) throw err;
+    }
   }
   const q = await call(cfg, "/query/payment", { paymentId });
   if (q.paymentId === paymentId && q.transactionStatus === "Completed") {
     if (q.currency !== "BDT" || !sameAmount(q.amount, amount)) return { state: "mismatch" };
     return { state: "paid", data: { trx_id: q.trxId, paid_amount: q.amount } };
   }
-  // "Initiated" after execute refused: the payment was cancelled or failed, its id cannot be
+  // Not completed after execute refused: the payment was cancelled or failed, its id cannot be
   // used again, and the shopper starts a new one. Only then is it safe to call it failed: when
   // execute did not answer, or said Completed, the money may have moved, so we ask again later.
+  // bKash's documents name only "Initiated" here; the other words are final states its other
+  // products use, accepted in case this API reports them. An unknown status stays open.
+  // When only looking, nothing was executed here, so a not-completed payment took no money.
   if (
     q.paymentId === paymentId &&
-    q.transactionStatus === "Initiated" &&
-    executed &&
-    executed.transactionStatus !== "Completed"
+    NOT_PAID.has(String(q.transactionStatus).toLowerCase()) &&
+    (!execute || (executed && executed.transactionStatus !== "Completed"))
   ) {
     return { state: "failed" };
   }

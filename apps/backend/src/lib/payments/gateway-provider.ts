@@ -48,6 +48,9 @@ export type StartInput = {
   shopper: Record<string, unknown>;
 };
 
+/** How long deleting a session waits for the gateway: the shopper is waiting on the cart. */
+const DELETE_CHECK_MS = 5_000;
+
 const SESSION_PREFIX = "payses_";
 export const sessionRef = (sessionId: string) => sessionId.replace(SESSION_PREFIX, "");
 export const sessionIdOf = (ref: string) => SESSION_PREFIX + ref;
@@ -74,8 +77,15 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
 
   /** Opens the payment at the gateway; returns session data with `redirect_url`. */
   protected abstract start(cfg: GatewayConfig, input: StartInput): Promise<SessionData>;
-  /** Asks the gateway about the session's payment. Throws GatewayError when it cannot answer. */
-  protected abstract check(cfg: GatewayConfig, data: SessionData): Promise<Verdict>;
+  /**
+   * Asks the gateway about the session's payment. Throws GatewayError when it cannot answer.
+   * `settle` false = only look: never do anything that could take the shopper's money.
+   */
+  protected abstract check(
+    cfg: GatewayConfig,
+    data: SessionData,
+    settle: boolean,
+  ): Promise<Verdict>;
 
   async initiatePayment(input: InitiatePaymentInput): Promise<InitiatePaymentOutput> {
     const cfg = await gatewayConfig(this.slug);
@@ -116,13 +126,19 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
       this.logger.error(`[payments] ${this.slug}: keys are missing, a payment cannot be checked`);
     } else {
       try {
-        verdict = await this.check(cfg, data);
+        verdict = await this.check(cfg, data, true);
       } catch (err) {
         if (!(err instanceof GatewayError)) throw err;
         this.logger.warn(`[payments] ${this.slug}: payment check failed: ${err.message}`);
       }
     }
     if (verdict.state === "paid") {
+      // SSLCOMMERZ flags some payments (risk_level 1): the order is placed, staff look first.
+      if (String(verdict.data.risk_level) === "1") {
+        this.logger.warn(
+          `[payments] ${this.slug}: RISKY PAYMENT, check before shipping, reference ${String(data.ref)}`,
+        );
+      }
       return { status: PaymentSessionStatus.CAPTURED, data: { ...data, ...verdict.data } };
     }
     if (verdict.state === "mismatch") {
@@ -172,8 +188,41 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     if (input.data?.paid_amount) this.refundByHand(input.data, String(input.data.paid_amount));
     return { data: input.data ?? {} };
   }
+  /**
+   * Medusa deletes a session when the shopper picks another method or changes the cart. If they
+   * had already paid on the gateway's page (and came back without the payment being confirmed),
+   * that money would vanish without a trace, so the gateway is asked once more, briefly and
+   * without settling anything. Paid, or no answer: staff are told in the log. Never throws.
+   */
   async deletePayment(input: DeletePaymentInput): Promise<DeletePaymentOutput> {
-    return { data: input.data ?? {} };
+    const data = input.data ?? {};
+    if (typeof data.ref === "string" && typeof data.amount === "string") {
+      try {
+        const cfg = await gatewayConfig(this.slug);
+        if (!cfg) throw new GatewayError("keys are missing");
+        const verdict = await Promise.race([
+          this.check(cfg, data, false),
+          new Promise<never>((_, reject) =>
+            setTimeout(
+              () => reject(new GatewayError("no answer in time")),
+              DELETE_CHECK_MS,
+            ).unref(),
+          ),
+        ]);
+        if (verdict.state === "paid" || verdict.state === "mismatch") {
+          this.refundByHand(
+            data,
+            verdict.state === "paid" ? String(verdict.data.paid_amount) : "?",
+          );
+        }
+      } catch (err) {
+        this.logger.error(
+          `[payments] ${this.slug}: session closed without an order, reference ${data.ref}: ` +
+            `check the merchant panel (${err instanceof GatewayError ? err.message : "check failed"})`,
+        );
+      }
+    }
+    return { data };
   }
   async retrievePayment(input: RetrievePaymentInput): Promise<RetrievePaymentOutput> {
     return { data: input.data ?? {} };
