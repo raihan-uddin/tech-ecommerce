@@ -27,6 +27,9 @@ export const FONT = {
  */
 export const TEXT = [
   { name: "display", figmaStyle: "Display", size: 40, leading: 48, weight: 700, bn: 56 },
+  // Home hero titles: desktop slide (198:11) and the mobile banner (198:10563, 22 px extra bold).
+  { name: "hero", figmaStyle: null, size: 44, leading: 50, weight: 700, bn: 62 },
+  { name: "hero-sm", figmaStyle: null, size: 22, leading: 27, weight: 800, bn: 34 },
   { name: "h1", figmaStyle: "H1", size: 32, leading: 40, weight: 700, bn: 46 },
   { name: "h2", figmaStyle: "H2", size: 24, leading: 32, weight: 700, bn: 36 },
   { name: "h3", figmaStyle: "H3", size: 18, leading: 26, weight: 600, bn: 28 },
@@ -51,6 +54,9 @@ export const RADIUS = {
   xl: 12,
   "2xl": 16,
   "3xl": 20,
+  // Home hero (Figma 198:8 slider and side banners; 211:4303 mobile product photo).
+  hero: 18,
+  "hero-photo": 14,
   full: 9999,
 } as const;
 

@@ -127,6 +127,13 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
     source: { figma: "surface/dark-2" },
     use: "Footer bottom row",
   },
+  {
+    name: "surface-hero",
+    tailwind: "surface-hero",
+    source: { value: "#0B1830" },
+    use: "Home hero slider and side banner base (198:8, 198:38)",
+    note: RAW,
+  },
   // text (Tailwind: fg-*, so classes read text-fg-muted rather than text-text-muted)
   {
     name: "text-primary",
@@ -157,6 +164,13 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
     tailwind: "fg-inverse-muted",
     source: { value: "#CBD5E1" },
     use: "Subtitles and secondary text on dark surfaces",
+    note: RAW,
+  },
+  {
+    name: "text-inverse-subtle",
+    tailwind: "fg-inverse-subtle",
+    source: { value: "#94A3B8" },
+    use: "Inactive tab labels on dark surfaces (hero slide tabs 198:24)",
     note: RAW,
   },
   // borders (Tailwind: line-*)
