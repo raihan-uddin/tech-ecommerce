@@ -128,6 +128,11 @@
     ]
   },
   "seed": {
+    "support": {
+      "returnPolicySummary": { "en": "7-day replacement policy", "bn": "7 দিনের রিপ্লেসমেন্ট পলিসি" },
+      "returnPeriodDays": 7,
+      "surveyArea": { "en": "Dhaka city & nearby", "bn": "ঢাকা শহর ও আশপাশে" }
+    },
     "contact": {
       "phone": "01832-298761",
       "address": {
