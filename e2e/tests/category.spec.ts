@@ -416,7 +416,20 @@ test("mobile filter sheet: handle, 24 px title, red Clear all, Reset and Show re
   const show = sheet.getByRole("button", { name: /^Show \d+ results$/ });
   expect((await reset.boundingBox())!.height).toBe(50);
   expect((await show.boundingBox())!.height).toBe(48);
+  // Focus lands on the heading, never on the destructive "Clear all" (#977 review).
+  await expect(sheet.getByRole("heading", { name: "Filters" })).toBeFocused();
+  await expect(clear).not.toBeFocused();
+  // Tab reaches the keyboard-only Close button, which closes and returns focus to the opener.
+  const close = sheet.getByRole("button", { name: "Close", exact: true });
+  for (let i = 0; i < 5 && !(await close.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("button", { name: "Filters (1)" })).toBeFocused();
   // Esc closes (the design has no close button).
+  await page.getByRole("button", { name: "Filters (1)" }).click();
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
   await page.getByRole("button", { name: "Filters (1)" }).click();

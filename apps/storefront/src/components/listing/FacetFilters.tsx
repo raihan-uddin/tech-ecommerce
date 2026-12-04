@@ -502,6 +502,9 @@ export function FilterSheet({
   clearHref: string;
 }) {
   const [open, setOpen] = useState(false);
+  // Focus the sheet's heading on open, so its name is announced and "Clear all" (which drops every
+  // filter) is never the element under a first Enter press (#977 review).
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const [changed, setChanged] = useState(false);
   const heading = "text-body font-semibold text-fg-primary";
   return (
@@ -525,12 +528,18 @@ export function FilterSheet({
         onClose={() => setOpen(false)}
         title={labels.title}
         closeLabel={labels.close}
+        initialFocus={titleRef}
         className="gap-3.5!"
         header={(titleId) => (
           <>
             <span aria-hidden="true" className="h-1 w-10 shrink-0 rounded-full bg-line-strong" />
             <div className="flex items-start justify-between gap-3">
-              <h2 id={titleId} className="text-h2 text-fg-primary">
+              <h2
+                id={titleId}
+                ref={titleRef}
+                tabIndex={-1}
+                className="text-h2 text-fg-primary outline-none"
+              >
                 {labels.title}
               </h2>
               <a
