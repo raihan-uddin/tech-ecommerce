@@ -213,6 +213,18 @@ export function hideLoaderMetadata(
   next();
 }
 
+/** Invoice PDFs: 30 per staff member and 120 per IP in 15 minutes. */
+const invoiceLimit = (name: string) =>
+  rateLimit({
+    name,
+    windowSec: 900,
+    perIp: 120,
+    perIdentifier: 30,
+    identifiers: (req) => [
+      (req as MedusaRequest & { auth_context?: { actor_id?: string } }).auth_context?.actor_id,
+    ],
+  });
+
 export default defineMiddlewares({
   routes: [
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
@@ -240,18 +252,13 @@ export default defineMiddlewares({
     {
       matcher: "/admin/invoices",
       methods: ["GET"],
-      middlewares: [
-        rateLimit({
-          name: "admin-invoices",
-          windowSec: 900,
-          perIp: 120,
-          perIdentifier: 30,
-          identifiers: (req) => [
-            (req as MedusaRequest & { auth_context?: { actor_id?: string } }).auth_context
-              ?.actor_id,
-          ],
-        }),
-      ],
+      middlewares: [invoiceLimit("admin-invoices")],
+    },
+    // The single invoice has the same details: the same bound, counted on its own.
+    {
+      matcher: "/admin/orders/:id/invoice.pdf",
+      methods: ["GET"],
+      middlewares: [invoiceLimit("admin-invoice")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
     // Customer phone numbers: search by local or +880 form, and save staff-typed numbers the
