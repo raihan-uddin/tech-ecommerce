@@ -19,6 +19,8 @@ export interface QuantityStepperProps {
   onChange?: (value: number) => void;
   /** Form field name: renders a hidden input carrying the value. */
   name?: string;
+  /** "lg": the product-page stepper, 117 x 46 with a 35 px value box (198:3442). */
+  size?: "md" | "lg";
   className?: string;
 }
 
@@ -37,6 +39,7 @@ export function QuantityStepper({
   disabled = false,
   onChange,
   name,
+  size = "md",
   className,
 }: QuantityStepperProps) {
   const [inner, setInner] = useState(defaultValue);
@@ -92,7 +95,10 @@ export function QuantityStepper({
         aria-disabled={disabled || undefined}
         aria-live="polite"
         onKeyDown={onKeyDown}
-        className="min-w-8 px-1 text-center text-body font-semibold text-fg-primary tabular-nums focus-visible:outline-2 focus-visible:outline-focus-ring rounded-xs"
+        className={cx(
+          "px-1 text-center text-body font-semibold text-fg-primary tabular-nums focus-visible:outline-2 focus-visible:outline-focus-ring rounded-xs",
+          size === "lg" ? "min-w-8.75 py-3" : "min-w-8",
+        )}
       >
         {current}
       </div>

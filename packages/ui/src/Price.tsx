@@ -107,3 +107,72 @@ export function PriceBlock({
     </dl>
   );
 }
+
+export type PriceBoxesProps = PriceBlockProps & {
+  /** Caption under the card price ("Card price"). */
+  cardNote?: ReactNode;
+  /** One more box after the prices (the bulk "Get a quote" box); style it with `priceBoxClass`. */
+  children?: ReactNode;
+};
+
+// Shape shared by the product-page price boxes (198:3405): 98 high, radius 10, padding 14.
+// Stacked on phones, where each box is as tall as its text.
+const boxShape = "flex flex-col gap-1 rounded-lg border p-3.5 text-left md:min-h-24.5";
+
+/** A neutral price box (regular price, bulk quote): page tint with the default border. */
+export const priceBoxClass = `${boxShape} border-line-default bg-surface-page`;
+
+/**
+ * Product page price boxes (T-03 198:3405): cash / online price on the accent tint, then the
+ * regular (card) price when the product has one, then the caller's extra box.
+ */
+export function PriceBoxes({
+  cash,
+  card,
+  cashLabel,
+  cardLabel,
+  cardNote,
+  muted = false,
+  className,
+  children,
+  compareAt,
+  compareAtLabel,
+}: PriceBoxesProps) {
+  const label = "text-caption font-semibold text-fg-secondary";
+  const showOld = !muted && compareAt !== undefined && compareAt > cash;
+  return (
+    <div className={cx("grid grid-cols-1 gap-2.5 md:grid-cols-3", className)}>
+      <dl className="contents">
+        <div className={cx(boxShape, "border-brand-accent bg-brand-accent-soft")}>
+          <dt className={label}>{cashLabel}</dt>
+          <dd
+            className={cx(
+              "text-h4 tabular-nums",
+              muted ? "text-fg-muted" : "text-brand-accent-text",
+            )}
+          >
+            {formatPrice(cash)}
+          </dd>
+          {showOld ? (
+            <dd className="text-caption text-fg-muted tabular-nums">
+              <s>
+                <span className="sr-only">{compareAtLabel}: </span>
+                {formatPrice(compareAt)}
+              </s>
+            </dd>
+          ) : null}
+        </div>
+        {card !== undefined && card > 0 ? (
+          <div className={priceBoxClass}>
+            <dt className={label}>{cardLabel}</dt>
+            <dd className={cx("text-h4 tabular-nums", muted ? "text-fg-muted" : "text-fg-primary")}>
+              {formatPrice(card)}
+            </dd>
+            {cardNote ? <dd className="text-caption text-fg-muted">{cardNote}</dd> : null}
+          </div>
+        ) : null}
+      </dl>
+      {children}
+    </div>
+  );
+}
