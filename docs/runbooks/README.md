@@ -15,6 +15,7 @@ Short step lists for running one client installation. Design and background: `in
 | [search-reindex.md](search-reindex.md) | After a deploy or import, or when search shows stale products |
 | [rotate-secrets.md](rotate-secrets.md) | Someone leaves, a secret may have leaked, or once a year |
 | [order-emails.md](order-emails.md) | Customers or staff say order emails do not arrive |
+| [courier-api.md](courier-api.md) | Switching Pathao or Steadfast booking on or off; a booking fails |
 | [cloudflare-access.md](cloudflare-access.md) | Giving or removing admin access; staff cannot open the admin |
 
 ## Rules that apply to every runbook

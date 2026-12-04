@@ -4,8 +4,11 @@ import {
   codCallBody,
   codCalls,
   codStatus,
+  COURIER_STATUS,
   courierName,
+  courierStatus,
   courierToSave,
+  defaultCourier,
   customerNote,
   isCodOrder,
   isPickupOrder,
@@ -144,6 +147,27 @@ describe("customerNote", () => {
     expect(customerNote({ note: "   " })).toBeNull();
     expect(customerNote({ note: 5, locale: "en" })).toBeNull();
     expect(customerNote(null)).toBeNull();
+  });
+});
+
+describe("courier API booking (order page)", () => {
+  const list = [
+    { code: "pathao", name: "Pathao", tracking_url_template: null },
+    { code: "steadfast", name: "Steadfast", tracking_url_template: null, api: true },
+  ];
+  it("opens on the first courier bookable by API; unchanged when none is switched on", () => {
+    expect(defaultCourier(list)).toBe("steadfast");
+    expect(defaultCourier(list.map((c) => ({ ...c, api: false })))).toBe("pathao");
+    expect(defaultCourier([])).toBe("");
+  });
+  it("shows the courier's status only for a parcel booked by API", () => {
+    expect(courierStatus({ id: "f1", metadata: { courier: "Pathao" } })).toBeNull();
+    expect(
+      courierStatus({
+        id: "f1",
+        metadata: { courier_booking: { status: "in_transit", raw_status: "In_Transit" } },
+      }),
+    ).toEqual({ label: COURIER_STATUS.in_transit, raw: "In_Transit" });
   });
 });
 

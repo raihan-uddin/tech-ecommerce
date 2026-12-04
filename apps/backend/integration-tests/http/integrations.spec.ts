@@ -48,6 +48,8 @@ medusaIntegrationTestRunner({
         expect(list.data.integrations).toEqual([
           expect.objectContaining({ slug: "email", name: expect.any(String), configured: true }),
           expect.objectContaining({ slug: "ga4", configured: false }),
+          expect.objectContaining({ slug: "pathao", configured: false }),
+          expect.objectContaining({ slug: "steadfast", configured: false }),
         ]);
         const one = await call("get", "/admin/integrations/email", headers);
         for (const res of [saved, list, one]) {
