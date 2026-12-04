@@ -295,12 +295,12 @@ test("/account: signed out goes to login and back; shows the customer; sign out"
   await page.waitForURL((u) => u.pathname === "/account");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Karim");
   await expect(page.locator("main")).toContainText(phone);
-  // Issue 788: the header says "My account" on a cached page too; its HTML is the signed-out one.
+  // Issue 788: the header says "My Account" on a cached page too; its HTML is the signed-out one.
   expect(await flagCookie(page)).toMatchObject({ value: "1", httpOnly: false });
   expect(await (await page.request.get("/")).text()).toContain(">Sign in<");
   await page.goto("/");
   const entry = await accountEntry(page, isMobile);
-  await expect(entry).toContainText("My account");
+  await expect(entry).toContainText("My Account");
   await expect(entry).toHaveAttribute("href", "/account");
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -329,7 +329,7 @@ test("/bn/account: Bangla, and a stale session cookie does not loop", async ({
   ]);
   await page.goto("/bn/account");
   await page.waitForURL((u) => u.pathname === "/bn/account/login");
-  // Issue 788: the ended session's flag goes too, so the header stops saying "My account".
+  // Issue 788: the ended session's flag goes too, so the header stops saying "My Account".
   await expect.poll(() => flagCookie(page)).toBeUndefined();
   await signIn(page, phone, PASSWORD, L.bn);
   await page.waitForURL((u) => u.pathname === "/bn/account");

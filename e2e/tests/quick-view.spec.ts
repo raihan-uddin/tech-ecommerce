@@ -62,7 +62,7 @@ test.describe("desktop", () => {
     await page.getByRole("button", { name: `Quick view: ${TITLE}` }).click();
     await page
       .getByRole("dialog", { name: TITLE })
-      .getByRole("button", { name: "Add to cart" })
+      .getByRole("button", { name: "Add to Cart" })
       .click();
     await expect(page.getByRole("heading", { name: "Your cart (1)" })).toBeVisible();
     await expect(page.getByRole("dialog", { name: TITLE })).toHaveCount(0);
@@ -81,8 +81,8 @@ test.describe("desktop", () => {
     await page.getByRole("button", { name: `Quick view: ${title}` }).click();
     const dialog = page.getByRole("dialog", { name: title });
     await expect(dialog.getByText("Out of stock")).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Add to cart" })).toHaveCount(0);
-    await expect(dialog.getByRole("button", { name: "Buy now" })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Add to Cart" })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Buy Now" })).toHaveCount(0);
     await expect(dialog.getByRole("link", { name: /View full details/ })).toBeVisible();
   });
 });

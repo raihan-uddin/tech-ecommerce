@@ -55,7 +55,7 @@ test("featured: indexable only, in stock first, out-of-stock without discount ba
   await page.goto("/");
   // The first tab's panel (the other tabs' panels are hidden).
   const grid = page
-    .getByRole("region", { name: "Featured products" })
+    .getByRole("region", { name: "Featured Products" })
     .getByRole("tabpanel")
     .getByTestId("product-grid");
   const states = await grid
@@ -83,12 +83,12 @@ test("product tabs: first tab server-rendered, tabs switch by click and arrow ke
   expect(html).toContain('data-testid="product-grid"');
 
   await page.goto("/");
-  const region = page.getByRole("region", { name: "Featured products" });
+  const region = page.getByRole("region", { name: "Featured Products" });
   const tabs = region.getByRole("tab");
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
   // New arrivals: nothing out of stock.
-  await region.getByRole("tab", { name: "New arrivals" }).click();
-  await expect(region.getByRole("tab", { name: "New arrivals" })).toHaveAttribute(
+  await region.getByRole("tab", { name: "New Arrivals" }).click();
+  await expect(region.getByRole("tab", { name: "New Arrivals" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
