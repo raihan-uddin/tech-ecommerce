@@ -43,6 +43,11 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   t("brand-accent-text", "surface-card", "price on card"),
   t("brand-accent-text", "brand-accent-soft", "accent badge"),
   t("text-secondary", "brand-accent-soft", "cash price box label (198:3407)"),
+  t(
+    "text-muted",
+    "brand-accent-soft",
+    "former price and out-of-stock price in the cash box (198:3409)",
+  ),
   t("brand-on-primary", "brand-primary", "primary button label"),
   t("brand-on-accent", "brand-accent", "buy button label"),
   t("brand-on-highlight", "brand-highlight", "highlight badge label"),

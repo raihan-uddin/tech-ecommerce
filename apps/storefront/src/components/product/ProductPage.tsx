@@ -545,6 +545,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               facebook: t("shareFacebook"),
               copy: t("copyLink"),
               copied: t("linkCopied"),
+              copyManually: t("copyManually"),
+              newTab: t("newTab"),
+              link: t("productLink"),
             }}
           />
         </div>
