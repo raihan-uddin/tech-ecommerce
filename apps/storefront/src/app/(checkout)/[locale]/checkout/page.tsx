@@ -1,5 +1,5 @@
 import { Breadcrumb } from "@technova/ui";
-import { IconUser } from "@technova/ui/icons";
+import { IconLock, IconUser } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -95,7 +95,10 @@ export default async function CheckoutPage({ params }: Props) {
   return (
     <>
       <CheckoutHeader locale={locale} step={1} />
-      <main id="main" className="mx-auto flex w-full max-w-page flex-col gap-5 px-gutter py-5">
+      <main
+        id="main"
+        className="mx-auto flex w-full max-w-page flex-col gap-4 px-gutter py-4 md:gap-5 md:py-5 md:max-lg:px-4.25"
+      >
         <div className="hidden md:block">
           <Breadcrumb
             label={tCategory("breadcrumb")}
@@ -106,7 +109,10 @@ export default async function CheckoutPage({ params }: Props) {
             ]}
           />
         </div>
-        <h1 className="text-h2 text-fg-primary lg:sr-only">{t("title")}</h1>
+        <h1 className="flex items-center gap-2 text-h3 text-fg-primary md:text-h2 lg:sr-only">
+          <IconLock size={16} className="text-brand-primary-text md:hidden" />
+          {t("title")}
+        </h1>
         <div className="lg:hidden">
           <CheckoutSteps
             label={tCart("steps")}
@@ -117,6 +123,7 @@ export default async function CheckoutPage({ params }: Props) {
               tCart("stepDone"),
             ]}
             current={1}
+            mobileChips
           />
         </div>
         {!account.signedIn && accountsLive ? (

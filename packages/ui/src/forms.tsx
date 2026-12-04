@@ -20,7 +20,14 @@ interface FieldProps {
   error?: ReactNode;
   /** Hide the label visually but keep it for screen readers. */
   hideLabel?: boolean;
+  /**
+   * A 34 px box on tablets only (md to lg; checkout TT-04 259:35018). Phones keep the 44 px
+   * tap target and desktop the usual box.
+   */
+  tabletDense?: boolean;
 }
+
+const tabletDenseClass = "md:max-lg:py-1.5";
 
 function useFieldIds(id?: string) {
   const auto = useId();
@@ -122,6 +129,7 @@ export function Input({
   prefix,
   suffix,
   compact = false,
+  tabletDense = false,
   id,
   className,
   disabled,
@@ -159,6 +167,7 @@ export function Input({
           className={cx(
             "min-h-11 w-full min-w-0 bg-transparent outline-none placeholder:text-fg-muted disabled:cursor-not-allowed md:min-h-0",
             compact ? "py-2.75" : "py-3",
+            tabletDense && tabletDenseClass,
           )}
           {...rest}
         />
@@ -197,6 +206,7 @@ export function Select({
   options,
   placeholder,
   variant = "field",
+  tabletDense = false,
   id,
   className,
   disabled,
@@ -237,6 +247,7 @@ export function Select({
             inline
               ? "truncate py-2 pr-8 pl-3 max-md:absolute max-md:inset-x-0 max-md:-inset-y-1 max-md:py-0"
               : "min-h-11 py-3 pr-10 pl-3.5 md:min-h-0",
+            tabletDense && tabletDenseClass,
           )}
           {...rest}
         >
