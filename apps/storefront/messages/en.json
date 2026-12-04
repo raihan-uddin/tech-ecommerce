@@ -525,8 +525,12 @@
   },
   "order": {
     "title": "Order confirmed",
+    "confirmedShort": "Order confirmed!",
     "thanks": "Thank you, {name}! Your order is placed.",
     "number": "Order #{number}",
+    "trackerLabel": "Order progress",
+    "trackOrder": "Track Order",
+    "downloadInvoice": "Download Invoice (PDF)",
     "codPay": "Please pay {amount} in cash when you receive your order.",
     "showroomPay": "Please pay {amount} at the showroom when you collect your order.",
     "paidOnline": "Paid online",
