@@ -39,13 +39,17 @@ export function parseQuery(raw: string | string[] | undefined): string {
 
 /** One index query, or null when Meilisearch is not configured or fails (logged). */
 async function queryIndex(query: IndexQuery): Promise<IndexResult | null> {
-  const { MEILISEARCH_HOST: host, MEILISEARCH_SEARCH_KEY: key } = serverEnv();
+  const {
+    MEILISEARCH_HOST: host,
+    MEILISEARCH_SEARCH_KEY: key,
+    MEILISEARCH_INDEX: indexUid,
+  } = serverEnv();
   if (!host || !key) return null;
   try {
     // Main query + one facet-only query per applied facet group (disjunctive counts).
     const extra = facetQueries(query);
     const queries = [searchBody(query), ...extra.map((e) => e.body)].map((q) => ({
-      indexUid: "products",
+      indexUid,
       ...q,
     }));
     const res = await fetch(`${host.replace(/\/$/, "")}/multi-search`, {
