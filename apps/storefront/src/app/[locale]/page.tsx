@@ -5,7 +5,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { connection } from "next/server";
 import { CategoryIcon } from "../../components/CategoryIcon.tsx";
 import { serviceHighlights } from "../../components/highlights.ts";
-import { Hero, type HeroBanner } from "../../components/home/Hero.tsx";
+import { Hero, type HeroBanner, type HeroSlide } from "../../components/home/Hero.tsx";
 import { PromoBanners, type PromoBanner } from "../../components/home/PromoBanners.tsx";
 import { TrustStrip } from "../../components/home/TrustStrip.tsx";
 import { ProductGrid } from "../../components/ProductGrid.tsx";
@@ -26,10 +26,13 @@ import {
   type CardProduct,
   type ProductRecord,
 } from "../../lib/catalog/products.ts";
+import { heroPick, slideLinkExists, type HeroPick } from "../../lib/catalog/hero.ts";
+import { contentPaths, hasContentPage, type ContentSlug } from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings, pickL10n } from "../../lib/data/settings.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
+import { lowestPrices } from "../../lib/search.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
@@ -96,10 +99,46 @@ async function categoryRows(categories: CategoryRecord[]) {
   );
 }
 
+// Hero slides and side banners (issue 879): how many of a category's products are read for its
+// lowest price and photo. Enough for every category of the current catalogue.
+const HERO_SCAN = 300;
+
+/** The lowest price and a product photo of each hero category (client.json `home`), by handle. */
+async function heroPicks(categories: CategoryRecord[]): Promise<Map<string, HeroPick>> {
+  const handles = new Set([...site.heroSlides, ...site.heroBanners].map((h) => h.category));
+  const picks = await Promise.all(
+    categories
+      .filter((c) => handles.has(c.handle))
+      .map(async (c): Promise<[string, HeroPick]> => {
+        const ids = descendantIds(categories, c.id);
+        const all: ProductRecord[] = [];
+        let complete = false;
+        for (let offset = 0; offset < HERO_SCAN; offset += PAGE) {
+          const { products, count } = await listProducts({ categoryIds: ids, limit: PAGE, offset });
+          all.push(...products);
+          if (offset + PAGE >= count) {
+            complete = true;
+            break;
+          }
+        }
+        return [c.handle, heroPick(all.map(toCardProduct), complete)];
+      }),
+  );
+  // The exact lowest price from the index when it is configured; the scan's price otherwise.
+  const exact = await lowestPrices(picks.map(([h]) => h));
+  return new Map(
+    picks.map(([h, pick]): [string, HeroPick] => [
+      h,
+      exact?.has(h) ? { ...pick, from: exact.get(h) ?? null } : pick,
+    ]),
+  );
+}
+
 async function load() {
   try {
     const [categories, products] = await Promise.all([listCategories(), featuredCandidates()]);
-    return { categories, products, rows: await categoryRows(categories) };
+    const [rows, hero] = await Promise.all([categoryRows(categories), heroPicks(categories)]);
+    return { categories, products, rows, hero };
   } catch (err) {
     if (!(err instanceof MedusaUnavailableError)) throw err;
     // Backend down or not configured: render per request instead of caching this state
@@ -144,11 +183,70 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const name = pickL10n(settings?.trading_name, locale) || site.name;
   const tree = data ? buildCategoryTree(data.categories, locale) : [];
   const top = tree[0];
-  const banners: HeroBanner[] = tree.slice(1, 3).map((c) => ({
-    eyebrow: t("bannerEyebrow"),
-    title: c.name,
-    cta: { label: t("bannerCta"), href: href(c.path, locale) },
-  }));
+  const nodes = tree.flatMap((c) => [c, ...c.children]);
+  const node = (handle: string) => nodes.find((c) => c.handle === handle);
+  const l10n = (v: { en: string; bn?: string | undefined }) => pickL10n(v, locale) ?? v.en;
+  const opt = (v?: { en: string; bn?: string | undefined }) => (v ? l10n(v) : undefined);
+  // Slides and side banners from client.json `home` (a category this catalogue lacks is left out);
+  // without them, one slide for the whole shop and the next two top-level categories.
+  const presetSlides = site.heroSlides.flatMap((s): HeroSlide[] => {
+    const c = node(s.category);
+    if (!c) return [];
+    const pick = data?.hero.get(s.category);
+    return [
+      {
+        tab: l10n(s.tab),
+        eyebrow: opt(s.eyebrow),
+        title: l10n(s.title),
+        subtitle: opt(s.subtitle),
+        from: pick?.from,
+        priceNote: opt(s.priceNote),
+        photo: pick?.photo,
+        cta: { label: l10n(s.cta), href: href(c.path, locale) },
+        // Only to a page this client has (an info page without text has no route).
+        secondary:
+          s.secondary &&
+          slideLinkExists(s.secondary.path, contentPaths, (slug) =>
+            hasContentPage(slug as ContentSlug, locale),
+          )
+            ? { label: l10n(s.secondary.label), href: href(s.secondary.path, locale) }
+            : undefined,
+      },
+    ];
+  });
+  const slides: HeroSlide[] = presetSlides.length
+    ? presetSlides
+    : [
+        {
+          tab: top?.name ?? "",
+          eyebrow: t("heroEyebrow"),
+          title: t("heroTitle", { store: site.name }),
+          subtitle: t("heroSubtitle"),
+          cta: top
+            ? { label: t("heroCta", { category: top.name }), href: href(top.path, locale) }
+            : { label: t("viewAll"), href: href("/", locale) },
+        },
+      ];
+  const presetBanners = site.heroBanners.flatMap((b): HeroBanner[] => {
+    const c = node(b.category);
+    return c
+      ? [
+          {
+            eyebrow: opt(b.eyebrow),
+            title: l10n(b.title),
+            photo: data?.hero.get(b.category)?.photo,
+            cta: { label: l10n(b.cta), href: href(c.path, locale) },
+          },
+        ]
+      : [];
+  });
+  const banners: HeroBanner[] = presetBanners.length
+    ? presetBanners
+    : tree.slice(1, 3).map((c) => ({
+        eyebrow: t("bannerEyebrow"),
+        title: c.name,
+        cta: { label: t("bannerCta"), href: href(c.path, locale) },
+      }));
   const cards = data ? data.products.map(toCardProduct) : [];
   const grid = (products: CardProduct[]) => (
     <ProductGrid products={products} locale={locale} t={tProduct} />
@@ -222,15 +320,14 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         }),
       )}
       <Hero
-        slide={{
-          eyebrow: t("heroEyebrow"),
-          title: t("heroTitle", { store: site.name }),
-          subtitle: t("heroSubtitle"),
-          cta: top
-            ? { label: t("heroCta", { category: top.name }), href: href(top.path, locale) }
-            : { label: t("viewAll"), href: href("/", locale) },
-        }}
+        slides={slides}
         banners={banners}
+        labels={{
+          tabs: t("heroTabs"),
+          starting: (price) => t("heroStarting", { price }),
+          from: (price, note) =>
+            note ? t("heroFromNote", { price, note }) : t("heroFrom", { price }),
+        }}
       />
 
       {tree.length ? (

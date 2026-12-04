@@ -44,6 +44,87 @@
         "title": { "en": "Hard disks & memory", "bn": "হার্ডডিস্ক ও মেমোরি" },
         "cta": { "en": "Shop storage", "bn": "স্টোরেজ দেখুন" }
       }
+    ],
+    "heroSlides": [
+      {
+        "category": "ip-camera",
+        "tab": { "en": "IP cameras", "bn": "আইপি ক্যামেরা" },
+        "eyebrow": { "en": "IP cameras · HD video", "bn": "আইপি ক্যামেরা · HD ভিডিও" },
+        "title": {
+          "en": "Clear HD video for home and shop",
+          "bn": "বাসা ও দোকানের জন্য পরিষ্কার HD ভিডিও"
+        },
+        "subtitle": {
+          "en": "IP cameras for homes, shops and offices, with official warranty",
+          "bn": "বাসা, দোকান ও অফিসের জন্য আইপি ক্যামেরা, অফিশিয়াল ওয়ারেন্টিসহ"
+        },
+        "priceNote": { "en": "per camera", "bn": "প্রতি ক্যামেরা" },
+        "cta": { "en": "Shop IP cameras", "bn": "আইপি ক্যামেরা দেখুন" },
+        "secondary": {
+          "label": { "en": "Talk to an expert", "bn": "বিশেষজ্ঞের সাথে কথা বলুন" },
+          "path": "/contact"
+        }
+      },
+      {
+        "category": "wifi-camera",
+        "tab": { "en": "Wi-Fi cameras", "bn": "Wi-Fi ক্যামেরা" },
+        "eyebrow": { "en": "Home security", "bn": "বাসার নিরাপত্তা" },
+        "title": { "en": "Wi-Fi cameras for home", "bn": "বাসার জন্য Wi-Fi ক্যামেরা" },
+        "subtitle": { "en": "Watch your home from your phone", "bn": "ফোন থেকেই বাসা দেখুন" },
+        "priceNote": { "en": "per camera", "bn": "প্রতি ক্যামেরা" },
+        "cta": { "en": "Shop Wi-Fi cameras", "bn": "Wi-Fi ক্যামেরা দেখুন" },
+        "secondary": {
+          "label": { "en": "How to buy", "bn": "কীভাবে কিনবেন" },
+          "path": "/how-to-buy"
+        }
+      },
+      {
+        "category": "recorder",
+        "tab": { "en": "NVR & DVR", "bn": "NVR ও DVR" },
+        "eyebrow": { "en": "Recorders", "bn": "রেকর্ডার" },
+        "title": {
+          "en": "Every camera recorded in one place",
+          "bn": "সব ক্যামেরার রেকর্ডিং এক জায়গায়"
+        },
+        "subtitle": {
+          "en": "NVR and DVR recorders for IP and HD cameras",
+          "bn": "IP ও HD ক্যামেরার জন্য NVR ও DVR রেকর্ডার"
+        },
+        "cta": { "en": "Shop recorders", "bn": "রেকর্ডার দেখুন" },
+        "secondary": {
+          "label": { "en": "Talk to an expert", "bn": "বিশেষজ্ঞের সাথে কথা বলুন" },
+          "path": "/contact"
+        }
+      },
+      {
+        "category": "poe-switch",
+        "tab": { "en": "PoE switches", "bn": "PoE সুইচ" },
+        "eyebrow": { "en": "Network", "bn": "নেটওয়ার্ক" },
+        "title": { "en": "Power and data on one cable", "bn": "এক ক্যাবলে পাওয়ার ও ডেটা" },
+        "subtitle": {
+          "en": "PoE switches run your IP cameras without extra adapters",
+          "bn": "বাড়তি অ্যাডাপ্টার ছাড়াই PoE সুইচে আইপি ক্যামেরা চলে"
+        },
+        "cta": { "en": "Shop PoE switches", "bn": "PoE সুইচ দেখুন" },
+        "secondary": {
+          "label": { "en": "How to buy", "bn": "কীভাবে কিনবেন" },
+          "path": "/how-to-buy"
+        }
+      }
+    ],
+    "heroBanners": [
+      {
+        "category": "access-intercom",
+        "eyebrow": { "en": "Access control", "bn": "অ্যাক্সেস কন্ট্রোল" },
+        "title": { "en": "Access control & intercom", "bn": "অ্যাক্সেস কন্ট্রোল ও ইন্টারকম" },
+        "cta": { "en": "Shop access control", "bn": "অ্যাক্সেস কন্ট্রোল দেখুন" }
+      },
+      {
+        "category": "hard-disk-storage",
+        "eyebrow": { "en": "Storage", "bn": "স্টোরেজ" },
+        "title": { "en": "Hard disks for recorders", "bn": "রেকর্ডারের জন্য হার্ডডিস্ক" },
+        "cta": { "en": "Shop hard disks", "bn": "হার্ডডিস্ক দেখুন" }
+      }
     ]
   },
   "seed": {

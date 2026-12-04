@@ -2,6 +2,8 @@ import "server-only";
 import { applyListing, type ListingState } from "./catalog/listing.ts";
 import {
   facetQueries,
+  lowestPrice,
+  lowestPriceQueries,
   NO_FILTERS,
   searchBody,
   toIndexResult,
@@ -11,6 +13,8 @@ import {
 } from "./catalog/meili.ts";
 import { toCardProduct, type ProductRecord } from "./catalog/products.ts";
 import { listProducts, searchProductsByText } from "./data/products.ts";
+import { SAFETY_REVALIDATE_SECONDS } from "./data/store.ts";
+import { tags } from "./data/tags.ts";
 import { serverEnv } from "./env.ts";
 
 // Search and category listings (ADR 0007, modules-and-apis §2.1): the storefront server queries
@@ -70,6 +74,41 @@ async function queryIndex(query: IndexQuery): Promise<IndexResult | null> {
     return result;
   } catch (err) {
     console.error("meilisearch query failed, using the Store API fallback", err);
+    return null;
+  }
+}
+
+/**
+ * The exact lowest price a shopper can pay now in each category (home hero "Starting ৳X"), by
+ * handle: one /multi-search for all of them. null when Meilisearch is not configured or fails;
+ * a category without a buyable product maps to null. Cached like listings (tag `listing`), so
+ * the home page stays static.
+ */
+export async function lowestPrices(
+  handles: readonly string[],
+): Promise<Map<string, number | null> | null> {
+  const {
+    MEILISEARCH_HOST: host,
+    MEILISEARCH_SEARCH_KEY: key,
+    MEILISEARCH_INDEX: indexUid,
+  } = serverEnv();
+  if (!host || !key || !handles.length) return null;
+  try {
+    const res = await fetch(`${host.replace(/\/$/, "")}/multi-search`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify({ queries: lowestPriceQueries(handles, indexUid) }),
+      cache: "force-cache",
+      next: { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const { results } = (await res.json()) as {
+      results: { hits: { price?: number | null; per_metre?: boolean }[] }[];
+    };
+    return new Map(handles.map((h, i) => [h, lowestPrice(results[i]?.hits ?? [])]));
+  } catch (err) {
+    console.error("meilisearch lowest-price query failed, using the Store API scan", err);
     return null;
   }
 }
