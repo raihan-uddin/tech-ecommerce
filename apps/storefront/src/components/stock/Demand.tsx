@@ -440,7 +440,11 @@ export function OutOfStockPanel({
 
       {notify || request ? (
         // Tablets (S-07 252:16522): stock state and price, then Request and Notify me.
-        <div className="fixed inset-x-0 bottom-0 z-30 hidden items-center gap-3 border-t border-line-default bg-surface-card px-gutter pt-3 pb-[max(--spacing(6),env(safe-area-inset-bottom))] md:max-lg:flex">
+        // `data-sticky-oos`: the cookie banner sits above this bar (Consent.tsx).
+        <div
+          data-sticky-oos
+          className="fixed inset-x-0 bottom-0 z-30 hidden items-center gap-3 border-t border-line-default bg-surface-card px-gutter pt-3 pb-[max(--spacing(6),env(safe-area-inset-bottom))] md:max-lg:flex"
+        >
           <p className="flex min-w-0 flex-1 flex-col">
             <span className="text-caption font-semibold text-status-danger-text">{status}</span>
             {price ? (
