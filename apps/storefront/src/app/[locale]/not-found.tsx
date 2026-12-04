@@ -1,18 +1,54 @@
-import { getTranslations } from "next-intl/server";
-import { Link } from "../../i18n/navigation.ts";
+import { getLocale, getTranslations } from "next-intl/server";
+import {
+  StatusPage,
+  statusPrimaryLink,
+  statusSecondaryLink,
+} from "../../components/status/StatusPage.tsx";
+import { statusCategoryPaths, statusLinks } from "../../components/status/links.ts";
+import { buildCategoryTree, href } from "../../lib/catalog/categories.ts";
+import { listCategories } from "../../lib/data/categories.ts";
+import { MedusaUnavailableError } from "../../lib/data/store.ts";
+import { routes } from "../../lib/routes.ts";
+
+async function categoryTree() {
+  try {
+    return buildCategoryTree(await listCategories(), "en");
+  } catch (err) {
+    if (!(err instanceof MedusaUnavailableError)) console.error(err);
+    return [];
+  }
+}
 
 export default async function NotFound() {
-  const t = await getTranslations("notFound");
+  const [t, locale, tree] = await Promise.all([
+    getTranslations("notFound"),
+    getLocale(),
+    categoryTree(),
+  ]);
+  const paths = statusCategoryPaths(tree);
   return (
-    <main id="main" className="mx-auto max-w-page px-gutter py-16">
-      <h1 className="text-h1">{t("title")}</h1>
-      <p className="mt-4 text-fg-secondary">{t("body")}</p>
-      <Link
-        href="/"
-        className="tap-target mt-6 inline-block text-brand-primary-text underline focus-visible:outline-2 focus-visible:outline-focus-ring"
-      >
-        {t("back")}
-      </Link>
-    </main>
+    <StatusPage
+      code={t("code")}
+      title={t("title")}
+      titleMobile={t("titleMobile")}
+      body={t("body")}
+      bodyMobile={t("bodyMobile")}
+      searchAction={href(routes.search, locale)}
+      searchLabel={t("searchLabel")}
+      searchPlaceholder={t("searchPlaceholder")}
+      primary={statusPrimaryLink(href(routes.home, locale), t("home"))}
+      secondary={statusSecondaryLink(href(routes.offers, locale), t("offers"))}
+      links={statusLinks(
+        locale,
+        {
+          cameras: t("cameras"),
+          recorders: t("recorders"),
+          builder: t("builder"),
+          track: t("track"),
+          help: t("help"),
+        },
+        paths,
+      )}
+    />
   );
 }

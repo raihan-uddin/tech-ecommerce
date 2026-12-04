@@ -114,6 +114,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
           <NextIntlClientProvider
             messages={{
               error: messages.error,
+              notFound: messages.notFound,
               header: {
                 cartCountOne: messages.header.cartCountOne,
                 cartCountMany: messages.header.cartCountMany,

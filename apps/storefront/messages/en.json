@@ -157,9 +157,20 @@
     "sun": "Sunday"
   },
   "notFound": {
-    "title": "Page not found",
-    "body": "The page you are looking for does not exist or has moved.",
-    "back": "Back to home"
+    "code": "404",
+    "title": "This page went offline",
+    "titleMobile": "This page doesn't exist",
+    "body": "The link may be broken or the product is no longer available.",
+    "bodyMobile": "The product may be discontinued or the link is wrong. Try searching instead.",
+    "searchLabel": "Search",
+    "searchPlaceholder": "Search for products instead…",
+    "home": "Go to Homepage",
+    "offers": "Browse Offers",
+    "cameras": "IP cameras",
+    "recorders": "Recorders",
+    "builder": "Package Builder",
+    "track": "Track Order",
+    "help": "Help Center"
   },
   "error": {
     "title": "Something went wrong",

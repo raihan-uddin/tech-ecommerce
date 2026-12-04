@@ -100,3 +100,16 @@ export function categoriesWithProducts(
 export function href(path: string, locale: Locale): string {
   return localePath(path, locale);
 }
+
+/** Locale-free path of the category with `handle`, at any depth of the menu tree. */
+export function findCategoryPath(
+  tree: readonly CategoryNode[],
+  handle: string,
+): string | undefined {
+  for (const node of tree) {
+    if (node.handle === handle) return node.path;
+    const child = findCategoryPath(node.children, handle);
+    if (child) return child;
+  }
+  return undefined;
+}

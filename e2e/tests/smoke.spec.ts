@@ -116,12 +116,32 @@ test("unknown pages return a localised 404", async ({ page }) => {
   const en = await page.goto("/no-such-page-xyz");
   expect(en?.status()).toBe(404);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const main = page.locator("#main");
+  const desktop = (page.viewportSize()?.width ?? 0) >= 768;
+  await expect(main.getByRole("heading", { level: 1 })).toContainText(
+    desktop ? "This page went offline" : "This page doesn't exist",
+  );
+  await expect(main.getByText("404", { exact: true })).toBeVisible();
+  await expect(main.getByRole("search")).toBeVisible();
+  await expect(main.getByRole("link", { name: "IP cameras" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Help Center" })).toBeVisible();
+  // The desktop frame has the two buttons and a fifth pill. The mobile frame does not.
+  if (desktop) {
+    await expect(main.getByRole("link", { name: "Go to Homepage" })).toBeVisible();
+    await expect(main.getByRole("link", { name: "Browse Offers" })).toBeVisible();
+    await expect(main.getByRole("link", { name: "Track Order" })).toBeVisible();
+  } else {
+    await expect(main.getByRole("link", { name: "Go to Homepage" })).toHaveCount(0);
+    await expect(main.getByRole("link", { name: "Track Order" })).toHaveCount(0);
+  }
 
   const bn = await page.goto("/bn/no-such-page-xyz");
   expect(bn?.status()).toBe(404);
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(/[ঀ-৿]/);
+  await expect(page.locator("#main").getByRole("heading", { level: 1 })).toContainText(
+    "এই পাতাটি আর নেই",
+  );
+  await expect(page.locator("#main").getByRole("search")).toBeVisible();
 });
 
 // E2E runs on a non-production host (localhost, staging), which must never be indexed.

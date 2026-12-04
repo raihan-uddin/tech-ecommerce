@@ -117,6 +117,9 @@ export function tailwindCss(): string {
     ["--spacing", "0.25rem"],
     ["--spacing-gutter", "var(--tn-gutter)"],
     ["--spacing-section", "var(--tn-section-gap)"],
+    // 404 search (252:60051): 520 wide, 50 tall including the border.
+    ["--container-search", rem(520)],
+    ["--spacing-field", rem(50)],
   ];
   return (
     HEADER("Tailwind v4 theme") +

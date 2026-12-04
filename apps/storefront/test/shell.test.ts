@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCategoryTree,
+  findCategoryPath,
   categoryName,
   descendantIds,
   href,
@@ -72,6 +73,13 @@ describe("buildCategoryTree", () => {
     expect(href("/cctv-camera/ip-camera", "en")).toBe("/cctv-camera/ip-camera");
     expect(href("/cctv-camera/ip-camera", "bn")).toBe("/bn/cctv-camera/ip-camera");
     expect(href("/", "bn")).toBe("/bn");
+  });
+
+  it("finds a category path at any depth", () => {
+    const tree = buildCategoryTree(cats, "en");
+    expect(findCategoryPath(tree, "ip-camera")).toBe("/cctv-camera/ip-camera");
+    expect(findCategoryPath(tree, "recorder")).toBe("/recorder");
+    expect(findCategoryPath(tree, "missing")).toBeUndefined();
   });
 });
 
