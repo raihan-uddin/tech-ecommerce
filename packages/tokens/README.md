@@ -45,3 +45,17 @@ Test page: build, then open `demo/index.html` and switch theme and appearance (n
 2. `src/semantic.ts`: semantic token → Figma variable, plus code-side tokens and contrast fixes (each with a `note`).
 3. `clients/<id>/theme.json` and `themes/templates.json`: theme id → Figma mode, plus per-theme overrides (dark brand text). Client names live only there.
 4. `src/scales.ts`: spacing, radius, shadows, type scale, breakpoints (Figma has no variables for these yet).
+
+## Theme & Layout presets (issue 353)
+
+What a shop may switch in admin is a fixed list, and each choice only overrides a token:
+
+| Switch                 | Choices                                                        | Token                                                                |
+| ---------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Palette                | the themes in `clients/<id>/theme.json` (designed Figma modes) | `data-theme` + that theme's CSS                                      |
+| Card corners           | rounded 12 (default) · sharp 8 · soft 16                       | `--tn-radius-card` → a step of the radius scale                      |
+| Card style             | elevated (default) · flat                                      | `--tn-shadow-card`                                                   |
+| Heading font           | Inter (default) · Poppins · Montserrat                         | `--tn-font-display`, applied to `h1`–`h4`                            |
+| Dark mode for shoppers | off (default) · on                                             | `data-appearance="system"`; a shopper's choice sets `light` / `dark` |
+
+`presetCss({ radius, cardStyle, headingFont })` (`src/presets.ts`) returns the override CSS, and `""` for the defaults, so a shop that changed nothing gets no extra CSS. Poppins and Montserrat (Latin, 600 and 700) are in `fonts.css`; a browser requests a face only when text uses the family. A new palette is a new Figma mode plus an entry in the client's `theme.json`; the build fails if it breaks a WCAG AA text pair, so it cannot reach the admin list.

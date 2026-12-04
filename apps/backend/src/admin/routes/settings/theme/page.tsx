@@ -251,42 +251,40 @@ const ThemePage = () => {
             en: "How the shop looks. Pick from the designs made for this shop; nothing changes until you publish.",
             bn: "দোকান দেখতে কেমন হবে। এই দোকানের জন্য তৈরি ডিজাইন থেকে বেছে নিন; প্রকাশ না করা পর্যন্ত কিছু বদলায় না।",
           }}
-          actions={
-            access.publish && (
-              <>
-                {dirty && (
-                  <Badge size="2xsmall" color="orange" role="status">
-                    {t({ en: "Not published", bn: "প্রকাশ হয়নি" })}
-                  </Badge>
-                )}
-                <Button
-                  variant="secondary"
-                  size="small"
-                  disabled={!dirty || publish.isPending}
-                  onClick={() => setTheme(current)}
-                >
-                  {t({ en: "Undo changes", bn: "পরিবর্তন বাদ দিন" })}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="small"
-                  disabled={same(theme, defaults) || publish.isPending}
-                  onClick={() => setTheme(defaults)}
-                >
-                  {t({ en: "Back to the original look", bn: "আগের মূল চেহারায় ফিরুন" })}
-                </Button>
-                <Button
-                  size="small"
-                  disabled={!dirty}
-                  isLoading={publish.isPending}
-                  onClick={onPublish}
-                >
-                  {t({ en: "Publish", bn: "প্রকাশ করুন" })}
-                </Button>
-              </>
-            )
-          }
         />
+        {access.publish && (
+          <div className="flex flex-wrap items-center justify-end gap-2 px-6 py-3">
+            {dirty && (
+              <Badge size="2xsmall" color="orange" role="status">
+                {t({ en: "Not published", bn: "প্রকাশ হয়নি" })}
+              </Badge>
+            )}
+            <Button
+              variant="secondary"
+              size="small"
+              disabled={!dirty || publish.isPending}
+              onClick={() => setTheme(current)}
+            >
+              {t({ en: "Undo changes", bn: "পরিবর্তন বাদ দিন" })}
+            </Button>
+            <Button
+              variant="secondary"
+              size="small"
+              disabled={same(theme, defaults) || publish.isPending}
+              onClick={() => setTheme(defaults)}
+            >
+              {t({ en: "Back to the original look", bn: "আগের মূল চেহারায় ফিরুন" })}
+            </Button>
+            <Button
+              size="small"
+              disabled={!dirty}
+              isLoading={publish.isPending}
+              onClick={onPublish}
+            >
+              {t({ en: "Publish", bn: "প্রকাশ করুন" })}
+            </Button>
+          </div>
+        )}
         {!access.publish && (
           <div className="px-6 py-3">
             <Help
