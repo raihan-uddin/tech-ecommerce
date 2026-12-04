@@ -14,13 +14,14 @@ const byPrice = (a: CardProduct, b: CardProduct) => (a.price ?? 0) - (b.price ??
  * The "Starting ৳1,180" price and the product photo of a hero slide (Figma 198:13, 206:4355).
  * Only products a shopper can buy now count for the price: in stock (or stock unknown), with a
  * price, and not sold by the metre (a per-metre price would understate every other product).
+ * `complete` = `cards` is the whole category; otherwise a lower price may be unread, so no price.
  */
-export function heroPick(cards: readonly CardProduct[]): HeroPick {
+export function heroPick(cards: readonly CardProduct[], complete = true): HeroPick {
   const buyable = cards
     .filter((c) => c.price !== null && c.stock !== "out_of_stock" && !c.perMetre)
     .sort(byPrice);
   const photo = buyable.find((c) => c.image)?.image ?? cards.find((c) => c.image)?.image ?? null;
-  return { from: buyable[0]?.price ?? null, photo };
+  return { from: complete ? (buyable[0]?.price ?? null) : null, photo };
 }
 
 /**

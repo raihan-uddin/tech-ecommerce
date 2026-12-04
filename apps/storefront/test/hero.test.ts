@@ -44,6 +44,10 @@ describe("heroPick", () => {
       photo: "/o.webp",
     });
   });
+
+  it("no price when the scan stopped before the whole category (a lower price may be unread)", () => {
+    expect(heroPick([card({ price: 900 })], false)).toEqual({ from: null, photo: "/p.webp" });
+  });
 });
 
 describe("slideLinkExists", () => {

@@ -32,6 +32,7 @@ import { listCategories } from "../../lib/data/categories.ts";
 import { listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings, pickL10n } from "../../lib/data/settings.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
+import { lowestPrices } from "../../lib/search.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
@@ -111,15 +112,26 @@ async function heroPicks(categories: CategoryRecord[]): Promise<Map<string, Hero
       .map(async (c): Promise<[string, HeroPick]> => {
         const ids = descendantIds(categories, c.id);
         const all: ProductRecord[] = [];
+        let complete = false;
         for (let offset = 0; offset < HERO_SCAN; offset += PAGE) {
           const { products, count } = await listProducts({ categoryIds: ids, limit: PAGE, offset });
           all.push(...products);
-          if (offset + PAGE >= count) break;
+          if (offset + PAGE >= count) {
+            complete = true;
+            break;
+          }
         }
-        return [c.handle, heroPick(all.map(toCardProduct))];
+        return [c.handle, heroPick(all.map(toCardProduct), complete)];
       }),
   );
-  return new Map(picks);
+  // The exact lowest price from the index when it is configured; the scan's price otherwise.
+  const exact = await lowestPrices(picks.map(([h]) => h));
+  return new Map(
+    picks.map(([h, pick]): [string, HeroPick] => [
+      h,
+      exact?.has(h) ? { ...pick, from: exact.get(h) ?? null } : pick,
+    ]),
+  );
 }
 
 async function load() {

@@ -10,6 +10,7 @@ import { DEFAULT_STATE } from "../src/lib/catalog/listing.ts";
 import {
   facetQueries,
   hitToCard,
+  lowestPriceQueries,
   NO_FILTERS,
   quote,
   searchBody,
@@ -210,5 +211,23 @@ describe("facetGroups", () => {
     expect(groups[1]!.options.map((o) => o.label)).toEqual(["IP"]);
     expect(groups[2]!.options[0]!.label).toBe("4 MP");
     expect(groups[3]!.options.map((o) => o.label)).toEqual(["Yes", "No"]);
+  });
+});
+
+describe("lowestPriceQueries (home hero, issue 879)", () => {
+  it("one query per category: buyable now, cheapest first, one hit", () => {
+    expect(lowestPriceQueries(["ip-camera", 'we"ird'], "products")).toEqual([
+      {
+        indexUid: "products",
+        q: "",
+        filter: 'category_handles = "ip-camera" AND in_stock = true AND call_for_price = false',
+        sort: ["price:asc"],
+        hitsPerPage: 1,
+        attributesToRetrieve: ["price"],
+      },
+      expect.objectContaining({
+        filter: 'category_handles = "we\\"ird" AND in_stock = true AND call_for_price = false',
+      }),
+    ]);
   });
 });
