@@ -337,6 +337,57 @@ test("share: WhatsApp and Facebook links carry the page URL; copy link; Esc clos
   await expect(share).toHaveAttribute("aria-expanded", "false");
 });
 
+// Issue 897 (T-03 198:3466, 198:3482; TM-03 198:11014, 198:11023).
+test("tabs sit in their own card and each panel is a card; phones get chips and edge-to-edge rows", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/uniview-ipc2101-3mp");
+  const section = page.locator("#product-specs");
+  const list = section.getByRole("tablist");
+  const active = section.getByRole("tab", { name: "Specification" });
+  const box = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!;
+  const style = (l: import("@playwright/test").Locator, prop: string) =>
+    l.evaluate((e, name) => getComputedStyle(e).getPropertyValue(name), prop);
+  await expect(section.getByRole("tab")).toHaveText(["Specification", "Description", "Warranty"]);
+  await expect(active).toHaveAttribute("aria-selected", "true");
+  expect(await style(active, "background-color")).toBe("rgb(23, 105, 224)");
+  expect(await style(active, "color")).toBe("rgb(255, 255, 255)");
+  const card = section.getByRole("tabpanel").locator("> div");
+  const row = card.locator("tr").first();
+  // No spec-sheet file and no spec groups in the catalogue: neither the PDF link nor group rows.
+  await expect(section.getByText(/Download spec sheet/)).toHaveCount(0);
+
+  if (isMobile) {
+    // Chips: fully rounded, 11 px label; no card around them. Rows reach the card edge.
+    expect(await style(active, "font-size")).toBe("11px");
+    expect((await box(active)).height).toBe(26);
+    expect(await style(list, "border-top-width")).toBe("0px");
+    expect(await style(card, "border-radius")).toBe("14px");
+    await expect(card.getByRole("heading")).toBeHidden();
+    expect((await box(row)).width).toBe((await box(card)).width - 2);
+    expect((await box(row.locator("th"))).width).toBe(124);
+  } else {
+    expect([(await box(list)).width, (await box(list)).height]).toEqual([876, 58]);
+    expect((await box(active)).height).toBe(40);
+    expect((await box(active)).x - (await box(list)).x).toBe(9);
+    expect((await box(card)).y - ((await box(list)).y + 58)).toBe(24);
+    const heading = card.getByRole("heading", { name: "Specification" });
+    expect(await style(heading, "font-size")).toBe("24px");
+    expect((await box(heading)).x - (await box(card)).x).toBe(25);
+    expect((await box(row)).height).toBe(43);
+    expect((await box(row.locator("th"))).width).toBe(256);
+    expect(await style(row.locator("td"), "font-weight")).toBe("500");
+  }
+
+  // The other panels are cards with their own heading.
+  await section.getByRole("tab", { name: "Description" }).click();
+  await expect(
+    section.getByRole("tabpanel").getByRole("heading", { name: "Description" }),
+  ).toBeVisible();
+  await expect(section.getByRole("tabpanel")).toContainText("sample description");
+});
+
 test("unknown single segment is 404", async ({ request }) => {
   expect((await request.get("/no-such-product-xyz")).status()).toBe(404);
 });
