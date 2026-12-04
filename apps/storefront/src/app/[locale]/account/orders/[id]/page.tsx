@@ -11,6 +11,7 @@ import { storedAddressText } from "../../../../../lib/addresses.ts";
 import { href } from "../../../../../lib/catalog/categories.ts";
 import { hasContentPage } from "../../../../../lib/content.ts";
 import { addressLine, getBusinessSettings } from "../../../../../lib/data/settings.ts";
+import { paidOnline } from "../../../../../lib/order.ts";
 import { timeline, trackingStatus } from "../../../../../lib/orders.ts";
 import { routes } from "../../../../../lib/routes.ts";
 
@@ -47,6 +48,7 @@ export default async function OrderPage({ params }: Props) {
   const number = String(order.display_id);
   const status = trackingStatus(tracking);
   const pickup = tracking.fulfilment === "pickup";
+  const payment = paidOnline(order) ? t("paidOnline") : pickup ? t("showroom") : t("cod");
   const ready = (order.metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
   const steps = timeline(
     tracking,
@@ -75,7 +77,7 @@ export default async function OrderPage({ params }: Props) {
           <p className="text-body text-fg-secondary">
             {t("placedOn", { date: formatDate(order.created_at, locale) })}
             {" · "}
-            {pickup ? t("showroom") : t("cod")}
+            {payment}
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -155,7 +157,7 @@ export default async function OrderPage({ params }: Props) {
           <h2 id="payment" className="text-h3 text-fg-primary">
             {t("payment")}
           </h2>
-          <p className="text-body text-fg-secondary">{pickup ? t("showroom") : t("cod")}</p>
+          <p className="text-body text-fg-secondary">{payment}</p>
           <dl className="flex flex-col gap-1.5 text-body">
             {(
               [

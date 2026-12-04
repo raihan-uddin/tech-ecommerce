@@ -121,6 +121,7 @@ describe("integration connectors (#432)", () => {
     expect(connectorDef("email")).not.toBeNull();
     expect(connectorDef("ga4")).not.toBeNull();
     expect(connectorDef("toString")).toBeNull();
-    expect(connectorDef("bkash")).toBeNull();
+    expect(connectorDef("bkash")).not.toBeNull();
+    expect(connectorDef("nagad")).toBeNull();
   });
 });

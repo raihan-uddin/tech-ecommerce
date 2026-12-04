@@ -14,7 +14,14 @@ import {
 } from "@technova/ui";
 import { IconHome, IconLock, IconPackage, IconTruck } from "@technova/ui/icons";
 import { useTranslations } from "next-intl";
-import { startTransition, useActionState, useState, type FormEvent, type ReactNode } from "react";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Link } from "../../i18n/navigation.ts";
 import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
@@ -38,8 +45,11 @@ export interface CheckoutFormProps {
   pickups: ShippingChoice[];
   /** Showroom address line for the pickup card (from business settings). */
   pickupAddress: string | undefined;
-  /** The payment method per delivery choice (GET /store/carts/:id/payment-methods). */
-  payment: { delivery: PaymentCode | undefined; pickup: PaymentCode | undefined };
+  /**
+   * The payment methods per delivery choice (GET /store/carts/:id/payment-methods), default
+   * first: cash on delivery or pay at showroom, then any online gateway the client switched on.
+   */
+  payment: { delivery: PaymentCode[]; pickup: PaymentCode[] };
   /** Whether the client has a terms / privacy page to link to (lib/content.ts). */
   legalPages: { terms: boolean; privacy: boolean };
   /** The shop's VAT line (issue 627); absent when it charges no VAT. */
@@ -105,6 +115,15 @@ export function CheckoutForm(p: CheckoutFormProps) {
   const [clientErrors, setClientErrors] = useState<CheckoutErrors | null>(null);
   const [method, setMethod] = useState(p.pickups.length && !p.delivery ? p.pickups[0]!.id : "");
   const [district, setDistrict] = useState(p.defaults?.address?.district ?? "");
+  /** The shopper's own pick; until then (and with one method) the first offered is used. */
+  const [pay, setPay] = useState("");
+
+  // An online gateway (#512): the order is placed after paying on the provider's own page.
+  const gatewayUrl = state.status === "redirect" ? state.url : null;
+  useEffect(() => {
+    if (gatewayUrl) window.location.assign(gatewayUrl);
+  }, [gatewayUrl]);
+  const busy = pending || !!gatewayUrl;
 
   const errors = clientErrors ?? (state.status === "invalid" ? state.errors : {});
   const message = (f: CheckoutField) => {
@@ -135,11 +154,12 @@ export function CheckoutForm(p: CheckoutFormProps) {
     : isPickup
       ? (p.pickups.find((o) => o.id === method)?.amount ?? 0)
       : null;
-  const paymentCode = isDelivery ? p.payment.delivery : isPickup ? p.payment.pickup : undefined;
+  const paymentCodes = isDelivery ? p.payment.delivery : isPickup ? p.payment.pickup : [];
+  const paymentCode = paymentCodes.find((c) => c === pay) ?? paymentCodes[0];
   const fees = (amount: number) => (amount ? formatPrice(amount) : t("free"));
 
   const methods: RadioCardOption[] = [
-    ...(p.delivery && p.payment.delivery
+    ...(p.delivery && p.payment.delivery.length
       ? [
           {
             value: "delivery",
@@ -152,7 +172,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
           },
         ]
       : []),
-    ...(p.payment.pickup
+    ...(p.payment.pickup.length
       ? p.pickups.map((o) => ({
           value: o.id,
           title: t("pickup"),
@@ -167,7 +187,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (pending) return;
+    if (busy) return;
     const form = e.currentTarget;
     const fd = new FormData(form);
     const parsed = parseCheckout(fd);
@@ -187,19 +207,21 @@ export function CheckoutForm(p: CheckoutFormProps) {
       ? t("stock")
       : state.status === "error"
         ? t("error")
-        : state.status === "empty"
-          ? t("empty")
-          : Object.keys(errors).length
-            ? t("formError")
-            : null;
+        : state.status === "gateway"
+          ? t("gateway")
+          : state.status === "empty"
+            ? t("empty")
+            : Object.keys(errors).length
+              ? t("formError")
+              : null;
   const total = p.subtotal + (fee ?? 0);
   const place = (className: string) => (
     <Button
       type="submit"
       form={FORM_ID}
       size="lg"
-      loading={pending}
-      disabled={pending}
+      loading={busy}
+      disabled={busy}
       className={className}
     >
       {t("placeOrder")}
@@ -298,17 +320,25 @@ export function CheckoutForm(p: CheckoutFormProps) {
                 hideLegend
                 name="payment"
                 value={paymentCode}
-                options={[
-                  {
-                    value: paymentCode,
-                    title: t(paymentCode),
-                    description: paymentCode === "cod" ? t("codText") : t("showroomText"),
-                    icon: <IconPackage size={20} />,
-                  },
-                ]}
+                onChange={setPay}
+                options={paymentCodes.map((code) => ({
+                  value: code,
+                  title: t(code),
+                  description: t(`${code}Text`),
+                  icon:
+                    code === "cod" || code === "showroom" ? (
+                      <IconPackage size={20} />
+                    ) : (
+                      <IconLock size={20} />
+                    ),
+                }))}
               />
               <Alert variant="info">
-                {paymentCode === "cod" ? t("codNotice") : t("showroomNotice")}
+                {paymentCode === "cod"
+                  ? t("codNotice")
+                  : paymentCode === "showroom"
+                    ? t("showroomNotice")
+                    : t("onlineNotice")}
               </Alert>
             </>
           ) : (

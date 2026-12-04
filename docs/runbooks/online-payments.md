@@ -1,0 +1,67 @@
+# Online payments: SSLCOMMERZ and bKash
+
+**Status:** built and **switched off** (#491). Until a gateway is switched on, checkout offers cash on delivery and pay at showroom only, exactly as before.
+
+## Switch a gateway on
+
+Who: a role with `integrations.keys.edit` (Owner, Developer). Every save is in the activity log, with field names only, never the keys.
+
+1. Get the merchant account from the gateway, in the client's name. Start with the **sandbox** keys.
+2. Admin → Settings → Business & legal → **Integrations** → the gateway's card.
+3. Fill in the keys, set **Mode** to Sandbox, set **Show at checkout** to On, and save.
+4. Place a test order on the storefront and pay with the gateway's test account. Check that the order shows as paid in admin.
+5. Replace the keys with the **live** keys, set Mode to Live, and save. Place one small real order.
+
+To switch it off: set **Show at checkout** to Off and save. The method disappears from checkout at once. A shopper who is already paying still gets their order.
+
+| Gateway | Keys to enter |
+|---|---|
+| SSLCOMMERZ | Store ID, Store password |
+| bKash (tokenised checkout) | Username, Password, App key, App secret |
+
+Keys are stored encrypted in the database. They are never in git or in an env file.
+
+### Server settings (once, by us)
+
+| Variable | Value | Used for |
+|---|---|---|
+| `STOREFRONT_URL` | `https://<domain>` | Where the gateway sends the shopper back to |
+| `BACKEND_PUBLIC_URL` | `https://api.<domain>` | Where SSLCOMMERZ posts its notification (IPN): `/hooks/payment/sslcommerz_default` |
+
+Both are set in `infra/compose.prod.yaml`. If bKash asks for the site's address during onboarding, give it `https://<domain>`.
+
+## How a payment works
+
+1. The shopper picks the gateway at checkout and places the order. The server opens a payment for the **cart total it calculated itself** and sends the shopper to the gateway's page.
+2. The shopper pays there and is sent back to `/checkout/payment/return`.
+3. The server asks the gateway, server to server, about **that cart's own payment**. Only when the gateway says it is paid, for the same amount in BDT, is the order created and marked paid.
+4. If the shopper closes the browser after paying, SSLCOMMERZ's notification does step 3 a few seconds later. bKash only takes the money in step 3, so there is nothing to recover.
+
+Nothing in the return address or in the notification is trusted. They only tell the server to go and ask.
+
+## When something goes wrong
+
+Search the backend log for `[payments]`.
+
+| Log line | Meaning | What to do |
+|---|---|---|
+| `could not start a payment` | The gateway did not answer or refused the keys | Check the keys and the mode. The shopper was not charged. |
+| `payment check failed` | The gateway did not answer when we asked | Nothing. The shopper can press **Check again**; SSLCOMMERZ's notification also retries. |
+| `PAID WITH A DIFFERENT AMOUNT OR CURRENCY` | The gateway reports a payment that does not match the order | No order was placed. Look up the reference in the merchant panel and refund or call the customer. |
+| `REFUND NEEDED BY HAND` | A paid order was cancelled or could not be created, or a shopper paid and then chose another method or changed the cart | Send the money back from the merchant panel. Nothing is refunded automatically. |
+| `session closed without an order, reference X: check the merchant panel` | A started payment was dropped (another method chosen, cart changed) while the gateway did not answer, so we do not know whether it was paid | Look up the reference in the merchant panel. Refund it if it was paid. |
+| `cart <id>: paid at gateway? completion failed: <message>` (storefront log) | The shopper came back from the gateway and the order could not be placed for a reason other than "not paid yet" (out of stock, changed cart, server error). They were told the payment is safe and that we will contact them | Find the cart's payment in the merchant panel. If it was paid, call the customer: place the order by hand or refund. |
+| `RISKY PAYMENT, check before shipping, reference X` | SSLCOMMERZ flagged the payment (`risk_level` 1). The order was placed | Call the customer before shipping. |
+
+**Money in the merchant panel without an order** can still happen when a shopper pays and then never returns while the notification also fails. Compare the merchant panel with the orders once a day while volumes are low, and refund from the panel.
+
+**Limits on requests** (per 15 minutes): 30 gateway payments started per address and 5 per cart; 60 SSLCOMMERZ notifications per address and 5 per transaction. A shopper over the limit sees "could not reach the payment provider" and can still pay cash on delivery. A refused bKash login is not retried for 10 minutes; saving corrected keys retries at once.
+
+## Limits at launch
+
+- **Refunds are manual.** A refund in admin only records it. Send the money from the gateway's merchant panel. (No refunds at launch is the owner's decision; the refund APIs are a follow-up.)
+- No gateway fee line, minimum or maximum amount, district rules or saved cards yet. SSLCOMMERZ itself accepts ৳10 to ৳500,000 per payment.
+- Do not set up discount campaigns inside the SSLCOMMERZ panel: a payment for a different amount is refused.
+- SSLCOMMERZ marks some payments as risky (`risk_level` 1 in the payment's data in admin). Call the customer before shipping those.
+- bKash is built from bKash's API documents (v2) and tested against a mock. Test it with the client's sandbox keys before going live; bKash did not publish the live address in its documents, so confirm it in the go-live email (`tokenized.pay.bka.sh` is used).
+- Nagad is not built (#503).

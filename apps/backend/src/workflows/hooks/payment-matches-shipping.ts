@@ -1,7 +1,9 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
+import type { BigNumberInput } from "@medusajs/framework/types";
 import { paymentShippingError } from "../../lib/payment-rule";
+import { isGatewayProvider, money, sameAmount } from "../../lib/payments/gateways";
 
 /**
  * #625 launch rule, enforced on the server at checkout (the storefront only hides options):
@@ -17,6 +19,8 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
       "shipping_methods.shipping_option_id",
       "payment_collection.payment_sessions.provider_id",
       "payment_collection.payment_sessions.status",
+      "payment_collection.payment_sessions.amount",
+      "total",
     ],
     filters: { id: cart.id },
   });
@@ -24,7 +28,10 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
     | {
         items?: { variant_id: string | null }[];
         shipping_methods?: { shipping_option_id?: string | null }[];
-        payment_collection?: { payment_sessions?: { provider_id: string; status: string }[] };
+        payment_collection?: {
+          payment_sessions?: { provider_id: string; status: string; amount?: BigNumberInput }[];
+        };
+        total?: BigNumberInput;
       }
     | undefined;
   await assertNotCallForPrice(
@@ -52,4 +59,20 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
 
   const error = paymentShippingError(providers, fulfillmentTypes);
   if (error) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, error);
+
+  // An online gateway was asked for the session's amount (#491). Medusa drops a session when the
+  // cart total changes; this is the second lock: a gateway payment never completes a cart whose
+  // total is not exactly that amount.
+  const total = money(row?.total ?? 0);
+  for (const s of row?.payment_collection?.payment_sessions ?? []) {
+    if (s.status === "canceled" || s.status === "error" || !isGatewayProvider(s.provider_id)) {
+      continue;
+    }
+    if (!sameAmount(money(s.amount ?? -1), total)) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "The payment does not match the cart total. Please start the payment again.",
+      );
+    }
+  }
 });

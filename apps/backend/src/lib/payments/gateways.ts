@@ -1,0 +1,76 @@
+import { BigNumber } from "@medusajs/framework/utils";
+import type { BigNumberInput } from "@medusajs/framework/types";
+
+/**
+ * Online payment gateways (#491). `slug` is the connector in the integrations store (keys and
+ * the on/off switch), `provider_id` the Medusa payment provider, `code` what the storefront
+ * shows. A gateway is offered only while its connector is switched on with every key saved.
+ */
+export const GATEWAYS = [
+  { slug: "sslcommerz", provider_id: "pp_sslcommerz_default", code: "sslcommerz" },
+  { slug: "bkash", provider_id: "pp_bkash_default", code: "bkash" },
+] as const;
+
+export type GatewaySlug = (typeof GATEWAYS)[number]["slug"];
+
+export const isGatewayProvider = (providerId: unknown) =>
+  GATEWAYS.some((g) => g.provider_id === providerId);
+
+/** Gateways answer within 30 s by their own docs; the shopper is waiting, so we stop there. */
+export const GATEWAY_TIMEOUT_MS = 30_000;
+
+/**
+ * The gateway could not be reached or answered nonsense. The message never holds a URL, key or
+ * response body (SSLCOMMERZ takes the store password in the query string).
+ */
+export class GatewayError extends Error {}
+
+/** One HTTP call to a gateway; the JSON body whatever the HTTP status. */
+export async function gatewayJson(
+  gateway: string,
+  url: string,
+  init: RequestInit,
+): Promise<Record<string, unknown>> {
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS) });
+  } catch {
+    throw new GatewayError(`${gateway} did not answer`);
+  }
+  try {
+    const body: unknown = await res.json();
+    if (body && typeof body === "object") return body as Record<string, unknown>;
+  } catch {
+    // not JSON: handled below
+  }
+  throw new GatewayError(`${gateway} sent an unreadable answer (HTTP ${res.status})`);
+}
+
+/** The session amount as the gateways want it: "5120.00". */
+export const money = (amount: BigNumberInput) => new BigNumber(amount).numeric.toFixed(2);
+
+/** True when the gateway's amount equals ours to the paisa. Anything unparsable is false. */
+export function sameAmount(theirs: unknown, ours: string): boolean {
+  const a = typeof theirs === "string" || typeof theirs === "number" ? Number(theirs) : NaN;
+  return Number.isFinite(a) && Math.round(a * 100) === Math.round(Number(ours) * 100);
+}
+
+/**
+ * Where the gateway sends the shopper back to. `return` is the storefront page that asks us to
+ * verify the payment; `callback` takes a gateway's form POST and forwards to it. Neither carries
+ * anything we trust: the payment is always checked with the gateway, server to server.
+ */
+export function storefrontUrl(locale: unknown, page: "return" | "callback"): string {
+  const base = (process.env.STOREFRONT_URL || "http://localhost:3000").replace(/\/+$/, "");
+  return `${base}${locale === "bn" ? "/bn" : ""}/checkout/payment/${page}`;
+}
+
+/** Medusa's webhook route for a provider, on the public API host; undefined when not set. */
+export function webhookUrl(providerId: string): string | undefined {
+  const base = process.env.BACKEND_PUBLIC_URL?.replace(/\/+$/, "");
+  return base ? `${base}/hooks/payment/${providerId.replace(/^pp_/, "")}` : undefined;
+}
+
+/** A display string from the shopper for the gateway's page: trimmed, capped, never trusted. */
+export const text = (value: unknown, max: number, fallback: string) =>
+  (typeof value === "string" && value.trim() ? value.trim() : fallback).slice(0, max);

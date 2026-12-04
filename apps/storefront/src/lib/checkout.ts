@@ -8,6 +8,24 @@ export const DELIVERY_DHAKA = "delivery-dhaka";
 export const DELIVERY_OUTSIDE = "delivery-outside-dhaka";
 export const DHAKA_DISTRICT = "dhaka";
 
+/**
+ * Online gateways (#491), by the backend's provider id. The shopper pays on the gateway's own
+ * page before the order exists. None is offered until the client switches it on in admin.
+ */
+export const ONLINE_PAYMENTS = {
+  pp_sslcommerz_default: "sslcommerz",
+  pp_bkash_default: "bkash",
+} as const;
+export type OnlinePaymentCode = (typeof ONLINE_PAYMENTS)[keyof typeof ONLINE_PAYMENTS];
+export type PaymentCode = "cod" | "showroom" | OnlinePaymentCode;
+/** A method this storefront can show (a newer backend may offer one it does not know yet). */
+export const isPaymentCode = (code: string): code is PaymentCode =>
+  code === "cod" || code === "showroom" || Object.values<string>(ONLINE_PAYMENTS).includes(code);
+export const onlinePaymentCode = (providerId: string): OnlinePaymentCode | undefined =>
+  Object.hasOwn(ONLINE_PAYMENTS, providerId)
+    ? ONLINE_PAYMENTS[providerId as keyof typeof ONLINE_PAYMENTS]
+    : undefined;
+
 const MAX_NOTE = 500;
 const MAX_TEXT = 200;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

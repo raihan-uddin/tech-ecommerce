@@ -1,0 +1,744 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
+import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { resetBkashTokens } from "../../src/lib/payments/bkash";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import {
+  COD_PROVIDER,
+  DELIVERY_DHAKA,
+  SHOWROOM_PROVIDER,
+  STORE_PICKUP,
+  seedStore,
+} from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { INTEGRATIONS_MODULE } from "../../src/modules/integrations";
+import type IntegrationsModuleService from "../../src/modules/integrations/service";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+// Online gateways (#491, #494, #500, #506). Both gateways are mocked from their docs
+// (SSLCOMMERZ v4, bKash tokenised checkout v2): no request leaves the test.
+
+const SSL = "https://sandbox.sslcommerz.com";
+const BKASH = "https://tokenized.sandbox.bka.sh/v2/tokenized-checkout";
+const SSL_PROVIDER = "pp_sslcommerz_default";
+const BKASH_PROVIDER = "pp_bkash_default";
+
+// Obviously fake values, built at run time; no real key is ever used in tests.
+const fake = (name: string) => ["test", name, "0".repeat(8)].join("-");
+const SSL_KEYS = { store_id: fake("store"), store_password: fake("storepw") };
+const BKASH_KEYS = {
+  username: fake("user"),
+  password: fake("pw"),
+  app_key: fake("appkey"),
+  app_secret: fake("appsecret"),
+};
+
+type SslRow = { status: string; amount: string; currency?: string; risk?: string };
+
+/** Both gateways as the docs describe them; the test decides what each payment did. */
+function mockGateways() {
+  const realFetch = global.fetch;
+  const gw = {
+    down: false,
+    requests: [] as { url: string; body: string; headers: Record<string, string> }[],
+    /** SSLCOMMERZ: what the transaction query answers per tran_id. */
+    sslRows: new Map<string, SslRow[]>(),
+    /** bKash: payments by id. */
+    bkash: new Map<string, { amount: string; approved: boolean; executed: number }>(),
+    grants: 0,
+  };
+  const json = (body: object) => new Response(JSON.stringify(body), { status: 200 });
+
+  jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (!url.startsWith(SSL) && !url.startsWith(BKASH)) return realFetch(input, init);
+    if (gw.down) throw new TypeError("fetch failed");
+    const body = String(init?.body ?? "");
+    gw.requests.push({ url, body, headers: (init?.headers ?? {}) as Record<string, string> });
+
+    if (url === `${SSL}/gwprocess/v4/api.php`) {
+      const form = new URLSearchParams(body);
+      if (form.get("store_passwd") !== SSL_KEYS.store_password) {
+        return json({ status: "FAILED", failedreason: "Store Credential Error" });
+      }
+      return json({
+        status: "SUCCESS",
+        failedreason: "",
+        sessionkey: "S".repeat(32),
+        GatewayPageURL: `${SSL}/EasyCheckOut/test${form.get("tran_id")}`,
+      });
+    }
+    if (url.startsWith(`${SSL}/validator/api/merchantTransIDvalidationAPI.php`)) {
+      const tranId = new URL(url).searchParams.get("tran_id")!;
+      const rows = gw.sslRows.get(tranId) ?? [{ status: "PROCESSING", amount: "0" }];
+      return json({
+        APIConnect: "DONE",
+        no_of_trans_found: rows.length,
+        element: rows.map((r) => ({
+          tran_id: tranId,
+          val_id: `val-${tranId}`,
+          bank_tran_id: `bank-${tranId}`,
+          status: r.status,
+          amount: r.amount,
+          currency_amount: r.amount,
+          currency_type: r.currency ?? "BDT",
+          currency: r.currency ?? "BDT",
+          card_type: "VISA-Test Bank",
+          card_no: "432155******3964",
+          risk_level: r.risk ?? "0",
+        })),
+      });
+    }
+
+    if (url === `${BKASH}/auth/grant-token`) {
+      gw.grants++;
+      return json({
+        statusCode: "0000",
+        token_type: "Bearer",
+        id_token: fake("id-token"),
+        expires_in: 3600,
+      });
+    }
+    const { paymentId, amount } = JSON.parse(body) as { paymentId?: string; amount?: string };
+    if (url === `${BKASH}/payment/create`) {
+      const id = `TR0011${gw.bkash.size}${Date.now()}`;
+      gw.bkash.set(id, { amount: amount!, approved: false, executed: 0 });
+      return json({
+        paymentId: id,
+        bkashURL: `https://sandbox.payment.bkash.com/?paymentId=${id}&mode=0011`,
+        transactionStatus: "Initiated",
+        amount,
+        currency: "BDT",
+      });
+    }
+    const payment = gw.bkash.get(paymentId!);
+    if (!payment) return json({ externalCode: "2002", errorMessageEn: "Invalid Payment ID" });
+    if (url === `${BKASH}/payment/execute`) {
+      if (++payment.executed > 1) {
+        return json({
+          externalCode: "2062",
+          errorMessageEn: "The payment has already been completed",
+        });
+      }
+      if (!payment.approved)
+        return json({ externalCode: "2056", errorMessageEn: "Invalid Payment State" });
+      return json({
+        paymentId,
+        trxId: "TRX1",
+        transactionStatus: "Completed",
+        amount: payment.amount,
+      });
+    }
+    // Query Payment
+    const done = payment.approved && payment.executed > 0;
+    return json({
+      paymentId,
+      transactionStatus: done ? "Completed" : "Initiated",
+      amount: payment.amount,
+      currency: "BDT",
+      payerAccount: "01770618575",
+      ...(done && { trxId: "TRX1" }),
+    });
+  });
+  return gw;
+}
+
+const clients = loadAllClients();
+
+medusaIntegrationTestRunner({
+  env: { BACKEND_PUBLIC_URL: "https://api.shop.test" },
+  testSuite: ({ api, getContainer }) => {
+    describe("online payment gateways (#491)", () => {
+      let gw: ReturnType<typeof mockGateways>;
+      let container: MedusaContainer;
+      let owner: { authorization: string };
+      /** Every warning and error the backend logged in this test. */
+      let logged: () => string[];
+
+      beforeEach(async () => {
+        container = getContainer();
+        gw = mockGateways();
+        resetBkashTokens();
+        resetRateLimits();
+        const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+        const spies = [jest.spyOn(logger, "error"), jest.spyOn(logger, "warn")];
+        logged = () => spies.flatMap((s) => s.mock.calls.map((c) => String(c[0])));
+        await seedRoles(container);
+        owner = (await staffUser(container, "owner")).headers;
+      });
+      afterEach(() => jest.restoreAllMocks());
+
+      const save = (slug: string, values: Record<string, string>, headers: object = owner) =>
+        api.post(
+          `/admin/integrations/${slug}`,
+          { values },
+          { headers, validateStatus: () => true },
+        );
+      /** The owner switches a gateway on in an installed (seeded) store. */
+      const switchOn = async (slug: string, keys: Record<string, string>) => {
+        await seedStore(container, clients[0]!);
+        const res = await save(slug, { enabled: "on", mode: "sandbox", ...keys });
+        expect(res.status).toBe(200);
+      };
+
+      /** A seeded store and a cart with one product and a shipping method, like the storefront. */
+      async function openCart(option = DELIVERY_DHAKA, client = clients[0]!) {
+        const seeded = await seedStore(container, client);
+        const {
+          result: [product],
+        } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: `Test camera ${Date.now()}`,
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                sales_channels: [{ id: seeded.salesChannelId }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 5000 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const headers = { "x-publishable-api-key": seeded.publishableKey };
+        const created = await api.post(
+          "/store/carts",
+          {
+            region_id: seeded.regionId,
+            email: "shopper@example.test",
+            shipping_address: {
+              first_name: "Test",
+              last_name: "Shopper",
+              address_1: "Road 1",
+              city: "Dhaka",
+              country_code: "bd",
+              phone: "01700000000",
+            },
+            items: [{ variant_id: product!.variants[0]!.id, quantity: 1 }],
+          },
+          { headers },
+        );
+        const cartId: string = created.data.cart.id;
+        const options = await container
+          .resolve(Modules.FULFILLMENT)
+          .listShippingOptions({}, { relations: ["type"] });
+        const {
+          data: { cart },
+        } = await api.post(
+          `/store/carts/${cartId}/shipping-methods`,
+          { option_id: options.find((o) => o.type.code === option)!.id },
+          { headers },
+        );
+        const {
+          data: { payment_collection },
+        } = await api.post("/store/payment-collections", { cart_id: cartId }, { headers });
+
+        const methods = async () =>
+          (await api.get(`/store/carts/${cartId}/payment-methods`, { headers })).data;
+        const startPayment = (provider_id: string, data?: object) =>
+          api.post(
+            `/store/payment-collections/${payment_collection.id}/payment-sessions`,
+            { provider_id, ...(data && { data }) },
+            { headers, validateStatus: () => true },
+          );
+        /** The order, or "refused": Medusa answers 400 while the payment is not authorized. */
+        const complete = async () => {
+          const res = await api.post(
+            `/store/carts/${cartId}/complete`,
+            {},
+            { headers, validateStatus: () => true },
+          );
+          return res.status === 200 && res.data.type === "order"
+            ? (res.data as { type: "order"; order: { id: string } })
+            : { type: "refused" as const, order: undefined };
+        };
+        const session = async () => {
+          const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+            entity: "payment_session",
+            fields: ["id", "status", "data", "provider_id"],
+            filters: { payment_collection_id: payment_collection.id },
+          });
+          return data[0] as { id: string; status: string; data: Record<string, string> };
+        };
+        return {
+          cartId,
+          total: Number(cart.total).toFixed(2),
+          methods,
+          startPayment,
+          complete,
+          session,
+        };
+      }
+
+      const orderPayment = async (orderId: string) => {
+        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["payment_collections.payments.*", "payment_collections.payments.captures.*"],
+          filters: { id: orderId },
+        });
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return ((data[0] as any)?.payment_collections?.[0]?.payments ?? []) as any[];
+      };
+
+      const cod = { provider_id: COD_PROVIDER, code: "cod" };
+      const showroom = { provider_id: SHOWROOM_PROVIDER, code: "showroom" };
+      const ssl = { provider_id: SSL_PROVIDER, code: "sslcommerz" };
+      const bkash = { provider_id: BKASH_PROVIDER, code: "bkash" };
+
+      describe("switched off (the default)", () => {
+        it.each(clients.map((c) => [c.id, c] as const))(
+          "%s: checkout offers COD and pay at showroom only, and a gateway cannot be started",
+          async (_id, client) => {
+            const cart = await openCart(DELIVERY_DHAKA, client);
+            expect(await cart.methods()).toEqual({
+              shipping: "delivery",
+              payment_methods: [cod],
+              by_shipping: { delivery: [cod], pickup: [showroom] },
+            });
+            for (const provider of [SSL_PROVIDER, BKASH_PROVIDER]) {
+              expect((await cart.startPayment(provider)).status).toBeGreaterThanOrEqual(400);
+            }
+            expect(gw.requests).toHaveLength(0);
+            expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+            expect((await cart.complete()).type).toBe("order");
+          },
+        );
+
+        it("keys without the switch, or the switch without keys, change nothing", async () => {
+          const cart = await openCart();
+          await save("sslcommerz", { mode: "sandbox", ...SSL_KEYS });
+          await save("bkash", { enabled: "on", mode: "sandbox" });
+          expect((await cart.methods()).by_shipping).toEqual({
+            delivery: [cod],
+            pickup: [showroom],
+          });
+          expect((await cart.startPayment(SSL_PROVIDER)).status).toBeGreaterThanOrEqual(400);
+          expect((await cart.startPayment(BKASH_PROVIDER)).status).toBeGreaterThanOrEqual(400);
+          expect(gw.requests).toHaveLength(0);
+        });
+      });
+
+      describe("settings", () => {
+        it("only roles with integrations.keys.edit may switch a gateway on; the change is audited without the keys", async () => {
+          const manager = (await staffUser(container, "manager")).headers;
+          expect((await save("sslcommerz", { enabled: "on" }, manager)).status).toBe(403);
+
+          const saved = await save("sslcommerz", { enabled: "on", mode: "sandbox", ...SSL_KEYS });
+          expect(saved.status).toBe(200);
+          expect(saved.data.integration).toMatchObject({ slug: "sslcommerz", configured: true });
+          expect(JSON.stringify(saved.data)).not.toContain(SSL_KEYS.store_password);
+
+          const entries = await container
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ entity_id: "sslcommerz" });
+          expect(entries).toHaveLength(1);
+          expect(entries[0]!.after).toMatchObject({
+            enabled: "on",
+            mode: "sandbox",
+            rotated_fields: ["store_password"],
+          });
+          expect(JSON.stringify(entries)).not.toContain(SSL_KEYS.store_password);
+        });
+      });
+
+      describe("SSLCOMMERZ", () => {
+        beforeEach(async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+        });
+
+        it("is listed after the default method, for delivery and pickup", async () => {
+          const delivery = await openCart();
+          expect(await delivery.methods()).toMatchObject({
+            payment_methods: [cod, ssl],
+            by_shipping: { delivery: [cod, ssl], pickup: [showroom, ssl] },
+          });
+          const pickup = await openCart(STORE_PICKUP);
+          expect((await pickup.methods()).payment_methods).toEqual([showroom, ssl]);
+        });
+
+        it("session → paid at the gateway → order captured; a repeat changes nothing", async () => {
+          const cart = await openCart();
+          const started = await cart.startPayment(SSL_PROVIDER, {
+            locale: "bn",
+            shopper: { name: "Test Shopper", phone: "01700000000" },
+            // A shopper cannot choose the amount or the reference: the server's own are used.
+            amount: "1.00",
+            ref: "SOMEONEELSE",
+          });
+          expect(started.status).toBe(200);
+          const s = await cart.session();
+          const ref = s.id.replace("payses_", "");
+          expect(s.data).toMatchObject({
+            ref,
+            amount: cart.total,
+            redirect_url: `${SSL}/EasyCheckOut/test${ref}`,
+            shopper: null,
+          });
+
+          const init = new URLSearchParams(gw.requests[0]!.body);
+          expect(Object.fromEntries(init)).toMatchObject({
+            total_amount: cart.total,
+            currency: "BDT",
+            tran_id: ref,
+            success_url: "http://localhost:3000/bn/checkout/payment/callback",
+            fail_url: "http://localhost:3000/bn/checkout/payment/callback",
+            cancel_url: "http://localhost:3000/bn/checkout/payment/callback",
+            ipn_url: "https://api.shop.test/hooks/payment/sslcommerz_default",
+            cus_name: "Test Shopper",
+          });
+
+          // Coming back before paying (or opening the return page by hand) places no order.
+          const early = await cart.complete();
+          expect(early.type).toBe("refused");
+          expect((await cart.session()).status).toBe("pending");
+          // ... and tells nobody an order was placed (no confirmation email, no staff alert).
+          const notifications = container.resolve(Modules.NOTIFICATION);
+          await new Promise((r) => setTimeout(r, 1500));
+          expect(await notifications.listNotifications({})).toHaveLength(0);
+
+          gw.sslRows.set(ref, [{ status: "VALID", amount: cart.total }]);
+          const done = await cart.complete();
+          expect(done.type).toBe("order");
+          for (let i = 0; i < 16 && !(await notifications.listNotifications({})).length; i++) {
+            await new Promise((r) => setTimeout(r, 500));
+          }
+          expect(await notifications.listNotifications({})).toEqual([
+            expect.objectContaining({ template: "order-placed" }),
+          ]);
+          const payments = await orderPayment(done.order!.id);
+          expect(payments).toHaveLength(1);
+          expect(payments[0]).toMatchObject({
+            provider_id: SSL_PROVIDER,
+            amount: Number(cart.total),
+          });
+          expect(payments[0].captured_at).toBeTruthy();
+          expect(payments[0].data).toMatchObject({
+            val_id: `val-${ref}`,
+            bank_tran_id: `bank-${ref}`,
+          });
+          // No card number is kept.
+          expect(JSON.stringify(payments)).not.toContain("432155");
+
+          // Refresh, back button, double callback: the same order, one payment, one capture.
+          const again = await cart.complete();
+          expect(again).toMatchObject({ type: "order", order: { id: done.order!.id } });
+          const after = await orderPayment(done.order!.id);
+          expect(after).toHaveLength(1);
+          expect(after[0].captures).toHaveLength(1);
+        });
+
+        it("failed at the gateway: no order, and the shopper can still pay cash on delivery", async () => {
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const ref = (await cart.session()).data.ref!;
+          gw.sslRows.set(ref, [{ status: "FAILED", amount: cart.total }]);
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("error");
+
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect((await cart.complete()).type).toBe("order");
+        });
+
+        it.each([
+          ["a smaller amount", { status: "VALID", amount: "10.00" }],
+          ["another currency", { status: "VALID", amount: "", currency: "USD" }],
+        ])("paid with %s is never accepted", async (_name, row) => {
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const ref = (await cart.session()).data.ref!;
+          gw.sslRows.set(ref, [{ ...row, amount: row.amount || cart.total }]);
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("error");
+        });
+
+        it("gateway timeout: nothing is lost, the payment is confirmed on the next check", async () => {
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const ref = (await cart.session()).data.ref!;
+          gw.sslRows.set(ref, [{ status: "VALID", amount: cart.total }]);
+
+          gw.down = true;
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("pending");
+
+          gw.down = false;
+          expect((await cart.complete()).type).toBe("order");
+        });
+
+        it("a gateway that does not answer cannot start a payment", async () => {
+          const cart = await openCart();
+          gw.down = true;
+          const res = await cart.startPayment(SSL_PROVIDER);
+          expect(res.status).toBeGreaterThanOrEqual(400);
+          expect(JSON.stringify(res.data)).not.toContain(SSL_KEYS.store_password);
+          expect(await cart.session()).toBeUndefined();
+        });
+
+        it("paid but never confirmed, then another method: staff are told to refund", async () => {
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const ref = (await cart.session()).data.ref!;
+          // The shopper paid, closed the tab, came back and chose cash on delivery.
+          gw.sslRows.set(ref, [{ status: "VALID", amount: cart.total }]);
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect(logged()).toContainEqual(
+            expect.stringMatching(new RegExp(`REFUND NEEDED BY HAND.*${cart.total} BDT.*${ref}`)),
+          );
+          expect((await cart.complete()).type).toBe("order");
+        });
+
+        it("a session dropped while the gateway does not answer is logged; an unpaid one is not", async () => {
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const unpaid = (await cart.session()).data.ref!;
+          await cart.startPayment(SSL_PROVIDER);
+          expect(logged().join("\n")).not.toContain(unpaid);
+
+          const ref = (await cart.session()).data.ref!;
+          gw.down = true;
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect(logged()).toContainEqual(
+            expect.stringMatching(
+              new RegExp(`session closed without an order, reference ${ref}: check the merchant`),
+            ),
+          );
+        });
+
+        it("a risky payment places the order and warns staff", async () => {
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const ref = (await cart.session()).data.ref!;
+          gw.sslRows.set(ref, [{ status: "VALID", amount: cart.total, risk: "1" }]);
+          expect((await cart.complete()).type).toBe("order");
+          expect(logged()).toContainEqual(
+            expect.stringContaining(`RISKY PAYMENT, check before shipping, reference ${ref}`),
+          );
+        });
+
+        it("a session whose amount is not the cart total never completes the cart", async () => {
+          const cart = await openCart();
+          await cart.startPayment(SSL_PROVIDER);
+          const s = await cart.session();
+          gw.sslRows.set(s.data.ref!, [{ status: "VALID", amount: cart.total }]);
+          // Cannot happen through the Store API (Medusa drops the session when the total
+          // changes); this is the second lock.
+          await container.resolve(Modules.PAYMENT).updatePaymentSession({
+            id: s.id,
+            amount: Number(cart.total) - 1000,
+            currency_code: "bdt",
+            data: s.data,
+          });
+          expect((await cart.complete()).type).toBe("refused");
+        });
+
+        it("starting gateway payments is limited per cart; cash on delivery is not", async () => {
+          const cart = await openCart();
+          for (let i = 0; i < 5; i++) {
+            expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(200);
+          }
+          expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(429);
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          // Another cart from the same address still has room (30 per address).
+          const other = await openCart();
+          expect((await other.startPayment(SSL_PROVIDER)).status).toBe(200);
+        });
+
+        describe("IPN", () => {
+          const ipn = (fields: Record<string, string>) =>
+            api.post("/hooks/payment/sslcommerz_default", new URLSearchParams(fields).toString(), {
+              headers: { "content-type": "application/x-www-form-urlencoded" },
+              validateStatus: () => true,
+            });
+          const orderOf = async (cartId: string) => {
+            const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+              entity: "order_cart",
+              fields: ["order_id"],
+              filters: { cart_id: cartId },
+            });
+            return (data[0] as { order_id?: string } | undefined)?.order_id;
+          };
+          const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+          /**
+           * Medusa handles a webhook a few seconds after it arrives, and creates the order
+           * before it authorizes the payment (the order is undone when that fails). So "placed"
+           * is an order with a captured payment, and "not placed" is checked after it settled.
+           */
+          const paidOrder = async (cartId: string) => {
+            for (const end = Date.now() + 30_000; Date.now() < end; await sleep(500)) {
+              const orderId = await orderOf(cartId);
+              if (orderId && (await orderPayment(orderId))[0]?.captured_at) return orderId;
+            }
+            return undefined;
+          };
+
+          it("places the order when the shopper never comes back, after asking the gateway", async () => {
+            const cart = await openCart();
+            await cart.startPayment(SSL_PROVIDER);
+            const ref = (await cart.session()).data.ref!;
+            gw.sslRows.set(ref, [{ status: "VALID", amount: cart.total }]);
+
+            expect((await ipn({ status: "VALID", tran_id: ref, amount: cart.total })).status).toBe(
+              200,
+            );
+            const orderId = await paidOrder(cart.cartId);
+            expect(orderId).toBeTruthy();
+            expect(await orderPayment(orderId!)).toHaveLength(1);
+
+            // The shopper's own return afterwards finds the same order.
+            expect(await cart.complete()).toMatchObject({ type: "order", order: { id: orderId } });
+          });
+
+          it("a forged IPN marks nothing paid, and one for an unknown transaction is dropped", async () => {
+            const cart = await openCart();
+            await cart.startPayment(SSL_PROVIDER);
+            const ref = (await cart.session()).data.ref!;
+            // The gateway knows of no payment for this session.
+            expect((await ipn({ status: "VALID", tran_id: ref, amount: cart.total })).status).toBe(
+              200,
+            );
+            expect((await ipn({ status: "VALID", tran_id: "0".repeat(26) })).status).toBe(200);
+            expect((await ipn({ status: "VALID", tran_id: "'; drop table" })).status).toBe(200);
+            // Past Medusa's webhook delay, then until the refused completion has been undone.
+            await sleep(8_000);
+            for (let i = 0; i < 20 && (await orderOf(cart.cartId)); i++) await sleep(500);
+            expect(await orderOf(cart.cartId)).toBeUndefined();
+            expect((await cart.session()).status).toBe("pending");
+          });
+
+          it("is limited per transaction", async () => {
+            const fields = { status: "VALID", tran_id: "1".repeat(26) };
+            for (let i = 0; i < 5; i++) expect((await ipn(fields)).status).toBe(200);
+            expect((await ipn(fields)).status).toBe(429);
+            expect((await ipn({ ...fields, tran_id: "2".repeat(26) })).status).toBe(200);
+          });
+        });
+      });
+
+      describe("bKash", () => {
+        beforeEach(async () => {
+          await switchOn("bkash", BKASH_KEYS);
+        });
+
+        it("create → approved → execute + query → order captured; a repeat changes nothing", async () => {
+          const cart = await openCart();
+          expect((await cart.methods()).payment_methods).toEqual([cod, bkash]);
+          const started = await cart.startPayment(BKASH_PROVIDER, {
+            shopper: { phone: "01700000000" },
+            payment_id: "SOMEONE-ELSES-PAYMENT",
+          });
+          expect(started.status).toBe(200);
+          const s = await cart.session();
+          const [paymentId] = [...gw.bkash.keys()];
+          expect(s.data).toMatchObject({
+            payment_id: paymentId,
+            amount: cart.total,
+            redirect_url: expect.stringContaining("https://sandbox.payment.bkash.com/"),
+          });
+          const create = gw.requests.find((r) => r.url.endsWith("/payment/create"))!;
+          expect(JSON.parse(create.body)).toMatchObject({
+            amount: cart.total,
+            currency: "BDT",
+            intent: "sale",
+            payerReference: "01700000000",
+            merchantInvoiceNumber: s.data.ref,
+            callbackURL: "http://localhost:3000/checkout/payment/return",
+          });
+          expect(create.headers["x-app-key"]).toBe(BKASH_KEYS.app_key);
+
+          gw.bkash.get(paymentId!)!.approved = true;
+          const done = await cart.complete();
+          expect(done.type).toBe("order");
+          const payments = await orderPayment(done.order!.id);
+          expect(payments[0]).toMatchObject({
+            provider_id: BKASH_PROVIDER,
+            amount: Number(cart.total),
+          });
+          expect(payments[0].captured_at).toBeTruthy();
+          expect(payments[0].data).toMatchObject({ trx_id: "TRX1" });
+          // The payer's wallet number is not kept.
+          expect(JSON.stringify(payments)).not.toContain("01770618575");
+
+          const again = await cart.complete();
+          expect(again).toMatchObject({ type: "order", order: { id: done.order!.id } });
+          expect(await orderPayment(done.order!.id)).toHaveLength(1);
+          // One token for the whole flow (bKash allows two grants an hour).
+          expect(gw.grants).toBe(1);
+        });
+
+        it("cancelled on bKash's page: no order, the cart is kept for another try", async () => {
+          const cart = await openCart();
+          await cart.startPayment(BKASH_PROVIDER);
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("error");
+          // A new payment can be started for the same cart.
+          expect((await cart.startPayment(BKASH_PROVIDER)).status).toBe(200);
+          expect(gw.bkash.size).toBe(2);
+        });
+
+        it("dropping a session the shopper approved never takes their money", async () => {
+          const cart = await openCart();
+          await cart.startPayment(BKASH_PROVIDER);
+          const [paymentId] = [...gw.bkash.keys()];
+          gw.bkash.get(paymentId!)!.approved = true;
+          // Approved on bKash's page, then another method: the payment is only looked at.
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect(gw.bkash.get(paymentId!)!.executed).toBe(0);
+          expect(gw.requests.some((r) => r.url.endsWith("/query/payment"))).toBe(true);
+          expect(logged().join("\n")).not.toContain("REFUND NEEDED");
+        });
+
+        it("bKash not answering: the payment stays open and is confirmed on the next check", async () => {
+          const cart = await openCart();
+          await cart.startPayment(BKASH_PROVIDER);
+          const [paymentId] = [...gw.bkash.keys()];
+          gw.bkash.get(paymentId!)!.approved = true;
+
+          gw.down = true;
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("pending");
+
+          gw.down = false;
+          expect((await cart.complete()).type).toBe("order");
+        });
+      });
+
+      it("switching a gateway off hides it and stops new payments", async () => {
+        await switchOn("sslcommerz", SSL_KEYS);
+        const cart = await openCart();
+        expect((await cart.methods()).payment_methods).toEqual([cod, ssl]);
+        await save("sslcommerz", { enabled: "off" });
+        expect((await cart.methods()).payment_methods).toEqual([cod]);
+        expect((await cart.startPayment(SSL_PROVIDER)).status).toBeGreaterThanOrEqual(400);
+      });
+
+      it("keys that cannot be read switch the gateway off; cash on delivery keeps working", async () => {
+        await switchOn("sslcommerz", SSL_KEYS);
+        const cart = await openCart();
+        // E.g. the server's settings encryption key was replaced without the old one.
+        const store = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+        const row = (await store.getRow("sslcommerz"))!;
+        await store.updateIntegrationConnectors({
+          id: row.id,
+          credentials: { store_password: "enc:v1:not-an-envelope" },
+        });
+
+        expect((await cart.methods()).payment_methods).toEqual([cod]);
+        expect((await cart.startPayment(SSL_PROVIDER)).status).toBeGreaterThanOrEqual(400);
+        expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+        expect((await cart.complete()).type).toBe("order");
+      });
+    });
+  },
+});

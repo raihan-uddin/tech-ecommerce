@@ -38,6 +38,7 @@ import {
   UpdateBody,
 } from "../lib/phonepass";
 import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
+import { isGatewayProvider } from "../lib/payments/gateways";
 import { rateLimit } from "../lib/rate-limit";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { protectLastOwner } from "../lib/rbac/owners";
@@ -146,6 +147,23 @@ function inviteEmailOnly(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
 
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
+
+/**
+ * Starting an online payment (#491) calls the gateway, so it is capped per IP and per payment
+ * collection (= per cart). Cash on delivery and pay at showroom are not counted.
+ */
+const gatewaySessionLimit = rateLimit({
+  name: "payment-session",
+  windowSec: 900,
+  // Shoppers on mobile data share addresses (CGNAT); the per-cart limit is the tight one.
+  perIp: 30,
+  perIdentifier: 5,
+  identifiers: (req) => [/\/payment-collections\/([^/]+)\//.exec(req.originalUrl)?.[1]],
+});
+function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
+  return isGatewayProvider(provider) ? gatewaySessionLimit(req, res, next) : next();
+}
 
 /** Counts every contact form POST per IP before any parsing (invalid ones too). */
 const contactIpGuard = rateLimit({ name: "contact-any", windowSec: 3600, perIp: 40 });
@@ -360,6 +378,28 @@ export default defineMiddlewares({
     // Public demand forms (#185, #186): a cheap per-IP cap on every POST (invalid ones too),
     // then no account needed (a signed-in customer is linked), validation, and per-IP and
     // per-contact limits on valid ones. Limits allow a shared mobile (CGNAT) IP.
+    // Online gateways (#491): starting a payment calls the gateway, and the IPN route is public.
+    {
+      matcher: "/store/payment-collections/:id/payment-sessions",
+      methods: ["POST"],
+      middlewares: [gatewaySessionGuard],
+    },
+    {
+      matcher: "/hooks/payment/sslcommerz_default",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({
+          name: "payment-ipn",
+          windowSec: 900,
+          perIp: 60,
+          perIdentifier: 5,
+          identifiers: (req) => {
+            const ref = (req.body as { tran_id?: unknown } | undefined)?.tran_id;
+            return [typeof ref === "string" ? ref.slice(0, 64) : null];
+          },
+        }),
+      ],
+    },
     // Contact page form (#248): per-IP cap first, then validation, then a tighter cap on valid
     // messages per IP and per reply address. Limits allow a shared mobile (CGNAT) IP.
     {
