@@ -178,6 +178,69 @@ test("gallery lightbox opens and closes with Esc", async ({ page }) => {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("desktop columns follow Figma T-03: gallery 596 with a 500 x 420 photo, side column 300", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop frame");
+  await page.goto("/uniview-ipc2101-3mp");
+  const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+  const card = await box("main > section");
+  const gallery = await box("main > section > section");
+  const photo = await box("main > section > section > button");
+  const info = await box("main > section > section + div");
+  const thumb = await box("main > section > section li button");
+  const side = await box("main > section + div > aside");
+  expect([card.x, card.width]).toEqual([120, 1200]);
+  expect(gallery.width).toBe(596);
+  expect([photo.width, photo.height]).toEqual([500, 420]);
+  expect([info.x, info.width]).toEqual([785, 506]);
+  expect([thumb.width, thumb.height]).toEqual([91, 80]);
+  expect(side.width).toBe(300);
+  // Breadcrumb 198:3336: the 14 px home icon alone is the home link; no "Home" text shows.
+  const home = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").first();
+  await expect(home).toHaveAccessibleName("Home");
+  await expect(home).toHaveAttribute("href", "/");
+  expect((await home.locator("svg").boundingBox())!.width).toBe(14);
+  expect((await home.boundingBox())!.width).toBe(14);
+
+  // Narrower desktops: the card stays inside the content width and nothing scrolls sideways.
+  for (const width of [1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    const narrow = await box("main > section");
+    const infoBox = await box("main > section > section + div");
+    expect(narrow.x).toBeGreaterThanOrEqual(0);
+    expect(narrow.x + narrow.width).toBeLessThanOrEqual(width);
+    expect(infoBox.x + infoBox.width).toBeLessThanOrEqual(narrow.x + narrow.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  }
+});
+
+test("hover magnifies the photo; with reduced motion it does not, and the chip says click", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "needs a mouse");
+  await page.goto("/uniview-ipc2101-3mp");
+  const photo = page.getByRole("button", { name: /Click to zoom/ });
+  const scale = () => photo.locator("img").evaluate((img) => getComputedStyle(img).scale);
+  await expect(photo.getByText("Hover to zoom")).toBeVisible();
+  await photo.hover();
+  await expect.poll(scale).toBe("2");
+
+  await page.mouse.move(0, 0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(photo.getByText("Hover to zoom")).toBeHidden();
+  await expect(photo.getByText("Click to zoom").first()).toBeVisible();
+  await photo.hover();
+  expect(["none", "1"]).toContain(await scale());
+  expect(await photo.locator("img").evaluate((img) => getComputedStyle(img).transform)).toBe(
+    "none",
+  );
+});
+
 test("unknown single segment is 404", async ({ request }) => {
   expect((await request.get("/no-such-product-xyz")).status()).toBe(404);
 });
