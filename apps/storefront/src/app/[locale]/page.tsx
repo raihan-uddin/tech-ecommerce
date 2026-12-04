@@ -28,9 +28,10 @@ import {
 } from "../../lib/catalog/products.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listProducts } from "../../lib/data/products.ts";
-import { getBusinessSettings, pickL10n } from "../../lib/data/settings.ts";
+import { getBusinessSettings, getStorefrontSettings, pickL10n } from "../../lib/data/settings.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { site, siteUrl } from "../../lib/site.ts";
+import { siteTheme } from "../../lib/theme.ts";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
 
 // Home (T-01 198:4, M01 27:14731 / TM-01): hero, category tiles, trust strip, tabbed product
@@ -129,12 +130,13 @@ function jsonLd(data: unknown) {
 export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const [t, tProduct, tFooter, data, settings] = await Promise.all([
+  const [t, tProduct, tFooter, data, settings, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "home" }),
     getTranslations({ locale, namespace: "product" }),
     getTranslations({ locale, namespace: "footer" }),
     load(),
     getBusinessSettings(),
+    getStorefrontSettings(),
   ]);
   const origin = siteUrl();
   // One Organization name everywhere (the English trading name); the WebSite name follows the page.
@@ -251,7 +253,12 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
 
       <TrustStrip
         label={t("trust")}
-        items={serviceHighlights(settings, locale, site.features.installation, tFooter)}
+        items={serviceHighlights(
+          settings,
+          locale,
+          siteTheme(storefront?.theme).flags.installation,
+          tFooter,
+        )}
       />
 
       <section aria-labelledby="home-featured" className="flex flex-col gap-5">

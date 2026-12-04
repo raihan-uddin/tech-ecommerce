@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { defaultClientsDir, listClients, loadClient } from "@technova/clients";
+import { fileURLToPath } from "node:url";
+import { defaultClientsDir, listClients, loadClient, loadPalettes } from "@technova/clients";
 import type { LogoManifest } from "@technova/ui";
 import { parseFilterPages, type FilterPage } from "./catalog/filter-pages.ts";
 import { parseContentDoc, type ContentSet } from "./content-doc.ts";
@@ -21,6 +22,25 @@ export function loadSite(
   const client = loadClient(id);
   const manifest = readFileSync(join(brandDir(client.id), "logos.json"), "utf8");
   return toSiteConfig(client, JSON.parse(manifest) as LogoManifest);
+}
+
+/**
+ * The client's other colour palettes for Theme & Layout (issue 359): palette id → CSS, from the
+ * tokens build (`CLIENT=<id> pnpm --filter @technova/tokens build`). The default palette is not
+ * here: it is bundled as "client-theme.css". Kept on the server; a page gets one palette at most.
+ */
+export function loadPaletteCss(id: string, defaultPalette: string): Record<string, string> {
+  const dir = fileURLToPath(new URL("../../../../packages/tokens/dist/themes/", import.meta.url));
+  return Object.fromEntries(
+    loadPalettes(id)
+      .filter((p) => p.id !== defaultPalette)
+      .map((p) => [
+        p.id,
+        readFileSync(join(dir, `${p.id}.css`), "utf8")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .replace(/\s*\n\s*/g, ""),
+      ]),
+  );
 }
 
 /**

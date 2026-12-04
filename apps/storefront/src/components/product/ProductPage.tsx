@@ -40,6 +40,7 @@ import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/setti
 import { demandFlags } from "../../lib/demand.ts";
 import { routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
+import { siteTheme } from "../../lib/theme.ts";
 import { vatNote } from "../../lib/vat.ts";
 import { NoPhoto, ProductGrid } from "../ProductGrid.tsx";
 import { NothingSimilar, OutOfStockPanel } from "../stock/Demand.tsx";
@@ -477,7 +478,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             </NextIntlClientProvider>
           ) : null}
 
-          {site.features.installation ? (
+          {siteTheme(storefront?.theme).flags.installation ? (
             <p className="flex items-center gap-2 text-body text-fg-secondary">
               <IconWrench size={16} className="shrink-0 text-brand-primary-text" />
               {t("installation")}

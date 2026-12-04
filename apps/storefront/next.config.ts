@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import { securityHeaders } from "./src/lib/security-headers.ts";
-import { loadContent, loadFilterPages, loadSite } from "./src/lib/site-load.ts";
+import { loadContent, loadFilterPages, loadPaletteCss, loadSite } from "./src/lib/site-load.ts";
 
 // The client is chosen at build time (CLIENT=<id>). Only the public subset is inlined into the
 // app; business details (phone, address) come from admin settings at runtime (issue 367).
@@ -15,6 +15,9 @@ const nextConfig: NextConfig = {
     TN_SITE: JSON.stringify(site),
     TN_CONTENT: JSON.stringify(loadContent(site.id)),
     TN_FILTER_PAGES: JSON.stringify(loadFilterPages(site.id)),
+    // The client's non-default palettes, read on the server only (lib/theme.ts, issue 359).
+    // `pnpm typecheck` (TN_TYPEGEN) only writes route types, with whichever client: no CSS needed.
+    TN_PALETTES: JSON.stringify(process.env.TN_TYPEGEN ? {} : loadPaletteCss(site.id, site.theme)),
   },
   transpilePackages: ["@technova/ui"],
   poweredByHeader: false,
