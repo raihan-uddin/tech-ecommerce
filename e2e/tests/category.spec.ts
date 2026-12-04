@@ -105,13 +105,14 @@ test("changing the sort submits the form and keeps allowlisted params only", asy
   await expect(page.getByLabel("Sort by")).toHaveValue("price_asc");
 });
 
-// Issues 762 and 877. The mock has the launch store's nine top categories, each with a menu arrow.
-test("desktop: the category bar is one row, edge to edge, from 1024 up", async ({
+// Issues 762, 877 and 963. The mock has the launch store's nine top categories, each with a menu
+// arrow. Figma's fourteen items fill the row (45:16830); fewer are not spread out to fill it.
+test("desktop: the category bar is one row from the left edge, items 2 px apart, from 1024 up", async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, "desktop header");
-  for (const width of [1440, 1280, 1024]) {
+  for (const width of [1728, 1440, 1280, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/cctv-camera/ip-camera");
     const tops = await page
@@ -122,19 +123,29 @@ test("desktop: the category bar is one row, edge to edge, from 1024 up", async (
       .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     expect(tops).toHaveLength(9);
     expect(new Set(tops).size, `rows at ${width}`).toBe(1);
-    // No sideways scroll, and the last item ends at the content's right edge.
-    const [scroll, right, end] = await page.evaluate(() => {
+    // No sideways scroll; the first item starts at the content's left edge, the gaps are Figma's
+    // 2 px at every width, and the 3 px line still runs across the whole content width.
+    const m = await page.evaluate(() => {
       const list = document.querySelector("#category-nav > ul")!;
-      const last = list.querySelector(":scope > li:last-child")!;
-      const pad = parseFloat(getComputedStyle(list).paddingRight);
-      return [
-        document.documentElement.scrollWidth - innerWidth,
-        Math.round(last.getBoundingClientRect().right),
-        Math.round(list.getBoundingClientRect().right - pad),
-      ];
+      const items = [...list.querySelectorAll(":scope > li")].map((e) => e.getBoundingClientRect());
+      const style = getComputedStyle(list);
+      const line = getComputedStyle(list, "::after");
+      const box = list.getBoundingClientRect();
+      const inner = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return {
+        scroll: document.documentElement.scrollWidth - innerWidth,
+        start: Math.round(items[0]!.left - box.left - parseFloat(style.paddingLeft)),
+        gaps: items.slice(1).map((b, i) => Math.round(b.left - items[i]!.right)),
+        end: Math.round(items.at(-1)!.right),
+        contentEnd: Math.round(box.right - parseFloat(style.paddingRight)),
+        line: [Math.round(parseFloat(line.width)), line.height, Math.round(inner)],
+      };
     });
-    expect(scroll, `sideways scroll at ${width}`).toBe(0);
-    expect(right, `last item at ${width}`).toBe(end);
+    expect(m.scroll, `sideways scroll at ${width}`).toBe(0);
+    expect(m.start, `first item at ${width}`).toBe(0);
+    expect(m.gaps, `gaps at ${width}`).toEqual(Array.from({ length: 8 }, () => 2));
+    expect(m.end, `last item at ${width}`).toBeLessThanOrEqual(m.contentEnd);
+    expect(m.line, `line at ${width}`).toEqual([m.line[2], "3px", m.line[2]]);
   }
 });
 

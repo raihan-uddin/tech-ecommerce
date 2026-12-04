@@ -111,6 +111,83 @@ test("category strip (issue 880): one row; icon circles on desktop, photo tiles 
   );
 });
 
+// Issue 963 (Figma 198:42): twelve equal columns across the card; a shorter row is centred, so
+// the space between tiles is the same whatever the number of categories and the screen width.
+test("category strip: equal columns at Figma's spacing, centred when short", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock || isMobile, "desktop strip");
+  for (const width of [1728, 1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const m = await page
+      .getByRole("region", { name: "Shop by category" })
+      .getByRole("list")
+      .evaluate((list) => {
+        const style = getComputedStyle(list);
+        const box = list.getBoundingClientRect();
+        const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+        const right =
+          box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+        const items = [...list.children].map((e) => e.getBoundingClientRect());
+        return {
+          column: (right - left) / 12,
+          widths: items.map((b) => b.width),
+          before: items[0]!.left - left,
+          after: right - items.at(-1)!.right,
+          rows: new Set(items.map((b) => Math.round(b.top))).size,
+          scroll: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+    expect(m.widths.length, `tiles at ${width}`).toBeGreaterThan(0);
+    expect(m.widths.length).toBeLessThanOrEqual(12);
+    for (const w of m.widths) expect(w, `column at ${width}`).toBeCloseTo(m.column, 1);
+    expect(m.before, `centred at ${width}`).toBeCloseTo(m.after, 1);
+    expect(m.rows, `rows at ${width}`).toBe(1);
+    expect(m.scroll, `sideways scroll at ${width}`).toBe(0);
+  }
+});
+
+// Issue 963 (Figma 198:33): a side banner is never half empty. Its photo tile, or the category
+// icon in the same place, sits beside the text and never over it.
+test("hero side banners: a photo or icon tile beside the text, never over it", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock || isMobile, "desktop hero");
+  for (const width of [1728, 1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const banners = await page
+      .locator("main > section")
+      .first()
+      .locator("li:has(> h2)")
+      .evaluateAll((els) =>
+        els.map((li) => {
+          const tile = [...li.children].find(
+            (e) => e.getAttribute("aria-hidden") === "true" && e.getBoundingClientRect().width > 0,
+          );
+          const text = [...li.querySelectorAll(":scope > p, :scope > h2, :scope > a")].map((e) => {
+            const range = document.createRange();
+            range.selectNodeContents(e);
+            return range.getBoundingClientRect().right;
+          });
+          return {
+            tile: tile ? tile.getBoundingClientRect().left : null,
+            textRight: Math.max(...text),
+          };
+        }),
+      );
+    expect(banners, `banners at ${width}`).toHaveLength(2);
+    for (const b of banners) {
+      // From 1280 up the tile is there, as in Figma; below that there is no room for it.
+      if (width >= 1280) expect(b.tile, `tile at ${width}`).not.toBeNull();
+      if (b.tile !== null) expect(b.textRight, `text at ${width}`).toBeLessThanOrEqual(b.tile);
+    }
+  }
+});
+
 test("category tiles link to category URLs", async ({ page }) => {
   test.skip(!mock, "needs categories");
   await page.goto("/bn");
