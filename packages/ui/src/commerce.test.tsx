@@ -135,6 +135,19 @@ describe("ProductCard", () => {
     expect(screen.queryByText("-8%")).toBeNull();
     expect(document.querySelector("s")).toBeNull();
   });
+  it("price unit: shown after a price, never with call for price", () => {
+    const { rerender } = render(<ProductCard {...base} price={59} priceUnit="per metre" />);
+    expect(screen.getByText("per metre")).toBeInTheDocument();
+    rerender(
+      <ProductCard
+        {...base}
+        price={null}
+        priceOnRequestLabel="Call for price"
+        priceUnit="per metre"
+      />,
+    );
+    expect(screen.queryByText("per metre")).toBeNull();
+  });
   it("out of stock: muted price, no discount badge, no former price, no badges", () => {
     render(
       <ProductCard

@@ -24,6 +24,8 @@ export interface IndexDoc {
   call_for_price?: boolean;
   stock_state?: ApiStockState;
   seo_noindex?: boolean;
+  /** Missing in documents indexed before the field existed: no unit until the next reindex. */
+  per_metre?: boolean;
   created_at?: number;
 }
 
@@ -36,6 +38,7 @@ const FIELDS = [
   "call_for_price",
   "stock_state",
   "seo_noindex",
+  "per_metre",
   "created_at",
 ] as const satisfies readonly (keyof IndexDoc)[];
 
@@ -135,6 +138,7 @@ export function hitToCard(d: IndexDoc): CardProduct {
     ...(quantity !== undefined ? { quantity } : {}),
     specs: [],
     noindex: d.seo_noindex === true,
+    perMetre: d.per_metre === true,
     featured: false,
     createdAt: d.created_at ? new Date(d.created_at * 1000).toISOString() : "",
   };

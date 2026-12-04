@@ -176,6 +176,7 @@ The storefront queries Meilisearch **directly** (server: `lib/search.ts`; browse
 | `in_stock` | boolean | | yes | yes | `stock_state != out` ("In stock only" toggle; first key of the price and newest sorts) |
 | `stock_rank` | 0 \| 1 \| 2 | | | yes | in, low, out; last ranking rule, so out of stock sorts last |
 | `seo_noindex` | boolean | | yes | | |
+| `per_metre` | boolean | | | | sold by the metre (product `metadata.unit = "m"`): cards show "per metre" after the price, as the product page does |
 | `thumbnail` | string \| null | | | | |
 | `created_at` | number | | | yes | Unix seconds ("Newest") |
 

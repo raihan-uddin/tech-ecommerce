@@ -27,6 +27,8 @@ export type ProductCardProps = CompareAtProps & {
   price: number | null;
   /** Translated "Call for price" text; required when `price` is null. */
   priceOnRequestLabel?: ReactNode;
+  /** Translated unit after the price ("per metre"), for products sold by length. */
+  priceUnit?: ReactNode;
   /**
    * Omitted when the stock is unknown (the backend sent no state): the card shows no stock line,
    * nothing is muted, and the app may still offer Add to cart.
@@ -73,6 +75,7 @@ export function ProductCard({
   specs = [],
   price,
   priceOnRequestLabel,
+  priceUnit,
   compareAt,
   compareAtLabel,
   stock,
@@ -160,6 +163,9 @@ export function ProductCard({
         ) : (
           <Price amount={price} muted={out} />
         )}
+        {price !== null && priceUnit ? (
+          <span className="text-caption text-fg-secondary">{priceUnit}</span>
+        ) : null}
         {stock ? <StockBadge state={stock}>{stockLabel}</StockBadge> : null}
         {emi ? <p className="text-caption text-fg-muted">{emi}</p> : null}
       </div>

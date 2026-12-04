@@ -52,6 +52,7 @@ describe("toCardProduct", () => {
       stock: "in_stock",
       variantId: "v1",
       noindex: false,
+      perMetre: false,
     });
     // Shoppers never get an exact count; only a low count is kept (product owner, 3 Dec).
     expect(p.quantity).toBeUndefined();
@@ -86,6 +87,13 @@ describe("toCardProduct", () => {
   it("keeps a former price only when it is higher", () => {
     const v = [{ calculated_price: { calculated_amount: 900, original_amount: 1000 } }];
     expect(toCardProduct(base({ variants: v })).compareAt).toBe(1000);
+  });
+
+  it("sold by the metre: the product page reads this same card field (metadata.unit = m)", () => {
+    const metre = base({ metadata: { unit: "m", sell_by_length: true } });
+    expect(toCardProduct(metre).perMetre).toBe(true);
+    // The unit decides, as on the product page: the flag alone changes nothing.
+    expect(toCardProduct(base({ metadata: { sell_by_length: true } })).perMetre).toBe(false);
   });
 
   it("needs_photo shows the placeholder (image null) and seo_noindex is carried", () => {
