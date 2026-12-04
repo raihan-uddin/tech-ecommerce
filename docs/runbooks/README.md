@@ -17,6 +17,7 @@ Short step lists for running one client installation. Design and background: `in
 | [order-emails.md](order-emails.md) | Customers or staff say order emails do not arrive |
 | [courier-api.md](courier-api.md) | Switching Pathao or Steadfast booking on or off; a booking fails |
 | [cloudflare-access.md](cloudflare-access.md) | Giving or removing admin access; staff cannot open the admin |
+| [security-scan.md](security-scan.md) | Before launch and after big releases: dependency audit and a ZAP baseline scan of staging |
 
 ## Rules that apply to every runbook
 - **Production needs the owner's approval** before a deploy, and before anything destructive (`restore.sh`, `docker volume rm`, `down -v`). Staging first, always.

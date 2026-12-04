@@ -9,7 +9,8 @@ import { queueFor } from "./query";
  * cancel_requested), delivery (inside_dhaka | outside_dhaka | pickup | other), district, from, to
  * (YYYY-MM-DD, Dhaka days), limit, offset.
  * → { orders, count, counts (per tab, for the other filters), districts (of the date range),
- *     capped (true when the date range holds more orders than the queue reads) }.
+ *     capped (true when the date range holds more orders than the queue reads), from, to (the
+ *     date range used: without `customers.export` it is at most 31 days, see query.ts) }.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { query, all, filtered, rows, capped } = await queueFor(req);
@@ -21,5 +22,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     counts: tabCounts(filtered),
     districts: [...new Set(all.map((r) => r.district).filter((d): d is string => !!d))].sort(),
     capped,
+    from: query.from,
+    to: query.to,
   });
 }

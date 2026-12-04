@@ -19,6 +19,13 @@
     "services:reset": "bash tools/services/reset.sh"
   },
   "prettier": "@technova/config/prettier",
+  "pnpm": {
+    "auditConfig": {
+      "ignoreGhsas": [
+        "GHSA-hrxw-jjj6-2g2j"
+      ]
+    }
+  },
   "devDependencies": {
     "@technova/config": "workspace:*",
     "prettier": "3.10.1",

@@ -235,6 +235,24 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [requireKeys("refunds.create")],
     },
+    // Batch invoices hold customers' names, phones and addresses (security review M1): a bound
+    // on how many one staff member can pull, counted per user (a showroom shares one IP).
+    {
+      matcher: "/admin/invoices",
+      methods: ["GET"],
+      middlewares: [
+        rateLimit({
+          name: "admin-invoices",
+          windowSec: 900,
+          perIp: 120,
+          perIdentifier: 30,
+          identifiers: (req) => [
+            (req as MedusaRequest & { auth_context?: { actor_id?: string } }).auth_context
+              ?.actor_id,
+          ],
+        }),
+      ],
+    },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
     // Customer phone numbers: search by local or +880 form, and save staff-typed numbers the
     // same way the store does ("01XXXXXXXXX", #333).
@@ -509,6 +527,28 @@ export default defineMiddlewares({
     },
     {
       matcher: "/auth/customer/emailpass",
+      methods: ["GET"],
+      middlewares: [methodNotAllowed],
+    },
+    // Staff login (security review L2): as for customers, only failed attempts (401) count.
+    // Cloudflare Access stands in front of it in production; this is the second lock.
+    {
+      matcher: "/auth/user/emailpass",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({
+          name: "staff-login",
+          windowSec: 900,
+          perIp: 10,
+          perIdentifier: 5,
+          countStatuses: [401],
+          identifiers: bodyKey("email"),
+        }),
+      ],
+    },
+    {
+      // As for customers: core would also log in on GET with a JSON body, past the limit.
+      matcher: "/auth/user/emailpass",
       methods: ["GET"],
       middlewares: [methodNotAllowed],
     },

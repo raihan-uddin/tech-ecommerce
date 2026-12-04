@@ -38,5 +38,36 @@ Use the person's own address, never a shared mailbox: the Access log is the reco
 - Do not add a bypass rule for an IP address to make something work; ask the lead.
 - Do not publish any port on the host to reach the admin directly. The only way in is the tunnel.
 
+## Make the tunnel itself check Access (security review L1)
+Caddy only checks that the Access header *looks* like a token; Cloudflare validates it at the edge. To have the token **verified again at the origin**, switch on Access validation in the tunnel for `admin.<domain>` and `cms.<domain>`. `cloudflared` then refuses any request for those hostnames whose token is missing, expired, forged, or issued for another application, before it reaches Caddy.
+
+The setting is `originRequest.access` on each of the two hostnames:
+
+```yaml
+ingress:
+  - hostname: admin.<domain>
+    service: http://caddy:8080
+    originRequest:
+      access:
+        required: true
+        teamName: <team>            # the Zero Trust team name: <team>.cloudflareaccess.com
+        audTag:
+          - <AUD tag of the Access application for admin.<domain>>
+  - hostname: cms.<domain>
+    service: http://caddy:8080
+    originRequest:
+      access:
+        required: true
+        teamName: <team>
+        audTag:
+          - <AUD tag of the Access application for cms.<domain>>
+```
+
+**Where it lives.** Not in this repository. `infra/compose.prod.yaml` runs `cloudflared` with a tunnel token (`CLOUDFLARED_TOKEN`), which makes it a remotely managed tunnel: its hostname list and these options are stored at Cloudflare. Set them in the dashboard (Zero Trust → Networks → Tunnels → the tunnel → Public hostname → edit `admin.<domain>` → Additional application settings → Access: on, then pick the Access application) or through the tunnel configuration API with the same fields. The AUD tag is on the Access application's overview page. The team name and AUD tags are identifiers, not secrets, but keep them with the installation's notes in the vault, not in git.
+
+Do the shop host and `api.` **not** get this setting: they are public.
+
+After changing it, on the host: `dc logs --since 5m cloudflared` must show the new configuration version without errors. Then run the check below. **Unverified: no tunnel exists yet; dashboard labels may differ.** Do this on staging first: with a wrong AUD tag every admin request is refused.
+
 ## Check after any change
 From a browser that is **not** signed in: `https://admin.<domain>/app` must show the Access login, never the admin. On the host, the deploy smoke test covers the origin side (`admin.<domain>/app` without Access → 403).
