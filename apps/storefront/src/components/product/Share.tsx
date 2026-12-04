@@ -129,7 +129,11 @@ export function Share({ url, title, labels }: { url: string; title: string; labe
             className="mx-2 mt-1 block w-60 rounded-input border border-line-strong bg-surface-card px-2 py-2.5 text-body text-fg-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
           />
         ) : null}
-        <p role="status" className="px-3 py-1 text-caption text-fg-secondary empty:hidden">
+        {/* Always in the page, so screen readers announce the text when it arrives. */}
+        <p
+          role="status"
+          className={copy === "idle" ? "sr-only" : "px-3 py-1 text-caption text-fg-secondary"}
+        >
           {copy === "copied" ? labels.copied : copy === "manual" ? labels.copyManually : null}
         </p>
       </div>

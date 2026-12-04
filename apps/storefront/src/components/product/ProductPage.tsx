@@ -2,6 +2,7 @@ import {
   Alert,
   Breadcrumb,
   ButtonLink,
+  cx,
   formatPrice,
   PriceBoxes,
   priceBoxClass,
@@ -49,6 +50,7 @@ import { QuickAdd } from "../stock/QuickAdd.tsx";
 import { AddToCart } from "./AddToCart.tsx";
 import { Gallery } from "./Gallery.tsx";
 import { Share } from "./Share.tsx";
+import { STAGE } from "./stage.ts";
 import type { StickyProduct } from "./StickyBuyBar.tsx";
 
 // Product page /{handle} (technical-seo-spec §2; T-03 198:3333, M06 30:14923 / M26 137:1542).
@@ -189,8 +191,43 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const specsId = "product-specs";
   const category = trail.at(-1);
   // Chips above the title (198:3362): 22 high, padding 3/8.
-  const chip =
-    "tap-target rounded-badge bg-brand-primary-soft px-2 py-0.75 text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  // Phones (TM-03 198:10987): fully rounded, 11 px, padding 5/10.
+  const phoneChip =
+    "max-md:rounded-full max-md:px-2.5 max-md:py-1.25 max-md:text-micro max-md:leading-3.5";
+  const chip = cx(
+    "tap-target rounded-badge bg-brand-primary-soft px-2 py-0.75 text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+    phoneChip,
+  );
+  // Tablet grid cells (see the section below): the photo beside rows 1 to 6; the blocks after
+  // the buttons go full width under the two columns, in their HTML order.
+  const galleryCell = "md:max-lg:col-start-1 md:max-lg:row-start-1 md:max-lg:row-span-6";
+  const below = "md:max-lg:col-span-2";
+  // Key features: inside the info column on desktop (198:3384), a card of its own below it.
+  const features = (className: string) =>
+    p.features.length ? (
+      <div className={className}>
+        <h2 className="text-body-lg font-bold text-fg-primary lg:text-body lg:font-semibold">
+          {t("keyFeatures")}
+        </h2>
+        <ul lang="en" className="flex flex-col gap-2 lg:gap-1.5">
+          {p.features.map((f, i) => (
+            <li
+              key={i}
+              className="flex items-start gap-2 text-body text-fg-primary lg:text-fg-secondary"
+            >
+              <IconCheck size={14} className="mt-0.75 shrink-0 text-status-success-text" />
+              {f}
+            </li>
+          ))}
+        </ul>
+        <a
+          href={`#${specsId}`}
+          className="tap-target w-fit rounded-xs text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        >
+          {t("viewSpecs")} ↓
+        </a>
+      </div>
+    ) : null;
   // Desktop sticky bar (F-03b 252:43466): the first photo, decorative next to the title.
   const sticky: StickyProduct = {
     title: p.title,
@@ -216,7 +253,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   // where the rows run to the card edge and the tab already names the table.
   const specPanel = (
     <div className={panelCard}>
-      <h2 className="hidden pb-4 text-h2 text-fg-primary md:block">{t("specification")}</h2>
+      <h2 className="pb-4 text-h2 text-fg-primary max-md:sr-only">{t("specification")}</h2>
       {p.specs.length ? (
         <table className="w-full border-separate border-spacing-0 text-body-sm md:text-body">
           <caption className="sr-only">{t("specification")}</caption>
@@ -252,7 +289,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   return (
     <main
       id="main"
-      className="mx-auto flex max-w-page flex-col gap-6 px-gutter pt-5 pb-24 lg:pb-10"
+      className="mx-auto flex max-w-page flex-col gap-3.5 px-gutter pt-5 pb-24 md:gap-4.5 lg:gap-6 lg:pb-10"
     >
       {jsonLd({
         "@context": "https://schema.org",
@@ -269,14 +306,22 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       <Breadcrumb
         label={t("breadcrumb")}
         home="icon"
+        // Phones and tablets (TM-03 198:10978, TT-03 255:33044): without the product's own name.
+        className="max-lg:[&_li:last-child]:hidden"
         items={crumbs.map(({ label, href }) => ({ label, href }))}
       />
 
       {locale !== "en" ? <Alert variant="info">{t("englishNotice")}</Alert> : null}
 
-      <section className="grid grid-cols-1 gap-8 rounded-card border border-line-default bg-surface-card p-4 md:p-7 lg:grid-cols-2 lg:gap-10 xl:grid-cols-[--spacing(149)_minmax(0,1fr)]">
+      {/* Three layouts. Phone (TM-03 198:10968): blocks stacked on the page background, 14 apart.
+          Tablet (TT-03 255:32998): a 340 photo with title, price, stock and buttons beside it
+          (five rows and a filler), then full-width blocks. Desktop (T-03): one card, the info
+          column beside the gallery. Below desktop the info column is `contents`, so its blocks
+          are placed straight on this grid. */}
+      <section className="grid grid-cols-1 gap-3.5 md:grid-cols-[--spacing(85)_minmax(0,1fr)] md:grid-rows-[repeat(5,auto)_1fr] md:gap-x-5 md:gap-y-3 lg:grid-cols-2 lg:grid-rows-none lg:gap-10 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-7 xl:grid-cols-[--spacing(149)_minmax(0,1fr)]">
         {total ? (
           <Gallery
+            className={galleryCell}
             images={p.images}
             labels={{
               region: t("photos"),
@@ -292,13 +337,14 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             }}
           />
         ) : (
-          <div className="aspect-25/21 w-full overflow-hidden rounded-card xl:w-125">
+          <div className={cx(STAGE, galleryCell)}>
             <NoPhoto label={tProduct("noPhoto")} />
           </div>
         )}
 
-        <div className="flex min-w-0 flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+          {/* Chips: phone and desktop. The tablet frame has a stock line under the price. */}
+          <div className="flex flex-wrap items-center gap-1.5 md:max-lg:hidden lg:gap-2">
             {p.brand ? (
               <a
                 href={`${href(routes.search, locale)}?q=${encodeURIComponent(p.brand.name)}`}
@@ -309,13 +355,13 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             ) : null}
             {/* The product's own (deepest) category, as in 198:3365. */}
             {category ? (
-              <a href={href(category.path, locale)} className={chip}>
+              <a href={href(category.path, locale)} className={cx(chip, "max-md:hidden")}>
                 {category.name}
               </a>
             ) : null}
             {/* Unknown stock (no stock_state from the backend): no badge. */}
             {p.stock ? (
-              <StockBadge state={p.stock} variant="chip">
+              <StockBadge state={p.stock} variant="chip" className={phoneChip}>
                 {stockLabel}
               </StockBadge>
             ) : null}
@@ -327,40 +373,25 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           </div>
 
           {/* Product text stays English on /bn at launch (HANDOFF §2). */}
-          <h1 lang="en" className="text-h2 text-fg-primary">
+          <h1
+            lang="en"
+            className="text-h4 text-fg-primary md:max-lg:col-start-2 md:max-lg:row-start-1 lg:text-h2"
+          >
             {p.title}
           </h1>
 
           {p.model || p.sku ? (
-            <p className="flex flex-wrap gap-x-4 gap-y-1 text-body text-fg-secondary">
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-caption font-medium text-fg-secondary md:max-lg:col-start-2 md:max-lg:row-start-2 lg:text-body lg:font-normal">
               {p.model ? <span>{t("model", { model: p.model })}</span> : null}
               {p.sku ? <span>{t("sku", { sku: p.sku })}</span> : null}
             </p>
           ) : null}
 
-          {p.features.length ? (
-            <div className="flex flex-col gap-1.5">
-              <h2 className="text-body font-semibold text-fg-primary">{t("keyFeatures")}</h2>
-              <ul lang="en" className="flex flex-col gap-1.5">
-                {p.features.map((f, i) => (
-                  <li key={i} className="flex items-start gap-2 text-body text-fg-secondary">
-                    <IconCheck size={14} className="mt-0.75 shrink-0 text-status-success-text" />
-                    {f}
-                  </li>
-                ))}
-              </ul>
-              <a
-                href={`#${specsId}`}
-                className="tap-target w-fit rounded-xs text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-              >
-                {t("viewSpecs")} ↓
-              </a>
-            </div>
-          ) : null}
+          {features("hidden flex-col gap-1.5 lg:flex")}
 
           {p.price === null ? (
             // Call for price: no amount and no Add to cart (ADR 0008 §4).
-            <div className="flex flex-col gap-3 rounded-card border border-line-strong bg-surface-page p-4">
+            <div className="flex flex-col gap-3 rounded-card border border-line-strong bg-surface-page p-4 md:max-lg:col-start-2 md:max-lg:row-start-3">
               <p className="text-h4 text-fg-primary">{tProduct("callForPrice")}</p>
               <p className="text-body text-fg-secondary">{t("callForPriceNote")}</p>
               {hotline ? (
@@ -375,45 +406,94 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               ) : null}
             </div>
           ) : (
-            <div className="flex flex-col gap-1">
-              <PriceBoxes
-                cash={p.price}
-                card={p.card}
-                cashLabel={t("cashPrice")}
-                cardLabel={t("cardPrice")}
-                cardNote={t("cardNote")}
-                muted={out}
-                {...compare}
-              >
-                {/* Bulk price (198:3414): opens the Request this product form, when the shop
-                    takes product requests. */}
-                {demand.request && p.variantId ? (
-                  <NextIntlClientProvider messages={{ stock: messages.stock }}>
-                    <RequestProductBox
-                      variantId={p.variantId}
-                      product={{ title: p.title }}
-                      alsoNotify={out && demand.notify}
-                      className={`${priceBoxClass} hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring`}
-                    >
-                      <span className="text-caption font-semibold text-fg-secondary">
-                        {t("bulkPrice")}
-                      </span>
-                      <span className="text-h4 text-fg-primary">{t("getQuote")}</span>
-                      <span className="text-caption font-semibold text-brand-primary-text">
-                        {t("bulkLink")} →
-                      </span>
-                    </RequestProductBox>
-                  </NextIntlClientProvider>
-                ) : null}
-              </PriceBoxes>
-              {priceUnit}
-              {vat ? (
-                <p className="text-caption text-fg-secondary">
-                  {tCommon(vat.key, { rate: vat.rate })}
+            <>
+              {/* Phone: its own price card (TM-03 198:10994). Tablet: the price alone (255:33050). */}
+              <div className="flex flex-col gap-1 max-md:rounded-card-phone max-md:border max-md:border-line-default max-md:bg-surface-card max-md:p-3.5 md:max-lg:col-start-2 md:max-lg:row-start-3 lg:hidden">
+                <p className="flex flex-wrap items-center gap-x-2">
+                  <span
+                    className={cx(
+                      "text-h2 tabular-nums",
+                      out ? "text-fg-muted" : "text-brand-accent-text md:text-fg-primary",
+                    )}
+                  >
+                    {formatPrice(p.price)}
+                  </span>
+                  <span className="text-caption text-fg-secondary md:hidden">
+                    {t("cashOnline")}
+                  </span>
+                  {priceUnit}
                 </p>
+                {p.card || demand.request ? (
+                  <p className="text-body-sm text-fg-secondary md:hidden">
+                    {[
+                      p.card ? t("cardPriceLine", { price: formatPrice(p.card) }) : null,
+                      demand.request ? t("bulkOnRequest") : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                ) : null}
+                {vat ? (
+                  <p className="text-caption text-fg-secondary">
+                    {tCommon(vat.key, { rate: vat.rate })}
+                  </p>
+                ) : null}
+              </div>
+              {/* The price boxes: desktop only (TT-03 and TM-03 have none). */}
+              <div className="hidden flex-col gap-1 lg:flex">
+                <PriceBoxes
+                  cash={p.price}
+                  card={p.card}
+                  cashLabel={t("cashPrice")}
+                  cardLabel={t("cardPrice")}
+                  cardNote={t("cardNote")}
+                  muted={out}
+                  {...compare}
+                >
+                  {/* Bulk price (198:3414): opens the Request this product form, when the shop
+                    takes product requests. */}
+                  {demand.request && p.variantId ? (
+                    <NextIntlClientProvider messages={{ stock: messages.stock }}>
+                      <RequestProductBox
+                        variantId={p.variantId}
+                        product={{ title: p.title }}
+                        alsoNotify={out && demand.notify}
+                        className={`${priceBoxClass} hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring`}
+                      >
+                        <span className="text-caption font-semibold text-fg-secondary">
+                          {t("bulkPrice")}
+                        </span>
+                        <span className="text-h4 text-fg-primary">{t("getQuote")}</span>
+                        <span className="text-caption font-semibold text-brand-primary-text">
+                          {t("bulkLink")} →
+                        </span>
+                      </RequestProductBox>
+                    </NextIntlClientProvider>
+                  ) : null}
+                </PriceBoxes>
+                {priceUnit}
+                {vat ? (
+                  <p className="text-caption text-fg-secondary">
+                    {tCommon(vat.key, { rate: vat.rate })}
+                  </p>
+                ) : null}
+              </div>
+            </>
+          )}
+
+          {/* Tablet (255:33051): the stock state as a line under the price. */}
+          {p.stock ? (
+            <div className="hidden md:max-lg:col-start-2 md:max-lg:row-start-4 md:max-lg:block">
+              <StockBadge state={p.stock} className="text-body-sm font-semibold">
+                {stockLabel}
+              </StockBadge>
+              {p.discontinued ? (
+                <span className="ml-2 text-caption text-fg-secondary">
+                  {tProduct(out ? "discontinuedOut" : "discontinued")}
+                </span>
               ) : null}
             </div>
-          )}
+          ) : null}
 
           {canAddToCart(p) && p.price !== null && p.variantId ? (
             // The cart drawer (opened after an add) reads the "cart" messages.
@@ -529,27 +609,35 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             </NextIntlClientProvider>
           ) : null}
 
+          {/* Phone and tablet: Key features in its own full-width card (TT-03 255:33062). */}
+          {features(
+            "flex flex-col gap-2 rounded-card-phone border border-line-default bg-surface-card p-4 md:max-lg:col-span-2 lg:hidden",
+          )}
+
           {siteTheme(storefront?.theme).flags.installation ? (
-            <p className="flex items-center gap-2 text-body text-fg-secondary">
+            <p className={cx("flex items-center gap-2 text-body text-fg-secondary", below)}>
               <IconWrench size={16} className="shrink-0 text-brand-primary-text" />
               {t("installation")}
             </p>
           ) : null}
 
-          <Share
-            url={localeUrl(p.path, locale, origin)}
-            title={p.title}
-            labels={{
-              share: t("share"),
-              whatsapp: t("shareWhatsapp"),
-              facebook: t("shareFacebook"),
-              copy: t("copyLink"),
-              copied: t("linkCopied"),
-              copyManually: t("copyManually"),
-              newTab: t("newTab"),
-              link: t("productLink"),
-            }}
-          />
+          {/* Phones: room for the 44 px hit area between the blocks above and the tab chips. */}
+          <div className={cx(below, "max-md:py-3")}>
+            <Share
+              url={localeUrl(p.path, locale, origin)}
+              title={p.title}
+              labels={{
+                share: t("share"),
+                whatsapp: t("shareWhatsapp"),
+                facebook: t("shareFacebook"),
+                copy: t("copyLink"),
+                copied: t("linkCopied"),
+                copyManually: t("copyManually"),
+                newTab: t("newTab"),
+                link: t("productLink"),
+              }}
+            />
+          </div>
         </div>
       </section>
 

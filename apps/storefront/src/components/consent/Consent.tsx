@@ -136,10 +136,11 @@ export function Consent({
           data-consent-banner
           className={cx(
             "fixed inset-x-0 bottom-16 z-50 pb-2 md:bottom-0 lg:pb-4",
-            // Product page on phones: sit above its sticky add-to-cart bar too.
-            "max-lg:[body:has([data-sticky-cta])_&]:bottom-32",
-            // Desktop: above the product page's sticky buy bar (h-18) while it shows.
-            "lg:[body:has([data-sticky-buy])_&]:bottom-18",
+            // Product page on phones: above its sticky buy bar (72 px plus the home indicator),
+            // which replaces the bottom navigation there.
+            "max-md:[body:has([data-sticky-cta])_&]:bottom-[calc(--spacing(18)+env(safe-area-inset-bottom))]",
+            // Tablet and desktop: above the product page's sticky buy bar (h-18) while it shows.
+            "md:[body:has([data-sticky-buy])_&]:bottom-18",
           )}
         >
           {/* Same box as the page content, so the card lines up with it at every width (issue 870). */}
