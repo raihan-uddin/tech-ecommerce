@@ -15,6 +15,12 @@ export interface BreadcrumbProps {
   items: readonly BreadcrumbItem[];
   /** Accessible name of the nav landmark ("Breadcrumb" / "ব্রেডক্রাম্ব"). */
   label: string;
+  /**
+   * How the first crumb (the home page) shows. "label" (default): home icon, chevron, then the
+   * label (listing pages, 198:1878). "icon": the icon alone is the link and the label is read
+   * to screen readers only (product page, 198:3336).
+   */
+  home?: "label" | "icon";
   className?: string;
 }
 
@@ -22,21 +28,34 @@ export interface BreadcrumbProps {
  * Breadcrumb (Figma 3:291): nav > ol, chevron separators, last item is the
  * current page. The app renders BreadcrumbList JSON-LD from the same items.
  */
-export function Breadcrumb({ items, label, className }: BreadcrumbProps) {
+export function Breadcrumb({ items, label, home = "label", className }: BreadcrumbProps) {
   return (
     <nav aria-label={label} className={className}>
       <ol className="flex flex-wrap items-center gap-1.5 text-caption">
         {items.map((item, i) => {
           const last = i === items.length - 1;
+          if (i === 0 && home === "icon" && item.href) {
+            return (
+              <li key={i} className="inline-flex items-center">
+                <a
+                  href={item.href}
+                  className={cx(
+                    "tap-target rounded-xs text-fg-secondary hover:text-brand-primary-text",
+                    focusRing,
+                  )}
+                >
+                  <IconHome size={14} />
+                  <span className="sr-only">{item.label}</span>
+                </a>
+              </li>
+            );
+          }
           return (
             <li key={i} className="inline-flex items-center gap-1.5">
-              {/* Figma 198:1878: a 14 px home icon before the first crumb (the home page) and
-                  14 px separators. */}
-              {i > 0 ? (
-                <IconChevronRight size={14} className="text-fg-muted" />
-              ) : (
-                <IconHome size={14} className="text-fg-secondary" />
-              )}
+              {/* Figma 198:1878: a 14 px home icon, then a 14 px separator before every crumb,
+                  the first one (the home page) included. */}
+              {i === 0 ? <IconHome size={14} className="text-fg-secondary" /> : null}
+              <IconChevronRight size={14} className="text-fg-muted" />
               {last || !item.href ? (
                 <span
                   aria-current={last ? "page" : undefined}

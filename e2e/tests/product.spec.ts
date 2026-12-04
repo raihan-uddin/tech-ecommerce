@@ -197,6 +197,12 @@ test("desktop columns follow Figma T-03: gallery 596 with a 500 x 420 photo, sid
   expect([info.x, info.width]).toEqual([785, 506]);
   expect([thumb.width, thumb.height]).toEqual([91, 80]);
   expect(side.width).toBe(300);
+  // Breadcrumb 198:3336: the 14 px home icon alone is the home link; no "Home" text shows.
+  const home = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").first();
+  await expect(home).toHaveAccessibleName("Home");
+  await expect(home).toHaveAttribute("href", "/");
+  expect((await home.locator("svg").boundingBox())!.width).toBe(14);
+  expect((await home.boundingBox())!.width).toBe(14);
 });
 
 test("unknown single segment is 404", async ({ request }) => {

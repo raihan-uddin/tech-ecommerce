@@ -247,6 +247,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
 
       <Breadcrumb
         label={t("breadcrumb")}
+        home="icon"
         items={crumbs.map(({ label, href }) => ({ label, href }))}
       />
 
