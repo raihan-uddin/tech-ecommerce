@@ -107,6 +107,44 @@ export function categoriesWithProducts(
   return out;
 }
 
+/**
+ * Products per category, each product counted once in every category it is in and in all of
+ * their ancestors. `productCategoryIds` = one list of category ids per product.
+ */
+export function categoryProductCounts(
+  all: readonly CategoryRecord[],
+  productCategoryIds: Iterable<readonly string[]>,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const ids of productCategoryIds) {
+    for (const id of categoriesWithProducts(all, ids)) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Tiles in the home category strip (Figma 198:42 has twelve). */
+export const STRIP_TILES = 12;
+
+/**
+ * Home category strip tiles: the categories flagged `featured` in admin (leaf or top level),
+ * else the top level; then, while there is room, the sub-categories with the most products
+ * (issue 963: Figma's strip mixes both levels, and a short row is mostly empty space).
+ */
+export function stripTiles(
+  tree: readonly CategoryNode[],
+  counts: ReadonlyMap<string, number>,
+): CategoryNode[] {
+  const flagged = tree.flatMap((c) => [c, ...c.children]).filter((c) => c.featured);
+  const first = (flagged.length ? flagged : [...tree]).slice(0, STRIP_TILES);
+  const count = (c: CategoryNode) => counts.get(c.id) ?? 0;
+  const more = tree
+    .flatMap((c) => c.children)
+    .filter((c) => count(c) > 0 && !first.includes(c))
+    // Most products first; the menu order breaks a tie (sort is stable).
+    .sort((a, b) => count(b) - count(a));
+  return [...first, ...more.slice(0, STRIP_TILES - first.length)];
+}
+
 /** Locale-aware href for a locale-free path ("/cctv-camera" → "/bn/cctv-camera"). */
 export function href(path: string, locale: Locale): string {
   return localePath(path, locale);

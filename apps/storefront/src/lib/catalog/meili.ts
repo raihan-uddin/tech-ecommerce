@@ -10,6 +10,8 @@ export interface ListingFilters {
   brands: string[];
   /** `attrs.<key>` values per attribute key (keys come from the facet definitions). */
   attrs: Record<string, string[]>;
+  /** Price range in whole taka (`price_min` / `price_max`); either end may be open. */
+  price?: { min?: number; max?: number };
 }
 
 export const NO_FILTERS: ListingFilters = { brands: [], attrs: {} };
@@ -65,6 +67,32 @@ export function quote(value: string): string {
   return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
+/** Asked as a facet only for `facetStats.price` (the price slider's ends, §2.1). */
+export const PRICE_FACET = "price";
+/** "In Stock (n)" in the Availability group: `facetDistribution.in_stock.true`. */
+export const STOCK_FACET = "in_stock";
+
+export interface PriceBounds {
+  min: number;
+  max: number;
+  step: number;
+}
+
+/**
+ * The price slider's ends from `facetStats.price`, widened to whole steps so both ends can be
+ * reached; null when there is no range to choose from (no priced product, or one price).
+ */
+export function priceBounds(stats: { min: number; max: number } | undefined): PriceBounds | null {
+  if (!stats || !(stats.max > stats.min)) return null;
+  const span = stats.max - stats.min;
+  const step = span > 5000 ? 100 : span > 500 ? 10 : 1;
+  return {
+    min: Math.floor(stats.min / step) * step,
+    max: Math.ceil(stats.max / step) * step,
+    step,
+  };
+}
+
 export interface IndexQuery {
   q?: string;
   state: ListingState;
@@ -90,6 +118,8 @@ export function searchBody({ q, state, category, filters, numericAttrs, facets }
     const list = numeric ? values.filter((v) => /^-?\d+(\.\d+)?$/.test(v)) : values.map(quote);
     if (list.length) filter.push(`attrs.${key} IN [${list.join(", ")}]`);
   }
+  if (filters.price?.min !== undefined) filter.push(`price >= ${filters.price.min}`);
+  if (filters.price?.max !== undefined) filter.push(`price <= ${filters.price.max}`);
   const sort = SORTS[state.sort];
   return {
     q: q ?? "",
@@ -125,6 +155,10 @@ export function facetQueries(query: IndexQuery) {
     delete attrs[key];
     out.push(minimal(facet, { ...filters, attrs }));
   }
+  // The slider's ends are the range without the price filter itself.
+  if (filters.price && query.facets.includes(PRICE_FACET)) {
+    out.push(minimal(PRICE_FACET, { brands: filters.brands, attrs: filters.attrs }));
+  }
   return out;
 }
 
@@ -155,6 +189,8 @@ export interface IndexResult {
   from: number;
   /** facetDistribution: facet → value → count. */
   facets: Record<string, Record<string, number>>;
+  /** The price slider's ends; null when the index gave no price range. */
+  priceBounds: PriceBounds | null;
 }
 
 /** Response of a page-based search (`page` + `hitsPerPage` give exact `totalHits`). */
@@ -164,6 +200,7 @@ export function toIndexResult(
     totalHits?: number;
     totalPages?: number;
     facetDistribution?: Record<string, Record<string, number>>;
+    facetStats?: Record<string, { min: number; max: number }>;
   },
   state: ListingState,
 ): IndexResult {
@@ -174,6 +211,7 @@ export function toIndexResult(
     totalPages: Math.max(1, res.totalPages ?? Math.ceil(total / state.limit)),
     from: (state.page - 1) * state.limit + 1,
     facets: res.facetDistribution ?? {},
+    priceBounds: priceBounds(res.facetStats?.[PRICE_FACET]),
   };
 }
 

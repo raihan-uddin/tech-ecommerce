@@ -195,8 +195,8 @@ export async function ProductGrid({
   /** First N images load eagerly (above the fold on the page that uses the grid). */
   priorityCount?: number;
   headingLevel?: 2 | 3;
-  /** Columns from xl up: 5 full width (T-01/T-02), 4 next to the filter sidebar. */
-  columns?: 4 | 5;
+  /** Columns from lg up: 5 full width (T-01), 3 next to the filter sidebar (T-02 198:2013). */
+  columns?: 3 | 5;
   /** `list` (the toolbar's toggle, 198:2026): one product per row from lg up; cards below. */
   view?: "grid" | "list";
   /**
@@ -214,7 +214,7 @@ export async function ProductGrid({
           ? "lg:grid-cols-1 lg:gap-4"
           : columns === 5
             ? "lg:grid-cols-4 xl:grid-cols-5"
-            : "lg:grid-cols-3 xl:grid-cols-4",
+            : "lg:grid-cols-3 lg:gap-3",
         className,
       )}
       data-testid="product-grid"

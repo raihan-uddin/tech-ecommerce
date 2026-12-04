@@ -19,6 +19,8 @@ export interface FacetGroup {
   /** Query parameter: `brand` or `attr_<key>`. */
   param: string;
   label: string;
+  /** Pill chips when the facet definition asks for them; checkbox rows otherwise. */
+  display: "checkbox" | "chip";
   options: FacetOption[];
 }
 
@@ -59,6 +61,7 @@ export function facetGroups(input: {
     {
       param: "brand",
       label: labels.brand,
+      display: "checkbox",
       options: options(facets.brand_handle, filters.brands, (h) => brandName.get(h) ?? h),
     },
   ];
@@ -72,6 +75,7 @@ export function facetGroups(input: {
     groups.push({
       param: ATTR_PARAM + def.key,
       label: localLabel(def.label, locale) || def.key,
+      display: def.display === "chip" ? "chip" : "checkbox",
       options: options(facets[`attrs.${def.key}`], filters.attrs[def.key] ?? [], valueLabel),
     });
   }
