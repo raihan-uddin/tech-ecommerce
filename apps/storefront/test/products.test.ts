@@ -147,3 +147,24 @@ describe("ordering", () => {
     expect(categoryRow(list, 2).map((p) => p.id)).toEqual(["new-low", "old-in"]);
   });
 });
+
+describe("one-tap Add never guesses a variant (issue 873)", () => {
+  it("one variant: the card can add it", () => {
+    const card = toCardProduct(base());
+    expect(card.variantId).toBe("v1");
+    expect(card.hasOptions).toBeUndefined();
+  });
+
+  it("two variants: no variantId, and the card says it has options", () => {
+    const card = toCardProduct(
+      base({
+        variants: [
+          { id: "v1", calculated_price: { calculated_amount: 1000, original_amount: 1000 } },
+          { id: "v2", calculated_price: { calculated_amount: 1200, original_amount: 1200 } },
+        ],
+      }),
+    );
+    expect(card.variantId).toBeUndefined();
+    expect(card.hasOptions).toBe(true);
+  });
+});

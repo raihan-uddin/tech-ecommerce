@@ -53,7 +53,7 @@ test("in-stock product: title, breadcrumb, price, Product + Offer JSON-LD, canon
 test("add to cart posts to the server action and confirms", async ({ page, isMobile }) => {
   await page.goto("/uniview-ipc2101-3mp");
   // Phones use the sticky bar; desktop the buy box button. Both submit the same form.
-  const buttons = page.getByRole("button", { name: "Add to Cart" });
+  const buttons = page.getByRole("button", { name: "Add to Cart", exact: true });
   await (isMobile ? buttons.last() : buttons.first()).click();
   await expect(page.getByRole("status").getByText("Added to cart.")).toBeVisible();
 });
@@ -66,7 +66,9 @@ test("no stock_state (unknown): no 'Out of stock', no stock badge, Add to cart s
   await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.locator("main").getByText("Out of stock")).toHaveCount(0);
   await expect(main.locator("[data-stock]")).toHaveCount(0);
-  await expect(main.getByRole("button", { name: "Add to Cart" }).first()).toBeVisible();
+  await expect(
+    main.getByRole("button", { name: "Add to Cart", exact: true }).first(),
+  ).toBeVisible();
   // The listing card shows no stock line for it either.
   await page.goto("/cctv-camera/ip-camera?limit=60");
   const card = page.getByRole("article").filter({ hasText: "Dahua IPC2110-3MP" });
@@ -85,7 +87,9 @@ test("stock_state in, no inventory_quantity in the payload: Add to cart is shown
   expect(product.stock_state).toBe("in");
   expect(JSON.stringify(product)).not.toContain("inventory_quantity");
   await page.goto("/uniview-ipc2106-2mp");
-  await expect(page.getByRole("button", { name: "Add to Cart" }).first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Add to Cart", exact: true }).first(),
+  ).toBeVisible();
 });
 
 test("call for price: no price, no Add to cart, hotline CTA, no Product JSON-LD", async ({
@@ -93,7 +97,7 @@ test("call for price: no price, no Add to cart, hotline CTA, no Product JSON-LD"
 }) => {
   await page.goto("/hikvision-ipc2107-3mp");
   await expect(page.getByText("Call for price").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add to Cart" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add to Cart", exact: true })).toHaveCount(0);
   await expect(page.locator("main").getByRole("link", { name: /^Call / })).toHaveAttribute(
     "href",
     /^tel:/,
@@ -113,7 +117,7 @@ test("out of stock: stays 200, OutOfStock schema, no Add to cart, no former pric
 }) => {
   const res = await page.goto("/dahua-ipc2100-2mp");
   expect(res?.status()).toBe(200);
-  await expect(page.getByRole("button", { name: "Add to Cart" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add to Cart", exact: true })).toHaveCount(0);
   const ld = await ldTypes(page);
   expect(ld[1].offers.availability).toBe("https://schema.org/OutOfStock");
   // Similar products never include out-of-stock ones.

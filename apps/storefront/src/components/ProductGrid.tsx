@@ -1,10 +1,11 @@
-import { cx, ProductCard, type CompareAtProps } from "@technova/ui";
+import { ButtonLink, cx, ProductCard, type CompareAtProps } from "@technova/ui";
 import { IconCamera } from "@technova/ui/icons";
 import { NextIntlClientProvider, type AbstractIntlMessages, type Locale } from "next-intl";
-import type { getTranslations } from "next-intl/server";
+import { getMessages, type getTranslations } from "next-intl/server";
 import Image from "next/image";
 import { href } from "../lib/catalog/categories.ts";
 import type { CardProduct } from "../lib/catalog/products.ts";
+import { CardAdd } from "./listing/CardAdd.tsx";
 import { QuickView } from "./listing/QuickView.tsx";
 
 export type ProductT = Awaited<ReturnType<typeof getTranslations<"product">>>;
@@ -46,7 +47,13 @@ function ProductItem({
         ? p.quantity !== undefined
           ? t("lowStock", { count: p.quantity })
           : t("lowStockShort")
-        : t("inStock");
+        : p.warranty
+          ? t("inStockWarranty")
+          : t("inStock");
+  // What Medusa would refuse is not offered: call for price and out of stock. A product with
+  // several variants gets a link to its page instead: a variant is never chosen for the shopper.
+  const buyable = p.price !== null && p.stock !== "out_of_stock";
+  const canAdd = buyable && !p.hasOptions;
   const discount =
     p.price !== null && p.compareAt
       ? t("discount", { percent: Math.round((1 - p.price / p.compareAt) * 100) })
@@ -85,6 +92,33 @@ function ProductItem({
       // Unknown stock (no stock_state): the card shows no stock line.
       {...(p.stock ? { stock: p.stock, stockLabel } : {})}
       headingLevel={headingLevel}
+      {...(canAdd
+        ? {
+            action: (
+              <CardAdd
+                productId={p.id}
+                variantId={p.variantId}
+                label={t("addToCart")}
+                shortLabel={t("add")}
+                ariaLabel={t("addToCartFor", { title: p.title })}
+                errorLabel={t("addError")}
+              />
+            ),
+          }
+        : buyable
+          ? {
+              action: (
+                <ButtonLink
+                  href={href(p.path, locale)}
+                  block
+                  aria-label={t("chooseOptionsFor", { title: p.title })}
+                  className="tap-target max-md:min-h-10!"
+                >
+                  {t("chooseOptions")}
+                </ButtonLink>
+              ),
+            }
+          : {})}
       {...(quickView
         ? {
             hoverAction: (
@@ -137,11 +171,11 @@ function ProductItem({
 }
 
 /**
- * Product card grid (T-01 Featured, T-02 listing). Out-of-stock cards have no discount badge
- * (ProductCard rule); call-for-price cards show the label and no Add to cart. The cart action
- * arrives with the cart (Day 4) and Notify me with the stock-state UI (issue 184).
+ * Product card grid (T-01 Featured, T-02 listing). Every card that can be bought has Add to Cart
+ * (issue 873). Out-of-stock cards have no discount badge (ProductCard rule) and no button;
+ * call-for-price cards show the label and no button.
  */
-export function ProductGrid({
+export async function ProductGrid({
   products,
   locale,
   t,
@@ -161,7 +195,7 @@ export function ProductGrid({
   columns?: 4 | 5;
   /**
    * Listings (issue 177): a Quick view button on each card for desktop pointers. Pass the "cart"
-   * messages: the cart drawer that opens after an add reads them.
+   * messages the page already has (the cart drawer that opens after an add reads them).
    */
   quickView?: { cart: AbstractIntlMessages };
   className?: string;
@@ -169,7 +203,7 @@ export function ProductGrid({
   const grid = (
     <ul
       className={cx(
-        "grid grid-cols-2 gap-2.5 md:grid-cols-3",
+        "grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-2.5",
         columns === 5 ? "lg:grid-cols-4 xl:grid-cols-5" : "lg:grid-cols-3 xl:grid-cols-4",
         className,
       )}
@@ -189,9 +223,9 @@ export function ProductGrid({
       ))}
     </ul>
   );
-  return quickView ? (
-    <NextIntlClientProvider messages={quickView}>{grid}</NextIntlClientProvider>
-  ) : (
-    grid
-  );
+  // The cards' Add to Cart opens the cart drawer, which reads the "cart" messages.
+  const messages = quickView ?? {
+    cart: (await getMessages({ locale })).cart as AbstractIntlMessages,
+  };
+  return <NextIntlClientProvider messages={messages}>{grid}</NextIntlClientProvider>;
 }
