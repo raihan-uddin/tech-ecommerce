@@ -14,6 +14,8 @@ import {
   PHONE_TAKEN,
   PHONEPASS,
 } from "../modules/auth-phonepass/policy";
+import { auditActor } from "./audit/actor";
+import { recordAuditWithRetry } from "./audit/record";
 import { normalizeBdMobile } from "./bd-mobile";
 
 /**
@@ -52,6 +54,8 @@ export function identifierKey(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   return normalizeBdMobile(raw) ?? (raw.trim().toLowerCase() || null);
 }
+
+export const PHONEPASS_LOGIN_PHONE = "phonepass_login_phone";
 
 export type PhonepassAccount = { phone: string; customerId: string | null };
 
@@ -216,4 +220,50 @@ export async function customerPhoneGuard(
   }
   req.body = body;
   next();
+}
+
+/**
+ * POST /admin/customers/:id: staff cannot change or clear the phone of a customer who signs in
+ * with it (issue 778). The login is the provider identity's `entity_id`; editing only the
+ * customer row would leave the old number as the login and the new one on the account. Updating
+ * both atomically would also move the identifier customers know and any reset token or rate
+ * limit keyed on it, so the safer rule is to refuse with a clear message (the same rule the
+ * store applies to the customer). The refusal is written to the audit log.
+ */
+export async function adminPhonepassPhoneGuard(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const body = (req.body ?? {}) as { phone?: unknown };
+  if (!("phone" in body)) return next();
+  const id = (req.params as { id?: string }).id;
+  if (!id) return next();
+
+  const [customer] = await req.scope
+    .resolve(Modules.CUSTOMER)
+    .listCustomers({ id }, { select: ["id", "phone"], take: 1 });
+  const current = customer?.phone ? normalizeBdMobile(customer.phone) : null;
+  if (!current) return next();
+  const account = await findAccount(req.scope, current);
+  if (account?.customerId !== id) return next();
+
+  const given = typeof body.phone === "string" ? normalizeBdMobile(body.phone) : null;
+  if (given === current) return next();
+
+  // Field names only: phone numbers are personal data and stay out of the log.
+  await recordAuditWithRetry(req.scope, {
+    actor: auditActor(req),
+    action: "customer.phone_edit_refused",
+    entity_type: "customer",
+    entity_id: id,
+    after: { reason: "phonepass_login", fields: ["phone"] },
+  });
+  res.status(400).json({
+    type: "invalid_data",
+    code: PHONEPASS_LOGIN_PHONE,
+    message:
+      "This customer signs in with this mobile number, so it cannot be changed here. " +
+      "Ask the customer to register again with the new number, or contact a developer.",
+  });
 }

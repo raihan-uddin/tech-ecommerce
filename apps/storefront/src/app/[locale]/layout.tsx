@@ -109,8 +109,19 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
           >
             {t("skipToContent")}
           </a>
-          {/* Only the strings client components need are sent to the browser (error boundary). */}
-          <NextIntlClientProvider messages={{ error: messages.error }}>
+          {/* Only the strings client components need are sent to the browser (error boundary, the
+              header's cart count). */}
+          <NextIntlClientProvider
+            messages={{
+              error: messages.error,
+              header: {
+                cartCountOne: messages.header.cartCountOne,
+                cartCountMany: messages.header.cartCountMany,
+                cartItemsOne: messages.header.cartItemsOne,
+                cartItemsMany: messages.header.cartItemsMany,
+              },
+            }}
+          >
             <Header
               locale={locale}
               t={tHeader}

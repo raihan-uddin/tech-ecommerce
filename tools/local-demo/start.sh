@@ -34,3 +34,6 @@ echo
 echo "Storefront: http://localhost:$STORE_PORT   (Bangla: /bn)"
 echo "Admin:      http://localhost:$BACKEND_PORT/app"
 echo "Stop with:  tools/local-demo/stop.sh"
+echo "Note: storefront.log starts with a warning that \"next start\" does not work with"
+echo "\"output: standalone\". It can be ignored: the build is served (CI starts it the same way);"
+echo "the standalone server is only for the Docker image."

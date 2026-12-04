@@ -10,6 +10,7 @@ import { listAddresses, requireCustomer } from "../../../../lib/account.ts";
 import { deleteAddress, setDefaultAddress } from "../../../../lib/actions/account.ts";
 import { addressText } from "../../../../lib/addresses.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
+import { withQuery } from "../../../../lib/auth.ts";
 import { routes } from "../../../../lib/routes.ts";
 
 // Address book /account/addresses (#222; F-35 252:54902, no mobile frame: one column on phones):
@@ -38,11 +39,12 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default async function AddressesPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const customer = await requireCustomer(locale, routes.accountAddresses);
-  const [t, addresses, sp, messages] = await Promise.all([
+  const sp = await searchParams;
+  const here = withQuery(routes.accountAddresses, sp);
+  const customer = await requireCustomer(locale, here);
+  const [t, addresses, messages] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
-    listAddresses(locale, routes.accountAddresses),
-    searchParams,
+    listAddresses(locale, here),
     getMessages({ locale }),
   ]);
   const base = href(routes.accountAddresses, locale);

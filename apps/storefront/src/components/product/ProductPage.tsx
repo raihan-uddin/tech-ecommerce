@@ -175,7 +175,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     ? { compareAt: p.compareAt, compareAtLabel: tProduct("previousPrice") }
     : {};
   const priceUnit = p.perMetre ? (
-    <span className="text-caption text-fg-secondary"> {t("perMetre")}</span>
+    <span className="text-caption text-fg-secondary"> {tProduct("perMetre")}</span>
   ) : null;
   const fees = storefront?.delivery;
   const flags = demandFlags(storefront?.demand);

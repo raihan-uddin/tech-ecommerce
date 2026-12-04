@@ -40,6 +40,19 @@ export function safeNext(next: unknown, fallback = "/"): string {
   return typeof next === "string" && /^\/(?!\/)[^\s\\]*$/.test(next) ? next : fallback;
 }
 
+/**
+ * `path` with the visit's query string, so signed-out visitors return to the same filtered or
+ * edited view after login (`next` is rebuilt as a same-site path by safeNext either way).
+ */
+export function withQuery(path: string, sp: Record<string, string | string[] | undefined>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(sp)) {
+    for (const x of Array.isArray(v) ? v : v === undefined ? [] : [v]) q.append(k, x);
+  }
+  const s = q.toString();
+  return s ? `${path}?${s}` : path;
+}
+
 export type LoginField = "identifier" | "password";
 export interface LoginInput {
   /** "01XXXXXXXXX" for the mobile tab, a lowercase email for the email tab. */

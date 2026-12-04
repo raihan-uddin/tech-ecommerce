@@ -4,6 +4,7 @@ import { QuantityStepper } from "@technova/ui";
 import { IconTrash } from "@technova/ui/icons";
 import { startTransition, useActionState, useEffect } from "react";
 import { removeLine, updateLine, type LineState } from "../../lib/actions/cart.ts";
+import { publishCart } from "../../lib/cart-summary.ts";
 import type { CartView } from "../../lib/cart-view.ts";
 import { useCartPending } from "./CartPending.tsx";
 
@@ -43,10 +44,16 @@ export function CartLineControls({
   // Checkout waits while this line is saving (#758).
   useCartPending(updating || removing);
   useEffect(() => {
-    if (updated.cart) onCart?.(updated.cart);
+    if (updated.cart) {
+      publishCart(updated.cart);
+      onCart?.(updated.cart);
+    }
   }, [updated, onCart]);
   useEffect(() => {
-    if (removed.cart) onCart?.(removed.cart);
+    if (removed.cart) {
+      publishCart(removed.cart);
+      onCart?.(removed.cart);
+    }
   }, [removed, onCart]);
   const failed = [updated.status, removed.status].find((s) => s !== "idle");
   return (

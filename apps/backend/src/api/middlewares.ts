@@ -14,6 +14,7 @@ import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
+import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
@@ -26,6 +27,7 @@ import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators"
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
 import {
+  adminPhonepassPhoneGuard,
   customerPhoneGuard,
   identifierKey,
   LoginBody,
@@ -227,7 +229,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/customers/:id",
       methods: ["POST"],
-      middlewares: [normaliseCustomerPhoneBody],
+      middlewares: [normaliseCustomerPhoneBody, adminPhonepassPhoneGuard],
     },
     { matcher: "/admin/products/:id", methods: ["POST"], middlewares: [staffOwnsNoindex] },
     {
@@ -511,6 +513,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/cod-call",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CodCallBody)],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CourierBookingBody)],
     },
     // Order list: guests without a customer record show their name and phone (#801).
     { matcher: "/admin/orders", methods: ["GET"], middlewares: [addGuestCustomer] },

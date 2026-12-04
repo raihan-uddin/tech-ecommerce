@@ -50,6 +50,8 @@ export interface CardProduct {
   specs: string[];
   /** `metadata.seo_noindex`: kept out of indexable lists such as home Featured. */
   noindex: boolean;
+  /** Sold by the metre (`metadata.unit = "m"`): the price is per metre, as on the product page. */
+  perMetre: boolean;
   /** `metadata.featured`: picked for home Featured in admin. */
   featured: boolean;
   createdAt: string;
@@ -145,6 +147,7 @@ export function toCardProduct(p: ProductRecord): CardProduct {
     ...(quantity !== undefined ? { quantity } : {}),
     specs,
     noindex: meta.seo_noindex === true,
+    perMetre: meta.unit === "m",
     featured: meta.featured === true,
     createdAt: p.created_at ?? "",
   };

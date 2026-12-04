@@ -66,7 +66,7 @@ Spot check (#66): 20 published products re-read from the ERP, 0 cash-price misma
 | Brand: generic / unbranded (by research)                        | 232      |
 | Cash price (0 or empty in the ERP)                              | 138      |
 | Cash price has decimals (rounded up to whole taka)              | 29       |
-| … sold per metre (`unit: m`, `sell_by_length`)                  | 26       |
+| … sold per metre (`unit: m`, `sell_by_length`)                  | 40       |
 | … decimal price but not a cable (check unit)                    | 3        |
 | Card / EMI price (the ERP has no such column)                   | 1232     |
 | Cost price                                                      | 91       |

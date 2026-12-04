@@ -1,0 +1,67 @@
+# Courier APIs: Pathao and Steadfast
+
+Staff can book a parcel from the order page with one click once a courier's keys are saved.
+Until then nothing changes: staff book on the courier's website and paste the tracking number
+(manual booking). The manual form stays available afterwards as the fallback.
+
+## Switch a courier on
+
+Who: a role with `integrations.keys.edit` (Owner, Developer). Where: Admin → Settings →
+Business & legal → Integrations.
+
+**Pathao Courier**
+
+1. In the Pathao merchant panel open *Developer API* and copy the client ID and client secret.
+   Note the store ID of the pickup point (Stores).
+2. Fill the card: Mode, Client ID, Client secret, Merchant login email, Merchant login password,
+   Pathao store ID. Parcel weight is optional (0.5 kg when empty).
+3. Mode `Sandbox` uses Pathao's test server (use the sandbox client ID, secret and login that
+   Pathao shows on its Developer API page; test parcels are never collected). Mode `Live` books
+   real parcels.
+
+**Steadfast Courier**
+
+1. In the Steadfast panel open *API* and copy the API key and secret key.
+2. Fill the card: Mode `Live`, API key, Secret key. Steadfast has no test server, so `Live` books
+   real parcels.
+
+Keys are stored encrypted and never shown again. Never put them in an env file, a ticket or git.
+
+## Switch a courier off
+
+Set Mode to `Off` and save. Booking by hand keeps working; parcels already booked by API are no
+longer asked about until the courier is switched on again.
+
+## What staff see
+
+- Order page → Order handling → Courier booking: after *Fulfill items*, a **Book with Pathao**
+  (or Steadfast) button. One click books the parcel, fills in the courier and tracking number,
+  marks the parcel shipped and sends the shipped email. Needs `orders.fulfil`.
+- If the courier refuses the parcel or does not answer, the reason is shown and nothing is
+  shipped. Click again, or book on the courier's website and enter the tracking number below.
+- If the courier gave **no clear answer** (timeout, server error), the parcel may have been booked
+  anyway. The order page then shows the reference to look for on the courier portal and refuses
+  to book again. If the parcel is there, enter its tracking number in the manual form. If it is
+  not, click "I checked the courier portal: book again" (recorded in the activity log).
+- Every 15 minutes the store asks the courier for the status of parcels booked by API. The status
+  shows beside the tracking number. "Delivered" marks the parcel delivered, which starts the Cash
+  on Delivery money reminder.
+- Cash on Delivery: the unpaid amount goes on the first parcel of an order; later parcels of the
+  same order collect nothing.
+
+## Limits (for now)
+
+- Status is polled, not pushed. Neither courier offers a signed webhook: Pathao's webhook header
+  carries the shared secret itself, and Steadfast's API document has no webhook. No public
+  webhook route exists.
+- Partial deliveries, returns and Steadfast's "approval pending" statuses are shown as the
+  courier reports them; staff handle them by hand.
+- No price quote, bulk booking, cancelling from admin or "test connection" button yet. Wrong keys
+  show up on the first booking ("did not accept the saved keys").
+
+## API documents used
+
+- Pathao: <https://merchant.pathao.com/courier/developer-api>
+- Steadfast: <https://docs.google.com/document/d/e/2PACX-1vTi0sTyR353xu1AK0nR8E_WKe5onCkUXGEf8ch8uoJy9qxGfgGnboSIkNosjQ0OOdXkJhgGuAsWxnIh/pub>
+
+Code: `apps/backend/src/lib/courier-api/`, job `apps/backend/src/jobs/courier-status.ts`.

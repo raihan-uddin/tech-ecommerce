@@ -5,6 +5,7 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { PasswordLinkForm, ProfileForm } from "../../../../components/account/ProfileForms.tsx";
 import { requireCustomer } from "../../../../lib/account.ts";
+import { withQuery } from "../../../../lib/auth.ts";
 import { routes } from "../../../../lib/routes.ts";
 
 // Profile and security /account/profile (#223; F-36 252:55413, no mobile frame: one column on
@@ -26,11 +27,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProfilePage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const customer = await requireCustomer(locale, routes.accountProfile);
-  const [t, tAuth, sp, messages] = await Promise.all([
+  const sp = await searchParams;
+  const customer = await requireCustomer(locale, withQuery(routes.accountProfile, sp));
+  const [t, tAuth, messages] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "auth" }),
-    searchParams,
     getMessages({ locale }),
   ]);
   const email = customer.email ?? "";
