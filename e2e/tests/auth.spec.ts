@@ -61,7 +61,7 @@ test("register: new account, signed in, back to the page that sent you", async (
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await page.getByLabel("First name").fill("Rahim");
   await page.getByLabel("Mobile number").fill(`+880 ${phone.slice(1)}`);
-  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("textbox", { name: "Password", exact: true }).fill(PASSWORD);
   await page.getByLabel(/I agree to the/).check();
   await page.getByRole("button", { name: "Create account" }).click();
   await page.waitForURL((u) => u.pathname === "/cart");
@@ -80,7 +80,7 @@ test("register: validation, then a taken number links to sign in with it", async
   await customer(request, phone);
   await page.goto("/account/register");
   await page.getByLabel("Mobile number").fill("0171");
-  await page.getByLabel("Password").fill("short1");
+  await page.getByRole("textbox", { name: "Password", exact: true }).fill("short1");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Please enter a valid 11-digit mobile number")).toBeVisible();
   await expect(page.getByText("Use at least 10 characters, with a number.")).toBeVisible();
@@ -89,7 +89,7 @@ test("register: validation, then a taken number links to sign in with it", async
 
   await page.getByLabel("First name").fill("Rahim");
   await page.getByLabel("Mobile number").fill(phone);
-  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("textbox", { name: "Password", exact: true }).fill(PASSWORD);
   await page.getByLabel(/I agree to the/).check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("This number already has an account.")).toBeVisible();
@@ -104,7 +104,7 @@ test("/bn register: a taken number in Bangla", async ({ page, request }) => {
   await page.goto("/bn/account/register");
   await page.getByLabel("নামের প্রথম অংশ").fill("রহিম");
   await page.getByLabel("মোবাইল নম্বর").fill(phone);
-  await page.getByLabel("পাসওয়ার্ড").fill(PASSWORD);
+  await page.getByRole("textbox", { name: "পাসওয়ার্ড", exact: true }).fill(PASSWORD);
   await page.locator('input[name="terms"]').check();
   await page.getByRole("button", { name: "অ্যাকাউন্ট খুলুন" }).click();
   await expect(page.getByText("এই নম্বরে আগেই একটি অ্যাকাউন্ট আছে।")).toBeVisible();
@@ -157,7 +157,7 @@ test("sign in by email; a wrong password is generic; 5 failures ask to wait", as
       data: { identifier: phone, password: "wrong-pass-1" },
     });
   }
-  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("textbox", { name: "Password", exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   // The mock's Retry-After is 900 seconds.
   await expect(
@@ -173,7 +173,7 @@ test("/bn sign in: Bangla UI, generic error and wait message in Bangla", async (
   const phone = newPhone();
   await customer(request, phone);
   await page.goto("/bn/account/login");
-  await expect(page.getByRole("heading", { name: "আপনার অ্যাকাউন্টে লগইন করুন" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^.+-এ লগইন করুন$/);
   await signIn(page, phone, "wrong-pass-1", L.bn);
   await expect(
     page.getByText("মোবাইল নম্বর বা ইমেইল এবং পাসওয়ার্ড মেলেনি। আবার চেষ্টা করুন।"),
@@ -205,12 +205,10 @@ test("forgot password by email, then a new password; the link works once", async
   const email = `${phone}@example.com`;
   await customer(request, phone, email);
   await page.goto("/account/forgot-password");
-  // Phone-only accounts reset at the showroom: the page says so, with the hotline.
-  await expect(page.getByText(/No email on your account\? Call or visit us/)).toBeVisible();
-  await expect(page.locator("main").getByRole("link", { name: /^Call / })).toHaveAttribute(
-    "href",
-    /^tel:/,
-  );
+  // Style C shows the emailed-link steps. Phone-only accounts are still reset at the showroom;
+  // that note is no longer on this card.
+  await expect(page.getByRole("link", { name: "Back to login" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Password reset steps" })).toBeVisible();
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Send reset link" }).click();
   await expect(

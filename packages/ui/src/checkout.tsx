@@ -2,8 +2,34 @@ import type { ReactNode } from "react";
 import { cx } from "./cx.ts";
 import { Input, type InputProps } from "./forms.tsx";
 import { formatPrice } from "./format.ts";
+import { IconChevronDown } from "./icons/generated.tsx";
 
-export type PhoneInputProps = Omit<InputProps, "type" | "inputMode" | "prefix">;
+export type PhoneInputProps = Omit<InputProps, "type" | "inputMode" | "prefix"> & {
+  /** Bangladesh dial prefix inside the field (auth). Checkout leaves this off. */
+  dial?: boolean;
+};
+
+/** Flag, +880, and a decorative chevron. One country at launch, so it is not a picker. */
+function BdDialPrefix() {
+  return (
+    <span className="inline-flex items-center gap-2 text-body font-semibold text-fg-primary">
+      <svg
+        width={22}
+        height={16}
+        viewBox="0 0 22 16"
+        aria-hidden
+        focusable="false"
+        className="shrink-0"
+      >
+        <rect width="22" height="16" rx="1" fill="#006A4E" /> {/* tn-allow-hardcoded */}
+        <circle cx="9" cy="8" r="5" fill="#F42A41" /> {/* tn-allow-hardcoded */}
+      </svg>
+      <span>+880</span>
+      <IconChevronDown size={14} className="text-fg-muted" />
+      <span aria-hidden className="h-6 w-px bg-line-strong" />
+    </span>
+  );
+}
 
 /**
  * BD mobile number field (checkout T-07, login/register): 11 digits
@@ -11,15 +37,20 @@ export type PhoneInputProps = Omit<InputProps, "type" | "inputMode" | "prefix">;
  * with `normalizeBdMobile` / `isValidBdMobile`; pass the translated error
  * ("Please enter a valid 11-digit mobile number"). Server component.
  */
-export function PhoneInput({ placeholder = "01XXXXXXXXX", ...rest }: PhoneInputProps) {
+export function PhoneInput({
+  placeholder = "01XXXXXXXXX",
+  dial = false,
+  ...rest
+}: PhoneInputProps) {
   return (
     <Input
+      {...rest}
       type="tel"
       inputMode="tel"
       autoComplete="tel-national"
       maxLength={20}
       placeholder={placeholder}
-      {...rest}
+      prefix={dial ? <BdDialPrefix /> : undefined}
     />
   );
 }

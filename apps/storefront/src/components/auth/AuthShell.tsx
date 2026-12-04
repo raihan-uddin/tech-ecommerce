@@ -7,8 +7,10 @@ import type { ReactNode } from "react";
 import { href } from "../../lib/catalog/categories.ts";
 
 /**
- * Sign-in page frame, login style C "in-site" (F-21c / F-22c / F-24c): breadcrumb, the form card
- * and a side panel from lg up; one column on phones (M13 / M15). Gives the forms their strings.
+ * Sign-in page frame, login style C (F-21c 252:47619 / F-22c 252:48073 / F-24c 252:48953).
+ * At the desktop frame the card is 656 and the panel 520, with a 24 px gap (1200 altogether).
+ * Below xl the panel hides, because 656 + 520 does not fit a 1024 viewport. Phones drop the card
+ * chrome (M13 / M15). The site header already shows the logo, so these pages do not draw a second one.
  */
 export async function AuthShell({
   locale,
@@ -17,6 +19,7 @@ export async function AuthShell({
   intro,
   badge,
   aside,
+  back,
   children,
 }: {
   locale: Locale;
@@ -25,8 +28,10 @@ export async function AuthShell({
   badge?: string;
   heading: string;
   intro: string;
-  /** Top-right line, e.g. "New here? Create an account". */
+  /** Top-right on the desktop card; under the form below xl. */
   aside: ReactNode;
+  /** Link above the heading, e.g. the forgot-password page's "Back to login". */
+  back?: ReactNode;
   children: ReactNode;
 }) {
   const [t, tCommon, tCategory, messages] = await Promise.all([
@@ -36,33 +41,59 @@ export async function AuthShell({
     getMessages({ locale }),
   ]);
   return (
-    <main id="main" className="mx-auto flex max-w-page flex-col gap-5 px-gutter py-5">
+    <main
+      id="main"
+      className="mx-auto flex w-full max-w-page flex-col gap-5 px-5 pt-7 pb-18 lg:px-gutter"
+    >
       <Breadcrumb
         label={tCategory("breadcrumb")}
         items={[{ label: tCommon("home"), href: href("/", locale) }, { label: crumb }]}
       />
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <section className="flex flex-col gap-5 rounded-card border border-line-default bg-surface-card p-5 md:p-10">
-          <p className="self-end text-body text-fg-secondary">{aside}</p>
-          <header className="flex flex-col items-start gap-2">
-            {badge ? <Badge className="rounded-full px-3 py-1.5">{badge}</Badge> : null}
-            <h1 className="text-h1 text-fg-primary">{heading}</h1>
-            <p className="text-body text-fg-secondary">{intro}</p>
-          </header>
-          <NextIntlClientProvider messages={{ auth: messages.auth }}>
-            {children}
-          </NextIntlClientProvider>
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-stretch">
+        <section
+          className={
+            "flex w-full flex-col gap-5 max-lg:border-0 max-lg:bg-transparent max-lg:p-0 max-lg:shadow-none " +
+            "lg:rounded-auth lg:border lg:border-line-default lg:bg-surface-card lg:px-16 lg:pt-10 lg:pb-12 lg:shadow-dropdown " +
+            "xl:w-auth-card xl:shrink-0"
+          }
+        >
+          <p className="order-last text-body text-fg-secondary xl:order-first xl:self-end">
+            {aside}
+          </p>
+          {back ? <div className="mx-auto w-full max-w-auth">{back}</div> : null}
+          <div className="mx-auto flex w-full max-w-auth flex-col gap-5">
+            <header className="flex flex-col items-start gap-2">
+              {badge ? <Badge className="rounded-full px-3 py-1.5">{badge}</Badge> : null}
+              <h1 className="text-h2 text-fg-primary lg:text-auth">{heading}</h1>
+              <p className="text-body-lg text-fg-secondary">{intro}</p>
+            </header>
+            <NextIntlClientProvider messages={{ auth: messages.auth }}>
+              {children}
+            </NextIntlClientProvider>
+          </div>
         </section>
-        <aside className="hidden flex-col justify-center gap-4 rounded-card bg-brand-primary-soft p-10 lg:flex">
-          <h2 className="text-h2 text-brand-primary-text">{t("panelTitle")}</h2>
-          <ul className="flex flex-col gap-3 text-body-lg text-fg-primary">
-            {(["panelCheckout", "panelOrders", "panelSecure"] as const).map((k) => (
-              <li key={k} className="flex items-center gap-2.5">
-                <IconCheck size={20} className="shrink-0 text-brand-primary-text" />
+        <aside className="hidden w-auth-panel shrink-0 flex-col justify-end gap-6 rounded-panel bg-surface-dark p-8 text-fg-inverse xl:flex">
+          <h2 className="text-lead">{t("panelTitle")}</h2>
+          <ul className="flex flex-col gap-3">
+            {(["panelCheckout", "panelOrders"] as const).map((k) => (
+              <li
+                key={k}
+                className="flex items-center gap-3 rounded-card border border-fg-inverse/20 bg-fg-inverse/10 p-4 text-body-lg"
+              >
+                <IconCheck size={20} className="shrink-0" />
                 {t(k)}
               </li>
             ))}
           </ul>
+          <p className="flex items-center gap-2 text-body text-fg-inverse/80">
+            <IconCheck size={16} className="shrink-0" />
+            {t("panelSecure")}
+          </p>
+          <div className="flex gap-2" aria-hidden>
+            <span className="size-2 rounded-full bg-fg-inverse" />
+            <span className="size-2 rounded-full bg-fg-inverse/40" />
+            <span className="size-2 rounded-full bg-fg-inverse/40" />
+          </div>
         </aside>
       </div>
     </main>
