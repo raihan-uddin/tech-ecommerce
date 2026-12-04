@@ -135,7 +135,7 @@ export function Consent({
           aria-label={labels.label}
           data-consent-banner
           className={cx(
-            "fixed inset-x-0 bottom-16 z-50 pb-2 lg:bottom-0 lg:pb-4",
+            "fixed inset-x-0 bottom-16 z-50 pb-2 md:bottom-0 lg:pb-4",
             // Product page on phones: sit above its sticky add-to-cart bar too.
             "max-lg:[body:has([data-sticky-cta])_&]:bottom-32",
             // Desktop: above the product page's sticky buy bar (h-18) while it shows.

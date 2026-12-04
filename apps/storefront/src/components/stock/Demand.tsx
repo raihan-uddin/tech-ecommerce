@@ -330,7 +330,7 @@ export function OutOfStockPanel({
       ) : null}
 
       {notify || request ? (
-        <div className="fixed inset-x-0 bottom-16 z-30 flex gap-2.5 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
+        <div className="fixed inset-x-0 bottom-16 z-30 md:bottom-0 flex gap-2.5 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
           {notify ? (
             <Button className="flex-1" icon={<IconBell size={18} />} onClick={showNotify}>
               {t("notifyShort")}

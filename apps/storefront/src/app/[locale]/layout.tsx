@@ -102,7 +102,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     <html lang={locale} data-theme={theme.palette} {...appearanceProps(theme, site.appearance)}>
       {withTheme(
         theme,
-        <body className="min-h-dvh pb-16 lg:pb-0">
+        <body className="min-h-dvh pb-16 md:pb-0">
           <a
             href="#main"
             className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface-card focus:p-2 focus:text-fg-primary"
