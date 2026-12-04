@@ -8,9 +8,51 @@ test("hero is the server-rendered H1 with a category CTA", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   test.skip(!mock, "needs categories");
+  // The first slide of client.json `home.heroSlides` (issue 879): IP cameras.
   await expect(page.locator("main section").first().getByRole("link").first()).toHaveAttribute(
     "href",
-    "/cctv-camera",
+    "/cctv-camera/ip-camera",
+  );
+});
+
+test("hero slides (issue 879): tabs on desktop, the category's lowest price, one card on phones", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock, "needs categories and products");
+  await page.goto("/");
+  const hero = page.locator("main section").first();
+  const tabs = hero.getByRole("tab");
+  if (isMobile) {
+    // M01: one card, no tabs, no side banners; the whole card links to the category.
+    await expect(tabs.first()).toBeHidden();
+    await expect(
+      hero.getByRole("link", { name: "Clear HD video for home and shop" }),
+    ).toBeVisible();
+    await expect(hero.getByText(/^From ৳[\d,]+ per camera$/)).toBeVisible();
+    await expect(hero.getByRole("link", { name: /Shop access control/ })).toBeHidden();
+    return;
+  }
+  await expect(tabs).toHaveText(["IP cameras", "Wi-Fi cameras", "NVR & DVR", "PoE switches"]);
+  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  // The first slide shows; the other slides are in the HTML, hidden.
+  await expect(hero.getByText(/^Starting ৳[\d,]+$/).first()).toBeVisible();
+  await expect(hero.getByRole("link", { name: "Talk to an expert" })).toHaveAttribute(
+    "href",
+    "/contact",
+  );
+  // Picking a tab shows its slide; arrow keys move between tabs.
+  await tabs.nth(2).click();
+  await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
+  await expect(hero.getByRole("link", { name: "Shop recorders" })).toBeVisible();
+  await expect(hero.getByRole("link", { name: "Shop IP cameras" })).toBeHidden();
+  await page.keyboard.press("ArrowRight");
+  await expect(tabs.nth(3)).toBeFocused();
+  await expect(hero.getByRole("link", { name: "Shop PoE switches" })).toBeVisible();
+  // Side banners (198:33) link to their categories.
+  await expect(hero.getByRole("link", { name: /Shop hard disks/ })).toHaveAttribute(
+    "href",
+    "/storage/hard-disk-storage",
   );
 });
 
