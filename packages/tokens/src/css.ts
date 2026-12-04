@@ -119,6 +119,11 @@ export function tailwindCss(): string {
     ["--spacing", "0.25rem"],
     ["--spacing-gutter", "var(--tn-gutter)"],
     ["--spacing-section", "var(--tn-section-gap)"],
+    // About hero (252:57897) is 292 tall. Contact (252:58318): form 776, info column 400, icon tile 42.
+    ["--spacing-about", rem(292)],
+    ["--container-form", rem(776)],
+    ["--spacing-aside", rem(400)],
+    ["--spacing-tile", rem(42)],
   ];
   return (
     HEADER("Tailwind v4 theme") +

@@ -35,6 +35,7 @@ export function parseContactForm(form: FormData): ParsedContact {
   const rawPhone = text(form, "phone", 40);
   const phone = rawPhone ? normalizeBdMobile(rawPhone) : null;
   const order = text(form, "order_number", CONTACT_LIMITS.order);
+  const topic = text(form, "topic", 80);
   const message = text(form, "message", CONTACT_LIMITS.message);
   if (!name) errors.name = "required";
   if (email && !EMAIL.test(email)) errors.email = "email";
@@ -50,7 +51,7 @@ export function parseContactForm(form: FormData): ParsedContact {
       ...(phone ? { phone } : {}),
       ...(email ? { email } : {}),
       ...(order ? { order_number: order } : {}),
-      message,
+      message: (topic ? `${topic}\n${message}` : message).slice(0, CONTACT_LIMITS.message),
       locale: text(form, "locale", 2) === "bn" ? "bn" : "en",
     },
   };

@@ -56,7 +56,7 @@ const DAY: Record<string, string> = {
 };
 
 /** Showroom / contact page: LocalBusiness (ElectronicsStore), technical-seo-spec §4. */
-function localBusiness(s: BusinessSettings, url: string) {
+export function localBusiness(s: BusinessSettings, url: string) {
   const a = s.address?.en;
   return {
     "@context": "https://schema.org",

@@ -552,7 +552,29 @@
     "errorEmail": "Enter a valid email address",
     "errorPhone": "Enter a valid mobile number (01XXXXXXXXX)",
     "errorReach": "Give a mobile number or an email so we can reply",
-    "errorShort": "Write at least 5 characters"
+    "errorShort": "Write at least 5 characters",
+    "pageTitle": "Get in touch",
+    "topic": "Topic",
+    "topicOrder": "Order",
+    "topicProduct": "Product",
+    "topicWarranty": "Warranty",
+    "topicOther": "Something else",
+    "attach": "Attach photos or invoice (optional)",
+    "attachNote": "Files are not sent with this form. Describe them in your message, or bring them to the showroom."
+  },
+  "aboutPage": {
+    "headline": "CCTV and security products, from our showroom.",
+    "story": "Our story",
+    "joinTitle": "Join our team",
+    "joinText": "Want to work with us? Send a message.",
+    "joinAction": "Contact us",
+    "showroom": "Showroom",
+    "delivery": "Delivery",
+    "deliveryValue": "Bangladesh",
+    "warranty": "Warranty",
+    "warrantyValue": "Manufacturer",
+    "installation": "Installation",
+    "installationValue": "Ask us"
   },
   "track": {
     "title": "Track Your Order",
