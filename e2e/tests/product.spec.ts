@@ -293,7 +293,7 @@ test("buy box follows Figma: chips, three price boxes, stepper, Buy Now before A
   // Stepper 117 x 46; Buy Now then Add to Cart, 182.5 x 48 each, no icon.
   const form = info.locator("form");
   expect(await size(form.getByRole("spinbutton").locator(".."))).toEqual([117, 46]);
-  const submit = form.locator("button[type=submit]");
+  const submit = form.locator("button[type=submit]:visible");
   await expect(submit).toHaveText(["Buy Now", "Add to Cart"]);
   for (const i of [0, 1]) expect(await size(submit.nth(i))).toEqual([182.5, 48]);
   await expect(submit.locator("svg")).toHaveCount(0);
@@ -448,13 +448,20 @@ test("phone layout follows TM-03: photo on the page, dot pager, price card, two-
   await expect(dots).toHaveCount(2);
   expect([(await box(dots.nth(0))).width, (await box(dots.nth(1))).width]).toEqual([18, 6]);
   await expect(section.getByRole("button", { name: /Show photo/ })).toHaveCount(0);
+  const swipe = async (dx: number, dy: number) => {
+    await stage.dispatchEvent("touchstart", {
+      touches: [{ identifier: 0, clientX: 300, clientY: 300 }],
+    });
+    await stage.dispatchEvent("touchend", {
+      changedTouches: [{ identifier: 0, clientX: 300 + dx, clientY: 300 + dy }],
+    });
+  };
+  // A mostly vertical drag is scrolling: the photo stays. So does a short sideways one.
+  await swipe(-80, 200);
+  await swipe(-30, 0);
+  expect((await box(dots.nth(0))).width).toBe(18);
   // A swipe to the left shows the next photo: the wide dot moves.
-  await stage.dispatchEvent("touchstart", {
-    touches: [{ identifier: 0, clientX: 300, clientY: 300 }],
-  });
-  await stage.dispatchEvent("touchend", {
-    changedTouches: [{ identifier: 0, clientX: 100, clientY: 300 }],
-  });
+  await swipe(-200, 20);
   await expect.poll(async () => (await box(dots.nth(1))).width).toBe(18);
 
   // Breadcrumb without the product's name; title 20 px; the price in its own card.
@@ -505,9 +512,9 @@ test("tablet layout follows TT-03: 340 photo beside title, price, stock and butt
   expect(title.x - (stage.x + stage.width)).toBe(20);
   expect(title.y).toBe(stage.y);
   // Add to Cart first, both above the fold and beside the photo; no stepper, no chips.
-  const buttons = section.locator("form button[type=submit]");
-  const [add, buy] = [await box(buttons.nth(1)), await box(buttons.nth(0))];
-  await expect(buttons.nth(1)).toHaveText("Add to Cart");
+  const buttons = section.locator("form button[type=submit]:visible");
+  await expect(buttons).toHaveText(["Add to Cart", "Buy Now"]);
+  const [add, buy] = [await box(buttons.nth(0)), await box(buttons.nth(1))];
   expect(add.x).toBeLessThan(buy.x);
   expect(add.width).toBe(buy.width);
   expect(add.y + add.height).toBeLessThan(stage.y + stage.height);
@@ -520,8 +527,17 @@ test("tablet layout follows TT-03: 340 photo beside title, price, stock and butt
   expect(features.x).toBe(stage.x);
   expect(features.y).toBeGreaterThan(stage.y + stage.height);
   expect(features.width).toBe(770);
-  const boxes = await box(section.locator("dl > div").first());
-  expect(boxes.y).toBeGreaterThan(features.y + features.height);
+  // The price shows once: the compact price beside the photo, no price boxes at this width.
+  await expect(section.getByText("৳6,600").filter({ visible: true })).toHaveCount(1);
+  await expect(section.locator("dl > div").first()).toBeHidden();
+  // Tab order is the order on screen: photo, Add to Cart, Buy Now, then the blocks below.
+  await section.getByRole("button", { name: /Click to zoom/ }).focus();
+  await page.keyboard.press("Tab");
+  await expect(buttons.nth(0)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(buttons.nth(1)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(section.getByRole("link", { name: /View full specifications/ })).toBeFocused();
   // No always-on bar and no bottom navigation at this width.
   await expect(page.locator("[data-sticky-cta]")).toBeHidden();
 });

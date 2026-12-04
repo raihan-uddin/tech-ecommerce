@@ -72,7 +72,7 @@ export function AddToCart({
   return (
     <>
       {/* Phones (TM-03): no inline quantity or buttons; the sticky bar adds one and the cart
-          changes the quantity. Tablets (TT-03): the two buttons, Add to Cart first. */}
+          changes the quantity. The quantity field stays in the form (value 1) at every width. */}
       <form
         ref={form}
         id={formId}
@@ -81,8 +81,18 @@ export function AddToCart({
       >
         <input type="hidden" name="variant_id" value={variantId} />
         <input type="hidden" name="locale" value={locale} />
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 max-lg:hidden">
+        {/* Tablets (TT-03 255:33052): Add to Cart, then Buy Now, no quantity. Its own HTML, so
+            the tab order is the order on screen. */}
+        <div className="hidden gap-2.5 md:max-lg:flex">
+          <Button {...add} size="lg" className="min-w-0 flex-1">
+            {labels.addToCart}
+          </Button>
+          <Button {...buy} size="lg" className="min-w-0 flex-1">
+            {labels.buyNow}
+          </Button>
+        </div>
+        <div className="hidden flex-wrap items-center gap-3 lg:flex">
+          <div className="flex items-center gap-2">
             <QuantityStepper
               name="quantity"
               label={labels.quantity}
@@ -96,7 +106,7 @@ export function AddToCart({
             ) : null}
           </div>
           {/* T-03 198:3449, 198:3450: Buy Now first, then Add to Cart, equal widths, no icon. */}
-          <Button {...buy} size="lg" className="min-w-36 flex-1 max-lg:order-1">
+          <Button {...buy} size="lg" className="min-w-36 flex-1">
             {labels.buyNow}
           </Button>
           <Button {...add} size="lg" className="min-w-36 flex-1">
@@ -105,7 +115,7 @@ export function AddToCart({
         </div>
       </form>
       {/* Outside the form, so phones (no inline form) still see and hear the result. */}
-      <p role="status" className="text-body empty:hidden md:max-lg:order-2 md:max-lg:col-span-2">
+      <p role="status" className="text-body empty:hidden md:max-lg:col-span-2">
         {state.status === "added" ? (
           <span className="text-status-success-text">
             {labels.added}{" "}
