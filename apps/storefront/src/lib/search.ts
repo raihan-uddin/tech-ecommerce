@@ -2,6 +2,7 @@ import "server-only";
 import { applyListing, type ListingState } from "./catalog/listing.ts";
 import {
   facetQueries,
+  lowestPrice,
   lowestPriceQueries,
   NO_FILTERS,
   searchBody,
@@ -102,8 +103,10 @@ export async function lowestPrices(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
-    const { results } = (await res.json()) as { results: { hits: { price?: number | null }[] }[] };
-    return new Map(handles.map((h, i) => [h, results[i]?.hits[0]?.price ?? null]));
+    const { results } = (await res.json()) as {
+      results: { hits: { price?: number | null; per_metre?: boolean }[] }[];
+    };
+    return new Map(handles.map((h, i) => [h, lowestPrice(results[i]?.hits ?? [])]));
   } catch (err) {
     console.error("meilisearch lowest-price query failed, using the Store API scan", err);
     return null;
