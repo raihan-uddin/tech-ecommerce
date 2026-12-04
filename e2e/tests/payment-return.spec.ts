@@ -79,7 +79,7 @@ async function toGateway(page: Page, isMobile: boolean) {
 
   await addFromProductPage(page, PRODUCT, isMobile);
   const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
-  const gateway = (state: "unpaid" | "paid" | "problem") =>
+  const gateway = (state: "unpaid" | "paid" | "problem" | "busy") =>
     page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, { data: { state } });
   await gateway("unpaid");
   await page.route("https://sandbox.sslcommerz.com/**", (route) =>
@@ -185,6 +185,38 @@ test("the order cannot be placed after paying: the shopper is told and given the
   await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Back to checkout/ })).toHaveCount(0);
   expect(await orders()).toBe(0);
+});
+
+test("ordering again while the first payment is being confirmed waits for it, no second payment", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders } = await toGateway(page, isMobile);
+  // The gateway's notification is completing the cart at this moment.
+  await gateway("busy");
+  await page.goto("/checkout");
+  await page.getByLabel("Full name").fill("Rahim Ahmed");
+  await page.getByLabel("Mobile number").fill("01712345678");
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  await page.getByLabel("Division").selectOption("dhaka");
+  await page.getByLabel("District").selectOption("dhaka");
+  await page.getByLabel("Upazila / Thana").fill("Mirpur");
+  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
+  await page.getByLabel(/I agree to the/).check();
+  await page.getByRole("button", { name: "Place order" }).click();
+
+  // Not a new order and not a new payment: the shopper waits on the return page.
+  await expect(page).toHaveURL(/\/checkout\/payment\/return$/);
+  await expect(page.getByText(/We have not received your payment yet/)).toBeVisible({
+    timeout: 20_000,
+  });
+  expect(await orders()).toBe(0);
+  await gateway("paid");
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+  await expect(page.getByText("Paid online")).toBeVisible();
+  expect(await orders()).toBe(1);
 });
 
 test("a switched-on gateway changes nothing until the shopper chooses it", async ({

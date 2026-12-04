@@ -72,11 +72,15 @@ type Completion =
   | { orderId: string }
   /** The gateway has not confirmed the payment: Medusa's "was not authorized with the provider". */
   | { pending: true }
+  /** Another request (the gateway's notification, a second tab) is completing this cart now. */
+  | { busy: true }
   /** Anything else (stock, a changed cart, our own server): the shopper may already have paid. */
   | { problem: string };
 
-/** Medusa's answers while the gateway has not said "paid", or another request is completing. */
-const NOT_AUTHORIZED = /not authorized with the provider|already being completed/i;
+/** Medusa's answer while the gateway has not said "paid". */
+const NOT_AUTHORIZED = /not authorized with the provider/i;
+/** Medusa's answer while another request holds the cart. */
+const BUSY = /already being completed/i;
 
 /** Completes a cart that went to a gateway; the backend asks the gateway before it does. */
 async function completeGatewayCart(cartId: string): Promise<Completion> {
@@ -87,6 +91,7 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
     return { pending: true };
   } catch (err) {
     if (!(err instanceof FetchError)) throw err;
+    if (BUSY.test(err.message)) return { busy: true };
     return NOT_AUTHORIZED.test(err.message) ? { pending: true } : { problem: err.message };
   }
 }
@@ -107,15 +112,20 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
   // being confirmed (closed tab, slow gateway). Ask once more before anything replaces that
   // payment, so nobody pays twice for one cart.
   let paid: string | undefined;
+  let busy = false;
   try {
     const cart = await getCart();
     if (cart && hasPendingGatewayPayment(cart)) {
       const completion = await completeGatewayCart(cart.id);
       if ("orderId" in completion) paid = completion.orderId;
+      busy = "busy" in completion;
     }
   } catch (err) {
     console.error("place order: could not re-check a pending payment", err);
   }
+  // The first payment is being confirmed right now: wait for it on the return page instead of
+  // opening a second payment.
+  if (busy) redirect(localePath(routes.paymentReturn, v.locale));
   if (paid) {
     const pickup = (await cookies()).get(PAY_COOKIE)?.value === "pickup";
     return finish(paid, pickup, v.locale);
@@ -275,6 +285,8 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
     );
     return { status: "problem" };
   }
+  // Busy = somebody else is completing it: "pending" makes the page ask again in a moment.
+  if ("busy" in completion) return { status: "pending" };
   if ("pending" in completion) {
     return { status: (await waiting()) === "pending" ? "pending" : "failed" };
   }

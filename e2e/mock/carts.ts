@@ -24,7 +24,7 @@ type Cart = {
   shipping_option_id?: string;
   provider_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
-  gateway?: "unpaid" | "paid" | "problem";
+  gateway?: "unpaid" | "paid" | "problem" | "busy";
   payment_collection_id?: string;
   email?: string;
   shipping_address?: Json;
@@ -252,7 +252,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
     return run((body) => {
       const c = carts.get(gateway[1]!);
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
-      c.gateway = body.state === "paid" || body.state === "problem" ? body.state : "unpaid";
+      c.gateway = (["paid", "problem", "busy"] as const).find((s) => s === body.state) ?? "unpaid";
       json(res, 200, { gateway: c.gateway });
     });
   }
@@ -509,6 +509,13 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       const pickup =
         shippingOptions.find((o) => o.id === c.shipping_option_id)?.service_zone.fulfillment_set
           .type === "pickup";
+      // Like Medusa while another request (the gateway's notification) holds the cart.
+      if (c.provider_id === GATEWAY && c.gateway === "busy") {
+        return json(res, 409, {
+          type: "conflict",
+          message: "Cart is already being completed by another request",
+        });
+      }
       const error = !c.items.length
         ? "Cart is empty"
         : !c.shipping_option_id

@@ -155,7 +155,8 @@ const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120
 const gatewaySessionLimit = rateLimit({
   name: "payment-session",
   windowSec: 900,
-  perIp: 10,
+  // Shoppers on mobile data share addresses (CGNAT); the per-cart limit is the tight one.
+  perIp: 30,
   perIdentifier: 5,
   identifiers: (req) => [/\/payment-collections\/([^/]+)\//.exec(req.originalUrl)?.[1]],
 });

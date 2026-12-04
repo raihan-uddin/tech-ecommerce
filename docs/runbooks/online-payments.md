@@ -55,7 +55,7 @@ Search the backend log for `[payments]`.
 
 **Money in the merchant panel without an order** can still happen when a shopper pays and then never returns while the notification also fails. Compare the merchant panel with the orders once a day while volumes are low, and refund from the panel.
 
-**Limits on requests** (per 15 minutes): 10 gateway payments started per address and 5 per cart; 60 SSLCOMMERZ notifications per address and 5 per transaction. A shopper over the limit sees "could not reach the payment provider" and can still pay cash on delivery. A refused bKash login is not retried for 10 minutes; saving corrected keys retries at once.
+**Limits on requests** (per 15 minutes): 30 gateway payments started per address and 5 per cart; 60 SSLCOMMERZ notifications per address and 5 per transaction. A shopper over the limit sees "could not reach the payment provider" and can still pay cash on delivery. A refused bKash login is not retried for 10 minutes; saving corrected keys retries at once.
 
 ## Limits at launch
 

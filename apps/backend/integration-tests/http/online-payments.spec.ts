@@ -550,7 +550,7 @@ medusaIntegrationTestRunner({
           }
           expect((await cart.startPayment(SSL_PROVIDER)).status).toBe(429);
           expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
-          // Another cart from the same address still has room (10 per address).
+          // Another cart from the same address still has room (30 per address).
           const other = await openCart();
           expect((await other.startPayment(SSL_PROVIDER)).status).toBe(200);
         });
