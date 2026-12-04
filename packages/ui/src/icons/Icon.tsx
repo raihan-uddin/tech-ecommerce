@@ -2,8 +2,8 @@ import type { SVGProps } from "react";
 import { cx } from "../cx.ts";
 
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "children"> {
-  /** Pixel size (the design grid is 24). 12, 13, 14 and 26 are the master header's sizes (45:16722), 22 the footer strip's (3:157), 28 the home trust strip's (198:93), 56 the empty cart's (252:45420). */
-  size?: 12 | 13 | 14 | 16 | 18 | 20 | 22 | 24 | 26 | 28 | 56;
+  /** Pixel size (the design grid is 24). 12, 13, 14 and 26 are the master header's sizes (45:16722), 22 the footer strip's (3:157), 28 the home trust strip's (198:93), 44 order confirmation (252:47192), 56 empty cart (252:45420). */
+  size?: 12 | 13 | 14 | 16 | 18 | 20 | 22 | 24 | 26 | 28 | 44 | 56;
   /** Accessible name. Without it the icon is decorative (aria-hidden). */
   title?: string;
 }

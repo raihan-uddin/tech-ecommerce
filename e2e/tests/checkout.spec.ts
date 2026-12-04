@@ -105,6 +105,15 @@ test("delivery inside Dhaka: ৳60, cash on delivery, confirmation", async ({ pa
     page.getByRole("heading", { name: "Thank you, Rahim Ahmed! Your order is placed." }),
   ).toBeVisible();
   await expect(page.getByTestId("order-number")).toHaveText(/^Order #\d+$/);
+  await expect(page.getByRole("navigation", { name: "Checkout steps" })).toHaveCount(0);
+  const tracker = page.getByTestId("order-tracker");
+  await expect(tracker.getByRole("listitem")).toHaveCount(5);
+  await expect(tracker.locator('[aria-current="step"]')).toContainText("Placed");
+  await expect(
+    page.getByTestId("order-hero").getByRole("link", { name: "Track Order" }),
+  ).toHaveAttribute("href", "/track-order");
+  // Guest order confirmation does not render a broken 401 Download Invoice link.
+  await expect(page.getByRole("link", { name: /Download Invoice/ })).toHaveCount(0);
   await expect(
     page.getByText("Please pay ৳3,260 in cash when you receive your order."),
   ).toBeVisible();
