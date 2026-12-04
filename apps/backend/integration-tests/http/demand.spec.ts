@@ -432,8 +432,19 @@ medusaIntegrationTestRunner({
             .filter((m) => (m as { name: string }).name === DEMAND_EVENTS.backInStock);
         expect(events()).toHaveLength(2);
         expect(Object.keys((events()[0] as { data: object }).data)).toEqual(["id"]); // no PII
-        // Oldest sign-up first.
-        expect(brevo.sent.map((m) => m.to)).toEqual(["one@example.com", "three@example.com"]);
+        // Oldest sign-up first: the hand-over events go out in sign-up order. The emails are queued
+        // by subscribers that run concurrently, so their send order is not deterministic (flaky in CI).
+        const byEmail = Object.fromEntries(
+          (await demand.listStockAlerts({})).map((a) => [a.id, a.email]),
+        );
+        expect(events().map((m) => byEmail[(m as { data: { id: string } }).data.id])).toEqual([
+          "one@example.com",
+          "three@example.com",
+        ]);
+        expect(brevo.sent.map((m) => m.to).sort()).toEqual([
+          "one@example.com",
+          "three@example.com",
+        ]);
 
         await restock(6); // already handed over: no second send
         expect(events()).toHaveLength(2);
