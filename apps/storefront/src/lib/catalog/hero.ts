@@ -22,3 +22,16 @@ export function heroPick(cards: readonly CardProduct[]): HeroPick {
   const photo = buyable.find((c) => c.image)?.image ?? cards.find((c) => c.image)?.image ?? null;
   return { from: buyable[0]?.price ?? null, photo };
 }
+
+/**
+ * Whether a slide's second button may show (review of #948): a content page (`contentPaths`,
+ * slug -> path) only when the client has its text (`hasPage`); any other app route always.
+ */
+export function slideLinkExists(
+  path: string,
+  contentPaths: Readonly<Record<string, string>>,
+  hasPage: (slug: string) => boolean,
+): boolean {
+  const slug = Object.keys(contentPaths).find((k) => contentPaths[k] === path);
+  return slug === undefined || hasPage(slug);
+}

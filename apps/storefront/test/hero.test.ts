@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heroPick } from "../src/lib/catalog/hero.ts";
+import { heroPick, slideLinkExists } from "../src/lib/catalog/hero.ts";
 import type { CardProduct } from "../src/lib/catalog/products.ts";
 
 // Home hero (issue 879): "Starting ৳X" and the product photo of a slide's category.
@@ -43,5 +43,14 @@ describe("heroPick", () => {
       from: null,
       photo: "/o.webp",
     });
+  });
+});
+
+describe("slideLinkExists", () => {
+  const paths = { contact: "/contact", "how-to-buy": "/how-to-buy" };
+  it("a content page needs its text; other routes always exist", () => {
+    expect(slideLinkExists("/how-to-buy", paths, () => false)).toBe(false);
+    expect(slideLinkExists("/how-to-buy", paths, (slug) => slug === "how-to-buy")).toBe(true);
+    expect(slideLinkExists("/cart", paths, () => false)).toBe(true);
   });
 });

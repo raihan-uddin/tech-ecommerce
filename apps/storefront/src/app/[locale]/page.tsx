@@ -26,7 +26,8 @@ import {
   type CardProduct,
   type ProductRecord,
 } from "../../lib/catalog/products.ts";
-import { heroPick, type HeroPick } from "../../lib/catalog/hero.ts";
+import { heroPick, slideLinkExists, type HeroPick } from "../../lib/catalog/hero.ts";
+import { contentPaths, hasContentPage, type ContentSlug } from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings, pickL10n } from "../../lib/data/settings.ts";
@@ -190,9 +191,14 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         priceNote: opt(s.priceNote),
         photo: pick?.photo,
         cta: { label: l10n(s.cta), href: href(c.path, locale) },
-        secondary: s.secondary
-          ? { label: l10n(s.secondary.label), href: href(s.secondary.path, locale) }
-          : undefined,
+        // Only to a page this client has (an info page without text has no route).
+        secondary:
+          s.secondary &&
+          slideLinkExists(s.secondary.path, contentPaths, (slug) =>
+            hasContentPage(slug as ContentSlug, locale),
+          )
+            ? { label: l10n(s.secondary.label), href: href(s.secondary.path, locale) }
+            : undefined,
       },
     ];
   });
