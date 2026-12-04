@@ -46,7 +46,7 @@ export function Gallery({
 }) {
   const [current, setCurrent] = useState(0);
   // Phones: a sideways swipe on the photo shows the next or previous one.
-  const touchX = useRef<number | null>(null);
+  const touch = useRef<{ x: number; y: number } | null>(null);
   const [open, setOpen] = useState(false);
   const total = images.length;
   const go = (step: number) => setCurrent((i) => (i + step + total) % total);
@@ -66,12 +66,16 @@ export function Gallery({
           e.currentTarget.style.setProperty("--zoom-origin", `${x}% ${y}%`);
         }}
         onTouchStart={(e) => {
-          touchX.current = e.touches[0]?.clientX ?? null;
+          const t = e.touches[0];
+          touch.current = t ? { x: t.clientX, y: t.clientY } : null;
         }}
         onTouchEnd={(e) => {
-          const dx = (e.changedTouches[0]?.clientX ?? 0) - (touchX.current ?? 0);
-          if (touchX.current !== null && total > 1 && Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
-          touchX.current = null;
+          const [from, to] = [touch.current, e.changedTouches[0]];
+          touch.current = null;
+          if (!from || !to || total < 2) return;
+          const [dx, dy] = [to.clientX - from.x, to.clientY - from.y];
+          // Sideways only: a mostly vertical drag is the page scrolling.
+          if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
         }}
         className={cx(
           STAGE,
