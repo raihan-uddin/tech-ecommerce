@@ -32,6 +32,8 @@ export function baseCss(): string {
       [`--tn-text-${t.name}-weight`, String(t.weight)],
     ]),
     ["--tn-container", rem(LAYOUT.container)],
+    ["--tn-container-max", rem(LAYOUT.containerMax)],
+    ["--tn-desktop-margin", rem(LAYOUT.desktopMargin)],
     ["--tn-gutter", rem(LAYOUT.gutterMobile)],
     ["--tn-section-gap", rem(LAYOUT.sectionGap)],
   ];
@@ -106,7 +108,12 @@ export function tailwindCss(): string {
     ...Object.keys(SHADOW).map((k): [string, string] => [`--shadow-${k}`, `var(--tn-shadow-${k})`]),
     ["--breakpoint-*", "initial"],
     ...Object.entries(BREAKPOINT).map(([k, v]): [string, string] => [`--breakpoint-${k}`, rem(v)]),
-    ["--container-page", "var(--tn-container)"],
+    // `max-w-page` is used with `px-gutter` (border-box), so it adds the gutters to the content
+    // width: content = 1200 at a 1440 viewport, then grows with 120 px margins up to 1440 (issue 870).
+    [
+      "--container-page",
+      "calc(max(var(--tn-container), min(100vw - 2 * var(--tn-desktop-margin), var(--tn-container-max))) + 2 * var(--tn-gutter))",
+    ],
     ["--spacing", "0.25rem"],
     ["--spacing-gutter", "var(--tn-gutter)"],
     ["--spacing-section", "var(--tn-section-gap)"],
