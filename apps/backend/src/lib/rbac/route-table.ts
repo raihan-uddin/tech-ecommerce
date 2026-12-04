@@ -170,12 +170,16 @@ export function fileNeed(idOrName: string): { all: string[] } {
   return { all: ["catalogue.view"] };
 }
 
-/** Business details: settings.view, or content.publish (Content & SEO edit the highlights). */
+/**
+ * Business details: settings.view, or content.publish (Content & SEO edit the highlights).
+ * Theme & Layout has its own keys (issue 353).
+ */
 const settingsRead: Need = {
-  check: ({ params }) =>
-    params.key?.toLowerCase() === "business"
-      ? any("settings.view", "content.publish")
-      : key("settings.view"),
+  check: ({ params }) => {
+    const k = params.key?.toLowerCase();
+    if (k === "theme") return key("theme.view");
+    return k === "business" ? any("settings.view", "content.publish") : key("settings.view");
+  },
 };
 
 /**
@@ -186,6 +190,8 @@ const settingsWrite: Need = {
   check: async ({ params, body, scope }) => {
     const k = params.key?.toLowerCase();
     if (k === "tax") return OWNER;
+    // A saved theme is live on the shop at once, so saving = publishing: both keys.
+    if (k === "theme") return all("theme.edit", "theme.publish");
     if (k === "business") {
       const stored = await scope
         .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
@@ -209,6 +215,7 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/settings/:key", need: settingsRead },
   { methods: ["POST"], path: "/admin/settings/:key", need: settingsWrite },
   // --- Our own routes (each listed exactly) ---
+  { methods: ["GET"], path: "/admin/theme/options", need: key("theme.view") },
   { methods: ["GET"], path: "/admin/me/permissions", need: SIGNED_IN },
   // Private file download link: the route checks fileNeed() for the requested id itself.
   { methods: ["GET"], path: "/admin/files/download", need: SIGNED_IN },

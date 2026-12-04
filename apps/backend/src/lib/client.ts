@@ -10,3 +10,15 @@ export async function loadClient(id = process.env.CLIENT): Promise<SeedClient> {
   const clients = (await import(specifier)) as { loadClient(id?: string): SeedClient };
   return clients.loadClient(id);
 }
+
+export type Palette = { id: string; label: string; figmaMode: string };
+
+/** The client's curated colour palettes (clients/<CLIENT>/theme.json), read once per process. */
+let palettes: Promise<Palette[]> | undefined;
+export function loadPalettes(): Promise<Palette[]> {
+  const specifier: string = "@technova/clients";
+  palettes ??= (import(specifier) as Promise<{ loadPalettes(): Palette[] }>).then((c) =>
+    c.loadPalettes(),
+  );
+  return palettes;
+}

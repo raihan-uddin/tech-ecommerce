@@ -57,6 +57,22 @@ const PROBES: Probe[] = [
   { key: "customers.view", method: "get", path: () => "/admin/customers" },
   { key: "settings.view", method: "get", path: () => "/admin/tax-regions" },
   { key: "settings.edit", method: "post", path: () => "/admin/shipping-profiles", body: {} },
+  { key: "theme.view", method: "get", path: () => "/admin/theme/options" },
+  // Saving the theme publishes it: both keys (an empty body is refused with 400 after the guard).
+  {
+    key: "theme.edit",
+    method: "post",
+    path: () => "/admin/settings/theme",
+    body: {},
+    allowed: (has) => has("theme.edit") && has("theme.publish"),
+  },
+  {
+    key: "theme.publish",
+    method: "post",
+    path: () => "/admin/settings/theme",
+    body: {},
+    allowed: (has) => has("theme.edit") && has("theme.publish"),
+  },
   {
     key: "payments.mark_paid",
     method: "post",

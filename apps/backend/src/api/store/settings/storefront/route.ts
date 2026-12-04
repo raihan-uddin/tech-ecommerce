@@ -29,6 +29,9 @@ type Option = {
  *
  * `tax {vat_rate_pct, prices_include_tax}` (#627): the storefront words its VAT line from it and
  * says nothing at 0 %.
+ *
+ * `theme` (issue 353): the published Theme & Layout choices, or null until the shop saves any
+ * (the storefront then keeps the look it was built with).
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -42,13 +45,18 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     return price ? Number(price.amount) : null;
   };
   const ga4 = await req.scope.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE).getRow("ga4");
-  const tax = (await req.scope
-    .resolve<{ getSetting(key: string): Promise<unknown> }>("shop_settings")
-    .getSetting("tax")) as { vat_rate_pct?: number; prices_include_tax?: boolean } | null;
+  const settings = req.scope.resolve<{ getSetting(key: string): Promise<unknown> }>(
+    "shop_settings",
+  );
+  const tax = (await settings.getSetting("tax")) as {
+    vat_rate_pct?: number;
+    prices_include_tax?: boolean;
+  } | null;
   res.json({
     storefront: {
       analytics: { ga4_measurement_id: ga4?.settings?.measurement_id ?? null },
       demand: await demandSettings(req.scope),
+      theme: await settings.getSetting("theme"),
       tax: {
         vat_rate_pct: tax?.vat_rate_pct ?? 0,
         prices_include_tax: tax?.prices_include_tax !== false,

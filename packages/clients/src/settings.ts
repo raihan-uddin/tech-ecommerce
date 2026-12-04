@@ -146,6 +146,60 @@ export const couriersSettingsSchema = z.strictObject({
   tracking_url_templates: z.partialRecord(z.enum(COURIER_SLUGS), trackingUrlTemplate),
 });
 
+/**
+ * Theme & Layout (issue 353): what the shop may switch in admin. Curated options only, never a
+ * free colour or size. `palette` is one of the ids in `clients/<id>/theme.json` (the designed
+ * Figma modes); the backend checks it against that file on save.
+ */
+export const THEME_RADII = ["sharp", "rounded", "soft"] as const;
+export const THEME_CARD_STYLES = ["elevated", "flat"] as const;
+export const THEME_HEADING_FONTS = ["inter", "poppins", "montserrat"] as const;
+
+/**
+ * Feature flag registry (issue 355): the switches a shop may flip at runtime. `seed` is the first
+ * value, taken from client.json `features`. A feature joins this list when the storefront reads
+ * its flag at runtime; an unknown key is rejected on save.
+ */
+export const FEATURE_FLAGS = {
+  installation: {
+    description: "Installation service wording on product pages, home and footer",
+    areas: ["storefront"],
+    seed: (c: Client) => c.features.installation,
+  },
+  shopper_dark_mode: {
+    description: "Light / dark switch for shoppers in the header",
+    areas: ["storefront"],
+    seed: (c: Client) => c.features.darkMode,
+  },
+} as const;
+export type ThemeFlag = keyof typeof FEATURE_FLAGS;
+
+export const themeSettingsSchema = z.strictObject({
+  palette: z
+    .string()
+    .regex(/^[a-z0-9-]+$/, "palette id")
+    .max(60),
+  radius: z.enum(THEME_RADII),
+  card_style: z.enum(THEME_CARD_STYLES),
+  heading_font: z.enum(THEME_HEADING_FONTS),
+  flags: z.strictObject({ installation: z.boolean(), shopper_dark_mode: z.boolean() }),
+});
+export type ThemeSettings = z.output<typeof themeSettingsSchema>;
+
+/** The look every installation starts with: the client's palette and today's card and font. */
+export function defaultTheme(client: Client): ThemeSettings {
+  return {
+    palette: client.theme.preset,
+    radius: "rounded",
+    card_style: "elevated",
+    heading_font: "inter",
+    flags: {
+      installation: FEATURE_FLAGS.installation.seed(client),
+      shopper_dark_mode: FEATURE_FLAGS.shopper_dark_mode.seed(client),
+    },
+  };
+}
+
 export const SETTINGS_SCHEMAS = {
   business: businessSettingsSchema,
   stock: stockSettingsSchema,
@@ -154,6 +208,7 @@ export const SETTINGS_SCHEMAS = {
   tax: taxSettingsSchema,
   order_alerts: orderAlertsSettingsSchema,
   couriers: couriersSettingsSchema,
+  theme: themeSettingsSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -217,6 +272,7 @@ export function defaultSettings(client: Client): ShopSettings {
     tax: { vat_rate_pct: tax.vatRatePct, prices_include_tax: tax.pricesIncludeTax },
     order_alerts: { emails: contact.email ? [contact.email] : [] },
     couriers: { tracking_url_templates: {} },
+    theme: defaultTheme(client),
   };
 }
 
