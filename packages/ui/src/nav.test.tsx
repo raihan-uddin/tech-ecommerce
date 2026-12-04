@@ -24,6 +24,25 @@ describe("Breadcrumb", () => {
     expect(screen.getByText("Uniview IPC3612LB")).toHaveAttribute("aria-current", "page");
     expect(await axeViolations(container)).toEqual([]);
   });
+  it('home="icon": the first crumb is the icon alone, still a link named by its label', async () => {
+    const { container } = render(
+      <Breadcrumb
+        label="Breadcrumb"
+        home="icon"
+        items={[
+          { label: "Home", href: "/" },
+          { label: "IP Camera", href: "/c/ip-camera" },
+        ]}
+      />,
+    );
+    const home = screen.getByRole("link", { name: "Home" });
+    expect(home).toHaveAttribute("href", "/");
+    expect(home.querySelector("svg")).not.toBeNull();
+    expect(home.querySelector(".sr-only")).toHaveTextContent("Home");
+    // One icon and one separator: none before the icon-only crumb.
+    expect(container.querySelectorAll("svg")).toHaveLength(2);
+    expect(await axeViolations(container)).toEqual([]);
+  });
 });
 
 describe("Pagination", () => {

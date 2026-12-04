@@ -1,7 +1,6 @@
 "use client";
 
 import { Button, QuantityStepper } from "@technova/ui";
-import { IconCart } from "@technova/ui/icons";
 import type { Locale } from "next-intl";
 import { useActionState, useId, useRef, useState, type ReactNode } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
@@ -22,7 +21,7 @@ export interface AddToCartLabels {
 }
 
 /**
- * Quantity + Add to cart + Buy now (T-03 198:3441). A plain form posting to a server action, so it
+ * Quantity + Buy now + Add to cart (T-03 198:3441). A plain form posting to a server action, so it
  * also works before hydration; once hydrated, a successful add opens the cart drawer (#200). Buy
  * now (issue 170) is the same form with `intent=buy`: the action adds the line and then redirects
  * to the checkout. The same form is submitted from the sticky bars: on phones above the bottom
@@ -59,7 +58,6 @@ export function AddToCart({
     type: "submit",
     loading: pending && !buying,
     disabled: pending && buying,
-    icon: <IconCart size={18} />,
     onClick: () => setBuying(false),
   } as const;
   const buy = {
@@ -84,16 +82,18 @@ export function AddToCart({
               decreaseLabel={labels.decrease}
               increaseLabel={labels.increase}
               max={max ?? 99}
+              size="lg"
             />
             {labels.unit ? (
               <span className="text-body text-fg-secondary">{labels.unit}</span>
             ) : null}
           </div>
-          <Button {...add} size="lg" className="min-w-48 flex-1">
-            {labels.addToCart}
-          </Button>
-          <Button {...buy} size="lg" className="min-w-40 flex-1">
+          {/* T-03 198:3449, 198:3450: Buy Now first, then Add to Cart, equal widths, no icon. */}
+          <Button {...buy} size="lg" className="min-w-36 flex-1">
             {labels.buyNow}
+          </Button>
+          <Button {...add} size="lg" className="min-w-36 flex-1">
+            {labels.addToCart}
           </Button>
         </div>
         <p role="status" className="text-body empty:hidden">

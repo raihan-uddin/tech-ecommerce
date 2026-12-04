@@ -172,10 +172,133 @@ test("/bn product: Bangla UI, English product text with notice, noindex", async 
 
 test("gallery lightbox opens and closes with Esc", async ({ page }) => {
   await page.goto("/uniview-ipc2101-3mp");
-  await page.getByRole("button", { name: /Click to zoom/ }).click();
+  await page.getByRole("button", { name: /(Click|Hover) to zoom/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("desktop columns follow Figma T-03: gallery 596 with a 500 x 420 photo, side column 300", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop frame");
+  await page.goto("/uniview-ipc2101-3mp");
+  const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+  const card = await box("main > section");
+  const gallery = await box("main > section > section");
+  const photo = await box("main > section > section > button");
+  const info = await box("main > section > section + div");
+  const thumb = await box("main > section > section li button");
+  const side = await box("main > section + div > aside");
+  expect([card.x, card.width]).toEqual([120, 1200]);
+  expect(gallery.width).toBe(596);
+  expect([photo.width, photo.height]).toEqual([500, 420]);
+  expect([info.x, info.width]).toEqual([785, 506]);
+  expect([thumb.width, thumb.height]).toEqual([91, 80]);
+  expect(side.width).toBe(300);
+  // Breadcrumb 198:3336: the 14 px home icon alone is the home link; no "Home" text shows.
+  const home = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").first();
+  await expect(home).toHaveAccessibleName("Home");
+  await expect(home).toHaveAttribute("href", "/");
+  expect((await home.locator("svg").boundingBox())!.width).toBe(14);
+  expect((await home.boundingBox())!.width).toBe(14);
+});
+
+// Issue 896 (T-03 198:3362, 198:3405, 198:3441, 198:3461).
+test("buy box follows Figma: chips, three price boxes, stepper, Buy Now before Add to Cart", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop frame");
+  // In stock, with a card price.
+  await page.goto("/uniview-ipc2106-2mp");
+  const info = page.locator("main > section > section + div");
+  const size = async (l: import("@playwright/test").Locator) => {
+    const b = (await l.boundingBox())!;
+    return [b.width, b.height];
+  };
+
+  // Chips: brand, the product's category, then the filled stock chip with a 12 px check.
+  const chips = info.locator("> div").first();
+  await expect(chips.getByRole("link", { name: "Uniview" })).toBeVisible();
+  await expect(chips.getByRole("link", { name: "IP Camera" })).toHaveAttribute(
+    "href",
+    "/cctv-camera/ip-camera",
+  );
+  const stock = chips.locator("[data-stock=in_stock]");
+  await expect(stock).toHaveText("In Stock");
+  expect((await size(stock))[1]).toBe(22);
+  expect(await size(stock.locator("svg"))).toEqual([12, 12]);
+  expect(await stock.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(
+    "rgba(0, 0, 0, 0)",
+  );
+  expect(await size(info.locator("ul li svg").first())).toEqual([14, 14]);
+
+  // Price boxes: 162 x 98 each, 10 apart.
+  const cash = info.locator("dl > div").filter({ hasText: "Cash / Online Price" });
+  const regular = info.locator("dl > div").filter({ hasText: "Regular Price" });
+  const bulk = info.getByRole("button", { name: /Bulk price/ });
+  await expect(cash).toContainText("৳6,600");
+  await expect(regular).toContainText("৳6,740");
+  await expect(regular).toContainText("Card price");
+  await expect(regular).not.toContainText("EMI");
+  for (const box of [cash, regular, bulk]) expect(await size(box)).toEqual([162, 98]);
+  const [a, b] = [(await cash.boundingBox())!, (await regular.boundingBox())!];
+  expect(b.x - (a.x + a.width)).toBe(10);
+  // No price stamps: the Store API has no price-change time or price history.
+  await expect(info.getByText(/Price updated|Lowest in/)).toHaveCount(0);
+
+  // Stepper 117 x 46; Buy Now then Add to Cart, 182.5 x 48 each, no icon.
+  const form = info.locator("form");
+  expect(await size(form.getByRole("spinbutton").locator(".."))).toEqual([117, 46]);
+  const submit = form.locator("button[type=submit]");
+  await expect(submit).toHaveText(["Buy Now", "Add to Cart"]);
+  for (const i of [0, 1]) expect(await size(submit.nth(i))).toEqual([182.5, 48]);
+  await expect(submit.locator("svg")).toHaveCount(0);
+});
+
+test("bulk price box opens the request form for this product", async ({ page }) => {
+  await page.goto("/uniview-ipc2106-2mp");
+  await page.getByRole("button", { name: /Bulk price.*Get a quote/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Request this product" });
+  await expect(dialog.getByText("Uniview IPC2106-2MP IP Camera")).toBeVisible();
+  // In stock: nothing about "out of stock", and no back-in-stock offer.
+  await expect(dialog.getByText(/Out of stock/)).toHaveCount(0);
+  await expect(dialog.getByLabel(/back in stock/)).toHaveCount(0);
+  await dialog.getByLabel("Quantity").fill("25");
+  await dialog.getByLabel("Your name").fill("Rahim Uddin");
+  await dialog.getByLabel("Mobile number", { exact: true }).fill("01712345678");
+  await dialog.getByRole("button", { name: "Send request" }).click();
+  await expect(dialog.getByText("Request received")).toBeVisible();
+});
+
+test("share: WhatsApp and Facebook links carry the page URL; copy link; Esc closes", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/uniview-ipc2106-2mp");
+  // The footer has its own Facebook link: look inside the page content only.
+  const main = page.getByRole("main");
+  const share = main.getByRole("button", { name: "Share", exact: true });
+  await expect(share).toHaveAttribute("aria-expanded", "false");
+  await share.click();
+  const url = await page.locator('link[rel="canonical"]').getAttribute("href");
+  expect(url).toContain("/uniview-ipc2106-2mp");
+  await expect(main.getByRole("link", { name: "WhatsApp" })).toHaveAttribute(
+    "href",
+    `https://wa.me/?text=${encodeURIComponent(`Uniview IPC2106-2MP IP Camera ${url}`)}`,
+  );
+  await expect(main.getByRole("link", { name: "Facebook" })).toHaveAttribute(
+    "href",
+    `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url!)}`,
+  );
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+  await page.keyboard.press("Escape");
+  await expect(share).toHaveAttribute("aria-expanded", "false");
 });
 
 test("unknown single segment is 404", async ({ request }) => {
