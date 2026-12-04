@@ -12,7 +12,7 @@ test("help center links to the info pages and the FAQ", async ({ page }) => {
   const main = page.locator("main");
   for (const [name, href] of [
     ["Frequently asked questions", "/faq"],
-    ["How to buy", "/how-to-buy"],
+    ["How to Buy", "/how-to-buy"],
     ["Delivery and store pickup", "/delivery"],
     ["Returns and warranty", "/warranty"],
     ["Contact form", "/contact"],
@@ -91,7 +91,7 @@ test("sitemap and footer list help and faq, and the pages are indexable", async 
 test("contact form: validation, then a success state", async ({ page }) => {
   await page.goto("/contact");
   const form = page.getByRole("form", { name: "Send us a message" });
-  await form.getByRole("button", { name: "Send message" }).click();
+  await form.getByRole("button", { name: "Send Message" }).click();
   await expect(form.getByText("Fill in this box").first()).toBeVisible();
   await expect(
     form.getByRole("alert").filter({ hasText: "Give a mobile number or an email so we can reply" }),
@@ -100,7 +100,7 @@ test("contact form: validation, then a success state", async ({ page }) => {
   await form.getByLabel("Your name").fill("Rahim Uddin");
   await form.getByLabel("Mobile number").fill("01712345678");
   await form.getByLabel("Your message").fill("Do you stock 4MP dome cameras?");
-  await form.getByRole("button", { name: "Send message" }).click();
+  await form.getByRole("button", { name: "Send Message" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Message sent" })).toBeVisible();
   await expect(form).toHaveCount(0);
 });
@@ -113,7 +113,7 @@ test("contact form: when messages cannot be taken, it says to call the hotline",
   await form.getByLabel("Your name").fill("fail Rahim");
   await form.getByLabel("Email").fill("rahim@example.com");
   await form.getByLabel("Your message").fill("Please call me back.");
-  await form.getByRole("button", { name: "Send message" }).click();
+  await form.getByRole("button", { name: "Send Message" }).click();
   await expect(
     page
       .getByRole("alert")

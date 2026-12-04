@@ -257,7 +257,7 @@ for (const prefix of ["", "/bn"]) {
       page,
       `${prefix}/hikvision-ipc2102-4mp`,
       true,
-      prefix ? "কার্টে যোগ করুন" : "Add to cart",
+      prefix ? "কার্টে যোগ করুন" : "Add to Cart",
     );
     const found: Found = {};
     await check(found, page, drawer, " cart drawer");

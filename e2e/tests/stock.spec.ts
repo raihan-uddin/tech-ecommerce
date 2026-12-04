@@ -12,7 +12,7 @@ test("out of stock: panel, no discount signals, similar in stock only, no Add to
   await page.goto(OOS);
   const main = page.locator("main");
   await expect(main.getByText("Out of stock right now")).toBeVisible();
-  await expect(main.getByRole("button", { name: "Add to cart" })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Add to Cart" })).toHaveCount(0);
   // No former price or discount badge for the out-of-stock product itself.
   await expect(main.locator("section").first().locator("s")).toHaveCount(0);
   const similar = page.getByRole("region", { name: "Similar & in stock now" });
