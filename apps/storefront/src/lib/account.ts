@@ -67,7 +67,12 @@ export const MAX_ORDERS = 200;
 export const listOrders = cache(async (locale: Locale, path: string): Promise<OrderRow[]> => {
   const { orders } = await signedIn(locale, path, async () =>
     medusa().store.order.list(
-      { limit: MAX_ORDERS, order: "-created_at", fields: "+fulfillment_status,*items" },
+      {
+        limit: MAX_ORDERS,
+        order: "-created_at",
+        fields:
+          "+fulfillment_status,*items,*payment_collections.payments,*payment_collections.payment_sessions",
+      },
       await backendClientHeaders(),
     ),
   );

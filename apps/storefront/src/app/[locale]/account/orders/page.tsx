@@ -1,13 +1,4 @@
-import {
-  Button,
-  ButtonLink,
-  cx,
-  EmptyState,
-  formatDate,
-  formatPrice,
-  Input,
-  Pagination,
-} from "@technova/ui";
+import { Button, ButtonLink, cx, EmptyState, formatPrice, Pagination } from "@technova/ui";
 import { IconPackage, IconSearch } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -16,21 +7,26 @@ import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { OrderStatusBadge } from "../../../../components/account/OrderStatusBadge.tsx";
 import { CartThumb } from "../../../../components/cart/CartThumb.tsx";
 import { listOrders, MAX_ORDERS, requireCustomer } from "../../../../lib/account.ts";
+import { buyAgain } from "../../../../lib/actions/cart.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import {
+  formatOrderDate,
+  listAction,
   ORDER_TABS,
   pageOrders,
   parseQuery,
   parseTab,
+  type OrderPay,
+  type OrderRow,
   type OrderTab,
 } from "../../../../lib/orders.ts";
 import { withQuery } from "../../../../lib/auth.ts";
 import { routes } from "../../../../lib/routes.ts";
 
 // My orders /account/orders (#221; F-26 252:50301, M19 136:518): the customer's own orders with
-// status tabs (counts), search by order number or product, 10 per page. Tabs and search are links
-// and a GET form, so the page works without JavaScript. No Returns tab, invoice, review or
-// "Buy again" at launch.
+// status tabs (counts), one search field, 10 per page. Tabs and search are links and a GET form,
+// so the page works without JavaScript. No Returns tab. Invoice uses the existing PDF route.
+// Buy again adds the delivered order's lines to the cart.
 
 type Props = PageProps<"/[locale]/account/orders">;
 
@@ -84,36 +80,38 @@ export default async function OrdersPage({ params, searchParams }: Props) {
             role="search"
             // Named, so it differs from the header's product search landmark.
             aria-label={t("search")}
-            className="flex w-full items-end gap-2 md:w-auto"
+            className="w-full md:w-order-search"
           >
             {tab !== "all" ? <input type="hidden" name="status" value={tab} /> : null}
-            <Input
-              className="flex-1 md:w-70"
-              label={t("search")}
-              hideLabel
-              name="q"
-              type="search"
-              defaultValue={q}
-              placeholder={t("search")}
-              prefix={<IconSearch size={18} />}
-            />
-            <Button type="submit" variant="secondary">
-              {t("searchButton")}
-            </Button>
+            <label htmlFor="order-search" className="sr-only">
+              {t("search")}
+            </label>
+            <div className="flex h-11 items-center gap-2 rounded-input border border-line-strong bg-surface-card px-3 focus-within:border-brand-primary focus-within:shadow-focus md:h-9.5">
+              <IconSearch size={16} className="shrink-0 text-fg-muted" />
+              <input
+                id="order-search"
+                name="q"
+                type="search"
+                defaultValue={q}
+                placeholder={t("search")}
+                className="h-full min-h-11 w-full min-w-0 bg-transparent text-body text-fg-primary outline-none placeholder:text-fg-muted md:min-h-0"
+              />
+            </div>
           </form>
         ) : null}
       </header>
 
       {all.length ? (
         <nav aria-label={t("tabs")}>
-          <ul className="flex gap-2 overflow-x-auto p-0.5">
+          <ul className="flex gap-2 overflow-x-auto">
             {ORDER_TABS.map((id) => (
               <li key={id} className="shrink-0">
                 <a
                   href={tabHref(id)}
                   aria-current={id === tab ? "page" : undefined}
                   className={cx(
-                    "inline-flex min-h-11 items-center rounded-full border px-4 text-body font-medium md:min-h-10",
+                    // 36 px from tablet up. Phones stay 44: a 26 px chip in this scroller cannot grow a 44 px hit area.
+                    "inline-flex items-center rounded-full border px-4 text-body font-medium max-md:min-h-11 md:h-9",
                     id === tab
                       ? "border-brand-primary bg-brand-primary text-brand-on-primary"
                       : "border-line-default bg-surface-card text-fg-primary hover:border-brand-primary",
@@ -130,42 +128,9 @@ export default async function OrdersPage({ params, searchParams }: Props) {
 
       {list.rows.length ? (
         <ul className="flex flex-col gap-5">
-          {list.rows.map((o) => {
-            const number = t("orderNumber", { number: String(o.displayId) });
-            return (
-              <li
-                key={o.id}
-                data-testid="order-card"
-                className="flex flex-wrap items-center gap-4 rounded-card border border-line-default bg-surface-card p-4"
-              >
-                <CartThumb src={o.thumbnail} />
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <p className="flex flex-wrap items-center gap-2.5">
-                    <span className="text-body font-semibold tabular-nums text-fg-primary">
-                      {number}
-                    </span>
-                    <OrderStatusBadge status={o.status} label={t(`status.${o.status}`)} />
-                  </p>
-                  <p className="truncate text-body text-fg-primary">{o.titles[0]}</p>
-                  <p className="text-caption text-fg-secondary">
-                    {t("orderMeta", {
-                      date: formatDate(o.placedAt, locale),
-                      count: o.itemCount,
-                    })}
-                  </p>
-                </div>
-                <p className="text-h4 tabular-nums text-fg-primary">{formatPrice(o.total)}</p>
-                <ButtonLink
-                  href={`${base}/${o.id}`}
-                  variant="secondary"
-                  aria-label={t("detailsFor", { number })}
-                  className="max-md:w-full"
-                >
-                  {t("details")}
-                </ButtonLink>
-              </li>
-            );
-          })}
+          {list.rows.map((o) => (
+            <OrderCard key={o.id} order={o} locale={locale} base={base} t={t} />
+          ))}
         </ul>
       ) : all.length ? (
         <EmptyState
@@ -200,5 +165,101 @@ export default async function OrdersPage({ params, searchParams }: Props) {
         pageLabel={t("page")}
       />
     </AccountShell>
+  );
+}
+
+function payLabel(t: (key: "cod" | "showroom" | "paidOnline") => string, pay: OrderPay | null) {
+  if (pay === "online") return t("paidOnline");
+  if (pay === "showroom") return t("showroom");
+  if (pay === "cod") return t("cod");
+  return null;
+}
+
+function OrderCard({
+  order: o,
+  locale,
+  base,
+  t,
+}: {
+  order: OrderRow;
+  locale: Locale;
+  base: string;
+  t: Awaited<ReturnType<typeof getTranslations>>;
+}) {
+  const number = t("orderNumber", { number: String(o.displayId) });
+  const action = listAction(o.status);
+  const detailHref = `${base}/${o.id}`;
+  const method = payLabel(t, o.pay);
+  const price = formatPrice(o.total);
+  const actions = () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <ButtonLink href={detailHref} variant="secondary" aria-label={t("detailsFor", { number })}>
+        {t("details")}
+      </ButtonLink>
+      {action === "track" ? (
+        <ButtonLink href={detailHref} variant="secondary">
+          {t("track")}
+        </ButtonLink>
+      ) : action === "invoice" ? (
+        <ButtonLink
+          href={`/api/account/orders/${encodeURIComponent(o.id)}/invoice?locale=${locale}`}
+          variant="secondary"
+          download
+        >
+          {t("invoice")}
+        </ButtonLink>
+      ) : o.lines.length ? (
+        <form action={buyAgain}>
+          <input type="hidden" name="locale" value={locale} />
+          {o.lines.map((line, index) => (
+            <span key={`${line.variantId}-${index}`}>
+              <input type="hidden" name="variant_id" value={line.variantId} />
+              <input type="hidden" name="quantity" value={String(line.quantity)} />
+            </span>
+          ))}
+          <Button type="submit">{t("buyAgain")}</Button>
+        </form>
+      ) : null}
+    </div>
+  );
+  return (
+    <li
+      data-testid="order-card"
+      className="rounded-card border border-line-default bg-surface-card p-4"
+    >
+      <div className="flex flex-col gap-3 md:hidden">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-body font-semibold tabular-nums text-fg-primary">{number}</span>
+          <OrderStatusBadge status={o.status} label={t(`status.${o.status}`)} />
+        </div>
+        <div className="flex min-w-0 items-center gap-3">
+          <CartThumb src={o.thumbnail} card />
+          <p className="flex min-w-0 flex-col gap-1">
+            <span className="truncate text-body text-fg-primary">{o.titles[0]}</span>
+            <span className="text-body text-fg-secondary">
+              {method ? `${price} · ${method}` : price}
+            </span>
+          </p>
+        </div>
+        {actions()}
+      </div>
+      <div className="hidden items-center gap-4 md:flex">
+        <CartThumb src={o.thumbnail} card />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <p className="flex flex-wrap items-center gap-2.5">
+            <span className="text-body font-semibold tabular-nums text-fg-primary">{number}</span>
+            <OrderStatusBadge status={o.status} label={t(`status.${o.status}`)} />
+          </p>
+          <p className="text-caption text-fg-secondary">
+            {t("orderMeta", {
+              date: formatOrderDate(o.placedAt, locale),
+              count: o.itemCount,
+            })}
+          </p>
+        </div>
+        <p className="text-h3 tabular-nums text-fg-primary">{price}</p>
+        {actions()}
+      </div>
+    </li>
   );
 }

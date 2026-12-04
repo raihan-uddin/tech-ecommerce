@@ -99,6 +99,38 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
   redirect(localePath(routes.checkout, form.get("locale") === "bn" ? "bn" : "en"));
 }
 
+/** Put a delivered order's lines back in the cart and open the cart. A refused line is skipped. */
+export async function buyAgain(form: FormData): Promise<void> {
+  const locale = form.get("locale") === "bn" ? "bn" : "en";
+  const ids = form
+    .getAll("variant_id")
+    .filter((v): v is string => typeof v === "string" && /^[\w-]{1,80}$/.test(v));
+  const quantities = form.getAll("quantity");
+  const headers = await backendClientHeaders();
+  let cartId = (await cookies()).get(CART_COOKIE)?.value;
+  for (let i = 0; i < ids.length; i++) {
+    const raw = Number(quantities[i] ?? 1);
+    const quantity = Number.isInteger(raw) && raw >= 1 && raw <= MAX_QUANTITY ? raw : 1;
+    const item = { variant_id: ids[i]!, quantity };
+    try {
+      if (!cartId) cartId = await newCart(headers);
+      await medusa().store.cart.createLineItem(cartId, item, {}, headers);
+    } catch (err) {
+      if (!(err instanceof FetchError && err.status === 404)) {
+        console.error("buy again line failed", err);
+        continue;
+      }
+      try {
+        cartId = await newCart(headers);
+        await medusa().store.cart.createLineItem(cartId, item, {}, headers);
+      } catch (again) {
+        console.error("buy again line failed", again);
+      }
+    }
+  }
+  redirect(localePath(routes.cart, locale));
+}
+
 async function lineCall(
   form: FormData,
   call: (

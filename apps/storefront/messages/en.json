@@ -671,6 +671,8 @@
     "orderMeta": "{date} · {count, plural, one {{count, number, latn} item} other {{count, number, latn} items}}",
     "details": "Details",
     "detailsFor": "Details of order {number}",
+    "invoice": "Invoice",
+    "buyAgain": "Buy again",
     "noMatchTitle": "No orders match",
     "noMatchText": "Try another order number or product name, or clear the search.",
     "clearSearch": "Show all orders",

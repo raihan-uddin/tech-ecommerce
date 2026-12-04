@@ -1,5 +1,6 @@
 import type { HttpTypes } from "@medusajs/types";
 import { normalizeBdMobile, toLatinDigits } from "@technova/ui";
+import { onlinePaymentCode, SHOWROOM_PROVIDER } from "./checkout.ts";
 
 // Order rules for the account pages (#221, #238), pure: the status a customer sees, the list's
 // tabs, search and pages, and the shipment timeline. No Medusa calls here.
@@ -37,6 +38,14 @@ export const tabOf = (s: OrderStatus): Exclude<OrderTab, "all"> =>
 /** Still on its way to the customer (dashboard "In progress"). */
 export const isActive = (s: OrderStatus) => s !== "delivered" && s !== "cancelled";
 
+/** How the order was paid, from the provider on the order. Null when the list has none. */
+export type OrderPay = "cod" | "showroom" | "online";
+
+export interface OrderLine {
+  variantId: string;
+  quantity: number;
+}
+
 export interface OrderRow {
   id: string;
   displayId: number;
@@ -47,11 +56,57 @@ export interface OrderRow {
   itemCount: number;
   titles: string[];
   thumbnail?: string;
+  /** Lines that can be added to the cart again. */
+  lines: OrderLine[];
+  pay: OrderPay | null;
+}
+
+export function orderPay(o: {
+  payment_collections?:
+    | {
+        payments?: { provider_id?: string | null }[] | null;
+        payment_sessions?: { provider_id?: string | null }[] | null;
+      }[]
+    | null;
+}): OrderPay | null {
+  const ids: string[] = [];
+  for (const collection of o.payment_collections ?? []) {
+    for (const payment of collection.payments ?? []) {
+      if (payment.provider_id) ids.push(payment.provider_id);
+    }
+    for (const session of collection.payment_sessions ?? []) {
+      if (session.provider_id) ids.push(session.provider_id);
+    }
+  }
+  if (!ids.length) return null;
+  if (ids.some((id) => onlinePaymentCode(id))) return "online";
+  if (ids.includes(SHOWROOM_PROVIDER)) return "showroom";
+  return "cod";
+}
+
+/** Second control on an order row: Track, Invoice, or Buy again. */
+export function listAction(status: OrderStatus): "track" | "invoice" | "again" {
+  if (status === "shipped") return "track";
+  if (status === "delivered") return "again";
+  return "invoice";
+}
+
+/** "1 Dec 2026" in Dhaka. Bangla month names on bn, Latin digits on both. */
+export function formatOrderDate(date: string, locale: "en" | "bn"): string {
+  return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD-u-nu-latn" : "en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Dhaka",
+  }).format(new Date(date));
 }
 
 export function toOrderRow(o: HttpTypes.StoreOrder): OrderRow {
   const items = o.items ?? [];
   const thumbnail = items.find((i) => i.thumbnail)?.thumbnail;
+  const lines = items.flatMap((item) =>
+    item.variant_id ? [{ variantId: item.variant_id, quantity: item.quantity }] : [],
+  );
   return {
     id: o.id,
     displayId: o.display_id ?? 0,
@@ -60,6 +115,8 @@ export function toOrderRow(o: HttpTypes.StoreOrder): OrderRow {
     total: o.total,
     itemCount: items.reduce((n, i) => n + i.quantity, 0),
     titles: items.map((i) => i.product_title ?? i.title),
+    lines,
+    pay: orderPay(o),
     ...(thumbnail ? { thumbnail } : {}),
   };
 }

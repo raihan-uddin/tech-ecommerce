@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   formatDateTime,
+  formatOrderDate,
+  listAction,
+  orderPay,
   orderStatus,
   pageOrders,
   parseLookup,
@@ -41,6 +44,8 @@ const row = (displayId: number, status: OrderRow["status"], title = "IP Camera")
   total: 1000,
   itemCount: 1,
   titles: [title],
+  lines: [],
+  pay: "cod",
 });
 
 describe("pageOrders", () => {
@@ -182,6 +187,38 @@ describe("display helpers", () => {
         progressOf(s as OrderRow["status"]),
       ),
     ).toEqual([1, 2, 2, 3]);
+  });
+
+  it("formats the list date as day, short month, year", () => {
+    expect(formatOrderDate("2026-12-01T00:00:00.000Z", "en")).toBe("1 Dec 2026");
+    const bn = formatOrderDate("2026-12-01T00:00:00.000Z", "bn");
+    expect(bn).toMatch(/^1 /);
+    expect(bn).not.toMatch(/[০-৯]/);
+  });
+
+  it("picks Track, Invoice or Buy again from the status", () => {
+    expect(listAction("shipped")).toBe("track");
+    expect(listAction("delivered")).toBe("again");
+    expect(listAction("processing")).toBe("invoice");
+    expect(listAction("cancelled")).toBe("invoice");
+    expect(listAction("ready_for_pickup")).toBe("invoice");
+  });
+
+  it("reads cod, showroom and online from the payment provider", () => {
+    expect(
+      orderPay({
+        payment_collections: [{ payment_sessions: [{ provider_id: "pp_system_default" }] }],
+      }),
+    ).toBe("cod");
+    expect(
+      orderPay({
+        payment_collections: [{ payment_sessions: [{ provider_id: "pp_showroom_default" }] }],
+      }),
+    ).toBe("showroom");
+    expect(
+      orderPay({ payment_collections: [{ payments: [{ provider_id: "pp_sslcommerz_default" }] }] }),
+    ).toBe("online");
+    expect(orderPay({})).toBeNull();
   });
 
   it("formats times in Dhaka with Latin digits on both locales", () => {

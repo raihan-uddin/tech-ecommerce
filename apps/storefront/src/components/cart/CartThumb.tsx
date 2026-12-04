@@ -3,11 +3,21 @@ import { IconCamera } from "@technova/ui/icons";
 import Image from "next/image";
 
 /** Product thumbnail for cart lines, the drawer and the checkout summary (decorative: alt=""). */
-export function CartThumb({ src, className }: { src?: string | undefined; className?: string }) {
+export function CartThumb({
+  src,
+  className,
+  card = false,
+}: {
+  src?: string | undefined;
+  className?: string;
+  /** White tile (order rows). The cart keeps the page-grey tile. */
+  card?: boolean;
+}) {
   return (
     <span
       className={cx(
-        "flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-page",
+        "flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md",
+        card ? "bg-surface-card" : "bg-surface-page",
         className,
       )}
     >

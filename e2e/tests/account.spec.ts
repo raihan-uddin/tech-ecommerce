@@ -214,9 +214,16 @@ test("my orders: status tabs with counts, search by order number, 10 per page", 
   await page.waitForURL((u) => u.searchParams.get("status") === "shipped");
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText(`#${shipped.display_id}`);
-  await expect(cards.first().getByTestId("order-status")).toHaveText("Shipped");
+  await expect(cards.first().getByTestId("order-status").filter({ visible: true })).toHaveText(
+    "Shipped",
+  );
+  await expect(cards.first().getByRole("link", { name: "Track", exact: true })).toBeVisible();
   await tabs.getByRole("link", { name: "Cancelled (1)" }).click();
   await expect(cards.first()).toContainText(`#${cancelled.display_id}`);
+  await expect(cards.first().getByRole("link", { name: "Invoice", exact: true })).toHaveAttribute(
+    "href",
+    new RegExp(`/api/account/orders/${cancelled.id}/invoice`),
+  );
   await expect(tabs.getByRole("link", { name: "Processing (10)" })).toBeVisible();
   await expect(tabs.getByRole("link", { name: "Delivered (0)" })).toBeVisible();
 
@@ -227,7 +234,7 @@ test("my orders: status tabs with counts, search by order number, 10 per page", 
   await main
     .getByRole("searchbox", { name: "Search by order number or product" })
     .fill(`#${first.display_id}`);
-  await main.getByRole("button", { name: "Search" }).click();
+  await main.getByRole("searchbox", { name: "Search by order number or product" }).press("Enter");
   await page.waitForURL((u) => u.searchParams.get("q") === `#${first.display_id}`);
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText(`#${first.display_id}`);
@@ -429,7 +436,9 @@ test("/bn: dashboard, orders and order detail in Bangla with Latin digits", asyn
   await expect(main.getByText("1টি অর্ডার", { exact: true })).toBeVisible();
   await expect(main.getByRole("link", { name: "কুরিয়ারে (1)" })).toBeVisible();
   const card = main.getByTestId("order-card");
-  await expect(card.getByTestId("order-status")).toHaveText("কুরিয়ারে দেওয়া হয়েছে");
+  await expect(card.getByTestId("order-status").filter({ visible: true })).toHaveText(
+    "কুরিয়ারে দেওয়া হয়েছে",
+  );
   await expect(card).toContainText(`৳${order.total.toLocaleString("en-IN")}`);
   await card.getByRole("link", { name: "বিস্তারিত" }).click();
   await page.waitForURL((u) => u.pathname === `/bn/account/orders/${order.id}`);

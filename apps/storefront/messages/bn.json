@@ -671,6 +671,8 @@
     "orderMeta": "{date} · {count, plural, one {{count, number, latn}টি পণ্য} other {{count, number, latn}টি পণ্য}}",
     "details": "বিস্তারিত",
     "detailsFor": "অর্ডার {number}-এর বিস্তারিত",
+    "invoice": "ইনভয়েস",
+    "buyAgain": "আবার কিনুন",
     "noMatchTitle": "কোনো অর্ডার মেলেনি",
     "noMatchText": "অন্য অর্ডার নম্বর বা পণ্যের নাম দিয়ে খুঁজুন, অথবা সব অর্ডার দেখুন।",
     "clearSearch": "সব অর্ডার দেখুন",

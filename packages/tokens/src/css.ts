@@ -119,6 +119,8 @@ export function tailwindCss(): string {
     ["--spacing", "0.25rem"],
     ["--spacing-gutter", "var(--tn-gutter)"],
     ["--spacing-section", "var(--tn-section-gap)"],
+    // Orders search (F-26 252:50312): 245 px, not on the 4 px grid.
+    ["--spacing-order-search", rem(245)],
   ];
   return (
     HEADER("Tailwind v4 theme") +
