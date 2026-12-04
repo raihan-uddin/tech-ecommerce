@@ -60,6 +60,12 @@ test("checkout shell: noindex, only the logo leaves, steps", async ({ page, isMo
   await expect(steps.locator('[aria-current="step"]')).toContainText("Checkout");
   await expect(page.getByTestId("returning-customer-banner")).toBeVisible();
   await expect(page.getByTestId("checkout-help-card")).toBeVisible();
+  if (isMobile) {
+    const sticky = page.locator("[data-checkout-sticky]");
+    await expect(sticky).toBeVisible();
+    const box = await sticky.boundingBox();
+    expect(Math.round(box?.height ?? 0)).toBe(84);
+  }
   const width = page.viewportSize()!.width;
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     width,

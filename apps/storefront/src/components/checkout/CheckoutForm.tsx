@@ -87,12 +87,12 @@ function Section({ n, title, children }: { n: number; title: string; children: R
   return (
     <section
       aria-labelledby={`step-${n}`}
-      className="flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-6"
+      className="flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-4 md:p-6"
     >
       <h2 id={`step-${n}`} className="flex items-center gap-2.5 text-h3 text-fg-primary">
         <span
           aria-hidden
-          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-primary text-caption font-semibold text-brand-on-primary"
+          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-primary text-caption font-semibold text-brand-on-primary md:max-lg:size-auto md:max-lg:rounded-none md:max-lg:bg-transparent md:max-lg:text-h3 md:max-lg:text-brand-primary-text"
         >
           {n}
         </span>
@@ -117,6 +117,9 @@ export function CheckoutForm(p: CheckoutFormProps) {
   const [clientErrors, setClientErrors] = useState<CheckoutErrors | null>(null);
   const [method, setMethod] = useState(p.pickups.length && !p.delivery ? p.pickups[0]!.id : "");
   const [district, setDistrict] = useState(p.defaults?.address?.district ?? "");
+  /** M08 (#914): signed-in shoppers with a default saved address start collapsed on phones. */
+  const hasSavedContact = !!(p.defaults?.name && p.defaults?.phone && p.defaults?.address);
+  const [editingAddress, setEditingAddress] = useState(!hasSavedContact);
   /** The shopper's own pick; until then (and with one method) the first offered is used. */
   const [pay, setPay] = useState("");
 
@@ -200,6 +203,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
     const parsed = parseCheckout(fd);
     if (!parsed.ok) {
       setClientErrors(parsed.errors);
+      setEditingAddress(true);
       const first = FIELD_ORDER.find((f) => parsed.errors[f])!;
       const name = ADDRESS_FIELDS.includes(first) ? `address.${first}` : first;
       form.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
@@ -239,71 +243,97 @@ export function CheckoutForm(p: CheckoutFormProps) {
   return (
     <form
       id={FORM_ID}
+      data-checkout-form=""
       action={action}
       onSubmit={onSubmit}
       noValidate
-      className="grid grid-cols-1 items-start gap-6 pb-24 lg:grid-cols-[1fr_--spacing(100)] lg:pb-0"
+      className="grid grid-cols-1 items-start gap-6 pb-24 md:pb-0 lg:grid-cols-[1fr_--spacing(100)]"
     >
       <input type="hidden" name="locale" value={p.locale} />
       <div className="flex flex-col gap-4">
-        <Section n={1} title={t("contactAddressTitle")}>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Input
-              label={t("name")}
-              name="name"
-              autoComplete="name"
-              required
-              defaultValue={p.defaults?.name}
-              error={message("name")}
-            />
-            <PhoneInput
-              label={t("phone")}
-              name="phone"
-              required
-              defaultValue={p.defaults?.phone}
-              error={message("phone")}
-            />
-            <Input
-              label={t("email")}
-              name="email"
-              type="email"
-              autoComplete="email"
-              defaultValue={p.defaults?.email}
-              helper={t("emailHelp")}
-              error={message("email")}
-            />
-            <Input
-              label={t("note")}
-              name="note"
-              maxLength={500}
-              placeholder={t("notePlaceholder")}
-              error={message("note")}
-            />
+        {hasSavedContact && !editingAddress ? (
+          <div
+            data-testid="deliver-to-card"
+            className="flex items-start justify-between gap-3 rounded-card border border-line-default bg-surface-card p-4 md:hidden"
+          >
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-caption font-semibold text-fg-secondary">{t("deliverTo")}</span>
+              <span className="text-body font-semibold text-fg-primary">
+                {p.defaults?.name} · {p.defaults?.phone}
+              </span>
+              <span className="text-caption text-fg-secondary">
+                {[p.defaults?.address?.line, p.defaults?.address?.area].filter(Boolean).join(", ")}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditingAddress(true)}
+              className="tap-target shrink-0 text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
+            >
+              {t("change")}
+            </button>
           </div>
-          {isDelivery ? (
-            <div className="border-t border-line-default pt-4">
-              <AddressFields
-                locale={p.locale}
-                labels={{
-                  division: t("division"),
-                  district: t("district"),
-                  area: t("area"),
-                  line: t("line"),
-                  choose: t("choose"),
-                }}
-                linePlaceholder={t("linePlaceholder")}
-                {...(p.defaults?.address ? { defaultValue: p.defaults.address } : {})}
-                errors={{
-                  division: message("division"),
-                  district: message("district"),
-                  area: message("area"),
-                  line: message("line"),
-                }}
-                onChange={(v) => setDistrict(v.district ?? "")}
+        ) : null}
+        <div className={hasSavedContact && !editingAddress ? "max-md:hidden" : undefined}>
+          <Section n={1} title={t("contactAddressTitle")}>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Input
+                label={t("name")}
+                name="name"
+                autoComplete="name"
+                required
+                defaultValue={p.defaults?.name}
+                error={message("name")}
+              />
+              <PhoneInput
+                label={t("phone")}
+                name="phone"
+                required
+                defaultValue={p.defaults?.phone}
+                error={message("phone")}
+              />
+              <Input
+                label={t("email")}
+                name="email"
+                type="email"
+                autoComplete="email"
+                defaultValue={p.defaults?.email}
+                helper={t("emailHelp")}
+                error={message("email")}
+              />
+              <Input
+                label={t("note")}
+                name="note"
+                maxLength={500}
+                placeholder={t("notePlaceholder")}
+                error={message("note")}
               />
             </div>
-          ) : null}
-        </Section>
+            {isDelivery ? (
+              <div className="border-t border-line-default pt-4">
+                <AddressFields
+                  locale={p.locale}
+                  labels={{
+                    division: t("division"),
+                    district: t("district"),
+                    area: t("area"),
+                    line: t("line"),
+                    choose: t("choose"),
+                  }}
+                  linePlaceholder={t("linePlaceholder")}
+                  {...(p.defaults?.address ? { defaultValue: p.defaults.address } : {})}
+                  errors={{
+                    division: message("division"),
+                    district: message("district"),
+                    area: message("area"),
+                    line: message("line"),
+                  }}
+                  onChange={(v) => setDistrict(v.district ?? "")}
+                />
+              </div>
+            ) : null}
+          </Section>
+        </div>
 
         <Section n={2} title={t("deliveryTitle")}>
           <RadioCardGroup
@@ -435,9 +465,8 @@ export function CheckoutForm(p: CheckoutFormProps) {
               {failure}
             </Alert>
           ) : null}
-          {/* Desktop only (phones use the sticky bar); a wrapper, as the button's inline-flex
-              would beat `hidden`. */}
-          <div className="hidden lg:block">{place("w-full")}</div>
+          {/* Desktop and tablet (TT-04 full-width bottom CTA); phones use the 84 px sticky bar. */}
+          <div className="hidden md:block">{place("w-full")}</div>
           {p.vatNote ? (
             <p className="text-center text-caption text-fg-secondary">{p.vatNote}</p>
           ) : null}
@@ -474,13 +503,16 @@ export function CheckoutForm(p: CheckoutFormProps) {
         ) : null}
       </div>
 
-      {/* Phones (M08): amount to pay and Place order stay at the bottom. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
-        <div className="flex min-w-0 flex-1 flex-col">
+      {/* Phones (M08, #914): 84 px sticky bar with full-width Place Order CTA (no bar on tablet+). */}
+      <div
+        data-checkout-sticky=""
+        className="fixed inset-x-0 bottom-0 z-30 flex h-21 items-center gap-3 border-t border-line-default bg-surface-card px-gutter shadow-sticky md:hidden"
+      >
+        <div className="flex shrink-0 flex-col">
           <span className="text-caption text-fg-secondary">{t("totalPayable")}</span>
           <span className="text-h4 tabular-nums text-fg-primary">{formatPrice(total)}</span>
         </div>
-        {place("shrink-0")}
+        {place("min-w-0 flex-1")}
       </div>
     </form>
   );

@@ -23,3 +23,9 @@
     display: none;
   }
 }
+
+/* TT-04 (#914): compact 34 px inputs on tablet checkout while keeping 44+ px targets on phones. */
+[data-checkout-form] input:not([type="checkbox"]):not([type="radio"]),
+[data-checkout-form] select {
+  @apply md:max-lg:py-1.5;
+}
