@@ -32,6 +32,7 @@ type Probe = {
 /** One request per permission key with a route at launch; allowed ⇔ the role has the key. */
 const PROBES: Probe[] = [
   { key: "catalogue.view", method: "get", path: () => "/admin/products" },
+  { key: "content.view", method: "get", path: () => "/admin/redirects" },
   {
     key: "catalogue.edit",
     method: "post",

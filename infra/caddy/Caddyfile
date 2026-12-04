@@ -123,6 +123,11 @@ http://api.{$DOMAIN}:8080 {
 	handle @customer_auth_not_post {
 		respond 405
 	}
+	# The redirect list is for the storefront only, which asks Medusa over the Docker network.
+	@internal path /store/redirects
+	handle @internal {
+		respond 404
+	}
 	@medusa path /store/* /auth/customer/* /hooks/* /health
 	handle @medusa {
 		import upstream medusa-server:9000

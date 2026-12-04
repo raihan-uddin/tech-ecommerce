@@ -257,6 +257,10 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/brands", need: key("catalogue.edit") },
   { methods: ["GET"], path: "/admin/brands/:id", need: key("catalogue.view") },
   { methods: ["POST", "DELETE"], path: "/admin/brands/:id", need: key("catalogue.edit") },
+  // 301 redirects (issue 261): a saved rule is live on the shop at once, so writing = publishing.
+  { methods: ["GET"], path: "/admin/redirects", need: key("content.view") },
+  { methods: ["POST"], path: "/admin/redirects", need: key("content.publish") },
+  { methods: ["DELETE"], path: "/admin/redirects/:id", need: key("content.publish") },
   // Spec attributes (#302): values are product content (Writer, Content & SEO may edit).
   { methods: ["GET"], path: "/admin/attributes", need: key("catalogue.view") },
   { methods: ["GET"], path: "/admin/products/:id/attributes", need: key("catalogue.view") },

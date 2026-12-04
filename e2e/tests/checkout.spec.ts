@@ -179,7 +179,7 @@ test("/bn checkout: Bangla UI, confirmation in Bangla, order locale bn", async (
   await page.getByRole("button", { name: "অর্ডার করুন" }).click();
 
   await expect(page).toHaveURL(/\/bn\/order-confirmed$/);
-  await expect(page.getByText("পণ্য হাতে পেয়ে নগদে ৳3,260 পরিশোধ করুন।")).toBeVisible();
+  await expect(page.getByText("পণ্য হাতে পেয়ে নগদে ৳3,260 পেমেন্ট করুন।")).toBeVisible();
   const orders = await ordersFor(page, phone);
   expect(orders[0]!.metadata).toEqual({ locale: "bn", note: "" });
 });

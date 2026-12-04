@@ -109,6 +109,8 @@ export default defineConfig({
     ...fileModules,
     // Catalogue modules (data-model.md §2.1–2.3)
     { resolve: "./src/modules/brand" },
+    // 301 redirects for old URLs (technical-seo-spec §2)
+    { resolve: "./src/modules/redirect" },
     { resolve: "./src/modules/attribute" },
     { resolve: "./src/modules/pricing-extras" },
     // Notify me and product requests (data-model.md §2.6)

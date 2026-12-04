@@ -31,6 +31,8 @@ export const routes = {
   warranty: "/warranty",
   about: "/about",
   contact: "/contact",
+  help: "/help",
+  faq: "/faq",
   terms: "/terms",
   privacy: "/privacy",
 } as const;

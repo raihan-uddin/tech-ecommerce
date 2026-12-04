@@ -97,6 +97,28 @@ const checks: Record<string, (d: Obj, out: string[]) => void> = {
       if (!isUrl(li.url)) out.push(`item[${i}].url must be absolute`);
     });
   },
+  // Google FAQPage: mainEntity of Questions, each with a name and an acceptedAnswer with text;
+  // answer HTML limited to the tags Google allows.
+  FAQPage(d, out) {
+    const qs = list(d.mainEntity);
+    if (!qs.length) out.push("FAQPage.mainEntity needs at least one Question");
+    const allowed = /^(h[1-6]|br|ol|ul|li|a|p|div|b|strong|i|em)$/i;
+    qs.forEach((q, i) => {
+      const o = q as Obj;
+      if (o["@type"] !== "Question") out.push(`FAQPage.mainEntity[${i}] is not a Question`);
+      if (!isStr(o.name)) out.push(`FAQPage.mainEntity[${i}].name missing`);
+      const a = o.acceptedAnswer as Obj | undefined;
+      if (!isObj(a) || a["@type"] !== "Answer" || !isStr(a.text)) {
+        out.push(`FAQPage.mainEntity[${i}].acceptedAnswer needs @type Answer and text`);
+        return;
+      }
+      const tags = new Set(
+        [...String(a.text).matchAll(/<\/?([a-z][a-z0-9]*)/gi)].map((m) => m[1]!),
+      );
+      for (const tag of tags)
+        if (!allowed.test(tag)) out.push(`FAQPage.mainEntity[${i}] answer uses <${tag}>`);
+    });
+  },
   ElectronicsStore(d, out) {
     if (!isStr(d.name)) out.push("LocalBusiness.name missing");
     if (d.address !== undefined && !isObj(d.address))
