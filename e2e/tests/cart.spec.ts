@@ -58,6 +58,11 @@ test("drawer: Added line, linked title, stepper, remove, Continue shopping", asy
     "href",
     "/checkout",
   );
+  // No free-delivery strip until checkout waives the fee (#964), and no extra "Continue
+  // Shopping" button in the non-empty footer (#910).
+  await expect(drawer.getByTestId("free-delivery-strip")).toHaveCount(0);
+  await expect(drawer.getByText(/free delivery/i)).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Continue Shopping" })).toHaveCount(0);
   await expect(drawer.getByText("Added to your cart")).toHaveCount(0);
 
   await drawer.getByRole("button", { name: /^Remove / }).click();
