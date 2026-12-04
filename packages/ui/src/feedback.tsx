@@ -80,13 +80,15 @@ export function Skeleton({ className, ...rest }: HTMLAttributes<HTMLDivElement>)
 }
 
 export interface EmptyStateProps {
-  /** Large decorative icon, e.g. <IconCart size={24} />. */
+  /** Large decorative icon, e.g. <IconCart size={24} /> (56 for size="lg"). */
   icon?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   /** Primary action (e.g. "Continue shopping" ButtonLink). */
   action?: ReactNode;
   headingLevel?: 1 | 2 | 3;
+  /** Visual scale: `md` (default, compact panels) or `lg` (empty cart F-17 / M36). */
+  size?: "md" | "lg";
   className?: string;
 }
 
@@ -97,22 +99,47 @@ export function EmptyState({
   description,
   action,
   headingLevel = 2,
+  size = "md",
   className,
 }: EmptyStateProps) {
   const H = `h${headingLevel}` as "h1" | "h2" | "h3";
+  const large = size === "lg";
   return (
-    <div className={cx("flex flex-col items-center gap-3 px-4 py-12 text-center", className)}>
+    <div
+      className={cx(
+        "flex flex-col items-center text-center",
+        large ? "justify-center gap-4 px-4 py-10 md:min-h-101 md:py-12" : "gap-3 px-4 py-12",
+        className,
+      )}
+    >
       {icon ? (
         <span
           aria-hidden
-          className="flex size-16 items-center justify-center rounded-full bg-brand-primary-soft text-brand-primary-text"
+          className={cx(
+            "flex items-center justify-center bg-brand-primary-soft text-brand-primary-text",
+            large ? "h-30 w-35 rounded-2xl md:size-28 md:rounded-full" : "size-16 rounded-full",
+          )}
         >
           {icon}
         </span>
       ) : null}
-      <H className="text-h3 text-fg-primary">{title}</H>
-      {description ? <p className="max-w-100 text-body text-fg-secondary">{description}</p> : null}
-      {action ? <div className="mt-2">{action}</div> : null}
+      <H className={cx(large ? "text-h2 md:text-h1 text-fg-primary" : "text-h3 text-fg-primary")}>
+        {title}
+      </H>
+      {description ? (
+        <p
+          className={cx(
+            large
+              ? "max-w-2xl text-body-lg text-fg-secondary"
+              : "max-w-100 text-body text-fg-secondary",
+          )}
+        >
+          {description}
+        </p>
+      ) : null}
+      {action ? (
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-3">{action}</div>
+      ) : null}
     </div>
   );
 }

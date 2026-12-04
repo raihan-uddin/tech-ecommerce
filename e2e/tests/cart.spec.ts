@@ -181,6 +181,23 @@ test("empty cart for a new visitor", async ({ page }) => {
   await page.goto("/cart");
   await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Start Shopping" })).toHaveAttribute("href", "/");
+  // No wishlist button (wishlist does not exist yet) and no Recently Viewed before viewing products.
+  await expect(page.getByRole("link", { name: /Wishlist/i })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Recently Viewed" })).toHaveCount(0);
+});
+
+test("empty cart shows Recently Viewed products after visiting product pages (#909)", async ({
+  page,
+}) => {
+  await page.goto("/hikvision-ipc2102-4mp");
+  await page.goto("/uniview-ipc2101-3mp");
+  await page.goto("/cart");
+  await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recently Viewed", level: 2 })).toBeVisible();
+  const grid = page.getByTestId("product-grid");
+  await expect(grid.locator("> li")).toHaveCount(2);
+  await expect(grid.getByText("Uniview IPC2101-3MP IP Camera")).toBeVisible();
+  await expect(grid.getByText("Hikvision IPC2102-4MP IP Camera")).toBeVisible();
 });
 
 test("a shop with 0 % VAT says nothing about VAT on the product page or in the cart (issue 627)", async ({
