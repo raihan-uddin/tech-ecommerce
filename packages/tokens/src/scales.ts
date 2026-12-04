@@ -79,6 +79,8 @@ export const SHADOW = {
   overlay: "0 16px 40px rgb(15 23 42 / 0.2)",
   focus: "0 0 0 3px var(--tn-focus-ring-soft)",
   pressed: "inset 0 2px 4px rgb(0 0 0 / 0.22)",
+  // Home promo banner photo circle (Figma 222:6803).
+  promo: "0 8px 24px rgb(0 0 0 / 0.18)",
 } as const;
 
 /** Breakpoints (min-width, px). Design frames: 390 mobile, 834 tablet, 1440 desktop. */

@@ -33,6 +33,9 @@ export interface ColorTokenDef {
 const FIX = "not in Figma: contrast fix, see docs/design/design-system.md §8";
 const NEW = "not in Figma yet: see docs/design/design-system.md §3.2";
 const RAW = "raw value in the Figma frames, no variable yet";
+// Figma's campaign gradients (198:241), the same for every client. White text on the light end
+// of the orange is below AA (about 2.8:1); Figma wins (owner, 4 Dec 2026), so no gate pair.
+const PROMO = `${RAW}; campaign colour, below AA with white text on the orange`;
 
 export const COLOR_TOKENS: readonly ColorTokenDef[] = [
   // brand
@@ -126,6 +129,48 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
     tailwind: "surface-dark-2",
     source: { figma: "surface/dark-2" },
     use: "Footer bottom row",
+  },
+  {
+    name: "promo-orange-from",
+    tailwind: "promo-orange-from",
+    source: { value: "#F97316" },
+    use: "Home promo banner gradient (198:242); white text on it",
+    note: PROMO,
+  },
+  {
+    name: "promo-orange-to",
+    tailwind: "promo-orange-to",
+    source: { value: "#EA580C" },
+    use: "Home promo banner gradient (198:242); white text on it",
+    note: PROMO,
+  },
+  {
+    name: "promo-teal-from",
+    tailwind: "promo-teal-from",
+    source: { value: "#0F766E" },
+    use: "Home promo banner gradient (198:249); white text on it",
+    note: PROMO,
+  },
+  {
+    name: "promo-teal-to",
+    tailwind: "promo-teal-to",
+    source: { value: "#115E59" },
+    use: "Home promo banner gradient (198:249); white text on it",
+    note: PROMO,
+  },
+  {
+    name: "promo-purple-from",
+    tailwind: "promo-purple-from",
+    source: { value: "#7C3AED" },
+    use: "Home promo banner gradient (198:256); white text on it",
+    note: PROMO,
+  },
+  {
+    name: "promo-purple-to",
+    tailwind: "promo-purple-to",
+    source: { value: "#5B21B6" },
+    use: "Home promo banner gradient (198:256); white text on it",
+    note: PROMO,
   },
   {
     name: "surface-hero",
