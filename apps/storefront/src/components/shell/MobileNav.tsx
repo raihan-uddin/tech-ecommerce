@@ -16,6 +16,7 @@ import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { accountsLive, routes } from "../../lib/routes.ts";
 import { CategoryIcon } from "../CategoryIcon.tsx";
 import type { HeaderT } from "./Header.tsx";
+import { CartLink } from "./CartLink.tsx";
 import { MenuButton } from "./MenuButton.tsx";
 import { SignedIn } from "./SignedIn.tsx";
 
@@ -196,10 +197,15 @@ export function BottomNav({
           </li>
         ) : null}
         <li>
-          <a href={href(routes.cart, locale)} className={item}>
-            <IconCart size={20} />
+          <CartLink
+            href={href(routes.cart, locale)}
+            label={t("cart")}
+            className={item}
+            badgeClassName="top-0.5 start-1/2 ms-1"
+            icon={<IconCart size={20} />}
+          >
             {t("cart")}
-          </a>
+          </CartLink>
         </li>
         {accountsLive ? (
           <li>

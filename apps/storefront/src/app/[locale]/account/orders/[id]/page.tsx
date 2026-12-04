@@ -17,8 +17,9 @@ import { routes } from "../../../../../lib/routes.ts";
 // Order detail with shipment timeline /account/orders/:id (#238; F-27 252:50857, M20 136:614):
 // status, the timeline the backend records at launch (placed, handed to the courier, delivered;
 // or ready / collected for store pickup), courier and tracking number per shipment (manual
-// courier booking, #624), items, address and payment. Someone else's order id is a 404. Invoice
-// download, returns, reviews and courier ETA are not available at launch.
+// courier booking, #624), items, address and payment. Someone else's order id is a 404. The invoice
+// PDF comes through /api/account/orders/:id/invoice (issue 789). Returns, reviews and courier ETA
+// are not available at launch.
 
 type Props = PageProps<"/[locale]/account/orders/[id]">;
 
@@ -77,11 +78,20 @@ export default async function OrderPage({ params }: Props) {
             {pickup ? t("showroom") : t("cod")}
           </p>
         </div>
-        {hasContentPage("contact", locale) ? (
-          <ButtonLink href={href(routes.contact, locale)} variant="secondary">
-            {t("needHelp")}
+        <div className="flex flex-wrap gap-3">
+          <ButtonLink
+            href={`/api/account/orders/${encodeURIComponent(id)}/invoice?locale=${locale}`}
+            variant="secondary"
+            download
+          >
+            {t("downloadInvoice")}
           </ButtonLink>
-        ) : null}
+          {hasContentPage("contact", locale) ? (
+            <ButtonLink href={href(routes.contact, locale)} variant="secondary">
+              {t("needHelp")}
+            </ButtonLink>
+          ) : null}
+        </div>
       </header>
 
       {status === "cancelled" ? <Alert variant="warning">{t("cancelledNotice")}</Alert> : null}

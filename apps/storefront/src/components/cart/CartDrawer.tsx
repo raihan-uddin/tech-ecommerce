@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Link } from "../../i18n/navigation.ts";
 import type { AddToCartState } from "../../lib/actions/cart.ts";
+import { publishCart } from "../../lib/cart-summary.ts";
 import type { CartView } from "../../lib/cart-view.ts";
 import { href } from "../../lib/catalog/categories.ts";
 import { routes } from "../../lib/routes.ts";
@@ -35,6 +36,7 @@ export function CartDrawer({ state }: { state: AddToCartState }) {
   useEffect(() => {
     if (!added) return;
     setCart(added.cart);
+    publishCart(added.cart);
     setEdited(false);
     setOpen(true);
   }, [added]);

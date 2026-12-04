@@ -330,6 +330,24 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
     });
   }
 
+  // The customer's own invoice (#345, #789): a tiny PDF whose text names the order and locale.
+  const invoice = /^\/store\/orders\/([^/]+)\/invoice\.pdf$/.exec(path);
+  if (invoice && method === "GET") {
+    const customer = customerFor(req);
+    if (!customer) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
+    const o = orders.get(invoice[1]!);
+    if (!o || o.customer_id !== customer.id) {
+      return (json(res, 404, { type: "not_found", message: "Order not found" }), true);
+    }
+    const locale = url.searchParams.get("locale") === "bn" ? "bn" : "en";
+    res.writeHead(200, {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `inline; filename="invoice-${o.display_id}.pdf"`,
+    });
+    res.end(`%PDF-1.4 mock invoice ${o.display_id} ${locale}`);
+    return true;
+  }
+
   const track = /^\/store\/orders\/([^/]+)\/tracking$/.exec(path);
   if (track && method === "GET") {
     const customer = customerFor(req);

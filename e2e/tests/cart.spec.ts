@@ -196,3 +196,38 @@ test("a shop with 0 % VAT says nothing about VAT on the product page or in the c
   await expect(main.getByText("Subtotal (1 item)")).toBeVisible();
   await expect(main.getByText(/VAT|ভ্যাট/)).toHaveCount(0);
 });
+
+// Issue 724: the header's cart count and subtotal are read in the browser; cached pages stay the
+// same for everyone.
+test("header cart: count after add, quantity change, remove and reload; subtotal on desktop", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/hikvision-ipc2102-4mp");
+  const named = (name: string | RegExp) =>
+    page.getByRole("link", { name, exact: typeof name === "string" });
+  await expect(named("Cart").first()).toBeVisible();
+  await expect(page.getByTestId("cart-count")).toHaveCount(0);
+
+  const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await expect(named(/^Cart,? 1 item/).first()).toBeVisible();
+  if (!isMobile) await expect(page.getByTestId("cart-total")).toHaveText("1 item · ৳3,200");
+
+  await drawer.getByRole("button", { name: "Increase quantity" }).click();
+  await expect(named(/^Cart,? 2 items/).first()).toBeVisible();
+  await expect(page.getByTestId("cart-count").first()).toHaveAttribute("data-count", "2");
+  if (!isMobile) await expect(page.getByTestId("cart-total")).toHaveText("2 items · ৳6,400");
+
+  // A fresh page load reads the cart from the cookie.
+  await page.goto("/bn/hikvision-ipc2102-4mp");
+  await expect(named(/^কার্ট,? 2টি পণ্য/).first()).toBeVisible();
+
+  await page.goto("/cart");
+  await page
+    .getByTestId("cart-line")
+    .getByRole("button", { name: /^Remove / })
+    .click();
+  await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  await expect(page.getByTestId("cart-count")).toHaveCount(0);
+  await expect(named("Cart").first()).toBeVisible();
+});

@@ -16,6 +16,7 @@ import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { hasContentPage } from "../../lib/content.ts";
 import { accountsLive, routes } from "../../lib/routes.ts";
 import { MegaMenuEscape } from "./MegaMenuEscape.tsx";
+import { CartLink } from "./CartLink.tsx";
 import { MenuButton } from "./MenuButton.tsx";
 import { SignedIn } from "./SignedIn.tsx";
 
@@ -172,7 +173,7 @@ function CategoryBar({
  * Header / Desktop v2 (45:16722 in T-01 198:5) from lg up: utility strip, dark main bar (sticky:
  * the compact row on scroll, no JS and no CLS) and category bar. Below lg: Header / Mobile
  * (27:14551) with the menu button and the search row. Counts for compare/wishlist are post-launch;
- * the cart count comes with the cart (Day 4).
+ * the cart count and subtotal are read in the browser (CartLink, issue 724).
  */
 export function Header(p: HeaderProps) {
   const { locale, t } = p;
@@ -236,13 +237,16 @@ export function Header(p: HeaderProps) {
                 </span>
               </a>
             ) : null}
-            <a
+            <CartLink
               href={href(routes.cart, locale)}
+              label={t("cart")}
               className={cx("flex shrink-0 items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
+              badgeClassName="-top-2 start-3.5"
+              icon={<IconCart />}
+              showTotal
             >
-              <IconCart />
               <span className="text-body font-semibold">{t("cart")}</span>
-            </a>
+            </CartLink>
             {p.builder ? (
               <a
                 href={href(routes.builder, locale)}
@@ -282,16 +286,16 @@ export function Header(p: HeaderProps) {
             <Logo logo={p.logo} name={p.name} height={32} />
           </a>
           <span className="flex-1" />
-          <a
+          <CartLink
             href={href(routes.cart, locale)}
-            aria-label={t("cart")}
+            label={t("cart")}
             className={cx(
               "-me-2.5 inline-flex size-11 items-center justify-center rounded-md text-fg-primary",
               focus,
             )}
-          >
-            <IconCart />
-          </a>
+            badgeClassName="top-0.5 end-0.5"
+            icon={<IconCart />}
+          />
         </div>
         <div className="mt-2.5 flex">
           <SearchForm locale={locale} t={t} compact />
