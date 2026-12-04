@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, formatNumber, formatPrice, formatShortDate } from "../src/format.ts";
+import { formatDate, formatNumber, formatPrice } from "../src/format.ts";
 
 describe("formatPrice", () => {
   it.each([
@@ -44,20 +44,6 @@ describe("formatDate", () => {
     expect(out).toContain("ডিসেম্বর");
     expect(out).toContain("10");
     expect(out).toContain("2026");
-    expect(out).not.toMatch(/[০-৯]/);
-  });
-});
-
-describe("formatShortDate", () => {
-  const date = "2026-12-03T06:00:00Z"; // Thu, 3 Dec in Dhaka
-
-  it("formats short weekday, day and month in EN", () => {
-    expect(formatShortDate(date, "en")).toBe("Thu, 3 Dec");
-  });
-
-  it("uses Bangla weekday/month with Latin digits for BN", () => {
-    const out = formatShortDate(date, "bn");
-    expect(out).toContain("3");
     expect(out).not.toMatch(/[০-৯]/);
   });
 });

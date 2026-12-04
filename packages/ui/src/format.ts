@@ -39,20 +39,3 @@ export function formatDate(date: Date | string | number, locale: Locale = "en"):
     timeZone: "Asia/Dhaka",
   }).format(new Date(date));
 }
-
-const shortDateLocales: Record<Locale, string> = {
-  en: "en-GB",
-  bn: "bn-BD-u-nu-latn",
-};
-
-/** Short delivery date in Dhaka time, e.g. "Thu, 3 Dec" (en); Bangla weekday/month on bn, Latin digits. */
-export function formatShortDate(date: Date | string | number, locale: Locale = "en"): string {
-  const parts = new Intl.DateTimeFormat(shortDateLocales[locale], {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "Asia/Dhaka",
-  }).formatToParts(new Date(date));
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  return `${get("weekday")}, ${get("day")} ${get("month")}`;
-}

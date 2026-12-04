@@ -1,13 +1,5 @@
-import {
-  Alert,
-  Breadcrumb,
-  ButtonLink,
-  EmptyState,
-  formatPrice,
-  formatShortDate,
-  OrderSummary,
-} from "@technova/ui";
-import { IconCart, IconCheck, IconChevronLeft, IconLock } from "@technova/ui/icons";
+import { Alert, Breadcrumb, ButtonLink, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
+import { IconCart, IconChevronLeft, IconLock } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -15,14 +7,13 @@ import {
   CartLineControls,
   CartLineRemove,
   ClearCartButton,
-  WishlistStubButton,
 } from "../../../components/cart/CartLineControls.tsx";
 import { CheckoutLink } from "../../../components/cart/CartPending.tsx";
 import { CartSummarySync } from "../../../components/cart/CartSummarySync.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
 import { getCart } from "../../../lib/cart.ts";
-import { FREE_DELIVERY_THRESHOLD, lineStockIssue, toCartView } from "../../../lib/cart-view.ts";
+import { isFreeDelivery, lineStockIssue, toCartView } from "../../../lib/cart-view.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { getStockStates } from "../../../lib/data/products.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
@@ -31,8 +22,6 @@ import { vatNote } from "../../../lib/vat.ts";
 
 // Cart page /cart (#201, #202, #908; T-06 198:6717, M07 30:15012, empty F-17 252:45417 / M36 138:2004).
 // Per-shopper, so rendered on every request and never indexed.
-
-const ESTIMATED_DELIVERY_DAYS = 2;
 
 type Props = PageProps<"/[locale]/cart">;
 
@@ -87,11 +76,7 @@ export default async function CartPage({ params }: Props) {
     cart.items.map((i) => [i.id, lineStockIssue(i.quantity, stock.get(i.productId))]),
   );
   const blocked = cart.items.some((i) => issues.get(i.id));
-  const deliveryDate = formatShortDate(
-    Date.now() + ESTIMATED_DELIVERY_DAYS * 24 * 60 * 60 * 1000,
-    locale,
-  );
-  const freeDelivery = cart.subtotal >= FREE_DELIVERY_THRESHOLD;
+  const freeDelivery = isFreeDelivery(cart.subtotal, storefront?.delivery?.free_over);
   // T-06 table columns at 1440: 270 / 130 / 130 / 120 / 40 with 16 px gaps inside 796 px card.
   const tableGrid =
     "md:grid-cols-[1fr_--spacing(24)_--spacing(28)_--spacing(22)_--spacing(8)] xl:grid-cols-[minmax(--spacing(67.5),1fr)_--spacing(32.5)_--spacing(32.5)_--spacing(30)_--spacing(10)]";
@@ -151,11 +136,7 @@ export default async function CartPage({ params }: Props) {
                         {i.variantTitle ? (
                           <span className="text-caption text-fg-muted">{i.variantTitle}</span>
                         ) : null}
-                        <div className="hidden flex-col items-start gap-3 pt-0.5 md:flex">
-                          <WishlistStubButton
-                            label={t("moveToWishlist")}
-                            savedLabel={t("savedToWishlist")}
-                          />
+                        <div className="hidden pt-0.5 md:flex">
                           <CartLineRemove lineId={i.id} variant="link" label={t("remove")} />
                         </div>
                         {issue ? (
@@ -167,12 +148,7 @@ export default async function CartPage({ params }: Props) {
                               ? t("lineOut")
                               : t("lineShort", { count: issue.left })}
                           </span>
-                        ) : (
-                          <span className="hidden items-start gap-1 text-caption text-status-success-text md:inline-flex">
-                            <IconCheck size={12} className="mt-0.5 shrink-0" />
-                            <span>{t("inStockDelivery", { date: deliveryDate })}</span>
-                          </span>
-                        )}
+                        ) : null}
                         <span className="text-body font-semibold text-brand-accent-text tabular-nums md:hidden">
                           {formatPrice(i.unitPrice)}
                         </span>

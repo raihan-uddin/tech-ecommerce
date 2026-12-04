@@ -243,12 +243,16 @@ test("cart page shows 4 steps, Request Quotation link, and Clear Cart empties th
   isMobile,
 }) => {
   await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
-  await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
   await page.goto("/cart");
   const steps = page.getByRole("navigation", { name: "Checkout steps" }).getByRole("listitem");
   await expect(steps).toHaveCount(4);
+  // Below storefront.delivery.free_over (৳5,000 in mock): "Calculated at checkout".
   await expect(page.getByText("Calculated at checkout")).toBeVisible();
   await expect(page.getByText(/Move to wishlist|Delivery by/)).toHaveCount(0);
+  // Above storefront.delivery.free_over: "FREE".
+  await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
+  await page.goto("/cart");
+  await expect(page.getByText("FREE", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Request Quotation (B2B)" })).toHaveAttribute(
     "href",
     "/contact",

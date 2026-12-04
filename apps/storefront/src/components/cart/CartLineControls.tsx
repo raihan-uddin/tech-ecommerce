@@ -1,8 +1,8 @@
 "use client";
 
 import { Button, QuantityStepper } from "@technova/ui";
-import { IconHeart, IconTrash, IconX } from "@technova/ui/icons";
-import { startTransition, useActionState, useEffect, useState } from "react";
+import { IconTrash, IconX } from "@technova/ui/icons";
+import { startTransition, useActionState, useEffect } from "react";
 import { clearCart, removeLine, updateLine, type LineState } from "../../lib/actions/cart.ts";
 import { publishCart } from "../../lib/cart-summary.ts";
 import type { CartView } from "../../lib/cart-view.ts";
@@ -153,22 +153,6 @@ export function CartLineRemove({
         </button>
       )}
     </form>
-  );
-}
-
-/** Inline "Move to wishlist" toggle in the cart line row (T-06 198:6761; full wishlist backend is separate). */
-export function WishlistStubButton({ label, savedLabel }: { label: string; savedLabel: string }) {
-  const [saved, setSaved] = useState(false);
-  return (
-    <button
-      type="button"
-      aria-pressed={saved}
-      onClick={() => setSaved((s) => !s)}
-      className="inline-flex items-center gap-1 text-caption text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
-    >
-      <IconHeart size={12} />
-      {saved ? savedLabel : label}
-    </button>
   );
 }
 

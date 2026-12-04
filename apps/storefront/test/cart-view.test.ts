@@ -1,6 +1,6 @@
 import type { HttpTypes } from "@medusajs/types";
 import { describe, expect, it } from "vitest";
-import { lineStockIssue, toCartView } from "../src/lib/cart-view.ts";
+import { isFreeDelivery, lineStockIssue, toCartView } from "../src/lib/cart-view.ts";
 
 const line = (over: Partial<HttpTypes.StoreCartLineItem>) =>
   ({
@@ -17,6 +17,21 @@ const line = (over: Partial<HttpTypes.StoreCartLineItem>) =>
     total: 4700,
     ...over,
   }) as HttpTypes.StoreCartLineItem;
+
+describe("isFreeDelivery", () => {
+  it("returns false when free_over is unset or non-positive", () => {
+    expect(isFreeDelivery(10000, undefined)).toBe(false);
+    expect(isFreeDelivery(10000, null)).toBe(false);
+    expect(isFreeDelivery(10000, 0)).toBe(false);
+    expect(isFreeDelivery(10000, -500)).toBe(false);
+  });
+
+  it("compares subtotal against a positive free_over setting", () => {
+    expect(isFreeDelivery(4999, 5000)).toBe(false);
+    expect(isFreeDelivery(5000, 5000)).toBe(true);
+    expect(isFreeDelivery(8500, 5000)).toBe(true);
+  });
+});
 
 describe("lineStockIssue (cart after a failed checkout, issue 800)", () => {
   it("out of stock blocks the line", () => {

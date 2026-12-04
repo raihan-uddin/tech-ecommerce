@@ -3,9 +3,6 @@ import type { HttpTypes } from "@medusajs/types";
 // The parts of a Medusa cart the cart page, drawer and checkout show. Plain data, so a server
 // action can return it to the drawer. Amounts are in taka (Medusa v2 major units).
 
-/** Orders at or above this subtotal (BDT) qualify for free delivery (owner decision, 4 Dec, #872). */
-export const FREE_DELIVERY_THRESHOLD = 5000;
-
 export interface CartLineView {
   id: string;
   variantId: string;
@@ -30,6 +27,14 @@ export interface CartView {
   shipping: number | null;
   total: number;
   items: CartLineView[];
+}
+
+/**
+ * Whether `subtotal` qualifies for free delivery under the shop's `storefront.delivery.free_over`
+ * setting. False when the setting is missing or not positive, so unconfirmed promises never show.
+ */
+export function isFreeDelivery(subtotal: number, freeOver: unknown): boolean {
+  return typeof freeOver === "number" && freeOver > 0 && subtotal >= freeOver;
 }
 
 /** Why a cart line cannot be ordered as it is: nothing left, or fewer left than the line asks. */

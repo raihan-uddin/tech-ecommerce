@@ -80,14 +80,7 @@ export {
 export { AddressFields, type AddressFieldsProps, type AddressValue } from "./AddressFields.tsx";
 export { normalizeBdMobile, isValidBdMobile, toLatinDigits, BD_MOBILE_PATTERN } from "./phone.ts";
 export { BD_DIVISIONS, districtsOf, type BdDivision, type BdPlace } from "./data/bd-geo.ts";
-export {
-  formatPrice,
-  formatNumber,
-  formatDate,
-  formatShortDate,
-  TAKA,
-  type Locale,
-} from "./format.ts";
+export { formatPrice, formatNumber, formatDate, TAKA, type Locale } from "./format.ts";
 export {
   Logo,
   logoSetFrom,
