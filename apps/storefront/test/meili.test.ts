@@ -117,6 +117,14 @@ describe("hits and results", () => {
     expect(hitToCard({ id: "p", handle: "h", title: "T" }).stock).toBeNull();
   });
 
+  it("per metre: asked for and mapped; a document without the field shows no unit", () => {
+    const body = searchBody({ state: DEFAULT_STATE, filters: NO_FILTERS, facets: [] });
+    expect(body.attributesToRetrieve).toContain("per_metre");
+    const hit = { id: "p", handle: "h", title: "T", price: 59 };
+    expect(hitToCard({ ...hit, per_metre: true }).perMetre).toBe(true);
+    expect(hitToCard(hit).perMetre).toBe(false);
+  });
+
   it("page-based totals and facet counts", () => {
     const r = toIndexResult(
       { hits: [], totalHits: 45, totalPages: 3, facetDistribution: { brand_handle: { dahua: 4 } } },

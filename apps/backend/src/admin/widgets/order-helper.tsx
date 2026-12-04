@@ -26,14 +26,17 @@ import {
   COD_OUTCOMES,
   codCalls,
   codStatus,
-  CORE_SHIP_LABEL,
   courierName,
+  courierStatus,
   courierToSave,
+  defaultCourier,
   customerNote,
+  hiddenCoreLabels,
   isCodOrder,
   isPickupOrder,
   isShowroomOrder,
   OTHER_COURIER,
+  pendingBooking,
   pickupReady,
   shipmentBody,
   trackingUrlError,
@@ -207,13 +210,19 @@ function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
 function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; couriers: Courier[] }) {
   const { t } = useLang();
   const qc = useQueryClient();
-  const [code, setCode] = useState<string>(couriers[0]?.code ?? "");
+  const [code, setCode] = useState<string>(defaultCourier(couriers));
   const [otherName, setOtherName] = useState("");
   const [tracking, setTracking] = useState("");
   const [url, setUrl] = useState("");
   const courier = couriers.find((c) => c.code === code);
   const name = courierToSave(courier, otherName);
   const urlError = trackingUrlError(url);
+  const pending = pendingBooking(f);
+  const done = () => {
+    toast.success(t({ en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" }));
+    qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+    qc.invalidateQueries({ queryKey: ["orders"] });
+  };
   const ship = useMutation({
     // One core call (orders.fulfil): labels + the courier name for the fulfilment's metadata.
     mutationFn: () =>
@@ -221,15 +230,56 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
         `/admin/orders/${data.order.id}/fulfillments/${f.id}/shipments`,
         shipmentBody(f, name, tracking, url),
       ),
-    onSuccess: () => {
-      toast.success(t({ en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" }));
-      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
-      qc.invalidateQueries({ queryKey: ["orders"] });
-    },
+    onSuccess: done,
     onError: (e) => toast.error(t(errorText(e))),
+  });
+  // Courier API (#468, #471): the server books the parcel and fills in the tracking number.
+  const book = useMutation({
+    mutationFn: () =>
+      apiPost(`/admin/orders/${data.order.id}/fulfillments/${f.id}/courier-booking`, {
+        courier: code,
+        ...(pending && { checked: true }),
+      }),
+    onSuccess: done,
+    onError: (e) => {
+      toast.error(t(errorText(e)));
+      // A lost answer leaves a "check the portal first" marker on the parcel: show it.
+      qc.invalidateQueries({ queryKey: ["order-helper", data.order.id] });
+    },
   });
   return (
     <div className="flex flex-col gap-y-2 rounded-md border p-3">
+      {courier?.api && (
+        <div className="flex flex-col gap-y-1">
+          <Button
+            size="small"
+            className="self-start"
+            data-courier-ship
+            isLoading={book.isPending}
+            disabled={ship.isPending}
+            onClick={() => book.mutate()}
+          >
+            {pending
+              ? t({
+                  en: `I checked the courier portal: book with ${courier.name} again`,
+                  bn: `কুরিয়ার পোর্টাল দেখেছি: ${courier.name}-এ আবার বুক করুন`,
+                })
+              : t({ en: `Book with ${courier.name}`, bn: `${courier.name}-এ বুক করুন` })}
+          </Button>
+          {pending && (
+            <Text size="small" className="text-ui-fg-error">
+              {t({
+                en: `An earlier booking got no clear answer. Look for reference ${pending.reference} on the courier portal first. If the parcel is there, enter its tracking number below instead of booking again.`,
+                bn: `আগের বুকিংয়ের পরিষ্কার উত্তর পাওয়া যায়নি। আগে কুরিয়ার পোর্টালে ${pending.reference} রেফারেন্সটি খুঁজুন। পার্সেলটি সেখানে থাকলে আবার বুক না করে নিচে তার ট্র্যাকিং নম্বর লিখুন।`,
+              })}
+            </Text>
+          )}
+          <Help
+            en="Books the parcel with the courier and fills in the tracking number. If it fails, book on the courier's website and enter the tracking number below."
+            bn="কুরিয়ারে পার্সেল বুক হবে এবং ট্র্যাকিং নম্বর নিজে থেকেই বসবে। বুকিং না হলে কুরিয়ারের ওয়েবসাইটে বুক করে নিচে ট্র্যাকিং নম্বর লিখুন।"
+          />
+        </div>
+      )}
       <div className="flex flex-col gap-y-1">
         <Label>{t({ en: "Courier", bn: "কুরিয়ার" })}</Label>
         <Select value={code} onValueChange={setCode}>
@@ -278,7 +328,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
         <Button
           size="small"
           data-courier-ship
-          disabled={!name || !tracking.trim() || !!urlError}
+          disabled={!name || !tracking.trim() || !!urlError || book.isPending}
           isLoading={ship.isPending}
           onClick={() => ship.mutate()}
         >
@@ -300,6 +350,11 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
     enabled: canFulfil && waiting.length > 0,
     staleTime: 5 * 60_000,
   });
+  // The courier's own status of a parcel booked by API, e.g. " · In transit (In_Transit)".
+  const statusText = (f: Fulfillment) => {
+    const s = courierStatus(f);
+    return s ? ` · ${t(s.label)}${s.raw ? ` (${s.raw})` : ""}` : "";
+  };
   return (
     <div lang={lang} className="flex flex-col gap-y-3 px-6 py-4">
       <Text weight="plus">{t({ en: "Courier booking (manual)", bn: "কুরিয়ার বুকিং (হাতে)" })}</Text>
@@ -312,6 +367,7 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
           <Text key={`${f.id}-${l.tracking_number}`} size="small">
             {t({ en: "Shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" })} ·{" "}
             {courierName(f) ?? t({ en: "Courier", bn: "কুরিয়ার" })} · {l.tracking_number}
+            {statusText(f)}
             {l.tracking_url && (
               <>
                 {" · "}
@@ -511,26 +567,28 @@ function CustomerNoteSection({ note }: { note: string }) {
 }
 
 /**
- * Hides Medusa's own "Mark as shipped" button while the order page is open (see CORE_SHIP_LABEL),
- * so the only way to ship is the courier form below. The page re-renders its buttons, hence the
- * observer. If the label ever changes the button just shows again; the server still demands a
- * tracking number.
+ * Hides Medusa's own buttons with these labels while the order page is open (hiddenCoreLabels):
+ * "Mark as shipped", so the only way to ship is the courier form below, and "Capture payment" for
+ * roles that may not record a payment. The page re-renders its buttons, hence the observer. If a
+ * label ever changes the button just shows again; the server still refuses.
  */
-function useHideCoreShipButton(active: boolean) {
+function useHideCoreButtons(labels: string[]) {
+  const key = labels.join("|");
   useEffect(() => {
-    if (!active) return;
+    if (!key) return;
+    const hidden = key.split("|");
     const hide = () => {
       for (const b of document.querySelectorAll<HTMLButtonElement>(
         "button:not([data-courier-ship])",
       )) {
-        if (b.textContent?.trim() === CORE_SHIP_LABEL) b.style.display = "none";
+        if (hidden.includes(b.textContent?.trim() ?? "")) b.style.display = "none";
       }
     };
     hide();
     const observer = new MutationObserver(hide);
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [active]);
+  }, [key]);
 }
 
 /**
@@ -540,14 +598,20 @@ function useHideCoreShipButton(active: boolean) {
  */
 const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const { t } = useLang();
-  const { can } = usePermissions();
+  const { me, can } = usePermissions();
   const q = useQuery({
     queryKey: ["order-helper", order.id],
     queryFn: () => load(order.id),
     enabled: can("orders.view"),
   });
   const d = q.data;
-  useHideCoreShipButton(!!d && !d.pickup);
+  useHideCoreButtons(
+    hiddenCoreLabels({
+      courierForm: !!d && !d.pickup,
+      // Until the permissions load nothing is hidden from a role that may capture.
+      canMarkPaid: !me || can("payments.mark_paid"),
+    }),
+  );
   if (!can("orders.view")) return null;
   const note = d && customerNote(d.order.metadata);
   return (

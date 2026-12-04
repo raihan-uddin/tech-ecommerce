@@ -4,9 +4,13 @@ import {
   codCallBody,
   codCalls,
   codStatus,
+  COURIER_STATUS,
   courierName,
+  courierStatus,
   courierToSave,
+  defaultCourier,
   customerNote,
+  hiddenCoreLabels,
   isCodOrder,
   isPickupOrder,
   isShowroomOrder,
@@ -147,6 +151,27 @@ describe("customerNote", () => {
   });
 });
 
+describe("courier API booking (order page)", () => {
+  const list = [
+    { code: "pathao", name: "Pathao", tracking_url_template: null },
+    { code: "steadfast", name: "Steadfast", tracking_url_template: null, api: true },
+  ];
+  it("opens on the first courier bookable by API; unchanged when none is switched on", () => {
+    expect(defaultCourier(list)).toBe("steadfast");
+    expect(defaultCourier(list.map((c) => ({ ...c, api: false })))).toBe("pathao");
+    expect(defaultCourier([])).toBe("");
+  });
+  it("shows the courier's status only for a parcel booked by API", () => {
+    expect(courierStatus({ id: "f1", metadata: { courier: "Pathao" } })).toBeNull();
+    expect(
+      courierStatus({
+        id: "f1",
+        metadata: { courier_booking: { status: "in_transit", raw_status: "In_Transit" } },
+      }),
+    ).toEqual({ label: COURIER_STATUS.in_transit, raw: "In_Transit" });
+  });
+});
+
 describe("codCallBody (#760)", () => {
   it("is null until a result is chosen, so Save call stays disabled", () => {
     expect(codCallBody(null, "rang twice")).toBeNull();
@@ -156,5 +181,23 @@ describe("codCallBody (#760)", () => {
       outcome: "no_answer",
       note: "try after 5pm",
     });
+  });
+});
+
+describe("hiddenCoreLabels (issue 842)", () => {
+  it("hides Capture payment from a role without payments.mark_paid", () => {
+    expect(hiddenCoreLabels({ courierForm: false, canMarkPaid: false })).toEqual([
+      "Capture payment",
+    ]);
+  });
+  it("leaves it for a role that may record a payment", () => {
+    expect(hiddenCoreLabels({ courierForm: false, canMarkPaid: true })).toEqual([]);
+  });
+  it("still hides Mark as shipped while the courier form is shown", () => {
+    expect(hiddenCoreLabels({ courierForm: true, canMarkPaid: true })).toEqual(["Mark as shipped"]);
+    expect(hiddenCoreLabels({ courierForm: true, canMarkPaid: false })).toEqual([
+      "Mark as shipped",
+      "Capture payment",
+    ]);
   });
 });

@@ -88,5 +88,8 @@ describe("search documents (#161)", () => {
       key: "k",
       index: "products",
     });
+    expect(
+      meiliConfig({ MEILISEARCH_HOST: "http://m:7700", MEILISEARCH_INDEX: "demo_demo_store" }),
+    ).toMatchObject({ index: "demo_demo_store" });
   });
 });

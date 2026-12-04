@@ -18,6 +18,8 @@ BACKEND_PORT=${DEMO_BACKEND_PORT:-9200}
 STORE_PORT=${DEMO_STORE_PORT:-3200}
 PG=${DEMO_PG_CONTAINER:-technova-postgres-1}
 CATALOGUE=${CATALOGUE:-data/$CLIENT/.out/catalogue_merged.json}
+# Meilisearch is shared by every demo on this Mac: one index per demo database.
+INDEX=demo_$DB
 
 [[ -f "$CATALOGUE" ]] || {
   echo "No catalogue at $CATALOGUE. Build it with packages/catalogue-import (needs the local ERP DB)"
@@ -25,8 +27,30 @@ CATALOGUE=${CATALOGUE:-data/$CLIENT/.out/catalogue_merged.json}
   exit 1
 }
 
+# An existing env file is kept as a copy and replaced only after a yes (DEMO_OVERWRITE_ENV=1
+# answers yes where nobody can be asked). The old .env holds the key that decrypts the
+# settings saved in the demo database.
+for f in .env apps/storefront/.env.local; do
+  [[ -f "$f" ]] || continue
+  backup="$f.bak-$(date +%Y%m%d-%H%M%S)"
+  echo "WARNING: $f exists and setup writes a new one."
+  if [[ "${DEMO_OVERWRITE_ENV:-}" != 1 ]]; then
+    [[ -t 0 ]] || { echo "Stopped, nothing changed: run again with DEMO_OVERWRITE_ENV=1."; exit 1; }
+    read -q "?Replace $f? [y/N] " || { echo; echo "Stopped, nothing changed."; exit 1; }
+    echo
+  fi
+  cp -p "$f" "$backup"
+  echo "The old $f is kept as $backup."
+done
+
 echo "== services (compose Postgres, Redis, Meilisearch)"
-pnpm services:up >/dev/null 2>&1 || true
+if [[ $(docker compose ps --status running -q | wc -l) -ge 3 ]]; then
+  # Left alone: `up` from another checkout sees a different path for the Postgres init script
+  # and recreates the container, which drops every other demo's and test run's connections.
+  echo "already running"
+else
+  pnpm services:up >/dev/null || { echo "services:up failed (see the error above)."; exit 1; }
+fi
 
 echo "== .env (repo root) for the backend"
 SECRET=$(openssl rand -hex 24)
@@ -42,6 +66,7 @@ sed -e "s#^CLIENT=.*#CLIENT=$CLIENT#" \
     .env.example > .env
 echo "PORT=$BACKEND_PORT" >> .env
 echo "REVALIDATE_SECRET=$SECRET" >> .env
+echo "MEILISEARCH_INDEX=$INDEX" >> .env
 
 echo "== database $DB"
 docker exec "$PG" psql -U technova -d postgres -tc "SELECT 1 FROM pg_database WHERE datname='$DB'" | grep -q 1 \
@@ -76,7 +101,7 @@ UPDATE inventory_level SET raw_stocked_quantity = jsonb_build_object('value', st
 # Medusa reads raw_stocked_quantity (BigNumber); both columns must match or carts fail with
 # "insufficient inventory".
 
-echo "== search index"
+echo "== search index $INDEX"
 CLIENT=$CLIENT pnpm --filter @technova/backend search:reindex 2>&1 | grep -E "indexed" || true
 
 echo "== storefront env (apps/storefront/.env.local)"
@@ -89,6 +114,7 @@ MEDUSA_PUBLISHABLE_KEY=$PK
 REVALIDATE_SECRET=$SECRET
 MEILISEARCH_HOST=http://localhost:7700
 MEILISEARCH_SEARCH_KEY=$(grep ^MEILI_MASTER_KEY .env | cut -d= -f2)
+MEILISEARCH_INDEX=$INDEX
 ENV
 
 echo "== storefront build"

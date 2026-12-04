@@ -112,7 +112,11 @@ export function Footer({
 
   return (
     <footer className="bg-surface-dark text-fg-inverse">
-      <section aria-label={t("highlights")} className="bg-surface-dark-2">
+      {/* Home shows the same highlights in its own trust strip: one copy per page (issue 841). */}
+      <section
+        aria-label={t("highlights")}
+        className="bg-surface-dark-2 [body:has([data-trust-strip])_&]:hidden"
+      >
         <ul className="mx-auto grid max-w-page gap-5 px-gutter py-7 md:grid-cols-2 lg:grid-cols-4">
           {highlights.map((h) => (
             <li key={h.title} className="flex items-center gap-3">

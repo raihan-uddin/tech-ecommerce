@@ -317,6 +317,7 @@ describe("similarInStock", () => {
     stock,
     specs: [],
     noindex: false,
+    perMetre: false,
     featured: false,
     createdAt: "",
   });

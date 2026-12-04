@@ -4,7 +4,7 @@ import { z } from "@medusajs/framework/zod";
  * Connectors this installation knows (#432). Launch: email (#487) and GA4 (#549). Every field is a string
  * (the admin screen sends `{values: {key: string}}`); `secret` fields are stored encrypted and
  * never returned. A connector is "configured" when every `required` field has a value.
- * Post-launch connectors (gateways, couriers, SMS) are added here.
+ * Couriers (Pathao, Steadfast) are below; gateways and SMS are added later.
  */
 /** GA4 measurement id, e.g. G-ABC123XYZ9. The storefront checks the same pattern. */
 export const GA4_ID = /^G-[A-Z0-9]{4,20}$/;
@@ -87,6 +87,98 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
         label_bn: "মেজারমেন্ট আইডি (G-XXXXXXXXXX)",
         required: true,
         schema: z.string().regex(GA4_ID, "a GA4 measurement id looks like G-XXXXXXXXXX"),
+      },
+    ],
+  },
+  // Courier APIs (#468, #471). Not used until every required field is saved and the mode is not
+  // "off"; until then staff book on the courier's website and paste the tracking number (#624),
+  // and that way stays available afterwards.
+  pathao: {
+    name: "Pathao Courier",
+    category: "couriers",
+    fields: [
+      {
+        key: "mode",
+        label: "Mode (off, sandbox or live)",
+        label_bn: "মোড (বন্ধ, স্যান্ডবক্স বা লাইভ)",
+        required: true,
+        schema: z.enum(["off", "sandbox", "live"]),
+      },
+      {
+        key: "client_id",
+        label: "Client ID",
+        label_bn: "ক্লায়েন্ট আইডি",
+        required: true,
+        schema: z.string().min(1).max(200),
+      },
+      {
+        key: "client_secret",
+        label: "Client secret",
+        label_bn: "ক্লায়েন্ট সিক্রেট",
+        secret: true,
+        required: true,
+        schema: z.string().min(8).max(500),
+      },
+      {
+        key: "username",
+        label: "Merchant login email",
+        label_bn: "মার্চেন্ট লগইন ইমেইল",
+        required: true,
+        schema: z.string().min(3).max(200),
+      },
+      {
+        key: "password",
+        label: "Merchant login password",
+        label_bn: "মার্চেন্ট লগইন পাসওয়ার্ড",
+        secret: true,
+        required: true,
+        schema: z.string().min(1).max(500),
+      },
+      {
+        key: "store_id",
+        label: "Pathao store ID (pickup point)",
+        label_bn: "পাঠাও স্টোর আইডি (পিকআপ পয়েন্ট)",
+        required: true,
+        schema: z.string().regex(/^\d{1,12}$/, "the store ID is a number"),
+      },
+      {
+        key: "default_weight_kg",
+        label: "Parcel weight in kg (0.5 to 10; 0.5 when empty)",
+        label_bn: "পার্সেলের ওজন, কেজিতে (0.5 থেকে 10; ফাঁকা থাকলে 0.5)",
+        schema: z
+          .string()
+          .regex(/^\d{1,2}(\.\d)?$/, "a weight looks like 0.5 or 2")
+          .refine((v) => Number(v) >= 0.5 && Number(v) <= 10, "between 0.5 and 10 kg"),
+      },
+    ],
+  },
+  steadfast: {
+    name: "Steadfast Courier",
+    category: "couriers",
+    fields: [
+      // Steadfast documents no test environment: "live" books real parcels.
+      {
+        key: "mode",
+        label: "Mode (off or live)",
+        label_bn: "মোড (বন্ধ বা লাইভ)",
+        required: true,
+        schema: z.enum(["off", "live"]),
+      },
+      {
+        key: "api_key",
+        label: "API key",
+        label_bn: "API কী",
+        secret: true,
+        required: true,
+        schema: z.string().min(8).max(500),
+      },
+      {
+        key: "secret_key",
+        label: "Secret key",
+        label_bn: "সিক্রেট কী",
+        secret: true,
+        required: true,
+        schema: z.string().min(8).max(500),
       },
     ],
   },

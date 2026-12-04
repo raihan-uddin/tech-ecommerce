@@ -77,6 +77,7 @@ function ProductItem({
       specs={p.specs}
       price={p.price}
       priceOnRequestLabel={t("callForPrice")}
+      {...(p.perMetre ? { priceUnit: t("perMetre") } : {})}
       {...compare}
       {...(discount ? { discountLabel: discount } : {})}
       // Unknown stock (no stock_state): the card shows no stock line.
@@ -105,6 +106,7 @@ function ProductItem({
                   ),
                   price: p.price,
                   priceOnRequest: t("callForPrice"),
+                  ...(p.perMetre ? { priceUnit: t("perMetre") } : {}),
                   ...(p.compareAt && p.stock !== "out_of_stock"
                     ? { compareAt: { amount: p.compareAt, label: t("previousPrice") } }
                     : {}),
