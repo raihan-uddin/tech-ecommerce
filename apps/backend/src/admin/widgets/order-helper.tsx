@@ -315,7 +315,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
         {courier?.tracking_url_template && !url && (
           <Help
             en="Leave empty: the customer gets this courier's tracking link automatically."
-            bn="খালি রাখুন: গ্রাহক এই কুরিয়ারের ট্র্যাকিং লিংক নিজে থেকেই পাবেন।"
+            bn="ফাঁকা রাখুন: গ্রাহক এই কুরিয়ারের ট্র্যাকিং লিংক নিজে থেকেই পাবেন।"
           />
         )}
         {urlError && (

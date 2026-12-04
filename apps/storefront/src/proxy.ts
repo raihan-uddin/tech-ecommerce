@@ -2,6 +2,7 @@ import createMiddleware from "next-intl/middleware";
 import { NextResponse, type NextRequest } from "next/server";
 import { routing } from "./i18n/routing.ts";
 import { isProductionHost } from "./lib/hosts.ts";
+import { getRedirectRules, redirectLocation } from "./lib/redirects.ts";
 import { site } from "./lib/site.ts";
 
 // Path-based locale only: "/bn/…" is Bangla, everything else is English (rewritten internally to
@@ -11,8 +12,27 @@ const intl = createMiddleware(routing);
 /** Paths served as-is, without the locale rewrite. */
 const NO_LOCALE = /^\/(?:api\/|robots\.txt$|sitemap\.xml$|sitemaps\/)/;
 
-export default function proxy(request: NextRequest) {
-  const response = NO_LOCALE.test(request.nextUrl.pathname) ? NextResponse.next() : intl(request);
+/** The admin's 301 for this page request, if its path is on the Redirects list (issue 261). */
+async function redirectFromList(request: NextRequest): Promise<NextResponse | null> {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  const to = redirectLocation(
+    await getRedirectRules(),
+    request.nextUrl.pathname,
+    routing.locales,
+    routing.defaultLocale,
+  );
+  if (!to) return null;
+  // Same host, new path, query string kept (Next sends a same-origin Location as a path).
+  const url = request.nextUrl.clone();
+  url.pathname = to;
+  return NextResponse.redirect(url, 301);
+}
+
+export default async function proxy(request: NextRequest) {
+  const plain = NO_LOCALE.test(request.nextUrl.pathname);
+  const response =
+    (plain ? null : await redirectFromList(request)) ??
+    (plain ? NextResponse.next() : intl(request));
   // Staging and previews must never be indexed (robots.txt also disallows them) until the
   // N5 pre-launch lock (issue 628) takes over.
   if (!isProductionHost(request.headers.get("host"), site.domains)) {

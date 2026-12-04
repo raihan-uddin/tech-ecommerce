@@ -11,12 +11,16 @@ import {
   contentValues,
   getContentDoc,
   renderContent,
+  renderFaq,
   type ContentSlug,
 } from "../../lib/content.ts";
 import { addressLine, type BusinessSettings } from "../../lib/data/settings.ts";
 import { TRACKING_MESSAGE_KEYS } from "../../lib/orders.ts";
 import { accountsLive, routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
+import { faqPageJsonLd } from "../../lib/structured-data.ts";
+import { ContactForm } from "./ContactForm.tsx";
+import { FaqList } from "./FaqList.tsx";
 import { TrackOrderForm } from "../track/TrackOrderForm.tsx";
 
 // Info and policy pages (#757) from the client's Markdown: F-45 Policy Page Template (252:59655),
@@ -141,6 +145,8 @@ export function contentRoute(slug: ContentSlug) {
       getTranslations({ locale, namespace: "track" }),
       getMessages({ locale }),
     ]);
+    // FAQ (#527): `##` topics and `###` questions of the Markdown (parseFaq).
+    const faq = slug === "faq" && doc ? renderFaq(doc, values) : undefined;
     const pages = (Object.keys(contentPaths) as ContentSlug[]).flatMap((s) => {
       const d = getContentDoc(s, locale);
       return d ? [{ slug: s, title: d.title }] : [];
@@ -156,6 +162,18 @@ export function contentRoute(slug: ContentSlug) {
               __html: JSON.stringify(
                 localBusiness(settings, localeUrl(path, locale, siteUrl())),
               ).replace(/</g, "\\u003c"),
+            }}
+          />
+        ) : null}
+        {faq?.groups.length ? (
+          <script
+            type="application/ld+json"
+            // JSON.stringify output with "<" escaped cannot close the script element.
+            dangerouslySetInnerHTML={{
+              __html: JSON.stringify(faqPageJsonLd(faq.groups.flatMap((g) => g.items))).replace(
+                /</g,
+                "\\u003c",
+              ),
             }}
           />
         ) : null}
@@ -222,9 +240,31 @@ export function contentRoute(slug: ContentSlug) {
                 prose,
                 "rounded-card border border-line-default bg-surface-card p-5 md:p-10",
               )}
-              // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
-              dangerouslySetInnerHTML={{ __html: renderContent(doc, values) }}
-            />
+            >
+              {faq ? (
+                <>
+                  {/* Our own Markdown (repo); setting values are escaped when filled. */}
+                  <div
+                    className="flex flex-col gap-4"
+                    dangerouslySetInnerHTML={{ __html: faq.introHtml }}
+                  />
+                  <FaqList groups={faq.groups} />
+                </>
+              ) : (
+                <div
+                  className="flex flex-col gap-4"
+                  // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
+                  dangerouslySetInnerHTML={{ __html: renderContent(doc, values) }}
+                />
+              )}
+            </article>
+          ) : null}
+          {slug === "contact" ? (
+            <section className="rounded-card border border-line-default bg-surface-card p-5 md:p-10">
+              <NextIntlClientProvider messages={{ contact: messages.contact }}>
+                <ContactForm hotline={values["contact.hotline"]} />
+              </NextIntlClientProvider>
+            </section>
           ) : null}
         </div>
       </main>

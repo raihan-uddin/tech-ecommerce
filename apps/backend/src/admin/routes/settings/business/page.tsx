@@ -714,7 +714,7 @@ function TaxSection() {
         title={{ en: "VAT (Owner only)", bn: "ভ্যাট (শুধু মালিক)" }}
         help={{
           en: "Ask your accountant before changing. Applies to new orders.",
-          bn: "বদলানোর আগে হিসাবরক্ষকের সঙ্গে কথা বলুন। শুধু নতুন অর্ডারে প্রযোজ্য।",
+          bn: "বদলানোর আগে হিসাবরক্ষকের সাথে কথা বলুন। শুধু নতুন অর্ডারে প্রযোজ্য।",
         }}
         langSwitch={false}
         level="h2"
@@ -839,7 +839,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
           title={{ en: "Low stock", bn: "স্টক সীমিত" }}
           help={{
             en: "Customers see In stock, Low stock or Out of stock. The exact count is shown only when stock is low (“Only N left”).",
-            bn: "গ্রাহক স্টকে আছে, স্টক সীমিত বা স্টকে নেই দেখেন। সঠিক সংখ্যা দেখানো হয় শুধু স্টক সীমিত হলে (“মাত্র N টি বাকি”)।",
+            bn: "গ্রাহক স্টকে আছে, স্টক সীমিত বা স্টকে নেই দেখেন। সঠিক সংখ্যা দেখানো হয় শুধু স্টক সীমিত হলে (“মাত্র Nটি বাকি”)।",
           }}
           langSwitch={false}
           level="h2"

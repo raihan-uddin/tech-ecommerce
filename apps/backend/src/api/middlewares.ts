@@ -6,6 +6,7 @@ import {
 import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
+import { CreateRedirectBody } from "./admin/redirects/route";
 import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route";
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
@@ -21,6 +22,7 @@ import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { addGuestCustomer } from "../lib/guest-customer";
+import { StoreContactMessage } from "./store/contact/validators";
 import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
@@ -144,6 +146,9 @@ function inviteEmailOnly(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
 
+/** Counts every contact form POST per IP before any parsing (invalid ones too). */
+const contactIpGuard = rateLimit({ name: "contact-any", windowSec: 3600, perIp: 40 });
+
 /**
  * A staff save of `seo_noindex` through the core product route makes the flag staff-owned: the
  * loader's `seo_noindex_auto` reasons are deleted (empty string = remove, Medusa merges
@@ -240,6 +245,11 @@ export default defineMiddlewares({
       matcher: "/admin/brands/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateBrandBody)],
+    },
+    {
+      matcher: "/admin/redirects",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CreateRedirectBody)],
     },
     {
       matcher: "/admin/products/:id/attributes",
@@ -349,6 +359,26 @@ export default defineMiddlewares({
     // Public demand forms (#185, #186): a cheap per-IP cap on every POST (invalid ones too),
     // then no account needed (a signed-in customer is linked), validation, and per-IP and
     // per-contact limits on valid ones. Limits allow a shared mobile (CGNAT) IP.
+    // Contact page form (#248): per-IP cap first, then validation, then a tighter cap on valid
+    // messages per IP and per reply address. Limits allow a shared mobile (CGNAT) IP.
+    {
+      matcher: "/store/contact",
+      methods: ["POST"],
+      middlewares: [
+        contactIpGuard,
+        validateAndTransformBody(StoreContactMessage),
+        rateLimit({
+          name: "contact",
+          windowSec: 3600,
+          perIp: 10,
+          perIdentifier: 3,
+          identifiers: (req) => {
+            const b = req.validatedBody as { email?: string; phone?: string };
+            return [b.email, b.phone];
+          },
+        }),
+      ],
+    },
     {
       matcher: "/store/demand/alerts",
       methods: ["POST"],

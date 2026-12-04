@@ -1,0 +1,54 @@
+import { expect, test } from "@playwright/test";
+
+// 301 redirects from the admin's Redirects list (technical-seo-spec §2; issue 261), applied by
+// the storefront proxy. The mock Store API (E2E_MOCK=1) serves a fixed GET /store/redirects:
+// one plain rule, a chain of three, a loop and a rule to the home page.
+test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+test("an old path answers 301 to its new path, in English and under /bn, query kept", async ({
+  request,
+}) => {
+  const cases: [string, string][] = [
+    ["/old-cameras", "/cctv-camera"],
+    ["/old-cameras?utm_source=mail&page=2", "/cctv-camera?utm_source=mail&page=2"],
+    ["/bn/old-cameras", "/bn/cctv-camera"],
+    ["/old-shop", "/"],
+    ["/bn/old-shop", "/bn"],
+  ];
+  for (const [from, to] of cases) {
+    const res = await request.get(from, { maxRedirects: 0 });
+    expect({ from, status: res.status(), location: res.headers().location }).toEqual({
+      from,
+      status: 301,
+      location: to,
+    });
+  }
+});
+
+test("a chain is one hop for the visitor; a loop is not followed", async ({ page, request }) => {
+  const chain = await request.get("/old-chain-a", { maxRedirects: 0 });
+  expect(chain.status()).toBe(301);
+  expect(chain.headers().location).toBe("/cctv-camera/ip-camera");
+
+  // The loop pair does nothing: an ordinary "not found", not a redirect storm.
+  for (const path of ["/old-loop-a", "/old-loop-b"]) {
+    const res = await request.get(path, { maxRedirects: 0 });
+    expect(res.status(), path).toBe(404);
+  }
+
+  // In a browser: one navigation, and the new page.
+  await page.goto("/old-chain-a");
+  await expect(page).toHaveURL(/\/cctv-camera\/ip-camera$/);
+  await expect(page.locator("main").getByRole("heading", { level: 1 })).toHaveText(
+    "IP Camera Price in Bangladesh",
+  );
+});
+
+test("pages without a rule, API routes and non-GET requests are untouched", async ({ request }) => {
+  expect((await request.get("/cctv-camera", { maxRedirects: 0 })).status()).toBe(200);
+  expect((await request.get("/no-such-old-page", { maxRedirects: 0 })).status()).toBe(404);
+  // A rule's source under /api would never apply; the sitemap keeps working.
+  expect((await request.get("/sitemap.xml", { maxRedirects: 0 })).status()).toBe(200);
+  const post = await request.post("/old-cameras", { maxRedirects: 0, data: {} });
+  expect(post.status()).not.toBe(301);
+});

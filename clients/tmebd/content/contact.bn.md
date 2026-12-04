@@ -35,6 +35,6 @@ seo_description: "{{business.tradingName}}-এ কল করুন {{contact.hot
 
 - প্রতিষ্ঠানের আইনি নাম: {{business.legalName}}
 - ট্রেড লাইসেন্স: {{legal.tradeLicence}}
-- টিআইএন: {{legal.tin}}
-- বিআইএন (ভ্যাট): {{legal.bin}}
-- ডিবিআইডি: {{legal.dbid}}
+- TIN: {{legal.tin}}
+- BIN (ভ্যাট): {{legal.bin}}
+- DBID: {{legal.dbid}}

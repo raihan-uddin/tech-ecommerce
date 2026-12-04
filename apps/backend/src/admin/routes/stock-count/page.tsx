@@ -88,7 +88,7 @@ const StockCountPage = () => {
       title: t({ en: "Update stock now?", bn: "এখনই স্টক আপডেট করবেন?" }),
       description: t({
         en: `${p.changes.length} stock quantities will change. The website shows the new stock right away.`,
-        bn: `${p.changes.length}টি পণ্যের স্টকের পরিমাণ বদলাবে। ওয়েবসাইটে সঙ্গে সঙ্গে নতুন স্টক দেখাবে।`,
+        bn: `${p.changes.length}টি পণ্যের স্টকের পরিমাণ বদলাবে। ওয়েবসাইটে সাথে সাথে নতুন স্টক দেখাবে।`,
       }),
       confirmText: t({ en: "Update stock", bn: "স্টক আপডেট করুন" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
@@ -104,7 +104,7 @@ const StockCountPage = () => {
           title={{ en: "Stock count", bn: "স্টক গণনা" }}
           help={{
             en: "Set the stock of many products at once from a count sheet. Products that are not in the file keep their stock.",
-            bn: "গণনার শিট থেকে একসঙ্গে অনেক পণ্যের স্টক ঠিক করুন। ফাইলে না থাকা পণ্যের স্টক আগের মতোই থাকবে।",
+            bn: "গণনার শিট থেকে একসাথে অনেক পণ্যের স্টক ঠিক করুন। ফাইলে না থাকা পণ্যের স্টক আগের মতোই থাকবে।",
           }}
         />
         <div className="flex flex-col gap-y-3 px-6 py-4">
@@ -154,7 +154,7 @@ const StockCountPage = () => {
                 })
               : t({
                   en: "Nothing to change: the stock already matches the file.",
-                  bn: "কিছু বদলানোর নেই: স্টক আগে থেকেই ফাইলের সঙ্গে মিলে আছে।",
+                  bn: "কিছু বদলানোর নেই: স্টক আগে থেকেই ফাইলের সাথে মিলে আছে।",
                 })}
           </Text>
           {done.batch_id && (
@@ -200,7 +200,7 @@ const StockCountPage = () => {
                 </div>
                 <Help
                   en="Nothing is saved yet. Rows with a problem are skipped; the other rows are applied."
-                  bn="এখনো কিছু সেভ হয়নি। সমস্যাযুক্ত সারি বাদ যাবে; বাকি সারিগুলো প্রয়োগ হবে।"
+                  bn="এখনো কিছু সেভ হয়নি। সমস্যাযুক্ত সারি বাদ যাবে; বাকি সারিগুলো আপডেট হবে।"
                 />
               </div>
               <div className="flex gap-2">

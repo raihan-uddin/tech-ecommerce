@@ -188,7 +188,7 @@ describe("password reset email (#213, #216)", () => {
       ttl_minutes: 30,
     });
     expect(bnMail.subject).toBe("আপনার পাসওয়ার্ড রিসেট করুন");
-    expect(bnMail.text).toContain("উপেক্ষা করুন");
+    expect(bnMail.text).toContain("কিছু করতে হবে না");
   });
 });
 

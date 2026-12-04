@@ -39,6 +39,23 @@ export function organizationJsonLd({
 }
 
 /**
+ * FAQPage for the /faq page (#527). Google requires every question and answer to be visible on
+ * the page, which the accordion guarantees (all answers are in the HTML). `answerHtml` may use
+ * only the tags Google allows (p, ul, ol, li, strong, em, a, br, h1-h6).
+ */
+export function faqPageJsonLd(items: { question: string; answerHtml: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map((i) => ({
+      "@type": "Question",
+      name: i.question,
+      acceptedAnswer: { "@type": "Answer", text: i.answerHtml },
+    })),
+  };
+}
+
+/**
  * WebSite with the site name (Google's site-name source). No SearchAction: Google retired the
  * sitelinks search box, and #263 asks not to promise one.
  */

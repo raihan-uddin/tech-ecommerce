@@ -124,15 +124,15 @@ Category names for TMEBD are in `clients/tmebd/import/categories.csv` (`name_bn`
 | added to your cart (drawer)     | কার্টে যোগ হয়েছে                    |
 | subtotal / total                | সাবটোটাল / মোট                       |
 | checkout (page title)           | চেকআউট                               |
-| proceed to checkout             | অর্ডার করতে এগিয়ে যান                 |
-| place order                     | অর্ডার কনফার্ম করুন                     |
+| proceed to checkout             | চেকআউটে যান                           |
+| place order                     | অর্ডার করুন                           |
 | order / order number            | অর্ডার / অর্ডার নম্বর                   |
 | thank you, your order is placed | ধন্যবাদ! আপনার অর্ডারটি গ্রহণ করা হয়েছে |
 | we'll call you to confirm       | অর্ডার নিশ্চিত করতে আমরা আপনাকে কল করব |
 | delivery                        | ডেলিভারি                             |
 | delivery method                 | ডেলিভারি পদ্ধতি                       |
 | home delivery                   | হোম ডেলিভারি                         |
-| delivery address                | ডেলিভারি ঠিকানা                      |
+| delivery address                | ডেলিভারির ঠিকানা                     |
 | delivery charge                 | ডেলিভারি চার্জ                        |
 | inside Dhaka / outside Dhaka    | ঢাকার ভেতরে / ঢাকার বাইরে            |
 | store pickup                    | শোরুম থেকে পিকআপ                      |
@@ -223,10 +223,13 @@ Months: জানুয়ারি, ফেব্রুয়ারি, মা�
 | Terms & conditions   | শর্তাবলি              |
 | How to buy           | কীভাবে কিনবেন        |
 | Order tracking help  | অর্ডার ট্র্যাকিং সহায়তা |
+| Help Center          | সহায়তা কেন্দ্র         |
+| FAQ                  | সাধারণ জিজ্ঞাসা        |
+| Send us a message    | আমাদের মেসেজ পাঠান    |
 | Company              | কোম্পানি              |
 | Customer care        | গ্রাহক সেবা           |
 | Follow us            | আমাদের সাথে থাকুন     |
-| Get directions       | ম্যাপে দেখুন           |
+| Get directions       | ম্যাপে দেখুন (never _দিকনির্দেশনা_) |
 | All rights reserved  | সর্বস্বত্ব সংরক্ষিত      |
 
 ## 7. `/bn` SEO
@@ -304,3 +307,44 @@ Printed from the admin order page (#345), `apps/backend/src/lib/invoice/pdf.ts`.
 | please keep this invoice for warranty service  | ওয়ারেন্টি সার্ভিসের জন্য ইনভয়েসটি রেখে দিন |
 
 SKU, TIN, BIN and DBID stay Latin. The VAT line is printed only when the shop's VAT rate is above 0.
+
+## 12. Launch review decisions (4 Dec 2026)
+
+One pass over storefront, content pages, admin, emails, invoice and `client.json`. Where the same thing was written two ways, this is the one we use now.
+
+| Topic | Use | Not | Where it applied |
+| --- | --- | --- | --- |
+| order / delivery **status** (customer and staff) | স্ট্যাটাস | অবস্থা | account tabs, account panel, track page, contact page, admin. (_অবস্থা_ stays for "condition" in a sentence, not as the label.) |
+| a **page** (also pagination) | পেজ | পাতা, পৃষ্ঠা | account and category pagination: _আগের পেজ_, _পরের পেজ_ |
+| **save** (customer screens too) | সেভ করুন / সেভ হয়েছে | সংরক্ষণ, সংরক্ষিত | account, address book, reset password |
+| **edit** | এডিট করুন | সম্পাদনা | address book |
+| **delete** | মুছে ফেলুন | মুছুন (for a record) | address book. A filter is cleared with _মুছুন_ (_ফিল্টার মুছুন_, _সব মুছুন_). |
+| **with** | সাথে | সঙ্গে | admin messages |
+| leave a box empty (admin) | ফাঁকা রাখুন | খালি রাখুন | admin |
+| **pay** | পেমেন্ট করুন | পরিশোধ করুন | order confirmation |
+| total to pay | মোট দিতে হবে | মোট পরিশোধযোগ্য | checkout |
+| take the order from the showroom | অর্ডার নেওয়া / নিয়ে নিন | সংগ্রহ, গ্রহণ করা (for goods) | checkout, order page, account steps. _গ্রহণ করা হয়েছে_ stays for "your order is placed". |
+| order confirmation (email, document) | অর্ডার কনফার্মেশন | নিশ্চিতকরণ | checkout hint, order page |
+| delivery address | ডেলিভারির ঠিকানা | ডেলিভারি ঠিকানা | checkout, account, email, invoice |
+| cash price | ক্যাশে দাম | ক্যাশ দাম | product page (same as admin) |
+| call for price | দাম জানতে কল করুন | দামের জন্য কল করুন | product card |
+| proceed to checkout (button) | চেকআউটে যান | অর্ডার করতে এগিয়ে যান | cart |
+| place order (button) | অর্ডার করুন | অর্ডার কনফার্ম করুন | checkout |
+| get directions | ম্যাপে দেখুন | দিকনির্দেশনা দেখুন | order page, footer |
+| TIN / BIN / DBID (footer, contact page) | TIN / BIN (ভ্যাট) / DBID | টিআইএন, বিআইএন, ডিবিআইডি | stay Latin like the invoice |
+| accessories | অ্যাক্সেসরিজ | এক্সেসরিজ | home hero |
+| apply (filters, sort) | অ্যাপ্লাই করুন | প্রয়োগ করুন | filter sheet, category form |
+| availability (filter heading) | স্টক | প্রাপ্যতা | category filter |
+| breadcrumb (screen reader label) | আপনি এখানে আছেন | ব্রেডক্রাম্ব | product, category |
+| cookie banner: accept / reject | সম্মতি দিন / সম্মতি দেব না | প্রত্যাখ্যান করুন | consent banner |
+| "sign in with" (phone or email tabs) | যা দিয়ে লগইন করবেন | লগইন করুন | sign-in form |
+| new customer? | নতুন গ্রাহক? | নতুন? | sign-in form |
+| address book | ঠিকানার তালিকা | ঠিকানা বই | account |
+| subtotal | সাবটোটাল | উপমোট | account order page |
+| photo coming soon | ছবি শিগগিরই আসছে | শীঘ্রই | product card |
+| step "done" (cart steps, order timeline) | সম্পন্ন | | fine as a label; _হয়ে গেছে_ is for admin ("done" lead stage) |
+| error-monitoring service (privacy page) | ওয়েবসাইটের ত্রুটি ধরার সার্ভিস, ত্রুটির রিপোর্ট | কারিগরি সমস্যা পর্যবেক্ষণ | privacy page |
+| "if you didn't ask for this" email line | কিছু করতে হবে না | ইমেইলটি উপেক্ষা করুন | reset-password email |
+| home security (promo eyebrow) | বাসার নিরাপত্তা | বাড়ির নিরাপত্তা | `client.json`, same word as the address label _বাসা_ |
+
+Also settled: the pickup words in §4 are _শোরুম থেকে পিকআপ_ (place) and _নেওয়ার জন্য প্রস্তুত_ (status); "Place order" is the checkout button and "Order confirmed" the page title.
