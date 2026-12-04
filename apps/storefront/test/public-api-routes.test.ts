@@ -1,0 +1,62 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { describe, expect, it } from "vitest";
+
+// In production Caddy answers 404 for /api/* on the shop host, except the paths in its
+// @public_api allow-list (infra/caddy/Caddyfile). A storefront route the browser calls but Caddy
+// does not list works in every test and breaks only in production, so every route under
+// src/app/api must be named here, and the public ones must pass Caddy's pattern.
+
+/** Called by the browser: must be in Caddy's @public_api. `[id]` etc. stand for one segment. */
+const PUBLIC = ["/api/cart/summary", "/api/account/orders/[id]/invoice"];
+/** Called over the Docker network only (the backend): must NOT be reachable through Caddy. */
+const INTERNAL = ["/api/revalidate"];
+
+const root = new URL("../../../", import.meta.url).pathname;
+const apiDir = join(root, "apps/storefront/src/app/api");
+
+function routes(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return routes(path);
+    if (!/^route\.tsx?$/.test(entry.name)) return [];
+    return [`/api/${relative(apiDir, dir).split(sep).join("/")}`];
+  });
+}
+
+const caddyfile = readFileSync(join(root, "infra/caddy/Caddyfile"), "utf8");
+const pattern = /^\s*@public_api path_regexp (\S+)$/m.exec(caddyfile)?.[1];
+const publicApi = new RegExp(pattern ?? "(?!)");
+/** A real request path for a route: a dynamic segment becomes an id as Medusa makes them. */
+const sample = (route: string) => route.replace(/\[[^\]]+\]/g, "order_01KBX4Z9-abc");
+
+describe("storefront /api routes and Caddy's allow-list", () => {
+  it("every route file is listed as public or internal", () => {
+    expect(routes(apiDir).sort()).toEqual([...PUBLIC, ...INTERNAL].sort());
+  });
+
+  it("Caddy lets every public route through, and nothing else under /api", () => {
+    expect(pattern).toBeDefined();
+    for (const route of PUBLIC)
+      expect([route, publicApi.test(sample(route))]).toEqual([route, true]);
+    for (const path of [
+      ...INTERNAL,
+      "/api",
+      "/api/",
+      "/api/users/login",
+      "/api/graphql",
+      "/api/cart/summary/x",
+      "/api/account/orders/a/b/invoice",
+      "/api/account/orders/../revalidate/invoice",
+    ]) {
+      expect([path, publicApi.test(path)]).toEqual([path, false]);
+    }
+  });
+
+  it("the allow-listed block comes before the block that answers 404 for /api", () => {
+    expect(caddyfile.indexOf("handle @public_api")).toBeGreaterThan(-1);
+    expect(caddyfile.indexOf("handle @public_api")).toBeLessThan(
+      caddyfile.indexOf("handle @not_public"),
+    );
+  });
+});

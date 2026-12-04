@@ -205,6 +205,34 @@ export function dhakaDay(day: string | undefined, end = false): Date | null {
   return end ? new Date(start.getTime() + 24 * 60 * 60 * 1000) : start;
 }
 
+/** Longest date range (days, both ends included) for staff without `customers.export`. */
+export const QUEUE_RANGE_DAYS = 31;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** YYYY-MM-DD of an instant in Dhaka (UTC+6, no daylight saving). */
+const dhakaDate = (at: Date) =>
+  new Date(at.getTime() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const shiftDay = (day: string, days: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * The date range a role without `customers.export` gets (security review M1): never more than
+ * QUEUE_RANGE_DAYS days, so the queue cannot be read out in bulk by widening the dates. It ends
+ * at `to`; without `to`, at the end of a range starting at `from`, or today. A `from` further
+ * back than the range allows is moved forward.
+ */
+export function limitRange(
+  range: { from?: string; to?: string },
+  now = new Date(),
+): { from: string; to: string } {
+  const today = dhakaDate(now);
+  const span = QUEUE_RANGE_DAYS - 1;
+  const fromEnd = range.from ? shiftDay(range.from, span) : today;
+  const to = range.to ?? (fromEnd < today ? fromEnd : today);
+  const earliest = shiftDay(to, -span);
+  return { from: range.from && range.from > earliest ? range.from : earliest, to };
+}
+
 /** The newest orders placed in the date range (Dhaka days, both included), as queue rows. */
 export async function loadQueue(
   container: MedusaContainer,
