@@ -139,6 +139,27 @@ test("tablet out of stock follows S-07: box beside the photo, three cards, bar",
   await expect(bar.getByRole("button", { name: "Request" })).toBeFocused();
 });
 
+test("tablet out of stock: the cookie banner sits above the bar", async ({
+  browser,
+  baseURL,
+  isMobile,
+}) => {
+  test.skip(isMobile, "tablet frame, run in the desktop project");
+  // No stored cookie choice: the banner shows.
+  const context = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+    viewport: { width: 834, height: 1194 },
+  });
+  const page = await context.newPage();
+  await page.goto(`${baseURL}${OOS}`);
+  const bar = (await page.locator("[data-sticky-oos]").boundingBox())!;
+  const banner = (await page.locator("[data-consent-banner]").boundingBox())!;
+  // The bar is 86 high (1 + 12 + 49 + 24) and the banner ends exactly where it starts.
+  expect(bar.height).toBe(86);
+  expect(banner.y + banner.height).toBeLessThanOrEqual(bar.y);
+  await context.close();
+});
+
 test("notify me: validation, then success", async ({ page }) => {
   await page.goto(OOS);
   const main = page.locator("main");
