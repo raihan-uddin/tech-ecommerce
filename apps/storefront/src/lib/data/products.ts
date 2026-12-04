@@ -98,6 +98,21 @@ const DETAIL_FIELDS = [
 export type StockInfo = Pick<ProductRecord, "stock_state" | "low_stock_qty">;
 
 /**
+ * Products for card grids by id, preserving caller order (e.g. recently viewed on the empty cart,
+ * #909). Never cached because the id list is per-shopper.
+ */
+export async function getProductsByIds(ids: readonly string[]): Promise<ProductRecord[]> {
+  if (!ids.length) return [];
+  const region = await getRegion();
+  const res = await storeGet<{ products: ProductRecord[] }>("/store/products", {
+    query: { id: [...ids], fields: PRODUCT_FIELDS, region_id: region.id, limit: ids.length },
+    noStore: true,
+  });
+  const byId = new Map((res?.products ?? []).map((p) => [p.id, p]));
+  return ids.map((id) => byId.get(id)).filter((p): p is ProductRecord => !!p);
+}
+
+/**
  * The current stock state of the given products, by product id, for the cart page: never cached
  * (the cart must not show stock older than the checkout's answer).
  */
