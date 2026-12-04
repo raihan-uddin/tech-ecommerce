@@ -82,6 +82,27 @@ describe("searchBody (modules-and-apis §2.1)", () => {
   });
 });
 
+describe("search category tabs (issue 891)", () => {
+  it("counts every category without the picked one; the other filters stay", () => {
+    const query = {
+      q: "camera",
+      state: DEFAULT_STATE,
+      filters: { brands: ["dahua"], attrs: {} },
+      facets: ["brand_handle", "category_handles"],
+    };
+    expect(facetQueries(query).some((x) => x.facet === "category_handles")).toBe(false);
+    const all = facetQueries({ ...query, category: "cctv-camera" }).find(
+      (x) => x.facet === "category_handles",
+    )!;
+    expect(all.body).toMatchObject({
+      q: "camera",
+      facets: ["category_handles"],
+      hitsPerPage: 0,
+      filter: ['brand_handle IN ["dahua"]'],
+    });
+  });
+});
+
 describe("price slider (issue 887)", () => {
   it("ends from facetStats, widened to whole steps; no range = no slider", () => {
     expect(priceBounds({ min: 1180, max: 27150 })).toEqual({ min: 1100, max: 27200, step: 100 });

@@ -368,12 +368,18 @@ export function FacetSidebar({
   groups,
   price,
   inStock,
+  categories,
   labels,
 }: {
   action: string;
   /** Parameters kept as hidden fields; availability and the filters are real fields here. */
   hidden: Entries;
   groups: readonly FacetGroup[];
+  /** Search (T-04 198:4948): a first card of category links with counts, the picked one marked. */
+  categories?: {
+    title: string;
+    items: readonly { label: string; href: string; current: boolean }[];
+  };
   /** The price slider; null when the listing has no price range (then no price card). */
   price: { bounds: PriceBounds; applied: { min?: number; max?: number } } | null;
   /** Availability: ticked or not, and the in-stock count when the index gave one. */
@@ -395,6 +401,20 @@ export function FacetSidebar({
         className="flex flex-col gap-3"
       >
         <Hidden entries={hidden} />
+        {categories?.items.length ? (
+          <FilterGroup label={categories.title} applied={0} open selected={labels.selected}>
+            {categories.items.map((c) => (
+              <a
+                key={c.href}
+                href={c.href}
+                aria-current={c.current ? "true" : undefined}
+                className={`self-start rounded-xs text-body hover:text-brand-primary-text ${c.current ? "font-semibold text-fg-primary" : "text-fg-secondary"} ${focus}`}
+              >
+                {c.label}
+              </a>
+            ))}
+          </FilterGroup>
+        ) : null}
         {price ? (
           <FilterGroup
             label={labels.price}
