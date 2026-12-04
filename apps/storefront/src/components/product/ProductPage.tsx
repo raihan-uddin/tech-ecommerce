@@ -252,7 +252,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
 
       {locale !== "en" ? <Alert variant="info">{t("englishNotice")}</Alert> : null}
 
-      <section className="grid grid-cols-1 gap-8 rounded-card border border-line-default bg-surface-card p-4 md:p-7 lg:grid-cols-2 lg:gap-10">
+      <section className="grid grid-cols-1 gap-8 rounded-card border border-line-default bg-surface-card p-4 md:p-7 lg:grid-cols-2 lg:gap-10 xl:grid-cols-[--spacing(149)_minmax(0,1fr)]">
         {total ? (
           <Gallery
             images={p.images}
@@ -263,13 +263,14 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               ),
               show: p.images.map((_, i) => t("showPhoto", { n: String(i + 1) })),
               zoom: t("zoom"),
+              zoomHover: t("zoomHover"),
               close: t("close"),
               previous: t("previousPhoto"),
               next: t("nextPhoto"),
             }}
           />
         ) : (
-          <div className="aspect-101/85 w-full overflow-hidden rounded-card">
+          <div className="aspect-25/21 w-full overflow-hidden rounded-card xl:w-125">
             <NoPhoto label={tProduct("noPhoto")} />
           </div>
         )}
@@ -487,11 +488,11 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_--spacing(75)]">
         <section
           id={specsId}
           aria-label={t("details")}
-          className="scroll-mt-4 rounded-card border border-line-default bg-surface-card p-4 md:p-6 lg:col-span-3"
+          className="scroll-mt-4 rounded-card border border-line-default bg-surface-card p-4 md:p-6"
         >
           <Tabs
             label={t("details")}

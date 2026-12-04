@@ -172,10 +172,31 @@ test("/bn product: Bangla UI, English product text with notice, noindex", async 
 
 test("gallery lightbox opens and closes with Esc", async ({ page }) => {
   await page.goto("/uniview-ipc2101-3mp");
-  await page.getByRole("button", { name: /Click to zoom/ }).click();
+  await page.getByRole("button", { name: /Hover to zoom/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("desktop columns follow Figma T-03: gallery 596 with a 500 x 420 photo, side column 300", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop frame");
+  await page.goto("/uniview-ipc2101-3mp");
+  const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+  const card = await box("main > section");
+  const gallery = await box("main > section > section");
+  const photo = await box("main > section > section > button");
+  const info = await box("main > section > section + div");
+  const thumb = await box("main > section > section li button");
+  const side = await box("main > section + div > aside");
+  expect([card.x, card.width]).toEqual([120, 1200]);
+  expect(gallery.width).toBe(596);
+  expect([photo.width, photo.height]).toEqual([500, 420]);
+  expect([info.x, info.width]).toEqual([785, 506]);
+  expect([thumb.width, thumb.height]).toEqual([91, 80]);
+  expect(side.width).toBe(300);
 });
 
 test("unknown single segment is 404", async ({ request }) => {

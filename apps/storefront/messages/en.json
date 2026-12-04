@@ -223,6 +223,7 @@
     "photoAlt": "{title}, photo {n} of {total}",
     "showPhoto": "Show photo {n}",
     "zoom": "Click to zoom",
+    "zoomHover": "Hover to zoom",
     "close": "Close",
     "previousPhoto": "Previous photo",
     "nextPhoto": "Next photo",
