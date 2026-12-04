@@ -60,7 +60,14 @@ export interface BusinessSettings {
     linkedin?: string;
   };
   legal?: { trade_licence?: string; tin?: string; bin?: string; dbid?: string };
-  support?: { hours?: string; return_policy_summary?: L10n };
+  support?: {
+    hours?: string;
+    return_policy_summary?: L10n;
+    /** Days in "7-Day Replacement" (trust strip); null = no number. */
+    return_period_days?: number | null;
+    /** Where the free site survey is offered; blank = no area. */
+    survey_area?: L10n;
+  };
   /**
    * Service highlights for the footer and the home trust strip, editable by the store (claims
    * such as "Official warranty"). Admin saves up to 4 short claims as `{ en, bn }` (settings
@@ -130,7 +137,9 @@ export interface StorefrontSettings {
    * Online payment methods the shop has switched on, for the footer's "We accept" marks. Not sent
    * by the backend yet: until it is, the footer shows cash on delivery and pay at showroom only.
    */
-  payment_marks?: PaymentMark[];
+  payment_marks?: string[];
+  /** Name of the card gateway switched on (e.g. "SSLCOMMERZ"), for "secured by …". Not sent yet. */
+  payment_gateway?: string;
 }
 
 export type PaymentMark = "bkash" | "nagad" | "rocket" | "visa" | "mastercard" | "amex";

@@ -176,3 +176,18 @@ export function toIndexResult(
     facets: res.facetDistribution ?? {},
   };
 }
+
+/**
+ * Home hero "Starting ৳X" (issue 879): one query per category, the cheapest product a shopper can
+ * buy now (in stock, with a price) first, one hit each. Index fields: modules-and-apis §2.1.
+ */
+export function lowestPriceQueries(handles: readonly string[], indexUid: string) {
+  return handles.map((h) => ({
+    indexUid,
+    q: "",
+    filter: `category_handles = ${quote(h)} AND in_stock = true AND call_for_price = false`,
+    sort: ["price:asc"],
+    hitsPerPage: 1,
+    attributesToRetrieve: ["price"],
+  }));
+}
