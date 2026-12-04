@@ -130,7 +130,9 @@ export interface StorefrontSettings {
    * Online payment methods the shop has switched on, for the footer's "We accept" marks. Not sent
    * by the backend yet: until it is, the footer shows cash on delivery and pay at showroom only.
    */
-  payment_marks?: PaymentMark[];
+  payment_marks?: string[];
+  /** Name of the card gateway switched on (e.g. "SSLCOMMERZ"), for "secured by …". Not sent yet. */
+  payment_gateway?: string;
 }
 
 export type PaymentMark = "bkash" | "nagad" | "rocket" | "visa" | "mastercard" | "amex";

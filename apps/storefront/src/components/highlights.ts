@@ -74,7 +74,8 @@ export const TRUST_KINDS: readonly Kind[] = [
  * a title only, used by both strips. Until it saves any, `kinds` picks the default copy: the
  * footer's five or the trust strip's. "Free delivery over ৳X" needs the shop's threshold
  * (`freeOver`, storefront settings); without it the plain delivery claim shows. Installation
- * wording shows only for clients that install.
+ * wording shows only for clients that install; the returns claim only when the shop has a
+ * return policy summary.
  */
 export function serviceHighlights(
   settings: BusinessSettings | null,
@@ -100,9 +101,12 @@ export function serviceHighlights(
                 : t(`${PREFIX[kind]}Text`),
           },
         }));
+  // Returns are mentioned only when the shop has a return policy (admin: Support).
+  const returns = !!pickL10n(settings?.support?.return_policy_summary, locale)?.trim();
   return source
     .map((h): ServiceHighlight => ("title" in h ? h : { title: h }))
     .filter((h) => installation || !h.kind || !INSTALLER_ONLY.has(h.kind))
+    .filter((h) => returns || h.kind !== "returns")
     .map((h) => ({
       Icon: ICONS[h.kind ?? "warranty"],
       title: pickL10n(h.title, locale) ?? "",
