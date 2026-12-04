@@ -50,7 +50,8 @@
     "showAll": "Show all {category}",
     "login": "Login / Register",
     "call": "Call {phone}",
-    "trackOrder": "Track order",
+    "trackOrder": "Track Order",
+    "help": "Help",
     "darkMode": "Dark mode"
   },
   "footer": {

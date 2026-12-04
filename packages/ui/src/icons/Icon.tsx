@@ -2,8 +2,8 @@ import type { SVGProps } from "react";
 import { cx } from "../cx.ts";
 
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "children"> {
-  /** Pixel size (the design grid is 24). 14 and 26 are the master header's sizes (45:16761). */
-  size?: 14 | 16 | 18 | 20 | 24 | 26;
+  /** Pixel size (the design grid is 24). 13, 14 and 26 are the master header's sizes (45:16722). */
+  size?: 13 | 14 | 16 | 18 | 20 | 24 | 26;
   /** Accessible name. Without it the icon is decorative (aria-hidden). */
   title?: string;
 }

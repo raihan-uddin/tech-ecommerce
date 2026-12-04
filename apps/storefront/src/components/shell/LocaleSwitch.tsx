@@ -58,7 +58,8 @@ export function LocaleSwitch({
                   "font-semibold",
                   l === "bn" && "font-bangla-ui",
                   variant === "segment"
-                    ? "px-2 py-0.5"
+                    ? // One line height for both labels: the strip is 36 px in either language.
+                      "px-2 py-0.5 leading-4"
                     : "min-h-11 min-w-11 justify-center rounded-full border px-3 md:min-h-8 md:min-w-0",
                   active
                     ? "border-brand-primary bg-brand-primary text-brand-on-primary"
