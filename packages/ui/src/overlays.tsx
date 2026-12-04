@@ -32,19 +32,30 @@ function Header({
   title,
   closeLabel,
   onClose,
+  large = false,
 }: {
   titleId: string;
   title: ReactNode;
   closeLabel: string;
   onClose: () => void;
+  large?: boolean;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <h2 id={titleId} className="text-h3 text-fg-primary">
+    <div className="flex items-center justify-between gap-4">
+      <h2 id={titleId} className={cx(large ? "text-h2" : "text-h3", "text-fg-primary")}>
         {title}
       </h2>
-      <button type="button" className={closeBtn} aria-label={closeLabel} onClick={onClose}>
-        <IconX size={20} />
+      <button
+        type="button"
+        className={
+          large
+            ? "tap-target inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-secondary hover:bg-surface-page hover:text-fg-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
+            : closeBtn
+        }
+        aria-label={closeLabel}
+        onClick={onClose}
+      >
+        <IconX size={large ? 22 : 20} />
       </button>
     </div>
   );
@@ -140,16 +151,16 @@ export function Drawer({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cx(
-          "absolute top-0 bottom-0 flex w-full max-w-100 flex-col bg-surface-card shadow-overlay outline-none",
+          "absolute top-0 bottom-0 flex w-full max-w-110 flex-col bg-surface-card shadow-overlay outline-none",
           side === "right" ? "right-0" : "left-0",
           className,
         )}
       >
-        <div className="border-b border-line-default p-4">
-          <Header titleId={titleId} title={title} closeLabel={closeLabel} onClose={onClose} />
+        <div className="flex h-18 shrink-0 flex-col justify-center border-b border-line-default px-6">
+          <Header titleId={titleId} title={title} closeLabel={closeLabel} onClose={onClose} large />
         </div>
-        <div className="flex-1 overflow-y-auto p-4">{children}</div>
-        {footer ? <div className="border-t border-line-default p-4">{footer}</div> : null}
+        <div className="flex-1 overflow-y-auto p-6">{children}</div>
+        {footer ? <div className="border-t border-line-default p-6">{footer}</div> : null}
       </div>
     </div>,
     document.body,

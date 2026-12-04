@@ -11,6 +11,7 @@ import { CART_COOKIE } from "../cart.ts";
 import { toCartView, type CartView } from "../cart-view.ts";
 import { getOnlyVariantId } from "../data/products.ts";
 import { getRegion } from "../data/regions.ts";
+import { getStorefrontSettings } from "../data/settings.ts";
 import { medusa } from "../medusa.ts";
 import { routes } from "../routes.ts";
 
@@ -22,7 +23,8 @@ import { routes } from "../routes.ts";
 const MAX_QUANTITY = 999;
 
 export type AddToCartState =
-  { status: "idle" | "error" } | { status: "added"; cart: CartView; at: number };
+  | { status: "idle" | "error" }
+  | { status: "added"; cart: CartView; freeOver?: number | null; at: number };
 
 /**
  * `at` changes on every refusal, so the stepper resets to the cart's quantity each time. `cart` is
@@ -87,8 +89,10 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
     }
     // "Buy now" (issue 170) goes on to the checkout below, after the line is saved.
     if (form.get("intent") !== "buy") {
+      const storefront = await getStorefrontSettings().catch(() => null);
+      const freeOver = storefront?.delivery?.free_over ?? null;
       // `at` makes every add a new state, so the drawer reopens on a second add of the same item.
-      return { status: "added", cart: toCartView(cart), at: Date.now() };
+      return { status: "added", cart: toCartView(cart), freeOver, at: Date.now() };
     }
   } catch (err) {
     console.error("add to cart failed", err);
