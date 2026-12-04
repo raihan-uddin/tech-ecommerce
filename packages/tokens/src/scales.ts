@@ -71,9 +71,15 @@ export const SHADOW = {
 /** Breakpoints (min-width, px). Design frames: 390 mobile, 834 tablet, 1440 desktop. */
 export const BREAKPOINT = { md: 768, lg: 1024, xl: 1280 } as const;
 
-/** Page container and gutters (px). */
+/**
+ * Page container and gutters (px). `container` is the content width at the 1440 desktop frame
+ * (Figma 283:1159: 120 px side margins). Wider screens keep `desktopMargin` until the content
+ * reaches `containerMax` (owner decision, 4 Dec, issue 870).
+ */
 export const LAYOUT = {
   container: 1200,
+  containerMax: 1440,
+  desktopMargin: 120,
   gutterMobile: 16,
   gutterTablet: 32,
   sectionGap: 48,

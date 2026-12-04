@@ -135,30 +135,33 @@ export function Consent({
           aria-label={labels.label}
           data-consent-banner
           className={cx(
-            "fixed inset-x-0 bottom-16 z-50 px-gutter pb-2 lg:bottom-0 lg:pb-4",
+            "fixed inset-x-0 bottom-16 z-50 pb-2 lg:bottom-0 lg:pb-4",
             // Product page on phones: sit above its sticky add-to-cart bar too.
             "max-lg:[body:has([data-sticky-cta])_&]:bottom-32",
             // Desktop: above the product page's sticky buy bar (h-18) while it shows.
             "lg:[body:has([data-sticky-buy])_&]:bottom-18",
           )}
         >
-          <div className="mx-auto flex max-w-page flex-col gap-3 rounded-card border border-line-default bg-surface-card p-4 shadow-overlay md:flex-row md:items-center md:gap-6">
-            <p className="flex-1 text-body text-fg-secondary">
-              {labels.text}{" "}
-              <a
-                href={privacyHref}
-                className="font-medium text-brand-primary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-              >
-                {labels.privacy}
-              </a>
-            </p>
-            <div className="flex shrink-0 gap-2.5">
-              <Button variant="secondary" className="flex-1" onClick={() => decide("denied")}>
-                {labels.reject}
-              </Button>
-              <Button variant="primary" className="flex-1" onClick={() => decide("granted")}>
-                {labels.accept}
-              </Button>
+          {/* Same box as the page content, so the card lines up with it at every width (issue 870). */}
+          <div className="mx-auto max-w-page px-gutter">
+            <div className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-4 shadow-overlay md:flex-row md:items-center md:gap-6">
+              <p className="flex-1 text-body text-fg-secondary">
+                {labels.text}{" "}
+                <a
+                  href={privacyHref}
+                  className="font-medium text-brand-primary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                >
+                  {labels.privacy}
+                </a>
+              </p>
+              <div className="flex shrink-0 gap-2.5">
+                <Button variant="secondary" className="flex-1" onClick={() => decide("denied")}>
+                  {labels.reject}
+                </Button>
+                <Button variant="primary" className="flex-1" onClick={() => decide("granted")}>
+                  {labels.accept}
+                </Button>
+              </div>
             </div>
           </div>
         </section>

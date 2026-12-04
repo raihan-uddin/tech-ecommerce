@@ -17,8 +17,9 @@ export interface GalleryLabels {
   next: string;
 }
 
-// Main image: 500 px wide in the 1200 px desktop card (T-03), full width on phones.
-const MAIN_SIZES = "(min-width: 64rem) 500px, 100vw";
+// Main image: half of the desktop card (T-03): about 560 px at 1200 content, 680 px at 1440 on wide
+// screens (issue 870); full width on phones.
+const MAIN_SIZES = "(min-width: 105rem) 680px, (min-width: 64rem) 560px, 100vw";
 const svg = (src: string) => src.endsWith(".svg");
 
 /**
@@ -115,7 +116,7 @@ export function Gallery({ images, labels }: { images: readonly string[]; labels:
             alt=""
             width={1600}
             height={1344}
-            sizes="(min-width: 80rem) 1100px, 100vw"
+            sizes="(min-width: 80rem) min(1400px, 90vw), 100vw"
             unoptimized={svg(src)}
             className="aspect-101/85 min-w-0 flex-1 object-contain"
           />

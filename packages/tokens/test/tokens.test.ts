@@ -163,7 +163,11 @@ test("Tailwind v4: token utilities resolve to theme variables; default palette i
   assert.match(out, /line-height: var\(--tw-leading, var\(--tn-text-body-leading\)\)/);
   assert.match(out, /\[data-appearance="dark"\]/);
   assert.doesNotMatch(out, /\.bg-blue-500/);
-  assert.match(out, /max-width: var\(--tn-container\)/);
+  // Issue 870: the page width adds the gutters to the content and grows up to the wide max.
+  assert.match(
+    out,
+    /max-width: calc\(max\(var\(--tn-container\), min\(100vw - 2 \* var\(--tn-desktop-margin\), var\(--tn-container-max\)\)\) \+ 2 \* var\(--tn-gutter\)\)/,
+  );
   // Issue 761: the 44 px hit area is a pseudo-element, so the control keeps its size.
   assert.match(out, /\.tap-target \{\s*position: relative;\s*&::after \{[^}]*inset: min\(/);
 });
