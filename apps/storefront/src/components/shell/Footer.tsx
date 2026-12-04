@@ -1,5 +1,5 @@
 import { cx, Logo, type LogoSet } from "@technova/ui";
-import { IconMail, IconMapPin, IconPhone } from "@technova/ui/icons";
+import { IconLock, IconMail, IconMapPin, IconPhone } from "@technova/ui/icons";
 import type { Locale } from "next-intl";
 import type { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
@@ -10,6 +10,7 @@ import {
   ownL10n,
   pickL10n,
   type BusinessSettings,
+  type PaymentMark,
   type Weekday,
 } from "../../lib/data/settings.ts";
 import { serviceHighlights } from "../highlights.ts";
@@ -21,21 +22,43 @@ export type DaysT = Awaited<ReturnType<typeof getTranslations<"days">>>;
 
 // Below lg the links are 44 px tall rows (issue 761); the desktop footer keeps its text links.
 const tall = "max-lg:flex max-lg:min-h-11 max-lg:items-center";
-const link =
-  "rounded-xs text-body text-fg-inverse-muted hover:text-fg-inverse hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+// Secondary text is `text/muted` on the dark footer, as in Figma (3:204, 3:232).
+const linkBase =
+  "rounded-xs text-body hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+const link = cx(linkBase, "text-fg-muted hover:text-fg-inverse");
+// Contact lines (3:205-3:218): white text, icons in the brand highlight colour.
+const contact = cx(linkBase, "text-fg-inverse");
 
-const SOCIAL = ["facebook", "youtube", "instagram", "tiktok", "linkedin"] as const;
-const SOCIAL_NAMES: Record<(typeof SOCIAL)[number], string> = {
-  facebook: "Facebook",
-  youtube: "YouTube",
-  instagram: "Instagram",
-  tiktok: "TikTok",
-  linkedin: "LinkedIn",
+const SOCIAL = ["facebook", "linkedin", "youtube", "instagram", "tiktok"] as const;
+/** Network names (proper nouns, not translated) and the short sign in the round button (3:219). */
+const SOCIAL_NAMES: Record<(typeof SOCIAL)[number], [name: string, sign: string]> = {
+  facebook: ["Facebook", "f"],
+  linkedin: ["LinkedIn", "in"],
+  youtube: ["YouTube", "▶"],
+  instagram: ["Instagram", "◎"],
+  tiktok: ["TikTok", "♪"],
 };
+
+/**
+ * Online payment marks (232:812): brand names, not translated, as text until official mark files
+ * exist. Colours are the marks' own from Figma (3:277-3:288), the same for every client.
+ */
+const MARKS: Record<PaymentMark, [name: string, look: string]> = {
+  bkash: ["bKash", "bg-surface-card text-body-sm font-extrabold text-[#e2136e]"], // tn-allow-hardcoded: Figma 3:278
+  nagad: ["Nagad", "bg-surface-card text-body-sm font-extrabold text-[#ec1c24]"], // tn-allow-hardcoded: Figma 3:280
+  rocket: ["Rocket", "bg-surface-card text-body-sm font-extrabold text-[#8c3494]"], // tn-allow-hardcoded: Figma 3:282
+  visa: ["VISA", "bg-surface-card text-body-sm font-extrabold italic text-[#1a1f71]"], // tn-allow-hardcoded: Figma 3:284
+  mastercard: ["Mastercard", "bg-surface-card text-caption font-extrabold text-fg-primary"],
+  amex: ["AMEX", "bg-[#2e77bc] text-caption font-black text-fg-inverse"], // tn-allow-hardcoded: Figma 3:287
+};
+/** Card payments go through SSLCOMMERZ: the "secured by" line (232:815) shows with these. */
+const CARD_MARKS: ReadonlySet<PaymentMark> = new Set(["visa", "mastercard", "amex"]);
+const mark = "flex h-8.5 min-w-15 items-center justify-center rounded-sm px-2";
+const plainMark = cx(mark, "bg-surface-card text-caption font-bold text-fg-primary");
 
 function Column({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-3 lg:flex-1">
       <h2 className="text-h3 text-fg-inverse">{title}</h2>
       <ul className="flex flex-col gap-2 lg:gap-3">{children}</ul>
     </div>
@@ -55,12 +78,16 @@ export interface FooterProps {
   year: number;
   /** "Cookie settings" (reopens the consent banner); only when the store loads analytics. */
   cookieSettings?: string | undefined;
+  /** Online payment methods switched on in admin; cash on delivery and showroom always show. */
+  paymentMarks?: readonly PaymentMark[] | undefined;
 }
 
 /**
- * Footer / Desktop (3:153 in T-01 198:386), single column on phones. Every business detail comes
- * from admin settings and is hidden when empty. Payment marks: COD and pay at showroom only at
- * launch (online gateways are off), as text: no third-party logos without official files.
+ * Footer / Desktop (3:153 in T-01 198:386), single column on phones: the service strip, the brand
+ * column (320) with three link columns, and the bottom bar. Every business detail comes from
+ * admin settings and is hidden when empty. Payment marks are 60x34 text marks (no third-party
+ * logos without official files): cash on delivery and pay at showroom, plus the online methods
+ * the shop has switched on. The newsletter column ships with its own issue.
  */
 export function Footer({
   locale,
@@ -73,9 +100,12 @@ export function Footer({
   installation,
   year,
   cookieSettings,
+  paymentMarks = [],
 }: FooterProps) {
   const highlights = serviceHighlights(s, locale, installation, t);
   const address = s ? addressLine(s, locale) : undefined;
+  // The about paragraph (3:204); the tagline until the shop writes one.
+  const about = ownL10n(s?.about, locale) ?? ownL10n(s?.tagline, locale);
   const email = s?.emails?.support ?? s?.emails?.info;
   const legalName = s?.legal_name || pickL10n(s?.trading_name, locale) || name;
   const legal = s?.legal
@@ -94,9 +124,9 @@ export function Footer({
   const careLinks = (
     [
       ["help", routes.help, "help"],
-      ["faq", routes.faq, "faq"],
-      ["trackOrder", routes.trackOrder, "track-order"],
       ["howToBuy", routes.howToBuy, "how-to-buy"],
+      ["trackOrder", routes.trackOrder, "track-order"],
+      ["faq", routes.faq, "faq"],
       ["delivery", routes.delivery, "delivery"],
       ["warranty", routes.warranty, "warranty"],
     ] as const
@@ -112,41 +142,37 @@ export function Footer({
 
   return (
     <footer className="bg-surface-dark text-fg-inverse">
-      {/* Home shows the same highlights in its own trust strip: one copy per page (issue 841). */}
-      <section
-        aria-label={t("highlights")}
-        className="bg-surface-dark-2 [body:has([data-trust-strip])_&]:hidden"
-      >
-        <ul className="mx-auto grid max-w-page gap-5 px-gutter py-7 md:grid-cols-2 lg:grid-cols-4">
+      {/* Service strip (3:154): on every page, home included. */}
+      <section aria-label={t("highlights")} className="bg-surface-dark-2">
+        <ul className="mx-auto grid max-w-page gap-5 px-gutter py-7 md:grid-cols-2 lg:flex lg:justify-between">
           {highlights.map((h) => (
             <li key={h.title} className="flex items-center gap-3">
               <span className="flex size-10.5 shrink-0 items-center justify-center rounded-lg bg-brand-primary text-brand-on-primary">
-                <h.Icon size={20} />
+                <h.Icon size={22} />
               </span>
               <span className="flex flex-col gap-0.5">
                 <span className="text-body font-semibold">{h.title}</span>
-                {h.text ? (
-                  <span className="text-caption text-fg-inverse-muted">{h.text}</span>
-                ) : null}
+                {h.text ? <span className="text-caption text-fg-muted">{h.text}</span> : null}
               </span>
             </li>
           ))}
         </ul>
       </section>
 
-      <div className="mx-auto grid max-w-page gap-8 px-gutter py-12 md:grid-cols-2 lg:grid-cols-4">
-        <div className="flex flex-col gap-3.5">
-          <Logo logo={logo} name={name} surface="dark" height={40} loading="lazy" />
-          {ownL10n(s?.tagline, locale) ? (
-            <p className="text-body text-fg-inverse-muted">{ownL10n(s?.tagline, locale)}</p>
-          ) : null}
+      <div className="mx-auto grid max-w-page gap-8 px-gutter py-12 md:grid-cols-2 lg:flex lg:items-start">
+        <div className="flex flex-col gap-3.5 lg:w-80 lg:shrink-0">
+          {/* Logo slot (17:5194): 200x48, the logo at its own size. */}
+          <span className="flex h-12 items-center">
+            <Logo logo={logo} name={name} surface="dark" loading="lazy" />
+          </span>
+          {about ? <p className="text-body text-fg-muted">{about}</p> : null}
           <address className="flex flex-col gap-3 text-body not-italic">
             {s?.hotline ? (
               <a
                 href={`tel:${s.hotline.replace(/[^\d+]/g, "")}`}
-                className={cx(link, "flex items-center gap-2 text-fg-inverse max-lg:min-h-11")}
+                className={cx(contact, "flex items-center gap-2 max-lg:min-h-11")}
               >
-                <IconPhone size={16} />
+                <IconPhone size={16} className="text-brand-highlight" />
                 <span className="sr-only">{t("phone")}: </span>
                 {s.hotline}
               </a>
@@ -154,23 +180,19 @@ export function Footer({
             {email ? (
               <a
                 href={`mailto:${email}`}
-                className={cx(link, "flex items-center gap-2 text-fg-inverse max-lg:min-h-11")}
+                className={cx(contact, "flex items-center gap-2 max-lg:min-h-11")}
               >
-                <IconMail size={16} />
+                <IconMail size={16} className="text-brand-highlight" />
                 <span className="sr-only">{t("email")}: </span>
                 {email}
               </a>
             ) : null}
             {address ? (
               <span className="flex items-start gap-2 max-lg:items-center">
-                <IconMapPin size={16} className="mt-0.5 max-lg:mt-0" />
+                <IconMapPin size={16} className="mt-0.5 text-brand-highlight max-lg:mt-0" />
                 <span className="sr-only">{t("address")}: </span>
                 {s?.address?.maps_url ? (
-                  <a
-                    href={s.address.maps_url}
-                    rel="noopener"
-                    className={cx(link, tall, "text-fg-inverse")}
-                  >
+                  <a href={s.address.maps_url} rel="noopener" className={cx(contact, tall)}>
                     {address}
                   </a>
                 ) : (
@@ -180,31 +202,23 @@ export function Footer({
             ) : null}
           </address>
           {social.length ? (
-            <ul aria-label={t("follow")} className="flex flex-wrap gap-2.5">
+            // Gap 10 as in Figma; 12 below lg so the 44 px tap areas of the 34 px buttons stay apart.
+            <ul aria-label={t("follow")} className="flex flex-wrap gap-2.5 max-lg:gap-3">
               {social.map((k) => (
                 <li key={k}>
                   <a
                     href={s!.social![k]}
                     rel="noopener me"
-                    className={cx(link, tall, "text-fg-inverse max-lg:min-w-11")}
+                    aria-label={SOCIAL_NAMES[k][0]}
+                    className="tap-target flex size-8.5 items-center justify-center rounded-full border border-line-strong bg-surface-dark-2 text-caption font-semibold text-fg-inverse hover:bg-surface-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                   >
-                    {SOCIAL_NAMES[k]}
+                    <span aria-hidden="true">{SOCIAL_NAMES[k][1]}</span>
                   </a>
                 </li>
               ))}
             </ul>
           ) : null}
         </div>
-
-        <Column title={t("shop")}>
-          {categories.map((c) => (
-            <li key={c.id}>
-              <a href={href(c.path, locale)} className={cx(link, tall)}>
-                {c.name}
-              </a>
-            </li>
-          ))}
-        </Column>
 
         <Column title={t("customerCare")}>
           {careLinks.map(([key, path]) => (
@@ -217,7 +231,7 @@ export function Footer({
           {hours.length ? (
             <li className="mt-2">
               <h3 className="text-body font-semibold">{t("hours")}</h3>
-              <dl className="mt-1 grid grid-cols-2 gap-x-3 text-caption text-fg-inverse-muted">
+              <dl className="mt-1 grid grid-cols-2 gap-x-3 text-caption text-fg-muted">
                 {hours.map((h) => (
                   <div key={h.day} className="contents">
                     <dt>{days(h.day as Weekday)}</dt>
@@ -228,12 +242,22 @@ export function Footer({
                 ))}
               </dl>
               {pickL10n(s?.holiday_note, locale) ? (
-                <p className="mt-1 text-caption text-fg-inverse-muted">
+                <p className="mt-1 text-caption text-fg-muted">
                   {pickL10n(s?.holiday_note, locale)}
                 </p>
               ) : null}
             </li>
           ) : null}
+        </Column>
+
+        <Column title={t("shop")}>
+          {categories.map((c) => (
+            <li key={c.id}>
+              <a href={href(c.path, locale)} className={cx(link, tall)}>
+                {c.name}
+              </a>
+            </li>
+          ))}
         </Column>
 
         {companyLinks.length ? (
@@ -251,8 +275,10 @@ export function Footer({
 
       <div className="border-t border-line-strong">
         <div className="mx-auto flex max-w-page flex-col gap-4 px-gutter pt-5.5 pb-6.5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-col gap-1.5 text-fg-inverse-muted">
-            <p className="text-body font-medium">{t("rights", { year, name: legalName })}</p>
+          <div className="flex flex-col gap-1.5 text-fg-muted">
+            <p className="text-body leading-4 font-medium">
+              {t("rights", { year, name: legalName })}
+            </p>
             {legal.length ? (
               <dl aria-label={t("legal")} className="flex flex-wrap gap-x-4 gap-y-1 text-caption">
                 {legal.map(([key, value]) => (
@@ -271,19 +297,33 @@ export function Footer({
             ) : null}
           </div>
           <div className="flex flex-col gap-2.5 lg:items-end">
-            <p className="text-caption font-semibold tracking-wide text-fg-inverse-muted uppercase">
+            <p
+              className={cx(
+                "text-micro font-semibold text-fg-muted",
+                // Never letter-spacing or capitals on Bangla text (design-system §4.3).
+                locale === "en" && "tracking-label uppercase",
+              )}
+            >
               {t("weAccept")}
             </p>
-            <ul className="flex flex-wrap gap-2">
-              {(["cod", "payAtShowroom"] as const).map((k) => (
-                <li
-                  key={k}
-                  className="rounded-sm bg-surface-card px-3 py-2 text-caption font-semibold text-fg-primary"
-                >
-                  {t(k)}
+            <ul className="flex flex-wrap gap-2 lg:justify-end">
+              {paymentMarks.map((k) => (
+                <li key={k} className={cx(mark, MARKS[k][1])}>
+                  {MARKS[k][0]}
                 </li>
               ))}
+              <li className={plainMark}>
+                <span aria-hidden="true">{t("codMark")}</span>
+                <span className="sr-only">{t("cod")}</span>
+              </li>
+              <li className={plainMark}>{t("payAtShowroom")}</li>
             </ul>
+            {paymentMarks.some((k) => CARD_MARKS.has(k)) ? (
+              <p className="flex items-center gap-1.5 text-micro font-normal text-fg-muted">
+                <IconLock size={13} />
+                {t("securedBy")}
+              </p>
+            ) : null}
           </div>
         </div>
       </div>
