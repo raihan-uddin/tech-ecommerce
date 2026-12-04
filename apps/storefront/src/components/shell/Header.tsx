@@ -3,6 +3,7 @@ import {
   IconCart,
   IconChevronDown,
   IconCpu,
+  IconHeadset,
   IconMenu,
   IconPhone,
   IconSearch,
@@ -221,10 +222,19 @@ export function Header(p: HeaderProps) {
       aria-label={t("call", { phone: p.hotline })}
       className={cx("inline-flex items-center gap-1.5 font-semibold text-fg-primary", focus)}
     >
-      <IconPhone size={16} className="text-brand-primary-text" />
+      <IconPhone size={13} className="text-brand-primary-text" />
       {p.hotline}
     </a>
   ) : null;
+
+  // Utility links (45:16723). Offers & Deals, Store Locator, EMI and Corporate join this list
+  // with their pages.
+  const utility = (
+    [
+      ["track-order", routes.trackOrder, t("trackOrder"), IconTruck],
+      ["help", routes.help, t("help"), IconHeadset],
+    ] as const
+  ).filter(([slug]) => hasContentPage(slug, locale));
 
   return (
     <>
@@ -232,23 +242,24 @@ export function Header(p: HeaderProps) {
           so the main bar still sticks to the page, not to this wrapper. */}
       <header className="hidden lg:contents">
         <div className="bg-surface-page max-lg:hidden">
-          <div className="mx-auto flex max-w-page items-center gap-5 px-gutter py-1.5 text-caption">
+          <div className="mx-auto flex max-w-page items-center gap-5 px-gutter py-1.75 text-caption">
             <p className="flex min-w-0 flex-1 items-center gap-4 text-fg-secondary">
               {p.tagline ? <span className="truncate">{p.tagline}</span> : null}
               {phone}
             </p>
-            {hasContentPage("track-order", locale) ? (
+            {utility.map(([slug, path, label, Icon]) => (
               <a
-                href={href(routes.trackOrder, locale)}
+                key={slug}
+                href={href(path, locale)}
                 className={cx(
-                  "inline-flex items-center gap-1.5 font-semibold text-fg-secondary hover:text-brand-primary-text",
+                  "inline-flex items-center gap-1.25 font-semibold whitespace-nowrap text-fg-secondary hover:text-brand-primary-text",
                   focus,
                 )}
               >
-                <IconTruck size={16} />
-                {t("trackOrder")}
+                <Icon size={13} />
+                {label}
               </a>
-            ) : null}
+            ))}
             {p.localeSwitch}
           </div>
         </div>
