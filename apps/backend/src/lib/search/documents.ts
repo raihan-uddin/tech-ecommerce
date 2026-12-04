@@ -33,6 +33,8 @@ export type SearchDocument = {
   /** 0 in stock, 1 low, 2 out: sorts out of stock last. */
   stock_rank: number;
   seo_noindex: boolean;
+  /** Sold by the metre (`metadata.unit = "m"`): cards show the price as per metre. */
+  per_metre: boolean;
   thumbnail: string | null;
   /** Unix seconds, for "newest". */
   created_at: number;
@@ -202,6 +204,7 @@ export async function buildSearchDocuments(
       in_stock: s !== "out",
       stock_rank: STOCK_RANK[s],
       seo_noindex: meta.seo_noindex === true || meta.seo_noindex === "true",
+      per_metre: meta.unit === "m",
       thumbnail: p.thumbnail ?? null,
       created_at: Math.floor(new Date(p.created_at).getTime() / 1000),
     };

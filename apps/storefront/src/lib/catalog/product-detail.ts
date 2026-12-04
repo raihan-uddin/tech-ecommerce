@@ -205,7 +205,7 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
     ...(card.compareAt ? { compareAt: card.compareAt } : {}),
     stock: card.stock,
     ...(card.quantity !== undefined ? { quantity: card.quantity } : {}),
-    perMetre: meta.unit === "m",
+    perMetre: card.perMetre,
     discontinued: meta.manufacturer_discontinued === true,
     noindex: productNoindex(p),
     categoryIds: (p.categories ?? []).map((c) => c.id),

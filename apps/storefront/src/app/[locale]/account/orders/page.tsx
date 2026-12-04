@@ -24,6 +24,7 @@ import {
   parseTab,
   type OrderTab,
 } from "../../../../lib/orders.ts";
+import { withQuery } from "../../../../lib/auth.ts";
 import { routes } from "../../../../lib/routes.ts";
 
 // My orders /account/orders (#221; F-26 252:50301, M19 136:518): the customer's own orders with
@@ -47,11 +48,12 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default async function OrdersPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const customer = await requireCustomer(locale, routes.accountOrders);
-  const [t, all, sp] = await Promise.all([
+  const sp = await searchParams;
+  const here = withQuery(routes.accountOrders, sp);
+  const customer = await requireCustomer(locale, here);
+  const [t, all] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
-    listOrders(locale, routes.accountOrders),
-    searchParams,
+    listOrders(locale, here),
   ]);
   const tab = parseTab(one(sp.status));
   const q = parseQuery(one(sp.q));

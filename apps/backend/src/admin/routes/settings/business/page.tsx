@@ -84,6 +84,7 @@ const SOCIAL: Record<string, string> = {
 };
 /** Names for the values of fixed-list integration fields (the server sends the values). */
 const OPTION_NAMES: Record<string, Pair> = {
+  off: { en: "Off (book by hand)", bn: "বন্ধ (হাতে বুকিং)" },
   sandbox: { en: "Sandbox (test, nothing is sent)", bn: "স্যান্ডবক্স (টেস্ট, কিছু পাঠানো হয় না)" },
   live: { en: "Live", bn: "লাইভ" },
   // A payment gateway's checkout switch.

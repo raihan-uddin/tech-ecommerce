@@ -6,6 +6,7 @@ import {
   parseReset,
   safeNext,
   strongPassword,
+  withQuery,
   waitMinutes,
 } from "../src/lib/auth.ts";
 
@@ -146,5 +147,17 @@ describe("safeNext", () => {
     ]) {
       expect(safeNext(bad), String(bad)).toBe("/");
     }
+  });
+});
+
+describe("withQuery", () => {
+  it("keeps the query string, repeated keys and encoding; none means the bare path", () => {
+    expect(withQuery("/account/orders", {})).toBe("/account/orders");
+    expect(withQuery("/account/orders", { status: "shipped", q: undefined })).toBe(
+      "/account/orders?status=shipped",
+    );
+    expect(withQuery("/account/orders", { q: "a b&c", t: ["1", "2"] })).toBe(
+      "/account/orders?q=a+b%26c&t=1&t=2",
+    );
   });
 });

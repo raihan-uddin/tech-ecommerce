@@ -1,0 +1,123 @@
+import { PATHAO_BASE } from "../pathao";
+import { STEADFAST_BASE } from "../steadfast";
+
+/**
+ * A fake Pathao and Steadfast for tests: answers in the shapes of the couriers' own API documents
+ * (see pathao.ts and steadfast.ts for the links). No real call is ever made; every value is test
+ * data built here, never a real key.
+ */
+const fake = (...parts: string[]) => ["test", ...parts].join("-");
+
+export const PATHAO_VALUES = {
+  mode: "sandbox",
+  client_id: fake("client", "id"),
+  client_secret: fake("client", "value", "0001"),
+  username: "merchant@example.test",
+  password: fake("login", "value"),
+  store_id: "4321",
+};
+export const STEADFAST_VALUES = {
+  mode: "live",
+  api_key: fake("steadfast", "one", "0001"),
+  secret_key: fake("steadfast", "two", "0002"),
+};
+export const PATHAO_TOKEN = fake("access", "value");
+export const PATHAO_CONSIGNMENT = "DT010126TESTAB";
+export const STEADFAST_CONSIGNMENT = 1424107;
+export const STEADFAST_TRACKING = "15BAEB8A";
+
+export type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+
+/**
+ * Installs the fake on `global.fetch`. `state` sets what the couriers answer; `calls` records
+ * every courier request. Any other URL goes to `passthrough` (the real fetch in integration tests).
+ */
+export function fakeCouriers(passthrough?: typeof fetch) {
+  const calls: Call[] = [];
+  const state = {
+    pathaoStatus: "Pending",
+    steadfastStatus: "in_review",
+    /** Answers for the next requests, used before the normal ones (errors, outages). */
+    next: [] as (Response | Error)[],
+  };
+  const spy = jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (!url.startsWith(PATHAO_BASE.sandbox) && !url.startsWith(STEADFAST_BASE)) {
+      if (passthrough) return passthrough(input, init);
+      throw new Error(`unexpected request to ${url}`);
+    }
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({
+      url,
+      method: init?.method ?? "GET",
+      headers: (init?.headers ?? {}) as Record<string, string>,
+      body,
+    });
+    const forced = state.next.shift();
+    if (forced instanceof Error) throw forced;
+    if (forced) return forced;
+
+    if (url.endsWith("/aladdin/api/v1/issue-token")) {
+      return json(200, {
+        token_type: "Bearer",
+        expires_in: 432000,
+        access_token: PATHAO_TOKEN,
+        refresh_token: fake("refresh", "value"),
+      });
+    }
+    if (url.endsWith("/aladdin/api/v1/orders")) {
+      return json(200, {
+        message: "Order Created Successfully",
+        type: "success",
+        code: 200,
+        data: {
+          consignment_id: PATHAO_CONSIGNMENT,
+          merchant_order_id: body.merchant_order_id,
+          order_status: "Pending",
+          delivery_fee: 80,
+        },
+      });
+    }
+    if (url.includes("/aladdin/api/v1/orders/")) {
+      return json(200, {
+        message: "Order info",
+        type: "success",
+        code: 200,
+        data: {
+          consignment_id: PATHAO_CONSIGNMENT,
+          merchant_order_id: "1",
+          order_status: state.pathaoStatus.replaceAll("_", " "),
+          order_status_slug: state.pathaoStatus,
+          updated_at: "2026-12-04 15:11:40",
+          invoice_id: null,
+        },
+      });
+    }
+    if (url.endsWith("/create_order")) {
+      return json(200, {
+        status: 200,
+        message: "Consignment has been created successfully.",
+        consignment: {
+          consignment_id: STEADFAST_CONSIGNMENT,
+          invoice: body.invoice,
+          tracking_code: STEADFAST_TRACKING,
+          recipient_name: body.recipient_name,
+          recipient_phone: body.recipient_phone,
+          recipient_address: body.recipient_address,
+          cod_amount: body.cod_amount,
+          status: "in_review",
+          note: null,
+          created_at: "2026-12-04T09:11:40.000000Z",
+          updated_at: "2026-12-04T09:11:40.000000Z",
+        },
+      });
+    }
+    if (url.includes("/status_by_cid/")) {
+      return json(200, { status: 200, delivery_status: state.steadfastStatus });
+    }
+    return json(404, { message: "Not found" });
+  });
+  return { calls, state, spy, json };
+}

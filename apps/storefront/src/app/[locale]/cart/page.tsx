@@ -5,6 +5,7 @@ import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { CartLineControls } from "../../../components/cart/CartLineControls.tsx";
 import { CheckoutLink } from "../../../components/cart/CartPending.tsx";
+import { CartSummarySync } from "../../../components/cart/CartSummarySync.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
 import { getCart } from "../../../lib/cart.ts";
@@ -50,6 +51,7 @@ export default async function CartPage({ params }: Props) {
   if (!cart?.items.length) {
     return (
       <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5">
+        <CartSummarySync count={0} subtotal={0} />
         {breadcrumb}
         <EmptyState
           className="rounded-card border border-line-default bg-surface-card"
@@ -74,6 +76,7 @@ export default async function CartPage({ params }: Props) {
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-5 px-gutter py-5 pb-24 lg:pb-5">
+      <CartSummarySync count={cart.count} subtotal={cart.subtotal} />
       {breadcrumb}
       <h1 className="sr-only">{t("heading")}</h1>
       <CheckoutSteps

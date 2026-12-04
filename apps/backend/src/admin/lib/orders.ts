@@ -14,8 +14,52 @@ export const SHOWROOM_PROVIDER = "pp_showroom_default"; // "Pay at showroom", li
 export const STORE_PICKUP = "store-pickup"; // shipping option type code, lib/seed-store.ts
 
 /** A courier from GET /admin/couriers (#702); code "other" lets staff type the name. */
-export type Courier = { code: string; name: string; tracking_url_template: string | null };
+export type Courier = {
+  code: string;
+  name: string;
+  tracking_url_template: string | null;
+  /** The courier can be booked from the order page (its API connector is switched on). */
+  api?: boolean;
+};
 export const OTHER_COURIER = "other";
+
+/** The courier chosen when the form opens: the first one bookable by API, else the first. */
+export function defaultCourier(couriers: Courier[]): string {
+  return (couriers.find((c) => c.api) ?? couriers[0])?.code ?? "";
+}
+
+/** Parcel statuses reported by a courier API (lib/courier-api/provider.ts). */
+export const COURIER_STATUS: Record<string, Text> = {
+  packed: { en: "Booked, waiting for pickup", bn: "বুক হয়েছে, পিকআপের অপেক্ষায়" },
+  handed_to_courier: { en: "Handed to courier", bn: "কুরিয়ারে দেওয়া হয়েছে" },
+  in_transit: { en: "In transit", bn: "পথে আছে" },
+  at_hub: { en: "At the courier hub", bn: "কুরিয়ারের হাবে আছে" },
+  out_for_delivery: { en: "Out for delivery", bn: "ডেলিভারির জন্য বের হয়েছে" },
+  delivered: { en: "Delivered", bn: "ডেলিভারি হয়েছে" },
+  failed_attempt: { en: "Delivery attempt failed", bn: "ডেলিভারির চেষ্টা ব্যর্থ হয়েছে" },
+  returning: { en: "Coming back to the shop", bn: "দোকানে ফেরত আসছে" },
+  returned: { en: "Returned to the shop", bn: "দোকানে ফেরত এসেছে" },
+  cancelled: { en: "Cancelled", bn: "বাতিল হয়েছে" },
+};
+
+/**
+ * A courier API booking that got no clear answer: the parcel may exist on the courier's side, so
+ * staff look up `reference` on the courier portal before booking again.
+ */
+export function pendingBooking(f: Fulfillment): { courier: string; reference: string } | null {
+  const p = f.metadata?.courier_booking_pending as
+    { courier?: string; reference?: string } | undefined;
+  return p && typeof p.reference === "string"
+    ? { courier: p.courier ?? "", reference: p.reference }
+    : null;
+}
+
+/** The courier's latest status for a parcel booked by API, or null (booked by hand). */
+export function courierStatus(f: Fulfillment): { label: Text; raw: string | null } | null {
+  const b = f.metadata?.courier_booking as { status?: string; raw_status?: string } | undefined;
+  const label = b?.status ? COURIER_STATUS[b.status] : undefined;
+  return label ? { label, raw: b?.raw_status ?? null } : null;
+}
 
 /** The name saved on the shipment: the listed name, or what staff typed for "Other". */
 export function courierToSave(courier: Courier | undefined, typed: string): string {
@@ -170,3 +214,17 @@ export function customerNote(metadata: Metadata): string | null {
  * button without an id, so it is found by this label (Medusa's own pages stay English).
  */
 export const CORE_SHIP_LABEL = "Mark as shipped";
+
+/**
+ * Label of Medusa's own button that captures a payment. The server refuses it without
+ * `payments.mark_paid`, so the order helper hides it from those roles (issue 842).
+ */
+export const CORE_CAPTURE_LABEL = "Capture payment";
+
+/** The core order-page buttons to hide for this order and this staff member. */
+export function hiddenCoreLabels(o: { courierForm: boolean; canMarkPaid: boolean }): string[] {
+  return [
+    ...(o.courierForm ? [CORE_SHIP_LABEL] : []),
+    ...(o.canMarkPaid ? [] : [CORE_CAPTURE_LABEL]),
+  ];
+}

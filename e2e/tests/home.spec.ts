@@ -23,6 +23,24 @@ test("title: the shop's name and what it sells, in both languages (issue 800)", 
   await expect(page).toHaveTitle(/^\S.* \| বাংলাদেশে সিসিটিভি, সিকিউরিটি ও আইটি পণ্য$/);
 });
 
+test("service highlights show once: home has its trust strip, other pages the footer band (issue 841)", async ({
+  page,
+}) => {
+  for (const [path, strip, band] of [
+    ["/", "Our service", "Why shop with us"],
+    ["/bn", "আমাদের সেবা", "কেন আমাদের কাছ থেকে কিনবেন"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole("region", { name: strip })).toBeVisible();
+    // Hidden from everyone (display: none), screen readers included.
+    await expect(page.getByRole("region", { name: band })).toHaveCount(0);
+    await expect(page.locator("footer section").first()).toBeHidden();
+  }
+  await page.goto("/cart");
+  await expect(page.getByRole("region", { name: "Our service" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Why shop with us" })).toBeVisible();
+});
+
 test("category tiles link to category URLs", async ({ page }) => {
   test.skip(!mock, "needs categories");
   await page.goto("/bn");

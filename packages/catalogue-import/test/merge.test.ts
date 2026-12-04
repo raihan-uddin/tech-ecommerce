@@ -1,3 +1,6 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { buildSnapshot } from "../src/extract.ts";
 import {
@@ -9,6 +12,8 @@ import {
 } from "../src/merge.ts";
 import { renderReport } from "../src/report.ts";
 import { brands, categories, erpRow, placeholder, policy, research, snap } from "./fixtures.ts";
+
+const clientsDir = fileURLToPath(new URL("../../../clients", import.meta.url));
 
 const run = (over: Partial<MergeInputs> = {}) =>
   mergeCatalogue({
@@ -50,6 +55,57 @@ describe("owner decisions (3 Dec)", () => {
     expect(connector!.prices.cash).toBe(5);
     expect(connector!.metadata).toEqual({});
     expect(connector!.flags).toContain("decimal_price_not_metre");
+  });
+
+  // Issue 840: the ERP holds some per-metre rates without decimals. Each client's own rule
+  // (import.json `metreWholeAmount`) is checked against made-up amounts.
+  describe.each(
+    readdirSync(clientsDir)
+      .map((id) => join(clientsDir, id, "import/import.json"))
+      .filter((file) => existsSync(file))
+      .map((file) => JSON.parse(readFileSync(file, "utf8")).metreWholeAmount)
+      .filter(Boolean) as { namePattern: string; below: number }[],
+  )("whole-taka per-metre rule %#", ({ namePattern, below }) => {
+    const metreWhole = { name: new RegExp(namePattern, "i"), below };
+    const metre = (model_name: string, amount: number) =>
+      run({
+        products: [snap({ model_name, sell_price: `${amount}.00` })],
+        policy: { ...policy, metreWhole },
+      })[0]!.metadata;
+
+    it.each([
+      "UTP CAT 6 CABLE GREY",
+      "NETWORKING CABLE CAT-6 OUT DOOR",
+      "CAT6 305M UTP CABLE",
+      "CAT 5 CABLE",
+      "6 CORE FIBER CABLE",
+    ])("%s under the limit sells per metre", (name) => {
+      expect(metre(name, below - 1)).toEqual({ unit: "m", sell_by_length: true });
+    });
+
+    it.each([
+      "1M UTP CAT 6 PATCH CABLE",
+      "1METER CAT-6 PATCH CORD",
+      "CAT-6 CONNECTOR",
+      "CAT6A RJ45 SHIELDED CONNECTOR",
+      "SATA CABLE",
+      "HDMI CABLE 1.5M",
+      "DVR POWER CABLE",
+      "VIDEO BALLOON",
+    ])("%s stays per piece", (name) => {
+      expect(metre(name, 1)).toEqual({});
+    });
+
+    it("a box at a whole price stays per piece", () => {
+      expect(metre("UTP CAT 6 CABLE GREY", below)).toEqual({});
+      expect(metre("CAT 6 CABLE", 7100)).toEqual({});
+      expect(metre("FIBER MEDIA CONVERTER", 1850)).toEqual({});
+    });
+  });
+
+  it("without the whole-taka rule only decimal prices sell per metre", () => {
+    const [m] = run({ products: [snap({ model_name: "UTP CAT 6 CABLE", sell_price: "8.00" })] });
+    expect(m!.metadata).toEqual({});
   });
 
   it("excluded ERP categories are never published", () => {

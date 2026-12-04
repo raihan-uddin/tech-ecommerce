@@ -391,7 +391,7 @@ test("someone else's order is not found; signed out goes to login and back", asy
   await page.context().clearCookies();
   await page.goto("/account/orders?status=shipped");
   await page.waitForURL((u) => u.pathname === "/account/login");
-  expect(new URL(page.url()).searchParams.get("next")).toBe("/account/orders");
+  expect(new URL(page.url()).searchParams.get("next")).toBe("/account/orders?status=shipped");
 });
 
 test("/bn: dashboard, orders and order detail in Bangla with Latin digits", async ({
@@ -666,5 +666,41 @@ test("/bn profile without an email: no reset button, how to add one; signed out 
   await page.context().clearCookies();
   await page.goto("/account/addresses?add=1");
   await page.waitForURL((u) => u.pathname === "/account/login");
-  expect(new URL(page.url()).searchParams.get("next")).toBe("/account/addresses");
+  expect(new URL(page.url()).searchParams.get("next")).toBe("/account/addresses?add=1");
+});
+
+test("order detail: Download invoice streams the customer's own PDF by page locale", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const token = await customer(request, phone);
+  const order = await placeOrder(request, token);
+  const other = await customer(request, newPhone(), "Rahim");
+  const othersOrder = await placeOrder(request, other);
+
+  // Signed out: no PDF.
+  expect((await page.request.get(`/api/account/orders/${order.id}/invoice`)).status()).toBe(401);
+
+  await signIn(page, phone, `/account/orders/${order.id}`);
+  const link = page.locator("main").getByRole("link", { name: "Download invoice" });
+  await expect(link).toHaveAttribute("href", `/api/account/orders/${order.id}/invoice?locale=en`);
+  const en = await page.request.get((await link.getAttribute("href"))!);
+  expect(en.status()).toBe(200);
+  expect(en.headers()["content-type"]).toBe("application/pdf");
+  expect(en.headers()["content-disposition"]).toMatch(/^attachment; filename="invoice-/);
+  expect(en.headers()["cache-control"]).toContain("no-store");
+  expect(await en.text()).toContain(`mock invoice ${order.display_id} en`);
+
+  // Bangla page, Bangla invoice.
+  await page.goto(`/bn/account/orders/${order.id}`);
+  const bnLink = page.locator("main").getByRole("link", { name: "ইনভয়েস ডাউনলোড" });
+  const bn = await page.request.get((await bnLink.getAttribute("href"))!);
+  expect(await bn.text()).toContain(`mock invoice ${order.display_id} bn`);
+
+  // Someone else's order, and a malformed id, are 404.
+  expect((await page.request.get(`/api/account/orders/${othersOrder.id}/invoice`)).status()).toBe(
+    404,
+  );
+  expect((await page.request.get("/api/account/orders/a%20b/invoice")).status()).toBe(404);
 });

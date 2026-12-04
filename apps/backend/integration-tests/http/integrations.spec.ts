@@ -51,6 +51,8 @@ medusaIntegrationTestRunner({
           // Payment gateways ship switched off and without keys.
           expect.objectContaining({ slug: "sslcommerz", category: "payments", configured: false }),
           expect.objectContaining({ slug: "bkash", category: "payments", configured: false }),
+          expect.objectContaining({ slug: "pathao", configured: false }),
+          expect.objectContaining({ slug: "steadfast", configured: false }),
         ]);
         const one = await call("get", "/admin/integrations/email", headers);
         for (const res of [saved, list, one]) {
