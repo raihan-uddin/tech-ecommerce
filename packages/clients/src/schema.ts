@@ -77,6 +77,8 @@ export const clientSchema = z.strictObject({
         )
         .max(3)
         .default([]),
+      /** Subtitle under "Featured Products" (198:216); shown only when staff flagged products. */
+      featuredSubtitle: l10nText.optional(),
       /**
        * Hero A slides (Figma 198:8), up to 4, one slide tab each (198:20). Each promotes a category
        * of the catalogue by handle; its product photo and "Starting" price come from that category.

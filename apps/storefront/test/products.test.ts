@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   categoryRow,
   featured,
+  featuredSubtitle,
   inStockFirst,
   productStock,
   toCardProduct,
@@ -142,6 +143,14 @@ describe("ordering", () => {
     ];
     expect(categoryRow(list, 10).map((p) => p.id)).toEqual(["new-low", "old-in", "new-out"]);
     expect(categoryRow(list, 2).map((p) => p.id)).toEqual(["new-low", "old-in"]);
+  });
+
+  it("featured subtitle only when staff flagged a product in the row (issue 881)", () => {
+    const plain = mk("a", "in_stock", "2026-01-01");
+    const flagged = mk("b", "in_stock", "2026-01-01", false, true);
+    expect(featuredSubtitle([plain], "Preset", "Fallback")).toBeUndefined();
+    expect(featuredSubtitle([plain, flagged], "Preset", "Fallback")).toBe("Preset");
+    expect(featuredSubtitle([flagged], undefined, "Fallback")).toBe("Fallback");
   });
 });
 

@@ -22,6 +22,7 @@ import {
 import {
   categoryRow,
   featured,
+  featuredSubtitle,
   toCardProduct,
   type CardProduct,
   type ProductRecord,
@@ -267,8 +268,15 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   );
   // Every tab is rendered on the server (Tabs keeps inactive panels in the HTML, hidden), so the
   // cached page is the same for every visitor. Tabs without products are left out.
+  const featuredRow = featured(cards, FEATURED);
+  // "Hand-picked…" only when staff flagged products in the row (review of #951).
+  const subtitle = featuredSubtitle(
+    featuredRow,
+    site.featuredSubtitle ? pickL10n(site.featuredSubtitle, locale) : undefined,
+    t("featuredSubtitle"),
+  );
   const tabs = [
-    { id: "featured", label: t("all"), products: featured(cards, FEATURED) },
+    { id: "featured", label: t("all"), products: featuredRow },
     ...(data?.rows ?? []).flatMap((row): HomeTab[] => {
       const node = nodes.find((c) => c.id === row.id);
       return node
@@ -372,7 +380,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         <SectionTitle
           id="home-featured"
           title={t("featured")}
-          subtitle={t("featuredSubtitle")}
+          {...(subtitle ? { subtitle } : {})}
           {...(top ? { link: { href: href(top.path, locale), label: t("viewAll") } } : {})}
         />
         {data === null ? (

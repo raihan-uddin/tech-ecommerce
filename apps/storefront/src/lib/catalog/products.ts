@@ -178,6 +178,19 @@ export function featured(list: readonly CardProduct[], limit: number): CardProdu
   return inStockFirst(picked.slice(0, limit));
 }
 
+/**
+ * The featured row's subtitle (Figma 198:216, issue 881): only when a product in the row was
+ * flagged `featured` by staff, so "hand-picked" is true. `preset` (client.json
+ * `home.featuredSubtitle`) wins over the neutral `fallback`.
+ */
+export function featuredSubtitle(
+  row: readonly CardProduct[],
+  preset: string | undefined,
+  fallback: string,
+): string | undefined {
+  return row.some((p) => p.featured) ? preset || fallback : undefined;
+}
+
 /** A home category tab: indexable products of the category, in stock first, given order kept. */
 export function categoryRow(list: readonly CardProduct[], limit: number): CardProduct[] {
   return inStockFirst(list.filter((p) => !p.noindex)).slice(0, limit);
