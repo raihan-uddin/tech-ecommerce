@@ -27,7 +27,8 @@ const DEFAULT_KINDS = ["delivery", "warranty", "returns", "installation", "suppo
 
 /**
  * The highlights to show in `locale`. Admin saves each claim as `{ en, bn }` (settings schema):
- * a title only. Installation wording shows only for clients that install.
+ * a title only. Installation wording shows only for clients that install; the returns claim
+ * only when the shop has a return policy summary.
  */
 export function serviceHighlights(
   settings: BusinessSettings | null,
@@ -42,9 +43,12 @@ export function serviceHighlights(
         title: { [locale]: t(`${kind === "installation" ? "install" : kind}Title`) },
         text: { [locale]: t(`${kind === "installation" ? "install" : kind}Text`) },
       }));
+  // Returns are mentioned only when the shop has a return policy (admin: Support).
+  const returns = !!pickL10n(settings?.support?.return_policy_summary, locale)?.trim();
   return source
     .map((h): ServiceHighlight => ("title" in h ? h : { title: h }))
     .filter((h) => installation || h.kind !== "installation")
+    .filter((h) => returns || h.kind !== "returns")
     .map((h) => ({
       Icon: ICONS[h.kind ?? "warranty"],
       title: pickL10n(h.title, locale) ?? "",

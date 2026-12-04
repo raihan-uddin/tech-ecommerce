@@ -214,7 +214,7 @@ const blank = { en: "", bn: "" };
  * writes them only where a key is missing; after that the admin is the source.
  */
 export function defaultSettings(client: Client): ShopSettings {
-  const { contact, legal, social, tax } = client.seed;
+  const { contact, legal, social, tax, support } = client.seed;
   const addr = { building: "", floor: "", shop: "", area: "", postcode: "" };
   return {
     business: {
@@ -250,7 +250,12 @@ export function defaultSettings(client: Client): ShopSettings {
         bin: legal.bin ?? null,
         dbid: legal.dbid ?? null,
       },
-      support: { hours: "", return_policy_summary: blank },
+      support: {
+        hours: "",
+        return_policy_summary: support.returnPolicySummary
+          ? { en: support.returnPolicySummary.en, bn: support.returnPolicySummary.bn ?? "" }
+          : blank,
+      },
       highlights: [],
     },
     stock: { in_stock_min: 4 },
