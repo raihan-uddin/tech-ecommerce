@@ -35,6 +35,8 @@ export interface BusinessSettings {
   legal_name?: string;
   short_name?: string;
   tagline?: L10n;
+  /** The footer's about paragraph (Figma 3:204). Not in the settings schema yet: the tagline shows until it is. */
+  about?: L10n;
   hotline?: string;
   phones?: { label: string; number: string }[];
   whatsapp?: string;
@@ -69,7 +71,7 @@ export interface BusinessSettings {
 }
 
 export interface ServiceHighlight {
-  kind?: "delivery" | "warranty" | "installation" | "support";
+  kind?: "delivery" | "warranty" | "returns" | "installation" | "support";
   title: L10n;
   text?: L10n;
 }
@@ -106,7 +108,16 @@ export interface StorefrontSettings {
   tax?: { vat_rate_pct?: number; prices_include_tax?: boolean };
   /** Theme & Layout as published in admin (issue 353), or null; read with `siteTheme`. */
   theme?: unknown;
+  /**
+   * Online payment methods the shop has switched on, for the footer's "We accept" marks. Not sent
+   * by the backend yet: until it is, the footer shows cash on delivery and pay at showroom only.
+   */
+  payment_marks?: string[];
+  /** Name of the card gateway switched on (e.g. "SSLCOMMERZ"), for "secured by …". Not sent yet. */
+  payment_gateway?: string;
 }
+
+export type PaymentMark = "bkash" | "nagad" | "rocket" | "visa" | "mastercard" | "amex";
 
 /** Storefront settings, or null when the route is missing or Medusa is down (fees are hidden). */
 export async function getStorefrontSettings(): Promise<StorefrontSettings | null> {

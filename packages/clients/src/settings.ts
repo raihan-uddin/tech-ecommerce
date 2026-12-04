@@ -94,8 +94,8 @@ export const businessSettingsSchema = z.strictObject({
     dbid: nullable(z.string().max(60)),
   }),
   support: z.strictObject({ hours: z.string().max(120), return_policy_summary: text(600) }),
-  // Up to 4 short claims for the footer, e.g. "Official warranty" (Owner or Content & SEO).
-  highlights: z.array(text(60)).max(4),
+  // Up to 5 short claims for the service strips (Figma 3:154, 198:91), e.g. "Official warranty" (Owner or Content & SEO).
+  highlights: z.array(text(60)).max(5),
 });
 
 export const stockSettingsSchema = z.strictObject({
@@ -215,6 +215,8 @@ const blank = { en: "", bn: "" };
  */
 export function defaultSettings(client: Client): ShopSettings {
   const { contact, legal, social, tax } = client.seed;
+  // Absent when client.json is read without the schema defaults (backend tests).
+  const support = client.seed.support ?? {};
   const addr = { building: "", floor: "", shop: "", area: "", postcode: "" };
   return {
     business: {
@@ -250,7 +252,12 @@ export function defaultSettings(client: Client): ShopSettings {
         bin: legal.bin ?? null,
         dbid: legal.dbid ?? null,
       },
-      support: { hours: "", return_policy_summary: blank },
+      support: {
+        hours: "",
+        return_policy_summary: support.returnPolicySummary
+          ? { en: support.returnPolicySummary.en, bn: support.returnPolicySummary.bn ?? "" }
+          : blank,
+      },
       highlights: [],
     },
     stock: { in_stock_min: 4 },

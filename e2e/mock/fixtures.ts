@@ -143,6 +143,9 @@ export const storefront = {
   demand: { notify_me: true, product_requests: true },
   // 0 %: the shop charges no VAT, so no page mentions VAT (issue 627).
   tax: { vat_rate_pct: 0, prices_include_tax: true },
+  // Proposed field (issue 885): online methods switched on, for the footer's payment marks.
+  payment_marks: ["bkash", "nagad", "visa", "mastercard"],
+  payment_gateway: "SSLCOMMERZ",
 };
 
 export const settings = {
@@ -164,6 +167,13 @@ export const settings = {
     { day: "sat", open: "10:00", close: "20:00" },
     { day: "fri", closed: true },
   ],
-  social: { facebook: "https://facebook.example.com/sample" },
+  support: {
+    return_policy_summary: { en: "7-day replacement policy", bn: "7 দিনের রিপ্লেসমেন্ট পলিসি" },
+  },
+  social: {
+    facebook: "https://facebook.example.com/sample",
+    youtube: "https://youtube.example.com/sample",
+    instagram: "https://instagram.example.com/sample",
+  },
   legal: { trade_licence: "TRAD/0000", tin: "000000000000", bin: "", dbid: "DBID-0000" },
 };

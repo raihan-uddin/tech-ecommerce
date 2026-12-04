@@ -7,12 +7,19 @@ const titles = (list: ReturnType<typeof serviceHighlights>) => list.map((h) => h
 
 describe("serviceHighlights", () => {
   it("default copy until the store saves its own; installation only for clients that install", () => {
-    expect(titles(serviceHighlights(null, "en", true, t))).toEqual([
+    const policy = { support: { return_policy_summary: { en: "Our policy" } } };
+    expect(titles(serviceHighlights(policy, "en", true, t))).toEqual([
       "t:deliveryTitle",
       "t:warrantyTitle",
+      "t:returnsTitle",
       "t:installTitle",
       "t:supportTitle",
     ]);
+    // No return policy in admin: no returns promise (review of #946).
+    expect(titles(serviceHighlights(null, "en", true, t))).not.toContain("t:returnsTitle");
+    expect(
+      titles(serviceHighlights({ support: { return_policy_summary: { en: " " } } }, "en", true, t)),
+    ).not.toContain("t:returnsTitle");
     expect(titles(serviceHighlights({ highlights: [] }, "en", false, t))).not.toContain(
       "t:installTitle",
     );
