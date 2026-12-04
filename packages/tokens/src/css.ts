@@ -119,6 +119,8 @@ export function tailwindCss(): string {
     ["--spacing", "0.25rem"],
     ["--spacing-gutter", "var(--tn-gutter)"],
     ["--spacing-section", "var(--tn-section-gap)"],
+    // Step pitch on the order tracking timeline (F-27 252:50857). 66 px is off the 4 px grid.
+    ["--spacing-track-step", rem(66)],
   ];
   return (
     HEADER("Tailwind v4 theme") +

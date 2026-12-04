@@ -141,6 +141,17 @@ export interface TimelineStep {
 const first = (dates: (string | null)[]) => dates.filter((d): d is string => !!d).sort()[0] ?? null;
 
 /**
+ * Warranty months on an order line, from the product (`metadata.warranty`, same rule as the
+ * catalogue). Lines that do not carry the product have none: the page must not invent a term.
+ */
+export function lineWarrantyMonths(item: {
+  product?: { metadata?: Record<string, unknown> | null } | null;
+}): number | null {
+  const months = item.product?.metadata?.warranty;
+  return typeof months === "number" && Number.isFinite(months) && months > 0 ? months : null;
+}
+
+/**
  * Shipment timeline from what the backend records at launch (manual courier booking): placed,
  * handed to the courier, delivered; for store pickup: placed, ready, collected.
  */

@@ -12,19 +12,55 @@ import { href } from "../../../../../lib/catalog/categories.ts";
 import { hasContentPage } from "../../../../../lib/content.ts";
 import { addressLine, getBusinessSettings } from "../../../../../lib/data/settings.ts";
 import { paidOnline } from "../../../../../lib/order.ts";
-import { timeline, trackingStatus } from "../../../../../lib/orders.ts";
+import { lineWarrantyMonths, timeline, trackingStatus } from "../../../../../lib/orders.ts";
 import { routes } from "../../../../../lib/routes.ts";
 
 // Order detail with shipment timeline /account/orders/:id (#238; F-27 252:50857, M20 136:614):
 // status, the timeline the backend records at launch (placed, handed to the courier, delivered;
 // or ready / collected for store pickup), courier and tracking number per shipment (manual
 // courier booking, #624), items, address and payment. Someone else's order id is a 404. The invoice
-// PDF comes through /api/account/orders/:id/invoice (issue 789). Returns, reviews and courier ETA
-// are not available at launch.
+// PDF comes through /api/account/orders/:id/invoice (issue 789). Returns, reviews and a courier
+// ETA are not available at launch: the phone banner uses the status line, never a made-up date.
 
 type Props = PageProps<"/[locale]/account/orders/[id]">;
 
-const card = "rounded-card border border-line-default bg-surface-card p-5";
+const card = "rounded-card border border-line-default bg-surface-card";
+
+/** Desktop header actions, and the same pair as a phone bar above the bottom nav. */
+function OrderActions({
+  invoiceHref,
+  helpHref,
+  invoice,
+  help,
+  bar,
+}: {
+  invoiceHref: string;
+  helpHref: string | null;
+  invoice: string;
+  help: string;
+  bar?: boolean;
+}) {
+  const stretch = bar ? "min-h-11 flex-1" : undefined;
+  return (
+    <div
+      data-testid={bar ? "order-actions" : undefined}
+      className={
+        bar
+          ? "fixed inset-x-0 bottom-16 z-30 flex gap-3 border-t border-line-default bg-surface-card px-gutter py-2 md:hidden"
+          : "hidden flex-wrap gap-3 md:flex"
+      }
+    >
+      <ButtonLink href={invoiceHref} variant="secondary" download className={stretch}>
+        {invoice}
+      </ButtonLink>
+      {helpHref ? (
+        <ButtonLink href={helpHref} variant="secondary" className={stretch}>
+          {help}
+        </ButtonLink>
+      ) : null}
+    </div>
+  );
+}
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
@@ -39,8 +75,9 @@ export default async function OrderPage({ params }: Props) {
   setRequestLocale(locale);
   const path = `${routes.accountOrders}/${id}`;
   const customer = await requireCustomer(locale, path);
-  const [t, { order, tracking }, settings] = await Promise.all([
+  const [t, tPdp, { order, tracking }, settings] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
+    getTranslations({ locale, namespace: "pdp" }),
     getOrderDetail(locale, path, id),
     getBusinessSettings(),
   ]);
@@ -60,6 +97,8 @@ export default async function OrderPage({ params }: Props) {
   const shipping = order.shipping_total ?? 0;
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const ordersHref = href(routes.accountOrders, locale);
+  const invoiceHref = `/api/account/orders/${encodeURIComponent(id)}/invoice?locale=${locale}`;
+  const helpHref = hasContentPage("help", locale) ? href(routes.help, locale) : null;
 
   return (
     <AccountShell
@@ -68,41 +107,44 @@ export default async function OrderPage({ params }: Props) {
       active="orders"
       crumbs={[{ label: t("orders"), href: ordersHref }, { label: t("orderNumber", { number }) }]}
     >
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="flex flex-wrap items-center gap-3 text-h1 tabular-nums text-fg-primary">
-            {t("orderTitle", { number })}
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-h1 tabular-nums text-fg-primary">{t("orderTitle", { number })}</h1>
             <OrderStatusBadge status={status} label={t(`status.${status}`)} />
-          </h1>
+          </div>
           <p className="text-body text-fg-secondary">
             {t("placedOn", { date: formatDate(order.created_at, locale) })}
             {" · "}
             {payment}
           </p>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <ButtonLink
-            href={`/api/account/orders/${encodeURIComponent(id)}/invoice?locale=${locale}`}
-            variant="secondary"
-            download
-          >
-            {t("downloadInvoice")}
-          </ButtonLink>
-          {hasContentPage("contact", locale) ? (
-            <ButtonLink href={href(routes.contact, locale)} variant="secondary">
-              {t("needHelp")}
-            </ButtonLink>
-          ) : null}
-        </div>
+        <OrderActions
+          invoiceHref={invoiceHref}
+          helpHref={helpHref}
+          invoice={t("downloadInvoice")}
+          help={t("needHelp")}
+        />
       </header>
 
-      {status === "cancelled" ? <Alert variant="warning">{t("cancelledNotice")}</Alert> : null}
+      {status === "cancelled" ? (
+        <Alert variant="warning">{t("cancelledNotice")}</Alert>
+      ) : (
+        <p
+          data-testid="status-banner"
+          className="rounded-card bg-brand-primary px-4 py-3 text-body font-semibold text-brand-on-primary md:hidden"
+        >
+          {t(`statusLine.${status}`)}
+        </p>
+      )}
 
-      <section aria-labelledby="tracking" className={cx(card, "flex flex-col gap-4")}>
-        <h2 id="tracking" className="text-h3 text-fg-primary">
-          {t("tracking")}
-        </h2>
+      <section aria-labelledby="tracking" className={cx(card, "p-6")}>
         <TrackingTimeline
+          title={
+            <h2 id="tracking" className="text-h3 text-fg-primary">
+              {t("tracking")}
+            </h2>
+          }
           steps={steps}
           shipments={tracking.shipments}
           status={status}
@@ -117,32 +159,36 @@ export default async function OrderPage({ params }: Props) {
       >
         <h2
           id="items"
-          className="bg-surface-page px-5 py-3 text-body font-semibold text-fg-primary"
+          className="flex h-12 items-center bg-surface-page px-5 text-body font-semibold text-fg-primary"
         >
           {t("items", { count: items.length })}
         </h2>
         <ul className="flex flex-col divide-y divide-line-default px-5">
-          {items.map((i) => (
-            <li key={i.id} data-testid="order-item" className="flex items-center gap-4 py-4">
-              <CartThumb src={i.thumbnail ?? undefined} />
-              <p className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-body font-medium text-fg-primary">
-                  {i.product_title ?? i.title}
+          {items.map((i) => {
+            const months = lineWarrantyMonths(i);
+            return (
+              <li key={i.id} data-testid="order-item" className="flex min-h-21 items-center gap-4">
+                <CartThumb src={i.thumbnail ?? undefined} size="sm" />
+                <p className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-body font-medium text-fg-primary">
+                    {i.product_title ?? i.title}
+                  </span>
+                  <span className="text-caption text-fg-secondary">
+                    {t("qty", { count: i.quantity })}
+                    {months ? ` · ${tPdp("warrantyMonths", { months: String(months) })}` : null}
+                  </span>
+                </p>
+                <span className="text-body font-semibold tabular-nums text-fg-primary">
+                  {formatPrice(i.total ?? i.unit_price * i.quantity)}
                 </span>
-                <span className="text-caption text-fg-secondary">
-                  {t("qty", { count: i.quantity })}
-                </span>
-              </p>
-              <span className="text-body font-semibold tabular-nums text-fg-primary">
-                {formatPrice(i.total ?? i.unit_price * i.quantity)}
-              </span>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       </section>
 
-      <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
-        <section aria-labelledby="address" className={cx(card, "flex flex-col gap-2")}>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <section aria-labelledby="address" className={cx(card, "flex h-full flex-col gap-2 p-5")}>
           <h2 id="address" className="text-h3 text-fg-primary">
             {pickup ? t("pickupAt") : t("deliveryAddress")}
           </h2>
@@ -153,7 +199,7 @@ export default async function OrderPage({ params }: Props) {
             {pickup ? showroom : a ? storedAddressText(a, locale) : null}
           </p>
         </section>
-        <section aria-labelledby="payment" className={cx(card, "flex flex-col gap-2")}>
+        <section aria-labelledby="payment" className={cx(card, "flex h-full flex-col gap-2 p-5")}>
           <h2 id="payment" className="text-h3 text-fg-primary">
             {t("payment")}
           </h2>
@@ -179,6 +225,15 @@ export default async function OrderPage({ params }: Props) {
           </dl>
         </section>
       </div>
+      {/* Clears the phone bar, which sits above the bottom nav (h-16). */}
+      <div aria-hidden className="h-16 md:hidden" />
+      <OrderActions
+        bar
+        invoiceHref={invoiceHref}
+        helpHref={helpHref}
+        invoice={t("downloadInvoice")}
+        help={t("needHelp")}
+      />
     </AccountShell>
   );
 }
