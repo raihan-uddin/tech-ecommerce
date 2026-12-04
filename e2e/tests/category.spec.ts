@@ -105,10 +105,13 @@ test("changing the sort submits the form and keeps allowlisted params only", asy
   await expect(page.getByLabel("Sort by")).toHaveValue("price_asc");
 });
 
-// Issue 762. The mock has the launch store's nine top categories, each with a menu arrow.
-test("desktop: the category bar is one row at 1440 and 1280", async ({ page, isMobile }) => {
+// Issues 762 and 877. The mock has the launch store's nine top categories, each with a menu arrow.
+test("desktop: the category bar is one row, edge to edge, from 1024 up", async ({
+  page,
+  isMobile,
+}) => {
   test.skip(isMobile, "desktop header");
-  for (const width of [1440, 1280]) {
+  for (const width of [1440, 1280, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/cctv-camera/ip-camera");
     const tops = await page
@@ -119,6 +122,19 @@ test("desktop: the category bar is one row at 1440 and 1280", async ({ page, isM
       .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     expect(tops).toHaveLength(9);
     expect(new Set(tops).size, `rows at ${width}`).toBe(1);
+    // No sideways scroll, and the last item ends at the content's right edge.
+    const [scroll, right, end] = await page.evaluate(() => {
+      const list = document.querySelector("#category-nav > ul")!;
+      const last = list.querySelector(":scope > li:last-child")!;
+      const pad = parseFloat(getComputedStyle(list).paddingRight);
+      return [
+        document.documentElement.scrollWidth - innerWidth,
+        Math.round(last.getBoundingClientRect().right),
+        Math.round(list.getBoundingClientRect().right - pad),
+      ];
+    });
+    expect(scroll, `sideways scroll at ${width}`).toBe(0);
+    expect(right, `last item at ${width}`).toBe(end);
   }
 });
 
