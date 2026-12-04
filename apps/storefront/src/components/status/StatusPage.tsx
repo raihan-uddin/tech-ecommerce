@@ -85,7 +85,7 @@ export function StatusPage({
             type="search"
             required
             placeholder={searchPlaceholder}
-            className="min-w-0 flex-1 bg-transparent text-body-lg text-fg-primary outline-none placeholder:text-fg-muted"
+            className="h-full min-w-0 flex-1 self-stretch bg-transparent text-body-lg text-fg-primary outline-none placeholder:text-fg-muted"
           />
         </div>
       </form>
@@ -103,7 +103,7 @@ export function StatusPage({
           <li key={link.href} className={link.desktopOnly ? "hidden md:list-item" : undefined}>
             <a
               href={link.href}
-              className="inline-flex min-h-9 items-center rounded-full border border-line-default bg-surface-card px-4 text-body text-fg-secondary hover:border-line-strong hover:text-fg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+              className="inline-flex min-h-11 items-center rounded-full border border-line-default bg-surface-card px-4 text-body text-fg-secondary hover:border-line-strong hover:text-fg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:min-h-9"
             >
               {link.label}
             </a>
