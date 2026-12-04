@@ -224,10 +224,10 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     "tap-target rounded-badge bg-brand-primary-soft px-2 py-0.75 text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
     phoneChip,
   );
-  // Tablet grid cells (see the section below): the photo beside rows 1 to 6; blocks the tablet
-  // frame does not draw go full width under the two columns, after the Key features card.
+  // Tablet grid cells (see the section below): the photo beside rows 1 to 6; the blocks after
+  // the buttons go full width under the two columns, in their HTML order.
   const galleryCell = "md:max-lg:col-start-1 md:max-lg:row-start-1 md:max-lg:row-span-6";
-  const below = "md:max-lg:order-2 md:max-lg:col-span-2";
+  const below = "md:max-lg:col-span-2";
   // Key features: inside the info column on desktop (198:3384), a card of its own below it.
   const features = (className: string) =>
     p.features.length ? (
@@ -460,8 +460,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   </p>
                 ) : null}
               </div>
-              {/* The price boxes: desktop in place; on tablets below the two columns. */}
-              <div className={cx("flex flex-col gap-1 max-md:hidden", below)}>
+              {/* The price boxes: desktop only (TT-03 and TM-03 have none). */}
+              <div className="hidden flex-col gap-1 lg:flex">
                 <PriceBoxes
                   cash={p.price}
                   card={p.card}
@@ -654,7 +654,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
 
           {/* Phone and tablet: Key features in its own full-width card (TT-03 255:33062). */}
           {features(
-            "flex flex-col gap-2 rounded-card-phone border border-line-default bg-surface-card p-4 md:max-lg:order-1 md:max-lg:col-span-2 lg:hidden",
+            "flex flex-col gap-2 rounded-card-phone border border-line-default bg-surface-card p-4 md:max-lg:col-span-2 lg:hidden",
           )}
 
           {siteTheme(storefront?.theme).flags.installation ? (
