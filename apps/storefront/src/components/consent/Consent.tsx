@@ -141,6 +141,9 @@ export function Consent({
             "max-md:[body:has([data-sticky-cta])_&]:bottom-[calc(--spacing(18)+env(safe-area-inset-bottom))]",
             // Tablet and desktop: above the product page's sticky buy bar (h-18) while it shows.
             "md:[body:has([data-sticky-buy])_&]:bottom-18",
+            // Tablets, out-of-stock product: above its always-on bar (S-07 252:16522), which is
+            // 86 px: 1 border + 12 + the 49 px outlined button + 24.
+            "md:max-lg:[body:has([data-sticky-oos])_&]:bottom-21.5",
           )}
         >
           {/* Same box as the page content, so the card lines up with it at every width (issue 870). */}

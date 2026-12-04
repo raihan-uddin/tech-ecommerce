@@ -1,11 +1,14 @@
 "use client";
 
 import { Button } from "@technova/ui";
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
-/** One-tap "Add" (quantity 1) for the similar-in-stock rows (S-02 235:10526). */
+/**
+ * One-tap "Add" (quantity 1) for the similar-in-stock rows (S-02 235:10534: 66 x 44). On tablets
+ * the list is a row of cards and the button fills its card (S-07 252:16488).
+ */
 export function QuickAdd({
   variantId,
   label,
@@ -13,7 +16,7 @@ export function QuickAdd({
   ariaLabel,
 }: {
   variantId: string;
-  label: string;
+  label: ReactNode;
   addedLabel: string;
   /** "Add {title} to cart": the visible "Add" alone is ambiguous in a list. */
   ariaLabel: string;
@@ -22,10 +25,17 @@ export function QuickAdd({
     status: "idle",
   });
   return (
-    <form action={action} className="relative shrink-0">
+    <form action={action} className="relative shrink-0 md:max-lg:mt-auto">
       <input type="hidden" name="variant_id" value={variantId} />
       <input type="hidden" name="quantity" value="1" />
-      <Button type="submit" loading={pending} aria-label={ariaLabel}>
+      <Button
+        type="submit"
+        size="cta-sm"
+        // 66 wide as drawn, whatever the label's glyphs measure.
+        className="min-w-16.5 md:max-lg:w-full"
+        loading={pending}
+        aria-label={ariaLabel}
+      >
         {state.status === "added" ? addedLabel : label}
       </Button>
       <span role="status" className="sr-only">

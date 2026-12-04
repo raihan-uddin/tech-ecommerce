@@ -262,8 +262,9 @@ export function RequestProductBox({
 /**
  * Out-of-stock buy box (S-02 235:10507): Notify me (inline form) and Request this product
  * (modal), then the similar-in-stock list (`children`). Phones get both actions in a sticky bar
- * above the bottom navigation (S-05). `notify` and `request` are the shop's demand switches
- * (admin settings): an action that is off is not shown.
+ * (S-05); tablets get the stock state and price with both actions in a bar that is always there
+ * (S-07 252:16522). `notify` and `request` are the shop's demand switches (admin settings): an
+ * action that is off is not shown.
  */
 export function OutOfStockPanel({
   variantId,
@@ -271,6 +272,8 @@ export function OutOfStockPanel({
   notify = true,
   request = true,
   sticky,
+  status,
+  price,
   children,
 }: {
   variantId: string;
@@ -279,6 +282,9 @@ export function OutOfStockPanel({
   request?: boolean;
   /** Photo and name for the desktop sticky bar. */
   sticky: StickyProduct;
+  /** "Out of stock" and the formatted price, for the tablet bar. */
+  status: string;
+  price?: string;
   children?: ReactNode;
 }) {
   const t = useTranslations("stock");
@@ -306,23 +312,28 @@ export function OutOfStockPanel({
     <>
       <div
         ref={panel}
-        // Tablets (TT-03 layout): in the right column, where the buy buttons would be.
-        className="flex flex-col gap-3.5 rounded-xl border border-line-strong bg-surface-card p-5 md:max-lg:col-start-2 md:max-lg:row-start-5"
+        // Tablets (S-07 252:16473): in the right column, where the buy buttons would be; the
+        // title alone, padding 16.
+        className="flex flex-col gap-3.5 rounded-card-phone border border-line-strong bg-surface-card p-5 md:max-lg:col-start-2 md:max-lg:row-start-5 md:max-lg:gap-2.5 md:max-lg:p-4"
       >
         <div className="flex items-center gap-3">
-          <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-primary-soft text-brand-primary-text">
-            <IconBell size={20} />
+          <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-primary-soft text-brand-primary-text md:max-lg:hidden">
+            <IconBell size={22} />
           </span>
-          <div className="flex flex-col gap-0.5">
-            <p className="text-h4 text-fg-primary">{t("outTitle")}</p>
-            {outText ? <p className="text-body text-fg-secondary">{outText}</p> : null}
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <p className="text-h3 leading-6.25 font-bold text-fg-primary md:max-lg:text-body-lg md:max-lg:leading-5.5">
+              {t("outTitle")}
+            </p>
+            {outText ? (
+              <p className="text-body text-fg-secondary md:max-lg:hidden">{outText}</p>
+            ) : null}
           </div>
         </div>
         {notifyOpen || !notify ? null : (
           <Button
             block
-            size="lg"
-            icon={<IconBell size={18} />}
+            size="cta"
+            icon={<IconBell size={18} className="size-4.25 md:max-lg:hidden" />}
             aria-expanded={false}
             aria-controls={regionId}
             onClick={showNotify}
@@ -338,18 +349,20 @@ export function OutOfStockPanel({
             variantId={variantId}
             product={product}
             alsoNotify={notify}
-            buttonProps={{ block: true, size: "lg" }}
+            buttonProps={{ block: true, size: "cta" }}
           >
-            {/* Long label: wrap on phones instead of widening the page. */}
-            <span className="whitespace-normal">{t("requestCta")}</span>
+            {/* Long label: wrap on phones instead of widening the page. Tablets: the short one. */}
+            <span className="whitespace-normal md:max-lg:hidden">{t("requestCta")}</span>
+            <span className="hidden md:max-lg:inline">{t("requestTitle")}</span>
           </RequestProductButton>
         ) : null}
       </div>
       {children}
 
       {notify ? (
-        // Desktop: Notify me in the sticky bar instead of the buy buttons (issue 176).
-        <StickyBuyBar anchor={panel} product={sticky}>
+        // Desktop: Notify me in the sticky bar instead of the buy buttons (issue 176). Tablets
+        // have the always-on bar below.
+        <StickyBuyBar anchor={panel} product={sticky} desktopOnly>
           <Button className="shrink-0" icon={<IconBell size={18} />} onClick={showNotify}>
             {t("notifyShort")}
           </Button>
@@ -383,6 +396,39 @@ export function OutOfStockPanel({
           ) : null}
         </div>
       ) : null}
+
+      {notify || request ? (
+        // Tablets (S-07 252:16522): stock state and price, then Request and Notify me.
+        // `data-sticky-oos`: the cookie banner sits above this bar (Consent.tsx).
+        <div
+          data-sticky-oos
+          className="fixed inset-x-0 bottom-0 z-30 hidden items-center gap-3 border-t border-line-default bg-surface-card px-gutter pt-3 pb-[max(--spacing(6),env(safe-area-inset-bottom))] md:max-lg:flex"
+        >
+          <p className="flex min-w-0 flex-1 flex-col">
+            <span className="text-caption font-semibold text-status-danger-text">{status}</span>
+            {price ? (
+              <span className="text-price font-extrabold text-fg-primary tabular-nums">
+                {price}
+              </span>
+            ) : null}
+          </p>
+          {request ? (
+            <RequestProductButton
+              variantId={variantId}
+              product={product}
+              alsoNotify={notify}
+              buttonProps={{ size: "cta" }}
+            >
+              {t("requestShort")}
+            </RequestProductButton>
+          ) : null}
+          {notify ? (
+            <Button size="cta" onClick={showNotify}>
+              {t("notifyShort")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
     </>
   );
 }
@@ -396,7 +442,7 @@ export function NothingSimilar({
 }: Pick<RequestProductProps, "variantId" | "product" | "alsoNotify"> & { request?: boolean }) {
   const t = useTranslations("stock");
   return (
-    <div className="flex flex-col items-center gap-2 rounded-xl border border-line-default bg-surface-card p-5 text-center">
+    <div className="flex flex-col items-center gap-2 rounded-xl border border-line-default bg-surface-card p-5 text-center md:max-lg:col-span-2">
       <IconPackage size={24} className="text-fg-muted" />
       <p className="text-body font-semibold text-fg-primary">{t("nothingSimilar")}</p>
       {request ? (
