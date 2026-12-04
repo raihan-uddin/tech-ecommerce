@@ -131,8 +131,8 @@ function SearchForm({
 /**
  * Desktop category bar with a mega menu per top category (F-07b 252:44870). SSR links, CSS open.
  * As the master header (45:16830): items spread edge to edge over a 3 px brand line, 50 px high.
- * Always one row: below 1280 the text is a step smaller and the arrows are hidden, so the launch
- * category list fits from 1024 up.
+ * Below 1280 the text is a step smaller and the arrows are hidden, so the launch category list is
+ * one row from 1024 up. A longer list wraps to a second row rather than run off the page.
  */
 function CategoryBar({
   locale,
@@ -151,7 +151,7 @@ function CategoryBar({
     >
       <ul
         className={cx(
-          "relative mx-auto flex max-w-page items-center justify-between px-gutter pb-0.75",
+          "relative mx-auto flex max-w-page flex-wrap items-center justify-between px-gutter pb-0.75",
           // The 3 px line under every item in Figma, drawn once across the content width.
           "after:absolute after:inset-x-gutter after:bottom-0 after:h-0.75 after:bg-brand-primary",
         )}
