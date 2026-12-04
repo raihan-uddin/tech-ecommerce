@@ -203,6 +203,24 @@ export function sharedSpecs(
     .slice(0, limit);
 }
 
+/**
+ * The green line under a similar product, or null when the two share nothing: "Same brand" when
+ * the brand is the same, then the shared key specs ("Same brand · 2MP"); without the brand,
+ * "Same 2MP · 2.8 mm". `text` carries the two translated phrases.
+ */
+export function similarReason(
+  self: Pick<ProductDetail, "brand" | "keySpecs">,
+  other: Pick<ProductRecord, "brand" | "metadata">,
+  limit: number,
+  text: { sameBrand: string; sameSpecs: (specs: string) => string },
+): string | null {
+  const specs = sharedSpecs(self.keySpecs, keySpecs(other), limit);
+  if (self.brand && other.brand?.handle === self.brand.handle) {
+    return [text.sameBrand, ...specs].join(" · ");
+  }
+  return specs.length ? text.sameSpecs(specs.join(" · ")) : null;
+}
+
 export function toProductDetail(p: ProductDetailRecord, locale: Locale): ProductDetail {
   const card = toCardProduct(p);
   const meta = p.metadata ?? {};

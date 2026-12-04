@@ -7,6 +7,7 @@ import {
   seoName,
   sharedSpecs,
   similarInStock,
+  similarReason,
   specRows,
   toProductDetail,
   type ProductDetailRecord,
@@ -359,5 +360,31 @@ describe("keySpecs and sharedSpecs (the reason line under a similar product)", (
     ).toEqual(["2.8 mm", "Audio", "Channels 8"]);
     expect(sharedSpecs(self, { Resolution: "4MP" }, 5)).toEqual([]);
     expect(sharedSpecs(self, self, 2)).toEqual(["2MP", "2.8 mm"]);
+  });
+});
+
+describe("similarReason", () => {
+  const text = { sameBrand: "Same brand", sameSpecs: (specs: string) => `Same ${specs}` };
+  const self = {
+    brand: { name: "Dahua", handle: "dahua" },
+    keySpecs: { Resolution: "2MP", Lens: "2.8 mm" },
+  };
+  const other = (brand: string, key_specs: Record<string, string>) => ({
+    brand: { handle: brand },
+    metadata: { key_specs },
+  });
+
+  it("same brand: says so, then the shared specs", () => {
+    expect(similarReason(self, other("dahua", { Resolution: "2MP", Lens: "4 mm" }), 2, text)).toBe(
+      "Same brand · 2MP",
+    );
+    expect(similarReason(self, other("dahua", {}), 2, text)).toBe("Same brand");
+  });
+
+  it("another brand: only the shared specs, or no line at all", () => {
+    expect(similarReason(self, other("uniview", { Lens: "2.8 mm" }), 2, text)).toBe("Same 2.8 mm");
+    expect(similarReason(self, other("uniview", { Lens: "4 mm" }), 2, text)).toBeNull();
+    // No brand on either side is not "the same brand".
+    expect(similarReason({ ...self, brand: null }, { metadata: null }, 2, text)).toBeNull();
   });
 });

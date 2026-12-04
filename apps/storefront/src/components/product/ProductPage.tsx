@@ -29,11 +29,10 @@ import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import {
   canAddToCart,
-  keySpecs,
   productJsonLd,
   seoName,
-  sharedSpecs,
   similarInStock,
+  similarReason,
   toProductDetail,
   type ProductDetail,
 } from "../../lib/catalog/product-detail.ts";
@@ -132,32 +131,20 @@ function jsonLd(data: unknown) {
   );
 }
 
-/** What a similar product really shares with this one: the brand, and equal key specs. */
-interface Shared {
-  brand: boolean;
-  specs: string[];
-}
-
-/** Similar products in stock and, by product id, what each shares with `p` (the reason line). */
+/** Similar products in stock and, by product id, their records (for the reason line). */
 async function loadSimilar(p: ProductDetail) {
   const categoryId = p.categoryIds[0];
-  if (!categoryId) return { similar: [], shared: new Map<string, Shared>() };
+  if (!categoryId) return { similar: [], records: new Map<string, ProductRecord>() };
   const res = await listProducts({
     categoryIds: [categoryId],
     limit: SIMILAR_POOL,
     withBrand: true,
   });
   const products: ProductRecord[] = res.products;
-  const shared = new Map(
-    products.map((r): [string, Shared] => [
-      r.id,
-      {
-        brand: Boolean(p.brand) && r.brand?.handle === p.brand?.handle,
-        specs: sharedSpecs(p.keySpecs, keySpecs(r), SHARED_SPECS),
-      },
-    ]),
-  );
-  return { similar: similarInStock(products.map(toCardProduct), p, SIMILAR_SHOWN), shared };
+  return {
+    similar: similarInStock(products.map(toCardProduct), p, SIMILAR_SHOWN),
+    records: new Map(products.map((r) => [r.id, r])),
+  };
 }
 
 function Line({ icon, title, text }: { icon: ReactNode; title: ReactNode; text?: ReactNode }) {
@@ -176,7 +163,7 @@ function Line({ icon, title, text }: { icon: ReactNode; title: ReactNode; text?:
 
 export async function ProductPage({ found, locale }: { found: Found; locale: Locale }) {
   const { product: p, tree } = found;
-  const [t, tProduct, tCommon, tStock, messages, business, storefront, { similar, shared }] =
+  const [t, tProduct, tCommon, tStock, messages, business, storefront, { similar, records }] =
     await Promise.all([
       getTranslations({ locale, namespace: "pdp" }),
       getTranslations({ locale, namespace: "product" }),
@@ -218,10 +205,13 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     amount === undefined ? undefined : amount === 0 ? t("free") : formatPrice(amount);
   // The green line under a similar product: facts both products share, or nothing.
   const reason = (id: string) => {
-    const s = shared.get(id);
-    if (!s) return null;
-    if (s.brand) return [tStock("sameBrand"), ...s.specs].join(" · ");
-    return s.specs.length ? tStock("sameSpecs", { specs: s.specs.join(" · ") }) : null;
+    const other = records.get(id);
+    return other
+      ? similarReason(p, other, SHARED_SPECS, {
+          sameBrand: tStock("sameBrand"),
+          sameSpecs: (specs) => tStock("sameSpecs", { specs }),
+        })
+      : null;
   };
   const total = p.images.length;
   const specsId = "product-specs";
