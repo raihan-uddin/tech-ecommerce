@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listClients, loadClient } from "../src/index.ts";
+import { listClients, loadClient, loadPalettes } from "../src/index.ts";
 import {
   bdMobile,
   businessSettingsSchema,
@@ -73,5 +73,30 @@ describe("shop settings schemas (#367)", () => {
     expect(v({ pathao: "https://track.example.test/p" })).toBe(false);
     expect(v({ unknown_courier: ok })).toBe(false);
     expect(v({ other: ok })).toBe(false);
+  });
+
+  it.each(listClients())("%s theme: the default is the client's own palette and look", (id) => {
+    const client = loadClient(id);
+    const theme = defaultSettings(client).theme;
+    expect(theme).toEqual({
+      palette: client.theme.preset,
+      flags: { installation: client.features.installation, shopper_dark_mode: false },
+    });
+    // The default palette is one of the client's designed palettes, listed first.
+    expect(loadPalettes(id)[0]!.id).toBe(theme.palette);
+  });
+
+  it("theme: curated options only, unknown flags and free colours rejected", () => {
+    const base = defaultSettings(loadClient(listClients()[0])).theme;
+    const ok = (patch: object) => validateSetting("theme", { ...base, ...patch }).ok;
+    expect(ok({})).toBe(true);
+    // Not designed yet, so not a switch: corners, card style, heading font.
+    expect(ok({ radius: "soft" })).toBe(false);
+    expect(ok({ card_style: "flat" })).toBe(false);
+    expect(ok({ heading_font: "poppins" })).toBe(false);
+    expect(ok({ palette: "rgb(1,2,3)" })).toBe(false);
+    expect(ok({ primary: "red" })).toBe(false);
+    expect(ok({ flags: { ...base.flags, wishlist: true } })).toBe(false);
+    expect(ok({ flags: { installation: true } })).toBe(false);
   });
 });

@@ -78,6 +78,9 @@ importers:
       '@technova/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@technova/tokens':
+        specifier: workspace:*
+        version: link:../../packages/tokens
       '@types/jest':
         specifier: 29.5.14
         version: 29.5.14

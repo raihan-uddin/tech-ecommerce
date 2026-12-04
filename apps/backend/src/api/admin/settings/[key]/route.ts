@@ -1,6 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../lib/audit/actor";
+import { loadPalettes } from "../../../../lib/client";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { isSettingKey, validateSetting } from "../../../../lib/settings/schemas";
 import { refreshStockStates } from "../../../../lib/stock-refresh";
@@ -9,7 +10,7 @@ import type ShopSettingsModuleService from "../../../../modules/shop-settings/se
 import { updateShopSettingWorkflow } from "../../../../workflows/settings/update-shop-setting";
 
 /** Keys whose change the storefront shows (header, footer, checkout): revalidate `settings`. */
-const STOREFRONT_KEYS = new Set(["business", "stock", "demand", "checkout", "tax"]);
+const STOREFRONT_KEYS = new Set(["business", "stock", "demand", "checkout", "tax", "theme"]);
 
 function settingKey(req: MedusaRequest): string {
   const key = req.params.key!;
@@ -32,12 +33,18 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
  * POST /admin/settings/:key {value} (#367, #627): the whole value, validated by the key's schema
  * (400 with readable errors), saved and audited in one workflow. `tax` is Owner only and keeps
  * Medusa's VAT rate in sync; `business` highlights may also be changed by Content & SEO.
+ * `theme` (issue 353) needs `theme.edit` + `theme.publish` and is live on the shop at once.
  */
 export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaResponse) {
   const key = settingKey(req);
   const check = validateSetting(key, req.body?.value);
   if (!check.ok) {
     res.status(400).json({ type: "invalid_data", message: check.error });
+    return;
+  }
+  // Theme: only a palette designed for this client (clients/<id>/theme.json) can be published.
+  if (key === "theme" && !(await loadPalettes()).some((p) => p.id === check.value.palette)) {
+    res.status(400).json({ type: "invalid_data", message: "palette: not one of this shop's" });
     return;
   }
   const { result } = await updateShopSettingWorkflow(req.scope).run({

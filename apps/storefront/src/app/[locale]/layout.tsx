@@ -6,11 +6,14 @@ import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import type { ReactElement } from "react";
 import { Consent } from "../../components/consent/Consent.tsx";
+import { AppearanceSwitch } from "../../components/shell/AppearanceSwitch.tsx";
 import { Footer } from "../../components/shell/Footer.tsx";
 import { Header } from "../../components/shell/Header.tsx";
 import { LocaleSwitch } from "../../components/shell/LocaleSwitch.tsx";
 import { BottomNav, MobileMenu } from "../../components/shell/MobileNav.tsx";
+import { appearanceProps, withTheme } from "../../components/shell/ThemeCss.tsx";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree } from "../../lib/catalog/categories.ts";
 import { listCategories } from "../../lib/data/categories.ts";
@@ -19,6 +22,7 @@ import { getBusinessSettings, getStorefrontSettings, ownL10n } from "../../lib/d
 import { routes } from "../../lib/routes.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { site, siteUrl } from "../../lib/site.ts";
+import { siteTheme } from "../../lib/theme.ts";
 
 const MENU_ID = "mobile-menu";
 const logo = logoSetFrom(site.logos, "/brand/", site.logo);
@@ -78,86 +82,101 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     ]);
   // GA4 id from admin Integrations (#549): no id = no banner and no tag.
   const ga4 = storefront?.analytics?.ga4_measurement_id ?? null;
+  const theme = siteTheme(storefront?.theme);
   const tree = buildCategoryTree(categories, locale);
   const hotline = settings?.hotline;
   const switchProps = { locales: routing.locales, current: locale, label: t("language") };
+  // Shopper dark mode (issue 360) sits beside the language switch, only when the shop allows it.
+  // Otherwise the slot holds the language switch alone, exactly as before.
+  const withDarkSwitch = (localeSwitch: ReactElement) =>
+    theme.flags.shopper_dark_mode ? (
+      <>
+        <AppearanceSwitch label={tHeader("darkMode")} />
+        {localeSwitch}
+      </>
+    ) : (
+      localeSwitch
+    );
 
   return (
-    <html lang={locale} data-theme={site.theme} data-appearance={site.appearance}>
-      <body className="min-h-dvh pb-16 lg:pb-0">
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface-card focus:p-2 focus:text-fg-primary"
-        >
-          {t("skipToContent")}
-        </a>
-        {/* Only the strings client components need are sent to the browser (error boundary, the
-            header's cart count). */}
-        <NextIntlClientProvider
-          messages={{
-            error: messages.error,
-            header: {
-              cartCountOne: messages.header.cartCountOne,
-              cartCountMany: messages.header.cartCountMany,
-              cartItemsOne: messages.header.cartItemsOne,
-              cartItemsMany: messages.header.cartItemsMany,
-            },
-          }}
-        >
-          <Header
-            locale={locale}
-            t={tHeader}
-            name={site.name}
-            logo={logo}
-            categories={tree}
-            hotline={hotline}
-            tagline={ownL10n(settings?.tagline, locale)}
-            builder={site.features.packageBuilder}
-            menuDialogId={MENU_ID}
-            localeSwitch={<LocaleSwitch {...switchProps} />}
-          />
-          {children}
-          <Footer
-            locale={locale}
-            t={tFooter}
-            days={tDays}
-            name={site.name}
-            logo={logo}
-            categories={tree}
-            settings={settings}
-            installation={site.features.installation}
-            year={new Date().getFullYear()}
-            cookieSettings={ga4 ? tConsent("settings") : undefined}
-          />
-          <MobileMenu
-            id={MENU_ID}
-            locale={locale}
-            t={tHeader}
-            categories={tree}
-            hotline={hotline}
-            languageLabel={t("language")}
-            localeSwitch={<LocaleSwitch {...switchProps} variant="pills" />}
-          />
-          <BottomNav
-            locale={locale}
-            t={tHeader}
-            homeLabel={t("home")}
-            menuDialogId={MENU_ID}
-            builder={site.features.packageBuilder}
-          />
-          <Consent
-            measurementId={ga4}
-            privacyHref={href(routes.privacy, locale)}
-            labels={{
-              label: tConsent("label"),
-              text: tConsent("text"),
-              privacy: tConsent("privacy"),
-              accept: tConsent("accept"),
-              reject: tConsent("reject"),
+    <html lang={locale} data-theme={theme.palette} {...appearanceProps(theme, site.appearance)}>
+      {withTheme(
+        theme,
+        <body className="min-h-dvh pb-16 lg:pb-0">
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface-card focus:p-2 focus:text-fg-primary"
+          >
+            {t("skipToContent")}
+          </a>
+          {/* Only the strings client components need are sent to the browser (error boundary, the
+              header's cart count). */}
+          <NextIntlClientProvider
+            messages={{
+              error: messages.error,
+              header: {
+                cartCountOne: messages.header.cartCountOne,
+                cartCountMany: messages.header.cartCountMany,
+                cartItemsOne: messages.header.cartItemsOne,
+                cartItemsMany: messages.header.cartItemsMany,
+              },
             }}
-          />
-        </NextIntlClientProvider>
-      </body>
+          >
+            <Header
+              locale={locale}
+              t={tHeader}
+              name={site.name}
+              logo={logo}
+              categories={tree}
+              hotline={hotline}
+              tagline={ownL10n(settings?.tagline, locale)}
+              builder={site.features.packageBuilder}
+              menuDialogId={MENU_ID}
+              localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} />)}
+            />
+            {children}
+            <Footer
+              locale={locale}
+              t={tFooter}
+              days={tDays}
+              name={site.name}
+              logo={logo}
+              categories={tree}
+              settings={settings}
+              installation={theme.flags.installation}
+              year={new Date().getFullYear()}
+              cookieSettings={ga4 ? tConsent("settings") : undefined}
+            />
+            <MobileMenu
+              id={MENU_ID}
+              locale={locale}
+              t={tHeader}
+              categories={tree}
+              hotline={hotline}
+              languageLabel={t("language")}
+              localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} variant="pills" />)}
+            />
+            <BottomNav
+              locale={locale}
+              t={tHeader}
+              homeLabel={t("home")}
+              menuDialogId={MENU_ID}
+              builder={site.features.packageBuilder}
+            />
+            <Consent
+              measurementId={ga4}
+              privacyHref={href(routes.privacy, locale)}
+              labels={{
+                label: tConsent("label"),
+                text: tConsent("text"),
+                privacy: tConsent("privacy"),
+                accept: tConsent("accept"),
+                reject: tConsent("reject"),
+              }}
+            />
+          </NextIntlClientProvider>
+        </body>,
+      )}
     </html>
   );
 }

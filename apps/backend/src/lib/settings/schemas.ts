@@ -12,6 +12,7 @@ export const SETTING_KEYS = [
   "tax",
   "order_alerts",
   "couriers",
+  "theme",
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
@@ -21,6 +22,7 @@ type SettingsPackage = {
   validateSetting(key: string, value: unknown): Validation;
   defaultSettings(client: unknown): Record<SettingKey, Record<string, unknown>>;
   COURIER_SLUGS: readonly string[];
+  defaultTheme(client: unknown): Record<string, unknown>;
 };
 
 const specifier: string = "@technova/clients/settings";
@@ -31,6 +33,8 @@ export const validateSetting = pkg.validateSetting;
 export const defaultSettings = pkg.defaultSettings;
 /** Couriers with a tracking URL template (#684); the shipment form adds "other". */
 export const COURIER_SLUGS = pkg.COURIER_SLUGS;
+
+export const defaultTheme = pkg.defaultTheme;
 
 export const isSettingKey = (k: string): k is SettingKey =>
   (SETTING_KEYS as readonly string[]).includes(k);

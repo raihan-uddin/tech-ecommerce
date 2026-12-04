@@ -44,6 +44,7 @@
     "@swc/core": "1.16.22",
     "@swc/jest": "0.2.39",
     "@technova/config": "workspace:*",
+    "@technova/tokens": "workspace:*",
     "@types/jest": "29.5.14",
     "@types/node": "26.6.11",
     "@types/pdfkit": "0.17.7",

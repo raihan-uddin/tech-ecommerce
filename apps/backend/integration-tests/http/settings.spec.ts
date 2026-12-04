@@ -93,7 +93,17 @@ medusaIntegrationTestRunner({
             "tax",
             "order_alerts",
             "couriers",
+            "theme",
           ]);
+          // Theme & Layout starts as the look the client was built with (issue 356).
+          expect(await settings.getSetting("theme")).toEqual({
+            palette: (c as unknown as { theme: { preset: string } }).theme.preset,
+            flags: {
+              installation: (c as unknown as { features: { installation: boolean } }).features
+                .installation,
+              shopper_dark_mode: false,
+            },
+          });
           const business = (await settings.getSetting("business")) as Record<string, unknown>;
           expect(business).toMatchObject({
             legal_name: c.legalName,
@@ -122,6 +132,7 @@ medusaIntegrationTestRunner({
             analytics: { ga4_measurement_id: null },
             demand: { notify_me: true, product_requests: true },
             tax: { vat_rate_pct: 0, prices_include_tax: true },
+            theme: await settings.getSetting("theme"),
             delivery: {
               inside_dhaka: delivery.insideDhaka,
               outside_dhaka: delivery.outsideDhaka,
@@ -295,6 +306,62 @@ medusaIntegrationTestRunner({
         expect(
           (await postSetting("order_alerts", { emails: ["not-an-email"] }, owner.headers)).status,
         ).toBe(400);
+      });
+
+      it("theme: curated options only, theme keys per matrix, audited, live on the store API", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const manager = await staffUser(container, "manager"); // theme.view only
+        const accounts = await staffUser(container, "accounts"); // settings.view, no theme key
+        const storeTheme = async () =>
+          (await api.get("/store/settings/storefront", { headers: store })).data.storefront.theme;
+
+        const options = await api.get("/admin/theme/options", opts(manager.headers));
+        expect(options.status).toBe(200);
+        const { palettes, defaults } = options.data;
+        expect(palettes.length).toBeGreaterThan(1);
+        expect(palettes[0].id).toBe(defaults.palette);
+        expect(defaults.flags.shopper_dark_mode).toBe(false);
+        expect((await api.get("/admin/theme/options", opts(accounts.headers))).status).toBe(403);
+
+        // Read: theme.view. Write: theme.edit + theme.publish (Owner, Developer).
+        expect((await getSetting("theme", manager.headers)).status).toBe(200);
+        expect((await getSetting("theme", accounts.headers)).status).toBe(403);
+        const next = {
+          palette: palettes[1].id,
+          flags: { ...defaults.flags, shopper_dark_mode: true },
+        };
+        expect((await postSetting("theme", next, manager.headers)).status).toBe(403);
+        expect((await postSetting("theme", next, accounts.headers)).status).toBe(403);
+
+        // Only this shop's designed palettes; switches that are not designed yet do not exist.
+        for (const bad of [
+          { ...defaults, palette: "no-such-palette" },
+          { ...defaults, radius: "soft" },
+          { ...defaults, heading_font: "poppins" },
+          { ...defaults, primary: "red" },
+          { ...defaults, flags: { ...defaults.flags, wishlist: true } },
+        ]) {
+          expect((await postSetting("theme", bad, owner.headers)).status).toBe(400);
+        }
+
+        expect((await postSetting("theme", next, owner.headers)).status).toBe(200);
+        expect(await storeTheme()).toEqual(next);
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.theme.update" });
+        expect(entry).toMatchObject({
+          actor_user_id: owner.user.id,
+          before: expect.objectContaining({ palette: expect.any(String) }),
+          after: expect.objectContaining({ palette: palettes[1].id }),
+        });
+      });
+
+      it("theme: an installation seeded before Theme & Layout answers null (today's look)", async () => {
+        const [row] = await settings.listShopSettings({ key: "theme" });
+        await settings.deleteShopSettings(row!.id);
+        const res = await api.get("/store/settings/storefront", { headers: store });
+        expect(res.data.storefront.theme).toBeNull();
       });
 
       it("couriers: seeded empty; settings.edit sets https tracking templates (#624)", async () => {

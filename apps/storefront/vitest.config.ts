@@ -1,6 +1,6 @@
 import { listClients } from "@technova/clients";
 import { defineConfig } from "vitest/config";
-import { loadContent, loadFilterPages, loadSite } from "./src/lib/site-load.ts";
+import { loadContent, loadFilterPages, loadPaletteCss, loadSite } from "./src/lib/site-load.ts";
 
 // Same build-time client config as next.config.ts (CLIENT, else the first client folder).
 const site = loadSite(process.env.CLIENT ?? listClients()[0]);
@@ -11,6 +11,7 @@ export default defineConfig({
       TN_SITE: JSON.stringify(site),
       TN_CONTENT: JSON.stringify(loadContent(site.id)),
       TN_FILTER_PAGES: JSON.stringify(loadFilterPages(site.id)),
+      TN_PALETTES: JSON.stringify(loadPaletteCss(site.id, site.theme)),
     },
   },
   resolve: {
