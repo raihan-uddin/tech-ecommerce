@@ -56,6 +56,8 @@ export const RADIUS = {
 
 export const COMPONENT_RADIUS = {
   card: "var(--tn-radius-xl)",
+  // The phone product card (TM-01 198:10599): 14 px, between xl and 2xl.
+  "card-phone": rem(14),
   button: "var(--tn-radius-md)",
   input: "var(--tn-radius-md)",
   badge: "var(--tn-radius-xs)",

@@ -32,8 +32,10 @@ export interface ProductRecord {
 /** What a product card shows. */
 export interface CardProduct {
   id: string;
-  /** First variant (launch products have one), for one-tap Add in lists. */
+  /** The variant, only when the product has exactly one: one-tap Add in lists never guesses. */
   variantId?: string;
+  /** Several variants: the card links to the product page ("Choose Options") instead of adding. */
+  hasOptions?: boolean;
   /** Locale-free product URL: "/{handle}" (technical-seo-spec §2, one URL per product). */
   path: string;
   title: string;
@@ -137,7 +139,8 @@ export function toCardProduct(p: ProductRecord): CardProduct {
   const callForPrice = variants.some((v) => v.price_info?.call_for_price === true) || !cheapest;
   return {
     id: p.id,
-    ...(variants[0]?.id ? { variantId: variants[0].id } : {}),
+    ...(variants.length === 1 && variants[0]!.id ? { variantId: variants[0]!.id } : {}),
+    ...(variants.length > 1 ? { hasOptions: true } : {}),
     path: `/${p.handle}`,
     title: p.title,
     image: productPhoto(p),

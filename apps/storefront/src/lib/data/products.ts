@@ -72,15 +72,17 @@ export async function searchProductsByText(
 }
 
 /**
- * The product's first variant (launch products have one), for Add to Cart on cards that come from
- * the search index, which has no variant ids. Never cached.
+ * The product's variant when it has exactly one, for Add to Cart on cards that come from the
+ * search index (which has no variant ids). A product with several variants gives null: the
+ * shopper has to choose on the product page, and a variant is never guessed. Never cached.
  */
-export async function getFirstVariantId(productId: string): Promise<string | null> {
+export async function getOnlyVariantId(productId: string): Promise<string | null> {
   const res = await storeGet<{ products: { variants?: { id: string }[] | null }[] }>(
     "/store/products",
     { query: { id: [productId], fields: "id,variants.id", limit: 1 }, noStore: true },
   );
-  return res?.products[0]?.variants?.[0]?.id ?? null;
+  const variants = res?.products[0]?.variants ?? [];
+  return variants.length === 1 ? variants[0]!.id : null;
 }
 
 // Product page: card fields plus text, photos, categories, brand, typed specs, SKU and card price.

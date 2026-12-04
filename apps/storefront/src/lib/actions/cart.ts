@@ -9,7 +9,7 @@ import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { CART_COOKIE } from "../cart.ts";
 import { toCartView, type CartView } from "../cart-view.ts";
-import { getFirstVariantId } from "../data/products.ts";
+import { getOnlyVariantId } from "../data/products.ts";
 import { getRegion } from "../data/regions.ts";
 import { medusa } from "../medusa.ts";
 import { routes } from "../routes.ts";
@@ -56,11 +56,12 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
   const quantity = quantityOf(form, 1);
   if (quantity === null) return { status: "error" };
   try {
-    // Product cards from the search index send the product id instead of a variant id.
+    // Product cards from the search index send the product id instead of a variant id. Only a
+    // product with exactly one variant can be added that way; otherwise this is an error.
     const productId = form.get("product_id");
     const variantId =
       form.get("variant_id") ||
-      (typeof productId === "string" && productId ? await getFirstVariantId(productId) : null);
+      (typeof productId === "string" && productId ? await getOnlyVariantId(productId) : null);
     if (typeof variantId !== "string" || !variantId) return { status: "error" };
     const item = { variant_id: variantId, quantity };
     // The shopper's IP (per-shopper rate limit) and customer session, not the server's.

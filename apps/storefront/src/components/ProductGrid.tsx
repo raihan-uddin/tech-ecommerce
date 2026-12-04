@@ -1,4 +1,4 @@
-import { cx, ProductCard, type CompareAtProps } from "@technova/ui";
+import { ButtonLink, cx, ProductCard, type CompareAtProps } from "@technova/ui";
 import { IconCamera } from "@technova/ui/icons";
 import { NextIntlClientProvider, type AbstractIntlMessages, type Locale } from "next-intl";
 import { getMessages, type getTranslations } from "next-intl/server";
@@ -50,8 +50,10 @@ function ProductItem({
         : p.warranty
           ? t("inStockWarranty")
           : t("inStock");
-  // What Medusa would refuse is not offered: call for price and out of stock.
-  const canAdd = p.price !== null && p.stock !== "out_of_stock";
+  // What Medusa would refuse is not offered: call for price and out of stock. A product with
+  // several variants gets a link to its page instead: a variant is never chosen for the shopper.
+  const buyable = p.price !== null && p.stock !== "out_of_stock";
+  const canAdd = buyable && !p.hasOptions;
   const discount =
     p.price !== null && p.compareAt
       ? t("discount", { percent: Math.round((1 - p.price / p.compareAt) * 100) })
@@ -103,7 +105,20 @@ function ProductItem({
               />
             ),
           }
-        : {})}
+        : buyable
+          ? {
+              action: (
+                <ButtonLink
+                  href={href(p.path, locale)}
+                  block
+                  aria-label={t("chooseOptionsFor", { title: p.title })}
+                  className="tap-target max-md:min-h-10!"
+                >
+                  {t("chooseOptions")}
+                </ButtonLink>
+              ),
+            }
+          : {})}
       {...(quickView
         ? {
             hoverAction: (
