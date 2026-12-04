@@ -130,6 +130,11 @@ export interface SelectProps
   options: readonly SelectOption[];
   /** Optional first, empty option ("Choose…"). */
   placeholder?: string;
+  /**
+   * `inline` = the listing toolbar's select (Figma 198:2016): the label beside it and, from md
+   * up, a 38 px box with a 6 px radius and a 14 px arrow. Phones keep the 44 px field.
+   */
+  variant?: "field" | "inline";
 }
 
 /** Native select (keyboard and screen readers for free), styled like Input. */
@@ -140,27 +145,42 @@ export function Select({
   hideLabel,
   options,
   placeholder,
+  variant = "field",
   id,
   className,
   disabled,
   ...rest
 }: SelectProps) {
   const ids = useFieldIds(id);
+  const inline = variant === "inline";
   return (
-    <div className={cx("flex flex-col gap-1.5", className)}>
+    <div className={cx("flex", inline ? "items-center gap-2" : "flex-col gap-1.5", className)}>
       <label
         htmlFor={ids.fieldId}
-        className={cx("text-body font-medium text-fg-primary", hideLabel && "sr-only")}
+        className={cx(
+          "text-body",
+          inline ? "whitespace-nowrap text-fg-secondary" : "font-medium text-fg-primary",
+          hideLabel && "sr-only",
+        )}
       >
         {label}
       </label>
-      <div className={cx(boxClasses(Boolean(error), disabled, false), "relative")}>
+      <div
+        className={cx(
+          boxClasses(Boolean(error), disabled, false),
+          "relative",
+          inline && "font-medium md:rounded-sm",
+        )}
+      >
         <select
           id={ids.fieldId}
           disabled={disabled}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(ids, helper, error)}
-          className="min-h-11 w-full appearance-none bg-transparent py-3 pr-10 pl-3.5 outline-none disabled:cursor-not-allowed md:min-h-0"
+          className={cx(
+            "min-h-11 w-full appearance-none bg-transparent outline-none disabled:cursor-not-allowed md:min-h-0",
+            inline ? "py-3 pr-10 pl-3.5 md:py-2 md:pr-8 md:pl-3" : "py-3 pr-10 pl-3.5",
+          )}
           {...rest}
         >
           {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
@@ -171,7 +191,7 @@ export function Select({
           ))}
         </select>
         <IconChevronDown
-          size={18}
+          size={inline ? 14 : 18}
           className="pointer-events-none absolute right-3 text-fg-secondary"
         />
       </div>

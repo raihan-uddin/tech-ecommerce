@@ -1,4 +1,5 @@
 import { Breadcrumb, cx, formatNumber, Pagination } from "@technova/ui";
+import { ReadMore } from "../../../components/category/ReadMore.tsx";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
@@ -16,12 +17,13 @@ import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import {
   buildCategoryTree,
+  categoryIntro,
   descendantIds,
   href,
   type CategoryNode,
   type CategoryRecord,
 } from "../../../lib/catalog/categories.ts";
-import { filterPagePath, findFilterPage } from "../../../lib/catalog/filter-pages.ts";
+import { filterPagePath, filterPages, findFilterPage } from "../../../lib/catalog/filter-pages.ts";
 import { filterEntries, hasFilters, parseFilters } from "../../../lib/catalog/filters.ts";
 import {
   listingQuery,
@@ -136,6 +138,13 @@ const loadListing = cache(async (locale: Locale, key: string) => {
     filters,
     // Filters beyond the page's own: any of them makes the page noindex.
     extra: landing ? { ...filters, brands: [] } : filters,
+    // The client's own text for this category (landing pages have their own intro).
+    intro:
+      landing?.intro ??
+      categoryIntro(
+        categories.find((c) => c.id === node.id)!,
+        locale,
+      ),
     definitions,
     ...resolved,
     landing,
@@ -211,11 +220,23 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     setRequestLocale(locale);
     return <ProductPage found={product} locale={locale} />;
   }
-  const { locale, state, filters, extra, definitions, node, parent, landing, listing, total } =
-    await load(params, searchParams);
+  const {
+    locale,
+    state,
+    filters,
+    extra,
+    definitions,
+    node,
+    parent,
+    landing,
+    listing,
+    total,
+    intro,
+  } = await load(params, searchParams);
   setRequestLocale(locale);
-  const [t, tCommon, tProduct, messages] = await Promise.all([
+  const [t, tFilters, tCommon, tProduct, messages] = await Promise.all([
     getTranslations({ locale, namespace: "category" }),
+    getTranslations({ locale, namespace: "filters" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "product" }),
     getMessages({ locale }),
@@ -244,6 +265,37 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     newest: t("sortNewest"),
   };
   const to = listing.from + listing.items.length - 1;
+  // "Popular:" (198:1912): this category's curated brand pages, each an indexable URL of its
+  // own, with the product count when the index gave one. A brand without products is left out.
+  const allBrands = await listBrands();
+  const popular = landing
+    ? []
+    : filterPages
+        .filter((p) => p.category === node.handle)
+        .flatMap((p) => {
+          const brand = allBrands.find((b) => b.handle === p.brand);
+          const count = listing.indexed ? listing.facets.brand_handle?.[p.brand] : undefined;
+          if (!brand || count === 0) return [];
+          return [
+            {
+              handle: p.brand,
+              href: href(filterPagePath(node.path, p.brand), locale),
+              label:
+                count === undefined
+                  ? brand.name
+                  : tFilters("count", { label: brand.name, n: formatNumber(count) }),
+            },
+          ];
+        });
+  // The grid / list toggle keeps everything else, the page included.
+  const viewHref = (view: ListingState["view"]) => {
+    const q = new URLSearchParams([
+      ...new URLSearchParams(listingQuery({ ...state, view })),
+      ...filterEntries(extra),
+      ...(state.page > 1 ? [["page", String(state.page)]] : []),
+    ]).toString();
+    return q ? `${basePath}?${q}` : basePath;
+  };
   // Kept on filter changes: sort, size and availability (page resets).
   const keep: [string, string][] = [...new URLSearchParams(listingQuery(state))];
   const sortOptions = (Object.keys(sortLabels) as ListingState["sort"][]).map((s) => ({
@@ -265,7 +317,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     // Facets only when the listing came from the index (the fallback has no counts).
     facets: listing.indexed ? listing.facets : {},
     definitions,
-    brands: listing.indexed ? await listBrands() : [],
+    brands: listing.indexed ? allBrands : [],
     sort: state.sort,
     sortOptions,
     inStock: state.inStock,
@@ -304,15 +356,16 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       {/* Phones (M03 27:15015): no card, smaller title and one row of chips, so the first products
           are on the first screen (issue 762). */}
       <header className="flex flex-col gap-2 md:gap-3.5 md:rounded-card md:border md:border-line-default md:bg-surface-card md:p-6">
-        <h1 className="text-h2 text-fg-primary md:text-h1">{title}</h1>
-        {landing ? (
-          <p data-testid="listing-intro" className="max-w-prose text-body text-fg-secondary">
-            {landing.intro}
+        {/* 198:1881: the title with its count line 4 px below. */}
+        <div className="flex flex-col gap-1">
+          <h1 className="text-h2 text-fg-primary md:text-h1">{title}</h1>
+          <p className="text-body text-fg-secondary">
+            {t("count", { count: total, n: formatNumber(total) })}
           </p>
+        </div>
+        {intro ? (
+          <ReadMore text={intro} more={t("readMore")} less={t("readLess")} testId="listing-intro" />
         ) : null}
-        <p className="text-body text-fg-secondary">
-          {t("count", { count: total, n: formatNumber(total) })}
-        </p>
         {chips.length ? (
           <nav aria-label={t("subcategories")}>
             <ul className="flex gap-2 max-md:-mx-gutter max-md:overflow-x-auto max-md:px-gutter max-md:py-1 md:flex-wrap">
@@ -339,6 +392,31 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             </ul>
           </nav>
         ) : null}
+        {popular.length ? (
+          <nav aria-label={t("popular")} className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="shrink-0 text-body-sm font-semibold text-fg-secondary"
+            >
+              {t("popular")}:
+            </span>
+            <ul className="flex min-w-0 flex-wrap items-center gap-2">
+              {popular.map((p) => (
+                <li key={p.handle}>
+                  <a
+                    href={p.href}
+                    className={cx(
+                      "inline-flex min-h-11 items-center rounded-full border border-line-default bg-surface-card px-3 text-caption font-semibold text-fg-primary hover:border-brand-primary md:min-h-7",
+                      "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                    )}
+                  >
+                    {p.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
       </header>
 
       <div
@@ -349,10 +427,10 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         {sidebar}
         <section aria-labelledby="listing-heading" className="flex flex-col gap-4 lg:col-span-3">
           {filterChips}
-          <div className="flex items-stretch gap-2 lg:items-center lg:justify-between lg:gap-5 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-4">
+          <div className="flex items-stretch gap-2 lg:items-center lg:gap-3 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:px-4 lg:py-3">
             <h2
               id="listing-heading"
-              className="text-body text-fg-secondary max-lg:sr-only"
+              className="text-body font-medium text-fg-secondary max-lg:sr-only lg:min-w-0 lg:flex-1"
               aria-live="polite"
             >
               {listing.total
@@ -379,6 +457,14 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                 show: t("show"),
                 apply: t("apply"),
               }}
+              view={{
+                current: state.view,
+                gridHref: viewHref("grid"),
+                listHref: viewHref("list"),
+                label: t("view"),
+                grid: t("viewGrid"),
+                list: t("viewList"),
+              }}
             />
           </div>
 
@@ -389,6 +475,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               t={tProduct}
               priorityCount={2}
               columns={sidebar ? 4 : 5}
+              view={state.view}
               quickView={{ cart: messages.cart }}
             />
           ) : (
@@ -406,7 +493,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             previousLabel={t("previous")}
             nextLabel={t("next")}
             pageLabel={t("page")}
-            className="self-center"
+            className="self-start"
           />
         </section>
       </div>

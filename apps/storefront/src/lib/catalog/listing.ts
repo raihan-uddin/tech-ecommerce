@@ -7,6 +7,9 @@ export const SORTS = ["recommended", "price_asc", "price_desc", "newest"] as con
 export type Sort = (typeof SORTS)[number];
 export const LIMITS = [20, 40, 60] as const;
 export type Limit = (typeof LIMITS)[number];
+/** Grid of cards, or one product per row (the toolbar's toggle, Figma 198:2026). */
+export const VIEWS = ["grid", "list"] as const;
+export type View = (typeof VIEWS)[number];
 
 export interface ListingState {
   page: number;
@@ -14,6 +17,8 @@ export interface ListingState {
   limit: Limit;
   /** Filter: in-stock products only (`?in_stock=1`). Filters make the page noindex. */
   inStock: boolean;
+  /** `?view=list`: the same products and the same canonical URL, laid out as rows. */
+  view: View;
 }
 
 export const DEFAULT_STATE: ListingState = {
@@ -21,6 +26,7 @@ export const DEFAULT_STATE: ListingState = {
   sort: "recommended",
   limit: 20,
   inStock: false,
+  view: "grid",
 };
 
 type Params = Record<string, string | string[] | undefined>;
@@ -37,15 +43,19 @@ export function parseListing(params: Params): ListingState | null {
   }
   const sort = SORTS.find((s) => s === one(params.sort)) ?? DEFAULT_STATE.sort;
   const limit = LIMITS.find((l) => String(l) === one(params.limit)) ?? DEFAULT_STATE.limit;
-  return { page, sort, limit, inStock: one(params.in_stock) === "1" };
+  const view = VIEWS.find((v) => v === one(params.view)) ?? DEFAULT_STATE.view;
+  return { page, sort, limit, inStock: one(params.in_stock) === "1", view };
 }
 
 /** Query string of the non-default sort, limit and filter (no page), for links that keep them. */
-export function listingQuery(s: Pick<ListingState, "sort" | "limit" | "inStock">): string {
+export function listingQuery(
+  s: Pick<ListingState, "sort" | "limit" | "inStock"> & Partial<Pick<ListingState, "view">>,
+): string {
   const q = new URLSearchParams();
   if (s.inStock) q.set("in_stock", "1");
   if (s.sort !== DEFAULT_STATE.sort) q.set("sort", s.sort);
   if (s.limit !== DEFAULT_STATE.limit) q.set("limit", String(s.limit));
+  if (s.view && s.view !== DEFAULT_STATE.view) q.set("view", s.view);
   return q.toString();
 }
 

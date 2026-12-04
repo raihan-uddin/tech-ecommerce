@@ -32,6 +32,7 @@ function ProductItem({
   priority,
   headingLevel,
   quickView,
+  list,
 }: {
   p: CardProduct;
   locale: Locale;
@@ -39,6 +40,7 @@ function ProductItem({
   priority: boolean;
   headingLevel: 2 | 3;
   quickView: boolean;
+  list: boolean;
 }) {
   const stockLabel =
     p.stock === "out_of_stock"
@@ -92,6 +94,7 @@ function ProductItem({
       // Unknown stock (no stock_state): the card shows no stock line.
       {...(p.stock ? { stock: p.stock, stockLabel } : {})}
       headingLevel={headingLevel}
+      {...(list ? { layout: "row" as const } : {})}
       {...(canAdd
         ? {
             action: (
@@ -182,6 +185,7 @@ export async function ProductGrid({
   priorityCount = 0,
   headingLevel = 3,
   columns = 5,
+  view = "grid",
   quickView,
   className,
 }: {
@@ -193,6 +197,8 @@ export async function ProductGrid({
   headingLevel?: 2 | 3;
   /** Columns from xl up: 5 full width (T-01/T-02), 4 next to the filter sidebar. */
   columns?: 4 | 5;
+  /** `list` (the toolbar's toggle, 198:2026): one product per row from lg up; cards below. */
+  view?: "grid" | "list";
   /**
    * Listings (issue 177): a Quick view button on each card for desktop pointers. Pass the "cart"
    * messages the page already has (the cart drawer that opens after an add reads them).
@@ -204,7 +210,11 @@ export async function ProductGrid({
     <ul
       className={cx(
         "grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-2.5",
-        columns === 5 ? "lg:grid-cols-4 xl:grid-cols-5" : "lg:grid-cols-3 xl:grid-cols-4",
+        view === "list"
+          ? "lg:grid-cols-1 lg:gap-4"
+          : columns === 5
+            ? "lg:grid-cols-4 xl:grid-cols-5"
+            : "lg:grid-cols-3 xl:grid-cols-4",
         className,
       )}
       data-testid="product-grid"
@@ -218,6 +228,7 @@ export async function ProductGrid({
             priority={i < priorityCount}
             headingLevel={headingLevel}
             quickView={!!quickView}
+            list={view === "list"}
           />
         </li>
       ))}
