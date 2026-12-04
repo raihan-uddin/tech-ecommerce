@@ -108,13 +108,15 @@ const TILE_SCAN = 24;
 
 /**
  * The lowest price and a product photo of each hero category (client.json `home`) and of each
- * category strip tile, by handle.
+ * category strip tile and promo banner, by handle.
  */
 async function categoryPicks(categories: CategoryRecord[]): Promise<Map<string, HeroPick>> {
   const hero = new Set([...site.heroSlides, ...site.heroBanners].map((h) => h.category));
-  const strip = new Set(
-    tiles(buildCategoryTree(categories, routing.defaultLocale)).map((c) => c.handle),
-  );
+  // Category strip tiles (issue 880) and promo banners (issue 882) show a product photo.
+  const strip = new Set([
+    ...tiles(buildCategoryTree(categories, routing.defaultLocale)).map((c) => c.handle),
+    ...site.promoBanners.map((b) => b.category),
+  ]);
   const picks = await Promise.all(
     categories
       .filter((c) => hero.has(c.handle) || strip.has(c.handle))
@@ -309,6 +311,8 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
             eyebrow: b.eyebrow ? pickL10n(b.eyebrow, locale) : undefined,
             title: pickL10n(b.title, locale) ?? b.title.en,
             cta: { label: pickL10n(b.cta, locale) ?? b.cta.en, href: href(node.path, locale) },
+            tone: b.tone,
+            photo: data?.hero.get(b.category)?.photo,
             art: <CategoryIcon name={node.icon} />,
           },
         ]

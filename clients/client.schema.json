@@ -246,6 +246,14 @@
                   "en"
                 ],
                 "additionalProperties": false
+              },
+              "tone": {
+                "type": "string",
+                "enum": [
+                  "orange",
+                  "teal",
+                  "purple"
+                ]
               }
             },
             "required": [

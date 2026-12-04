@@ -202,6 +202,23 @@ test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)"
   ).toBeVisible();
 });
 
+test("promo banners (issue 882): 180 high, one-line button, photo circle on desktop", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock, "needs categories");
+  await page.goto("/");
+  const banners = page.getByRole("region", { name: "Popular picks" }).getByRole("listitem");
+  await expect(banners).toHaveCount(3);
+  for (const b of await banners.all()) {
+    expect((await b.boundingBox())?.height).toBe(180);
+    // HO-14: the button label stays on one line (36 high).
+    expect((await b.getByRole("link").boundingBox())?.height).toBe(36);
+    const circle = (await b.locator("span[aria-hidden]").boundingBox())?.width;
+    expect(circle).toBe(isMobile ? 112 : 140);
+  }
+});
+
 test("promo banners link to categories that exist (issue 140)", async ({ page, request }) => {
   test.skip(!mock, "needs categories");
   for (const prefix of ["", "/bn"]) {

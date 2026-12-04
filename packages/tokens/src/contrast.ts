@@ -55,6 +55,12 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   t("text-inverse-muted", "surface-dark", "footer secondary text"),
   t("text-inverse-muted", "surface-dark-2", "footer bottom row"),
   t("text-inverse", "surface-hero", "home hero title and side banners"),
+  t("text-inverse", "promo-orange-from", "promo banner text (198:242)"),
+  t("text-inverse", "promo-orange-to", "promo banner text (198:242)"),
+  t("text-inverse", "promo-teal-from", "promo banner text (198:249)"),
+  t("text-inverse", "promo-teal-to", "promo banner text (198:249)"),
+  t("text-inverse", "promo-purple-from", "promo banner text (198:256)"),
+  t("text-inverse", "promo-purple-to", "promo banner text (198:256)"),
   t("text-inverse-muted", "surface-hero", "home hero subtitle"),
   t("text-inverse-subtle", "surface-hero", "home hero inactive slide tab"),
   t("text-primary", "brand-primary-soft", "text on selected chip"),
@@ -96,6 +102,16 @@ export const FIGMA_WINS: Readonly<Record<string, Record<Appearance, string>>> = 
   "status-danger-text": { light: "#DC2626", dark: "#DC2626" },
 };
 
+/**
+ * Raw Figma values (no Figma variable) that win although below AA: token -> value, both
+ * appearances. Advisory only while the token has exactly this value; any other value is gated.
+ */
+export const RAW_WINS: Readonly<Record<string, string>> = {
+  // Figma frame 198:242: the orange home promo banner gradient.
+  "promo-orange-from": "#F97316",
+  "promo-orange-to": "#EA580C",
+};
+
 export interface ContrastResult extends ContrastPair {
   fgValue: string;
   bgValue: string;
@@ -107,7 +123,7 @@ export interface ContrastResult extends ContrastPair {
  * Check every pair against resolved colours (token name -> hex).
  * `gate` lists the failures that must block a build: text pairs only.
  * Non-text pairs are advisory (lead decision 3 Dec 2026), and so are pairs
- * that use a FIGMA_WINS token at its Figma value for this appearance.
+ * that use a FIGMA_WINS or RAW_WINS token at its Figma value for this appearance.
  */
 export function checkContrast(
   colors: Readonly<Record<string, string>>,
@@ -123,7 +139,8 @@ export function checkContrast(
   });
   const failures = results.filter((r) => !r.pass);
   const figmaWins = (token: string) =>
-    FIGMA_WINS[token]?.[appearance] === colors[token]!.toUpperCase();
+    FIGMA_WINS[token]?.[appearance] === colors[token]!.toUpperCase() ||
+    RAW_WINS[token] === colors[token]!.toUpperCase();
   const blocks = (r: ContrastResult) => r.kind === "text" && !figmaWins(r.fg) && !figmaWins(r.bg);
   return {
     results,
