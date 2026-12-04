@@ -71,6 +71,18 @@ export async function searchProductsByText(
   return res?.products ?? [];
 }
 
+/**
+ * The product's first variant (launch products have one), for Add to Cart on cards that come from
+ * the search index, which has no variant ids. Never cached.
+ */
+export async function getFirstVariantId(productId: string): Promise<string | null> {
+  const res = await storeGet<{ products: { variants?: { id: string }[] | null }[] }>(
+    "/store/products",
+    { query: { id: [productId], fields: "id,variants.id", limit: 1 }, noStore: true },
+  );
+  return res?.products[0]?.variants?.[0]?.id ?? null;
+}
+
 // Product page: card fields plus text, photos, categories, brand, typed specs, SKU and card price.
 // Categories must be `*categories`: Medusa 2.23.1 silently drops `categories.id` (#735).
 const DETAIL_FIELDS = [

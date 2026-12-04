@@ -10,7 +10,8 @@ export type PriceSize = "sm" | "md" | "lg";
 
 const sizes: Record<PriceSize, string> = {
   sm: "text-body font-semibold",
-  md: "text-h4", // product card: Figma 20 px bold
+  // Product card: 20/26 bold (2:253); on phones 15/24 (198:10603).
+  md: "text-price-sm md:text-h4 md:leading-6.5",
   lg: "text-h4", // product page price block
 };
 
@@ -49,7 +50,12 @@ export function Price({
         {formatPrice(amount)}
       </span>
       {showOld ? (
-        <s className="text-caption text-fg-muted tabular-nums">
+        <s
+          className={cx(
+            "text-fg-muted tabular-nums",
+            size === "md" ? "text-micro font-normal md:text-caption" : "text-caption",
+          )}
+        >
           <span className="sr-only">{compareAtLabel}: </span>
           {formatPrice(compareAt)}
         </s>

@@ -52,6 +52,8 @@ export interface CardProduct {
   noindex: boolean;
   /** Sold by the metre (`metadata.unit = "m"`): the price is per metre, as on the product page. */
   perMetre: boolean;
+  /** Has a warranty (`metadata.warranty` months > 0): the card says "In stock · official warranty". */
+  warranty?: boolean;
   /** `metadata.featured`: picked for home Featured in admin. */
   featured: boolean;
   createdAt: string;
@@ -148,6 +150,7 @@ export function toCardProduct(p: ProductRecord): CardProduct {
     specs,
     noindex: meta.seo_noindex === true,
     perMetre: meta.unit === "m",
+    ...(Number(meta.warranty) > 0 ? { warranty: true } : {}),
     featured: meta.featured === true,
     createdAt: p.created_at ?? "",
   };
