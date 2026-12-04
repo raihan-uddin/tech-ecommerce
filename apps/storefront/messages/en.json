@@ -51,6 +51,7 @@
     "login": "Login / Register",
     "call": "Call {phone}",
     "trackOrder": "Track Order",
+    "help": "Help",
     "darkMode": "Dark mode"
   },
   "footer": {
