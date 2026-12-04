@@ -6,7 +6,7 @@
 **Launch:** TMEBD live on **10 Dec 2026**; feature freeze 8 Dec evening. **The launch code is complete**: no open launch-blocking bug. Launch milestone: 185 closed / 75 open, and the open ones are almost all hosting/launch ops (~44) and TMEBD/owner inputs (~18). Two full real-stack QA passes and a final pre-launch security review (#35) are done and their findings fixed. 141 PRs merged since 3 Dec.
 
 **Working rules (owner):**
-- **No new agents for now** (owner, 4 Dec: "no new agent please"). Before that: up to 3 at once, models mixed by task (opus security, fable features, sonnet research/QA, haiku mechanical). See the memory files.
+- **No new agents for now** (owner, 4 Dec: "no new agent please"); no agents were running at handover. Before that: up to 3 at once, models mixed by task (opus security, fable features, sonnet research/QA, haiku mechanical). See the memory files.
 - Wait for CI with background `gh` scripts (they cost no tokens). Do small reviews and fixes yourself.
 - **The GitHub repo is public** (owner, 4 Dec, for free Actions minutes, "until the full development complete"). Nothing secret, no client data, no cost prices in commits, issues or PRs. Make it private again when development is done.
 
@@ -21,7 +21,7 @@
 - **Shop:** catalogue with spec filters, search, brand pages and 4 curated indexable landing pages, product page (research copy, photos, Buy now, sticky bar, quick view, discontinued note), cart drawer and header count, checkout (COD, pay at showroom), accounts (phonepass), orders, tracking, guest order lookup (60-day window), invoice download, help/FAQ/contact, 8 info pages, full `/bn`, GA4 after consent, sitemaps, security headers, maintenance page (`MAINTENANCE=on`).
 - **Admin:** 10 roles with RBAC + audit, stock tab (threshold, Notify me / Request switches), stock count CSV upload, discontinued flag, order queue with BD filters and bulk actions, invoice PDF (EN/BN), COD and showroom cash-received prompts, redirects, Theme & layout (palettes only), back-in-stock emails, menu hidden per role.
 - **Switched off until the owner adds keys:** SSLCOMMERZ + bKash (`docs/runbooks/online-payments.md`; checklist #863), Pathao + Steadfast (`docs/runbooks/courier-api.md`), shopper dark mode.
-- **Data:** about 925 of 1,228 products have researched copy (PR #819; the last ~52 pending, resume list in the research worktree `data/tmebd/enriched/PROGRESS.json`); 183 unbranded accessories published (lead decision); per-metre cable rule; category icons; PoE switch specs.
+- **Data:** research is complete: 1,227 of 1,228 products have a description, 1,216 features, 737 key specs, 468 at least one filter value (PRs #819, #867; 70 high / 427 medium / 305 low confidence; 7 review flags in the research worktree's `data/tmebd/enriched/PROGRESS.json`). ERP id 74 is an accounting line and is excluded (#868). About 20 best sellers (cables, adapters, memory cards) still lack key specs: TMEBD's product details would fix them. 1,168 products publish after the next import (183 unbranded accessories kept published, lead decision); 460 are indexable once they have photos. Per-metre cable rule, category icons, PoE switch specs.
 - **Ops:** runbooks in `docs/runbooks/` (deploy, rollback, restore, re-import, reindex, secrets, emails, Cloudflare Access, maintenance, security scan, courier API, payments), error tracking (Sentry protocol, off until `SENTRY_DSN`), production compose fixed and checked in CI (#815).
 - **Local demo:** `tools/local-demo/` (setup/start/stop, staff-user helper) and the `run-local-demo` skill.
 
@@ -44,7 +44,7 @@
 1. **Hosting** (owner arranges it). Then deploy with `docs/runbooks/deploy.md`: DNS cut-over, R2 upload of product photos (#65), **fresh catalogue import before staff edit prices or specs** (#67, the loader overwrites prices and attributes), `search:reindex`, stock count (#629, CSV upload in admin), email connector, GA4 id, Cloudflare Access, Cloudflare rate limit on search (#709).
 2. **Go-live checklist #628** (it collects every live-only check from 3–4 Dec: Rich Results, Search Console, hreflang, staging static/ISR check, maintenance mode, keyboard audit, owner sign-off of `docs/sprints/sample-content-audit.md`, one Pathao sandbox booking, GET-body 405 through Cloudflare, ZAP baseline).
 3. Before switching on online payments: #863. Before courier APIs: one sandbox booking.
-4. Finish the last ~52 product research records when the web-search budget allows; then re-import.
+4. Re-import so the new research reaches the shop (part of step 1).
 5. #765 product-name normalisation together with the pre-launch re-import.
 
 **Owner inputs still needed:**
