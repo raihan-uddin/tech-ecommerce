@@ -58,9 +58,22 @@ test.describe("mobile", () => {
     const dialog = page.locator("dialog#mobile-menu");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("navigation", { name: "Product categories" })).toBeVisible();
+    // M02 (issue 893): the logo beside the close button; no phone number pinned at the bottom.
+    await expect(dialog.locator("form").getByRole("img")).toBeVisible();
+    await expect(dialog.locator('a[href^="tel:"]')).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();
+  });
+
+  test("bottom bar marks the page shown (issue 893)", async ({ page }) => {
+    const bar = page.getByRole("navigation", { name: "Menu" }).last();
+    await page.goto("/");
+    await expect(bar.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    await expect(bar.locator('[aria-current="page"]')).toHaveCount(1);
+    await page.goto("/cart");
+    await expect(bar.getByRole("link", { name: /^Cart/ })).toHaveAttribute("aria-current", "page");
+    await expect(bar.getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
   });
 
   test("bottom bar is fixed and does not cover the footer", async ({ page }) => {
