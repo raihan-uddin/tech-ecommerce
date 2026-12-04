@@ -154,8 +154,9 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
               locale={locale}
               t={tHeader}
               categories={tree}
-              hotline={hotline}
               languageLabel={t("language")}
+              logo={logo}
+              name={site.name}
               localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} variant="pills" />)}
             />
             <BottomNav
