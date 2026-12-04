@@ -3,7 +3,8 @@ import {
   Breadcrumb,
   ButtonLink,
   formatPrice,
-  PriceBlock,
+  PriceBoxes,
+  priceBoxClass,
   SectionTitle,
   StockBadge,
   Tabs,
@@ -43,10 +44,11 @@ import { site, siteUrl } from "../../lib/site.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { vatNote } from "../../lib/vat.ts";
 import { NoPhoto, ProductGrid } from "../ProductGrid.tsx";
-import { NothingSimilar, OutOfStockPanel } from "../stock/Demand.tsx";
+import { NothingSimilar, OutOfStockPanel, RequestProductBox } from "../stock/Demand.tsx";
 import { QuickAdd } from "../stock/QuickAdd.tsx";
 import { AddToCart } from "./AddToCart.tsx";
 import { Gallery } from "./Gallery.tsx";
+import { Share } from "./Share.tsx";
 import type { StickyProduct } from "./StickyBuyBar.tsx";
 
 // Product page /{handle} (technical-seo-spec §2; T-03 198:3333, M06 30:14923 / M26 137:1542).
@@ -170,7 +172,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       ? p.quantity !== undefined
         ? tProduct("lowStock", { count: p.quantity })
         : tProduct("lowStockShort")
-      : tProduct("inStock");
+      : t("inStock");
   const compare: CompareAtProps = p.compareAt
     ? { compareAt: p.compareAt, compareAtLabel: tProduct("previousPrice") }
     : {};
@@ -185,6 +187,10 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     amount === undefined ? undefined : amount === 0 ? t("free") : formatPrice(amount);
   const total = p.images.length;
   const specsId = "product-specs";
+  const category = trail.at(-1);
+  // Chips above the title (198:3362): 22 high, padding 3/8.
+  const chip =
+    "tap-target rounded-badge bg-brand-primary-soft px-2 py-0.75 text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
   // Desktop sticky bar (F-03b 252:43466): the first photo, decorative next to the title.
   const sticky: StickyProduct = {
     title: p.title,
@@ -281,14 +287,20 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             {p.brand ? (
               <a
                 href={`${href(routes.search, locale)}?q=${encodeURIComponent(p.brand.name)}`}
-                className="tap-target rounded-badge bg-brand-primary-soft px-2 py-0.5 text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                className={chip}
               >
                 {p.brand.name}
               </a>
             ) : null}
+            {/* The product's own (deepest) category, as in 198:3365. */}
+            {category ? (
+              <a href={href(category.path, locale)} className={chip}>
+                {category.name}
+              </a>
+            ) : null}
             {/* Unknown stock (no stock_state from the backend): no badge. */}
             {p.stock ? (
-              <StockBadge state={p.stock} className="font-semibold">
+              <StockBadge state={p.stock} variant="chip">
                 {stockLabel}
               </StockBadge>
             ) : null}
@@ -317,7 +329,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               <ul lang="en" className="flex flex-col gap-1.5">
                 {p.features.map((f, i) => (
                   <li key={i} className="flex items-start gap-2 text-body text-fg-secondary">
-                    <IconCheck size={16} className="mt-0.5 shrink-0 text-status-success-text" />
+                    <IconCheck size={14} className="mt-0.75 shrink-0 text-status-success-text" />
                     {f}
                   </li>
                 ))}
@@ -349,14 +361,36 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             </div>
           ) : (
             <div className="flex flex-col gap-1">
-              <PriceBlock
+              <PriceBoxes
                 cash={p.price}
                 card={p.card}
                 cashLabel={t("cashPrice")}
                 cardLabel={t("cardPrice")}
+                cardNote={t("cardNote")}
                 muted={out}
                 {...compare}
-              />
+              >
+                {/* Bulk price (198:3414): opens the Request this product form, when the shop
+                    takes product requests. */}
+                {demand.request && p.variantId ? (
+                  <NextIntlClientProvider messages={{ stock: messages.stock }}>
+                    <RequestProductBox
+                      variantId={p.variantId}
+                      product={{ title: p.title }}
+                      alsoNotify={out && demand.notify}
+                      className={`${priceBoxClass} hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring`}
+                    >
+                      <span className="text-caption font-semibold text-fg-secondary">
+                        {t("bulkPrice")}
+                      </span>
+                      <span className="text-h4 text-fg-primary">{t("getQuote")}</span>
+                      <span className="text-caption font-semibold text-brand-primary-text">
+                        {t("bulkLink")} →
+                      </span>
+                    </RequestProductBox>
+                  </NextIntlClientProvider>
+                ) : null}
+              </PriceBoxes>
               {priceUnit}
               {vat ? (
                 <p className="text-caption text-fg-secondary">
@@ -486,6 +520,18 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               {t("installation")}
             </p>
           ) : null}
+
+          <Share
+            url={localeUrl(p.path, locale, origin)}
+            title={p.title}
+            labels={{
+              share: t("share"),
+              whatsapp: t("shareWhatsapp"),
+              facebook: t("shareFacebook"),
+              copy: t("copyLink"),
+              copied: t("linkCopied"),
+            }}
+          />
         </div>
       </section>
 

@@ -202,33 +202,59 @@ function RequestForm({
   );
 }
 
+/** The Request this product modal and the function that opens it. */
+function useRequestModal(props: RequestProductProps) {
+  const t = useTranslations("stock");
+  const [open, setOpen] = useState(false);
+  // A fresh form (and action state) every time the modal opens.
+  const [key, setKey] = useState(0);
+  const close = () => setOpen(false);
+  return {
+    show: () => {
+      setKey((k) => k + 1);
+      setOpen(true);
+    },
+    modal: (
+      <Modal open={open} onClose={close} title={t("requestTitle")} closeLabel={t("close")}>
+        <RequestForm key={key} {...props} onDone={close} />
+      </Modal>
+    ),
+  };
+}
+
 /** A button that opens the Request this product modal. */
 export function RequestProductButton({
   children,
   buttonProps,
   ...props
 }: RequestProductProps & { children: ReactNode; buttonProps?: Omit<ButtonProps, "children"> }) {
-  const t = useTranslations("stock");
-  const [open, setOpen] = useState(false);
-  // A fresh form (and action state) every time the modal opens.
-  const [key, setKey] = useState(0);
-  const close = () => setOpen(false);
+  const { show, modal } = useRequestModal(props);
   return (
     <>
-      <Button
-        variant="secondary"
-        {...buttonProps}
-        aria-haspopup="dialog"
-        onClick={() => {
-          setKey((k) => k + 1);
-          setOpen(true);
-        }}
-      >
+      <Button variant="secondary" {...buttonProps} aria-haspopup="dialog" onClick={show}>
         {children}
       </Button>
-      <Modal open={open} onClose={close} title={t("requestTitle")} closeLabel={t("close")}>
-        <RequestForm key={key} {...props} onDone={close} />
-      </Modal>
+      {modal}
+    </>
+  );
+}
+
+/**
+ * The same modal behind a plain button the caller styles: the bulk "Get a quote" price box
+ * (T-03 198:3414).
+ */
+export function RequestProductBox({
+  children,
+  className,
+  ...props
+}: RequestProductProps & { children: ReactNode; className?: string }) {
+  const { show, modal } = useRequestModal(props);
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" onClick={show} className={className}>
+        {children}
+      </button>
+      {modal}
     </>
   );
 }
