@@ -1,5 +1,5 @@
 {
-  "$comment": "Header logo options A-D (Figma Logo set 17:5188, \"tmebd\" variants) and favicon, exported read-only from Figma by packages/ui/scripts/export-logos.figma.js. The option shown is client.json theme.logo (A-D). Files are served by the app from this folder.",
+  "$comment": "Header logo options A-D (Figma Logo set 17:5188, \"tmebd\" variants) plus E (the lockup in the master header's logo slot, components 56:692 light and 56:716 dark, exported with the Figma asset download and stripped of the canvas backdrop) and favicon, exported read-only from Figma by packages/ui/scripts/export-logos.figma.js. The option shown is client.json theme.logo (A-E). Files are served by the app from this folder.",
   "options": {
     "A": {
       "label": "One-line (current)",
@@ -59,6 +59,21 @@
         "width": 40,
         "height": 40,
         "figmaNode": "72:835"
+      }
+    },
+    "E": {
+      "label": "Header lockup (stacked)",
+      "light": {
+        "src": "logo-e.svg",
+        "width": 197,
+        "height": 40,
+        "figmaNode": "56:692"
+      },
+      "dark": {
+        "src": "logo-e-dark.svg",
+        "width": 197,
+        "height": 40,
+        "figmaNode": "56:716"
       }
     }
   },

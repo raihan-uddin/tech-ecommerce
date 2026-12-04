@@ -69,9 +69,13 @@ describe("client logo packs", () => {
         expect(statSync(dir + f).size, f).toBeLessThanOrEqual(MAX_BYTES);
       }
     });
-    it(`${id}: options A-D have light and dark files whose size matches the manifest`, () => {
+    it(`${id}: options A-D (and E, if any) have light and dark files whose size matches the manifest`, () => {
       const m = JSON.parse(readFileSync(`${dir}logos.json`, "utf8")) as LogoManifest;
-      expect(Object.keys(m.options).sort()).toEqual(["A", "B", "C", "D"]);
+      expect(
+        Object.keys(m.options)
+          .filter((o) => o !== "E")
+          .sort(),
+      ).toEqual(["A", "B", "C", "D"]);
       for (const o of Object.values(m.options)) {
         for (const a of [o.light, o.dark]) {
           const svg = readFileSync(dir + a.src, "utf8");

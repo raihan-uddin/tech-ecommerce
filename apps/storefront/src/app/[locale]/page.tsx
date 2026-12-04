@@ -1,4 +1,4 @@
-import { ButtonLink, CategoryTile, SectionTitle, Tabs } from "@technova/ui";
+import { ButtonLink, CategoryTile, logoSetFrom, SectionTitle, Tabs } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -211,7 +211,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         organizationJsonLd({
           name: orgName,
           origin,
-          logo: `${origin}/brand/${site.logos.options[site.logo].light.src}`,
+          logo: logoSetFrom(site.logos, `${origin}/brand/`, site.logo).light.src,
           settings,
         }),
       )}

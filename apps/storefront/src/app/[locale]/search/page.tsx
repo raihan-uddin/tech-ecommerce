@@ -8,9 +8,10 @@ import { ListingControls } from "../../../components/category/ListingControls.ts
 import { listingFilters } from "../../../components/listing/listingFilters.tsx";
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
 import { RequestProductButton } from "../../../components/stock/Demand.tsx";
-import { href } from "../../../lib/catalog/categories.ts";
+import { buildCategoryTree, descendantIds, href } from "../../../lib/catalog/categories.ts";
 import { filterEntries, hasFilters, parseFilters } from "../../../lib/catalog/filters.ts";
 import { listingQuery, parseListing, type ListingState } from "../../../lib/catalog/listing.ts";
+import { listCategories } from "../../../lib/data/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { demandFlags } from "../../../lib/demand.ts";
@@ -41,16 +42,23 @@ export default async function SearchPage({ params, searchParams }: Props) {
   if (!state) notFound();
   const q = parseQuery(query.q);
   const filters = parseFilters(query);
-  const [t, tCategory, tCommon, tProduct, messages, storefront] = await Promise.all([
+  const [t, tCategory, tCommon, tProduct, messages, storefront, categories] = await Promise.all([
     getTranslations({ locale, namespace: "search" }),
     getTranslations({ locale, namespace: "category" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "product" }),
     getMessages({ locale }),
     getStorefrontSettings(),
+    listCategories(),
   ]);
   const canRequest = demandFlags(storefront?.demand).request;
-  const result = q ? await searchProducts(q, state, filters) : null;
+  // `category` from the header's select: a top-level category handle, anything else means All.
+  const picked = Array.isArray(query.category) ? query.category[0] : query.category;
+  const top = picked
+    ? buildCategoryTree(categories, locale).find((c) => c.handle === picked)
+    : undefined;
+  const category = top && { handle: top.handle, ids: descendantIds(categories, top.id) };
+  const result = q ? await searchProducts(q, state, filters, category) : null;
   if (result && state.page > result.totalPages) notFound();
   const basePath = href(routes.search, locale);
   const sortLabels: Record<ListingState["sort"], string> = {
@@ -59,8 +67,12 @@ export default async function SearchPage({ params, searchParams }: Props) {
     price_desc: tCategory("sortPriceDesc"),
     newest: tCategory("sortNewest"),
   };
-  // Kept on filter changes: the query, sort, size and availability (page resets).
-  const keep: [string, string][] = [["q", q], ...new URLSearchParams(listingQuery(state))];
+  // Kept on filter changes: the query, category, sort, size and availability (page resets).
+  const search: [string, string][] = [
+    ["q", q],
+    ...(category ? [["category", category.handle] as [string, string]] : []),
+  ];
+  const keep: [string, string][] = [...search, ...new URLSearchParams(listingQuery(state))];
   const pageQuery = new URLSearchParams([...keep, ...filterEntries(filters)]).toString();
   const sortOptions = (Object.keys(sortLabels) as ListingState["sort"][]).map((s) => ({
     value: s,
@@ -133,7 +145,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
               {sheet}
               <ListingControls
                 action={basePath}
-                hidden={[["q", q], ...filterEntries(filters)]}
+                hidden={[...search, ...filterEntries(filters)]}
                 sort={state.sort}
                 limit={String(state.limit)}
                 inStock={state.inStock}

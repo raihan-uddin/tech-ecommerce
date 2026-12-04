@@ -74,15 +74,26 @@ async function queryIndex(query: IndexQuery): Promise<IndexResult | null> {
   }
 }
 
-/** /search results: Meilisearch with brand facets, else Medusa core `q`. */
+/**
+ * /search results: Meilisearch with brand facets, else Medusa core `q`. `category` (the header's
+ * category select) keeps the results to that category and the ones below it: by handle in the
+ * index, by `ids` (the category and its descendants) in the fallback.
+ */
 export async function searchProducts(
   q: string,
   state: ListingState,
   filters: ListingFilters = NO_FILTERS,
+  category?: { handle: string; ids: readonly string[] },
 ): Promise<ListingResult> {
-  const hit = await queryIndex({ q, state, filters, facets: ["brand_handle"] });
+  const hit = await queryIndex({
+    q,
+    state,
+    filters,
+    facets: ["brand_handle"],
+    ...(category ? { category: category.handle } : {}),
+  });
   if (hit) return { ...hit, indexed: true };
-  const products = await searchProductsByText(q, MAX_MATCHES);
+  const products = await searchProductsByText(q, MAX_MATCHES, category?.ids);
   return { ...applyListing(products.map(toCardProduct), state), facets: {}, indexed: false };
 }
 

@@ -8,8 +8,12 @@ export interface LogoAsset {
   height: number;
 }
 
-/** Logo options from the Figma logo kits (17:5188): A one-line, B small, C compact two-line, D icon only. */
-export type LogoOption = "A" | "B" | "C" | "D";
+/**
+ * Logo options from the Figma logo kits (17:5188): A one-line, B small, C compact two-line,
+ * D icon only. E is the lockup drawn in the master header's 200x48 logo slot (45:16762); a client
+ * has it only when that lockup is not one of A-D.
+ */
+export type LogoOption = "A" | "B" | "C" | "D" | "E";
 
 export interface LogoSet {
   light: LogoAsset;
@@ -17,9 +21,15 @@ export interface LogoSet {
   dark?: LogoAsset;
 }
 
+interface LogoFiles {
+  label: string;
+  light: LogoAsset;
+  dark: LogoAsset;
+}
+
 /** Shape of clients/<id>/brand/logos.json. */
 export interface LogoManifest {
-  options: Record<LogoOption, { label: string; light: LogoAsset; dark: LogoAsset }>;
+  options: Record<Exclude<LogoOption, "E">, LogoFiles> & { E?: LogoFiles };
   favicon: string;
 }
 
@@ -30,6 +40,7 @@ export interface LogoManifest {
  */
 export function logoSetFrom(manifest: LogoManifest, baseUrl: string, option: LogoOption): LogoSet {
   const o = manifest.options[option];
+  if (!o) throw new Error(`logos.json has no logo option ${option}`);
   const at = (a: LogoAsset): LogoAsset => ({ ...a, src: `${baseUrl}${a.src}` });
   return { light: at(o.light), dark: at(o.dark) };
 }

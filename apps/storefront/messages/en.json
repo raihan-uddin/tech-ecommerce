@@ -32,6 +32,8 @@
     "search": "Search products",
     "searchPlaceholder": "Search cameras, NVR, model number…",
     "searchButton": "Search",
+    "searchAll": "All",
+    "searchCategory": "Search in category",
     "account": "Account",
     "signIn": "Sign in",
     "myAccount": "My Account",

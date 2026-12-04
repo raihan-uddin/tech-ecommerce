@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   ClientConfigError,
+  defaultClientsDir,
   isEnabled,
   listClients,
   loadClient,
@@ -42,6 +43,15 @@ describe("repo clients", () => {
     expect(ids.length).toBeGreaterThanOrEqual(2);
     for (const id of ids) expect(loadClient(id).id).toBe(id);
   });
+
+  it("every client's logo option exists in its brand/logos.json", () => {
+    for (const id of listClients()) {
+      const manifest = JSON.parse(
+        readFileSync(join(defaultClientsDir, id, "brand", "logos.json"), "utf8"),
+      ) as { options: Record<string, unknown> };
+      expect(Object.keys(manifest.options), id).toContain(loadClient(id).theme.logo);
+    }
+  });
 });
 
 describe("schema defaults", () => {
@@ -78,7 +88,7 @@ describe("schema defaults", () => {
 
   it("rejects unknown keys and bad values with a readable error", () => {
     expect(() => parseClient({ ...minimal, feature: {} }, "x.json")).toThrow(/Invalid x\.json/);
-    expect(() => parseClient({ ...minimal, theme: { preset: "demo", logo: "E" } })).toThrow(
+    expect(() => parseClient({ ...minimal, theme: { preset: "demo", logo: "Z" } })).toThrow(
       /theme\.logo/,
     );
     expect(() => parseClient({ ...minimal, theme: { preset: "demo", hero: "Z" } })).toThrow(
