@@ -130,8 +130,9 @@ function SearchForm({
 
 /**
  * Desktop category bar with a mega menu per top category (F-07b 252:44870). SSR links, CSS open.
- * Spacing as in the master header (45:16830): no gap between items and a small arrow, so the
- * launch category list fits one row from 1280 up (issue 762). A longer list still wraps.
+ * As the master header (45:16830): items spread edge to edge over a 3 px brand line, 50 px high.
+ * Below 1280 the text is a step smaller and the arrows are hidden, so the launch category list is
+ * one row from 1024 up. A longer list wraps to a second row rather than run off the page.
  */
 function CategoryBar({
   locale,
@@ -148,20 +149,26 @@ function CategoryBar({
       aria-label={t("mainNav")}
       className="border-b border-line-default bg-surface-card"
     >
-      <ul className="relative mx-auto flex max-w-page flex-wrap items-center px-gutter">
+      <ul
+        className={cx(
+          "relative mx-auto flex max-w-page flex-wrap items-center justify-between px-gutter pb-0.75",
+          // The 3 px line under every item in Figma, drawn once across the content width.
+          "after:absolute after:inset-x-gutter after:bottom-0 after:h-0.75 after:bg-brand-primary",
+        )}
+      >
         {categories.map((c) => (
           <li key={c.id} data-menu className="group">
             <a
               href={href(c.path, locale)}
               className={cx(
-                "flex items-center gap-0.5 border-b-3 border-transparent px-1.5 py-3 text-body font-medium whitespace-nowrap text-fg-primary",
-                "group-hover:border-brand-primary group-focus-within:border-brand-primary",
+                "flex items-center gap-0.75 px-1.5 py-3.25 text-body font-medium whitespace-nowrap text-fg-primary max-xl:text-body-sm",
+                "group-focus-within:text-brand-primary-text group-hover:text-brand-primary-text",
                 focus,
               )}
             >
               {c.name}
               {c.children.length ? (
-                <IconChevronDown size={16} className="size-3 text-fg-muted" />
+                <IconChevronDown size={12} className="text-fg-muted max-xl:hidden" />
               ) : null}
             </a>
             {c.children.length ? (
