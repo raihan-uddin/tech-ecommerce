@@ -206,7 +206,7 @@ export default async function CartPage({ params }: Props) {
       </div>
 
       {/* Phones (M07): total and Checkout stay above the bottom navigation (h-16). */}
-      <div className="fixed inset-x-0 bottom-16 z-30 flex items-center gap-3 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
+      <div className="fixed inset-x-0 bottom-16 z-30 md:bottom-0 flex items-center gap-3 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="text-caption text-fg-secondary">{t("total")}</span>
           <span className="text-h4 tabular-nums text-fg-primary">{formatPrice(cart.subtotal)}</span>

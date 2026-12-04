@@ -162,7 +162,7 @@ export function MobileMenu({
 }
 
 /**
- * Bottom Nav / Mobile (27:14575, TM-01 198:10691): fixed below lg. 22 px icons over 12/16 labels;
+ * Bottom Nav / Mobile (27:14575, TM-01 198:10691): fixed on phones (none on tablet, TT-01). 22 px icons over 12/16 labels;
  * the page shown is blue and semibold (aria-current, set after hydration), the rest muted. The
  * Package Builder sits raised in the middle, only with its flag.
  */
@@ -187,7 +187,8 @@ export function BottomNav({
   return (
     <nav
       aria-label={t("menu")}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line-default bg-surface-card lg:hidden"
+      // Phones only: tablets (TT-01) have the category row instead.
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line-default bg-surface-card md:hidden"
     >
       <ul className="flex h-16 items-center justify-between px-4.5">
         <li>
