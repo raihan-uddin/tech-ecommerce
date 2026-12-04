@@ -8,6 +8,8 @@ export interface CategoryRecord {
   handle: string;
   parent_category_id: string | null;
   rank?: number | null;
+  /** The category's own text, written by the client in admin (the listing's intro). */
+  description?: string | null;
   metadata?: Record<string, unknown> | null;
 }
 
@@ -35,6 +37,15 @@ const byRank = (a: CategoryRecord, b: CategoryRecord) =>
 export function categoryName(c: CategoryRecord, locale: Locale): string {
   const bn = c.metadata?.name_bn;
   return locale === "bn" && typeof bn === "string" && bn.trim() ? bn : c.name;
+}
+
+/**
+ * The client's intro for a category in `locale`: the Medusa description in English, metadata
+ * `description_bn` in Bangla. Nothing when it is not written (never the other language's text).
+ */
+export function categoryIntro(c: CategoryRecord, locale: Locale): string {
+  const text = locale === "bn" ? c.metadata?.description_bn : c.description;
+  return typeof text === "string" ? text.trim() : "";
 }
 
 /** Two-level menu tree. Children whose parent is missing are dropped (they have no URL). */

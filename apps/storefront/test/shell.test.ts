@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCategoryTree,
+  categoryIntro,
   categoryName,
   categoryProductCounts,
   descendantIds,
@@ -129,6 +130,16 @@ describe("buildCategoryTree", () => {
     expect(categoryName(cats[1]!, "bn")).toBe("সিসিটিভি ক্যামেরা");
     expect(categoryName(cats[1]!, "en")).toBe("CCTV Camera");
     expect(categoryName(cats[0]!, "bn")).toBe("Recorder");
+  });
+
+  it("category intro (issue 888): the client's text in its own language, or nothing", () => {
+    const c = { ...cats[1]!, description: "  Cameras for every site. " };
+    expect(categoryIntro(c, "en")).toBe("Cameras for every site.");
+    expect(categoryIntro(c, "bn")).toBe("");
+    expect(categoryIntro({ ...c, metadata: { description_bn: "সব জায়গার ক্যামেরা।" } }, "bn")).toBe(
+      "সব জায়গার ক্যামেরা।",
+    );
+    expect(categoryIntro(cats[0]!, "en")).toBe("");
   });
 
   it("builds locale-prefixed hrefs", () => {

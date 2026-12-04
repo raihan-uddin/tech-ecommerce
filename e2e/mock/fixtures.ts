@@ -52,6 +52,11 @@ export const categories: Cat[] = tree.map(([handle, name, parent, metadata], i) 
   handle,
   parent_category_id: parent ? `pcat_${parent}` : null,
   rank: i,
+  // The client's intro on the listing (long enough to be cut to one line on desktop).
+  description:
+    handle === "cctv-camera"
+      ? "Sample intro for the mock store: HD analog, IP and Wi-Fi cameras for homes, shops, offices and factories, with recorders, hard disks, PoE switches and cable to match. Compare models by resolution, lens and night vision, then order online or visit the showroom."
+      : null,
   metadata,
 }));
 

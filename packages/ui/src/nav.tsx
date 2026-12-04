@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cx } from "./cx.ts";
-import { IconChevronLeft, IconChevronRight } from "./icons/generated.tsx";
+import { IconChevronLeft, IconChevronRight, IconHome } from "./icons/generated.tsx";
 
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -30,7 +30,13 @@ export function Breadcrumb({ items, label, className }: BreadcrumbProps) {
           const last = i === items.length - 1;
           return (
             <li key={i} className="inline-flex items-center gap-1.5">
-              {i > 0 ? <IconChevronRight size={16} className="text-fg-muted" /> : null}
+              {/* Figma 198:1878: a 14 px home icon before the first crumb (the home page) and
+                  14 px separators. */}
+              {i > 0 ? (
+                <IconChevronRight size={14} className="text-fg-muted" />
+              ) : (
+                <IconHome size={14} className="text-fg-secondary" />
+              )}
               {last || !item.href ? (
                 <span
                   aria-current={last ? "page" : undefined}
@@ -132,11 +138,11 @@ export function Pagination({
               aria-label={previousLabel}
               className={linkCls}
             >
-              <IconChevronLeft size={18} />
+              <IconChevronLeft size={16} />
             </a>
           ) : (
             <span aria-hidden className={disabledCls}>
-              <IconChevronLeft size={18} />
+              <IconChevronLeft size={16} />
             </span>
           )}
         </li>
@@ -180,11 +186,11 @@ export function Pagination({
               aria-label={nextLabel}
               className={linkCls}
             >
-              <IconChevronRight size={18} />
+              <IconChevronRight size={16} />
             </a>
           ) : (
             <span aria-hidden className={disabledCls}>
-              <IconChevronRight size={18} />
+              <IconChevronRight size={16} />
             </span>
           )}
         </li>

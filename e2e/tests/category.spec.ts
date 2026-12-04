@@ -105,6 +105,123 @@ test("changing the sort submits the form and keeps allowlisted params only", asy
   await expect(page.getByLabel("Sort by")).toHaveValue("price_asc");
 });
 
+// Issue 888 (T-02 198:1878, 198:1879, 198:2014, 198:2064).
+test("desktop: header card, one-row toolbar, breadcrumb icon and left-aligned pagination", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop listing");
+  await page.goto("/cctv-camera");
+  const main = page.getByRole("main");
+  // Breadcrumb: a 14 px home icon before "Home", 14 px separators.
+  const crumbs = main.getByRole("navigation", { name: "Breadcrumb" });
+  const icons = await crumbs
+    .locator("svg")
+    .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+  expect(icons).toEqual([14, 14]);
+  expect(await crumbs.locator("li").first().locator("svg + a").textContent()).toBe("Home");
+
+  // Header card: the count line 4 px under the title; the client's intro on one line, opened
+  // with "Read more"; "Popular:" links to the curated brand pages.
+  const header = main.locator("header");
+  const [titleBottom, countTop] = await header.evaluate((h) => [
+    h.querySelector("h1")!.getBoundingClientRect().bottom,
+    h.querySelector("h1 + p")!.getBoundingClientRect().top,
+  ]);
+  expect(countTop - titleBottom).toBe(4);
+  const intro = header.getByTestId("listing-intro");
+  await expect(intro).toContainText("Sample intro for the mock store");
+  const oneLine = (await intro.boundingBox())!.height;
+  expect(oneLine).toBe(22);
+  await header.getByRole("button", { name: "Read more" }).click();
+  expect((await intro.boundingBox())!.height).toBeGreaterThan(oneLine);
+  await expect(header.getByRole("button", { name: "Show less" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  const popular = header.getByRole("navigation", { name: "Popular" });
+  await expect(popular).toContainText("Popular:");
+  await expect(popular.getByRole("link", { name: /^Dahua/ })).toHaveAttribute(
+    "href",
+    "/cctv-camera/dahua",
+  );
+
+  // Toolbar: one row 64 high, labels beside 38 px selects, results text, grid / list toggle.
+  const toolbar = main.locator("#listing-heading").locator("xpath=..");
+  expect((await toolbar.boundingBox())!.height).toBe(64);
+  await expect(main.locator("#listing-heading")).toHaveText(/^Showing 1–20 of \d+ results$/);
+  for (const name of ["Show:", "Sort by:"]) {
+    const select = toolbar.getByLabel(name);
+    const label = toolbar.locator("label", { hasText: name });
+    const [s, l] = [(await select.boundingBox())!, (await label.boundingBox())!];
+    // The box around the select is 38 high with a 6 px radius; the label sits beside it.
+    const box = select.locator("xpath=..");
+    expect((await box.boundingBox())!.height, name).toBe(38);
+    await expect(box).toHaveCSS("border-radius", "6px");
+    expect(l.x + l.width, name).toBeLessThanOrEqual(s.x);
+    expect(Math.abs(l.y + l.height / 2 - (s.y + s.height / 2)), name).toBeLessThan(1);
+  }
+  const view = toolbar.getByRole("group", { name: "View" });
+  const buttons = await view
+    .getByRole("link")
+    .evaluateAll((els) => els.map((e) => [e.clientWidth, e.clientHeight]));
+  expect(buttons).toEqual([
+    [32, 32],
+    [32, 32],
+  ]);
+  await expect(view.getByRole("link", { name: "Grid view" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+
+  // Pagination: on the left edge of the results column, 16 px arrows.
+  const pagination = main.getByRole("navigation", { name: "Pagination" });
+  expect((await pagination.boundingBox())!.x).toBe((await toolbar.boundingBox())!.x);
+  expect(
+    await pagination
+      .locator("svg")
+      .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width)),
+  ).toEqual([16, 16]);
+});
+
+test("desktop: the list view shows one product per row and keeps sort, page and canonical", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop listing");
+  await page.goto("/cctv-camera/ip-camera?sort=price_asc&page=2");
+  const grid = page.getByTestId("product-grid");
+  const names = await grid.getByRole("heading").allTextContents();
+  await page.getByRole("group", { name: "View" }).getByRole("link", { name: "List view" }).click();
+  await expect(page).toHaveURL(/view=list/);
+  await expect(page).toHaveURL(/sort=price_asc/);
+  await expect(page).toHaveURL(/page=2/);
+  // The same products, one per row: photo left, price and Add to Cart on the right.
+  expect(await grid.getByRole("heading").allTextContents()).toEqual(names);
+  const rows = await grid.locator(":scope > li").evaluateAll((els) =>
+    els.map((li) => {
+      const box = li.getBoundingClientRect();
+      const img = li.querySelector("article > div")!.getBoundingClientRect();
+      return {
+        left: Math.round(box.left),
+        width: Math.round(box.width),
+        photo: [img.width, img.height],
+      };
+    }),
+  );
+  expect(new Set(rows.map((r) => r.left)).size).toBe(1);
+  expect(new Set(rows.map((r) => r.width)).size).toBe(1);
+  for (const r of rows) expect(r.photo).toEqual([150, 120]);
+  // A layout choice is not another page: same canonical, still indexable.
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /ip-camera\?page=2$/);
+  await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+  // Changing the sort keeps the list view; the toggle goes back to the grid.
+  await page.getByLabel("Sort by").selectOption("price_desc");
+  await expect(page).toHaveURL(/view=list/);
+  await page.getByRole("group", { name: "View" }).getByRole("link", { name: "Grid view" }).click();
+  await expect(page).not.toHaveURL(/view=/);
+});
+
 // Issues 762, 877 and 963. The mock has the launch store's nine top categories, each with a menu
 // arrow. Figma's fourteen items fill the row (45:16830); fewer are not spread out to fill it.
 test("desktop: the category bar is one row from the left edge, items 2 px apart, from 1024 up", async ({

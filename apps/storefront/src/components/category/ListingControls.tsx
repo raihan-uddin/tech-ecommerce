@@ -1,6 +1,7 @@
 "use client";
 
-import { Button, Checkbox, Select, type SelectOption } from "@technova/ui";
+import { Button, Checkbox, cx, Select, type SelectOption } from "@technova/ui";
+import { IconGrid, IconList } from "@technova/ui/icons";
 
 export interface ListingControlsLabels {
   availability: string;
@@ -28,6 +29,7 @@ export function ListingControls({
   labels,
   hidden = [],
   availabilityField = false,
+  view,
 }: {
   action: string;
   sort: string;
@@ -40,19 +42,31 @@ export function ListingControls({
   hidden?: readonly (readonly [string, string])[];
   /** The "In stock only" checkbox from lg up, for a listing without a filter sidebar. */
   availabilityField?: boolean;
+  /**
+   * The grid / list toggle (198:2026), from lg up: two links to this listing in each view, the
+   * current one marked. Left out on listings with one layout.
+   */
+  view?: {
+    current: "grid" | "list";
+    gridHref: string;
+    listHref: string;
+    label: string;
+    grid: string;
+    list: string;
+  };
 }) {
   return (
     <form
       method="get"
       action={action}
       onChange={(e) => e.currentTarget.requestSubmit()}
-      className="flex min-w-0 flex-1 items-end gap-5 lg:flex-none"
+      className="flex min-w-0 flex-1 items-center gap-3 lg:flex-none"
     >
       {hidden.map(([name, value], i) => (
         <input key={`${name}-${i}`} type="hidden" name={name} value={value} />
       ))}
       {availabilityField ? (
-        <fieldset className="flex min-h-11 items-center max-lg:hidden">
+        <fieldset className="flex items-center max-lg:hidden">
           <legend className="sr-only">{labels.availability}</legend>
           <Checkbox name="in_stock" value="1" defaultChecked={inStock} label={labels.inStockOnly} />
         </fieldset>
@@ -61,19 +75,51 @@ export function ListingControls({
       ) : null}
       <Select
         name="limit"
-        label={labels.show}
+        label={`${labels.show}:`}
+        variant="inline"
         defaultValue={limit}
         options={limitOptions}
-        className="w-24 max-lg:hidden"
+        className="max-lg:hidden"
       />
       <Select
         name="sort"
-        label={labels.sort}
+        label={`${labels.sort}:`}
+        variant="inline"
         defaultValue={sort}
         options={sortOptions}
         // Below lg the label is for screen readers only (the bar is one compact row).
-        className="min-w-0 flex-1 max-lg:[&>label]:sr-only lg:w-52 lg:flex-none"
+        className="min-w-0 flex-1 max-lg:[&>div]:w-full max-lg:[&>label]:sr-only lg:flex-none"
       />
+      {view?.current === "list" ? <input type="hidden" name="view" value="list" /> : null}
+      {view ? (
+        <div
+          role="group"
+          aria-label={view.label}
+          className="flex shrink-0 overflow-hidden rounded-sm border border-line-strong max-lg:hidden"
+        >
+          {(
+            [
+              ["grid", view.gridHref, view.grid, IconGrid],
+              ["list", view.listHref, view.list, IconList],
+            ] as const
+          ).map(([key, href, label, Icon]) => (
+            <a
+              key={key}
+              href={href}
+              aria-label={label}
+              aria-current={view.current === key ? "true" : undefined}
+              className={cx(
+                "flex size-8 items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+                view.current === key
+                  ? "bg-brand-primary text-brand-on-primary"
+                  : "bg-surface-card text-fg-secondary hover:text-brand-primary-text",
+              )}
+            >
+              <Icon size={16} />
+            </a>
+          ))}
+        </div>
+      ) : null}
       <noscript>
         <Button type="submit" variant="secondary">
           {labels.apply}

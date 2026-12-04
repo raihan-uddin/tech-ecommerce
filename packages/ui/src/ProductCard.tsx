@@ -53,6 +53,12 @@ export type ProductCardProps = CompareAtProps & {
   hoverAction?: ReactNode;
   /** Heading level of the title in the page outline. */
   headingLevel?: 2 | 3 | 4;
+  /**
+   * `row` = the listing's list view from lg up (Figma T-04 198:4970): photo 150x120 on the left,
+   * title and specs in the middle, price and action in a 170 px column on the right. Below lg it
+   * is the card.
+   */
+  layout?: "card" | "row";
   className?: string;
 };
 
@@ -88,8 +94,10 @@ export function ProductCard({
   secondaryActions,
   hoverAction,
   headingLevel = 3,
+  layout = "card",
   className,
 }: ProductCardProps) {
+  const row = layout === "row";
   const out = stock === "out_of_stock";
   const discounted = !out && price !== null && compareAt !== undefined && compareAt > price;
   const showBadges = !out && ((discounted && discountLabel) || badges);
@@ -100,11 +108,18 @@ export function ProductCard({
         "group relative flex h-full flex-col gap-1.5 rounded-card-phone border border-line-default bg-surface-card p-2.5 md:gap-2.5 md:rounded-card md:p-3.5 md:shadow-card",
         // ring only when the card's link has keyboard focus, not its buttons
         "has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus-ring",
+        row &&
+          "lg:grid lg:grid-cols-[--spacing(37.5)_minmax(0,1fr)_--spacing(42.5)] lg:grid-rows-[auto_auto_1fr] lg:content-center lg:gap-x-5 lg:gap-y-1.5 lg:p-4",
         className,
       )}
       data-stock={stock}
     >
-      <div className="relative aspect-149/110 overflow-hidden rounded-lg bg-surface-card md:aspect-101/85 md:rounded-md">
+      <div
+        className={cx(
+          "relative aspect-149/110 overflow-hidden rounded-lg bg-surface-card md:aspect-101/85 md:rounded-md",
+          row && "lg:row-span-3 lg:aspect-5/4 lg:self-center",
+        )}
+      >
         {/* Out of stock mutes the photo only: the "no photo" caption must keep its contrast. */}
         <div
           className={cx("flex size-full items-center justify-center", out && "[&_img]:opacity-55")}
@@ -137,7 +152,12 @@ export function ProductCard({
         ) : null}
       </div>
 
-      <H className="text-body-sm font-semibold text-fg-primary max-md:leading-4 md:line-clamp-3 md:text-body md:font-medium">
+      <H
+        className={cx(
+          "text-body-sm font-semibold text-fg-primary max-md:leading-4 md:line-clamp-3 md:text-body md:font-medium",
+          row && "lg:col-start-2 lg:line-clamp-2 lg:self-end lg:text-h3",
+        )}
+      >
         <a
           href={href}
           // One line on phones: the link itself is the clipped box, so its hit area stays in the card.
@@ -148,7 +168,12 @@ export function ProductCard({
       </H>
 
       {specs.length ? (
-        <ul className="flex flex-col text-caption leading-4.25 text-fg-secondary max-md:hidden">
+        <ul
+          className={cx(
+            "flex flex-col text-caption leading-4.25 text-fg-secondary max-md:hidden",
+            row && "lg:col-start-2 lg:row-start-2 lg:flex-row lg:flex-wrap lg:gap-x-3 lg:text-body",
+          )}
+        >
           {specs.slice(0, 3).map((s, i) => (
             <li key={i} className="truncate before:content-['•_']">
               {s}
@@ -157,7 +182,13 @@ export function ProductCard({
         </ul>
       ) : null}
 
-      <div className="mt-auto flex flex-col gap-1 md:gap-2.5">
+      <div
+        className={cx(
+          "mt-auto flex flex-col gap-1 md:gap-2.5",
+          row &&
+            "lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:items-end lg:gap-2 lg:self-end lg:text-right",
+        )}
+      >
         {price === null ? (
           <span className="text-body font-semibold text-fg-primary">{priceOnRequestLabel}</span>
         ) : discounted ? (
@@ -178,7 +209,12 @@ export function ProductCard({
       </div>
 
       {action || secondaryActions ? (
-        <div className="relative z-10 flex items-start gap-2">
+        <div
+          className={cx(
+            "relative z-10 flex items-start gap-2",
+            row && "lg:col-start-3 lg:row-start-3",
+          )}
+        >
           {action}
           {secondaryActions}
         </div>
