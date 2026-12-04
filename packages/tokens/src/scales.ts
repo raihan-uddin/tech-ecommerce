@@ -54,9 +54,10 @@ export const RADIUS = {
   xl: 12,
   "2xl": 16,
   "3xl": 20,
-  // Home hero (Figma 198:8 slider and side banners; 211:4303 mobile product photo).
+  // Home hero slider and side banners (Figma 198:8, 198:33).
   hero: 18,
-  "hero-photo": 14,
+  // Small photo and category tiles: phone hero photo (211:4303), category strip (198:42, 198:10567).
+  tile: 14,
   full: 9999,
 } as const;
 

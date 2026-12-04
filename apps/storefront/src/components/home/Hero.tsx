@@ -95,7 +95,7 @@ function Slide({ slide, first, labels }: { slide: HeroSlide; first: boolean; lab
           src={slide.photo}
           priority={first}
           sizes="(min-width: 64rem) 335px, (min-width: 48rem) 200px, 112px"
-          className="top-3.5 right-3.5 size-28 rounded-hero-photo md:top-1/2 md:right-6 md:size-50 md:-translate-y-1/2 md:rounded-2xl lg:size-83.75"
+          className="top-3.5 right-3.5 size-28 rounded-tile md:top-1/2 md:right-6 md:size-50 md:-translate-y-1/2 md:rounded-2xl lg:size-83.75"
         />
       ) : null}
       {slide.eyebrow ? (
