@@ -132,3 +132,20 @@ test("footer: business details come from settings; empty legal ids are hidden", 
     footer.getByRole("list", { name: "Follow us" }).getByRole("link", { name: "Facebook" }),
   ).toHaveAttribute("href", "https://facebook.example.com/sample");
 });
+
+test("tablet header (TT-01, issue 894): dark bar with inline search, category row, no bottom bar", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "sets its own tablet viewport");
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await page.goto("/");
+  const header = page.locator("header").filter({ visible: true });
+  await expect(header).toHaveCount(1);
+  const search = header.getByRole("search");
+  // Inline: the search sits in the first row, beside the logo.
+  expect((await search.boundingBox())!.y).toBeLessThan(40);
+  await expect(header.getByRole("navigation", { name: "Product categories" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Menu" })).toBeHidden();
+  expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom)).toBe("0px");
+});
