@@ -2,8 +2,11 @@
 
 Runs one client's backend, Medusa admin and production storefront on this Mac, so the owner
 or a QA pass can click through what is built. Uses its **own database** (`demo_store`),
-Redis DB 5 and ports 9200/3200, so it does not touch other local data. Ports 9000 and 3000 are
-taken by other projects on this Mac.
+Redis DB 5, Meilisearch index `demo_<database>` and ports 9200/3200, so it does not touch other
+local data. Ports 9000 and 3000 are taken by other projects on this Mac.
+
+A second demo next to the first one sets all of `DEMO_DB`, `DEMO_REDIS_DB`, `DEMO_BACKEND_PORT`
+and `DEMO_STORE_PORT` (for setup, start and stop); its search index follows the database name.
 
 ```sh
 # 1. A clean checkout of main (a worktree keeps your own checkout untouched)
@@ -21,6 +24,12 @@ tools/local-demo/stop.sh
 - **Catalogue:** `catalogue_merged.json` holds cost prices, so it is git-ignored. Build it with
   `packages/catalogue-import` from the local ERP DB, or copy the newest one from another worktree.
 - **Admin login:** `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` from `.env` (Owner role).
+- **Another role:** with the demo running, `tools/local-demo/staff-user.sh <email> <role>` (e.g.
+  `order_manager`) creates a staff user through the Medusa user command and the role API, and
+  prints its password. An unknown role lists the valid ones.
+- **Existing env files:** setup warns before it replaces `.env` or `apps/storefront/.env.local`,
+  keeps the old file as `<name>.bak-<time>` and asks first (`DEMO_OVERWRITE_ENV=1` answers yes).
+  The old `.env` holds the key for the settings saved in that demo's database.
 - **Not included:** emails (set up the email connector in admin), real stock (the script sets
   random demo stock), and product photos unless you attach them (next section).
 - **Reset:** `docker exec technova-postgres-1 dropdb -U technova demo_store`, then run setup again.
@@ -57,7 +66,12 @@ Never commit that edit: it would let the production optimiser fetch from local a
 
 - The production storefront refuses a `SITE_URL` that is not a client domain, and a foreign
   host makes the locale proxy redirect in a loop: leave `SITE_URL` unset locally.
-- Start with `next start` (as CI does); `.next/standalone/…/server.js` is for Docker.
+- Start with `next start` (as CI does); `.next/standalone/…/server.js` is for Docker. Next warns
+  that `next start` "does not work with output: standalone"; it serves the build fine
+  (`start.sh` says so when it finishes).
+- Meilisearch is one shared server: without `MEILISEARCH_INDEX` every demo would write the index
+  `products` and replace the other demo's documents. Setup writes `demo_<database>` into both
+  env files.
 - Build `packages/tokens` on its own first and check `dist/tailwind.css`: an incomplete tokens
   build makes the storefront build fail, and Turbopack then caches that failure in `.next`
   (the script moves an old `.next` aside).
