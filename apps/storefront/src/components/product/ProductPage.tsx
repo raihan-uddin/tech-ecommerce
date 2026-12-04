@@ -757,7 +757,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       </div>
 
       {similar.length ? (
-        <section className="flex flex-col gap-3.5 md:gap-4">
+        // Named directly: the two headings below are shown one per width.
+        <section aria-label={t("related")} className="flex flex-col gap-3.5 md:gap-4">
           {/* T-03 198:3883: the title block is 56 high, "View all" centred beside it. The list is
               the in-stock products of the same category, and the subtitle says just that. */}
           <SectionTitle

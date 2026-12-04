@@ -551,7 +551,9 @@ test("related products: titled section with cards; phones get a row of small car
   isMobile,
 }) => {
   await page.goto("/uniview-ipc2106-2mp");
-  const section = page.getByRole("main").locator("> section").last();
+  // A named region at every width, whichever heading is on show.
+  const section = page.getByRole("region", { name: "Related Products" });
+  await expect(section).toHaveCount(1);
   const rect = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!;
   const css = (l: import("@playwright/test").Locator, prop: string) =>
     l.evaluate((e, name) => getComputedStyle(e).getPropertyValue(name), prop);
