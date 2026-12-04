@@ -198,14 +198,14 @@ test("request this product: modal, validation, sent, Esc", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Request this product" });
   await expect(dialog.getByText(/Out of stock · last price ৳/)).toBeVisible();
   await dialog.getByLabel("Quantity").fill("0");
-  await dialog.getByLabel("Mobile number", { exact: true }).fill("0171234");
+  await dialog.getByRole("textbox", { name: "Mobile number", exact: true }).fill("0171234");
   await dialog.getByRole("button", { name: "Send request" }).click();
   await expect(dialog.getByText("Enter at least 1")).toBeVisible();
   await expect(dialog.getByText("Enter a valid mobile number (01XXXXXXXXX)")).toBeVisible();
   await expect(dialog.getByText("This field is required")).toBeVisible();
   await dialog.getByLabel("Quantity").fill("10");
   await dialog.getByLabel("Your name").fill("Rahim Uddin");
-  await dialog.getByLabel("Mobile number", { exact: true }).fill("01712345678");
+  await dialog.getByRole("textbox", { name: "Mobile number", exact: true }).fill("01712345678");
   // With "also email me", the action sends a second (alert) body: both must pass the strict mock.
   await dialog.getByLabel("Email", { exact: true }).fill("rahim@example.com");
   await dialog.getByLabel("Also email me when it's back in stock").check();
@@ -245,10 +245,15 @@ test("request modal follows S-03: 560 wide and centred, two columns of 44 px fie
   await expect(dialog.getByText("● Out of stock · last price ৳1,500")).toBeVisible();
   // Required fields are marked for the eye and for assistive tech; optional ones say so inside.
   for (const name of ["Quantity", "Your name", "Mobile number"]) {
-    const field = dialog.getByLabel(name, { exact: true });
+    // By accessible name: the visible "*" is aria-hidden, so the name is exactly the label.
+    const field = dialog.getByRole(name === "Quantity" ? "spinbutton" : "textbox", {
+      name,
+      exact: true,
+    });
     await expect(field).toHaveAttribute("required", "");
+    await expect(field).toHaveAccessibleName(name);
     const label = dialog.locator(`label[for="${await field.getAttribute("id")}"]`);
-    expect(await label.evaluate((e) => getComputedStyle(e, "::after").content)).toBe('" *"');
+    await expect(label.locator('span[aria-hidden="true"]')).toHaveText("*");
   }
   await expect(dialog.getByLabel("Email", { exact: true })).toHaveAttribute(
     "placeholder",

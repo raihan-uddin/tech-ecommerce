@@ -118,11 +118,13 @@ export function Input({
           compact
             ? "text-body-sm font-semibold text-fg-secondary"
             : "text-body font-medium text-fg-primary",
-          compact && rest.required && "after:content-['_*']",
           hideLabel && "sr-only",
         )}
       >
         {label}
+        {/* The required mark is an element hidden from assistive technology, so it never
+            becomes part of the field's accessible name (CSS ::after text would; review of #988). */}
+        {compact && rest.required ? <span aria-hidden="true"> *</span> : null}
       </label>
       <div className={boxClasses(Boolean(error), disabled, true, compact)}>
         {prefix ? <span className="shrink-0 text-fg-secondary">{prefix}</span> : null}
