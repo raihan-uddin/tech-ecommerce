@@ -102,7 +102,15 @@
     "installTitle": "Installation",
     "installText": "By trained technicians",
     "supportTitle": "Expert Support",
-    "supportText": "Call or visit our showroom"
+    "supportText": "Call or visit our showroom",
+    "freeDeliveryTitle": "Free Delivery",
+    "freeDeliveryText": "On orders over {amount}",
+    "genuineTitle": "Genuine Products",
+    "genuineText": "Official brand warranty",
+    "replacementTitle": "Easy Replacement",
+    "replacementDaysTitle": "{days}-Day Replacement",
+    "replacementText": "Hassle-free returns",
+    "surveyTitle": "Free site survey"
   },
   "product": {
     "inStock": "In stock",

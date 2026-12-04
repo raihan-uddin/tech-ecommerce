@@ -93,7 +93,14 @@ export const businessSettingsSchema = z.strictObject({
     bin: nullable(z.string().regex(/^\d{9}(\d{4})?$/, "BIN: 9 or 13 digits")),
     dbid: nullable(z.string().max(60)),
   }),
-  support: z.strictObject({ hours: z.string().max(120), return_policy_summary: text(600) }),
+  support: z.strictObject({
+    hours: z.string().max(120),
+    return_policy_summary: text(600),
+    // The number in "7-Day Replacement" (home trust strip, issue 880); none = no number shown.
+    return_period_days: nullable(z.number().int().min(1).max(365)),
+    // Where the free site survey is offered ("Dhaka city & nearby"); blank = no area shown.
+    survey_area: text(80).default({ en: "", bn: "" }),
+  }),
   // Up to 5 short claims for the service strips (Figma 3:154, 198:91), e.g. "Official warranty" (Owner or Content & SEO).
   highlights: z.array(text(60)).max(5),
 });
@@ -256,6 +263,10 @@ export function defaultSettings(client: Client): ShopSettings {
         hours: "",
         return_policy_summary: support.returnPolicySummary
           ? { en: support.returnPolicySummary.en, bn: support.returnPolicySummary.bn ?? "" }
+          : blank,
+        return_period_days: support.returnPeriodDays ?? null,
+        survey_area: support.surveyArea
+          ? { en: support.surveyArea.en, bn: support.surveyArea.bn ?? "" }
           : blank,
       },
       highlights: [],

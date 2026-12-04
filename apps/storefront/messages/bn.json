@@ -102,7 +102,15 @@
     "installTitle": "ইনস্টলেশন",
     "installText": "প্রশিক্ষিত টেকনিশিয়ান দিয়ে",
     "supportTitle": "বিশেষজ্ঞ সহায়তা",
-    "supportText": "কল করুন বা শোরুমে আসুন"
+    "supportText": "কল করুন বা শোরুমে আসুন",
+    "freeDeliveryTitle": "ফ্রি ডেলিভারি",
+    "freeDeliveryText": "{amount}-এর বেশি অর্ডারে",
+    "genuineTitle": "আসল পণ্য",
+    "genuineText": "অফিশিয়াল ব্র্যান্ড ওয়ারেন্টি",
+    "replacementTitle": "সহজ রিপ্লেসমেন্ট",
+    "replacementDaysTitle": "{days} দিনের রিপ্লেসমেন্ট",
+    "replacementText": "ঝামেলাহীন রিটার্ন",
+    "surveyTitle": "ফ্রি সাইট সার্ভে"
   },
   "product": {
     "inStock": "স্টকে আছে",

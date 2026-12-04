@@ -60,7 +60,14 @@ export interface BusinessSettings {
     linkedin?: string;
   };
   legal?: { trade_licence?: string; tin?: string; bin?: string; dbid?: string };
-  support?: { hours?: string; return_policy_summary?: L10n };
+  support?: {
+    hours?: string;
+    return_policy_summary?: L10n;
+    /** Days in "7-Day Replacement" (trust strip); null = no number. */
+    return_period_days?: number | null;
+    /** Where the free site survey is offered; blank = no area. */
+    survey_area?: L10n;
+  };
   /**
    * Service highlights for the footer and the home trust strip, editable by the store (claims
    * such as "Official warranty"). Admin saves up to 4 short claims as `{ en, bn }` (settings
@@ -71,7 +78,16 @@ export interface BusinessSettings {
 }
 
 export interface ServiceHighlight {
-  kind?: "delivery" | "warranty" | "returns" | "installation" | "support";
+  kind?:
+    | "delivery"
+    | "freeDelivery"
+    | "warranty"
+    | "genuine"
+    | "returns"
+    | "replacement"
+    | "installation"
+    | "survey"
+    | "support";
   title: L10n;
   text?: L10n;
 }
@@ -99,7 +115,16 @@ export async function getBusinessSettings(): Promise<BusinessSettings | null> {
  */
 export interface StorefrontSettings {
   /** Fees in taka; `pickup` is the showroom pickup fee (0 = free). */
-  delivery?: { inside_dhaka?: number; outside_dhaka?: number; pickup?: number };
+  delivery?: {
+    inside_dhaka?: number;
+    outside_dhaka?: number;
+    pickup?: number;
+    /**
+     * Free delivery on orders over this amount in taka (owner, 4 Dec: ৳5,000). Not sent by the
+     * backend yet: until it is, the trust strip shows the plain delivery claim.
+     */
+    free_over?: number;
+  };
   /** GA4 measurement id from admin Integrations (#549); null when not set. Public by nature. */
   analytics?: { ga4_measurement_id?: string | null };
   /** Notify me and Request this product switches (issue 323); read with `demandFlags`. */

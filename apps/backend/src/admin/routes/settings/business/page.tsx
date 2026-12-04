@@ -553,6 +553,18 @@ function BusinessForm(props: {
           label={{ en: "Return policy summary", bn: "রিটার্ন নীতির সারাংশ" }}
           multiline
         />
+        <Field
+          ctx={ctx}
+          path="support.return_period_days"
+          label={{ en: "Replacement period (days)", bn: "রিপ্লেসমেন্টের সময় (দিন)" }}
+          type="number"
+          optional
+        />
+        <L10nField
+          ctx={ctx}
+          path="support.survey_area"
+          label={{ en: "Free site survey area", bn: "ফ্রি সাইট সার্ভের এলাকা" }}
+        />
       </Section>
 
       <Section

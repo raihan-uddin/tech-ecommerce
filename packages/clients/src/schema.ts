@@ -142,7 +142,13 @@ export const clientSchema = z.strictObject({
     social: z.record(z.string(), z.url()).default({}),
     analytics: z.record(z.string(), z.string()).default({}),
     /** Service promises the shop makes; the storefront mentions returns only with a policy. */
-    support: z.strictObject({ returnPolicySummary: l10nText.optional() }).default({}),
+    support: z
+      .strictObject({
+        returnPolicySummary: l10nText.optional(),
+        returnPeriodDays: z.number().int().min(1).max(365).optional(),
+        surveyArea: l10nText.optional(),
+      })
+      .default({}),
   }),
 });
 
