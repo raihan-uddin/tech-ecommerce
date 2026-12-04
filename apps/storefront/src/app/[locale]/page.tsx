@@ -27,11 +27,13 @@ import {
   type CardProduct,
   type ProductRecord,
 } from "../../lib/catalog/products.ts";
-import { heroPick, type HeroPick } from "../../lib/catalog/hero.ts";
+import { heroPick, slideLinkExists, type HeroPick } from "../../lib/catalog/hero.ts";
+import { contentPaths, hasContentPage, type ContentSlug } from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings, pickL10n } from "../../lib/data/settings.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
+import { lowestPrices } from "../../lib/search.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
@@ -120,16 +122,28 @@ async function categoryPicks(categories: CategoryRecord[]): Promise<Map<string, 
         const ids = descendantIds(categories, c.id);
         const scan = hero.has(c.handle) ? HERO_SCAN : TILE_SCAN;
         const all: ProductRecord[] = [];
+        let complete = false;
         for (let offset = 0; offset < scan; offset += PAGE) {
           const limit = Math.min(PAGE, scan - offset);
           const { products, count } = await listProducts({ categoryIds: ids, limit, offset });
           all.push(...products);
-          if (offset + limit >= count) break;
+          if (offset + limit >= count) {
+            complete = true;
+            break;
+          }
         }
-        return [c.handle, heroPick(all.map(toCardProduct))];
+        return [c.handle, heroPick(all.map(toCardProduct), complete)];
       }),
   );
-  return new Map(picks);
+  // The exact lowest price from the index when it is configured; the scan's price otherwise.
+  // Strip tiles need a photo only.
+  const exact = await lowestPrices(picks.map(([h]) => h).filter((h) => hero.has(h)));
+  return new Map(
+    picks.map(([h, pick]): [string, HeroPick] => [
+      h,
+      exact?.has(h) ? { ...pick, from: exact.get(h) ?? null } : pick,
+    ]),
+  );
 }
 
 async function load() {
@@ -201,9 +215,14 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         priceNote: opt(s.priceNote),
         photo: pick?.photo,
         cta: { label: l10n(s.cta), href: href(c.path, locale) },
-        secondary: s.secondary
-          ? { label: l10n(s.secondary.label), href: href(s.secondary.path, locale) }
-          : undefined,
+        // Only to a page this client has (an info page without text has no route).
+        secondary:
+          s.secondary &&
+          slideLinkExists(s.secondary.path, contentPaths, (slug) =>
+            hasContentPage(slug as ContentSlug, locale),
+          )
+            ? { label: l10n(s.secondary.label), href: href(s.secondary.path, locale) }
+            : undefined,
       },
     ];
   });
