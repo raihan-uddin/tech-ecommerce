@@ -8,13 +8,14 @@ test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_UR
 
 test("help center links to the info pages and the FAQ", async ({ page }) => {
   await page.goto("/help");
-  await expect(page.getByRole("heading", { level: 1, name: "Help Center" })).toBeVisible();
-  const main = page.locator("main");
+  await expect(page.getByRole("heading", { level: 1, name: "How can we help?" })).toHaveCount(1);
+  const main = page.locator("#main");
+  // Names that exist on both the desktop cards and the shorter mobile cards.
   for (const [name, href] of [
     ["Frequently asked questions", "/faq"],
-    ["How to Buy", "/how-to-buy"],
-    ["Delivery and store pickup", "/delivery"],
-    ["Returns and warranty", "/warranty"],
+    ["Payments & EMI", "/how-to-buy"],
+    ["Delivery", "/delivery"],
+    ["Warranty", "/warranty"],
     ["Contact form", "/contact"],
   ] as const) {
     await expect(main.getByRole("link", { name, exact: false }).first()).toHaveAttribute(
@@ -22,6 +23,11 @@ test("help center links to the info pages and the FAQ", async ({ page }) => {
       href,
     );
   }
+  await main.getByRole("searchbox", { name: "Search help" }).fill("refunds");
+  await main.getByRole("searchbox", { name: "Search help" }).press("Enter");
+  await expect(page).toHaveURL(/[?&]q=refunds/);
+  await expect(main.getByText("Do you give refunds?", { exact: true })).toBeVisible();
+  await expect(main.getByText("How long does delivery take?", { exact: true })).toHaveCount(0);
   expect(await page.content()).not.toContain("{{");
 });
 
