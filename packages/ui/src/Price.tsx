@@ -6,13 +6,15 @@ import { formatPrice } from "./format.ts";
 // Latin digits on both locales, BD lakh grouping, no decimals.
 // No English defaults: every label is passed by the app (EN or বাংলা).
 
-export type PriceSize = "sm" | "md" | "lg";
+export type PriceSize = "sm" | "md" | "lg" | "row";
 
 const sizes: Record<PriceSize, string> = {
   sm: "text-body font-semibold",
   // Product card: 20/26 bold (2:253); on phones 15/24 (198:10603).
   md: "text-price-sm md:text-h4 md:leading-6.5",
   lg: "text-h4", // product page price block
+  // List row (T-04 198:4981): 24/32 bold from lg up; the card's sizes below.
+  row: "text-price-sm md:text-h4 md:leading-6.5 lg:text-h2",
 };
 
 /** A former price always comes with its screen-reader label ("Previous price" / "আগের দাম"). */

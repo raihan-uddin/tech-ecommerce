@@ -209,6 +209,81 @@ test("mobile: Filters button opens the sheet; Show results applies", async ({ pa
   await expect(page).not.toHaveURL(/brand=|in_stock/);
 });
 
+// Issue 891 (T-04 198:4927).
+test("search page: title, category tabs with counts, 260 px sidebar, one sort, list rows", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop search");
+  await page.goto("/search?q=camera");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Search results for “camera”");
+  // Tabs: All, then each top-level category with results; the counts add up.
+  const tabs = main.getByRole("navigation", { name: "Category" });
+  await expect(tabs.getByRole("link", { name: /^All \(\d+\)$/ })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  const labels = await tabs.getByRole("link").allTextContents();
+  expect(labels.length).toBeGreaterThan(1);
+  const n = (label: string) => Number(/\((\d+)\)$/.exec(label)![1]);
+  expect(labels.slice(1).reduce((sum, l) => sum + n(l), 0)).toBe(n(labels[0]!));
+  const tabBox = (await tabs.getByRole("link").first().boundingBox())!;
+  expect(tabBox.height).toBe(36);
+
+  // Sidebar 260 wide, starting with a Category card of the same links.
+  const filters = page.getByRole("form", { name: "Filters" });
+  expect((await filters.boundingBox())!.width).toBe(260);
+  expect(await filters.locator(":scope > details > summary").allTextContents()).toEqual([
+    "Category",
+    "Price Range",
+    "Availability",
+    "Brand",
+  ]);
+
+  // Toolbar: one row 64 high, one select (sort), no page-size select.
+  const toolbar = main.locator("section > div").first();
+  expect((await toolbar.boundingBox())!.height).toBe(64);
+  await expect(toolbar.locator("select")).toHaveCount(1);
+  await expect(toolbar.getByLabel("Sort by")).toHaveValue("recommended");
+
+  // Results are rows: 916 wide, photo 150x120 left, price 24 px in the right column.
+  const rows = await page
+    .getByTestId("product-grid")
+    .locator(":scope > li")
+    .evaluateAll((els) =>
+      els.slice(0, 4).map((li) => {
+        const img = li.querySelector("article > div")!.getBoundingClientRect();
+        const price = li.querySelector("article .tabular-nums");
+        return {
+          width: li.getBoundingClientRect().width,
+          photo: [img.width, img.height],
+          price: price ? getComputedStyle(price).fontSize : null,
+        };
+      }),
+    );
+  for (const r of rows) {
+    expect(r.width).toBe(916);
+    expect(r.photo).toEqual([150, 120]);
+    if (r.price) expect(r.price).toBe("24px");
+  }
+
+  // A tab limits the results; the header's category select then shows that category.
+  const second = tabs.getByRole("link").nth(1);
+  const name = (await second.textContent())!.replace(/ \(\d+\)$/, "");
+  await second.click();
+  await expect(page).toHaveURL(/category=/);
+  await expect(page).toHaveURL(/q=camera/);
+  await expect(
+    page.getByRole("navigation", { name: "Category" }).getByRole("link", { name: /^All \(\d+\)$/ }),
+  ).not.toHaveAttribute("aria-current", "true");
+  const select = page
+    .getByRole("banner")
+    .getByRole("combobox", { name: /categor/i })
+    .first();
+  await expect(select.locator("option:checked")).toHaveText(name);
+});
+
 test("search: brand facet on results; Bangla labels on /bn", async ({ page }) => {
   await page.goto("/search?q=camera&brand=imou");
   const titles = await page.getByTestId("product-grid").getByRole("heading").allTextContents();

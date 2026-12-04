@@ -11,8 +11,8 @@ test("header search lands on results: noindex, count, in stock first", async ({ 
   await box.press("Enter");
   await expect(page).toHaveURL(/\/search\?q=dahua$/);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search results");
-  await expect(page.getByText("8 products for “dahua”")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search results for “dahua”");
+  await expect(page.locator("main header").getByText("8 products", { exact: true })).toBeVisible();
   const states = await page
     .getByTestId("product-grid")
     .locator(":scope > li")
@@ -54,7 +54,7 @@ test("empty query: prompt, no results list; bad page is 404", async ({ page, req
 
 test("/bn search page in Bangla", async ({ page }) => {
   await page.goto("/bn/search?q=dahua");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("খোঁজের ফলাফল");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("“dahua”-এর খোঁজের ফলাফল");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 });
 
@@ -74,23 +74,29 @@ test("header category select: only that category's results; an unknown category 
     await page.goto("/search?category=recorder&q=dahua");
   }
   const titles = page.getByTestId("product-grid").locator(":scope > li h2");
-  await expect(page.getByText("2 products for “dahua”")).toBeVisible();
+  await expect(page.locator("main header").getByText("2 products", { exact: true })).toBeVisible();
   await expect(titles).toHaveCount(2);
   for (const title of await titles.allInnerTexts())
     expect(title).toContain("Network Video Recorder");
   // Sort and page links keep the category.
   await expect(page.locator('main form input[name="category"]').first()).toHaveValue("recorder");
 
-  // "All" sends no category at all.
+  // The header's select shows the category the results are limited to (issue 891); choosing
+  // "All" again sends no category at all.
   if (!isMobile) {
     const form = page.locator('form[role="search"]:visible').first();
+    const select = form.getByRole("combobox", { name: "Search in category" });
+    await expect(select).toHaveValue("recorder");
+    await select.selectOption("");
     await form.locator('input[name="q"]').fill("dahua");
     await form.getByRole("button", { name: "Search" }).click();
     await expect(page).toHaveURL(/\/search\?q=dahua$/);
-    await expect(page.getByText("8 products for “dahua”")).toBeVisible();
+    await expect(
+      page.locator("main header").getByText("8 products", { exact: true }),
+    ).toBeVisible();
   }
 
   await page.goto("/search?q=dahua&category=bogus");
-  await expect(page.getByText("8 products for “dahua”")).toBeVisible();
+  await expect(page.locator("main header").getByText("8 products", { exact: true })).toBeVisible();
   await expect(page.locator('main form input[name="category"]')).toHaveCount(0);
 });

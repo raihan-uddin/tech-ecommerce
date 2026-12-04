@@ -29,6 +29,7 @@ export function ListingControls({
   labels,
   hidden = [],
   availabilityField = false,
+  showLimit = true,
   view,
 }: {
   action: string;
@@ -42,6 +43,8 @@ export function ListingControls({
   hidden?: readonly (readonly [string, string])[];
   /** The "In stock only" checkbox from lg up, for a listing without a filter sidebar. */
   availabilityField?: boolean;
+  /** false = no "Show:" select (search, T-04 198:4965); the page size is kept as a hidden field. */
+  showLimit?: boolean;
   /**
    * The grid / list toggle (198:2026), from lg up: two links to this listing in each view, the
    * current one marked. Left out on listings with one layout.
@@ -73,14 +76,18 @@ export function ListingControls({
       ) : inStock ? (
         <input type="hidden" name="in_stock" value="1" />
       ) : null}
-      <Select
-        name="limit"
-        label={`${labels.show}:`}
-        variant="inline"
-        defaultValue={limit}
-        options={limitOptions}
-        className="max-lg:hidden"
-      />
+      {showLimit ? (
+        <Select
+          name="limit"
+          label={`${labels.show}:`}
+          variant="inline"
+          defaultValue={limit}
+          options={limitOptions}
+          className="max-lg:hidden"
+        />
+      ) : (
+        <input type="hidden" name="limit" value={limit} />
+      )}
       <Select
         name="sort"
         label={`${labels.sort}:`}
