@@ -632,7 +632,7 @@ test("profile: change the name; mobile and email are read-only; password by emai
   // No "current password" route on the backend: the single-use link goes to the account's email.
   await page.goto("/account/profile");
   await expect(main.getByText(`We email a link to ${email}.`, { exact: false })).toBeVisible();
-  await main.getByRole("button", { name: "Email me a reset link" }).click();
+  await main.getByRole("button", { name: "Change", exact: true }).click();
   await expect(
     main.getByText(`A reset link is on its way to ${email}.`, { exact: false }),
   ).toBeVisible();
@@ -660,7 +660,7 @@ test("/bn profile without an email: no reset button, how to add one; signed out 
   const main = page.locator("main");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("প্রোফাইল ও নিরাপত্তা");
   await expect(main.getByText(/পাসওয়ার্ড বদলাতে অ্যাকাউন্টে একটি ইমেইল থাকতে হবে/)).toBeVisible();
-  await expect(main.getByRole("button", { name: "আমাকে রিসেট লিংক ইমেইল করুন" })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "বদলান", exact: true })).toHaveCount(0);
   await expect(main.getByPlaceholder("এই অ্যাকাউন্টে কোনো ইমেইল নেই")).toBeVisible();
 
   await page.context().clearCookies();

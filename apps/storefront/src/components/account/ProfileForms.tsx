@@ -78,7 +78,11 @@ export function ProfileForm({
   );
 }
 
-/** "Change password": emails the single-use link to the account's own email. */
+/**
+ * Password row (F-36 252:55413): the label and the emailed-link explanation on the left, Change
+ * on the right. Change still emails the single-use link. There is no last-changed date on the
+ * store customer, so the row does not invent one.
+ */
 export function PasswordLinkForm({ locale, email }: { locale: "en" | "bn"; email: string }) {
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
@@ -86,8 +90,23 @@ export function PasswordLinkForm({ locale, email }: { locale: "en" | "bn"; email
     status: "idle",
   });
   return (
-    <form action={action} className="flex flex-col items-start gap-3">
+    <form action={action} className="flex flex-col gap-3">
       <input type="hidden" name="locale" value={locale} />
+      <div data-testid="password-row" className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
+          <p className="text-body text-fg-secondary">{t("passwordText", { email })}</p>
+        </div>
+        <Button
+          type="submit"
+          variant="secondary"
+          loading={pending}
+          disabled={pending}
+          className="shrink-0"
+        >
+          {t("changePassword")}
+        </Button>
+      </div>
       {state.status === "sent" ? (
         <Alert variant="success" live>
           {t("passwordSent", { email })}
@@ -101,9 +120,6 @@ export function PasswordLinkForm({ locale, email }: { locale: "en" | "bn"; email
           {tAuth("error")}
         </Alert>
       ) : null}
-      <Button type="submit" variant="secondary" loading={pending} disabled={pending}>
-        {t("sendPasswordLink")}
-      </Button>
     </form>
   );
 }

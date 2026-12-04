@@ -119,6 +119,8 @@ export function tailwindCss(): string {
     ["--spacing", "0.25rem"],
     ["--spacing-gutter", "var(--tn-gutter)"],
     ["--spacing-section", "var(--tn-section-gap)"],
+    // Add-address tile height (F-35 252:54902). 170 px is off the 4 px grid. Width is spacing 100.
+    ["--spacing-address-add", rem(170)],
   ];
   return (
     HEADER("Tailwind v4 theme") +
