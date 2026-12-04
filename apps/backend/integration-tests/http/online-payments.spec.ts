@@ -13,6 +13,8 @@ import {
 } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { INTEGRATIONS_MODULE } from "../../src/modules/integrations";
+import type IntegrationsModuleService from "../../src/modules/integrations/service";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -279,7 +281,8 @@ medusaIntegrationTestRunner({
           fields: ["payment_collections.payments.*", "payment_collections.payments.captures.*"],
           filters: { id: orderId },
         });
-        return (data[0] as any).payment_collections[0].payments; // eslint-disable-line @typescript-eslint/no-explicit-any
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return ((data[0] as any)?.payment_collections?.[0]?.payments ?? []) as any[];
       };
 
       const cod = { provider_id: COD_PROVIDER, code: "cod" };
@@ -393,10 +396,20 @@ medusaIntegrationTestRunner({
           const early = await cart.complete();
           expect(early.type).toBe("refused");
           expect((await cart.session()).status).toBe("pending");
+          // ... and tells nobody an order was placed (no confirmation email, no staff alert).
+          const notifications = container.resolve(Modules.NOTIFICATION);
+          await new Promise((r) => setTimeout(r, 1500));
+          expect(await notifications.listNotifications({})).toHaveLength(0);
 
           gw.sslRows.set(ref, [{ status: "VALID", amount: cart.total }]);
           const done = await cart.complete();
           expect(done.type).toBe("order");
+          for (let i = 0; i < 16 && !(await notifications.listNotifications({})).length; i++) {
+            await new Promise((r) => setTimeout(r, 500));
+          }
+          expect(await notifications.listNotifications({})).toEqual([
+            expect.objectContaining({ template: "order-placed" }),
+          ]);
           const payments = await orderPayment(done.order!.id);
           expect(payments).toHaveLength(1);
           expect(payments[0]).toMatchObject({
@@ -480,12 +493,18 @@ medusaIntegrationTestRunner({
             });
             return (data[0] as { order_id?: string } | undefined)?.order_id;
           };
-          /** Medusa handles a webhook a few seconds after it arrives. */
-          const settle = async (cartId: string, ms: number) => {
-            for (const end = Date.now() + ms; Date.now() < end;) {
-              if (await orderOf(cartId)) return;
-              await new Promise((r) => setTimeout(r, 500));
+          const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+          /**
+           * Medusa handles a webhook a few seconds after it arrives, and creates the order
+           * before it authorizes the payment (the order is undone when that fails). So "placed"
+           * is an order with a captured payment, and "not placed" is checked after it settled.
+           */
+          const paidOrder = async (cartId: string) => {
+            for (const end = Date.now() + 30_000; Date.now() < end; await sleep(500)) {
+              const orderId = await orderOf(cartId);
+              if (orderId && (await orderPayment(orderId))[0]?.captured_at) return orderId;
             }
+            return undefined;
           };
 
           it("places the order when the shopper never comes back, after asking the gateway", async () => {
@@ -497,10 +516,9 @@ medusaIntegrationTestRunner({
             expect((await ipn({ status: "VALID", tran_id: ref, amount: cart.total })).status).toBe(
               200,
             );
-            await settle(cart.cartId, 20_000);
-            const orderId = await orderOf(cart.cartId);
+            const orderId = await paidOrder(cart.cartId);
             expect(orderId).toBeTruthy();
-            expect((await orderPayment(orderId!))[0].captured_at).toBeTruthy();
+            expect(await orderPayment(orderId!)).toHaveLength(1);
 
             // The shopper's own return afterwards finds the same order.
             expect(await cart.complete()).toMatchObject({ type: "order", order: { id: orderId } });
@@ -516,7 +534,9 @@ medusaIntegrationTestRunner({
             );
             expect((await ipn({ status: "VALID", tran_id: "0".repeat(26) })).status).toBe(200);
             expect((await ipn({ status: "VALID", tran_id: "'; drop table" })).status).toBe(200);
-            await settle(cart.cartId, 9_000);
+            // Past Medusa's webhook delay, then until the refused completion has been undone.
+            await sleep(8_000);
+            for (let i = 0; i < 20 && (await orderOf(cart.cartId)); i++) await sleep(500);
             expect(await orderOf(cart.cartId)).toBeUndefined();
             expect((await cart.session()).status).toBe("pending");
           });
@@ -606,6 +626,23 @@ medusaIntegrationTestRunner({
         await save("sslcommerz", { enabled: "off" });
         expect((await cart.methods()).payment_methods).toEqual([cod]);
         expect((await cart.startPayment(SSL_PROVIDER)).status).toBeGreaterThanOrEqual(400);
+      });
+
+      it("keys that cannot be read switch the gateway off; cash on delivery keeps working", async () => {
+        await switchOn("sslcommerz", SSL_KEYS);
+        const cart = await openCart();
+        // E.g. the server's settings encryption key was replaced without the old one.
+        const store = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+        const row = (await store.getRow("sslcommerz"))!;
+        await store.updateIntegrationConnectors({
+          id: row.id,
+          credentials: { store_password: "enc:v1:not-an-envelope" },
+        });
+
+        expect((await cart.methods()).payment_methods).toEqual([cod]);
+        expect((await cart.startPayment(SSL_PROVIDER)).status).toBeGreaterThanOrEqual(400);
+        expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+        expect((await cart.complete()).type).toBe("order");
       });
     });
   },

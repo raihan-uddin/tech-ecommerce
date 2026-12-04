@@ -1,4 +1,6 @@
 import { container as appContainer } from "@medusajs/framework";
+import type { Logger } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
 import { GATEWAYS, type GatewaySlug } from "./gateways";
@@ -15,9 +17,19 @@ export type GatewayConfig = {
  * its own module's container, so the store is read from the app container. Server code only.
  */
 export async function gatewayConfig(slug: GatewaySlug): Promise<GatewayConfig | null> {
-  const config = await appContainer
-    .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
-    .getConfig(slug);
+  let config: Awaited<ReturnType<IntegrationsModuleService["getConfig"]>>;
+  try {
+    config = await appContainer
+      .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+      .getConfig(slug);
+  } catch {
+    // Keys that cannot be read (e.g. a wrong settings encryption key) switch the gateway off;
+    // they must never take cash on delivery down with them.
+    appContainer
+      .resolve<Logger>(ContainerRegistrationKeys.LOGGER)
+      .error(`[payments] ${slug}: saved keys cannot be read, the gateway is off`);
+    return null;
+  }
   if (!config) return null;
   return {
     enabled: config.values.enabled === "on",
