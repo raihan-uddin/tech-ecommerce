@@ -7,7 +7,7 @@ import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Consent } from "../../../components/consent/Consent.tsx";
-import { withThemeCss } from "../../../components/shell/ThemeCss.tsx";
+import { appearanceProps, withTheme } from "../../../components/shell/ThemeCss.tsx";
 import { routing } from "../../../i18n/routing.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import {
@@ -52,9 +52,9 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
   const theme = siteTheme(storefront?.theme);
 
   return (
-    <html lang={locale} data-theme={theme.palette} data-appearance={site.appearance}>
-      {withThemeCss(
-        theme.css,
+    <html lang={locale} data-theme={theme.palette} {...appearanceProps(theme, site.appearance)}>
+      {withTheme(
+        theme,
         <body className="flex min-h-dvh flex-col bg-surface-page">
           <a
             href="#main"

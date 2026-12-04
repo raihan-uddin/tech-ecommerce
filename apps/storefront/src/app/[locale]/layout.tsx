@@ -6,12 +6,14 @@ import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import type { ReactElement } from "react";
 import { Consent } from "../../components/consent/Consent.tsx";
+import { AppearanceSwitch } from "../../components/shell/AppearanceSwitch.tsx";
 import { Footer } from "../../components/shell/Footer.tsx";
 import { Header } from "../../components/shell/Header.tsx";
 import { LocaleSwitch } from "../../components/shell/LocaleSwitch.tsx";
 import { BottomNav, MobileMenu } from "../../components/shell/MobileNav.tsx";
-import { withThemeCss } from "../../components/shell/ThemeCss.tsx";
+import { appearanceProps, withTheme } from "../../components/shell/ThemeCss.tsx";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree } from "../../lib/catalog/categories.ts";
 import { listCategories } from "../../lib/data/categories.ts";
@@ -84,11 +86,22 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const tree = buildCategoryTree(categories, locale);
   const hotline = settings?.hotline;
   const switchProps = { locales: routing.locales, current: locale, label: t("language") };
+  // Shopper dark mode (issue 360) sits beside the language switch, only when the shop allows it.
+  // Otherwise the slot holds the language switch alone, exactly as before.
+  const withDarkSwitch = (localeSwitch: ReactElement) =>
+    theme.flags.shopper_dark_mode ? (
+      <>
+        <AppearanceSwitch label={tHeader("darkMode")} />
+        {localeSwitch}
+      </>
+    ) : (
+      localeSwitch
+    );
 
   return (
-    <html lang={locale} data-theme={theme.palette} data-appearance={site.appearance}>
-      {withThemeCss(
-        theme.css,
+    <html lang={locale} data-theme={theme.palette} {...appearanceProps(theme, site.appearance)}>
+      {withTheme(
+        theme,
         <body className="min-h-dvh pb-16 lg:pb-0">
           <a
             href="#main"
@@ -108,7 +121,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
               tagline={ownL10n(settings?.tagline, locale)}
               builder={site.features.packageBuilder}
               menuDialogId={MENU_ID}
-              localeSwitch={<LocaleSwitch {...switchProps} />}
+              localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} />)}
             />
             {children}
             <Footer
@@ -130,7 +143,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
               categories={tree}
               hotline={hotline}
               languageLabel={t("language")}
-              localeSwitch={<LocaleSwitch {...switchProps} variant="pills" />}
+              localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} variant="pills" />)}
             />
             <BottomNav
               locale={locale}

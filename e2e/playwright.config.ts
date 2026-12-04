@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 // End-to-end tests run against a running storefront: E2E_BASE_URL (default http://localhost:3000).
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
+const THEME = /theme\.spec\.ts$/;
+
 export default defineConfig({
   testDir: "./tests",
   forbidOnly: !!process.env.CI,
@@ -26,11 +28,20 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
+      testIgnore: THEME,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
       name: "mobile",
+      testIgnore: THEME,
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
+    },
+    // Theme & Layout changes the look of the whole shop, so it runs alone once the rest is done.
+    {
+      name: "theme",
+      testMatch: THEME,
+      dependencies: ["desktop", "mobile"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],
 });
