@@ -73,8 +73,43 @@ export const clientSchema = z.strictObject({
         )
         .max(3)
         .default([]),
+      /**
+       * Hero A slides (Figma 198:8), up to 4, one slide tab each (198:20). Each promotes a category
+       * of the catalogue by handle; its product photo and "Starting" price come from that category.
+       * `secondary` is the outlined second button: a path on this site.
+       */
+      heroSlides: z
+        .array(
+          z.strictObject({
+            category: z.string().regex(/^[a-z0-9-]+$/),
+            tab: l10nText,
+            eyebrow: l10nText.optional(),
+            title: l10nText,
+            subtitle: l10nText.optional(),
+            /** After the price: "per camera · 2MP and 4MP" (198:15). */
+            priceNote: l10nText.optional(),
+            cta: l10nText,
+            secondary: z
+              .strictObject({ label: l10nText, path: z.string().regex(/^\/[a-z0-9/-]*$/) })
+              .optional(),
+          }),
+        )
+        .max(4)
+        .default([]),
+      /** The two side banners next to the slider (198:33), each with a category's product photo. */
+      heroBanners: z
+        .array(
+          z.strictObject({
+            category: z.string().regex(/^[a-z0-9-]+$/),
+            eyebrow: l10nText.optional(),
+            title: l10nText,
+            cta: l10nText,
+          }),
+        )
+        .max(2)
+        .default([]),
     })
-    .default({ promoBanners: [] }),
+    .default({ promoBanners: [], heroSlides: [], heroBanners: [] }),
   seed: z.strictObject({
     contact: z.strictObject({
       phone: z.string().min(1),
