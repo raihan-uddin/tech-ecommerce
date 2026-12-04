@@ -314,6 +314,9 @@
     "add": "Add",
     "added": "Added",
     "addTo": "Add {title} to cart",
+    "sameBrand": "Same brand",
+    "sameSpecs": "Same {specs}",
+    "addToCart": "Add to cart",
     "nothingSimilar": "No similar product in stock right now",
     "nothingSimilarText": "Request this product and we'll call you with options."
   },

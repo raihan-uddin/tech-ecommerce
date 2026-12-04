@@ -17,10 +17,13 @@ export interface StickyProduct {
 export function StickyBuyBar({
   anchor,
   product,
+  desktopOnly = false,
   children,
 }: {
   anchor: RefObject<HTMLElement | null>;
   product: StickyProduct;
+  /** Not on tablets: the out-of-stock page has its own always-on bar there (S-07). */
+  desktopOnly?: boolean;
   /** Price and actions, on the right. */
   children: ReactNode;
 }) {
@@ -48,7 +51,7 @@ export function StickyBuyBar({
   return (
     <div
       data-sticky-buy
-      className="fixed inset-x-0 bottom-0 z-30 hidden bg-surface-card shadow-sticky md:block"
+      className={`fixed inset-x-0 bottom-0 z-30 hidden bg-surface-card shadow-sticky ${desktopOnly ? "lg:block" : "md:block"}`}
     >
       <div className="mx-auto flex h-18 max-w-page items-center gap-4 px-gutter">
         {product.thumb}

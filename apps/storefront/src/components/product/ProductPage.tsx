@@ -29,13 +29,20 @@ import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import {
   canAddToCart,
+  keySpecs,
   productJsonLd,
   seoName,
+  sharedSpecs,
   similarInStock,
   toProductDetail,
   type ProductDetail,
 } from "../../lib/catalog/product-detail.ts";
-import { indexableLocales, productIndexable, toCardProduct } from "../../lib/catalog/products.ts";
+import {
+  indexableLocales,
+  productIndexable,
+  toCardProduct,
+  type ProductRecord,
+} from "../../lib/catalog/products.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { getProduct, listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
@@ -61,6 +68,8 @@ const SIMILAR_POOL = 40;
 const SIMILAR_SHOWN = 5;
 /** Rows in the out-of-stock panel (#184: max 3). */
 const SIMILAR_IN_PANEL = 3;
+/** Shared key specs named in a similar product's reason line. */
+const SHARED_SPECS = 2;
 
 /**
  * The product for a single-segment path, or null. Categories win over products (lead decision:
@@ -123,11 +132,32 @@ function jsonLd(data: unknown) {
   );
 }
 
+/** What a similar product really shares with this one: the brand, and equal key specs. */
+interface Shared {
+  brand: boolean;
+  specs: string[];
+}
+
+/** Similar products in stock and, by product id, what each shares with `p` (the reason line). */
 async function loadSimilar(p: ProductDetail) {
   const categoryId = p.categoryIds[0];
-  if (!categoryId) return [];
-  const { products } = await listProducts({ categoryIds: [categoryId], limit: SIMILAR_POOL });
-  return similarInStock(products.map(toCardProduct), p, SIMILAR_SHOWN);
+  if (!categoryId) return { similar: [], shared: new Map<string, Shared>() };
+  const res = await listProducts({
+    categoryIds: [categoryId],
+    limit: SIMILAR_POOL,
+    withBrand: true,
+  });
+  const products: ProductRecord[] = res.products;
+  const shared = new Map(
+    products.map((r): [string, Shared] => [
+      r.id,
+      {
+        brand: Boolean(p.brand) && r.brand?.handle === p.brand?.handle,
+        specs: sharedSpecs(p.keySpecs, keySpecs(r), SHARED_SPECS),
+      },
+    ]),
+  );
+  return { similar: similarInStock(products.map(toCardProduct), p, SIMILAR_SHOWN), shared };
 }
 
 function Line({ icon, title, text }: { icon: ReactNode; title: ReactNode; text?: ReactNode }) {
@@ -146,8 +176,8 @@ function Line({ icon, title, text }: { icon: ReactNode; title: ReactNode; text?:
 
 export async function ProductPage({ found, locale }: { found: Found; locale: Locale }) {
   const { product: p, tree } = found;
-  const [t, tProduct, tCommon, tStock, messages, business, storefront, similar] = await Promise.all(
-    [
+  const [t, tProduct, tCommon, tStock, messages, business, storefront, { similar, shared }] =
+    await Promise.all([
       getTranslations({ locale, namespace: "pdp" }),
       getTranslations({ locale, namespace: "product" }),
       getTranslations({ locale, namespace: "common" }),
@@ -156,8 +186,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       getBusinessSettings(),
       getStorefrontSettings(),
       loadSimilar(found.product),
-    ],
-  );
+    ]);
   const origin = siteUrl();
   const vat = vatNote(storefront?.tax);
   const trail = categoryTrail(p, tree);
@@ -187,6 +216,13 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const demand = { ...flags, notify: flags.notify && !p.discontinued };
   const fee = (amount: number | undefined) =>
     amount === undefined ? undefined : amount === 0 ? t("free") : formatPrice(amount);
+  // The green line under a similar product: facts both products share, or nothing.
+  const reason = (id: string) => {
+    const s = shared.get(id);
+    if (!s) return null;
+    if (s.brand) return [tStock("sameBrand"), ...s.specs].join(" · ");
+    return s.specs.length ? tStock("sameSpecs", { specs: s.specs.join(" · ") }) : null;
+  };
   const total = p.images.length;
   const specsId = "product-specs";
   const category = trail.at(-1);
@@ -410,12 +446,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               {/* Phone: its own price card (TM-03 198:10994). Tablet: the price alone (255:33050). */}
               <div className="flex flex-col gap-1 max-md:rounded-card-phone max-md:border max-md:border-line-default max-md:bg-surface-card max-md:p-3.5 md:max-lg:col-start-2 md:max-lg:row-start-3 lg:hidden">
                 <p className="flex flex-wrap items-center gap-x-2">
-                  <span
-                    className={cx(
-                      "text-h2 tabular-nums",
-                      out ? "text-fg-muted" : "text-brand-accent-text md:text-fg-primary",
-                    )}
-                  >
+                  <span className="text-h2 text-brand-accent-text tabular-nums md:text-fg-primary">
                     {formatPrice(p.price)}
                   </span>
                   <span className="text-caption text-fg-secondary md:hidden">
@@ -447,8 +478,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   cashLabel={t("cashPrice")}
                   cardLabel={t("cardPrice")}
                   cardNote={t("cardNote")}
-                  muted={out}
-                  {...compare}
+                  // Out of stock (S-02 235:9629): the same boxes and colours, no former price.
+                  {...(out ? {} : compare)}
                 >
                   {/* Bulk price (198:3414): opens the Request this product form, when the shop
                     takes product requests. */}
@@ -535,6 +566,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 notify={demand.notify}
                 request={demand.request}
                 sticky={sticky}
+                status={stockLabel}
+                {...(p.price !== null ? { price: formatPrice(p.price) } : {})}
                 product={{
                   title: p.title,
                   ...(p.price !== null
@@ -543,29 +576,34 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 }}
               >
                 {similar.length ? (
+                  // S-02 235:10526: rows on a tinted panel. Tablets (S-07 252:16480): a white card
+                  // with the products as three cards in a row.
                   <section
                     aria-labelledby="similar-now"
-                    className="flex flex-col gap-2.5 rounded-xl bg-brand-primary-soft p-5"
+                    className="flex flex-col gap-2.5 rounded-card-phone bg-brand-primary-soft p-5 md:max-lg:col-span-2 md:max-lg:border md:max-lg:border-line-default md:max-lg:bg-surface-card md:max-lg:p-4"
                   >
-                    <h2 id="similar-now" className="text-body-lg font-bold text-brand-primary-text">
+                    <h2
+                      id="similar-now"
+                      className="text-body-lg leading-5.5 font-bold text-brand-primary-text md:max-lg:leading-6 md:max-lg:text-fg-primary"
+                    >
                       {tStock("similarTitle")}
                     </h2>
-                    <ul className="flex flex-col gap-2.5">
+                    <ul className="flex flex-col gap-2.5 md:max-lg:grid md:max-lg:grid-cols-3 md:max-lg:gap-3">
                       {similar.slice(0, SIMILAR_IN_PANEL).map((s) => (
                         <li
                           key={s.id}
                           // The whole row opens the product (issue 761): the title alone can be
                           // truncated to a few characters next to the price and the button.
-                          className="relative flex items-center gap-3 rounded-lg bg-surface-card p-2.5"
+                          className="relative flex items-center gap-3 rounded-xl bg-surface-card p-2.5 md:max-lg:flex-col md:max-lg:items-stretch md:max-lg:gap-1.5 md:max-lg:border md:max-lg:border-line-default md:max-lg:p-3"
                         >
-                          <span className="size-13 shrink-0 overflow-hidden rounded-md border border-line-default bg-surface-card">
+                          <span className="size-13 shrink-0 overflow-hidden rounded-lg border border-line-default bg-surface-card md:max-lg:h-30 md:max-lg:w-full">
                             {s.image ? (
                               <Image
                                 src={s.image}
                                 alt=""
-                                width={104}
-                                height={104}
-                                sizes="52px"
+                                width={240}
+                                height={240}
+                                sizes="(min-width: 768px) and (max-width: 1023px) 30vw, 52px"
                                 unoptimized={s.image.endsWith(".svg")}
                                 className="size-full object-contain"
                               />
@@ -573,22 +611,37 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                               <NoPhoto label="" />
                             )}
                           </span>
-                          <a
-                            lang="en"
-                            href={href(s.path, locale)}
-                            className="min-w-0 flex-1 truncate text-body font-semibold text-fg-primary after:absolute after:inset-0 after:rounded-lg hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring"
-                          >
-                            {s.title}
-                          </a>
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5 md:max-lg:flex-none md:max-lg:gap-1.5">
+                            <a
+                              lang="en"
+                              href={href(s.path, locale)}
+                              className="truncate text-body font-semibold text-fg-primary after:absolute after:inset-0 after:rounded-xl hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring md:max-lg:line-clamp-2 md:max-lg:text-body-sm md:max-lg:whitespace-normal"
+                            >
+                              {s.title}
+                            </a>
+                            {/* Only what both products really share (brand, equal key specs). */}
+                            {reason(s.id) ? (
+                              <span className="truncate text-caption text-status-success-text md:max-lg:font-medium">
+                                {reason(s.id)}
+                              </span>
+                            ) : null}
+                          </span>
                           {s.price !== null ? (
-                            <span className="shrink-0 text-body font-bold text-fg-primary tabular-nums">
+                            <span className="shrink-0 text-price-sm leading-5.25 text-fg-primary tabular-nums md:max-lg:text-body-lg md:max-lg:font-bold">
                               {formatPrice(s.price)}
                             </span>
                           ) : null}
                           {s.price !== null && s.variantId ? (
                             <QuickAdd
                               variantId={s.variantId}
-                              label={tStock("add")}
+                              label={
+                                <>
+                                  <span className="md:max-lg:hidden">{tStock("add")}</span>
+                                  <span className="hidden md:max-lg:inline">
+                                    {tStock("addToCart")}
+                                  </span>
+                                </>
+                              }
                               addedLabel={tStock("added")}
                               ariaLabel={tStock("addTo", { title: s.title })}
                             />

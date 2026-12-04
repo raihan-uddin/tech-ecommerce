@@ -26,6 +26,119 @@ test("out of stock: panel, no discount signals, similar in stock only, no Add to
   );
 });
 
+// Issue 899 (S-02 235:10507, 235:10526, 235:9629).
+test("out of stock box, price boxes and similar rows match S-02", async ({ page, isMobile }) => {
+  await page.goto(OOS);
+  const main = page.locator("main");
+  const css = (l: import("@playwright/test").Locator, prop: string) =>
+    l.evaluate((e, name) => getComputedStyle(e).getPropertyValue(name), prop);
+  const size = async (l: import("@playwright/test").Locator) => {
+    const b = (await l.boundingBox())!;
+    return [Math.round(b.width), Math.round(b.height)];
+  };
+  const title = main.getByText("Out of stock right now");
+  const box = title.locator("xpath=ancestor::div[contains(@class,'border')][1]");
+  expect(await css(box, "border-radius")).toBe("14px");
+  expect([await css(title, "font-size"), await css(title, "font-weight")]).toEqual(["18px", "700"]);
+  expect(await css(title, "line-height")).toBe("25px");
+  expect(await size(box.locator("span.rounded-full"))).toEqual([44, 44]);
+  expect(await size(box.locator("span.rounded-full svg"))).toEqual([22, 22]);
+  const notify = box.getByRole("button", { name: "Notify me when available" });
+  expect(await css(notify, "border-radius")).toBe("10px");
+  expect(await css(notify, "padding")).toBe("13px 20px");
+  expect([await css(notify, "font-size"), await css(notify, "font-weight")]).toEqual([
+    "15px",
+    "600",
+  ]);
+  expect(await size(notify.locator("svg"))).toEqual([17, 17]);
+  expect((await size(notify))[1]).toBe(47);
+
+  const similar = page.getByRole("region", { name: "Similar & in stock now" });
+  expect(await css(similar.getByRole("heading"), "line-height")).toBe("22px");
+  const rows = similar.getByRole("listitem");
+  // The green line names only what both products share: every mock camera has a 2.8 mm lens,
+  // and the third one is 2MP like this product.
+  await expect(rows.nth(0).locator("a + span")).toHaveText("Same 2.8 mm");
+  await expect(rows.nth(2).locator("a + span")).toHaveText("Same 2MP · 2.8 mm");
+  expect(await css(rows.nth(0).locator("a + span"), "font-size")).toBe("12px");
+  const add = rows.nth(0).getByRole("button");
+  await expect(add.getByText("Add", { exact: true })).toBeVisible();
+  expect(await size(add)).toEqual([66, 44]);
+
+  if (!isMobile) {
+    // The price boxes keep their colours when out of stock (235:9629); only the former price
+    // is left out.
+    const prices = main.locator("dl > div").filter({ visible: true });
+    const inStock = await page.context().newPage();
+    await inStock.goto("/uniview-ipc2106-2mp");
+    const reference = inStock.locator("main dl > div").filter({ visible: true });
+    for (const i of [0, 1]) {
+      expect(await css(prices.nth(i).locator("dd").first(), "color")).toBe(
+        await css(reference.nth(i).locator("dd").first(), "color"),
+      );
+    }
+    await inStock.close();
+  }
+});
+
+// Issue 899 (S-07 252:16424).
+test("tablet out of stock follows S-07: box beside the photo, three cards, bar", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "tablet frame, run in the desktop project");
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await page.goto(OOS);
+  const main = page.locator("main");
+  const rect = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!;
+  const stage = await rect(main.getByRole("button", { name: /Click to zoom/ }));
+  const title = main.getByText("Out of stock right now");
+  const box = await rect(title.locator("xpath=ancestor::div[contains(@class,'border')][1]"));
+  // In the right column, ending above the photo's bottom edge; the title alone.
+  expect(box.x - (stage.x + stage.width)).toBe(20);
+  expect(box.y + box.height).toBeLessThanOrEqual(stage.y + stage.height);
+  await expect(main.getByText("Get an email the moment it's back")).toBeHidden();
+  await expect(
+    main.getByRole("button", { name: "Request this product", exact: true }),
+  ).toBeVisible();
+
+  // Similar: a full-width card under the two columns, the products as three cards in a row.
+  const similar = page.getByRole("region", { name: "Similar & in stock now" });
+  const card = await rect(similar);
+  expect(card.x).toBe(stage.x);
+  expect(card.y).toBeGreaterThan(stage.y + stage.height);
+  const cards = similar.getByRole("listitem");
+  const [a, b, c] = [await rect(cards.nth(0)), await rect(cards.nth(1)), await rect(cards.nth(2))];
+  expect([b.y, c.y]).toEqual([a.y, a.y]);
+  expect(Math.round(b.x - (a.x + a.width))).toBe(12);
+  expect(Math.round(a.width)).toBe(Math.round(c.width));
+  const add = cards.nth(0).getByRole("button");
+  await expect(add.getByText("Add to cart", { exact: true })).toBeVisible();
+  expect((await rect(add)).height).toBe(44);
+  // Key features come after the similar card.
+  const features = await rect(
+    main.getByRole("heading", { name: "Key Features" }).filter({ visible: true }),
+  );
+  expect(features.y).toBeGreaterThan(card.y + card.height);
+
+  // The bar: stock state and price, then Request and Notify me; it opens the same forms.
+  const bar = page.locator("div.fixed").filter({ hasText: "Out of stock" });
+  await expect(bar).toBeVisible();
+  await expect(bar.getByText("৳1,500")).toBeVisible();
+  const [request, notify] = [
+    await rect(bar.getByRole("button", { name: "Request" })),
+    await rect(bar.getByRole("button", { name: "Notify me" })),
+  ];
+  expect(request.x).toBeLessThan(notify.x);
+  expect((await rect(bar)).y + (await rect(bar)).height).toBe(1194);
+  await bar.getByRole("button", { name: "Notify me" }).click();
+  await expect(page.getByRole("form", { name: "Get an email when it's back" })).toBeVisible();
+  await bar.getByRole("button", { name: "Request" }).click();
+  await expect(page.getByRole("dialog", { name: "Request this product" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(bar.getByRole("button", { name: "Request" })).toBeFocused();
+});
+
 test("notify me: validation, then success", async ({ page }) => {
   await page.goto(OOS);
   const main = page.locator("main");
