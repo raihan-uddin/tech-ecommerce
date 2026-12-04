@@ -123,6 +123,9 @@ test("search suggestions: products, see all, keyboard, recent searches", async (
   expect((await products.first().boundingBox())!.height).toBe(60);
   const all = panel.getByRole("option", { name: "See all 8 results for “dahua”" });
   await expect(all).toHaveAttribute("href", "/search?q=dahua");
+  // Screen readers hear that results arrived (live region outside the listbox).
+  const status = page.locator('form[role="search"]:visible [role="status"]').first();
+  await expect(status).toHaveText("See all 8 results for “dahua”");
   // Under the search bar, inside the page.
   const [box, form] = await Promise.all([
     panel.boundingBox(),
@@ -142,6 +145,12 @@ test("search suggestions: products, see all, keyboard, recent searches", async (
   await expect(all).toHaveAttribute("aria-selected", "true");
   await field.press("Escape");
   await expect(panel).toBeHidden();
+  // No match: the status says so.
+  await field.fill("zzqx-unknown");
+  await expect(status).toHaveText("No products found.");
+  await field.fill("dahua");
+  await expect(status).toHaveText("See all 8 results for “dahua”");
+  await field.press("Escape");
   await field.press("ArrowDown");
   await field.press("Enter");
   await expect(page).toHaveURL(/\/dahua-[a-z0-9-]+$/);

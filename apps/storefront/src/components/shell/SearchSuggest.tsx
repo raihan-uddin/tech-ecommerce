@@ -219,6 +219,15 @@ export function SearchSuggest({
         }}
         className="min-h-11 w-full min-w-0 bg-transparent text-body text-fg-primary outline-none placeholder:text-fg-muted"
       />
+      {/* Announces that suggestions arrived, or that there are none (WCAG 4.1.3; review of #980).
+          Always rendered, outside the listbox, so screen readers pick up each change. */}
+      <span role="status" className="sr-only">
+        {show && results
+          ? results.total
+            ? fill(labels.seeAll, { n: formatNumber(results.total), q: term })
+            : labels.empty
+          : ""}
+      </span>
       {show
         ? createPortal(
             <div
