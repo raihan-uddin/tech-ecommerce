@@ -10,10 +10,10 @@ import {
   ownL10n,
   pickL10n,
   type BusinessSettings,
-  type PaymentMark,
   type Weekday,
 } from "../../lib/data/settings.ts";
 import { serviceHighlights } from "../highlights.ts";
+import { CARD_MARKS, knownMarks, MARKS } from "./payment-marks.ts";
 import { hasContentPage } from "../../lib/content.ts";
 import { routes } from "../../lib/routes.ts";
 
@@ -39,20 +39,6 @@ const SOCIAL_NAMES: Record<(typeof SOCIAL)[number], [name: string, sign: string]
   tiktok: ["TikTok", "♪"],
 };
 
-/**
- * Online payment marks (232:812): brand names, not translated, as text until official mark files
- * exist. Colours are the marks' own from Figma (3:277-3:288), the same for every client.
- */
-const MARKS: Record<PaymentMark, [name: string, look: string]> = {
-  bkash: ["bKash", "bg-surface-card text-body-sm font-extrabold text-[#e2136e]"], // tn-allow-hardcoded: Figma 3:278
-  nagad: ["Nagad", "bg-surface-card text-body-sm font-extrabold text-[#ec1c24]"], // tn-allow-hardcoded: Figma 3:280
-  rocket: ["Rocket", "bg-surface-card text-body-sm font-extrabold text-[#8c3494]"], // tn-allow-hardcoded: Figma 3:282
-  visa: ["VISA", "bg-surface-card text-body-sm font-extrabold italic text-[#1a1f71]"], // tn-allow-hardcoded: Figma 3:284
-  mastercard: ["Mastercard", "bg-surface-card text-caption font-extrabold text-fg-primary"],
-  amex: ["AMEX", "bg-[#2e77bc] text-caption font-black text-fg-inverse"], // tn-allow-hardcoded: Figma 3:287
-};
-/** Card payments go through SSLCOMMERZ: the "secured by" line (232:815) shows with these. */
-const CARD_MARKS: ReadonlySet<PaymentMark> = new Set(["visa", "mastercard", "amex"]);
 const mark = "flex h-8.5 min-w-15 items-center justify-center rounded-sm px-2";
 const plainMark = cx(mark, "bg-surface-card text-caption font-bold text-fg-primary");
 
@@ -78,8 +64,13 @@ export interface FooterProps {
   year: number;
   /** "Cookie settings" (reopens the consent banner); only when the store loads analytics. */
   cookieSettings?: string | undefined;
-  /** Online payment methods switched on in admin; cash on delivery and showroom always show. */
-  paymentMarks?: readonly PaymentMark[] | undefined;
+  /**
+   * Online payment methods switched on in admin; cash on delivery and showroom always show.
+   * Names without a mark here (a gateway added later) are left out.
+   */
+  paymentMarks?: readonly string[] | undefined;
+  /** Card gateway name from settings ("secured by …"); a generic line without it. */
+  paymentGateway?: string | undefined;
 }
 
 /**
@@ -101,7 +92,9 @@ export function Footer({
   year,
   cookieSettings,
   paymentMarks = [],
+  paymentGateway,
 }: FooterProps) {
+  const marks = knownMarks(paymentMarks);
   const highlights = serviceHighlights(s, locale, installation, t);
   const address = s ? addressLine(s, locale) : undefined;
   // The about paragraph (3:204); the tagline until the shop writes one.
@@ -307,7 +300,7 @@ export function Footer({
               {t("weAccept")}
             </p>
             <ul className="flex flex-wrap gap-2 lg:justify-end">
-              {paymentMarks.map((k) => (
+              {marks.map((k) => (
                 <li key={k} className={cx(mark, MARKS[k][1])}>
                   {MARKS[k][0]}
                 </li>
@@ -318,10 +311,12 @@ export function Footer({
               </li>
               <li className={plainMark}>{t("payAtShowroom")}</li>
             </ul>
-            {paymentMarks.some((k) => CARD_MARKS.has(k)) ? (
+            {marks.some((k) => CARD_MARKS.has(k)) ? (
               <p className="flex items-center gap-1.5 text-micro font-normal text-fg-muted">
                 <IconLock size={13} />
-                {t("securedBy")}
+                {paymentGateway?.trim()
+                  ? t("securedBy", { gateway: paymentGateway.trim() })
+                  : t("securedGeneric")}
               </p>
             ) : null}
           </div>

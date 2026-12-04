@@ -145,6 +145,7 @@ export const storefront = {
   tax: { vat_rate_pct: 0, prices_include_tax: true },
   // Proposed field (issue 885): online methods switched on, for the footer's payment marks.
   payment_marks: ["bkash", "nagad", "visa", "mastercard"],
+  payment_gateway: "SSLCOMMERZ",
 };
 
 export const settings = {
@@ -166,6 +167,9 @@ export const settings = {
     { day: "sat", open: "10:00", close: "20:00" },
     { day: "fri", closed: true },
   ],
+  support: {
+    return_policy_summary: { en: "7-day replacement policy", bn: "7 দিনের রিপ্লেসমেন্ট পলিসি" },
+  },
   social: {
     facebook: "https://facebook.example.com/sample",
     youtube: "https://youtube.example.com/sample",
