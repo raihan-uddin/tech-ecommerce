@@ -119,6 +119,8 @@ export function tailwindCss(): string {
     ["--spacing", "0.25rem"],
     ["--spacing-gutter", "var(--tn-gutter)"],
     ["--spacing-section", "var(--tn-section-gap)"],
+    // Policy "In short" box (252:59683) padding is 18.
+    ["--spacing-summary", rem(18)],
   ];
   return (
     HEADER("Tailwind v4 theme") +

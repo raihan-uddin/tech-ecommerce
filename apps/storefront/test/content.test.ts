@@ -7,6 +7,7 @@ import {
   fillText,
   parseContentDoc,
   parseFaq,
+  splitPolicy,
 } from "../src/lib/content-doc.ts";
 import { faqPageJsonLd } from "../src/lib/structured-data.ts";
 import { jsonLdProblems } from "./jsonld-rules.ts";
@@ -42,6 +43,38 @@ describe("parseContentDoc", () => {
   it("rejects a file without front matter or title", () => {
     expect(() => parseContentDoc("# Hi", "x.en.md")).toThrow(/front matter/);
     expect(() => parseContentDoc("---\nslug: x\n---\nHi", "x.en.md")).toThrow(/title/);
+  });
+});
+
+describe("splitPolicy", () => {
+  it("lifts the caption and the summary, and leaves other pages unchanged", () => {
+    const parts = splitPolicy(
+      "# Privacy policy\n\n## In short\n\n- We do not sell your information.\n- Analytics cookies need a yes.\n\n## What we collect\n\nName.\n\nLast updated: 4 December 2026\n",
+    );
+    expect(parts.updated).toBe("Last updated: 4 December 2026");
+    expect(parts.summaryTitle).toBe("In short");
+    expect(parts.summary).toEqual([
+      "We do not sell your information.",
+      "Analytics cookies need a yes.",
+    ]);
+    expect(parts.body).toBe("## What we collect\n\nName.");
+  });
+
+  it("reads the Bangla heading and caption", () => {
+    const parts = splitPolicy(
+      "# গোপনীয়তা নীতি\n\n## সংক্ষেপে\n\n- আমরা তথ্য বিক্রি করি না।\n\nসর্বশেষ আপডেট: 4 ডিসেম্বর 2026\n",
+    );
+    expect(parts.summaryTitle).toBe("সংক্ষেপে");
+    expect(parts.summary).toEqual(["আমরা তথ্য বিক্রি করি না।"]);
+    expect(parts.updated).toBe("সর্বশেষ আপডেট: 4 ডিসেম্বর 2026");
+    expect(parts.body).toBe("");
+  });
+
+  it("returns a page with neither section unchanged", () => {
+    const body = "# About us\n\nA shop.\n";
+    expect(splitPolicy(body).body).toBe(body.trim());
+    expect(splitPolicy(body).summary).toEqual([]);
+    expect(splitPolicy(body).updated).toBeUndefined();
   });
 });
 

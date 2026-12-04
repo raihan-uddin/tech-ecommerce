@@ -9,6 +9,12 @@ seo_description: "What personal data {{business.tradingName}} collects, why, and
 
 # Privacy policy
 
+## In short
+
+- We collect your name, mobile number and delivery address when you order or create an account.
+- We share delivery details with the courier. We do not sell your personal information.
+- Analytics cookies are set only if you accept them.
+
 This policy explains what information {{business.legalName}} ("we") collects on {{site.url}} and how we use it.
 
 ## What we collect
@@ -55,6 +61,6 @@ You can ask us to see, correct or delete your personal information. Contact {{co
 
 ## Changes
 
-We may update this policy. The date below shows the latest version.
+We may update this policy. The date under the title shows the latest version.
 
 Last updated: 4 December 2026
