@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { axeViolations } from "./helpers.ts";
+import { accountGreeting, axeViolations } from "./helpers.ts";
 
 // The account area (#220-#224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my orders
 // (tabs, search, pages), order detail with the shipment timeline, address book, profile and
@@ -105,7 +105,8 @@ test("dashboard: a new customer sees empty states and the account menu", async (
   await signIn(page, phone, "/account");
   await noindex(page);
   const main = page.locator("main");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Hello, Karim");
+  if (isMobile) await expect(main).toContainText("Karim");
+  else await expect(main.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Karim"));
   await expect(main).toContainText(phone);
   await expect(main.getByText("Total orders")).toBeVisible();
   await expect(main.getByRole("heading", { name: "No orders yet" })).toBeVisible();
@@ -133,6 +134,7 @@ test("dashboard: a new customer sees empty states and the account menu", async (
 test("dashboard: order tiles and the active order link to its tracking", async ({
   page,
   request,
+  isMobile,
 }) => {
   const phone = newPhone();
   const token = await customer(request, phone);
@@ -155,10 +157,17 @@ test("dashboard: order tiles and the active order link to its tracking", async (
   const tile = (label: string) => main.locator("dl > div").filter({ hasText: label }).locator("dd");
   await expect(tile("Total orders")).toHaveText("2");
   await expect(tile("In progress")).toHaveText("1");
-  const card = main.getByRole("region", { name: "Active order" });
-  await expect(card).toContainText(`#${active.display_id}`);
-  await expect(card).toContainText("+ 1 more");
-  await card.getByRole("link", { name: "Track", exact: true }).click();
+  if (isMobile) {
+    // Phones show the profile, three stats and the menu. The active-order card is from tablet up.
+    await main.getByRole("link", { name: "My Orders" }).click();
+    await page.waitForURL((u) => u.pathname === "/account/orders");
+    await main.getByRole("link", { name: `Details of order #${active.display_id}` }).click();
+  } else {
+    const card = main.getByRole("region", { name: "Active order" });
+    await expect(card).toContainText(`#${active.display_id}`);
+    await expect(card).toContainText("+ 1 more");
+    await card.getByRole("link", { name: "Track", exact: true }).click();
+  }
   await page.waitForURL((u) => u.pathname === `/account/orders/${active.id}`);
 });
 
@@ -397,6 +406,7 @@ test("someone else's order is not found; signed out goes to login and back", asy
 test("/bn: dashboard, orders and order detail in Bangla with Latin digits", async ({
   page,
   request,
+  isMobile,
 }) => {
   const phone = newPhone();
   const token = await customer(request, phone);
@@ -415,10 +425,15 @@ test("/bn: dashboard, orders and order detail in Bangla with Latin digits", asyn
   await signIn(page, phone, "/bn/account", true);
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
   const main = page.locator("main");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("স্বাগতম, Karim");
-  await expect(main.getByRole("region", { name: "চলমান অর্ডার" })).toContainText(
-    `#${order.display_id}`,
-  );
+  if (isMobile) await expect(main).toContainText("Karim");
+  else {
+    await expect(main.getByRole("heading", { level: 1 })).toHaveText(
+      accountGreeting("Karim", "bn"),
+    );
+    await expect(main.getByRole("region", { name: "চলমান অর্ডার" })).toContainText(
+      `#${order.display_id}`,
+    );
+  }
   await main
     .getByRole("navigation", { name: "অ্যাকাউন্ট মেনু" })
     .getByRole("link", {
@@ -602,6 +617,7 @@ test("/bn address book: Bangla labels and place names; another customer's list i
 test("profile: change the name; mobile and email are read-only; password by emailed link", async ({
   page,
   request,
+  isMobile,
 }) => {
   const phone = newPhone();
   const email = `${phone}@example.com`;
@@ -626,7 +642,11 @@ test("profile: change the name; mobile and email are read-only; password by emai
   await main.getByRole("button", { name: "Save Changes" }).click();
   await expect(main.getByText("Your details are saved.")).toBeVisible();
   await page.goto("/account");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Hello, Abdul Karim");
+  if (!isMobile) {
+    await expect(main.getByRole("heading", { level: 1 })).toHaveText(
+      accountGreeting("Abdul Karim"),
+    );
+  }
   await expect(main).toContainText("Abdul Karim Mia");
 
   // No "current password" route on the backend: the single-use link goes to the account's email.

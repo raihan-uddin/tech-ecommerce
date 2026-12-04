@@ -1,5 +1,5 @@
 import { ButtonLink, cx, EmptyState } from "@technova/ui";
-import { IconPackage, IconTruck } from "@technova/ui/icons";
+import { IconGift, IconHeart, IconPackage, IconTruck } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -13,18 +13,19 @@ import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { listOrders, requireCustomer } from "../../../lib/account.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { hasContentPage } from "../../../lib/content.ts";
+import { greetingPeriod } from "../../../lib/greeting.ts";
 import { isActive, PROGRESS_STEPS, progressOf } from "../../../lib/orders.ts";
 import { routes } from "../../../lib/routes.ts";
 
 // Account dashboard /account (#220; F-25 252:49777, M10 30:15192, TT-05 259:35151): greeting,
-// order tiles, the newest order still on its way, quick actions; on phones the account menu.
-// Tiles and actions for features that are off at launch (points, wishlist, warranty, builder,
-// referral, alerts) are left out. Without a valid session: the login page, which sends the shopper
-// back here.
+// four stat cards, the newest order still on its way, quick actions; on phones the profile card,
+// three stats and the account menu. Reward points and wishlist have no backend, so those cards
+// are zero. Warranty, builder, referral and alerts stay out. Without a session: the login page.
 
 type Props = PageProps<"/[locale]/account">;
 
-const card = "rounded-card border border-line-default bg-surface-card p-5";
+const frame = "rounded-card border border-line-default bg-surface-card";
+const card = cx(frame, "p-5");
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
@@ -38,29 +39,70 @@ export default async function AccountPage({ params }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
   const customer = await requireCustomer(locale, routes.account);
-  const [t, tAuth, orders] = await Promise.all([
+  const [t, orders] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
-    getTranslations({ locale, namespace: "auth" }),
     listOrders(locale, routes.account),
   ]);
   const name = customerName(customer);
   const active = orders.filter((o) => isActive(o.status));
   const current = active[0];
   const ordersHref = href(routes.accountOrders, locale);
+  const given = customer.first_name || name;
+  const period = greetingPeriod();
+  const greeting =
+    period === "morning"
+      ? "greetingMorning"
+      : period === "afternoon"
+        ? "greetingAfternoon"
+        : "greetingEvening";
+  // Points and wishlist have no backend yet: the cards show zero.
   const tiles = [
-    { Icon: IconPackage, value: orders.length, label: t("statOrders") },
-    { Icon: IconTruck, value: active.length, label: t("statActive") },
+    {
+      id: "orders",
+      Icon: IconPackage,
+      value: orders.length,
+      label: t("statOrders"),
+      tone: "text-brand-primary-text",
+      className: "",
+    },
+    {
+      id: "active",
+      Icon: IconTruck,
+      value: active.length,
+      label: t("statActive"),
+      tone: "text-status-warning-text",
+      className: "",
+    },
+    {
+      id: "points",
+      Icon: IconGift,
+      value: 0,
+      label: t("statPoints"),
+      tone: "text-brand-primary-text",
+      className: "",
+    },
+    {
+      id: "wishlist",
+      Icon: IconHeart,
+      value: 0,
+      label: t("statWishlist"),
+      tone: "text-brand-primary-text",
+      className: "max-md:hidden",
+    },
   ];
 
   return (
-    <AccountShell locale={locale} customer={customer} active="dashboard">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-h1 text-fg-primary">
-          {tAuth("accountHello", { name: customer.first_name || name })}
-        </h1>
-        <p className="text-body text-fg-secondary">{t("intro")}</p>
-      </header>
-
+    <AccountShell
+      locale={locale}
+      customer={customer}
+      active="dashboard"
+      lead={
+        <header className="flex flex-col gap-1 max-md:hidden">
+          <h1 className="text-h2 text-fg-primary lg:text-h1">{t(greeting, { name: given })}</h1>
+          <p className="text-body text-fg-secondary">{t("intro")}</p>
+        </header>
+      }
+    >
       {/* M10: who is signed in (the sidebar shows it from tablet up). */}
       <div className="flex items-center gap-3 rounded-card bg-brand-primary p-4 text-brand-on-primary md:hidden">
         <Avatar customer={customer} className="bg-surface-card text-brand-primary-text" />
@@ -70,20 +112,30 @@ export default async function AccountPage({ params }: Props) {
         </p>
       </div>
 
-      <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {tiles.map(({ Icon, value, label }) => (
-          <div key={label} className={cx(card, "flex flex-col-reverse gap-2")}>
-            <dt className="text-body text-fg-secondary">{label}</dt>
-            <dd className="flex flex-col gap-2 text-h1 tabular-nums text-fg-primary">
-              <Icon size={24} className="text-brand-primary-text" />
+      <dl className="grid grid-cols-3 gap-2 md:grid-cols-4 md:gap-4">
+        {tiles.map(({ id, Icon, value, label, tone, className }) => (
+          <div key={id} className={cx(frame, "flex flex-col-reverse gap-2 p-3 md:p-5", className)}>
+            <dt className="text-caption text-fg-secondary md:text-body">{label}</dt>
+            <dd className="flex flex-col gap-2 text-h2 tabular-nums text-fg-primary md:text-h1">
+              <Icon size={24} className={tone} />
               {value}
             </dd>
           </div>
         ))}
       </dl>
 
+      <AccountMenu
+        locale={locale}
+        active="dashboard"
+        variant="list"
+        className="rounded-card border border-line-default bg-surface-card p-1 md:hidden"
+      />
+
       {current ? (
-        <section aria-labelledby="active-order" className={cx(card, "flex flex-col gap-3.5")}>
+        <section
+          aria-labelledby="active-order"
+          className={cx(card, "flex flex-col gap-3.5 max-md:hidden")}
+        >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <h2 id="active-order" className="text-h3 text-fg-primary">
               {t("activeOrder")}
@@ -139,7 +191,10 @@ export default async function AccountPage({ params }: Props) {
         />
       )}
 
-      <section aria-labelledby="quick-actions" className={cx(card, "flex flex-col gap-3")}>
+      <section
+        aria-labelledby="quick-actions"
+        className={cx(card, "flex flex-col gap-3 max-md:hidden")}
+      >
         <h2 id="quick-actions" className="text-h3 text-fg-primary">
           {t("quickActions")}
         </h2>
@@ -160,13 +215,6 @@ export default async function AccountPage({ params }: Props) {
           </ButtonLink>
         </div>
       </section>
-
-      <AccountMenu
-        locale={locale}
-        active="dashboard"
-        variant="list"
-        className="rounded-card border border-line-default bg-surface-card p-1 md:hidden"
-      />
     </AccountShell>
   );
 }
