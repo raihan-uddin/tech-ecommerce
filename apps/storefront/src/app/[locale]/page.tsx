@@ -376,7 +376,11 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         )}
       />
 
-      <section aria-labelledby="home-featured" className="flex flex-col gap-5">
+      {/* Phone (TM-01 198:10630): four featured cards, no category chips. */}
+      <section
+        aria-labelledby="home-featured"
+        className="flex flex-col gap-5 max-md:[&_[data-testid=product-grid]>li:nth-child(n+5)]:hidden max-md:[&_[role=tablist]]:hidden"
+      >
         <SectionTitle
           id="home-featured"
           title={t("featured")}
