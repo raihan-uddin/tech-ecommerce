@@ -49,6 +49,7 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   t("text-inverse", "surface-dark", "footer text"),
   t("text-inverse", "surface-dark-2", "footer bottom row"),
   t("text-inverse-muted", "brand-primary-dark", "header secondary text"),
+  t("text-muted", "brand-primary-dark", "header bar: account and cart second line"),
   t("text-inverse-muted", "surface-dark", "footer secondary text"),
   t("text-inverse-muted", "surface-dark-2", "footer bottom row"),
   t("text-primary", "brand-primary-soft", "text on selected chip"),

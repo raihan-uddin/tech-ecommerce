@@ -52,10 +52,20 @@ export async function listProducts({
  * Free-text match (Medusa core `q`) for the search page until Meilisearch (lib/search.ts).
  * Never cached: every query string would otherwise add a data-cache entry.
  */
-export async function searchProductsByText(q: string, limit: number) {
+export async function searchProductsByText(
+  q: string,
+  limit: number,
+  categoryIds?: readonly string[],
+) {
   const region = await getRegion();
   const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
-    query: { fields: PRODUCT_FIELDS, region_id: region.id, limit, q },
+    query: {
+      fields: PRODUCT_FIELDS,
+      region_id: region.id,
+      limit,
+      q,
+      ...(categoryIds?.length ? { category_id: [...categoryIds] } : {}),
+    },
     noStore: true,
   });
   return res?.products ?? [];
