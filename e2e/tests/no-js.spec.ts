@@ -17,7 +17,10 @@ for (const [name, prefix] of [
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Uniview IPC2101-3MP IP Camera",
     );
-    await expect(page.locator("main").getByText("৳2,350").first()).toBeVisible();
+    // The price is in the HTML for each layout (compact below desktop, boxes on desktop).
+    await expect(
+      page.locator("main").getByText("৳2,350").filter({ visible: true }).first(),
+    ).toBeVisible();
   });
 
   test(`${name} category page shows its product list with JavaScript off`, async ({ page }) => {

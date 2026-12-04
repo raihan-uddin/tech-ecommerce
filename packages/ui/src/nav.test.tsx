@@ -138,7 +138,7 @@ describe("Tabs (WAI-ARIA tabs pattern)", () => {
 });
 
 describe('Tabs variant="card" (product page, 198:3466)', () => {
-  it("is a filled pill for the selected tab, with a widened hit area instead of a 44 px box", () => {
+  it("is a filled pill for the selected tab, with a widened hit area instead of a 44 px box", async () => {
     render(
       <Tabs
         variant="card"
@@ -155,6 +155,13 @@ describe('Tabs variant="card" (product page, 198:3466)', () => {
     expect(first!.className).not.toContain("min-h-11");
     expect(second!.className).toContain("text-fg-secondary");
     expect(screen.getByRole("tablist").className).toContain("md:rounded-card");
+    // Same keyboard pattern as the other variants: ArrowRight selects the next tab.
+    const user = userEvent.setup();
+    first!.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(second).toHaveAttribute("aria-selected", "true");
+    expect(second!.className).toContain("bg-brand-primary");
+    expect(first).toHaveAttribute("aria-selected", "false");
   });
 });
 

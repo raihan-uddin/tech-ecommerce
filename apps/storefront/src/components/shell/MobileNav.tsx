@@ -187,8 +187,9 @@ export function BottomNav({
   return (
     <nav
       aria-label={t("menu")}
-      // Phones only: tablets (TT-01) have the category row instead.
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line-default bg-surface-card md:hidden"
+      // Phones only: tablets (TT-01) have the category row instead. Not on the product page
+      // (TM-03 198:11080): its sticky buy bar takes the bottom edge.
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line-default bg-surface-card md:hidden [body:has([data-sticky-cta])_&]:hidden"
     >
       <ul className="flex h-16 items-center justify-between px-4.5">
         <li>

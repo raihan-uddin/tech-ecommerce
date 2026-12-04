@@ -128,10 +128,13 @@ test("out of stock: stays 200, OutOfStock schema, no Add to cart, no former pric
   );
 });
 
-test("per metre: price and quantity in metres", async ({ page }) => {
+test("per metre: price and quantity in metres", async ({ page, isMobile }) => {
   await page.goto("/uniview-ipc2126-4mp");
-  await expect(page.getByText("per metre").first()).toBeVisible();
-  await expect(page.getByRole("spinbutton", { name: "Quantity in metres" })).toBeVisible();
+  await expect(page.getByText("per metre").filter({ visible: true }).first()).toBeVisible();
+  // Phones have no inline quantity (TM-03): the bar adds one metre and the cart changes it.
+  if (!isMobile) {
+    await expect(page.getByRole("spinbutton", { name: "Quantity in metres" })).toBeVisible();
+  }
 });
 
 test("per metre: listing cards and quick view show the unit, EN and BN (issue 839)", async ({
@@ -163,7 +166,9 @@ test("/bn product: Bangla UI, English product text with notice, noindex", async 
   await expect(page.getByText("এই পণ্যের বিবরণ আপাতত ইংরেজিতে দেখানো হচ্ছে।")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Uniview IPC2101-3MP IP Camera");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-  await expect(page.locator("main").getByText("৳2,350").first()).toBeVisible();
+  await expect(
+    page.locator("main").getByText("৳2,350").filter({ visible: true }).first(),
+  ).toBeVisible();
   // Spec labels are UI: Bangla from the attribute or the glossary; values stay English (issue 763).
   await expect(page.getByRole("row", { name: /রেজোলিউশন 3 MP/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /লেন্স 2\.8 mm/ })).toBeVisible();
@@ -294,7 +299,8 @@ test("buy box follows Figma: chips, three price boxes, stepper, Buy Now before A
   await expect(submit.locator("svg")).toHaveCount(0);
 });
 
-test("bulk price box opens the request form for this product", async ({ page }) => {
+test("bulk price box opens the request form for this product", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones show the price card (TM-03 198:10994), not the three boxes");
   await page.goto("/uniview-ipc2106-2mp");
   await page.getByRole("button", { name: /Bulk price.*Get a quote/ }).click();
   const dialog = page.getByRole("dialog", { name: "Request this product" });
@@ -399,7 +405,8 @@ test("tabs sit in their own card and each panel is a card; phones get chips and 
     expect((await box(active)).height).toBe(26);
     expect(await style(list, "border-top-width")).toBe("0px");
     expect(await style(card, "border-radius")).toBe("14px");
-    await expect(card.getByRole("heading")).toBeHidden();
+    // The heading is for screen readers only on phones (the chip names the table).
+    expect((await box(card.getByRole("heading", { name: "Specification" }))).width).toBe(1);
     expect((await box(row)).width).toBe((await box(card)).width - 2);
     expect((await box(row.locator("th"))).width).toBe(124);
   } else {
@@ -421,6 +428,102 @@ test("tabs sit in their own card and each panel is a card; phones get chips and 
     section.getByRole("tabpanel").getByRole("heading", { name: "Description" }),
   ).toBeVisible();
   await expect(section.getByRole("tabpanel")).toContainText("sample description");
+});
+
+// Issue 902 (TM-03 198:10968, sticky bar 198:11080).
+test("phone layout follows TM-03: photo on the page, dot pager, price card, two-button bar", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "phone frame");
+  await page.goto("/uniview-ipc2106-2mp");
+  const main = page.getByRole("main");
+  const section = main.locator("> section").first();
+  const box = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!;
+  // No outer card; the photo is 358 x 260 with the dots under it, and no thumbnails.
+  expect(await section.evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe("0px");
+  const stage = section.getByRole("button", { name: /Click to zoom/ });
+  expect([(await box(stage)).width, (await box(stage)).height]).toEqual([358, 260]);
+  const dots = section.locator("[data-gallery-dots] span");
+  await expect(dots).toHaveCount(2);
+  expect([(await box(dots.nth(0))).width, (await box(dots.nth(1))).width]).toEqual([18, 6]);
+  await expect(section.getByRole("button", { name: /Show photo/ })).toHaveCount(0);
+  // A swipe to the left shows the next photo: the wide dot moves.
+  await stage.dispatchEvent("touchstart", {
+    touches: [{ identifier: 0, clientX: 300, clientY: 300 }],
+  });
+  await stage.dispatchEvent("touchend", {
+    changedTouches: [{ identifier: 0, clientX: 100, clientY: 300 }],
+  });
+  await expect.poll(async () => (await box(dots.nth(1))).width).toBe(18);
+
+  // Breadcrumb without the product's name; title 20 px; the price in its own card.
+  const crumbs = main.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(crumbs.getByText("Uniview IPC2106-2MP IP Camera")).toBeHidden();
+  await expect(crumbs.getByRole("link", { name: "IP Camera" })).toBeVisible();
+  expect(
+    await main.getByRole("heading", { level: 1 }).evaluate((e) => getComputedStyle(e).fontSize),
+  ).toBe("20px");
+  const price = section
+    .getByText("cash / online", { exact: true })
+    .locator("xpath=ancestor::div[1]");
+  await expect(price).toContainText("৳6,600");
+  await expect(price).toContainText("Card price ৳6,740 · bulk pricing on request");
+  expect(await price.evaluate((e) => getComputedStyle(e).borderRadius)).toBe("14px");
+  expect((await box(price)).width).toBe(358);
+  await expect(section.getByText(/Price updated/)).toHaveCount(0);
+
+  // No inline quantity or buttons: one bar with two equal buttons, and no bottom navigation.
+  await expect(section.getByRole("spinbutton")).toBeHidden();
+  const bar = page.locator("[data-sticky-cta]");
+  await expect(bar.getByRole("button")).toHaveText(["Add to Cart", "Buy Now"]);
+  for (const i of [0, 1]) {
+    const b = await box(bar.getByRole("button").nth(i));
+    expect([b.width, b.height]).toEqual([175, 48]);
+  }
+  expect((await box(bar)).y + (await box(bar)).height).toBe(page.viewportSize()!.height);
+  await expect(page.locator("nav.fixed.bottom-0")).toBeHidden();
+  // The bar adds one; the cart changes the quantity.
+  await bar.getByRole("button", { name: "Add to Cart" }).click();
+  await expect(page.getByRole("status").getByText("Added to cart.")).toBeVisible();
+});
+
+// Issue 902 (TT-03 255:32998).
+test("tablet layout follows TT-03: 340 photo beside title, price, stock and buttons", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "tablet frame, run in the desktop project");
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await page.goto("/uniview-ipc2106-2mp");
+  const section = page.getByRole("main").locator("> section").first();
+  const box = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!;
+  const stage = await box(section.getByRole("button", { name: /Click to zoom/ }));
+  expect([stage.width, stage.height]).toEqual([340, 340]);
+  expect(await section.evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe("0px");
+  const title = await box(section.getByRole("heading", { level: 1 }));
+  expect(title.x - (stage.x + stage.width)).toBe(20);
+  expect(title.y).toBe(stage.y);
+  // Add to Cart first, both above the fold and beside the photo; no stepper, no chips.
+  const buttons = section.locator("form button[type=submit]");
+  const [add, buy] = [await box(buttons.nth(1)), await box(buttons.nth(0))];
+  await expect(buttons.nth(1)).toHaveText("Add to Cart");
+  expect(add.x).toBeLessThan(buy.x);
+  expect(add.width).toBe(buy.width);
+  expect(add.y + add.height).toBeLessThan(stage.y + stage.height);
+  await expect(section.getByRole("spinbutton")).toBeHidden();
+  await expect(section.locator("[data-stock]").filter({ visible: true })).toHaveText("In Stock");
+  // Key features: a full-width card under the two columns; the price boxes follow it.
+  const features = await box(
+    section.getByRole("heading", { name: "Key Features" }).filter({ visible: true }).locator(".."),
+  );
+  expect(features.x).toBe(stage.x);
+  expect(features.y).toBeGreaterThan(stage.y + stage.height);
+  expect(features.width).toBe(770);
+  const boxes = await box(section.locator("dl > div").first());
+  expect(boxes.y).toBeGreaterThan(features.y + features.height);
+  // No always-on bar and no bottom navigation at this width.
+  await expect(page.locator("[data-sticky-cta]")).toBeHidden();
 });
 
 test("unknown single segment is 404", async ({ request }) => {

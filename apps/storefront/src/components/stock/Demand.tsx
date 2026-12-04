@@ -306,7 +306,8 @@ export function OutOfStockPanel({
     <>
       <div
         ref={panel}
-        className="flex flex-col gap-3.5 rounded-xl border border-line-strong bg-surface-card p-5"
+        // Tablets (TT-03 layout): in the right column, where the buy buttons would be.
+        className="flex flex-col gap-3.5 rounded-xl border border-line-strong bg-surface-card p-5 md:max-lg:col-start-2 md:max-lg:row-start-5"
       >
         <div className="flex items-center gap-3">
           <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-primary-soft text-brand-primary-text">
@@ -356,9 +357,17 @@ export function OutOfStockPanel({
       ) : null}
 
       {notify || request ? (
-        <div className="fixed inset-x-0 bottom-16 z-30 md:bottom-0 flex gap-2.5 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
+        <div
+          data-sticky-cta
+          className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-line-default bg-surface-card px-gutter pt-3 pb-[max(--spacing(3),env(safe-area-inset-bottom))] md:hidden"
+        >
           {notify ? (
-            <Button className="flex-1" icon={<IconBell size={18} />} onClick={showNotify}>
+            <Button
+              size="lg"
+              className="min-w-0 flex-1"
+              icon={<IconBell size={18} />}
+              onClick={showNotify}
+            >
               {t("notifyShort")}
             </Button>
           ) : null}
@@ -367,7 +376,7 @@ export function OutOfStockPanel({
               variantId={variantId}
               product={product}
               alsoNotify={notify}
-              buttonProps={{ variant: "accent", className: "flex-1" }}
+              buttonProps={{ variant: "accent", size: "lg", className: "min-w-0 flex-1" }}
             >
               {t("requestShort")}
             </RequestProductButton>
