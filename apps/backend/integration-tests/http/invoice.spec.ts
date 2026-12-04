@@ -4,6 +4,7 @@ import { MAX_INVOICES } from "../../src/api/admin/invoices/route";
 import { MAX_INVOICES as SCREEN_MAX } from "../../src/admin/lib/invoice";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import { buildInvoices } from "../../src/lib/invoice/data";
+import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
@@ -31,6 +32,7 @@ medusaIntegrationTestRunner({
         Buffer.from(res.data).subarray(0, 5).toString() === "%PDF-";
 
       beforeEach(async () => {
+        resetRateLimits();
         const container = getContainer();
         await seedRoles(container);
         await seedSettings(container, client);
@@ -77,6 +79,26 @@ medusaIntegrationTestRunner({
         expect((await pdf(batch(tooMany), support.headers)).status).toBe(400);
 
         expect((await audit.listAuditEntries({})).length).toBe(before);
+      });
+
+      it("one staff member opens 30 single invoices in 15 minutes, then 429; others are not held up", async () => {
+        const container = getContainer();
+        const { order } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        const support = await staffUser(container, "support_readonly");
+        const manager = await staffUser(container, "order_manager");
+        const one = `/admin/orders/${order.id}/invoice.pdf`;
+        const statuses: number[] = [];
+        for (let i = 0; i < 31; i++) statuses.push((await pdf(one, support.headers)).status);
+        expect(statuses.slice(0, 30).every((status) => status === 200)).toBe(true);
+        expect(statuses[30]).toBe(429);
+        // Counted per staff member, and apart from the batch route.
+        expect((await pdf(one, manager.headers)).status).toBe(200);
+        expect((await pdf(`/admin/invoices?order_ids=${order.id}`, support.headers)).status).toBe(
+          200,
+        );
       });
 
       it("legal details on the invoice are the ones saved in settings", async () => {

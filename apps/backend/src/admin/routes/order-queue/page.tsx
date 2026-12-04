@@ -17,19 +17,23 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Help, NoAccess, PageHeader } from "../../components/notices";
-import { shortDate } from "../../lib/dates";
+import { shortDate, shortDay } from "../../lib/dates";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { invoicesUrl, MAX_INVOICES } from "../../lib/invoice";
 import { formatTaka } from "../../lib/money";
 import {
   COD_CALL_FILTER,
+  dateBounds,
   DELIVERY,
   exportUrl,
   itemsLine,
   NO_FILTERS,
   packable,
+  pagerCount,
   PAYMENT,
   QUEUE_TABS,
+  RANGE_DAYS,
+  ROW_CAP,
   STATUS,
   type QueueDelivery,
   type QueueFilters,
@@ -46,6 +50,9 @@ const PAGE = 50;
 const ALL = "all";
 // 13 px links need 4.5:1 (#738): this token is 5.2:1 on white.
 const LINK = "text-ui-fg-interactive-hover hover:underline";
+
+/** A server day (YYYY-MM-DD, Dhaka) as "4 Dec 2026" / "4 ডিসেম্বর 2026". */
+const dayText = (day: string, lang: "en" | "bn") => shortDay(`${day}T00:00:00+06:00`, lang);
 
 function FilterSelect({
   label,
@@ -85,12 +92,15 @@ function Filters({
   f,
   set,
   districts,
+  limited,
 }: {
   f: QueueFilters;
   set: (patch: Partial<QueueFilters>) => void;
   districts: string[];
+  limited: boolean;
 }) {
   const { lang, t } = useLang();
+  const bounds = dateBounds(f, limited);
   return (
     <div lang={lang} className="flex flex-wrap items-end gap-3 px-6 py-3">
       <FilterSelect
@@ -134,6 +144,8 @@ function Filters({
           size="small"
           type="date"
           value={f.from}
+          min={bounds.fromMin}
+          max={bounds.fromMax}
           onChange={(e) => set({ from: e.target.value })}
         />
       </div>
@@ -144,6 +156,8 @@ function Filters({
           size="small"
           type="date"
           value={f.to}
+          min={bounds.toMin}
+          max={bounds.toMax}
           onChange={(e) => set({ to: e.target.value })}
         />
       </div>
@@ -196,6 +210,8 @@ const OrderQueuePage = () => {
     setSelected(new Set());
   };
   const allowed = can("orders.view");
+  // Without the export key the server gives 31 days and 200 rows at a time (query.ts).
+  const limited = !can("customers.export");
   const q = useQuery({
     queryKey: ["order-queue", f, offset],
     queryFn: () => apiGet<QueueResponse>("/admin/order-queue", { ...f, limit: PAGE, offset }),
@@ -241,6 +257,7 @@ const OrderQueuePage = () => {
 
   const rows = q.data?.orders ?? [];
   const count = q.data?.count ?? 0;
+  const reachable = pagerCount(count, limited);
   const chosen = rows.filter((r) => selected.has(r.id));
   const toPack = packable(rows, selected);
   const allChecked = rows.length > 0 && chosen.length === rows.length;
@@ -299,7 +316,15 @@ const OrderQueuePage = () => {
           ))}
         </Tabs.List>
       </Tabs>
-      <Filters f={f} set={set} districts={q.data?.districts ?? []} />
+      <Filters f={f} set={set} districts={q.data?.districts ?? []} limited={limited} />
+      {limited && q.data?.from && q.data.to && (
+        <div className="px-6 py-3">
+          <Help
+            en={`Showing ${dayText(q.data.from, "en")} – ${dayText(q.data.to, "en")} (limited to ${RANGE_DAYS} days for your role).`}
+            bn={`${dayText(q.data.from, "bn")} – ${dayText(q.data.to, "bn")} তারিখের অর্ডার দেখানো হচ্ছে (আপনার রোলে সর্বোচ্চ ${RANGE_DAYS} দিন)।`}
+          />
+        </div>
+      )}
       {q.data?.capped && (
         <div className="px-6 py-3">
           <Help
@@ -427,14 +452,22 @@ const OrderQueuePage = () => {
           <Help en="No orders match these filters." bn="এই ফিল্টারে কোনো অর্ডার নেই।" />
         </div>
       )}
-      {count > PAGE && (
+      {limited && count > ROW_CAP && (
+        <div className="px-6 py-3">
+          <Help
+            en={`Your role sees the first ${ROW_CAP} orders of a list. Narrow the filters to see older orders.`}
+            bn={`আপনার রোলে তালিকার প্রথম ${ROW_CAP}টি অর্ডার দেখা যায়। পুরোনো অর্ডার দেখতে ফিল্টার ছোট করুন।`}
+          />
+        </div>
+      )}
+      {reachable > PAGE && (
         <Table.Pagination
-          count={count}
+          count={reachable}
           pageSize={PAGE}
           pageIndex={offset / PAGE}
-          pageCount={Math.ceil(count / PAGE)}
+          pageCount={Math.ceil(reachable / PAGE)}
           canPreviousPage={offset > 0}
-          canNextPage={offset + PAGE < count}
+          canNextPage={offset + PAGE < reachable}
           previousPage={() => {
             setOffset(offset - PAGE);
             setSelected(new Set());

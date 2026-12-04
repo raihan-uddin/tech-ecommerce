@@ -35,6 +35,9 @@ export type QueueResponse = {
   counts: Record<QueueTab, number>;
   districts: string[];
   capped: boolean;
+  /** The date range the server used (YYYY-MM-DD); it narrows it for a limited role. */
+  from?: string;
+  to?: string;
 };
 
 type Color = "grey" | "green" | "orange" | "red" | "blue" | "purple";
@@ -100,6 +103,30 @@ export const NO_FILTERS: QueueFilters = {
   from: "",
   to: "",
 };
+
+// A role without `customers.export` reads the queue in small pieces (server: query.ts): the
+// first ROW_CAP rows of a result and at most RANGE_DAYS days at a time. The screen keeps inside
+// both, so the server's refusal is never shown.
+export const ROW_CAP = 200;
+export const RANGE_DAYS = 31;
+
+/** How many rows the pager may walk through. */
+export function pagerCount(count: number, limited: boolean): number {
+  return limited ? Math.min(count, ROW_CAP) : count;
+}
+
+const shiftDay = (day: string, days: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** `min` / `max` for the two date boxes, so a limited role cannot pick a longer range. */
+export function dateBounds(f: Pick<QueueFilters, "from" | "to">, limited: boolean) {
+  return {
+    fromMin: limited && f.to ? shiftDay(f.to, 1 - RANGE_DAYS) : undefined,
+    fromMax: f.to || undefined,
+    toMin: f.from || undefined,
+    toMax: limited && f.from ? shiftDay(f.from, RANGE_DAYS - 1) : undefined,
+  };
+}
 
 /** The CSV of the list as filtered now (GET, behind the staff session: a plain download link). */
 export function exportUrl(f: QueueFilters): string {

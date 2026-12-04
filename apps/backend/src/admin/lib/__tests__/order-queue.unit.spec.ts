@@ -1,9 +1,11 @@
 import {
   COD_CALL_FILTER,
+  dateBounds,
   exportUrl,
   itemsLine,
   NO_FILTERS,
   packable,
+  pagerCount,
   QUEUE_TABS,
   type QueueRow,
 } from "../order-queue";
@@ -39,6 +41,31 @@ describe("order queue screen helpers", () => {
         district: "Cox's Bazar",
       }),
     ).toBe("/admin/order-queue/export?tab=new&payment=cod&district=Cox%27s+Bazar&from=2026-12-01");
+  });
+
+  it("a limited role's pager stops at row 200; others see every row", () => {
+    expect(pagerCount(730, true)).toBe(200);
+    expect(pagerCount(120, true)).toBe(120);
+    expect(pagerCount(730, false)).toBe(730);
+  });
+
+  it("a limited role's date boxes allow 31 days at most, both ends included", () => {
+    expect(dateBounds({ from: "2026-12-01", to: "" }, true)).toEqual({
+      fromMin: undefined,
+      fromMax: undefined,
+      toMin: "2026-12-01",
+      toMax: "2026-12-31",
+    });
+    expect(dateBounds({ from: "", to: "2026-12-04" }, true)).toMatchObject({
+      fromMin: "2026-11-04",
+      fromMax: "2026-12-04",
+    });
+    expect(dateBounds({ from: "2026-01-01", to: "2026-12-04" }, false)).toEqual({
+      fromMin: undefined,
+      fromMax: "2026-12-04",
+      toMin: "2026-01-01",
+      toMax: undefined,
+    });
   });
 
   it("only chosen orders with lines left are packed", () => {
