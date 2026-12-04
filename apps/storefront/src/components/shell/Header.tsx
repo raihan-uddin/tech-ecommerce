@@ -18,6 +18,7 @@ import { accountsLive, routes } from "../../lib/routes.ts";
 import { MegaMenuEscape } from "./MegaMenuEscape.tsx";
 import { CartLink } from "./CartLink.tsx";
 import { MenuButton } from "./MenuButton.tsx";
+import { SearchCategory } from "./SearchCategory.tsx";
 import { SignedIn } from "./SignedIn.tsx";
 
 export type HeaderT = Awaited<ReturnType<typeof getTranslations<"header">>>;
@@ -41,8 +42,21 @@ export interface HeaderProps {
   localeSwitch: ReactNode;
 }
 
-/** GET form to the search page: works without JS (Meilisearch results page, issue 162). */
-function SearchForm({ locale, t, compact }: { locale: Locale; t: HeaderT; compact?: boolean }) {
+/**
+ * GET form to the search page: works without JS (Meilisearch results page, issue 162). With
+ * `categories` it starts with the "All" category select of the master header (45:16768).
+ */
+function SearchForm({
+  locale,
+  t,
+  compact,
+  categories,
+}: {
+  locale: Locale;
+  t: HeaderT;
+  compact?: boolean;
+  categories?: CategoryNode[];
+}) {
   const id = compact ? "search-mobile" : "search-desktop";
   return (
     <form
@@ -51,9 +65,33 @@ function SearchForm({ locale, t, compact }: { locale: Locale; t: HeaderT; compac
       method="get"
       className={cx(
         "flex min-w-0 flex-1 items-center overflow-hidden rounded-lg",
+        // Keyboard focus in the field: a 2 px border on the whole bar (M05 27:15325).
+        "has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-brand-primary",
         compact ? "bg-surface-page" : "bg-surface-card",
       )}
     >
+      {categories?.length ? (
+        <span className="relative flex shrink-0 items-center self-stretch border-e border-line-default">
+          <SearchCategory
+            label={t("searchCategory")}
+            className={cx(
+              "field-sizing-content h-full appearance-none bg-transparent py-3 ps-3.5 pe-8.5 text-body font-medium text-fg-secondary",
+              "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+            )}
+          >
+            <option value="">{t("searchAll")}</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.handle}>
+                {c.name}
+              </option>
+            ))}
+          </SearchCategory>
+          <IconChevronDown
+            size={14}
+            className="pointer-events-none absolute end-3.5 text-fg-secondary"
+          />
+        </span>
+      ) : null}
       <label htmlFor={id} className="sr-only">
         {t("search")}
       </label>
@@ -216,42 +254,51 @@ export function Header(p: HeaderProps) {
         </div>
         <div className="sticky top-0 z-40 bg-brand-primary-dark max-lg:hidden">
           <div className="mx-auto flex max-w-page items-center gap-7 px-gutter py-4">
-            <a href={href(routes.home, locale)} className={cx("shrink-0 rounded-sm", focus)}>
-              <Logo logo={p.logo} name={p.name} surface="dark" height={40} />
-            </a>
-            <SearchForm locale={locale} t={t} />
-            {accountsLive ? (
-              <a
-                href={href(routes.account, locale)}
-                className={cx(
-                  "flex shrink-0 items-center gap-2.5 rounded-sm text-fg-inverse",
-                  focus,
-                )}
-              >
-                <IconUser />
-                <span className="flex flex-col">
-                  <span className="text-body font-semibold">{t("account")}</span>
-                  <span className="text-caption text-fg-inverse-muted">
-                    <SignedIn yes={t("myAccount")} no={t("signIn")} />
-                  </span>
-                </span>
-              </a>
-            ) : null}
-            <CartLink
-              href={href(routes.cart, locale)}
-              label={t("cart")}
-              className={cx("flex shrink-0 items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
-              badgeClassName="-top-2 start-3.5"
-              icon={<IconCart />}
-              showTotal
+            {/* Logo slot (45:16762): 200x48, the logo at its own size, left and centred. */}
+            <a
+              href={href(routes.home, locale)}
+              className={cx("flex h-12 min-w-50 shrink-0 items-center rounded-sm", focus)}
             >
-              <span className="text-body font-semibold">{t("cart")}</span>
-            </CartLink>
+              <Logo logo={p.logo} name={p.name} surface="dark" />
+            </a>
+            <SearchForm locale={locale} t={t} categories={p.categories} />
+            {/* Header actions (45:16779). Compare and wishlist join this group with their features. */}
+            <div className="flex shrink-0 items-center gap-5.5">
+              {accountsLive ? (
+                <a
+                  href={href(routes.account, locale)}
+                  className={cx("flex items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
+                >
+                  <IconUser size={26} />
+                  <span className="flex flex-col">
+                    <span className="text-body font-semibold">{t("account")}</span>
+                    <span className="text-caption text-fg-muted">
+                      <SignedIn yes={t("myAccount")} no={t("signIn")} />
+                    </span>
+                  </span>
+                </a>
+              ) : null}
+              <CartLink
+                href={href(routes.cart, locale)}
+                label={t("cart")}
+                className={cx("flex items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
+                badgeClassName="top-px start-4.5 border-brand-primary-dark"
+                // 36x34 box: the 26 px icon sits low and left, the count over its top right.
+                icon={
+                  <span className="flex h-8.5 w-9 pt-1.5">
+                    <IconCart size={26} />
+                  </span>
+                }
+                showTotal
+              >
+                <span className="text-body font-semibold">{t("cart")}</span>
+              </CartLink>
+            </div>
             {p.builder ? (
               <a
                 href={href(routes.builder, locale)}
                 className={cx(
-                  "flex shrink-0 items-center gap-2 rounded-lg border border-line-strong px-4.5 py-3 text-body font-semibold text-fg-inverse",
+                  "flex shrink-0 items-center gap-2 rounded-lg border border-fg-inverse/35 bg-fg-inverse/8 px-4.5 py-3 text-body font-semibold text-fg-inverse",
                   focus,
                 )}
               >
@@ -293,7 +340,7 @@ export function Header(p: HeaderProps) {
               "-me-2.5 inline-flex size-11 items-center justify-center rounded-md text-fg-primary",
               focus,
             )}
-            badgeClassName="top-0.5 end-0.5"
+            badgeClassName="top-0.5 end-0.5 border-surface-card"
             icon={<IconCart />}
           />
         </div>

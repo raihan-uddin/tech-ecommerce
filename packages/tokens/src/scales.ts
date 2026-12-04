@@ -36,6 +36,8 @@ export const TEXT = [
   { name: "body", figmaStyle: "Body", size: 14, leading: 20, weight: 400, bn: 22 },
   { name: "body-sm", figmaStyle: null, size: 13, leading: 18, weight: 400, bn: 20 },
   { name: "caption", figmaStyle: "Caption", size: 12, leading: 16, weight: 400, bn: 18 },
+  // Count badges on the header icons (45:16797): no Figma text style yet.
+  { name: "micro", figmaStyle: null, size: 11, leading: 16, weight: 600, bn: 16 },
 ] as const;
 
 /** Radius scale (px). `card` is a component token a theme may change (#353). */

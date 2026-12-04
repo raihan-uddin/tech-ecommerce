@@ -210,17 +210,23 @@ test("header cart: count after add, quantity change, remove and reload; subtotal
   await expect(page.getByTestId("cart-count")).toHaveCount(0);
 
   const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
-  await expect(named(/^Cart,? 1 item/).first()).toBeVisible();
-  if (!isMobile) await expect(page.getByTestId("cart-total")).toHaveText("1 item · ৳3,200");
+  await expect(named(/^Cart\b.* 1 item/).first()).toBeVisible();
+  if (!isMobile) {
+    await expect(page.getByTestId("cart-total")).toHaveText("৳3,200");
+    await expect(page.getByTestId("cart-items")).toHaveText("1 item");
+  }
 
   await drawer.getByRole("button", { name: "Increase quantity" }).click();
-  await expect(named(/^Cart,? 2 items/).first()).toBeVisible();
+  await expect(named(/^Cart\b.* 2 items/).first()).toBeVisible();
   await expect(page.getByTestId("cart-count").first()).toHaveAttribute("data-count", "2");
-  if (!isMobile) await expect(page.getByTestId("cart-total")).toHaveText("2 items · ৳6,400");
+  if (!isMobile) {
+    await expect(page.getByTestId("cart-total")).toHaveText("৳6,400");
+    await expect(page.getByTestId("cart-items")).toHaveText("2 items");
+  }
 
   // A fresh page load reads the cart from the cookie.
   await page.goto("/bn/hikvision-ipc2102-4mp");
-  await expect(named(/^কার্ট,? 2টি পণ্য/).first()).toBeVisible();
+  await expect(named(/^কার্ট.* 2টি পণ্য/).first()).toBeVisible();
 
   await page.goto("/cart");
   await page

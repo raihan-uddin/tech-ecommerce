@@ -30,9 +30,9 @@ export function CartLink({
   /** "Cart", shown to screen readers while the cart is empty or not loaded yet. */
   label: string;
   className: string;
-  /** Where the count sits over the icon. */
+  /** Where the count sits over the icon, and its border colour (the surface behind it). */
   badgeClassName: string;
-  /** Desktop: "n items · ৳total" under the label. */
+  /** Desktop: with items, the subtotal over "n items" takes the label's place (45:16821). */
   showTotal?: boolean;
   /** The cart icon, rendered on the server. */
   icon: ReactNode;
@@ -50,27 +50,26 @@ export function CartLink({
   // Two plain messages, not an ICU plural: the client messages are inlined in every page, and
   // "{{" in them trips the unrendered-template checks.
   const form = count === 1 ? "One" : "Many";
+  const total = showTotal && cart && count ? cart.subtotal : null;
 
   return (
     <a
       href={href}
-      // "Cart, 3 items". With the subtotal shown, the visible words ("Cart 3 items · ৳4,500") are
-      // the name, so it always contains what sighted users read (WCAG 2.5.3).
-      aria-label={showTotal && count ? undefined : count ? t(`cartCount${form}`, { n }) : label}
+      // "Cart, 3 items". Where the subtotal is shown, the name comes from the content instead
+      // ("Cart ৳4,500 3 items"), so it always contains what sighted users read (WCAG 2.5.3).
+      aria-label={total !== null ? undefined : count ? t(`cartCount${form}`, { n }) : label}
       className={cx("relative", className)}
     >
       {icon}
-      {showTotal ? (
+      {total !== null ? (
         <span className="flex flex-col">
-          {children}
-          {cart && count ? (
-            <span
-              data-testid="cart-total"
-              className="text-caption text-fg-inverse-muted tabular-nums"
-            >
-              {t(`cartItems${form}`, { n })} · {formatPrice(cart.subtotal)}
-            </span>
-          ) : null}
+          <span className="sr-only">{label}</span>
+          <span data-testid="cart-total" className="text-body font-semibold tabular-nums">
+            {formatPrice(total)}
+          </span>
+          <span data-testid="cart-items" className="text-caption text-fg-muted tabular-nums">
+            {t(`cartItems${form}`, { n })}
+          </span>
         </span>
       ) : (
         children
@@ -83,7 +82,7 @@ export function CartLink({
           // "Cart" and its accessible name ("Cart, 3 items") still contains it (WCAG 2.5.3).
           data-count={count > 99 ? "99+" : count}
           className={cx(
-            "absolute flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-caption font-semibold text-brand-on-primary tabular-nums after:content-[attr(data-count)]",
+            "absolute flex h-4.5 min-w-4.5 items-center justify-center rounded-full border-2 bg-brand-highlight px-0.5 text-micro font-semibold text-brand-on-highlight tabular-nums after:content-[attr(data-count)]",
             badgeClassName,
           )}
         />

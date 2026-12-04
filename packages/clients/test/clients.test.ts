@@ -78,7 +78,7 @@ describe("schema defaults", () => {
 
   it("rejects unknown keys and bad values with a readable error", () => {
     expect(() => parseClient({ ...minimal, feature: {} }, "x.json")).toThrow(/Invalid x\.json/);
-    expect(() => parseClient({ ...minimal, theme: { preset: "demo", logo: "E" } })).toThrow(
+    expect(() => parseClient({ ...minimal, theme: { preset: "demo", logo: "Z" } })).toThrow(
       /theme\.logo/,
     );
     expect(() => parseClient({ ...minimal, theme: { preset: "demo", hero: "Z" } })).toThrow(

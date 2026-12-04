@@ -52,7 +52,7 @@ export const clientSchema = z.strictObject({
     homeLayout: z.string().min(1).default("default"),
     hero: z.enum(["A", "B", "C", "dynamic"]).default("A"),
     /** Header logo option from clients/<id>/brand/logos.json (issue 51). */
-    logo: z.enum(["A", "B", "C", "D"]).default("A"),
+    logo: z.enum(["A", "B", "C", "D", "E"]).default("A"),
     header: z.string().min(1).default("default"),
     loginStyle: z.enum(["A", "B", "C"]).default("A"),
     cardStyle: z.string().min(1).default("default"),

@@ -36,7 +36,7 @@ export const ClientLogos: Story = {
             return (
               <div key={opt} className="flex flex-wrap items-center gap-4">
                 <span className="w-40 text-caption text-fg-muted">
-                  {opt} · {m.options[opt].label}
+                  {opt} · {m.options[opt]?.label}
                 </span>
                 <div className="rounded-md bg-surface-card p-3">
                   <Logo logo={set} name="Store name" height={40} />
