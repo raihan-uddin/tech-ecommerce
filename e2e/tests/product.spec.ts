@@ -313,7 +313,7 @@ test("bulk price box opens the request form for this product", async ({ page, is
   await expect(dialog.getByLabel(/back in stock/)).toHaveCount(0);
   await dialog.getByLabel("Quantity").fill("25");
   await dialog.getByLabel("Your name").fill("Rahim Uddin");
-  await dialog.getByLabel("Mobile number", { exact: true }).fill("01712345678");
+  await dialog.getByRole("textbox", { name: "Mobile number", exact: true }).fill("01712345678");
   await dialog.getByRole("button", { name: "Send request" }).click();
   await expect(dialog.getByText("Request received")).toBeVisible();
 });

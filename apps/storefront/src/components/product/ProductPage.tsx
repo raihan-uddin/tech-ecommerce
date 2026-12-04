@@ -271,6 +271,26 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     ) : null,
   };
 
+  // The product row on top of the request form (S-03 235:10557): name and a 52 px photo.
+  const requested = {
+    title: p.title,
+    ...(p.images[0]
+      ? {
+          image: (
+            <Image
+              src={p.images[0]}
+              alt=""
+              width={104}
+              height={104}
+              sizes="52px"
+              unoptimized={p.images[0].endsWith(".svg")}
+              className="size-full object-contain"
+            />
+          ),
+        }
+      : {}),
+  };
+
   // Panels under the tabs (T-03 198:3482, 198:3555): each its own card, padding 24 + border, with
   // a 24/32 heading. Phones (TM-03 198:11023): radius 14.
   const panelCard =
@@ -478,7 +498,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                     <NextIntlClientProvider messages={{ stock: messages.stock }}>
                       <RequestProductBox
                         variantId={p.variantId}
-                        product={{ title: p.title }}
+                        product={requested}
                         alsoNotify={out && demand.notify}
                         className={`${priceBoxClass} hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring`}
                       >
@@ -560,7 +580,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 status={stockLabel}
                 {...(p.price !== null ? { price: formatPrice(p.price) } : {})}
                 product={{
-                  title: p.title,
+                  ...requested,
                   ...(p.price !== null
                     ? { lastPrice: tStock("lastPrice", { price: formatPrice(p.price) }) }
                     : {}),
@@ -644,7 +664,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 ) : (
                   <NothingSimilar
                     variantId={p.variantId}
-                    product={{ title: p.title }}
+                    product={requested}
                     alsoNotify={demand.notify}
                     request={demand.request}
                   />

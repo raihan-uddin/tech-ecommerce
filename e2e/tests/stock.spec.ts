@@ -198,23 +198,97 @@ test("request this product: modal, validation, sent, Esc", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Request this product" });
   await expect(dialog.getByText(/Out of stock · last price ৳/)).toBeVisible();
   await dialog.getByLabel("Quantity").fill("0");
-  await dialog.getByLabel("Mobile number", { exact: true }).fill("0171234");
+  await dialog.getByRole("textbox", { name: "Mobile number", exact: true }).fill("0171234");
   await dialog.getByRole("button", { name: "Send request" }).click();
   await expect(dialog.getByText("Enter at least 1")).toBeVisible();
   await expect(dialog.getByText("Enter a valid mobile number (01XXXXXXXXX)")).toBeVisible();
   await expect(dialog.getByText("This field is required")).toBeVisible();
   await dialog.getByLabel("Quantity").fill("10");
   await dialog.getByLabel("Your name").fill("Rahim Uddin");
-  await dialog.getByLabel("Mobile number", { exact: true }).fill("01712345678");
+  await dialog.getByRole("textbox", { name: "Mobile number", exact: true }).fill("01712345678");
   // With "also email me", the action sends a second (alert) body: both must pass the strict mock.
-  await dialog.getByLabel("Email (optional)").fill("rahim@example.com");
+  await dialog.getByLabel("Email", { exact: true }).fill("rahim@example.com");
   await dialog.getByLabel("Also email me when it's back in stock").check();
   await dialog.getByRole("button", { name: "Send request" }).click();
   await expect(dialog.getByText("Request received")).toBeVisible();
+  // The shopper's own number is repeated back to them.
+  await expect(
+    dialog.getByRole("status").getByText("We'll call 01712345678 to confirm the price and date."),
+  ).toBeVisible();
   // The backend returns no request number (no enumeration), so none is shown.
   await expect(dialog.getByText(/Request no\./)).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+});
+
+// Issue 900 (S-03 235:10553).
+test("request modal follows S-03: 560 wide and centred, two columns of 44 px fields", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto(OOS);
+  const opener = page
+    .locator("main")
+    .getByRole("button", { name: /^Request this product/ })
+    .first();
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Request this product" });
+  const rect = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!;
+  const css = (l: import("@playwright/test").Locator, prop: string) =>
+    l.evaluate((e, name) => getComputedStyle(e).getPropertyValue(name), prop);
+  // The first field has the focus, not the close button; the result region is there from the start.
+  await expect(dialog.getByLabel("Quantity")).toBeFocused();
+  await expect(dialog.getByRole("status")).toHaveCount(1);
+  // The product row: a 52 px photo and the status line with its dot.
+  const photo = await rect(dialog.locator("form img").first());
+  expect([photo.width, photo.height]).toEqual([50, 50]);
+  await expect(dialog.getByText("● Out of stock · last price ৳1,500")).toBeVisible();
+  // Required fields are marked for the eye and for assistive tech; optional ones say so inside.
+  for (const name of ["Quantity", "Your name", "Mobile number"]) {
+    // By accessible name: the visible "*" is aria-hidden, so the name is exactly the label.
+    const field = dialog.getByRole(name === "Quantity" ? "spinbutton" : "textbox", {
+      name,
+      exact: true,
+    });
+    await expect(field).toHaveAttribute("required", "");
+    await expect(field).toHaveAccessibleName(name);
+    const label = dialog.locator(`label[for="${await field.getAttribute("id")}"]`);
+    await expect(label.locator('span[aria-hidden="true"]')).toHaveText("*");
+  }
+  await expect(dialog.getByLabel("Email", { exact: true })).toHaveAttribute(
+    "placeholder",
+    "Optional",
+  );
+  await expect(dialog.getByLabel("Company")).toHaveAttribute(
+    "placeholder",
+    "Optional, for a quotation",
+  );
+  const label = dialog.locator("label").first();
+  expect([await css(label, "font-size"), await css(label, "font-weight")]).toEqual(["13px", "600"]);
+  expect((await rect(label)).height).toBe(18);
+  const title = dialog.getByRole("heading", { name: "Request this product" });
+  expect([await css(title, "font-size"), await css(title, "font-weight")]).toEqual(["22px", "800"]);
+  if (!isMobile) {
+    const box = await rect(dialog);
+    const view = page.viewportSize()!;
+    expect(box.width).toBe(560);
+    expect(await css(dialog, "padding")).toBe("28px");
+    expect(await css(dialog, "border-radius")).toBe("20px");
+    expect(Math.abs(box.y - (view.height - box.y - box.height))).toBeLessThanOrEqual(1);
+    const [quantity, needed, name] = [
+      await rect(dialog.getByLabel("Quantity").locator("..")),
+      await rect(dialog.getByLabel("Needed by").locator("..")),
+      await rect(dialog.getByLabel("Your name").locator("..")),
+    ];
+    expect([quantity.width, quantity.height]).toEqual([246, 44]);
+    expect([needed.y, needed.x - (quantity.x + quantity.width)]).toEqual([quantity.y, 12]);
+    expect(name.x).toBe(quantity.x);
+    expect((await rect(dialog.getByLabel("Note").locator(".."))).width).toBe(504);
+  }
+  // Esc closes and the focus goes back to the button that opened the form.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
 });
 
 test("bn: out-of-stock panel in Bangla, notify me sends locale bn", async ({ page }) => {
