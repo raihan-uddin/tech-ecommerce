@@ -146,6 +146,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
               installation={theme.flags.installation}
               year={new Date().getFullYear()}
               cookieSettings={ga4 ? tConsent("settings") : undefined}
+              paymentMarks={storefront?.payment_marks}
+              paymentGateway={storefront?.payment_gateway}
             />
             <MobileMenu
               id={MENU_ID}

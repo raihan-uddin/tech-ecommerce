@@ -93,9 +93,16 @@ export const businessSettingsSchema = z.strictObject({
     bin: nullable(z.string().regex(/^\d{9}(\d{4})?$/, "BIN: 9 or 13 digits")),
     dbid: nullable(z.string().max(60)),
   }),
-  support: z.strictObject({ hours: z.string().max(120), return_policy_summary: text(600) }),
-  // Up to 4 short claims for the footer, e.g. "Official warranty" (Owner or Content & SEO).
-  highlights: z.array(text(60)).max(4),
+  support: z.strictObject({
+    hours: z.string().max(120),
+    return_policy_summary: text(600),
+    // The number in "7-Day Replacement" (home trust strip, issue 880); none = no number shown.
+    return_period_days: nullable(z.number().int().min(1).max(365)),
+    // Where the free site survey is offered ("Dhaka city & nearby"); blank = no area shown.
+    survey_area: text(80).default({ en: "", bn: "" }),
+  }),
+  // Up to 5 short claims for the service strips (Figma 3:154, 198:91), e.g. "Official warranty" (Owner or Content & SEO).
+  highlights: z.array(text(60)).max(5),
 });
 
 export const stockSettingsSchema = z.strictObject({
@@ -215,6 +222,8 @@ const blank = { en: "", bn: "" };
  */
 export function defaultSettings(client: Client): ShopSettings {
   const { contact, legal, social, tax } = client.seed;
+  // Absent when client.json is read without the schema defaults (backend tests).
+  const support = client.seed.support ?? {};
   const addr = { building: "", floor: "", shop: "", area: "", postcode: "" };
   return {
     business: {
@@ -250,7 +259,16 @@ export function defaultSettings(client: Client): ShopSettings {
         bin: legal.bin ?? null,
         dbid: legal.dbid ?? null,
       },
-      support: { hours: "", return_policy_summary: blank },
+      support: {
+        hours: "",
+        return_policy_summary: support.returnPolicySummary
+          ? { en: support.returnPolicySummary.en, bn: support.returnPolicySummary.bn ?? "" }
+          : blank,
+        return_period_days: support.returnPeriodDays ?? null,
+        survey_area: support.surveyArea
+          ? { en: support.surveyArea.en, bn: support.surveyArea.bn ?? "" }
+          : blank,
+      },
       highlights: [],
     },
     stock: { in_stock_min: 4 },

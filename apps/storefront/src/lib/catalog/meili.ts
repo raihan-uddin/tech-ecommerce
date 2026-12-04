@@ -26,6 +26,8 @@ export interface IndexDoc {
   seo_noindex?: boolean;
   /** Missing in documents indexed before the field existed: no unit until the next reindex. */
   per_metre?: boolean;
+  /** Warranty in months. Not in the index yet (backend follow-up): until then no warranty text. */
+  warranty_months?: number;
   created_at?: number;
 }
 
@@ -39,6 +41,7 @@ const FIELDS = [
   "stock_state",
   "seo_noindex",
   "per_metre",
+  "warranty_months",
   "created_at",
 ] as const satisfies readonly (keyof IndexDoc)[];
 
@@ -139,6 +142,7 @@ export function hitToCard(d: IndexDoc): CardProduct {
     specs: [],
     noindex: d.seo_noindex === true,
     perMetre: d.per_metre === true,
+    ...(Number(d.warranty_months) > 0 ? { warranty: true } : {}),
     featured: false,
     createdAt: d.created_at ? new Date(d.created_at * 1000).toISOString() : "",
   };
@@ -171,4 +175,30 @@ export function toIndexResult(
     from: (state.page - 1) * state.limit + 1,
     facets: res.facetDistribution ?? {},
   };
+}
+
+/** Hits read per category: products sold by the metre are not filterable, so they are skipped. */
+export const LOWEST_PRICE_HITS = 10;
+
+/**
+ * Home hero "Starting ৳X" (issue 879): one query per category, the cheapest products a shopper
+ * can buy now (in stock, with a price) first. Index fields: modules-and-apis §2.1.
+ */
+export function lowestPriceQueries(handles: readonly string[], indexUid: string) {
+  return handles.map((h) => ({
+    indexUid,
+    q: "",
+    filter: `category_handles = ${quote(h)} AND in_stock = true AND call_for_price = false`,
+    sort: ["price:asc"],
+    hitsPerPage: LOWEST_PRICE_HITS,
+    attributesToRetrieve: ["price", "per_metre"],
+  }));
+}
+
+/**
+ * The lowest price among a category's hits (cheapest first), skipping products sold by the metre
+ * (a per-metre price would understate every other product); null when none qualifies.
+ */
+export function lowestPrice(hits: readonly Pick<IndexDoc, "price" | "per_metre">[]): number | null {
+  return hits.find((h) => !h.per_metre && typeof h.price === "number")?.price ?? null;
 }

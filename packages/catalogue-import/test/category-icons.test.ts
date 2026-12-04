@@ -38,5 +38,13 @@ describe("category icons exist in the icon set", () => {
     const top = rows.filter((r) => !r.parent?.trim()).map((r) => r.icon?.trim() ?? "");
     expect(top.filter((icon) => !icon)).toEqual([]);
     expect(new Set(top).size).toBe(top.length);
+    // Categories under one parent can be home tiles together (issue 880): no repeated icon.
+    const repeats = Object.entries(Object.groupBy(rows, (r) => r.parent?.trim() ?? ""))
+      .filter(([parent]) => parent)
+      .flatMap(([parent, kids]) => {
+        const icons = (kids ?? []).map((r) => r.icon?.trim()).filter(Boolean);
+        return icons.length === new Set(icons).size ? [] : [parent];
+      });
+    expect(repeats).toEqual([]);
   });
 });

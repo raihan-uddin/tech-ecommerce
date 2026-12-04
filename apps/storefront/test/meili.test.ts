@@ -10,6 +10,8 @@ import { DEFAULT_STATE } from "../src/lib/catalog/listing.ts";
 import {
   facetQueries,
   hitToCard,
+  lowestPrice,
+  lowestPriceQueries,
   NO_FILTERS,
   quote,
   searchBody,
@@ -210,5 +212,34 @@ describe("facetGroups", () => {
     expect(groups[1]!.options.map((o) => o.label)).toEqual(["IP"]);
     expect(groups[2]!.options[0]!.label).toBe("4 MP");
     expect(groups[3]!.options.map((o) => o.label)).toEqual(["Yes", "No"]);
+  });
+});
+
+describe("lowestPriceQueries (home hero, issue 879)", () => {
+  it("one query per category: buyable now, cheapest first, one hit", () => {
+    expect(lowestPriceQueries(["ip-camera", 'we"ird'], "products")).toEqual([
+      {
+        indexUid: "products",
+        q: "",
+        filter: 'category_handles = "ip-camera" AND in_stock = true AND call_for_price = false',
+        sort: ["price:asc"],
+        hitsPerPage: 10,
+        attributesToRetrieve: ["price", "per_metre"],
+      },
+      expect.objectContaining({
+        filter: 'category_handles = "we\\"ird" AND in_stock = true AND call_for_price = false',
+      }),
+    ]);
+  });
+});
+
+// Review of PR 948: a per-metre cheapest hit is skipped.
+describe("lowestPrice (home hero, issue 879)", () => {
+  it("skips products sold by the metre; null when none qualifies", () => {
+    expect(lowestPrice([{ price: 23, per_metre: true }, { price: 1180 }, { price: 1500 }])).toBe(
+      1180,
+    );
+    expect(lowestPrice([{ price: 23, per_metre: true }])).toBeNull();
+    expect(lowestPrice([])).toBeNull();
   });
 });

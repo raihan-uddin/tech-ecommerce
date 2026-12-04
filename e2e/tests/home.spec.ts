@@ -8,9 +8,51 @@ test("hero is the server-rendered H1 with a category CTA", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   test.skip(!mock, "needs categories");
+  // The first slide of client.json `home.heroSlides` (issue 879): IP cameras.
   await expect(page.locator("main section").first().getByRole("link").first()).toHaveAttribute(
     "href",
-    "/cctv-camera",
+    "/cctv-camera/ip-camera",
+  );
+});
+
+test("hero slides (issue 879): tabs on desktop, the category's lowest price, one card on phones", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock, "needs categories and products");
+  await page.goto("/");
+  const hero = page.locator("main section").first();
+  const tabs = hero.getByRole("tab");
+  if (isMobile) {
+    // M01: one card, no tabs, no side banners; the whole card links to the category.
+    await expect(tabs.first()).toBeHidden();
+    await expect(
+      hero.getByRole("link", { name: "Clear HD video for home and shop" }),
+    ).toBeVisible();
+    await expect(hero.getByText(/^From ৳[\d,]+ per camera$/)).toBeVisible();
+    await expect(hero.getByRole("link", { name: /Shop access control/ })).toBeHidden();
+    return;
+  }
+  await expect(tabs).toHaveText(["IP cameras", "Wi-Fi cameras", "NVR & DVR", "PoE switches"]);
+  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  // The first slide shows; the other slides are in the HTML, hidden.
+  await expect(hero.getByText(/^Starting ৳[\d,]+$/).first()).toBeVisible();
+  await expect(hero.getByRole("link", { name: "Talk to an expert" })).toHaveAttribute(
+    "href",
+    "/contact",
+  );
+  // Picking a tab shows its slide; arrow keys move between tabs.
+  await tabs.nth(2).click();
+  await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
+  await expect(hero.getByRole("link", { name: "Shop recorders" })).toBeVisible();
+  await expect(hero.getByRole("link", { name: "Shop IP cameras" })).toBeHidden();
+  await page.keyboard.press("ArrowRight");
+  await expect(tabs.nth(3)).toBeFocused();
+  await expect(hero.getByRole("link", { name: "Shop PoE switches" })).toBeVisible();
+  // Side banners (198:33) link to their categories.
+  await expect(hero.getByRole("link", { name: /Shop hard disks/ })).toHaveAttribute(
+    "href",
+    "/storage/hard-disk-storage",
   );
 });
 
@@ -23,7 +65,9 @@ test("title: the shop's name and what it sells, in both languages (issue 800)", 
   await expect(page).toHaveTitle(/^\S.* \| বাংলাদেশে সিসিটিভি, সিকিউরিটি ও আইটি পণ্য$/);
 });
 
-test("service highlights show once: home has its trust strip, other pages the footer band (issue 841)", async ({
+// Issue 885 (Figma 198:386): the footer's service strip is on every page, home included, where
+// the trust strip under the category tiles shows too.
+test("service highlights: home has its trust strip and the footer strip; other pages the footer strip", async ({
   page,
 }) => {
   for (const [path, strip, band] of [
@@ -32,13 +76,36 @@ test("service highlights show once: home has its trust strip, other pages the fo
   ] as const) {
     await page.goto(path);
     await expect(page.getByRole("region", { name: strip })).toBeVisible();
-    // Hidden from everyone (display: none), screen readers included.
-    await expect(page.getByRole("region", { name: band })).toHaveCount(0);
-    await expect(page.locator("footer section").first()).toBeHidden();
+    await expect(page.getByRole("region", { name: band })).toBeVisible();
+    await expect(page.getByRole("region", { name: band }).getByRole("listitem")).toHaveCount(5);
   }
   await page.goto("/cart");
   await expect(page.getByRole("region", { name: "Our service" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Why shop with us" })).toBeVisible();
+});
+
+test("category strip (issue 880): one row; icon circles on desktop, photo tiles on phones", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock, "needs categories");
+  await page.goto("/");
+  const strip = page.getByRole("region", { name: "Shop by category" });
+  const items = strip.getByRole("listitem");
+  const tops = await items.evaluateAll((els) =>
+    els.map((e) => Math.round(e.getBoundingClientRect().top)),
+  );
+  // Desktop 198:42 and phone 198:10565: every category in one row (the phone row scrolls sideways).
+  expect(new Set(tops).size).toBe(1);
+  // No visible heading on desktop or phone (tablet only, TT-01).
+  await expect(strip.getByRole("heading")).not.toBeInViewport();
+  const tile = items.first().locator("a > span[aria-hidden]").filter({ visible: true });
+  await expect(tile).toHaveCount(1);
+  const box = await tile.boundingBox();
+  expect([box?.width, box?.height]).toEqual([52, 52]);
+  expect(await tile.evaluate((e) => getComputedStyle(e).borderRadius)).toBe(
+    isMobile ? "14px" : "9999px",
+  );
 });
 
 test("category tiles link to category URLs", async ({ page }) => {
@@ -64,8 +131,8 @@ test("featured: indexable only, in stock first, out-of-stock without discount ba
   expect(states.length).toBeGreaterThan(0);
   const firstOut = states.indexOf("out_of_stock");
   if (firstOut >= 0) expect(states.slice(firstOut).every((s) => s === "out_of_stock")).toBe(true);
-  // Admin-flagged products (mock: 6 and 30) come first; 12 cards.
-  expect(states).toHaveLength(12);
+  // Admin-flagged products (mock: 6 and 30) come first; 10 cards, two desktop rows (issue 881).
+  expect(states).toHaveLength(10);
   await expect(grid.locator(":scope > li").first()).toContainText(/IPC2106|NVR4130/);
   // Mock: products with needs_photo are also seo_noindex, so none shows the placeholder here.
   await expect(grid.getByText("Photo coming soon")).toHaveCount(0);
@@ -85,19 +152,13 @@ test("product tabs: first tab server-rendered, tabs switch by click and arrow ke
   await page.goto("/");
   const region = page.getByRole("region", { name: "Featured Products" });
   const tabs = region.getByRole("tab");
+  // Figma 198:217 (issue 881): "All", then the first five categories of the category strip that
+  // have products (only four of the mock's strip categories have any).
+  await expect(tabs).toHaveText(["All", "CCTV Camera", "IP Camera", "Recorder (NVR / DVR)", "NVR"]);
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
-  // New arrivals: nothing out of stock.
-  await region.getByRole("tab", { name: "New Arrivals" }).click();
-  await expect(region.getByRole("tab", { name: "New Arrivals" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  const cards = region.getByRole("tabpanel").getByTestId("product-grid").locator(":scope > li");
-  await expect(cards.first()).toBeVisible();
-  expect(
-    await cards.evaluateAll((els) => els.map((e) => e.getAttribute("data-stock"))),
-  ).not.toContain("out_of_stock");
+  await expect(region.getByText("Hand-picked by our experts this week")).toBeVisible();
   // A category tab: its products, and a link to the whole category.
+  await tabs.first().click();
   await page.keyboard.press("ArrowRight");
   await expect(region.getByRole("tab", { name: "CCTV Camera" })).toHaveAttribute(
     "aria-selected",
@@ -119,10 +180,37 @@ test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)"
   await expect(strip.getByRole("listitem").first()).toBeVisible();
   // The e2e build is a client that installs; a client without installation gets no such item.
   await expect(strip.getByText("Installation", { exact: true })).toBeVisible();
+  if (mock) {
+    // Figma 198:91 (issue 880): five items; free delivery over the shop's threshold (৳5,000 in the mock).
+    await expect(strip.getByRole("listitem")).toHaveText([
+      "Free DeliveryOn orders over ৳5,000",
+      "Genuine ProductsOfficial brand warranty",
+      "InstallationBy trained technicians",
+      "7-Day ReplacementHassle-free returns",
+      "Free site surveyDhaka city & nearby",
+    ]);
+  }
   await page.goto("/bn");
   await expect(
     page.getByRole("region", { name: "আমাদের সেবা" }).getByText("ইনস্টলেশন"),
   ).toBeVisible();
+});
+
+test("promo banners (issue 882): 180 high, one-line button, photo circle on desktop", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock, "needs categories");
+  await page.goto("/");
+  const banners = page.getByRole("region", { name: "Popular picks" }).getByRole("listitem");
+  await expect(banners).toHaveCount(3);
+  for (const b of await banners.all()) {
+    expect((await b.boundingBox())?.height).toBe(180);
+    // HO-14: the button label stays on one line (36 high).
+    expect((await b.getByRole("link").boundingBox())?.height).toBe(36);
+    const circle = (await b.locator("span[aria-hidden]").boundingBox())?.width;
+    expect(circle).toBe(isMobile ? 112 : 140);
+  }
 });
 
 test("promo banners link to categories that exist (issue 140)", async ({ page, request }) => {

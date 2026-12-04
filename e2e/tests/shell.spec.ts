@@ -103,5 +103,19 @@ test("footer: business details come from settings; empty legal ids are hidden", 
   await expect(footer.getByText("01700-000000")).toBeVisible();
   await expect(footer.getByText("TRAD/0000")).toBeVisible();
   await expect(footer.getByText("BIN (VAT)")).toHaveCount(0);
-  await expect(footer.getByText("Cash on Delivery")).toBeVisible();
+  // Payment marks (issue 885): the online methods from settings, then cash on delivery and showroom.
+  const marks = footer.getByText("We accept").locator("xpath=following-sibling::ul[1]");
+  await expect(marks.getByRole("listitem")).toHaveText([
+    "bKash",
+    "Nagad",
+    "VISA",
+    "Mastercard",
+    "CODCash on Delivery",
+    "Pay at showroom",
+  ]);
+  await expect(footer.getByText("Card & EMI payments secured by SSLCOMMERZ")).toBeVisible();
+  // Social links are round buttons named after the network (Figma 3:219).
+  await expect(
+    footer.getByRole("list", { name: "Follow us" }).getByRole("link", { name: "Facebook" }),
+  ).toHaveAttribute("href", "https://facebook.example.com/sample");
 });
