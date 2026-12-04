@@ -1,0 +1,60 @@
+"use client";
+
+import { Button } from "@technova/ui";
+import { useActionState } from "react";
+import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
+import { CartDrawer } from "../cart/CartDrawer.tsx";
+
+/**
+ * The product card's Add to Cart (quantity 1; 2:256, "Add" on phones 198:10605). A plain form
+ * posting to the server action, so it works by tap, click and keyboard; the cart drawer opens
+ * after the add. Cards from the search index have no variant id: the action finds the product's
+ * variant from `productId`. Needs the "cart" messages in a NextIntlClientProvider.
+ */
+export function CardAdd({
+  productId,
+  variantId,
+  label,
+  shortLabel,
+  ariaLabel,
+  errorLabel,
+}: {
+  productId: string;
+  variantId?: string | undefined;
+  /** "Add to Cart" (from md up). */
+  label: string;
+  /** "Add" (phones). */
+  shortLabel: string;
+  /** "Add to Cart: {title}": starts with the visible words, and tells the cards apart. */
+  ariaLabel: string;
+  errorLabel: string;
+}) {
+  const [state, action, pending] = useActionState<AddToCartState, FormData>(addToCart, {
+    status: "idle",
+  });
+  return (
+    <form action={action} className="flex min-w-0 flex-1 flex-col gap-1">
+      {variantId ? (
+        <input type="hidden" name="variant_id" value={variantId} />
+      ) : (
+        <input type="hidden" name="product_id" value={productId} />
+      )}
+      <input type="hidden" name="quantity" value="1" />
+      <Button
+        type="submit"
+        block
+        loading={pending}
+        aria-label={ariaLabel}
+        // 40 px high as drawn, on phones too; `tap-target` keeps the 44 px hit area there.
+        className="tap-target max-md:min-h-10!"
+      >
+        <span className="md:hidden">{shortLabel}</span>
+        <span className="max-md:hidden">{label}</span>
+      </Button>
+      <span role="alert" className="text-caption text-status-danger-text empty:hidden">
+        {state.status === "error" ? errorLabel : ""}
+      </span>
+      <CartDrawer state={state} />
+    </form>
+  );
+}
