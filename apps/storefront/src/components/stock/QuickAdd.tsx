@@ -31,7 +31,8 @@ export function QuickAdd({
       <Button
         type="submit"
         size="cta-sm"
-        className="md:max-lg:w-full"
+        // 66 wide as drawn, whatever the label's glyphs measure.
+        className="min-w-16.5 md:max-lg:w-full"
         loading={pending}
         aria-label={ariaLabel}
       >
