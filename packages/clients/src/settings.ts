@@ -214,7 +214,9 @@ const blank = { en: "", bn: "" };
  * writes them only where a key is missing; after that the admin is the source.
  */
 export function defaultSettings(client: Client): ShopSettings {
-  const { contact, legal, social, tax, support } = client.seed;
+  const { contact, legal, social, tax } = client.seed;
+  // Absent when client.json is read without the schema defaults (backend tests).
+  const support = client.seed.support ?? {};
   const addr = { building: "", floor: "", shop: "", area: "", postcode: "" };
   return {
     business: {
