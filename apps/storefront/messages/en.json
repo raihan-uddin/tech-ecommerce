@@ -302,6 +302,8 @@
     "emptyText": "Check the spelling, try a shorter model number, or ask us to source it for you.",
     "emptyTextNoRequest": "Check the spelling or try a shorter model number.",
     "request": "Request this product",
+    "allCategories": "All",
+    "category": "Category",
     "bestMatch": "Best match"
   },
   "cart": {

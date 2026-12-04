@@ -1,6 +1,7 @@
 import "server-only";
 import { applyListing, type ListingState } from "./catalog/listing.ts";
 import {
+  CATEGORY_FACET,
   facetQueries,
   lowestPrice,
   lowestPriceQueries,
@@ -85,6 +86,9 @@ async function queryIndex(query: IndexQuery): Promise<IndexResult | null> {
     extra.forEach((e, i) => {
       const counts = results[i + 1]?.facetDistribution?.[e.facet];
       if (counts) result.facets[e.facet] = counts;
+      if (e.facet === CATEGORY_FACET && typeof results[i + 1]?.totalHits === "number") {
+        result.allTotal = results[i + 1]!.totalHits!;
+      }
       if (e.facet === PRICE_FACET) {
         result.priceBounds = priceBounds(results[i + 1]?.facetStats?.[PRICE_FACET]);
       }
@@ -146,7 +150,7 @@ export async function searchProducts(
     q,
     state,
     filters,
-    facets: ["brand_handle", STOCK_FACET, PRICE_FACET],
+    facets: ["brand_handle", STOCK_FACET, PRICE_FACET, CATEGORY_FACET],
     ...(category ? { category: category.handle } : {}),
   });
   if (hit) return { ...hit, indexed: true };

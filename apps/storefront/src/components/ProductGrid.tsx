@@ -40,7 +40,7 @@ function ProductItem({
   priority: boolean;
   headingLevel: 2 | 3;
   quickView: boolean;
-  list: boolean;
+  list: "row" | "row-desktop" | false;
 }) {
   const stockLabel =
     p.stock === "out_of_stock"
@@ -94,7 +94,7 @@ function ProductItem({
       // Unknown stock (no stock_state): the card shows no stock line.
       {...(p.stock ? { stock: p.stock, stockLabel } : {})}
       headingLevel={headingLevel}
-      {...(list ? { layout: "row" as const } : {})}
+      {...(list ? { layout: list } : {})}
       {...(canAdd
         ? {
             action: (
@@ -199,9 +199,10 @@ export async function ProductGrid({
   columns?: 3 | 5;
   /**
    * `list` (the toolbar's toggle, 198:2026; phones 198:10833): one product per row on phones
-   * and from lg up; tablets, which have no toggle, keep the cards.
+   * and from lg up; tablets, which have no toggle, keep the cards. `list-desktop` (search
+   * results, T-04 198:4970): rows from lg up only.
    */
-  view?: "grid" | "list";
+  view?: "grid" | "list" | "list-desktop";
   /**
    * Listings (issue 177): a Quick view button on each card for desktop pointers. Pass the "cart"
    * messages the page already has (the cart drawer that opens after an add reads them).
@@ -215,9 +216,11 @@ export async function ProductGrid({
         "grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-2.5",
         view === "list"
           ? "max-md:grid-cols-1 lg:grid-cols-1 lg:gap-4"
-          : columns === 5
-            ? "lg:grid-cols-4 xl:grid-cols-5"
-            : "lg:grid-cols-3 lg:gap-3",
+          : view === "list-desktop"
+            ? "lg:grid-cols-1 lg:gap-4"
+            : columns === 5
+              ? "lg:grid-cols-4 xl:grid-cols-5"
+              : "lg:grid-cols-3 lg:gap-3",
         className,
       )}
       data-testid="product-grid"
@@ -231,7 +234,7 @@ export async function ProductGrid({
             priority={i < priorityCount}
             headingLevel={headingLevel}
             quickView={!!quickView}
-            list={view === "list"}
+            list={view === "list" ? "row" : view === "list-desktop" ? "row-desktop" : false}
           />
         </li>
       ))}

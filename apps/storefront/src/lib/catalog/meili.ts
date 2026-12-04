@@ -69,6 +69,8 @@ export function quote(value: string): string {
 
 /** Asked as a facet only for `facetStats.price` (the price slider's ends, §2.1). */
 export const PRICE_FACET = "price";
+/** Results per category, for the search page's category tabs (T-04 198:4935). */
+export const CATEGORY_FACET = "category_handles";
 /** "In Stock (n)" in the Availability group: `facetDistribution.in_stock.true`. */
 export const STOCK_FACET = "in_stock";
 
@@ -155,6 +157,17 @@ export function facetQueries(query: IndexQuery) {
     delete attrs[key];
     out.push(minimal(facet, { ...filters, attrs }));
   }
+  // The category tabs count every category, whichever one is picked.
+  if (query.category && query.facets.includes(CATEGORY_FACET)) {
+    const all: IndexQuery = {
+      state: query.state,
+      filters,
+      facets: [CATEGORY_FACET],
+      ...(query.q !== undefined ? { q: query.q } : {}),
+      ...(query.numericAttrs ? { numericAttrs: query.numericAttrs } : {}),
+    };
+    out.push({ facet: CATEGORY_FACET, body: { ...searchBody(all), hitsPerPage: 0, page: 1 } });
+  }
   // The slider's ends are the range without the price filter itself.
   if (filters.price && query.facets.includes(PRICE_FACET)) {
     out.push(minimal(PRICE_FACET, { brands: filters.brands, attrs: filters.attrs }));
@@ -191,6 +204,8 @@ export interface IndexResult {
   facets: Record<string, Record<string, number>>;
   /** The price slider's ends; null when the index gave no price range. */
   priceBounds: PriceBounds | null;
+  /** Search with a category picked: the number of results in every category ("All (n)"). */
+  allTotal?: number;
 }
 
 /** Response of a page-based search (`page` + `hitsPerPage` give exact `totalHits`). */

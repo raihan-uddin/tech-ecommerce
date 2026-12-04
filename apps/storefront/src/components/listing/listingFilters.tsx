@@ -35,6 +35,11 @@ export async function listingFilters(input: {
   /** Availability, and the result count for the sheet's button. */
   inStock: boolean;
   total: number;
+  /** Search: category links with counts for the sidebar's first card. */
+  categories?: {
+    title: string;
+    items: readonly { label: string; href: string; current: boolean }[];
+  };
 }): Promise<{ sidebar: ReactNode; sheet: ReactNode; chips: ReactNode }> {
   const { locale, basePath, keep, indexed } = input;
   const filters = indexed ? input.filters : NO_FILTERS;
@@ -88,6 +93,7 @@ export async function listingFilters(input: {
         hidden={bounds ? others : [...others, ...priceEntries]}
         groups={groups}
         price={bounds ? { bounds, applied: price ?? {} } : null}
+        {...(input.categories ? { categories: input.categories } : {})}
         inStock={{
           checked: input.inStock,
           ...(inStockCount !== undefined ? { count: inStockCount } : {}),
