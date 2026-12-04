@@ -172,7 +172,7 @@ test("/bn product: Bangla UI, English product text with notice, noindex", async 
 
 test("gallery lightbox opens and closes with Esc", async ({ page }) => {
   await page.goto("/uniview-ipc2101-3mp");
-  await page.getByRole("button", { name: /Hover to zoom/ }).click();
+  await page.getByRole("button", { name: /(Click|Hover) to zoom/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
