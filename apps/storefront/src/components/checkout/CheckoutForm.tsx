@@ -12,7 +12,7 @@ import {
   RadioCardGroup,
   type RadioCardOption,
 } from "@technova/ui";
-import { IconHome, IconLock, IconPackage, IconTruck } from "@technova/ui/icons";
+import { IconHeadset, IconHome, IconLock, IconPackage, IconTruck } from "@technova/ui/icons";
 import { useTranslations } from "next-intl";
 import {
   startTransition,
@@ -45,6 +45,8 @@ export interface CheckoutFormProps {
   pickups: ShippingChoice[];
   /** Showroom address line for the pickup card (from business settings). */
   pickupAddress: string | undefined;
+  /** "Need help ordering?" card under the summary (hotline + hours from business settings). */
+  help?: { phone: string; hours?: string | undefined } | undefined;
   /**
    * The payment methods per delivery choice (GET /store/carts/:id/payment-methods), default
    * first: cash on delivery or pay at showroom, then any online gateway the client switched on.
@@ -85,12 +87,12 @@ function Section({ n, title, children }: { n: number; title: string; children: R
   return (
     <section
       aria-labelledby={`step-${n}`}
-      className="flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5"
+      className="flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-6"
     >
       <h2 id={`step-${n}`} className="flex items-center gap-2.5 text-h3 text-fg-primary">
         <span
           aria-hidden
-          className="flex size-6 items-center justify-center rounded-full bg-brand-primary text-caption font-semibold text-brand-on-primary"
+          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-primary text-caption font-semibold text-brand-on-primary"
         >
           {n}
         </span>
@@ -168,7 +170,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
               inside: fees(p.delivery.inside.amount),
               outside: fees(p.delivery.outside.amount),
             })}`,
-            icon: <IconTruck size={20} />,
+            icon: <IconTruck size={22} />,
           },
         ]
       : []),
@@ -179,8 +181,13 @@ export function CheckoutForm(p: CheckoutFormProps) {
           // One showroom: its address (the option name is the admin's English label and only
           // repeats the title). Several: the names tell them apart.
           description: p.pickups.length === 1 ? p.pickupAddress : o.name,
-          meta: fees(o.amount),
-          icon: <IconHome size={20} />,
+          meta:
+            o.amount === 0 ? (
+              <span className="font-semibold text-status-success-text">{t("free")}</span>
+            ) : (
+              formatPrice(o.amount)
+            ),
+          icon: <IconHome size={22} />,
         }))
       : []),
   ];
@@ -219,6 +226,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
     <Button
       type="submit"
       form={FORM_ID}
+      variant="accent"
       size="lg"
       loading={busy}
       disabled={busy}
@@ -234,11 +242,11 @@ export function CheckoutForm(p: CheckoutFormProps) {
       action={action}
       onSubmit={onSubmit}
       noValidate
-      className="grid grid-cols-1 items-start gap-6 pb-24 lg:grid-cols-[1fr_--spacing(96)] lg:pb-0"
+      className="grid grid-cols-1 items-start gap-6 pb-24 lg:grid-cols-[1fr_--spacing(100)] lg:pb-0"
     >
       <input type="hidden" name="locale" value={p.locale} />
-      <div className="flex flex-col gap-5">
-        <Section n={1} title={t("contactTitle")}>
+      <div className="flex flex-col gap-4">
+        <Section n={1} title={t("contactAddressTitle")}>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Input
               label={t("name")}
@@ -256,7 +264,6 @@ export function CheckoutForm(p: CheckoutFormProps) {
               error={message("phone")}
             />
             <Input
-              className="md:col-span-2"
               label={t("email")}
               name="email"
               type="email"
@@ -265,7 +272,37 @@ export function CheckoutForm(p: CheckoutFormProps) {
               helper={t("emailHelp")}
               error={message("email")}
             />
+            <Input
+              label={t("note")}
+              name="note"
+              maxLength={500}
+              placeholder={t("notePlaceholder")}
+              error={message("note")}
+            />
           </div>
+          {isDelivery ? (
+            <div className="border-t border-line-default pt-4">
+              <AddressFields
+                locale={p.locale}
+                labels={{
+                  division: t("division"),
+                  district: t("district"),
+                  area: t("area"),
+                  line: t("line"),
+                  choose: t("choose"),
+                }}
+                linePlaceholder={t("linePlaceholder")}
+                {...(p.defaults?.address ? { defaultValue: p.defaults.address } : {})}
+                errors={{
+                  division: message("division"),
+                  district: message("district"),
+                  area: message("area"),
+                  line: message("line"),
+                }}
+                onChange={(v) => setDistrict(v.district ?? "")}
+              />
+            </div>
+          ) : null}
         </Section>
 
         <Section n={2} title={t("deliveryTitle")}>
@@ -288,31 +325,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
           ) : null}
         </Section>
 
-        {isDelivery ? (
-          <Section n={3} title={t("addressTitle")}>
-            <AddressFields
-              locale={p.locale}
-              labels={{
-                division: t("division"),
-                district: t("district"),
-                area: t("area"),
-                line: t("line"),
-                choose: t("choose"),
-              }}
-              linePlaceholder={t("linePlaceholder")}
-              {...(p.defaults?.address ? { defaultValue: p.defaults.address } : {})}
-              errors={{
-                division: message("division"),
-                district: message("district"),
-                area: message("area"),
-                line: message("line"),
-              }}
-              onChange={(v) => setDistrict(v.district ?? "")}
-            />
-          </Section>
-        ) : null}
-
-        <Section n={isDelivery ? 4 : 3} title={t("paymentTitle")}>
+        <Section n={3} title={t("paymentTitle")}>
           {paymentCode ? (
             <>
               <RadioCardGroup
@@ -345,94 +358,121 @@ export function CheckoutForm(p: CheckoutFormProps) {
             <p className="text-body text-fg-secondary">{t("paymentAfterDelivery")}</p>
           )}
         </Section>
-
-        <Section n={isDelivery ? 5 : 4} title={t("noteTitle")}>
-          <Input
-            label={t("note")}
-            name="note"
-            maxLength={500}
-            placeholder={t("notePlaceholder")}
-            error={message("note")}
-          />
-        </Section>
       </div>
 
-      <OrderSummary
-        className="lg:sticky lg:top-4"
-        title={t("yourOrder", { n: p.count })}
-        action={
-          <Link
-            href={routes.cart}
-            className="tap-target text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
+      <div className="flex flex-col gap-4 lg:sticky lg:top-4">
+        <OrderSummary
+          title={t("yourOrder", { n: p.count })}
+          action={
+            <Link
+              href={routes.cart}
+              className="tap-target text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
+            >
+              {t("editCart")}
+            </Link>
+          }
+          items={p.items.map((i) => (
+            <div key={i.id} className="flex items-center gap-3">
+              <div className="relative shrink-0">
+                <CartThumb src={i.thumbnail} size={52} />
+                <span
+                  aria-label={`×${i.quantity}`}
+                  className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-micro text-brand-on-primary tabular-nums"
+                >
+                  ×{i.quantity}
+                </span>
+              </div>
+              <span className="min-w-0 flex-1 text-caption text-fg-primary">{i.title}</span>
+              <span className="text-body font-semibold tabular-nums text-fg-primary">
+                {formatPrice(i.total)}
+              </span>
+            </div>
+          ))}
+          lines={[
+            { label: tCart("subtotal", { count: p.count, n: p.count }), amount: p.subtotal },
+            fee === null
+              ? { label: t("delivery"), display: t("deliveryPending") }
+              : fee === 0
+                ? {
+                    label: t("delivery"),
+                    display: (
+                      <span className="font-semibold text-status-success-text">{t("free")}</span>
+                    ),
+                  }
+                : { label: t("delivery"), amount: fee },
+          ]}
+          totalLabel={t("totalPayable")}
+          total={total}
+        >
+          <Checkbox
+            name="terms"
+            aria-invalid={errors.terms ? true : undefined}
+            label={t.rich("terms", {
+              // New tab: reading the terms must not lose the filled-in form.
+              terms: (c) =>
+                p.legalPages.terms ? (
+                  <Link href={routes.terms} target="_blank" rel="noopener" className="underline">
+                    {c}
+                  </Link>
+                ) : (
+                  c
+                ),
+              privacy: (c) =>
+                p.legalPages.privacy ? (
+                  <Link href={routes.privacy} target="_blank" rel="noopener" className="underline">
+                    {c}
+                  </Link>
+                ) : (
+                  c
+                ),
+            })}
+          />
+          {message("terms") ? (
+            <p className="text-caption text-status-danger-text">{message("terms")}</p>
+          ) : null}
+          {failure ? (
+            <Alert variant="error" live>
+              {failure}
+            </Alert>
+          ) : null}
+          {/* Desktop only (phones use the sticky bar); a wrapper, as the button's inline-flex
+              would beat `hidden`. */}
+          <div className="hidden lg:block">{place("w-full")}</div>
+          {p.vatNote ? (
+            <p className="text-center text-caption text-fg-secondary">{p.vatNote}</p>
+          ) : null}
+          <p className="flex items-center justify-center gap-1.5 text-caption text-fg-muted">
+            <IconLock size={16} />
+            {t("secure")}
+          </p>
+        </OrderSummary>
+
+        {p.help?.phone ? (
+          <div
+            data-testid="checkout-help-card"
+            className="flex min-h-17.5 items-center gap-3 rounded-card border border-line-default bg-surface-card p-4"
           >
-            {t("editCart")}
-          </Link>
-        }
-        items={p.items.map((i) => (
-          <div key={i.id} className="flex items-center gap-3">
-            <CartThumb src={i.thumbnail} className="size-12" />
-            <span className="min-w-0 flex-1 text-caption text-fg-primary">
-              {i.quantity > 1 ? `${i.quantity} × ` : ""}
-              {i.title}
+            <span
+              aria-hidden
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-primary-soft text-brand-primary-text"
+            >
+              <IconHeadset size={22} />
             </span>
-            <span className="text-body font-semibold tabular-nums text-fg-primary">
-              {formatPrice(i.total)}
-            </span>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="text-body font-semibold text-fg-primary">{t("helpTitle")}</span>
+              <div className="flex flex-wrap items-center gap-x-2 text-caption text-fg-secondary">
+                <a
+                  href={`tel:${p.help.phone.replace(/[^\d+]/g, "")}`}
+                  className="tap-target font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
+                >
+                  {p.help.phone}
+                </a>
+                {p.help.hours ? <span>· {p.help.hours}</span> : null}
+              </div>
+            </div>
           </div>
-        ))}
-        lines={[
-          { label: tCart("subtotal", { count: p.count, n: p.count }), amount: p.subtotal },
-          fee === null
-            ? { label: t("delivery"), display: t("deliveryPending") }
-            : fee === 0
-              ? { label: t("delivery"), display: t("free") }
-              : { label: t("delivery"), amount: fee },
-        ]}
-        totalLabel={t("totalPayable")}
-        total={total}
-      >
-        <Checkbox
-          name="terms"
-          aria-invalid={errors.terms ? true : undefined}
-          label={t.rich("terms", {
-            // New tab: reading the terms must not lose the filled-in form.
-            terms: (c) =>
-              p.legalPages.terms ? (
-                <Link href={routes.terms} target="_blank" rel="noopener" className="underline">
-                  {c}
-                </Link>
-              ) : (
-                c
-              ),
-            privacy: (c) =>
-              p.legalPages.privacy ? (
-                <Link href={routes.privacy} target="_blank" rel="noopener" className="underline">
-                  {c}
-                </Link>
-              ) : (
-                c
-              ),
-          })}
-        />
-        {message("terms") ? (
-          <p className="text-caption text-status-danger-text">{message("terms")}</p>
         ) : null}
-        {failure ? (
-          <Alert variant="error" live>
-            {failure}
-          </Alert>
-        ) : null}
-        {/* Desktop only (phones use the sticky bar); a wrapper, as the button's inline-flex
-            would beat `hidden`. */}
-        <div className="hidden lg:block">{place("w-full")}</div>
-        {p.vatNote ? (
-          <p className="text-center text-caption text-fg-secondary">{p.vatNote}</p>
-        ) : null}
-        <p className="flex items-center justify-center gap-1.5 text-caption text-fg-muted">
-          <IconLock size={16} />
-          {t("secure")}
-        </p>
-      </OrderSummary>
+      </div>
 
       {/* Phones (M08): amount to pay and Place order stay at the bottom. */}
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">

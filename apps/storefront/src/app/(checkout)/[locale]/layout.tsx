@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
+import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
 import { Consent } from "../../../components/consent/Consent.tsx";
 import { appearanceProps, withTheme } from "../../../components/shell/ThemeCss.tsx";
 import { routing } from "../../../i18n/routing.ts";
@@ -40,8 +41,9 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
   const { locale } = (await params) as { locale: Locale };
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
-  const [t, tCommon, tConsent, messages, settings, storefront] = await Promise.all([
+  const [t, tCart, tCommon, tConsent, messages, settings, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "checkout" }),
+    getTranslations({ locale, namespace: "cart" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "consent" }),
     getMessages({ locale }),
@@ -63,21 +65,36 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
             {tCommon("skipToContent")}
           </a>
           <header className="bg-brand-primary-dark text-fg-inverse">
-            <div className="mx-auto flex max-w-page items-center gap-4 px-gutter py-3">
-              <a
-                href={href(routes.home, locale)}
-                className="tap-target shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-focus-ring"
-              >
-                <Logo logo={logo} name={site.name} surface="dark" height={32} />
-              </a>
-              <span className="flex items-center gap-1.5 text-body font-semibold max-md:sr-only">
-                <IconLock size={16} />
-                {t("secure")}
-              </span>
+            <div className="mx-auto flex h-14 max-w-page items-center justify-between gap-4 px-gutter md:h-18">
+              <div className="flex items-center gap-4">
+                <a
+                  href={href(routes.home, locale)}
+                  className="tap-target shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-focus-ring"
+                >
+                  <Logo logo={logo} name={site.name} surface="dark" height={32} />
+                </a>
+                <span className="flex items-center gap-1.5 text-body font-semibold max-md:sr-only">
+                  <IconLock size={16} />
+                  {t("secure")}
+                </span>
+              </div>
+              <div className="hidden lg:block">
+                <CheckoutSteps
+                  label={tCart("steps")}
+                  steps={[
+                    tCart("stepCart"),
+                    tCart("stepCheckout"),
+                    tCart("stepPayment"),
+                    tCart("stepDone"),
+                  ]}
+                  current={1}
+                  variant="header"
+                />
+              </div>
               {hotline ? (
                 <a
                   href={`tel:${hotline.replace(/[^\d+]/g, "")}`}
-                  className="tap-target ml-auto flex items-center gap-1.5 rounded-sm text-body focus-visible:outline-2 focus-visible:outline-focus-ring"
+                  className="tap-target flex shrink-0 items-center gap-1.5 rounded-sm text-body focus-visible:outline-2 focus-visible:outline-focus-ring"
                 >
                   <IconPhone size={16} />
                   <span className="max-md:sr-only">{t("needHelp", { phone: hotline })}</span>

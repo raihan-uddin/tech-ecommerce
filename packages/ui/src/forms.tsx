@@ -96,12 +96,16 @@ export function Input({
   const ids = useFieldIds(id);
   return (
     <div className={cx("flex flex-col gap-1.5", className)}>
-      <label
-        htmlFor={ids.fieldId}
-        className={cx("text-body font-medium text-fg-primary", hideLabel && "sr-only")}
-      >
-        {label}
-      </label>
+      <div className={cx("flex items-baseline gap-1", hideLabel && "sr-only")}>
+        <label htmlFor={ids.fieldId} className="text-body font-medium text-fg-primary">
+          {label}
+        </label>
+        {rest.required ? (
+          <span aria-hidden="true" className="text-body font-medium text-status-danger-text">
+            *
+          </span>
+        ) : null}
+      </div>
       <div className={boxClasses(Boolean(error), disabled)}>
         {prefix ? <span className="shrink-0 text-fg-secondary">{prefix}</span> : null}
         <input
@@ -148,12 +152,16 @@ export function Select({
   const ids = useFieldIds(id);
   return (
     <div className={cx("flex flex-col gap-1.5", className)}>
-      <label
-        htmlFor={ids.fieldId}
-        className={cx("text-body font-medium text-fg-primary", hideLabel && "sr-only")}
-      >
-        {label}
-      </label>
+      <div className={cx("flex items-baseline gap-1", hideLabel && "sr-only")}>
+        <label htmlFor={ids.fieldId} className="text-body font-medium text-fg-primary">
+          {label}
+        </label>
+        {rest.required ? (
+          <span aria-hidden="true" className="text-body font-medium text-status-danger-text">
+            *
+          </span>
+        ) : null}
+      </div>
       <div className={cx(boxClasses(Boolean(error), disabled, false), "relative")}>
         <select
           id={ids.fieldId}
