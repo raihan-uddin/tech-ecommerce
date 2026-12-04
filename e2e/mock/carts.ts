@@ -23,6 +23,8 @@ type Cart = {
   items: Line[];
   shipping_option_id?: string;
   provider_id?: string;
+  /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
+  gateway?: "unpaid" | "paid";
   payment_collection_id?: string;
   email?: string;
   shipping_address?: Json;
@@ -58,6 +60,10 @@ const nextId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${(seq++
 
 const COD = "pp_system_default";
 const SHOWROOM = "pp_showroom_default";
+// An online gateway (issue 491). Off like on every installation, until a test switches it on for
+// its own cart (POST /__mock/carts/:id/gateway), so other journeys keep the launch methods.
+const GATEWAY = "pp_sslcommerz_default";
+export const GATEWAY_PAGE = "https://sandbox.sslcommerz.com/EasyCheckOut/mock";
 
 export const shippingOptions = [
   {
@@ -238,6 +244,18 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
     return (json(res, 200, { orders: list }), true);
   }
 
+  // Test hook: the client switched the gateway on (this cart only). Body: {state: "unpaid" |
+  // "paid"} = what the gateway answers when the backend asks about this cart's payment.
+  const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
+  if (gateway && method === "POST") {
+    return run((body) => {
+      const c = carts.get(gateway[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      c.gateway = body.state === "paid" ? "paid" : "unpaid";
+      json(res, 200, { gateway: c.gateway });
+    });
+  }
+
   if (path === "/store/carts" && method === "POST") {
     return run(() => {
       const c: Cart = { id: nextId("cart"), items: [] };
@@ -262,6 +280,24 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       }
       const c = [...carts.values()].find((x) => x.payment_collection_id === pc[1]);
       if (!c) return json(res, 404, { type: "not_found", message: "payment collection" });
+      if (body.provider_id === GATEWAY) {
+        // Like the backend: a gateway that is not switched on cannot start a payment.
+        if (!c.gateway) {
+          return json(res, 400, {
+            type: "not_allowed",
+            message: "This payment method is not available.",
+          });
+        }
+        c.provider_id = GATEWAY;
+        return json(res, 200, {
+          payment_collection: {
+            id: pc[1],
+            payment_sessions: [
+              { provider_id: GATEWAY, status: "pending", data: { redirect_url: GATEWAY_PAGE } },
+            ],
+          },
+        });
+      }
       c.provider_id = String(body.provider_id);
       json(res, 200, { payment_collection: { id: pc[1] } });
     });
@@ -428,9 +464,10 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
     const set = shippingOptions.find((o) => o.id === c.shipping_option_id)?.service_zone
       .fulfillment_set.type;
     const shipping = set ? (set === "pickup" ? "pickup" : "delivery") : null;
+    const online = c.gateway ? [{ provider_id: GATEWAY, code: "sslcommerz" }] : [];
     const by_shipping = {
-      delivery: [{ provider_id: COD, code: "cod" }],
-      pickup: [{ provider_id: SHOWROOM, code: "showroom" }],
+      delivery: [{ provider_id: COD, code: "cod" }, ...online],
+      pickup: [{ provider_id: SHOWROOM, code: "showroom" }, ...online],
     };
     return (
       json(res, 200, {
@@ -463,7 +500,9 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
               ? "Pay at showroom is only available with store pickup."
               : c.provider_id === COD && pickup
                 ? "Cash on delivery is only available with home delivery."
-                : null;
+                : c.provider_id === GATEWAY && c.gateway !== "paid"
+                  ? "Session was not authorized with the provider."
+                  : null;
       if (error) return json(res, 400, { type: "not_allowed", message: error });
       for (const l of c.items) {
         if (l.quantity > stockOf(l.variant_id)!.stock) {
@@ -487,7 +526,13 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
         item_total: cart.item_total,
         shipping_total: cart.shipping_total,
         total: cart.total,
-        payment_collections: [{ payment_sessions: [{ provider_id: c.provider_id }] }],
+        payment_collections: [
+          {
+            payment_sessions: [{ provider_id: c.provider_id }],
+            // Only a gateway payment exists when the order is placed (COD is paid later).
+            ...(c.provider_id === GATEWAY && { payments: [{ provider_id: GATEWAY }] }),
+          },
+        ],
         created_at: new Date().toISOString(),
       };
       orders.set(o.id, o);

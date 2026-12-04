@@ -1,5 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { deliveryCodeFor, parseCheckout, toShippingAddress } from "../src/lib/checkout.ts";
+import bn from "../messages/bn.json" with { type: "json" };
+import en from "../messages/en.json" with { type: "json" };
+import {
+  deliveryCodeFor,
+  isPaymentCode,
+  ONLINE_PAYMENTS,
+  onlinePaymentCode,
+  parseCheckout,
+  toShippingAddress,
+} from "../src/lib/checkout.ts";
+
+describe("payment methods", () => {
+  it("knows the launch methods and the online gateways, nothing else", () => {
+    for (const code of ["cod", "showroom", "sslcommerz", "bkash"]) {
+      expect(isPaymentCode(code)).toBe(true);
+    }
+    for (const code of ["", "nagad", "toString", "constructor"]) {
+      expect(isPaymentCode(code)).toBe(false);
+    }
+  });
+
+  it("only gateway providers are online payments", () => {
+    expect(onlinePaymentCode("pp_sslcommerz_default")).toBe("sslcommerz");
+    expect(onlinePaymentCode("pp_bkash_default")).toBe("bkash");
+    for (const id of ["pp_system_default", "pp_showroom_default", "toString", "__proto__", ""]) {
+      expect(onlinePaymentCode(id)).toBeUndefined();
+    }
+  });
+
+  it("every method has a name and a line of text in both languages", () => {
+    for (const code of ["cod", "showroom", ...Object.values(ONLINE_PAYMENTS)]) {
+      for (const messages of [en, bn]) {
+        const checkout = messages.checkout as Record<string, string>;
+        expect(checkout[code]).toBeTruthy();
+        expect(checkout[`${code}Text`]).toBeTruthy();
+      }
+    }
+  });
+});
 
 const form = (fields: Record<string, string>) => {
   const f = new FormData();

@@ -174,8 +174,10 @@ export async function settlePayment(
   paymentId: string,
   amount: string,
 ): Promise<BkashVerdict> {
+  /** What execute itself said: undefined when it did not answer (it may still go through). */
+  let executed: Record<string, unknown> | undefined;
   try {
-    await call(cfg, "/payment/execute", { paymentId });
+    executed = await call(cfg, "/payment/execute", { paymentId });
   } catch (err) {
     if (!(err instanceof GatewayError)) throw err;
   }
@@ -184,9 +186,17 @@ export async function settlePayment(
     if (q.currency !== "BDT" || !sameAmount(q.amount, amount)) return { state: "mismatch" };
     return { state: "paid", data: { trx_id: q.trxId, paid_amount: q.amount } };
   }
-  // After an execute attempt a payment id cannot be used again: "Initiated" now means it was
-  // cancelled or failed, and the shopper starts a new payment.
-  if (q.paymentId === paymentId && q.transactionStatus === "Initiated") return { state: "failed" };
+  // "Initiated" after execute refused: the payment was cancelled or failed, its id cannot be
+  // used again, and the shopper starts a new one. Only then is it safe to call it failed: when
+  // execute did not answer, or said Completed, the money may have moved, so we ask again later.
+  if (
+    q.paymentId === paymentId &&
+    q.transactionStatus === "Initiated" &&
+    executed &&
+    executed.transactionStatus !== "Completed"
+  ) {
+    return { state: "failed" };
+  }
   throw new GatewayError(
     `bKash could not report the payment (code ${String(q.externalCode).slice(0, 10)})`,
   );

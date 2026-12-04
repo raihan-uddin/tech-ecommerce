@@ -238,9 +238,21 @@ describe("bKash", () => {
     expect((await settlePayment(BKASH, ID, "5060.00")).state).toBe("paid");
   });
 
-  it("execute saying Completed is not enough when the query disagrees", async () => {
-    bkash(completed, { paymentId: ID, transactionStatus: "Initiated" });
+  const initiated = { paymentId: ID, transactionStatus: "Initiated" };
+
+  it("failed only when execute refused and the query still says Initiated", async () => {
+    bkash({ externalCode: "2056", errorMessageEn: "Invalid Payment State" }, initiated);
     expect((await settlePayment(BKASH, ID, "5060.00")).state).toBe("failed");
+  });
+
+  it("execute saying Completed is not enough, and never 'failed', when the query disagrees", async () => {
+    bkash(completed, initiated);
+    await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toThrow(GatewayError);
+  });
+
+  it("execute timed out and the query says Initiated: the money may still move, so it stays open", async () => {
+    bkash("down", initiated);
+    await expect(settlePayment(BKASH, ID, "5060.00")).rejects.toThrow(GatewayError);
   });
 
   it.each([

@@ -100,7 +100,7 @@ medusaIntegrationTestRunner({
         expect((await post({ values: { mode: 1 } })).status).toBe(400);
         expect((await post({ surprise: 1 })).status).toBe(400);
         expect(
-          (await call("post", "/admin/integrations/bkash", headers, { values: {} })).status,
+          (await call("post", "/admin/integrations/nagad", headers, { values: {} })).status,
         ).toBe(404);
         const service = getContainer().resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
         expect(await service.getRow("email")).toBeNull();
