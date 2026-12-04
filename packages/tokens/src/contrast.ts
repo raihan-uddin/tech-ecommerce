@@ -1,6 +1,7 @@
 // WCAG AA contrast pairs and the check the build, the tests and the admin
 // Theme & Layout screen share (#41, #353).
 import { contrastRatio } from "./color.ts";
+import type { Appearance } from "./semantic.ts";
 
 export type PairKind = "text" | "non-text";
 
@@ -47,6 +48,9 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   t("text-inverse", "brand-primary-dark", "header bar text"),
   t("text-inverse", "surface-dark", "footer text"),
   t("text-inverse", "surface-dark-2", "footer bottom row"),
+  t("text-inverse-muted", "brand-primary-dark", "header secondary text"),
+  t("text-inverse-muted", "surface-dark", "footer secondary text"),
+  t("text-inverse-muted", "surface-dark-2", "footer bottom row"),
   t("text-primary", "brand-primary-soft", "text on selected chip"),
   t("status-success-text", "surface-card", "in stock"),
   t("status-success-text", "surface-page", "success text on page"),
@@ -73,14 +77,17 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
 
 /**
  * Tokens that carry Figma's exact value although it is below AA in some
- * pairs. Figma wins (owner, 4 Dec 2026), so their failures are advisory.
+ * pairs: token -> the Figma variable's value per appearance (the same in
+ * every theme mode; the tests check them against the export). Figma wins
+ * (owner, 4 Dec 2026), so a failure is advisory while the token still has
+ * exactly this value. Any other value stays in the gate.
  */
-export const FIGMA_WINS: readonly string[] = [
-  "text-muted",
-  "status-success",
-  "status-success-text",
-  "status-danger-text",
-];
+export const FIGMA_WINS: Readonly<Record<string, Record<Appearance, string>>> = {
+  "text-muted": { light: "#64748B", dark: "#94A3B8" },
+  "status-success": { light: "#16A34A", dark: "#16A34A" },
+  "status-success-text": { light: "#16A34A", dark: "#16A34A" },
+  "status-danger-text": { light: "#DC2626", dark: "#DC2626" },
+};
 
 export interface ContrastResult extends ContrastPair {
   fgValue: string;
@@ -93,10 +100,11 @@ export interface ContrastResult extends ContrastPair {
  * Check every pair against resolved colours (token name -> hex).
  * `gate` lists the failures that must block a build: text pairs only.
  * Non-text pairs are advisory (lead decision 3 Dec 2026), and so are pairs
- * that use a FIGMA_WINS token.
+ * that use a FIGMA_WINS token at its Figma value for this appearance.
  */
 export function checkContrast(
   colors: Readonly<Record<string, string>>,
+  appearance: Appearance,
   pairs: readonly ContrastPair[] = CONTRAST_PAIRS,
 ) {
   const results: ContrastResult[] = pairs.map((p) => {
@@ -107,8 +115,9 @@ export function checkContrast(
     return { ...p, fgValue, bgValue, ratio, pass: ratio >= p.min };
   });
   const failures = results.filter((r) => !r.pass);
-  const blocks = (r: ContrastResult) =>
-    r.kind === "text" && !FIGMA_WINS.includes(r.fg) && !FIGMA_WINS.includes(r.bg);
+  const figmaWins = (token: string) =>
+    FIGMA_WINS[token]?.[appearance] === colors[token]!.toUpperCase();
+  const blocks = (r: ContrastResult) => r.kind === "text" && !figmaWins(r.fg) && !figmaWins(r.bg);
   return {
     results,
     failures,

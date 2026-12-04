@@ -176,16 +176,14 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
   {
     name: "status-success",
     tailwind: "status-success",
-    source: { light: { figma: "status/success" }, dark: { value: "#15803D" } },
+    source: { figma: "status/success" },
     use: 'Success fill: "New" badge, in-stock dot, Delivered badge, progress',
-    note: `${FIX} (dark only; light is the Figma value)`,
   },
   {
     name: "status-success-text",
     tailwind: "status-success-text",
-    source: { light: { figma: "status/success" }, dark: { value: "#4ADE80" } },
+    source: { figma: "status/success" },
     use: "In-stock and success text",
-    note: `${FIX} (dark only; light is the Figma value)`,
   },
   {
     name: "status-success-soft",
@@ -243,9 +241,8 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
   {
     name: "status-danger-text",
     tailwind: "status-danger-text",
-    source: { light: { figma: "status/danger" }, dark: { value: "#F87171" } },
+    source: { figma: "status/danger" },
     use: "Out of stock and error text",
-    note: `${FIX} (dark only; light is the Figma value)`,
   },
   {
     name: "status-danger-soft",

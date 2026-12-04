@@ -48,7 +48,7 @@ Test page: build, then open `demo/index.html` and switch theme and appearance (n
 
 ## Figma wins over the contrast fixes (owner, 4 Dec 2026)
 
-The storefront follows Figma's exact colours. In light mode `text-muted` (#64748B), `status-success` and `status-success-text` (#16A34A) and `status-danger-text` (#DC2626) are the Figma variables, although some of their text pairs are below WCAG AA (muted on page 4.36, success text 3.30, danger text on page 4.42). Pairs that use one of these tokens (`FIGMA_WINS` in `src/contrast.ts`) are **advisory**: the build reports them and does not fail. Every other text pair still blocks the build. Dark mode keeps its code-side status values. `text-inverse-muted` (#CBD5E1) is the subtitle colour Figma uses raw on dark surfaces.
+The storefront follows Figma's exact colours in light and dark. `text-muted` (#64748B light, #94A3B8 dark), `status-success` and `status-success-text` (#16A34A) and `status-danger-text` (#DC2626) are the Figma variables, although some of their text pairs are below WCAG AA (muted on page 4.36, success text 3.30, danger text on page 4.42). Pairs that use one of these tokens (`FIGMA_WINS` in `src/contrast.ts`) are **advisory** while the token has exactly Figma's value for that appearance: the build reports them and does not fail. Any other value, and every other text pair, still blocks the build. `text-inverse-muted` (#CBD5E1) is the subtitle colour Figma uses raw on dark surfaces; its pairs on the header bar and footer are blocking (a theme that fails gets an override in its theme file).
 
 ## Theme & Layout (issue 353)
 

@@ -34,19 +34,16 @@ export interface AxeViolation {
 
 /**
  * axe violations on the current page: WCAG 2 A/AA and best practice (issue 799).
- * Colour contrast is checked only on request: the light theme carries Figma's exact muted,
- * success and danger colours, which are below AA (owner, 4 Dec 2026, issue 933). Dark mode
- * keeps the contrast-safe values, so theme.spec.ts still checks it.
+ * The colour-contrast rule alone is off: the shop carries Figma's exact muted, success and
+ * danger colours, which are below AA (owner, 4 Dec 2026, issue 933). The tokens build reports
+ * those pairs as advisory.
  */
-export async function axeViolations(
-  page: Page,
-  { contrast = false }: { contrast?: boolean } = {},
-): Promise<AxeViolation[]> {
+export async function axeViolations(page: Page): Promise<AxeViolation[]> {
   // Metadata is streamed: after a server action re-renders the page, the title can be absent for
   // a moment (seen on CI). Scan the settled page.
   await page.waitForFunction(() => document.title !== "");
   await page.evaluate(axeSource);
-  return page.evaluate(async (contrast) => {
+  return page.evaluate(async () => {
     type Result = { id: string; impact: string | null; nodes: { target: unknown[] }[] };
     const axe = (
       window as unknown as {
@@ -58,12 +55,12 @@ export async function axeViolations(
         type: "tag",
         values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
       },
-      rules: { "color-contrast": { enabled: contrast } },
+      rules: { "color-contrast": { enabled: false } },
     });
     return violations.map((v) => ({
       id: v.id,
       impact: v.impact,
       nodes: v.nodes.slice(0, 5).map((n) => n.target.join(" ")),
     }));
-  }, contrast);
+  });
 }

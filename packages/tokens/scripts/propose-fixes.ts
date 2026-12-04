@@ -8,7 +8,7 @@ import { ensureContrast } from "../src/color.ts";
 
 for (const th of resolveAll()) {
   for (const app of ["light", "dark"] as const) {
-    const c = checkContrast(th.colors[app]);
+    const c = checkContrast(th.colors[app], app);
     for (const f of c.failures) {
       const bgs = c.results.filter((r) => r.fg === f.fg && r.kind === f.kind).map((r) => r.bgValue);
       console.log(

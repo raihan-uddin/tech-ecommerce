@@ -10,7 +10,7 @@ console.log("|---|---|---|---|---|---|---|---|---|");
 let gate = 0;
 for (const th of resolveAll()) {
   for (const app of ["light", "dark"] as const) {
-    const c = checkContrast(th.colors[app]);
+    const c = checkContrast(th.colors[app], app);
     gate += c.gate.length;
     for (const r of c.results) {
       if (failuresOnly && r.pass) continue;

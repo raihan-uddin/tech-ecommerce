@@ -360,8 +360,8 @@ The status-colour, muted-on-page and border failures repeat in every palette bec
 >   - Arvex Option 3 is dropped.
 > - Contrast fixes shipped:
 >   - In `src/semantic.ts`:
->     - `status-*-text` (warning #B45309 / #FBBF24; success #4ADE80 and danger #F87171 in dark only) and `status-success` #15803D in dark only.
->     - **Reverted to Figma (owner, 4 Dec 2026, issue 933):** `text-muted` light #64748B, `status-success` and light `status-success-text` #16A34A, light `status-danger-text` #DC2626. Their AA failures are advisory (`FIGMA_WINS` in `src/contrast.ts`). New `text-inverse-muted` #CBD5E1 for subtitles on dark surfaces.
+>     - `status-*-text` (warning #B45309 / #FBBF24 only).
+>     - **Reverted to Figma (owner, 4 Dec 2026, issue 933):** `text-muted` #64748B (dark #94A3B8), `status-success` and `status-success-text` #16A34A, `status-danger-text` #DC2626, in light and dark. Their AA failures are advisory (`FIGMA_WINS` in `src/contrast.ts`). New `text-inverse-muted` #CBD5E1 for subtitles on dark surfaces.
 >   - In the theme files: lighter dark `brand-primary-text` / `brand-accent-text` per theme.
 >   - The focus ring uses `brand-primary-text`.
 >   - All 10 themes pass every other AA text pair in light and dark.

@@ -39,7 +39,7 @@ let gate = 0;
 let advisory = 0;
 for (const th of themes) {
   for (const app of ["light", "dark"] as const) {
-    const c = checkContrast(th.colors[app]);
+    const c = checkContrast(th.colors[app], app);
     for (const f of c.gate)
       console.error(
         `CONTRAST FAIL ${th.id} ${app}: ${f.fg} ${f.fgValue} on ${f.bg} ${f.bgValue} = ${f.ratio} (< ${f.min}, ${f.use})`,

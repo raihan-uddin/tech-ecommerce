@@ -160,13 +160,13 @@ test("shopper dark mode, when the shop allows it: follows the device, the switch
   await expect(root).toHaveAttribute("data-appearance", "light");
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(light);
 
-  // Back to dark: readable (axe, incl. contrast) on the main page types, EN and বাংলা.
+  // Back to dark: no axe violations on the main page types, EN and বাংলা.
   await page.getByRole("switch", { name: "Dark mode" }).click();
   await expect(root).toHaveAttribute("data-appearance", "dark");
   for (const path of ["/", "/hikvision-ipc2102-4mp", "/cctv-camera/ip-camera", "/bn", "/cart"]) {
     await page.goto(path);
     await expect(root).toHaveAttribute("data-appearance", "dark");
-    expect([path, await axeViolations(page, { contrast: true })]).toEqual([path, []]);
+    expect([path, await axeViolations(page)]).toEqual([path, []]);
   }
   // The checkout has no switch but keeps the choice.
   await page.goto("/checkout");
