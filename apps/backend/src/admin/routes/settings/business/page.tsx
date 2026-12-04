@@ -87,10 +87,12 @@ const OPTION_NAMES: Record<string, Pair> = {
   off: { en: "Off (book by hand)", bn: "বন্ধ (হাতে বুকিং)" },
   sandbox: { en: "Sandbox (test, nothing is sent)", bn: "স্যান্ডবক্স (টেস্ট, কিছু পাঠানো হয় না)" },
   live: { en: "Live", bn: "লাইভ" },
-  // A payment gateway's checkout switch.
-  off: { en: "Off (hidden at checkout)", bn: "বন্ধ (চেকআউটে দেখাবে না)" },
-  on: { en: "On (shown at checkout)", bn: "চালু (চেকআউটে দেখাবে)" },
+  // A payment gateway's checkout switch (field `enabled`): a name for one field's value wins.
+  "enabled.off": { en: "Off (hidden at checkout)", bn: "বন্ধ (চেকআউটে দেখাবে না)" },
+  "enabled.on": { en: "On (shown at checkout)", bn: "চালু (চেকআউটে দেখাবে)" },
 };
+const optionName = (field: string, value: string) =>
+  OPTION_NAMES[`${field}.${value}`] ?? OPTION_NAMES[value];
 
 /**
  * Unsaved edits (#764). Each part of the screen has its own Save; it reports here while it holds
@@ -1091,7 +1093,11 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
               <Text size="small">{f.options[0]}</Text>
             ) : !canEdit ? (
               <Text size="small">
-                {f.value ? (OPTION_NAMES[f.value] ? t(OPTION_NAMES[f.value]!) : f.value) : "—"}
+                {f.value
+                  ? optionName(f.key, f.value)
+                    ? t(optionName(f.key, f.value)!)
+                    : f.value
+                  : "—"}
               </Text>
             ) : f.options ? (
               <Select
@@ -1104,7 +1110,7 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
                 <Select.Content>
                   {f.options.map((o) => (
                     <Select.Item key={o} value={o}>
-                      {OPTION_NAMES[o] ? t(OPTION_NAMES[o]!) : o}
+                      {optionName(f.key, o) ? t(optionName(f.key, o)!) : o}
                     </Select.Item>
                   ))}
                 </Select.Content>
