@@ -32,7 +32,12 @@ export interface AxeViolation {
   nodes: string[];
 }
 
-/** axe violations on the current page: WCAG 2 A/AA and best practice (issue 799). */
+/**
+ * axe violations on the current page: WCAG 2 A/AA and best practice (issue 799).
+ * The colour-contrast rule alone is off: the shop carries Figma's exact muted, success and
+ * danger colours, which are below AA (owner, 4 Dec 2026, issue 933). The tokens build reports
+ * those pairs as advisory.
+ */
 export async function axeViolations(page: Page): Promise<AxeViolation[]> {
   // Metadata is streamed: after a server action re-renders the page, the title can be absent for
   // a moment (seen on CI). Scan the settled page.
@@ -50,6 +55,7 @@ export async function axeViolations(page: Page): Promise<AxeViolation[]> {
         type: "tag",
         values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
       },
+      rules: { "color-contrast": { enabled: false } },
     });
     return violations.map((v) => ({
       id: v.id,

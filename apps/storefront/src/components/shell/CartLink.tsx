@@ -64,7 +64,10 @@ export function CartLink({
         <span className="flex flex-col">
           {children}
           {cart && count ? (
-            <span data-testid="cart-total" className="text-caption text-fg-inverse/75 tabular-nums">
+            <span
+              data-testid="cart-total"
+              className="text-caption text-fg-inverse-muted tabular-nums"
+            >
               {t(`cartItems${form}`, { n })} · {formatPrice(cart.subtotal)}
             </span>
           ) : null}

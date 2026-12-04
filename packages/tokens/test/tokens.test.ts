@@ -12,7 +12,7 @@ import {
 } from "../src/model.ts";
 import { COLOR_TOKENS } from "../src/semantic.ts";
 import { TEXT } from "../src/scales.ts";
-import { checkContrast } from "../src/contrast.ts";
+import { checkContrast, FIGMA_WINS } from "../src/contrast.ts";
 import { baseCss, themeCss, tailwindCss } from "../src/css.ts";
 import { contrastRatio } from "../src/color.ts";
 
@@ -94,11 +94,57 @@ test("Figma-sourced tokens equal the Figma values unless a theme overrides them"
   assert.equal(tm.colors.dark["brand-primary-text"], tm.overrides!.dark!["brand-primary-text"]);
 });
 
+test("text and status colours are Figma's exact values, light and dark (#933)", () => {
+  const r = createResolver(figma);
+  for (const th of themes) {
+    for (const app of ["light", "dark"] as const) {
+      const c = th.colors[app];
+      const fig = (name: string) => r.figmaColor(name, th.figmaMode, app);
+      assert.equal(c["text-muted"], fig("text/muted"));
+      assert.equal(c["status-success"], fig("status/success"));
+      assert.equal(c["status-success-text"], fig("status/success"));
+      assert.equal(c["status-danger-text"], fig("status/danger"));
+    }
+  }
+});
+
+test("Figma values below AA are advisory; any other failing value blocks (#933)", () => {
+  const r = createResolver(figma);
+  const figmaName: Record<string, string> = {
+    "text-muted": "text/muted",
+    "status-success": "status/success",
+    "status-success-text": "status/success",
+    "status-danger-text": "status/danger",
+  };
+  assert.deepEqual(Object.keys(FIGMA_WINS), Object.keys(figmaName));
+  for (const th of themes)
+    for (const app of ["light", "dark"] as const)
+      for (const [token, name] of Object.entries(figmaName))
+        assert.equal(FIGMA_WINS[token]![app], r.figmaColor(name, th.figmaMode, app));
+
+  const light = checkContrast(client.colors.light, "light");
+  assert.ok(light.advisory.some((f) => f.fg === "status-success-text"));
+  assert.ok(!light.gate.some((f) => f.fg === "status-success-text"));
+
+  // Dark: Figma's value is advisory, a failing value that is not Figma's stays in the gate.
+  const dark = checkContrast(client.colors.dark, "dark");
+  assert.ok(dark.advisory.some((f) => f.fg === "status-danger-text"));
+  assert.ok(!dark.gate.some((f) => f.fg === "status-danger-text"));
+  const notFigma = checkContrast(
+    { ...client.colors.dark, "status-danger-text": "#B91C1C" },
+    "dark",
+  );
+  assert.ok(notFigma.gate.some((f) => f.fg === "status-danger-text"));
+  // The light Figma value in the wrong appearance is not exempt either.
+  const wrongMode = checkContrast({ ...client.colors.dark, "text-muted": "#64748B" }, "dark");
+  assert.ok(wrongMode.gate.some((f) => f.fg === "text-muted"));
+});
+
 test("WCAG AA: no text pair fails in any theme or appearance (#41)", () => {
   const failures: string[] = [];
   for (const th of themes) {
     for (const app of ["light", "dark"] as const) {
-      for (const f of checkContrast(th.colors[app]).gate)
+      for (const f of checkContrast(th.colors[app], app).gate)
         failures.push(`${th.id} ${app} ${f.fg} on ${f.bg} = ${f.ratio}`);
     }
   }
@@ -108,7 +154,7 @@ test("WCAG AA: no text pair fails in any theme or appearance (#41)", () => {
 test("checkContrast flags a broken palette", () => {
   const tm = client;
   const broken = { ...tm.colors.light, "brand-on-primary": "#5A9BF0" };
-  const res = checkContrast(broken);
+  const res = checkContrast(broken, "light");
   assert.ok(res.gate.some((f) => f.fg === "brand-on-primary"));
   assert.equal(Math.round(contrastRatio("#FFFFFF", "#000000")), 21);
 });

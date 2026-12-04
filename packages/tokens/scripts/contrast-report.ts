@@ -10,11 +10,11 @@ console.log("|---|---|---|---|---|---|---|---|---|");
 let gate = 0;
 for (const th of resolveAll()) {
   for (const app of ["light", "dark"] as const) {
-    const c = checkContrast(th.colors[app]);
+    const c = checkContrast(th.colors[app], app);
     gate += c.gate.length;
     for (const r of c.results) {
       if (failuresOnly && r.pass) continue;
-      const res = r.pass ? "pass" : r.kind === "text" ? "**FAIL**" : "advisory";
+      const res = r.pass ? "pass" : c.gate.includes(r) ? "**FAIL**" : "advisory";
       console.log(
         `| ${th.id} | ${app} | ${r.fg} ${r.fgValue} | ${r.bg} ${r.bgValue} | ${r.ratio} | ${r.min} | ${r.kind} | ${res} | ${r.use} |`,
       );
