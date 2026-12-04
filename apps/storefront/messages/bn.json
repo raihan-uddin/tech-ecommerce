@@ -7,6 +7,8 @@
     "skipToContent": "মূল অংশে যান",
     "language": "ভাষা",
     "home": "হোম",
+    "notifications": "বিজ্ঞপ্তি",
+    "dismiss": "বন্ধ করুন",
     "vatIncluded": "দামে {rate}% ভ্যাট অন্তর্ভুক্ত",
     "vatExcluded": "দামের সাথে {rate}% ভ্যাট যোগ হবে"
   },
@@ -351,6 +353,8 @@
     "heading": "শপিং কার্ট",
     "drawerTitle": "আপনার কার্ট ({n})",
     "added": "কার্টে যোগ হয়েছে",
+    "addedToast": "কার্টে যোগ হয়েছে: {title}",
+    "undo": "পূর্বাবস্থায় ফিরুন",
     "close": "বন্ধ করুন",
     "steps": "চেকআউটের ধাপ",
     "stepCart": "কার্ট",

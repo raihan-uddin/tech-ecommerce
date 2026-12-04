@@ -44,7 +44,13 @@ export function useDialog(
     // make their parent dialog inert and give it back on close)
     const madeInert: Element[] = [];
     for (const child of document.body.children) {
-      if (child === root.current || child.hasAttribute("inert")) continue;
+      if (
+        child === root.current ||
+        child.hasAttribute("inert") ||
+        child.hasAttribute("data-toast-region")
+      ) {
+        continue;
+      }
       child.setAttribute("inert", "");
       madeInert.push(child);
     }

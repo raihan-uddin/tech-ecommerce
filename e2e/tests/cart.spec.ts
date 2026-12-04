@@ -347,3 +347,45 @@ test("listing card: Add to Cart opens the drawer with that product; none on unbu
     grid.locator("li", { hasText: "Call for price" }).getByRole("button", { name: /^Add/ }),
   ).toHaveCount(0);
 });
+
+test("added-to-cart dark toast shows bottom-left with working Undo (#901)", async ({
+  page,
+  isMobile,
+}) => {
+  const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await expect(drawer).toBeVisible();
+  const toast = page.getByTestId("toast").first();
+  await expect(toast).toBeVisible();
+  await expect(toast).toContainText("Added to cart: Hikvision IPC2102-4MP IP Camera");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(toast).toHaveCount(0);
+  await expect(drawer).toBeHidden();
+  await page.goto("/cart");
+  await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+});
+
+test("Undo after adding more of a line already in the cart goes back to the old quantity (#901)", async ({
+  page,
+  isMobile,
+}) => {
+  await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("toast").first().getByRole("button", { name: "Dismiss" }).click();
+  // Second add of the same product: the line goes 1 → 2, and Undo takes it back to 1.
+  const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  const toast = page.getByTestId("toast").first();
+  await expect(toast).toHaveClass(/bg-surface-dark/);
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(toast).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+  await page.goto("/cart");
+  await expect(page.getByTestId("cart-line")).toHaveCount(1);
+  await expect(page.getByRole("spinbutton").first()).toHaveAttribute("aria-valuenow", "1");
+});
+
+test("/bn: the added-to-cart toast is in Bangla (#901)", async ({ page, isMobile }) => {
+  await addFromProductPage(page, "/bn/hikvision-ipc2102-4mp", isMobile, "কার্টে যোগ করুন");
+  const toast = page.getByTestId("toast").first();
+  await expect(toast).toContainText("কার্টে যোগ হয়েছে:");
+  await expect(toast.getByRole("button", { name: "পূর্বাবস্থায় ফিরুন" })).toBeVisible();
+});

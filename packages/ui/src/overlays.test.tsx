@@ -242,6 +242,54 @@ describe("nested dialogs, portal and inert", () => {
   });
 });
 
+function ToneToasts() {
+  const toast = useToast();
+  return (
+    <>
+      <button
+        onClick={() => toast({ variant: "success", message: "Plain saved", duration: 60000 })}
+      >
+        plain
+      </button>
+      <button
+        onClick={() =>
+          toast({ variant: "success", tone: "dark", message: "Dark added", duration: 60000 })
+        }
+      >
+        dark
+      </button>
+      <button onClick={() => toast({ variant: "error", tone: "dark", message: "Dark failed" })}>
+        darkError
+      </button>
+    </>
+  );
+}
+
+describe("Toast tones (issue 901)", () => {
+  it("defaults to the alert style; dark only when asked; an error is never dark", async () => {
+    const user = userEvent.setup();
+    render(
+      <ToastProvider regionLabel="Notifications" closeLabel="Dismiss">
+        <ToneToasts />
+      </ToastProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "plain" }));
+    await user.click(screen.getByRole("button", { name: "dark" }));
+    await user.click(screen.getByRole("button", { name: "darkError" }));
+    const plain = screen.getByText("Plain saved").closest("li")!;
+    const dark = screen.getByText("Dark added").closest("li")!;
+    const error = screen.getByText("Dark failed").closest("li")!;
+    expect(plain).not.toHaveClass("bg-surface-dark");
+    expect(plain.querySelector("svg")).not.toBeNull();
+    expect(dark).toHaveClass("bg-surface-dark");
+    // The dark bar has no status icon: only the close button's icon.
+    expect(dark.querySelectorAll("svg")).toHaveLength(1);
+    expect(error).not.toHaveClass("bg-surface-dark");
+    expect(error.closest("[aria-live]")).toHaveAttribute("aria-live", "assertive");
+    expect(error.querySelectorAll("svg").length).toBeGreaterThan(1);
+  });
+});
+
 function ActionToast() {
   const toast = useToast();
   return (
