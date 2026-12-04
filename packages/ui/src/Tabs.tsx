@@ -76,8 +76,9 @@ export function Tabs({
           variant === "underline"
             ? "gap-6 border-b border-line-default"
             : variant === "chip"
-              ? // Padding keeps the focus ring inside the scroll container.
-                "gap-2 p-0.5"
+              ? // Padding keeps the focus ring inside the scroll container; the negative margin
+                // keeps the chips on the content edge (198:217).
+                "-m-0.5 gap-2 p-0.5"
               : "w-fit gap-1.5 rounded-lg bg-surface-page p-1.5",
         )}
       >

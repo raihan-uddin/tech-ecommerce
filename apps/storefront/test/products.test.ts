@@ -3,7 +3,6 @@ import {
   categoryRow,
   featured,
   inStockFirst,
-  newArrivals,
   productStock,
   toCardProduct,
   type ProductRecord,
@@ -134,15 +133,13 @@ describe("ordering", () => {
     expect(featured(list, 2).map((p) => p.id)).toEqual(["old-flagged", "new-out"]);
   });
 
-  it("home tabs: new arrivals can be bought now; a category row is in stock first", () => {
+  it("home tabs: a category row is in stock first", () => {
     const list = [
       mk("noindex", "in_stock", "2026-04-01", true),
       mk("new-out", "out_of_stock", "2026-03-01"),
       mk("new-low", "low_stock", "2026-02-01"),
       mk("old-in", "in_stock", "2026-01-01"),
     ];
-    expect(newArrivals(list, 10).map((p) => p.id)).toEqual(["new-low", "old-in"]);
-    expect(newArrivals(list, 1).map((p) => p.id)).toEqual(["new-low"]);
     expect(categoryRow(list, 10).map((p) => p.id)).toEqual(["new-low", "old-in", "new-out"]);
     expect(categoryRow(list, 2).map((p) => p.id)).toEqual(["new-low", "old-in"]);
   });

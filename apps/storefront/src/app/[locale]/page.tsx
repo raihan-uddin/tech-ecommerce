@@ -22,7 +22,6 @@ import {
 import {
   categoryRow,
   featured,
-  newArrivals,
   toCardProduct,
   type CardProduct,
   type ProductRecord,
@@ -47,17 +46,18 @@ interface HomeTab {
   more?: { href: string; label: string };
 }
 
-const FEATURED = 12;
+// Two rows of five on desktop (198:230).
+const FEATURED = 10;
 // Newest products, a page at a time, until FEATURED indexable cards are available. Products
 // flagged `featured` in admin are picked first from what is loaded (the Store API cannot filter
 // on metadata; a backend filter can replace this scan later).
 const PAGE = 100;
 const MAX_SCAN = 500;
-// Product tabs (198:217): Featured, New arrivals, then the first top-level categories. Cards per
-// tab after Featured (two desktop rows), and how many of a category's newest products are read
-// to find that many indexable ones.
+// Product tabs (198:217): "All" (the featured products), then the first five categories of the
+// category strip that have products. Cards per category tab (two desktop rows), and how many of a category's newest
+// products are read to find that many indexable ones.
 const ROW = 10;
-const CATEGORY_TABS = 3;
+const CATEGORY_TABS = 5;
 const ROW_POOL = 30;
 
 async function featuredCandidates() {
@@ -81,9 +81,9 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
   };
 }
 
-/** Newest products of the first top-level categories, for the category tabs (issue 143). */
+/** Newest products of the first categories of the strip, for the category tabs (issue 143, 881). */
 async function categoryRows(categories: CategoryRecord[]) {
-  const tops = buildCategoryTree(categories, routing.defaultLocale).slice(0, CATEGORY_TABS);
+  const tops = tiles(buildCategoryTree(categories, routing.defaultLocale));
   return Promise.all(
     tops.map(async (top) => ({
       id: top.id,
@@ -249,10 +249,9 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   // Every tab is rendered on the server (Tabs keeps inactive panels in the HTML, hidden), so the
   // cached page is the same for every visitor. Tabs without products are left out.
   const tabs = [
-    { id: "featured", label: t("featured"), products: featured(cards, FEATURED) },
-    { id: "new", label: t("newArrivals"), products: newArrivals(cards, ROW) },
+    { id: "featured", label: t("all"), products: featured(cards, FEATURED) },
     ...(data?.rows ?? []).flatMap((row): HomeTab[] => {
-      const node = tree.find((c) => c.id === row.id);
+      const node = nodes.find((c) => c.id === row.id);
       return node
         ? [
             {
@@ -269,6 +268,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
     }),
   ]
     .filter((tab) => tab.products.length)
+    .slice(0, 1 + CATEGORY_TABS)
     .map(({ id, label, products, more }: HomeTab) => ({
       id,
       label,
@@ -353,6 +353,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         <SectionTitle
           id="home-featured"
           title={t("featured")}
+          subtitle={t("featuredSubtitle")}
           {...(top ? { link: { href: href(top.path, locale), label: t("viewAll") } } : {})}
         />
         {data === null ? (
