@@ -441,7 +441,10 @@ medusaIntegrationTestRunner({
           "one@example.com",
           "three@example.com",
         ]);
-        expect(brevo.sent.map((m) => m.to).sort()).toEqual(["one@example.com", "three@example.com"]);
+        expect(brevo.sent.map((m) => m.to).sort()).toEqual([
+          "one@example.com",
+          "three@example.com",
+        ]);
 
         await restock(6); // already handed over: no second send
         expect(events()).toHaveLength(2);
