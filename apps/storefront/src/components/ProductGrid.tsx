@@ -191,8 +191,8 @@ export async function ProductGrid({
   /** First N images load eagerly (above the fold on the page that uses the grid). */
   priorityCount?: number;
   headingLevel?: 2 | 3;
-  /** Columns from xl up: 5 full width (T-01/T-02), 4 next to the filter sidebar. */
-  columns?: 4 | 5;
+  /** Columns from lg up: 5 full width (T-01), 3 next to the filter sidebar (T-02 198:2013). */
+  columns?: 3 | 5;
   /**
    * Listings (issue 177): a Quick view button on each card for desktop pointers. Pass the "cart"
    * messages the page already has (the cart drawer that opens after an add reads them).
@@ -204,7 +204,7 @@ export async function ProductGrid({
     <ul
       className={cx(
         "grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-2.5",
-        columns === 5 ? "lg:grid-cols-4 xl:grid-cols-5" : "lg:grid-cols-3 xl:grid-cols-4",
+        columns === 5 ? "lg:grid-cols-4 xl:grid-cols-5" : "lg:grid-cols-3 lg:gap-3",
         className,
       )}
       data-testid="product-grid"

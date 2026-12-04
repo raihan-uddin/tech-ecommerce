@@ -17,7 +17,8 @@ export interface FacetDefinition {
   unit?: string | null;
   /** enum / enum_multi: allowed values with their labels. */
   options?: { value: string; label?: L10nLabel | null }[] | null;
-  display: "checkbox" | "range";
+  /** "chip" = pill chips in the sidebar (T-02 198:1978); anything else is checkbox rows. */
+  display: "checkbox" | "range" | "chip";
 }
 
 export interface Brand {

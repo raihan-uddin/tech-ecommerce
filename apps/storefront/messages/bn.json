@@ -520,7 +520,18 @@
     "close": "বন্ধ করুন",
     "yes": "হ্যাঁ",
     "no": "না",
-    "count": "{label} ({n})"
+    "count": "{label} ({n})",
+    "inStock": "স্টকে আছে",
+    "price": "দামের সীমা",
+    "priceMin": "সর্বনিম্ন দাম",
+    "priceMax": "সর্বোচ্চ দাম",
+    "priceFrom": "{price} থেকে",
+    "priceUpTo": "{price} পর্যন্ত",
+    "selected": "{n}টি বাছাই করা",
+    "searchBrand": "ব্র্যান্ড খুঁজুন",
+    "showMore": "+ আরও {n}টি দেখুন",
+    "showLess": "কম দেখুন",
+    "matches": "{total}টির মধ্যে {n}টি “{q}”-এর সাথে মিলেছে"
   },
   "consent": {
     "label": "কুকি সম্মতি",

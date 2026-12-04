@@ -511,7 +511,7 @@
     "open": "Filters",
     "openCount": "Filters ({n})",
     "brand": "Brand",
-    "applied": "Applied filters",
+    "applied": "Active filters",
     "clearAll": "Clear all",
     "remove": "Remove filter: {label}",
     "showResults": "Show results",
@@ -520,7 +520,18 @@
     "close": "Close",
     "yes": "Yes",
     "no": "No",
-    "count": "{label} ({n})"
+    "count": "{label} ({n})",
+    "inStock": "In Stock",
+    "price": "Price Range",
+    "priceMin": "Minimum price",
+    "priceMax": "Maximum price",
+    "priceFrom": "From {price}",
+    "priceUpTo": "Up to {price}",
+    "selected": "{n} selected",
+    "searchBrand": "Search brand",
+    "showMore": "+ Show {n} more",
+    "showLess": "Show less",
+    "matches": "{n} of {total} match “{q}”"
   },
   "consent": {
     "label": "Cookie consent",
