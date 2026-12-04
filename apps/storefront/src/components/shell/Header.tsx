@@ -231,7 +231,7 @@ export function Header(p: HeaderProps) {
                 <IconUser />
                 <span className="flex flex-col">
                   <span className="text-body font-semibold">{t("account")}</span>
-                  <span className="text-caption text-fg-inverse/75">
+                  <span className="text-caption text-fg-inverse-muted">
                     <SignedIn yes={t("myAccount")} no={t("signIn")} />
                   </span>
                 </span>

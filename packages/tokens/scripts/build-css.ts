@@ -89,5 +89,5 @@ writeFileSync(
   ) + "\n",
 );
 console.log(
-  `tokens: ${themes.length} themes x 2 appearances, ${COLOR_TOKENS.length} colour tokens; contrast gate passed (${advisory} advisory non-text pairs)`,
+  `tokens: ${themes.length} themes x 2 appearances, ${COLOR_TOKENS.length} colour tokens; contrast gate passed (${advisory} advisory pairs)`,
 );

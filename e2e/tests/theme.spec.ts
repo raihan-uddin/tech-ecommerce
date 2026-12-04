@@ -166,7 +166,7 @@ test("shopper dark mode, when the shop allows it: follows the device, the switch
   for (const path of ["/", "/hikvision-ipc2102-4mp", "/cctv-camera/ip-camera", "/bn", "/cart"]) {
     await page.goto(path);
     await expect(root).toHaveAttribute("data-appearance", "dark");
-    expect([path, await axeViolations(page)]).toEqual([path, []]);
+    expect([path, await axeViolations(page, { contrast: true })]).toEqual([path, []]);
   }
   // The checkout has no switch but keeps the choice.
   await page.goto("/checkout");

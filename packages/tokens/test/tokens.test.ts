@@ -94,6 +94,24 @@ test("Figma-sourced tokens equal the Figma values unless a theme overrides them"
   assert.equal(tm.colors.dark["brand-primary-text"], tm.overrides!.dark!["brand-primary-text"]);
 });
 
+test("text and status colours are Figma's exact values in light (#933)", () => {
+  const r = createResolver(figma);
+  for (const th of themes) {
+    const light = th.colors.light;
+    const fig = (name: string) => r.figmaColor(name, th.figmaMode, "light");
+    assert.equal(light["text-muted"], fig("text/muted"));
+    assert.equal(light["status-success"], fig("status/success"));
+    assert.equal(light["status-success-text"], fig("status/success"));
+    assert.equal(light["status-danger-text"], fig("status/danger"));
+  }
+});
+
+test("Figma values below AA are advisory, not blocking (#933)", () => {
+  const res = checkContrast(client.colors.light);
+  assert.ok(res.advisory.some((f) => f.fg === "status-success-text"));
+  assert.ok(!res.gate.some((f) => f.fg === "status-success-text"));
+});
+
 test("WCAG AA: no text pair fails in any theme or appearance (#41)", () => {
   const failures: string[] = [];
   for (const th of themes) {

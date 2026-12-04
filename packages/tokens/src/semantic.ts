@@ -32,6 +32,7 @@ export interface ColorTokenDef {
 
 const FIX = "not in Figma: contrast fix, see docs/design/design-system.md §8";
 const NEW = "not in Figma yet: see docs/design/design-system.md §3.2";
+const RAW = "raw value in the Figma frames, no variable yet";
 
 export const COLOR_TOKENS: readonly ColorTokenDef[] = [
   // brand
@@ -142,15 +143,21 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
   {
     name: "text-muted",
     tailwind: "fg-muted",
-    source: { light: { value: "#5B6B80" }, dark: { figma: "text/muted" } },
+    source: { figma: "text/muted" },
     use: "Captions, helper text, EMI line, placeholders",
-    note: `${FIX} (Figma #64748B is 4.36:1 on surface-page)`,
   },
   {
     name: "text-inverse",
     tailwind: "fg-inverse",
     source: { figma: "text/inverse" },
     use: "Text on dark surfaces",
+  },
+  {
+    name: "text-inverse-muted",
+    tailwind: "fg-inverse-muted",
+    source: { value: "#CBD5E1" },
+    use: "Subtitles and secondary text on dark surfaces",
+    note: RAW,
   },
   // borders (Tailwind: line-*)
   {
@@ -169,25 +176,25 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
   {
     name: "status-success",
     tailwind: "status-success",
-    source: { value: "#15803D" },
-    use: 'Success fill: "New" badge, in-stock dot, success alert border',
-    note: `${FIX} (Figma #16A34A gives 3.30:1 with white text)`,
+    source: { light: { figma: "status/success" }, dark: { value: "#15803D" } },
+    use: 'Success fill: "New" badge, in-stock dot, Delivered badge, progress',
+    note: `${FIX} (dark only; light is the Figma value)`,
   },
   {
     name: "status-success-text",
     tailwind: "status-success-text",
-    source: { light: { value: "#166534" }, dark: { value: "#4ADE80" } },
+    source: { light: { figma: "status/success" }, dark: { value: "#4ADE80" } },
     use: "In-stock and success text",
-    note: `${FIX} (Figma #16A34A is 3.30:1 as text)`,
+    note: `${FIX} (dark only; light is the Figma value)`,
   },
   {
     name: "status-success-soft",
     tailwind: "status-success-soft",
     source: {
-      light: { mix: { of: "status-success", over: "surface-card", amount: 0.1 } },
+      light: { mix: { of: "status-success", over: "surface-card", amount: 0.12 } },
       dark: { mix: { of: "status-success", over: "surface-card", amount: 0.18 } },
     },
-    use: "Success alert / chip background",
+    use: "Success alert / chip background (Figma: status/success at 12%)",
     note: NEW,
   },
   {
@@ -236,9 +243,9 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
   {
     name: "status-danger-text",
     tailwind: "status-danger-text",
-    source: { light: { value: "#B91C1C" }, dark: { value: "#F87171" } },
+    source: { light: { figma: "status/danger" }, dark: { value: "#F87171" } },
     use: "Out of stock and error text",
-    note: `${FIX} (Figma #DC2626 is 4.42:1 on page, 3.60:1 on dark card)`,
+    note: `${FIX} (dark only; light is the Figma value)`,
   },
   {
     name: "status-danger-soft",

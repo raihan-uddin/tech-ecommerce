@@ -71,6 +71,17 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   ui("rating", "surface-card", "rating stars"),
 ];
 
+/**
+ * Tokens that carry Figma's exact value although it is below AA in some
+ * pairs. Figma wins (owner, 4 Dec 2026), so their failures are advisory.
+ */
+export const FIGMA_WINS: readonly string[] = [
+  "text-muted",
+  "status-success",
+  "status-success-text",
+  "status-danger-text",
+];
+
 export interface ContrastResult extends ContrastPair {
   fgValue: string;
   bgValue: string;
@@ -81,7 +92,8 @@ export interface ContrastResult extends ContrastPair {
 /**
  * Check every pair against resolved colours (token name -> hex).
  * `gate` lists the failures that must block a build: text pairs only.
- * Non-text pairs are advisory (lead decision 3 Dec 2026).
+ * Non-text pairs are advisory (lead decision 3 Dec 2026), and so are pairs
+ * that use a FIGMA_WINS token.
  */
 export function checkContrast(
   colors: Readonly<Record<string, string>>,
@@ -95,10 +107,12 @@ export function checkContrast(
     return { ...p, fgValue, bgValue, ratio, pass: ratio >= p.min };
   });
   const failures = results.filter((r) => !r.pass);
+  const blocks = (r: ContrastResult) =>
+    r.kind === "text" && !FIGMA_WINS.includes(r.fg) && !FIGMA_WINS.includes(r.bg);
   return {
     results,
     failures,
-    gate: failures.filter((r) => r.kind === "text"),
-    advisory: failures.filter((r) => r.kind === "non-text"),
+    gate: failures.filter(blocks),
+    advisory: failures.filter((r) => !blocks(r)),
   };
 }

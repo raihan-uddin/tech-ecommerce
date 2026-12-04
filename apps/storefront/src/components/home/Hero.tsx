@@ -42,7 +42,7 @@ export function Hero({ slide, banners }: { slide: HeroSlide; banners: HeroBanner
         ) : null}
         <h1 className="max-w-140 text-h1 lg:text-display">{slide.title}</h1>
         {slide.subtitle ? (
-          <p className="max-w-140 text-body-lg text-fg-inverse/75">{slide.subtitle}</p>
+          <p className="max-w-140 text-body-lg text-fg-inverse-muted">{slide.subtitle}</p>
         ) : null}
         <p className="mt-1">
           <a href={slide.cta.href} className={buttonClasses({ size: "lg", className: focus })}>
