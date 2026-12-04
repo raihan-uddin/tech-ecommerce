@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { serviceHighlights } from "../src/components/highlights.ts";
+import { serviceHighlights, TRUST_KINDS } from "../src/components/highlights.ts";
 
 // Footer band and home trust strip (issue 140): the store's claims from admin settings.
-const t = ((key: string) => `t:${key}`) as unknown as Parameters<typeof serviceHighlights>[3];
+const t = ((key: string, v?: { amount?: string }) =>
+  v?.amount && key.endsWith("Text")
+    ? `t:${key}(${v.amount})`
+    : `t:${key}`) as unknown as Parameters<typeof serviceHighlights>[3];
 const titles = (list: ReturnType<typeof serviceHighlights>) => list.map((h) => h.title);
 
 describe("serviceHighlights", () => {
@@ -35,6 +38,25 @@ describe("serviceHighlights", () => {
     expect(titles(serviceHighlights(settings, "bn", true, t))).toEqual([
       "অফিশিয়াল ওয়ারেন্টি",
       "Pickup",
+    ]);
+  });
+
+  it("home trust strip (198:91, issue 880): free delivery over the shop's threshold, else plain delivery", () => {
+    const trust = (installation: boolean, freeOver?: number) =>
+      serviceHighlights(null, "en", installation, t, { kinds: TRUST_KINDS, freeOver });
+    expect(titles(trust(true, 5000))).toEqual([
+      "t:freeDeliveryTitle",
+      "t:genuineTitle",
+      "t:installTitle",
+      "t:replacementTitle",
+      "t:surveyTitle",
+    ]);
+    expect(trust(true, 5000)[0]!.text).toBe("t:freeDeliveryText(৳5,000)");
+    // No threshold: no free-delivery promise. A client that does not install: no install or survey.
+    expect(titles(trust(false))).toEqual([
+      "t:deliveryTitle",
+      "t:genuineTitle",
+      "t:replacementTitle",
     ]);
   });
 });

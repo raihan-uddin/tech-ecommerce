@@ -1,10 +1,11 @@
-import { ButtonLink, CategoryTile, logoSetFrom, SectionTitle, Tabs } from "@technova/ui";
+import { ButtonLink, logoSetFrom, SectionTitle, Tabs } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { connection } from "next/server";
 import { CategoryIcon } from "../../components/CategoryIcon.tsx";
-import { serviceHighlights } from "../../components/highlights.ts";
+import { serviceHighlights, TRUST_KINDS } from "../../components/highlights.ts";
+import { CategoryStrip } from "../../components/home/CategoryStrip.tsx";
 import { Hero, type HeroBanner, type HeroSlide } from "../../components/home/Hero.tsx";
 import { PromoBanners, type PromoBanner } from "../../components/home/PromoBanners.tsx";
 import { TrustStrip } from "../../components/home/TrustStrip.tsx";
@@ -98,22 +99,32 @@ async function categoryRows(categories: CategoryRecord[]) {
 }
 
 // Hero slides and side banners (issue 879): how many of a category's products are read for its
-// lowest price and photo. Enough for every category of the current catalogue.
+// lowest price and photo. Enough for every category of the current catalogue. Category strip
+// tiles (issue 880) need a photo only: one page of the newest products.
 const HERO_SCAN = 300;
+const TILE_SCAN = 24;
 
-/** The lowest price and a product photo of each hero category (client.json `home`), by handle. */
-async function heroPicks(categories: CategoryRecord[]): Promise<Map<string, HeroPick>> {
-  const handles = new Set([...site.heroSlides, ...site.heroBanners].map((h) => h.category));
+/**
+ * The lowest price and a product photo of each hero category (client.json `home`) and of each
+ * category strip tile, by handle.
+ */
+async function categoryPicks(categories: CategoryRecord[]): Promise<Map<string, HeroPick>> {
+  const hero = new Set([...site.heroSlides, ...site.heroBanners].map((h) => h.category));
+  const strip = new Set(
+    tiles(buildCategoryTree(categories, routing.defaultLocale)).map((c) => c.handle),
+  );
   const picks = await Promise.all(
     categories
-      .filter((c) => handles.has(c.handle))
+      .filter((c) => hero.has(c.handle) || strip.has(c.handle))
       .map(async (c): Promise<[string, HeroPick]> => {
         const ids = descendantIds(categories, c.id);
+        const scan = hero.has(c.handle) ? HERO_SCAN : TILE_SCAN;
         const all: ProductRecord[] = [];
-        for (let offset = 0; offset < HERO_SCAN; offset += PAGE) {
-          const { products, count } = await listProducts({ categoryIds: ids, limit: PAGE, offset });
+        for (let offset = 0; offset < scan; offset += PAGE) {
+          const limit = Math.min(PAGE, scan - offset);
+          const { products, count } = await listProducts({ categoryIds: ids, limit, offset });
           all.push(...products);
-          if (offset + PAGE >= count) break;
+          if (offset + limit >= count) break;
         }
         return [c.handle, heroPick(all.map(toCardProduct))];
       }),
@@ -124,7 +135,7 @@ async function heroPicks(categories: CategoryRecord[]): Promise<Map<string, Hero
 async function load() {
   try {
     const [categories, products] = await Promise.all([listCategories(), featuredCandidates()]);
-    const [rows, hero] = await Promise.all([categoryRows(categories), heroPicks(categories)]);
+    const [rows, hero] = await Promise.all([categoryRows(categories), categoryPicks(categories)]);
     return { categories, products, rows, hero };
   } catch (err) {
     if (!(err instanceof MedusaUnavailableError)) throw err;
@@ -312,23 +323,16 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         }}
       />
 
-      {tree.length ? (
-        <section aria-labelledby="home-categories" className="flex flex-col gap-5">
-          <SectionTitle id="home-categories" title={t("categories")} />
-          <ul className="grid grid-cols-3 gap-2.5 md:grid-cols-4 lg:grid-cols-6">
-            {tiles(tree).map((c) => (
-              <li key={c.id}>
-                <CategoryTile
-                  href={href(c.path, locale)}
-                  name={c.name}
-                  icon={<CategoryIcon name={c.icon} />}
-                  className="h-full"
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      <CategoryStrip
+        title={t("categories")}
+        categories={tiles(tree).map((c) => ({
+          id: c.id,
+          name: c.name,
+          href: href(c.path, locale),
+          icon: <CategoryIcon name={c.icon} />,
+          photo: data?.hero.get(c.handle)?.photo ?? null,
+        }))}
+      />
 
       <TrustStrip
         label={t("trust")}
@@ -337,6 +341,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           locale,
           siteTheme(storefront?.theme).flags.installation,
           tFooter,
+          { kinds: TRUST_KINDS, freeOver: storefront?.delivery?.free_over },
         )}
       />
 

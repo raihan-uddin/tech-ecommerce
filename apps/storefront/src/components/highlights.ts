@@ -1,4 +1,12 @@
-import { IconHeadset, IconRefresh, IconShield, IconTruck, IconWrench } from "@technova/ui/icons";
+import { formatPrice } from "@technova/ui";
+import {
+  IconHeadset,
+  IconMapPin,
+  IconRefresh,
+  IconShield,
+  IconTruck,
+  IconWrench,
+} from "@technova/ui/icons";
 import type { Locale } from "next-intl";
 import type { getTranslations } from "next-intl/server";
 import {
@@ -14,37 +22,87 @@ import {
 
 type FooterT = Awaited<ReturnType<typeof getTranslations<"footer">>>;
 
-const ICONS = {
+type Kind = NonNullable<ServiceHighlight["kind"]>;
+
+const ICONS: Record<Kind, typeof IconTruck> = {
   delivery: IconTruck,
+  freeDelivery: IconTruck,
   warranty: IconShield,
+  genuine: IconShield,
   returns: IconRefresh,
+  replacement: IconRefresh,
   installation: IconWrench,
+  survey: IconMapPin,
   support: IconHeadset,
 };
 
+/** Message key prefix of each kind's default copy (`<prefix>Title`, `<prefix>Text`). */
+const PREFIX = {
+  delivery: "delivery",
+  freeDelivery: "freeDelivery",
+  warranty: "warranty",
+  genuine: "genuine",
+  returns: "returns",
+  replacement: "replacement",
+  installation: "install",
+  survey: "survey",
+  support: "support",
+} as const satisfies Record<Kind, string>;
+
+/** Only for clients that install (client.json `features.installation`). */
+const INSTALLER_ONLY: ReadonlySet<Kind> = new Set(["installation", "survey"]);
+
 // The five of the master footer (3:154): delivery, warranty, returns, installation, support.
-const DEFAULT_KINDS = ["delivery", "warranty", "returns", "installation", "support"] as const;
+export const FOOTER_KINDS: readonly Kind[] = [
+  "delivery",
+  "warranty",
+  "returns",
+  "installation",
+  "support",
+];
+// The five of the home trust strip (198:91).
+export const TRUST_KINDS: readonly Kind[] = [
+  "freeDelivery",
+  "genuine",
+  "installation",
+  "replacement",
+  "survey",
+];
 
 /**
  * The highlights to show in `locale`. Admin saves each claim as `{ en, bn }` (settings schema):
- * a title only. Installation wording shows only for clients that install.
+ * a title only, used by both strips. Until it saves any, `kinds` picks the default copy: the
+ * footer's five or the trust strip's. "Free delivery over ৳X" needs the shop's threshold
+ * (`freeOver`, storefront settings); without it the plain delivery claim shows. Installation
+ * wording shows only for clients that install.
  */
 export function serviceHighlights(
   settings: BusinessSettings | null,
   locale: Locale,
   installation: boolean,
   t: FooterT,
+  {
+    kinds = FOOTER_KINDS,
+    freeOver,
+  }: { kinds?: readonly Kind[]; freeOver?: number | undefined } = {},
 ) {
   const source: readonly (ServiceHighlight | L10n)[] = settings?.highlights?.length
     ? settings.highlights
-    : DEFAULT_KINDS.map((kind) => ({
-        kind,
-        title: { [locale]: t(`${kind === "installation" ? "install" : kind}Title`) },
-        text: { [locale]: t(`${kind === "installation" ? "install" : kind}Text`) },
-      }));
+    : kinds
+        .map((kind): Kind => (kind === "freeDelivery" && !freeOver ? "delivery" : kind))
+        .map((kind) => ({
+          kind,
+          title: { [locale]: t(`${PREFIX[kind]}Title`) },
+          text: {
+            [locale]:
+              kind === "freeDelivery" && freeOver
+                ? t("freeDeliveryText", { amount: formatPrice(freeOver) })
+                : t(`${PREFIX[kind]}Text`),
+          },
+        }));
   return source
     .map((h): ServiceHighlight => ("title" in h ? h : { title: h }))
-    .filter((h) => installation || h.kind !== "installation")
+    .filter((h) => installation || !h.kind || !INSTALLER_ONLY.has(h.kind))
     .map((h) => ({
       Icon: ICONS[h.kind ?? "warranty"],
       title: pickL10n(h.title, locale) ?? "",
