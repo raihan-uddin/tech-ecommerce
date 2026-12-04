@@ -84,21 +84,35 @@ export default async function CartPage({ params }: Props) {
   return (
     <main
       id="main"
-      className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5 pb-24 lg:pb-12"
+      className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-4 pb-28 md:gap-6 md:py-5 lg:pb-12"
     >
       <CartSummarySync count={cart.count} subtotal={cart.subtotal} />
-      {breadcrumb}
-      <h1 className="sr-only">{t("heading")}</h1>
-      <CheckoutSteps
-        label={t("steps")}
-        steps={[t("stepCart"), t("stepCheckout"), t("stepPayment"), t("stepDone")]}
-        current={0}
-      />
+      <div className="hidden md:block">{breadcrumb}</div>
+      {/* M07 (#911): phone app bar "My Cart (n)" replaces breadcrumb + step row below md. */}
+      <div className="flex items-center gap-2 md:contents">
+        <a
+          href={href("/", locale)}
+          aria-label={t("continue")}
+          className="tap-target -ms-2 inline-flex size-10 items-center justify-center rounded-md text-fg-primary focus-visible:outline-2 focus-visible:outline-focus-ring md:hidden"
+        >
+          <IconChevronLeft size={20} />
+        </a>
+        <h1 className="text-h3 text-fg-primary md:sr-only">
+          {t("mobileTitle", { n: cart.count })}
+        </h1>
+      </div>
+      <div className="hidden md:block">
+        <CheckoutSteps
+          label={t("steps")}
+          steps={[t("stepCart"), t("stepCheckout"), t("stepPayment"), t("stepDone")]}
+          current={0}
+        />
+      </div>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_--spacing(88)] xl:grid-cols-[1fr_--spacing(95)]">
+      <div className="grid grid-cols-1 items-start gap-4 md:gap-6 lg:grid-cols-[1fr_--spacing(88)] xl:grid-cols-[1fr_--spacing(95)]">
         <section aria-label={t("heading")} className="flex flex-col gap-4">
           {blocked ? <Alert variant="error">{t("blocked")}</Alert> : null}
-          <div className="overflow-hidden rounded-card border border-line-default bg-surface-card">
+          <div className="md:overflow-hidden md:rounded-card md:border md:border-line-default md:bg-surface-card">
             <div
               aria-hidden
               className={`hidden h-10 items-center gap-4 border-b border-line-default bg-surface-page px-5 text-caption font-semibold text-fg-secondary md:grid ${tableGrid}`}
@@ -109,27 +123,31 @@ export default async function CartPage({ params }: Props) {
               <span>{t("total")}</span>
               <span />
             </div>
-            <ul className="divide-y divide-line-default">
+            <ul className="flex flex-col gap-3.5 md:block md:divide-y md:divide-line-default">
               {cart.items.map((i) => {
                 const issue = issues.get(i.id);
                 return (
                   <li
                     key={i.id}
                     data-testid="cart-line"
-                    className={`grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 p-4 md:items-center md:gap-4 md:px-5 md:py-4 ${tableGrid}`}
+                    className={`grid grid-cols-[--spacing(18)_1fr_auto] items-start gap-x-3 gap-y-0.5 rounded-card border border-line-default bg-surface-card p-3 md:items-center md:gap-4 md:rounded-none md:border-0 md:bg-transparent md:px-5 md:py-4 ${tableGrid}`}
                   >
-                    <div className="col-span-2 flex items-center gap-3 md:col-span-1">
-                      <CartThumb src={i.thumbnail} size={80} className="max-md:size-16" />
-                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div className="max-md:contents md:flex md:items-center md:gap-3">
+                      <CartThumb
+                        src={i.thumbnail}
+                        size={80}
+                        className="max-md:row-span-2 max-md:size-18 max-md:self-center"
+                      />
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5 max-md:col-span-2 md:gap-1">
                         {i.handle ? (
                           <a
                             href={href(`/${i.handle}`, locale)}
-                            className="line-clamp-4 text-body font-semibold text-fg-primary hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring max-lg:flex max-lg:min-h-11 max-lg:items-center"
+                            className="tap-target text-caption font-semibold text-fg-primary hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring md:text-body"
                           >
-                            {i.title}
+                            <span className="line-clamp-2 md:line-clamp-4">{i.title}</span>
                           </a>
                         ) : (
-                          <span className="line-clamp-4 text-body font-semibold text-fg-primary">
+                          <span className="line-clamp-2 text-caption font-semibold text-fg-primary md:line-clamp-4 md:text-body">
                             {i.title}
                           </span>
                         )}
@@ -154,7 +172,7 @@ export default async function CartPage({ params }: Props) {
                               : t("lineShort", { count: issue.left })}
                           </span>
                         ) : null}
-                        <span className="text-body font-semibold text-brand-accent-text tabular-nums md:hidden">
+                        <span className="text-body font-bold text-fg-primary tabular-nums md:hidden">
                           {formatPrice(i.unitPrice)}
                         </span>
                       </div>
@@ -162,7 +180,7 @@ export default async function CartPage({ params }: Props) {
                     <span className="hidden text-left text-body font-semibold tabular-nums text-fg-primary md:block">
                       {formatPrice(i.unitPrice)}
                     </span>
-                    <div className="col-span-1 flex items-center md:col-span-1">
+                    <div className="flex items-center max-md:col-start-2 max-md:row-start-2">
                       <CartLineControls
                         lineId={i.id}
                         quantity={i.quantity}
@@ -181,10 +199,7 @@ export default async function CartPage({ params }: Props) {
                     <span className="hidden text-left text-body font-semibold tabular-nums text-fg-primary md:block">
                       {formatPrice(i.total)}
                     </span>
-                    <div className="col-span-1 flex items-center justify-end gap-3 md:col-span-1 md:justify-start">
-                      <span className="text-body font-semibold tabular-nums text-fg-primary md:hidden">
-                        {formatPrice(i.total)}
-                      </span>
+                    <div className="flex items-center justify-end max-md:col-start-3 max-md:row-start-2 max-md:self-center md:justify-start">
                       <CartLineRemove
                         lineId={i.id}
                         variant="icon"
@@ -219,6 +234,7 @@ export default async function CartPage({ params }: Props) {
 
         <OrderSummary
           title={t("summary")}
+          compactOnMobile
           lines={[
             { label: t("subtotal", { count: cart.count, n: cart.count }), amount: cart.subtotal },
             {
@@ -242,16 +258,19 @@ export default async function CartPage({ params }: Props) {
           {vat ? (
             <p className="text-caption text-fg-secondary">{tCommon(vat.key, { rate: vat.rate })}</p>
           ) : null}
-          <p className="flex items-center justify-start gap-1.5 text-caption text-fg-muted">
+          <p className="hidden items-center justify-start gap-1.5 text-caption text-fg-muted lg:flex">
             <IconLock size={14} />
             {t("secure")}
           </p>
         </OrderSummary>
       </div>
 
-      {/* Phones (M07): total and Checkout stay above the bottom navigation (h-16). */}
-      <div className="fixed inset-x-0 bottom-16 z-30 md:bottom-0 flex items-center gap-3 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
-        <div className="flex min-w-0 flex-1 flex-col">
+      {/* Phones (M07, #911): 84 px sticky total bar at bottom-0, hiding the bottom tab bar. */}
+      <div
+        data-cart-sticky=""
+        className="fixed inset-x-0 bottom-0 z-30 flex h-21 items-center justify-between gap-3 border-t border-line-default bg-surface-card px-gutter shadow-sticky lg:hidden"
+      >
+        <div className="flex shrink-0 flex-col">
           <span className="text-caption text-fg-secondary">{t("total")}</span>
           <span className="text-h4 tabular-nums text-fg-primary">{formatPrice(cart.subtotal)}</span>
         </div>
@@ -259,7 +278,8 @@ export default async function CartPage({ params }: Props) {
           href={checkoutHref}
           variant="accent"
           size="lg"
-          className="shrink-0"
+          // M07: the button is 262 wide beside the total.
+          className="max-w-65.5 min-w-0 flex-1"
           disabled={blocked}
         >
           {t("checkoutShort")}

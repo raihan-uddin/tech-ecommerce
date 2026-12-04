@@ -349,6 +349,7 @@
   "cart": {
     "title": "Shopping Cart",
     "heading": "Shopping Cart",
+    "mobileTitle": "My Cart ({n})",
     "drawerTitle": "Your cart ({n})",
     "added": "Added to your cart",
     "close": "Close",
