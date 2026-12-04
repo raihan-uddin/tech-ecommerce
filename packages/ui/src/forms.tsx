@@ -132,7 +132,8 @@ export interface SelectProps
   placeholder?: string;
   /**
    * `inline` = the listing toolbar's select (Figma 198:2016): the label beside it and, from md
-   * up, a 38 px box with a 6 px radius and a 14 px arrow. Phones keep the 44 px field.
+   * a 38 px box with a 6 px radius and a 14 px arrow. On phones the box is 38 px too (M03
+   * 198:10830) while the select itself, the tap target, is 44 px.
    */
   variant?: "field" | "inline";
 }
@@ -169,7 +170,7 @@ export function Select({
         className={cx(
           boxClasses(Boolean(error), disabled, false),
           "relative",
-          inline && "font-medium md:rounded-sm",
+          inline && "rounded-sm font-medium max-md:h-9.5",
         )}
       >
         <select
@@ -178,8 +179,10 @@ export function Select({
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(ids, helper, error)}
           className={cx(
-            "min-h-11 w-full appearance-none bg-transparent outline-none disabled:cursor-not-allowed md:min-h-0",
-            inline ? "py-3 pr-10 pl-3.5 md:py-2 md:pr-8 md:pl-3" : "py-3 pr-10 pl-3.5",
+            "w-full appearance-none bg-transparent outline-none disabled:cursor-not-allowed",
+            inline
+              ? "truncate py-2 pr-8 pl-3 max-md:absolute max-md:inset-x-0 max-md:-inset-y-1 max-md:py-0"
+              : "min-h-11 py-3 pr-10 pl-3.5 md:min-h-0",
           )}
           {...rest}
         >

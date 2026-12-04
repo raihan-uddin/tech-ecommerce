@@ -197,7 +197,10 @@ export async function ProductGrid({
   headingLevel?: 2 | 3;
   /** Columns from lg up: 5 full width (T-01), 3 next to the filter sidebar (T-02 198:2013). */
   columns?: 3 | 5;
-  /** `list` (the toolbar's toggle, 198:2026): one product per row from lg up; cards below. */
+  /**
+   * `list` (the toolbar's toggle, 198:2026; phones 198:10833): one product per row on phones
+   * and from lg up; tablets, which have no toggle, keep the cards.
+   */
   view?: "grid" | "list";
   /**
    * Listings (issue 177): a Quick view button on each card for desktop pointers. Pass the "cart"
@@ -211,7 +214,7 @@ export async function ProductGrid({
       className={cx(
         "grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-2.5",
         view === "list"
-          ? "lg:grid-cols-1 lg:gap-4"
+          ? "max-md:grid-cols-1 lg:grid-cols-1 lg:gap-4"
           : columns === 5
             ? "lg:grid-cols-4 xl:grid-cols-5"
             : "lg:grid-cols-3 lg:gap-3",

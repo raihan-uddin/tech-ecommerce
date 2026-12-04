@@ -56,7 +56,8 @@ export type ProductCardProps = CompareAtProps & {
   /**
    * `row` = the listing's list view from lg up (Figma T-04 198:4970): photo 150x120 on the left,
    * title and specs in the middle, price and action in a 170 px column on the right. Below lg it
-   * is the card.
+   * is the card, except on phones (M03's toggle 198:10833): a 96 px photo beside the title,
+   * price and action.
    */
   layout?: "card" | "row";
   className?: string;
@@ -109,7 +110,7 @@ export function ProductCard({
         // ring only when the card's link has keyboard focus, not its buttons
         "has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus-ring",
         row &&
-          "lg:grid lg:grid-cols-[--spacing(37.5)_minmax(0,1fr)_--spacing(42.5)] lg:grid-rows-[auto_auto_1fr] lg:content-center lg:gap-x-5 lg:gap-y-1.5 lg:p-4",
+          "max-md:grid max-md:grid-cols-[--spacing(24)_minmax(0,1fr)] max-md:content-center max-md:gap-x-3 lg:grid lg:grid-cols-[--spacing(37.5)_minmax(0,1fr)_--spacing(42.5)] lg:grid-rows-[auto_auto_1fr] lg:content-center lg:gap-x-5 lg:gap-y-1.5 lg:p-4",
         className,
       )}
       data-stock={stock}
@@ -117,7 +118,7 @@ export function ProductCard({
       <div
         className={cx(
           "relative aspect-149/110 overflow-hidden rounded-lg bg-surface-card md:aspect-101/85 md:rounded-md",
-          row && "lg:row-span-3 lg:aspect-5/4 lg:self-center",
+          row && "max-md:row-span-3 max-md:self-center lg:row-span-3 lg:aspect-5/4 lg:self-center",
         )}
       >
         {/* Out of stock mutes the photo only: the "no photo" caption must keep its contrast. */}
@@ -155,7 +156,7 @@ export function ProductCard({
       <H
         className={cx(
           "text-body-sm font-semibold text-fg-primary max-md:leading-4 md:line-clamp-3 md:text-body md:font-medium",
-          row && "lg:col-start-2 lg:line-clamp-2 lg:self-end lg:text-h3",
+          row && "max-md:col-start-2 lg:col-start-2 lg:line-clamp-2 lg:self-end lg:text-h3",
         )}
       >
         <a
@@ -186,7 +187,7 @@ export function ProductCard({
         className={cx(
           "mt-auto flex flex-col gap-1 md:gap-2.5",
           row &&
-            "lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:items-end lg:gap-2 lg:self-end lg:text-right",
+            "max-md:col-start-2 max-md:mt-0 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:items-end lg:gap-2 lg:self-end lg:text-right",
         )}
       >
         {price === null ? (
@@ -212,7 +213,7 @@ export function ProductCard({
         <div
           className={cx(
             "relative z-10 flex items-start gap-2",
-            row && "lg:col-start-3 lg:row-start-3",
+            row && "max-md:col-start-2 lg:col-start-3 lg:row-start-3",
           )}
         >
           {action}

@@ -20,6 +20,11 @@ interface DialogBaseProps {
   initialFocus?: RefObject<HTMLElement | null>;
   /** Close when the backdrop is clicked (default true). */
   dismissOnBackdrop?: boolean;
+  /**
+   * Modal only: its own header instead of the title row with the close button. It must render
+   * the title with the given id (the dialog's accessible name) and a way to close.
+   */
+  header?: (titleId: string) => ReactNode;
   className?: string;
 }
 
@@ -65,6 +70,7 @@ export function Modal({
   footer,
   initialFocus,
   dismissOnBackdrop = true,
+  header,
   className,
 }: DialogBaseProps) {
   const panel = useRef<HTMLDivElement>(null);
@@ -94,7 +100,11 @@ export function Modal({
           className,
         )}
       >
-        <Header titleId={titleId} title={title} closeLabel={closeLabel} onClose={onClose} />
+        {header ? (
+          header(titleId)
+        ) : (
+          <Header titleId={titleId} title={title} closeLabel={closeLabel} onClose={onClose} />
+        )}
         <div className="text-body text-fg-secondary">{children}</div>
         {footer ? <div className="flex flex-wrap justify-end gap-2.5">{footer}</div> : null}
       </div>

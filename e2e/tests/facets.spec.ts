@@ -190,7 +190,12 @@ test("mobile: Filters button opens the sheet; Show results applies", async ({ pa
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Filters" });
   await expect(sheet.getByRole("button", { name: "Show 30 results" })).toBeVisible();
-  await sheet.getByRole("checkbox", { name: /^Uniview \(\d+\)$/ }).check();
+  // Each facet group is a row of chips (M04 27:15259); the price slider is there too.
+  await expect(sheet.getByRole("slider", { name: "Maximum price" })).toBeVisible();
+  const uniview = sheet.getByRole("group", { name: "Brand" }).getByText("Uniview", { exact: true });
+  expect((await uniview.boundingBox())!.height).toBe(30);
+  await uniview.click();
+  await expect(sheet.getByRole("checkbox", { name: /^Uniview \(\d+\)$/ })).toBeChecked();
   await sheet.getByRole("checkbox", { name: "In stock only" }).check();
   await sheet.getByRole("button", { name: "Show results", exact: true }).click();
   await expect(page).toHaveURL(/brand=uniview/);

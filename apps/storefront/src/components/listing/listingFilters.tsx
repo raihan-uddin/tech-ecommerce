@@ -1,4 +1,4 @@
-import { formatNumber, formatPrice, type SelectOption } from "@technova/ui";
+import { formatNumber, formatPrice } from "@technova/ui";
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
@@ -32,9 +32,7 @@ export async function listingFilters(input: {
   priceBounds: PriceBounds | null;
   definitions: readonly FacetDefinition[];
   brands: readonly Brand[];
-  /** For the sheet: current sort and availability, the sort choices and the result count. */
-  sort: string;
-  sortOptions: readonly SelectOption[];
+  /** Availability, and the result count for the sheet's button. */
   inStock: boolean;
   total: number;
 }): Promise<{ sidebar: ReactNode; sheet: ReactNode; chips: ReactNode }> {
@@ -64,7 +62,7 @@ export async function listingFilters(input: {
     count: t("count", { label: "{label}", n: "{n}" }),
     availability: tCategory("availability"),
     inStockOnly: tCategory("inStockOnly"),
-    sort: tCategory("sort"),
+    reset: t("reset"),
     inStock: t("inStock"),
     price: t("price"),
     priceMin: t("priceMin"),
@@ -79,9 +77,8 @@ export async function listingFilters(input: {
   const priceEntries = applied.filter(([k]) => k === PRICE_MIN || k === PRICE_MAX);
   const bounds = indexed ? input.priceBounds : null;
   const others = keep.filter(([k]) => k !== "in_stock");
-  // In the sheet sort and availability are fields of the form, so they are not kept as hidden
-  // ones; the price range (set in the sidebar) is.
-  const sheetKeep = [...others.filter(([k]) => k !== "sort"), ...priceEntries];
+  // Without a slider the applied range is still carried.
+  const sheetKeep = bounds ? others : [...others, ...priceEntries];
   const inStockCount = indexed ? input.facets[STOCK_FACET]?.true : undefined;
   return {
     sidebar: (
@@ -103,12 +100,11 @@ export async function listingFilters(input: {
         action={basePath}
         hidden={sheetKeep}
         groups={groups}
+        price={bounds ? { bounds, applied: price ?? {} } : null}
         labels={labels}
         appliedCount={
           applied.length - priceEntries.length + (price ? 1 : 0) + (input.inStock ? 1 : 0)
         }
-        sort={input.sort}
-        sortOptions={input.sortOptions}
         inStock={input.inStock}
         // Clear all: no filters and no availability filter; the sort stays.
         clearHref={listingHref(basePath, others)}

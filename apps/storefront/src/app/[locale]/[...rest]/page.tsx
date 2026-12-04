@@ -265,6 +265,9 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     newest: t("sortNewest"),
   };
   const to = listing.from + listing.items.length - 1;
+  // The part of the title a phone shows: the category (with the brand on a landing page).
+  const shortName = landing ? `${landing.brand.name} ${node.name}` : node.name;
+  const nameAt = title.indexOf(shortName);
   // "Popular:" (198:1912): this category's curated brand pages, each an indexable URL of its
   // own, with the product count when the index gave one. A brand without products is left out.
   const allBrands = await listBrands();
@@ -320,11 +323,40 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     priceBounds: listing.priceBounds,
     definitions,
     brands: listing.indexed ? allBrands : [],
-    sort: state.sort,
-    sortOptions,
     inStock: state.inStock,
     total: listing.total,
   });
+
+  // Sub-category chips: 28 px on phones in one scrolling row (TM-02 198:10817; the row's own
+  // padding keeps their 44 px tap areas from being clipped), 36 px from md up. They are in the
+  // header on phones and desktop, and in the toolbar row on tablets.
+  const chipsNav = (className: string) =>
+    chips.length ? (
+      <nav aria-label={t("subcategories")} className={className}>
+        <ul className="flex gap-2 max-lg:overflow-x-auto max-md:-mx-gutter max-md:-my-2 max-md:px-gutter max-md:py-2 md:max-lg:gap-2.5 lg:flex-wrap">
+          {chips.map((c) => {
+            const current = c.id === node.id && !landing;
+            return (
+              <li key={c.id} className="shrink-0">
+                <a
+                  href={href(c.path, locale)}
+                  aria-current={current ? "page" : undefined}
+                  className={cx(
+                    "tap-target inline-flex h-7 items-center rounded-full border px-3 text-caption font-medium whitespace-nowrap md:h-9 md:px-3.5 md:text-body",
+                    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                    current
+                      ? "border-brand-primary bg-brand-primary-soft text-brand-primary-text"
+                      : "border-line-default bg-surface-card text-fg-secondary hover:border-brand-primary",
+                  )}
+                >
+                  {c.name}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    ) : null;
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-5 md:gap-6">
@@ -351,51 +383,53 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       })}
 
       <Breadcrumb
+        // Phones (TM-02): no breadcrumb; the header's back and menu do that job there.
+        className="max-md:hidden"
         label={t("breadcrumb")}
         items={crumbs.map(({ label, href }) => ({ label, href }))}
       />
 
       {/* Phones (M03 27:15015): no card, smaller title and one row of chips, so the first products
           are on the first screen (issue 762). */}
-      <header className="flex flex-col gap-2 md:gap-3.5 md:rounded-card md:border md:border-line-default md:bg-surface-card md:p-6">
+      <header className="flex flex-col gap-4 md:gap-3.5 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-6">
         {/* 198:1881: the title with its count line 4 px below. */}
         <div className="flex flex-col gap-1">
-          <h1 className="text-h2 text-fg-primary md:text-h1">{title}</h1>
-          <p className="text-body text-fg-secondary">
+          {/* Phones (TM-02 198:10816): the name alone, with the count beside it. The h1's text
+              is the same title at every width; only the words around the name are hidden. */}
+          <div className="flex items-baseline gap-1.5">
+            <h1 className="text-h2 text-fg-primary lg:text-h1">
+              {nameAt < 0 ? (
+                title
+              ) : (
+                <>
+                  <span className="max-md:hidden">{title.slice(0, nameAt)}</span>
+                  {shortName}
+                  <span className="max-md:hidden">{title.slice(nameAt + shortName.length)}</span>
+                </>
+              )}
+            </h1>
+            <span data-testid="listing-count" className="text-h2 text-fg-primary md:hidden">
+              ({formatNumber(total)})
+            </span>
+          </div>
+          <p className="text-body text-fg-secondary max-md:hidden">
             {t("count", { count: total, n: formatNumber(total) })}
           </p>
         </div>
         {intro ? (
-          <ReadMore text={intro} more={t("readMore")} less={t("readLess")} testId="listing-intro" />
+          // Phones have no intro in the frame (TM-02): the products come first there.
+          <div className="max-md:hidden">
+            <ReadMore
+              text={intro}
+              more={t("readMore")}
+              less={t("readLess")}
+              testId="listing-intro"
+            />
+          </div>
         ) : null}
-        {chips.length ? (
-          <nav aria-label={t("subcategories")}>
-            <ul className="flex gap-2 max-md:-mx-gutter max-md:overflow-x-auto max-md:px-gutter max-md:py-1 md:flex-wrap">
-              {chips.map((c) => {
-                const current = c.id === node.id && !landing;
-                return (
-                  <li key={c.id} className="shrink-0">
-                    <a
-                      href={href(c.path, locale)}
-                      aria-current={current ? "page" : undefined}
-                      className={cx(
-                        "inline-flex min-h-11 items-center rounded-full border px-3.5 text-body font-medium whitespace-nowrap md:min-h-9",
-                        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-                        current
-                          ? "border-brand-primary bg-brand-primary-soft text-brand-primary-text"
-                          : "border-line-default bg-surface-card text-fg-secondary hover:border-brand-primary",
-                      )}
-                    >
-                      {c.name}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-        ) : null}
+        {chipsNav("md:max-lg:hidden")}
         {popular.length ? (
-          <nav aria-label={t("popular")} className="flex items-center gap-2">
+          <nav aria-label={t("popular")} className="flex items-center gap-2 max-md:hidden">
             <span
               aria-hidden="true"
               className="shrink-0 text-body-sm font-semibold text-fg-secondary"
@@ -424,7 +458,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[--spacing(70)_minmax(0,1fr)] lg:items-start lg:gap-6">
         {sidebar}
         <section aria-labelledby="listing-heading" className="flex min-w-0 flex-col gap-4">
-          <div className="flex items-stretch gap-2 lg:items-center lg:gap-3 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:px-4 lg:py-3">
+          <div className="flex items-center gap-2 md:gap-2.5 lg:gap-3 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:px-4 lg:py-3">
             <h2
               id="listing-heading"
               className="text-body font-medium text-fg-secondary max-lg:sr-only lg:min-w-0 lg:flex-1"
@@ -439,6 +473,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                 : t("count", { count: 0, n: "0" })}
             </h2>
             {sheet}
+            {/* Tablets (TT-02 255:32939): the chips sit between the Filters button and the sort. */}
+            {chipsNav("min-w-0 flex-1 max-md:hidden lg:hidden")}
             <ListingControls
               action={basePath}
               hidden={filterEntries(extra)}
