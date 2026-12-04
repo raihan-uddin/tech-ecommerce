@@ -10,6 +10,7 @@ import {
   courierToSave,
   defaultCourier,
   customerNote,
+  hiddenCoreLabels,
   isCodOrder,
   isPickupOrder,
   isShowroomOrder,
@@ -180,5 +181,23 @@ describe("codCallBody (#760)", () => {
       outcome: "no_answer",
       note: "try after 5pm",
     });
+  });
+});
+
+describe("hiddenCoreLabels (issue 842)", () => {
+  it("hides Capture payment from a role without payments.mark_paid", () => {
+    expect(hiddenCoreLabels({ courierForm: false, canMarkPaid: false })).toEqual([
+      "Capture payment",
+    ]);
+  });
+  it("leaves it for a role that may record a payment", () => {
+    expect(hiddenCoreLabels({ courierForm: false, canMarkPaid: true })).toEqual([]);
+  });
+  it("still hides Mark as shipped while the courier form is shown", () => {
+    expect(hiddenCoreLabels({ courierForm: true, canMarkPaid: true })).toEqual(["Mark as shipped"]);
+    expect(hiddenCoreLabels({ courierForm: true, canMarkPaid: false })).toEqual([
+      "Mark as shipped",
+      "Capture payment",
+    ]);
   });
 });

@@ -26,12 +26,12 @@ import {
   COD_OUTCOMES,
   codCalls,
   codStatus,
-  CORE_SHIP_LABEL,
   courierName,
   courierStatus,
   courierToSave,
   defaultCourier,
   customerNote,
+  hiddenCoreLabels,
   isCodOrder,
   isPickupOrder,
   isShowroomOrder,
@@ -567,26 +567,28 @@ function CustomerNoteSection({ note }: { note: string }) {
 }
 
 /**
- * Hides Medusa's own "Mark as shipped" button while the order page is open (see CORE_SHIP_LABEL),
- * so the only way to ship is the courier form below. The page re-renders its buttons, hence the
- * observer. If the label ever changes the button just shows again; the server still demands a
- * tracking number.
+ * Hides Medusa's own buttons with these labels while the order page is open (hiddenCoreLabels):
+ * "Mark as shipped", so the only way to ship is the courier form below, and "Capture payment" for
+ * roles that may not record a payment. The page re-renders its buttons, hence the observer. If a
+ * label ever changes the button just shows again; the server still refuses.
  */
-function useHideCoreShipButton(active: boolean) {
+function useHideCoreButtons(labels: string[]) {
+  const key = labels.join("|");
   useEffect(() => {
-    if (!active) return;
+    if (!key) return;
+    const hidden = key.split("|");
     const hide = () => {
       for (const b of document.querySelectorAll<HTMLButtonElement>(
         "button:not([data-courier-ship])",
       )) {
-        if (b.textContent?.trim() === CORE_SHIP_LABEL) b.style.display = "none";
+        if (hidden.includes(b.textContent?.trim() ?? "")) b.style.display = "none";
       }
     };
     hide();
     const observer = new MutationObserver(hide);
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [active]);
+  }, [key]);
 }
 
 /**
@@ -596,14 +598,20 @@ function useHideCoreShipButton(active: boolean) {
  */
 const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   const { t } = useLang();
-  const { can } = usePermissions();
+  const { me, can } = usePermissions();
   const q = useQuery({
     queryKey: ["order-helper", order.id],
     queryFn: () => load(order.id),
     enabled: can("orders.view"),
   });
   const d = q.data;
-  useHideCoreShipButton(!!d && !d.pickup);
+  useHideCoreButtons(
+    hiddenCoreLabels({
+      courierForm: !!d && !d.pickup,
+      // Until the permissions load nothing is hidden from a role that may capture.
+      canMarkPaid: !me || can("payments.mark_paid"),
+    }),
+  );
   if (!can("orders.view")) return null;
   const note = d && customerNote(d.order.metadata);
   return (

@@ -26,6 +26,8 @@ export interface QuickViewProduct {
   image: ReactNode;
   price: number | null;
   priceOnRequest: string;
+  /** "per metre", for products sold by length (as on the product page). */
+  priceUnit?: string;
   compareAt?: { amount: number; label: string };
   stock?: { state: StockState; label: string };
   specs: readonly string[];
@@ -87,18 +89,23 @@ export function QuickView({
                 {p.stock.label}
               </StockBadge>
             ) : null}
-            {p.price === null ? (
-              <p className="text-h4 text-fg-primary">{p.priceOnRequest}</p>
-            ) : p.compareAt ? (
-              <Price
-                size="lg"
-                amount={p.price}
-                compareAt={p.compareAt.amount}
-                compareAtLabel={p.compareAt.label}
-              />
-            ) : (
-              <Price size="lg" amount={p.price} muted={p.stock?.state === "out_of_stock"} />
-            )}
+            <div className="flex flex-col gap-1">
+              {p.price === null ? (
+                <p className="text-h4 text-fg-primary">{p.priceOnRequest}</p>
+              ) : p.compareAt ? (
+                <Price
+                  size="lg"
+                  amount={p.price}
+                  compareAt={p.compareAt.amount}
+                  compareAtLabel={p.compareAt.label}
+                />
+              ) : (
+                <Price size="lg" amount={p.price} muted={p.stock?.state === "out_of_stock"} />
+              )}
+              {p.price !== null && p.priceUnit ? (
+                <span className="text-caption text-fg-secondary">{p.priceUnit}</span>
+              ) : null}
+            </div>
             {p.specs.length ? (
               <ul lang="en" className="flex flex-col gap-1.5">
                 {p.specs.map((s) => (

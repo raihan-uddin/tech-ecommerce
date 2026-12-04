@@ -214,3 +214,17 @@ export function customerNote(metadata: Metadata): string | null {
  * button without an id, so it is found by this label (Medusa's own pages stay English).
  */
 export const CORE_SHIP_LABEL = "Mark as shipped";
+
+/**
+ * Label of Medusa's own button that captures a payment. The server refuses it without
+ * `payments.mark_paid`, so the order helper hides it from those roles (issue 842).
+ */
+export const CORE_CAPTURE_LABEL = "Capture payment";
+
+/** The core order-page buttons to hide for this order and this staff member. */
+export function hiddenCoreLabels(o: { courierForm: boolean; canMarkPaid: boolean }): string[] {
+  return [
+    ...(o.courierForm ? [CORE_SHIP_LABEL] : []),
+    ...(o.canMarkPaid ? [] : [CORE_CAPTURE_LABEL]),
+  ];
+}

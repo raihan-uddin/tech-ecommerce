@@ -10,6 +10,12 @@ const schema = z.object({
   // side only. Unset = search and listings use the Medusa Store API fallback.
   MEILISEARCH_HOST: z.url().optional(),
   MEILISEARCH_SEARCH_KEY: z.string().min(1).optional(),
+  // Same name and default as the backend indexer; only local demos that share one Meilisearch
+  // set it (tools/local-demo).
+  MEILISEARCH_INDEX: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .default("products"),
 });
 
 export type ServerEnv = z.output<typeof schema>;

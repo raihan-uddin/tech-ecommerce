@@ -212,6 +212,7 @@ medusaIntegrationTestRunner({
           in_stock: true,
           stock_rank: 0,
           seo_noindex: false,
+          per_metre: false,
         });
         const text = JSON.stringify(d);
         expect(text).not.toMatch(/cost|margin|4321|inventory_quantity|stocked|reserved/);
@@ -269,6 +270,15 @@ medusaIntegrationTestRunner({
         await container.resolve(Modules.PRODUCT).updateProducts(productId, { subtitle: "x" });
         await reindexSearch(container); // price_info has no event of its own: reindex repairs
         expect(await doc(productId)).toMatchObject({ call_for_price: true, price: null });
+      });
+
+      it("per metre: metadata.unit = m reaches the document (issue 839)", async () => {
+        const container = getContainer();
+        await container.resolve(Modules.PRODUCT).updateProducts(productId, {
+          metadata: { model_number: "IPC3612LB-AF28K-DL", unit: "m", sell_by_length: true },
+        });
+        await reindexSearch(container);
+        expect(await doc(productId)).toMatchObject({ per_metre: true });
       });
 
       it("sync: unpublishing removes the document; reindex is idempotent and drops strays", async () => {

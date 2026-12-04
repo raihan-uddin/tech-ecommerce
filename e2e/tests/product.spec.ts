@@ -130,6 +130,30 @@ test("per metre: price and quantity in metres", async ({ page }) => {
   await expect(page.getByRole("spinbutton", { name: "Quantity in metres" })).toBeVisible();
 });
 
+test("per metre: listing cards and quick view show the unit, EN and BN (issue 839)", async ({
+  page,
+  isMobile,
+}) => {
+  const title = "Uniview IPC2126-4MP";
+  for (const [path, unit] of [
+    ["/search?q=uniview", "per metre"],
+    ["/bn/search?q=uniview", "প্রতি মিটার"],
+  ] as const) {
+    await page.goto(path);
+    const cards = page.getByTestId("product-grid").getByRole("article");
+    expect(await cards.count()).toBeGreaterThan(1);
+    // Only the product sold by the metre carries the unit.
+    await expect(cards.filter({ hasText: unit })).toHaveCount(1);
+    await expect(cards.filter({ hasText: title }).getByText(unit)).toBeVisible();
+  }
+  if (isMobile) return; // Quick view is for desktop pointers
+  await page.goto("/search?q=uniview");
+  const card = page.getByRole("article").filter({ hasText: title });
+  await card.hover();
+  await card.getByRole("button", { name: /^Quick view/ }).click();
+  await expect(page.getByRole("dialog").getByText("per metre")).toBeVisible();
+});
+
 test("/bn product: Bangla UI, English product text with notice, noindex", async ({ page }) => {
   await page.goto("/bn/uniview-ipc2101-3mp");
   await expect(page.getByText("এই পণ্যের বিবরণ আপাতত ইংরেজিতে দেখানো হচ্ছে।")).toBeVisible();

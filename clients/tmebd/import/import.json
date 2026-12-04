@@ -8,6 +8,10 @@
   "copyApproved": true,
   "excludeErpCategories": ["MULTIMEDIA PROJECTOR RENT", "MULTIMEDIA PROJECTOR WITH SCREEN RENT"],
   "metreNamePattern": "\\bCABLE\\b|\\bCAT[ -]?6\\b|\\bUTP\\b|\\bFIBER\\b",
+  "metreWholeAmount": {
+    "namePattern": "^(?!.*\\b(?:PATCH|CONNECTOR)\\b).*(?:\\bCAT[ -]?[56]\\b|\\bUTP\\b|\\bFIBER\\b)",
+    "below": 100
+  },
   "codeTypoPattern": "(?<=^DS-2C[ED]\\w*[A-Z])O(?=T)",
   "rawExport": "data/tmebd/products_raw.tsv",
   "research": "data/tmebd/catalogue_researched.json",
