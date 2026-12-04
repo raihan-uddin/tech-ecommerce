@@ -19,11 +19,13 @@ export interface QuantityStepperProps {
   onChange?: (value: number) => void;
   /** Form field name: renders a hidden input carrying the value. */
   name?: string;
+  /** Visual size: `md` (42 px, product page) or `compact` (38 px, cart table & drawer, T-06 198:6766). */
+  size?: "md" | "compact";
   className?: string;
 }
 
 /**
- * Quantity Stepper (Figma 47:19565): − value + with min/max, arrow keys,
+ * Quantity Stepper (Figma 47:19565, compact 198:6766): − value + with min/max, arrow keys,
  * Home/End, and the value announced politely. Client component.
  */
 export function QuantityStepper({
@@ -37,6 +39,7 @@ export function QuantityStepper({
   disabled = false,
   onChange,
   name,
+  size = "md",
   className,
 }: QuantityStepperProps) {
   const [inner, setInner] = useState(defaultValue);
@@ -61,14 +64,19 @@ export function QuantityStepper({
     e.preventDefault();
     set(target);
   };
-  // tap-target: a 44 px hit area around the 40 px button (issue 761).
-  const btn =
-    "tap-target inline-flex size-10 items-center justify-center text-fg-secondary hover:text-fg-primary disabled:cursor-not-allowed disabled:opacity-40 " +
-    "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring rounded-button";
+  const compact = size === "compact";
+  const iconSize = compact ? 14 : 16;
+  // tap-target: a 44 px hit area around the button without changing its visual box (issue 761).
+  const btn = cx(
+    "tap-target inline-flex items-center justify-center text-fg-secondary hover:text-fg-primary disabled:cursor-not-allowed disabled:opacity-40 " +
+      "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring rounded-button",
+    compact ? "h-7.5 w-8.5" : "size-10",
+  );
   return (
     <div
       className={cx(
         "inline-flex w-fit items-center rounded-input border border-line-strong bg-surface-card",
+        compact && "h-9.5",
         disabled && "opacity-50",
         className,
       )}
@@ -80,7 +88,7 @@ export function QuantityStepper({
         disabled={disabled || current <= min}
         onClick={() => set(current - 1)}
       >
-        <IconMinus size={16} />
+        <IconMinus size={iconSize} />
       </button>
       <div
         role="spinbutton"
@@ -92,7 +100,10 @@ export function QuantityStepper({
         aria-disabled={disabled || undefined}
         aria-live="polite"
         onKeyDown={onKeyDown}
-        className="min-w-8 px-1 text-center text-body font-semibold text-fg-primary tabular-nums focus-visible:outline-2 focus-visible:outline-focus-ring rounded-xs"
+        className={cx(
+          "flex items-center justify-center text-center text-body font-semibold text-fg-primary tabular-nums focus-visible:outline-2 focus-visible:outline-focus-ring rounded-xs",
+          compact ? "h-9 min-w-6.75 px-2" : "min-w-8 px-1",
+        )}
       >
         {current}
       </div>
@@ -103,7 +114,7 @@ export function QuantityStepper({
         disabled={disabled || current >= max}
         onClick={() => set(current + 1)}
       >
-        <IconPlus size={16} />
+        <IconPlus size={iconSize} />
       </button>
       {name ? <input type="hidden" name={name} value={current} /> : null}
     </div>

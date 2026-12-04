@@ -3,6 +3,9 @@ import type { HttpTypes } from "@medusajs/types";
 // The parts of a Medusa cart the cart page, drawer and checkout show. Plain data, so a server
 // action can return it to the drawer. Amounts are in taka (Medusa v2 major units).
 
+/** Orders at or above this subtotal (BDT) qualify for free delivery (owner decision, 4 Dec, #872). */
+export const FREE_DELIVERY_THRESHOLD = 5000;
+
 export interface CartLineView {
   id: string;
   variantId: string;

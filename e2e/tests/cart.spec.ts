@@ -237,3 +237,20 @@ test("header cart: count after add, quantity change, remove and reload; subtotal
   await expect(page.getByTestId("cart-count")).toHaveCount(0);
   await expect(named("Cart").first()).toBeVisible();
 });
+
+test("cart page shows 4 steps, Request Quotation link, and Clear Cart empties the cart (#908)", async ({
+  page,
+  isMobile,
+}) => {
+  await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
+  await page.goto("/cart");
+  const steps = page.getByRole("navigation", { name: "Checkout steps" }).getByRole("listitem");
+  await expect(steps).toHaveCount(4);
+  await expect(page.getByRole("link", { name: "Request Quotation (B2B)" })).toHaveAttribute(
+    "href",
+    "/contact",
+  );
+  await page.getByRole("button", { name: "Clear Cart" }).click();
+  await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+});
