@@ -80,6 +80,7 @@ export const TabsStory: Story = {
       <div className="grid gap-8">
         <Tabs label={bn ? "পণ্যের তথ্য" : "Product details"} items={items} />
         <Tabs label={bn ? "পণ্যের তথ্য" : "Product details"} items={items} variant="pill" />
+        <Tabs label={bn ? "পণ্যের তথ্য" : "Product details"} items={items} variant="card" />
       </div>
     );
   },

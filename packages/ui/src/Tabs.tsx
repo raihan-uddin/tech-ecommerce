@@ -12,10 +12,12 @@ export interface TabItem {
 export interface TabsProps {
   items: readonly TabItem[];
   /**
-   * Figma 47:19537: Underline (product page sections) or Pill; Chip = the rounded filter chips
-   * above the home product rows (198:217).
+   * Figma 47:19537: Underline or Pill; Chip = the rounded filter chips above the home product
+   * rows (198:217); Card = the product page tabs: filled pills in their own card from tablet up
+   * (T-03 198:3466), small rounded chips on phones (TM-03 198:11014). Card panels bring their
+   * own card.
    */
-  variant?: "underline" | "pill" | "chip";
+  variant?: "underline" | "pill" | "chip" | "card";
   /** Accessible name of the tab list. */
   label: string;
   defaultTab?: string;
@@ -79,7 +81,11 @@ export function Tabs({
               ? // Padding keeps the focus ring inside the scroll container; the negative margin
                 // keeps the chips on the content edge (198:217).
                 "-m-0.5 gap-2 p-0.5"
-              : "w-fit gap-1.5 rounded-lg bg-surface-page p-1.5",
+              : variant === "card"
+                ? // Phones: the padding keeps the chips' 44 px hit area inside the scroll
+                  // container. Tablet up: a card with 8 px padding around the pills.
+                  "-my-2.5 gap-2 py-2.5 md:my-0 md:gap-1 md:rounded-card md:border md:border-line-default md:bg-surface-card md:p-2"
+                : "w-fit gap-1.5 rounded-lg bg-surface-page p-1.5",
         )}
       >
         {items.map((t, i) => {
@@ -99,29 +105,41 @@ export function Tabs({
               onClick={() => select(i)}
               onKeyDown={(e) => onKeyDown(e, i)}
               className={cx(
-                // 44 px on touch layouts (issue 761); real size, as the list scrolls.
-                "shrink-0 whitespace-nowrap text-body max-lg:min-h-11 max-lg:min-w-11 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+                "shrink-0 whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+                // 44 px on touch layouts (issue 761): real size, as the list scrolls; the card
+                // variant keeps Figma's size and widens the hit area instead.
+                variant === "card" ? "tap-target" : "text-body max-lg:min-h-11 max-lg:min-w-11",
                 variant === "chip" ? "font-medium" : "font-semibold",
-                variant === "underline"
+                variant === "card"
                   ? cx(
-                      "-mb-px border-b-2 py-2.5",
+                      "rounded-full border px-2.5 py-1.25 text-micro max-md:leading-3.5 md:rounded-md md:border-0 md:px-4.5 md:py-2.5 md:text-body md:font-semibold",
                       active
-                        ? "border-brand-primary text-brand-primary-text"
-                        : "border-transparent text-fg-secondary hover:text-fg-primary",
+                        ? "border-brand-primary bg-brand-primary text-brand-on-primary"
+                        : "border-line-default bg-surface-card text-fg-secondary hover:text-fg-primary",
                     )
-                  : variant === "chip"
+                  : null,
+                variant === "card"
+                  ? null
+                  : variant === "underline"
                     ? cx(
-                        "rounded-full border px-4 py-2",
+                        "-mb-px border-b-2 py-2.5",
                         active
-                          ? "border-brand-primary bg-brand-primary text-brand-on-primary"
-                          : "border-line-default bg-surface-card text-fg-secondary hover:text-fg-primary",
+                          ? "border-brand-primary text-brand-primary-text"
+                          : "border-transparent text-fg-secondary hover:text-fg-primary",
                       )
-                    : cx(
-                        "rounded-md px-4 py-2.5",
-                        active
-                          ? "bg-surface-card text-fg-primary shadow-card"
-                          : "text-fg-secondary hover:text-fg-primary",
-                      ),
+                    : variant === "chip"
+                      ? cx(
+                          "rounded-full border px-4 py-2",
+                          active
+                            ? "border-brand-primary bg-brand-primary text-brand-on-primary"
+                            : "border-line-default bg-surface-card text-fg-secondary hover:text-fg-primary",
+                        )
+                      : cx(
+                          "rounded-md px-4 py-2.5",
+                          active
+                            ? "bg-surface-card text-fg-primary shadow-card"
+                            : "text-fg-secondary hover:text-fg-primary",
+                        ),
               )}
             >
               {t.label}
@@ -137,7 +155,10 @@ export function Tabs({
           aria-labelledby={`${base}-tab-${t.id}`}
           hidden={t.id !== selected}
           tabIndex={0}
-          className="pt-4 focus-visible:outline-2 focus-visible:outline-focus-ring"
+          className={cx(
+            "focus-visible:outline-2 focus-visible:outline-focus-ring",
+            variant === "card" ? "pt-3 md:pt-6" : "pt-4",
+          )}
         >
           {t.panel}
         </div>

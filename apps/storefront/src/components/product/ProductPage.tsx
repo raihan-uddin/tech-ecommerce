@@ -207,24 +207,39 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     ) : null,
   };
 
-  const specPanel = p.specs.length ? (
-    <table className="w-full overflow-hidden rounded-card border border-line-default text-body">
-      <caption className="sr-only">{t("specification")}</caption>
-      <tbody lang="en">
-        {p.specs.map((row, i) => (
-          <tr key={i} className="border-b border-line-default last:border-b-0 odd:bg-surface-page">
-            <th scope="row" className="w-1/3 px-4 py-2.5 text-left font-normal text-fg-secondary">
-              {row.label}
-            </th>
-            <td className="px-4 py-2.5 text-fg-primary">
-              {row.value ?? (row.bool ? t("yes") : t("no"))}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  ) : (
-    <p className="text-fg-secondary">{t("noSpecs")}</p>
+  // Panels under the tabs (T-03 198:3482, 198:3555): each its own card, padding 24 + border, with
+  // a 24/32 heading. Phones (TM-03 198:11023): radius 14.
+  const panelCard =
+    "rounded-card-phone border border-line-default bg-surface-card md:rounded-card md:p-6";
+  const panelTitle = "pb-3 text-h3 text-fg-primary md:text-h2";
+  // Spec rows: label column 240 and rows 43 high on desktop; label 100 and 13 px text on phones,
+  // where the rows run to the card edge and the tab already names the table.
+  const specPanel = (
+    <div className={panelCard}>
+      <h2 className="hidden pb-4 text-h2 text-fg-primary md:block">{t("specification")}</h2>
+      {p.specs.length ? (
+        <table className="w-full border-separate border-spacing-0 text-body-sm md:text-body">
+          <caption className="sr-only">{t("specification")}</caption>
+          <tbody lang="en">
+            {p.specs.map((row, i) => (
+              <tr key={i} className="*:border-b *:border-line-default max-md:last:*:border-b-0">
+                <th
+                  scope="row"
+                  className="w-31 py-2.75 pr-2.5 pl-3.5 text-left align-top font-normal text-fg-secondary md:w-64 md:pr-0 md:pl-4"
+                >
+                  {row.label}
+                </th>
+                <td className="py-2.75 pr-3.5 font-medium text-fg-primary md:pr-4">
+                  {row.value ?? (row.bool ? t("yes") : t("no"))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="p-3.5 text-fg-secondary md:p-0">{t("noSpecs")}</p>
+      )}
+    </div>
   );
 
   // Call for price: BreadcrumbList only (no Offer = no valid Product).
@@ -539,35 +554,40 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_--spacing(75)]">
-        <section
-          id={specsId}
-          aria-label={t("details")}
-          className="scroll-mt-4 rounded-card border border-line-default bg-surface-card p-4 md:p-6"
-        >
+        <section id={specsId} aria-label={t("details")} className="min-w-0 scroll-mt-4">
           <Tabs
+            variant="card"
             label={t("details")}
             items={[
               { id: "specification", label: t("specification"), panel: specPanel },
               {
                 id: "description",
                 label: t("description"),
-                panel: p.description ? (
-                  <p lang="en" className="whitespace-pre-line text-body text-fg-secondary">
-                    {p.description}
-                  </p>
-                ) : (
-                  <p className="text-fg-secondary">{t("noDescription")}</p>
+                panel: (
+                  <div className={`${panelCard} p-3.5`}>
+                    <h2 className={panelTitle}>{t("description")}</h2>
+                    {p.description ? (
+                      <p lang="en" className="whitespace-pre-line text-body-lg text-fg-secondary">
+                        {p.description}
+                      </p>
+                    ) : (
+                      <p className="text-fg-secondary">{t("noDescription")}</p>
+                    )}
+                  </div>
                 ),
               },
               {
                 id: "warranty",
                 label: t("warranty"),
                 panel: (
-                  <p className="text-body text-fg-secondary">
-                    {p.warrantyMonths
-                      ? t("warrantyMonths", { months: String(p.warrantyMonths) })
-                      : t("warrantyAsk")}
-                  </p>
+                  <div className={`${panelCard} p-3.5`}>
+                    <h2 className={panelTitle}>{t("warranty")}</h2>
+                    <p className="text-body-lg text-fg-secondary">
+                      {p.warrantyMonths
+                        ? t("warrantyMonths", { months: String(p.warrantyMonths) })
+                        : t("warrantyAsk")}
+                    </p>
+                  </div>
                 ),
               },
             ]}

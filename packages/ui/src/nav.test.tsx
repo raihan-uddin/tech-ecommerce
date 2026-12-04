@@ -137,6 +137,27 @@ describe("Tabs (WAI-ARIA tabs pattern)", () => {
   });
 });
 
+describe('Tabs variant="card" (product page, 198:3466)', () => {
+  it("is a filled pill for the selected tab, with a widened hit area instead of a 44 px box", () => {
+    render(
+      <Tabs
+        variant="card"
+        label="Product details"
+        items={[
+          { id: "a", label: "Specification", panel: "A" },
+          { id: "b", label: "Description", panel: "B" },
+        ]}
+      />,
+    );
+    const [first, second] = screen.getAllByRole("tab");
+    expect(first!.className).toContain("bg-brand-primary");
+    expect(first!.className).toContain("tap-target");
+    expect(first!.className).not.toContain("min-h-11");
+    expect(second!.className).toContain("text-fg-secondary");
+    expect(screen.getByRole("tablist").className).toContain("md:rounded-card");
+  });
+});
+
 describe("Tabs fallback", () => {
   it("selects the first tab when defaultTab or value does not match", () => {
     const items = [
