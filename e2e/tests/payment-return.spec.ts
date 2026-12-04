@@ -16,16 +16,16 @@ test("checkout offers one payment method while no gateway is switched on", async
   await addFromProductPage(page, PRODUCT, isMobile);
   await page.goto("/checkout");
   await page.getByRole("radio", { name: /Home delivery/ }).check();
-  const payment = page.getByRole("group", { name: "Payment method" });
+  const payment = page.getByRole("group", { name: "Payment Method" });
   await expect(payment.getByRole("radio")).toHaveCount(1);
-  await expect(payment.getByRole("radio", { name: /Cash on delivery/ })).toBeChecked();
+  await expect(payment.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
 });
 
 test("opened by hand without a cart: nothing to confirm, no order", async ({ page }) => {
   await page.goto("/checkout/payment/return?paymentID=TR0011abc&status=success&tran_id=x");
   await expect(page.getByRole("heading", { name: "Confirming your payment" })).toBeVisible();
   await expect(page.getByText("There is no payment to confirm here.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "View cart" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View Cart" })).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
 });
 
@@ -96,14 +96,14 @@ async function toGateway(page: Page, isMobile: boolean) {
   await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
 
   // Cash on delivery stays the default; the gateway is a second choice.
-  const payment = page.getByRole("group", { name: "Payment method" });
+  const payment = page.getByRole("group", { name: "Payment Method" });
   await expect(payment.getByRole("radio")).toHaveCount(2);
-  await expect(payment.getByRole("radio", { name: /Cash on delivery/ })).toBeChecked();
+  await expect(payment.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
   await payment.getByRole("radio", { name: /Card, mobile banking or net banking/ }).check();
   await expect(page.getByText(/we take you to the payment page/)).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
   await page.getByLabel(/I agree to the/).check();
-  await page.getByRole("button", { name: "Place order" }).click();
+  await page.getByRole("button", { name: "Place Order" }).click();
 
   // On the gateway's page: no order exists yet.
   await expect(page.getByRole("heading", { name: "Pay here" })).toBeVisible();
@@ -160,9 +160,9 @@ test("paid but not confirmed, then ordering again another way: the paid order, n
   await page.getByLabel("District").selectOption("dhaka");
   await page.getByLabel("Upazila / Thana").fill("Mirpur");
   await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
-  await expect(page.getByRole("radio", { name: /Cash on delivery/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
   await page.getByLabel(/I agree to the/).check();
-  await page.getByRole("button", { name: "Place order" }).click();
+  await page.getByRole("button", { name: "Place Order" }).click();
 
   // The payment already made is honoured instead of a second, cash order.
   await expect(page).toHaveURL(/\/order-confirmed$/);
@@ -204,7 +204,7 @@ test("ordering again while the first payment is being confirmed waits for it, no
   await page.getByLabel("Upazila / Thana").fill("Mirpur");
   await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
   await page.getByLabel(/I agree to the/).check();
-  await page.getByRole("button", { name: "Place order" }).click();
+  await page.getByRole("button", { name: "Place Order" }).click();
 
   // Not a new order and not a new payment: the shopper waits on the return page.
   await expect(page).toHaveURL(/\/checkout\/payment\/return$/);
@@ -231,5 +231,5 @@ test("a switched-on gateway changes nothing until the shopper chooses it", async
   await expect(page.getByText("There is no payment to confirm here.")).toBeVisible();
   await page.goto("/checkout");
   await page.getByRole("radio", { name: /Home delivery/ }).check();
-  await expect(page.getByRole("radio", { name: /Cash on delivery/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
 });

@@ -17,7 +17,7 @@ test("add opens the drawer; cart page changes quantity, removes and shows the em
     "href",
     "/checkout",
   );
-  await drawer.getByRole("link", { name: "View cart" }).click();
+  await drawer.getByRole("link", { name: "View Cart" }).click();
 
   await expect(page).toHaveURL(/\/cart$/);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
@@ -63,7 +63,7 @@ test("drawer: Added line, linked title, stepper, remove, Continue shopping", asy
   await drawer.getByRole("button", { name: /^Remove / }).click();
   await expect(drawer.getByText("Your cart is empty")).toBeVisible();
   await expect(drawer.getByRole("link", { name: /^Checkout/ })).toHaveCount(0);
-  await drawer.getByRole("button", { name: "Continue shopping" }).click();
+  await drawer.getByRole("button", { name: "Continue Shopping" }).click();
   await expect(drawer).toBeHidden();
   await page.goto("/cart");
   await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
@@ -147,13 +147,13 @@ test("two products, then the checkout link; no horizontal scroll", async ({ page
     width,
   );
   const checkout = page.getByRole("link", {
-    name: isMobile ? "Checkout" : "Proceed to checkout",
+    name: isMobile ? "Checkout" : "Proceed to Checkout",
     exact: true,
   });
   await expect(checkout).toHaveAttribute("href", "/checkout");
   // One checkout button per layout: the summary's on desktop, the sticky bar's on phones.
   await expect(
-    page.getByRole("link", { name: isMobile ? "Proceed to checkout" : "Checkout", exact: true }),
+    page.getByRole("link", { name: isMobile ? "Proceed to Checkout" : "Checkout", exact: true }),
   ).toBeHidden();
 });
 
@@ -180,7 +180,7 @@ test("/bn cart: Bangla UI, Latin-digit prices", async ({ page, isMobile }) => {
 test("empty cart for a new visitor", async ({ page }) => {
   await page.goto("/cart");
   await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Start shopping" })).toHaveAttribute("href", "/");
+  await expect(page.getByRole("link", { name: "Start Shopping" })).toHaveAttribute("href", "/");
 });
 
 test("a shop with 0 % VAT says nothing about VAT on the product page or in the cart (issue 627)", async ({

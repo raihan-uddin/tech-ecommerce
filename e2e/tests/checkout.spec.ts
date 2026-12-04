@@ -22,7 +22,7 @@ async function toCheckout(page: Page, isMobile: boolean, prefix = "") {
     page,
     `${prefix}${PRODUCT}`,
     isMobile,
-    prefix ? "কার্টে যোগ করুন" : "Add to cart",
+    prefix ? "কার্টে যোগ করুন" : "Add to Cart",
   );
   await page.goto(`${prefix}/checkout`);
 }
@@ -43,7 +43,7 @@ async function address(page: Page, district: string, division = "dhaka") {
   await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
 }
 
-const placeOrder = (page: Page) => page.getByRole("button", { name: "Place order" }).click();
+const placeOrder = (page: Page) => page.getByRole("button", { name: "Place Order" }).click();
 
 test("checkout shell: noindex, only the logo leaves, steps", async ({ page, isMobile }) => {
   await toCheckout(page, isMobile);
@@ -79,7 +79,7 @@ test("delivery inside Dhaka: ৳60, cash on delivery, confirmation", async ({ pa
   await page.getByLabel("Email (optional)").fill("rahim@example.com");
   await page.getByRole("radio", { name: /Home delivery/ }).check();
   await address(page, "dhaka");
-  await expect(page.getByRole("radio", { name: /Cash on delivery/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
   await expect(page.getByText(/Our team will call you to confirm the order/)).toBeVisible();
   const summary = page.locator("section", {
     has: page.getByRole("heading", { name: "Your order (1)" }),
@@ -123,7 +123,7 @@ test("delivery outside Dhaka: ৳120; a double click places one order", async ({
   await address(page, "gazipur");
   await expect(page.getByText("৳3,320").first()).toBeVisible();
   await page.getByLabel(/I agree to the/).check();
-  await page.getByRole("button", { name: "Place order" }).dblclick();
+  await page.getByRole("button", { name: "Place Order" }).dblclick();
   await expect(page).toHaveURL(/\/order-confirmed$/);
   await expect(
     page.getByText("Please pay ৳3,320 in cash when you receive your order."),
@@ -135,7 +135,7 @@ test("store pickup: free, no address, pay at showroom", async ({ page, isMobile 
   const phone = newPhone();
   await toCheckout(page, isMobile);
   await contact(page, phone);
-  await page.getByRole("radio", { name: /Store pickup/ }).check();
+  await page.getByRole("radio", { name: /Store Pickup/ }).check();
   await expect(page.getByLabel("Division")).toHaveCount(0);
   await expect(page.getByRole("radio", { name: /Pay at showroom/ })).toBeChecked();
   await expect(page.getByText(/ready to collect/).first()).toBeVisible();
@@ -167,7 +167,7 @@ test("/bn checkout: Bangla UI, confirmation in Bangla, order locale bn", async (
   await expect(page.getByRole("heading", { name: "চেকআউট", level: 1 })).toBeVisible();
   // The pickup card shows the showroom address, never the English shipping-option name (issue 763).
   await expect(page.getByRole("radio", { name: /শোরুম থেকে পিকআপ/ })).toBeVisible();
-  await expect(page.locator("main")).not.toContainText("Store pickup");
+  await expect(page.locator("main")).not.toContainText("Store Pickup");
   await contact(page, phone, { name: "পুরো নাম", phone: "মোবাইল নম্বর" });
   await page.getByRole("radio", { name: /হোম ডেলিভারি/ }).check();
   await page.getByLabel("বিভাগ", { exact: true }).selectOption("dhaka");
@@ -197,7 +197,7 @@ for (const bn of [false, true]) {
       page,
       `${prefix}${PRODUCT}`,
       isMobile,
-      bn ? "কার্টে যোগ করুন" : "Add to cart",
+      bn ? "কার্টে যোগ করুন" : "Add to Cart",
     );
     await page.goto(`${prefix}/cart`);
     await page.getByRole("button", { name: bn ? "পরিমাণ বাড়ান" : "Increase quantity" }).click();
@@ -211,7 +211,7 @@ for (const bn of [false, true]) {
         : "Checkout"
       : bn
         ? "চেকআউটে যান"
-        : "Proceed to checkout";
+        : "Proceed to Checkout";
     await expect(
       page.locator("a[aria-disabled=true]", { hasText: checkoutLabel }).filter({ visible: true }),
     ).toHaveCount(1);
@@ -224,7 +224,7 @@ for (const bn of [false, true]) {
     if (bn) return;
 
     await contact(page, phone);
-    await page.getByRole("radio", { name: /Store pickup/ }).check();
+    await page.getByRole("radio", { name: /Store Pickup/ }).check();
     await expect(page.getByText("৳6,400").first()).toBeVisible();
     await page.getByLabel(/I agree to the/).check();
     await placeOrder(page);

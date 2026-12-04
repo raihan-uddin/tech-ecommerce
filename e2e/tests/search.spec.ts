@@ -57,3 +57,40 @@ test("/bn search page in Bangla", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("খোঁজের ফলাফল");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 });
+
+test("header category select: only that category's results; an unknown category means All", async ({
+  page,
+  isMobile,
+}) => {
+  // 8 products match "dahua": 6 IP cameras and 2 recorders.
+  if (!isMobile) {
+    await page.goto("/");
+    const form = page.locator('form[role="search"]:visible').first();
+    await form.getByRole("combobox", { name: "Search in category" }).selectOption("recorder");
+    await form.locator('input[name="q"]').fill("dahua");
+    await form.getByRole("button", { name: "Search" }).click();
+    await expect(page).toHaveURL(/\/search\?category=recorder&q=dahua$/);
+  } else {
+    await page.goto("/search?category=recorder&q=dahua");
+  }
+  const titles = page.getByTestId("product-grid").locator(":scope > li h2");
+  await expect(page.getByText("2 products for “dahua”")).toBeVisible();
+  await expect(titles).toHaveCount(2);
+  for (const title of await titles.allInnerTexts())
+    expect(title).toContain("Network Video Recorder");
+  // Sort and page links keep the category.
+  await expect(page.locator('main form input[name="category"]').first()).toHaveValue("recorder");
+
+  // "All" sends no category at all.
+  if (!isMobile) {
+    const form = page.locator('form[role="search"]:visible').first();
+    await form.locator('input[name="q"]').fill("dahua");
+    await form.getByRole("button", { name: "Search" }).click();
+    await expect(page).toHaveURL(/\/search\?q=dahua$/);
+    await expect(page.getByText("8 products for “dahua”")).toBeVisible();
+  }
+
+  await page.goto("/search?q=dahua&category=bogus");
+  await expect(page.getByText("8 products for “dahua”")).toBeVisible();
+  await expect(page.locator('main form input[name="category"]')).toHaveCount(0);
+});

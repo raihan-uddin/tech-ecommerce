@@ -44,7 +44,7 @@ test.describe("staging / localhost host", () => {
     const hits = await stubGoogle(page);
     await page.goto("/");
     await expect(banner(page)).toBeVisible();
-    await expect(banner(page).getByRole("link", { name: "Privacy policy" })).toHaveAttribute(
+    await expect(banner(page).getByRole("link", { name: "Privacy Policy" })).toHaveAttribute(
       "href",
       "/privacy",
     );
