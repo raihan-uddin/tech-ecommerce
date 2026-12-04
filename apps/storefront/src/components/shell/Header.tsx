@@ -331,31 +331,33 @@ export function Header(p: HeaderProps) {
         </div>
       </header>
 
-      {/* Mobile and tablet */}
+      {/* Mobile and tablet (Header / Mobile 198:10558): a 36 px row (icons keep 44 px tap areas),
+          then the search; 108 high. */}
       <header className="bg-surface-card px-4 pt-3 pb-2.5 lg:hidden">
-        <div className="flex items-center gap-3">
+        <div className="flex h-9 items-center gap-3">
           <MenuButton
             dialogId={p.menuDialogId}
             label={t("menu")}
             className={cx(
-              "-ms-2.5 inline-flex size-11 items-center justify-center rounded-md text-fg-primary",
+              "tap-target inline-flex size-6 items-center justify-center rounded-md text-fg-primary",
               focus,
             )}
           >
             <IconMenu />
           </MenuButton>
+          {/* Logo slot 150x36 (I198:10558;27:14555). */}
           <a
             href={href(routes.home, locale)}
-            className={cx("tap-target min-w-0 rounded-sm", focus)}
+            className={cx("tap-target flex h-9 max-w-37.5 min-w-0 items-center rounded-sm", focus)}
           >
-            <Logo logo={p.logo} name={p.name} height={32} />
+            <Logo logo={p.logo} name={p.name} height={30} />
           </a>
           <span className="flex-1" />
           <CartLink
             href={href(routes.cart, locale)}
             label={t("cart")}
             className={cx(
-              "-me-2.5 inline-flex size-11 items-center justify-center rounded-md text-fg-primary",
+              "tap-target inline-flex h-8 w-8.5 items-center justify-center rounded-md text-fg-primary",
               focus,
             )}
             badgeClassName="top-0.5 end-0.5 border-surface-card"

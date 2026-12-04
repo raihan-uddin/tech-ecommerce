@@ -17,7 +17,8 @@ export function TrustStrip({
   return (
     <section
       aria-label={label}
-      className="rounded-card border border-line-default bg-surface-card px-4 py-5 lg:px-8"
+      // Not in the phone home (TM-01 198:10554): shown from tablet up.
+      className="rounded-card border border-line-default bg-surface-card px-4 py-5 max-md:hidden lg:px-8"
     >
       <ul className="grid grid-cols-2 gap-x-4 gap-y-5 lg:flex lg:justify-between">
         {items.map((h) => (

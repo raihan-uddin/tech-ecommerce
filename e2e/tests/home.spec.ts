@@ -69,13 +69,16 @@ test("title: the shop's name and what it sells, in both languages (issue 800)", 
 // the trust strip under the category tiles shows too.
 test("service highlights: home has its trust strip and the footer strip; other pages the footer strip", async ({
   page,
+  isMobile,
 }) => {
   for (const [path, strip, band] of [
     ["/", "Our service", "Why shop with us"],
     ["/bn", "আমাদের সেবা", "কেন আমাদের কাছ থেকে কিনবেন"],
   ] as const) {
     await page.goto(path);
-    await expect(page.getByRole("region", { name: strip })).toBeVisible();
+    // Phones (TM-01, issue 893): the trust strip is left out of home.
+    if (isMobile) await expect(page.getByRole("region", { name: strip })).toBeHidden();
+    else await expect(page.getByRole("region", { name: strip })).toBeVisible();
     await expect(page.getByRole("region", { name: band })).toBeVisible();
     await expect(page.getByRole("region", { name: band }).getByRole("listitem")).toHaveCount(5);
   }
@@ -142,8 +145,10 @@ test("featured: indexable only, in stock first, out-of-stock without discount ba
 test("product tabs: first tab server-rendered, tabs switch by click and arrow keys (issue 143)", async ({
   page,
   request,
+  isMobile,
 }) => {
   test.skip(!mock, "needs products");
+  test.skip(isMobile, "phones show four featured cards without tabs (TM-01, issue 893)");
   // Without JavaScript: the tab list and the first panel's cards are in the HTML.
   const html = await (await request.get("/")).text();
   expect(html).toMatch(/role="tab"[^>]*aria-selected="true"/);
@@ -174,7 +179,9 @@ test("product tabs: first tab server-rendered, tabs switch by click and arrow ke
 
 test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)", async ({
   page,
+  isMobile,
 }) => {
+  test.skip(isMobile, "not on the phone home (TM-01, issue 893)");
   await page.goto("/");
   const strip = page.getByRole("region", { name: "Our service" });
   await expect(strip.getByRole("listitem").first()).toBeVisible();
@@ -196,11 +203,12 @@ test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)"
   ).toBeVisible();
 });
 
-test("promo banners (issue 882): 180 high, one-line button, photo circle on desktop", async ({
+test("promo banners (issue 882): 180 high, one-line button, 140 px photo circle", async ({
   page,
   isMobile,
 }) => {
   test.skip(!mock, "needs categories");
+  test.skip(isMobile, "not on the phone home (TM-01, issue 893)");
   await page.goto("/");
   const banners = page.getByRole("region", { name: "Popular picks" }).getByRole("listitem");
   await expect(banners).toHaveCount(3);
@@ -209,12 +217,17 @@ test("promo banners (issue 882): 180 high, one-line button, photo circle on desk
     // HO-14: the button label stays on one line (36 high).
     expect((await b.getByRole("link").boundingBox())?.height).toBe(36);
     const circle = (await b.locator("span[aria-hidden]").boundingBox())?.width;
-    expect(circle).toBe(isMobile ? 112 : 140);
+    expect(circle).toBe(140);
   }
 });
 
-test("promo banners link to categories that exist (issue 140)", async ({ page, request }) => {
+test("promo banners link to categories that exist (issue 140)", async ({
+  page,
+  request,
+  isMobile,
+}) => {
   test.skip(!mock, "needs categories");
+  test.skip(isMobile, "not on the phone home (TM-01, issue 893)");
   for (const prefix of ["", "/bn"]) {
     await page.goto(prefix || "/");
     const links = page
@@ -243,4 +256,17 @@ test("info pages end their title with the same shop name as every other page (is
     await page.goto(path);
     await expect(page).toHaveTitle(`${start} | ${name}`);
   }
+});
+
+test("phone home (TM-01, issue 893): four featured cards, no chips, trust strip or promos", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock || !isMobile, "phone layout with products");
+  await page.goto("/");
+  const featured = page.getByRole("region", { name: "Featured Products" });
+  await expect(featured.getByRole("tablist")).toBeHidden();
+  const cards = featured.getByTestId("product-grid").first().locator(":scope > li");
+  await expect(cards.filter({ visible: true })).toHaveCount(4);
+  await expect(page.getByRole("region", { name: "Popular picks" })).toBeHidden();
 });
