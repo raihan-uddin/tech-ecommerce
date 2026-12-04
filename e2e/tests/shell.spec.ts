@@ -103,5 +103,5 @@ test("footer: business details come from settings; empty legal ids are hidden", 
   await expect(footer.getByText("01700-000000")).toBeVisible();
   await expect(footer.getByText("TRAD/0000")).toBeVisible();
   await expect(footer.getByText("BIN (VAT)")).toHaveCount(0);
-  await expect(footer.getByText("Cash on delivery")).toBeVisible();
+  await expect(footer.getByText("Cash on Delivery")).toBeVisible();
 });

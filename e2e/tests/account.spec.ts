@@ -109,7 +109,7 @@ test("dashboard: a new customer sees empty states and the account menu", async (
   await expect(main).toContainText(phone);
   await expect(main.getByText("Total orders")).toBeVisible();
   await expect(main.getByRole("heading", { name: "No orders yet" })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Start shopping" })).toHaveAttribute("href", "/");
+  await expect(main.getByRole("link", { name: "Start Shopping" })).toHaveAttribute("href", "/");
   // One menu is shown: the sidebar from tablet up, the list on phones (M10).
   const menu = main.getByRole("navigation", { name: "Account menu" });
   await expect(menu).toHaveCount(1);
@@ -119,13 +119,13 @@ test("dashboard: a new customer sees empty states and the account menu", async (
       "page",
     );
   }
-  await menu.getByRole("link", { name: "My orders" }).click();
+  await menu.getByRole("link", { name: "My Orders" }).click();
   await page.waitForURL((u) => u.pathname === "/account/orders");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("My orders");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("My Orders");
   await expect(main.getByRole("heading", { name: "No orders yet" })).toBeVisible();
   if (isMobile) {
     // Phones: back to the account menu.
-    await main.getByRole("link", { name: "My account" }).click();
+    await main.getByRole("link", { name: "My Account" }).click();
     await page.waitForURL((u) => u.pathname === "/account");
   }
 });
@@ -269,7 +269,7 @@ test("order detail: timeline, courier and tracking link once shipped, then deliv
   await expect(main.getByRole("region", { name: "Delivery address" })).toContainText(
     "House 12, Road 4, Mirpur, Dhaka",
   );
-  await expect(main.getByRole("region", { name: "Payment" })).toContainText("Cash on delivery");
+  await expect(main.getByRole("region", { name: "Payment" })).toContainText("Cash on Delivery");
   // The shopper's note for staff and other private metadata never reach the page.
   await expect(main).not.toContainText("ring the bell");
 
@@ -335,7 +335,7 @@ test("order detail: store pickup becomes ready; a cancelled order says so", asyn
   await expect(steps.nth(2)).toContainText("Collected");
   await expect(steps.nth(2)).toHaveAttribute("data-done", "false");
   // The showroom address comes from business settings.
-  await expect(main.getByRole("region", { name: "Store pickup" })).toContainText("Sample Tower");
+  await expect(main.getByRole("region", { name: "Store Pickup" })).toContainText("Sample Tower");
   await expect(main.getByRole("region", { name: "Payment" })).toContainText("Pay at showroom");
 
   // Picked up at the counter: delivered without ever being shipped.
@@ -456,7 +456,7 @@ test("track-order page links to my orders (signed out: via login)", async ({ pag
 });
 
 async function fillAddress(page: Page, division: string, district: string, line: string) {
-  const form = page.locator("main form").filter({ hasText: "Save address" });
+  const form = page.locator("main form").filter({ hasText: "Save Address" });
   await form.getByLabel("Division").selectOption(division);
   await form.getByLabel("District").selectOption(district);
   await form.getByLabel("Upazila / Thana").fill("Sadar");
@@ -471,7 +471,7 @@ test("address book: add, set default, edit and delete", async ({ page, request }
   const main = page.locator("main");
   await main
     .getByRole("navigation", { name: "Account menu" })
-    .getByRole("link", { name: "Address book" })
+    .getByRole("link", { name: "Address Book" })
     .click();
   await page.waitForURL((u) => u.pathname === "/account/addresses");
   await noindex(page);
@@ -480,17 +480,17 @@ test("address book: add, set default, edit and delete", async ({ page, request }
   await page.waitForURL((u) => u.searchParams.has("add"));
 
   // The customer's own name and number are filled in; the rest is checked before saving.
-  const form = main.locator("form").filter({ hasText: "Save address" });
+  const form = main.locator("form").filter({ hasText: "Save Address" });
   await expect(form.getByLabel("Full name")).toHaveValue("Karim Ahmed");
   await expect(form.getByLabel("Mobile", { exact: true })).toHaveValue(phone);
-  await form.getByRole("button", { name: "Save address" }).click();
+  await form.getByRole("button", { name: "Save Address" }).click();
   await expect(form.getByText("This field is required.")).toHaveCount(4);
   await expect(form.getByLabel("Division")).toBeFocused();
   await fillAddress(page, "dhaka", "dhaka", "House 12, Road 4");
   await form.getByRole("radio", { name: "Office" }).check();
   // The first address is the default unless the customer says otherwise.
   await expect(form.getByLabel("Use as my default delivery address")).toBeChecked();
-  await form.getByRole("button", { name: "Save address" }).click();
+  await form.getByRole("button", { name: "Save Address" }).click();
   await page.waitForURL((u) => u.pathname === "/account/addresses" && !u.search);
   const cards = main.getByTestId("address-card");
   await expect(cards).toHaveCount(1);
@@ -504,7 +504,7 @@ test("address book: add, set default, edit and delete", async ({ page, request }
   await main.getByRole("link", { name: "Add new address" }).click();
   await fillAddress(page, "chattogram", "chattogram", "Level 7, Agrabad");
   await expect(form.getByLabel("Use as my default delivery address")).not.toBeChecked();
-  await form.getByRole("button", { name: "Save address" }).click();
+  await form.getByRole("button", { name: "Save Address" }).click();
   await expect(cards).toHaveCount(2);
   const second = cards.filter({ hasText: "Level 7, Agrabad" });
   await expect(second).toContainText("Home");
@@ -519,7 +519,7 @@ test("address book: add, set default, edit and delete", async ({ page, request }
   await expect(form.getByLabel("Division")).toHaveValue("chattogram");
   await expect(form.getByLabel("District")).toHaveValue("chattogram");
   await form.getByLabel("Full address").fill("Level 9, Agrabad");
-  await form.getByRole("button", { name: "Save address" }).click();
+  await form.getByRole("button", { name: "Save Address" }).click();
   await page.waitForURL((u) => u.pathname === "/account/addresses" && !u.search);
   await expect(cards.first()).toContainText("Level 9, Agrabad, Sadar, Chattogram");
 
@@ -554,7 +554,7 @@ test("checkout starts from the default saved address", async ({ page, request, i
   await save("Level 9, Agrabad", "Chattogram", true);
   await signIn(page, phone, "/account");
   await page.goto("/hikvision-ipc2102-4mp");
-  const add = page.getByRole("button", { name: "Add to cart", exact: true });
+  const add = page.getByRole("button", { name: "Add to Cart", exact: true });
   await (isMobile ? add.last() : add.first()).click();
   await page.getByRole("dialog").waitFor();
   await page.goto("/checkout");
@@ -609,7 +609,7 @@ test("profile: change the name; mobile and email are read-only; password by emai
   await signIn(page, phone, "/account/profile");
   await noindex(page);
   const main = page.locator("main");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Profile & security");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Profile & Security");
   // The mobile number is the login: shown, not editable, and not sent.
   const mobile = main.getByLabel("Mobile number");
   await expect(mobile).toHaveValue(phone);
@@ -619,11 +619,11 @@ test("profile: change the name; mobile and email are read-only; password by emai
   await expect(main.getByLabel("Email", { exact: true })).toHaveValue(email);
 
   await main.getByLabel("First name").fill("");
-  await main.getByRole("button", { name: "Save changes" }).click();
+  await main.getByRole("button", { name: "Save Changes" }).click();
   await expect(main.getByText("This field is required.")).toBeVisible();
   await main.getByLabel("First name").fill("Abdul Karim");
   await main.getByLabel("Last name (optional)").fill("Mia");
-  await main.getByRole("button", { name: "Save changes" }).click();
+  await main.getByRole("button", { name: "Save Changes" }).click();
   await expect(main.getByText("Your details are saved.")).toBeVisible();
   await page.goto("/account");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Hello, Abdul Karim");
@@ -683,7 +683,7 @@ test("order detail: Download invoice streams the customer's own PDF by page loca
   expect((await page.request.get(`/api/account/orders/${order.id}/invoice`)).status()).toBe(401);
 
   await signIn(page, phone, `/account/orders/${order.id}`);
-  const link = page.locator("main").getByRole("link", { name: "Download invoice" });
+  const link = page.locator("main").getByRole("link", { name: "Download Invoice" });
   await expect(link).toHaveAttribute("href", `/api/account/orders/${order.id}/invoice?locale=en`);
   const en = await page.request.get((await link.getAttribute("href"))!);
   expect(en.status()).toBe(200);

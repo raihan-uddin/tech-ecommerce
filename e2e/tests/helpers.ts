@@ -9,7 +9,7 @@ export async function addFromProductPage(
   page: Page,
   path: string,
   isMobile: boolean,
-  label = "Add to cart",
+  label = "Add to Cart",
 ) {
   await page.goto(path);
   const buttons = page.getByRole("button", { name: label, exact: true });

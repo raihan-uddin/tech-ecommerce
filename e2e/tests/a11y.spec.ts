@@ -31,7 +31,7 @@ for (const prefix of ["", "/bn"]) {
       page,
       `${prefix}/hikvision-ipc2102-4mp`,
       isMobile,
-      prefix ? "কার্টে যোগ করুন" : "Add to cart",
+      prefix ? "কার্টে যোগ করুন" : "Add to Cart",
     );
     expect(["drawer", await axeViolations(page)]).toEqual(["drawer", []]);
     await expect(drawer).toBeVisible();

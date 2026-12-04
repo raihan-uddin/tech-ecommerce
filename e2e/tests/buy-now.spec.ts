@@ -9,7 +9,7 @@ test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_UR
 const PRODUCT = "/hikvision-ipc2102-4mp";
 
 /** Phones use the sticky bar above the bottom navigation; desktop the buy box. */
-const buyNow = (page: Page, isMobile: boolean, name = "Buy now") => {
+const buyNow = (page: Page, isMobile: boolean, name = "Buy Now") => {
   const buttons = page.getByRole("button", { name, exact: true });
   return isMobile ? buttons.last() : buttons.first();
 };
@@ -50,7 +50,7 @@ test("call for price and out of stock: no Buy now", async ({ page }) => {
   for (const path of ["/hikvision-ipc2107-3mp", "/dahua-ipc2100-2mp"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Buy now" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Buy Now" })).toHaveCount(0);
   }
 });
 
@@ -65,8 +65,8 @@ test.describe("desktop sticky buy bar", () => {
     await expect(bar).toBeVisible();
     await expect(bar).toContainText("Hikvision IPC2102-4MP IP Camera");
     await expect(bar).toContainText("৳3,200");
-    await expect(bar.getByRole("button", { name: "Buy now" })).toBeVisible();
-    await bar.getByRole("button", { name: "Add to cart" }).click();
+    await expect(bar.getByRole("button", { name: "Buy Now" })).toBeVisible();
+    await bar.getByRole("button", { name: "Add to Cart" }).click();
     const drawer = page.getByRole("dialog");
     await expect(drawer.getByRole("heading", { name: "Your cart (1)" })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -77,7 +77,7 @@ test.describe("desktop sticky buy bar", () => {
   test("keyboard: the bar's buttons are reachable and Buy now works from it", async ({ page }) => {
     await page.goto(PRODUCT);
     await page.mouse.wheel(0, 900);
-    const buy = page.locator("[data-sticky-buy]").getByRole("button", { name: "Buy now" });
+    const buy = page.locator("[data-sticky-buy]").getByRole("button", { name: "Buy Now" });
     await buy.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/checkout$/);
@@ -88,7 +88,7 @@ test.describe("desktop sticky buy bar", () => {
     await page.mouse.wheel(0, 1200);
     const bar = page.locator("[data-sticky-buy]");
     await expect(bar.getByRole("button", { name: "Notify me" })).toBeVisible();
-    await expect(bar.getByRole("button", { name: "Add to cart" })).toHaveCount(0);
+    await expect(bar.getByRole("button", { name: "Add to Cart" })).toHaveCount(0);
     await bar.getByRole("button", { name: "Notify me" }).click();
     await expect(page.getByRole("textbox", { name: /email/i })).toBeFocused();
   });
