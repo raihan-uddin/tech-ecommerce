@@ -1,21 +1,29 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 4 Dec 2026, early (end of Day 2 session). Read this first in any new session. **Start with §0**, then open the linked docs for detail.
+**Last updated:** 4 Dec 2026, morning (end of Day 2–3 session). Read this first in any new session. **Start with §0**, then open the linked docs for detail.
 
-## 0. Start here: handover after Day 2 (3–4 Dec 2026)
-**Launch:** TMEBD live on **10 Dec 2026**. Feature build for launch scope is essentially complete; what remains is launch ops (needs hosting), go-live content and QA.
+## 0. Start here: handover, 4 Dec 2026 (morning)
+**Launch:** TMEBD live on **10 Dec 2026**; feature freeze 8 Dec evening. **The launch code is complete**: no open launch-blocking bug. Launch milestone: 185 closed / 75 open, and the open ones are almost all hosting/launch ops (~44) and TMEBD/owner inputs (~18). Two full real-stack QA passes and a final pre-launch security review (#35) are done and their findings fixed. 141 PRs merged since 3 Dec.
 
 **Working rules (owner):**
-- **One or two agents at a time** (usage limits). New agents run on **Fable** (`model: "fable"`).
+- **No new agents for now** (owner, 4 Dec: "no new agent please"). Before that: up to 3 at once, models mixed by task (opus security, fable features, sonnet research/QA, haiku mechanical). See the memory files.
 - Wait for CI with background `gh` scripts (they cost no tokens). Do small reviews and fixes yourself.
+- **The GitHub repo is public** (owner, 4 Dec, for free Actions minutes, "until the full development complete"). Nothing secret, no client data, no cost prices in commits, issues or PRs. Make it private again when development is done.
 
 **Lead process:**
 - The lead (main session) is product owner and merges PRs via merge commit once checks pass and a review is done. Auth/payment PRs also get a `security-engineer` review.
 - The `e2e` job is not required, but auto mode refuses to merge with any red check, so treat e2e as required in practice.
 - Never force-push. If GitGuardian flags a fake test secret in history, replace the PR with a squashed `-vN` branch from `origin/main` and prove the tree is identical (done for #736 → #782).
+- **CI:** `test:integration` runs with `--maxWorkers=1 --workerIdleMemoryLimit=1500MB` (#844; `--runInBand` ran out of heap). The "Connection Error: Connection ended unexpectedly" lines in its log are noise; a red run is a real failing test (see #865). `pnpm audit --prod --audit-level high` runs in CI (#861).
 - **CI traps that failed PRs on 3 Dec:** (1) `packages/clients/test/no-client-names.test.ts` fails any file under apps/, packages/ or e2e/ that names a client (comments and `?? "<client>"` fallbacks too); (2) lint reads `#123` inside a string literal as a hex colour, so keep issue numbers in comments; (3) no literal passwords in tests: derive them.
 
-**Merged on 3 Dec (16 PRs):** #770 (#760 admin input guards + open day needs both times), #771 (#735 `*categories`), #772 (#758 checkout waits for qty saves), #774 (#759 category facets from `clients/<id>/import/category-facets.csv`), #776 (#757 info/policy pages), #734 (#213 phonepass, security-reviewed), #749 (#737 storefront revalidation on stock/price), #779 (#549 GA4 + consent banner + sitemap index + home JSON-LD; turbo cache fix, closes #751), #781 (#773/#764/#738 admin polish), #782 (#214–#216 sign in/register/reset, replaces #736), #784 (#750 one index query per listing render), #785 (#762/#763 listing + cart drawer polish), #786 (#220/#221/#224/#238 account dashboard, orders, tracking), #787 (#222/#223 addresses + profile; default address fills checkout), #790 if merged (#761 tap targets, #788 signed-in header).
+**Built and merged, 3–4 Dec (see `gh pr list --state merged`):**
+- **Shop:** catalogue with spec filters, search, brand pages and 4 curated indexable landing pages, product page (research copy, photos, Buy now, sticky bar, quick view, discontinued note), cart drawer and header count, checkout (COD, pay at showroom), accounts (phonepass), orders, tracking, guest order lookup (60-day window), invoice download, help/FAQ/contact, 8 info pages, full `/bn`, GA4 after consent, sitemaps, security headers, maintenance page (`MAINTENANCE=on`).
+- **Admin:** 10 roles with RBAC + audit, stock tab (threshold, Notify me / Request switches), stock count CSV upload, discontinued flag, order queue with BD filters and bulk actions, invoice PDF (EN/BN), COD and showroom cash-received prompts, redirects, Theme & layout (palettes only), back-in-stock emails, menu hidden per role.
+- **Switched off until the owner adds keys:** SSLCOMMERZ + bKash (`docs/runbooks/online-payments.md`; checklist #863), Pathao + Steadfast (`docs/runbooks/courier-api.md`), shopper dark mode.
+- **Data:** about 925 of 1,228 products have researched copy (PR #819; the last ~52 pending, resume list in the research worktree `data/tmebd/enriched/PROGRESS.json`); 183 unbranded accessories published (lead decision); per-metre cable rule; category icons; PoE switch specs.
+- **Ops:** runbooks in `docs/runbooks/` (deploy, rollback, restore, re-import, reindex, secrets, emails, Cloudflare Access, maintenance, security scan, courier API, payments), error tracking (Sentry protocol, off until `SENTRY_DSN`), production compose fixed and checked in CI (#815).
+- **Local demo:** `tools/local-demo/` (setup/start/stop, staff-user helper) and the `run-local-demo` skill.
 
 **Lead decisions on 3 Dec:**
 - **Info/policy pages are static Markdown** in `clients/<id>/content/<slug>.<locale>.md` (`status: draft|approved`; drafts are noindex and stay out of the sitemap). Payload (#574) is after launch-critical work.
@@ -33,19 +41,21 @@
 **Owner decisions, 4 Dec:** the 8 info/policy pages are final launch content (`status: approved`, indexable, in the sitemap; the owner edits them later). TMEBD **does not charge VAT**; **no refunds** at launch, returns case by case through the showroom; manufacturer warranty through TMEBD. All researched product copy is approved: `copyApproved: true` in `clients/tmebd/import/import.json` drops the `unchecked_copy` noindex reason on the next `import:catalogue` (products stay noindex only while they have no photo).
 
 **Next, in order:**
-1. Go-live content (#777): done on 4 Dec (see the owner decisions above). Re-run `import:catalogue` on each installation so `copyApproved` takes effect.
-2. Data follow-ups (#775): category tile icons, PoE switch specs, lens re-import, Bangla label review. Admin leftovers (#783).
-3. **Launch ops, once hosting is chosen:** deploy (#670 stack), DNS cut-over, R2 upload, catalogue load, price re-import (#67), stock count (#629), Cloudflare rate limit on search (#709), staging check that GET bodies through Cloudflare get 405 on `/auth/customer/*`.
-4. Final QA on the real stack (incl. an order with items and a shipment on the account order page), security and performance passes, launch SEO (#535).
-5. Milestone triage (owner's yes still pending): close issues whose code is merged, move non-launch items to post-launch.
+1. **Hosting** (owner arranges it). Then deploy with `docs/runbooks/deploy.md`: DNS cut-over, R2 upload of product photos (#65), **fresh catalogue import before staff edit prices or specs** (#67, the loader overwrites prices and attributes), `search:reindex`, stock count (#629, CSV upload in admin), email connector, GA4 id, Cloudflare Access, Cloudflare rate limit on search (#709).
+2. **Go-live checklist #628** (it collects every live-only check from 3–4 Dec: Rich Results, Search Console, hreflang, staging static/ISR check, maintenance mode, keyboard audit, owner sign-off of `docs/sprints/sample-content-audit.md`, one Pathao sandbox booking, GET-body 405 through Cloudflare, ZAP baseline).
+3. Before switching on online payments: #863. Before courier APIs: one sandbox booking.
+4. Finish the last ~52 product research records when the web-search budget allows; then re-import.
+5. #765 product-name normalisation together with the pre-launch re-import.
 
 **Owner inputs still needed:**
-- **Hosting choice by ~7 Dec** (main launch risk).
-- TMEBD: DNS access, legal details, policy approval (#671), distributor photo packs (#650), stock count by 9 Dec.
+- **Hosting** (owner handles; needed before 10 Dec).
+- **Security review H1 (#35):** TMEBD's raw ERP export (12-month sales/revenue) is in the public repo's history (commit 3829e06). Owner accepted the exposure when making the repo public; options are keep (default), make private, or purge history.
+- TMEBD: trade licence / TIN / BIN / DBID (#86), business mailbox and Cloudflare zone access (#85), Google account access (#538), distributor photo packs (#650), how electric/coax/telephone cable is sold (#840), native-speaker check of the Bangla (#858), stock count by 9 Dec.
+- Delete stale remote branches: `chore/32-runbooks`, `feat/214-auth`, `feat/345-orders-admin`, `feat/342-order-queue` (old ones hold flagged test passwords).
 
-**Local leftovers:** QA database `qa_check` (Postgres in docker `technova-postgres-1`, user `technova`), Redis DB 7, Meilisearch index `products`, many `.claude/worktrees/agent-*` worktrees from 3 Dec. Agents share the scratchpad, so give temp files unique prefixes.
+**Local leftovers:** many `.claude/worktrees/*` (agent worktrees, `demo` = the owner's running demo on :3200/:9200 with photos on :9300, `qa5`, `qa4-real`, `research-all`). The shared Postgres container's init-script mount may point into an agent worktree; run `pnpm services:up` once from the main checkout when no tests are running. Agents share the scratchpad, so give temp files unique prefixes.
 
-**Raw import inputs (4 Dec):** the git-ignored `data/tmebd/products_raw.tsv` and `data/tmebd/builder_attributes.csv` are **not in the main checkout**; copies exist only in older worktrees (`.claude/worktrees/s0-plan`, some `agent-*`). The attribute sheet is research and cannot be rebuilt from the ERP: copy both into the main checkout (or a backup) before cleaning up worktrees. Corrections to the sheet are in git as `clients/tmebd/import/attribute-fixes.csv` and `attributesNotFor` in `import.json` (#775).
+**Raw import inputs (4 Dec):** the git-ignored `data/tmebd/products_raw.tsv` and `data/tmebd/builder_attributes.csv` were copied into the main checkout on 4 Dec (git-ignored). The attribute sheet is research and cannot be rebuilt from the ERP: keep a backup. Corrections to the sheet are in git as `clients/tmebd/import/attribute-fixes.csv` and `attributesNotFor` in `import.json` (#775).
 
 **Status at a glance:** `python3 tools/status/status.py`.
 
