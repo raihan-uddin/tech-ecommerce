@@ -117,6 +117,9 @@ export function tailwindCss(): string {
     ["--spacing", "0.25rem"],
     ["--spacing-gutter", "var(--tn-gutter)"],
     ["--spacing-section", "var(--tn-section-gap)"],
+    // Guest track order (252:51406): the card is 800 wide. The not-found bar (252:51452) is 54 tall.
+    ["--container-track", rem(800)],
+    ["--spacing-banner", rem(54)],
   ];
   return (
     HEADER("Tailwind v4 theme") +

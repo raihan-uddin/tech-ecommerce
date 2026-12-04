@@ -1,4 +1,4 @@
-import { ButtonLink, cx } from "@technova/ui";
+import { cx } from "@technova/ui";
 import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
@@ -15,13 +15,10 @@ import {
   type ContentSlug,
 } from "../../lib/content.ts";
 import { addressLine, type BusinessSettings } from "../../lib/data/settings.ts";
-import { TRACKING_MESSAGE_KEYS } from "../../lib/orders.ts";
-import { accountsLive, routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { faqPageJsonLd } from "../../lib/structured-data.ts";
 import { ContactForm } from "./ContactForm.tsx";
 import { FaqList } from "./FaqList.tsx";
-import { TrackOrderForm } from "../track/TrackOrderForm.tsx";
 
 // Info and policy pages (#757) from the client's Markdown: F-45 Policy Page Template (252:59655),
 // side menu of the client's pages + text card. No mobile frame: phones get the card only (the
@@ -138,11 +135,9 @@ export function contentRoute(slug: ContentSlug) {
       if (slug !== "track-order") notFound();
     }
     setRequestLocale(locale);
-    const [{ values, settings }, t, tAccount, tTrack, messages] = await Promise.all([
+    const [{ values, settings }, t, messages] = await Promise.all([
       contentValues(locale),
       getTranslations({ locale, namespace: "content" }),
-      getTranslations({ locale, namespace: "account" }),
-      getTranslations({ locale, namespace: "track" }),
       getMessages({ locale }),
     ]);
     // FAQ (#527): `##` topics and `###` questions of the Markdown (parseFaq).
@@ -204,36 +199,6 @@ export function contentRoute(slug: ContentSlug) {
           </nav>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col gap-5">
-          {/* Guest order lookup (#710). The page stays static: no session is read here, and the
-              answer is fetched by the form's server action. */}
-          {slug === "track-order" ? (
-            <section className="flex flex-col gap-5 rounded-card border border-line-default bg-surface-card p-5 md:p-10">
-              <div className="flex flex-col gap-2">
-                <h1 className="text-h1 text-fg-primary">{tTrack("title")}</h1>
-                <p className="text-body-lg text-fg-secondary">{tTrack("intro")}</p>
-              </div>
-              <NextIntlClientProvider
-                messages={{
-                  track: messages.track,
-                  account: Object.fromEntries(
-                    TRACKING_MESSAGE_KEYS.map((k) => [k, messages.account[k]]),
-                  ) as unknown as typeof messages.account,
-                }}
-              >
-                <TrackOrderForm />
-              </NextIntlClientProvider>
-              {accountsLive ? (
-                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line-default pt-5">
-                  <p className="min-w-0 flex-1 text-body text-fg-secondary">
-                    {tAccount("seeOrdersText")}
-                  </p>
-                  <ButtonLink href={localePath(routes.accountOrders, locale)} variant="secondary">
-                    {tAccount("seeOrders")}
-                  </ButtonLink>
-                </div>
-              ) : null}
-            </section>
-          ) : null}
           {doc ? (
             <article
               className={cx(

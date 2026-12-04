@@ -51,24 +51,24 @@ test("a guest finds an order by number + phone: status, timeline, courier tracki
   const order = await guestOrder(request, phone);
   await page.goto("/track-order");
   const main = page.locator("main");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Track Your Order");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Track your order");
   await expect(main.getByRole("heading", { level: 1 })).toHaveCount(1);
 
   // Empty and malformed input: errors in the browser, nothing sent.
   const submit = main.getByRole("button", { name: "Track Order" });
   await submit.click();
   await expect(main.getByText("This field is required.")).toHaveCount(2);
-  const number = main.getByRole("textbox", { name: "Order number" });
+  const number = main.getByRole("textbox", { name: "Order ID" });
   await expect(number).toBeFocused();
   await number.fill("abc");
-  await main.getByRole("textbox", { name: "Mobile number" }).fill("12345");
+  await main.getByRole("textbox", { name: "Phone number" }).fill("12345");
   await submit.click();
   await expect(main.getByText("Please enter the order number in digits only.")).toBeVisible();
   await expect(main.getByText("Please enter a valid 11-digit mobile number")).toBeVisible();
 
   // Placed, not shipped yet. "#1001" and "+880…" are accepted.
   await number.fill(`#${order.display_id}`);
-  await main.getByRole("textbox", { name: "Mobile number" }).fill(`+88${phone}`);
+  await main.getByRole("textbox", { name: "Phone number" }).fill(`+88${phone}`);
   await submit.click();
   const result = main.getByTestId("track-result");
   await expect(result.getByRole("heading", { level: 2 })).toContainText(
@@ -115,8 +115,8 @@ test("a wrong phone and a wrong number get the same message; then a rate-limit m
   const order = await guestOrder(request, phone);
   await page.goto("/track-order");
   const main = page.locator("main");
-  const number = main.getByRole("textbox", { name: "Order number" });
-  const mobile = main.getByRole("textbox", { name: "Mobile number" });
+  const number = main.getByRole("textbox", { name: "Order ID" });
+  const mobile = main.getByRole("textbox", { name: "Phone number" });
   const submit = main.getByRole("button", { name: "Track Order" });
   const notFound = main.getByText(
     "We could not find an order with this order number and mobile number.",
