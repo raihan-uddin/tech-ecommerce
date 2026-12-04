@@ -1,16 +1,16 @@
 handle,parent,name_en,name_bn,research_category,icon
-cctv-camera,,CCTV Camera,সিসিটিভি ক্যামেরা,,camera
+cctv-camera,,CCTV Camera,সিসিটিভি ক্যামেরা,,eye
 ip-camera,cctv-camera,IP Camera,IP ক্যামেরা,IP Camera,camera
-hd-analog-camera,cctv-camera,HD Analog Camera,HD অ্যানালগ ক্যামেরা,HD Analog Camera,camera
-wifi-camera,cctv-camera,Wi-Fi Camera,Wi-Fi ক্যামেরা,Wi-Fi Camera,camera
-4g-solar-camera,cctv-camera,4G / Solar Camera,4G / সোলার ক্যামেরা,4G / Solar Camera,camera
-ptz-camera,cctv-camera,PTZ Camera,PTZ ক্যামেরা,PTZ Camera,camera
+hd-analog-camera,cctv-camera,HD Analog Camera,HD অ্যানালগ ক্যামেরা,HD Analog Camera,faceplate
+wifi-camera,cctv-camera,Wi-Fi Camera,Wi-Fi ক্যামেরা,Wi-Fi Camera,smartphone
+4g-solar-camera,cctv-camera,4G / Solar Camera,4G / সোলার ক্যামেরা,4G / Solar Camera,lightbulb
+ptz-camera,cctv-camera,PTZ Camera,PTZ ক্যামেরা,PTZ Camera,refresh
 recorder,,Recorder (NVR / DVR),রেকর্ডার (NVR / DVR),,film
-nvr,recorder,NVR,NVR,NVR,film
-dvr-xvr,recorder,DVR / XVR,DVR / XVR,DVR / XVR,film
+nvr,recorder,NVR,NVR,NVR,rack
+dvr-xvr,recorder,DVR / XVR,DVR / XVR,DVR / XVR,cpu
 network,,Network,নেটওয়ার্ক,,network-switch
-poe-switch,network,PoE Switch,PoE সুইচ,PoE Switch,network-switch
-network-switch,network,Network Switch,নেটওয়ার্ক সুইচ,Network Switch,network-switch
+poe-switch,network,PoE Switch,PoE সুইচ,PoE Switch,bolt
+network-switch,network,Network Switch,নেটওয়ার্ক সুইচ,Network Switch,rack
 router-wifi,network,Router & Wi-Fi,রাউটার ও Wi-Fi,Router & Wi-Fi,router
 storage,,Storage,স্টোরেজ,,hdd
 hard-disk-storage,storage,Hard Disk & Memory,হার্ডডিস্ক ও মেমোরি,Hard Disk & Storage,hdd
