@@ -12,7 +12,9 @@ test.describe("desktop", () => {
   test("header: search, cart, language switch", async ({ page }) => {
     await page.goto("/");
     const search = page.getByRole("search").filter({ visible: true });
-    await expect(search.getByRole("searchbox")).toBeVisible();
+    // The field is a combobox since it opens the suggestions panel (issue 876).
+    await expect(search.locator('input[name="q"]')).toBeVisible();
+    await expect(search.locator('input[name="q"]')).toHaveRole("combobox");
     await expect(search).toHaveAttribute("action", "/search");
     // Account link (accountsLive, #736): /account, which sends a signed-out shopper to login.
     await expect(page.getByRole("link", { name: /^Account/ })).toHaveAttribute("href", "/account");

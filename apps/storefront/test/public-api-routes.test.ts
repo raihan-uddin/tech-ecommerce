@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 // src/app/api must be named here, and the public ones must pass Caddy's pattern.
 
 /** Called by the browser: must be in Caddy's @public_api. `[id]` etc. stand for one segment. */
-const PUBLIC = ["/api/cart/summary", "/api/account/orders/[id]/invoice"];
+const PUBLIC = ["/api/cart/summary", "/api/search/suggest", "/api/account/orders/[id]/invoice"];
 /** Called over the Docker network only (the backend): must NOT be reachable through Caddy. */
 const INTERNAL = ["/api/revalidate"];
 

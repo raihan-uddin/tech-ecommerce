@@ -20,6 +20,7 @@ import { MegaMenuEscape } from "./MegaMenuEscape.tsx";
 import { CartLink } from "./CartLink.tsx";
 import { MenuButton } from "./MenuButton.tsx";
 import { SearchCategory } from "./SearchCategory.tsx";
+import { SearchSuggest } from "./SearchSuggest.tsx";
 import { SignedIn } from "./SignedIn.tsx";
 
 export type HeaderT = Awaited<ReturnType<typeof getTranslations<"header">>>;
@@ -99,15 +100,22 @@ function SearchForm({
       </label>
       <span className="flex min-w-0 flex-1 items-center gap-2 px-3.5">
         <IconSearch size={18} className="text-fg-muted" />
-        <input
+        <SearchSuggest
           id={id}
-          name="q"
-          type="search"
-          required
-          autoComplete="off"
-          enterKeyHint="search"
+          locale={locale}
+          searchPath={href(routes.search, locale)}
           placeholder={t("searchPlaceholder")}
-          className="min-h-11 w-full min-w-0 bg-transparent text-body text-fg-primary outline-none placeholder:text-fg-muted"
+          compact={!!compact}
+          labels={{
+            panel: t("suggestPanel"),
+            recent: t("suggestRecent"),
+            removeRecent: t("suggestRemove", { q: "{q}" }),
+            categories: t("suggestCategories"),
+            products: t("suggestProducts"),
+            seeAll: t("suggestSeeAll", { n: "{n}", q: "{q}" }),
+            empty: t("suggestEmpty"),
+            callForPrice: t("suggestCallForPrice"),
+          }}
         />
       </span>
       <button

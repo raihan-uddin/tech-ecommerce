@@ -23,6 +23,13 @@ export function SearchCategory({
   const ref = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     setHydrated(true);
+    // A category picked before the page finished loading wins: the DOM already holds it, and
+    // keeping the initial "" would reset it and drop `category` from the search (review of #980).
+    const early = ref.current?.value;
+    if (early) {
+      setValue(early);
+      return;
+    }
     if (!/\/search\/?$/.test(window.location.pathname)) return;
     const picked = new URLSearchParams(window.location.search).get("category");
     // Only a category the select offers; anything else means All, as on the server.
