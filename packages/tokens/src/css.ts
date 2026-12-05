@@ -144,6 +144,13 @@ export function tailwindCss(): string {
     ["--spacing-contact-aside", rem(400)],
     // Icon tile of the content pages' cards (252:58318): 42.
     ["--spacing-tile", rem(42)],
+    // Help Center (252:57421): hero 210 tall, search 640×52, topic icon tile 42.
+    ["--container-help", rem(640)],
+    ["--spacing-help-hero", rem(210)],
+    ["--spacing-help-search", rem(52)],
+    ["--spacing-help-tile", rem(42)],
+    // Policy "In short" box (252:59683) padding is 18.
+    ["--spacing-summary", rem(18)],
     // Mega menu promo tile (F-07b 252:44870): 230×174 is off the 4 px grid.
     ["--spacing-mega-promo-w", rem(230)],
     ["--spacing-mega-promo-h", rem(174)],

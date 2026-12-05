@@ -67,7 +67,13 @@ export {
   type AlertVariant,
   type EmptyStateProps,
 } from "./feedback.tsx";
-export { ToastProvider, useToast, type ToastOptions, type ToastProviderProps } from "./Toast.tsx";
+export {
+  ToastProvider,
+  useToast,
+  useOptionalToast,
+  type ToastOptions,
+  type ToastProviderProps,
+} from "./Toast.tsx";
 export { Tooltip, type TooltipProps } from "./Tooltip.tsx";
 export { Modal, Drawer, type DrawerProps } from "./overlays.tsx";
 export {

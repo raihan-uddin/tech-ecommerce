@@ -6,23 +6,66 @@ import { axeViolations } from "./helpers.ts";
 // Store API (E2E_MOCK=1), which fails for names starting "fail".
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
-test("help center links to the info pages and the FAQ", async ({ page }) => {
+test("help center links to the info pages and the FAQ", async ({ page, isMobile }) => {
   await page.goto("/help");
-  await expect(page.getByRole("heading", { level: 1, name: "Help Center" })).toBeVisible();
-  const main = page.locator("main");
+  await expect(page.getByRole("heading", { level: 1, name: "How can we help?" })).toHaveCount(1);
+  const main = page.locator("#main");
+  // Names that exist on both the desktop cards and the shorter mobile cards.
   for (const [name, href] of [
     ["Frequently asked questions", "/faq"],
-    ["How to Buy", "/how-to-buy"],
-    ["Delivery and store pickup", "/delivery"],
-    ["Returns and warranty", "/warranty"],
-    ["Contact form", "/contact"],
+    ["Payments", "/how-to-buy"],
+    ["Delivery", "/delivery"],
+    ["Warranty", "/warranty"],
+    // The way to the contact page: the form button on phones, the corporate card on desktop.
+    [isMobile ? "Contact form" : "Corporate & B2B", "/contact"],
   ] as const) {
     await expect(main.getByRole("link", { name, exact: false }).first()).toHaveAttribute(
       "href",
       href,
     );
   }
+  await main.getByRole("searchbox", { name: "Search help" }).fill("refunds");
+  await main.getByRole("searchbox", { name: "Search help" }).press("Enter");
+  await expect(page).toHaveURL(/[?&]q=refunds/);
+  await expect(main.getByText("Do you give refunds?", { exact: true })).toBeVisible();
+  await expect(main.getByText("How long does delivery take?", { exact: true })).toHaveCount(0);
   expect(await page.content()).not.toContain("{{");
+});
+
+test("help center: no cards for features that are off (package builder, offers, live chat)", async ({
+  page,
+}) => {
+  await page.goto("/help");
+  const main = page.locator("#main");
+  await expect(main.getByRole("link").first()).toBeVisible();
+  await expect(main.locator('a[href*="/package-builder"]')).toHaveCount(0);
+  await expect(main.locator('a[href*="/offers"]')).toHaveCount(0);
+  await expect(main.getByText("Package Builder", { exact: false })).toHaveCount(0);
+  await expect(main.getByText("Offers", { exact: false })).toHaveCount(0);
+  await expect(main.getByText("Live chat", { exact: false })).toHaveCount(0);
+  await expect(main.getByText("EMI", { exact: false })).toHaveCount(0);
+  await expect(main.getByRole("searchbox", { name: "Search help" })).not.toHaveAttribute(
+    "placeholder",
+    /EMI/,
+  );
+});
+
+test("help center: a search with no match says so", async ({ page }) => {
+  await page.goto("/help?q=zzqqxx");
+  const main = page.locator("#main");
+  await expect(main.getByRole("searchbox", { name: "Search help" })).toHaveValue("zzqqxx");
+  await expect(main.getByText("No answers match that search.")).toBeVisible();
+  await expect(main.locator("details")).toHaveCount(0);
+});
+
+test("/bn/help is the Bangla page, not a redirect", async ({ page }) => {
+  const response = await page.goto("/bn/help");
+  expect(response?.status()).toBe(200);
+  expect(response?.request().redirectedFrom()).toBeNull();
+  expect(new URL(page.url()).pathname).toBe("/bn/help");
+  await expect(page.locator("html")).toHaveAttribute("lang", "bn");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("কীভাবে সাহায্য করতে পারি?");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 });
 
 test("faq: accordion opens from the keyboard, all answers are in the HTML, charges from settings", async ({
