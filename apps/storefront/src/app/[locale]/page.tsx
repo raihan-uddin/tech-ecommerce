@@ -362,9 +362,10 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
       id,
       label,
       panel: more ? (
-        <div className="flex flex-col items-center gap-5">
+        // The grid keeps the section's width whatever its cards hold; only the link is centred.
+        <div className="flex flex-col gap-5">
           {grid(products)}
-          <ButtonLink href={more.href} variant="secondary">
+          <ButtonLink href={more.href} variant="secondary" className="self-center">
             {more.label}
           </ButtonLink>
         </div>
@@ -475,7 +476,9 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           locale,
           siteTheme(storefront?.theme).flags.installation,
           tFooter,
-          { kinds: TRUST_KINDS, freeOver: storefront?.delivery?.free_over },
+          // No "Free delivery over ৳X" until checkout waives the fee (#964): the setting is read
+          // again then. Until that, the strip makes the plain delivery claim.
+          { kinds: TRUST_KINDS },
         )}
       />
 

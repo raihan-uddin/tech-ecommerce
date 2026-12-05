@@ -151,6 +151,9 @@ export function tailwindCss(): string {
     ["--spacing-help-tile", rem(42)],
     // Policy "In short" box (252:59683) padding is 18.
     ["--spacing-summary", rem(18)],
+    // Mega menu promo tile (F-07b 252:44870): 230×174 is off the 4 px grid.
+    ["--spacing-mega-promo-w", rem(230)],
+    ["--spacing-mega-promo-h", rem(174)],
   ];
   return (
     HEADER("Tailwind v4 theme") +
