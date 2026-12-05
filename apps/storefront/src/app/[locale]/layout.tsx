@@ -7,6 +7,7 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import type { ReactElement } from "react";
+import { CartDrawerHost } from "../../components/cart/CartDrawer.tsx";
 import { Consent } from "../../components/consent/Consent.tsx";
 import { AppearanceSwitch } from "../../components/shell/AppearanceSwitch.tsx";
 import { Footer } from "../../components/shell/Footer.tsx";
@@ -115,6 +116,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             messages={{
               error: messages.error,
               notFound: messages.notFound,
+              // The one cart drawer (CartDrawerHost) is in this layout.
+              cart: messages.cart,
               header: {
                 cartCountOne: messages.header.cartCountOne,
                 cartCountMany: messages.header.cartCountMany,
@@ -124,6 +127,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             }}
           >
             <ToastProvider regionLabel={t("notifications")} closeLabel={t("dismiss")}>
+              <CartDrawerHost />
               <Header
                 locale={locale}
                 t={tHeader}

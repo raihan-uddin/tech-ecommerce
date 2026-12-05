@@ -3,6 +3,7 @@
 import { Button, buttonClasses, Drawer, formatPrice, useOptionalToast } from "@technova/ui";
 import { IconCheck } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
+import { usePathname } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { Link } from "../../i18n/navigation.ts";
 import {
@@ -12,6 +13,7 @@ import {
   type AddToCartState,
 } from "../../lib/actions/cart.ts";
 import { publishCart } from "../../lib/cart-summary.ts";
+import { announceAdd, subscribeAdds, type AddedState } from "../../lib/cart-drawer-bus.ts";
 import type { CartView } from "../../lib/cart-view.ts";
 import { href } from "../../lib/catalog/categories.ts";
 import { routes } from "../../lib/routes.ts";
@@ -67,6 +69,24 @@ function UndoCartButton({
  * Needs the "cart" messages in a NextIntlClientProvider.
  */
 export function CartDrawer({ state }: { state: AddToCartState }) {
+  // Each Add to Cart form only announces its add; the one drawer in the layout shows it, so several
+  // adds never stack several drawers (owner's report, 5 Dec: Close and the stepper "did nothing"
+  // because the drawer on top hid others, each with its own old copy of the cart).
+  const lastAt = useRef(0);
+  useEffect(() => {
+    if (state.status !== "added" || state.at === lastAt.current) return;
+    lastAt.current = state.at;
+    announceAdd(state);
+  }, [state]);
+  return null;
+}
+
+/**
+ * The site's only cart drawer, mounted once in the locale layout (inside the ToastProvider and a
+ * NextIntlClientProvider with the "cart" messages). It shows the newest add: answers that arrive
+ * out of order (`at` older than the one shown) only update the header count.
+ */
+export function CartDrawerHost() {
   const t = useTranslations("cart");
   const locale = useLocale();
   const toast = useOptionalToast();
@@ -74,20 +94,27 @@ export function CartDrawer({ state }: { state: AddToCartState }) {
   // The cart shown: from the add, then from each quantity change or removal in the drawer.
   const [cart, setCart] = useState<CartView | null>(null);
   const [edited, setEdited] = useState(false);
-  const lastAt = useRef(0);
-  const added = state.status === "added" ? state : null;
-  // Each add is a new state object (`at`), so a second add of the same item reopens the drawer.
-  // Guard on `lastAt` so a router refresh (which re-creates `t`) never resets an edited cart.
+  const shownAt = useRef(0);
+  const [added, setAdded] = useState<AddedState | null>(null);
+  // One "Added to cart" toast at a time: a new add replaces the previous one.
+  const dismissAdded = useRef<(() => void) | null>(null);
+  useEffect(() => subscribeAdds(setAdded), []);
+  // It lives in the layout, so it outlives a page: a link out of it (View Cart, a product)
+  // closes it, as the per-page drawer did by unmounting.
+  const pathname = usePathname();
+  useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
-    if (!added || added.at === lastAt.current) return;
-    lastAt.current = added.at;
+    if (!added || added.at <= shownAt.current) return;
+    shownAt.current = added.at;
     setCart(added.cart);
     publishCart(added.cart);
     setEdited(false);
     setOpen(true);
+    dismissAdded.current?.();
+    dismissAdded.current = null;
     if (toast && added.addedLine) {
       const line = added.addedLine;
-      toast({
+      dismissAdded.current = toast({
         variant: "success",
         tone: "dark",
         message: t("addedToast", { title: line.title }),
