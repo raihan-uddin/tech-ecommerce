@@ -16,6 +16,9 @@ export const ONLINE_PAYMENTS = {
   pp_sslcommerz_default: "sslcommerz",
   pp_bkash_default: "bkash",
 } as const;
+/** Offline provider ids (#625). COD is Medusa's built-in provider. */
+export const COD_PROVIDER = "pp_system_default";
+export const SHOWROOM_PROVIDER = "pp_showroom_default";
 export type OnlinePaymentCode = (typeof ONLINE_PAYMENTS)[keyof typeof ONLINE_PAYMENTS];
 export type PaymentCode = "cod" | "showroom" | OnlinePaymentCode;
 /** A method this storefront can show (a newer backend may offer one it does not know yet). */

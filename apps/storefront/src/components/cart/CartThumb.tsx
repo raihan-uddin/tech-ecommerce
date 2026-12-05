@@ -4,6 +4,8 @@ import Image from "next/image";
 
 const sizeClass = {
   52: "size-13",
+  // Order-detail rows (#923).
+  56: "size-14",
   64: "size-16",
   72: "size-18",
   80: "size-20",
@@ -16,15 +18,19 @@ export function CartThumb({
   src,
   size = 64,
   className,
+  card = false,
 }: {
   src?: string | undefined;
   size?: CartThumbSize;
   className?: string;
+  /** White tile (order rows). The cart keeps the page-grey tile. */
+  card?: boolean;
 }) {
   return (
     <span
       className={cx(
-        "flex shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-page",
+        "flex shrink-0 items-center justify-center overflow-hidden rounded-md",
+        card ? "bg-surface-card" : "bg-surface-page",
         sizeClass[size],
         className,
       )}

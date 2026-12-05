@@ -12,6 +12,7 @@ import { toCartView, type CartView } from "../cart-view.ts";
 import { getOnlyVariantId } from "../data/products.ts";
 import { getRegion } from "../data/regions.ts";
 import { medusa } from "../medusa.ts";
+import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
 
 // Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
@@ -97,6 +98,51 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
   // Only reached when Medusa accepted the line (stock and call-for-price are checked there), and
   // only after its answer: the checkout never opens on a cart older than this add (issue 758).
   redirect(localePath(routes.checkout, form.get("locale") === "bn" ? "bn" : "en"));
+}
+
+/** The shopper's cart if it can still take lines, else a new one (decided once, before any add). */
+async function usableCart(headers: Record<string, string>): Promise<string> {
+  const existing = (await cookies()).get(CART_COOKIE)?.value;
+  if (existing) {
+    try {
+      const { cart } = await medusa().store.cart.retrieve(existing, {}, headers);
+      if (!cart.completed_at) return existing;
+    } catch (err) {
+      // Gone (completed or deleted): start a new one. Anything else is a real failure.
+      if (!(err instanceof FetchError && err.status === 404)) throw err;
+    }
+  }
+  return newCart(headers);
+}
+
+/**
+ * Put a delivered order's lines back in the cart and open the cart. A line the backend refuses
+ * (sold out, no longer sold, call for price) is skipped and counted: the cart says how many
+ * (`?skipped=n`), and when nothing could be added the orders page says so instead.
+ */
+export async function buyAgain(form: FormData): Promise<void> {
+  const locale = form.get("locale") === "bn" ? "bn" : "en";
+  const lines = buyAgainLines(form.getAll("variant_id"), form.getAll("quantity"));
+  let added = 0;
+  if (lines.length) {
+    try {
+      const headers = await backendClientHeaders();
+      const cartId = await usableCart(headers);
+      for (const item of lines) {
+        try {
+          await medusa().store.cart.createLineItem(cartId, item, {}, headers);
+          added++;
+        } catch (err) {
+          console.error("buy again line skipped", err);
+        }
+      }
+    } catch (err) {
+      console.error("buy again failed", err);
+    }
+  }
+  if (!added) redirect(`${localePath(routes.accountOrders, locale)}?again=failed`);
+  const skipped = lines.length - added;
+  redirect(`${localePath(routes.cart, locale)}${skipped ? `?skipped=${skipped}` : ""}`);
 }
 
 async function lineCall(

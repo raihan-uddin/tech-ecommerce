@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addressLabel,
   addressText,
   storedAddressText,
   parseAddress,
@@ -139,6 +140,9 @@ describe("Medusa mapping", () => {
       address_name: "warehouse",
     });
     expect(saved).toMatchObject({ name: "Rahim Ahmed", label: "other", isDefault: false });
+    expect(addressLabel("Home")).toBe("home");
+    expect(addressLabel(" Office ")).toBe("office");
+    expect(addressLabel("HOME")).toBe("home");
     expect(saved.division).toBeUndefined();
     expect(addressText(saved, "bn")).toBe("House 1, Somewhere, Elsewhere");
   });

@@ -44,8 +44,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("title"), robots: { index: false, follow: false } };
 }
 
-export default async function CartPage({ params }: Props) {
+export default async function CartPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
+  // "Buy again" (#922) reports the order lines the backend refused.
+  const skippedRaw = (await searchParams).skipped;
+  const skipped = Number(Array.isArray(skippedRaw) ? skippedRaw[0] : skippedRaw);
+  const againSkipped = Number.isInteger(skipped) && skipped > 0 && skipped < 1000 ? skipped : 0;
   setRequestLocale(locale);
   const [t, tCommon, tCategory, raw, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "cart" }),
@@ -134,6 +138,9 @@ export default async function CartPage({ params }: Props) {
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_--spacing(88)] xl:grid-cols-[1fr_--spacing(95)]">
         <section aria-label={t("heading")} className="flex flex-col gap-4">
           {blocked ? <Alert variant="error">{t("blocked")}</Alert> : null}
+          {againSkipped ? (
+            <Alert variant="warning">{t("againSkipped", { count: againSkipped })}</Alert>
+          ) : null}
           <div className="overflow-hidden rounded-card border border-line-default bg-surface-card">
             <div
               aria-hidden
