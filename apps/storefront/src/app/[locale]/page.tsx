@@ -475,7 +475,9 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           locale,
           siteTheme(storefront?.theme).flags.installation,
           tFooter,
-          { kinds: TRUST_KINDS, freeOver: storefront?.delivery?.free_over },
+          // No "Free delivery over ৳X" until checkout waives the fee (#964): the setting is read
+          // again then. Until that, the strip makes the plain delivery claim.
+          { kinds: TRUST_KINDS },
         )}
       />
 
