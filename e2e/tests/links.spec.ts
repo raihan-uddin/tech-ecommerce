@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage } from "./helpers.ts";
+import { addFromProductPage, expectNoPlaceholders } from "./helpers.ts";
 
 // No dead ends (#757): every link in the header, top bar, mobile menu, bottom bar and footer, and
 // the checkout's terms / privacy links, resolves (EN and /bn, desktop and mobile). Info pages are
@@ -55,7 +55,7 @@ test("info page: heading, canonical, indexable with hreflang, Bangla text at /bn
   await page.goto("/bn/terms");
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("শর্তাবলি");
-  expect(await page.locator("body").innerText()).not.toContain("{{");
+  await expectNoPlaceholders(page);
 });
 
 test("contact page: details come from admin settings", async ({ page }) => {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 /** The dashboard H1 for this hour in Asia/Dhaka. */
 export function accountGreeting(
@@ -113,4 +113,22 @@ export async function axeViolations(page: Page): Promise<AxeViolation[]> {
       nodes: v.nodes.slice(0, 5).map((n) => n.target.join(" ")),
     }));
   });
+}
+
+/**
+ * No unfilled {{placeholder}} where a shopper or a search engine sees it: the rendered body, the
+ * title, and the description and Open Graph tags. (The page source also carries the intl messages,
+ * whose ICU plurals contain "{{n}", so it is not checked whole.)
+ */
+export async function expectNoPlaceholders(page: Page): Promise<void> {
+  const head = await page.evaluate(() => [
+    document.title,
+    ...[
+      'meta[name="description"]',
+      'meta[property="og:title"]',
+      'meta[property="og:description"]',
+    ].map((sel) => document.querySelector(sel)?.getAttribute("content") ?? ""),
+  ]);
+  const body = await page.locator("body").innerText();
+  for (const text of [...head, body]) expect(text).not.toContain("{{");
 }

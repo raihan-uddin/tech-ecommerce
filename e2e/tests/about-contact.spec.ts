@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectNoPlaceholders } from "./helpers.ts";
 
 // About and Contact (#929, Figma 252:57897 and 252:58318) on the mock Store API: the Figma hero
 // and cards, with the client's own Markdown printed in full under them. The mock's settings have
@@ -62,7 +63,7 @@ for (const c of [
     await expect(details).toContainText("DBID: DBID-0000");
     // A setting with no value prints no line.
     await expect(details).not.toContainText("BIN");
-    expect(await page.locator("body").innerText()).not.toContain("{{");
+    await expectNoPlaceholders(page);
   });
 }
 
@@ -90,5 +91,5 @@ test("/about: one h1 from settings, the client's whole text, nothing invented", 
   for (const claim of ["Manufacturer", "Ask us"]) {
     await expect(main.getByText(claim, { exact: true })).toHaveCount(0);
   }
-  expect(await page.locator("body").innerText()).not.toContain("{{");
+  await expectNoPlaceholders(page);
 });
