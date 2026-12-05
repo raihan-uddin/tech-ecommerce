@@ -61,8 +61,49 @@ export const clientSchema = z.strictObject({
   // Home page content kept in the client config until the CMS (Payload) holds it (issue 140).
   home: z
     .strictObject({
-      /** Up to 3 promo banners; each links to a category of the catalogue by handle. */
+      /**
+       * Up to 3 promo banners; each links to a category of the catalogue by handle and shows a
+       * product photo from it. `tone`: Figma's campaign gradient (198:241); by position if unset.
+       */
       promoBanners: z
+        .array(
+          z.strictObject({
+            category: z.string().regex(/^[a-z0-9-]+$/),
+            eyebrow: l10nText.optional(),
+            title: l10nText,
+            cta: l10nText,
+            tone: z.enum(["orange", "teal", "purple"]).optional(),
+          }),
+        )
+        .max(3)
+        .default([]),
+      /** Subtitle under "Featured Products" (198:216); shown only when staff flagged products. */
+      featuredSubtitle: l10nText.optional(),
+      /**
+       * Hero A slides (Figma 198:8), up to 4, one slide tab each (198:20). Each promotes a category
+       * of the catalogue by handle; its product photo and "Starting" price come from that category.
+       * `secondary` is the outlined second button: a path on this site.
+       */
+      heroSlides: z
+        .array(
+          z.strictObject({
+            category: z.string().regex(/^[a-z0-9-]+$/),
+            tab: l10nText,
+            eyebrow: l10nText.optional(),
+            title: l10nText,
+            subtitle: l10nText.optional(),
+            /** After the price: "per camera · 2MP and 4MP" (198:15). */
+            priceNote: l10nText.optional(),
+            cta: l10nText,
+            secondary: z
+              .strictObject({ label: l10nText, path: z.string().regex(/^\/[a-z0-9/-]*$/) })
+              .optional(),
+          }),
+        )
+        .max(4)
+        .default([]),
+      /** The two side banners next to the slider (198:33), each with a category's product photo. */
+      heroBanners: z
         .array(
           z.strictObject({
             category: z.string().regex(/^[a-z0-9-]+$/),
@@ -71,10 +112,10 @@ export const clientSchema = z.strictObject({
             cta: l10nText,
           }),
         )
-        .max(3)
+        .max(2)
         .default([]),
     })
-    .default({ promoBanners: [] }),
+    .default({ promoBanners: [], heroSlides: [], heroBanners: [] }),
   seed: z.strictObject({
     contact: z.strictObject({
       phone: z.string().min(1),
@@ -106,6 +147,14 @@ export const clientSchema = z.strictObject({
       .default({}),
     social: z.record(z.string(), z.url()).default({}),
     analytics: z.record(z.string(), z.string()).default({}),
+    /** Service promises the shop makes; the storefront mentions returns only with a policy. */
+    support: z
+      .strictObject({
+        returnPolicySummary: l10nText.optional(),
+        returnPeriodDays: z.number().int().min(1).max(365).optional(),
+        surveyArea: l10nText.optional(),
+      })
+      .default({}),
   }),
 });
 

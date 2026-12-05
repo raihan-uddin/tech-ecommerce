@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cx } from "./cx.ts";
+import { IconCheck } from "./icons/generated.tsx";
 
 /**
  * Launch stock states (owner decision 3 Dec 2026): In stock, Low, Out of stock.
@@ -14,21 +15,40 @@ const tone: Record<StockState, string> = {
   out_of_stock: "text-status-danger-text",
 };
 
+const soft: Record<StockState, string> = {
+  in_stock: "bg-status-success-soft",
+  low_stock: "bg-status-warning-soft",
+  out_of_stock: "bg-status-danger-soft",
+};
+
 export interface StockBadgeProps {
   state: StockState;
+  /** "line" (default): dot + text, as on cards. "chip": the filled product-page chip (198:3367). */
+  variant?: "line" | "chip";
   /** Translated text, e.g. "In stock" / "স্টকে আছে", "Only 2 left — order soon". Required: no English defaults. */
   children: ReactNode;
   className?: string;
 }
 
 /** Stock line with a coloured dot (S-01 235:9416). Colour is never the only signal: the text says the state. */
-export function StockBadge({ state, children, className }: StockBadgeProps) {
+export function StockBadge({ state, variant = "line", children, className }: StockBadgeProps) {
+  const chip = variant === "chip";
   return (
     <span
-      className={cx("inline-flex items-center gap-1.5 text-caption", tone[state], className)}
+      className={cx(
+        "inline-flex items-center text-caption",
+        chip ? "gap-1 rounded-badge px-2 py-0.75 font-semibold" : "gap-1.5",
+        chip && soft[state],
+        tone[state],
+        className,
+      )}
       data-stock={state}
     >
-      <span aria-hidden className="size-2 shrink-0 rounded-full bg-current" />
+      {chip && state === "in_stock" ? (
+        <IconCheck size={12} className="shrink-0" />
+      ) : (
+        <span aria-hidden className="size-2 shrink-0 rounded-full bg-current" />
+      )}
       <span>{children}</span>
     </span>
   );

@@ -1,9 +1,15 @@
 import "server-only";
 import { applyListing, type ListingState } from "./catalog/listing.ts";
 import {
+  CATEGORY_FACET,
   facetQueries,
+  lowestPrice,
+  lowestPriceQueries,
   NO_FILTERS,
+  PRICE_FACET,
+  priceBounds,
   searchBody,
+  STOCK_FACET,
   toIndexResult,
   type IndexQuery,
   type IndexResult,
@@ -11,6 +17,8 @@ import {
 } from "./catalog/meili.ts";
 import { toCardProduct, type ProductRecord } from "./catalog/products.ts";
 import { listProducts, searchProductsByText } from "./data/products.ts";
+import { SAFETY_REVALIDATE_SECONDS } from "./data/store.ts";
+import { tags } from "./data/tags.ts";
 import { serverEnv } from "./env.ts";
 
 // Search and category listings (ADR 0007, modules-and-apis §2.1): the storefront server queries
@@ -37,6 +45,8 @@ export function parseQuery(raw: string | string[] | undefined): string {
   return (q ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY);
 }
 
+let warnedNoIndex = false;
+
 /** One index query, or null when Meilisearch is not configured or fails (logged). */
 async function queryIndex(query: IndexQuery): Promise<IndexResult | null> {
   const {
@@ -44,7 +54,17 @@ async function queryIndex(query: IndexQuery): Promise<IndexResult | null> {
     MEILISEARCH_SEARCH_KEY: key,
     MEILISEARCH_INDEX: indexUid,
   } = serverEnv();
-  if (!host || !key) return null;
+  if (!host || !key) {
+    // Without the index, listings have no facet filters, price range or counts (issue 887).
+    if (!warnedNoIndex) {
+      warnedNoIndex = true;
+      console.warn(
+        "MEILISEARCH_HOST or MEILISEARCH_SEARCH_KEY is not set: listings and search use the " +
+          "Store API fallback, without facet filters",
+      );
+    }
+    return null;
+  }
   try {
     // Main query + one facet-only query per applied facet group (disjunctive counts).
     const extra = facetQueries(query);
@@ -66,10 +86,51 @@ async function queryIndex(query: IndexQuery): Promise<IndexResult | null> {
     extra.forEach((e, i) => {
       const counts = results[i + 1]?.facetDistribution?.[e.facet];
       if (counts) result.facets[e.facet] = counts;
+      if (e.facet === CATEGORY_FACET && typeof results[i + 1]?.totalHits === "number") {
+        result.allTotal = results[i + 1]!.totalHits!;
+      }
+      if (e.facet === PRICE_FACET) {
+        result.priceBounds = priceBounds(results[i + 1]?.facetStats?.[PRICE_FACET]);
+      }
     });
     return result;
   } catch (err) {
     console.error("meilisearch query failed, using the Store API fallback", err);
+    return null;
+  }
+}
+
+/**
+ * The exact lowest price a shopper can pay now in each category (home hero "Starting ৳X"), by
+ * handle: one /multi-search for all of them. null when Meilisearch is not configured or fails;
+ * a category without a buyable product maps to null. Cached like listings (tag `listing`), so
+ * the home page stays static.
+ */
+export async function lowestPrices(
+  handles: readonly string[],
+): Promise<Map<string, number | null> | null> {
+  const {
+    MEILISEARCH_HOST: host,
+    MEILISEARCH_SEARCH_KEY: key,
+    MEILISEARCH_INDEX: indexUid,
+  } = serverEnv();
+  if (!host || !key || !handles.length) return null;
+  try {
+    const res = await fetch(`${host.replace(/\/$/, "")}/multi-search`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify({ queries: lowestPriceQueries(handles, indexUid) }),
+      cache: "force-cache",
+      next: { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const { results } = (await res.json()) as {
+      results: { hits: { price?: number | null; per_metre?: boolean }[] }[];
+    };
+    return new Map(handles.map((h, i) => [h, lowestPrice(results[i]?.hits ?? [])]));
+  } catch (err) {
+    console.error("meilisearch lowest-price query failed, using the Store API scan", err);
     return null;
   }
 }
@@ -89,12 +150,17 @@ export async function searchProducts(
     q,
     state,
     filters,
-    facets: ["brand_handle"],
+    facets: ["brand_handle", STOCK_FACET, PRICE_FACET, CATEGORY_FACET],
     ...(category ? { category: category.handle } : {}),
   });
   if (hit) return { ...hit, indexed: true };
   const products = await searchProductsByText(q, MAX_MATCHES, category?.ids);
-  return { ...applyListing(products.map(toCardProduct), state), facets: {}, indexed: false };
+  return {
+    ...applyListing(products.map(toCardProduct), state),
+    facets: {},
+    priceBounds: null,
+    indexed: false,
+  };
 }
 
 /** Fallback: every product of the categories (all products without them), one brand if given. */
@@ -134,13 +200,14 @@ export async function listCategory(input: {
     category: input.handle,
     filters: input.brand ? { ...input.filters, brands: [input.brand] } : input.filters,
     numericAttrs: input.numericAttrs,
-    facets: ["brand_handle", ...input.attrKeys.map((k) => `attrs.${k}`)],
+    facets: ["brand_handle", STOCK_FACET, PRICE_FACET, ...input.attrKeys.map((k) => `attrs.${k}`)],
   });
   if (hit) return { ...hit, indexed: true };
   const products = await loadProducts(input.categoryIds, input.brand);
   return {
     ...applyListing(products.map(toCardProduct), input.state),
     facets: {},
+    priceBounds: null,
     indexed: false,
   };
 }
@@ -150,5 +217,10 @@ export async function listBrand(handle: string, state: ListingState): Promise<Li
   const hit = await queryIndex({ state, filters: { brands: [handle], attrs: {} }, facets: [] });
   if (hit) return { ...hit, indexed: true };
   const products = await loadProducts(undefined, handle);
-  return { ...applyListing(products.map(toCardProduct), state), facets: {}, indexed: false };
+  return {
+    ...applyListing(products.map(toCardProduct), state),
+    facets: {},
+    priceBounds: null,
+    indexed: false,
+  };
 }

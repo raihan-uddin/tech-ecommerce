@@ -15,21 +15,21 @@ const tree: [string, string, string | null, Record<string, unknown> | null][] = 
     "cctv-camera",
     "CCTV Camera",
     null,
-    { icon: "camera", featured: true, name_bn: "সিসিটিভি ক্যামেরা" },
+    { icon: "eye", featured: true, name_bn: "সিসিটিভি ক্যামেরা" },
   ],
   ["ip-camera", "IP Camera", "cctv-camera", { icon: "camera", featured: true }],
-  ["hd-analog-camera", "HD Analog Camera", "cctv-camera", { icon: "camera", featured: true }],
-  ["wifi-camera", "Wi-Fi Camera", "cctv-camera", { icon: "router", featured: true }],
+  ["hd-analog-camera", "HD Analog Camera", "cctv-camera", { icon: "faceplate", featured: true }],
+  ["wifi-camera", "Wi-Fi Camera", "cctv-camera", { icon: "smartphone", featured: true }],
   [
     "recorder",
     "Recorder (NVR / DVR)",
     null,
-    { icon: "hdd", featured: true, name_bn: "রেকর্ডার (NVR / DVR)" },
+    { icon: "film", featured: true, name_bn: "রেকর্ডার (NVR / DVR)" },
   ],
-  ["nvr", "NVR", "recorder", { icon: "hdd", featured: true }],
+  ["nvr", "NVR", "recorder", { icon: "rack", featured: true }],
   ["dvr-xvr", "DVR / XVR", "recorder", null],
   ["network", "Network", null, { icon: "network-switch", name_bn: "নেটওয়ার্ক" }],
-  ["poe-switch", "PoE Switch", "network", { icon: "network-switch", featured: true }],
+  ["poe-switch", "PoE Switch", "network", { icon: "bolt", featured: true }],
   ["storage", "Storage", null, { icon: "hdd", name_bn: "স্টোরেজ" }],
   ["hard-disk-storage", "Hard Disk & Memory", "storage", null],
   ["power", "Power", null, { icon: "ups", name_bn: "পাওয়ার" }],
@@ -52,6 +52,11 @@ export const categories: Cat[] = tree.map(([handle, name, parent, metadata], i) 
   handle,
   parent_category_id: parent ? `pcat_${parent}` : null,
   rank: i,
+  // The client's intro on the listing (long enough to be cut to one line on desktop).
+  description:
+    handle === "cctv-camera"
+      ? "Sample intro for the mock store: HD analog, IP and Wi-Fi cameras for homes, shops, offices and factories, with recorders, hard disks, PoE switches and cable to match. Compare models by resolution, lens and night vision, then order online or visit the showroom."
+      : null,
   metadata,
 }));
 
@@ -138,11 +143,15 @@ export const products = Array.from({ length: 36 }, (_, i) => {
  * from admin Integrations (#549; a test id, so the cookie banner shows).
  */
 export const storefront = {
-  delivery: { inside_dhaka: 60, outside_dhaka: 120, pickup: 0 },
+  // free_over: proposed field (issue 880), free delivery on orders over ৳5,000 (owner, 4 Dec).
+  delivery: { inside_dhaka: 60, outside_dhaka: 120, pickup: 0, free_over: 5000 },
   analytics: { ga4_measurement_id: "G-TEST000001" },
   demand: { notify_me: true, product_requests: true },
   // 0 %: the shop charges no VAT, so no page mentions VAT (issue 627).
   tax: { vat_rate_pct: 0, prices_include_tax: true },
+  // Proposed field (issue 885): online methods switched on, for the footer's payment marks.
+  payment_marks: ["bkash", "nagad", "visa", "mastercard"],
+  payment_gateway: "SSLCOMMERZ",
 };
 
 export const settings = {
@@ -164,6 +173,15 @@ export const settings = {
     { day: "sat", open: "10:00", close: "20:00" },
     { day: "fri", closed: true },
   ],
-  social: { facebook: "https://facebook.example.com/sample" },
+  support: {
+    return_policy_summary: { en: "7-day replacement policy", bn: "7 দিনের রিপ্লেসমেন্ট পলিসি" },
+    return_period_days: 7,
+    survey_area: { en: "Dhaka city & nearby", bn: "ঢাকা শহর ও আশপাশে" },
+  },
+  social: {
+    facebook: "https://facebook.example.com/sample",
+    youtube: "https://youtube.example.com/sample",
+    instagram: "https://instagram.example.com/sample",
+  },
   legal: { trade_licence: "TRAD/0000", tin: "000000000000", bin: "", dbid: "DBID-0000" },
 };

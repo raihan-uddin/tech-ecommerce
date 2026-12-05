@@ -32,8 +32,10 @@ export interface ProductRecord {
 /** What a product card shows. */
 export interface CardProduct {
   id: string;
-  /** First variant (launch products have one), for one-tap Add in lists. */
+  /** The variant, only when the product has exactly one: one-tap Add in lists never guesses. */
   variantId?: string;
+  /** Several variants: the card links to the product page ("Choose Options") instead of adding. */
+  hasOptions?: boolean;
   /** Locale-free product URL: "/{handle}" (technical-seo-spec §2, one URL per product). */
   path: string;
   title: string;
@@ -52,6 +54,8 @@ export interface CardProduct {
   noindex: boolean;
   /** Sold by the metre (`metadata.unit = "m"`): the price is per metre, as on the product page. */
   perMetre: boolean;
+  /** Has a warranty (`metadata.warranty` months > 0): the card says "In stock · official warranty". */
+  warranty?: boolean;
   /** `metadata.featured`: picked for home Featured in admin. */
   featured: boolean;
   createdAt: string;
@@ -135,7 +139,8 @@ export function toCardProduct(p: ProductRecord): CardProduct {
   const callForPrice = variants.some((v) => v.price_info?.call_for_price === true) || !cheapest;
   return {
     id: p.id,
-    ...(variants[0]?.id ? { variantId: variants[0].id } : {}),
+    ...(variants.length === 1 && variants[0]!.id ? { variantId: variants[0]!.id } : {}),
+    ...(variants.length > 1 ? { hasOptions: true } : {}),
     path: `/${p.handle}`,
     title: p.title,
     image: productPhoto(p),
@@ -148,6 +153,7 @@ export function toCardProduct(p: ProductRecord): CardProduct {
     specs,
     noindex: meta.seo_noindex === true,
     perMetre: meta.unit === "m",
+    ...(Number(meta.warranty) > 0 ? { warranty: true } : {}),
     featured: meta.featured === true,
     createdAt: p.created_at ?? "",
   };
@@ -173,11 +179,16 @@ export function featured(list: readonly CardProduct[], limit: number): CardProdu
 }
 
 /**
- * Home "New arrivals" tab (issue 143): the newest indexable products that can be bought now
- * (out of stock is left out). `list` is expected newest first.
+ * The featured row's subtitle (Figma 198:216, issue 881): only when a product in the row was
+ * flagged `featured` by staff, so "hand-picked" is true. `preset` (client.json
+ * `home.featuredSubtitle`) wins over the neutral `fallback`.
  */
-export function newArrivals(list: readonly CardProduct[], limit: number): CardProduct[] {
-  return list.filter((p) => !p.noindex && p.stock !== "out_of_stock").slice(0, limit);
+export function featuredSubtitle(
+  row: readonly CardProduct[],
+  preset: string | undefined,
+  fallback: string,
+): string | undefined {
+  return row.some((p) => p.featured) ? preset || fallback : undefined;
 }
 
 /** A home category tab: indexable products of the category, in stock first, given order kept. */

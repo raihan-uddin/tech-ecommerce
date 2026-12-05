@@ -24,6 +24,25 @@ describe("Breadcrumb", () => {
     expect(screen.getByText("Uniview IPC3612LB")).toHaveAttribute("aria-current", "page");
     expect(await axeViolations(container)).toEqual([]);
   });
+  it('home="icon": the first crumb is the icon alone, still a link named by its label', async () => {
+    const { container } = render(
+      <Breadcrumb
+        label="Breadcrumb"
+        home="icon"
+        items={[
+          { label: "Home", href: "/" },
+          { label: "IP Camera", href: "/c/ip-camera" },
+        ]}
+      />,
+    );
+    const home = screen.getByRole("link", { name: "Home" });
+    expect(home).toHaveAttribute("href", "/");
+    expect(home.querySelector("svg")).not.toBeNull();
+    expect(home.querySelector(".sr-only")).toHaveTextContent("Home");
+    // One icon and one separator: none before the icon-only crumb.
+    expect(container.querySelectorAll("svg")).toHaveLength(2);
+    expect(await axeViolations(container)).toEqual([]);
+  });
 });
 
 describe("Pagination", () => {
@@ -115,6 +134,34 @@ describe("Tabs (WAI-ARIA tabs pattern)", () => {
     await user.keyboard("{ArrowRight}");
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     expect(await axeViolations(container)).toEqual([]);
+  });
+});
+
+describe('Tabs variant="card" (product page, 198:3466)', () => {
+  it("is a filled pill for the selected tab, with a widened hit area instead of a 44 px box", async () => {
+    render(
+      <Tabs
+        variant="card"
+        label="Product details"
+        items={[
+          { id: "a", label: "Specification", panel: "A" },
+          { id: "b", label: "Description", panel: "B" },
+        ]}
+      />,
+    );
+    const [first, second] = screen.getAllByRole("tab");
+    expect(first!.className).toContain("bg-brand-primary");
+    expect(first!.className).toContain("tap-target");
+    expect(first!.className).not.toContain("min-h-11");
+    expect(second!.className).toContain("text-fg-secondary");
+    expect(screen.getByRole("tablist").className).toContain("md:rounded-card");
+    // Same keyboard pattern as the other variants: ArrowRight selects the next tab.
+    const user = userEvent.setup();
+    first!.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(second).toHaveAttribute("aria-selected", "true");
+    expect(second!.className).toContain("bg-brand-primary");
+    expect(first).toHaveAttribute("aria-selected", "false");
   });
 });
 

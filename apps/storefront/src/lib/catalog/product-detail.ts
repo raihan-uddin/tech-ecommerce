@@ -59,6 +59,8 @@ export interface ProductDetail {
   images: string[];
   features: string[];
   specs: SpecRow[];
+  /** `metadata.key_specs` as text (English): compared with similar products (`sharedSpecs`). */
+  keySpecs: Record<string, string>;
   /** The variant the buy box adds to the cart (launch products have one variant). */
   variantId: string | null;
   /** Cash price; null = call for price. */
@@ -170,6 +172,55 @@ export function specRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
   return rows;
 }
 
+/** `metadata.key_specs` as text: label -> value, text and number values only. */
+export function keySpecs(p: Pick<ProductRecord, "metadata">): Record<string, string> {
+  const raw = p.metadata?.key_specs;
+  if (!raw || typeof raw !== "object") return {};
+  return Object.fromEntries(
+    Object.entries(raw as Record<string, unknown>)
+      .filter(([, v]) => (typeof v === "string" && v.trim()) || typeof v === "number")
+      .map(([k, v]) => [k, String(v).trim()]),
+  );
+}
+
+/**
+ * What two products really share, for the reason line under a similar product (S-02 235:10532):
+ * the key specs that both have with the same value, in the first product's order. A plain "Yes"
+ * prints as its label ("PoE"), a bare number with its label ("Channels 8"), anything else as the
+ * value ("2MP"). "No" is not a reason. Nothing shared = an empty list, and no line is shown.
+ */
+export function sharedSpecs(
+  a: Record<string, string>,
+  b: Record<string, string>,
+  limit: number,
+): string[] {
+  const same = (x: string, y: string | undefined) => x.toLowerCase() === y?.toLowerCase();
+  return Object.entries(a)
+    .filter(([label, value]) => same(value, b[label]) && !same(value, "no"))
+    .map(([label, value]) =>
+      same(value, "yes") ? label : /^[\d.]+$/.test(value) ? `${label} ${value}` : value,
+    )
+    .slice(0, limit);
+}
+
+/**
+ * The green line under a similar product, or null when the two share nothing: "Same brand" when
+ * the brand is the same, then the shared key specs ("Same brand · 2MP"); without the brand,
+ * "Same 2MP · 2.8 mm". `text` carries the two translated phrases.
+ */
+export function similarReason(
+  self: Pick<ProductDetail, "brand" | "keySpecs">,
+  other: Pick<ProductRecord, "brand" | "metadata">,
+  limit: number,
+  text: { sameBrand: string; sameSpecs: (specs: string) => string },
+): string | null {
+  const specs = sharedSpecs(self.keySpecs, keySpecs(other), limit);
+  if (self.brand && other.brand?.handle === self.brand.handle) {
+    return [text.sameBrand, ...specs].join(" · ");
+  }
+  return specs.length ? text.sameSpecs(specs.join(" · ")) : null;
+}
+
 export function toProductDetail(p: ProductDetailRecord, locale: Locale): ProductDetail {
   const card = toCardProduct(p);
   const meta = p.metadata ?? {};
@@ -197,6 +248,7 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
       ? meta.features.filter((f) => typeof f === "string")
       : [],
     specs: specRows(p, locale),
+    keySpecs: keySpecs(p),
     variantId: variant?.id ?? null,
     price: card.price,
     ...(card.price !== null && typeof cardAmount === "number" && cardAmount > card.price

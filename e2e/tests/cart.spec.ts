@@ -237,3 +237,27 @@ test("header cart: count after add, quantity change, remove and reload; subtotal
   await expect(page.getByTestId("cart-count")).toHaveCount(0);
   await expect(named("Cart").first()).toBeVisible();
 });
+
+// Issue 873: every card that can be bought has its own Add to Cart; no hover or Quick view needed.
+test("listing card: Add to Cart opens the drawer with that product; none on unbuyable cards", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/cctv-camera/ip-camera?limit=60");
+  const grid = page.getByTestId("product-grid");
+  const card = grid.locator("li", { hasText: "Uniview IPC2101-3MP IP Camera" });
+  const add = card.getByRole("button", { name: "Add to Cart: Uniview IPC2101-3MP IP Camera" });
+  await expect(add.getByText(isMobile ? "Add" : "Add to Cart", { exact: true })).toBeVisible();
+  await add.click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByRole("link", { name: "Uniview IPC2101-3MP IP Camera" })).toBeVisible();
+  await expect(page.getByTestId("cart-count").first()).toHaveAttribute("data-count", "1");
+  // Out of stock and call for price: the backend would refuse them, so no button.
+  await expect(grid.locator('li[data-stock="out_of_stock"]').first()).toBeVisible();
+  await expect(
+    grid.locator('li[data-stock="out_of_stock"]').getByRole("button", { name: /^Add/ }),
+  ).toHaveCount(0);
+  await expect(
+    grid.locator("li", { hasText: "Call for price" }).getByRole("button", { name: /^Add/ }),
+  ).toHaveCount(0);
+});

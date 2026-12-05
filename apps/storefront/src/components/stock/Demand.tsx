@@ -3,7 +3,7 @@
 import { Alert, Button, Checkbox, Input, Modal, PhoneInput, type ButtonProps } from "@technova/ui";
 import { IconBell, IconCheck, IconPackage } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
-import { useActionState, useId, useRef, useState, type ReactNode } from "react";
+import { useActionState, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/demand.ts";
 import type { FieldError } from "../../lib/demand.ts";
 import { StickyBuyBar, type StickyProduct } from "../product/StickyBuyBar.tsx";
@@ -98,108 +98,169 @@ export interface RequestProductProps {
   alsoNotify?: boolean;
 }
 
-/** Request this product form (S-03), with the validation (S-06 #4) and sent (S-06 #3) states. */
+/**
+ * Request this product form (S-03 235:10553), with the validation (S-06 #4) and sent (S-06 #3)
+ * states. `firstField` is the field the dialog focuses when it opens.
+ */
 function RequestForm({
   variantId,
   product,
   productText,
   alsoNotify = true,
+  firstField,
   onDone,
-}: RequestProductProps & { onDone: () => void }) {
+}: RequestProductProps & { firstField: RefObject<HTMLInputElement | null>; onDone: () => void }) {
   const t = useTranslations("stock");
   const err = useErrorText();
   const [state, action, pending] = useActionState(requestProduct, IDLE);
-  if (state.status === "sent") {
-    return (
-      <div className="flex flex-col items-center gap-3 py-4 text-center" role="status">
-        <span className="inline-flex size-12 items-center justify-center rounded-full bg-status-success-soft text-status-success-text">
-          <IconCheck size={24} />
-        </span>
-        <p className="text-h3 text-fg-primary">{t("requestSent")}</p>
-        <p className="text-body text-fg-secondary">{t("requestSentText")}</p>
-        <Button variant="secondary" onClick={onDone}>
-          {t("keepShopping")}
-        </Button>
-      </div>
-    );
-  }
+  const sent = state.status === "sent";
   return (
-    <form action={action} noValidate className="flex flex-col gap-4">
-      <HiddenFields />
-      {product ? (
-        <div className="flex items-center gap-3 rounded-card bg-surface-page p-3">
-          {product.image ? (
-            <span className="size-13 shrink-0 overflow-hidden rounded-md border border-line-default bg-surface-card">
-              {product.image}
+    <>
+      {/* Always there, so the result is announced when it arrives. */}
+      <div role="status">
+        {sent ? (
+          <div className="flex flex-col items-center gap-2.5 py-4 text-center">
+            <span className="inline-flex size-12 items-center justify-center rounded-full bg-status-success-soft text-status-success-text">
+              <IconCheck size={24} />
             </span>
-          ) : null}
-          <span className="flex min-w-0 flex-col">
-            <span lang="en" className="truncate text-body font-semibold text-fg-primary">
-              {product.title}
-            </span>
-            {product.lastPrice ? (
-              <span className="text-caption font-medium text-status-danger-text">
-                {product.lastPrice}
-              </span>
-            ) : null}
-          </span>
-        </div>
-      ) : null}
-      {variantId ? (
-        <input type="hidden" name="variant_id" value={variantId} />
-      ) : (
-        <Input
-          name="product_text"
-          required
-          defaultValue={productText}
-          label={t("productName")}
-          error={err(state, "product_text")}
-        />
-      )}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Input
-          name="quantity"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          defaultValue={1}
-          required
-          label={t("quantity")}
-          error={err(state, "quantity")}
-        />
-        <Input name="needed_by" type="date" label={t("neededBy")} />
-        <Input
-          name="name"
-          autoComplete="name"
-          required
-          label={t("name")}
-          error={err(state, "name")}
-        />
-        <PhoneInput name="phone" required label={t("phone")} error={err(state, "phone")} />
-        <Input
-          name="email"
-          type="email"
-          autoComplete="email"
-          label={t("emailOptional")}
-          error={err(state, "email")}
-        />
-        <Input name="company" autoComplete="organization" label={t("company")} />
+            <p className="text-h3 leading-6.25 font-bold text-fg-primary">{t("requestSent")}</p>
+            <p className="text-body text-fg-secondary">
+              {state.phone ? t("requestSentCall", { phone: state.phone }) : t("requestSentText")}
+            </p>
+            <Button variant="secondary" size="cta" onClick={onDone}>
+              {t("keepShopping")}
+            </Button>
+          </div>
+        ) : null}
       </div>
-      <Input name="note" label={t("note")} placeholder={t("notePlaceholder")} />
-      {variantId && alsoNotify ? (
-        <Checkbox name="also_notify" value="1" label={t("alsoNotify")} />
-      ) : null}
-      {state.status === "failed" ? (
-        <Alert variant="error" live>
-          {t("failed")}
-        </Alert>
-      ) : null}
-      <Button type="submit" block size="lg" loading={pending}>
-        {t("requestSubmit")}
-      </Button>
-      <p className="text-caption text-fg-muted">{t("requestHelp")}</p>
-    </form>
+      {sent ? null : (
+        <form action={action} noValidate className="flex flex-col gap-4">
+          <HiddenFields />
+          {product ? (
+            <div className="flex items-center gap-3 rounded-xl bg-surface-page p-3">
+              {product.image ? (
+                <span className="size-13 shrink-0 overflow-hidden rounded-lg border border-line-default bg-surface-card">
+                  {product.image}
+                </span>
+              ) : null}
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span lang="en" className="truncate text-body font-semibold text-fg-primary">
+                  {product.title}
+                </span>
+                {product.lastPrice ? (
+                  <span className="text-caption font-medium text-status-danger-text">
+                    <span aria-hidden="true">● </span>
+                    {product.lastPrice}
+                  </span>
+                ) : null}
+              </span>
+            </div>
+          ) : null}
+          {variantId ? (
+            <input type="hidden" name="variant_id" value={variantId} />
+          ) : (
+            <Input
+              ref={firstField}
+              compact
+              name="product_text"
+              required
+              defaultValue={productText}
+              label={t("productName")}
+              error={err(state, "product_text")}
+            />
+          )}
+          {/* Two columns, 12 apart; rows 16 apart (235:10570). One column on phones. */}
+          <div className="grid gap-x-3 gap-y-4 md:grid-cols-2">
+            <Input
+              {...(variantId ? { ref: firstField } : {})}
+              compact
+              name="quantity"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              defaultValue={1}
+              required
+              label={t("quantity")}
+              error={err(state, "quantity")}
+            />
+            <Input compact name="needed_by" type="date" label={t("neededBy")} />
+            <Input
+              compact
+              name="name"
+              autoComplete="name"
+              required
+              label={t("name")}
+              error={err(state, "name")}
+            />
+            <PhoneInput
+              compact
+              name="phone"
+              required
+              label={t("phone")}
+              error={err(state, "phone")}
+            />
+            <Input
+              compact
+              name="email"
+              type="email"
+              autoComplete="email"
+              label={t("email")}
+              placeholder={t("optional")}
+              error={err(state, "email")}
+            />
+            <Input
+              compact
+              name="company"
+              autoComplete="organization"
+              label={t("company")}
+              placeholder={t("companyPlaceholder")}
+            />
+          </div>
+          <Input compact name="note" label={t("note")} placeholder={t("notePlaceholder")} />
+          {variantId && alsoNotify ? (
+            <Checkbox name="also_notify" value="1" label={t("alsoNotify")} />
+          ) : null}
+          {state.status === "failed" ? (
+            <Alert variant="error" live>
+              {t("failed")}
+            </Alert>
+          ) : null}
+          <Button type="submit" block size="cta" loading={pending}>
+            {t("requestSubmit")}
+          </Button>
+          <p className="text-caption text-fg-muted">{t("requestHelp")}</p>
+        </form>
+      )}
+    </>
   );
+}
+
+/** The Request this product modal and the function that opens it. */
+function useRequestModal(props: RequestProductProps) {
+  const t = useTranslations("stock");
+  const [open, setOpen] = useState(false);
+  // A fresh form (and action state) every time the modal opens.
+  const [key, setKey] = useState(0);
+  const firstField = useRef<HTMLInputElement>(null);
+  const close = () => setOpen(false);
+  return {
+    show: () => {
+      setKey((k) => k + 1);
+      setOpen(true);
+    },
+    modal: (
+      <Modal
+        open={open}
+        onClose={close}
+        title={t("requestTitle")}
+        closeLabel={t("close")}
+        size="lg"
+        initialFocus={firstField}
+      >
+        <RequestForm key={key} {...props} firstField={firstField} onDone={close} />
+      </Modal>
+    ),
+  };
 }
 
 /** A button that opens the Request this product modal. */
@@ -208,27 +269,33 @@ export function RequestProductButton({
   buttonProps,
   ...props
 }: RequestProductProps & { children: ReactNode; buttonProps?: Omit<ButtonProps, "children"> }) {
-  const t = useTranslations("stock");
-  const [open, setOpen] = useState(false);
-  // A fresh form (and action state) every time the modal opens.
-  const [key, setKey] = useState(0);
-  const close = () => setOpen(false);
+  const { show, modal } = useRequestModal(props);
   return (
     <>
-      <Button
-        variant="secondary"
-        {...buttonProps}
-        aria-haspopup="dialog"
-        onClick={() => {
-          setKey((k) => k + 1);
-          setOpen(true);
-        }}
-      >
+      <Button variant="secondary" {...buttonProps} aria-haspopup="dialog" onClick={show}>
         {children}
       </Button>
-      <Modal open={open} onClose={close} title={t("requestTitle")} closeLabel={t("close")}>
-        <RequestForm key={key} {...props} onDone={close} />
-      </Modal>
+      {modal}
+    </>
+  );
+}
+
+/**
+ * The same modal behind a plain button the caller styles: the bulk "Get a quote" price box
+ * (T-03 198:3414).
+ */
+export function RequestProductBox({
+  children,
+  className,
+  ...props
+}: RequestProductProps & { children: ReactNode; className?: string }) {
+  const { show, modal } = useRequestModal(props);
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" onClick={show} className={className}>
+        {children}
+      </button>
+      {modal}
     </>
   );
 }
@@ -236,8 +303,9 @@ export function RequestProductButton({
 /**
  * Out-of-stock buy box (S-02 235:10507): Notify me (inline form) and Request this product
  * (modal), then the similar-in-stock list (`children`). Phones get both actions in a sticky bar
- * above the bottom navigation (S-05). `notify` and `request` are the shop's demand switches
- * (admin settings): an action that is off is not shown.
+ * (S-05); tablets get the stock state and price with both actions in a bar that is always there
+ * (S-07 252:16522). `notify` and `request` are the shop's demand switches (admin settings): an
+ * action that is off is not shown.
  */
 export function OutOfStockPanel({
   variantId,
@@ -245,6 +313,8 @@ export function OutOfStockPanel({
   notify = true,
   request = true,
   sticky,
+  status,
+  price,
   children,
 }: {
   variantId: string;
@@ -253,6 +323,9 @@ export function OutOfStockPanel({
   request?: boolean;
   /** Photo and name for the desktop sticky bar. */
   sticky: StickyProduct;
+  /** "Out of stock" and the formatted price, for the tablet bar. */
+  status: string;
+  price?: string;
   children?: ReactNode;
 }) {
   const t = useTranslations("stock");
@@ -280,22 +353,28 @@ export function OutOfStockPanel({
     <>
       <div
         ref={panel}
-        className="flex flex-col gap-3.5 rounded-xl border border-line-strong bg-surface-card p-5"
+        // Tablets (S-07 252:16473): in the right column, where the buy buttons would be; the
+        // title alone, padding 16.
+        className="flex flex-col gap-3.5 rounded-card-phone border border-line-strong bg-surface-card p-5 md:max-lg:col-start-2 md:max-lg:row-start-5 md:max-lg:gap-2.5 md:max-lg:p-4"
       >
         <div className="flex items-center gap-3">
-          <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-primary-soft text-brand-primary-text">
-            <IconBell size={20} />
+          <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-primary-soft text-brand-primary-text md:max-lg:hidden">
+            <IconBell size={22} />
           </span>
-          <div className="flex flex-col gap-0.5">
-            <p className="text-h4 text-fg-primary">{t("outTitle")}</p>
-            {outText ? <p className="text-body text-fg-secondary">{outText}</p> : null}
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <p className="text-h3 leading-6.25 font-bold text-fg-primary md:max-lg:text-body-lg md:max-lg:leading-5.5">
+              {t("outTitle")}
+            </p>
+            {outText ? (
+              <p className="text-body text-fg-secondary md:max-lg:hidden">{outText}</p>
+            ) : null}
           </div>
         </div>
         {notifyOpen || !notify ? null : (
           <Button
             block
-            size="lg"
-            icon={<IconBell size={18} />}
+            size="cta"
+            icon={<IconBell size={18} className="size-4.25 md:max-lg:hidden" />}
             aria-expanded={false}
             aria-controls={regionId}
             onClick={showNotify}
@@ -311,18 +390,20 @@ export function OutOfStockPanel({
             variantId={variantId}
             product={product}
             alsoNotify={notify}
-            buttonProps={{ block: true, size: "lg" }}
+            buttonProps={{ block: true, size: "cta" }}
           >
-            {/* Long label: wrap on phones instead of widening the page. */}
-            <span className="whitespace-normal">{t("requestCta")}</span>
+            {/* Long label: wrap on phones instead of widening the page. Tablets: the short one. */}
+            <span className="whitespace-normal md:max-lg:hidden">{t("requestCta")}</span>
+            <span className="hidden md:max-lg:inline">{t("requestTitle")}</span>
           </RequestProductButton>
         ) : null}
       </div>
       {children}
 
       {notify ? (
-        // Desktop: Notify me in the sticky bar instead of the buy buttons (issue 176).
-        <StickyBuyBar anchor={panel} product={sticky}>
+        // Desktop: Notify me in the sticky bar instead of the buy buttons (issue 176). Tablets
+        // have the always-on bar below.
+        <StickyBuyBar anchor={panel} product={sticky} desktopOnly>
           <Button className="shrink-0" icon={<IconBell size={18} />} onClick={showNotify}>
             {t("notifyShort")}
           </Button>
@@ -330,9 +411,17 @@ export function OutOfStockPanel({
       ) : null}
 
       {notify || request ? (
-        <div className="fixed inset-x-0 bottom-16 z-30 flex gap-2.5 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
+        <div
+          data-sticky-cta
+          className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-line-default bg-surface-card px-gutter pt-3 pb-[max(--spacing(3),env(safe-area-inset-bottom))] md:hidden"
+        >
           {notify ? (
-            <Button className="flex-1" icon={<IconBell size={18} />} onClick={showNotify}>
+            <Button
+              size="lg"
+              className="min-w-0 flex-1"
+              icon={<IconBell size={18} />}
+              onClick={showNotify}
+            >
               {t("notifyShort")}
             </Button>
           ) : null}
@@ -341,10 +430,43 @@ export function OutOfStockPanel({
               variantId={variantId}
               product={product}
               alsoNotify={notify}
-              buttonProps={{ variant: "accent", className: "flex-1" }}
+              buttonProps={{ variant: "accent", size: "lg", className: "min-w-0 flex-1" }}
             >
               {t("requestShort")}
             </RequestProductButton>
+          ) : null}
+        </div>
+      ) : null}
+
+      {notify || request ? (
+        // Tablets (S-07 252:16522): stock state and price, then Request and Notify me.
+        // `data-sticky-oos`: the cookie banner sits above this bar (Consent.tsx).
+        <div
+          data-sticky-oos
+          className="fixed inset-x-0 bottom-0 z-30 hidden items-center gap-3 border-t border-line-default bg-surface-card px-gutter pt-3 pb-[max(--spacing(6),env(safe-area-inset-bottom))] md:max-lg:flex"
+        >
+          <p className="flex min-w-0 flex-1 flex-col">
+            <span className="text-caption font-semibold text-status-danger-text">{status}</span>
+            {price ? (
+              <span className="text-price font-extrabold text-fg-primary tabular-nums">
+                {price}
+              </span>
+            ) : null}
+          </p>
+          {request ? (
+            <RequestProductButton
+              variantId={variantId}
+              product={product}
+              alsoNotify={notify}
+              buttonProps={{ size: "cta" }}
+            >
+              {t("requestShort")}
+            </RequestProductButton>
+          ) : null}
+          {notify ? (
+            <Button size="cta" onClick={showNotify}>
+              {t("notifyShort")}
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -361,7 +483,7 @@ export function NothingSimilar({
 }: Pick<RequestProductProps, "variantId" | "product" | "alsoNotify"> & { request?: boolean }) {
   const t = useTranslations("stock");
   return (
-    <div className="flex flex-col items-center gap-2 rounded-xl border border-line-default bg-surface-card p-5 text-center">
+    <div className="flex flex-col items-center gap-2 rounded-xl border border-line-default bg-surface-card p-5 text-center md:max-lg:col-span-2">
       <IconPackage size={24} className="text-fg-muted" />
       <p className="text-body font-semibold text-fg-primary">{t("nothingSimilar")}</p>
       {request ? (
