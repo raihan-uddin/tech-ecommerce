@@ -144,6 +144,11 @@ export function tailwindCss(): string {
     ["--spacing-contact-aside", rem(400)],
     // Icon tile of the content pages' cards (252:58318): 42.
     ["--spacing-tile", rem(42)],
+    // Help Center (252:57421): hero 210 tall, search 640×52, topic icon tile 42.
+    ["--container-help", rem(640)],
+    ["--spacing-help-hero", rem(210)],
+    ["--spacing-help-search", rem(52)],
+    ["--spacing-help-tile", rem(42)],
   ];
   return (
     HEADER("Tailwind v4 theme") +

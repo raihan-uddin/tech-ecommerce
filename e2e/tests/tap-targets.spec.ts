@@ -213,6 +213,8 @@ for (const prefix of ["", "/bn"]) {
       "/delivery",
       "/contact",
       "/about",
+      "/help",
+      "/faq",
       "/track-order",
       "/cart",
       "/no-such-page",
