@@ -138,3 +138,24 @@ export async function removeLine(_prev: LineState, form: FormData): Promise<Line
       (await medusa().store.cart.deleteLineItem(cartId, lineId, {}, h)).parent,
   );
 }
+
+/** Removes every line item in the current cart (T-06 "Clear Cart" action, #908). */
+export async function clearCart(): Promise<LineState> {
+  const cartId = (await cookies()).get(CART_COOKIE)?.value;
+  if (!cartId) return { status: "idle" };
+  try {
+    const headers = await backendClientHeaders();
+    const { cart } = await medusa().store.cart.retrieve(cartId, {}, headers);
+    let latest: HttpTypes.StoreCart | undefined = cart;
+    for (const item of cart.items ?? []) {
+      latest = (await medusa().store.cart.deleteLineItem(cartId, item.id, {}, headers)).parent;
+    }
+    return { status: "idle", ...(latest ? { cart: toCartView(latest) } : {}) };
+  } catch (err) {
+    console.error("clear cart failed", err);
+    return { status: "error", at: Date.now() };
+  } finally {
+    // Some lines may be gone even when a later delete failed: re-render either way.
+    refresh();
+  }
+}
