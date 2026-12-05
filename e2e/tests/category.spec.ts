@@ -289,8 +289,92 @@ test("mobile: the first products are on the first screen; chips are one scrollin
   }
 });
 
-// Issue 887: the sidebar is there without the search index too (availability only), so the
-// in-stock filter never disappears and the grid keeps its 3 columns (T-02 198:2013).
+// Owner bug, 5 Dec (T-02 198:1929): without the search index the sidebar showed Availability
+// only. Brand and price work from the category's own products, with the index or without it.
+test("camera category: Brand and Price Range filters in the sidebar", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop sidebar");
+  await page.goto("/cctv-camera/ip-camera");
+  const filters = page.getByRole("form", { name: "Filters" });
+  const cards = filters.locator(":scope > details > summary");
+  expect((await cards.allTextContents()).slice(0, 3)).toEqual([
+    "Price Range",
+    "Availability",
+    "Brand",
+  ]);
+  // The slider's ends are the category's lowest and highest price (৳1,550 to ৳25,250 in the mock).
+  const price = filters.getByRole("group", { name: "Price Range" });
+  await expect(price.getByRole("textbox", { name: "Minimum price" })).toHaveValue("1,500");
+  await expect(price.getByRole("textbox", { name: "Maximum price" })).toHaveValue("25,300");
+  // Every brand of the category with its number of products.
+  const brand = filters.getByRole("group", { name: "Brand" });
+  expect(
+    await brand
+      .getByRole("checkbox")
+      .evaluateAll((els) => els.map((e) => e.closest("label")?.textContent?.trim())),
+  ).toEqual(["Dahua (6)", "EZVIZ (6)", "Hikvision (6)", "Imou (6)", "Uniview (6)"]);
+
+  await brand.getByRole("checkbox", { name: "Dahua (6)" }).check();
+  await expect(page).toHaveURL(/brand=dahua/);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  const titles = () => page.getByTestId("product-grid").getByRole("heading").allTextContents();
+  expect(await titles()).toHaveLength(6);
+  expect((await titles()).every((t) => t.startsWith("Dahua"))).toBe(true);
+  // The other brands stay selectable, and the filter is a chip that can be removed.
+  await expect(
+    page.getByRole("form", { name: "Filters" }).getByRole("checkbox", { name: "Uniview (6)" }),
+  ).toBeVisible();
+  const applied = page.getByRole("navigation", { name: "Active filters" });
+  await expect(applied.getByRole("link", { name: "Remove filter: Dahua" })).toBeVisible();
+
+  // A price limit on top of the brand.
+  await page.waitForLoadState("networkidle");
+  const max = page
+    .getByRole("form", { name: "Filters" })
+    .getByRole("textbox", { name: "Maximum price" });
+  await max.fill("6000");
+  await max.press("Enter");
+  await expect(page).toHaveURL(/price_max=6000/);
+  await expect(page).toHaveURL(/brand=dahua/);
+  const prices = await page
+    .getByTestId("product-grid")
+    .locator(":scope > li")
+    .evaluateAll((els) =>
+      els.map((e) => Number(/৳([\d,]+)/.exec(e.textContent ?? "")?.[1]?.replace(/,/g, ""))),
+    );
+  expect(prices.length).toBeGreaterThan(0);
+  expect(prices.every((p) => p <= 6000)).toBe(true);
+  expect((await titles()).every((t) => t.startsWith("Dahua"))).toBe(true);
+  await page
+    .getByRole("navigation", { name: "Active filters" })
+    .getByRole("link", { name: "Clear all" })
+    .click();
+  await expect(page).not.toHaveURL(/brand=|price_m/);
+  expect(await titles()).toHaveLength(20);
+});
+
+test("camera category on a phone: Brand and Price Range in the filter sheet", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "phone filter sheet");
+  await page.goto("/cctv-camera/ip-camera");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Filters" });
+  await expect(sheet.getByRole("slider", { name: "Maximum price" })).toBeVisible();
+  await sheet.getByRole("group", { name: "Brand" }).getByText("Dahua", { exact: true }).click();
+  await expect(sheet.getByRole("checkbox", { name: "Dahua (6)" })).toBeChecked();
+  await sheet.getByRole("button", { name: "Show results", exact: true }).click();
+  await expect(page).toHaveURL(/brand=dahua/);
+  const titles = await page.getByTestId("product-grid").getByRole("heading").allTextContents();
+  expect(titles).toHaveLength(6);
+  expect(titles.every((t) => t.startsWith("Dahua"))).toBe(true);
+});
+
+// Issue 887: the sidebar is there without the search index too, so the in-stock filter never
+// disappears and the grid keeps its 3 columns (T-02 198:2013).
 test("desktop: availability is in the filter sidebar and shows as a chip", async ({
   page,
   isMobile,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pageAlternates } from "../src/i18n/alternates.ts";
 import {
+  applyFacetedListing,
   applyListing,
   DEFAULT_STATE,
   listingQuery,
@@ -130,5 +131,69 @@ describe("applyListing", () => {
     const page3 = applyListing(many, { ...DEFAULT_STATE, page: 3 });
     expect(page3).toMatchObject({ total: 45, totalPages: 3, from: 41 });
     expect(page3.items.map((x) => x.stock)).toEqual(Array(5).fill("out_of_stock"));
+  });
+});
+
+// The Store API fallback (no search index): brand and price filters counted in the app.
+describe("applyFacetedListing", () => {
+  const all = [
+    { card: p("a-cheap", 1000, "in_stock"), brand: "alpha" },
+    { card: p("a-dear", 9000, "in_stock"), brand: "alpha" },
+    { card: p("b-mid", 4000, "low_stock"), brand: "beta" },
+    { card: p("b-out", 2000, "out_of_stock"), brand: "beta" },
+    { card: p("c-cfp", null, "in_stock"), brand: "gamma" },
+    { card: p("no-brand", 3000, "in_stock") },
+  ];
+  const ids = (r: { items: CardProduct[] }) => r.items.map((x) => x.id).sort();
+
+  it("no filter: every product, brand counts, the price range and the in-stock count", () => {
+    const r = applyFacetedListing(all, DEFAULT_STATE, { brands: [] });
+    expect(r.total).toBe(6);
+    expect(r.facets).toEqual({
+      brand_handle: { alpha: 2, beta: 2, gamma: 1 },
+      in_stock: { true: 5 },
+    });
+    expect(r.priceBounds).toEqual({ min: 1000, max: 9000, step: 100 });
+  });
+
+  it("brand filter: only those brands; the other brands keep their counts", () => {
+    const r = applyFacetedListing(all, DEFAULT_STATE, { brands: ["beta"] });
+    expect(ids(r)).toEqual(["b-mid", "b-out"]);
+    expect(r.facets.brand_handle).toEqual({ alpha: 2, beta: 2, gamma: 1 });
+    expect(r.facets.in_stock).toEqual({ true: 1 });
+    // The slider's ends follow the brand filter.
+    expect(r.priceBounds).toEqual({ min: 2000, max: 4000, step: 10 });
+  });
+
+  it("price filter: inside the range, never call-for-price; the range keeps its ends", () => {
+    const r = applyFacetedListing(all, DEFAULT_STATE, {
+      brands: [],
+      price: { min: 2000, max: 4000 },
+    });
+    expect(ids(r)).toEqual(["b-mid", "b-out", "no-brand"]);
+    expect(r.facets.brand_handle).toEqual({ beta: 2 });
+    expect(r.priceBounds).toEqual({ min: 1000, max: 9000, step: 100 });
+    expect(
+      ids(applyFacetedListing(all, DEFAULT_STATE, { brands: [], price: { max: 1000 } })),
+    ).toEqual(["a-cheap"]);
+  });
+
+  it("in stock only: out-of-stock products leave the list, the counts and the range", () => {
+    const r = applyFacetedListing(all, { ...DEFAULT_STATE, inStock: true }, { brands: ["beta"] });
+    expect(ids(r)).toEqual(["b-mid"]);
+    expect(r.facets.brand_handle).toEqual({ alpha: 2, beta: 1, gamma: 1 });
+    // One price left: no range to choose from.
+    expect(r.priceBounds).toBeNull();
+  });
+
+  it("nothing matches: no counts for values nobody has, page 1 of an empty list", () => {
+    const r = applyFacetedListing(all, DEFAULT_STATE, { brands: ["delta"] });
+    expect(r).toMatchObject({ items: [], total: 0, totalPages: 1 });
+    expect(r.facets.in_stock).toBeUndefined();
+    expect(applyFacetedListing([], DEFAULT_STATE, { brands: [] })).toMatchObject({
+      total: 0,
+      facets: { brand_handle: {} },
+      priceBounds: null,
+    });
   });
 });

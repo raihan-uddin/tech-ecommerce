@@ -126,10 +126,13 @@ test("filter landing page: indexable, self-canonical, own H1 and intro, brand ap
     "/cctv-camera",
   );
   await expect(crumbs).toContainText("Dahua");
-  // Fallback listing (no facets): the brand is in the heading, not a removable chip.
-  if (!process.env.E2E_MEILI) {
-    await expect(main.getByRole("link", { name: "Clear all" })).toHaveCount(0);
-  }
+  // The brand is an applied filter with a removable chip, with the search index or without it
+  // (the Store API fallback has brand and price filters too).
+  await expect(
+    main
+      .getByRole("navigation", { name: "Active filters" })
+      .getByRole("link", { name: "Remove filter: Dahua" }),
+  ).toBeVisible();
   // IP cameras only (the mock's NVRs are in another category), Dahua only.
   const names = await titles(page);
   expect(names).toHaveLength(6);
