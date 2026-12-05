@@ -99,7 +99,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "header" }),
     getTranslations({ locale, namespace: "footer" }),
-    getTranslations({ locale, namespace: "days" }),
+    getTranslations({ locale, namespace: "daysShort" }),
     getTranslations({ locale, namespace: "consent" }),
     getMessages({ locale }),
     loadCategories(),

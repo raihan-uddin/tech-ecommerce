@@ -130,8 +130,7 @@
     "cod": "Cash on Delivery",
     "payAtShowroom": "Pay at showroom",
     "codMark": "COD",
-    "securedBy": "Card & EMI payments secured by {gateway}",
-    "securedGeneric": "Card & EMI payments are processed securely",
+    "securedBy": "Card payments secured by {gateway}",
     "legal": "Legal information",
     "tradeLicence": "Trade licence",
     "tin": "TIN",
@@ -249,6 +248,15 @@
     "fri": "Friday",
     "sat": "Saturday",
     "sun": "Sunday"
+  },
+  "daysShort": {
+    "mon": "Mon",
+    "tue": "Tue",
+    "wed": "Wed",
+    "thu": "Thu",
+    "fri": "Fri",
+    "sat": "Sat",
+    "sun": "Sun"
   },
   "notFound": {
     "code": "404",
