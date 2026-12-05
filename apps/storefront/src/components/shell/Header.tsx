@@ -255,7 +255,8 @@ function CategoryBar({
                               )}
                             >
                               <span className="min-w-0">{link.label}</span>
-                              {/* The bare number is for the eye; the name reads ", 30 products". */}
+                              {/* The bare number is for the eye; the link's name reads "IP Camera 30 products" (the hidden
+                                  words are their own box, so the name has a space before them). */}
                               {link.count === undefined ? null : (
                                 <>
                                   <span className="sr-only">

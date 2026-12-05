@@ -142,9 +142,9 @@ test.describe("desktop", () => {
       const count = (await link.locator("[data-mega-count]").innerText()).trim();
       await expect(link.locator("[data-mega-count]")).toHaveAttribute("aria-hidden", "true");
       const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      await expect(link).toHaveAccessibleName(new RegExp(`^${escaped} ?, ${count} products$`));
+      await expect(link).toHaveAccessibleName(new RegExp(`^${escaped} ${count} products$`));
     }
-    await expect(panel.getByRole("link", { name: /^IP Camera ?, 30 products$/ })).toBeVisible();
+    await expect(panel.getByRole("link", { name: /^IP Camera 30 products$/ })).toBeVisible();
     // axe with the panel open: names, roles and label-in-name of everything in it.
     expect(await axeViolations(page)).toEqual([]);
 
@@ -262,7 +262,7 @@ test.describe("desktop", () => {
     await expect(bnPanel).toBeVisible();
     await expect(bnPanel.getByText("জনপ্রিয় ব্র্যান্ড")).toBeVisible();
     await expect(bnPanel.locator("[data-mega-footer]")).toContainText("5টি ব্র্যান্ডের 30টি পণ্য");
-    await expect(bnPanel.getByRole("link", { name: /^IP Camera ?, 30টি পণ্য$/ })).toBeVisible();
+    await expect(bnPanel.getByRole("link", { name: /^IP Camera 30টি পণ্য$/ })).toBeVisible();
     expect(await axeViolations(page)).toEqual([]);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,

@@ -97,7 +97,7 @@
     "megaSummaryFull": "{count} products across {brands} brands",
     "megaSummaryCount": "{count} products in {category}",
     "megaSummarySubs": "{count} subcategories",
-    "megaLinkCount": ", {count, plural, one {{n} product} other {{n} products}}",
+    "megaLinkCount": "{count, plural, one {{n} product} other {{n} products}}",
     "login": "Login / Register",
     "call": "Call {phone}",
     "trackOrder": "Track Order",
