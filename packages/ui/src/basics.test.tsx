@@ -122,7 +122,7 @@ describe("form controls (#47)", () => {
     expect(input.parentElement).toHaveClass("rounded-lg", "px-3");
     expect(input).toHaveClass("py-2.75");
   });
-  it("lg Input (auth, #919): the input fills the 52/56 px box; the default box is unchanged", () => {
+  it("lg Input (auth, issue 919): the input fills the 52/56 px box; the default box is unchanged", () => {
     render(
       <>
         <Input label="Email" size="lg" />
