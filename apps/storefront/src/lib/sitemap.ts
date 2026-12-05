@@ -136,13 +136,19 @@ export function filterPageUrls(
   });
 }
 
-/** Brand pages /brand/{handle} (§2) of the brands that have products, in every locale. */
+/**
+ * The A–Z index (/brands) and the brand pages /brand/{handle} (§2), in every locale.
+ * No brands with products: the index is left out too (it would list nothing).
+ */
 export function brandUrls(
   handles: readonly string[],
   origin: string,
   locales: readonly Locale[],
 ): SitemapUrl[] {
-  return handles.flatMap((h) => inEveryLocale(`/brand/${h}`, origin, locales));
+  if (!handles.length) return [];
+  return ["/brands", ...handles.map((h) => `/brand/${h}`)].flatMap((path) =>
+    inEveryLocale(path, origin, locales),
+  );
 }
 
 export interface SitemapProduct {
