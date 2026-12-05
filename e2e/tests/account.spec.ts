@@ -615,7 +615,6 @@ test("/bn address book: Bangla labels and place names; another customer's list i
 test("profile: change the name; mobile and email are read-only; password by emailed link", async ({
   page,
   request,
-  isMobile,
 }) => {
   const phone = newPhone();
   const email = `${phone}@example.com`;
