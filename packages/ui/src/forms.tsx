@@ -65,6 +65,24 @@ function FieldText({
   );
 }
 
+/**
+ * A field's label with the asterisk of a required field beside it (checkout T-07 198:7698). The
+ * mark is a sibling of the label and hidden from assistive technology, so the label's text and
+ * the field's accessible name stay exactly the label; `required` on the control is what a screen
+ * reader hears.
+ */
+function withRequiredMark(label: ReactNode, required: boolean | undefined, hideLabel?: boolean) {
+  if (!required) return label;
+  return (
+    <div className={cx("flex items-baseline gap-1", hideLabel && "sr-only")}>
+      {label}
+      <span aria-hidden="true" className="text-body font-medium text-status-danger-text">
+        *
+      </span>
+    </div>
+  );
+}
+
 const boxClasses = (
   invalid: boolean,
   disabled?: boolean,
@@ -128,20 +146,25 @@ export function Input({
   const large = size === "lg";
   return (
     <div className={cx("flex flex-col gap-1.5", className)}>
-      <label
-        htmlFor={ids.fieldId}
-        className={cx(
-          compact && !large
-            ? "text-body-sm font-semibold text-fg-secondary"
-            : "text-body font-medium text-fg-primary",
-          hideLabel && "sr-only",
-        )}
-      >
-        {label}
-        {/* The required mark is an element hidden from assistive technology, so it never
-            becomes part of the field's accessible name (CSS ::after text would; review of #988). */}
-        {compact && !large && rest.required ? <span aria-hidden="true"> *</span> : null}
-      </label>
+      {withRequiredMark(
+        <label
+          htmlFor={ids.fieldId}
+          className={cx(
+            compact && !large
+              ? "text-body-sm font-semibold text-fg-secondary"
+              : "text-body font-medium text-fg-primary",
+            hideLabel && "sr-only",
+          )}
+        >
+          {label}
+          {/* The required mark is an element hidden from assistive technology, so it never
+              becomes part of the field's accessible name (CSS ::after text would; review of #988). */}
+          {compact && !large && rest.required ? <span aria-hidden="true"> *</span> : null}
+        </label>,
+        // The compact field (S-03) carries its own mark inside the label: never two.
+        !(compact && !large) && rest.required,
+        hideLabel,
+      )}
       <div className={boxClasses(Boolean(error), disabled, true, compact, large)}>
         {prefix ? <span className="shrink-0 text-fg-secondary">{prefix}</span> : null}
         <input
@@ -201,16 +224,20 @@ export function Select({
   const inline = variant === "inline";
   return (
     <div className={cx("flex", inline ? "items-center gap-2" : "flex-col gap-1.5", className)}>
-      <label
-        htmlFor={ids.fieldId}
-        className={cx(
-          "text-body",
-          inline ? "whitespace-nowrap text-fg-secondary" : "font-medium text-fg-primary",
-          hideLabel && "sr-only",
-        )}
-      >
-        {label}
-      </label>
+      {withRequiredMark(
+        <label
+          htmlFor={ids.fieldId}
+          className={cx(
+            "text-body",
+            inline ? "whitespace-nowrap text-fg-secondary" : "font-medium text-fg-primary",
+            hideLabel && "sr-only",
+          )}
+        >
+          {label}
+        </label>,
+        rest.required,
+        hideLabel,
+      )}
       <div
         className={cx(
           boxClasses(Boolean(error), disabled, false),
