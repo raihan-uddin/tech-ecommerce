@@ -446,9 +446,7 @@
     "panelOrders": "See your orders and their delivery status",
     "panelSecure": "Your mobile number keeps your account yours",
     "trackOrder": "Track an order without signing in",
-    "accountTitle": "My Account",
-    "accountHello": "Hello, {name}",
-    "signOut": "Sign out"
+    "accountTitle": "My Account"
   },
   "checkout": {
     "title": "Checkout",
@@ -642,8 +640,6 @@
     "intro": "Here's what's happening with your account.",
     "statOrders": "Total orders",
     "statActive": "In progress",
-    "statPoints": "Reward points",
-    "statWishlist": "Wishlist items",
     "greetingMorning": "Good morning, {name} 👋",
     "greetingAfternoon": "Good afternoon, {name} 👋",
     "greetingEvening": "Good evening, {name} 👋",

@@ -293,8 +293,7 @@ test("/account: signed out goes to login and back; shows the customer; sign out"
   ).toHaveAttribute("href", "/track-order");
   await signIn(page, phone);
   await page.waitForURL((u) => u.pathname === "/account");
-  if (isMobile) await expect(page.locator("main")).toContainText("Karim");
-  else await expect(page.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Karim"));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Karim"));
   await expect(page.locator("main")).toContainText(phone);
   // Issue 788: the header says "My Account" on a cached page too; its HTML is the signed-out one.
   expect(await flagCookie(page)).toMatchObject({ value: "1", httpOnly: false });
@@ -334,11 +333,7 @@ test("/bn/account: Bangla, and a stale session cookie does not loop", async ({
   await expect.poll(() => flagCookie(page)).toBeUndefined();
   await signIn(page, phone, PASSWORD, L.bn);
   await page.waitForURL((u) => u.pathname === "/bn/account");
-  if (isMobile) await expect(page.locator("main")).toContainText("Karim");
-  else
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      accountGreeting("Karim", "bn"),
-    );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Karim", "bn"));
   await expect(await accountEntry(page, isMobile, "মেনু")).toContainText("আমার অ্যাকাউন্ট");
   if (isMobile) await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "লগআউট" }).click();

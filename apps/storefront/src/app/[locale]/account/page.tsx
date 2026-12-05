@@ -1,5 +1,5 @@
 import { ButtonLink, cx, EmptyState } from "@technova/ui";
-import { IconGift, IconHeart, IconPackage, IconTruck } from "@technova/ui/icons";
+import { IconPackage, IconTruck } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -18,9 +18,9 @@ import { isActive, PROGRESS_STEPS, progressOf } from "../../../lib/orders.ts";
 import { routes } from "../../../lib/routes.ts";
 
 // Account dashboard /account (#220; F-25 252:49777, M10 30:15192, TT-05 259:35151): greeting,
-// four stat cards, the newest order still on its way, quick actions; on phones the profile card,
-// three stats and the account menu. Reward points and wishlist have no backend, so those cards
-// are zero. Warranty, builder, referral and alerts stay out. Without a session: the login page.
+// stat cards, the newest order still on its way, quick actions; on phones the profile card, the
+// stats and the account menu. Figma's reward points and wishlist cards come with those features
+// (C-D14); warranty, builder, referral and alerts stay out. Without a session: the login page.
 
 type Props = PageProps<"/[locale]/account">;
 
@@ -55,7 +55,6 @@ export default async function AccountPage({ params }: Props) {
       : period === "afternoon"
         ? "greetingAfternoon"
         : "greetingEvening";
-  // Points and wishlist have no backend yet: the cards show zero.
   const tiles = [
     {
       id: "orders",
@@ -73,22 +72,6 @@ export default async function AccountPage({ params }: Props) {
       tone: "text-status-warning-text",
       className: "",
     },
-    {
-      id: "points",
-      Icon: IconGift,
-      value: 0,
-      label: t("statPoints"),
-      tone: "text-brand-primary-text",
-      className: "",
-    },
-    {
-      id: "wishlist",
-      Icon: IconHeart,
-      value: 0,
-      label: t("statWishlist"),
-      tone: "text-brand-primary-text",
-      className: "max-md:hidden",
-    },
   ];
 
   return (
@@ -96,8 +79,9 @@ export default async function AccountPage({ params }: Props) {
       locale={locale}
       customer={customer}
       active="dashboard"
+      orders={orders}
       lead={
-        <header className="flex flex-col gap-1 max-md:hidden">
+        <header className="flex flex-col gap-1 max-md:sr-only">
           <h1 className="text-h2 text-fg-primary lg:text-h1">{t(greeting, { name: given })}</h1>
           <p className="text-body text-fg-secondary">{t("intro")}</p>
         </header>
@@ -112,7 +96,7 @@ export default async function AccountPage({ params }: Props) {
         </p>
       </div>
 
-      <dl className="grid grid-cols-3 gap-2 md:grid-cols-4 md:gap-4">
+      <dl className="grid grid-cols-2 gap-2 md:gap-4">
         {tiles.map(({ id, Icon, value, label, tone, className }) => (
           <div key={id} className={cx(frame, "flex flex-col-reverse gap-2 p-3 md:p-5", className)}>
             <dt className="text-caption text-fg-secondary md:text-body">{label}</dt>
@@ -128,6 +112,7 @@ export default async function AccountPage({ params }: Props) {
         locale={locale}
         active="dashboard"
         variant="list"
+        activeCount={active.length}
         className="rounded-card border border-line-default bg-surface-card p-1 md:hidden"
       />
 

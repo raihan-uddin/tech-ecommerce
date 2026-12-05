@@ -11,12 +11,13 @@ import {
 } from "@technova/ui/icons";
 import type { HttpTypes } from "@medusajs/types";
 import type { Locale } from "next-intl";
+import { unstable_rethrow } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { signOut } from "../../lib/actions/auth.ts";
 import { listOrders } from "../../lib/account.ts";
 import { href } from "../../lib/catalog/categories.ts";
-import { isActive } from "../../lib/orders.ts";
+import { isActive, type OrderRow } from "../../lib/orders.ts";
 import { routes } from "../../lib/routes.ts";
 
 // Account area frame (#220, #224): breadcrumb, side menu on desktop (F-25 sidebar 252:49782),
@@ -75,16 +76,17 @@ export async function AccountMenu({
   locale,
   active,
   variant,
+  activeCount = 0,
   className,
 }: {
   locale: Locale;
   active?: AccountSection;
   variant: "side" | "tabs" | "list";
+  /** Orders in progress, for the "N active" badge on My Orders (none at 0). From `activeOrderCount`. */
+  activeCount?: number;
   className?: string;
 }) {
   const t = await getTranslations({ locale, namespace: "account" });
-  const orders = await listOrders(locale, routes.account);
-  const activeCount = orders.filter((order) => isActive(order.status)).length;
   const list = variant === "list";
   const tabs = variant === "tabs";
   const row = cx(
@@ -122,7 +124,7 @@ export async function AccountMenu({
               {tabs ? null : <Icon size={18} />}
               <span className="flex-1">{label(id)}</span>
               {id === "orders" && activeCount > 0 && !tabs ? (
-                <span className="rounded-badge bg-brand-accent px-1.5 text-caption font-semibold text-fg-inverse">
+                <span className="rounded-badge bg-brand-accent px-1.5 text-caption font-semibold text-brand-on-accent">
                   {t("activeCount", { count: activeCount })}
                 </span>
               ) : null}
@@ -161,12 +163,31 @@ export async function AccountMenu({
   );
 }
 
+/**
+ * Orders in progress for the menu badge. Pages that already loaded the list pass it (no second
+ * fetch); otherwise it is read once here. A failure only hides the badge: it never fails the page.
+ */
+export async function activeOrderCount(
+  locale: Locale,
+  orders?: readonly OrderRow[],
+): Promise<number> {
+  try {
+    const list = orders ?? (await listOrders(locale, routes.account));
+    return list.filter((order) => isActive(order.status)).length;
+  } catch (err) {
+    unstable_rethrow(err);
+    console.error("account menu: active order count failed", err);
+    return 0;
+  }
+}
+
 export async function AccountShell({
   locale,
   customer,
   active,
   crumbs = [],
   lead,
+  orders,
   children,
 }: {
   locale: Locale;
@@ -176,13 +197,16 @@ export async function AccountShell({
   crumbs?: { label: string; href?: string }[];
   /** Page title, rendered above the tablet pills and beside the sidebar. */
   lead?: ReactNode;
+  /** The customer's orders when the page has loaded them, for the menu badge. */
+  orders?: readonly OrderRow[];
   children: ReactNode;
 }) {
-  const [t, tAuth, tCommon, tCategory] = await Promise.all([
+  const [t, tAuth, tCommon, tCategory, activeCount] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "auth" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
+    activeOrderCount(locale, orders),
   ]);
   const onDashboard = active === "dashboard" && !crumbs.length;
   const trail = crumbs.length ? crumbs : [{ label: t(active) }];
@@ -227,7 +251,7 @@ export async function AccountShell({
             </p>
           </div>
           <hr className="border-line-default" />
-          <AccountMenu locale={locale} active={active} variant="side" />
+          <AccountMenu locale={locale} active={active} variant="side" activeCount={activeCount} />
         </aside>
         <div className="flex min-w-0 flex-1 flex-col gap-5">
           {lead}
@@ -235,6 +259,7 @@ export async function AccountShell({
             locale={locale}
             active={active}
             variant="tabs"
+            activeCount={activeCount}
             className="max-md:hidden lg:hidden"
           />
           {children}

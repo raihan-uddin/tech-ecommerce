@@ -105,8 +105,8 @@ test("dashboard: a new customer sees empty states and the account menu", async (
   await signIn(page, phone, "/account");
   await noindex(page);
   const main = page.locator("main");
-  if (isMobile) await expect(main).toContainText("Karim");
-  else await expect(main.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Karim"));
+  // Phones: the h1 is visually hidden (M10 draws the profile card instead) but still the heading.
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Karim"));
   await expect(main).toContainText(phone);
   await expect(main.getByText("Total orders")).toBeVisible();
   await expect(main.getByRole("heading", { name: "No orders yet" })).toBeVisible();
@@ -425,11 +425,9 @@ test("/bn: dashboard, orders and order detail in Bangla with Latin digits", asyn
   await signIn(page, phone, "/bn/account", true);
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
   const main = page.locator("main");
-  if (isMobile) await expect(main).toContainText("Karim");
-  else {
-    await expect(main.getByRole("heading", { level: 1 })).toHaveText(
-      accountGreeting("Karim", "bn"),
-    );
+  // Phones: the h1 is visually hidden (M10 draws the profile card instead) but still the heading.
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Karim", "bn"));
+  if (!isMobile) {
     await expect(main.getByRole("region", { name: "চলমান অর্ডার" })).toContainText(
       `#${order.display_id}`,
     );
@@ -642,11 +640,7 @@ test("profile: change the name; mobile and email are read-only; password by emai
   await main.getByRole("button", { name: "Save Changes" }).click();
   await expect(main.getByText("Your details are saved.")).toBeVisible();
   await page.goto("/account");
-  if (!isMobile) {
-    await expect(main.getByRole("heading", { level: 1 })).toHaveText(
-      accountGreeting("Abdul Karim"),
-    );
-  }
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Abdul Karim"));
   await expect(main).toContainText("Abdul Karim Mia");
 
   // No "current password" route on the backend: the single-use link goes to the account's email.
