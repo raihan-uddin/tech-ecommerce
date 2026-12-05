@@ -355,8 +355,13 @@ test("added-to-cart dark toast shows bottom-left with working Undo (#901)", asyn
   const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
   await expect(drawer).toBeVisible();
   const toast = page.getByTestId("toast").first();
-  await expect(toast).toBeVisible();
   await expect(toast).toContainText("Added to cart: Hikvision IPC2102-4MP IP Camera");
+  // Phones draw the toast once the full-screen drawer is closed.
+  if (isMobile) {
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  }
+  await expect(toast).toBeVisible();
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(toast).toHaveCount(0);
   await expect(drawer).toBeHidden();
@@ -368,16 +373,19 @@ test("Undo after adding more of a line already in the cart goes back to the old 
   page,
   isMobile,
 }) => {
-  await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  const first = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
   await page.keyboard.press("Escape");
+  await expect(first).toBeHidden();
   await page.getByTestId("toast").first().getByRole("button", { name: "Dismiss" }).click();
   // Second add of the same product: the line goes 1 → 2, and Undo takes it back to 1.
   const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
   const toast = page.getByTestId("toast").first();
   await expect(toast).toHaveClass(/bg-surface-dark/);
+  if (isMobile) await page.keyboard.press("Escape");
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(toast).toHaveCount(0);
-  await expect(drawer).toBeVisible();
+  // Desktop: the drawer stays open beside the toast, showing the old quantity.
+  if (!isMobile) await expect(drawer).toBeVisible();
   await page.goto("/cart");
   await expect(page.getByTestId("cart-line")).toHaveCount(1);
   await expect(page.getByRole("spinbutton").first()).toHaveAttribute("aria-valuenow", "1");
@@ -394,10 +402,22 @@ test("phones: the toast never covers the drawer's Checkout or the sticky buy bar
   ) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
   const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
   const toast = page.getByTestId("toast").first();
-  await expect(toast).toBeVisible();
-  // Drawer open: the toast is at the top, clear of the footer's Checkout.
-  const checkout = drawer.getByRole("link", { name: /^Checkout/ });
-  expect(overlap((await toast.boundingBox())!, (await checkout.boundingBox())!)).toBe(false);
+  // Drawer open: the toast is announced but not drawn, so it covers nothing in the drawer.
+  await expect(toast).toBeAttached();
+  const region = await page.locator("[data-toast-region]").boundingBox();
+  expect(region?.width ?? 0).toBeLessThanOrEqual(1);
+  // Nothing sits on the drawer's Close or Checkout: each is the element at its own centre.
+  for (const target of [
+    drawer.getByRole("button", { name: "Close" }),
+    drawer.getByRole("link", { name: /^Checkout/ }),
+  ]) {
+    expect(
+      await target.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }),
+    ).toBe(true);
+  }
   // Drawer closed: the toast sits above the product page's sticky buy bar.
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
@@ -410,6 +430,7 @@ test("phones: the toast never covers the drawer's Checkout or the sticky buy bar
 
 test("/bn: the added-to-cart toast is in Bangla (#901)", async ({ page, isMobile }) => {
   await addFromProductPage(page, "/bn/hikvision-ipc2102-4mp", isMobile, "কার্টে যোগ করুন");
+  if (isMobile) await page.keyboard.press("Escape");
   const toast = page.getByTestId("toast").first();
   await expect(toast).toContainText("কার্টে যোগ হয়েছে:");
   await expect(toast.getByRole("button", { name: "পূর্বাবস্থায় ফিরুন" })).toBeVisible();

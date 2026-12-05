@@ -148,9 +148,10 @@ export function ToastProvider({ children, regionLabel, closeLabel }: ToastProvid
         "md:[body:has([data-sticky-buy])_&]:bottom-20",
         "md:max-lg:[body:has([data-sticky-oos])_&]:bottom-23.5",
         "max-lg:[body:has([data-cart-sticky])_&]:bottom-23",
-        // Below lg a drawer or dialog covers the bottom (its footer holds Checkout): the toasts
-        // move to the top of the screen while one is open (review of #1003).
-        "max-lg:[body:has([role=dialog])_&]:top-4",
+        // Below lg a drawer or dialog fills the screen, and its header and footer hold Close and
+        // Checkout: while one is open the toasts are announced but not drawn, and show again,
+        // Undo and all (action toasts stay until closed), when it closes (review of #1003).
+        "max-lg:[body:has([role=dialog])_&]:sr-only",
       )}
     >
       <ol aria-live="assertive" aria-relevant="additions" className="flex flex-col gap-2">
