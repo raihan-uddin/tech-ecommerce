@@ -51,24 +51,34 @@ test("a guest finds an order by number + phone: status, timeline, courier tracki
   const order = await guestOrder(request, phone);
   await page.goto("/track-order");
   const main = page.locator("main");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Track Your Order");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Track your order");
   await expect(main.getByRole("heading", { level: 1 })).toHaveCount(1);
+  // The examples are ones the fields accept: digits only, and no real-looking phone number.
+  await expect(main.getByRole("textbox", { name: "Order ID" })).toHaveAttribute(
+    "placeholder",
+    "1024",
+  );
+  await expect(main.getByText("It is in your order confirmation, for example 1024.")).toBeVisible();
+  await expect(main.getByRole("textbox", { name: "Phone number" })).toHaveAttribute(
+    "placeholder",
+    "01XXXXXXXXX",
+  );
 
   // Empty and malformed input: errors in the browser, nothing sent.
   const submit = main.getByRole("button", { name: "Track Order" });
   await submit.click();
   await expect(main.getByText("This field is required.")).toHaveCount(2);
-  const number = main.getByRole("textbox", { name: "Order number" });
+  const number = main.getByRole("textbox", { name: "Order ID" });
   await expect(number).toBeFocused();
   await number.fill("abc");
-  await main.getByRole("textbox", { name: "Mobile number" }).fill("12345");
+  await main.getByRole("textbox", { name: "Phone number" }).fill("12345");
   await submit.click();
   await expect(main.getByText("Please enter the order number in digits only.")).toBeVisible();
   await expect(main.getByText("Please enter a valid 11-digit mobile number")).toBeVisible();
 
   // Placed, not shipped yet. "#1001" and "+880…" are accepted.
   await number.fill(`#${order.display_id}`);
-  await main.getByRole("textbox", { name: "Mobile number" }).fill(`+88${phone}`);
+  await main.getByRole("textbox", { name: "Phone number" }).fill(`+88${phone}`);
   await submit.click();
   const result = main.getByTestId("track-result");
   await expect(result.getByRole("heading", { level: 2 })).toContainText(
@@ -115,8 +125,8 @@ test("a wrong phone and a wrong number get the same message; then a rate-limit m
   const order = await guestOrder(request, phone);
   await page.goto("/track-order");
   const main = page.locator("main");
-  const number = main.getByRole("textbox", { name: "Order number" });
-  const mobile = main.getByRole("textbox", { name: "Mobile number" });
+  const number = main.getByRole("textbox", { name: "Order ID" });
+  const mobile = main.getByRole("textbox", { name: "Phone number" });
   const submit = main.getByRole("button", { name: "Track Order" });
   const notFound = main.getByText(
     "We could not find an order with this order number and mobile number.",
@@ -159,6 +169,8 @@ test("/bn: the form and a store-pickup order in Bangla, Latin digits", async ({
     data: { pickup_ready: "2026-12-04T05:00:00.000Z" },
   });
   await page.goto("/bn/track-order");
+  // Translated page: no redirect to English.
+  expect(new URL(page.url()).pathname).toBe("/bn/track-order");
   const main = page.locator("main");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("আপনার অর্ডার ট্র্যাক করুন");
   await main.getByRole("textbox", { name: "অর্ডার নম্বর" }).fill(String(order.display_id));

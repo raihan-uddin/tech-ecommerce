@@ -228,6 +228,22 @@ describe("form controls (#47)", () => {
     expect(onChange).toHaveBeenLastCalledWith(1);
     expect(await axeViolations(container)).toEqual([]);
   });
+  it("QuantityStepper compact size uses 14 px icons and compact dimensions", async () => {
+    const { container } = render(
+      <QuantityStepper
+        label="Quantity"
+        decreaseLabel="Decrease quantity"
+        increaseLabel="Increase quantity"
+        size="compact"
+        defaultValue={2}
+      />,
+    );
+    const svgs = container.querySelectorAll("svg");
+    expect(svgs).toHaveLength(2);
+    expect(svgs[0]).toHaveAttribute("width", "14");
+    expect(svgs[1]).toHaveAttribute("width", "14");
+    expect(await axeViolations(container)).toEqual([]);
+  });
 });
 
 describe("Badge and Logo", () => {

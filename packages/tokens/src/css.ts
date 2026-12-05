@@ -122,6 +122,13 @@ export function tailwindCss(): string {
     // 404 search (252:60051): 520 wide, 50 tall including the border.
     ["--container-search", rem(520)],
     ["--spacing-field", rem(50)],
+    // Add-address tile height (F-35 252:54902). 170 px is off the 4 px grid. Width is spacing 100.
+    ["--spacing-address-add", rem(170)],
+    // Step pitch on the order tracking timeline (F-27 252:50857). 66 px is off the 4 px grid.
+    ["--spacing-track-step", rem(66)],
+    // Guest track order (252:51406): the card is 800 wide. The not-found bar (252:51452) is 54 tall.
+    ["--container-track", rem(800)],
+    ["--spacing-banner", rem(54)],
     // Auth style C (252:47619): fixed card and panel widths, the centred form column, the 5 px
     // strength meter, and the 89 px mobile register bar. Widths are spacing tokens so `w-*` exists.
     ["--spacing-auth-card", rem(656)],
