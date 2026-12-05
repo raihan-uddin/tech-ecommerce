@@ -126,6 +126,9 @@ export function tailwindCss(): string {
     ["--spacing-address-add", rem(170)],
     // Step pitch on the order tracking timeline (F-27 252:50857). 66 px is off the 4 px grid.
     ["--spacing-track-step", rem(66)],
+    // Mega menu promo tile (F-07b 252:44870): 230×174 is off the 4 px grid.
+    ["--spacing-mega-promo-w", rem(230)],
+    ["--spacing-mega-promo-h", rem(174)],
   ];
   return (
     HEADER("Tailwind v4 theme") +

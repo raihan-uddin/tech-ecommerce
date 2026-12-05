@@ -1,7 +1,8 @@
-import { cx, Logo, type LogoSet } from "@technova/ui";
+import { cx, formatNumber, Logo, type LogoSet } from "@technova/ui";
 import {
   IconCart,
   IconChevronDown,
+  IconChevronRight,
   IconCpu,
   IconHeadset,
   IconMenu,
@@ -14,6 +15,7 @@ import type { Locale } from "next-intl";
 import type { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
+import type { MegaMenuData } from "../../lib/catalog/mega-menu.ts";
 import { hasContentPage } from "../../lib/content.ts";
 import { accountsLive, routes } from "../../lib/routes.ts";
 import { MegaMenuEscape } from "./MegaMenuEscape.tsx";
@@ -28,6 +30,7 @@ export type HeaderT = Awaited<ReturnType<typeof getTranslations<"header">>>;
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 const NAV_ID = "category-nav";
+const SCRIM_ID = "category-nav-scrim";
 
 export interface HeaderProps {
   locale: Locale;
@@ -35,6 +38,8 @@ export interface HeaderProps {
   name: string;
   logo: LogoSet;
   categories: CategoryNode[];
+  /** Grouped mega menu columns, counts, brands and optional promo tile per top category (F-07b). */
+  megaMenus?: Record<string, MegaMenuData> | undefined;
   /** From business settings (issue 367); hidden when not set. */
   hotline?: string | undefined;
   tagline?: string | undefined;
@@ -137,21 +142,29 @@ function SearchForm({
   );
 }
 
+const MENU_COLS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-2",
+  3: "grid-cols-3",
+  4: "grid-cols-4",
+  5: "grid-cols-5",
+};
+
 /**
- * Desktop category bar with a mega menu per top category (F-07b 252:44870). SSR links, CSS open.
- * As the master header (45:16830): items 2 px apart from the left edge (Figma's fourteen fill
- * the row; a shorter list is not spread out, issue 963) over a 3 px brand line, 50 px high.
- * Below 1280 the text is a step smaller and the arrows are hidden, so the launch category list is
- * one row from 1024 up. A longer list wraps to a second row rather than run off the page.
+ * Desktop category bar with a mega menu per top category (F-07b 252:44870, #878). SSR links;
+ * MegaMenuEscape handles hover, click/Enter, Esc focus restore, scrim click and no keyboard trap,
+ * with a pure-CSS fallback when JS is disabled.
  */
 function CategoryBar({
   locale,
   t,
   categories,
+  megaMenus,
 }: {
   locale: Locale;
   t: HeaderT;
   categories: CategoryNode[];
+  megaMenus?: Record<string, MegaMenuData> | undefined;
 }) {
   return (
     <nav
@@ -166,61 +179,152 @@ function CategoryBar({
           "after:absolute after:inset-x-gutter after:bottom-0 after:h-0.75 after:bg-brand-primary",
         )}
       >
-        {categories.map((c) => (
-          <li key={c.id} data-menu className="group">
-            <a
-              href={href(c.path, locale)}
-              className={cx(
-                "flex items-center gap-0.75 px-1.5 py-3.25 text-body font-medium whitespace-nowrap text-fg-primary max-xl:text-body-sm",
-                "group-focus-within:text-brand-primary-text group-hover:text-brand-primary-text",
-                focus,
-              )}
-            >
-              {c.name}
-              {c.children.length ? (
-                <IconChevronDown size={12} className="text-fg-muted max-xl:hidden" />
-              ) : null}
-            </a>
-            {c.children.length ? (
-              <div
+        {categories.map((c) => {
+          const hasPanel = c.children.length > 0;
+          const menu: MegaMenuData | undefined = hasPanel
+            ? (megaMenus?.[c.id] ?? {
+                columns: [
+                  {
+                    id: `${c.id}-cats`,
+                    heading: t("megaCategories"),
+                    links: c.children.map((s) => ({ label: s.name, href: href(s.path, locale) })),
+                  },
+                ],
+                promo: null,
+                summary: t("megaSummarySubs", { count: formatNumber(c.children.length) }),
+                totalProducts: 0,
+                brandCount: 0,
+              })
+            : undefined;
+          const panelId = `${NAV_ID}-panel-${c.handle}`;
+          const colClass = menu ? (MENU_COLS[menu.columns.length] ?? "grid-cols-4") : "";
+          return (
+            <li key={c.id} data-menu data-has-panel={hasPanel ? "" : undefined} className="group">
+              <a
+                href={href(c.path, locale)}
+                data-mega-trigger={hasPanel ? "" : undefined}
+                aria-haspopup={hasPanel ? "true" : undefined}
+                aria-expanded={hasPanel ? "false" : undefined}
+                aria-controls={hasPanel ? panelId : undefined}
                 className={cx(
-                  "invisible absolute inset-x-gutter top-full z-30 overflow-hidden rounded-b-card bg-surface-card opacity-0 shadow-dropdown transition-opacity",
-                  "delay-150 group-focus-within:visible group-focus-within:opacity-100 group-focus-within:delay-0 group-hover:visible group-hover:opacity-100",
-                  "group-data-dismissed:invisible! group-data-dismissed:opacity-0!",
+                  "flex items-center gap-0.75 px-1.5 py-3.25 text-body font-medium whitespace-nowrap text-fg-primary max-xl:text-body-sm",
+                  "group-data-open:text-brand-primary-text group-focus-within:text-brand-primary-text group-hover:text-brand-primary-text",
+                  focus,
                 )}
               >
-                <ul className="grid grid-cols-4 gap-x-6 gap-y-1 p-7">
-                  {c.children.map((s) => (
-                    <li key={s.id}>
-                      <a
-                        href={href(s.path, locale)}
-                        className={cx(
-                          "block rounded-xs py-1.5 text-body text-fg-primary hover:text-brand-primary-text",
-                          focus,
-                        )}
+                {c.name}
+                {hasPanel ? (
+                  <IconChevronDown
+                    size={12}
+                    className="text-fg-muted transition-transform group-data-open:rotate-180 max-xl:hidden"
+                  />
+                ) : null}
+              </a>
+              {menu ? (
+                <div
+                  id={panelId}
+                  data-mega-panel
+                  className={cx(
+                    "invisible absolute inset-x-gutter top-full z-30 overflow-hidden rounded-b-2xl border-x border-b border-line-default bg-surface-card opacity-0 shadow-overlay transition-opacity",
+                    "group-data-open:visible group-data-open:opacity-100",
+                    // Pure-CSS fallback when JS is disabled (before MegaMenuEscape sets data-enhanced).
+                    "in-[nav:not([data-enhanced])]:group-focus-within:visible in-[nav:not([data-enhanced])]:group-focus-within:opacity-100 in-[nav:not([data-enhanced])]:group-hover:visible in-[nav:not([data-enhanced])]:group-hover:opacity-100",
+                    "group-data-dismissed:invisible! group-data-dismissed:opacity-0!",
+                  )}
+                >
+                  <div className="flex items-start gap-7 px-7 py-6">
+                    <div className={cx("grid min-w-0 flex-1 gap-x-6 gap-y-5", colClass)}>
+                      {menu.columns.map((col) => (
+                        <div key={col.id} data-mega-column className="flex min-w-0 flex-col gap-2">
+                          <p className="text-caption font-semibold tracking-label text-fg-muted uppercase [:lang(bn)_&]:tracking-normal [:lang(bn)_&]:normal-case">
+                            {col.heading}
+                          </p>
+                          <ul className="flex flex-col gap-1">
+                            {col.links.map((link) => (
+                              <li key={link.href}>
+                                <a
+                                  href={link.href}
+                                  className={cx(
+                                    "flex items-baseline justify-between gap-2 rounded-xs py-1 text-body text-fg-primary hover:text-brand-primary-text",
+                                    focus,
+                                  )}
+                                >
+                                  <span className="truncate">{link.label}</span>
+                                  {typeof link.count === "number" ? (
+                                    <span className="shrink-0 text-caption text-fg-muted tabular-nums">
+                                      {formatNumber(link.count)}
+                                    </span>
+                                  ) : null}
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                          {col.more ? (
+                            <a
+                              href={col.more.href}
+                              className={cx(
+                                "mt-1 inline-flex items-center gap-1 rounded-xs text-body-sm font-semibold text-brand-primary-text hover:underline",
+                                focus,
+                              )}
+                            >
+                              {col.more.label}
+                              <IconChevronRight size={14} />
+                            </a>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                    {menu.promo ? (
+                      <div
+                        data-mega-promo
+                        className="relative flex min-h-mega-promo-h w-mega-promo-w shrink-0 flex-col justify-between gap-3 rounded-xl bg-surface-hero p-5 text-fg-inverse has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus-ring"
                       >
-                        {s.name}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-                <div className="flex justify-end bg-surface-page px-7 py-3">
-                  <a
-                    href={href(c.path, locale)}
-                    className={cx(
-                      "text-body font-semibold text-brand-primary-text hover:underline",
-                      focus,
-                    )}
+                        <div className="flex flex-col gap-1.5">
+                          {menu.promo.eyebrow ? (
+                            <p className="text-caption font-semibold tracking-label text-fg-inverse-muted uppercase [:lang(bn)_&]:tracking-normal [:lang(bn)_&]:normal-case">
+                              {menu.promo.eyebrow}
+                            </p>
+                          ) : null}
+                          <p className="text-h3 text-fg-inverse">{menu.promo.title}</p>
+                          {menu.promo.subtitle ? (
+                            <p className="text-body-sm text-fg-inverse-muted">
+                              {menu.promo.subtitle}
+                            </p>
+                          ) : null}
+                        </div>
+                        <a
+                          href={menu.promo.cta.href}
+                          className="inline-flex w-fit items-center gap-1 rounded-sm bg-surface-card px-3 py-1.5 text-body-sm font-semibold text-fg-primary outline-none after:absolute after:inset-0 after:rounded-xl"
+                        >
+                          {menu.promo.cta.label}
+                          <IconChevronRight size={14} />
+                        </a>
+                      </div>
+                    ) : null}
+                  </div>
+                  <div
+                    data-mega-footer
+                    className="flex items-center justify-between gap-4 border-t border-line-default bg-surface-page px-7 py-3"
                   >
-                    {t("showAll", { category: c.name })}
-                  </a>
+                    <p className="text-body-sm text-fg-secondary">{menu.summary}</p>
+                    <a
+                      href={href(c.path, locale)}
+                      className={cx(
+                        "inline-flex shrink-0 items-center gap-1 rounded-xs text-body font-semibold text-brand-primary-text hover:underline",
+                        focus,
+                      )}
+                    >
+                      {t("showAll", { category: c.name })}
+                      <IconChevronRight size={14} />
+                    </a>
+                  </div>
                 </div>
-              </div>
-            ) : null}
-          </li>
-        ))}
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
-      <MegaMenuEscape navId={NAV_ID} />
+      <MegaMenuEscape navId={NAV_ID} scrimId={SCRIM_ID} />
     </nav>
   );
 }
@@ -258,7 +362,13 @@ export function Header(p: HeaderProps) {
       {/* Desktop: one banner landmark for the three rows. `contents` gives it no box of its own,
           so the main bar still sticks to the page, not to this wrapper. */}
       <header className="hidden lg:contents">
-        <div className="bg-surface-page max-lg:hidden">
+        <div
+          id={SCRIM_ID}
+          data-mega-scrim
+          aria-hidden="true"
+          className="pointer-events-none invisible fixed inset-0 z-20 bg-overlay opacity-0 transition-opacity data-open:pointer-events-auto data-open:visible data-open:opacity-100 max-lg:hidden"
+        />
+        <div className="relative z-30 bg-surface-page max-lg:hidden">
           <div className="mx-auto flex max-w-page items-center gap-5 px-gutter py-1.75 text-caption">
             <p className="flex min-w-0 flex-1 items-center gap-4 text-fg-secondary">
               {p.tagline ? <span className="truncate">{p.tagline}</span> : null}
@@ -336,8 +446,8 @@ export function Header(p: HeaderProps) {
             ) : null}
           </div>
         </div>
-        <div className="max-lg:hidden">
-          <CategoryBar locale={locale} t={t} categories={p.categories} />
+        <div className="relative z-30 max-lg:hidden">
+          <CategoryBar locale={locale} t={t} categories={p.categories} megaMenus={p.megaMenus} />
         </div>
       </header>
 

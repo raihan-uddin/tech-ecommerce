@@ -1,0 +1,229 @@
+import { describe, expect, it } from "vitest";
+import { buildCategoryTree, type CategoryRecord } from "../src/lib/catalog/categories.ts";
+import {
+  buildMegaMenus,
+  MAX_MENU_BRANDS,
+  type MegaMenuBrand,
+  type MegaMenuLabels,
+  type MegaMenuProduct,
+  type MenuPromoConfig,
+} from "../src/lib/catalog/mega-menu.ts";
+
+const labels: MegaMenuLabels = {
+  categories: "Categories",
+  moreCategories: "More categories",
+  topBrands: "Top brands",
+  allBrands: (n) => `All ${n} brands`,
+  browse: "Browse",
+  inStock: "In stock",
+  newest: "New arrivals",
+  priceLow: "Price: Low to High",
+  priceHigh: "Price: High to Low",
+  help: "Help & guides",
+  summaryFull: (count, brands) => `${count} products across ${brands} brands`,
+  summaryCount: (count, category) => `${count} products in ${category}`,
+  summarySubs: (count) => `${count} subcategories`,
+};
+
+const cats: CategoryRecord[] = [
+  {
+    id: "cam",
+    name: "Cameras",
+    handle: "cameras",
+    parent_category_id: null,
+    rank: 0,
+    metadata: { name_bn: "ক্যামেরা" },
+  },
+  { id: "ip", name: "IP Camera", handle: "ip-camera", parent_category_id: "cam", rank: 0 },
+  { id: "wifi", name: "Wi-Fi Camera", handle: "wifi-camera", parent_category_id: "cam", rank: 1 },
+  { id: "empty-top", name: "Empty Top", handle: "empty-top", parent_category_id: null, rank: 1 },
+];
+
+const brands: MegaMenuBrand[] = [
+  { handle: "alpha", name: "Alpha" },
+  { handle: "beta", name: "Beta" },
+  { handle: "gamma", name: "Gamma" },
+  { handle: "delta", name: "Delta" },
+  { handle: "epsilon", name: "Epsilon" },
+  { handle: "zeta", name: "Zeta" },
+  { handle: "eta", name: "Eta" },
+];
+
+describe("buildMegaMenus (issue 878)", () => {
+  it("builds grouped columns with counts, ranked brands, filter landing URLs and footer summary", () => {
+    const products: MegaMenuProduct[] = [
+      { categories: [{ id: "ip" }], brand: { handle: "beta" } },
+      { categories: [{ id: "ip" }], brand: { handle: "beta" } },
+      { categories: [{ id: "wifi" }], brand: { handle: "alpha" } },
+      // Unknown brand is ignored from Top Brands but still counted in category totals.
+      { categories: [{ id: "ip" }], brand: { handle: "ghost" } },
+    ];
+    const menus = buildMegaMenus({
+      categories: cats,
+      tree: buildCategoryTree(cats, "en"),
+      products,
+      brands,
+      filterPages: [
+        { category: "cameras", brand: "beta", intro: { en: "Beta cameras", bn: "বিটা" } },
+      ],
+      menuPromos: [],
+      helpLinks: [{ label: "How to Buy", href: "/how-to-buy" }],
+      locale: "en",
+      labels,
+    });
+
+    // Top-level without children gets no panel.
+    expect(menus["empty-top"]).toBeUndefined();
+
+    const cam = menus["cam"]!;
+    expect(cam.columns.map((c) => c.heading)).toEqual([
+      "Categories",
+      "Top brands",
+      "Browse",
+      "Help & guides",
+    ]);
+    expect(cam.columns[0]!.links).toEqual([
+      { label: "IP Camera", href: "/cameras/ip-camera", count: 3 },
+      { label: "Wi-Fi Camera", href: "/cameras/wifi-camera", count: 1 },
+    ]);
+    // Beta has 2 products + curated filter page; Alpha has 1 product -> /brand/alpha.
+    expect(cam.columns[1]!.links).toEqual([
+      { label: "Beta", href: "/cameras/beta", count: 2 },
+      { label: "Alpha", href: "/brand/alpha", count: 1 },
+    ]);
+    expect(cam.columns[1]!.more).toBeUndefined();
+    expect(cam.columns[2]!.links.map((l) => l.href)).toEqual([
+      "/cameras?in_stock=1",
+      "/cameras?sort=newest",
+      "/cameras?sort=price_asc",
+      "/cameras?sort=price_desc",
+    ]);
+    expect(cam.promo).toBeNull();
+    expect(cam.summary).toBe("4 products across 2 brands");
+  });
+
+  it("caps Top Brands at MAX_MENU_BRANDS and adds an 'All N brands' link when more exist", () => {
+    const products: MegaMenuProduct[] = brands.map((b) => ({
+      categories: [{ id: "ip" }],
+      brand: { handle: b.handle },
+    }));
+    const menus = buildMegaMenus({
+      categories: cats,
+      tree: buildCategoryTree(cats, "en"),
+      products,
+      brands,
+      filterPages: [],
+      menuPromos: [],
+      helpLinks: [],
+      locale: "en",
+      labels,
+    });
+
+    const brandCol = menus["cam"]!.columns.find((c) => c.heading === "Top brands")!;
+    expect(brandCol.links).toHaveLength(MAX_MENU_BRANDS);
+    expect(brandCol.more).toEqual({ label: "All 7 brands", href: "/cameras" });
+  });
+
+  it("resolves promo tiles only when the target category exists, and localizes to /bn", () => {
+    const promos: MenuPromoConfig[] = [
+      {
+        menuCategory: "cameras",
+        category: "wifi-camera",
+        eyebrow: { en: "Home", bn: "বাসা" },
+        title: { en: "Wi-Fi cameras", bn: "Wi-Fi ক্যামেরা" },
+        cta: { en: "Shop Wi-Fi", bn: "Wi-Fi দেখুন" },
+      },
+    ];
+    const bnMenus = buildMegaMenus({
+      categories: cats,
+      tree: buildCategoryTree(cats, "bn"),
+      products: [],
+      brands: [],
+      filterPages: [],
+      menuPromos: promos,
+      helpLinks: [],
+      locale: "bn",
+      labels,
+    });
+
+    expect(bnMenus["cam"]!.promo).toEqual({
+      eyebrow: "বাসা",
+      title: "Wi-Fi ক্যামেরা",
+      cta: { label: "Wi-Fi দেখুন", href: "/bn/cameras/wifi-camera" },
+    });
+    expect(bnMenus["cam"]!.summary).toBe("2 subcategories");
+
+    // Missing target category -> promo omitted (never a dead link).
+    const missingPromo: MenuPromoConfig[] = [
+      {
+        menuCategory: "cameras",
+        category: "does-not-exist",
+        title: { en: "Ghost" },
+        cta: { en: "Shop" },
+      },
+    ];
+    const noPromo = buildMegaMenus({
+      categories: cats,
+      tree: buildCategoryTree(cats, "en"),
+      products: [],
+      brands: [],
+      filterPages: [],
+      menuPromos: missingPromo,
+      helpLinks: [],
+      locale: "en",
+      labels,
+    });
+    expect(noPromo["cam"]!.promo).toBeNull();
+  });
+
+  it("groups children by metadata.menu_group when present", () => {
+    const grouped: CategoryRecord[] = [
+      { id: "top", name: "Top", handle: "top", parent_category_id: null, rank: 0 },
+      {
+        id: "a",
+        name: "A",
+        handle: "a",
+        parent_category_id: "top",
+        rank: 0,
+        metadata: { menu_group: { en: "Indoor", bn: "ইনডোর" } },
+      },
+      {
+        id: "b",
+        name: "B",
+        handle: "b",
+        parent_category_id: "top",
+        rank: 1,
+        metadata: { menu_group: { en: "Outdoor", bn: "আউটডোর" } },
+      },
+    ];
+    const menus = buildMegaMenus({
+      categories: grouped,
+      tree: buildCategoryTree(grouped, "bn"),
+      products: [],
+      brands: [],
+      filterPages: [],
+      menuPromos: [],
+      helpLinks: [],
+      locale: "bn",
+      labels,
+    });
+    expect(menus["top"]!.columns.map((c) => c.heading)).toEqual(["ইনডোর", "আউটডোর"]);
+  });
+
+  it("omits Top Brands, Browse and Help columns cleanly when catalogue data fails / is empty", () => {
+    const menus = buildMegaMenus({
+      categories: cats,
+      tree: buildCategoryTree(cats, "en"),
+      products: [],
+      brands: [],
+      filterPages: [],
+      menuPromos: [],
+      helpLinks: [],
+      locale: "en",
+      labels,
+    });
+    expect(menus["cam"]!.columns).toHaveLength(1);
+    expect(menus["cam"]!.columns[0]!.heading).toBe("Categories");
+    expect(menus["cam"]!.columns[0]!.links.every((l) => l.count === undefined)).toBe(true);
+  });
+});

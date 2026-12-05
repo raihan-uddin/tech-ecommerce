@@ -42,6 +42,74 @@ test.describe("desktop", () => {
     await expect(item.getByRole("link").first()).toBeFocused();
   });
 
+  test("mega menu (#878): grouped columns, counts, promo tile, scrim, click/Enter and /bn", async ({
+    page,
+  }) => {
+    test.skip(!mock, "needs categories (E2E_MOCK=1)");
+    await page.goto("/");
+    const nav = page.locator("#category-nav");
+    const item = nav.locator("li[data-menu][data-has-panel]").first();
+    const trigger = item.locator("a[data-mega-trigger]");
+    const panel = item.locator("[data-mega-panel]");
+    const scrim = page.locator("[data-mega-scrim]");
+
+    // Opens on click (without navigating away), shows grouped columns, counts, promo tile & scrim.
+    await expect(scrim).toBeHidden();
+    await trigger.click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(panel).toBeVisible();
+    await expect(scrim).toBeVisible();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(panel.locator("[data-mega-column]")).toHaveCount(4);
+    await expect(panel.getByText("Top brands")).toBeVisible();
+    await expect(panel.getByRole("link", { name: /IP Camera/ })).toContainText("30");
+    await expect(panel.locator("[data-mega-footer]")).toContainText("30 products across 5 brands");
+    await expect(panel.locator("[data-mega-footer] a svg")).toBeVisible();
+    // Promo tile renders for configured categories (230x174 when configured in client.json).
+    const promo = panel.locator("[data-mega-promo]");
+    if ((await promo.count()) > 0) {
+      const box = await promo.boundingBox();
+      expect(Math.round(box!.width)).toBe(230);
+      expect(Math.round(box!.height)).toBeGreaterThanOrEqual(174);
+    }
+
+    // Clicking the scrim closes the panel.
+    await scrim.click({ position: { x: 40, y: 760 } });
+    await expect(panel).toBeHidden();
+    await expect(scrim).toBeHidden();
+
+    // Opens on Enter; Tab enters panel; focusing the next trigger closes it (no keyboard trap).
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Tab");
+    const inPanel = await panel.evaluate((el) => el.contains(document.activeElement));
+    expect(inPanel).toBe(true);
+    await nav.locator("li[data-menu] a[data-mega-trigger]").nth(1).focus();
+    await expect(panel).toBeHidden();
+
+    // Esc closes an open panel and returns focus to its trigger.
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+
+    // /bn renders localized headings and summary without horizontal overflow.
+    await page.goto("/bn");
+    const bnItem = page.locator("#category-nav li[data-menu][data-has-panel]").first();
+    await bnItem.locator("a[data-mega-trigger]").click();
+    const bnPanel = bnItem.locator("[data-mega-panel]");
+    await expect(bnPanel).toBeVisible();
+    await expect(bnPanel.getByText("জনপ্রিয় ব্র্যান্ড")).toBeVisible();
+    await expect(bnPanel.locator("[data-mega-footer]")).toContainText("5টি ব্র্যান্ডের 30টি পণ্য");
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow).toBe(false);
+  });
+
   test("sticky main bar does not shift layout on scroll", async ({ page }) => {
     await page.goto("/");
     const bar = page.locator("header .sticky");
@@ -66,6 +134,7 @@ test.describe("mobile", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();
+    await expect(page.locator("[data-mega-scrim]")).toBeHidden();
   });
 
   test("bottom bar marks the page shown (issue 893)", async ({ page }) => {

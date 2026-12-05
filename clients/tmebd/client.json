@@ -129,6 +129,27 @@
         "title": { "en": "Hard disks for recorders", "bn": "রেকর্ডারের জন্য হার্ডডিস্ক" },
         "cta": { "en": "Shop hard disks", "bn": "হার্ডডিস্ক দেখুন" }
       }
+    ],
+    "menuPromos": [
+      {
+        "menuCategory": "cctv-camera",
+        "category": "wifi-camera",
+        "eyebrow": { "en": "Home security", "bn": "বাসার নিরাপত্তা" },
+        "title": { "en": "Wi-Fi cameras for home", "bn": "বাসার জন্য Wi-Fi ক্যামেরা" },
+        "subtitle": { "en": "Watch live from your phone", "bn": "ফোন থেকেই সরাসরি দেখুন" },
+        "cta": { "en": "Shop Wi-Fi cameras", "bn": "Wi-Fi ক্যামেরা দেখুন" }
+      },
+      {
+        "menuCategory": "recorder",
+        "category": "nvr",
+        "eyebrow": { "en": "IP recording", "bn": "আইপি রেকর্ডিং" },
+        "title": { "en": "Network video recorders", "bn": "নেটওয়ার্ক ভিডিও রেকর্ডার" },
+        "subtitle": {
+          "en": "Multi-channel NVR for IP cameras",
+          "bn": "আইপি ক্যামেরার জন্য মাল্টি-চ্যানেল NVR"
+        },
+        "cta": { "en": "Shop NVR", "bn": "NVR দেখুন" }
+      }
     ]
   },
   "seed": {
