@@ -73,6 +73,10 @@ function isImage(x: unknown): x is ProductCardImage {
  * the 5-column desktop grid; fills its grid cell. Below md it is the phone card (TM-01
  * 198:10599): image, one-line title, price and the action. Server component.
  *
+ * From md up the price, stock line and action sit at the same height in every card of a grid
+ * row, as in the frames (where every card has all three): the block is pinned to the bottom, and
+ * a card without a stock line or without an action keeps their place empty.
+ *
  * Out of stock (product-owner rule): muted image and price, and no discount
  * signals at all (no discount badge, no former price, no extra badges).
  */
@@ -209,27 +213,42 @@ export function ProductCard({
             ),
         )}
       >
-        {price === null ? (
-          <span className="text-body font-semibold text-fg-primary">{priceOnRequestLabel}</span>
-        ) : discounted ? (
-          <Price
-            amount={price}
-            compareAt={compareAt!}
-            compareAtLabel={compareAtLabel ?? ""}
-            {...(row ? { size: "row" as const } : {})}
-          />
-        ) : (
-          <Price amount={price} muted={out} {...(row ? { size: "row" as const } : {})} />
-        )}
-        {price !== null && priceUnit ? (
-          <span className="text-caption text-fg-secondary">{priceUnit}</span>
-        ) : null}
+        {/* One line, as high as a price: the unit follows the price, as the former price does. */}
+        <div
+          className={cx(
+            "flex flex-wrap items-baseline gap-x-2",
+            row && rowClasses("lg:justify-end"),
+          )}
+        >
+          {price === null ? (
+            <span className="text-body font-semibold text-fg-primary md:leading-6.5">
+              {priceOnRequestLabel}
+            </span>
+          ) : discounted ? (
+            <Price
+              amount={price}
+              compareAt={compareAt!}
+              compareAtLabel={compareAtLabel ?? ""}
+              {...(row ? { size: "row" as const } : {})}
+            />
+          ) : (
+            <Price amount={price} muted={out} {...(row ? { size: "row" as const } : {})} />
+          )}
+          {price !== null && priceUnit ? (
+            <span className="text-caption text-fg-secondary">{priceUnit}</span>
+          ) : null}
+        </div>
         {stock ? (
           // Phones: only when there is something to say (the in-stock card has no stock line).
           <StockBadge state={stock} className={stock === "in_stock" ? "max-md:hidden" : undefined}>
             {stockLabel}
           </StockBadge>
-        ) : null}
+        ) : (
+          // Unknown stock: the line's place is kept (card layout, md up).
+          <span aria-hidden className={cx("text-caption max-md:hidden", row && "lg:hidden")}>
+            &nbsp;
+          </span>
+        )}
         {emi ? <p className="text-caption text-fg-muted">{emi}</p> : null}
       </div>
 
@@ -243,7 +262,16 @@ export function ProductCard({
           {action}
           {secondaryActions}
         </div>
-      ) : null}
+      ) : (
+        // No action (call for price, out of stock): the button's place is kept (card layout, md
+        // up): one line of the md Button's text and padding, so it is as high in every language.
+        <div
+          aria-hidden
+          className={cx("min-h-10 py-2.5 text-body max-md:hidden", row && "lg:hidden")}
+        >
+          &nbsp;
+        </div>
+      )}
     </article>
   );
 }
