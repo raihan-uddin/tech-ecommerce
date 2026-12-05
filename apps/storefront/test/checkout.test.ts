@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import bn from "../messages/bn.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
 import {
+  checkoutHelp,
   deliveryCodeFor,
   isPaymentCode,
   ONLINE_PAYMENTS,
@@ -130,6 +131,22 @@ describe("parseCheckout", () => {
       ok: false,
       errors: { method: "required" },
     });
+  });
+});
+
+describe("help card", () => {
+  it("shows the shop's hotline and hours; without a hotline there is no card", () => {
+    expect(checkoutHelp({ hotline: "01700-000000", support: { hours: "Sat-Thu 10-8" } })).toEqual({
+      phone: "01700-000000",
+      hours: "Sat-Thu 10-8",
+    });
+    expect(checkoutHelp({ hotline: "01700-000000" })).toEqual({
+      phone: "01700-000000",
+      hours: undefined,
+    });
+    for (const none of [null, undefined, {}, { hotline: "" }, { support: { hours: "10-8" } }]) {
+      expect(checkoutHelp(none)).toBeUndefined();
+    }
   });
 });
 

@@ -9,6 +9,14 @@ export const DELIVERY_OUTSIDE = "delivery-outside-dhaka";
 export const DHAKA_DISTRICT = "dhaka";
 
 /**
+ * The "Need help ordering?" card under the summary (T-07 198:7911): the shop's own hotline and
+ * support hours from admin business settings. No hotline, no card (never a made-up number).
+ */
+export const checkoutHelp = (
+  business: { hotline?: string; support?: { hours?: string } } | null | undefined,
+) => (business?.hotline ? { phone: business.hotline, hours: business.support?.hours } : undefined);
+
+/**
  * Online gateways (#491), by the backend's provider id. The shopper pays on the gateway's own
  * page before the order exists. None is offered until the client switches it on in admin.
  */

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { CheckoutHeader } from "../../../../../../components/checkout/CheckoutHeader.tsx";
 import { PaymentReturn } from "../../../../../../components/checkout/PaymentReturn.tsx";
 import { getBusinessSettings } from "../../../../../../lib/data/settings.ts";
 
@@ -26,8 +27,11 @@ export default async function PaymentReturnPage({ params }: Props) {
   // The shop's phone (admin business settings), for the one case where staff must follow up.
   const phone = (await getBusinessSettings())?.hotline;
   return (
-    <main id="main" className="mx-auto flex w-full max-w-page flex-col gap-5 px-gutter py-8">
-      <PaymentReturn locale={locale} phone={phone} />
-    </main>
+    <>
+      <CheckoutHeader locale={locale} step={2} />
+      <main id="main" className="mx-auto flex w-full max-w-page flex-col gap-5 px-gutter py-8">
+        <PaymentReturn locale={locale} phone={phone} />
+      </main>
+    </>
   );
 }

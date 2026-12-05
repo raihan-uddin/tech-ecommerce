@@ -109,12 +109,12 @@ export function RadioCardGroup({
       >
         {legend}
       </legend>
-      <div className={cx("grid grid-cols-1 gap-3", cols[columns])}>
+      <div className={cx("grid grid-cols-1 gap-4", cols[columns])}>
         {options.map((o) => (
           <label
             key={o.value}
             className={cx(
-              "flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border border-line-default bg-surface-card px-4 py-3",
+              "flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-line-default bg-surface-card px-4 py-2.5 md:min-h-17 md:py-3.5",
               "has-checked:border-2 has-checked:border-brand-primary has-checked:bg-brand-primary-soft",
               "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus-ring",
               o.disabled && "cursor-not-allowed opacity-50",
@@ -198,7 +198,7 @@ export function OrderSummary({
         <h2 className="text-h3 text-fg-primary">{title}</h2>
         {action}
       </div>
-      {items ? <div className="flex flex-col gap-3">{items}</div> : null}
+      {items ? <div className="flex flex-col gap-3.5">{items}</div> : null}
       <dl className="flex flex-col gap-3.5 border-t border-line-default pt-4 text-body">
         {lines.map((l, i) => {
           const negative = l.amount !== undefined && l.amount < 0;
