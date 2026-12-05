@@ -102,6 +102,9 @@ export function PasswordLinkForm({ locale, email }: { locale: "en" | "bn"; email
           variant="secondary"
           loading={pending}
           disabled={pending}
+          // Figma's visible label is just "Change"; the name says what it changes (and keeps
+          // the visible word, WCAG 2.5.3).
+          aria-label={t("changePasswordLabel")}
           className="shrink-0"
         >
           {t("changePassword")}

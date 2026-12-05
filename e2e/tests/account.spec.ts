@@ -497,6 +497,14 @@ test("address book: add, set default, edit and delete", async ({ page, request }
   await expect(cards.first()).toContainText("Office");
   await expect(cards.first()).toContainText("Default");
   await expect(cards.first()).toContainText(`Karim Ahmed · ${phone}`);
+  // C-46/C-48: the default card has the 2 px brand border; on desktop and tablet the add
+  // tile is 170 px tall (max 400).
+  await expect(cards.first()).toHaveCSS("border-top-width", "2px");
+  if ((page.viewportSize()?.width ?? 0) >= 768) {
+    const tile = await main.getByTestId("add-address").boundingBox();
+    expect(Math.round(tile!.height)).toBe(170);
+    expect(tile!.width).toBeLessThanOrEqual(400);
+  }
   // Dhaka district in Dhaka division is said once.
   await expect(cards.first()).toContainText("House 12, Road 4, Sadar, Dhaka");
   await expect(cards.first()).not.toContainText("Dhaka, Dhaka");
@@ -632,7 +640,7 @@ test("profile: change the name; mobile and email are read-only; password by emai
   // No "current password" route on the backend: the single-use link goes to the account's email.
   await page.goto("/account/profile");
   await expect(main.getByText(`We email a link to ${email}.`, { exact: false })).toBeVisible();
-  await main.getByRole("button", { name: "Change", exact: true }).click();
+  await main.getByRole("button", { name: "Change password", exact: true }).click();
   await expect(
     main.getByText(`A reset link is on its way to ${email}.`, { exact: false }),
   ).toBeVisible();
@@ -660,7 +668,7 @@ test("/bn profile without an email: no reset button, how to add one; signed out 
   const main = page.locator("main");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("প্রোফাইল ও নিরাপত্তা");
   await expect(main.getByText(/পাসওয়ার্ড বদলাতে অ্যাকাউন্টে একটি ইমেইল থাকতে হবে/)).toBeVisible();
-  await expect(main.getByRole("button", { name: "বদলান", exact: true })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "পাসওয়ার্ড বদলান", exact: true })).toHaveCount(0);
   await expect(main.getByPlaceholder("এই অ্যাকাউন্টে কোনো ইমেইল নেই")).toBeVisible();
 
   await page.context().clearCookies();
