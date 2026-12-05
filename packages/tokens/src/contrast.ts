@@ -59,6 +59,8 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   t("text-muted", "surface-dark", "footer links and secondary text"),
   t("text-muted", "surface-dark-2", "footer service strip second line"),
   t("text-inverse-muted", "surface-dark", "footer secondary text"),
+  t("brand-highlight", "surface-dark", "dark toast Undo action (252:45158)"),
+  ui("text-inverse-muted", "surface-dark", "dark toast close icon"),
   t("text-inverse-muted", "surface-dark-2", "footer bottom row"),
   t("text-inverse", "surface-hero", "home hero title and side banners"),
   t("text-inverse", "promo-orange-from", "promo banner text (198:242)"),

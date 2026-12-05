@@ -1,9 +1,26 @@
 "use client";
 
-import { Alert, Button, Checkbox, Input, Modal, PhoneInput, type ButtonProps } from "@technova/ui";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Input,
+  Modal,
+  PhoneInput,
+  useOptionalToast,
+  type ButtonProps,
+} from "@technova/ui";
 import { IconBell, IconCheck, IconPackage } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
-import { useActionState, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useActionState,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/demand.ts";
 import type { FieldError } from "../../lib/demand.ts";
 import { StickyBuyBar, type StickyProduct } from "../product/StickyBuyBar.tsx";
@@ -48,14 +65,24 @@ function HiddenFields() {
   );
 }
 
-/** Signed-out Notify me (S-06 #2): email required, mobile optional. Email only at launch. */
+/** Signed-out Notify me (S-06 #2, P-27 #901): email required, mobile optional. Email only at launch. */
 export function NotifyForm({ variantId }: { variantId: string }) {
   const t = useTranslations("stock");
+  const toast = useOptionalToast();
   const err = useErrorText();
   const [state, action, pending] = useActionState(notifyMe, IDLE);
+  const toasted = useRef(false);
+  useEffect(() => {
+    if (state.status === "sent" && !toasted.current) {
+      toasted.current = true;
+      toast?.({ variant: "success", tone: "dark", message: t("notifySent") });
+    }
+  }, [state.status, toast, t]);
   if (state.status === "sent") {
+    // The toast (P-27) announces it; the inline note stays for sighted users but is not a second
+    // live region, so screen readers hear it once (review of #962).
     return (
-      <Alert variant="success" live>
+      <Alert variant="success" live={!toast}>
         {t("notifySent")}
       </Alert>
     );
