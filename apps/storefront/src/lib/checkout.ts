@@ -9,6 +9,14 @@ export const DELIVERY_OUTSIDE = "delivery-outside-dhaka";
 export const DHAKA_DISTRICT = "dhaka";
 
 /**
+ * The "Need help ordering?" card under the summary (T-07 198:7911): the shop's own hotline and
+ * support hours from admin business settings. No hotline, no card (never a made-up number).
+ */
+export const checkoutHelp = (
+  business: { hotline?: string; support?: { hours?: string } } | null | undefined,
+) => (business?.hotline ? { phone: business.hotline, hours: business.support?.hours } : undefined);
+
+/**
  * Online gateways (#491), by the backend's provider id. The shopper pays on the gateway's own
  * page before the order exists. None is offered until the client switches it on in admin.
  */
@@ -16,6 +24,9 @@ export const ONLINE_PAYMENTS = {
   pp_sslcommerz_default: "sslcommerz",
   pp_bkash_default: "bkash",
 } as const;
+/** Offline provider ids (#625). COD is Medusa's built-in provider. */
+export const COD_PROVIDER = "pp_system_default";
+export const SHOWROOM_PROVIDER = "pp_showroom_default";
 export type OnlinePaymentCode = (typeof ONLINE_PAYMENTS)[keyof typeof ONLINE_PAYMENTS];
 export type PaymentCode = "cod" | "showroom" | OnlinePaymentCode;
 /** A method this storefront can show (a newer backend may offer one it does not know yet). */

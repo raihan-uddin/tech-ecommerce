@@ -1,8 +1,18 @@
-import { Alert, Breadcrumb, ButtonLink, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
+import {
+  Alert,
+  Breadcrumb,
+  ButtonLink,
+  EmptyState,
+  formatPrice,
+  OrderSummary,
+  SectionTitle,
+} from "@technova/ui";
 import { IconCart, IconChevronLeft, IconLock } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { cookies } from "next/headers";
+import { ProductGrid } from "../../../components/ProductGrid.tsx";
 import {
   CartLineControls,
   CartLineRemove,
@@ -15,9 +25,11 @@ import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
 import { getCart } from "../../../lib/cart.ts";
 import { lineStockIssue, toCartView } from "../../../lib/cart-view.ts";
 import { href } from "../../../lib/catalog/categories.ts";
+import { toCardProduct } from "../../../lib/catalog/products.ts";
 import { hasContentPage } from "../../../lib/content.ts";
-import { getStockStates } from "../../../lib/data/products.ts";
+import { getProductsByIds, getStockStates } from "../../../lib/data/products.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
+import { parseRecentIds, RECENT_COOKIE } from "../../../lib/recently-viewed.ts";
 import { routes } from "../../../lib/routes.ts";
 import { vatNote } from "../../../lib/vat.ts";
 
@@ -32,8 +44,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("title"), robots: { index: false, follow: false } };
 }
 
-export default async function CartPage({ params }: Props) {
+export default async function CartPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
+  // "Buy again" (#922) reports the order lines the backend refused.
+  const skippedRaw = (await searchParams).skipped;
+  const skipped = Number(Array.isArray(skippedRaw) ? skippedRaw[0] : skippedRaw);
+  const againSkipped = Number.isInteger(skipped) && skipped > 0 && skipped < 1000 ? skipped : 0;
   setRequestLocale(locale);
   const [t, tCommon, tCategory, raw, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "cart" }),
@@ -53,18 +69,42 @@ export default async function CartPage({ params }: Props) {
   );
 
   if (!cart?.items.length) {
+    const recentIds = parseRecentIds((await cookies()).get(RECENT_COOKIE)?.value);
+    const [tProduct, recentRecords] = recentIds.length
+      ? await Promise.all([
+          getTranslations({ locale, namespace: "product" }),
+          // The row is an extra: whatever goes wrong, the empty cart still renders, without it.
+          getProductsByIds(recentIds).catch((err) => {
+            console.error("recently viewed lookup failed", err);
+            return [];
+          }),
+        ])
+      : [null, []];
+    const recent = recentRecords.map(toCardProduct);
+
     return (
-      <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5">
+      <main id="main" className="mx-auto flex max-w-page flex-col gap-8 px-gutter py-5 pb-12">
         <CartSummarySync count={0} subtotal={0} />
-        {breadcrumb}
+        <div className="hidden md:block">{breadcrumb}</div>
         <EmptyState
-          className="rounded-card border border-line-default bg-surface-card"
+          size="lg"
+          className="md:rounded-card md:border md:border-line-default md:bg-surface-card"
           headingLevel={1}
-          icon={<IconCart size={24} />}
+          icon={<IconCart size={56} />}
           title={t("emptyTitle")}
           description={t("emptyText")}
-          action={<ButtonLink href={href("/", locale)}>{t("startShopping")}</ButtonLink>}
+          action={
+            <ButtonLink href={href("/", locale)} size="lg" className="min-w-44 md:min-w-37.5">
+              {t("startShopping")}
+            </ButtonLink>
+          }
         />
+        {recent.length && tProduct ? (
+          <section aria-labelledby="recent-heading" className="flex flex-col gap-4">
+            <SectionTitle id="recent-heading" title={t("recentlyViewed")} />
+            <ProductGrid products={recent} locale={locale} t={tProduct} headingLevel={3} />
+          </section>
+        ) : null}
       </main>
     );
   }
@@ -98,6 +138,9 @@ export default async function CartPage({ params }: Props) {
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_--spacing(88)] xl:grid-cols-[1fr_--spacing(95)]">
         <section aria-label={t("heading")} className="flex flex-col gap-4">
           {blocked ? <Alert variant="error">{t("blocked")}</Alert> : null}
+          {againSkipped ? (
+            <Alert variant="warning">{t("againSkipped", { count: againSkipped })}</Alert>
+          ) : null}
           <div className="overflow-hidden rounded-card border border-line-default bg-surface-card">
             <div
               aria-hidden
