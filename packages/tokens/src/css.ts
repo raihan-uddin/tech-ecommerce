@@ -121,9 +121,9 @@ export function tailwindCss(): string {
     ["--spacing-section", "var(--tn-section-gap)"],
     // Help Center (252:57421): hero 210 tall, search 640×52, topic icon tile 42.
     ["--container-help", rem(640)],
-    ["--spacing-hero", rem(210)],
-    ["--spacing-search", rem(52)],
-    ["--spacing-tile", rem(42)],
+    ["--spacing-help-hero", rem(210)],
+    ["--spacing-help-search", rem(52)],
+    ["--spacing-help-tile", rem(42)],
   ];
   return (
     HEADER("Tailwind v4 theme") +

@@ -1,15 +1,21 @@
 import type { Locale } from "next-intl";
 import { setRequestLocale } from "next-intl/server";
-import { notFound, permanentRedirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { HelpCenter } from "../../../components/content/HelpCenter.tsx";
 import { contentRoute } from "../../../components/content/ContentPage.tsx";
-import { localePath } from "../../../i18n/alternates.ts";
-import { contentValues, getContentDoc, renderFaq } from "../../../lib/content.ts";
-import { routes } from "../../../lib/routes.ts";
+import {
+  contentPaths,
+  contentValues,
+  getContentDoc,
+  hasContentPage,
+  renderFaq,
+  type ContentSlug,
+} from "../../../lib/content.ts";
 import { site } from "../../../lib/site.ts";
 
 // Help Center (252:57421). Metadata still comes from the client's help Markdown.
-// The visible page is the search, topic cards and the real FAQ, filtered by ?q=.
+// The visible page is the search, topic cards and the real FAQ, filtered by ?q= (so the page
+// is rendered per request).
 
 const { generateMetadata } = contentRoute("help");
 
@@ -35,12 +41,8 @@ function matches(question: string, answerHtml: string, words: string[]): boolean
 export default async function HelpPage({ params, searchParams }: Props) {
   const [{ locale: raw }, sp] = await Promise.all([params, searchParams]);
   const locale = raw as Locale;
-  if (!getContentDoc("help", locale)) {
-    if (locale !== "en" && getContentDoc("help", "en")) {
-      permanentRedirect(localePath(routes.help, "en"));
-    }
-    notFound();
-  }
+  // The page itself is fully translated: no redirect to English when only the Markdown is missing.
+  if (!hasContentPage("help", locale)) notFound();
   setRequestLocale(locale);
 
   const query = queryOf(sp.q);
@@ -60,6 +62,9 @@ export default async function HelpPage({ params, searchParams }: Props) {
       hotline={settings?.hotline}
       hours={values.hours}
       email={settings?.emails?.info ?? settings?.emails?.support}
+      pages={(Object.keys(contentPaths) as ContentSlug[]).filter((slug) =>
+        hasContentPage(slug, locale),
+      )}
       packageBuilder={site.features.packageBuilder}
     />
   );

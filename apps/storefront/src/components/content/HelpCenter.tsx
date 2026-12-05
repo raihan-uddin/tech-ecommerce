@@ -1,8 +1,6 @@
 import { ButtonLink, cx } from "@technova/ui";
 import {
   IconCard,
-  IconChat,
-  IconGift,
   IconMail,
   IconPackage,
   IconPhone,
@@ -18,11 +16,14 @@ import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import type { ComponentType } from "react";
 import { localePath } from "../../i18n/alternates.ts";
+import { contentPaths, type ContentSlug } from "../../lib/content.ts";
 import { routes } from "../../lib/routes.ts";
 import { FaqList } from "./FaqList.tsx";
 
 // Help Center (252:57421 desktop, 138:1843 mobile). The dark hero is the desktop frame only.
-// Topic cards link to real pages. Contact actions use the shop's phone and email from settings.
+// A card is shown only when its page or feature exists for this client: `pages` lists the
+// client's content pages. Figma's "Offers & Points" and "Live chat" cards come back when those
+// features ship (#928 C-D27). Contact actions use the shop's phone and email from settings.
 
 type IconType = ComponentType<IconProps>;
 
@@ -53,7 +54,7 @@ function TopicLink({
         linkFocus,
       )}
     >
-      <span className="flex size-tile items-center justify-center rounded-lg bg-brand-primary-soft text-brand-primary">
+      <span className="flex size-help-tile items-center justify-center rounded-lg bg-brand-primary-soft text-brand-primary">
         <Icon size={20} />
       </span>
       <span className="text-h3 text-fg-primary">{title}</span>
@@ -77,7 +78,7 @@ function ContactCard({
 }) {
   return (
     <article className="flex h-full flex-col gap-3 rounded-card border border-line-default bg-surface-card p-5">
-      <span className="flex size-tile items-center justify-center rounded-lg bg-brand-primary-soft text-brand-primary">
+      <span className="flex size-help-tile items-center justify-center rounded-lg bg-brand-primary-soft text-brand-primary">
         <Icon size={20} />
       </span>
       <h3 className="text-h3 text-fg-primary">{title}</h3>
@@ -96,6 +97,7 @@ export async function HelpCenter({
   hotline,
   hours,
   email,
+  pages,
   packageBuilder,
 }: {
   locale: Locale;
@@ -104,31 +106,45 @@ export async function HelpCenter({
   hotline?: string | undefined;
   hours?: string | undefined;
   email?: string | undefined;
+  /** The client's content pages that exist in this locale (`hasContentPage`). */
+  pages: readonly ContentSlug[];
   packageBuilder: boolean;
 }) {
   const t = await getTranslations({ locale, namespace: "helpCenter" });
   const to = (path: string) => localePath(path, locale);
   const tel = hotline ? `tel:${hotline.replace(/[^\d+]/g, "")}` : undefined;
-  const builder = packageBuilder ? routes.builder : routes.contact;
+  /** The page's link, or undefined when this client has no such page. */
+  const page = (slug: ContentSlug) => (pages.includes(slug) ? to(contentPaths[slug]) : undefined);
+  const delivery = page("delivery");
+  const warranty = page("warranty");
+  const howToBuy = page("how-to-buy");
+  const contact = page("contact");
+  const faq = page("faq");
+  const shown = <T extends { href: string | undefined }>(topics: T[]) =>
+    topics.filter((topic): topic is T & { href: string } => !!topic.href);
 
-  const mobile = [
-    { href: to(routes.delivery), title: t("deliveryShort"), icon: IconTruck },
-    { href: to(routes.warranty), title: t("returnsShort"), icon: IconRefresh },
-    { href: to(routes.warranty), title: t("warrantyShort"), icon: IconShield },
-    { href: to(routes.howToBuy), title: t("payments"), icon: IconCard },
+  const mobile = shown([
+    { href: delivery, title: t("deliveryShort"), icon: IconTruck },
+    { href: warranty, title: t("returnsShort"), icon: IconRefresh },
+    { href: warranty, title: t("warrantyShort"), icon: IconShield },
+    { href: howToBuy, title: t("payments"), icon: IconCard },
     { href: to(routes.trackOrder), title: t("ordersShort"), icon: IconPackage },
     { href: to(routes.login), title: t("accountShort"), icon: IconUser },
-  ];
-  const desktop = [
-    { href: to(routes.delivery), title: t("orders"), text: t("ordersText"), icon: IconTruck },
-    { href: to(routes.howToBuy), title: t("payments"), text: t("paymentsText"), icon: IconCard },
-    { href: to(routes.warranty), title: t("returns"), text: t("returnsText"), icon: IconRefresh },
-    { href: to(routes.warranty), title: t("warranty"), text: t("warrantyText"), icon: IconShield },
+  ]);
+  const desktop = shown([
+    { href: delivery, title: t("orders"), text: t("ordersText"), icon: IconTruck },
+    { href: howToBuy, title: t("payments"), text: t("paymentsText"), icon: IconCard },
+    { href: warranty, title: t("returns"), text: t("returnsText"), icon: IconRefresh },
+    { href: warranty, title: t("warranty"), text: t("warrantyText"), icon: IconShield },
     { href: to(routes.login), title: t("account"), text: t("accountText"), icon: IconUser },
-    { href: to(builder), title: t("builder"), text: t("builderText"), icon: IconWrench },
-    { href: to(routes.contact), title: t("corporate"), text: t("corporateText"), icon: IconMail },
-    { href: to(routes.contact), title: t("offers"), text: t("offersText"), icon: IconGift },
-  ];
+    {
+      href: packageBuilder ? to(routes.builder) : undefined,
+      title: t("builder"),
+      text: t("builderText"),
+      icon: IconWrench,
+    },
+    { href: contact, title: t("corporate"), text: t("corporateText"), icon: IconMail },
+  ]);
 
   return (
     <main
@@ -137,7 +153,7 @@ export async function HelpCenter({
     >
       <section
         data-testid="help-hero"
-        className="flex flex-col md:h-hero md:items-center md:justify-center md:gap-5 md:rounded-2xl md:bg-surface-dark md:px-8"
+        className="flex flex-col md:h-help-hero md:items-center md:justify-center md:gap-5 md:rounded-2xl md:bg-surface-dark md:px-8"
       >
         <h1 className="text-center text-display text-fg-primary max-md:sr-only md:text-fg-inverse">
           {t("title")}
@@ -154,7 +170,7 @@ export async function HelpCenter({
           </label>
           <div
             data-testid="help-search"
-            className="flex h-search items-center gap-2 rounded-xl border border-line-default bg-surface-card px-4 md:border-0"
+            className="flex h-help-search items-center gap-2 rounded-xl border border-line-default bg-surface-card px-4 md:border-0"
           >
             <IconSearch size={20} className="text-fg-muted" />
             <input
@@ -182,12 +198,16 @@ export async function HelpCenter({
 
       <section className="flex flex-col gap-4">
         <h2 className="text-h2 text-fg-primary">
-          <a
-            href={to(routes.faq)}
-            className="rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-          >
-            {t("faqTitle")}
-          </a>
+          {faq ? (
+            <a
+              href={faq}
+              className="tap-target rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            >
+              {t("faqTitle")}
+            </a>
+          ) : (
+            t("faqTitle")
+          )}
         </h2>
         {items.length ? (
           <FaqList flat groups={[{ title: "", items }]} />
@@ -206,13 +226,6 @@ export async function HelpCenter({
             action={t("callNow")}
           />
         ) : null}
-        <ContactCard
-          icon={IconChat}
-          title={t("liveChat")}
-          text={t("liveChatText")}
-          href={to(routes.contact)}
-          action={t("contactForm")}
-        />
         {email ? (
           <ContactCard
             icon={IconMail}
@@ -222,26 +235,32 @@ export async function HelpCenter({
             action={t("sendEmail")}
           />
         ) : null}
-        <ContactCard
-          icon={IconWrench}
-          title={t("service")}
-          text={t("serviceText")}
-          href={to(routes.warranty)}
-          action={t("serviceAction")}
-        />
+        {warranty ? (
+          <ContactCard
+            icon={IconWrench}
+            title={t("service")}
+            text={t("serviceText")}
+            href={warranty}
+            action={t("serviceAction")}
+          />
+        ) : null}
       </div>
 
-      <section className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-5 lg:hidden">
-        <h2 className="text-h3 text-fg-primary">{t("stillNeed")}</h2>
-        <ButtonLink href={to(routes.contact)} variant="primary" size="md" block>
-          {t("contactForm")}
-        </ButtonLink>
-        {tel ? (
-          <ButtonLink href={tel} variant="secondary" size="md" block>
-            {hotline ? `${t("callNow")} ${hotline}` : t("callNow")}
-          </ButtonLink>
-        ) : null}
-      </section>
+      {contact || tel ? (
+        <section className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-5 lg:hidden">
+          <h2 className="text-h3 text-fg-primary">{t("stillNeed")}</h2>
+          {contact ? (
+            <ButtonLink href={contact} variant="primary" size="md" block>
+              {t("contactForm")}
+            </ButtonLink>
+          ) : null}
+          {tel ? (
+            <ButtonLink href={tel} variant="secondary" size="md" block>
+              {hotline ? `${t("callNow")} ${hotline}` : t("callNow")}
+            </ButtonLink>
+          ) : null}
+        </section>
+      ) : null}
     </main>
   );
 }
