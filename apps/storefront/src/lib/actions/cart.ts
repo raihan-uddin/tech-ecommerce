@@ -12,6 +12,7 @@ import { toCartView, type CartView } from "../cart-view.ts";
 import { getOnlyVariantId } from "../data/products.ts";
 import { getRegion } from "../data/regions.ts";
 import { medusa } from "../medusa.ts";
+import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
 
 // Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
@@ -99,36 +100,49 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
   redirect(localePath(routes.checkout, form.get("locale") === "bn" ? "bn" : "en"));
 }
 
-/** Put a delivered order's lines back in the cart and open the cart. A refused line is skipped. */
-export async function buyAgain(form: FormData): Promise<void> {
-  const locale = form.get("locale") === "bn" ? "bn" : "en";
-  const ids = form
-    .getAll("variant_id")
-    .filter((v): v is string => typeof v === "string" && /^[\w-]{1,80}$/.test(v));
-  const quantities = form.getAll("quantity");
-  const headers = await backendClientHeaders();
-  let cartId = (await cookies()).get(CART_COOKIE)?.value;
-  for (let i = 0; i < ids.length; i++) {
-    const raw = Number(quantities[i] ?? 1);
-    const quantity = Number.isInteger(raw) && raw >= 1 && raw <= MAX_QUANTITY ? raw : 1;
-    const item = { variant_id: ids[i]!, quantity };
+/** The shopper's cart if it can still take lines, else a new one (decided once, before any add). */
+async function usableCart(headers: Record<string, string>): Promise<string> {
+  const existing = (await cookies()).get(CART_COOKIE)?.value;
+  if (existing) {
     try {
-      if (!cartId) cartId = await newCart(headers);
-      await medusa().store.cart.createLineItem(cartId, item, {}, headers);
+      const { cart } = await medusa().store.cart.retrieve(existing, {}, headers);
+      if (!cart.completed_at) return existing;
     } catch (err) {
-      if (!(err instanceof FetchError && err.status === 404)) {
-        console.error("buy again line failed", err);
-        continue;
-      }
-      try {
-        cartId = await newCart(headers);
-        await medusa().store.cart.createLineItem(cartId, item, {}, headers);
-      } catch (again) {
-        console.error("buy again line failed", again);
-      }
+      // Gone (completed or deleted): start a new one. Anything else is a real failure.
+      if (!(err instanceof FetchError && err.status === 404)) throw err;
     }
   }
-  redirect(localePath(routes.cart, locale));
+  return newCart(headers);
+}
+
+/**
+ * Put a delivered order's lines back in the cart and open the cart. A line the backend refuses
+ * (sold out, no longer sold, call for price) is skipped and counted: the cart says how many
+ * (`?skipped=n`), and when nothing could be added the orders page says so instead.
+ */
+export async function buyAgain(form: FormData): Promise<void> {
+  const locale = form.get("locale") === "bn" ? "bn" : "en";
+  const lines = buyAgainLines(form.getAll("variant_id"), form.getAll("quantity"));
+  let added = 0;
+  if (lines.length) {
+    try {
+      const headers = await backendClientHeaders();
+      const cartId = await usableCart(headers);
+      for (const item of lines) {
+        try {
+          await medusa().store.cart.createLineItem(cartId, item, {}, headers);
+          added++;
+        } catch (err) {
+          console.error("buy again line skipped", err);
+        }
+      }
+    } catch (err) {
+      console.error("buy again failed", err);
+    }
+  }
+  if (!added) redirect(`${localePath(routes.accountOrders, locale)}?again=failed`);
+  const skipped = lines.length - added;
+  redirect(`${localePath(routes.cart, locale)}${skipped ? `?skipped=${skipped}` : ""}`);
 }
 
 async function lineCall(
@@ -169,4 +183,25 @@ export async function removeLine(_prev: LineState, form: FormData): Promise<Line
     async (cartId, lineId, h) =>
       (await medusa().store.cart.deleteLineItem(cartId, lineId, {}, h)).parent,
   );
+}
+
+/** Removes every line item in the current cart (T-06 "Clear Cart" action, #908). */
+export async function clearCart(): Promise<LineState> {
+  const cartId = (await cookies()).get(CART_COOKIE)?.value;
+  if (!cartId) return { status: "idle" };
+  try {
+    const headers = await backendClientHeaders();
+    const { cart } = await medusa().store.cart.retrieve(cartId, {}, headers);
+    let latest: HttpTypes.StoreCart | undefined = cart;
+    for (const item of cart.items ?? []) {
+      latest = (await medusa().store.cart.deleteLineItem(cartId, item.id, {}, headers)).parent;
+    }
+    return { status: "idle", ...(latest ? { cart: toCartView(latest) } : {}) };
+  } catch (err) {
+    console.error("clear cart failed", err);
+    return { status: "error", at: Date.now() };
+  } finally {
+    // Some lines may be gone even when a later delete failed: re-render either way.
+    refresh();
+  }
 }

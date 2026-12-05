@@ -238,6 +238,30 @@ test("header cart: count after add, quantity change, remove and reload; subtotal
   await expect(named("Cart").first()).toBeVisible();
 });
 
+test("cart page shows 4 steps, Request Quotation link, and Clear Cart empties the cart (#908)", async ({
+  page,
+  isMobile,
+}) => {
+  await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await page.goto("/cart");
+  const steps = page.getByRole("navigation", { name: "Checkout steps" }).getByRole("listitem");
+  await expect(steps).toHaveCount(4);
+  // Below storefront.delivery.free_over (৳5,000 in mock): "Calculated at checkout".
+  await expect(page.getByText("Calculated at checkout")).toBeVisible();
+  await expect(page.getByText(/Move to wishlist|Delivery by/)).toHaveCount(0);
+  // Above storefront.delivery.free_over too: checkout doesn't waive the fee yet (#964).
+  await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
+  await page.goto("/cart");
+  await expect(page.getByText("Calculated at checkout")).toBeVisible();
+  await expect(page.getByText("FREE", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Request Quotation (B2B)" })).toHaveAttribute(
+    "href",
+    "/contact",
+  );
+  await page.getByRole("button", { name: "Clear Cart" }).click();
+  await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+});
+
 // Issue 873: every card that can be bought has its own Add to Cart; no hover or Quick view needed.
 test("listing card: Add to Cart opens the drawer with that product; none on unbuyable cards", async ({
   page,

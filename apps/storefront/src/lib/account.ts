@@ -70,8 +70,9 @@ export const listOrders = cache(async (locale: Locale, path: string): Promise<Or
       {
         limit: MAX_ORDERS,
         order: "-created_at",
-        fields:
-          "+fulfillment_status,*items,*payment_collections.payments,*payment_collections.payment_sessions",
+        // payment_collections.payments is on Medusa's allowed list for store orders
+        // (allowedStoreOrderExtraFields); it is all the payment label needs (as paidOnline).
+        fields: "+fulfillment_status,*items,*payment_collections.payments",
       },
       await backendClientHeaders(),
     ),

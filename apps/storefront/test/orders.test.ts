@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatDateTime,
   formatOrderDate,
+  buyAgainLines,
   listAction,
   orderPay,
   orderStatus,
@@ -196,11 +197,27 @@ describe("display helpers", () => {
     expect(bn).not.toMatch(/[০-৯]/);
   });
 
+  it("Buy again keeps only the order's own variant ids and clamps quantities", () => {
+    expect(
+      buyAgainLines(
+        ["variant_2", "bad id!", "variant_6", 7, "variant_9"],
+        ["2", "1", "5000", "1", "abc"],
+      ),
+    ).toEqual([
+      { variant_id: "variant_2", quantity: 2 },
+      { variant_id: "variant_6", quantity: 999 },
+      { variant_id: "variant_9", quantity: 1 },
+    ]);
+    expect(buyAgainLines(["variant_2"], [])).toEqual([{ variant_id: "variant_2", quantity: 1 }]);
+    expect(buyAgainLines(["variant_2"], ["0"])).toEqual([{ variant_id: "variant_2", quantity: 1 }]);
+    expect(buyAgainLines([], [])).toEqual([]);
+  });
+
   it("picks Track, Invoice or Buy again from the status", () => {
     expect(listAction("shipped")).toBe("track");
     expect(listAction("delivered")).toBe("again");
     expect(listAction("processing")).toBe("invoice");
-    expect(listAction("cancelled")).toBe("invoice");
+    expect(listAction("cancelled")).toBeNull();
     expect(listAction("ready_for_pickup")).toBe("invoice");
   });
 

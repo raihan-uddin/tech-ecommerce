@@ -85,10 +85,32 @@ export function orderPay(o: {
 }
 
 /** Second control on an order row: Track, Invoice, or Buy again. */
-export function listAction(status: OrderStatus): "track" | "invoice" | "again" {
+export function listAction(status: OrderStatus): "track" | "invoice" | "again" | null {
   if (status === "shipped") return "track";
   if (status === "delivered") return "again";
+  // No invoice for an order that was never fulfilled (lead, #992 review).
+  if (status === "cancelled") return null;
   return "invoice";
+}
+
+const MAX_LINE_QUANTITY = 999;
+
+/**
+ * The lines a "Buy again" form asks for: the order's own variant ids (pattern-checked; anything
+ * else is dropped, never guessed) with their quantities, clamped to 1..999 (1 when unreadable).
+ */
+export function buyAgainLines(
+  ids: readonly unknown[],
+  quantities: readonly unknown[],
+): { variant_id: string; quantity: number }[] {
+  const out: { variant_id: string; quantity: number }[] = [];
+  ids.forEach((id, i) => {
+    if (typeof id !== "string" || !/^[\w-]{1,80}$/.test(id)) return;
+    const raw = Number(quantities[i] ?? 1);
+    const quantity = Number.isInteger(raw) && raw >= 1 ? Math.min(raw, MAX_LINE_QUANTITY) : 1;
+    out.push({ variant_id: id, quantity });
+  });
+  return out;
 }
 
 /** "1 Dec 2026" in Dhaka. Bangla month names on bn, Latin digits on both. */

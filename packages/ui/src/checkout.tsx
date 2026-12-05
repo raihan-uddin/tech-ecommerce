@@ -158,7 +158,7 @@ export function OrderSummary({
   return (
     <section
       className={cx(
-        "flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5",
+        "flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-6",
         className,
       )}
     >
@@ -167,7 +167,7 @@ export function OrderSummary({
         {action}
       </div>
       {items ? <div className="flex flex-col gap-3">{items}</div> : null}
-      <dl className="flex flex-col gap-2.5 border-t border-line-default pt-4 text-body">
+      <dl className="flex flex-col gap-3.5 border-t border-line-default pt-4 text-body">
         {lines.map((l, i) => {
           const negative = l.amount !== undefined && l.amount < 0;
           return (
@@ -190,7 +190,7 @@ export function OrderSummary({
           );
         })}
         <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-line-default pt-4">
-          <dt className="text-body-lg font-semibold text-fg-primary">{totalLabel}</dt>
+          <dt className="text-h3 text-fg-primary">{totalLabel}</dt>
           <dd className="text-h2 tabular-nums text-fg-primary">{formatPrice(total)}</dd>
         </div>
       </dl>

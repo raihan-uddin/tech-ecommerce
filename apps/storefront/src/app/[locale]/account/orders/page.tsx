@@ -1,4 +1,4 @@
-import { Button, ButtonLink, cx, EmptyState, formatPrice, Pagination } from "@technova/ui";
+import { Alert, Button, ButtonLink, cx, EmptyState, formatPrice, Pagination } from "@technova/ui";
 import { IconPackage, IconSearch } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -65,6 +65,7 @@ export default async function OrdersPage({ params, searchParams }: Props) {
 
   return (
     <AccountShell locale={locale} customer={customer} active="orders">
+      {one(sp.again) === "failed" ? <Alert variant="warning">{t("againFailed")}</Alert> : null}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-h1 text-fg-primary">{t("orders")}</h1>
@@ -197,7 +198,7 @@ function OrderCard({
         {t("details")}
       </ButtonLink>
       {action === "track" ? (
-        <ButtonLink href={detailHref} variant="secondary">
+        <ButtonLink href={detailHref} variant="secondary" aria-label={t("trackFor", { number })}>
           {t("track")}
         </ButtonLink>
       ) : action === "invoice" ? (
@@ -205,10 +206,11 @@ function OrderCard({
           href={`/api/account/orders/${encodeURIComponent(o.id)}/invoice?locale=${locale}`}
           variant="secondary"
           download
+          aria-label={t("invoiceFor", { number })}
         >
           {t("invoice")}
         </ButtonLink>
-      ) : o.lines.length ? (
+      ) : action === "again" && o.lines.length ? (
         <form action={buyAgain}>
           <input type="hidden" name="locale" value={locale} />
           {o.lines.map((line, index) => (
@@ -217,7 +219,9 @@ function OrderCard({
               <input type="hidden" name="quantity" value={String(line.quantity)} />
             </span>
           ))}
-          <Button type="submit">{t("buyAgain")}</Button>
+          <Button type="submit" aria-label={t("buyAgainFor", { number })}>
+            {t("buyAgain")}
+          </Button>
         </form>
       ) : null}
     </div>
