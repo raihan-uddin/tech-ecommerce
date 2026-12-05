@@ -760,7 +760,8 @@
     "security": "Security",
     "passwordText": "We email a link to {email}. It works once, for 30 minutes, and lets you choose a new password.",
     "passwordNoEmail": "Changing your password needs an email on your account. Call or visit us and we'll add one.",
-    "sendPasswordLink": "Email me a reset link",
+    "changePassword": "Change",
+    "changePasswordLabel": "Change password",
     "passwordSent": "A reset link is on its way to {email}. It works once, for 30 minutes."
   },
   "specLabels": {
