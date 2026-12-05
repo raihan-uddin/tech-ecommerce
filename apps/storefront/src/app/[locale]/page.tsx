@@ -52,7 +52,6 @@ import {
   pickL10n,
   type Weekday,
 } from "../../lib/data/settings.ts";
-import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { extractAboutSummary, HOME_FAQ_LIMIT, topBrandsForHome } from "../../lib/home-sections.ts";
 import { brandPath, routes } from "../../lib/routes.ts";
 import { lowestPrices } from "../../lib/search.ts";
@@ -215,12 +214,17 @@ async function load() {
     ]);
     return { categories, products, rows, hero, counts, topBrands: topBrandsForHome(brands, all) };
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) await connection();
-    // Backend down or not configured: render per request instead of caching this state
-    // (at build time this makes the route dynamic; during a revalidation the old page stays).
-    console.error(err);
-    return null;
+    return uncached(err);
   }
+}
+
+// Any failed read (backend down or not configured, a bad response, a mapping bug): the page still
+// renders, per request, so the degraded state is never cached (at build time this makes the route
+// dynamic; during a revalidation the old page stays).
+async function uncached(err: unknown) {
+  await connection();
+  console.error(err);
+  return null;
 }
 
 function jsonLd(data: unknown) {
@@ -243,14 +247,8 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
       getTranslations({ locale, namespace: "footer" }),
       getTranslations({ locale, namespace: "days" }),
       load(),
-      getBusinessSettings().catch((err) => {
-        console.error("home business settings load failed", err);
-        return null;
-      }),
-      getStorefrontSettings().catch((err) => {
-        console.error("home storefront settings load failed", err);
-        return null;
-      }),
+      getBusinessSettings().catch(uncached),
+      getStorefrontSettings().catch(uncached),
       loadContentPlaceholders(locale),
     ],
   );
