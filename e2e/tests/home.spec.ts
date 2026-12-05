@@ -379,11 +379,11 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
   ] as const) {
     await page.goto(prefix || "/");
 
-    // Shop by place (4 tiles) and Shop by need (5 tiles) link to existing categories.
-    const place = page.getByRole("region", { name: labels.place });
-    await expect(place.getByRole("listitem")).toHaveCount(4);
+    // Shop by place is not in this client's config (no place landing pages yet): no row.
+    // Shop by need (5 tiles) links to existing categories.
     const need = page.getByRole("region", { name: labels.need });
     await expect(need.getByRole("listitem")).toHaveCount(5);
+    await expect(page.getByRole("region", { name: labels.place })).toHaveCount(0);
 
     // Top Brands: active brands with products, every link resolves to 200.
     const brands = page.getByRole("region", { name: labels.brands });
