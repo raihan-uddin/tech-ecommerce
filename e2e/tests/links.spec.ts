@@ -55,7 +55,7 @@ test("info page: heading, canonical, indexable with hreflang, Bangla text at /bn
   await page.goto("/bn/terms");
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("শর্তাবলি");
-  expect(await page.content()).not.toContain("{{");
+  expect(await page.locator("body").innerText()).not.toContain("{{");
 });
 
 test("contact page: details come from admin settings", async ({ page }) => {

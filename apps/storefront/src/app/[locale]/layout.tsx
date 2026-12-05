@@ -25,6 +25,32 @@ import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { siteTheme } from "../../lib/theme.ts";
 
+/** Every key CartDrawerHost reads, so the layout ships these and not the whole cart namespace. */
+const CART_DRAWER_KEYS = [
+  "added",
+  "addedToast",
+  "checkoutShort",
+  "close",
+  "continue",
+  "decrease",
+  "drawerNote",
+  "drawerTitle",
+  "emptyTitle",
+  "error",
+  "increase",
+  "quantity",
+  "quantityOf",
+  "removeItem",
+  "stock",
+  "subtotal",
+  "undo",
+  "viewCart",
+] as const;
+
+function pickMessages<T extends Record<string, unknown>>(all: T, keys: readonly string[]) {
+  return Object.fromEntries(keys.filter((k) => k in all).map((k) => [k, all[k]]));
+}
+
 const MENU_ID = "mobile-menu";
 const logo = logoSetFrom(site.logos, "/brand/", site.logo);
 
@@ -116,8 +142,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             messages={{
               error: messages.error,
               notFound: messages.notFound,
-              // The one cart drawer (CartDrawerHost) is in this layout.
-              cart: messages.cart,
+              // The one cart drawer (CartDrawerHost) is in this layout: only the keys it reads.
+              cart: pickMessages(messages.cart, CART_DRAWER_KEYS),
               header: {
                 cartCountOne: messages.header.cartCountOne,
                 cartCountMany: messages.header.cartCountMany,

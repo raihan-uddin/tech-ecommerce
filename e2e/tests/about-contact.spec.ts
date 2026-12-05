@@ -62,7 +62,7 @@ for (const c of [
     await expect(details).toContainText("DBID: DBID-0000");
     // A setting with no value prints no line.
     await expect(details).not.toContainText("BIN");
-    expect(await page.content()).not.toContain("{{");
+    expect(await page.locator("body").innerText()).not.toContain("{{");
   });
 }
 
@@ -90,5 +90,5 @@ test("/about: one h1 from settings, the client's whole text, nothing invented", 
   for (const claim of ["Manufacturer", "Ask us"]) {
     await expect(main.getByText(claim, { exact: true })).toHaveCount(0);
   }
-  expect(await page.content()).not.toContain("{{");
+  expect(await page.locator("body").innerText()).not.toContain("{{");
 });

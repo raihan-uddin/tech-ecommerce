@@ -83,8 +83,8 @@ export function CartDrawer({ state }: { state: AddToCartState }) {
 
 /**
  * The site's only cart drawer, mounted once in the locale layout (inside the ToastProvider and a
- * NextIntlClientProvider with the "cart" messages). It shows the newest add: answers that arrive
- * out of order (`at` older than the one shown) only update the header count.
+ * NextIntlClientProvider with the "cart" messages). It shows the newest add: an answer that arrives
+ * out of order (`at` older than the one shown) is ignored.
  */
 export function CartDrawerHost() {
   const t = useTranslations("cart");
