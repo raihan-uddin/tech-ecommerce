@@ -211,6 +211,8 @@ for (const prefix of ["", "/bn"]) {
       "/uniview-ipc2101-3mp",
       "/dahua-ipc2100-2mp",
       "/delivery",
+      "/contact",
+      "/about",
       "/track-order",
       "/cart",
       "/no-such-page",
