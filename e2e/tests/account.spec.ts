@@ -605,6 +605,74 @@ test("checkout starts from the default saved address", async ({ page, request, i
   await expect(page.locator("main")).toContainText("৳3,320");
 });
 
+/** The product in the cart (the cart drawer has opened). */
+async function addToCart(page: Page, isMobile: boolean) {
+  await page.goto("/hikvision-ipc2102-4mp");
+  const add = page.getByRole("button", { name: "Add to Cart", exact: true });
+  await (isMobile ? add.last() : add.first()).click();
+  await page.getByRole("dialog").waitFor();
+}
+
+/** Place a store-pickup order through the checkout page; a guest gives a name and number. */
+async function checkoutPickup(page: Page, guestPhone?: string) {
+  await page.goto("/checkout");
+  if (guestPhone) {
+    await page.getByLabel("Full name").fill("Rahim Ahmed");
+    await page.getByLabel("Mobile number").fill(guestPhone);
+  }
+  await page.getByRole("radio", { name: /Store Pickup/ }).check();
+  await page.getByLabel(/I agree to the/).check();
+  await page.getByRole("button", { name: "Place Order" }).click();
+  await page.waitForURL((u) => u.pathname === "/order-confirmed");
+}
+
+test("order confirmation: Download Invoice for the customer's own order (#916)", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  const phone = newPhone();
+  const token = await customer(request, phone);
+  // Signing in hands the cart to the customer, so the order placed from it is theirs.
+  await addToCart(page, isMobile);
+  await signIn(page, phone, "/account");
+  await checkoutPickup(page);
+  const { orders } = (await (
+    await request.get(`${MOCK}/store/orders`, {
+      headers: { ...PK, authorization: `Bearer ${token}` },
+    })
+  ).json()) as { orders: Placed[] };
+  expect(orders).toHaveLength(1);
+  const own = orders[0]!;
+  await expect(page.getByTestId("order-number")).toHaveText(`Order #${own.display_id}`);
+  const invoice = page.getByRole("link", { name: "Download Invoice (PDF)" });
+  await expect(invoice).toHaveAttribute("href", `/api/account/orders/${own.id}/invoice?locale=en`);
+  // The link works: this order's PDF.
+  const pdf = await page.request.get((await invoice.getAttribute("href"))!);
+  expect(pdf.status()).toBe(200);
+  expect(await pdf.text()).toContain(`mock invoice ${own.display_id} en`);
+});
+
+test("order confirmation: no Download Invoice for an order that is not this account's (#916)", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  const phone = newPhone();
+  await customer(request, phone);
+  const invoice = page.getByRole("link", { name: "Download Invoice (PDF)" });
+  // Placed as a guest, then signed in on the same device: the invoice route would answer 404
+  // for this order, so there is no link.
+  await addToCart(page, isMobile);
+  await checkoutPickup(page, newPhone());
+  const number = await page.getByTestId("order-number").textContent();
+  await expect(invoice).toHaveCount(0);
+  await signIn(page, phone, "/account");
+  await page.goto("/order-confirmed");
+  await expect(page.getByTestId("order-number")).toHaveText(number!);
+  await expect(invoice).toHaveCount(0);
+});
+
 test("/bn address book: Bangla labels and place names; another customer's list is separate", async ({
   page,
   request,
