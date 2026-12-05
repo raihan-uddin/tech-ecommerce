@@ -69,18 +69,32 @@ export function brandCategoryTiles(input: {
   return tiles;
 }
 
-/** Admin logo URL safe to put in an img src, or null. */
-export function brandLogoSrc(url: string | null | undefined): string | null {
+/**
+ * Logo URL the page can put in an img src, or null so the tile shows the brand name.
+ * Same-origin paths, or https on the client's domains and their subdomains. That is the
+ * img-src list in contentSecurityPolicy (`'self'` plus `https://<domain>` and
+ * `https://*.<domain>`). Any other host would render as a broken image.
+ */
+export function brandLogoSrc(
+  url: string | null | undefined,
+  domains: readonly string[],
+): string | null {
   if (!url) return null;
   const value = url.trim();
   if (value.startsWith("/") && !value.startsWith("//")) return value;
+  let host: string;
   try {
     const parsed = new URL(value);
-    if (parsed.protocol === "https:" || parsed.protocol === "http:") return value;
+    if (parsed.protocol !== "https:") return null;
+    host = parsed.hostname.toLowerCase();
   } catch {
-    // Not a URL.
+    return null;
   }
-  return null;
+  const allowed = domains.some((raw) => {
+    const domain = raw.trim().toLowerCase().replace(/\.+$/, "");
+    return domain !== "" && (host === domain || host.endsWith(`.${domain}`));
+  });
+  return allowed ? value : null;
 }
 
 export function brandProductCounts(

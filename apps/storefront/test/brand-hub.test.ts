@@ -84,9 +84,20 @@ describe("brandCategoryTiles", () => {
 });
 
 describe("brandLogoSrc", () => {
-  it("keeps a site path and an http(s) URL", () => {
-    expect(brandLogoSrc("/brand/logo.svg")).toBe("/brand/logo.svg");
-    expect(brandLogoSrc(" https://cdn.example.com/a.png ")).toBe("https://cdn.example.com/a.png");
+  const domains = ["shop.test"];
+
+  it("keeps a same-origin path and https on the client's own host", () => {
+    expect(brandLogoSrc("/brand/logo.svg", domains)).toBe("/brand/logo.svg");
+    expect(brandLogoSrc(" https://shop.test/a.png ", domains)).toBe("https://shop.test/a.png");
+    expect(brandLogoSrc("https://media.shop.test/a.png", domains)).toBe(
+      "https://media.shop.test/a.png",
+    );
+  });
+
+  it("drops a host the content security policy would block", () => {
+    expect(brandLogoSrc("https://cdn.example.com/a.png", domains)).toBeNull();
+    expect(brandLogoSrc("http://shop.test/a.png", domains)).toBeNull();
+    expect(brandLogoSrc("https://shop.test.evil.com/a.png", domains)).toBeNull();
   });
 
   it("rejects anything that is not a URL we can render", () => {
@@ -99,7 +110,7 @@ describe("brandLogoSrc", () => {
       "//cdn.example.com/a.png",
       "logo.png",
     ]) {
-      expect(brandLogoSrc(bad)).toBeNull();
+      expect(brandLogoSrc(bad, domains)).toBeNull();
     }
   });
 });

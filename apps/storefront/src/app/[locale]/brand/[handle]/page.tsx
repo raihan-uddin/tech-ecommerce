@@ -125,7 +125,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
     products: catalogue.map(hubProduct),
     filterPages,
   });
-  const logo = brandLogoSrc(brand.logo_url);
+  const logo = brandLogoSrc(brand.logo_url, site.domains);
   const sortLabels: Record<ListingState["sort"], string> = {
     recommended: tCategory("sortRecommended"),
     price_asc: tCategory("sortPriceAsc"),
