@@ -77,15 +77,31 @@ describe("whatsappHref (issue 883)", () => {
 });
 
 describe("hasShowroomInfo (issue 883)", () => {
-  it("is false when settings are null or have no contact, address or hours", () => {
+  it("is false when settings are null or empty", () => {
     expect(hasShowroomInfo(null, "en")).toBe(false);
     expect(hasShowroomInfo({}, "en")).toBe(false);
     expect(hasShowroomInfo({ trading_name: { en: "Shop" } }, "en")).toBe(false);
   });
 
-  it("is true when any real showroom detail is present", () => {
-    expect(hasShowroomInfo({ hotline: "01700-000000" }, "en")).toBe(true);
+  it("is false without an address, whatever other contact details exist", () => {
+    expect(hasShowroomInfo({ hotline: "01700-000000" }, "en")).toBe(false);
+    expect(hasShowroomInfo({ opening_hours: [{ day: "sat", open: "10:00" }] }, "en")).toBe(false);
+    expect(
+      hasShowroomInfo(
+        {
+          hotline: "01700-000000",
+          phones: [{ label: "Sales", number: "01700-000001" }],
+          emails: { sales: "sales@example.com" },
+          whatsapp: "01700-000000",
+          address: { en: {} },
+        },
+        "en",
+      ),
+    ).toBe(false);
+  });
+
+  it("is true with an address (the English one also serves /bn)", () => {
     expect(hasShowroomInfo({ address: { en: { city: "Dhaka" } } }, "en")).toBe(true);
-    expect(hasShowroomInfo({ opening_hours: [{ day: "sat", open: "10:00" }] }, "en")).toBe(true);
+    expect(hasShowroomInfo({ address: { en: { city: "Dhaka" } } }, "bn")).toBe(true);
   });
 });

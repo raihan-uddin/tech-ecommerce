@@ -79,17 +79,10 @@ export function whatsappHref(raw: string | undefined | null): string | null {
   return digits.length >= 8 && digits.length <= 15 ? `https://wa.me/${digits}` : null;
 }
 
-/** Whether business settings hold enough real showroom info to render the Showroom section. */
+/**
+ * Whether the Showroom section renders: only with an address in business settings, since the
+ * section invites a visit (a phone or an email alone is not a place to visit).
+ */
 export function hasShowroomInfo(settings: BusinessSettings | null, locale: Locale): boolean {
-  if (!settings) return false;
-  return Boolean(
-    addressLine(settings, locale) ||
-    settings.opening_hours?.length ||
-    settings.hotline ||
-    settings.phones?.length ||
-    settings.emails?.sales ||
-    settings.emails?.support ||
-    settings.emails?.info ||
-    whatsappHref(settings.whatsapp),
-  );
+  return Boolean(settings && addressLine(settings, locale));
 }

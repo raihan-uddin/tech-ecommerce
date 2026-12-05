@@ -35,7 +35,7 @@ export interface ShowroomLabels {
 /**
  * Visit our showroom (T-01 198:310, #144): up to 3 info cards rendered solely from admin
  * business settings (address + map link, opening hours, direct contact). Never invents ratings,
- * reviews or contact numbers; returns null when business settings have no showroom details.
+ * reviews or contact numbers; returns null when business settings have no address.
  */
 export function ShowroomSection({
   settings,
