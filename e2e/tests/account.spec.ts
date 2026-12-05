@@ -361,6 +361,38 @@ test("order detail: store pickup becomes ready; a cancelled order says so", asyn
   await expect(main.getByText(/This order was cancelled/)).toBeVisible();
 });
 
+test("order detail on phones: status banner and the sticky invoice and help bar (#923)", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "phone layout (M20)");
+  const phone = newPhone();
+  const token = await customer(request, phone);
+  const order = await placeOrder(request, token);
+  const cancelled = await placeOrder(request, token);
+  await staff(request, cancelled.id, { canceled: true });
+  await signIn(page, phone, `/account/orders/${order.id}`);
+  const main = page.locator("main");
+  await expect(main.getByTestId("status-banner")).toHaveText("We are preparing your order.");
+  const bar = main.getByTestId("order-actions");
+  await expect(bar).toBeVisible();
+  const invoice = bar.getByRole("link", { name: "Download invoice" });
+  await expect(invoice).toHaveAttribute(
+    "href",
+    `/api/account/orders/${order.id}/invoice?locale=en`,
+  );
+  const help = bar.getByRole("link", { name: "Get help" });
+  for (const link of [invoice, help]) {
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  // The header buttons are the desktop copy: one visible invoice link on phones.
+  await expect(main.getByRole("link", { name: "Download invoice" })).toHaveCount(1);
+
+  await page.goto(`/account/orders/${cancelled.id}`);
+  await expect(main.getByTestId("status-banner")).toHaveCount(0);
+});
+
 test("someone else's order is not found; signed out goes to login and back", async ({
   page,
   request,

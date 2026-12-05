@@ -142,12 +142,13 @@ const first = (dates: (string | null)[]) => dates.filter((d): d is string => !!d
 
 /**
  * Warranty months on an order line, from the product (`metadata.warranty`, same rule as the
- * catalogue). Lines that do not carry the product have none: the page must not invent a term.
+ * catalogue), which the store order endpoint returns under `items.variant.product` by default.
+ * Lines that do not carry the product have none: the page must not invent a term.
  */
 export function lineWarrantyMonths(item: {
-  product?: { metadata?: Record<string, unknown> | null } | null;
+  variant?: { product?: { metadata?: Record<string, unknown> | null } | null } | null;
 }): number | null {
-  const months = item.product?.metadata?.warranty;
+  const months = item.variant?.product?.metadata?.warranty;
   return typeof months === "number" && Number.isFinite(months) && months > 0 ? months : null;
 }
 

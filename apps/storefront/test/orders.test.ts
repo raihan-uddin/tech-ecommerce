@@ -178,10 +178,12 @@ describe("timeline", () => {
 
 describe("lineWarrantyMonths", () => {
   it("uses product metadata months and ignores a missing or empty warranty", () => {
-    expect(lineWarrantyMonths({ product: { metadata: { warranty: 12 } } })).toBe(12);
-    expect(lineWarrantyMonths({ product: { metadata: { warranty: 0 } } })).toBeNull();
-    expect(lineWarrantyMonths({ product: { metadata: { warranty: "12" } } })).toBeNull();
-    expect(lineWarrantyMonths({ product: { metadata: {} } })).toBeNull();
+    expect(lineWarrantyMonths({ variant: { product: { metadata: { warranty: 12 } } } })).toBe(12);
+    expect(lineWarrantyMonths({ variant: { product: { metadata: { warranty: 0 } } } })).toBeNull();
+    expect(
+      lineWarrantyMonths({ variant: { product: { metadata: { warranty: "12" } } } }),
+    ).toBeNull();
+    expect(lineWarrantyMonths({ variant: { product: { metadata: {} } } })).toBeNull();
     expect(lineWarrantyMonths({})).toBeNull();
   });
 });

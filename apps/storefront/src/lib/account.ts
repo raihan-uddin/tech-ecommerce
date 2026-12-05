@@ -107,12 +107,9 @@ export async function getOrderDetail(
         `/store/orders/${id}/tracking`,
         { method: "GET", headers },
       );
-      // Product metadata carries warranty months. The line item itself does not.
-      const { order } = await medusa().store.order.retrieve(
-        id,
-        { fields: "+items.product.metadata" },
-        headers,
-      );
+      // The store endpoint returns `items.variant.product` (with metadata) by default, which
+      // carries the warranty months; no extra fields are requested.
+      const { order } = await medusa().store.order.retrieve(id, {}, headers);
       return { order, tracking };
     } catch (err) {
       if (err instanceof FetchError && err.status === 404) notFound();
