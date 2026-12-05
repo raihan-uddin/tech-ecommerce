@@ -207,6 +207,8 @@ for (const prefix of ["", "/bn"]) {
       "/",
       "/cctv-camera",
       "/cctv-camera/ip-camera",
+      "/brand/dahua",
+      "/brands",
       "/search?q=camera",
       "/uniview-ipc2101-3mp",
       "/dahua-ipc2100-2mp",
