@@ -129,6 +129,59 @@
         "title": { "en": "Hard disks for recorders", "bn": "রেকর্ডারের জন্য হার্ডডিস্ক" },
         "cta": { "en": "Shop hard disks", "bn": "হার্ডডিস্ক দেখুন" }
       }
+    ],
+    "shopByPlace": [
+      {
+        "category": "wifi-camera",
+        "title": { "en": "Home & Apartment", "bn": "বাসা ও অ্যাপার্টমেন্ট" },
+        "subtitle": { "en": "2–4 cameras", "bn": "2–4টি ক্যামেরা" },
+        "icon": "home"
+      },
+      {
+        "category": "ip-camera",
+        "title": { "en": "Shop & Office", "bn": "দোকান ও অফিস" },
+        "subtitle": { "en": "4–8 cameras", "bn": "4–8টি ক্যামেরা" },
+        "icon": "briefcase"
+      },
+      {
+        "category": "recorder",
+        "title": { "en": "Factory & Warehouse", "bn": "ফ্যাক্টরি ও গুদাম" },
+        "subtitle": { "en": "16+ cameras", "bn": "16+ ক্যামেরা" },
+        "icon": "package"
+      },
+      {
+        "category": "network",
+        "title": { "en": "Building & Campus", "bn": "বিল্ডিং ও ক্যাম্পাস" },
+        "subtitle": { "en": "32+ cameras", "bn": "32+ ক্যামেরা" },
+        "icon": "network-switch"
+      }
+    ],
+    "shopByNeed": [
+      {
+        "category": "wifi-camera",
+        "title": { "en": "Watch from your phone", "bn": "ফোন থেকেই দেখুন" },
+        "icon": "smartphone"
+      },
+      {
+        "category": "ip-camera",
+        "title": { "en": "Clear HD IP cameras", "bn": "পরিষ্কার HD আইপি ক্যামেরা" },
+        "icon": "camera"
+      },
+      {
+        "category": "recorder",
+        "title": { "en": "Record every camera", "bn": "সব ক্যামেরার রেকর্ডিং" },
+        "icon": "film"
+      },
+      {
+        "category": "poe-switch",
+        "title": { "en": "Single-cable PoE power", "bn": "এক ক্যাবলে PoE পাওয়ার" },
+        "icon": "bolt"
+      },
+      {
+        "category": "access-intercom",
+        "title": { "en": "Door & office access", "bn": "দরজা ও অফিস অ্যাক্সেস" },
+        "icon": "door"
+      }
     ]
   },
   "seed": {

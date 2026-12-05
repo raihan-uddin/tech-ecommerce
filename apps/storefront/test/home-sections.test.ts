@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import {
+  extractAboutSummary,
+  hasShowroomInfo,
+  MAX_HOME_BRANDS,
+  topBrandsForHome,
+  whatsappHref,
+} from "../src/lib/home-sections.ts";
+
+describe("topBrandsForHome (issue 883)", () => {
+  it("ranks active brands by product count, drops zero-product brands and caps at 8", () => {
+    const brands = Array.from({ length: 10 }, (_, i) => ({
+      handle: `brand-${i}`,
+      name: `Brand ${i}`,
+    }));
+    const products = [
+      { brand: { handle: "brand-2" } },
+      { brand: { handle: "brand-2" } },
+      { brand: { handle: "brand-2" } },
+      { brand: { handle: "brand-0" } },
+      { brand: { handle: "brand-0" } },
+      { brand: { handle: "brand-1" } },
+      { brand: { handle: "brand-3" } },
+      { brand: { handle: "brand-4" } },
+      { brand: { handle: "brand-5" } },
+      { brand: { handle: "brand-6" } },
+      { brand: { handle: "brand-7" } },
+      { brand: { handle: "brand-8" } },
+      // Unknown brand is ignored; brand-9 has 0 products and is dropped.
+      { brand: { handle: "ghost" } },
+    ];
+    const top = topBrandsForHome(brands, products);
+    expect(top).toHaveLength(MAX_HOME_BRANDS);
+    expect(top[0]).toEqual({ handle: "brand-2", name: "Brand 2", count: 3 });
+    expect(top[1]).toEqual({ handle: "brand-0", name: "Brand 0", count: 2 });
+    expect(top.some((b) => b.handle === "brand-9")).toBe(false);
+    expect(top.some((b) => b.handle === "ghost")).toBe(false);
+  });
+});
+
+describe("extractAboutSummary (issue 883)", () => {
+  it("extracts intro paragraphs before the first ## heading with placeholders filled", () => {
+    const body = [
+      "# About us",
+      "",
+      "{{business.tradingName}} sells **security** gear at [our shop](/contact).",
+      "",
+      "Missing {{unknown.key}} drops this line.",
+      "",
+      "## Why buy from us",
+      "",
+      "- Should not appear in the home summary.",
+    ].join("\n");
+    expect(extractAboutSummary(body, { "business.tradingName": "Sample Store" })).toEqual([
+      "Sample Store sells security gear at our shop.",
+    ]);
+  });
+
+  it("returns an empty array when placeholders are missing for every intro line", () => {
+    expect(extractAboutSummary("# About\n\n{{business.tradingName}} shop.", {})).toEqual([]);
+  });
+});
+
+describe("whatsappHref (issue 883)", () => {
+  it("normalises Bangladesh mobile numbers and international numbers into wa.me links", () => {
+    expect(whatsappHref("01700-000000")).toBe("https://wa.me/8801700000000");
+    expect(whatsappHref("+880 1832-298761")).toBe("https://wa.me/8801832298761");
+    expect(whatsappHref("+1 555 234 5678")).toBe("https://wa.me/15552345678");
+  });
+
+  it("returns null when unset or invalid so the float is hidden", () => {
+    expect(whatsappHref(undefined)).toBeNull();
+    expect(whatsappHref("")).toBeNull();
+    expect(whatsappHref("   ")).toBeNull();
+    expect(whatsappHref("1234")).toBeNull();
+  });
+});
+
+describe("hasShowroomInfo (issue 883)", () => {
+  it("is false when settings are null or have no contact, address or hours", () => {
+    expect(hasShowroomInfo(null, "en")).toBe(false);
+    expect(hasShowroomInfo({}, "en")).toBe(false);
+    expect(hasShowroomInfo({ trading_name: { en: "Shop" } }, "en")).toBe(false);
+  });
+
+  it("is true when any real showroom detail is present", () => {
+    expect(hasShowroomInfo({ hotline: "01700-000000" }, "en")).toBe(true);
+    expect(hasShowroomInfo({ address: { en: { city: "Dhaka" } } }, "en")).toBe(true);
+    expect(hasShowroomInfo({ opening_hours: [{ day: "sat", open: "10:00" }] }, "en")).toBe(true);
+  });
+});
