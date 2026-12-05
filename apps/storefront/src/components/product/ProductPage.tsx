@@ -2,8 +2,10 @@ import {
   Alert,
   Breadcrumb,
   ButtonLink,
+  cx,
   formatPrice,
-  PriceBlock,
+  PriceBoxes,
+  priceBoxClass,
   SectionTitle,
   StockBadge,
   Tabs,
@@ -30,10 +32,16 @@ import {
   productJsonLd,
   seoName,
   similarInStock,
+  similarReason,
   toProductDetail,
   type ProductDetail,
 } from "../../lib/catalog/product-detail.ts";
-import { indexableLocales, productIndexable, toCardProduct } from "../../lib/catalog/products.ts";
+import {
+  indexableLocales,
+  productIndexable,
+  toCardProduct,
+  type ProductRecord,
+} from "../../lib/catalog/products.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { getProduct, listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
@@ -42,11 +50,14 @@ import { routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { vatNote } from "../../lib/vat.ts";
+import { CardAdd } from "../listing/CardAdd.tsx";
 import { NoPhoto, ProductGrid } from "../ProductGrid.tsx";
-import { NothingSimilar, OutOfStockPanel } from "../stock/Demand.tsx";
+import { NothingSimilar, OutOfStockPanel, RequestProductBox } from "../stock/Demand.tsx";
 import { QuickAdd } from "../stock/QuickAdd.tsx";
 import { AddToCart } from "./AddToCart.tsx";
 import { Gallery } from "./Gallery.tsx";
+import { Share } from "./Share.tsx";
+import { STAGE } from "./stage.ts";
 import type { StickyProduct } from "./StickyBuyBar.tsx";
 
 // Product page /{handle} (technical-seo-spec §2; T-03 198:3333, M06 30:14923 / M26 137:1542).
@@ -57,6 +68,8 @@ const SIMILAR_POOL = 40;
 const SIMILAR_SHOWN = 5;
 /** Rows in the out-of-stock panel (#184: max 3). */
 const SIMILAR_IN_PANEL = 3;
+/** Shared key specs named in a similar product's reason line. */
+const SHARED_SPECS = 2;
 
 /**
  * The product for a single-segment path, or null. Categories win over products (lead decision:
@@ -119,11 +132,20 @@ function jsonLd(data: unknown) {
   );
 }
 
+/** Similar products in stock and, by product id, their records (for the reason line). */
 async function loadSimilar(p: ProductDetail) {
   const categoryId = p.categoryIds[0];
-  if (!categoryId) return [];
-  const { products } = await listProducts({ categoryIds: [categoryId], limit: SIMILAR_POOL });
-  return similarInStock(products.map(toCardProduct), p, SIMILAR_SHOWN);
+  if (!categoryId) return { similar: [], records: new Map<string, ProductRecord>() };
+  const res = await listProducts({
+    categoryIds: [categoryId],
+    limit: SIMILAR_POOL,
+    withBrand: true,
+  });
+  const products: ProductRecord[] = res.products;
+  return {
+    similar: similarInStock(products.map(toCardProduct), p, SIMILAR_SHOWN),
+    records: new Map(products.map((r) => [r.id, r])),
+  };
 }
 
 function Line({ icon, title, text }: { icon: ReactNode; title: ReactNode; text?: ReactNode }) {
@@ -142,8 +164,8 @@ function Line({ icon, title, text }: { icon: ReactNode; title: ReactNode; text?:
 
 export async function ProductPage({ found, locale }: { found: Found; locale: Locale }) {
   const { product: p, tree } = found;
-  const [t, tProduct, tCommon, tStock, messages, business, storefront, similar] = await Promise.all(
-    [
+  const [t, tProduct, tCommon, tStock, messages, business, storefront, { similar, records }] =
+    await Promise.all([
       getTranslations({ locale, namespace: "pdp" }),
       getTranslations({ locale, namespace: "product" }),
       getTranslations({ locale, namespace: "common" }),
@@ -152,8 +174,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       getBusinessSettings(),
       getStorefrontSettings(),
       loadSimilar(found.product),
-    ],
-  );
+    ]);
   const origin = siteUrl();
   const vat = vatNote(storefront?.tax);
   const trail = categoryTrail(p, tree);
@@ -170,7 +191,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       ? p.quantity !== undefined
         ? tProduct("lowStock", { count: p.quantity })
         : tProduct("lowStockShort")
-      : tProduct("inStock");
+      : t("inStock");
   const compare: CompareAtProps = p.compareAt
     ? { compareAt: p.compareAt, compareAtLabel: tProduct("previousPrice") }
     : {};
@@ -183,8 +204,57 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const demand = { ...flags, notify: flags.notify && !p.discontinued };
   const fee = (amount: number | undefined) =>
     amount === undefined ? undefined : amount === 0 ? t("free") : formatPrice(amount);
+  // The green line under a similar product: facts both products share, or nothing.
+  const reason = (id: string) => {
+    const other = records.get(id);
+    return other
+      ? similarReason(p, other, SHARED_SPECS, {
+          sameBrand: tStock("sameBrand"),
+          sameSpecs: (specs) => tStock("sameSpecs", { specs }),
+        })
+      : null;
+  };
   const total = p.images.length;
   const specsId = "product-specs";
+  const category = trail.at(-1);
+  // Chips above the title (198:3362): 22 high, padding 3/8.
+  // Phones (TM-03 198:10987): fully rounded, 11 px, padding 5/10.
+  const phoneChip =
+    "max-md:rounded-full max-md:px-2.5 max-md:py-1.25 max-md:text-micro max-md:leading-3.5";
+  const chip = cx(
+    "tap-target rounded-badge bg-brand-primary-soft px-2 py-0.75 text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+    phoneChip,
+  );
+  // Tablet grid cells (see the section below): the photo beside rows 1 to 6; the blocks after
+  // the buttons go full width under the two columns, in their HTML order.
+  const galleryCell = "md:max-lg:col-start-1 md:max-lg:row-start-1 md:max-lg:row-span-6";
+  const below = "md:max-lg:col-span-2";
+  // Key features: inside the info column on desktop (198:3384), a card of its own below it.
+  const features = (className: string) =>
+    p.features.length ? (
+      <div className={className}>
+        <h2 className="text-body-lg font-bold text-fg-primary lg:text-body lg:font-semibold">
+          {t("keyFeatures")}
+        </h2>
+        <ul lang="en" className="flex flex-col gap-2 lg:gap-1.5">
+          {p.features.map((f, i) => (
+            <li
+              key={i}
+              className="flex items-start gap-2 text-body text-fg-primary lg:text-fg-secondary"
+            >
+              <IconCheck size={14} className="mt-0.75 shrink-0 text-status-success-text" />
+              {f}
+            </li>
+          ))}
+        </ul>
+        <a
+          href={`#${specsId}`}
+          className="tap-target w-fit rounded-xs text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        >
+          {t("viewSpecs")} ↓
+        </a>
+      </div>
+    ) : null;
   // Desktop sticky bar (F-03b 252:43466): the first photo, decorative next to the title.
   const sticky: StickyProduct = {
     title: p.title,
@@ -201,24 +271,59 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     ) : null,
   };
 
-  const specPanel = p.specs.length ? (
-    <table className="w-full overflow-hidden rounded-card border border-line-default text-body">
-      <caption className="sr-only">{t("specification")}</caption>
-      <tbody lang="en">
-        {p.specs.map((row, i) => (
-          <tr key={i} className="border-b border-line-default last:border-b-0 odd:bg-surface-page">
-            <th scope="row" className="w-1/3 px-4 py-2.5 text-left font-normal text-fg-secondary">
-              {row.label}
-            </th>
-            <td className="px-4 py-2.5 text-fg-primary">
-              {row.value ?? (row.bool ? t("yes") : t("no"))}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  ) : (
-    <p className="text-fg-secondary">{t("noSpecs")}</p>
+  // The product row on top of the request form (S-03 235:10557): name and a 52 px photo.
+  const requested = {
+    title: p.title,
+    ...(p.images[0]
+      ? {
+          image: (
+            <Image
+              src={p.images[0]}
+              alt=""
+              width={104}
+              height={104}
+              sizes="52px"
+              unoptimized={p.images[0].endsWith(".svg")}
+              className="size-full object-contain"
+            />
+          ),
+        }
+      : {}),
+  };
+
+  // Panels under the tabs (T-03 198:3482, 198:3555): each its own card, padding 24 + border, with
+  // a 24/32 heading. Phones (TM-03 198:11023): radius 14.
+  const panelCard =
+    "rounded-card-phone border border-line-default bg-surface-card md:rounded-card md:p-6";
+  const panelTitle = "pb-3 text-h3 text-fg-primary md:text-h2";
+  // Spec rows: label column 240 and rows 43 high on desktop; label 100 and 13 px text on phones,
+  // where the rows run to the card edge and the tab already names the table.
+  const specPanel = (
+    <div className={panelCard}>
+      <h2 className="pb-4 text-h2 text-fg-primary max-md:sr-only">{t("specification")}</h2>
+      {p.specs.length ? (
+        <table className="w-full border-separate border-spacing-0 text-body-sm md:text-body">
+          <caption className="sr-only">{t("specification")}</caption>
+          <tbody lang="en">
+            {p.specs.map((row, i) => (
+              <tr key={i} className="*:border-b *:border-line-default max-md:last:*:border-b-0">
+                <th
+                  scope="row"
+                  className="w-31 py-2.75 pr-2.5 pl-3.5 text-left align-top font-normal text-fg-secondary md:w-64 md:pr-0 md:pl-4"
+                >
+                  {row.label}
+                </th>
+                <td className="py-2.75 pr-3.5 font-medium text-fg-primary md:pr-4">
+                  {row.value ?? (row.bool ? t("yes") : t("no"))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="p-3.5 text-fg-secondary md:p-0">{t("noSpecs")}</p>
+      )}
+    </div>
   );
 
   // Call for price: BreadcrumbList only (no Offer = no valid Product).
@@ -231,7 +336,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   return (
     <main
       id="main"
-      className="mx-auto flex max-w-page flex-col gap-6 px-gutter pt-5 pb-24 lg:pb-10"
+      className="mx-auto flex max-w-page flex-col gap-3.5 px-gutter pt-5 pb-24 md:gap-4.5 lg:gap-6 lg:pb-10"
     >
       {jsonLd({
         "@context": "https://schema.org",
@@ -247,14 +352,23 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
 
       <Breadcrumb
         label={t("breadcrumb")}
+        home="icon"
+        // Phones and tablets (TM-03 198:10978, TT-03 255:33044): without the product's own name.
+        className="max-lg:[&_li:last-child]:hidden"
         items={crumbs.map(({ label, href }) => ({ label, href }))}
       />
 
       {locale !== "en" ? <Alert variant="info">{t("englishNotice")}</Alert> : null}
 
-      <section className="grid grid-cols-1 gap-8 rounded-card border border-line-default bg-surface-card p-4 md:p-7 lg:grid-cols-2 lg:gap-10">
+      {/* Three layouts. Phone (TM-03 198:10968): blocks stacked on the page background, 14 apart.
+          Tablet (TT-03 255:32998): a 340 photo with title, price, stock and buttons beside it
+          (five rows and a filler), then full-width blocks. Desktop (T-03): one card, the info
+          column beside the gallery. Below desktop the info column is `contents`, so its blocks
+          are placed straight on this grid. */}
+      <section className="grid grid-cols-1 gap-3.5 md:grid-cols-[--spacing(85)_minmax(0,1fr)] md:grid-rows-[repeat(5,auto)_1fr] md:gap-x-5 md:gap-y-3 lg:grid-cols-2 lg:grid-rows-none lg:gap-10 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-7 xl:grid-cols-[--spacing(149)_minmax(0,1fr)]">
         {total ? (
           <Gallery
+            className={galleryCell}
             images={p.images}
             labels={{
               region: t("photos"),
@@ -263,30 +377,38 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               ),
               show: p.images.map((_, i) => t("showPhoto", { n: String(i + 1) })),
               zoom: t("zoom"),
+              zoomHover: t("zoomHover"),
               close: t("close"),
               previous: t("previousPhoto"),
               next: t("nextPhoto"),
             }}
           />
         ) : (
-          <div className="aspect-101/85 w-full overflow-hidden rounded-card">
+          <div className={cx(STAGE, galleryCell)}>
             <NoPhoto label={tProduct("noPhoto")} />
           </div>
         )}
 
-        <div className="flex min-w-0 flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+          {/* Chips: phone and desktop. The tablet frame has a stock line under the price. */}
+          <div className="flex flex-wrap items-center gap-1.5 md:max-lg:hidden lg:gap-2">
             {p.brand ? (
               <a
                 href={`${href(routes.search, locale)}?q=${encodeURIComponent(p.brand.name)}`}
-                className="tap-target rounded-badge bg-brand-primary-soft px-2 py-0.5 text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                className={chip}
               >
                 {p.brand.name}
               </a>
             ) : null}
+            {/* The product's own (deepest) category, as in 198:3365. */}
+            {category ? (
+              <a href={href(category.path, locale)} className={cx(chip, "max-md:hidden")}>
+                {category.name}
+              </a>
+            ) : null}
             {/* Unknown stock (no stock_state from the backend): no badge. */}
             {p.stock ? (
-              <StockBadge state={p.stock} className="font-semibold">
+              <StockBadge state={p.stock} variant="chip" className={phoneChip}>
                 {stockLabel}
               </StockBadge>
             ) : null}
@@ -298,40 +420,25 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           </div>
 
           {/* Product text stays English on /bn at launch (HANDOFF §2). */}
-          <h1 lang="en" className="text-h2 text-fg-primary">
+          <h1
+            lang="en"
+            className="text-h4 text-fg-primary md:max-lg:col-start-2 md:max-lg:row-start-1 lg:text-h2"
+          >
             {p.title}
           </h1>
 
           {p.model || p.sku ? (
-            <p className="flex flex-wrap gap-x-4 gap-y-1 text-body text-fg-secondary">
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-caption font-medium text-fg-secondary md:max-lg:col-start-2 md:max-lg:row-start-2 lg:text-body lg:font-normal">
               {p.model ? <span>{t("model", { model: p.model })}</span> : null}
               {p.sku ? <span>{t("sku", { sku: p.sku })}</span> : null}
             </p>
           ) : null}
 
-          {p.features.length ? (
-            <div className="flex flex-col gap-1.5">
-              <h2 className="text-body font-semibold text-fg-primary">{t("keyFeatures")}</h2>
-              <ul lang="en" className="flex flex-col gap-1.5">
-                {p.features.map((f, i) => (
-                  <li key={i} className="flex items-start gap-2 text-body text-fg-secondary">
-                    <IconCheck size={16} className="mt-0.5 shrink-0 text-status-success-text" />
-                    {f}
-                  </li>
-                ))}
-              </ul>
-              <a
-                href={`#${specsId}`}
-                className="tap-target w-fit rounded-xs text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-              >
-                {t("viewSpecs")} ↓
-              </a>
-            </div>
-          ) : null}
+          {features("hidden flex-col gap-1.5 lg:flex")}
 
           {p.price === null ? (
             // Call for price: no amount and no Add to cart (ADR 0008 §4).
-            <div className="flex flex-col gap-3 rounded-card border border-line-strong bg-surface-page p-4">
+            <div className="flex flex-col gap-3 rounded-card border border-line-strong bg-surface-page p-4 md:max-lg:col-start-2 md:max-lg:row-start-3">
               <p className="text-h4 text-fg-primary">{tProduct("callForPrice")}</p>
               <p className="text-body text-fg-secondary">{t("callForPriceNote")}</p>
               {hotline ? (
@@ -346,23 +453,89 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               ) : null}
             </div>
           ) : (
-            <div className="flex flex-col gap-1">
-              <PriceBlock
-                cash={p.price}
-                card={p.card}
-                cashLabel={t("cashPrice")}
-                cardLabel={t("cardPrice")}
-                muted={out}
-                {...compare}
-              />
-              {priceUnit}
-              {vat ? (
-                <p className="text-caption text-fg-secondary">
-                  {tCommon(vat.key, { rate: vat.rate })}
+            <>
+              {/* Phone: its own price card (TM-03 198:10994). Tablet: the price alone (255:33050). */}
+              <div className="flex flex-col gap-1 max-md:rounded-card-phone max-md:border max-md:border-line-default max-md:bg-surface-card max-md:p-3.5 md:max-lg:col-start-2 md:max-lg:row-start-3 lg:hidden">
+                <p className="flex flex-wrap items-center gap-x-2">
+                  <span className="text-h2 text-brand-accent-text tabular-nums md:text-fg-primary">
+                    {formatPrice(p.price)}
+                  </span>
+                  <span className="text-caption text-fg-secondary md:hidden">
+                    {t("cashOnline")}
+                  </span>
+                  {priceUnit}
                 </p>
+                {p.card || demand.request ? (
+                  <p className="text-body-sm text-fg-secondary md:hidden">
+                    {[
+                      p.card ? t("cardPriceLine", { price: formatPrice(p.card) }) : null,
+                      demand.request ? t("bulkOnRequest") : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                ) : null}
+                {vat ? (
+                  <p className="text-caption text-fg-secondary">
+                    {tCommon(vat.key, { rate: vat.rate })}
+                  </p>
+                ) : null}
+              </div>
+              {/* The price boxes: desktop only (TT-03 and TM-03 have none). */}
+              <div className="hidden flex-col gap-1 lg:flex">
+                <PriceBoxes
+                  cash={p.price}
+                  card={p.card}
+                  cashLabel={t("cashPrice")}
+                  cardLabel={t("cardPrice")}
+                  cardNote={t("cardNote")}
+                  // Out of stock (S-02 235:9629): the same boxes and colours, no former price.
+                  {...(out ? {} : compare)}
+                >
+                  {/* Bulk price (198:3414): opens the Request this product form, when the shop
+                    takes product requests. */}
+                  {demand.request && p.variantId ? (
+                    <NextIntlClientProvider messages={{ stock: messages.stock }}>
+                      <RequestProductBox
+                        variantId={p.variantId}
+                        product={requested}
+                        alsoNotify={out && demand.notify}
+                        className={`${priceBoxClass} hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring`}
+                      >
+                        <span className="text-caption font-semibold text-fg-secondary">
+                          {t("bulkPrice")}
+                        </span>
+                        <span className="text-h4 text-fg-primary">{t("getQuote")}</span>
+                        <span className="text-caption font-semibold text-brand-primary-text">
+                          {t("bulkLink")} →
+                        </span>
+                      </RequestProductBox>
+                    </NextIntlClientProvider>
+                  ) : null}
+                </PriceBoxes>
+                {priceUnit}
+                {vat ? (
+                  <p className="text-caption text-fg-secondary">
+                    {tCommon(vat.key, { rate: vat.rate })}
+                  </p>
+                ) : null}
+              </div>
+            </>
+          )}
+
+          {/* Tablet (255:33051): the stock state as a line under the price. */}
+          {p.stock ? (
+            <div className="hidden md:max-lg:col-start-2 md:max-lg:row-start-4 md:max-lg:block">
+              <StockBadge state={p.stock} className="text-body-sm font-semibold">
+                {stockLabel}
+              </StockBadge>
+              {p.discontinued ? (
+                <span className="ml-2 text-caption text-fg-secondary">
+                  {tProduct(out ? "discontinuedOut" : "discontinued")}
+                </span>
               ) : null}
             </div>
-          )}
+          ) : null}
 
           {canAddToCart(p) && p.price !== null && p.variantId ? (
             // The cart drawer (opened after an add) reads the "cart" messages.
@@ -404,37 +577,44 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 notify={demand.notify}
                 request={demand.request}
                 sticky={sticky}
+                status={stockLabel}
+                {...(p.price !== null ? { price: formatPrice(p.price) } : {})}
                 product={{
-                  title: p.title,
+                  ...requested,
                   ...(p.price !== null
                     ? { lastPrice: tStock("lastPrice", { price: formatPrice(p.price) }) }
                     : {}),
                 }}
               >
                 {similar.length ? (
+                  // S-02 235:10526: rows on a tinted panel. Tablets (S-07 252:16480): a white card
+                  // with the products as three cards in a row.
                   <section
                     aria-labelledby="similar-now"
-                    className="flex flex-col gap-2.5 rounded-xl bg-brand-primary-soft p-5"
+                    className="flex flex-col gap-2.5 rounded-card-phone bg-brand-primary-soft p-5 md:max-lg:col-span-2 md:max-lg:border md:max-lg:border-line-default md:max-lg:bg-surface-card md:max-lg:p-4"
                   >
-                    <h2 id="similar-now" className="text-body-lg font-bold text-brand-primary-text">
+                    <h2
+                      id="similar-now"
+                      className="text-body-lg leading-5.5 font-bold text-brand-primary-text md:max-lg:leading-6 md:max-lg:text-fg-primary"
+                    >
                       {tStock("similarTitle")}
                     </h2>
-                    <ul className="flex flex-col gap-2.5">
+                    <ul className="flex flex-col gap-2.5 md:max-lg:grid md:max-lg:grid-cols-3 md:max-lg:gap-3">
                       {similar.slice(0, SIMILAR_IN_PANEL).map((s) => (
                         <li
                           key={s.id}
                           // The whole row opens the product (issue 761): the title alone can be
                           // truncated to a few characters next to the price and the button.
-                          className="relative flex items-center gap-3 rounded-lg bg-surface-card p-2.5"
+                          className="relative flex items-center gap-3 rounded-xl bg-surface-card p-2.5 md:max-lg:flex-col md:max-lg:items-stretch md:max-lg:gap-1.5 md:max-lg:border md:max-lg:border-line-default md:max-lg:p-3"
                         >
-                          <span className="size-13 shrink-0 overflow-hidden rounded-md border border-line-default bg-surface-card">
+                          <span className="size-13 shrink-0 overflow-hidden rounded-lg border border-line-default bg-surface-card md:max-lg:h-30 md:max-lg:w-full">
                             {s.image ? (
                               <Image
                                 src={s.image}
                                 alt=""
-                                width={104}
-                                height={104}
-                                sizes="52px"
+                                width={240}
+                                height={240}
+                                sizes="(min-width: 768px) and (max-width: 1023px) 30vw, 52px"
                                 unoptimized={s.image.endsWith(".svg")}
                                 className="size-full object-contain"
                               />
@@ -442,22 +622,37 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                               <NoPhoto label="" />
                             )}
                           </span>
-                          <a
-                            lang="en"
-                            href={href(s.path, locale)}
-                            className="min-w-0 flex-1 truncate text-body font-semibold text-fg-primary after:absolute after:inset-0 after:rounded-lg hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring"
-                          >
-                            {s.title}
-                          </a>
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5 md:max-lg:flex-none md:max-lg:gap-1.5">
+                            <a
+                              lang="en"
+                              href={href(s.path, locale)}
+                              className="truncate text-body font-semibold text-fg-primary after:absolute after:inset-0 after:rounded-xl hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring md:max-lg:line-clamp-2 md:max-lg:text-body-sm md:max-lg:whitespace-normal"
+                            >
+                              {s.title}
+                            </a>
+                            {/* Only what both products really share (brand, equal key specs). */}
+                            {reason(s.id) ? (
+                              <span className="truncate text-caption text-status-success-text md:max-lg:font-medium">
+                                {reason(s.id)}
+                              </span>
+                            ) : null}
+                          </span>
                           {s.price !== null ? (
-                            <span className="shrink-0 text-body font-bold text-fg-primary tabular-nums">
+                            <span className="shrink-0 text-price-sm leading-5.25 text-fg-primary tabular-nums md:max-lg:text-body-lg md:max-lg:font-bold">
                               {formatPrice(s.price)}
                             </span>
                           ) : null}
                           {s.price !== null && s.variantId ? (
                             <QuickAdd
                               variantId={s.variantId}
-                              label={tStock("add")}
+                              label={
+                                <>
+                                  <span className="md:max-lg:hidden">{tStock("add")}</span>
+                                  <span className="hidden md:max-lg:inline">
+                                    {tStock("addToCart")}
+                                  </span>
+                                </>
+                              }
                               addedLabel={tStock("added")}
                               ariaLabel={tStock("addTo", { title: s.title })}
                             />
@@ -469,7 +664,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 ) : (
                   <NothingSimilar
                     variantId={p.variantId}
-                    product={{ title: p.title }}
+                    product={requested}
                     alsoNotify={demand.notify}
                     request={demand.request}
                   />
@@ -478,45 +673,73 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             </NextIntlClientProvider>
           ) : null}
 
+          {/* Phone and tablet: Key features in its own full-width card (TT-03 255:33062). */}
+          {features(
+            "flex flex-col gap-2 rounded-card-phone border border-line-default bg-surface-card p-4 md:max-lg:col-span-2 lg:hidden",
+          )}
+
           {siteTheme(storefront?.theme).flags.installation ? (
-            <p className="flex items-center gap-2 text-body text-fg-secondary">
+            <p className={cx("flex items-center gap-2 text-body text-fg-secondary", below)}>
               <IconWrench size={16} className="shrink-0 text-brand-primary-text" />
               {t("installation")}
             </p>
           ) : null}
+
+          {/* Phones: room for the 44 px hit area between the blocks above and the tab chips. */}
+          <div className={cx(below, "max-md:py-3")}>
+            <Share
+              url={localeUrl(p.path, locale, origin)}
+              title={p.title}
+              labels={{
+                share: t("share"),
+                whatsapp: t("shareWhatsapp"),
+                facebook: t("shareFacebook"),
+                copy: t("copyLink"),
+                copied: t("linkCopied"),
+                copyManually: t("copyManually"),
+                newTab: t("newTab"),
+                link: t("productLink"),
+              }}
+            />
+          </div>
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
-        <section
-          id={specsId}
-          aria-label={t("details")}
-          className="scroll-mt-4 rounded-card border border-line-default bg-surface-card p-4 md:p-6 lg:col-span-3"
-        >
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_--spacing(75)]">
+        <section id={specsId} aria-label={t("details")} className="min-w-0 scroll-mt-4">
           <Tabs
+            variant="card"
             label={t("details")}
             items={[
               { id: "specification", label: t("specification"), panel: specPanel },
               {
                 id: "description",
                 label: t("description"),
-                panel: p.description ? (
-                  <p lang="en" className="whitespace-pre-line text-body text-fg-secondary">
-                    {p.description}
-                  </p>
-                ) : (
-                  <p className="text-fg-secondary">{t("noDescription")}</p>
+                panel: (
+                  <div className={`${panelCard} p-3.5`}>
+                    <h2 className={panelTitle}>{t("description")}</h2>
+                    {p.description ? (
+                      <p lang="en" className="whitespace-pre-line text-body-lg text-fg-secondary">
+                        {p.description}
+                      </p>
+                    ) : (
+                      <p className="text-fg-secondary">{t("noDescription")}</p>
+                    )}
+                  </div>
                 ),
               },
               {
                 id: "warranty",
                 label: t("warranty"),
                 panel: (
-                  <p className="text-body text-fg-secondary">
-                    {p.warrantyMonths
-                      ? t("warrantyMonths", { months: String(p.warrantyMonths) })
-                      : t("warrantyAsk")}
-                  </p>
+                  <div className={`${panelCard} p-3.5`}>
+                    <h2 className={panelTitle}>{t("warranty")}</h2>
+                    <p className="text-body-lg text-fg-secondary">
+                      {p.warrantyMonths
+                        ? t("warrantyMonths", { months: String(p.warrantyMonths) })
+                        : t("warrantyAsk")}
+                    </p>
+                  </div>
                 ),
               },
             ]}
@@ -554,9 +777,89 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       </div>
 
       {similar.length ? (
-        <section aria-labelledby="similar-heading" className="flex flex-col gap-4">
-          <SectionTitle id="similar-heading" title={t("similar")} />
-          <ProductGrid products={similar} locale={locale} t={tProduct} />
+        // Named directly: the two headings below are shown one per width.
+        <section aria-label={t("related")} className="flex flex-col gap-3.5 md:gap-4">
+          {/* T-03 198:3883: the title block is 56 high, "View all" centred beside it. The list is
+              the in-stock products of the same category, and the subtitle says just that. */}
+          <SectionTitle
+            title={t("related")}
+            subtitle={t("relatedSubtitle")}
+            {...(category
+              ? { link: { href: href(category.path, locale), label: t("viewAll") } }
+              : {})}
+            className="max-md:hidden md:items-center"
+          />
+          <ProductGrid products={similar} locale={locale} t={tProduct} className="max-md:hidden" />
+
+          {/* Phones (TM-03 198:11059): a short title and a row of small cards to swipe. */}
+          <h2 className="text-h3 leading-5.5 font-bold text-fg-primary md:hidden">
+            {t("similar")}
+          </h2>
+          <NextIntlClientProvider messages={{ cart: messages.cart }}>
+            <ul
+              data-testid="similar-row"
+              className="-mx-gutter flex gap-3 overflow-x-auto px-gutter md:hidden"
+            >
+              {similar.map((s) => (
+                <li
+                  key={s.id}
+                  data-stock={s.stock}
+                  className="flex w-42.75 shrink-0 flex-col gap-1.5 rounded-card-phone border border-line-default bg-surface-card p-2.5"
+                >
+                  {/* One link for the photo and the name; the button below is its own target. */}
+                  <a
+                    href={href(s.path, locale)}
+                    className="flex flex-col gap-1.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                  >
+                    <span className="h-27.5 overflow-hidden rounded-lg">
+                      {s.image ? (
+                        <Image
+                          src={s.image}
+                          alt=""
+                          width={298}
+                          height={220}
+                          sizes="149px"
+                          unoptimized={s.image.endsWith(".svg")}
+                          className="size-full object-contain"
+                        />
+                      ) : (
+                        <NoPhoto label={tProduct("noPhoto")} />
+                      )}
+                    </span>
+                    <h3
+                      lang="en"
+                      className="truncate text-body-sm leading-4 font-semibold text-fg-primary"
+                    >
+                      {s.title}
+                    </h3>
+                  </a>
+                  <p className="text-price-sm text-brand-accent-text tabular-nums">
+                    {s.price !== null ? formatPrice(s.price) : tProduct("callForPrice")}
+                  </p>
+                  {s.price === null ? null : s.hasOptions ? (
+                    <ButtonLink
+                      href={href(s.path, locale)}
+                      block
+                      aria-label={tProduct("chooseOptionsFor", { title: s.title })}
+                    >
+                      {tProduct("chooseOptions")}
+                    </ButtonLink>
+                  ) : (
+                    <CardAdd
+                      productId={s.id}
+                      variantId={s.variantId}
+                      label={tProduct("addToCart")}
+                      shortLabel={tProduct("add")}
+                      ariaLabel={tProduct("addToCartFor", { title: s.title })}
+                      errorLabel={tProduct("addError")}
+                      // 44 px high here, not the 40 drawn: see CardAdd.
+                      tall
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </NextIntlClientProvider>
         </section>
       ) : null}
     </main>

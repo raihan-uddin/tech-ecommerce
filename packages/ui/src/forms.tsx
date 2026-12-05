@@ -1,4 +1,10 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import {
+  useId,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type Ref,
+  type SelectHTMLAttributes,
+} from "react";
 import { cx } from "./cx.ts";
 import { IconCheck, IconChevronDown } from "./icons/generated.tsx";
 
@@ -59,10 +65,11 @@ function FieldText({
   );
 }
 
-const boxClasses = (invalid: boolean, disabled?: boolean, padded = true) =>
+const boxClasses = (invalid: boolean, disabled?: boolean, padded = true, compact = false) =>
   cx(
-    "flex w-full items-center gap-2 rounded-input text-body text-fg-primary",
-    padded && "px-3.5",
+    "flex w-full items-center gap-2 text-body text-fg-primary",
+    compact ? "rounded-lg" : "rounded-input",
+    padded && (compact ? "px-3" : "px-3.5"),
     "focus-within:shadow-focus",
     // one class per property, so no two utilities compete
     disabled ? "bg-surface-page" : "bg-surface-card",
@@ -78,6 +85,14 @@ export interface InputProps
   /** Fixed text or icon before the value, e.g. "+880". */
   prefix?: ReactNode;
   suffix?: ReactNode;
+  /**
+   * The request form's field (S-03 235:10562): 44 px box with a 10 px radius and a 13 px
+   * semibold label in the secondary colour; a required field's label ends with an asterisk
+   * (drawn by CSS, so the label's text stays the field's name).
+   */
+  compact?: boolean;
+  /** The input element (react-hook-form, or a dialog's first field to focus). */
+  ref?: Ref<HTMLInputElement>;
 }
 
 /** Text input with label, helper and error (Figma Input 47:19492). Works with react-hook-form via `ref`. */
@@ -88,6 +103,7 @@ export function Input({
   hideLabel,
   prefix,
   suffix,
+  compact = false,
   id,
   className,
   disabled,
@@ -98,18 +114,29 @@ export function Input({
     <div className={cx("flex flex-col gap-1.5", className)}>
       <label
         htmlFor={ids.fieldId}
-        className={cx("text-body font-medium text-fg-primary", hideLabel && "sr-only")}
+        className={cx(
+          compact
+            ? "text-body-sm font-semibold text-fg-secondary"
+            : "text-body font-medium text-fg-primary",
+          hideLabel && "sr-only",
+        )}
       >
         {label}
+        {/* The required mark is an element hidden from assistive technology, so it never
+            becomes part of the field's accessible name (CSS ::after text would; review of #988). */}
+        {compact && rest.required ? <span aria-hidden="true"> *</span> : null}
       </label>
-      <div className={boxClasses(Boolean(error), disabled)}>
+      <div className={boxClasses(Boolean(error), disabled, true, compact)}>
         {prefix ? <span className="shrink-0 text-fg-secondary">{prefix}</span> : null}
         <input
           id={ids.fieldId}
           disabled={disabled}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(ids, helper, error, rest["aria-describedby"])}
-          className="min-h-11 w-full min-w-0 bg-transparent py-3 outline-none placeholder:text-fg-muted disabled:cursor-not-allowed md:min-h-0"
+          className={cx(
+            "min-h-11 w-full min-w-0 bg-transparent outline-none placeholder:text-fg-muted disabled:cursor-not-allowed md:min-h-0",
+            compact ? "py-2.75" : "py-3",
+          )}
           {...rest}
         />
         {suffix ? <span className="shrink-0 text-fg-secondary">{suffix}</span> : null}
@@ -130,6 +157,12 @@ export interface SelectProps
   options: readonly SelectOption[];
   /** Optional first, empty option ("Choose…"). */
   placeholder?: string;
+  /**
+   * `inline` = the listing toolbar's select (Figma 198:2016): the label beside it and, from md
+   * a 38 px box with a 6 px radius and a 14 px arrow. On phones the box is 38 px too (M03
+   * 198:10830) while the select itself, the tap target, is 44 px.
+   */
+  variant?: "field" | "inline";
 }
 
 /** Native select (keyboard and screen readers for free), styled like Input. */
@@ -140,27 +173,44 @@ export function Select({
   hideLabel,
   options,
   placeholder,
+  variant = "field",
   id,
   className,
   disabled,
   ...rest
 }: SelectProps) {
   const ids = useFieldIds(id);
+  const inline = variant === "inline";
   return (
-    <div className={cx("flex flex-col gap-1.5", className)}>
+    <div className={cx("flex", inline ? "items-center gap-2" : "flex-col gap-1.5", className)}>
       <label
         htmlFor={ids.fieldId}
-        className={cx("text-body font-medium text-fg-primary", hideLabel && "sr-only")}
+        className={cx(
+          "text-body",
+          inline ? "whitespace-nowrap text-fg-secondary" : "font-medium text-fg-primary",
+          hideLabel && "sr-only",
+        )}
       >
         {label}
       </label>
-      <div className={cx(boxClasses(Boolean(error), disabled, false), "relative")}>
+      <div
+        className={cx(
+          boxClasses(Boolean(error), disabled, false),
+          "relative",
+          inline && "rounded-sm font-medium max-md:h-9.5",
+        )}
+      >
         <select
           id={ids.fieldId}
           disabled={disabled}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(ids, helper, error)}
-          className="min-h-11 w-full appearance-none bg-transparent py-3 pr-10 pl-3.5 outline-none disabled:cursor-not-allowed md:min-h-0"
+          className={cx(
+            "w-full appearance-none bg-transparent outline-none disabled:cursor-not-allowed",
+            inline
+              ? "truncate py-2 pr-8 pl-3 max-md:absolute max-md:inset-x-0 max-md:-inset-y-1 max-md:py-0"
+              : "min-h-11 py-3 pr-10 pl-3.5 md:min-h-0",
+          )}
           {...rest}
         >
           {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
@@ -171,7 +221,7 @@ export function Select({
           ))}
         </select>
         <IconChevronDown
-          size={18}
+          size={inline ? 14 : 18}
           className="pointer-events-none absolute right-3 text-fg-secondary"
         />
       </div>

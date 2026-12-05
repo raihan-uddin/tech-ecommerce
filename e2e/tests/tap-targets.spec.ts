@@ -237,7 +237,8 @@ for (const prefix of ["", "/bn"]) {
   test(`notify me dialog (${at})`, async ({ page }) => {
     const found: Found = {};
     await page.goto(`${prefix}/dahua-ipc2100-2mp`);
-    await page.locator("main button[aria-haspopup=dialog]").first().click();
+    // The first one on show: the bulk price box (desktop only) comes first in the HTML.
+    await page.locator("main button[aria-haspopup=dialog]:visible").first().click();
     await check(found, page, page.getByRole("dialog"), " notify me");
     expect(found).toEqual({});
   });
@@ -247,7 +248,8 @@ for (const prefix of ["", "/bn"]) {
     const found: Found = {};
     await page.goto(`${prefix}/cctv-camera/ip-camera?in_stock=1`);
     await check(found, page);
-    await page.locator("main button[aria-haspopup=dialog]").first().click();
+    // The first one on show: the bulk price box (desktop only) comes first in the HTML.
+    await page.locator("main button[aria-haspopup=dialog]:visible").first().click();
     await check(found, page, page.getByRole("dialog"), " filters");
     expect(found).toEqual({});
   });

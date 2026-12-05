@@ -8,7 +8,7 @@ test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_UR
 
 const PRODUCT = "/hikvision-ipc2102-4mp";
 
-/** Phones use the sticky bar above the bottom navigation; desktop the buy box. */
+/** Phones use the sticky bar on the bottom edge; desktop the buy box. */
 const buyNow = (page: Page, isMobile: boolean, name = "Buy Now") => {
   const buttons = page.getByRole("button", { name, exact: true });
   return isMobile ? buttons.last() : buttons.first();
@@ -16,13 +16,14 @@ const buyNow = (page: Page, isMobile: boolean, name = "Buy Now") => {
 
 test("Buy now adds the chosen quantity and opens the checkout", async ({ page, isMobile }) => {
   await page.goto(PRODUCT);
-  await page.getByRole("button", { name: "Increase quantity" }).click();
+  // Phones have no inline quantity (TM-03): Buy Now takes one, and the cart changes it.
+  if (!isMobile) await page.getByRole("button", { name: "Increase quantity" }).click();
   await buyNow(page, isMobile).click();
   await expect(page).toHaveURL(/\/checkout$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  // 2 × ৳3,200: the checkout shows the cart as it is after this add.
+  // 2 × ৳3,200 (one on phones): the checkout shows the cart as it is after this add.
   await expect(page.getByText("Hikvision IPC2102-4MP IP Camera").first()).toBeVisible();
-  await expect(page.getByText("৳6,400").first()).toBeVisible();
+  await expect(page.getByText(isMobile ? "৳3,200" : "৳6,400").first()).toBeVisible();
 });
 
 test("/bn Buy now opens the Bangla checkout", async ({ page, isMobile }) => {

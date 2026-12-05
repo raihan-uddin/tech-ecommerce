@@ -80,8 +80,9 @@ test("filter landing page: indexable, self-canonical, own H1 and intro, brand ap
     /\/bn\/cctv-camera\/dahua$/,
   );
   expect(await jsonLdTypes(page)).toEqual(["BreadcrumbList", "ItemList"]);
-  const crumbs = main.getByRole("navigation", { name: "Breadcrumb" });
-  await expect(crumbs.getByRole("link", { name: "CCTV Camera" })).toHaveAttribute(
+  // In the page at every width; phones do not show the trail (issue 890).
+  const crumbs = main.locator('nav[aria-label="Breadcrumb"]');
+  await expect(crumbs.locator("a", { hasText: "CCTV Camera" })).toHaveAttribute(
     "href",
     "/cctv-camera",
   );

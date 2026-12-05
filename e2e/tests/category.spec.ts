@@ -6,15 +6,18 @@ test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_UR
 
 test("sub-category page: H1, breadcrumb, JSON-LD, in-stock first, self-canonical", async ({
   page,
+  isMobile,
 }) => {
   const res = await page.goto("/cctv-camera/ip-camera");
   expect(res?.status()).toBe(200);
   // No "(Month Year)" until a real "prices updated" stamp exists.
   await expect(page).toHaveTitle(/^IP Camera Price in Bangladesh \| /);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("IP Camera Price in Bangladesh");
-  await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link")).toHaveCount(
-    2,
-  );
+  // The trail is in the page at every width; phones do not show it (TM-02 198:10812, issue 890).
+  const crumbs = page.locator('main nav[aria-label="Breadcrumb"]');
+  await expect(crumbs.locator("a")).toHaveCount(2);
+  if (isMobile) await expect(crumbs).toBeHidden();
+  else await expect(crumbs).toBeVisible();
   const types = await page
     .locator('script[type="application/ld+json"]')
     .evaluateAll((els) => els.map((e) => JSON.parse(e.textContent ?? "{}")["@type"]));
@@ -105,13 +108,131 @@ test("changing the sort submits the form and keeps allowlisted params only", asy
   await expect(page.getByLabel("Sort by")).toHaveValue("price_asc");
 });
 
-// Issues 762 and 877. The mock has the launch store's nine top categories, each with a menu arrow.
-test("desktop: the category bar is one row, edge to edge, from 1024 up", async ({
+// Issue 888 (T-02 198:1878, 198:1879, 198:2014, 198:2064).
+test("desktop: header card, one-row toolbar, breadcrumb icon and left-aligned pagination", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop listing");
+  await page.goto("/cctv-camera");
+  const main = page.getByRole("main");
+  // Breadcrumb: a 14 px home icon, then a 14 px separator before every crumb ("Home" too).
+  const crumbs = main.getByRole("navigation", { name: "Breadcrumb" });
+  const icons = await crumbs
+    .locator("svg")
+    .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+  expect(icons).toEqual([14, 14, 14]);
+  expect(await crumbs.locator("li").first().locator("svg + svg + a").textContent()).toBe("Home");
+
+  // Header card: the count line 4 px under the title; the client's intro on one line, opened
+  // with "Read more"; "Popular:" links to the curated brand pages.
+  const header = main.locator("header");
+  const [titleBottom, countTop] = await header.evaluate((h) => [
+    h.querySelector("h1")!.getBoundingClientRect().bottom,
+    h.querySelector("div:has(> h1) + p")!.getBoundingClientRect().top,
+  ]);
+  expect(countTop - titleBottom).toBe(4);
+  const intro = header.getByTestId("listing-intro");
+  await expect(intro).toContainText("Sample intro for the mock store");
+  const oneLine = (await intro.boundingBox())!.height;
+  expect(oneLine).toBe(22);
+  await header.getByRole("button", { name: "Read more" }).click();
+  expect((await intro.boundingBox())!.height).toBeGreaterThan(oneLine);
+  await expect(header.getByRole("button", { name: "Show less" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  const popular = header.getByRole("navigation", { name: "Popular" });
+  await expect(popular).toContainText("Popular:");
+  await expect(popular.getByRole("link", { name: /^Dahua/ })).toHaveAttribute(
+    "href",
+    "/cctv-camera/dahua",
+  );
+
+  // Toolbar: one row 64 high, labels beside 38 px selects, results text, grid / list toggle.
+  const toolbar = main.locator("#listing-heading").locator("xpath=..");
+  expect((await toolbar.boundingBox())!.height).toBe(64);
+  await expect(main.locator("#listing-heading")).toHaveText(/^Showing 1–20 of \d+ results$/);
+  for (const name of ["Show:", "Sort by:"]) {
+    const select = toolbar.getByLabel(name);
+    const label = toolbar.locator("label", { hasText: name });
+    const [s, l] = [(await select.boundingBox())!, (await label.boundingBox())!];
+    // The box around the select is 38 high with a 6 px radius; the label sits beside it.
+    const box = select.locator("xpath=..");
+    expect((await box.boundingBox())!.height, name).toBe(38);
+    await expect(box).toHaveCSS("border-radius", "6px");
+    expect(l.x + l.width, name).toBeLessThanOrEqual(s.x);
+    expect(Math.abs(l.y + l.height / 2 - (s.y + s.height / 2)), name).toBeLessThan(1);
+  }
+  const view = toolbar.getByRole("group", { name: "View" });
+  const buttons = await view
+    .getByRole("link")
+    .evaluateAll((els) => els.map((e) => [e.clientWidth, e.clientHeight]));
+  expect(buttons).toEqual([
+    [32, 32],
+    [32, 32],
+  ]);
+  await expect(view.getByRole("link", { name: "Grid view" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+
+  // Pagination: on the left edge of the results column, 16 px arrows.
+  const pagination = main.getByRole("navigation", { name: "Pagination" });
+  expect((await pagination.boundingBox())!.x).toBe((await toolbar.boundingBox())!.x);
+  expect(
+    await pagination
+      .locator("svg")
+      .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width)),
+  ).toEqual([16, 16]);
+});
+
+test("desktop: the list view shows one product per row and keeps sort, page and canonical", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop listing");
+  await page.goto("/cctv-camera/ip-camera?sort=price_asc&page=2");
+  const grid = page.getByTestId("product-grid");
+  const names = await grid.getByRole("heading").allTextContents();
+  await page.getByRole("group", { name: "View" }).getByRole("link", { name: "List view" }).click();
+  await expect(page).toHaveURL(/view=list/);
+  await expect(page).toHaveURL(/sort=price_asc/);
+  await expect(page).toHaveURL(/page=2/);
+  // The same products, one per row: photo left, price and Add to Cart on the right.
+  expect(await grid.getByRole("heading").allTextContents()).toEqual(names);
+  const rows = await grid.locator(":scope > li").evaluateAll((els) =>
+    els.map((li) => {
+      const box = li.getBoundingClientRect();
+      const img = li.querySelector("article > div")!.getBoundingClientRect();
+      return {
+        left: Math.round(box.left),
+        width: Math.round(box.width),
+        photo: [img.width, img.height],
+      };
+    }),
+  );
+  expect(new Set(rows.map((r) => r.left)).size).toBe(1);
+  expect(new Set(rows.map((r) => r.width)).size).toBe(1);
+  for (const r of rows) expect(r.photo).toEqual([150, 120]);
+  // A layout choice is not another page: same canonical, still indexable.
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /ip-camera\?page=2$/);
+  await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+  // Changing the sort keeps the list view; the toggle goes back to the grid.
+  await page.getByLabel("Sort by").selectOption("price_desc");
+  await expect(page).toHaveURL(/view=list/);
+  await page.getByRole("group", { name: "View" }).getByRole("link", { name: "Grid view" }).click();
+  await expect(page).not.toHaveURL(/view=/);
+});
+
+// Issues 762, 877 and 963. The mock has the launch store's nine top categories, each with a menu
+// arrow. Figma's fourteen items fill the row (45:16830); fewer are not spread out to fill it.
+test("desktop: the category bar is one row from the left edge, items 2 px apart, from 1024 up", async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, "desktop header");
-  for (const width of [1440, 1280, 1024]) {
+  for (const width of [1728, 1440, 1280, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/cctv-camera/ip-camera");
     const tops = await page
@@ -122,19 +243,29 @@ test("desktop: the category bar is one row, edge to edge, from 1024 up", async (
       .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     expect(tops).toHaveLength(9);
     expect(new Set(tops).size, `rows at ${width}`).toBe(1);
-    // No sideways scroll, and the last item ends at the content's right edge.
-    const [scroll, right, end] = await page.evaluate(() => {
+    // No sideways scroll; the first item starts at the content's left edge, the gaps are Figma's
+    // 2 px at every width, and the 3 px line still runs across the whole content width.
+    const m = await page.evaluate(() => {
       const list = document.querySelector("#category-nav > ul")!;
-      const last = list.querySelector(":scope > li:last-child")!;
-      const pad = parseFloat(getComputedStyle(list).paddingRight);
-      return [
-        document.documentElement.scrollWidth - innerWidth,
-        Math.round(last.getBoundingClientRect().right),
-        Math.round(list.getBoundingClientRect().right - pad),
-      ];
+      const items = [...list.querySelectorAll(":scope > li")].map((e) => e.getBoundingClientRect());
+      const style = getComputedStyle(list);
+      const line = getComputedStyle(list, "::after");
+      const box = list.getBoundingClientRect();
+      const inner = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return {
+        scroll: document.documentElement.scrollWidth - innerWidth,
+        start: Math.round(items[0]!.left - box.left - parseFloat(style.paddingLeft)),
+        gaps: items.slice(1).map((b, i) => Math.round(b.left - items[i]!.right)),
+        end: Math.round(items.at(-1)!.right),
+        contentEnd: Math.round(box.right - parseFloat(style.paddingRight)),
+        line: [Math.round(parseFloat(line.width)), line.height, Math.round(inner)],
+      };
     });
-    expect(scroll, `sideways scroll at ${width}`).toBe(0);
-    expect(right, `last item at ${width}`).toBe(end);
+    expect(m.scroll, `sideways scroll at ${width}`).toBe(0);
+    expect(m.start, `first item at ${width}`).toBe(0);
+    expect(m.gaps, `gaps at ${width}`).toEqual(Array.from({ length: 8 }, () => 2));
+    expect(m.end, `last item at ${width}`).toBeLessThanOrEqual(m.contentEnd);
+    expect(m.line, `line at ${width}`).toEqual([m.line[2], "3px", m.line[2]]);
   }
 });
 
@@ -158,17 +289,51 @@ test("mobile: the first products are on the first screen; chips are one scrollin
   }
 });
 
-test("mobile filter sheet: result count, sort and availability, Clear all", async ({
+// Issue 887: the sidebar is there without the search index too (availability only), so the
+// in-stock filter never disappears and the grid keeps its 3 columns (T-02 198:2013).
+test("desktop: availability is in the filter sidebar and shows as a chip", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop sidebar");
+  await page.goto("/cctv-camera/ip-camera?sort=price_desc");
+  const filters = page.getByRole("form", { name: "Filters" });
+  await expect(page.locator("#listing-heading ~ form").getByRole("checkbox")).toHaveCount(0);
+  await filters
+    .getByRole("group", { name: "Availability" })
+    .getByRole("checkbox", { name: /^In Stock/ })
+    .check();
+  await expect(page).toHaveURL(/in_stock=1/);
+  await expect(page).toHaveURL(/sort=price_desc/);
+  await expect(
+    page.getByTestId("product-grid").locator('li[data-stock="out_of_stock"]'),
+  ).toHaveCount(0);
+  expect(
+    await page
+      .getByTestId("product-grid")
+      .evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length),
+  ).toBe(3);
+  const applied = page.getByRole("navigation", { name: "Active filters" });
+  await applied.getByRole("link", { name: "Remove filter: In Stock" }).click();
+  await expect(page).not.toHaveURL(/in_stock/);
+  await expect(page).toHaveURL(/sort=price_desc/);
+});
+
+// Issue 890 (TM-02 198:10812): the sort is in the toolbar beside the Filters button, not in the
+// sheet.
+test("mobile filter sheet: result count, availability, Clear all; sort in the toolbar", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "mobile sheet");
   await page.goto("/cctv-camera/ip-camera");
+  await page.getByLabel("Sort by").selectOption("price_asc");
+  await expect(page).toHaveURL(/sort=price_asc/);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Filters" });
   // The count of the current results, until a choice changes.
   await expect(sheet.getByRole("button", { name: "Show 30 results" })).toBeVisible();
-  await sheet.getByLabel("Sort by").selectOption("price_asc");
+  await expect(sheet.getByLabel("Sort by")).toHaveCount(0);
   await sheet.getByRole("checkbox", { name: "In stock only" }).check();
   await sheet.getByRole("button", { name: "Show results", exact: true }).click();
   await expect(page).toHaveURL(/in_stock=1/);
@@ -183,6 +348,122 @@ test("mobile filter sheet: result count, sort and availability, Clear all", asyn
     .click();
   await expect(page).not.toHaveURL(/in_stock/);
   await expect(page).toHaveURL(/sort=price_asc/);
+});
+
+// Issue 890: phone TM-02 198:10812 and sheet M04 27:15175.
+test("mobile listing: short title with the count, 28 px chips, one 38 px toolbar row", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "mobile listing");
+  await page.goto("/cctv-camera");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("navigation", { name: "Breadcrumb" })).toBeHidden();
+  // The h1 keeps its full text; a phone shows the name, with the count beside it.
+  const h1 = main.getByRole("heading", { level: 1 });
+  await expect(h1).toHaveText("CCTV Camera Price in Bangladesh");
+  expect(await h1.innerText()).toBe("CCTV Camera");
+  await expect(main.getByTestId("listing-count")).toHaveText("(30)");
+  await expect(h1).toHaveCSS("font-size", "24px");
+  const box = async (l: ReturnType<typeof main.locator>) => (await l.boundingBox())!;
+  const title = await box(h1);
+  const chip = await box(main.locator("header nav a").first());
+  const filter = await box(main.getByRole("button", { name: "Filters", exact: true }));
+  const sort = await box(main.getByLabel("Sort by").locator("xpath=.."));
+  const toggle = await box(main.getByRole("link", { name: "List view" }));
+  const grid = await box(page.getByTestId("product-grid"));
+  expect(chip.height).toBe(28);
+  expect([filter.height, sort.height]).toEqual([38, 38]);
+  expect([toggle.width, toggle.height]).toEqual([34, 34]);
+  // One row; 16 px between the title, the chips, the toolbar and the products.
+  expect(new Set([filter.y, sort.y]).size).toBe(1);
+  expect(chip.y - (title.y + title.height)).toBe(16);
+  expect(filter.y - (chip.y + chip.height)).toBe(16);
+  expect(grid.y - (filter.y + filter.height)).toBe(16);
+
+  // The toggle switches to one product per row and back.
+  await main.getByRole("link", { name: "List view" }).click();
+  await expect(page).toHaveURL(/view=list/);
+  const cards = await page
+    .getByTestId("product-grid")
+    .locator(":scope > li")
+    .evaluateAll((els) => els.slice(0, 3).map((e) => Math.round(e.getBoundingClientRect().left)));
+  expect(new Set(cards).size).toBe(1);
+  await main.getByRole("link", { name: "Grid view" }).click();
+  await expect(page).not.toHaveURL(/view=/);
+});
+
+test("mobile filter sheet: handle, 24 px title, red Clear all, Reset and Show results", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "mobile sheet");
+  await page.goto("/cctv-camera/ip-camera?in_stock=1");
+  await page.getByRole("button", { name: "Filters (1)" }).click();
+  const sheet = page.getByRole("dialog", { name: "Filters" });
+  await expect(sheet.getByRole("heading", { name: "Filters" })).toHaveCSS("font-size", "24px");
+  const clear = sheet.getByRole("link", { name: "Clear all" });
+  await expect(clear).toHaveCSS("color", "rgb(220, 38, 38)");
+  const dialog = (await sheet.boundingBox())!;
+  const handle = (await sheet.locator("span[aria-hidden]").first().boundingBox())!;
+  const title = (await sheet.getByRole("heading", { name: "Filters" }).boundingBox())!;
+  const clearBox = (await clear.boundingBox())!;
+  expect([handle.width, handle.height]).toEqual([40, 4]);
+  expect([handle.x - dialog.x, handle.y - dialog.y]).toEqual([20, 20]);
+  expect(title.y - (handle.y + handle.height)).toBe(14);
+  expect(Math.round(dialog.x + dialog.width - (clearBox.x + clearBox.width))).toBe(20);
+  const reset = sheet.getByRole("link", { name: "Reset" });
+  const show = sheet.getByRole("button", { name: /^Show \d+ results$/ });
+  expect((await reset.boundingBox())!.height).toBe(50);
+  expect((await show.boundingBox())!.height).toBe(48);
+  // Focus lands on the heading, never on the destructive "Clear all" (#977 review).
+  await expect(sheet.getByRole("heading", { name: "Filters" })).toBeFocused();
+  await expect(clear).not.toBeFocused();
+  // Tab reaches the keyboard-only Close button, which closes and returns focus to the opener.
+  const close = sheet.getByRole("button", { name: "Close", exact: true });
+  for (let i = 0; i < 5 && !(await close.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("button", { name: "Filters (1)" })).toBeFocused();
+  // Esc closes (the design has no close button).
+  await page.getByRole("button", { name: "Filters (1)" }).click();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await page.getByRole("button", { name: "Filters (1)" }).click();
+  await page.getByRole("dialog", { name: "Filters" }).getByRole("link", { name: "Reset" }).click();
+  await expect(page).not.toHaveURL(/in_stock/);
+});
+
+// Issue 890 (TT-02 255:32890).
+test("tablet listing: title on the page, one row of Filters, chips and sort", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "tablet layout, run in the desktop project");
+  await page.setViewportSize({ width: 834, height: 1100 });
+  await page.goto("/cctv-camera");
+  const main = page.getByRole("main");
+  const h1 = main.getByRole("heading", { level: 1 });
+  await expect(h1).toHaveText("CCTV Camera Price in Bangladesh");
+  await expect(h1).toHaveCSS("font-size", "24px");
+  // No white card behind the title.
+  await expect(main.locator("header")).toHaveCSS("border-top-width", "0px");
+  const filters = (await main.getByRole("button", { name: "Filters", exact: true }).boundingBox())!;
+  const chip = (await main.locator("#listing-heading ~ nav a").first().boundingBox())!;
+  const sort = (await main.getByLabel("Sort by").boundingBox())!;
+  expect(filters.height).toBe(41);
+  expect(chip.height).toBe(36);
+  const mid = (b: { y: number; height: number }) => b.y + b.height / 2;
+  expect(Math.abs(mid(chip) - mid(filters))).toBeLessThanOrEqual(1);
+  expect(Math.abs(mid(sort) - mid(filters))).toBeLessThanOrEqual(1);
+  expect(filters.x).toBeLessThan(chip.x);
+  expect(chip.x).toBeLessThan(sort.x);
+  // The header's own chip row is the phone and desktop one.
+  await expect(main.locator("header nav").first()).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
 
 test("wrong parent path redirects to the one canonical URL", async ({ request }) => {

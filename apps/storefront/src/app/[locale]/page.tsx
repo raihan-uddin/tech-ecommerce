@@ -14,9 +14,10 @@ import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import {
   buildCategoryTree,
+  categoryProductCounts,
   descendantIds,
   href,
-  type CategoryNode,
+  stripTiles,
   type CategoryRecord,
 } from "../../lib/catalog/categories.ts";
 import {
@@ -30,7 +31,7 @@ import {
 import { heroPick, slideLinkExists, type HeroPick } from "../../lib/catalog/hero.ts";
 import { contentPaths, hasContentPage, type ContentSlug } from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
-import { listProducts } from "../../lib/data/products.ts";
+import { listProducts, listProductsForSitemap } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings, pickL10n } from "../../lib/data/settings.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { lowestPrices } from "../../lib/search.ts";
@@ -85,8 +86,8 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
 }
 
 /** Newest products of the first categories of the strip, for the category tabs (issue 143, 881). */
-async function categoryRows(categories: CategoryRecord[]) {
-  const tops = tiles(buildCategoryTree(categories, routing.defaultLocale));
+async function categoryRows(categories: CategoryRecord[], counts: ReadonlyMap<string, number>) {
+  const tops = stripTiles(buildCategoryTree(categories, routing.defaultLocale), counts);
   return Promise.all(
     tops.map(async (top) => ({
       id: top.id,
@@ -111,11 +112,16 @@ const TILE_SCAN = 24;
  * The lowest price and a product photo of each hero category (client.json `home`) and of each
  * category strip tile and promo banner, by handle.
  */
-async function categoryPicks(categories: CategoryRecord[]): Promise<Map<string, HeroPick>> {
+async function categoryPicks(
+  categories: CategoryRecord[],
+  counts: ReadonlyMap<string, number>,
+): Promise<Map<string, HeroPick>> {
   const hero = new Set([...site.heroSlides, ...site.heroBanners].map((h) => h.category));
   // Category strip tiles (issue 880) and promo banners (issue 882) show a product photo.
   const strip = new Set([
-    ...tiles(buildCategoryTree(categories, routing.defaultLocale)).map((c) => c.handle),
+    ...stripTiles(buildCategoryTree(categories, routing.defaultLocale), counts).map(
+      (c) => c.handle,
+    ),
     ...site.promoBanners.map((b) => b.category),
   ]);
   const picks = await Promise.all(
@@ -151,9 +157,21 @@ async function categoryPicks(categories: CategoryRecord[]): Promise<Map<string, 
 
 async function load() {
   try {
-    const [categories, products] = await Promise.all([listCategories(), featuredCandidates()]);
-    const [rows, hero] = await Promise.all([categoryRows(categories), categoryPicks(categories)]);
-    return { categories, products, rows, hero };
+    // Every product's categories (the sitemaps' cached read): which sub-categories fill the strip.
+    const [categories, products, all] = await Promise.all([
+      listCategories(),
+      featuredCandidates(),
+      listProductsForSitemap(),
+    ]);
+    const counts = categoryProductCounts(
+      categories,
+      all.map((p) => (p.categories ?? []).map((c) => c.id)),
+    );
+    const [rows, hero] = await Promise.all([
+      categoryRows(categories, counts),
+      categoryPicks(categories, counts),
+    ]);
+    return { categories, products, rows, hero, counts };
   } catch (err) {
     if (!(err instanceof MedusaUnavailableError)) throw err;
     // Backend down or not configured: render per request instead of caching this state
@@ -162,13 +180,6 @@ async function load() {
     console.error(err);
     return null;
   }
-}
-
-/** Tiles: categories flagged `featured` in admin (leaf or top level), else the top level. */
-function tiles(tree: CategoryNode[]): CategoryNode[] {
-  const all = tree.flatMap((c) => [c, ...c.children]);
-  const flagged = all.filter((c) => c.featured);
-  return (flagged.length ? flagged : tree).slice(0, 12);
 }
 
 function jsonLd(data: unknown) {
@@ -250,6 +261,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
             eyebrow: opt(b.eyebrow),
             title: l10n(b.title),
             photo: data?.hero.get(b.category)?.photo,
+            art: <CategoryIcon name={c.icon} />,
             cta: { label: l10n(b.cta), href: href(c.path, locale) },
           },
         ]
@@ -260,6 +272,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
     : tree.slice(1, 3).map((c) => ({
         eyebrow: t("bannerEyebrow"),
         title: c.name,
+        art: <CategoryIcon name={c.icon} />,
         cta: { label: t("bannerCta"), href: href(c.path, locale) },
       }));
   const cards = data ? data.products.map(toCardProduct) : [];
@@ -356,7 +369,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
 
       <CategoryStrip
         title={t("categories")}
-        categories={tiles(tree).map((c) => ({
+        categories={stripTiles(tree, data?.counts ?? new Map()).map((c) => ({
           id: c.id,
           name: c.name,
           href: href(c.path, locale),
@@ -376,7 +389,11 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         )}
       />
 
-      <section aria-labelledby="home-featured" className="flex flex-col gap-5">
+      {/* Phone (TM-01 198:10630): four featured cards, no category chips. */}
+      <section
+        aria-labelledby="home-featured"
+        className="flex flex-col gap-5 max-md:[&_[data-testid=product-grid]>li:nth-child(n+5)]:hidden max-md:[&_[role=tablist]]:hidden"
+      >
         <SectionTitle
           id="home-featured"
           title={t("featured")}
