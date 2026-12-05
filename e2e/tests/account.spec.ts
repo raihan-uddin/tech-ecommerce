@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { axeViolations } from "./helpers.ts";
+import { accountGreeting, axeViolations } from "./helpers.ts";
 
 // The account area (#220-#224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my orders
 // (tabs, search, pages), order detail with the shipment timeline, address book, profile and
@@ -105,7 +105,8 @@ test("dashboard: a new customer sees empty states and the account menu", async (
   await signIn(page, phone, "/account");
   await noindex(page);
   const main = page.locator("main");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Hello, Karim");
+  // Phones: the h1 is visually hidden (M10 draws the profile card instead) but still the heading.
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Karim"));
   await expect(main).toContainText(phone);
   await expect(main.getByText("Total orders")).toBeVisible();
   await expect(main.getByRole("heading", { name: "No orders yet" })).toBeVisible();
@@ -133,6 +134,7 @@ test("dashboard: a new customer sees empty states and the account menu", async (
 test("dashboard: order tiles and the active order link to its tracking", async ({
   page,
   request,
+  isMobile,
 }) => {
   const phone = newPhone();
   const token = await customer(request, phone);
@@ -155,10 +157,17 @@ test("dashboard: order tiles and the active order link to its tracking", async (
   const tile = (label: string) => main.locator("dl > div").filter({ hasText: label }).locator("dd");
   await expect(tile("Total orders")).toHaveText("2");
   await expect(tile("In progress")).toHaveText("1");
-  const card = main.getByRole("region", { name: "Active order" });
-  await expect(card).toContainText(`#${active.display_id}`);
-  await expect(card).toContainText("+ 1 more");
-  await card.getByRole("link", { name: "Track", exact: true }).click();
+  if (isMobile) {
+    // Phones show the profile, three stats and the menu. The active-order card is from tablet up.
+    await main.getByRole("link", { name: "My Orders" }).click();
+    await page.waitForURL((u) => u.pathname === "/account/orders");
+    await main.getByRole("link", { name: `Details of order #${active.display_id}` }).click();
+  } else {
+    const card = main.getByRole("region", { name: "Active order" });
+    await expect(card).toContainText(`#${active.display_id}`);
+    await expect(card).toContainText("+ 1 more");
+    await card.getByRole("link", { name: "Track", exact: true }).click();
+  }
   await page.waitForURL((u) => u.pathname === `/account/orders/${active.id}`);
 });
 
@@ -214,9 +223,23 @@ test("my orders: status tabs with counts, search by order number, 10 per page", 
   await page.waitForURL((u) => u.searchParams.get("status") === "shipped");
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText(`#${shipped.display_id}`);
-  await expect(cards.first().getByTestId("order-status")).toHaveText("Shipped");
+  await expect(cards.first().getByTestId("order-status").filter({ visible: true })).toHaveText(
+    "Shipped",
+  );
+  // Each row action names its order (ten rows per page).
+  await expect(
+    cards.first().getByRole("link", { name: `Track order #${shipped.display_id}`, exact: true }),
+  ).toBeVisible();
   await tabs.getByRole("link", { name: "Cancelled (1)" }).click();
   await expect(cards.first()).toContainText(`#${cancelled.display_id}`);
+  // No invoice for a cancelled order.
+  await expect(cards.first().getByRole("link", { name: /^Invoice/ })).toHaveCount(0);
+  await tabs.getByRole("link", { name: "Processing (10)" }).click();
+  await expect(
+    cards
+      .first()
+      .getByRole("link", { name: `Invoice for order #${placed[11]!.display_id}`, exact: true }),
+  ).toHaveAttribute("href", new RegExp(`/api/account/orders/${placed[11]!.id}/invoice`));
   await expect(tabs.getByRole("link", { name: "Processing (10)" })).toBeVisible();
   await expect(tabs.getByRole("link", { name: "Delivered (0)" })).toBeVisible();
 
@@ -227,7 +250,7 @@ test("my orders: status tabs with counts, search by order number, 10 per page", 
   await main
     .getByRole("searchbox", { name: "Search by order number or product" })
     .fill(`#${first.display_id}`);
-  await main.getByRole("button", { name: "Search" }).click();
+  await main.getByRole("searchbox", { name: "Search by order number or product" }).press("Enter");
   await page.waitForURL((u) => u.searchParams.get("q") === `#${first.display_id}`);
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText(`#${first.display_id}`);
@@ -237,6 +260,60 @@ test("my orders: status tabs with counts, search by order number, 10 per page", 
   await expect(main.getByRole("heading", { name: "No orders match" })).toBeVisible();
   await main.getByRole("link", { name: "Show all orders" }).click();
   await expect(cards).toHaveCount(10);
+});
+
+test("my orders: Buy again puts a delivered order's lines in the cart and reports refused ones", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const token = await customer(request, phone);
+  const order = await placeOrder(request, token, { variants: ["variant_2", "variant_6"] });
+  const delivered = {
+    shipments: [
+      {
+        courier: "Steadfast",
+        tracking_number: "SF9",
+        tracking_url: null,
+        shipped_at: "2026-11-03T08:00:00.000Z",
+        delivered_at: "2026-11-04T08:00:00.000Z",
+      },
+    ],
+  };
+  await staff(request, order.id, delivered);
+  await signIn(page, phone, "/account/orders");
+  const main = page.locator("main");
+  const again = main.getByRole("button", { name: `Buy again: order #${order.display_id}` });
+  await expect(again.filter({ visible: true })).toHaveCount(1);
+  // A line that is no longer sold (an id the backend does not know): skipped and reported.
+  await again.filter({ visible: true }).evaluate((button) => {
+    const form = button.closest("form")!;
+    for (const [name, value] of [
+      ["variant_id", "variant_gone"],
+      ["quantity", "1"],
+    ]) {
+      const input = document.createElement("input");
+      Object.assign(input, { type: "hidden", name, value });
+      form.append(input);
+    }
+  });
+  await again.filter({ visible: true }).click();
+  await page.waitForURL((u) => u.pathname === "/cart" && u.searchParams.get("skipped") === "1");
+  await expect(main.getByTestId("cart-line")).toHaveCount(2);
+  await expect(main.getByText("1 item from your order could not be added")).toBeVisible();
+
+  // Nothing can be added: back to the orders page with a message, not an empty cart.
+  await page.goto("/account/orders");
+  await again.filter({ visible: true }).evaluate((button) => {
+    for (const input of button
+      .closest("form")!
+      .querySelectorAll<HTMLInputElement>('input[name="variant_id"]')) {
+      input.value = "variant_gone";
+    }
+  });
+  await again.filter({ visible: true }).click();
+  await page.waitForURL((u) => u.pathname === "/account/orders" && u.searchParams.has("again"));
+  await expect(main.getByText(/None of those items can be ordered right now/)).toBeVisible();
 });
 
 test("order detail: timeline, courier and tracking link once shipped, then delivered", async ({
@@ -426,6 +503,7 @@ test("someone else's order is not found; signed out goes to login and back", asy
 test("/bn: dashboard, orders and order detail in Bangla with Latin digits", async ({
   page,
   request,
+  isMobile,
 }) => {
   const phone = newPhone();
   const token = await customer(request, phone);
@@ -444,10 +522,13 @@ test("/bn: dashboard, orders and order detail in Bangla with Latin digits", asyn
   await signIn(page, phone, "/bn/account", true);
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
   const main = page.locator("main");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("স্বাগতম, Karim");
-  await expect(main.getByRole("region", { name: "চলমান অর্ডার" })).toContainText(
-    `#${order.display_id}`,
-  );
+  // Phones: the h1 is visually hidden (M10 draws the profile card instead) but still the heading.
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Karim", "bn"));
+  if (!isMobile) {
+    await expect(main.getByRole("region", { name: "চলমান অর্ডার" })).toContainText(
+      `#${order.display_id}`,
+    );
+  }
   await main
     .getByRole("navigation", { name: "অ্যাকাউন্ট মেনু" })
     .getByRole("link", {
@@ -458,7 +539,9 @@ test("/bn: dashboard, orders and order detail in Bangla with Latin digits", asyn
   await expect(main.getByText("1টি অর্ডার", { exact: true })).toBeVisible();
   await expect(main.getByRole("link", { name: "কুরিয়ারে (1)" })).toBeVisible();
   const card = main.getByTestId("order-card");
-  await expect(card.getByTestId("order-status")).toHaveText("কুরিয়ারে দেওয়া হয়েছে");
+  await expect(card.getByTestId("order-status").filter({ visible: true })).toHaveText(
+    "কুরিয়ারে দেওয়া হয়েছে",
+  );
   await expect(card).toContainText(`৳${order.total.toLocaleString("en-IN")}`);
   await card.getByRole("link", { name: "বিস্তারিত" }).click();
   await page.waitForURL((u) => u.pathname === `/bn/account/orders/${order.id}`);
@@ -731,7 +814,7 @@ test("profile: change the name; mobile and email are read-only; password by emai
   await main.getByRole("button", { name: "Save Changes" }).click();
   await expect(main.getByText("Your details are saved.")).toBeVisible();
   await page.goto("/account");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Hello, Abdul Karim");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Abdul Karim"));
   await expect(main).toContainText("Abdul Karim Mia");
 
   // No "current password" route on the backend: the single-use link goes to the account's email.

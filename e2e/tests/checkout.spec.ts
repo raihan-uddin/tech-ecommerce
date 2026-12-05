@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage } from "./helpers.ts";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { addFromProductPage, newCustomer, signIn } from "./helpers.ts";
 
 // Checkout + confirmation (#204-#209, #233) on the mock Store API (E2E_MOCK=1): delivery inside
 // Dhaka, outside Dhaka and store pickup, EN and BN, desktop and mobile. Product: i=2 Hikvision
@@ -58,10 +58,229 @@ test("checkout shell: noindex, only the logo leaves, steps", async ({ page, isMo
   await expect(steps).toBeVisible();
   await expect(steps.getByRole("listitem")).toHaveCount(4);
   await expect(steps.locator('[aria-current="step"]')).toContainText("Checkout");
+  // Guests are offered sign-in, which comes back to this page.
+  await expect(
+    page.getByTestId("returning-customer-banner").getByRole("link", { name: "Sign in" }),
+  ).toHaveAttribute("href", "/account/login?next=%2Fcheckout");
+  // The shop's own hotline (business settings), in the header and in the help card.
+  await expect(page.getByTestId("checkout-help-card").getByRole("link")).toHaveAttribute(
+    "href",
+    "tel:01700000000",
+  );
+  // One line of quantity 1 in the summary.
+  await expect(page.getByTestId("summary-quantity")).toHaveText("×1");
+  // Phones (M08): the amount and Place Order stay at the bottom, in an 84 px bar.
+  const sticky = page.locator("[data-checkout-sticky]");
+  if (isMobile) {
+    await expect(sticky).toBeVisible();
+    expect(Math.round((await sticky.boundingBox())!.height)).toBe(84);
+    await expect(sticky.getByRole("button", { name: "Place Order" })).toBeVisible();
+  } else await expect(sticky).toBeHidden();
   const width = page.viewportSize()!.width;
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     width,
   );
+});
+
+/** The numbered cards, in order, as [title, has the address fields]. */
+const sections = (page: Page) =>
+  page
+    .locator("section[aria-labelledby^='step-']")
+    .evaluateAll((all) =>
+      all.map((s) => [
+        s.querySelector("h2")!.textContent,
+        !!s.querySelector("[name='address.division']"),
+      ]),
+    );
+
+test("three cards: the address is part of the first, for home delivery only", async ({
+  page,
+  isMobile,
+}) => {
+  await toCheckout(page, isMobile);
+  const titles = ["1Contact & Delivery Address", "2Delivery Method", "3Payment Method"];
+  // Nothing chosen yet: contact fields only.
+  expect(await sections(page)).toEqual(titles.map((t) => [t, false]));
+  const first = page.locator("section[aria-labelledby='step-1']");
+  for (const label of ["Full name", "Mobile number", "Email (optional)", "Special instructions"]) {
+    await expect(first.getByLabel(label)).toBeVisible();
+  }
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  expect(await sections(page)).toEqual(titles.map((t, i) => [t, i === 0]));
+  for (const label of ["Division", "District", "Upazila / Thana", "Full address"]) {
+    await expect(first.getByLabel(label)).toBeVisible();
+  }
+  await page.getByRole("radio", { name: /Store Pickup/ }).check();
+  expect(await sections(page)).toEqual(titles.map((t) => [t, false]));
+  await expect(page.getByLabel("Division")).toHaveCount(0);
+});
+
+test("signed in: no sign-in banner", async ({ page, request, isMobile }) => {
+  const phone = newPhone();
+  await newCustomer(request, phone);
+  await signIn(page, phone, "/account");
+  await toCheckout(page, isMobile);
+  await expect(page.getByLabel("Full name")).toHaveValue("Karim Ahmed");
+  await expect(page.getByTestId("returning-customer-banner")).toHaveCount(0);
+});
+
+test("tablet (834): Place Order in the summary, no sticky bar, 34 px fields", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "the tablet width is checked once, in the desktop project");
+  await page.setViewportSize({ width: 834, height: 1112 });
+  await toCheckout(page, isMobile);
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  await expect(page.locator("[data-checkout-sticky]")).toBeHidden();
+  const summary = page.locator("section", {
+    has: page.getByRole("heading", { name: "Your order (1)" }),
+  });
+  const place = summary.getByRole("button", { name: "Place Order" });
+  await expect(place).toBeVisible();
+  // Full width of the summary card, which is as wide as the cards above it.
+  const card = (await page.locator("section[aria-labelledby='step-1']").boundingBox())!;
+  expect(Math.round(card.width)).toBe(800);
+  expect(Math.round((await summary.boundingBox())!.width)).toBe(800);
+  expect(Math.round((await place.boundingBox())!.width)).toBe(750);
+  for (const label of ["Full name", "Mobile number", "Division", "Full address"]) {
+    // The bordered box around the control.
+    const box = page.getByLabel(label).locator("..");
+    expect(Math.round((await box.boundingBox())!.height)).toBe(34);
+  }
+  // The step row is on the page (the header carries it from desktop width only).
+  await expect(
+    page.getByRole("navigation", { name: "Checkout steps" }).locator('[aria-current="step"]'),
+  ).toContainText("Checkout");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(834);
+});
+
+/** A signed-in customer with a default saved address (Chattogram), on the checkout page. */
+async function withSavedAddress(
+  page: Page,
+  request: APIRequestContext,
+  isMobile: boolean,
+  phone: string,
+  addressPhone = phone,
+) {
+  const token = await newCustomer(request, phone);
+  await request.post(`${MOCK}/store/customers/me/addresses`, {
+    headers: { authorization: `Bearer ${token}` },
+    data: {
+      address_name: "home",
+      first_name: "Karim Ahmed",
+      phone: addressPhone,
+      address_1: "Level 9, Agrabad",
+      address_2: "Sadar",
+      city: "Chattogram",
+      province: "Chattogram",
+      country_code: "bd",
+      is_default_shipping: true,
+    },
+  });
+  await signIn(page, phone, "/account");
+  await toCheckout(page, isMobile);
+}
+
+test.describe("phones: a saved address is shown as a Deliver to card", () => {
+  test.beforeEach(({ isMobile }) => {
+    test.skip(!isMobile, "the card stands in for the fields on phones only");
+  });
+
+  test("name, phone and address; the order is placed without opening it", async ({
+    page,
+    request,
+    isMobile,
+  }) => {
+    const phone = newPhone();
+    await withSavedAddress(page, request, isMobile, phone);
+    const card = page.getByTestId("deliver-to-card");
+    await expect(card).toContainText("Deliver to");
+    await expect(card).toContainText(`Karim Ahmed · ${phone}`);
+    await expect(card).toContainText("Level 9, Agrabad, Sadar, Chattogram");
+    await expect(page.getByLabel("Full name")).toBeHidden();
+    await page.getByRole("radio", { name: /Home delivery/ }).check();
+    // The saved address is outside Dhaka: that fee is in the total.
+    await expect(page.locator("[data-checkout-sticky]")).toContainText("৳3,320");
+    await expect(card).toBeVisible();
+    await page.getByLabel(/I agree to the/).check();
+    await placeOrder(page);
+    await expect(page).toHaveURL(/\/order-confirmed$/);
+    await expect(
+      page.getByText("Please pay ৳3,320 in cash when you receive your order."),
+    ).toBeVisible();
+    expect(await ordersFor(page, phone)).toHaveLength(1);
+  });
+
+  test("Change opens the fields; store pickup has no Deliver to card", async ({
+    page,
+    request,
+    isMobile,
+  }) => {
+    const phone = newPhone();
+    await withSavedAddress(page, request, isMobile, phone);
+    const card = page.getByTestId("deliver-to-card");
+    // Nothing is delivered to a shopper who collects: the contact fields are shown instead.
+    await page.getByRole("radio", { name: /Store Pickup/ }).check();
+    await expect(card).toHaveCount(0);
+    await expect(page.getByLabel("Full name")).toBeVisible();
+    await page.getByRole("radio", { name: /Home delivery/ }).check();
+    await expect(card).toBeVisible();
+    await card.getByRole("button", { name: "Change" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(page.getByLabel("Full name")).toHaveValue("Karim Ahmed");
+    await expect(page.getByLabel("Full address")).toHaveValue("Level 9, Agrabad");
+    await expect(page.getByLabel("District")).toHaveValue("chattogram");
+  });
+
+  test("a message on a hidden field opens the card and focuses the field", async ({
+    page,
+    request,
+    isMobile,
+  }) => {
+    const phone = newPhone();
+    // The saved address carries a number that is not a mobile number.
+    await withSavedAddress(page, request, isMobile, phone, "12345");
+    const card = page.getByTestId("deliver-to-card");
+    await expect(card).toContainText("Karim Ahmed · 12345");
+    await page.getByRole("radio", { name: /Home delivery/ }).check();
+    await page.getByLabel(/I agree to the/).check();
+    await placeOrder(page);
+    await expect(page.getByText("Please enter a valid 11-digit mobile number")).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await expect(page.getByLabel("Mobile number")).toBeFocused();
+    await expect(page).toHaveURL(/\/checkout$/);
+  });
+
+  test("the server's message is shown too (no JavaScript: no check in the browser)", async ({
+    page,
+    request,
+    isMobile,
+    browser,
+  }) => {
+    const phone = newPhone();
+    await withSavedAddress(page, request, isMobile, phone, "12345");
+    // The same session and cart in a browser without JavaScript: only the server validates.
+    const context = await browser.newContext({
+      baseURL: process.env.E2E_BASE_URL!,
+      javaScriptEnabled: false,
+      storageState: await page.context().storageState(),
+      viewport: page.viewportSize(),
+    });
+    const noJs = await context.newPage();
+    await noJs.goto("/checkout");
+    const card = noJs.getByTestId("deliver-to-card");
+    await expect(card).toContainText("Karim Ahmed · 12345");
+    await expect(noJs.getByLabel("Mobile number")).toBeHidden();
+    await noJs.getByRole("radio", { name: /Store Pickup/ }).check();
+    await noJs.getByLabel(/I agree to the/).check();
+    await noJs.getByRole("button", { name: "Place Order" }).click();
+    await expect(noJs.getByText("Please enter a valid 11-digit mobile number")).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await expect(noJs.getByLabel("Mobile number")).toHaveValue("12345");
+    expect(await ordersFor(page, phone)).toHaveLength(0);
+    await context.close();
+  });
 });
 
 test("validation: messages per field, nothing is placed", async ({ page, isMobile }) => {
@@ -200,6 +419,17 @@ test("/bn checkout: Bangla UI, confirmation in Bangla, order locale bn", async (
   await expect(page.getByRole("heading", { name: "চেকআউট", level: 1 })).toBeVisible();
   // The pickup card shows the showroom address, never the English shipping-option name (issue 763).
   await expect(page.getByRole("radio", { name: /শোরুম থেকে পিকআপ/ })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "চেকআউটের ধাপ" }).locator('[aria-current="step"]'),
+  ).toContainText("চেকআউট");
+  await expect(page.locator("#step-1")).toContainText("যোগাযোগ ও ডেলিভারির ঠিকানা");
+  await expect(
+    page.getByTestId("returning-customer-banner").getByRole("link", { name: "লগইন" }),
+  ).toHaveAttribute("href", "/bn/account/login?next=%2Fbn%2Fcheckout");
+  await expect(page.getByTestId("checkout-help-card")).toContainText("অর্ডার করতে সাহায্য দরকার?");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
   await expect(page.locator("main")).not.toContainText("Store Pickup");
   await contact(page, phone, { name: "পুরো নাম", phone: "মোবাইল নম্বর" });
   await page.getByRole("radio", { name: /হোম ডেলিভারি/ }).check();
@@ -266,6 +496,8 @@ for (const bn of [false, true]) {
     await expect(
       page.getByRole("heading", { name: bn ? "আপনার অর্ডার (2)" : "Your order (2)" }),
     ).toBeVisible();
+    // The summary line carries its quantity.
+    await expect(page.getByTestId("summary-quantity")).toHaveText("×2");
     if (bn) return;
 
     await contact(page, phone);

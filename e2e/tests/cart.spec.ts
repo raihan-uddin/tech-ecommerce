@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { addFromProductPage } from "./helpers.ts";
 
 // Cart (#198-#202) on the mock Store API (E2E_MOCK=1). Products: i=2 Hikvision IPC2102-4MP in
@@ -58,6 +58,11 @@ test("drawer: Added line, linked title, stepper, remove, Continue shopping", asy
     "href",
     "/checkout",
   );
+  // No free-delivery strip until checkout waives the fee (#964), and no extra "Continue
+  // Shopping" button in the non-empty footer (#910).
+  await expect(drawer.getByTestId("free-delivery-strip")).toHaveCount(0);
+  await expect(drawer.getByText(/free delivery/i)).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Continue Shopping" })).toHaveCount(0);
   await expect(drawer.getByText("Added to your cart")).toHaveCount(0);
 
   await drawer.getByRole("button", { name: /^Remove / }).click();
@@ -181,6 +186,63 @@ test("empty cart for a new visitor", async ({ page }) => {
   await page.goto("/cart");
   await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Start Shopping" })).toHaveAttribute("href", "/");
+  // No wishlist button (wishlist does not exist yet) and no Recently Viewed before viewing products.
+  await expect(page.getByRole("link", { name: /Wishlist/i })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Recently Viewed" })).toHaveCount(0);
+});
+
+const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+/** The visitor's cookie choice (the suite's default is "denied"), set before the first page loads. */
+const consent = (page: Page, choice: "granted" | "denied") =>
+  page.addInitScript((c) => window.localStorage.setItem("tn_consent", c), choice);
+const recentCookie = async (page: Page) =>
+  (await page.context().cookies()).find((c) => c.name === "tn_recent");
+
+for (const c of [
+  { prefix: "", title: "Your cart is empty", recent: "Recently Viewed" },
+  { prefix: "/bn", title: "আপনার কার্ট খালি", recent: "সম্প্রতি দেখা পণ্য" },
+]) {
+  test(`${c.prefix}/cart: Recently Viewed after two product views, with cookies accepted (#909)`, async ({
+    page,
+  }) => {
+    await consent(page, "granted");
+    await page.goto(`${c.prefix}/hikvision-ipc2102-4mp`);
+    await expect.poll(async () => (await recentCookie(page))?.value).toBeTruthy();
+    await page.goto(`${c.prefix}/uniview-ipc2101-3mp`);
+    await expect.poll(async () => (await recentCookie(page))?.value).toContain("%2C");
+    await page.goto(`${c.prefix}/cart`);
+    await expect(page.getByRole("heading", { name: c.title, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: c.recent, level: 2 })).toBeVisible();
+    const grid = page.getByTestId("product-grid");
+    await expect(grid.locator("> li")).toHaveCount(2);
+    // Newest first.
+    await expect(grid.locator("> li").nth(0)).toContainText("Uniview IPC2101-3MP");
+    await expect(grid.locator("> li").nth(1)).toContainText("Hikvision IPC2102-4MP");
+  });
+}
+
+test("no tn_recent cookie and no Recently Viewed row without cookie consent (#909)", async ({
+  page,
+}) => {
+  // An older cookie from before the visitor declined is removed on the next product view.
+  await page.context().addCookies([{ name: "tn_recent", value: "prod_old", url: BASE }]);
+  await consent(page, "denied");
+  await page.goto("/hikvision-ipc2102-4mp");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect.poll(() => recentCookie(page)).toBeUndefined();
+  await page.goto("/cart");
+  await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recently Viewed" })).toHaveCount(0);
+});
+
+test("a tn_recent cookie with an unknown product still renders the empty cart (#909)", async ({
+  page,
+}) => {
+  await page.context().addCookies([{ name: "tn_recent", value: "prod_does_not_exist", url: BASE }]);
+  const response = await page.goto("/cart");
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recently Viewed" })).toHaveCount(0);
 });
 
 test("a shop with 0 % VAT says nothing about VAT on the product page or in the cart (issue 627)", async ({
@@ -238,14 +300,27 @@ test("header cart: count after add, quantity change, remove and reload; subtotal
   await expect(named("Cart").first()).toBeVisible();
 });
 
-test("cart page shows 4 steps, Request Quotation link, and Clear Cart empties the cart (#908)", async ({
+test("cart page shows desktop steps / mobile M07 bar, Request Quotation link, and Clear Cart (#908, #911)", async ({
   page,
   isMobile,
 }) => {
   await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
   await page.goto("/cart");
-  const steps = page.getByRole("navigation", { name: "Checkout steps" }).getByRole("listitem");
-  await expect(steps).toHaveCount(4);
+  if (isMobile) {
+    await expect(page.getByRole("heading", { name: "My Cart (1)", level: 1 })).toBeVisible();
+    await expect(page.locator("[data-bottom-nav]")).toBeHidden();
+    const sticky = page.locator("[data-cart-sticky]");
+    await expect(sticky).toBeVisible();
+    const stickyBox = await sticky.boundingBox();
+    expect(Math.round(stickyBox?.height ?? 0)).toBe(84);
+    // No free-delivery strip: checkout does not waive the fee yet (#964).
+    await expect(page.getByTestId("free-delivery-strip")).toHaveCount(0);
+    // "Order Summary" stays a heading for screen readers.
+    await expect(page.getByRole("heading", { name: "Order Summary", level: 2 })).toHaveCount(1);
+  } else {
+    const steps = page.getByRole("navigation", { name: "Checkout steps" }).getByRole("listitem");
+    await expect(steps).toHaveCount(4);
+  }
   // Below storefront.delivery.free_over (৳5,000 in mock): "Calculated at checkout".
   await expect(page.getByText("Calculated at checkout")).toBeVisible();
   await expect(page.getByText(/Move to wishlist|Delivery by/)).toHaveCount(0);
@@ -284,4 +359,92 @@ test("listing card: Add to Cart opens the drawer with that product; none on unbu
   await expect(
     grid.locator("li", { hasText: "Call for price" }).getByRole("button", { name: /^Add/ }),
   ).toHaveCount(0);
+});
+
+test("added-to-cart dark toast shows bottom-left with working Undo (#901)", async ({
+  page,
+  isMobile,
+}) => {
+  const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await expect(drawer).toBeVisible();
+  const toast = page.getByTestId("toast").first();
+  await expect(toast).toContainText("Added to cart: Hikvision IPC2102-4MP IP Camera");
+  // Phones draw the toast once the full-screen drawer is closed.
+  if (isMobile) {
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  }
+  await expect(toast).toBeVisible();
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(toast).toHaveCount(0);
+  await expect(drawer).toBeHidden();
+  await page.goto("/cart");
+  await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+});
+
+test("Undo after adding more of a line already in the cart goes back to the old quantity (#901)", async ({
+  page,
+  isMobile,
+}) => {
+  const first = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await page.keyboard.press("Escape");
+  await expect(first).toBeHidden();
+  await page.getByTestId("toast").first().getByRole("button", { name: "Dismiss" }).click();
+  // Second add of the same product: the line goes 1 → 2, and Undo takes it back to 1.
+  const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  const toast = page.getByTestId("toast").first();
+  await expect(toast).toHaveClass(/bg-surface-dark/);
+  if (isMobile) await page.keyboard.press("Escape");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(toast).toHaveCount(0);
+  // Desktop: the drawer stays open beside the toast, showing the old quantity.
+  if (!isMobile) await expect(drawer).toBeVisible();
+  await page.goto("/cart");
+  await expect(page.getByTestId("cart-line")).toHaveCount(1);
+  await expect(page.getByRole("spinbutton").first()).toHaveAttribute("aria-valuenow", "1");
+});
+
+test("phones: the toast never covers the drawer's Checkout or the sticky buy bar (#901)", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "phone layout");
+  const overlap = (
+    a: { x: number; y: number; width: number; height: number },
+    b: { x: number; y: number; width: number; height: number },
+  ) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  const toast = page.getByTestId("toast").first();
+  // Drawer open: the toast is announced but not drawn, so it covers nothing in the drawer.
+  await expect(toast).toBeAttached();
+  const region = await page.locator("[data-toast-region]").boundingBox();
+  expect(region?.width ?? 0).toBeLessThanOrEqual(1);
+  // Nothing sits on the drawer's Close or Checkout: each is the element at its own centre.
+  for (const target of [
+    drawer.getByRole("button", { name: "Close" }),
+    drawer.getByRole("link", { name: /^Checkout/ }),
+  ]) {
+    expect(
+      await target.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }),
+    ).toBe(true);
+  }
+  // Drawer closed: the toast sits above the product page's sticky buy bar.
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  const bar = page.locator("[data-sticky-cta]").last();
+  await expect(bar).toBeVisible();
+  await expect
+    .poll(async () => overlap((await toast.boundingBox())!, (await bar.boundingBox())!))
+    .toBe(false);
+});
+
+test("/bn: the added-to-cart toast is in Bangla (#901)", async ({ page, isMobile }) => {
+  await addFromProductPage(page, "/bn/hikvision-ipc2102-4mp", isMobile, "কার্টে যোগ করুন");
+  if (isMobile) await page.keyboard.press("Escape");
+  const toast = page.getByTestId("toast").first();
+  await expect(toast).toContainText("কার্টে যোগ হয়েছে:");
+  await expect(toast.getByRole("button", { name: "পূর্বাবস্থায় ফিরুন" })).toBeVisible();
 });
