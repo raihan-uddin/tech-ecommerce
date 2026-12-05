@@ -7,6 +7,7 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import type { ReactElement } from "react";
+import { CartDrawerHost } from "../../components/cart/CartDrawer.tsx";
 import { Consent } from "../../components/consent/Consent.tsx";
 import { AppearanceSwitch } from "../../components/shell/AppearanceSwitch.tsx";
 import { Footer } from "../../components/shell/Footer.tsx";
@@ -27,6 +28,32 @@ import { routes } from "../../lib/routes.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { siteTheme } from "../../lib/theme.ts";
+
+/** Every key CartDrawerHost reads, so the layout ships these and not the whole cart namespace. */
+const CART_DRAWER_KEYS = [
+  "added",
+  "addedToast",
+  "checkoutShort",
+  "close",
+  "continue",
+  "decrease",
+  "drawerNote",
+  "drawerTitle",
+  "emptyTitle",
+  "error",
+  "increase",
+  "quantity",
+  "quantityOf",
+  "removeItem",
+  "stock",
+  "subtotal",
+  "undo",
+  "viewCart",
+] as const;
+
+function pickMessages<T extends Record<string, unknown>>(all: T, keys: readonly string[]) {
+  return Object.fromEntries(keys.filter((k) => k in all).map((k) => [k, all[k]]));
+}
 
 const MENU_ID = "mobile-menu";
 const logo = logoSetFrom(site.logos, "/brand/", site.logo);
@@ -185,6 +212,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             messages={{
               error: messages.error,
               notFound: messages.notFound,
+              // The one cart drawer (CartDrawerHost) is in this layout: only the keys it reads.
+              cart: pickMessages(messages.cart, CART_DRAWER_KEYS),
               header: {
                 cartCountOne: messages.header.cartCountOne,
                 cartCountMany: messages.header.cartCountMany,
@@ -194,6 +223,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             }}
           >
             <ToastProvider regionLabel={t("notifications")} closeLabel={t("dismiss")}>
+              <CartDrawerHost />
               <Header
                 locale={locale}
                 t={tHeader}

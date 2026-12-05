@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectNoPlaceholders } from "./helpers.ts";
 
 // Policy pages: last-updated caption and "In short" summary box under the title (#930, Figma
 // 252:59683). Both come from the page's own Markdown; pages without them are unchanged.
@@ -49,7 +50,7 @@ for (const { path, prefix, title } of [
     expect(await before('[data-testid="last-updated"]', '[data-testid="in-short"] + div')).toBe(
       true,
     );
-    expect(await page.content()).not.toContain("{{");
+    await expectNoPlaceholders(page);
   });
 }
 

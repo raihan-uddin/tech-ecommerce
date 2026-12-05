@@ -448,3 +448,27 @@ test("/bn: the added-to-cart toast is in Bangla (#901)", async ({ page, isMobile
   await expect(toast).toContainText("কার্টে যোগ হয়েছে:");
   await expect(toast.getByRole("button", { name: "পূর্বাবস্থায় ফিরুন" })).toBeVisible();
 });
+
+test("several quick adds: one drawer with the whole cart, Close works, one Added toast", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/");
+  const grid = page.getByRole("region", { name: "Featured Products" });
+  const adds = grid.getByRole("button", { name: /^Add to Cart: / });
+  await expect(adds.nth(2)).toBeAttached();
+  // Three different products, clicked in one go before any answer arrives (owner's report, 5 Dec).
+  await adds.evaluateAll((buttons) => {
+    for (const i of [0, 1, 2]) (buttons[i] as HTMLButtonElement).click();
+  });
+  const drawer = page.getByRole("dialog");
+  await expect(drawer).toHaveCount(1);
+  await expect(drawer).toHaveAccessibleName("Your cart (3)");
+  await expect(page.getByTestId("toast")).toHaveCount(1);
+  // + in the drawer changes the one cart, and Close really closes.
+  await drawer.getByRole("button", { name: "Increase quantity" }).first().click();
+  await expect(drawer).toHaveAccessibleName("Your cart (4)");
+  await drawer.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  if (!isMobile) await expect(page.getByTestId("toast")).toHaveCount(1);
+});

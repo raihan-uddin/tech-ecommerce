@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { jsonLdProblems } from "../../apps/storefront/test/jsonld-rules.ts";
-import { axeViolations } from "./helpers.ts";
+import { axeViolations, expectNoPlaceholders } from "./helpers.ts";
 
 // Help Center, FAQ and the Contact form (#527, #249, #248). The contact form posts to the mock
 // Store API (E2E_MOCK=1), which fails for names starting "fail".
@@ -29,7 +29,7 @@ test("help center links to the info pages and the FAQ", async ({ page, isMobile 
   await expect(page).toHaveURL(/[?&]q=refunds/);
   await expect(main.getByText("Do you give refunds?", { exact: true })).toBeVisible();
   await expect(main.getByText("How long does delivery take?", { exact: true })).toHaveCount(0);
-  expect(await page.content()).not.toContain("{{");
+  await expectNoPlaceholders(page);
 });
 
 test("help center: no cards for features that are off (package builder, offers, live chat)", async ({
@@ -89,7 +89,7 @@ test("faq: accordion opens from the keyboard, all answers are in the HTML, charg
   // Delivery charges come from admin settings (the mock has them), never from the text.
   const cost = page.locator("main details", { hasText: "How much does delivery cost?" });
   await expect(cost).toContainText("outside Dhaka");
-  expect(await page.content()).not.toContain("{{");
+  await expectNoPlaceholders(page);
 });
 
 test("faq: FAQPage JSON-LD is valid and matches the visible questions", async ({ page }) => {
