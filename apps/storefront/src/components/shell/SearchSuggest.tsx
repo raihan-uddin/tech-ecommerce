@@ -56,8 +56,9 @@ const activeRow = "data-active:bg-surface-page";
  * The header's search field with its suggestions panel (T-04 198:5037; phones M05 27:15325):
  * recent searches (kept in this browser only), matching categories, the first products and
  * "See all N results". A combobox: arrow keys move through the rows, Enter opens the chosen one
- * (or submits the form), Esc closes. From md up the panel hangs under the field; on phones it
- * fills the screen below the field. Without JS the field is a plain search input.
+ * (or submits the form), Esc closes. On desktop the panel hangs under the search bar with the
+ * bar's own left and right edges, its two columns in Figma's 300:480 ratio; on phones and tablets
+ * it fills the screen below the field. Without JS the field is a plain search input.
  */
 export function SearchSuggest({
   id,
@@ -84,7 +85,7 @@ export function SearchSuggest({
   const [recent, setRecent] = useState<string[]>([]);
   const [data, setData] = useState<(SearchSuggestions & { q: string }) | null>(null);
   const [active, setActive] = useState(-1);
-  const [box, setBox] = useState<{ left: number; bottom: number } | null>(null);
+  const [box, setBox] = useState<{ left: number; bottom: number; width: number } | null>(null);
   const term = q.replace(/\s+/g, " ").trim();
 
   // A search that is run is remembered, newest first.
@@ -128,7 +129,7 @@ export function SearchSuggest({
     if (!open) return;
     const place = () => {
       const r = (input.current?.form ?? input.current)?.getBoundingClientRect();
-      if (r) setBox({ left: r.left, bottom: r.bottom });
+      if (r) setBox({ left: r.left, bottom: r.bottom, width: r.width });
     };
     place();
     window.addEventListener("resize", place);
@@ -240,12 +241,12 @@ export function SearchSuggest({
               style={
                 compact
                   ? { top: box.bottom + 8 }
-                  : { left: `calc(${box.left}px - var(--spacing) * 11.5)`, top: box.bottom + 6 }
+                  : { left: box.left, top: box.bottom + 6, width: box.width }
               }
               className={
                 compact
                   ? "fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto bg-surface-card p-4"
-                  : "fixed z-50 flex max-w-[calc(100vw-var(--spacing)*8)] overflow-hidden rounded-card border border-line-default bg-surface-card shadow-dropdown"
+                  : "fixed z-50 flex overflow-hidden rounded-card border border-line-default bg-surface-card shadow-dropdown"
               }
             >
               {matchingRecent.length || results?.categories.length ? (
@@ -253,7 +254,7 @@ export function SearchSuggest({
                   className={
                     compact
                       ? "flex flex-col gap-2"
-                      : "flex w-75 shrink-0 flex-col gap-1 border-e border-line-default p-4"
+                      : "flex min-w-0 flex-1 basis-75 flex-col gap-1 border-e border-line-default p-4"
                   }
                 >
                   {matchingRecent.length ? (
@@ -306,7 +307,13 @@ export function SearchSuggest({
                 </div>
               ) : null}
               {results ? (
-                <div className={compact ? "flex flex-col gap-2" : "flex w-120 flex-col gap-1 p-4"}>
+                <div
+                  className={
+                    compact
+                      ? "flex flex-col gap-2"
+                      : "flex min-w-0 flex-1 basis-120 flex-col gap-1 p-4"
+                  }
+                >
                   <p className={heading}>{labels.products}</p>
                   {results.products.length ? (
                     results.products.map((p) => (

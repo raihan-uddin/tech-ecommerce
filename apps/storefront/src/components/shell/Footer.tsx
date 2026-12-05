@@ -5,20 +5,16 @@ import type { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { CookieSettingsButton } from "../consent/Consent.tsx";
-import {
-  addressLine,
-  ownL10n,
-  pickL10n,
-  type BusinessSettings,
-  type Weekday,
-} from "../../lib/data/settings.ts";
+import { addressLine, ownL10n, pickL10n, type BusinessSettings } from "../../lib/data/settings.ts";
 import { serviceHighlights } from "../highlights.ts";
 import { knownMarks, MARKS, MASTERCARD_DISCS, securedGateway } from "./payment-marks.ts";
 import { hasContentPage } from "../../lib/content.ts";
+import { openingHoursRows } from "../../lib/opening-hours.ts";
 import { routes } from "../../lib/routes.ts";
 
 export type FooterT = Awaited<ReturnType<typeof getTranslations<"footer">>>;
-export type DaysT = Awaited<ReturnType<typeof getTranslations<"days">>>;
+/** Short day names ("Sat"): the opening hours are compact rows of day ranges. */
+export type DaysT = Awaited<ReturnType<typeof getTranslations<"daysShort">>>;
 
 // Below lg the links are 44 px tall rows (issue 761); the desktop footer keeps its text links.
 const tall = "max-lg:flex max-lg:min-h-11 max-lg:items-center";
@@ -116,7 +112,7 @@ export function Footer({
       ).filter(([, v]) => v?.trim())
     : [];
   const social = SOCIAL.filter((k) => s?.social?.[k]);
-  const hours = s?.opening_hours ?? [];
+  const hours = openingHoursRows(s?.opening_hours ?? []);
   // Info pages: a client without the page's text gets no link (lib/content.ts).
   const careLinks = (
     [
@@ -228,12 +224,13 @@ export function Footer({
           {hours.length ? (
             <li className="mt-2">
               <h3 className="text-body font-semibold">{t("hours")}</h3>
-              <dl className="mt-1 grid grid-cols-2 gap-x-3 text-caption text-fg-muted">
+              {/* Day and time side by side: the day column is as wide as its longest label. */}
+              <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-caption text-fg-muted">
                 {hours.map((h) => (
-                  <div key={h.day} className="contents">
-                    <dt>{days(h.day as Weekday)}</dt>
+                  <div key={h.from} className="contents">
+                    <dt>{h.from === h.to ? days(h.from) : `${days(h.from)}–${days(h.to)}`}</dt>
                     <dd className="tabular-nums">
-                      {h.closed ? t("closed") : `${h.open ?? ""}–${h.close ?? ""}`}
+                      {h.closed ? t("closed") : `${h.open}–${h.close}`}
                     </dd>
                   </div>
                 ))}

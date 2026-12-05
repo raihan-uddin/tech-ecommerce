@@ -33,7 +33,25 @@
     "trust": "আমাদের সেবা",
     "productTabs": "পণ্যের তালিকা",
     "viewAllIn": "{category}-এর সব পণ্য দেখুন",
-    "promos": "জনপ্রিয় পণ্য"
+    "promos": "জনপ্রিয় পণ্য",
+    "shopByPlace": "জায়গা অনুযায়ী কিনুন",
+    "shopByNeed": "প্রয়োজন অনুযায়ী কিনুন",
+    "topBrands": "শীর্ষ ব্র্যান্ড",
+    "brandCountOne": "{n}টি পণ্য",
+    "brandCountMany": "{n}টি পণ্য",
+    "showroomTitle": "আমাদের শোরুমে আসুন",
+    "showroomSubtitle": "কেনার আগে পণ্য সরাসরি দেখে নিন",
+    "showroomContact": "যোগাযোগ করুন",
+    "showroomLocation": "শোরুমের ঠিকানা",
+    "showroomHours": "খোলার সময়",
+    "showroomTalk": "আমাদের সাথে কথা বলুন",
+    "showroomCall": "কল করুন {phone}",
+    "showroomWhatsapp": "হোয়াটসঅ্যাপে চ্যাট করুন",
+    "aboutTitle": "{store} সম্পর্কে",
+    "aboutMore": "আমাদের সম্পর্কে আরও জানুন",
+    "faqTitle": "সাধারণ জিজ্ঞাসা",
+    "faqMore": "সব প্রশ্ন দেখুন",
+    "whatsappLabel": "হোয়াটসঅ্যাপে যোগাযোগ করুন"
   },
   "header": {
     "search": "পণ্য খুঁজুন",
@@ -213,6 +231,15 @@
     "fri": "শুক্রবার",
     "sat": "শনিবার",
     "sun": "রবিবার"
+  },
+  "daysShort": {
+    "mon": "সোম",
+    "tue": "মঙ্গল",
+    "wed": "বুধ",
+    "thu": "বৃহস্পতি",
+    "fri": "শুক্র",
+    "sat": "শনি",
+    "sun": "রবি"
   },
   "notFound": {
     "code": "404",

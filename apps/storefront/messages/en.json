@@ -33,7 +33,25 @@
     "trust": "Our service",
     "productTabs": "Product lists",
     "viewAllIn": "View all in {category}",
-    "promos": "Popular picks"
+    "promos": "Popular picks",
+    "shopByPlace": "Shop by place",
+    "shopByNeed": "Shop by need",
+    "topBrands": "Top Brands",
+    "brandCountOne": "{n} product",
+    "brandCountMany": "{n} products",
+    "showroomTitle": "Visit our showroom",
+    "showroomSubtitle": "See the products before you buy",
+    "showroomContact": "Contact us",
+    "showroomLocation": "Showroom address",
+    "showroomHours": "Opening hours",
+    "showroomTalk": "Talk to our team",
+    "showroomCall": "Call {phone}",
+    "showroomWhatsapp": "Chat on WhatsApp",
+    "aboutTitle": "About {store}",
+    "aboutMore": "Read more about us",
+    "faqTitle": "Frequently asked questions",
+    "faqMore": "View all FAQs",
+    "whatsappLabel": "Chat with us on WhatsApp"
   },
   "header": {
     "search": "Search products",
@@ -213,6 +231,15 @@
     "fri": "Friday",
     "sat": "Saturday",
     "sun": "Sunday"
+  },
+  "daysShort": {
+    "mon": "Mon",
+    "tue": "Tue",
+    "wed": "Wed",
+    "thu": "Thu",
+    "fri": "Fri",
+    "sat": "Sat",
+    "sun": "Sun"
   },
   "notFound": {
     "code": "404",
