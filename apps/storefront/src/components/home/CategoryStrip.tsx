@@ -17,9 +17,9 @@ const focus =
 
 /**
  * Home category strip, per frame:
- * - desktop (198:42): one white card, every category in one row of twelve equal columns (a
- *   shorter row is centred, issue 963), a 52 px soft-blue circle with the category icon and a
- *   12/16 label; no visible heading.
+ * - desktop (198:42): one white card, the tiles spread over its whole width with equal space
+ *   between them whatever their number (a row too long for the card wraps), a 52 px soft-blue
+ *   circle with the category icon and a one-line 12/16 label; no visible heading.
  * - tablet (TT-01 255:32842): "Shop by category" and four columns of photo cards (150x80 photo).
  * - phone (TM-01 198:10565): one row of 52 px photo tiles with 11 px labels, scrolling sideways.
  */
@@ -40,11 +40,11 @@ export function CategoryStrip({
         className={cx(
           "flex gap-2.5 overflow-x-auto max-md:-mx-gutter max-md:px-gutter max-md:pb-1",
           "md:grid md:grid-cols-4 md:gap-3 md:overflow-visible",
-          "lg:flex lg:justify-center lg:gap-0 lg:rounded-tile lg:border lg:border-line-default lg:bg-surface-card lg:px-6 lg:py-4.5",
+          "lg:flex lg:flex-wrap lg:justify-evenly lg:gap-x-2 lg:gap-y-4 lg:rounded-tile lg:border lg:border-line-default lg:bg-surface-card lg:px-2 lg:py-4.5",
         )}
       >
         {categories.map((c) => (
-          <li key={c.id} className="w-16 shrink-0 md:w-auto lg:w-1/12 lg:min-w-0 lg:px-0.5">
+          <li key={c.id} className="w-16 shrink-0 md:w-auto">
             <a
               href={c.href}
               className={cx(
@@ -84,7 +84,7 @@ export function CategoryStrip({
               >
                 {c.icon}
               </span>
-              <span className="line-clamp-2 text-micro font-medium md:text-body-sm md:font-semibold lg:text-caption lg:font-semibold">
+              <span className="line-clamp-2 text-micro font-medium md:text-body-sm md:font-semibold lg:line-clamp-none lg:text-caption lg:font-semibold lg:whitespace-nowrap">
                 {c.name}
               </span>
             </a>
