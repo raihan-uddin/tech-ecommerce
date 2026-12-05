@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { axeViolations } from "./helpers.ts";
 
 // Storefront shell smoke (#129 #131-#134): header, mega menu, mobile menu, bottom bar, footer.
 // Runs against E2E_BASE_URL. With E2E_MOCK=1 the storefront talks to e2e/mock/store-api.ts and
@@ -23,23 +24,250 @@ test.describe("desktop", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "bn");
   });
 
-  test("mega menu: links in SSR HTML, opens on hover, Esc closes and returns focus", async ({
+  test("mega menu: links in SSR HTML; hover opens one panel at a time and leaving closes", async ({
     page,
     request,
   }) => {
     test.skip(!mock, "needs categories (E2E_MOCK=1)");
+    // The sub-categories and the category page itself ("Show all") are links in the served HTML.
     const html = await (await request.get("/")).text();
     expect(html).toContain('href="/cctv-camera/ip-camera"');
+    expect(html).toContain('href="/cctv-camera"');
     await page.goto("/");
-    const item = page.locator("#category-nav li[data-menu]").first();
-    const panel = item.locator("div").first();
+    const items = page.locator("#category-nav li[data-has-panel]");
+    const first = items.nth(0).locator("[data-mega-panel]");
+    const second = items.nth(1).locator("[data-mega-panel]");
+    await expect(page.locator("#category-nav")).toHaveAttribute("data-enhanced", "");
+    await expect(first).toBeHidden();
+    await items.nth(0).locator("[data-mega-trigger]").hover();
+    await expect(first).toBeVisible();
+    await items.nth(1).locator("[data-mega-trigger]").hover();
+    await expect(second).toBeVisible();
+    await expect(first).toBeHidden();
+    await expect(page.locator('#category-nav [aria-expanded="true"]')).toHaveCount(1);
+    // The pointer may cross from the trigger into the panel without closing it.
+    await second.locator("a").first().hover();
+    await expect(second).toBeVisible();
+    await page.mouse.move(720, 860);
+    await expect(second).toBeHidden();
+    await expect(page.locator("[data-mega-scrim]")).toBeHidden();
+  });
+
+  test("mega menu keyboard (issue 878): a button that Enter and Space toggle, Tab into the panel, Esc back", async ({
+    page,
+  }) => {
+    test.skip(!mock, "needs categories (E2E_MOCK=1)");
+    await page.goto("/");
+    const nav = page.locator("#category-nav");
+    await expect(nav).toHaveAttribute("data-enhanced", "");
+    const item = nav.locator("li[data-has-panel]").first();
+    const trigger = item.locator("[data-mega-trigger]");
+    const panel = item.locator("[data-mega-panel]");
+
+    // Disclosure pattern: a real button with aria-expanded and aria-controls, no aria-haspopup.
+    expect(await trigger.evaluate((el) => el.tagName)).toBe("BUTTON");
+    await expect(trigger).toHaveAttribute("type", "button");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toHaveAttribute("aria-controls", "category-nav-panel-cctv-camera");
+    expect(await trigger.getAttribute("aria-haspopup")).toBeNull();
+    expect(await trigger.getAttribute("href")).toBeNull();
+
+    // Tab reaches the trigger from the control before it; focus alone opens nothing.
+    await page.locator("header").getByRole("link", { name: /^Cart/ }).focus();
+    await page.keyboard.press("Tab");
+    await expect(trigger).toBeFocused();
     await expect(panel).toBeHidden();
-    await item.hover();
+    // The focus ring is the outline token, drawn inside the item (nothing clips it).
+    const ring = await trigger.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return [cs.outlineStyle, cs.outlineWidth, cs.outlineOffset];
+    });
+    expect(ring).toEqual(["solid", "2px", "-2px"]);
+
+    // Enter opens without leaving the page; the panel is a group named by its trigger.
+    await page.keyboard.press("Enter");
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
     await expect(panel).toBeVisible();
-    await item.getByRole("link").first().focus();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(panel).toHaveRole("group");
+    await expect(panel).toHaveAccessibleName("CCTV Camera");
+
+    // Tab moves into the panel in DOM order: its first link.
+    await page.keyboard.press("Tab");
+    await expect(panel.getByRole("link").first()).toBeFocused();
+    await expect(panel).toBeVisible();
+
+    // Esc closes and returns focus to the trigger.
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
-    await expect(item.getByRole("link").first()).toBeFocused();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toBeFocused();
+
+    // Space toggles too.
+    await page.keyboard.press("Space");
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Space");
+    await expect(panel).toBeHidden();
+
+    // Focus leaving the item closes it (Shift+Tab back to the cart): no trap, nothing left open.
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Shift+Tab");
+    await expect(panel).toBeHidden();
+    await expect(nav.locator('[aria-expanded="true"]')).toHaveCount(0);
+  });
+
+  test("mega menu counts and brand links (issue 878): names read '<label>, N products'; brand links resolve", async ({
+    page,
+    request,
+  }) => {
+    test.skip(!mock, "needs categories (E2E_MOCK=1)");
+    await page.goto("/");
+    const nav = page.locator("#category-nav");
+    await expect(nav).toHaveAttribute("data-enhanced", "");
+    const item = nav.locator("li[data-has-panel]").first();
+    await item.locator("[data-mega-trigger]").click();
+    const panel = item.locator("[data-mega-panel]");
+    await expect(panel).toBeVisible();
+
+    // Every link with a count: the bare number is hidden from the name, which reads
+    // "<label>, N products". The words are a visually hidden span, and a browser may put a space
+    // between two boxes of text ("IP Camera , 30 products"): the same to a screen reader.
+    const counted = panel.locator("a:has([data-mega-count])");
+    const n = await counted.count();
+    expect(n).toBeGreaterThan(1);
+    for (let i = 0; i < n; i++) {
+      const link = counted.nth(i);
+      const label = (await link.locator("span").first().innerText()).trim();
+      const count = (await link.locator("[data-mega-count]").innerText()).trim();
+      await expect(link.locator("[data-mega-count]")).toHaveAttribute("aria-hidden", "true");
+      const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      await expect(link).toHaveAccessibleName(new RegExp(`^${escaped} ${count} products$`));
+    }
+    await expect(panel.getByRole("link", { name: /^IP Camera 30 products$/ })).toBeVisible();
+    // axe with the panel open: names, roles and label-in-name of everything in it.
+    expect(await axeViolations(page)).toEqual([]);
+
+    // Figma density (252:44873): 14/20 links 30 px apart, the count 6 px after its label.
+    const m = await panel
+      .locator("[data-mega-column]")
+      .nth(1)
+      .evaluate((col) => {
+        const [a, b] = [...col.querySelectorAll("a")].map((el) => el.getBoundingClientRect());
+        const label = col.querySelector("a span")!.getBoundingClientRect();
+        const count = col.querySelector("[data-mega-count]")!.getBoundingClientRect();
+        return { pitch: b!.top - a!.top, gap: Math.round(count.left - label.right) };
+      });
+    expect(m).toEqual({ pitch: 30, gap: 6 });
+
+    // Brand links: the category's curated brand page where the client has one, else the brand
+    // page. Both kinds are pages that answer.
+    const brands = panel.locator("[data-mega-column]", { hasText: "Top brands" });
+    await expect(brands.getByRole("link", { name: /^Dahua/ })).toHaveAttribute(
+      "href",
+      "/cctv-camera/dahua",
+    );
+    await expect(brands.getByRole("link", { name: /^EZVIZ/ })).toHaveAttribute(
+      "href",
+      "/brand/ezviz",
+    );
+    for (const a of await brands.getByRole("link").all()) {
+      const path = (await a.getAttribute("href"))!;
+      expect(path).toMatch(/^\/(cctv-camera|brand)\/[a-z0-9-]+$/);
+      expect((await request.get(path)).status(), path).toBe(200);
+    }
+  });
+
+  test("mega menu (issue 878): grouped columns, counts, promo tile, scrim, click/Enter and /bn", async ({
+    page,
+  }) => {
+    test.skip(!mock, "needs categories (E2E_MOCK=1)");
+    await page.goto("/");
+    const nav = page.locator("#category-nav");
+    await expect(nav).toHaveAttribute("data-enhanced", "");
+    const item = nav.locator("li[data-menu][data-has-panel]").first();
+    const trigger = item.locator("[data-mega-trigger]");
+    const panel = item.locator("[data-mega-panel]");
+    const scrim = page.locator("[data-mega-scrim]");
+
+    // Opens on click (without navigating away), shows grouped columns, counts, promo tile & scrim.
+    await expect(scrim).toBeHidden();
+    await trigger.click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(panel).toBeVisible();
+    await expect(scrim).toBeVisible();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(panel.locator("[data-mega-column]")).toHaveCount(4);
+    await expect(panel.getByText("Top brands")).toBeVisible();
+    await expect(panel.getByRole("link", { name: /IP Camera/ })).toContainText("30");
+    await expect(panel.locator("[data-mega-footer]")).toContainText("30 products across 5 brands");
+    await expect(panel.locator("[data-mega-footer] a svg")).toBeVisible();
+    // The category page is the footer's "Show all" link.
+    await expect(
+      panel.locator("[data-mega-footer]").getByRole("link", { name: "Show all CCTV Camera" }),
+    ).toHaveAttribute("href", "/cctv-camera");
+
+    // Unconditional promo tile check: configured category renders the 230x174 tile and its link.
+    const promo = panel.locator("[data-mega-promo]");
+    await expect(promo).toBeVisible();
+    const box = await promo.boundingBox();
+    expect(Math.round(box!.width)).toBe(230);
+    expect(Math.round(box!.height)).toBeGreaterThanOrEqual(174);
+    await expect(promo.getByRole("link")).toHaveAttribute("href", "/cctv-camera/wifi-camera");
+
+    // A second click on the trigger closes it again.
+    await trigger.click();
+    await expect(panel).toBeHidden();
+    await trigger.click();
+    await expect(panel).toBeVisible();
+
+    // Clicking the scrim closes the panel.
+    await scrim.click({ position: { x: 40, y: 760 } });
+    await expect(panel).toBeHidden();
+    await expect(scrim).toBeHidden();
+
+    // Category without a promo config (Network) opens with no promo tile.
+    const noPromoItem = nav.locator("li[data-has-panel]:has(> #category-nav-trigger-network)");
+    await noPromoItem.locator("[data-mega-trigger]").click();
+    const noPromoPanel = noPromoItem.locator("[data-mega-panel]");
+    await expect(noPromoPanel).toBeVisible();
+    await expect(noPromoPanel.locator("[data-mega-promo]")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(noPromoPanel).toBeHidden();
+
+    // Opens on Enter; Tab enters panel; focusing the next trigger closes it (no keyboard trap).
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Tab");
+    const inPanel = await panel.evaluate((el) => el.contains(document.activeElement));
+    expect(inPanel).toBe(true);
+    await nav.locator("li[data-menu] [data-mega-trigger]").nth(1).focus();
+    await expect(panel).toBeHidden();
+
+    // Esc closes an open panel and returns focus to its trigger.
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+
+    // /bn renders localized headings and summary without horizontal overflow.
+    await page.goto("/bn");
+    await expect(page.locator("#category-nav")).toHaveAttribute("data-enhanced", "");
+    const bnItem = page.locator("#category-nav li[data-menu][data-has-panel]").first();
+    await bnItem.locator("[data-mega-trigger]").click();
+    const bnPanel = bnItem.locator("[data-mega-panel]");
+    await expect(bnPanel).toBeVisible();
+    await expect(bnPanel.getByText("জনপ্রিয় ব্র্যান্ড")).toBeVisible();
+    await expect(bnPanel.locator("[data-mega-footer]")).toContainText("5টি ব্র্যান্ডের 30টি পণ্য");
+    await expect(bnPanel.getByRole("link", { name: /^IP Camera 30টি পণ্য$/ })).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow).toBe(false);
   });
 
   test("sticky main bar does not shift layout on scroll", async ({ page }) => {
@@ -66,6 +294,7 @@ test.describe("mobile", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();
+    await expect(page.locator("[data-mega-scrim]")).toBeHidden();
   });
 
   test("bottom bar marks the page shown (issue 893)", async ({ page }) => {
