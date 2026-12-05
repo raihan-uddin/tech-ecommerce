@@ -21,9 +21,17 @@ test("checkout offers one payment method while no gateway is switched on", async
   await expect(payment.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
 });
 
-test("opened by hand without a cart: nothing to confirm, no order", async ({ page }) => {
+test("opened by hand without a cart: nothing to confirm, no order", async ({ page, isMobile }) => {
   await page.goto("/checkout/payment/return?paymentID=TR0011abc&status=success&tran_id=x");
   await expect(page.getByRole("heading", { name: "Confirming your payment" })).toBeVisible();
+  // The header steps (desktop) name this page's step, Payment, not Checkout.
+  const steps = page.getByRole("navigation", { name: "Checkout steps" });
+  if (isMobile) await expect(steps).toHaveCount(0);
+  else {
+    await expect(steps.getByRole("listitem")).toHaveCount(4);
+    await expect(steps.locator('[aria-current="step"]')).toHaveText(/Payment$/);
+  }
+  await expect(page.locator("header a")).toHaveCount(2);
   await expect(page.getByText("There is no payment to confirm here.")).toBeVisible();
   await expect(page.getByRole("link", { name: "View Cart" })).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);

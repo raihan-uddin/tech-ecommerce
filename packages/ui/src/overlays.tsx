@@ -43,23 +43,41 @@ function Header({
   closeLabel,
   onClose,
   large = false,
+  drawer = false,
 }: {
   titleId: string;
   title: ReactNode;
   closeLabel: string;
   onClose: () => void;
+  /** The form dialog's 22 px extra bold title (S-03 235:10553). */
   large?: boolean;
+  /** The drawer's header (F-15 252:45155): 24 px title and a 28 px close box with a 44 px hit area. */
+  drawer?: boolean;
 }) {
   return (
-    <div className={cx("flex justify-between gap-4", large ? "items-center" : "items-start")}>
+    <div
+      className={cx("flex justify-between gap-4", large || drawer ? "items-center" : "items-start")}
+    >
       <h2
         id={titleId}
-        className={cx("text-fg-primary", large ? "text-hero-sm leading-7.75" : "text-h3")}
+        className={cx(
+          "text-fg-primary",
+          large ? "text-hero-sm leading-7.75" : drawer ? "text-h2" : "text-h3",
+        )}
       >
         {title}
       </h2>
-      <button type="button" className={closeBtn} aria-label={closeLabel} onClick={onClose}>
-        <IconX size={20} />
+      <button
+        type="button"
+        className={
+          drawer
+            ? "tap-target inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-secondary hover:bg-surface-page hover:text-fg-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
+            : closeBtn
+        }
+        aria-label={closeLabel}
+        onClick={onClose}
+      >
+        <IconX size={drawer ? 22 : 20} />
       </button>
     </div>
   );
@@ -168,16 +186,22 @@ export function Drawer({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cx(
-          "absolute top-0 bottom-0 flex w-full max-w-100 flex-col bg-surface-card shadow-overlay outline-none",
+          "absolute top-0 bottom-0 flex w-full max-w-110 flex-col bg-surface-card shadow-overlay outline-none",
           side === "right" ? "right-0" : "left-0",
           className,
         )}
       >
-        <div className="border-b border-line-default p-4">
-          <Header titleId={titleId} title={title} closeLabel={closeLabel} onClose={onClose} />
+        <div className="flex h-18 shrink-0 flex-col justify-center border-b border-line-default px-6">
+          <Header
+            titleId={titleId}
+            title={title}
+            closeLabel={closeLabel}
+            onClose={onClose}
+            drawer
+          />
         </div>
-        <div className="flex-1 overflow-y-auto p-4">{children}</div>
-        {footer ? <div className="border-t border-line-default p-4">{footer}</div> : null}
+        <div className="flex-1 overflow-y-auto p-6">{children}</div>
+        {footer ? <div className="border-t border-line-default p-6">{footer}</div> : null}
       </div>
     </div>,
     document.body,
