@@ -138,7 +138,6 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
       categories: tHeader("megaCategories"),
       moreCategories: tHeader("megaMoreCategories"),
       topBrands: tHeader("megaBrands"),
-      allBrands: (n) => tHeader("megaAllBrands", { n: formatNumber(n) }),
       browse: tHeader("megaBrowse"),
       inStock: tHeader("megaInStock"),
       newest: tHeader("megaNewest"),

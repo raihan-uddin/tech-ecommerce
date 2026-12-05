@@ -13,7 +13,6 @@ const labels: MegaMenuLabels = {
   categories: "Categories",
   moreCategories: "More categories",
   topBrands: "Top brands",
-  allBrands: (n) => `All ${n} brands`,
   browse: "Browse",
   inStock: "In stock",
   newest: "New arrivals",
@@ -91,7 +90,6 @@ describe("buildMegaMenus (issue 878)", () => {
       { label: "Beta", href: "/cameras/beta", count: 2 },
       { label: "Alpha", href: "/brand/alpha", count: 1 },
     ]);
-    expect(cam.columns[1]!.more).toBeUndefined();
     expect(cam.columns[2]!.links.map((l) => l.href)).toEqual([
       "/cameras?in_stock=1",
       "/cameras?sort=newest",
@@ -102,7 +100,7 @@ describe("buildMegaMenus (issue 878)", () => {
     expect(cam.summary).toBe("4 products across 2 brands");
   });
 
-  it("caps Top Brands at MAX_MENU_BRANDS and adds an 'All N brands' link when more exist", () => {
+  it("caps Top Brands at MAX_MENU_BRANDS without linking to a missing /brands page", () => {
     const products: MegaMenuProduct[] = brands.map((b) => ({
       categories: [{ id: "ip" }],
       brand: { handle: b.handle },
@@ -121,7 +119,87 @@ describe("buildMegaMenus (issue 878)", () => {
 
     const brandCol = menus["cam"]!.columns.find((c) => c.heading === "Top brands")!;
     expect(brandCol.links).toHaveLength(MAX_MENU_BRANDS);
-    expect(brandCol.more).toEqual({ label: "All 7 brands", href: "/cameras" });
+    expect(brandCol.links.every((l) => l.href.startsWith("/brand/"))).toBe(true);
+  });
+
+  it("folds overflowing sub-category groups into More categories so no category ever vanishes", () => {
+    const groups = ["Group A", "Group B", "Group C", "Group D", "Group E", "Group F"];
+    const largeTree: CategoryRecord[] = [
+      { id: "root", name: "Root", handle: "root", parent_category_id: null, rank: 0 },
+      ...groups.map((g, i) => ({
+        id: `c${i}`,
+        name: `Cat ${i}`,
+        handle: `cat-${i}`,
+        parent_category_id: "root",
+        rank: i,
+        metadata: { menu_group: g },
+      })),
+    ];
+
+    // Without promo tile: cap is 5 columns (4 named groups + 1 "More categories" holding the rest).
+    const noPromo = buildMegaMenus({
+      categories: largeTree,
+      tree: buildCategoryTree(largeTree, "en"),
+      products: [],
+      brands: [],
+      filterPages: [],
+      menuPromos: [],
+      helpLinks: [{ label: "Help", href: "/help" }],
+      locale: "en",
+      labels,
+    })["root"]!;
+    expect(noPromo.columns).toHaveLength(5);
+    expect(noPromo.columns.map((c) => c.heading)).toEqual([
+      "Group A",
+      "Group B",
+      "Group C",
+      "Group D",
+      "More categories",
+    ]);
+    expect(noPromo.columns.flatMap((c) => c.links.map((l) => l.href))).toEqual([
+      "/root/cat-0",
+      "/root/cat-1",
+      "/root/cat-2",
+      "/root/cat-3",
+      "/root/cat-4",
+      "/root/cat-5",
+    ]);
+
+    // With promo tile: cap is 4 columns (3 named groups + 1 "More categories" holding groups D–F).
+    const withPromo = buildMegaMenus({
+      categories: largeTree,
+      tree: buildCategoryTree(largeTree, "en"),
+      products: [],
+      brands: [],
+      filterPages: [],
+      menuPromos: [
+        {
+          menuCategory: "root",
+          category: "cat-0",
+          title: { en: "Featured" },
+          cta: { en: "Shop" },
+        },
+      ],
+      helpLinks: [{ label: "Help", href: "/help" }],
+      locale: "en",
+      labels,
+    })["root"]!;
+    expect(withPromo.promo).not.toBeNull();
+    expect(withPromo.columns).toHaveLength(4);
+    expect(withPromo.columns.map((c) => c.heading)).toEqual([
+      "Group A",
+      "Group B",
+      "Group C",
+      "More categories",
+    ]);
+    expect(withPromo.columns.flatMap((c) => c.links.map((l) => l.href))).toEqual([
+      "/root/cat-0",
+      "/root/cat-1",
+      "/root/cat-2",
+      "/root/cat-3",
+      "/root/cat-4",
+      "/root/cat-5",
+    ]);
   });
 
   it("resolves promo tiles only when the target category exists, and localizes to /bn", () => {

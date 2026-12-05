@@ -203,7 +203,6 @@ function CategoryBar({
               <a
                 href={href(c.path, locale)}
                 data-mega-trigger={hasPanel ? "" : undefined}
-                aria-haspopup={hasPanel ? "true" : undefined}
                 aria-expanded={hasPanel ? "false" : undefined}
                 aria-controls={hasPanel ? panelId : undefined}
                 className={cx(
@@ -259,18 +258,6 @@ function CategoryBar({
                               </li>
                             ))}
                           </ul>
-                          {col.more ? (
-                            <a
-                              href={col.more.href}
-                              className={cx(
-                                "mt-1 inline-flex items-center gap-1 rounded-xs text-body-sm font-semibold text-brand-primary-text hover:underline",
-                                focus,
-                              )}
-                            >
-                              {col.more.label}
-                              <IconChevronRight size={14} />
-                            </a>
-                          ) : null}
                         </div>
                       ))}
                     </div>

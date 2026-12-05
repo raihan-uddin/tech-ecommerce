@@ -31,8 +31,6 @@ export interface MegaMenuColumn {
   id: string;
   heading: string;
   links: MegaMenuLink[];
-  /** Optional column footer link (e.g. "All 18 brands" when more brands exist than shown). */
-  more?: { label: string; href: string } | undefined;
 }
 
 export interface MegaMenuPromo {
@@ -64,7 +62,6 @@ export interface MegaMenuLabels {
   categories: string;
   moreCategories: string;
   topBrands: string;
-  allBrands: (count: number) => string;
   browse: string;
   inStock: string;
   newest: string;
@@ -198,55 +195,6 @@ export function buildMegaMenus({
     if (!top.children.length) continue;
 
     const totalProducts = counts.get(top.id) ?? 0;
-    const columns: MegaMenuColumn[] = subcategoryColumns(top, byId, counts, locale, labels);
-
-    // Brands active in this category, most products first.
-    const catBrands = [...(brandCounts.get(top.id)?.entries() ?? [])]
-      .map(([handle, count]) => ({ handle, name: brandNames.get(handle)!, count }))
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-
-    if (catBrands.length > 0) {
-      columns.push({
-        id: `${top.id}-brands`,
-        heading: labels.topBrands,
-        links: catBrands.slice(0, MAX_MENU_BRANDS).map((b) => {
-          const landing = findFilterPage(top.handle, b.handle, filterPages);
-          const path = landing ? filterPagePath(top.path, b.handle) : brandPath(b.handle);
-          return { label: b.name, href: href(path, locale), count: b.count };
-        }),
-        ...(catBrands.length > MAX_MENU_BRANDS
-          ? {
-              more: {
-                label: labels.allBrands(catBrands.length),
-                href: href(top.path, locale),
-              },
-            }
-          : {}),
-      });
-    }
-
-    // Working listing views (sort & in-stock work with both Meilisearch and Store API fallback).
-    if (totalProducts > 0) {
-      const base = href(top.path, locale);
-      columns.push({
-        id: `${top.id}-browse`,
-        heading: labels.browse,
-        links: [
-          { label: labels.inStock, href: `${base}?in_stock=1` },
-          { label: labels.newest, href: `${base}?sort=newest` },
-          { label: labels.priceLow, href: `${base}?sort=price_asc` },
-          { label: labels.priceHigh, href: `${base}?sort=price_desc` },
-        ],
-      });
-    }
-
-    if (helpLinks.length > 0) {
-      columns.push({
-        id: `${top.id}-help`,
-        heading: labels.help,
-        links: [...helpLinks],
-      });
-    }
 
     // Optional promo tile from client config: shown only when the target category exists.
     const promoCfg = menuPromos.find((p) => p.menuCategory === top.handle);
@@ -262,8 +210,66 @@ export function buildMegaMenus({
         : null;
 
     // Cap grouped columns at 4 when a promo tile occupies the 5th column (5 total), else 5.
+    // Every sub-category must stay reachable: when a category has more groups than fit, fold the
+    // overflow groups into the final "More categories" column rather than dropping any child.
     const maxCols = promo ? 4 : 5;
-    const trimmed = columns.slice(0, maxCols);
+    const subCols = subcategoryColumns(top, byId, counts, locale, labels);
+    const keptSubCols: MegaMenuColumn[] =
+      subCols.length > maxCols
+        ? [
+            ...subCols.slice(0, maxCols - 1),
+            {
+              id: `${top.id}-cats-more`,
+              heading: labels.moreCategories,
+              links: subCols.slice(maxCols - 1).flatMap((col) => col.links),
+            },
+          ]
+        : subCols;
+
+    const extras: MegaMenuColumn[] = [];
+
+    // Brands active in this category, most products first. ("All N brands" links to /brands once
+    // that directory route lands in #1004; omitted until then so it never points at the wrong page.)
+    const catBrands = [...(brandCounts.get(top.id)?.entries() ?? [])]
+      .map(([handle, count]) => ({ handle, name: brandNames.get(handle)!, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+    if (catBrands.length > 0) {
+      extras.push({
+        id: `${top.id}-brands`,
+        heading: labels.topBrands,
+        links: catBrands.slice(0, MAX_MENU_BRANDS).map((b) => {
+          const landing = findFilterPage(top.handle, b.handle, filterPages);
+          const path = landing ? filterPagePath(top.path, b.handle) : brandPath(b.handle);
+          return { label: b.name, href: href(path, locale), count: b.count };
+        }),
+      });
+    }
+
+    // Working listing views (sort & in-stock work with both Meilisearch and Store API fallback).
+    if (totalProducts > 0) {
+      const base = href(top.path, locale);
+      extras.push({
+        id: `${top.id}-browse`,
+        heading: labels.browse,
+        links: [
+          { label: labels.inStock, href: `${base}?in_stock=1` },
+          { label: labels.newest, href: `${base}?sort=newest` },
+          { label: labels.priceLow, href: `${base}?sort=price_asc` },
+          { label: labels.priceHigh, href: `${base}?sort=price_desc` },
+        ],
+      });
+    }
+
+    if (helpLinks.length > 0) {
+      extras.push({
+        id: `${top.id}-help`,
+        heading: labels.help,
+        links: [...helpLinks],
+      });
+    }
+
+    const trimmed = [...keptSubCols, ...extras.slice(0, Math.max(0, maxCols - keptSubCols.length))];
 
     const summary =
       totalProducts > 0 && catBrands.length > 0

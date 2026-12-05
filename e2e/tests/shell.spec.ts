@@ -53,6 +53,11 @@ test.describe("desktop", () => {
     const panel = item.locator("[data-mega-panel]");
     const scrim = page.locator("[data-mega-scrim]");
 
+    // Disclosure semantics: aria-expanded + aria-controls only (no aria-haspopup on plain links).
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toHaveAttribute("aria-controls", "category-nav-panel-cctv-camera");
+    expect(await trigger.getAttribute("aria-haspopup")).toBeNull();
+
     // Opens on click (without navigating away), shows grouped columns, counts, promo tile & scrim.
     await expect(scrim).toBeHidden();
     await trigger.click();
@@ -65,18 +70,28 @@ test.describe("desktop", () => {
     await expect(panel.getByRole("link", { name: /IP Camera/ })).toContainText("30");
     await expect(panel.locator("[data-mega-footer]")).toContainText("30 products across 5 brands");
     await expect(panel.locator("[data-mega-footer] a svg")).toBeVisible();
-    // Promo tile renders for configured categories (230x174 when configured in client.json).
+
+    // Unconditional promo tile check: configured category renders the 230x174 tile and its link.
     const promo = panel.locator("[data-mega-promo]");
-    if ((await promo.count()) > 0) {
-      const box = await promo.boundingBox();
-      expect(Math.round(box!.width)).toBe(230);
-      expect(Math.round(box!.height)).toBeGreaterThanOrEqual(174);
-    }
+    await expect(promo).toBeVisible();
+    const box = await promo.boundingBox();
+    expect(Math.round(box!.width)).toBe(230);
+    expect(Math.round(box!.height)).toBeGreaterThanOrEqual(174);
+    await expect(promo.getByRole("link")).toHaveAttribute("href", "/cctv-camera/wifi-camera");
 
     // Clicking the scrim closes the panel.
     await scrim.click({ position: { x: 40, y: 760 } });
     await expect(panel).toBeHidden();
     await expect(scrim).toBeHidden();
+
+    // Category without a promo config (Network) opens with no promo tile.
+    const noPromoItem = nav.locator('li[data-menu][data-has-panel]:has(> a[href="/network"])');
+    await noPromoItem.locator("a[data-mega-trigger]").click();
+    const noPromoPanel = noPromoItem.locator("[data-mega-panel]");
+    await expect(noPromoPanel).toBeVisible();
+    await expect(noPromoPanel.locator("[data-mega-promo]")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(noPromoPanel).toBeHidden();
 
     // Opens on Enter; Tab enters panel; focusing the next trigger closes it (no keyboard trap).
     await trigger.focus();
