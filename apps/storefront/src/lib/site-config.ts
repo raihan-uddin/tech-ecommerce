@@ -24,6 +24,9 @@ export interface SiteConfig {
   /** Home hero slides and side banners (client.json `home`; Payload hero later, issue 574). */
   heroSlides: Client["home"]["heroSlides"];
   heroBanners: Client["home"]["heroBanners"];
+  /** Home guided shopping rows (client.json `home.shopByPlace` and `home.shopByNeed`, 198:173). */
+  shopByPlace: Client["home"]["shopByPlace"];
+  shopByNeed: Client["home"]["shopByNeed"];
   /** Subtitle under "Featured Products" (client.json `home.featuredSubtitle`). */
   featuredSubtitle: Client["home"]["featuredSubtitle"];
 }
@@ -50,6 +53,8 @@ export function toSiteConfig(client: Client, logos: LogoManifest): SiteConfig {
     promoBanners: client.home.promoBanners,
     heroSlides: client.home.heroSlides,
     heroBanners: client.home.heroBanners,
+    shopByPlace: client.home.shopByPlace,
+    shopByNeed: client.home.shopByNeed,
     featuredSubtitle: client.home.featuredSubtitle,
   };
 }
