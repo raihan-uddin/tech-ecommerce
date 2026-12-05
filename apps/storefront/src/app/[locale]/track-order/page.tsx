@@ -1,16 +1,15 @@
 import { cx } from "@technova/ui";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
-import { permanentRedirect } from "next/navigation";
 import { contentRoute } from "../../../components/content/ContentPage.tsx";
 import { TrackOrderForm } from "../../../components/track/TrackOrderForm.tsx";
 import { localePath } from "../../../i18n/alternates.ts";
-import { getContentDoc } from "../../../lib/content.ts";
 import { TRACKING_MESSAGE_KEYS } from "../../../lib/orders.ts";
 import { accountsLive, routes } from "../../../lib/routes.ts";
 
 // /track-order (252:51403): one centred card, no content-page sidebar and no help article.
-// Metadata still follows the client's Markdown (title, indexability, Bangla fallback).
+// Metadata follows the client's Markdown (title, indexability) where the locale has it, and the
+// message strings where it has not: the form and the result are translated either way.
 
 const { generateMetadata } = contentRoute("track-order");
 export { generateMetadata };
@@ -20,14 +19,6 @@ const focus =
 
 export default async function TrackOrderPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = (await params).locale as Locale;
-  // Not translated yet: the English page (lead rule, 3 Dec 2026). The lookup itself needs no copy.
-  if (
-    locale !== "en" &&
-    !getContentDoc("track-order", locale) &&
-    getContentDoc("track-order", "en")
-  ) {
-    permanentRedirect(localePath(routes.trackOrder, "en"));
-  }
   setRequestLocale(locale);
   const [tAccount, messages] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),

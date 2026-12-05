@@ -94,8 +94,8 @@ export function contentRoute(slug: ContentSlug) {
   async function generateMetadata({ params }: Props): Promise<Metadata> {
     const locale = (await params).locale as Locale;
     const doc = getContentDoc(slug, locale);
-    if (!doc && slug === "track-order" && !getContentDoc(slug, "en")) {
-      // No help text from this client: the page is the lookup form alone (#710).
+    if (!doc && slug === "track-order") {
+      // No Markdown for this locale: the page is the lookup form alone, in every locale (#710).
       const t = await getTranslations({ locale, namespace: "track" });
       return {
         title: t("title"),

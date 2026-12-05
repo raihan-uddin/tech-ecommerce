@@ -72,6 +72,7 @@ export function TrackOrderForm() {
               autoComplete="off"
               maxLength={12}
               placeholder={t("orderIdPlaceholder")}
+              helper={t("orderNumberHelp")}
               required
               error={
                 errors.display_id
