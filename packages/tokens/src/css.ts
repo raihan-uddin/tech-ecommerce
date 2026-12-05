@@ -119,6 +119,9 @@ export function tailwindCss(): string {
     ["--spacing", "0.25rem"],
     ["--spacing-gutter", "var(--tn-gutter)"],
     ["--spacing-section", "var(--tn-section-gap)"],
+    // 404 search (252:60051): 520 wide, 50 tall including the border.
+    ["--container-search", rem(520)],
+    ["--spacing-field", rem(50)],
     // Guest track order (252:51406): the card is 800 wide. The not-found bar (252:51452) is 54 tall.
     ["--container-track", rem(800)],
     ["--spacing-banner", rem(54)],
