@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Product page smoke (#168-#180 launch parts). Needs the mock Store API (E2E_MOCK=1); products:
 // i=1 low stock + typed specs, i=7 call for price, i=3 no photo (noindex), i=0 out of stock with a
-// card price, i=26 sold per metre.
+// card price, i=36 a cable sold per metre.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
 const ldTypes = (page: Page) =>
@@ -132,7 +132,7 @@ test("out of stock: stays 200, OutOfStock schema, no Add to cart, no former pric
 });
 
 test("per metre: price and quantity in metres", async ({ page, isMobile }) => {
-  await page.goto("/uniview-ipc2126-4mp");
+  await page.goto("/uniview-cat6");
   await expect(page.getByText("per metre").filter({ visible: true }).first()).toBeVisible();
   // Phones have no inline quantity (TM-03): the bar adds one metre and the cart changes it.
   if (!isMobile) {
@@ -144,7 +144,7 @@ test("per metre: listing cards and quick view show the unit, EN and BN (issue 83
   page,
   isMobile,
 }) => {
-  const title = "Uniview IPC2126-4MP";
+  const title = "Uniview CAT6 Cable";
   for (const [path, unit] of [
     ["/search?q=uniview", "per metre"],
     ["/bn/search?q=uniview", "প্রতি মিটার"],
