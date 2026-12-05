@@ -18,15 +18,19 @@ export function CartThumb({
   src,
   size = 64,
   className,
+  card = false,
 }: {
   src?: string | undefined;
   size?: CartThumbSize;
   className?: string;
+  /** White tile (order rows). The cart keeps the page-grey tile. */
+  card?: boolean;
 }) {
   return (
     <span
       className={cx(
-        "flex shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-page",
+        "flex shrink-0 items-center justify-center overflow-hidden rounded-md",
+        card ? "bg-surface-card" : "bg-surface-page",
         sizeClass[size],
         className,
       )}
