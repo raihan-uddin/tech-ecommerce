@@ -221,6 +221,7 @@ export const TRACKING_MESSAGE_KEYS = [
   "pending",
   "done",
   "shipments",
+  "tracking",
   "courier",
   "trackingNumber",
   "trackOnCourier",
