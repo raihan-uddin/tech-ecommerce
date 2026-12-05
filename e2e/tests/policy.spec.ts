@@ -37,9 +37,10 @@ for (const { path, prefix, title } of [
       page.evaluate(
         ([first, second]) =>
           Boolean(
-            document.querySelector(first!)!.compareDocumentPosition(
-              document.querySelector(second!)!,
-            ) & Node.DOCUMENT_POSITION_FOLLOWING,
+            document
+              .querySelector(first!)!
+              .compareDocumentPosition(document.querySelector(second!)!) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
           ),
         [a, b],
       );
