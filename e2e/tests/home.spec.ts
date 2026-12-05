@@ -111,9 +111,10 @@ test("category strip (issue 880): one row; icon circles on desktop, photo tiles 
   );
 });
 
-// Issue 963 (Figma 198:42): twelve equal columns across the card; a shorter row is centred, so
-// the space between tiles is the same whatever the number of categories and the screen width.
-test("category strip: equal columns at Figma's spacing, centred when short", async ({
+// Figma 198:42 (after issue 963): the tiles are spread over the whole card, each as wide as its
+// one-line label, with the same free space before, between and after them. So no part of the card
+// is left empty, whatever the number of categories and the screen width.
+test("category strip: tiles spread over the card with equal space, labels on one line", async ({
   page,
   isMobile,
 }) => {
@@ -125,25 +126,37 @@ test("category strip: equal columns at Figma's spacing, centred when short", asy
       .getByRole("region", { name: "Shop by category" })
       .getByRole("list")
       .evaluate((list) => {
-        const style = getComputedStyle(list);
         const box = list.getBoundingClientRect();
+        const style = getComputedStyle(list);
+        const items = [...list.children].map((e) => e.getBoundingClientRect());
+        const gap = parseFloat(style.columnGap);
         const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
         const right =
           box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
-        const items = [...list.children].map((e) => e.getBoundingClientRect());
         return {
-          column: (right - left) / 12,
-          widths: items.map((b) => b.width),
-          before: items[0]!.left - left,
-          after: right - items.at(-1)!.right,
+          // Free space left by justify-content: before the first tile, between tiles, after the last.
+          free: [
+            items[0]!.left - left,
+            ...items.slice(1).map((b, i) => b.left - items[i]!.right - gap),
+            right - items.at(-1)!.right,
+          ],
+          card: box.width,
+          span: items.at(-1)!.right - items[0]!.left,
+          labelLines: [...list.querySelectorAll("a > span:last-child")].map((e) =>
+            Math.round(
+              e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight),
+            ),
+          ),
           rows: new Set(items.map((b) => Math.round(b.top))).size,
           scroll: document.documentElement.scrollWidth - innerWidth,
         };
       });
-    expect(m.widths.length, `tiles at ${width}`).toBeGreaterThan(0);
-    expect(m.widths.length).toBeLessThanOrEqual(12);
-    for (const w of m.widths) expect(w, `column at ${width}`).toBeCloseTo(m.column, 1);
-    expect(m.before, `centred at ${width}`).toBeCloseTo(m.after, 1);
+    expect(m.free.length, `tiles at ${width}`).toBeGreaterThan(2);
+    expect(m.free.length).toBeLessThanOrEqual(13);
+    for (const f of m.free) expect(f, `equal space at ${width}`).toBeCloseTo(m.free[0]!, 0);
+    // No dead area: the row of tiles covers the card but for one share of space at each end.
+    expect(m.span + 2 * m.free[0]!, `spread at ${width}`).toBeGreaterThan(m.card - 24);
+    for (const lines of m.labelLines) expect(lines, `label lines at ${width}`).toBe(1);
     expect(m.rows, `rows at ${width}`).toBe(1);
     expect(m.scroll, `sideways scroll at ${width}`).toBe(0);
   }
