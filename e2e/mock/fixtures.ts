@@ -71,22 +71,30 @@ const brands = ["Dahua", "Uniview", "Hikvision", "EZVIZ", "Imou"];
 
 /**
  * 30 IP cameras + 6 NVRs: mixed stock, call-for-price and no-photo products. Product page fields:
- * brand, SKU, card price (every 3rd), typed specs (every 3rd), and one per-metre product (i = 26).
+ * brand, SKU, card price (every 3rd), typed specs (every 3rd). Then one cable sold by the metre
+ * (i = 36), in stock and the oldest product: the only product of its category.
  */
-export const products = Array.from({ length: 36 }, (_, i) => {
-  const nvr = i >= 30;
-  const cat = nvr ? "nvr" : "ip-camera";
+export const products = Array.from({ length: 37 }, (_, i) => {
+  const cable = i === 36;
+  const nvr = i >= 30 && !cable;
+  const cat = cable ? "cable-connectors" : nvr ? "nvr" : "ip-camera";
   const brand = brands[i % brands.length]!;
-  const model = nvr ? `NVR${4100 + i}-${i % 2 ? 8 : 16}P` : `IPC${2100 + i}-${(i % 3) + 2}MP`;
+  const model = cable
+    ? "CAT6"
+    : nvr
+      ? `NVR${4100 + i}-${i % 2 ? 8 : 16}P`
+      : `IPC${2100 + i}-${(i % 3) + 2}MP`;
   const callForPrice = i % 11 === 7;
-  const stock = i % 4 === 0 ? 0 : i % 4 === 1 ? 2 : 12;
+  const stock = cable ? 12 : i % 4 === 0 ? 0 : i % 4 === 1 ? 2 : 12;
   const needsPhoto = i % 5 === 3;
+  // Taka: per piece, or per metre for the cable.
+  const price = cable ? 45 : 1500 + i * 850;
   return {
     id: `prod_${i}`,
     handle: `${brand}-${model}`.toLowerCase(),
-    title: `${brand} ${model} ${nvr ? "Network Video Recorder" : "IP Camera"}`,
+    title: `${brand} ${model} ${cable ? "Cable" : nvr ? "Network Video Recorder" : "IP Camera"}`,
     thumbnail: needsPhoto ? null : "/brand/favicon.svg",
-    created_at: new Date(Date.UTC(2026, 10, 1 + i)).toISOString(),
+    created_at: new Date(Date.UTC(2026, 10, cable ? 0 : 1 + i)).toISOString(),
     description: `${brand} ${model}: sample description for the mock Store API.`,
     images: needsPhoto ? [] : [{ url: "/brand/favicon.svg" }, { url: "/brand/logo-a.svg" }],
     brand: { name: brand, handle: brand.toLowerCase() },
@@ -107,13 +115,17 @@ export const products = Array.from({ length: 36 }, (_, i) => {
     metadata: {
       model_number: model,
       warranty: 12,
-      features: [`${(i % 3) + 2}MP image sensor`, "PoE powered"],
-      ...(i === 26 ? { unit: "m", sell_by_length: true } : {}),
+      features: cable
+        ? ["Solid copper conductors", "Cut to length"]
+        : [`${(i % 3) + 2}MP image sensor`, "PoE powered"],
+      ...(cable ? { unit: "m", sell_by_length: true } : {}),
       ...(needsPhoto ? { needs_photo: true, seo_noindex: true } : {}),
       ...(i === 6 || i === 30 ? { featured: true } : {}),
-      key_specs: nvr
-        ? { Channels: i % 2 ? "8" : "16", PoE: "Yes" }
-        : { Resolution: `${(i % 3) + 2}MP`, Lens: "2.8 mm" },
+      key_specs: cable
+        ? { Category: "Cat6", Conductor: "Copper" }
+        : nvr
+          ? { Channels: i % 2 ? "8" : "16", PoE: "Yes" }
+          : { Resolution: `${(i % 3) + 2}MP`, Lens: "2.8 mm" },
     },
     categories: [{ id: `pcat_${cat}` }],
     // Computed by the backend (#182): shoppers get no exact counts, only a count when low.
@@ -126,12 +138,12 @@ export const products = Array.from({ length: 36 }, (_, i) => {
         sku: `SKU-${1000 + i}`,
         price_info: {
           call_for_price: callForPrice,
-          card_amount: i % 3 === 0 ? 1500 + i * 850 + 140 : null,
+          card_amount: i % 3 === 0 && !cable ? price + 140 : null,
         },
         // Call-for-price variants keep a price in Medusa: the flag must hide it.
         calculated_price: {
-          calculated_amount: 1500 + i * 850,
-          original_amount: i % 6 === 2 ? 1500 + i * 850 + 400 : 1500 + i * 850,
+          calculated_amount: price,
+          original_amount: i % 6 === 2 ? price + 400 : price,
         },
       },
     ],
@@ -160,6 +172,7 @@ export const settings = {
   short_name: "Sample",
   tagline: { en: "CCTV & security solutions", bn: "সিসিটিভি ও নিরাপত্তা সমাধান" },
   hotline: "01700-000000",
+  whatsapp: "01700-000000",
   phones: [{ label: "sales", number: "01700-000001" }],
   emails: { support: "support@example.com" },
   domain: "example.com",
@@ -169,9 +182,15 @@ export const settings = {
     country: "BD",
     maps_url: "https://maps.example.com/sample",
   },
+  // One entry per day, as the admin form saves them (the footer joins equal neighbours).
   opening_hours: [
-    { day: "sat", open: "10:00", close: "20:00" },
-    { day: "fri", closed: true },
+    ...(["sat", "sun", "mon", "tue", "wed", "thu"] as const).map((day) => ({
+      day,
+      open: "10:00",
+      close: "20:00",
+      closed: false,
+    })),
+    { day: "fri", open: null, close: null, closed: true },
   ],
   support: {
     return_policy_summary: { en: "7-day replacement policy", bn: "7 দিনের রিপ্লেসমেন্ট পলিসি" },

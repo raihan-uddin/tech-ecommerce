@@ -1,6 +1,6 @@
 import "../globals.css";
 import "client-theme.css";
-import { logoSetFrom, ToastProvider } from "@technova/ui";
+import { formatNumber, logoSetFrom, ToastProvider } from "@technova/ui";
 import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
@@ -15,9 +15,13 @@ import { LocaleSwitch } from "../../components/shell/LocaleSwitch.tsx";
 import { BottomNav, MobileMenu } from "../../components/shell/MobileNav.tsx";
 import { appearanceProps, withTheme } from "../../components/shell/ThemeCss.tsx";
 import { routing } from "../../i18n/routing.ts";
-import { buildCategoryTree } from "../../lib/catalog/categories.ts";
+import { buildCategoryTree, href } from "../../lib/catalog/categories.ts";
+import { filterPages } from "../../lib/catalog/filter-pages.ts";
+import { buildMegaMenus, type MegaMenuLink } from "../../lib/catalog/mega-menu.ts";
+import { hasContentPage, type ContentSlug } from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
-import { href } from "../../lib/catalog/categories.ts";
+import { listBrands } from "../../lib/data/facets.ts";
+import { listProductsForSitemap } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings, ownL10n } from "../../lib/data/settings.ts";
 import { routes } from "../../lib/routes.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
@@ -64,26 +68,92 @@ async function loadCategories() {
   }
 }
 
+/** Catalogue counts and brands for the desktop mega menu; failures never break the shell. */
+async function loadMenuCatalog() {
+  try {
+    const [products, brands] = await Promise.all([listProductsForSitemap(), listBrands()]);
+    return { products, brands };
+  } catch (err) {
+    if (err instanceof MedusaUnavailableError) await connection();
+    console.error("mega menu catalogue load failed", err);
+    return { products: [], brands: [] };
+  }
+}
+
 export default async function LocaleLayout({ children, params }: LayoutProps<"/[locale]">) {
   const { locale } = (await params) as { locale: Locale };
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
-  const [t, tHeader, tFooter, tDays, tConsent, messages, categories, settings, storefront] =
-    await Promise.all([
-      getTranslations({ locale, namespace: "common" }),
-      getTranslations({ locale, namespace: "header" }),
-      getTranslations({ locale, namespace: "footer" }),
-      getTranslations({ locale, namespace: "days" }),
-      getTranslations({ locale, namespace: "consent" }),
-      getMessages({ locale }),
-      loadCategories(),
-      getBusinessSettings(),
-      getStorefrontSettings(),
-    ]);
+  const [
+    t,
+    tHeader,
+    tFooter,
+    tDays,
+    tConsent,
+    messages,
+    categories,
+    menuCatalog,
+    settings,
+    storefront,
+  ] = await Promise.all([
+    getTranslations({ locale, namespace: "common" }),
+    getTranslations({ locale, namespace: "header" }),
+    getTranslations({ locale, namespace: "footer" }),
+    getTranslations({ locale, namespace: "daysShort" }),
+    getTranslations({ locale, namespace: "consent" }),
+    getMessages({ locale }),
+    loadCategories(),
+    loadMenuCatalog(),
+    getBusinessSettings(),
+    getStorefrontSettings(),
+  ]);
   // GA4 id from admin Integrations (#549): no id = no banner and no tag.
   const ga4 = storefront?.analytics?.ga4_measurement_id ?? null;
   const theme = siteTheme(storefront?.theme);
   const tree = buildCategoryTree(categories, locale);
+  const helpCandidates: [ContentSlug, string, string][] = [
+    ["how-to-buy", routes.howToBuy, tHeader("megaHowToBuy")],
+    ["warranty", routes.warranty, tHeader("megaWarranty")],
+    ["delivery", routes.delivery, tHeader("megaDelivery")],
+    ["contact", routes.contact, tHeader("megaContact")],
+  ];
+  const helpLinks: MegaMenuLink[] = [
+    ...helpCandidates
+      .filter(([slug]) => hasContentPage(slug, locale))
+      .map(([, path, label]) => ({ label, href: href(path, locale) })),
+    ...(site.features.packageBuilder
+      ? [{ label: tHeader("builder"), href: href(routes.builder, locale) }]
+      : []),
+  ];
+  const megaMenus = buildMegaMenus({
+    categories,
+    tree,
+    products: menuCatalog.products,
+    brands: menuCatalog.brands,
+    filterPages,
+    menuPromos: site.menuPromos,
+    helpLinks,
+    locale,
+    labels: {
+      categories: tHeader("megaCategories"),
+      moreCategories: tHeader("megaMoreCategories"),
+      topBrands: tHeader("megaBrands"),
+      browse: tHeader("megaBrowse"),
+      inStock: tHeader("megaInStock"),
+      newest: tHeader("megaNewest"),
+      priceLow: tHeader("megaPriceLow"),
+      priceHigh: tHeader("megaPriceHigh"),
+      help: tHeader("megaHelp"),
+      summaryFull: (count, brands) =>
+        tHeader("megaSummaryFull", {
+          count: formatNumber(count),
+          brands: formatNumber(brands),
+        }),
+      summaryCount: (count, category) =>
+        tHeader("megaSummaryCount", { count: formatNumber(count), category }),
+      summarySubs: (count) => tHeader("megaSummarySubs", { count: formatNumber(count) }),
+    },
+  });
   const hotline = settings?.hotline;
   const switchProps = { locales: routing.locales, current: locale, label: t("language") };
   // Shopper dark mode (issue 360) sits beside the language switch, only when the shop allows it.
@@ -130,6 +200,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 name={site.name}
                 logo={logo}
                 categories={tree}
+                megaMenus={megaMenus}
                 hotline={hotline}
                 tagline={ownL10n(settings?.tagline, locale)}
                 builder={site.features.packageBuilder}

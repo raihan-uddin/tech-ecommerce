@@ -114,8 +114,60 @@ export const clientSchema = z.strictObject({
         )
         .max(2)
         .default([]),
+      /**
+       * Optional mega menu promo tiles (F-07b 252:44870): one per top-level category handle,
+       * linking to an existing category of the catalogue. Omitted when absent.
+       */
+      menuPromos: z
+        .array(
+          z.strictObject({
+            menuCategory: z.string().regex(/^[a-z0-9-]+$/),
+            category: z.string().regex(/^[a-z0-9-]+$/),
+            eyebrow: l10nText.optional(),
+            title: l10nText,
+            subtitle: l10nText.optional(),
+            cta: l10nText,
+          }),
+        )
+        .default([]),
+      /**
+       * Shop by place tiles (T-01 198:178): up to 4 cards (e.g. Home, Shop & Office), each linking
+       * to an existing category of the catalogue. Omitted when empty.
+       */
+      shopByPlace: z
+        .array(
+          z.strictObject({
+            category: z.string().regex(/^[a-z0-9-]+$/),
+            title: l10nText,
+            subtitle: l10nText.optional(),
+            icon: z.string().min(1).optional(),
+          }),
+        )
+        .max(4)
+        .default([]),
+      /**
+       * Shop by need tiles (T-01 198:194): up to 5 photo tiles, each linking to an existing
+       * category of the catalogue. Omitted when empty.
+       */
+      shopByNeed: z
+        .array(
+          z.strictObject({
+            category: z.string().regex(/^[a-z0-9-]+$/),
+            title: l10nText,
+            icon: z.string().min(1).optional(),
+          }),
+        )
+        .max(5)
+        .default([]),
     })
-    .default({ promoBanners: [], heroSlides: [], heroBanners: [] }),
+    .default({
+      promoBanners: [],
+      heroSlides: [],
+      heroBanners: [],
+      shopByPlace: [],
+      shopByNeed: [],
+      menuPromos: [],
+    }),
   seed: z.strictObject({
     contact: z.strictObject({
       phone: z.string().min(1),
