@@ -383,6 +383,31 @@ test("Undo after adding more of a line already in the cart goes back to the old 
   await expect(page.getByRole("spinbutton").first()).toHaveAttribute("aria-valuenow", "1");
 });
 
+test("phones: the toast never covers the drawer's Checkout or the sticky buy bar (#901)", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "phone layout");
+  const overlap = (
+    a: { x: number; y: number; width: number; height: number },
+    b: { x: number; y: number; width: number; height: number },
+  ) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  const toast = page.getByTestId("toast").first();
+  await expect(toast).toBeVisible();
+  // Drawer open: the toast is at the top, clear of the footer's Checkout.
+  const checkout = drawer.getByRole("link", { name: /^Checkout/ });
+  expect(overlap((await toast.boundingBox())!, (await checkout.boundingBox())!)).toBe(false);
+  // Drawer closed: the toast sits above the product page's sticky buy bar.
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  const bar = page.locator("[data-sticky-cta]").last();
+  await expect(bar).toBeVisible();
+  await expect
+    .poll(async () => overlap((await toast.boundingBox())!, (await bar.boundingBox())!))
+    .toBe(false);
+});
+
 test("/bn: the added-to-cart toast is in Bangla (#901)", async ({ page, isMobile }) => {
   await addFromProductPage(page, "/bn/hikvision-ipc2102-4mp", isMobile, "কার্টে যোগ করুন");
   const toast = page.getByTestId("toast").first();

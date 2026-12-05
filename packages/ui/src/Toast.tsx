@@ -143,11 +143,14 @@ export function ToastProvider({ children, regionLabel, closeLabel }: ToastProvid
         "pointer-events-none fixed inset-x-4 bottom-20 z-60 flex flex-col gap-2 md:inset-x-auto md:bottom-6 md:left-6 md:w-auto md:max-w-105",
         // Above the sticky bars, never under them (review of #962): the product page's phone bar
         // (72 px plus the home indicator), its tablet/desktop bar (h-18) and the tablet
-        // out-of-stock bar (86 px), and the cart's phone total bar (84 px).
+        // out-of-stock bar (86 px), and the cart's phone total bar (84 px, data-cart-sticky).
         "max-md:[body:has([data-sticky-cta])_&]:bottom-[calc(--spacing(20)+env(safe-area-inset-bottom))]",
         "md:[body:has([data-sticky-buy])_&]:bottom-20",
         "md:max-lg:[body:has([data-sticky-oos])_&]:bottom-23.5",
-        "max-lg:[body:has([data-sticky-cart])_&]:bottom-23",
+        "max-lg:[body:has([data-cart-sticky])_&]:bottom-23",
+        // Below lg a drawer or dialog covers the bottom (its footer holds Checkout): the toasts
+        // move to the top of the screen while one is open (review of #1003).
+        "max-lg:[body:has([role=dialog])_&]:top-4",
       )}
     >
       <ol aria-live="assertive" aria-relevant="additions" className="flex flex-col gap-2">
