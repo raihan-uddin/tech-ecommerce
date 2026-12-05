@@ -138,6 +138,23 @@ test("footer: business details come from settings; empty legal ids are hidden", 
   ).toHaveAttribute("href", "https://facebook.example.com/sample");
 });
 
+test("tablet header (TT-01, issue 894): dark bar with inline search, category row, no bottom bar", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "sets its own tablet viewport");
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await page.goto("/");
+  const header = page.locator("header").filter({ visible: true });
+  await expect(header).toHaveCount(1);
+  const search = header.getByRole("search");
+  // Inline: the search sits in the first row, beside the logo.
+  expect((await search.boundingBox())!.y).toBeLessThan(40);
+  await expect(header.getByRole("navigation", { name: "Product categories" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Menu" })).toBeHidden();
+  expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom)).toBe("0px");
+});
+
 // Owner bug, 5 Dec (Figma Bottom Bar 3:273): legal block left, payment block right, 132 px tall.
 test("footer bottom bar: legal ids in one dotted row, 60x34 marks, secured line", async ({
   page,
@@ -194,21 +211,4 @@ test("footer bottom bar: legal ids in one dotted row, 60x34 marks, secured line"
   await expect(page.locator("footer").getByText(/দ্বারা সুরক্ষিত/)).toHaveText(
     "কার্ড পেমেন্ট SSLCOMMERZ দ্বারা সুরক্ষিত",
   );
-});
-
-test("tablet header (TT-01, issue 894): dark bar with inline search, category row, no bottom bar", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, "sets its own tablet viewport");
-  await page.setViewportSize({ width: 834, height: 1194 });
-  await page.goto("/");
-  const header = page.locator("header").filter({ visible: true });
-  await expect(header).toHaveCount(1);
-  const search = header.getByRole("search");
-  // Inline: the search sits in the first row, beside the logo.
-  expect((await search.boundingBox())!.y).toBeLessThan(40);
-  await expect(header.getByRole("navigation", { name: "Product categories" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Menu" })).toBeHidden();
-  expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom)).toBe("0px");
 });
