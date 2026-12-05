@@ -77,6 +77,11 @@ export function fillMarkdown(body: string, values: Placeholders): string {
     .join("\n");
 }
 
+/** The Markdown body without its `# Title` line, for a page that prints its own h1. */
+export function withoutTitle(body: string): string {
+  return body.replace(/^\s*#[ \t]+.*(?:\n|$)/, "").trim();
+}
+
 export interface FaqItem {
   /** Plain text of the `###` heading. */
   question: string;

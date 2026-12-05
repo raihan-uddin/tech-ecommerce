@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button, cx, Input, PhoneInput } from "@technova/ui";
+import { Alert, Button, cx, Input, PhoneInput, Select } from "@technova/ui";
 import { useLocale, useTranslations } from "next-intl";
 import { useActionState, useId } from "react";
 import { sendContact, type ContactState } from "../../lib/actions/contact.ts";
@@ -78,23 +78,15 @@ export function ContactForm({ hotline }: { hotline?: string }) {
           label={t("email")}
           error={err("email")}
         />
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${messageId}-topic`} className="text-body font-medium text-fg-primary">
-            {t("topic")}
-          </label>
-          <select
-            id={`${messageId}-topic`}
-            name="topic"
-            defaultValue=""
-            className="min-h-12 w-full rounded-input border border-line-strong bg-surface-card px-3.5 text-body text-fg-primary outline-none focus-visible:border-brand-primary focus-visible:shadow-focus"
-          >
-            <option value="">{t("topic")}</option>
-            <option value={t("topicOrder")}>{t("topicOrder")}</option>
-            <option value={t("topicProduct")}>{t("topicProduct")}</option>
-            <option value={t("topicWarranty")}>{t("topicWarranty")}</option>
-            <option value={t("topicOther")}>{t("topicOther")}</option>
-          </select>
-        </div>
+        <Select
+          name="topic"
+          defaultValue=""
+          label={t("topic")}
+          placeholder={t("topic")}
+          options={[t("topicOrder"), t("topicProduct"), t("topicWarranty"), t("topicOther")].map(
+            (label) => ({ value: label, label }),
+          )}
+        />
       </div>
       <Input
         name="order_number"
@@ -146,16 +138,6 @@ export function ContactForm({ hotline }: { hotline?: string }) {
           {t("limited")}
         </Alert>
       ) : null}
-      <div className="flex flex-col gap-1.5">
-        <label
-          htmlFor={`${messageId}-file`}
-          className="flex min-h-12 cursor-pointer items-center rounded-input border border-dashed border-line-strong px-3.5 text-body text-fg-secondary"
-        >
-          {t("attach")}
-        </label>
-        <input id={`${messageId}-file`} type="file" className="sr-only" />
-        <p className="text-caption text-fg-secondary">{t("attachNote")}</p>
-      </div>
       <div>
         <Button type="submit" size="lg" loading={pending}>
           {t("submit")}

@@ -63,10 +63,10 @@ test("contact page: details come from admin settings", async ({ page }) => {
   await page.goto("/contact");
   const main = page.locator("main");
   await expect(main).toContainText("01700-000000");
-  await expect(main.getByRole("link", { name: "Get directions" })).toHaveAttribute(
-    "href",
-    "https://maps.example.com/sample",
-  );
+  // The info card's link; the client's text below it has its own.
+  await expect(
+    main.getByTestId("contact-aside").getByRole("link", { name: "Get directions" }),
+  ).toHaveAttribute("href", "https://maps.example.com/sample");
   const ld = await page.locator('script[type="application/ld+json"]').first().textContent();
   expect(JSON.parse(ld ?? "{}")).toMatchObject({ "@type": "ElectronicsStore" });
 });

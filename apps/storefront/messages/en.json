@@ -620,22 +620,10 @@
     "topicProduct": "Product",
     "topicWarranty": "Warranty",
     "topicOther": "Something else",
-    "attach": "Attach photos or invoice (optional)",
-    "attachNote": "Files are not sent with this form. Describe them in your message, or bring them to the showroom."
+    "details": "More contact details"
   },
   "aboutPage": {
-    "headline": "CCTV and security products, from our showroom.",
-    "story": "Our story",
-    "joinTitle": "Join our team",
-    "joinText": "Want to work with us? Send a message.",
-    "joinAction": "Contact us",
-    "showroom": "Showroom",
-    "delivery": "Delivery",
-    "deliveryValue": "Bangladesh",
-    "warranty": "Warranty",
-    "warrantyValue": "Manufacturer",
-    "installation": "Installation",
-    "installationValue": "Ask us"
+    "showroom": "Showroom"
   },
   "track": {
     "title": "Track Your Order",

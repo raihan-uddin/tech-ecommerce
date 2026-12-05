@@ -1,64 +1,28 @@
-import { ButtonLink } from "@technova/ui";
-import { IconCard, IconHome, IconShield, IconTruck, type IconProps } from "@technova/ui/icons";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
-import type { ComponentType } from "react";
-import { contentRoute } from "../../../components/content/ContentPage.tsx";
+import { contentRoute, prose } from "../../../components/content/ContentPage.tsx";
 import { localePath } from "../../../i18n/alternates.ts";
-import { fillMarkdown } from "../../../lib/content-doc.ts";
-import { contentValues, getContentDoc } from "../../../lib/content.ts";
+import { withoutTitle } from "../../../lib/content-doc.ts";
+import { contentValues, getContentDoc, renderContent } from "../../../lib/content.ts";
+import { ownL10n } from "../../../lib/data/settings.ts";
 import { routes } from "../../../lib/routes.ts";
 
-// About (252:57897). The hero grows with the headline so the line is never clipped.
-// Figures in the frame ("1,200+", "6+", a rating) are sample placeholders, so the stat
-// cards use the shop's city and the facts in the client's about text.
+// About (252:57897). The hero grows with the headline so the line is never clipped. Everything
+// shown is the client's: the headline is the tagline from admin settings, the text is the whole
+// about Markdown, and the details beside it come from settings. Figma's figures ("1,200+", "6+",
+// a rating), its value cards and the careers banner are samples with no source yet, so they are
+// left out.
 
 const { generateMetadata } = contentRoute("about");
 
 export { generateMetadata };
 
-type IconType = ComponentType<IconProps>;
-
-const POINT_ICONS: IconType[] = [IconHome, IconTruck, IconCard, IconShield];
-
-function aboutParts(markdown: string): {
-  intro: string;
-  points: { title: string; text: string }[];
-} {
-  const intro: string[] = [];
-  const points: { title: string; text: string }[] = [];
-  let mode: "intro" | "rest" = "intro";
-  for (const raw of markdown.split("\n")) {
-    const line = raw.trim();
-    if (line.startsWith("# ")) continue;
-    if (line.startsWith("## ")) {
-      mode = "rest";
-      continue;
-    }
-    if (mode === "intro") {
-      if (!line) {
-        if (intro.length) mode = "rest";
-        continue;
-      }
-      intro.push(line);
-      continue;
-    }
-    if (!line.startsWith("- ") || points.length >= 4) continue;
-    const clean = line
-      .slice(2)
-      .replace(/\*\*/g, "")
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-      .trim();
-    const split = clean.match(/^(.+?[.।])\s+([\s\S]+)$/);
-    points.push(split ? { title: split[1]!, text: split[2]! } : { title: clean, text: "" });
-  }
-  return { intro: intro.join(" "), points };
-}
-
 export default async function AboutPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = (await params).locale as Locale;
-  if (!getContentDoc("about", locale)) {
+  const doc = getContentDoc("about", locale);
+  if (!doc) {
+    // Not translated yet: the English page (lead rule, 3 Dec 2026).
     if (locale !== "en" && getContentDoc("about", "en")) {
       permanentRedirect(localePath(routes.about, "en"));
     }
@@ -70,16 +34,9 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
     getTranslations({ locale, namespace: "aboutPage" }),
     getTranslations({ locale, namespace: "footer" }),
   ]);
-  const doc = getContentDoc("about", locale)!;
-  const { intro, points } = aboutParts(fillMarkdown(doc.body, values));
+  const tagline = ownL10n(settings?.tagline, locale);
   const city =
     settings?.address?.[locale === "bn" ? "bn" : "en"]?.city || settings?.address?.en?.city;
-  const stats = [
-    { value: city, label: t("showroom") },
-    { value: t("deliveryValue"), label: t("delivery") },
-    { value: t("warrantyValue"), label: t("warranty") },
-    { value: t("installationValue"), label: t("installation") },
-  ];
 
   return (
     <main
@@ -88,32 +45,30 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
     >
       <section
         data-testid="about-hero"
-        className="flex min-h-about flex-col justify-center gap-3 rounded-2xl bg-brand-primary px-6 py-8 text-brand-on-primary md:px-10"
+        className="flex min-h-about-hero flex-col justify-center gap-3 rounded-2xl bg-brand-primary px-6 py-8 text-brand-on-primary md:px-10"
       >
-        <p className="text-caption">{doc.title}</p>
-        <h1 className="max-w-full text-display break-words">{t("headline")}</h1>
-        {intro ? <p className="max-w-3xl text-body-lg">{intro}</p> : null}
+        {tagline ? <p className="text-caption">{doc.title}</p> : null}
+        <h1 className="max-w-full text-display break-words">{tagline || doc.title}</h1>
       </section>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-6">
-        {stats.map((stat) =>
-          stat.value ? (
-            <article
-              key={stat.label}
-              className="flex flex-col gap-1 rounded-card border border-line-default bg-surface-card p-5"
-            >
-              <p className="text-h2 text-fg-primary">{stat.value}</p>
-              <p className="text-body text-fg-secondary">{stat.label}</p>
-            </article>
-          ) : null,
-        )}
-      </div>
+      {city ? (
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-6">
+          <article className="flex flex-col gap-1 rounded-card border border-line-default bg-surface-card p-5">
+            <p className="text-h2 text-fg-primary">{city}</p>
+            <p className="text-body text-fg-secondary">{t("showroom")}</p>
+          </article>
+        </div>
+      ) : null}
 
       <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
-        <section className="flex flex-col gap-3">
-          <h2 className="text-h2 text-fg-primary">{t("story")}</h2>
-          {intro ? <p className="text-body-lg text-fg-secondary">{intro}</p> : null}
-        </section>
+        <article
+          data-testid="about-text"
+          className={prose}
+          // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
+          dangerouslySetInnerHTML={{
+            __html: renderContent({ ...doc, body: withoutTitle(doc.body) }, values),
+          }}
+        />
         <dl className="flex flex-col gap-4">
           {[
             [tFooter("address"), values["address.full"]],
@@ -129,34 +84,6 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
           )}
         </dl>
       </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
-        {points.map((point, i) => {
-          const Icon = POINT_ICONS[i] ?? IconShield;
-          return (
-            <article
-              key={point.title}
-              className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-5"
-            >
-              <span className="flex size-tile items-center justify-center rounded-lg bg-brand-primary-soft text-brand-primary">
-                <Icon size={20} />
-              </span>
-              <h3 className="text-h3 text-fg-primary">{point.title}</h3>
-              {point.text ? <p className="text-body text-fg-secondary">{point.text}</p> : null}
-            </article>
-          );
-        })}
-      </div>
-
-      <section className="flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5 sm:flex-row sm:items-center sm:justify-between md:p-6">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-h3 text-fg-primary">{t("joinTitle")}</h2>
-          <p className="text-body text-fg-secondary">{t("joinText")}</p>
-        </div>
-        <ButtonLink href={localePath(routes.contact, locale)} variant="primary" size="md">
-          {t("joinAction")}
-        </ButtonLink>
-      </section>
     </main>
   );
 }

@@ -1,19 +1,26 @@
-import { Breadcrumb } from "@technova/ui";
+import { Breadcrumb, cx } from "@technova/ui";
 import { IconCalendar, IconMail, IconMapPin, IconPhone, type IconProps } from "@technova/ui/icons";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { ComponentType, ReactNode } from "react";
 import { ContactForm } from "../../../components/content/ContactForm.tsx";
-import { contentRoute, localBusiness } from "../../../components/content/ContentPage.tsx";
+import { contentRoute, localBusiness, prose } from "../../../components/content/ContentPage.tsx";
 import { localePath, localeUrl } from "../../../i18n/alternates.ts";
-import { fillText } from "../../../lib/content-doc.ts";
-import { contentValues, getContentDoc } from "../../../lib/content.ts";
+import { fillText, withoutTitle } from "../../../lib/content-doc.ts";
+import {
+  contentValues,
+  getContentDoc,
+  hasContentPage,
+  renderContent,
+} from "../../../lib/content.ts";
 import { routes } from "../../../lib/routes.ts";
 import { siteUrl } from "../../../lib/site.ts";
 
 // Contact (252:58318). The form stays the existing message form. Phone, email, address and
-// hours come from settings. WhatsApp and the outlet list are not on this page.
+// hours come from settings. Under the Figma cards the client's contact Markdown is printed in
+// full (other phone numbers, "About an order", the business details the law wants visible).
+// WhatsApp and the outlet list are not on this page.
 
 const { generateMetadata } = contentRoute("contact");
 
@@ -47,6 +54,7 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
   const locale = (await params).locale as Locale;
   const doc = getContentDoc("contact", locale);
   if (!doc) {
+    // Not translated yet: the English page (lead rule, 3 Dec 2026).
     if (locale !== "en" && getContentDoc("contact", "en")) {
       permanentRedirect(localePath(routes.contact, "en"));
     }
@@ -85,7 +93,9 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
         label={tCategory("breadcrumb")}
         items={[
           { label: tCommon("home"), href: localePath(routes.home, locale) },
-          { label: tFooter("help"), href: localePath(routes.help, locale) },
+          ...(hasContentPage("help", locale)
+            ? [{ label: tFooter("help"), href: localePath(routes.help, locale) }]
+            : []),
           { label: tFooter("contact") },
         ]}
       />
@@ -96,7 +106,7 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <section
           data-testid="contact-form-card"
-          className="w-full rounded-card border border-line-default bg-surface-card p-5 md:p-8 lg:max-w-form lg:min-w-0 lg:flex-1"
+          className="w-full rounded-card border border-line-default bg-surface-card p-5 md:p-8 lg:max-w-contact-form lg:min-w-0 lg:flex-1"
         >
           <NextIntlClientProvider messages={{ contact: messages.contact }}>
             <ContactForm hotline={hotline} />
@@ -104,18 +114,21 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
         </section>
         <div
           data-testid="contact-aside"
-          className="flex w-full flex-col gap-4 lg:w-aside lg:shrink-0"
+          className="flex w-full flex-col gap-4 lg:w-contact-aside lg:shrink-0"
         >
           {hotline && tel ? (
             <InfoCard icon={IconPhone} title={tFooter("phone")}>
-              <a href={tel} className="text-fg-primary underline">
+              <a href={tel} className="tap-target text-fg-primary underline">
                 {hotline}
               </a>
             </InfoCard>
           ) : null}
           {email ? (
             <InfoCard icon={IconMail} title={tFooter("email")}>
-              <a href={`mailto:${email}`} className="break-all text-fg-primary underline">
+              <a
+                href={`mailto:${email}`}
+                className="tap-target break-all text-fg-primary underline"
+              >
                 {email}
               </a>
             </InfoCard>
@@ -124,7 +137,7 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
             <InfoCard icon={IconMapPin} title={tFooter("address")}>
               <p>{address}</p>
               {map ? (
-                <a href={map} className="text-brand-primary-text underline">
+                <a href={map} className="tap-target text-brand-primary-text underline">
                   {tFooter("directions")}
                 </a>
               ) : null}
@@ -137,6 +150,15 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
           ) : null}
         </div>
       </div>
+      <section
+        data-testid="contact-details"
+        aria-label={t("details")}
+        className={cx(prose, "rounded-card border border-line-default bg-surface-card p-5 md:p-8")}
+        // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
+        dangerouslySetInnerHTML={{
+          __html: renderContent({ ...doc, body: withoutTitle(doc.body) }, values),
+        }}
+      />
     </main>
   );
 }

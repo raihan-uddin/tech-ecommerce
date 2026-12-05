@@ -33,7 +33,7 @@ const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 // Markdown HTML styled with the type scale and colour tokens (F-45: H1, H2, Body/Large).
-const prose = cx(
+export const prose = cx(
   "flex min-w-0 flex-1 flex-col gap-4 text-body-lg text-fg-secondary",
   "[&_h1]:text-h1 [&_h1]:text-fg-primary [&_h2]:mt-2 [&_h2]:text-h2 [&_h2]:text-fg-primary",
   "[&_h3]:text-h3 [&_h3]:text-fg-primary [&_strong]:font-semibold [&_strong]:text-fg-primary",
