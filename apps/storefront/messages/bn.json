@@ -184,7 +184,10 @@
     "sortPriceDesc": "দাম: বেশি থেকে কম",
     "sortNewest": "নতুন",
     "empty": "এখানে এখনো কোনো পণ্য নেই।",
-    "emptyFiltered": "কোনো পণ্য মেলেনি। সব পণ্য দেখতে ফিল্টার মুছে দিন।"
+    "emptyFiltered": "কোনো পণ্য মেলেনি। সব পণ্য দেখতে ফিল্টার মুছে দিন।",
+    "priceHeading": "{category}-এর দামের তালিকা",
+    "viewAllPrices": "সব {n}টি পণ্য দেখুন",
+    "faqHeading": "{category} নিয়ে প্রশ্ন"
   },
   "days": {
     "mon": "সোমবার",

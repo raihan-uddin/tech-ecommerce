@@ -1,4 +1,5 @@
-import { Breadcrumb, cx, formatNumber, Pagination } from "@technova/ui";
+import { Breadcrumb, cx, formatNumber, formatPrice, Pagination } from "@technova/ui";
+import { CategorySupplement } from "../../../components/category/CategorySupplement.tsx";
 import { ReadMore } from "../../../components/category/ReadMore.tsx";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -16,6 +17,11 @@ import { ProductGrid } from "../../../components/ProductGrid.tsx";
 import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import {
+  categoryBottom,
+  categoryFaqs,
+  categoryPriceRows,
+} from "../../../lib/catalog/category-bottom.ts";
+import {
   buildCategoryTree,
   categoryIntro,
   descendantIds,
@@ -26,11 +32,13 @@ import {
 import { filterPagePath, filterPages, findFilterPage } from "../../../lib/catalog/filter-pages.ts";
 import { filterEntries, hasFilters, parseFilters } from "../../../lib/catalog/filters.ts";
 import {
+  DEFAULT_STATE,
   listingQuery,
   listingSeo,
   parseListing,
   type ListingState,
 } from "../../../lib/catalog/listing.ts";
+import { NO_FILTERS } from "../../../lib/catalog/meili.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { getCategoryFacets, listBrands } from "../../../lib/data/facets.ts";
 import { listCategory } from "../../../lib/search.ts";
@@ -121,9 +129,11 @@ const loadListing = cache(async (locale: Locale, key: string) => {
   );
   // On a landing page the brand comes from the path, never from `?brand=`.
   const filters = landing ? { ...parsed, brands: [landing.brand.handle] } : parsed;
+  const record = categories.find((c) => c.id === node.id)!;
+  const categoryIds = descendantIds(categories, node.id);
   const listing = await listCategory({
     handle: node.handle,
-    categoryIds: descendantIds(categories, node.id),
+    categoryIds,
     state,
     filters,
     attrKeys: definitions.map((d) => d.key),
@@ -139,12 +149,11 @@ const loadListing = cache(async (locale: Locale, key: string) => {
     // Filters beyond the page's own: any of them makes the page noindex.
     extra: landing ? { ...filters, brands: [] } : filters,
     // The client's own text for this category (landing pages have their own intro).
-    intro:
-      landing?.intro ??
-      categoryIntro(
-        categories.find((c) => c.id === node.id)!,
-        locale,
-      ),
+    intro: landing?.intro ?? categoryIntro(record, locale),
+    // SEO text and FAQ are the category's own copy. A landing page keeps its intro only.
+    bottom: landing ? null : categoryBottom(record.metadata, locale),
+    faqs: landing ? [] : categoryFaqs(record.metadata, locale),
+    categoryIds,
     definitions,
     ...resolved,
     landing,
@@ -232,6 +241,9 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     listing,
     total,
     intro,
+    bottom,
+    faqs,
+    categoryIds,
   } = await load(params, searchParams);
   setRequestLocale(locale);
   const [t, tFilters, tCommon, tProduct, messages] = await Promise.all([
@@ -305,6 +317,20 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     value: s,
     label: sortLabels[s],
   }));
+  // Price table (198:2085): the category's own products, cheapest first, independent of the
+  // shopper's filters and page. One price-sorted page (the largest listing page). Listings put
+  // out of stock after in-stock, so a cheaper out-of-stock product past this page is left out.
+  const priced = await listCategory({
+    handle: node.handle,
+    categoryIds,
+    state: { ...DEFAULT_STATE, sort: "price_asc", limit: 60 },
+    filters: landing ? { brands: [landing.brand.handle], attrs: {} } : NO_FILTERS,
+    attrKeys: [],
+    numericAttrs: new Set(),
+    ...(landing ? { brand: landing.brand.handle } : {}),
+  });
+  const priceRows = categoryPriceRows(priced.items);
+  const priceName = landing ? `${landing.brand.name} ${node.name}` : node.name;
   const {
     sidebar,
     sheet,
@@ -528,6 +554,43 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             nextLabel={t("next")}
             pageLabel={t("page")}
             className="self-start"
+          />
+          <CategorySupplement
+            bottom={
+              bottom
+                ? {
+                    heading: bottom.heading,
+                    body: bottom.body,
+                    more: t("readMore"),
+                    less: t("readLess"),
+                  }
+                : null
+            }
+            prices={
+              priceRows.length
+                ? {
+                    heading: t("priceHeading", { category: priceName }),
+                    rows: priceRows.map((row) => ({
+                      path: row.path,
+                      href: href(row.path, locale),
+                      title: row.title,
+                      priceLabel: formatPrice(row.price),
+                    })),
+                    viewAll:
+                      priced.total > priceRows.length
+                        ? {
+                            href: `${basePath}?sort=price_asc`,
+                            label: t("viewAllPrices", { n: formatNumber(priced.total) }),
+                          }
+                        : null,
+                  }
+                : null
+            }
+            faqs={
+              faqs.length
+                ? { heading: t("faqHeading", { category: node.name }), items: faqs }
+                : null
+            }
           />
         </section>
       </div>
