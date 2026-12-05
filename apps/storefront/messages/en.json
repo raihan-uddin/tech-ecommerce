@@ -385,7 +385,8 @@
     "stock": "Not enough stock for that quantity. Lower it or call us.",
     "lineOut": "Out of stock now. Remove it to continue.",
     "lineShort": "Only {count} left. Lower the quantity to continue.",
-    "blocked": "Some items are no longer available. Update your cart to check out."
+    "blocked": "Some items are no longer available. Update your cart to check out.",
+    "againSkipped": "{count, plural, one {# item from your order} other {# items from your order}} could not be added: sold out or no longer sold."
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -673,7 +674,6 @@
     "ordersCount": "{count, plural, one {{count, number, latn} order} other {{count, number, latn} orders}}",
     "ordersCapped": "Showing your {count, number, latn} most recent orders.",
     "search": "Search by order number or product",
-    "searchButton": "Search",
     "tabs": "Filter orders by status",
     "tab": {
       "all": "All ({count, number, latn})",
@@ -700,6 +700,8 @@
     "orderMeta": "{date} · {count, plural, one {{count, number, latn} item} other {{count, number, latn} items}}",
     "details": "Details",
     "detailsFor": "Details of order {number}",
+    "invoice": "Invoice",
+    "buyAgain": "Buy again",
     "noMatchTitle": "No orders match",
     "noMatchText": "Try another order number or product name, or clear the search.",
     "clearSearch": "Show all orders",
@@ -779,7 +781,11 @@
     "passwordNoEmail": "Changing your password needs an email on your account. Call or visit us and we'll add one.",
     "changePassword": "Change",
     "changePasswordLabel": "Change password",
-    "passwordSent": "A reset link is on its way to {email}. It works once, for 30 minutes."
+    "passwordSent": "A reset link is on its way to {email}. It works once, for 30 minutes.",
+    "trackFor": "Track order {number}",
+    "invoiceFor": "Invoice for order {number}",
+    "buyAgainFor": "Buy again: order {number}",
+    "againFailed": "None of those items can be ordered right now. They may be sold out or no longer sold."
   },
   "specLabels": {
     "signal": "Signal",
