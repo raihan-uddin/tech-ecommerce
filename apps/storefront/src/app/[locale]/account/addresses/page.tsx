@@ -20,7 +20,7 @@ import { routes } from "../../../../lib/routes.ts";
 
 type Props = PageProps<"/[locale]/account/addresses">;
 
-const card = "rounded-card border bg-surface-card p-5";
+const card = "rounded-card bg-surface-card p-5";
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 const action = cx(
@@ -77,7 +77,7 @@ export default async function AddressesPage({ params, searchParams }: Props) {
               className={cx(
                 card,
                 "flex flex-col gap-2",
-                a.isDefault ? "border-brand-primary" : "border-line-default",
+                a.isDefault ? "border-2 border-brand-primary" : "border border-line-default",
               )}
             >
               <p className="flex flex-wrap gap-2">
@@ -128,8 +128,9 @@ export default async function AddressesPage({ params, searchParams }: Props) {
           <li>
             <a
               href={`${base}?add=1`}
+              data-testid="add-address"
               className={cx(
-                "flex h-full min-h-32 flex-col items-center justify-center gap-2 rounded-card border border-dashed border-line-strong p-5 text-body font-semibold text-brand-primary-text hover:bg-surface-card",
+                "flex h-address-add w-full max-w-100 flex-col items-center justify-center gap-2 rounded-card border border-dashed border-line-strong p-5 text-body font-semibold text-brand-primary-text hover:bg-surface-card",
                 focus,
               )}
             >
@@ -143,7 +144,7 @@ export default async function AddressesPage({ params, searchParams }: Props) {
       {adding || editing ? (
         <section
           aria-labelledby="address-form"
-          className={cx(card, "flex flex-col gap-4 border-line-default")}
+          className={cx(card, "flex flex-col gap-4 border border-line-default")}
         >
           <h2 id="address-form" className="text-h3 text-fg-primary">
             {editing ? t("editAddress") : t("addAddress")}

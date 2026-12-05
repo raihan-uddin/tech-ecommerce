@@ -122,6 +122,10 @@ export function tailwindCss(): string {
     // 404 search (252:60051): 520 wide, 50 tall including the border.
     ["--container-search", rem(520)],
     ["--spacing-field", rem(50)],
+    // Add-address tile height (F-35 252:54902). 170 px is off the 4 px grid. Width is spacing 100.
+    ["--spacing-address-add", rem(170)],
+    // Step pitch on the order tracking timeline (F-27 252:50857). 66 px is off the 4 px grid.
+    ["--spacing-track-step", rem(66)],
   ];
   return (
     HEADER("Tailwind v4 theme") +
