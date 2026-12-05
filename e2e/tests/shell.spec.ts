@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { axeViolations } from "./helpers.ts";
 
 // Storefront shell smoke (#129 #131-#134): header, mega menu, mobile menu, bottom bar, footer.
 // Runs against E2E_BASE_URL. With E2E_MOCK=1 the storefront talks to e2e/mock/store-api.ts and
@@ -129,7 +130,9 @@ test.describe("desktop", () => {
     const panel = item.locator("[data-mega-panel]");
     await expect(panel).toBeVisible();
 
-    // Every link with a count: the number is hidden from the name, which says what it counts.
+    // Every link with a count: the bare number is hidden from the name, which reads
+    // "<label>, N products". The words are a visually hidden span, and a browser may put a space
+    // between two boxes of text ("IP Camera , 30 products"): the same to a screen reader.
     const counted = panel.locator("a:has([data-mega-count])");
     const n = await counted.count();
     expect(n).toBeGreaterThan(1);
@@ -138,9 +141,12 @@ test.describe("desktop", () => {
       const label = (await link.locator("span").first().innerText()).trim();
       const count = (await link.locator("[data-mega-count]").innerText()).trim();
       await expect(link.locator("[data-mega-count]")).toHaveAttribute("aria-hidden", "true");
-      await expect(link).toHaveAccessibleName(`${label}, ${count} products`);
+      const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      await expect(link).toHaveAccessibleName(new RegExp(`^${escaped} ?, ${count} products$`));
     }
-    await expect(panel.getByRole("link", { name: "IP Camera, 30 products" })).toBeVisible();
+    await expect(panel.getByRole("link", { name: /^IP Camera ?, 30 products$/ })).toBeVisible();
+    // axe with the panel open: names, roles and label-in-name of everything in it.
+    expect(await axeViolations(page)).toEqual([]);
 
     // Figma density (252:44873): 14/20 links 30 px apart, the count 6 px after its label.
     const m = await panel
@@ -256,7 +262,8 @@ test.describe("desktop", () => {
     await expect(bnPanel).toBeVisible();
     await expect(bnPanel.getByText("জনপ্রিয় ব্র্যান্ড")).toBeVisible();
     await expect(bnPanel.locator("[data-mega-footer]")).toContainText("5টি ব্র্যান্ডের 30টি পণ্য");
-    await expect(bnPanel.getByRole("link", { name: "IP Camera, 30টি পণ্য" })).toBeVisible();
+    await expect(bnPanel.getByRole("link", { name: /^IP Camera ?, 30টি পণ্য$/ })).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
