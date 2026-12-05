@@ -235,8 +235,15 @@ test("product tabs: first tab server-rendered, tabs switch by click and arrow ke
   const region = page.getByRole("region", { name: "Featured Products" });
   const tabs = region.getByRole("tab");
   // Figma 198:217 (issue 881): "All", then the first five categories of the category strip that
-  // have products (only four of the mock's strip categories have any).
-  await expect(tabs).toHaveText(["All", "CCTV Camera", "IP Camera", "Recorder (NVR / DVR)", "NVR"]);
+  // have products (the mock's fifth is the sub-category of its one cable).
+  await expect(tabs).toHaveText([
+    "All",
+    "CCTV Camera",
+    "IP Camera",
+    "Recorder (NVR / DVR)",
+    "NVR",
+    "Cable & Connectors",
+  ]);
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
   await expect(region.getByText("Hand-picked by our experts this week")).toBeVisible();
   // A category tab: its products, and a link to the whole category.
@@ -254,6 +261,106 @@ test("product tabs: first tab server-rendered, tabs switch by click and arrow ke
   ).toHaveAttribute("href", "/cctv-camera");
 });
 
+// Figma 198:230: five 232 px columns under the heading, whatever the tab. A tab with few products
+// (the mock's cable tab has one, with a short title) shows fewer cards in the same columns: the
+// grid never shrinks to its cards' text and moves to the centre.
+test("product tabs: the grid keeps its left edge, width and columns on every tab", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock || isMobile, "desktop and tablet tabs");
+  for (const path of ["/", "/bn"]) {
+    for (const width of [1440, 1024, 834]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      const region = page.locator("section[aria-labelledby=home-featured]");
+      const heading = await region.getByRole("heading", { level: 2 }).boundingBox();
+      const tabs = region.getByRole("tab");
+      const grids: { left: number; width: number; card: number; cards: number }[] = [];
+      for (let i = 0; i < (await tabs.count()); i++) {
+        await tabs.nth(i).click();
+        await expect(tabs.nth(i)).toHaveAttribute("aria-selected", "true");
+        grids.push(
+          await region
+            .getByTestId("product-grid")
+            .filter({ visible: true })
+            .evaluate((grid) => {
+              const box = grid.getBoundingClientRect();
+              return {
+                left: box.left,
+                width: box.width,
+                card: grid.firstElementChild!.getBoundingClientRect().width,
+                cards: grid.childElementCount,
+              };
+            }),
+        );
+      }
+      // The short tab is among them: otherwise this proves nothing.
+      expect(Math.min(...grids.map((g) => g.cards)), `${path} at ${width}`).toBe(1);
+      for (const g of grids) {
+        expect(g.left, `left edge, ${path} at ${width}`).toBeCloseTo(heading!.x, 0);
+        expect(g.left, `left edge, ${path} at ${width}`).toBeCloseTo(grids[0]!.left, 1);
+        expect(g.width, `grid width, ${path} at ${width}`).toBeCloseTo(grids[0]!.width, 1);
+        expect(g.card, `card width, ${path} at ${width}`).toBeCloseTo(grids[0]!.card, 1);
+      }
+    }
+  }
+});
+
+// Figma 198:231 and S-01 235:9416: price, stock line and action at the same height in every card
+// of a row. Cards without a button (call for price, out of stock) or without a stock line keep
+// the place empty instead of letting the price drop.
+test("product cards: price, stock line and action line up across each row", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock || isMobile, "the phone card has no stock line for in-stock products");
+  for (const path of ["/", "/bn"]) {
+    for (const width of [1440, 1024, 834]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      const region = page.locator("section[aria-labelledby=home-featured]");
+      const tabs = region.getByRole("tab");
+      let without = 0;
+      for (let i = 0; i < (await tabs.count()); i++) {
+        await tabs.nth(i).click();
+        await expect(tabs.nth(i)).toHaveAttribute("aria-selected", "true");
+        const cards = await region
+          .getByTestId("product-grid")
+          .filter({ visible: true })
+          .getByRole("article")
+          .evaluateAll((els) =>
+            els.map((card) => {
+              const top = card.getBoundingClientRect().top;
+              const y = (e: Element | null | undefined) =>
+                e ? Math.round(e.getBoundingClientRect().top - top) : null;
+              const action = card.querySelector(":scope > div:last-child :is(button, a)");
+              return {
+                row: Math.round(top),
+                // The price block is the last element before the action's place.
+                price: y(card.querySelector(":scope > div:nth-last-child(2)")),
+                stock: y(card.querySelector("span[data-stock]")),
+                action: y(action),
+              };
+            }),
+          );
+        without += cards.filter((c) => c.action === null).length;
+        for (const row of new Set(cards.map((c) => c.row))) {
+          const inRow = cards.filter((c) => c.row === row);
+          for (const key of ["price", "stock", "action"] as const) {
+            const tops = new Set(inRow.map((c) => c[key]).filter((v) => v !== null));
+            expect(tops.size, `${key} tops ${[...tops]}, ${path} at ${width}, tab ${i}`).toBe(
+              inRow.some((c) => c[key] !== null) ? 1 : 0,
+            );
+          }
+        }
+      }
+      // Cards without a button were among them.
+      expect(without, `${path} at ${width}`).toBeGreaterThan(0);
+    }
+  }
+});
+
 test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)", async ({
   page,
   isMobile,
@@ -265,19 +372,22 @@ test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)"
   // The e2e build is a client that installs; a client without installation gets no such item.
   await expect(strip.getByText("Installation", { exact: true })).toBeVisible();
   if (mock) {
-    // Figma 198:91 (issue 880): five items; free delivery over the shop's threshold (৳5,000 in the mock).
+    // Figma 198:91 (issue 880): five items. The mock has free_over ৳5,000, but the strip makes no
+    // free-delivery promise until checkout waives the fee (issue 964).
     await expect(strip.getByRole("listitem")).toHaveText([
-      "Free DeliveryOn orders over ৳5,000",
+      "Nationwide DeliveryCourier delivery to every district",
       "Genuine ProductsOfficial brand warranty",
       "InstallationBy trained technicians",
       "7-Day ReplacementHassle-free returns",
       "Free site surveyDhaka city & nearby",
     ]);
   }
+  await expect(page.getByText(/Free Delivery/i)).toHaveCount(0);
   await page.goto("/bn");
   await expect(
     page.getByRole("region", { name: "আমাদের সেবা" }).getByText("ইনস্টলেশন"),
   ).toBeVisible();
+  await expect(page.getByText("ফ্রি ডেলিভারি")).toHaveCount(0);
 });
 
 test("promo banners (issue 882): 180 high, one-line button, 140 px photo circle", async ({
@@ -346,4 +456,76 @@ test("phone home (TM-01, issue 893): four featured cards, no chips, trust strip 
   const cards = featured.getByTestId("product-grid").first().locator(":scope > li");
   await expect(cards.filter({ visible: true })).toHaveCount(4);
   await expect(page.getByRole("region", { name: "Popular picks" })).toBeHidden();
+});
+
+test("home static sections (issue 883): guided shopping, top brands, showroom, about + FAQ, WhatsApp (EN and /bn)", async ({
+  page,
+  request,
+}) => {
+  test.skip(!mock, "needs catalogue and business settings (E2E_MOCK=1)");
+  for (const [prefix, labels] of [
+    [
+      "",
+      {
+        place: "Shop by place",
+        need: "Shop by need",
+        brands: "Top Brands",
+        showroom: "Visit our showroom",
+        faq: "Frequently asked questions",
+        whatsapp: "Chat with us on WhatsApp",
+      },
+    ],
+    [
+      "/bn",
+      {
+        place: "জায়গা অনুযায়ী কিনুন",
+        need: "প্রয়োজন অনুযায়ী কিনুন",
+        brands: "শীর্ষ ব্র্যান্ড",
+        showroom: "আমাদের শোরুমে আসুন",
+        faq: "সাধারণ জিজ্ঞাসা",
+        whatsapp: "হোয়াটসঅ্যাপে যোগাযোগ করুন",
+      },
+    ],
+  ] as const) {
+    await page.goto(prefix || "/");
+
+    // Shop by place is not in this client's config (no place landing pages yet): no row.
+    // Shop by need (5 tiles) links to existing categories.
+    const need = page.getByRole("region", { name: labels.need });
+    await expect(need.getByRole("listitem")).toHaveCount(5);
+    await expect(page.getByRole("region", { name: labels.place })).toHaveCount(0);
+
+    // Top Brands: active brands with products, every link resolves to 200.
+    const brands = page.getByRole("region", { name: labels.brands });
+    await expect(brands.getByRole("listitem")).toHaveCount(5);
+    const brandHref = await brands.getByRole("link").first().getAttribute("href");
+    expect(brandHref).toMatch(new RegExp(`^${prefix}/brand/[a-z0-9-]+$`));
+    expect((await request.get(brandHref!)).status()).toBe(200);
+
+    // Visit our showroom: business details from settings (no fake ratings).
+    const showroom = page.getByRole("region", { name: labels.showroom });
+    await expect(showroom).toContainText("01700-000000");
+    await expect(showroom.getByRole("article")).toHaveCount(3);
+
+    // About + FAQ: 4-question accordion that opens on click.
+    const faqHeading = page.getByRole("heading", { name: labels.faq });
+    await expect(faqHeading).toBeVisible();
+    const faqBlock = faqHeading.locator("xpath=ancestor::section[1]");
+    const questions = faqBlock.locator("details");
+    await expect(questions).toHaveCount(4);
+    await expect(questions.first()).not.toHaveAttribute("open", "");
+    await questions.first().locator("summary").click();
+    await expect(questions.first()).toHaveAttribute("open", "");
+
+    // WhatsApp float from settings.
+    const wa = page.getByRole("link", { name: labels.whatsapp });
+    await expect(wa).toBeVisible();
+    await expect(wa).toHaveAttribute("href", "https://wa.me/8801700000000");
+
+    // No horizontal overflow.
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow).toBe(false);
+  }
 });
