@@ -128,11 +128,72 @@ test("footer: business details come from settings; empty legal ids are hidden", 
     "CODCash on Delivery",
     "Pay at showroom",
   ]);
-  await expect(footer.getByText("Card & EMI payments secured by SSLCOMMERZ")).toBeVisible();
+  // The gateway name is the one in settings; the shop offers no EMI, so the line never says so.
+  await expect(footer.getByText(/payments secured by/)).toHaveText(
+    "Card payments secured by SSLCOMMERZ",
+  );
   // Social links are round buttons named after the network (Figma 3:219).
   await expect(
     footer.getByRole("list", { name: "Follow us" }).getByRole("link", { name: "Facebook" }),
   ).toHaveAttribute("href", "https://facebook.example.com/sample");
+});
+
+// Owner bug, 5 Dec (Figma Bottom Bar 3:273): legal block left, payment block right, 132 px tall.
+test("footer bottom bar: legal ids in one dotted row, 60x34 marks, secured line", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock, "needs settings (E2E_MOCK=1)");
+  test.skip(isMobile, "desktop bar; phones stack the two blocks");
+  await page.goto("/");
+  const bar = page.locator("footer > div").last();
+  expect((await bar.boundingBox())!.height).toBe(132);
+  const legal = bar.getByRole("definition");
+  await expect(legal).toHaveText(["TRAD/0000", "000000000000", "DBID-0000"]);
+  // One row, each id 24 px after the one before (a middle dot with 10 px either side).
+  const ids = await bar
+    .locator("dl > div")
+    .evaluateAll((els) =>
+      els.map((e) =>
+        [e.querySelector("dt")!, e.querySelector("dd")!].map((x) =>
+          x.getBoundingClientRect().toJSON(),
+        ),
+      ),
+    );
+  for (const [i, [dt, dd]] of ids.entries()) {
+    expect(dt.top).toBe(ids[0]![0].top);
+    if (i) expect(Math.round(dt.left - ids[i - 1]![1].right)).toBe(24);
+    expect(dd.left).toBeGreaterThan(dt.left);
+  }
+  expect(
+    await bar
+      .locator("dl > div")
+      .nth(1)
+      .evaluate((e) => getComputedStyle(e, "::before").content),
+  ).toBe('"·"');
+  // The first id starts at the copyright line's left edge: its own dot is clipped away.
+  const copyright = await bar.getByText(/All rights reserved/).boundingBox();
+  expect(ids[0]![0].left).toBe(copyright!.x);
+  // Payment marks: 34 px tall on one row, right-aligned with "We accept" and the secured line.
+  const marks = bar.getByText("We accept").locator("xpath=following-sibling::ul[1]/li");
+  const boxes = await marks.evaluateAll((els) =>
+    els.map((e) => e.getBoundingClientRect().toJSON()),
+  );
+  expect(boxes.every((b) => b.height === 34 && b.top === boxes[0].top)).toBe(true);
+  // Mastercard is its two discs in a 52 px mark (3:285), named for screen readers.
+  const mastercard = await marks.filter({ hasText: "Mastercard" }).boundingBox();
+  expect(mastercard!.width).toBe(52);
+  const secured = await bar.getByText("Card payments secured by SSLCOMMERZ").boundingBox();
+  const accept = await bar.getByText("We accept").boundingBox();
+  const right = boxes.at(-1).right;
+  expect(Math.round(secured!.x + secured!.width)).toBe(Math.round(right));
+  expect(Math.round(accept!.x + accept!.width)).toBe(Math.round(right));
+  expect(copyright!.x + copyright!.width).toBeLessThan(boxes[0].left);
+
+  await page.goto("/bn");
+  await expect(page.locator("footer").getByText(/দ্বারা সুরক্ষিত/)).toHaveText(
+    "কার্ড পেমেন্ট SSLCOMMERZ দ্বারা সুরক্ষিত",
+  );
 });
 
 test("tablet header (TT-01, issue 894): dark bar with inline search, category row, no bottom bar", async ({
