@@ -6,14 +6,18 @@ import {
   IconLogout,
   IconMapPin,
   IconPackage,
+  IconTruck,
   IconUser,
 } from "@technova/ui/icons";
 import type { HttpTypes } from "@medusajs/types";
 import type { Locale } from "next-intl";
+import { unstable_rethrow } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { signOut } from "../../lib/actions/auth.ts";
+import { listOrders } from "../../lib/account.ts";
 import { href } from "../../lib/catalog/categories.ts";
+import { isActive, type OrderRow } from "../../lib/orders.ts";
 import { routes } from "../../lib/routes.ts";
 
 // Account area frame (#220, #224): breadcrumb, side menu on desktop (F-25 sidebar 252:49782),
@@ -26,9 +30,10 @@ export type AccountSection = "dashboard" | "orders" | "addresses" | "profile";
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
-const SECTIONS = [
+const ITEMS = [
   { id: "dashboard", path: routes.account, Icon: IconHome },
   { id: "orders", path: routes.accountOrders, Icon: IconPackage },
+  { id: "track", path: routes.trackOrder, Icon: IconTruck },
   { id: "addresses", path: routes.accountAddresses, Icon: IconMapPin },
   { id: "profile", path: routes.accountProfile, Icon: IconUser },
 ] as const;
@@ -71,34 +76,38 @@ export async function AccountMenu({
   locale,
   active,
   variant,
+  activeCount = 0,
   className,
 }: {
   locale: Locale;
   active?: AccountSection;
   variant: "side" | "tabs" | "list";
+  /** Orders in progress, for the "N active" badge on My Orders (none at 0). From `activeOrderCount`. */
+  activeCount?: number;
   className?: string;
 }) {
-  const [t, tAuth] = await Promise.all([
-    getTranslations({ locale, namespace: "account" }),
-    getTranslations({ locale, namespace: "auth" }),
-  ]);
+  const t = await getTranslations({ locale, namespace: "account" });
   const list = variant === "list";
   const tabs = variant === "tabs";
   const row = cx(
     "flex items-center border text-body font-medium",
-    tabs ? "min-h-10 rounded-full px-4" : "w-full gap-3 rounded-md border-transparent px-3 py-2.5",
-    list && "min-h-11",
+    tabs
+      ? "h-9 rounded-full px-4"
+      : list
+        ? "min-h-11 w-full gap-3 rounded-md border-transparent px-3"
+        : "h-10 w-full gap-3 rounded-md border-transparent px-3",
     focus,
   );
   const idle = tabs
     ? "border-line-default bg-surface-card hover:border-brand-primary"
     : "hover:bg-surface-page";
   const chevron = list ? <IconChevronRight size={16} className="text-fg-muted" /> : null;
+  const label = (id: (typeof ITEMS)[number]["id"]) => (id === "track" ? t("trackOrder") : t(id));
   return (
     <nav aria-label={t("nav")} className={className}>
       <ul className={tabs ? "flex flex-wrap gap-2" : "flex flex-col gap-0.5"}>
-        {/* The phone list is shown on the dashboard itself. */}
-        {SECTIONS.filter((s) => !list || s.id !== "dashboard").map(({ id, path, Icon }) => (
+        {/* The phone list is shown on the dashboard itself, so it skips that row. */}
+        {ITEMS.filter((item) => !list || item.id !== "dashboard").map(({ id, path, Icon }) => (
           <li key={id}>
             <a
               href={href(path, locale)}
@@ -113,24 +122,63 @@ export async function AccountMenu({
               )}
             >
               {tabs ? null : <Icon size={18} />}
-              <span className="flex-1">{t(id)}</span>
+              <span className="flex-1">{label(id)}</span>
+              {id === "orders" && activeCount > 0 && !tabs ? (
+                <span className="rounded-badge bg-brand-accent px-1.5 text-caption font-semibold text-brand-on-accent">
+                  {t("activeCount", { count: activeCount })}
+                </span>
+              ) : null}
               {chevron}
             </a>
           </li>
         ))}
-        <li>
-          <form action={signOut}>
-            <input type="hidden" name="next" value={href(routes.home, locale)} />
-            <button type="submit" className={cx(row, "text-left text-status-danger-text", idle)}>
-              {tabs ? null : <IconLogout size={18} />}
-              <span className="flex-1">{tAuth("signOut")}</span>
-              {chevron}
-            </button>
-          </form>
-        </li>
+        {tabs ? null : (
+          <li>
+            <form action={signOut}>
+              <input type="hidden" name="next" value={href(routes.home, locale)} />
+              <button type="submit" className={cx(row, "text-left text-status-danger-text", idle)}>
+                <IconLogout size={18} />
+                <span className="flex-1">{t("logOut")}</span>
+                {chevron}
+              </button>
+            </form>
+          </li>
+        )}
       </ul>
+      {tabs ? (
+        <form action={signOut} className="mt-2">
+          <input type="hidden" name="next" value={href(routes.home, locale)} />
+          <button
+            type="submit"
+            className={cx(
+              "inline-flex min-h-11 items-center text-body font-semibold text-status-danger-text",
+              focus,
+            )}
+          >
+            {t("logOut")}
+          </button>
+        </form>
+      ) : null}
     </nav>
   );
+}
+
+/**
+ * Orders in progress for the menu badge. Pages that already loaded the list pass it (no second
+ * fetch); otherwise it is read once here. A failure only hides the badge: it never fails the page.
+ */
+export async function activeOrderCount(
+  locale: Locale,
+  orders?: readonly OrderRow[],
+): Promise<number> {
+  try {
+    const list = orders ?? (await listOrders(locale, routes.account));
+    return list.filter((order) => isActive(order.status)).length;
+  } catch (err) {
+    unstable_rethrow(err);
+    console.error("account menu: active order count failed", err);
+    return 0;
+  }
 }
 
 export async function AccountShell({
@@ -138,6 +186,8 @@ export async function AccountShell({
   customer,
   active,
   crumbs = [],
+  lead,
+  orders,
   children,
 }: {
   locale: Locale;
@@ -145,16 +195,21 @@ export async function AccountShell({
   active: AccountSection;
   /** Breadcrumb items after "My account" on pages below a section, e.g. one order. */
   crumbs?: { label: string; href?: string }[];
+  /** Page title, rendered above the tablet pills and beside the sidebar. */
+  lead?: ReactNode;
+  /** The customer's orders when the page has loaded them, for the menu badge. */
+  orders?: readonly OrderRow[];
   children: ReactNode;
 }) {
-  const [t, tAuth, tCommon, tCategory] = await Promise.all([
+  const [t, tAuth, tCommon, tCategory, activeCount] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "auth" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
+    activeOrderCount(locale, orders),
   ]);
-  const home = active === "dashboard" && !crumbs.length;
-  const trail = home ? [] : crumbs.length ? crumbs : [{ label: t(active) }];
+  const onDashboard = active === "dashboard" && !crumbs.length;
+  const trail = crumbs.length ? crumbs : [{ label: t(active) }];
   // Phones: one step up (the section's list from a detail page, else the dashboard menu).
   const up = crumbs.find((c) => c.href) ?? {
     label: tAuth("accountTitle"),
@@ -163,17 +218,15 @@ export async function AccountShell({
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-5 px-gutter pt-5 pb-20">
       <Breadcrumb
-        className="max-md:hidden"
+        className="max-lg:hidden"
         label={tCategory("breadcrumb")}
         items={[
           { label: tCommon("home"), href: href(routes.home, locale) },
-          home
-            ? { label: tAuth("accountTitle") }
-            : { label: tAuth("accountTitle"), href: href(routes.account, locale) },
+          { label: tAuth("accountTitle"), href: href(routes.account, locale) },
           ...trail,
         ]}
       />
-      {home ? null : (
+      {onDashboard ? null : (
         <a
           href={up.href}
           className={cx(
@@ -185,12 +238,6 @@ export async function AccountShell({
           {up.label}
         </a>
       )}
-      <AccountMenu
-        locale={locale}
-        active={active}
-        variant="tabs"
-        className="max-md:hidden lg:hidden"
-      />
       <div className="flex items-start gap-6">
         <aside className="flex w-70 shrink-0 flex-col gap-0.5 rounded-card border border-line-default bg-surface-card p-3 max-lg:hidden">
           <div className="flex items-center gap-3 px-2 py-3">
@@ -199,13 +246,24 @@ export async function AccountShell({
               <span className="truncate text-body font-semibold text-fg-primary">
                 {customerName(customer)}
               </span>
+              {/* Phone until a loyalty tier exists. No invented membership line. */}
               <span className="text-caption tabular-nums text-fg-secondary">{customer.phone}</span>
             </p>
           </div>
           <hr className="border-line-default" />
-          <AccountMenu locale={locale} active={active} variant="side" />
+          <AccountMenu locale={locale} active={active} variant="side" activeCount={activeCount} />
         </aside>
-        <div className="flex min-w-0 flex-1 flex-col gap-5">{children}</div>
+        <div className="flex min-w-0 flex-1 flex-col gap-5">
+          {lead}
+          <AccountMenu
+            locale={locale}
+            active={active}
+            variant="tabs"
+            activeCount={activeCount}
+            className="max-md:hidden lg:hidden"
+          />
+          {children}
+        </div>
       </div>
     </main>
   );

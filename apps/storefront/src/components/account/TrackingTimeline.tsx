@@ -1,6 +1,7 @@
 import { cx } from "@technova/ui";
 import { IconCheck } from "@technova/ui/icons";
 import { useTranslations, type Locale } from "next-intl";
+import type { ReactNode } from "react";
 import {
   formatDateTime,
   type OrderStatus,
@@ -23,45 +24,99 @@ export function TrackingTimeline({
   status,
   pickup,
   locale,
+  title,
 }: {
   steps: TimelineStep[];
   shipments: Shipment[];
   status: OrderStatus;
   pickup: boolean;
   locale: Locale;
+  /** Card heading. The courier line sits on its right (F-27). Omit on the guest lookup. */
+  title?: ReactNode;
 }) {
   const t = useTranslations("account");
+  const rows = shipments.filter((s) => s.courier || s.tracking_number || s.tracking_url);
   return (
-    <>
+    <div className="flex flex-col gap-4">
+      {title || rows.length ? (
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          {title}
+          {rows.length ? (
+            <ul
+              aria-label={t("shipments")}
+              className="ml-auto flex min-w-0 flex-col items-end gap-1"
+            >
+              {rows.map((s, i) => {
+                const line = [
+                  s.courier ? t("courier", { name: s.courier }) : null,
+                  s.tracking_number ? t("trackingNumber", { number: s.tracking_number }) : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                return (
+                  <li
+                    key={i}
+                    data-testid="shipment"
+                    className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-right text-body text-fg-secondary"
+                  >
+                    {line ? <span>{line}</span> : null}
+                    {s.tracking_url ? (
+                      <a
+                        href={s.tracking_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={cx(
+                          "rounded-xs font-semibold text-brand-primary-text underline",
+                          focus,
+                        )}
+                      >
+                        {t("trackOnCourier")}
+                        <span className="sr-only"> ({t("newTab")})</span>
+                      </a>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
       <ol className="flex flex-col">
         {steps.map((s, i) => (
           <li
             key={s.key}
             data-testid="timeline-step"
             data-done={s.done}
-            className="relative flex gap-3.5 pb-5 last:pb-0"
+            className={cx("flex gap-3.5", i < steps.length - 1 && "min-h-track-step")}
           >
-            {i < steps.length - 1 ? (
+            <span className="flex w-3.5 shrink-0 flex-col items-center md:w-6">
               <span
                 aria-hidden
                 className={cx(
-                  "absolute top-6 bottom-0 left-3 w-0.5 -translate-x-1/2",
-                  steps[i + 1]!.done ? "bg-status-success" : "bg-line-default",
+                  "flex size-3.5 shrink-0 items-center justify-center rounded-full md:size-6",
+                  s.done
+                    ? "bg-status-success text-status-on-success"
+                    : "border border-line-strong bg-surface-page",
                 )}
-              />
-            ) : null}
-            <span
-              aria-hidden
-              className={cx(
-                "flex size-6 shrink-0 items-center justify-center rounded-full",
-                s.done
-                  ? "bg-status-success text-status-on-success"
-                  : "border border-line-strong bg-surface-page",
-              )}
-            >
-              {s.done ? <IconCheck size={16} /> : null}
+              >
+                {s.done ? (
+                  <>
+                    <IconCheck size={12} className="md:hidden" />
+                    <IconCheck size={16} className="hidden md:block" />
+                  </>
+                ) : null}
+              </span>
+              {i < steps.length - 1 ? (
+                <span
+                  aria-hidden
+                  className={cx(
+                    "w-0.5 flex-1",
+                    steps[i + 1]!.done ? "bg-status-success" : "bg-line-default",
+                  )}
+                />
+              ) : null}
             </span>
-            <p className="flex flex-col gap-0.5">
+            <p className="flex min-w-0 flex-col gap-0.5">
               <span
                 className={cx(
                   "text-body font-semibold",
@@ -81,45 +136,11 @@ export function TrackingTimeline({
         ))}
       </ol>
 
-      {shipments.length ? (
-        <ul
-          aria-label={t("shipments")}
-          className="flex flex-col gap-3 border-t border-line-default pt-4"
-        >
-          {shipments.map((s, i) => (
-            <li
-              key={i}
-              data-testid="shipment"
-              className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-fg-primary"
-            >
-              {s.courier ? <span>{t("courier", { name: s.courier })}</span> : null}
-              {s.tracking_number ? (
-                <span className="font-semibold tabular-nums">
-                  {t("trackingNumber", { number: s.tracking_number })}
-                </span>
-              ) : null}
-              {s.tracking_url ? (
-                <a
-                  href={s.tracking_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={cx(
-                    "rounded-xs font-semibold text-brand-primary-text underline",
-                    focus,
-                  )}
-                >
-                  {t("trackOnCourier")}
-                  <span className="sr-only"> ({t("newTab")})</span>
-                </a>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : status === "cancelled" || status === "delivered" ? null : (
-        <p className="border-t border-line-default pt-4 text-body text-fg-secondary">
+      {shipments.length || status === "cancelled" || status === "delivered" ? null : (
+        <p className="text-body text-fg-secondary">
           {pickup ? t("pickupNote") : t("noShipmentYet")}
         </p>
       )}
-    </>
+    </div>
   );
 }

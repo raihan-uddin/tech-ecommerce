@@ -67,7 +67,13 @@ export const MAX_ORDERS = 200;
 export const listOrders = cache(async (locale: Locale, path: string): Promise<OrderRow[]> => {
   const { orders } = await signedIn(locale, path, async () =>
     medusa().store.order.list(
-      { limit: MAX_ORDERS, order: "-created_at", fields: "+fulfillment_status,*items" },
+      {
+        limit: MAX_ORDERS,
+        order: "-created_at",
+        // payment_collections.payments is on Medusa's allowed list for store orders
+        // (allowedStoreOrderExtraFields); it is all the payment label needs (as paidOnline).
+        fields: "+fulfillment_status,*items,*payment_collections.payments",
+      },
       await backendClientHeaders(),
     ),
   );
@@ -107,6 +113,8 @@ export async function getOrderDetail(
         `/store/orders/${id}/tracking`,
         { method: "GET", headers },
       );
+      // The store endpoint returns `items.variant.product` (with metadata) by default, which
+      // carries the warranty months; no extra fields are requested.
       const { order } = await medusa().store.order.retrieve(id, {}, headers);
       return { order, tracking };
     } catch (err) {

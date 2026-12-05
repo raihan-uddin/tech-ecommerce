@@ -7,7 +7,7 @@ import { cx } from "./cx.ts";
  * "Add to Cart" on cards is primary); `secondary` = outlined; `ghost` = text.
  */
 export type ButtonVariant = "primary" | "accent" | "secondary" | "ghost";
-export type ButtonSize = "md" | "lg" | "cta" | "cta-sm";
+export type ButtonSize = "md" | "lg" | "cta" | "cta-sm" | "xl";
 
 interface CommonProps {
   variant?: ButtonVariant;
@@ -43,6 +43,9 @@ const sizes: Record<ButtonSize, string> = {
   lg: "min-h-12 rounded-button px-6 py-3.5 text-body",
   cta: "rounded-lg px-5 py-3.25 text-price-sm leading-5.25",
   "cta-sm": "rounded-lg px-5 py-3.25 text-body-sm",
+  // Auth submit (252:47619): 56 px, radius 14, 16 px label. The brand shadow is `shadow-auth` at
+  // the call site, so a secondary button at this size stays flat. `lg` stays 48 px.
+  xl: "min-h-14 rounded-tile px-6 text-body-lg",
 };
 
 export function buttonClasses({
