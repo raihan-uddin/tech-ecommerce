@@ -182,9 +182,15 @@ export const settings = {
     country: "BD",
     maps_url: "https://maps.example.com/sample",
   },
+  // One entry per day, as the admin form saves them (the footer joins equal neighbours).
   opening_hours: [
-    { day: "sat", open: "10:00", close: "20:00" },
-    { day: "fri", closed: true },
+    ...(["sat", "sun", "mon", "tue", "wed", "thu"] as const).map((day) => ({
+      day,
+      open: "10:00",
+      close: "20:00",
+      closed: false,
+    })),
+    { day: "fri", open: null, close: null, closed: true },
   ],
   support: {
     return_policy_summary: { en: "7-day replacement policy", bn: "7 দিনের রিপ্লেসমেন্ট পলিসি" },
