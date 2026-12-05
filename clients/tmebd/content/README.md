@@ -71,7 +71,7 @@ Not drafted here: a separate Store pickup page. Pickup is covered on the Deliver
 
 ## Policy summary (`privacy`, `terms`, `delivery`, `warranty`, `how-to-buy`)
 
-A section titled exactly `## In short` (English) or `## সংক্ষেপে` (Bangla), with `-` bullets, is shown in the blue summary box under the title. A line `Last updated: …` or `সর্বশেষ আপডেট: …` is shown as the caption under the title. Both are removed from the article body. Other pages do not use them.
+A section titled exactly `## In short` (English) or `## সংক্ষেপে` (Bangla), with `-` bullets, is shown in the blue summary box under the title. Summary bullets are plain text only. A line `Last updated: …` or `সর্বশেষ আপডেট: …` is shown as the caption under the title. Both are removed from the article body. Other pages do not use them.
 
 ## FAQ format (`faq.<locale>.md`, issues 527 and 249)
 
