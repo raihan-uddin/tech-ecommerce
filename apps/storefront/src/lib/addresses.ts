@@ -113,13 +113,21 @@ export interface SavedAddress {
   province: string;
 }
 
+/**
+ * `address_name` is the label we store (`home`, `office`, `other`). Match without case or
+ * surrounding space, so a value saved as Home or Office still shows that label.
+ */
+export function addressLabel(name: string | null | undefined): AddressLabel {
+  const key = (name ?? "").trim().toLowerCase();
+  return ADDRESS_LABELS.includes(key as AddressLabel) ? (key as AddressLabel) : "other";
+}
+
 export function toSavedAddress(a: SavedAddressSource): SavedAddress {
   const division = BD_DIVISIONS.find((d) => d.en === a.province);
   const district = division?.districts.find((d) => d.en === a.city);
-  const label = (a.address_name ?? "") as AddressLabel;
   return {
     id: a.id,
-    label: ADDRESS_LABELS.includes(label) ? label : "other",
+    label: addressLabel(a.address_name),
     isDefault: !!a.is_default_shipping,
     name: [a.first_name, a.last_name].filter(Boolean).join(" "),
     phone: a.phone ?? "",

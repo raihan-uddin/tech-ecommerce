@@ -11,8 +11,9 @@ import { routes } from "../../../../lib/routes.ts";
 // Profile and security /account/profile (#223; F-36 252:55413, no mobile frame: one column on
 // phones). At launch: the name can be changed; the mobile number is the login and is read-only;
 // the email is read-only too (the Store API has no way for a customer to change it); the password
-// is changed through the emailed single-use link. Photo, date of birth, two-step verification,
-// connected accounts, sessions, preferences and delete account are not available at launch.
+// is changed through the emailed single-use link. The store customer has no password-changed
+// time, so the row does not show one. Photo, date of birth, two-step verification, connected
+// accounts, sessions, preferences and delete account are not available at launch.
 
 type Props = PageProps<"/[locale]/account/profile">;
 
@@ -56,13 +57,14 @@ export default async function ProfilePage({ params, searchParams }: Props) {
           <h2 id="security" className="text-h3 text-fg-primary">
             {t("security")}
           </h2>
-          <div className="flex flex-col gap-1">
-            <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
-            <p className="max-w-prose text-body text-fg-secondary">
-              {email ? t("passwordText", { email }) : t("passwordNoEmail")}
-            </p>
-          </div>
-          {email ? <PasswordLinkForm locale={locale} email={email} /> : null}
+          {email ? (
+            <PasswordLinkForm locale={locale} email={email} />
+          ) : (
+            <div className="flex flex-col gap-1">
+              <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
+              <p className="text-body text-fg-secondary">{t("passwordNoEmail")}</p>
+            </div>
+          )}
         </section>
       </NextIntlClientProvider>
     </AccountShell>
