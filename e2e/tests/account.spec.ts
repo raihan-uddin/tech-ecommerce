@@ -251,10 +251,8 @@ test("order detail: timeline, courier and tracking link once shipped, then deliv
   await main.getByRole("link", { name: `Details of order #${order.display_id}` }).click();
   await page.waitForURL((u) => u.pathname === `/account/orders/${order.id}`);
   await noindex(page);
-  await expect(main.getByRole("heading", { level: 1 })).toContainText(`Order #${order.display_id}`);
-  await expect(main.getByRole("heading", { level: 1 }).getByTestId("order-status")).toHaveText(
-    "Processing",
-  );
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(`Order #${order.display_id}`);
+  await expect(main.getByTestId("order-status")).toHaveText("Processing");
   const steps = main.getByTestId("timeline-step");
   await expect(steps).toHaveCount(3);
   await expect(steps.nth(0)).toContainText("Order placed");
@@ -263,6 +261,7 @@ test("order detail: timeline, courier and tracking link once shipped, then deliv
   await expect(steps.nth(1)).toHaveAttribute("data-done", "false");
   await expect(main.getByText(/tracking number appear here when your order ships/)).toBeVisible();
   await expect(main.getByTestId("order-item")).toHaveCount(2);
+  await expect(main.getByTestId("order-item").first()).toContainText("12 months warranty");
   await expect(main.getByTestId("order-total")).toHaveText(
     `৳${order.total.toLocaleString("en-IN")}`,
   );
@@ -285,9 +284,7 @@ test("order detail: timeline, courier and tracking link once shipped, then deliv
     ],
   });
   await page.reload();
-  await expect(main.getByRole("heading", { level: 1 }).getByTestId("order-status")).toHaveText(
-    "Shipped",
-  );
+  await expect(main.getByTestId("order-status")).toHaveText("Shipped");
   await expect(steps.nth(1)).toHaveAttribute("data-done", "true");
   // Dhaka time (UTC+6), Latin digits.
   await expect(steps.nth(1).locator("time")).toHaveText(/Dec 2, 3:05\sPM/i);
@@ -327,7 +324,7 @@ test("order detail: store pickup becomes ready; a cancelled order says so", asyn
   await staff(request, cancelled.id, { canceled: true });
   await signIn(page, phone, `/account/orders/${pickup.id}`);
   const main = page.locator("main");
-  const badge = main.getByRole("heading", { level: 1 }).getByTestId("order-status");
+  const badge = main.getByTestId("order-status");
   await expect(badge).toHaveText("Ready for pickup");
   const steps = main.getByTestId("timeline-step");
   await expect(steps.nth(1)).toContainText("Ready for pickup");
@@ -362,6 +359,38 @@ test("order detail: store pickup becomes ready; a cancelled order says so", asyn
   await page.goto(`/account/orders/${cancelled.id}`);
   await expect(badge).toHaveText("Cancelled");
   await expect(main.getByText(/This order was cancelled/)).toBeVisible();
+});
+
+test("order detail on phones: status banner and the sticky invoice and help bar (#923)", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "phone layout (M20)");
+  const phone = newPhone();
+  const token = await customer(request, phone);
+  const order = await placeOrder(request, token);
+  const cancelled = await placeOrder(request, token);
+  await staff(request, cancelled.id, { canceled: true });
+  await signIn(page, phone, `/account/orders/${order.id}`);
+  const main = page.locator("main");
+  await expect(main.getByTestId("status-banner")).toHaveText("We are preparing your order.");
+  const bar = main.getByTestId("order-actions");
+  await expect(bar).toBeVisible();
+  const invoice = bar.getByRole("link", { name: "Download invoice" });
+  await expect(invoice).toHaveAttribute(
+    "href",
+    `/api/account/orders/${order.id}/invoice?locale=en`,
+  );
+  const help = bar.getByRole("link", { name: "Get help" });
+  for (const link of [invoice, help]) {
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  // The header buttons are the desktop copy: one visible invoice link on phones.
+  await expect(main.getByRole("link", { name: "Download invoice" })).toHaveCount(1);
+
+  await page.goto(`/account/orders/${cancelled.id}`);
+  await expect(main.getByTestId("status-banner")).toHaveCount(0);
 });
 
 test("someone else's order is not found; signed out goes to login and back", async ({
@@ -433,7 +462,7 @@ test("/bn: dashboard, orders and order detail in Bangla with Latin digits", asyn
   await expect(card).toContainText(`৳${order.total.toLocaleString("en-IN")}`);
   await card.getByRole("link", { name: "বিস্তারিত" }).click();
   await page.waitForURL((u) => u.pathname === `/bn/account/orders/${order.id}`);
-  await expect(main.getByRole("heading", { level: 1 })).toContainText(`অর্ডার #${order.display_id}`);
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(`অর্ডার #${order.display_id}`);
   await expect(main.getByTestId("shipment")).toContainText("ট্র্যাকিং নম্বর: PX-1");
   // No Bangla digits anywhere on the page (owner decision).
   await expect(main).not.toContainText(/[০-৯]/);
@@ -691,7 +720,7 @@ test("order detail: Download invoice streams the customer's own PDF by page loca
   expect((await page.request.get(`/api/account/orders/${order.id}/invoice`)).status()).toBe(401);
 
   await signIn(page, phone, `/account/orders/${order.id}`);
-  const link = page.locator("main").getByRole("link", { name: "Download Invoice" });
+  const link = page.locator("main").getByRole("link", { name: "Download invoice" });
   await expect(link).toHaveAttribute("href", `/api/account/orders/${order.id}/invoice?locale=en`);
   const en = await page.request.get((await link.getAttribute("href"))!);
   expect(en.status()).toBe(200);

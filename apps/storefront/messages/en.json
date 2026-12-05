@@ -692,8 +692,8 @@
     "page": "Page",
     "orderTitle": "Order #{number}",
     "placedOn": "Placed on {date}",
-    "needHelp": "Need help?",
-    "downloadInvoice": "Download Invoice",
+    "needHelp": "Get help",
+    "downloadInvoice": "Download invoice",
     "cancelledNotice": "This order was cancelled. Call us if you did not expect this.",
     "tracking": "Shipment tracking",
     "step": {
