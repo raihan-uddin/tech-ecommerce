@@ -1,6 +1,27 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import type { Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
+
+/** The dashboard H1 for this hour in Asia/Dhaka. */
+export function accountGreeting(
+  name: string,
+  locale: "en" | "bn" = "en",
+  date = new Date(),
+): string {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Dhaka",
+      hour: "numeric",
+      hourCycle: "h23",
+    }).format(date),
+  );
+  if (locale === "bn") {
+    const part = hour < 12 ? "শুভ সকাল" : hour < 17 ? "শুভ বিকেল" : "শুভ সন্ধ্যা";
+    return `${part}, ${name} 👋`;
+  }
+  const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
+  return `Good ${part}, ${name} 👋`;
+}
 
 // Shared steps for the cart and checkout journeys (mock Store API).
 
@@ -18,6 +39,35 @@ export async function addFromProductPage(
   const drawer = page.getByRole("dialog");
   await drawer.waitFor();
   return drawer;
+}
+
+const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
+/** Test-only password for mock accounts (matches the 10+ characters with a digit rule). */
+const PASSWORD = `camera-${"pass"}1`;
+
+/** A customer ("Karim Ahmed") created straight on the mock Store API, and their session token. */
+export async function newCustomer(request: APIRequestContext, phone: string) {
+  const reg = await request.post(`${MOCK}/auth/customer/phonepass/register`, {
+    data: { phone, password: PASSWORD },
+  });
+  const { token: registration } = (await reg.json()) as { token: string };
+  await request.post(`${MOCK}/store/customers`, {
+    headers: { authorization: `Bearer ${registration}` },
+    data: { first_name: "Karim", last_name: "Ahmed" },
+  });
+  const login = await request.post(`${MOCK}/auth/customer/phonepass`, {
+    data: { identifier: phone, password: PASSWORD },
+  });
+  return ((await login.json()) as { token: string }).token;
+}
+
+/** Sign that customer in through the login page, landing on `next` (an English path). */
+export async function signIn(page: Page, phone: string, next: string) {
+  await page.goto(`/account/login?next=${encodeURIComponent(next)}`);
+  await page.getByRole("textbox", { name: "Mobile number" }).fill(phone);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === next);
 }
 
 // axe-core, run inside the page (page.evaluate is not subject to the site's CSP).

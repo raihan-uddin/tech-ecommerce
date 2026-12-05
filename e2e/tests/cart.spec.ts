@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { addFromProductPage } from "./helpers.ts";
 
 // Cart (#198-#202) on the mock Store API (E2E_MOCK=1). Products: i=2 Hikvision IPC2102-4MP in
@@ -58,6 +58,11 @@ test("drawer: Added line, linked title, stepper, remove, Continue shopping", asy
     "href",
     "/checkout",
   );
+  // No free-delivery strip until checkout waives the fee (#964), and no extra "Continue
+  // Shopping" button in the non-empty footer (#910).
+  await expect(drawer.getByTestId("free-delivery-strip")).toHaveCount(0);
+  await expect(drawer.getByText(/free delivery/i)).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Continue Shopping" })).toHaveCount(0);
   await expect(drawer.getByText("Added to your cart")).toHaveCount(0);
 
   await drawer.getByRole("button", { name: /^Remove / }).click();
@@ -181,6 +186,63 @@ test("empty cart for a new visitor", async ({ page }) => {
   await page.goto("/cart");
   await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Start Shopping" })).toHaveAttribute("href", "/");
+  // No wishlist button (wishlist does not exist yet) and no Recently Viewed before viewing products.
+  await expect(page.getByRole("link", { name: /Wishlist/i })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Recently Viewed" })).toHaveCount(0);
+});
+
+const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+/** The visitor's cookie choice (the suite's default is "denied"), set before the first page loads. */
+const consent = (page: Page, choice: "granted" | "denied") =>
+  page.addInitScript((c) => window.localStorage.setItem("tn_consent", c), choice);
+const recentCookie = async (page: Page) =>
+  (await page.context().cookies()).find((c) => c.name === "tn_recent");
+
+for (const c of [
+  { prefix: "", title: "Your cart is empty", recent: "Recently Viewed" },
+  { prefix: "/bn", title: "আপনার কার্ট খালি", recent: "সম্প্রতি দেখা পণ্য" },
+]) {
+  test(`${c.prefix}/cart: Recently Viewed after two product views, with cookies accepted (#909)`, async ({
+    page,
+  }) => {
+    await consent(page, "granted");
+    await page.goto(`${c.prefix}/hikvision-ipc2102-4mp`);
+    await expect.poll(async () => (await recentCookie(page))?.value).toBeTruthy();
+    await page.goto(`${c.prefix}/uniview-ipc2101-3mp`);
+    await expect.poll(async () => (await recentCookie(page))?.value).toContain("%2C");
+    await page.goto(`${c.prefix}/cart`);
+    await expect(page.getByRole("heading", { name: c.title, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: c.recent, level: 2 })).toBeVisible();
+    const grid = page.getByTestId("product-grid");
+    await expect(grid.locator("> li")).toHaveCount(2);
+    // Newest first.
+    await expect(grid.locator("> li").nth(0)).toContainText("Uniview IPC2101-3MP");
+    await expect(grid.locator("> li").nth(1)).toContainText("Hikvision IPC2102-4MP");
+  });
+}
+
+test("no tn_recent cookie and no Recently Viewed row without cookie consent (#909)", async ({
+  page,
+}) => {
+  // An older cookie from before the visitor declined is removed on the next product view.
+  await page.context().addCookies([{ name: "tn_recent", value: "prod_old", url: BASE }]);
+  await consent(page, "denied");
+  await page.goto("/hikvision-ipc2102-4mp");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect.poll(() => recentCookie(page)).toBeUndefined();
+  await page.goto("/cart");
+  await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recently Viewed" })).toHaveCount(0);
+});
+
+test("a tn_recent cookie with an unknown product still renders the empty cart (#909)", async ({
+  page,
+}) => {
+  await page.context().addCookies([{ name: "tn_recent", value: "prod_does_not_exist", url: BASE }]);
+  const response = await page.goto("/cart");
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recently Viewed" })).toHaveCount(0);
 });
 
 test("a shop with 0 % VAT says nothing about VAT on the product page or in the cart (issue 627)", async ({

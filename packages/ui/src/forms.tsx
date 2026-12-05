@@ -20,7 +20,14 @@ interface FieldProps {
   error?: ReactNode;
   /** Hide the label visually but keep it for screen readers. */
   hideLabel?: boolean;
+  /**
+   * A 34 px box on tablets only (md to lg; checkout TT-04 259:35018). Phones keep the 44 px
+   * tap target and desktop the usual box.
+   */
+  tabletDense?: boolean;
 }
+
+const tabletDenseClass = "md:max-lg:py-1.5";
 
 function useFieldIds(id?: string) {
   const auto = useId();
@@ -65,23 +72,50 @@ function FieldText({
   );
 }
 
-const boxClasses = (invalid: boolean, disabled?: boolean, padded = true, compact = false) =>
+/**
+ * A field's label with the asterisk of a required field beside it (checkout T-07 198:7698). The
+ * mark is a sibling of the label and hidden from assistive technology, so the label's text and
+ * the field's accessible name stay exactly the label; `required` on the control is what a screen
+ * reader hears.
+ */
+function withRequiredMark(label: ReactNode, required: boolean | undefined, hideLabel?: boolean) {
+  if (!required) return label;
+  return (
+    <div className={cx("flex items-baseline gap-1", hideLabel && "sr-only")}>
+      {label}
+      <span aria-hidden="true" className="text-body font-medium text-status-danger-text">
+        *
+      </span>
+    </div>
+  );
+}
+
+const boxClasses = (
+  invalid: boolean,
+  disabled?: boolean,
+  padded = true,
+  compact = false,
+  large = false,
+) =>
   cx(
-    "flex w-full items-center gap-2 text-body text-fg-primary",
-    compact ? "rounded-lg" : "rounded-input",
-    padded && (compact ? "px-3" : "px-3.5"),
-    "focus-within:shadow-focus",
+    "flex w-full items-center gap-2 text-fg-primary",
+    large ? "text-body-lg" : "text-body",
+    large ? "rounded-tile" : compact ? "rounded-lg" : "rounded-input",
+    padded && (large ? "px-4" : compact ? "px-3" : "px-3.5"),
+    large ? "max-md:min-h-13 md:min-h-14 focus-within:shadow-field" : "focus-within:shadow-focus",
     // one class per property, so no two utilities compete
     disabled ? "bg-surface-page" : "bg-surface-card",
     invalid
       ? "border-2 border-status-danger"
       : disabled
         ? "border border-line-default"
-        : "border border-line-strong focus-within:border-brand-primary",
+        : large
+          ? "border-2 border-line-strong focus-within:border-brand-primary"
+          : "border border-line-strong focus-within:border-brand-primary",
   );
 
 export interface InputProps
-  extends FieldProps, Omit<InputHTMLAttributes<HTMLInputElement>, "prefix"> {
+  extends FieldProps, Omit<InputHTMLAttributes<HTMLInputElement>, "prefix" | "size"> {
   /** Fixed text or icon before the value, e.g. "+880". */
   prefix?: ReactNode;
   suffix?: ReactNode;
@@ -91,6 +125,11 @@ export interface InputProps
    * (drawn by CSS, so the label's text stays the field's name).
    */
   compact?: boolean;
+  /**
+   * `lg` is the auth field (252:47619): 56 px from md (52 px below), radius 14, padding 16,
+   * text 16/24, and a 2 px brand border with a 4 px ring. The default stays the checkout field.
+   */
+  size?: "md" | "lg";
   /** The input element (react-hook-form, or a dialog's first field to focus). */
   ref?: Ref<HTMLInputElement>;
 }
@@ -104,29 +143,37 @@ export function Input({
   prefix,
   suffix,
   compact = false,
+  tabletDense = false,
+  size = "md",
   id,
   className,
   disabled,
   ...rest
 }: InputProps) {
   const ids = useFieldIds(id);
+  const large = size === "lg";
   return (
     <div className={cx("flex flex-col gap-1.5", className)}>
-      <label
-        htmlFor={ids.fieldId}
-        className={cx(
-          compact
-            ? "text-body-sm font-semibold text-fg-secondary"
-            : "text-body font-medium text-fg-primary",
-          hideLabel && "sr-only",
-        )}
-      >
-        {label}
-        {/* The required mark is an element hidden from assistive technology, so it never
-            becomes part of the field's accessible name (CSS ::after text would; review of #988). */}
-        {compact && rest.required ? <span aria-hidden="true"> *</span> : null}
-      </label>
-      <div className={boxClasses(Boolean(error), disabled, true, compact)}>
+      {withRequiredMark(
+        <label
+          htmlFor={ids.fieldId}
+          className={cx(
+            compact && !large
+              ? "text-body-sm font-semibold text-fg-secondary"
+              : "text-body font-medium text-fg-primary",
+            hideLabel && "sr-only",
+          )}
+        >
+          {label}
+          {/* The required mark is an element hidden from assistive technology, so it never
+              becomes part of the field's accessible name (CSS ::after text would; review of #988). */}
+          {compact && !large && rest.required ? <span aria-hidden="true"> *</span> : null}
+        </label>,
+        // The compact field (S-03) carries its own mark inside the label: never two.
+        !(compact && !large) && rest.required,
+        hideLabel,
+      )}
+      <div className={boxClasses(Boolean(error), disabled, true, compact, large)}>
         {prefix ? <span className="shrink-0 text-fg-secondary">{prefix}</span> : null}
         <input
           id={ids.fieldId}
@@ -134,8 +181,11 @@ export function Input({
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(ids, helper, error, rest["aria-describedby"])}
           className={cx(
-            "min-h-11 w-full min-w-0 bg-transparent outline-none placeholder:text-fg-muted disabled:cursor-not-allowed md:min-h-0",
-            compact ? "py-2.75" : "py-3",
+            "w-full min-w-0 bg-transparent outline-none placeholder:text-fg-muted disabled:cursor-not-allowed",
+            // lg: the input fills the 52/56 px box, so the whole box is the field (tap target).
+            large ? "self-stretch py-0 text-body-lg" : "min-h-11 md:min-h-0",
+            large ? null : compact ? "py-2.75" : "py-3",
+            tabletDense && !large && tabletDenseClass,
           )}
           {...rest}
         />
@@ -174,6 +224,7 @@ export function Select({
   options,
   placeholder,
   variant = "field",
+  tabletDense = false,
   id,
   className,
   disabled,
@@ -183,16 +234,20 @@ export function Select({
   const inline = variant === "inline";
   return (
     <div className={cx("flex", inline ? "items-center gap-2" : "flex-col gap-1.5", className)}>
-      <label
-        htmlFor={ids.fieldId}
-        className={cx(
-          "text-body",
-          inline ? "whitespace-nowrap text-fg-secondary" : "font-medium text-fg-primary",
-          hideLabel && "sr-only",
-        )}
-      >
-        {label}
-      </label>
+      {withRequiredMark(
+        <label
+          htmlFor={ids.fieldId}
+          className={cx(
+            "text-body",
+            inline ? "whitespace-nowrap text-fg-secondary" : "font-medium text-fg-primary",
+            hideLabel && "sr-only",
+          )}
+        >
+          {label}
+        </label>,
+        rest.required,
+        hideLabel,
+      )}
       <div
         className={cx(
           boxClasses(Boolean(error), disabled, false),
@@ -210,6 +265,7 @@ export function Select({
             inline
               ? "truncate py-2 pr-8 pl-3 max-md:absolute max-md:inset-x-0 max-md:-inset-y-1 max-md:py-0"
               : "min-h-11 py-3 pr-10 pl-3.5 md:min-h-0",
+            tabletDense && tabletDenseClass,
           )}
           {...rest}
         >

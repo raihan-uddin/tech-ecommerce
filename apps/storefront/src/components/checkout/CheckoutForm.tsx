@@ -12,12 +12,13 @@ import {
   RadioCardGroup,
   type RadioCardOption,
 } from "@technova/ui";
-import { IconHome, IconLock, IconPackage, IconTruck } from "@technova/ui/icons";
+import { IconHeadset, IconHome, IconLock, IconPackage, IconTruck } from "@technova/ui/icons";
 import { useTranslations } from "next-intl";
 import {
   startTransition,
   useActionState,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -28,6 +29,7 @@ import type { CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, ShippingChoice } from "../../lib/checkout-data.ts";
 import {
   DHAKA_DISTRICT,
+  findPlace,
   parseCheckout,
   type CheckoutErrors,
   type CheckoutField,
@@ -45,6 +47,8 @@ export interface CheckoutFormProps {
   pickups: ShippingChoice[];
   /** Showroom address line for the pickup card (from business settings). */
   pickupAddress: string | undefined;
+  /** "Need help ordering?" card under the summary (hotline + hours from business settings). */
+  help?: { phone: string; hours?: string | undefined } | undefined;
   /**
    * The payment methods per delivery choice (GET /store/carts/:id/payment-methods), default
    * first: cash on delivery or pay at showroom, then any online gateway the client switched on.
@@ -80,17 +84,19 @@ const FIELD_ORDER: CheckoutField[] = [
 ];
 /** AddressFields names its inputs `address.<field>`. */
 const ADDRESS_FIELDS: CheckoutField[] = ["division", "district", "area", "line"];
+/** The fields inside the first card, which phones can show as a "Deliver to" summary. */
+const FIRST_CARD_FIELDS: CheckoutField[] = ["name", "phone", "email", "note", ...ADDRESS_FIELDS];
 
 function Section({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
     <section
       aria-labelledby={`step-${n}`}
-      className="flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5"
+      className="flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-4 md:p-6"
     >
       <h2 id={`step-${n}`} className="flex items-center gap-2.5 text-h3 text-fg-primary">
         <span
           aria-hidden
-          className="flex size-6 items-center justify-center rounded-full bg-brand-primary text-caption font-semibold text-brand-on-primary"
+          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-primary text-caption font-semibold text-brand-on-primary md:max-lg:size-auto md:max-lg:rounded-none md:max-lg:bg-transparent md:max-lg:text-h3 md:max-lg:text-brand-primary-text"
         >
           {n}
         </span>
@@ -115,6 +121,13 @@ export function CheckoutForm(p: CheckoutFormProps) {
   const [clientErrors, setClientErrors] = useState<CheckoutErrors | null>(null);
   const [method, setMethod] = useState(p.pickups.length && !p.delivery ? p.pickups[0]!.id : "");
   const [district, setDistrict] = useState(p.defaults?.address?.district ?? "");
+  /** M08 (#914): signed-in shoppers with a default saved address start collapsed on phones. */
+  const saved =
+    p.defaults?.name && p.defaults.phone && p.defaults.address
+      ? { name: p.defaults.name, phone: p.defaults.phone, address: p.defaults.address }
+      : null;
+  const [editingAddress, setEditingAddress] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   /** The shopper's own pick; until then (and with one method) the first offered is used. */
   const [pay, setPay] = useState("");
 
@@ -147,6 +160,21 @@ export function CheckoutForm(p: CheckoutFormProps) {
 
   const isDelivery = method === "delivery";
   const isPickup = p.pickups.some((o) => o.id === method);
+  // The summary card stands in for the first card's fields on phones. Never while one of those
+  // fields has a message (the browser's or the server's), which would be hidden with it, and not
+  // for store pickup, where nothing is delivered.
+  const collapsed =
+    !!saved && !editingAddress && !isPickup && !FIRST_CARD_FIELDS.some((f) => errors[f]);
+
+  // Focus the first field with a message once it is on screen (the card above may just have
+  // opened, so this cannot happen in the submit handler).
+  useEffect(() => {
+    if (!clientErrors) return;
+    const first = FIELD_ORDER.find((f) => clientErrors[f]);
+    if (!first) return;
+    const name = ADDRESS_FIELDS.includes(first) ? `address.${first}` : first;
+    formRef.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
+  }, [clientErrors]);
   const fee = isDelivery
     ? district
       ? (district === DHAKA_DISTRICT ? p.delivery!.inside : p.delivery!.outside).amount
@@ -168,7 +196,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
               inside: fees(p.delivery.inside.amount),
               outside: fees(p.delivery.outside.amount),
             })}`,
-            icon: <IconTruck size={20} />,
+            icon: <IconTruck size={22} />,
           },
         ]
       : []),
@@ -179,8 +207,13 @@ export function CheckoutForm(p: CheckoutFormProps) {
           // One showroom: its address (the option name is the admin's English label and only
           // repeats the title). Several: the names tell them apart.
           description: p.pickups.length === 1 ? p.pickupAddress : o.name,
-          meta: fees(o.amount),
-          icon: <IconHome size={20} />,
+          meta:
+            o.amount === 0 ? (
+              <span className="font-semibold text-status-success-text">{t("free")}</span>
+            ) : (
+              formatPrice(o.amount)
+            ),
+          icon: <IconHome size={22} />,
         }))
       : []),
   ];
@@ -188,14 +221,12 @@ export function CheckoutForm(p: CheckoutFormProps) {
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy) return;
-    const form = e.currentTarget;
-    const fd = new FormData(form);
+    const fd = new FormData(e.currentTarget);
     const parsed = parseCheckout(fd);
     if (!parsed.ok) {
       setClientErrors(parsed.errors);
-      const first = FIELD_ORDER.find((f) => parsed.errors[f])!;
-      const name = ADDRESS_FIELDS.includes(first) ? `address.${first}` : first;
-      form.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
+      // Once opened by a message, the first card stays open while the shopper corrects it.
+      if (FIRST_CARD_FIELDS.some((f) => parsed.errors[f])) setEditingAddress(true);
       return;
     }
     setClientErrors(null);
@@ -219,6 +250,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
     <Button
       type="submit"
       form={FORM_ID}
+      variant="accent"
       size="lg"
       loading={busy}
       disabled={busy}
@@ -231,42 +263,108 @@ export function CheckoutForm(p: CheckoutFormProps) {
   return (
     <form
       id={FORM_ID}
+      ref={formRef}
       action={action}
       onSubmit={onSubmit}
       noValidate
-      className="grid grid-cols-1 items-start gap-6 pb-24 lg:grid-cols-[1fr_--spacing(96)] lg:pb-0"
+      className="grid grid-cols-1 items-start gap-6 pb-24 md:pb-0 lg:grid-cols-[1fr_--spacing(100)]"
     >
       <input type="hidden" name="locale" value={p.locale} />
-      <div className="flex flex-col gap-5">
-        <Section n={1} title={t("contactTitle")}>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Input
-              label={t("name")}
-              name="name"
-              autoComplete="name"
-              required
-              defaultValue={p.defaults?.name}
-              error={message("name")}
-            />
-            <PhoneInput
-              label={t("phone")}
-              name="phone"
-              required
-              defaultValue={p.defaults?.phone}
-              error={message("phone")}
-            />
-            <Input
-              className="md:col-span-2"
-              label={t("email")}
-              name="email"
-              type="email"
-              autoComplete="email"
-              defaultValue={p.defaults?.email}
-              helper={t("emailHelp")}
-              error={message("email")}
-            />
+      <div className="flex flex-col gap-4">
+        {saved && collapsed ? (
+          <div
+            data-testid="deliver-to-card"
+            className="flex items-start justify-between gap-3 rounded-card border border-line-default bg-surface-card p-4 md:hidden"
+          >
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-caption font-semibold text-fg-secondary">{t("deliverTo")}</span>
+              <span className="text-body font-semibold text-fg-primary">
+                {saved.name} · {saved.phone}
+              </span>
+              <span className="text-caption text-fg-secondary">
+                {[
+                  saved.address.line,
+                  saved.address.area,
+                  findPlace(saved.address.division, saved.address.district)?.district[p.locale],
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditingAddress(true)}
+              className="tap-target shrink-0 text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
+            >
+              {t("change")}
+            </button>
           </div>
-        </Section>
+        ) : null}
+        <div className={collapsed ? "max-md:hidden" : undefined}>
+          <Section n={1} title={t("contactAddressTitle")}>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Input
+                label={t("name")}
+                name="name"
+                autoComplete="name"
+                required
+                tabletDense
+                defaultValue={p.defaults?.name}
+                error={message("name")}
+              />
+              <PhoneInput
+                label={t("phone")}
+                name="phone"
+                required
+                tabletDense
+                defaultValue={p.defaults?.phone}
+                error={message("phone")}
+              />
+              <Input
+                label={t("email")}
+                name="email"
+                type="email"
+                autoComplete="email"
+                defaultValue={p.defaults?.email}
+                helper={t("emailHelp")}
+                tabletDense
+                error={message("email")}
+              />
+              <Input
+                label={t("note")}
+                name="note"
+                maxLength={500}
+                placeholder={t("notePlaceholder")}
+                tabletDense
+                error={message("note")}
+              />
+            </div>
+            {isDelivery ? (
+              <div className="border-t border-line-default pt-4">
+                <AddressFields
+                  locale={p.locale}
+                  labels={{
+                    division: t("division"),
+                    district: t("district"),
+                    area: t("area"),
+                    line: t("line"),
+                    choose: t("choose"),
+                  }}
+                  linePlaceholder={t("linePlaceholder")}
+                  tabletDense
+                  {...(p.defaults?.address ? { defaultValue: p.defaults.address } : {})}
+                  errors={{
+                    division: message("division"),
+                    district: message("district"),
+                    area: message("area"),
+                    line: message("line"),
+                  }}
+                  onChange={(v) => setDistrict(v.district ?? "")}
+                />
+              </div>
+            ) : null}
+          </Section>
+        </div>
 
         <Section n={2} title={t("deliveryTitle")}>
           <RadioCardGroup
@@ -288,31 +386,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
           ) : null}
         </Section>
 
-        {isDelivery ? (
-          <Section n={3} title={t("addressTitle")}>
-            <AddressFields
-              locale={p.locale}
-              labels={{
-                division: t("division"),
-                district: t("district"),
-                area: t("area"),
-                line: t("line"),
-                choose: t("choose"),
-              }}
-              linePlaceholder={t("linePlaceholder")}
-              {...(p.defaults?.address ? { defaultValue: p.defaults.address } : {})}
-              errors={{
-                division: message("division"),
-                district: message("district"),
-                area: message("area"),
-                line: message("line"),
-              }}
-              onChange={(v) => setDistrict(v.district ?? "")}
-            />
-          </Section>
-        ) : null}
-
-        <Section n={isDelivery ? 4 : 3} title={t("paymentTitle")}>
+        <Section n={3} title={t("paymentTitle")}>
           {paymentCode ? (
             <>
               <RadioCardGroup
@@ -345,102 +419,131 @@ export function CheckoutForm(p: CheckoutFormProps) {
             <p className="text-body text-fg-secondary">{t("paymentAfterDelivery")}</p>
           )}
         </Section>
-
-        <Section n={isDelivery ? 5 : 4} title={t("noteTitle")}>
-          <Input
-            label={t("note")}
-            name="note"
-            maxLength={500}
-            placeholder={t("notePlaceholder")}
-            error={message("note")}
-          />
-        </Section>
       </div>
 
-      <OrderSummary
-        className="lg:sticky lg:top-4"
-        title={t("yourOrder", { n: p.count })}
-        action={
-          <Link
-            href={routes.cart}
-            className="tap-target text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
-          >
-            {t("editCart")}
-          </Link>
-        }
-        items={p.items.map((i) => (
-          <div key={i.id} className="flex items-center gap-3">
-            <CartThumb src={i.thumbnail} className="size-12" />
-            <span className="min-w-0 flex-1 text-caption text-fg-primary">
-              {i.quantity > 1 ? `${i.quantity} × ` : ""}
-              {i.title}
-            </span>
-            <span className="text-body font-semibold tabular-nums text-fg-primary">
-              {formatPrice(i.total)}
-            </span>
-          </div>
-        ))}
-        lines={[
-          { label: tCart("subtotal", { count: p.count, n: p.count }), amount: p.subtotal },
-          fee === null
-            ? { label: t("delivery"), display: t("deliveryPending") }
-            : fee === 0
-              ? { label: t("delivery"), display: t("free") }
-              : { label: t("delivery"), amount: fee },
-        ]}
-        totalLabel={t("totalPayable")}
-        total={total}
-      >
-        <Checkbox
-          name="terms"
-          aria-invalid={errors.terms ? true : undefined}
-          label={t.rich("terms", {
-            // New tab: reading the terms must not lose the filled-in form.
-            terms: (c) =>
-              p.legalPages.terms ? (
-                <Link href={routes.terms} target="_blank" rel="noopener" className="underline">
-                  {c}
-                </Link>
-              ) : (
-                c
-              ),
-            privacy: (c) =>
-              p.legalPages.privacy ? (
-                <Link href={routes.privacy} target="_blank" rel="noopener" className="underline">
-                  {c}
-                </Link>
-              ) : (
-                c
-              ),
-          })}
-        />
-        {message("terms") ? (
-          <p className="text-caption text-status-danger-text">{message("terms")}</p>
-        ) : null}
-        {failure ? (
-          <Alert variant="error" live>
-            {failure}
-          </Alert>
-        ) : null}
-        {/* Desktop only (phones use the sticky bar); a wrapper, as the button's inline-flex
-            would beat `hidden`. */}
-        <div className="hidden lg:block">{place("w-full")}</div>
-        {p.vatNote ? (
-          <p className="text-center text-caption text-fg-secondary">{p.vatNote}</p>
-        ) : null}
-        <p className="flex items-center justify-center gap-1.5 text-caption text-fg-muted">
-          <IconLock size={16} />
-          {t("secure")}
-        </p>
-      </OrderSummary>
+      <div className="flex flex-col gap-4 lg:sticky lg:top-4">
+        <OrderSummary
+          title={t("yourOrder", { n: p.count })}
+          action={
+            <Link
+              href={routes.cart}
+              className="tap-target text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
+            >
+              {t("editCart")}
+            </Link>
+          }
+          items={p.items.map((i) => (
+            <div key={i.id} className="flex items-center gap-3">
+              <div className="relative shrink-0">
+                <CartThumb src={i.thumbnail} size={52} />
+                <span
+                  data-testid="summary-quantity"
+                  className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-micro text-brand-on-primary tabular-nums"
+                >
+                  ×{i.quantity}
+                </span>
+              </div>
+              <span className="min-w-0 flex-1 text-caption text-fg-primary">{i.title}</span>
+              <span className="text-body font-semibold tabular-nums text-fg-primary">
+                {formatPrice(i.total)}
+              </span>
+            </div>
+          ))}
+          lines={[
+            { label: tCart("subtotal", { count: p.count, n: p.count }), amount: p.subtotal },
+            fee === null
+              ? { label: t("delivery"), display: t("deliveryPending") }
+              : fee === 0
+                ? {
+                    label: t("delivery"),
+                    display: (
+                      <span className="font-semibold text-status-success-text">{t("free")}</span>
+                    ),
+                  }
+                : { label: t("delivery"), amount: fee },
+          ]}
+          totalLabel={t("totalPayable")}
+          total={total}
+        >
+          <Checkbox
+            name="terms"
+            aria-invalid={errors.terms ? true : undefined}
+            label={t.rich("terms", {
+              // New tab: reading the terms must not lose the filled-in form.
+              terms: (c) =>
+                p.legalPages.terms ? (
+                  <Link href={routes.terms} target="_blank" rel="noopener" className="underline">
+                    {c}
+                  </Link>
+                ) : (
+                  c
+                ),
+              privacy: (c) =>
+                p.legalPages.privacy ? (
+                  <Link href={routes.privacy} target="_blank" rel="noopener" className="underline">
+                    {c}
+                  </Link>
+                ) : (
+                  c
+                ),
+            })}
+          />
+          {message("terms") ? (
+            <p className="text-caption text-status-danger-text">{message("terms")}</p>
+          ) : null}
+          {failure ? (
+            <Alert variant="error" live>
+              {failure}
+            </Alert>
+          ) : null}
+          {/* Desktop and tablet (TT-04 full-width bottom CTA); phones use the 84 px sticky bar. */}
+          <div className="hidden md:block">{place("w-full")}</div>
+          {p.vatNote ? (
+            <p className="text-center text-caption text-fg-secondary">{p.vatNote}</p>
+          ) : null}
+          <p className="flex items-center justify-center gap-1.5 text-caption text-fg-muted">
+            <IconLock size={16} />
+            {t("secure")}
+          </p>
+        </OrderSummary>
 
-      {/* Phones (M08): amount to pay and Place order stay at the bottom. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
-        <div className="flex min-w-0 flex-1 flex-col">
+        {p.help?.phone ? (
+          <div
+            data-testid="checkout-help-card"
+            className="flex min-h-17.5 items-center gap-3 rounded-card border border-line-default bg-surface-card p-4"
+          >
+            <span
+              aria-hidden
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-primary-soft text-brand-primary-text"
+            >
+              <IconHeadset size={22} />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="text-body font-semibold text-fg-primary">{t("helpTitle")}</span>
+              <div className="flex flex-wrap items-center gap-x-2 text-caption text-fg-secondary">
+                <a
+                  href={`tel:${p.help.phone.replace(/[^\d+]/g, "")}`}
+                  className="tap-target font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
+                >
+                  {p.help.phone}
+                </a>
+                {p.help.hours ? <span>· {p.help.hours}</span> : null}
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Phones (M08, #914): 84 px sticky bar with full-width Place Order CTA (no bar on tablet+). */}
+      <div
+        data-checkout-sticky=""
+        className="fixed inset-x-0 bottom-0 z-30 flex h-21 items-center gap-3 border-t border-line-default bg-surface-card px-gutter shadow-sticky md:hidden"
+      >
+        <div className="flex shrink-0 flex-col">
           <span className="text-caption text-fg-secondary">{t("totalPayable")}</span>
           <span className="text-h4 tabular-nums text-fg-primary">{formatPrice(total)}</span>
         </div>
-        {place("shrink-0")}
+        {place("min-w-0 flex-1")}
       </div>
     </form>
   );

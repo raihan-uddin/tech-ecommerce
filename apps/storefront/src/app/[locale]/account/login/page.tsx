@@ -8,7 +8,9 @@ import { ClearSignedIn } from "../../../../components/shell/SignedIn.tsx";
 import { safeNext } from "../../../../lib/auth.ts";
 import { currentCustomer } from "../../../../lib/account.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
+import { getBusinessSettings, pickL10n } from "../../../../lib/data/settings.ts";
 import { routes } from "../../../../lib/routes.ts";
+import { site } from "../../../../lib/site.ts";
 
 // Sign in /account/login (#215; F-21c 252:47619, M13 135:508). Phone or email + password.
 // Social, OTP and passkey sign-in stay hidden at launch. `?next=` returns to the page that sent
@@ -29,14 +31,18 @@ export default async function LoginPage({ params, searchParams }: Props) {
   const next = safeNext(query.next, href("/", locale));
   // Already signed in (a stale cookie does not count: no loop with /account).
   if (await currentCustomer().catch(() => null)) redirect(next);
-  const t = await getTranslations({ locale, namespace: "auth" });
+  const [t, settings] = await Promise.all([
+    getTranslations({ locale, namespace: "auth" }),
+    getBusinessSettings(),
+  ]);
   const phone = typeof query.phone === "string" ? query.phone : undefined;
+  const name = pickL10n(settings?.trading_name, locale) || site.name;
   return (
     <AuthShell
       locale={locale}
       crumb={t("loginTitle")}
       badge={t("welcome")}
-      heading={t("loginHeading")}
+      heading={t("loginHeading", { name })}
       intro={t("loginIntro")}
       aside={
         <>
