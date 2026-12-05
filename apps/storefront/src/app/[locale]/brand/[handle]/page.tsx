@@ -2,14 +2,20 @@ import { Breadcrumb, cx, formatNumber, Pagination } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ListingControls } from "../../../../components/category/ListingControls.tsx";
-import { ProductGrid } from "../../../../components/ProductGrid.tsx";
+import { NoPhoto, ProductGrid } from "../../../../components/ProductGrid.tsx";
 import { localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
 import { routing } from "../../../../i18n/routing.ts";
-import { buildCategoryTree, href } from "../../../../lib/catalog/categories.ts";
-import { filterPagePath, filterPages } from "../../../../lib/catalog/filter-pages.ts";
+import {
+  brandCategoryTiles,
+  brandLogoSrc,
+  type BrandHubProduct,
+} from "../../../../lib/catalog/brand-hub.ts";
+import { href } from "../../../../lib/catalog/categories.ts";
+import { filterPages } from "../../../../lib/catalog/filter-pages.ts";
 import {
   listingQuery,
   listingSeo,
@@ -18,17 +24,31 @@ import {
 } from "../../../../lib/catalog/listing.ts";
 import { listCategories } from "../../../../lib/data/categories.ts";
 import { listBrands } from "../../../../lib/data/facets.ts";
-import { brandPath } from "../../../../lib/routes.ts";
+import { listProductsForSitemap } from "../../../../lib/data/products.ts";
+import { brandPath, brandsPath } from "../../../../lib/routes.ts";
 import { listBrand } from "../../../../lib/search.ts";
+import type { SitemapProduct } from "../../../../lib/sitemap.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 
-// Brand page /brand/{handle} (technical-seo-spec §2, §4): every product of one brand with the
-// category listing's toolbar, grid and paging (T-02 198:1875, M03 27:15015), its own title and
-// description, BreadcrumbList + ItemList, and links to the brand's curated category pages. A
-// brand that is unknown, inactive or has no products is a 404. The full brand hub (T-08: stats,
-// series, best-sellers, FAQ) is a later issue.
+// Brand hub /brand/{handle} (T-08 198:8135, M27 137:1662). Dark hero, category photo tiles for
+// the brand's curated landing pages, then the product grid. Series chips, a "best-selling /
+// last 30 days" line, warranty and survey stats, and the FAQ are not shown: the catalogue has
+// no data for them (lib/catalog/brand-hub.ts). The grid keeps sort, in-stock and paging so a
+// brand with more products than the five cards in the frame can still be browsed.
+
+const focusRing =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 type Props = PageProps<"/[locale]/brand/[handle]">;
+
+function hubProduct(p: SitemapProduct): BrandHubProduct {
+  return {
+    brandHandle: p.brand?.handle,
+    thumbnail: p.thumbnail,
+    needsPhoto: p.metadata?.needs_photo === true,
+    categoryIds: (p.categories ?? []).map((c) => c.id),
+  };
+}
 
 // One load per request, shared by generateMetadata and the page (as on the category page).
 const loadBrand = cache(async (locale: Locale, key: string) => {
@@ -83,26 +103,29 @@ function jsonLd(data: unknown) {
 export default async function BrandPage({ params, searchParams }: Props) {
   const { locale, state, brand, listing, path } = await load(params, searchParams);
   setRequestLocale(locale);
-  const [t, tCategory, tCommon, tProduct, messages, categories] = await Promise.all([
+  const [t, tCategory, tCommon, tProduct, messages, categories, catalogue] = await Promise.all([
     getTranslations({ locale, namespace: "brand" }),
     getTranslations({ locale, namespace: "category" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "product" }),
     getMessages({ locale }),
     listCategories(),
+    listProductsForSitemap(),
   ]);
   const origin = siteUrl();
   const basePath = href(path, locale);
   const title = t("title", { brand: brand.name });
-  const intro = brand.description?.[locale] ?? brand.description?.en;
-  // The brand's curated category pages (lib/catalog/filter-pages.ts).
-  const nodes = buildCategoryTree(categories, locale).flatMap((top) => [top, ...top.children]);
-  const inCategories = filterPages
-    .filter((p) => p.brand === brand.handle)
-    .flatMap((p) => {
-      const node = nodes.find((n) => n.handle === p.category);
-      return node ? [{ name: node.name, path: filterPagePath(node.path, p.brand) }] : [];
-    });
+  const ownIntro = brand.description?.[locale]?.trim();
+  // English copy stands in only when this locale has none (the page did this already).
+  const intro = ownIntro || (locale === "bn" ? brand.description?.en?.trim() : "") || "";
+  const tiles = brandCategoryTiles({
+    brand: brand.handle,
+    categories,
+    locale,
+    products: catalogue.map(hubProduct),
+    filterPages,
+  });
+  const logo = brandLogoSrc(brand.logo_url);
   const sortLabels: Record<ListingState["sort"], string> = {
     recommended: tCategory("sortRecommended"),
     price_asc: tCategory("sortPriceAsc"),
@@ -110,16 +133,18 @@ export default async function BrandPage({ params, searchParams }: Props) {
     newest: tCategory("sortNewest"),
   };
   const to = listing.from + listing.items.length - 1;
+  const crumbs = [
+    { name: tCommon("home"), path: "/" },
+    { name: t("brands"), path: brandsPath },
+    { name: brand.name, path },
+  ];
 
   return (
-    <main id="main" className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-5 md:gap-6">
+    <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5 md:gap-8">
       {jsonLd({
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
-        itemListElement: [
-          { name: tCommon("home"), path: "/" },
-          { name: brand.name, path },
-        ].map((c, i) => ({
+        itemListElement: crumbs.map((c, i) => ({
           "@type": "ListItem",
           position: i + 1,
           name: c.name,
@@ -140,40 +165,99 @@ export default async function BrandPage({ params, searchParams }: Props) {
 
       <Breadcrumb
         label={tCategory("breadcrumb")}
-        items={[{ label: tCommon("home"), href: href("/", locale) }, { label: brand.name }]}
+        items={[
+          { label: tCommon("home"), href: href("/", locale) },
+          { label: t("brands"), href: href(brandsPath, locale) },
+          { label: brand.name },
+        ]}
       />
 
-      <header className="flex flex-col gap-2 md:gap-3.5 md:rounded-card md:border md:border-line-default md:bg-surface-card md:p-6">
-        <h1 className="text-h2 text-fg-primary md:text-h1">{title}</h1>
-        {intro ? <p className="max-w-prose text-body text-fg-secondary">{intro}</p> : null}
-        <p className="text-body text-fg-secondary">
-          {tCategory("count", { count: listing.total, n: formatNumber(listing.total) })}
-        </p>
-        {inCategories.length ? (
-          <nav aria-label={t("byCategory", { brand: brand.name })}>
-            <ul className="flex gap-2 max-md:-mx-gutter max-md:overflow-x-auto max-md:px-gutter max-md:py-1 md:flex-wrap">
-              {inCategories.map((c) => (
-                <li key={c.path} className="shrink-0">
-                  <a
-                    href={href(c.path, locale)}
-                    className={cx(
-                      "inline-flex min-h-11 items-center rounded-full border px-3.5 text-body font-medium whitespace-nowrap md:min-h-9",
-                      "border-line-default bg-surface-card text-fg-secondary hover:border-brand-primary",
-                      "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-                    )}
-                  >
-                    {t("inCategory", { brand: brand.name, category: c.name })}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        ) : null}
+      <header className="flex flex-col gap-6 rounded-hero bg-surface-hero p-5 text-fg-inverse md:flex-row md:items-center md:justify-between md:p-12">
+        <div className="flex min-w-0 flex-col gap-4">
+          <h1 className="text-hero-sm md:text-hero">{title}</h1>
+          {intro ? <p className="max-w-xl text-body-lg text-fg-inverse-muted">{intro}</p> : null}
+          <dl className="flex flex-wrap gap-x-8 gap-y-3">
+            <div>
+              <dt className="text-h2">{formatNumber(listing.total)}</dt>
+              <dd className="text-caption text-fg-inverse-muted">
+                {t(listing.total === 1 ? "productsLabelOne" : "productsLabel")}
+              </dd>
+            </div>
+            {tiles.length ? (
+              <div>
+                <dt className="text-h2">{formatNumber(tiles.length)}</dt>
+                <dd className="text-caption text-fg-inverse-muted">
+                  {t(tiles.length === 1 ? "categoriesLabelOne" : "categoriesLabel")}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+        </div>
+        {/* M27 has no logo tile; the desktop hero does (198:8163). */}
+        <div className="hidden h-40 w-64 shrink-0 items-center justify-center rounded-2xl bg-surface-card p-4 md:flex">
+          {logo ? (
+            <img
+              src={logo}
+              alt={t("logo", { brand: brand.name })}
+              className="max-h-full max-w-full object-contain"
+            />
+          ) : (
+            <span className="text-center text-h1 break-words text-fg-primary">{brand.name}</span>
+          )}
+        </div>
       </header>
 
-      <section aria-labelledby="listing-heading" className="flex flex-col gap-4">
+      {tiles.length ? (
+        <nav aria-labelledby="brand-categories" className="flex flex-col gap-4">
+          <h2 id="brand-categories" className="text-h2 text-fg-primary">
+            {t("byCategory", { brand: brand.name })}
+          </h2>
+          <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
+            {tiles.map((tile) => (
+              <li key={tile.path}>
+                <a
+                  href={href(tile.path, locale)}
+                  aria-label={t("seeAllIn", { brand: brand.name, category: tile.name })}
+                  className={cx(
+                    "flex h-full flex-col gap-2 rounded-xl border border-line-default bg-surface-card p-4 shadow-card",
+                    focusRing,
+                  )}
+                >
+                  <span className="flex h-28 items-center justify-center overflow-hidden rounded-lg bg-surface-page">
+                    {tile.image ? (
+                      <Image
+                        src={tile.image}
+                        alt=""
+                        width={193}
+                        height={112}
+                        className="size-full object-contain"
+                        unoptimized={tile.image.endsWith(".svg")}
+                      />
+                    ) : (
+                      <NoPhoto label={tProduct("noPhoto")} />
+                    )}
+                  </span>
+                  <span className="flex flex-col gap-2">
+                    <span className="text-body font-medium text-fg-primary">
+                      {t("inCategory", { brand: brand.name, category: tile.name })}{" "}
+                    </span>
+                    <span className="text-caption font-medium text-brand-primary-text">
+                      {t("seeAll")}
+                    </span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : null}
+
+      <section aria-labelledby="brand-products" className="flex flex-col gap-4">
+        <h2 id="brand-products" className="text-h2 text-fg-primary">
+          {t("productsHeading", { brand: brand.name })}
+        </h2>
         <div className="flex items-stretch gap-2 lg:items-center lg:justify-between lg:gap-5 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-4">
-          <h2
+          <p
             id="listing-heading"
             className="text-body text-fg-secondary max-lg:sr-only"
             aria-live="polite"
@@ -185,7 +269,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
                   total: formatNumber(listing.total),
                 })
               : tCategory("count", { count: 0, n: "0" })}
-          </h2>
+          </p>
           <ListingControls
             action={basePath}
             sort={state.sort}

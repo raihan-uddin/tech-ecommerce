@@ -26,6 +26,8 @@ export interface Brand {
   handle: string;
   /** Shown on the brand page when the admin filled it in. */
   description?: L10nLabel | null;
+  /** Admin upload. Rendered only when `brandLogoSrc` accepts it. */
+  logo_url?: string | null;
 }
 
 /** Active brands (handle → name), or an empty list when Medusa is down. */
