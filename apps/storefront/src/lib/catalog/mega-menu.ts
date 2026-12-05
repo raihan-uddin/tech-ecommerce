@@ -34,6 +34,8 @@ export interface MegaMenuColumn {
 }
 
 export interface MegaMenuPromo {
+  /** Icon name of the promoted category (its metadata `icon`), when set in admin. */
+  icon?: string | undefined;
   eyebrow?: string | undefined;
   title: string;
   subtitle?: string | undefined;
@@ -83,6 +85,22 @@ export interface BuildMegaMenusInput {
   helpLinks: readonly MegaMenuLink[];
   locale: Locale;
   labels: MegaMenuLabels;
+}
+
+/**
+ * Where a brand link inside a category's panel goes. The category filtered by that brand when
+ * that page exists: a curated landing page `/{category}/{brand}` (filter-pages.ts), which shows
+ * the brand's products of this category with or without the search index. Any other brand goes to
+ * its brand page `/brand/{handle}`: `?brand=` on a category only filters when the index answers.
+ */
+export function menuBrandPath(
+  category: Pick<CategoryNode, "handle" | "path">,
+  brand: string,
+  pages: readonly FilterPage[],
+): string {
+  return findFilterPage(category.handle, brand, pages)
+    ? filterPagePath(category.path, brand)
+    : brandPath(brand);
 }
 
 const pick = (v: { en: string; bn?: string | undefined }, locale: Locale) =>
@@ -202,6 +220,7 @@ export function buildMegaMenus({
     const promo: MegaMenuPromo | null =
       promoCfg && promoTarget
         ? {
+            ...(promoTarget.icon ? { icon: promoTarget.icon } : {}),
             ...(promoCfg.eyebrow ? { eyebrow: pick(promoCfg.eyebrow, locale) } : {}),
             title: pick(promoCfg.title, locale),
             ...(promoCfg.subtitle ? { subtitle: pick(promoCfg.subtitle, locale) } : {}),
@@ -238,11 +257,11 @@ export function buildMegaMenus({
       extras.push({
         id: `${top.id}-brands`,
         heading: labels.topBrands,
-        links: catBrands.slice(0, MAX_MENU_BRANDS).map((b) => {
-          const landing = findFilterPage(top.handle, b.handle, filterPages);
-          const path = landing ? filterPagePath(top.path, b.handle) : brandPath(b.handle);
-          return { label: b.name, href: href(path, locale), count: b.count };
-        }),
+        links: catBrands.slice(0, MAX_MENU_BRANDS).map((b) => ({
+          label: b.name,
+          href: href(menuBrandPath(top, b.handle, filterPages), locale),
+          count: b.count,
+        })),
       });
     }
 

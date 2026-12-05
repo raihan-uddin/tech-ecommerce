@@ -18,6 +18,7 @@ import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import type { MegaMenuData } from "../../lib/catalog/mega-menu.ts";
 import { hasContentPage } from "../../lib/content.ts";
 import { accountsLive, routes } from "../../lib/routes.ts";
+import { CategoryIcon } from "../CategoryIcon.tsx";
 import { MegaMenuEscape } from "./MegaMenuEscape.tsx";
 import { CartLink } from "./CartLink.tsx";
 import { MenuButton } from "./MenuButton.tsx";
@@ -142,18 +143,11 @@ function SearchForm({
   );
 }
 
-const MENU_COLS: Record<number, string> = {
-  1: "grid-cols-1",
-  2: "grid-cols-2",
-  3: "grid-cols-3",
-  4: "grid-cols-4",
-  5: "grid-cols-5",
-};
-
 /**
- * Desktop category bar with a mega menu per top category (F-07b 252:44870, #878). SSR links;
- * MegaMenuEscape handles hover, click/Enter, Esc focus restore, scrim click and no keyboard trap,
- * with a pure-CSS fallback when JS is disabled.
+ * Desktop category bar with a mega menu per top category (F-07b 252:44870, issue 878). Disclosure
+ * pattern: a button with aria-expanded opens a named group of links, and the category page itself
+ * is the "Show all" link in the panel's footer. MegaMenuEscape adds hover, click, Esc and the
+ * scrim; without JS, CSS hover and focus-within show the server-rendered panel.
  */
 function CategoryBar({
   locale,
@@ -166,6 +160,12 @@ function CategoryBar({
   categories: CategoryNode[];
   megaMenus?: Record<string, MegaMenuData> | undefined;
 }) {
+  // The ring sits inside the item: the sticky bar above and the panel below would clip one outside.
+  const item = cx(
+    "flex items-center gap-0.75 rounded-sm px-1.5 py-3.25 text-body font-medium whitespace-nowrap text-fg-primary max-xl:text-body-sm",
+    "hover:text-brand-primary-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+  );
+  const caption = "text-caption font-semibold uppercase [:lang(bn)_&]:normal-case";
   return (
     <nav
       id={NAV_ID}
@@ -180,133 +180,150 @@ function CategoryBar({
         )}
       >
         {categories.map((c) => {
-          const hasPanel = c.children.length > 0;
-          const menu: MegaMenuData | undefined = hasPanel
-            ? (megaMenus?.[c.id] ?? {
-                columns: [
-                  {
-                    id: `${c.id}-cats`,
-                    heading: t("megaCategories"),
-                    links: c.children.map((s) => ({ label: s.name, href: href(s.path, locale) })),
-                  },
-                ],
-                promo: null,
-                summary: t("megaSummarySubs", { count: formatNumber(c.children.length) }),
-                totalProducts: 0,
-                brandCount: 0,
-              })
-            : undefined;
+          if (!c.children.length) {
+            return (
+              <li key={c.id} data-menu>
+                <a href={href(c.path, locale)} className={item}>
+                  {c.name}
+                </a>
+              </li>
+            );
+          }
+          const menu: MegaMenuData = megaMenus?.[c.id] ?? {
+            columns: [
+              {
+                id: `${c.id}-cats`,
+                heading: t("megaCategories"),
+                links: c.children.map((s) => ({ label: s.name, href: href(s.path, locale) })),
+              },
+            ],
+            promo: null,
+            summary: t("megaSummarySubs", { count: formatNumber(c.children.length) }),
+            totalProducts: 0,
+            brandCount: 0,
+          };
+          const triggerId = `${NAV_ID}-trigger-${c.handle}`;
           const panelId = `${NAV_ID}-panel-${c.handle}`;
-          const colClass = menu ? (MENU_COLS[menu.columns.length] ?? "grid-cols-4") : "";
           return (
-            <li key={c.id} data-menu data-has-panel={hasPanel ? "" : undefined} className="group">
-              <a
-                href={href(c.path, locale)}
-                data-mega-trigger={hasPanel ? "" : undefined}
-                aria-expanded={hasPanel ? "false" : undefined}
-                aria-controls={hasPanel ? panelId : undefined}
+            <li key={c.id} data-menu data-has-panel="" className="group">
+              <button
+                type="button"
+                id={triggerId}
+                data-mega-trigger
+                aria-expanded="false"
+                aria-controls={panelId}
                 className={cx(
-                  "flex items-center gap-0.75 px-1.5 py-3.25 text-body font-medium whitespace-nowrap text-fg-primary max-xl:text-body-sm",
-                  "group-data-open:text-brand-primary-text group-focus-within:text-brand-primary-text group-hover:text-brand-primary-text",
-                  focus,
+                  item,
+                  "cursor-pointer group-data-open:text-brand-primary-text",
+                  "in-[nav:not([data-enhanced])]:group-focus-within:text-brand-primary-text in-[nav:not([data-enhanced])]:group-hover:text-brand-primary-text",
                 )}
               >
                 {c.name}
-                {hasPanel ? (
-                  <IconChevronDown
-                    size={12}
-                    className="text-fg-muted transition-transform group-data-open:rotate-180 max-xl:hidden"
-                  />
-                ) : null}
-              </a>
-              {menu ? (
-                <div
-                  id={panelId}
-                  data-mega-panel
-                  className={cx(
-                    "invisible absolute inset-x-gutter top-full z-30 overflow-hidden rounded-b-2xl border-x border-b border-line-default bg-surface-card opacity-0 shadow-overlay transition-opacity",
-                    "group-data-open:visible group-data-open:opacity-100",
-                    // Pure-CSS fallback when JS is disabled (before MegaMenuEscape sets data-enhanced).
-                    "in-[nav:not([data-enhanced])]:group-focus-within:visible in-[nav:not([data-enhanced])]:group-focus-within:opacity-100 in-[nav:not([data-enhanced])]:group-hover:visible in-[nav:not([data-enhanced])]:group-hover:opacity-100",
-                    "group-data-dismissed:invisible! group-data-dismissed:opacity-0!",
-                  )}
-                >
-                  <div className="flex items-start gap-7 px-7 py-6">
-                    <div className={cx("grid min-w-0 flex-1 gap-x-6 gap-y-5", colClass)}>
-                      {menu.columns.map((col) => (
-                        <div key={col.id} data-mega-column className="flex min-w-0 flex-col gap-2">
-                          <p className="text-caption font-semibold tracking-label text-fg-muted uppercase [:lang(bn)_&]:tracking-normal [:lang(bn)_&]:normal-case">
-                            {col.heading}
-                          </p>
-                          <ul className="flex flex-col gap-1">
-                            {col.links.map((link) => (
-                              <li key={link.href}>
-                                <a
-                                  href={link.href}
-                                  className={cx(
-                                    "flex items-baseline justify-between gap-2 rounded-xs py-1 text-body text-fg-primary hover:text-brand-primary-text",
-                                    focus,
-                                  )}
-                                >
-                                  <span className="truncate">{link.label}</span>
-                                  {typeof link.count === "number" ? (
-                                    <span className="shrink-0 text-caption text-fg-muted tabular-nums">
-                                      {formatNumber(link.count)}
-                                    </span>
-                                  ) : null}
-                                </a>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      ))}
-                    </div>
-                    {menu.promo ? (
-                      <div
-                        data-mega-promo
-                        className="relative flex min-h-mega-promo-h w-mega-promo-w shrink-0 flex-col justify-between gap-3 rounded-xl bg-surface-hero p-5 text-fg-inverse has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus-ring"
-                      >
-                        <div className="flex flex-col gap-1.5">
-                          {menu.promo.eyebrow ? (
-                            <p className="text-caption font-semibold tracking-label text-fg-inverse-muted uppercase [:lang(bn)_&]:tracking-normal [:lang(bn)_&]:normal-case">
-                              {menu.promo.eyebrow}
-                            </p>
-                          ) : null}
-                          <p className="text-h3 text-fg-inverse">{menu.promo.title}</p>
-                          {menu.promo.subtitle ? (
-                            <p className="text-body-sm text-fg-inverse-muted">
-                              {menu.promo.subtitle}
-                            </p>
-                          ) : null}
-                        </div>
-                        <a
-                          href={menu.promo.cta.href}
-                          className="inline-flex w-fit items-center gap-1 rounded-sm bg-surface-card px-3 py-1.5 text-body-sm font-semibold text-fg-primary outline-none after:absolute after:inset-0 after:rounded-xl"
-                        >
-                          {menu.promo.cta.label}
-                          <IconChevronRight size={14} />
-                        </a>
-                      </div>
-                    ) : null}
-                  </div>
-                  <div
-                    data-mega-footer
-                    className="flex items-center justify-between gap-4 border-t border-line-default bg-surface-page px-7 py-3"
-                  >
-                    <p className="text-body-sm text-fg-secondary">{menu.summary}</p>
-                    <a
-                      href={href(c.path, locale)}
-                      className={cx(
-                        "inline-flex shrink-0 items-center gap-1 rounded-xs text-body font-semibold text-brand-primary-text hover:underline",
-                        focus,
-                      )}
+                <IconChevronDown
+                  size={12}
+                  className="text-fg-muted transition-transform group-data-open:rotate-180 group-data-open:text-brand-primary-text max-xl:hidden"
+                />
+              </button>
+              <div
+                id={panelId}
+                role="group"
+                aria-labelledby={triggerId}
+                data-mega-panel
+                className={cx(
+                  "invisible absolute inset-x-gutter top-full z-30 overflow-hidden rounded-b-tile bg-surface-card opacity-0 shadow-overlay transition-opacity",
+                  "group-data-open:visible group-data-open:opacity-100",
+                  // Pure-CSS fallback when JS is disabled (before MegaMenuEscape sets data-enhanced).
+                  "in-[nav:not([data-enhanced])]:group-focus-within:visible in-[nav:not([data-enhanced])]:group-focus-within:opacity-100 in-[nav:not([data-enhanced])]:group-hover:visible in-[nav:not([data-enhanced])]:group-hover:opacity-100",
+                )}
+              >
+                <div className="flex items-start gap-6 px-6 py-7 xl:gap-10 xl:px-8">
+                  {menu.columns.map((col) => (
+                    <div
+                      key={col.id}
+                      data-mega-column
+                      className="flex min-w-0 flex-1 flex-col gap-2.5"
                     >
-                      {t("showAll", { category: c.name })}
-                      <IconChevronRight size={14} />
-                    </a>
-                  </div>
+                      <p className={cx(caption, "text-fg-muted")}>{col.heading}</p>
+                      <ul className="flex flex-col gap-2.5">
+                        {col.links.map((link) => (
+                          <li key={link.href} className="flex">
+                            {/* The count is read as ", 30 products": the name starts with the label. */}
+                            <a
+                              href={link.href}
+                              aria-label={
+                                link.count === undefined
+                                  ? undefined
+                                  : t("megaLinkCount", {
+                                      label: link.label,
+                                      count: link.count,
+                                      n: formatNumber(link.count),
+                                    })
+                              }
+                              className={cx(
+                                "flex min-w-0 items-center gap-1.5 rounded-xs text-body font-medium text-fg-primary hover:text-brand-primary-text",
+                                focus,
+                              )}
+                            >
+                              <span className="min-w-0">{link.label}</span>
+                              {link.count === undefined ? null : (
+                                <span
+                                  data-mega-count
+                                  aria-hidden="true"
+                                  className="shrink-0 text-caption font-normal text-fg-muted tabular-nums"
+                                >
+                                  {formatNumber(link.count)}
+                                </span>
+                              )}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                  {menu.promo ? (
+                    <div
+                      data-mega-promo
+                      className="relative flex min-h-mega-promo-h w-mega-promo-w shrink-0 flex-col items-start gap-2.5 rounded-xl bg-surface-page p-4.5 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus-ring"
+                    >
+                      <span className="text-fg-primary">
+                        <CategoryIcon name={menu.promo.icon} size={36} />
+                      </span>
+                      {menu.promo.eyebrow ? (
+                        <p className={cx(caption, "text-brand-accent-text")}>
+                          {menu.promo.eyebrow}
+                        </p>
+                      ) : null}
+                      <p className="text-body font-semibold text-fg-primary">{menu.promo.title}</p>
+                      {menu.promo.subtitle ? (
+                        <p className="text-caption text-fg-secondary">{menu.promo.subtitle}</p>
+                      ) : null}
+                      <a
+                        href={menu.promo.cta.href}
+                        className="inline-flex items-center gap-1.5 text-caption font-semibold text-brand-primary-text outline-none after:absolute after:inset-0 after:rounded-xl"
+                      >
+                        {menu.promo.cta.label}
+                        <IconChevronRight size={14} />
+                      </a>
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
+                <div
+                  data-mega-footer
+                  className="flex items-center justify-between gap-4 bg-surface-page px-6 py-3.5 xl:px-8"
+                >
+                  <p className="text-caption text-fg-secondary">{menu.summary}</p>
+                  <a
+                    href={href(c.path, locale)}
+                    className={cx(
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-xs text-body font-semibold text-brand-primary-text hover:underline",
+                      focus,
+                    )}
+                  >
+                    {t("showAll", { category: c.name })}
+                    <IconChevronRight size={14} />
+                  </a>
+                </div>
+              </div>
             </li>
           );
         })}
