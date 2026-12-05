@@ -9,6 +9,12 @@ seo_description: "Order online and pay cash on delivery, or pick up and pay at o
 
 # How to buy
 
+## In short
+
+- Add the product to the cart and check out. We call you to confirm the order.
+- Pay the courier in cash, or pay at the showroom when you collect.
+- We do not charge VAT on the prices shown.
+
 ## Order online
 
 1. Find the product and click **Add to cart**.
@@ -46,3 +52,5 @@ We sell only what is in stock. On an out-of-stock product, click **Notify me** a
 ## Invoice
 
 You receive an order confirmation by email if you gave an email address, and an invoice with the product. Keep the invoice: you need it for a warranty claim.
+
+Last updated: 4 December 2026

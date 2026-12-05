@@ -9,6 +9,12 @@ seo_description: "Terms for buying from {{business.tradingName}}: orders, prices
 
 # Terms and conditions
 
+## In short
+
+- An order is confirmed only after we call you.
+- You pay cash on delivery, or at the showroom when you collect.
+- We do not give refunds. Products carry the manufacturer's warranty.
+
 These terms apply when you use {{site.url}} or buy from {{business.legalName}} ("we").
 
 ## Orders

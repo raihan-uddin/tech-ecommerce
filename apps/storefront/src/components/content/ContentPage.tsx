@@ -1,11 +1,12 @@
 import { cx } from "@technova/ui";
+import { IconCheck } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
 import { localePath, localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
-import { contentIndexable, fillText } from "../../lib/content-doc.ts";
+import { contentIndexable, fillText, splitPolicy } from "../../lib/content-doc.ts";
 import {
   contentPaths,
   contentValues,
@@ -30,7 +31,7 @@ const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 // Markdown HTML styled with the type scale and colour tokens (F-45: H1, H2, Body/Large).
-const prose = cx(
+export const prose = cx(
   "flex min-w-0 flex-1 flex-col gap-4 text-body-lg text-fg-secondary",
   "[&_h1]:text-h1 [&_h1]:text-fg-primary [&_h2]:mt-2 [&_h2]:text-h2 [&_h2]:text-fg-primary",
   "[&_h3]:text-h3 [&_h3]:text-fg-primary [&_strong]:font-semibold [&_strong]:text-fg-primary",
@@ -53,7 +54,7 @@ const DAY: Record<string, string> = {
 };
 
 /** Showroom / contact page: LocalBusiness (ElectronicsStore), technical-seo-spec §4. */
-function localBusiness(s: BusinessSettings, url: string) {
+export function localBusiness(s: BusinessSettings, url: string) {
   const a = s.address?.en;
   return {
     "@context": "https://schema.org",
@@ -142,6 +143,14 @@ export function contentRoute(slug: ContentSlug) {
     ]);
     // FAQ (#527): `##` topics and `###` questions of the Markdown (parseFaq).
     const faq = slug === "faq" && doc ? renderFaq(doc, values) : undefined;
+    // Policy template (252:59655): caption under the title, then the summary box. Other pages
+    // have neither, so they keep the single Markdown render.
+    const policy = doc && !faq ? splitPolicy(doc.body) : undefined;
+    const summaryItems = (policy?.summary ?? []).flatMap((line) => {
+      const filled = fillText(line, values);
+      return filled ? [filled] : [];
+    });
+    const showPolicy = !!(policy && (policy.updated || summaryItems.length));
     const pages = (Object.keys(contentPaths) as ContentSlug[]).flatMap((s) => {
       const d = getContentDoc(s, locale);
       return d ? [{ slug: s, title: d.title }] : [];
@@ -202,7 +211,9 @@ export function contentRoute(slug: ContentSlug) {
           {doc ? (
             <article
               className={cx(
-                prose,
+                // The summary title is 14px. `prose` restyles every h2, so it stays on the
+                // Markdown only when the summary box is a sibling.
+                showPolicy ? "flex min-w-0 flex-1 flex-col gap-4" : prose,
                 "rounded-card border border-line-default bg-surface-card p-5 md:p-10",
               )}
             >
@@ -214,6 +225,49 @@ export function contentRoute(slug: ContentSlug) {
                     dangerouslySetInnerHTML={{ __html: faq.introHtml }}
                   />
                   <FaqList groups={faq.groups} />
+                </>
+              ) : showPolicy && policy ? (
+                <>
+                  <div className="flex flex-col gap-2">
+                    <h1 className="text-h1 text-fg-primary">{doc.title}</h1>
+                    {policy.updated ? (
+                      <p data-testid="last-updated" className="text-caption text-fg-muted">
+                        {fillText(policy.updated, values) ?? policy.updated}
+                      </p>
+                    ) : null}
+                  </div>
+                  {summaryItems.length > 0 && policy.summaryTitle ? (
+                    <section
+                      data-testid="in-short"
+                      className="rounded-card bg-brand-primary-soft p-summary"
+                    >
+                      <h2 className="text-body font-semibold text-fg-primary">
+                        {policy.summaryTitle}
+                      </h2>
+                      <ul className="mt-3 flex flex-col gap-2">
+                        {summaryItems.map((item) => (
+                          <li
+                            key={item}
+                            className="flex items-start gap-2 text-body text-fg-secondary"
+                          >
+                            <IconCheck
+                              size={16}
+                              className="mt-0.5 shrink-0 text-status-success-text"
+                              aria-hidden="true"
+                            />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ) : null}
+                  <div
+                    className={cx(prose, "flex-1")}
+                    // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
+                    dangerouslySetInnerHTML={{
+                      __html: renderContent({ ...doc, body: policy.body }, values),
+                    }}
+                  />
                 </>
               ) : (
                 <div

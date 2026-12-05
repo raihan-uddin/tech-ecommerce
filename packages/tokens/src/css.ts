@@ -138,6 +138,19 @@ export function tailwindCss(): string {
     ["--spacing-auth-bar", rem(89)],
     // Orders search (F-26 252:50312): 245 px, not on the 4 px grid.
     ["--spacing-order-search", rem(245)],
+    // About hero (252:57897) is 292 tall. Contact (252:58318): form 776, info column 400.
+    ["--spacing-about-hero", rem(292)],
+    ["--container-contact-form", rem(776)],
+    ["--spacing-contact-aside", rem(400)],
+    // Icon tile of the content pages' cards (252:58318): 42.
+    ["--spacing-tile", rem(42)],
+    // Help Center (252:57421): hero 210 tall, search 640×52, topic icon tile 42.
+    ["--container-help", rem(640)],
+    ["--spacing-help-hero", rem(210)],
+    ["--spacing-help-search", rem(52)],
+    ["--spacing-help-tile", rem(42)],
+    // Policy "In short" box (252:59683) padding is 18.
+    ["--spacing-summary", rem(18)],
   ];
   return (
     HEADER("Tailwind v4 theme") +
