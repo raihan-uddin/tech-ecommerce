@@ -119,6 +119,9 @@ export function tailwindCss(): string {
     ["--spacing", "0.25rem"],
     ["--spacing-gutter", "var(--tn-gutter)"],
     ["--spacing-section", "var(--tn-section-gap)"],
+    // 404 search (252:60051): 520 wide, 50 tall including the border.
+    ["--container-search", rem(520)],
+    ["--spacing-field", rem(50)],
     // Help Center (252:57421): hero 210 tall, search 640×52, topic icon tile 42.
     ["--container-help", rem(640)],
     ["--spacing-help-hero", rem(210)],

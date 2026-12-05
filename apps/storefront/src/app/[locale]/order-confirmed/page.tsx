@@ -71,8 +71,8 @@ export default async function OrderConfirmedPage({ params }: Props) {
     <main id="main" className="mx-auto flex max-w-page flex-col gap-5 px-gutter py-5">
       <CheckoutSteps
         label={tCart("steps")}
-        steps={[tCart("stepCart"), tCart("stepCheckout"), tCart("stepDone")]}
-        current={2}
+        steps={[tCart("stepCart"), tCart("stepCheckout"), tCart("stepPayment"), tCart("stepDone")]}
+        current={3}
       />
 
       <section className="flex flex-col items-center gap-3 rounded-card border border-line-default bg-surface-card px-5 py-8 text-center">
