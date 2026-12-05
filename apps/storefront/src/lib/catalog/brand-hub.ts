@@ -1,0 +1,167 @@
+import type { Locale } from "next-intl";
+import { buildCategoryTree, descendantIds, type CategoryRecord } from "./categories.ts";
+import { filterPagePath, type FilterPage } from "./filter-pages.ts";
+
+// Brand hub (T-08 198:8135) and the A–Z index (F-09 252:44101). Everything here is derived from
+// the catalogue. A section with no data is left out by the caller: no series list, sales rank,
+// warranty claim or partner flag exists on a brand.
+
+export const BRAND_LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"] as const;
+
+/** Longest brand search, same cap as the catalogue search box. */
+export const BRAND_SEARCH_MAX = 100;
+
+export interface BrandHubProduct {
+  brandHandle?: string | null;
+  thumbnail?: string | null;
+  /** `metadata.needs_photo`: the thumbnail is not a photo to show. */
+  needsPhoto?: boolean;
+  categoryIds: readonly string[];
+}
+
+export interface BrandCategoryTile {
+  handle: string;
+  name: string;
+  /** Locale-free path of the curated landing page (`/{category path}/{brand}`). */
+  path: string;
+  /** A product photo from that category, or null when every product lacks one. */
+  image: string | null;
+}
+
+/**
+ * Category tiles for one brand: its curated landing pages (technical-seo-spec §5) that have at
+ * least one of its products in that category or below it. Those URLs list only this brand with
+ * or without the search index. A category that merely contains the brand is not linked: the
+ * `?brand=` filter is ignored when the index is down, so the page would show other brands.
+ */
+export function brandCategoryTiles(input: {
+  brand: string;
+  categories: readonly CategoryRecord[];
+  locale: Locale;
+  products: readonly BrandHubProduct[];
+  filterPages: readonly FilterPage[];
+}): BrandCategoryTile[] {
+  const nodes = buildCategoryTree(input.categories, input.locale).flatMap((top) => [
+    top,
+    ...top.children,
+  ]);
+  const mine = input.products.filter((p) => p.brandHandle === input.brand);
+  const imageFor = (categoryId: string): string | null => {
+    const ids = new Set(descendantIds(input.categories, categoryId));
+    for (const p of mine) {
+      if (p.needsPhoto || !p.thumbnail) continue;
+      if (p.categoryIds.some((id) => ids.has(id))) return p.thumbnail;
+    }
+    return null;
+  };
+  const pages = input.filterPages.filter((p) => p.brand === input.brand);
+  const tiles: BrandCategoryTile[] = [];
+  const seen = new Set<string>();
+  for (const node of nodes) {
+    if (!pages.some((p) => p.category === node.handle)) continue;
+    const ids = new Set(descendantIds(input.categories, node.id));
+    if (!mine.some((p) => p.categoryIds.some((id) => ids.has(id)))) continue;
+    const path = filterPagePath(node.path, input.brand);
+    if (seen.has(path)) continue;
+    seen.add(path);
+    tiles.push({ handle: node.handle, name: node.name, path, image: imageFor(node.id) });
+  }
+  return tiles;
+}
+
+/**
+ * Logo URL the page can put in an img src, or null so the tile shows the brand name.
+ * Same-origin paths, or https on the client's domains and their subdomains. That is the
+ * img-src list in contentSecurityPolicy (`'self'` plus `https://<domain>` and
+ * `https://*.<domain>`). Any other host would render as a broken image.
+ */
+export function brandLogoSrc(
+  url: string | null | undefined,
+  domains: readonly string[],
+): string | null {
+  if (!url) return null;
+  const value = url.trim();
+  if (value.startsWith("/") && !value.startsWith("//")) return value;
+  let host: string;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "https:") return null;
+    host = parsed.hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  const allowed = domains.some((raw) => {
+    const domain = raw.trim().toLowerCase().replace(/\.+$/, "");
+    return domain !== "" && (host === domain || host.endsWith(`.${domain}`));
+  });
+  return allowed ? value : null;
+}
+
+export function brandProductCounts(
+  products: readonly { brandHandle?: string | null }[],
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const p of products) {
+    if (!p.brandHandle) continue;
+    counts.set(p.brandHandle, (counts.get(p.brandHandle) ?? 0) + 1);
+  }
+  return counts;
+}
+
+export interface BrandIndexItem {
+  name: string;
+  handle: string;
+  count: number;
+}
+
+export interface BrandGroup {
+  /** "A"–"Z", or "#" when the name does not start with a Latin letter. */
+  letter: string;
+  brands: BrandIndexItem[];
+}
+
+/** The trimmed `?q=` for the A–Z page. */
+export function brandSearchQuery(raw: string | string[] | undefined): string {
+  const q = Array.isArray(raw) ? raw[0] : raw;
+  return (q ?? "").replace(/\s+/g, " ").trim().slice(0, BRAND_SEARCH_MAX);
+}
+
+const letterOf = (name: string) => {
+  const ch = name.trim().charAt(0).toLocaleUpperCase("en");
+  return /^[A-Z]$/.test(ch) ? ch : "#";
+};
+
+/**
+ * Brands grouped for the A–Z index, after a case-insensitive name search. "#" (names that do
+ * not start with A–Z) comes first. Letters with nothing in them are absent.
+ */
+export function brandGroups(
+  brands: readonly BrandIndexItem[],
+  query: string,
+): { groups: BrandGroup[]; activeLetters: string[] } {
+  const q = query.trim().toLocaleLowerCase("en");
+  const matched = brands
+    .filter((b) => !q || b.name.toLocaleLowerCase("en").includes(q))
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+  const buckets = new Map<string, BrandIndexItem[]>();
+  for (const b of matched) {
+    const letter = letterOf(b.name);
+    const list = buckets.get(letter) ?? [];
+    list.push(b);
+    buckets.set(letter, list);
+  }
+  const order = ["#", ...BRAND_LETTERS];
+  const groups = order
+    .filter((letter) => buckets.has(letter))
+    .map((letter) => ({ letter, brands: buckets.get(letter)! }));
+  return {
+    groups,
+    activeLetters: BRAND_LETTERS.filter((letter) => buckets.has(letter)),
+  };
+}
+
+/** In-page id of a letter group. "#" has no safe fragment on its own. */
+export function brandLetterId(letter: string): string {
+  return letter === "#" ? "brand-letter-other" : `brand-letter-${letter}`;
+}

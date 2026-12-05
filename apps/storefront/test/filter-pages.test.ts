@@ -91,6 +91,8 @@ describe("sitemap entries", () => {
 
   it("brand pages in both locales", () => {
     expect(brandUrls(["dahua"], origin, both).map((u) => u.loc)).toEqual([
+      `${origin}/brands`,
+      `${origin}/bn/brands`,
       `${origin}/brand/dahua`,
       `${origin}/bn/brand/dahua`,
     ]);

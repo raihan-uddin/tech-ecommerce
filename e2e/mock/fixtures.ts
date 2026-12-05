@@ -172,6 +172,7 @@ export const settings = {
   short_name: "Sample",
   tagline: { en: "CCTV & security solutions", bn: "সিসিটিভি ও নিরাপত্তা সমাধান" },
   hotline: "01700-000000",
+  whatsapp: "01700-000000",
   phones: [{ label: "sales", number: "01700-000001" }],
   emails: { support: "support@example.com" },
   domain: "example.com",

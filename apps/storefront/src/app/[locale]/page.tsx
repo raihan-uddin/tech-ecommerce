@@ -5,10 +5,15 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { connection } from "next/server";
 import { CategoryIcon } from "../../components/CategoryIcon.tsx";
 import { serviceHighlights, TRUST_KINDS } from "../../components/highlights.ts";
+import { AboutFaqSection } from "../../components/home/AboutFaqSection.tsx";
 import { CategoryStrip } from "../../components/home/CategoryStrip.tsx";
 import { Hero, type HeroBanner, type HeroSlide } from "../../components/home/Hero.tsx";
 import { PromoBanners, type PromoBanner } from "../../components/home/PromoBanners.tsx";
+import { ShopByNeed, ShopByPlace } from "../../components/home/ShopByGuided.tsx";
+import { ShowroomSection } from "../../components/home/ShowroomSection.tsx";
+import { TopBrands } from "../../components/home/TopBrands.tsx";
 import { TrustStrip } from "../../components/home/TrustStrip.tsx";
+import { WhatsAppFloat } from "../../components/home/WhatsAppFloat.tsx";
 import { ProductGrid } from "../../components/ProductGrid.tsx";
 import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
@@ -29,11 +34,26 @@ import {
   type ProductRecord,
 } from "../../lib/catalog/products.ts";
 import { heroPick, slideLinkExists, type HeroPick } from "../../lib/catalog/hero.ts";
-import { contentPaths, hasContentPage, type ContentSlug } from "../../lib/content.ts";
+import {
+  contentPaths,
+  contentValues,
+  getContentDoc,
+  hasContentPage,
+  renderFaq,
+  type ContentSlug,
+} from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
+import { listBrands } from "../../lib/data/facets.ts";
 import { listProducts, listProductsForSitemap } from "../../lib/data/products.ts";
-import { getBusinessSettings, getStorefrontSettings, pickL10n } from "../../lib/data/settings.ts";
-import { MedusaUnavailableError } from "../../lib/data/store.ts";
+import {
+  getBusinessSettings,
+  getStorefrontSettings,
+  ownL10n,
+  pickL10n,
+  type Weekday,
+} from "../../lib/data/settings.ts";
+import { extractAboutSummary, HOME_FAQ_LIMIT, topBrandsForHome } from "../../lib/home-sections.ts";
+import { brandPath, routes } from "../../lib/routes.ts";
 import { lowestPrices } from "../../lib/search.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { siteTheme } from "../../lib/theme.ts";
@@ -123,6 +143,7 @@ async function categoryPicks(
       (c) => c.handle,
     ),
     ...site.promoBanners.map((b) => b.category),
+    ...site.shopByNeed.map((n) => n.category),
   ]);
   const picks = await Promise.all(
     categories
@@ -155,13 +176,33 @@ async function categoryPicks(
   );
 }
 
+async function loadBrandsSafe() {
+  try {
+    return await listBrands();
+  } catch (err) {
+    console.error("home brands load failed", err);
+    return [];
+  }
+}
+
+async function loadContentPlaceholders(locale: Locale) {
+  try {
+    return (await contentValues(locale)).values;
+  } catch (err) {
+    console.error("home content placeholders load failed", err);
+    return {};
+  }
+}
+
 async function load() {
   try {
-    // Every product's categories (the sitemaps' cached read): which sub-categories fill the strip.
-    const [categories, products, all] = await Promise.all([
+    // Every product's categories (the sitemaps' cached read): which sub-categories fill the strip
+    // and which brands have published products for Top Brands.
+    const [categories, products, all, brands] = await Promise.all([
       listCategories(),
       featuredCandidates(),
       listProductsForSitemap(),
+      loadBrandsSafe(),
     ]);
     const counts = categoryProductCounts(
       categories,
@@ -171,15 +212,19 @@ async function load() {
       categoryRows(categories, counts),
       categoryPicks(categories, counts),
     ]);
-    return { categories, products, rows, hero, counts };
+    return { categories, products, rows, hero, counts, topBrands: topBrandsForHome(brands, all) };
   } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
-    // Backend down or not configured: render per request instead of caching this state
-    // (at build time this makes the route dynamic; during a revalidation the old page stays).
-    await connection();
-    console.error(err);
-    return null;
+    return uncached(err);
   }
+}
+
+// Any failed read (backend down or not configured, a bad response, a mapping bug): the page still
+// renders, per request, so the degraded state is never cached (at build time this makes the route
+// dynamic; during a revalidation the old page stays).
+async function uncached(err: unknown) {
+  await connection();
+  console.error(err);
+  return null;
 }
 
 function jsonLd(data: unknown) {
@@ -195,14 +240,18 @@ function jsonLd(data: unknown) {
 export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const [t, tProduct, tFooter, data, settings, storefront] = await Promise.all([
-    getTranslations({ locale, namespace: "home" }),
-    getTranslations({ locale, namespace: "product" }),
-    getTranslations({ locale, namespace: "footer" }),
-    load(),
-    getBusinessSettings(),
-    getStorefrontSettings(),
-  ]);
+  const [t, tProduct, tFooter, tDays, data, settings, storefront, placeholders] = await Promise.all(
+    [
+      getTranslations({ locale, namespace: "home" }),
+      getTranslations({ locale, namespace: "product" }),
+      getTranslations({ locale, namespace: "footer" }),
+      getTranslations({ locale, namespace: "days" }),
+      load(),
+      getBusinessSettings().catch(uncached),
+      getStorefrontSettings().catch(uncached),
+      loadContentPlaceholders(locale),
+    ],
+  );
   const origin = siteUrl();
   // One Organization name everywhere (the English trading name); the WebSite name follows the page.
   const orgName = pickL10n(settings?.trading_name, "en") || site.name;
@@ -340,6 +389,47 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         ]
       : [];
   });
+  // Guided shopping rows (198:178 Shop by place, 198:194 Shop by need): only tiles whose category
+  // exists in this catalogue render (never a dead link).
+  const placeTiles = site.shopByPlace.flatMap((p) => {
+    const c = node(p.category);
+    return c
+      ? [
+          {
+            id: `${p.category}-${p.title.en}`,
+            title: l10n(p.title),
+            subtitle: opt(p.subtitle),
+            href: href(c.path, locale),
+            icon: <CategoryIcon name={p.icon ?? c.icon} />,
+          },
+        ]
+      : [];
+  });
+  const needTiles = site.shopByNeed.flatMap((n) => {
+    const c = node(n.category);
+    return c
+      ? [
+          {
+            id: `${n.category}-${n.title.en}`,
+            title: l10n(n.title),
+            href: href(c.path, locale),
+            photo: data?.hero.get(n.category)?.photo ?? null,
+            art: <CategoryIcon name={n.icon ?? c.icon} />,
+          },
+        ]
+      : [];
+  });
+  // Client-written About summary and first 4 FAQ items (198:369); omitted when the client has none.
+  const aboutDoc = getContentDoc("about", locale);
+  const aboutFromDoc = aboutDoc ? extractAboutSummary(aboutDoc.body, placeholders) : [];
+  const aboutFallback = ownL10n(settings?.about, locale);
+  const aboutParagraphs = aboutFromDoc.length ? aboutFromDoc : aboutFallback ? [aboutFallback] : [];
+  const faqDoc = getContentDoc("faq", locale);
+  const faqItems = faqDoc
+    ? renderFaq(faqDoc, placeholders)
+        .groups.flatMap((g) => g.items)
+        .slice(0, HOME_FAQ_LIMIT)
+    : [];
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-section px-gutter py-6">
@@ -386,9 +476,15 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           locale,
           siteTheme(storefront?.theme).flags.installation,
           tFooter,
-          { kinds: TRUST_KINDS, freeOver: storefront?.delivery?.free_over },
+          // No "Free delivery over ৳X" until checkout waives the fee (#964): the setting is read
+          // again then. Until that, the strip makes the plain delivery claim.
+          { kinds: TRUST_KINDS },
         )}
       />
+
+      <ShopByPlace title={t("shopByPlace")} items={placeTiles} />
+
+      <ShopByNeed title={t("shopByNeed")} items={needTiles} />
 
       {/* Phone (TM-01 198:10630): four featured cards, no category chips. */}
       <section
@@ -413,6 +509,53 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
       </section>
 
       <PromoBanners label={t("promos")} banners={promos} />
+
+      <TopBrands
+        title={t("topBrands")}
+        brands={data?.topBrands ?? []}
+        hrefOf={(handle) => href(brandPath(handle), locale)}
+        countLabel={(count, n) =>
+          count === 1 ? t("brandCountOne", { n }) : t("brandCountMany", { n })
+        }
+      />
+
+      <ShowroomSection
+        settings={settings}
+        locale={locale}
+        contactHref={hasContentPage("contact", locale) ? href(routes.contact, locale) : undefined}
+        labels={{
+          title: t("showroomTitle"),
+          subtitle: t("showroomSubtitle"),
+          contactCta: t("showroomContact"),
+          locationTitle: t("showroomLocation"),
+          directions: tFooter("directions"),
+          hoursTitle: t("showroomHours"),
+          closed: tFooter("closed"),
+          talkTitle: t("showroomTalk"),
+          callPhone: (phone) => t("showroomCall", { phone }),
+          whatsappCta: t("showroomWhatsapp"),
+          day: (d: Weekday) => tDays(d),
+        }}
+      />
+
+      <AboutFaqSection
+        aboutTitle={t("aboutTitle", { store: name })}
+        aboutParagraphs={aboutParagraphs}
+        aboutLink={
+          hasContentPage("about", locale)
+            ? { href: href(routes.about, locale), label: t("aboutMore") }
+            : undefined
+        }
+        faqTitle={t("faqTitle")}
+        faqItems={faqItems}
+        faqLink={
+          hasContentPage("faq", locale)
+            ? { href: href(routes.faq, locale), label: t("faqMore") }
+            : undefined
+        }
+      />
+
+      <WhatsAppFloat phone={settings?.whatsapp} label={t("whatsappLabel")} />
     </main>
   );
 }
