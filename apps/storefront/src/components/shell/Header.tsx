@@ -247,32 +247,31 @@ function CategoryBar({
                       <ul className="flex flex-col gap-2.5">
                         {col.links.map((link) => (
                           <li key={link.href} className="flex">
-                            {/* The count is read as ", 30 products": the name starts with the label. */}
                             <a
                               href={link.href}
-                              aria-label={
-                                link.count === undefined
-                                  ? undefined
-                                  : t("megaLinkCount", {
-                                      label: link.label,
-                                      count: link.count,
-                                      n: formatNumber(link.count),
-                                    })
-                              }
                               className={cx(
                                 "flex min-w-0 items-center gap-1.5 rounded-xs text-body font-medium text-fg-primary hover:text-brand-primary-text",
                                 focus,
                               )}
                             >
                               <span className="min-w-0">{link.label}</span>
+                              {/* The bare number is for the eye; the name reads ", 30 products". */}
                               {link.count === undefined ? null : (
-                                <span
-                                  data-mega-count
-                                  aria-hidden="true"
-                                  className="shrink-0 text-caption font-normal text-fg-muted tabular-nums"
-                                >
-                                  {formatNumber(link.count)}
-                                </span>
+                                <>
+                                  <span className="sr-only">
+                                    {t("megaLinkCount", {
+                                      count: link.count,
+                                      n: formatNumber(link.count),
+                                    })}
+                                  </span>
+                                  <span
+                                    data-mega-count
+                                    aria-hidden="true"
+                                    className="shrink-0 text-caption font-normal text-fg-muted tabular-nums"
+                                  >
+                                    {formatNumber(link.count)}
+                                  </span>
+                                </>
                               )}
                             </a>
                           </li>
