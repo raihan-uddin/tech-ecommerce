@@ -194,9 +194,17 @@
     "sun": "Sunday"
   },
   "notFound": {
-    "title": "Page not found",
-    "body": "The page you are looking for does not exist or has moved.",
-    "back": "Back to home"
+    "code": "404",
+    "title": "This page went offline",
+    "titleMobile": "This page doesn't exist",
+    "body": "The link may be broken or the product is no longer available.",
+    "bodyMobile": "The product may be discontinued or the link is wrong. Try searching instead.",
+    "searchLabel": "Search",
+    "searchPlaceholder": "Search for products instead…",
+    "home": "Go to Homepage",
+    "builder": "Package Builder",
+    "track": "Track Order",
+    "help": "Help Center"
   },
   "error": {
     "title": "Something went wrong",
@@ -347,6 +355,7 @@
     "steps": "Checkout steps",
     "stepCart": "Cart",
     "stepCheckout": "Checkout",
+    "stepPayment": "Payment",
     "stepDone": "Done",
     "product": "Product",
     "unitPrice": "Unit Price",
@@ -355,7 +364,10 @@
     "quantityOf": "Quantity of {title}",
     "decrease": "Decrease quantity",
     "increase": "Increase quantity",
+    "remove": "Remove",
     "removeItem": "Remove {title}",
+    "clearCart": "Clear Cart",
+    "requestQuotation": "Request Quotation (B2B)",
     "summary": "Order Summary",
     "subtotal": "Subtotal ({count, plural, one {{n} item} other {{n} items}})",
     "delivery": "Delivery",
@@ -365,7 +377,7 @@
     "checkoutShort": "Checkout",
     "viewCart": "View Cart",
     "continue": "Continue Shopping",
-    "secure": "Secure checkout",
+    "secure": "Secure checkout · SSL encrypted",
     "emptyTitle": "Your cart is empty",
     "emptyText": "Looks like you haven't added anything yet. Explore our cameras, recorders and accessories.",
     "startShopping": "Start Shopping",
