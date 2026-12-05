@@ -347,3 +347,75 @@ test("phone home (TM-01, issue 893): four featured cards, no chips, trust strip 
   await expect(cards.filter({ visible: true })).toHaveCount(4);
   await expect(page.getByRole("region", { name: "Popular picks" })).toBeHidden();
 });
+
+test("home static sections (issue 883): guided shopping, top brands, showroom, about + FAQ, WhatsApp (EN and /bn)", async ({
+  page,
+  request,
+}) => {
+  test.skip(!mock, "needs catalogue and business settings (E2E_MOCK=1)");
+  for (const [prefix, labels] of [
+    [
+      "",
+      {
+        place: "Shop by place",
+        need: "Shop by need",
+        brands: "Top Brands",
+        showroom: "Visit our showroom",
+        faq: "Frequently asked questions",
+        whatsapp: "Chat with us on WhatsApp",
+      },
+    ],
+    [
+      "/bn",
+      {
+        place: "জায়গা অনুযায়ী কিনুন",
+        need: "প্রয়োজন অনুযায়ী কিনুন",
+        brands: "শীর্ষ ব্র্যান্ড",
+        showroom: "আমাদের শোরুমে আসুন",
+        faq: "সাধারণ জিজ্ঞাসা",
+        whatsapp: "হোয়াটসঅ্যাপে যোগাযোগ করুন",
+      },
+    ],
+  ] as const) {
+    await page.goto(prefix || "/");
+
+    // Shop by place is not in this client's config (no place landing pages yet): no row.
+    // Shop by need (5 tiles) links to existing categories.
+    const need = page.getByRole("region", { name: labels.need });
+    await expect(need.getByRole("listitem")).toHaveCount(5);
+    await expect(page.getByRole("region", { name: labels.place })).toHaveCount(0);
+
+    // Top Brands: active brands with products, every link resolves to 200.
+    const brands = page.getByRole("region", { name: labels.brands });
+    await expect(brands.getByRole("listitem")).toHaveCount(5);
+    const brandHref = await brands.getByRole("link").first().getAttribute("href");
+    expect(brandHref).toMatch(new RegExp(`^${prefix}/brand/[a-z0-9-]+$`));
+    expect((await request.get(brandHref!)).status()).toBe(200);
+
+    // Visit our showroom: business details from settings (no fake ratings).
+    const showroom = page.getByRole("region", { name: labels.showroom });
+    await expect(showroom).toContainText("01700-000000");
+    await expect(showroom.getByRole("article")).toHaveCount(3);
+
+    // About + FAQ: 4-question accordion that opens on click.
+    const faqHeading = page.getByRole("heading", { name: labels.faq });
+    await expect(faqHeading).toBeVisible();
+    const faqBlock = faqHeading.locator("xpath=ancestor::section[1]");
+    const questions = faqBlock.locator("details");
+    await expect(questions).toHaveCount(4);
+    await expect(questions.first()).not.toHaveAttribute("open", "");
+    await questions.first().locator("summary").click();
+    await expect(questions.first()).toHaveAttribute("open", "");
+
+    // WhatsApp float from settings.
+    const wa = page.getByRole("link", { name: labels.whatsapp });
+    await expect(wa).toBeVisible();
+    await expect(wa).toHaveAttribute("href", "https://wa.me/8801700000000");
+
+    // No horizontal overflow.
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow).toBe(false);
+  }
+});
