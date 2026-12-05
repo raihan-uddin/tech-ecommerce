@@ -64,7 +64,7 @@ export default async function OrdersPage({ params, searchParams }: Props) {
   const tabHref = (to: OrderTab) => (query(to) ? `${base}?${query(to)}` : base);
 
   return (
-    <AccountShell locale={locale} customer={customer} active="orders">
+    <AccountShell locale={locale} customer={customer} active="orders" orders={all}>
       {one(sp.again) === "failed" ? <Alert variant="warning">{t("againFailed")}</Alert> : null}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">

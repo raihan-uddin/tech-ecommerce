@@ -48,6 +48,10 @@ export const TEXT = [
   // font's default instance). Digits, so Bangla keeps the same leading.
   { name: "display-md", figmaStyle: null, size: 75, leading: 87, weight: 700, bn: 87 },
   { name: "display-lg", figmaStyle: null, size: 121, leading: 145, weight: 700, bn: 145 },
+  // Auth style C (252:47619): the sign-in heading is 34/42. No Figma text style. Bangla leading 48.
+  { name: "auth", figmaStyle: null, size: 34, leading: 42, weight: 700, bn: 48 },
+  // Auth visual panel title (252:47619): 36/44. No Figma text style. Bangla leading 52.
+  { name: "lead", figmaStyle: null, size: 36, leading: 44, weight: 700, bn: 52 },
 ] as const;
 
 /** Radius scale (px). `card` is a component token a theme may change (#353). */
@@ -63,6 +67,9 @@ export const RADIUS = {
   hero: 18,
   // Small photo and category tiles: phone hero photo (211:4303), category strip (198:42, 198:10567).
   tile: 14,
+  // Auth card (252:47619) is 24; the visual panel beside it is 28.
+  auth: 24,
+  panel: 28,
   full: 9999,
 } as const;
 
@@ -86,6 +93,10 @@ export const SHADOW = {
   pressed: "inset 0 2px 4px rgb(0 0 0 / 0.22)",
   // Home promo banner photo circle (Figma 222:6803).
   promo: "0 8px 24px rgb(0 0 0 / 0.18)",
+  // Auth field focus (252:47619): 4 px ring at 16% of the theme brand. The shared focus token stays 3 px / 18%.
+  field: "0 0 0 4px color-mix(in srgb, var(--tn-brand-primary) 16%, transparent)",
+  // Auth primary button (252:47619): 8 px 20 px, spread -6 px, at 28% of the theme brand.
+  auth: "0 8px 20px -6px color-mix(in srgb, var(--tn-brand-primary) 28%, transparent)",
 } as const;
 
 /** Breakpoints (min-width, px). Design frames: 390 mobile, 834 tablet, 1440 desktop. */

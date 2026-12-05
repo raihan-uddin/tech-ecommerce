@@ -2,6 +2,27 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { Page } from "@playwright/test";
 
+/** The dashboard H1 for this hour in Asia/Dhaka. */
+export function accountGreeting(
+  name: string,
+  locale: "en" | "bn" = "en",
+  date = new Date(),
+): string {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Dhaka",
+      hour: "numeric",
+      hourCycle: "h23",
+    }).format(date),
+  );
+  if (locale === "bn") {
+    const part = hour < 12 ? "শুভ সকাল" : hour < 17 ? "শুভ বিকেল" : "শুভ সন্ধ্যা";
+    return `${part}, ${name} 👋`;
+  }
+  const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
+  return `Good ${part}, ${name} 👋`;
+}
+
 // Shared steps for the cart and checkout journeys (mock Store API).
 
 /** Add from the product page: phones use the sticky bar, desktop the buy box. */
