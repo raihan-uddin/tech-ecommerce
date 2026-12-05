@@ -59,6 +59,7 @@ import { Gallery } from "./Gallery.tsx";
 import { Share } from "./Share.tsx";
 import { STAGE } from "./stage.ts";
 import type { StickyProduct } from "./StickyBuyBar.tsx";
+import { TrackRecentView } from "./TrackRecentView.tsx";
 
 // Product page /{handle} (technical-seo-spec §2; T-03 198:3333, M06 30:14923 / M26 137:1542).
 // Server-rendered; only the gallery and the add-to-cart form are client components.
@@ -349,6 +350,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         })),
       })}
       {productLd ? jsonLd(productLd) : null}
+      <TrackRecentView productId={p.id} />
 
       <Breadcrumb
         label={t("breadcrumb")}

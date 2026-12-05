@@ -1,4 +1,4 @@
-import { ButtonLink, cx } from "@technova/ui";
+import { cx } from "@technova/ui";
 import { IconCheck } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
@@ -16,13 +16,10 @@ import {
   type ContentSlug,
 } from "../../lib/content.ts";
 import { addressLine, type BusinessSettings } from "../../lib/data/settings.ts";
-import { TRACKING_MESSAGE_KEYS } from "../../lib/orders.ts";
-import { accountsLive, routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { faqPageJsonLd } from "../../lib/structured-data.ts";
 import { ContactForm } from "./ContactForm.tsx";
 import { FaqList } from "./FaqList.tsx";
-import { TrackOrderForm } from "../track/TrackOrderForm.tsx";
 
 // Info and policy pages (#757) from the client's Markdown: F-45 Policy Page Template (252:59655),
 // side menu of the client's pages + text card. No mobile frame: phones get the card only (the
@@ -34,7 +31,7 @@ const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 // Markdown HTML styled with the type scale and colour tokens (F-45: H1, H2, Body/Large).
-const prose = cx(
+export const prose = cx(
   "flex min-w-0 flex-1 flex-col gap-4 text-body-lg text-fg-secondary",
   "[&_h1]:text-h1 [&_h1]:text-fg-primary [&_h2]:mt-2 [&_h2]:text-h2 [&_h2]:text-fg-primary",
   "[&_h3]:text-h3 [&_h3]:text-fg-primary [&_strong]:font-semibold [&_strong]:text-fg-primary",
@@ -57,7 +54,7 @@ const DAY: Record<string, string> = {
 };
 
 /** Showroom / contact page: LocalBusiness (ElectronicsStore), technical-seo-spec §4. */
-function localBusiness(s: BusinessSettings, url: string) {
+export function localBusiness(s: BusinessSettings, url: string) {
   const a = s.address?.en;
   return {
     "@context": "https://schema.org",
@@ -98,8 +95,8 @@ export function contentRoute(slug: ContentSlug) {
   async function generateMetadata({ params }: Props): Promise<Metadata> {
     const locale = (await params).locale as Locale;
     const doc = getContentDoc(slug, locale);
-    if (!doc && slug === "track-order" && !getContentDoc(slug, "en")) {
-      // No help text from this client: the page is the lookup form alone (#710).
+    if (!doc && slug === "track-order") {
+      // No Markdown for this locale: the page is the lookup form alone, in every locale (#710).
       const t = await getTranslations({ locale, namespace: "track" });
       return {
         title: t("title"),
@@ -139,11 +136,9 @@ export function contentRoute(slug: ContentSlug) {
       if (slug !== "track-order") notFound();
     }
     setRequestLocale(locale);
-    const [{ values, settings }, t, tAccount, tTrack, messages] = await Promise.all([
+    const [{ values, settings }, t, messages] = await Promise.all([
       contentValues(locale),
       getTranslations({ locale, namespace: "content" }),
-      getTranslations({ locale, namespace: "account" }),
-      getTranslations({ locale, namespace: "track" }),
       getMessages({ locale }),
     ]);
     // FAQ (#527): `##` topics and `###` questions of the Markdown (parseFaq).
@@ -213,36 +208,6 @@ export function contentRoute(slug: ContentSlug) {
           </nav>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col gap-5">
-          {/* Guest order lookup (#710). The page stays static: no session is read here, and the
-              answer is fetched by the form's server action. */}
-          {slug === "track-order" ? (
-            <section className="flex flex-col gap-5 rounded-card border border-line-default bg-surface-card p-5 md:p-10">
-              <div className="flex flex-col gap-2">
-                <h1 className="text-h1 text-fg-primary">{tTrack("title")}</h1>
-                <p className="text-body-lg text-fg-secondary">{tTrack("intro")}</p>
-              </div>
-              <NextIntlClientProvider
-                messages={{
-                  track: messages.track,
-                  account: Object.fromEntries(
-                    TRACKING_MESSAGE_KEYS.map((k) => [k, messages.account[k]]),
-                  ) as unknown as typeof messages.account,
-                }}
-              >
-                <TrackOrderForm />
-              </NextIntlClientProvider>
-              {accountsLive ? (
-                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line-default pt-5">
-                  <p className="min-w-0 flex-1 text-body text-fg-secondary">
-                    {tAccount("seeOrdersText")}
-                  </p>
-                  <ButtonLink href={localePath(routes.accountOrders, locale)} variant="secondary">
-                    {tAccount("seeOrders")}
-                  </ButtonLink>
-                </div>
-              ) : null}
-            </section>
-          ) : null}
           {doc ? (
             <article
               className={cx(

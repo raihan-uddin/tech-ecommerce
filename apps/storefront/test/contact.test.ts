@@ -58,4 +58,38 @@ describe("parseContactForm", () => {
     expect(res.ok && res.body.name.length).toBe(CONTACT_LIMITS.name);
     expect(res.ok && res.body.order_number?.length).toBe(CONTACT_LIMITS.order);
   });
+
+  describe("topic", () => {
+    const message = (fields: Record<string, string>) => {
+      const res = parseContactForm(form({ ...valid, ...fields }));
+      return res.ok ? res.body.message : undefined;
+    };
+
+    it("is the first line of the message; `topic` itself is not sent", () => {
+      const res = parseContactForm(form({ ...valid, topic: " Warranty " }));
+      expect(res.ok && res.body).toEqual({
+        name: "Rahim",
+        phone: "01712345678",
+        message: "Warranty\nDo you stock 4MP domes?",
+        locale: "en",
+      });
+    });
+
+    it("no topic: the message as written", () => {
+      expect(message({})).toBe(valid.message);
+      expect(message({ topic: "  " })).toBe(valid.message);
+    });
+
+    it("at the limit the topic is cut or left out, never the message", () => {
+      const full = "x".repeat(CONTACT_LIMITS.message);
+      expect(message({ topic: "Warranty", message: full })).toBe(full);
+      // One character short of the cap: the line break alone would fill it.
+      const almost = "x".repeat(CONTACT_LIMITS.message - 1);
+      expect(message({ topic: "Warranty", message: almost })).toBe(almost);
+      // Room for four characters of topic and the line break.
+      const some = "x".repeat(CONTACT_LIMITS.message - 5);
+      expect(message({ topic: "Warranty", message: some })).toBe(`Warr\n${some}`);
+      expect(message({ topic: "Warranty", message: some })).toHaveLength(CONTACT_LIMITS.message);
+    });
+  });
 });

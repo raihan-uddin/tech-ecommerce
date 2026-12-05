@@ -5,6 +5,7 @@ import { renderToString } from "react-dom/server";
 import { Button, ButtonLink, IconButton } from "./Button.tsx";
 import { Input, Select, Checkbox, Radio, Toggle } from "./forms.tsx";
 import { QuantityStepper } from "./QuantityStepper.tsx";
+import { PhoneInput } from "./checkout.tsx";
 import { Badge } from "./Badge.tsx";
 import { Logo } from "./Logo.tsx";
 import { IconSearch, IconHeart, iconNames } from "./icons/generated.tsx";
@@ -120,6 +121,71 @@ describe("form controls (#47)", () => {
     expect(mark.closest("label")).toHaveClass("text-body-sm");
     expect(input.parentElement).toHaveClass("rounded-lg", "px-3");
     expect(input).toHaveClass("py-2.75");
+  });
+  it("required Input and Select: one hidden mark each, the name is exactly the label", () => {
+    const { container } = render(
+      <>
+        <Input required label="Full name" />
+        <Input compact required label="Quantity" />
+        <Select required label="District" options={[{ value: "dhaka", label: "Dhaka" }]} />
+        <Input label="Email (optional)" />
+      </>,
+    );
+    expect(screen.getByRole("textbox", { name: "Full name" })).toHaveAccessibleName("Full name");
+    expect(screen.getByRole("textbox", { name: "Quantity" })).toHaveAccessibleName("Quantity");
+    expect(screen.getByRole("combobox", { name: "District" })).toHaveAccessibleName("District");
+    // The label's own text stays the label too (the mark sits beside it).
+    expect(screen.getByLabelText("Full name")).toBeRequired();
+    expect(screen.getByLabelText("District")).toBeRequired();
+    // One mark per required field (a compact field does not get a second one), none otherwise,
+    // and every mark is hidden from assistive technology.
+    const marks = [...container.querySelectorAll("span")].filter((s) =>
+      s.textContent.includes("*"),
+    );
+    expect(marks.map((s) => s.getAttribute("aria-hidden"))).toEqual(["true", "true", "true"]);
+    expect(container.textContent.match(/\*/g)).toHaveLength(3);
+  });
+  it("lg Input (auth, issue 919): the input fills the 52/56 px box; the default box is unchanged", () => {
+    render(
+      <>
+        <Input label="Email" size="lg" />
+        <Input label="Phone" />
+      </>,
+    );
+    const lg = screen.getByLabelText("Email");
+    expect(lg).toHaveClass("self-stretch");
+    expect(lg.parentElement).toHaveClass("max-md:min-h-13", "md:min-h-14", "border-2");
+    const md = screen.getByLabelText("Phone");
+    expect(md).toHaveClass("min-h-11", "py-3");
+    expect(md).not.toHaveClass("self-stretch");
+    expect(md.parentElement).toHaveClass("rounded-input", "border", "px-3.5");
+  });
+  it("PhoneInput dial: +880 is shown but not part of the field's name; no prefix by default", () => {
+    const { container } = render(
+      <>
+        <PhoneInput label="Mobile number" dial />
+        <PhoneInput label="Phone" />
+      </>,
+    );
+    const dial = screen.getByRole("textbox", { name: "Mobile number" });
+    expect(dial).toHaveAccessibleName("Mobile number");
+    expect(dial.parentElement).toHaveTextContent("+880");
+    expect(screen.getByRole("textbox", { name: "Phone" }).parentElement).not.toHaveTextContent(
+      "+880",
+    );
+    // Flag only, no chevron: there is no country picker.
+    expect(dial.parentElement!.querySelectorAll("svg")).toHaveLength(1);
+    expect(container.querySelector("[aria-haspopup]")).toBeNull();
+  });
+  it("Button xl is additive; the default size is unchanged", () => {
+    render(
+      <>
+        <Button size="xl">Sign in</Button>
+        <Button>Go</Button>
+      </>,
+    );
+    expect(screen.getByRole("button", { name: "Sign in" })).toHaveClass("min-h-14", "rounded-tile");
+    expect(screen.getByRole("button", { name: "Go" })).not.toHaveClass("min-h-14");
   });
   it("Input works with Bangla labels", () => {
     render(<Input label="মোবাইল নম্বর" lang="bn" />);

@@ -165,6 +165,12 @@ function serialize(c: Cart) {
       product_handle: p.handle,
       variant_title: "Default",
       thumbnail: p.thumbnail,
+      // Catalogue warranty (`metadata.warranty` months). Absent when the product has none.
+      ...(typeof p.metadata.warranty === "number" && p.metadata.warranty > 0
+        ? {
+            variant: { id: l.variant_id, product: { metadata: { warranty: p.metadata.warranty } } },
+          }
+        : {}),
       unit_price: unit,
       quantity: l.quantity,
       subtotal: unit * l.quantity,

@@ -1,17 +1,16 @@
 "use client";
 
 import { Alert, Button, Input, PhoneInput } from "@technova/ui";
+import { IconTruck } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 import { lookupOrder, type LookupState } from "../../lib/actions/track.ts";
 import { parseLookup, timeline, trackingStatus, type LookupErrors } from "../../lib/orders.ts";
 import { OrderStatusBadge } from "../account/OrderStatusBadge.tsx";
-import { TrackingTimeline } from "../account/TrackingTimeline.tsx";
+import { GuestStepper } from "./GuestStepper.tsx";
 
-// Guest order lookup (#710): order number + the mobile number given at checkout, then the same
-// status and timeline as the account order page (F-27 252:50857, M20 136:614; the form itself has
-// no frame and follows the sign-in form, F-21c). The page around it stays static: the answer
-// lives only in this component's state. Needs the "track" messages and the "account" messages in
+// Guest order lookup (#710, Figma 252:51403). The page stays static: the answer lives only in
+// this component's state. Needs the "track" messages and the "account" messages in
 // TRACKING_MESSAGE_KEYS (lib/orders.ts) in a NextIntlClientProvider.
 
 export function TrackOrderForm() {
@@ -39,75 +38,96 @@ export function TrackOrderForm() {
     startTransition(() => dispatch(fd));
   };
   const errors = local ?? (state.status === "invalid" ? state.errors : {});
+  const notFound = !local && state.status === "notFound";
   const failure =
-    state.status === "notFound"
-      ? t("notFound")
-      : state.status === "rate"
-        ? t("rate", { minutes: String(state.minutes) })
-        : state.status === "error"
-          ? t("error")
-          : null;
+    !local && state.status === "rate"
+      ? t("rate", { minutes: String(state.minutes) })
+      : !local && state.status === "error"
+        ? t("error")
+        : null;
   const order = state.status === "found" && !local ? state.order : null;
   const status = order ? trackingStatus(order) : null;
 
   return (
-    <div className="flex flex-col gap-5">
-      <form action={dispatch} onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
-          <Input
-            label={t("orderNumber")}
-            name="display_id"
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={12}
-            helper={t("orderNumberHelp")}
-            required
-            error={
-              errors.display_id
-                ? t(errors.display_id === "required" ? "required" : "orderNumberInvalid")
-                : undefined
-            }
-          />
-          <PhoneInput
-            label={t("phone")}
-            name="phone"
-            helper={t("phoneHelp")}
-            required
-            error={
-              errors.phone
-                ? t(errors.phone === "required" ? "required" : "phoneInvalid")
-                : undefined
-            }
-          />
-        </div>
-        <Button type="submit" size="lg" loading={pending} className="md:self-start">
-          {t("submit")}
-        </Button>
-      </form>
-      {!local && failure ? (
+    <div className="flex w-full max-w-track flex-col gap-6">
+      <section
+        data-testid="track-card"
+        className="flex w-full flex-col items-center rounded-card border border-line-default bg-surface-card px-5 py-8 shadow-card md:px-8 md:py-10"
+      >
+        <IconTruck size={26} className="text-brand-primary" />
+        <h1 className="mt-4 text-center text-h1 text-fg-primary">{t("title")}</h1>
+        <p className="mt-3 text-center text-body-lg text-fg-secondary">{t("intro")}</p>
+        <form
+          id="track-form"
+          action={dispatch}
+          onSubmit={onSubmit}
+          noValidate
+          className="mt-6 flex w-full flex-col gap-4"
+        >
+          <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+            <Input
+              label={t("orderNumber")}
+              name="display_id"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={12}
+              placeholder={t("orderIdPlaceholder")}
+              helper={t("orderNumberHelp")}
+              required
+              error={
+                errors.display_id
+                  ? t(errors.display_id === "required" ? "required" : "orderNumberInvalid")
+                  : undefined
+              }
+            />
+            <PhoneInput
+              label={t("phone")}
+              name="phone"
+              placeholder={t("phonePlaceholder")}
+              required
+              error={
+                errors.phone
+                  ? t(errors.phone === "required" ? "required" : "phoneInvalid")
+                  : undefined
+              }
+            />
+          </div>
+          <Button type="submit" size="lg" block loading={pending}>
+            {t("submit")}
+          </Button>
+        </form>
+      </section>
+      {notFound ? (
+        <p
+          role="alert"
+          data-testid="track-banner"
+          className="flex min-h-banner w-full items-center justify-center rounded-lg bg-status-danger px-4 text-center text-body font-semibold text-status-on-danger"
+        >
+          {t("notFound")}
+        </p>
+      ) : null}
+      {failure ? (
         <Alert variant="error" live>
           {failure}
         </Alert>
       ) : null}
-      {/* Announced when the answer arrives. */}
       <div aria-live="polite">
         {order && status ? (
           <section
             aria-labelledby="track-result"
             data-testid="track-result"
-            className="flex flex-col gap-4 border-t border-line-default pt-5"
+            className="flex w-full flex-col gap-4 rounded-card border border-line-default bg-surface-card p-6 shadow-card"
           >
-            <h2
-              id="track-result"
-              className="flex flex-wrap items-center gap-3 text-h2 tabular-nums text-fg-primary"
-            >
-              {tAccount("orderTitle", { number: String(order.display_id) })}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="track-result" className="text-h2 tabular-nums text-fg-primary">
+                {tAccount("orderTitle", { number: String(order.display_id) })}
+              </h2>
               <OrderStatusBadge status={status} label={tAccount(`status.${status}`)} />
-            </h2>
+            </div>
             {status === "cancelled" ? (
               <Alert variant="warning">{tAccount("cancelledNotice")}</Alert>
             ) : null}
-            <TrackingTimeline
+            <GuestStepper
               steps={timeline(order, order.placed_at, order.pickup_ready_at)}
               shipments={order.shipments}
               status={status}

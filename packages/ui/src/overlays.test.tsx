@@ -53,6 +53,35 @@ describe("Modal sizes", () => {
   });
 });
 
+describe("Drawer header (F-15 252:45155)", () => {
+  it("72 px bar with the 24 px title and a named close button that is focused and closes", async () => {
+    const user = userEvent.setup();
+    render(<ModalHarness drawer />);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    const dialog = screen.getByRole("dialog", { name: "Request this product" });
+    expect(dialog).toHaveClass("max-w-110");
+    const title = screen.getByRole("heading", { level: 2, name: "Request this product" });
+    expect(title).toHaveClass("text-h2");
+    expect(title.parentElement?.parentElement).toHaveClass("h-18", "px-6");
+    // The close button: named, inside the drawer, focused on open, a 28 px box with a 44 px hit area.
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(dialog.contains(close)).toBe(true);
+    expect(close).toHaveFocus();
+    expect(close).toHaveClass("size-7", "tap-target");
+    await user.click(close);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("the modal keeps its own close button", () => {
+    render(
+      <Modal open onClose={() => {}} title="Request" closeLabel="Close">
+        <input aria-label="Phone" />
+      </Modal>,
+    );
+    expect(screen.getByRole("button", { name: "Close" })).toHaveClass("size-11", "md:size-9");
+  });
+});
+
 describe.each([
   ["Modal", false],
   ["Drawer", true],

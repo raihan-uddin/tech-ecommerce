@@ -8,6 +8,7 @@ import {
   parseContentDoc,
   parseFaq,
   splitPolicy,
+  withoutTitle,
 } from "../src/lib/content-doc.ts";
 import { faqPageJsonLd } from "../src/lib/structured-data.ts";
 import { jsonLdProblems } from "./jsonld-rules.ts";
@@ -113,6 +114,35 @@ describe("placeholders", () => {
     );
     expect(html).toContain('href="https://maps.google.com/?q=a&amp;b=(c)"');
     expect(escapeMarkdown("a_b")).toBe("a\\_b");
+  });
+});
+
+describe("withoutTitle (pages that print their own h1: about, contact)", () => {
+  it("drops only the `# Title` line and keeps every other line", () => {
+    const body = "# About us\n\nIntro text.\n\n## Why\n\n- One\n- Two\n\nTrade licence: 1";
+    expect(withoutTitle(body)).toBe("Intro text.\n\n## Why\n\n- One\n- Two\n\nTrade licence: 1");
+  });
+
+  it("leaves a body with no title, and later headings, alone", () => {
+    expect(withoutTitle("Intro.\n\n# Not the title\n\n## Section")).toBe(
+      "Intro.\n\n# Not the title\n\n## Section",
+    );
+    expect(withoutTitle("## Section\n\nText")).toBe("## Section\n\nText");
+    expect(withoutTitle("# Only a title")).toBe("");
+  });
+
+  it("every client's about and contact text survives in full", () => {
+    for (const client of listClients()) {
+      const set = loadContent(client);
+      for (const slug of ["about", "contact"]) {
+        for (const doc of Object.values(set[slug] ?? {})) {
+          const rest = withoutTitle(doc!.body);
+          expect(rest).not.toMatch(/^#\s/);
+          expect(doc!.body.endsWith(rest)).toBe(true);
+          expect(doc!.body.split("\n").length - rest.split("\n").length).toBeLessThanOrEqual(2);
+        }
+      }
+    }
   });
 });
 
