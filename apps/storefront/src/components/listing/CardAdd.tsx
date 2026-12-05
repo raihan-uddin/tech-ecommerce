@@ -18,6 +18,7 @@ export function CardAdd({
   shortLabel,
   ariaLabel,
   errorLabel,
+  tall = false,
 }: {
   productId: string;
   variantId?: string | undefined;
@@ -28,6 +29,11 @@ export function CardAdd({
   /** "Add to Cart: {title}": starts with the visible words, and tells the cards apart. */
   ariaLabel: string;
   errorLabel: string;
+  /**
+   * Phones: a real 44 px button instead of 40 px with a larger hit area. For cards in a row that
+   * scrolls sideways: the tap-target check (e2e) cannot measure enlarged hit areas there.
+   */
+  tall?: boolean;
 }) {
   const [state, action, pending] = useActionState<AddToCartState, FormData>(addToCart, {
     status: "idle",
@@ -46,7 +52,7 @@ export function CardAdd({
         loading={pending}
         aria-label={ariaLabel}
         // 40 px high as drawn, on phones too; `tap-target` keeps the 44 px hit area there.
-        className="tap-target max-md:min-h-10!"
+        {...(tall ? {} : { className: "tap-target max-md:min-h-10!" })}
       >
         <span className="md:hidden">{shortLabel}</span>
         <span className="max-md:hidden">{label}</span>

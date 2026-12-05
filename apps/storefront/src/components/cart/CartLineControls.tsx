@@ -112,10 +112,13 @@ export function CartLineRemove({
   lineId,
   label,
   variant = "icon",
+  error,
   onCart,
 }: {
   lineId: string;
   label: string;
+  /** Shown in a status line when the removal fails, so it is never silent. */
+  error: string;
   variant?: "icon" | "link";
   onCart?: (cart: CartView) => void;
 }) {
@@ -152,12 +155,15 @@ export function CartLineRemove({
           {label}
         </button>
       )}
+      <p role="status" className="text-caption text-status-danger-text empty:hidden">
+        {removed.status === "error" ? error : null}
+      </p>
     </form>
   );
 }
 
 /** "Clear Cart" action under the cart table (T-06 198:6825; #908). */
-export function ClearCartButton({ label }: { label: string }) {
+export function ClearCartButton({ label, error }: { label: string; error: string }) {
   const [cleared, clear, clearing] = useActionState<LineState, FormData>(clearCart, {
     status: "idle",
   });
@@ -166,10 +172,13 @@ export function ClearCartButton({ label }: { label: string }) {
     if (cleared.cart) publishCart(cleared.cart);
   }, [cleared]);
   return (
-    <form action={clear}>
+    <form action={clear} className="flex flex-col items-end gap-1">
       <Button type="submit" variant="ghost" loading={clearing}>
         {label}
       </Button>
+      <p role="status" className="text-caption text-status-danger-text empty:hidden">
+        {cleared.status === "error" ? error : null}
+      </p>
     </form>
   );
 }

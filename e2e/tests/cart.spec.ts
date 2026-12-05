@@ -249,10 +249,11 @@ test("cart page shows 4 steps, Request Quotation link, and Clear Cart empties th
   // Below storefront.delivery.free_over (৳5,000 in mock): "Calculated at checkout".
   await expect(page.getByText("Calculated at checkout")).toBeVisible();
   await expect(page.getByText(/Move to wishlist|Delivery by/)).toHaveCount(0);
-  // Above storefront.delivery.free_over: "FREE".
+  // Above storefront.delivery.free_over too: checkout doesn't waive the fee yet (#964).
   await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
   await page.goto("/cart");
-  await expect(page.getByText("FREE", { exact: true })).toBeVisible();
+  await expect(page.getByText("Calculated at checkout")).toBeVisible();
+  await expect(page.getByText("FREE", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Request Quotation (B2B)" })).toHaveAttribute(
     "href",
     "/contact",

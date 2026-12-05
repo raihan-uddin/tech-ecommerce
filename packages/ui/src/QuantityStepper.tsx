@@ -19,8 +19,11 @@ export interface QuantityStepperProps {
   onChange?: (value: number) => void;
   /** Form field name: renders a hidden input carrying the value. */
   name?: string;
-  /** Visual size: `md` (42 px, product page) or `compact` (38 px, cart table & drawer, T-06 198:6766). */
-  size?: "md" | "compact";
+  /**
+   * "lg": the product-page stepper, 117 x 46 with a 35 px value box (198:3442).
+   * "compact": 38 px, cart table and drawer (T-06 198:6766).
+   */
+  size?: "md" | "lg" | "compact";
   className?: string;
 }
 
@@ -102,7 +105,7 @@ export function QuantityStepper({
         onKeyDown={onKeyDown}
         className={cx(
           "flex items-center justify-center text-center text-body font-semibold text-fg-primary tabular-nums focus-visible:outline-2 focus-visible:outline-focus-ring rounded-xs",
-          compact ? "h-9 min-w-6.75 px-2" : "min-w-8 px-1",
+          compact ? "h-9 min-w-6.75 px-2" : size === "lg" ? "min-w-8.75 px-1 py-3" : "min-w-8 px-1",
         )}
       >
         {current}

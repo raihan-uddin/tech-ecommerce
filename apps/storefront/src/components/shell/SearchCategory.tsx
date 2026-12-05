@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /**
  * The "All" category select in the header search (45:16768). A plain select in the GET form, so
  * it works without JS; with JS, "All" sends no `category` at all and the URL stays /search?q=….
+ * On the search page it shows the category the results are limited to (`?category=`); the header
+ * is rendered once for every page, so the select reads the address after it loads.
  */
 export function SearchCategory({
   label,
@@ -18,9 +20,26 @@ export function SearchCategory({
 }) {
   const [hydrated, setHydrated] = useState(false);
   const [value, setValue] = useState("");
-  useEffect(() => setHydrated(true), []);
+  const ref = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    setHydrated(true);
+    // A category picked before the page finished loading wins: the DOM already holds it, and
+    // keeping the initial "" would reset it and drop `category` from the search (review of #980).
+    const early = ref.current?.value;
+    if (early) {
+      setValue(early);
+      return;
+    }
+    if (!/\/search\/?$/.test(window.location.pathname)) return;
+    const picked = new URLSearchParams(window.location.search).get("category");
+    // Only a category the select offers; anything else means All, as on the server.
+    if (picked && [...(ref.current?.options ?? [])].some((o) => o.value === picked)) {
+      setValue(picked);
+    }
+  }, []);
   return (
     <select
+      ref={ref}
       name={hydrated && !value ? undefined : "category"}
       aria-label={label}
       value={value}

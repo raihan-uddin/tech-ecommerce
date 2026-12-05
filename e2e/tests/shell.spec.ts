@@ -12,7 +12,9 @@ test.describe("desktop", () => {
   test("header: search, cart, language switch", async ({ page }) => {
     await page.goto("/");
     const search = page.getByRole("search").filter({ visible: true });
-    await expect(search.getByRole("searchbox")).toBeVisible();
+    // The field is a combobox since it opens the suggestions panel (issue 876).
+    await expect(search.locator('input[name="q"]')).toBeVisible();
+    await expect(search.locator('input[name="q"]')).toHaveRole("combobox");
     await expect(search).toHaveAttribute("action", "/search");
     // Account link (accountsLive, #736): /account, which sends a signed-out shopper to login.
     await expect(page.getByRole("link", { name: /^Account/ })).toHaveAttribute("href", "/account");
@@ -58,9 +60,22 @@ test.describe("mobile", () => {
     const dialog = page.locator("dialog#mobile-menu");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("navigation", { name: "Product categories" })).toBeVisible();
+    // M02 (issue 893): the logo beside the close button; no phone number pinned at the bottom.
+    await expect(dialog.locator("form").getByRole("img")).toBeVisible();
+    await expect(dialog.locator('a[href^="tel:"]')).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();
+  });
+
+  test("bottom bar marks the page shown (issue 893)", async ({ page }) => {
+    const bar = page.getByRole("navigation", { name: "Menu" }).last();
+    await page.goto("/");
+    await expect(bar.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    await expect(bar.locator('[aria-current="page"]')).toHaveCount(1);
+    await page.goto("/cart");
+    await expect(bar.getByRole("link", { name: /^Cart/ })).toHaveAttribute("aria-current", "page");
+    await expect(bar.getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
   });
 
   test("bottom bar is fixed and does not cover the footer", async ({ page }) => {
@@ -118,4 +133,21 @@ test("footer: business details come from settings; empty legal ids are hidden", 
   await expect(
     footer.getByRole("list", { name: "Follow us" }).getByRole("link", { name: "Facebook" }),
   ).toHaveAttribute("href", "https://facebook.example.com/sample");
+});
+
+test("tablet header (TT-01, issue 894): dark bar with inline search, category row, no bottom bar", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "sets its own tablet viewport");
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await page.goto("/");
+  const header = page.locator("header").filter({ visible: true });
+  await expect(header).toHaveCount(1);
+  const search = header.getByRole("search");
+  // Inline: the search sits in the first row, beside the logo.
+  expect((await search.boundingBox())!.y).toBeLessThan(40);
+  await expect(header.getByRole("navigation", { name: "Product categories" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Menu" })).toBeHidden();
+  expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom)).toBe("0px");
 });

@@ -3,10 +3,11 @@ import type { HttpTypes } from "@medusajs/types";
 import { storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
 
-// metadata: icon, featured, name_bn (set in Medusa admin).
+// metadata: icon, featured, name_bn, description_bn (set in Medusa admin).
+// description: the category intro on its listing (client-written).
 // updated_at: sitemap lastmod.
 const CATEGORY_FIELDS =
-  "id,name,handle,parent_category_id,rank,metadata,updated_at,*category_children";
+  "id,name,handle,description,parent_category_id,rank,metadata,updated_at,*category_children";
 
 export async function listCategories(): Promise<HttpTypes.StoreProductCategory[]> {
   const res = await storeGet<HttpTypes.StoreProductCategoryListResponse>("/store/product-categories", {

@@ -17,8 +17,9 @@ const focus =
 
 /**
  * Home category strip, per frame:
- * - desktop (198:42): one white card, every category in one row, a 52 px soft-blue circle with
- *   the category icon and a 12/16 label; no visible heading.
+ * - desktop (198:42): one white card, every category in one row of twelve equal columns (a
+ *   shorter row is centred, issue 963), a 52 px soft-blue circle with the category icon and a
+ *   12/16 label; no visible heading.
  * - tablet (TT-01 255:32842): "Shop by category" and four columns of photo cards (150x80 photo).
  * - phone (TM-01 198:10565): one row of 52 px photo tiles with 11 px labels, scrolling sideways.
  */
@@ -39,11 +40,11 @@ export function CategoryStrip({
         className={cx(
           "flex gap-2.5 overflow-x-auto max-md:-mx-gutter max-md:px-gutter max-md:pb-1",
           "md:grid md:grid-cols-4 md:gap-3 md:overflow-visible",
-          "lg:flex lg:justify-between lg:rounded-tile lg:border lg:border-line-default lg:bg-surface-card lg:px-6 lg:py-4.5",
+          "lg:flex lg:justify-center lg:gap-0 lg:rounded-tile lg:border lg:border-line-default lg:bg-surface-card lg:px-6 lg:py-4.5",
         )}
       >
         {categories.map((c) => (
-          <li key={c.id} className="w-16 shrink-0 md:w-auto lg:min-w-0">
+          <li key={c.id} className="w-16 shrink-0 md:w-auto lg:w-1/12 lg:min-w-0 lg:px-0.5">
             <a
               href={c.href}
               className={cx(

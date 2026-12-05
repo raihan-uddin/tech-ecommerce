@@ -69,13 +69,16 @@ test("title: the shop's name and what it sells, in both languages (issue 800)", 
 // the trust strip under the category tiles shows too.
 test("service highlights: home has its trust strip and the footer strip; other pages the footer strip", async ({
   page,
+  isMobile,
 }) => {
   for (const [path, strip, band] of [
     ["/", "Our service", "Why shop with us"],
     ["/bn", "আমাদের সেবা", "কেন আমাদের কাছ থেকে কিনবেন"],
   ] as const) {
     await page.goto(path);
-    await expect(page.getByRole("region", { name: strip })).toBeVisible();
+    // Phones (TM-01, issue 893): the trust strip is left out of home.
+    if (isMobile) await expect(page.getByRole("region", { name: strip })).toBeHidden();
+    else await expect(page.getByRole("region", { name: strip })).toBeVisible();
     await expect(page.getByRole("region", { name: band })).toBeVisible();
     await expect(page.getByRole("region", { name: band }).getByRole("listitem")).toHaveCount(5);
   }
@@ -106,6 +109,83 @@ test("category strip (issue 880): one row; icon circles on desktop, photo tiles 
   expect(await tile.evaluate((e) => getComputedStyle(e).borderRadius)).toBe(
     isMobile ? "14px" : "9999px",
   );
+});
+
+// Issue 963 (Figma 198:42): twelve equal columns across the card; a shorter row is centred, so
+// the space between tiles is the same whatever the number of categories and the screen width.
+test("category strip: equal columns at Figma's spacing, centred when short", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock || isMobile, "desktop strip");
+  for (const width of [1728, 1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const m = await page
+      .getByRole("region", { name: "Shop by category" })
+      .getByRole("list")
+      .evaluate((list) => {
+        const style = getComputedStyle(list);
+        const box = list.getBoundingClientRect();
+        const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+        const right =
+          box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+        const items = [...list.children].map((e) => e.getBoundingClientRect());
+        return {
+          column: (right - left) / 12,
+          widths: items.map((b) => b.width),
+          before: items[0]!.left - left,
+          after: right - items.at(-1)!.right,
+          rows: new Set(items.map((b) => Math.round(b.top))).size,
+          scroll: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+    expect(m.widths.length, `tiles at ${width}`).toBeGreaterThan(0);
+    expect(m.widths.length).toBeLessThanOrEqual(12);
+    for (const w of m.widths) expect(w, `column at ${width}`).toBeCloseTo(m.column, 1);
+    expect(m.before, `centred at ${width}`).toBeCloseTo(m.after, 1);
+    expect(m.rows, `rows at ${width}`).toBe(1);
+    expect(m.scroll, `sideways scroll at ${width}`).toBe(0);
+  }
+});
+
+// Issue 963 (Figma 198:33): a side banner is never half empty. Its photo tile, or the category
+// icon in the same place, sits beside the text and never over it.
+test("hero side banners: a photo or icon tile beside the text, never over it", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock || isMobile, "desktop hero");
+  for (const width of [1728, 1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const banners = await page
+      .locator("main > section")
+      .first()
+      .locator("li:has(> h2)")
+      .evaluateAll((els) =>
+        els.map((li) => {
+          const tile = [...li.children].find(
+            (e) => e.getAttribute("aria-hidden") === "true" && e.getBoundingClientRect().width > 0,
+          );
+          const text = [...li.querySelectorAll(":scope > p, :scope > h2, :scope > a")].map((e) => {
+            const range = document.createRange();
+            range.selectNodeContents(e);
+            return range.getBoundingClientRect().right;
+          });
+          return {
+            tile: tile ? tile.getBoundingClientRect().left : null,
+            textRight: Math.max(...text),
+          };
+        }),
+      );
+    expect(banners, `banners at ${width}`).toHaveLength(2);
+    for (const b of banners) {
+      // From 1280 up the tile is there, as in Figma; below that there is no room for it.
+      if (width >= 1280) expect(b.tile, `tile at ${width}`).not.toBeNull();
+      if (b.tile !== null) expect(b.textRight, `text at ${width}`).toBeLessThanOrEqual(b.tile);
+    }
+  }
 });
 
 test("category tiles link to category URLs", async ({ page }) => {
@@ -142,8 +222,10 @@ test("featured: indexable only, in stock first, out-of-stock without discount ba
 test("product tabs: first tab server-rendered, tabs switch by click and arrow keys (issue 143)", async ({
   page,
   request,
+  isMobile,
 }) => {
   test.skip(!mock, "needs products");
+  test.skip(isMobile, "phones show four featured cards without tabs (TM-01, issue 893)");
   // Without JavaScript: the tab list and the first panel's cards are in the HTML.
   const html = await (await request.get("/")).text();
   expect(html).toMatch(/role="tab"[^>]*aria-selected="true"/);
@@ -174,7 +256,9 @@ test("product tabs: first tab server-rendered, tabs switch by click and arrow ke
 
 test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)", async ({
   page,
+  isMobile,
 }) => {
+  test.skip(isMobile, "not on the phone home (TM-01, issue 893)");
   await page.goto("/");
   const strip = page.getByRole("region", { name: "Our service" });
   await expect(strip.getByRole("listitem").first()).toBeVisible();
@@ -196,11 +280,12 @@ test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)"
   ).toBeVisible();
 });
 
-test("promo banners (issue 882): 180 high, one-line button, photo circle on desktop", async ({
+test("promo banners (issue 882): 180 high, one-line button, 140 px photo circle", async ({
   page,
   isMobile,
 }) => {
   test.skip(!mock, "needs categories");
+  test.skip(isMobile, "not on the phone home (TM-01, issue 893)");
   await page.goto("/");
   const banners = page.getByRole("region", { name: "Popular picks" }).getByRole("listitem");
   await expect(banners).toHaveCount(3);
@@ -209,12 +294,17 @@ test("promo banners (issue 882): 180 high, one-line button, photo circle on desk
     // HO-14: the button label stays on one line (36 high).
     expect((await b.getByRole("link").boundingBox())?.height).toBe(36);
     const circle = (await b.locator("span[aria-hidden]").boundingBox())?.width;
-    expect(circle).toBe(isMobile ? 112 : 140);
+    expect(circle).toBe(140);
   }
 });
 
-test("promo banners link to categories that exist (issue 140)", async ({ page, request }) => {
+test("promo banners link to categories that exist (issue 140)", async ({
+  page,
+  request,
+  isMobile,
+}) => {
   test.skip(!mock, "needs categories");
+  test.skip(isMobile, "not on the phone home (TM-01, issue 893)");
   for (const prefix of ["", "/bn"]) {
     await page.goto(prefix || "/");
     const links = page
@@ -243,4 +333,17 @@ test("info pages end their title with the same shop name as every other page (is
     await page.goto(path);
     await expect(page).toHaveTitle(`${start} | ${name}`);
   }
+});
+
+test("phone home (TM-01, issue 893): four featured cards, no chips, trust strip or promos", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock || !isMobile, "phone layout with products");
+  await page.goto("/");
+  const featured = page.getByRole("region", { name: "Featured Products" });
+  await expect(featured.getByRole("tablist")).toBeHidden();
+  const cards = featured.getByTestId("product-grid").first().locator(":scope > li");
+  await expect(cards.filter({ visible: true })).toHaveCount(4);
+  await expect(page.getByRole("region", { name: "Popular picks" })).toBeHidden();
 });

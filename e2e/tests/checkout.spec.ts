@@ -96,6 +96,10 @@ test("delivery inside Dhaka: ৳60, cash on delivery, confirmation", async ({ pa
   await expect(
     page.getByRole("heading", { name: "Thank you, Rahim Ahmed! Your order is placed." }),
   ).toBeVisible();
+  // Same 4 steps as the cart and checkout, with Done current.
+  const doneSteps = page.getByRole("navigation", { name: "Checkout steps" }).getByRole("listitem");
+  await expect(doneSteps).toHaveCount(4);
+  await expect(doneSteps.last()).toHaveAttribute("aria-current", "step");
   await expect(page.getByTestId("order-number")).toHaveText(/^Order #\d+$/);
   await expect(
     page.getByText("Please pay ৳3,260 in cash when you receive your order."),

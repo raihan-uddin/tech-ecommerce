@@ -13,8 +13,9 @@ import { CartSummarySync } from "../../../components/cart/CartSummarySync.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
 import { getCart } from "../../../lib/cart.ts";
-import { isFreeDelivery, lineStockIssue, toCartView } from "../../../lib/cart-view.ts";
+import { lineStockIssue, toCartView } from "../../../lib/cart-view.ts";
 import { href } from "../../../lib/catalog/categories.ts";
+import { hasContentPage } from "../../../lib/content.ts";
 import { getStockStates } from "../../../lib/data/products.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { routes } from "../../../lib/routes.ts";
@@ -76,7 +77,6 @@ export default async function CartPage({ params }: Props) {
     cart.items.map((i) => [i.id, lineStockIssue(i.quantity, stock.get(i.productId))]),
   );
   const blocked = cart.items.some((i) => issues.get(i.id));
-  const freeDelivery = isFreeDelivery(cart.subtotal, storefront?.delivery?.free_over);
   // T-06 table columns at 1440: 270 / 130 / 130 / 120 / 40 with 16 px gaps inside 796 px card.
   const tableGrid =
     "md:grid-cols-[1fr_--spacing(24)_--spacing(28)_--spacing(22)_--spacing(8)] xl:grid-cols-[minmax(--spacing(67.5),1fr)_--spacing(32.5)_--spacing(32.5)_--spacing(30)_--spacing(10)]";
@@ -137,7 +137,12 @@ export default async function CartPage({ params }: Props) {
                           <span className="text-caption text-fg-muted">{i.variantTitle}</span>
                         ) : null}
                         <div className="hidden pt-0.5 md:flex">
-                          <CartLineRemove lineId={i.id} variant="link" label={t("remove")} />
+                          <CartLineRemove
+                            lineId={i.id}
+                            variant="link"
+                            label={t("remove")}
+                            error={t("error")}
+                          />
                         </div>
                         {issue ? (
                           <span
@@ -184,6 +189,7 @@ export default async function CartPage({ params }: Props) {
                         lineId={i.id}
                         variant="icon"
                         label={t("removeItem", { title: i.title })}
+                        error={t("error")}
                       />
                     </div>
                   </li>
@@ -200,10 +206,13 @@ export default async function CartPage({ params }: Props) {
               {t("continue")}
             </ButtonLink>
             <div className="flex items-center gap-2.5">
-              <ClearCartButton label={t("clearCart")} />
-              <ButtonLink href={href(routes.contact, locale)} variant="secondary">
-                {t("requestQuotation")}
-              </ButtonLink>
+              <ClearCartButton label={t("clearCart")} error={t("error")} />
+              {/* Only for clients with a contact page: there is no quote form yet. */}
+              {hasContentPage("contact", locale) ? (
+                <ButtonLink href={href(routes.contact, locale)} variant="secondary">
+                  {t("requestQuotation")}
+                </ButtonLink>
+              ) : null}
             </div>
           </div>
         </section>
@@ -214,11 +223,9 @@ export default async function CartPage({ params }: Props) {
             { label: t("subtotal", { count: cart.count, n: cart.count }), amount: cart.subtotal },
             {
               label: t("delivery"),
-              display: freeDelivery ? (
-                <span className="font-semibold text-status-success-text">{t("free")}</span>
-              ) : (
-                t("deliveryAtCheckout")
-              ),
+              // Always "Calculated at checkout": free delivery (storefront.delivery.free_over) is
+              // shown only once checkout applies it (#964).
+              display: t("deliveryAtCheckout"),
             },
           ]}
           totalLabel={t("total")}
@@ -243,7 +250,7 @@ export default async function CartPage({ params }: Props) {
       </div>
 
       {/* Phones (M07): total and Checkout stay above the bottom navigation (h-16). */}
-      <div className="fixed inset-x-0 bottom-16 z-30 flex items-center gap-3 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
+      <div className="fixed inset-x-0 bottom-16 z-30 md:bottom-0 flex items-center gap-3 border-t border-line-default bg-surface-card px-gutter py-2.5 shadow-sticky lg:hidden">
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="text-caption text-fg-secondary">{t("total")}</span>
           <span className="text-h4 tabular-nums text-fg-primary">{formatPrice(cart.subtotal)}</span>

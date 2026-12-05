@@ -47,7 +47,7 @@
 | Links | `product_category` 1—* `category_attribute`; `product` 1—* `product_attribute_value` |
 | Workflows | `upsert-attribute`, `set-category-attributes` (order, facet on/off), `set-product-attribute-values` (typed validation against the attribute) |
 | Admin API | Built (#302): `GET /admin/attributes` (`?category_id=` → that category's attributes in facet order with `{rank, is_facet, display}`) (`catalogue.view`); `GET /admin/products/:id/attributes` → `{attributes, values}` (the categories' attributes plus any the product already has a value for) (`catalogue.view`); `POST /admin/products/:id/attributes {values:[{attribute_id, value}]}` = full replace, typed validation, audited `product.attributes.update`, emits `attribute.product.updated {product_id}` (`catalogue.edit_content` or `catalogue.edit`). Not built yet: `POST /admin/attributes`, `POST /admin/attributes/:id`, `GET/POST /admin/categories/:id/attributes` (`catalogue.edit`) |
-| Store API | `GET /store/categories/:handle/facets` (publishable key) → `{category: {id, handle}, facets: [{key, label: {en, bn}, type, unit, display: "checkbox" \| "range", options: [{value, label: {en, bn}}] \| null}]}`: the category's `is_facet` attributes in `rank` order; `key` = Meilisearch `attrs.<key>`. Brand, price and stock facets are generic (not listed). 404 for an unknown or inactive category. Counts come from Meilisearch. Product reads accept `fields=+attribute_values.*,+attribute_values.attribute.*` (incl. `options`). |
+| Store API | `GET /store/categories/:handle/facets` (publishable key) → `{category: {id, handle}, facets: [{key, label: {en, bn}, type, unit, display: "checkbox" \| "range" (the storefront also accepts `"chip"` = pill chips in the filter sidebar, issue 887; the backend does not send it yet), options: [{value, label: {en, bn}}] \| null}]}`: the category's `is_facet` attributes in `rank` order; `key` = Meilisearch `attrs.<key>`. Brand, price and stock facets are generic (not listed). 404 for an unknown or inactive category. Counts come from Meilisearch. Product reads accept `fields=+attribute_values.*,+attribute_values.attribute.*` (incl. `options`). |
 | Events | `attribute.category.updated` → update Meilisearch `filterableAttributes`; `attribute.product.updated` → batch |
 | Admin UI | route `Catalogue → Attributes`; widgets `product_category.details.after` (facets), `product.details.after` (spec values) |
 
@@ -196,10 +196,11 @@ The storefront queries Meilisearch **directly** (server: `lib/search.ts`; browse
 | sort `recommended` | no `sort` |
 | sort `price_asc` / `price_desc` / `newest` | `sort: ["in_stock:desc", "price:asc"]` / `["in_stock:desc", "price:desc"]` / `["in_stock:desc", "created_at:desc"]` (in and low stock in one order, out of stock last) |
 | `in_stock=1` | `filter: "in_stock = true"` |
+| `price_min=1000&price_max=5000` (whole taka, either end) | `filter: "price >= 1000"`, `"price <= 5000"` |
 | category page | `filter: 'category_handles = "<handle>"'` |
 | brand | `filter: 'brand_handle IN ["a", "b"]'` |
 | spec filters | `filter: 'attrs.<key> = "<value>"'`, numbers `attrs.<key> >= n` |
-| facets | `facets: ["brand_handle", "stock_state", "attrs.<key>", …]` (the category's facet attributes) → `facetDistribution` counts; `facetStats.price` for the price slider |
+| facets | `facets: ["brand_handle", "stock_state", "attrs.<key>", …]` (the category's facet attributes) → `facetDistribution` counts; `facetStats.price` for the price slider. The storefront asks for `in_stock` (the "In Stock (n)" count) and `price` (for `facetStats.price`) as facets too; with a price range applied it asks for the price stats again without that range, so the slider keeps its ends |
 
 Quote filter values with `"` and escape `"` and `\` inside them; take attribute keys only from the facet definitions (`[a-z0-9_]+`).
 

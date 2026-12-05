@@ -20,6 +20,16 @@ interface DialogBaseProps {
   initialFocus?: RefObject<HTMLElement | null>;
   /** Close when the backdrop is clicked (default true). */
   dismissOnBackdrop?: boolean;
+  /**
+   * Modal only: its own header instead of the title row with the close button. It must render
+   * the title with the given id (the dialog's accessible name) and a way to close.
+   */
+  header?: (titleId: string) => ReactNode;
+  /**
+   * Modal only: `lg` is the form dialog (S-03 235:10553): 560 wide, radius 20 and a 22 px extra
+   * bold title.
+   */
+  size?: "md" | "lg";
   className?: string;
 }
 
@@ -32,15 +42,20 @@ function Header({
   title,
   closeLabel,
   onClose,
+  large = false,
 }: {
   titleId: string;
   title: ReactNode;
   closeLabel: string;
   onClose: () => void;
+  large?: boolean;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <h2 id={titleId} className="text-h3 text-fg-primary">
+    <div className={cx("flex justify-between gap-4", large ? "items-center" : "items-start")}>
+      <h2
+        id={titleId}
+        className={cx("text-fg-primary", large ? "text-hero-sm leading-7.75" : "text-h3")}
+      >
         {title}
       </h2>
       <button type="button" className={closeBtn} aria-label={closeLabel} onClick={onClose}>
@@ -65,6 +80,8 @@ export function Modal({
   footer,
   initialFocus,
   dismissOnBackdrop = true,
+  header,
+  size = "md",
   className,
 }: DialogBaseProps) {
   const panel = useRef<HTMLDivElement>(null);
@@ -90,11 +107,22 @@ export function Modal({
         tabIndex={-1}
         className={cx(
           "relative flex max-h-9/10 w-full flex-col gap-4 overflow-y-auto bg-surface-card p-5 shadow-overlay outline-none",
-          "rounded-t-modal md:max-w-120 md:rounded-modal md:p-7",
+          "rounded-t-modal md:p-7",
+          size === "lg" ? "md:max-w-140 md:rounded-3xl" : "md:max-w-120 md:rounded-modal",
           className,
         )}
       >
-        <Header titleId={titleId} title={title} closeLabel={closeLabel} onClose={onClose} />
+        {header ? (
+          header(titleId)
+        ) : (
+          <Header
+            titleId={titleId}
+            title={title}
+            closeLabel={closeLabel}
+            onClose={onClose}
+            large={size === "lg"}
+          />
+        )}
         <div className="text-body text-fg-secondary">{children}</div>
         {footer ? <div className="flex flex-wrap justify-end gap-2.5">{footer}</div> : null}
       </div>

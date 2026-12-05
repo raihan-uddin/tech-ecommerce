@@ -29,14 +29,6 @@ export interface CartView {
   items: CartLineView[];
 }
 
-/**
- * Whether `subtotal` qualifies for free delivery under the shop's `storefront.delivery.free_over`
- * setting. False when the setting is missing or not positive, so unconfirmed promises never show.
- */
-export function isFreeDelivery(subtotal: number, freeOver: unknown): boolean {
-  return typeof freeOver === "number" && freeOver > 0 && subtotal >= freeOver;
-}
-
 /** Why a cart line cannot be ordered as it is: nothing left, or fewer left than the line asks. */
 export type LineStockIssue = { kind: "out" } | { kind: "short"; left: number };
 

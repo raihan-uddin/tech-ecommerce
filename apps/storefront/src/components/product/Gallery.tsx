@@ -3,7 +3,8 @@
 import { cx, Modal } from "@technova/ui";
 import { IconChevronLeft, IconChevronRight, IconSearch } from "@technova/ui/icons";
 import Image from "next/image";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { STAGE } from "./stage.ts";
 
 export interface GalleryLabels {
   region: string;
@@ -12,34 +13,74 @@ export interface GalleryLabels {
   /** Thumbnail button names per photo ("Show photo 2"). */
   show: readonly string[];
   zoom: string;
+  /**
+   * Chip text where the pointer can hover and motion is allowed ("Hover to zoom"): the photo
+   * magnifies under it. The button's accessible name stays `zoom` on every device.
+   */
+  zoomHover: string;
   close: string;
   previous: string;
   next: string;
 }
 
-// Main image: half of the desktop card (T-03): about 560 px at 1200 content, 680 px at 1440 on wide
-// screens (issue 870); full width on phones.
-const MAIN_SIZES = "(min-width: 105rem) 680px, (min-width: 64rem) 560px, 100vw";
+// Main image: 500 px in the fixed gallery column from 1280 (T-03 198:3339), half of the card
+// between 1024 and 1279, 340 px on tablets (TT-03 255:33046), full width on phones.
+const MAIN_SIZES =
+  "(min-width: 80rem) 500px, (min-width: 64rem) 50vw, (min-width: 48rem) 340px, 100vw";
+
 const svg = (src: string) => src.endsWith(".svg");
 
 /**
  * Product photos (T-03 198:3338, M06 30:14923): main image (the LCP image, preloaded),
- * thumbnails, and a lightbox for zoom with arrow keys and Esc (Modal). Video and 360 are
- * post-launch.
+ * thumbnails, and a lightbox for zoom with arrow keys and Esc (Modal). With a mouse the photo
+ * also magnifies under the pointer. Video and 360 are not built.
  */
-export function Gallery({ images, labels }: { images: readonly string[]; labels: GalleryLabels }) {
+export function Gallery({
+  images,
+  labels,
+  className,
+}: {
+  images: readonly string[];
+  labels: GalleryLabels;
+  className?: string;
+}) {
   const [current, setCurrent] = useState(0);
+  // Phones: a sideways swipe on the photo shows the next or previous one.
+  const touch = useRef<{ x: number; y: number } | null>(null);
   const [open, setOpen] = useState(false);
   const total = images.length;
   const go = (step: number) => setCurrent((i) => (i + step + total) % total);
   const src = images[current]!;
 
   return (
-    <section aria-label={labels.region} className="flex min-w-0 flex-col gap-3">
+    <section aria-label={labels.region} className={cx("flex min-w-0 flex-col gap-3.5", className)}>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group relative aspect-101/85 w-full overflow-hidden rounded-card bg-surface-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        // Hover zoom: the point under the pointer stays put while the photo scales. Set on the
+        // element, so moving the mouse does not re-render the gallery.
+        onMouseMove={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          const x = ((e.clientX - box.left) / box.width) * 100;
+          const y = ((e.clientY - box.top) / box.height) * 100;
+          e.currentTarget.style.setProperty("--zoom-origin", `${x}% ${y}%`);
+        }}
+        onTouchStart={(e) => {
+          const t = e.touches[0];
+          touch.current = t ? { x: t.clientX, y: t.clientY } : null;
+        }}
+        onTouchEnd={(e) => {
+          const [from, to] = [touch.current, e.changedTouches[0]];
+          touch.current = null;
+          if (!from || !to || total < 2) return;
+          const [dx, dy] = [to.clientX - from.x, to.clientY - from.y];
+          // Sideways only: a mostly vertical drag is the page scrolling.
+          if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
+        }}
+        className={cx(
+          STAGE,
+          "group relative bg-surface-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+        )}
       >
         <Image
           src={src}
@@ -49,16 +90,48 @@ export function Gallery({ images, labels }: { images: readonly string[]; labels:
           sizes={MAIN_SIZES}
           priority={current === 0}
           unoptimized={svg(src)}
-          className="size-full object-contain"
+          // No magnifying for people who asked for reduced motion: they click for the lightbox.
+          className="size-full origin-(--zoom-origin) object-contain transition-transform group-hover:scale-200 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
         />
-        <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-badge bg-surface-card px-2 py-1 text-caption text-fg-secondary">
-          <IconSearch size={16} />
-          {labels.zoom}
+        {/* No chip on phones (TM-03); its text still names the button. */}
+        <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-sm bg-surface-card px-2.5 py-1.5 text-caption text-fg-secondary max-md:sr-only">
+          <IconSearch size={14} />
+          {/* The chip says what this device does; the button's name is always the action. */}
+          <span
+            aria-hidden="true"
+            className="[@media(hover:hover)_and_(prefers-reduced-motion:no-preference)]:hidden"
+          >
+            {labels.zoom}
+          </span>
+          <span
+            aria-hidden="true"
+            className="hidden [@media(hover:hover)_and_(prefers-reduced-motion:no-preference)]:inline"
+          >
+            {labels.zoomHover}
+          </span>
+          <span className="sr-only">{labels.zoom}</span>
         </span>
       </button>
 
+      {/* Phones: a dot pager (TM-03 198:10980), the wide dot is the photo on show. It only
+          indicates; photos change by swipe and in the lightbox. */}
       {total > 1 ? (
-        <ul className="grid grid-cols-5 gap-2.5 sm:grid-cols-6">
+        <div aria-hidden="true" data-gallery-dots className="flex gap-1.5 md:hidden">
+          {images.map((img, i) => (
+            <span
+              key={img}
+              className={cx(
+                "h-1.5 rounded-full",
+                i === current ? "w-4.5 bg-brand-primary" : "w-1.5 bg-line-strong",
+              )}
+            />
+          ))}
+        </div>
+      ) : null}
+
+      {/* Thumbnails: desktop only (the tablet frame TT-03 has none; the lightbox has them all). */}
+      {total > 1 ? (
+        <ul className="hidden grid-cols-6 gap-2.5 lg:grid xl:flex xl:flex-wrap">
           {images.map((img, i) => (
             <li key={img}>
               <button
@@ -67,7 +140,7 @@ export function Gallery({ images, labels }: { images: readonly string[]; labels:
                 aria-current={i === current ? "true" : undefined}
                 onClick={() => setCurrent(i)}
                 className={cx(
-                  "aspect-91/80 w-full overflow-hidden rounded-md border bg-surface-card p-1",
+                  "block aspect-91/80 w-full overflow-hidden rounded-md border bg-surface-card p-1 xl:w-22.75",
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                   i === current ? "border-2 border-brand-primary" : "border-line-default",
                 )}

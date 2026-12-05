@@ -24,6 +24,7 @@ const panel = (flags: { notify?: boolean; request?: boolean }) =>
       variantId: "v1",
       product: { title: "Camera" },
       sticky: { title: "Camera", thumb: null },
+      status: "Out of stock",
       ...flags,
     }),
   );

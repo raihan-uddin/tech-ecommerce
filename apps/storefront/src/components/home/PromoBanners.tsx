@@ -33,7 +33,11 @@ const ORDER: PromoTone[] = ["orange", "teal", "purple"];
 export function PromoBanners({ label, banners }: { label: string; banners: PromoBanner[] }) {
   if (!banners.length) return null;
   return (
-    <section aria-label={label}>
+    <section
+      aria-label={label}
+      // Not in the phone home (TM-01 198:10554): shown from tablet up.
+      className="max-md:hidden"
+    >
       <ul className="grid gap-4 md:grid-cols-3">
         {banners.map((b, i) => (
           <li

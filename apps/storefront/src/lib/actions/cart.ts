@@ -150,10 +150,12 @@ export async function clearCart(): Promise<LineState> {
     for (const item of cart.items ?? []) {
       latest = (await medusa().store.cart.deleteLineItem(cartId, item.id, {}, headers)).parent;
     }
-    refresh();
     return { status: "idle", ...(latest ? { cart: toCartView(latest) } : {}) };
   } catch (err) {
     console.error("clear cart failed", err);
     return { status: "error", at: Date.now() };
+  } finally {
+    // Some lines may be gone even when a later delete failed: re-render either way.
+    refresh();
   }
 }
