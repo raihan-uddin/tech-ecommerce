@@ -9,6 +9,12 @@ seo_description: "Courier delivery across Bangladesh: {{delivery.insideDhaka}} i
 
 # Delivery and store pickup
 
+## In short
+
+- The delivery charge is shown at checkout. Pickup from the showroom is free.
+- We call you to confirm the order before we send it.
+- Check the parcel in front of the delivery person.
+
 ## Delivery charges
 
 | Where                    | Charge                    |
@@ -41,3 +47,5 @@ If you cannot come soon after our call, please let us know so that we can keep t
 ## Unable to deliver
 
 If we cannot reach you to confirm the order, or the courier cannot deliver it, we will contact you before cancelling.
+
+Last updated: 4 December 2026

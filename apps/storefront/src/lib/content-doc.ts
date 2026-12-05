@@ -77,6 +77,11 @@ export function fillMarkdown(body: string, values: Placeholders): string {
     .join("\n");
 }
 
+/** The Markdown body without its `# Title` line, for a page that prints its own h1. */
+export function withoutTitle(body: string): string {
+  return body.replace(/^\s*#[ \t]+.*(?:\n|$)/, "").trim();
+}
+
 export interface FaqItem {
   /** Plain text of the `###` heading. */
   question: string;
@@ -127,4 +132,55 @@ export function parseFaq(body: string): { intro: string; groups: FaqGroup[] } {
       .map((g) => ({ ...g, items: g.items.filter((i) => i.answer) }))
       .filter((g) => g.items.length),
   };
+}
+
+/** Headings the policy template lifts into the summary box (252:59683). */
+const SUMMARY_TITLES = new Set(["In short", "সংক্ষেপে"]);
+
+export interface PolicyParts {
+  /** The full "Last updated" line, lifted under the title (252:59682). */
+  updated?: string;
+  /** The summary heading as written in the file ("In short" or "সংক্ষেপে"). */
+  summaryTitle?: string;
+  /** Plain bullet text. Placeholders are still unfilled. */
+  summary: string[];
+  /** Body to render. The title, summary and updated line are removed when either is present. */
+  body: string;
+}
+
+/**
+ * Pull the policy caption and the "In short" section out of the Markdown.
+ * A page with neither is returned unchanged, so other content pages stay as they are.
+ */
+export function splitPolicy(body: string): PolicyParts {
+  const summary: string[] = [];
+  const kept: string[] = [];
+  let updated: string | undefined;
+  let summaryTitle: string | undefined;
+  let inSummary = false;
+  for (const line of body.split("\n")) {
+    if (inSummary) {
+      if (line.trim() === "") continue;
+      const bullet = /^-\s+(.+?)\s*$/.exec(line);
+      if (bullet) {
+        summary.push(bullet[1]!);
+        continue;
+      }
+      inSummary = false;
+    }
+    if (/^(?:Last updated|সর্বশেষ আপডেট):\s*\S/.test(line)) {
+      updated = line.trim();
+      continue;
+    }
+    const heading = /^##\s+(.+?)\s*$/.exec(line);
+    if (heading && SUMMARY_TITLES.has(heading[1]!)) {
+      inSummary = true;
+      summaryTitle = heading[1];
+      continue;
+    }
+    kept.push(line);
+  }
+  let rest = kept.join("\n").trim();
+  if (updated || summary.length) rest = rest.replace(/^#\s+.+(?:\n+)?/, "").trim();
+  return { updated, summaryTitle, summary, body: rest };
 }

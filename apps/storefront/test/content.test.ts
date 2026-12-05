@@ -7,6 +7,8 @@ import {
   fillText,
   parseContentDoc,
   parseFaq,
+  splitPolicy,
+  withoutTitle,
 } from "../src/lib/content-doc.ts";
 import { faqPageJsonLd } from "../src/lib/structured-data.ts";
 import { jsonLdProblems } from "./jsonld-rules.ts";
@@ -45,6 +47,38 @@ describe("parseContentDoc", () => {
   });
 });
 
+describe("splitPolicy", () => {
+  it("lifts the caption and the summary, and leaves other pages unchanged", () => {
+    const parts = splitPolicy(
+      "# Privacy policy\n\n## In short\n\n- We do not sell your information.\n- Analytics cookies need a yes.\n\n## What we collect\n\nName.\n\nLast updated: 4 December 2026\n",
+    );
+    expect(parts.updated).toBe("Last updated: 4 December 2026");
+    expect(parts.summaryTitle).toBe("In short");
+    expect(parts.summary).toEqual([
+      "We do not sell your information.",
+      "Analytics cookies need a yes.",
+    ]);
+    expect(parts.body).toBe("## What we collect\n\nName.");
+  });
+
+  it("reads the Bangla heading and caption", () => {
+    const parts = splitPolicy(
+      "# গোপনীয়তা নীতি\n\n## সংক্ষেপে\n\n- আমরা তথ্য বিক্রি করি না।\n\nসর্বশেষ আপডেট: 4 ডিসেম্বর 2026\n",
+    );
+    expect(parts.summaryTitle).toBe("সংক্ষেপে");
+    expect(parts.summary).toEqual(["আমরা তথ্য বিক্রি করি না।"]);
+    expect(parts.updated).toBe("সর্বশেষ আপডেট: 4 ডিসেম্বর 2026");
+    expect(parts.body).toBe("");
+  });
+
+  it("returns a page with neither section unchanged", () => {
+    const body = "# About us\n\nA shop.\n";
+    expect(splitPolicy(body).body).toBe(body.trim());
+    expect(splitPolicy(body).summary).toEqual([]);
+    expect(splitPolicy(body).updated).toBeUndefined();
+  });
+});
+
 describe("placeholders", () => {
   it("fills text, or gives undefined when a value is missing", () => {
     expect(fillText("Call {{contact.hotline}}", { "contact.hotline": "01700" })).toBe("Call 01700");
@@ -80,6 +114,35 @@ describe("placeholders", () => {
     );
     expect(html).toContain('href="https://maps.google.com/?q=a&amp;b=(c)"');
     expect(escapeMarkdown("a_b")).toBe("a\\_b");
+  });
+});
+
+describe("withoutTitle (pages that print their own h1: about, contact)", () => {
+  it("drops only the `# Title` line and keeps every other line", () => {
+    const body = "# About us\n\nIntro text.\n\n## Why\n\n- One\n- Two\n\nTrade licence: 1";
+    expect(withoutTitle(body)).toBe("Intro text.\n\n## Why\n\n- One\n- Two\n\nTrade licence: 1");
+  });
+
+  it("leaves a body with no title, and later headings, alone", () => {
+    expect(withoutTitle("Intro.\n\n# Not the title\n\n## Section")).toBe(
+      "Intro.\n\n# Not the title\n\n## Section",
+    );
+    expect(withoutTitle("## Section\n\nText")).toBe("## Section\n\nText");
+    expect(withoutTitle("# Only a title")).toBe("");
+  });
+
+  it("every client's about and contact text survives in full", () => {
+    for (const client of listClients()) {
+      const set = loadContent(client);
+      for (const slug of ["about", "contact"]) {
+        for (const doc of Object.values(set[slug] ?? {})) {
+          const rest = withoutTitle(doc!.body);
+          expect(rest).not.toMatch(/^#\s/);
+          expect(doc!.body.endsWith(rest)).toBe(true);
+          expect(doc!.body.split("\n").length - rest.split("\n").length).toBeLessThanOrEqual(2);
+        }
+      }
+    }
   });
 });
 
