@@ -134,6 +134,22 @@ test("search suggestions: products, see all, keyboard, recent searches", async (
   expect(box!.y).toBeGreaterThanOrEqual(form!.y + form!.height);
   expect(box!.y - (form!.y + form!.height)).toBeLessThanOrEqual(8);
   expect(box!.x + box!.width).toBeLessThanOrEqual(1440);
+  // The panel takes the search bar's own left and right edges, at 1440 and at 1024.
+  const edges = async () => {
+    const [p, f] = await Promise.all([
+      panel.boundingBox(),
+      page.locator('form[role="search"]:visible').first().boundingBox(),
+    ]);
+    return { panel: [p!.x, p!.x + p!.width], bar: [f!.x, f!.x + f!.width] };
+  };
+  const wide = await edges();
+  expect(wide.panel).toEqual(wide.bar);
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect.poll(async () => (await edges()).bar[0]).not.toBe(wide.bar[0]);
+  const narrow = await edges();
+  expect(narrow.panel).toEqual(narrow.bar);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(async () => (await edges()).panel).toEqual(wide.bar);
   expect(await axeViolations(page)).toEqual([]);
 
   // Arrow keys move through the rows; Enter opens the chosen one.
