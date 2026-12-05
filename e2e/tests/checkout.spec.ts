@@ -315,11 +315,32 @@ test("delivery inside Dhaka: ৳60, cash on delivery, confirmation", async ({ pa
   await expect(
     page.getByRole("heading", { name: "Thank you, Rahim Ahmed! Your order is placed." }),
   ).toBeVisible();
-  // Same 4 steps as the cart and checkout, with Done current.
-  const doneSteps = page.getByRole("navigation", { name: "Checkout steps" }).getByRole("listitem");
-  await expect(doneSteps).toHaveCount(4);
-  await expect(doneSteps.last()).toHaveAttribute("aria-current", "step");
   await expect(page.getByTestId("order-number")).toHaveText(/^Order #\d+$/);
+  // The confirmation has no checkout step row (F-20 has none; the cart and checkout keep theirs).
+  await expect(page.getByRole("navigation", { name: "Checkout steps" })).toHaveCount(0);
+  // The tracker shows only what the shop records for a delivery, with the order just placed.
+  const tracker = page.getByRole("list", { name: "Order progress" });
+  await expect(tracker.getByRole("listitem")).toHaveText([
+    /Order placed: Done$/,
+    /Handed to courier: Not yet$/,
+    /Delivered: Not yet$/,
+  ]);
+  await expect(tracker.locator('[aria-current="step"]')).toContainText("Order placed");
+  const hero = page.getByTestId("order-hero");
+  await expect(hero.getByRole("link", { name: "Track Order" })).toHaveAttribute(
+    "href",
+    "/track-order",
+  );
+  await expect(hero.getByRole("link", { name: "Continue Shopping" })).toHaveAttribute("href", "/");
+  // A guest has no invoice to download: no link that would answer 401.
+  await expect(page.getByRole("link", { name: /Download Invoice/ })).toHaveCount(0);
+  // Phones (M09) show the short line; the greeting above stays the page's one h1.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  if (isMobile) await expect(hero.getByText("Order confirmed!")).toBeVisible();
+  else await expect(hero.getByText("Order confirmed!")).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
   await expect(
     page.getByText("Please pay ৳3,260 in cash when you receive your order."),
   ).toBeVisible();
@@ -377,6 +398,11 @@ test("store pickup: free, no address, pay at showroom", async ({ page, isMobile 
     page.getByText(`We'll call ${phone} when your order is ready to collect.`),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Our showroom" })).toBeVisible();
+  // A pickup order is never shipped or delivered: its own three steps.
+  await expect(page.getByRole("list", { name: "Order progress" }).getByRole("listitem")).toHaveText(
+    [/Order placed: Done$/, /Ready for pickup: Not yet$/, /Collected: Not yet$/],
+  );
+  await expect(page.getByRole("navigation", { name: "Checkout steps" })).toHaveCount(0);
   // Only the allowed keys reach the cart (#720).
   expect((await ordersFor(page, phone))[0]!.metadata).toEqual({
     locale: "en",
@@ -417,6 +443,18 @@ test("/bn checkout: Bangla UI, confirmation in Bangla, order locale bn", async (
 
   await expect(page).toHaveURL(/\/bn\/order-confirmed$/);
   await expect(page.getByText("পণ্য হাতে পেয়ে নগদে ৳3,260 পেমেন্ট করুন।")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "চেকআউটের ধাপ" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "অর্ডারের ধাপ" }).getByRole("listitem")).toHaveText([
+    /অর্ডার করা হয়েছে: সম্পন্ন$/,
+    /কুরিয়ারে দেওয়া হয়েছে: এখনো হয়নি$/,
+    /ডেলিভারি হয়েছে: এখনো হয়নি$/,
+  ]);
+  await expect(
+    page.getByTestId("order-hero").getByRole("link", { name: "অর্ডার ট্র্যাক করুন" }),
+  ).toHaveAttribute("href", "/bn/track-order");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
   const orders = await ordersFor(page, phone);
   expect(orders[0]!.metadata).toEqual({ locale: "bn", note: "" });
 });
