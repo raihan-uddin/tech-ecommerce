@@ -135,6 +135,32 @@ test("footer: business details come from settings; empty legal ids are hidden", 
   ).toHaveAttribute("href", "https://facebook.example.com/sample");
 });
 
+// Owner bug, 5 Dec: one row per day with the times far to the right. Days with the same hours
+// are one row, and each time sits right after its day.
+for (const [locale, heading, rows] of [
+  ["en", "Opening hours", ["Sat–Thu", "10:00–20:00", "Fri", "Closed"]],
+  ["bn", "খোলার সময়", ["শনি–বৃহস্পতি", "10:00–20:00", "শুক্র", "বন্ধ"]],
+] as const) {
+  test(`footer opening hours (${locale}): day ranges in compact rows`, async ({ page }) => {
+    test.skip(!mock, "needs settings (E2E_MOCK=1)");
+    await page.goto(locale === "en" ? "/" : "/bn");
+    const hours = page
+      .locator("footer")
+      .getByRole("heading", { name: heading })
+      .locator("xpath=following-sibling::dl[1]");
+    await expect(hours.locator("dt, dd")).toHaveText([...rows]);
+    const boxes = await hours
+      .locator("dt, dd")
+      .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
+    const [day, time, day2, time2] = boxes as { left: number; right: number; top: number }[];
+    // The time starts 12 px after the longest day label, on the same line; rows share columns.
+    expect(time!.left - day!.right).toBe(12);
+    expect(time!.top).toBe(day!.top);
+    expect(time2!.left).toBe(time!.left);
+    expect(day2!.left).toBe(day!.left);
+  });
+}
+
 test("tablet header (TT-01, issue 894): dark bar with inline search, category row, no bottom bar", async ({
   page,
   isMobile,

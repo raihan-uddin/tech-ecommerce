@@ -215,6 +215,15 @@
     "sat": "Saturday",
     "sun": "Sunday"
   },
+  "daysShort": {
+    "mon": "Mon",
+    "tue": "Tue",
+    "wed": "Wed",
+    "thu": "Thu",
+    "fri": "Fri",
+    "sat": "Sat",
+    "sun": "Sun"
+  },
   "notFound": {
     "code": "404",
     "title": "This page went offline",
