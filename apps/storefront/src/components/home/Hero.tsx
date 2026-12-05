@@ -1,5 +1,6 @@
 import { buttonClasses, cx, formatPrice } from "@technova/ui";
 import Image from "next/image";
+import type { ReactNode } from "react";
 import { HeroSlider } from "./HeroSlider.tsx";
 
 interface Link {
@@ -29,6 +30,8 @@ export interface HeroBanner {
   eyebrow?: string | undefined;
   title: string;
   photo?: string | null | undefined;
+  /** Shown in the photo's place when the category has no photo yet (as the promo banners do). */
+  art?: ReactNode;
   cta: Link;
 }
 
@@ -202,13 +205,26 @@ export function Hero({
                 <Photo
                   src={b.photo}
                   sizes="124px"
-                  className="top-1/2 right-4 size-31 -translate-y-1/2 rounded-2xl"
+                  className="top-1/2 right-4 size-31 max-xl:hidden -translate-y-1/2 rounded-2xl"
                 />
+              ) : b.art ? (
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    tile,
+                    "top-1/2 right-4 flex size-31 max-xl:hidden -translate-y-1/2 items-center justify-center rounded-2xl text-brand-primary-text [&_svg]:size-14",
+                  )}
+                >
+                  {b.art}
+                </span>
               ) : null}
               {b.eyebrow ? (
                 <p className="text-caption font-semibold uppercase">{b.eyebrow}</p>
               ) : null}
-              <h2 className="w-42.5 text-h2">{b.title}</h2>
+              {/* Beside the photo (or the icon in its place) the title keeps Figma's 170 px column.
+                  With neither, and below 1280 where the tile would cover the text and is hidden,
+                  it has the whole banner (issue 963). */}
+              <h2 className={cx("text-h2", b.photo || b.art ? "xl:w-42.5" : null)}>{b.title}</h2>
               <a
                 href={b.cta.href}
                 className={cx(

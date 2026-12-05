@@ -246,6 +246,14 @@
                   "en"
                 ],
                 "additionalProperties": false
+              },
+              "tone": {
+                "type": "string",
+                "enum": [
+                  "orange",
+                  "teal",
+                  "purple"
+                ]
               }
             },
             "required": [
@@ -255,6 +263,23 @@
             ],
             "additionalProperties": false
           }
+        },
+        "featuredSubtitle": {
+          "type": "object",
+          "properties": {
+            "en": {
+              "type": "string",
+              "minLength": 1
+            },
+            "bn": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "en"
+          ],
+          "additionalProperties": false
         },
         "heroSlides": {
           "default": [],

@@ -119,10 +119,14 @@ export function tailwindCss(): string {
     ["--spacing", "0.25rem"],
     ["--spacing-gutter", "var(--tn-gutter)"],
     ["--spacing-section", "var(--tn-section-gap)"],
-    // About hero (252:57897) is 292 tall. Contact (252:58318): form 776, info column 400, icon tile 42.
-    ["--spacing-about", rem(292)],
-    ["--container-form", rem(776)],
-    ["--spacing-aside", rem(400)],
+    // 404 search (252:60051): 520 wide, 50 tall including the border.
+    ["--container-search", rem(520)],
+    ["--spacing-field", rem(50)],
+    // About hero (252:57897) is 292 tall. Contact (252:58318): form 776, info column 400.
+    ["--spacing-about-hero", rem(292)],
+    ["--container-contact-form", rem(776)],
+    ["--spacing-contact-aside", rem(400)],
+    // Icon tile of the content pages' cards (252:58318): 42.
     ["--spacing-tile", rem(42)],
   ];
   return (

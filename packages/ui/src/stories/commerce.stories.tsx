@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Button, IconButton } from "../Button.tsx";
-import { PriceBlock } from "../Price.tsx";
+import { PriceBlock, PriceBoxes } from "../Price.tsx";
 import { StockBadge, type StockState } from "../StockBadge.tsx";
 import { ProductCard, ProductCardSkeleton } from "../ProductCard.tsx";
 import { SectionTitle, CategoryTile } from "../sections.tsx";
@@ -149,9 +149,24 @@ export const PricesAndStock: Story = {
           cashLabel={t.cash}
           cardLabel={t.card}
         />
+        <PriceBoxes
+          cash={2850}
+          compareAt={3100}
+          compareAtLabel={t.previous}
+          card={2990}
+          cashLabel={t.cash}
+          cardLabel={t.card}
+        />
         <div className="flex flex-col gap-2">
           {(["in_stock", "low_stock", "out_of_stock"] as const).map((s) => (
             <StockBadge key={s} state={s}>
+              {t.stock[s]}
+            </StockBadge>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {(["in_stock", "low_stock", "out_of_stock"] as const).map((s) => (
+            <StockBadge key={s} state={s} variant="chip">
               {t.stock[s]}
             </StockBadge>
           ))}

@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  keySpecs,
   canAddToCart,
   enumDisplay,
   productJsonLd,
   seoName,
+  sharedSpecs,
   similarInStock,
+  similarReason,
   specRows,
   toProductDetail,
   type ProductDetailRecord,
@@ -335,5 +338,53 @@ describe("similarInStock", () => {
       "far",
       "cfp",
     ]);
+  });
+});
+
+describe("keySpecs and sharedSpecs (the reason line under a similar product)", () => {
+  it("keySpecs keeps text and number values only", () => {
+    expect(
+      keySpecs({ metadata: { key_specs: { Lens: " 2.8 mm ", Channels: 8, Empty: "", Odd: {} } } }),
+    ).toEqual({ Lens: "2.8 mm", Channels: "8" });
+    expect(keySpecs({ metadata: null })).toEqual({});
+  });
+
+  it("names only specs both products have with the same value", () => {
+    const self = { Resolution: "2MP", Lens: "2.8 mm", Audio: "Yes", Channels: "8", WiFi: "No" };
+    expect(
+      sharedSpecs(
+        self,
+        { Resolution: "4MP", Lens: "2.8 MM", Audio: "yes", Channels: "8", WiFi: "No" },
+        5,
+      ),
+    ).toEqual(["2.8 mm", "Audio", "Channels 8"]);
+    expect(sharedSpecs(self, { Resolution: "4MP" }, 5)).toEqual([]);
+    expect(sharedSpecs(self, self, 2)).toEqual(["2MP", "2.8 mm"]);
+  });
+});
+
+describe("similarReason", () => {
+  const text = { sameBrand: "Same brand", sameSpecs: (specs: string) => `Same ${specs}` };
+  const self = {
+    brand: { name: "Dahua", handle: "dahua" },
+    keySpecs: { Resolution: "2MP", Lens: "2.8 mm" },
+  };
+  const other = (brand: string, key_specs: Record<string, string>) => ({
+    brand: { handle: brand },
+    metadata: { key_specs },
+  });
+
+  it("same brand: says so, then the shared specs", () => {
+    expect(similarReason(self, other("dahua", { Resolution: "2MP", Lens: "4 mm" }), 2, text)).toBe(
+      "Same brand · 2MP",
+    );
+    expect(similarReason(self, other("dahua", {}), 2, text)).toBe("Same brand");
+  });
+
+  it("another brand: only the shared specs, or no line at all", () => {
+    expect(similarReason(self, other("uniview", { Lens: "2.8 mm" }), 2, text)).toBe("Same 2.8 mm");
+    expect(similarReason(self, other("uniview", { Lens: "4 mm" }), 2, text)).toBeNull();
+    // No brand on either side is not "the same brand".
+    expect(similarReason({ ...self, brand: null }, { metadata: null }, 2, text)).toBeNull();
   });
 });

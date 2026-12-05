@@ -61,7 +61,10 @@ export const clientSchema = z.strictObject({
   // Home page content kept in the client config until the CMS (Payload) holds it (issue 140).
   home: z
     .strictObject({
-      /** Up to 3 promo banners; each links to a category of the catalogue by handle. */
+      /**
+       * Up to 3 promo banners; each links to a category of the catalogue by handle and shows a
+       * product photo from it. `tone`: Figma's campaign gradient (198:241); by position if unset.
+       */
       promoBanners: z
         .array(
           z.strictObject({
@@ -69,10 +72,13 @@ export const clientSchema = z.strictObject({
             eyebrow: l10nText.optional(),
             title: l10nText,
             cta: l10nText,
+            tone: z.enum(["orange", "teal", "purple"]).optional(),
           }),
         )
         .max(3)
         .default([]),
+      /** Subtitle under "Featured Products" (198:216); shown only when staff flagged products. */
+      featuredSubtitle: l10nText.optional(),
       /**
        * Hero A slides (Figma 198:8), up to 4, one slide tab each (198:20). Each promotes a category
        * of the catalogue by handle; its product photo and "Starting" price come from that category.

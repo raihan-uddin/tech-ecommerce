@@ -9,18 +9,21 @@ export interface StickyProduct {
 }
 
 /**
- * Desktop sticky buy bar (F-03b 252:43466; issue 176): shown from lg up once the buy box
- * (`anchor`) has scrolled out above the viewport, and hidden again when the end of the footer comes
- * into view, so it never covers it. Phones keep their own bar above the bottom navigation.
+ * Sticky buy bar (F-03b 252:43466; issue 176): shown from tablet up once the buy box (`anchor`)
+ * has scrolled out above the viewport, and hidden again when the end of the footer comes into
+ * view, so it never covers it. Phones have their own always-on bar (TM-03 198:11080).
  * Not rendered until needed: no hidden controls in the tab order.
  */
 export function StickyBuyBar({
   anchor,
   product,
+  desktopOnly = false,
   children,
 }: {
   anchor: RefObject<HTMLElement | null>;
   product: StickyProduct;
+  /** Not on tablets: the out-of-stock page has its own always-on bar there (S-07). */
+  desktopOnly?: boolean;
   /** Price and actions, on the right. */
   children: ReactNode;
 }) {
@@ -48,7 +51,7 @@ export function StickyBuyBar({
   return (
     <div
       data-sticky-buy
-      className="fixed inset-x-0 bottom-0 z-30 hidden bg-surface-card shadow-sticky lg:block"
+      className={`fixed inset-x-0 bottom-0 z-30 hidden bg-surface-card shadow-sticky ${desktopOnly ? "lg:block" : "md:block"}`}
     >
       <div className="mx-auto flex h-18 max-w-page items-center gap-4 px-gutter">
         {product.thumb}

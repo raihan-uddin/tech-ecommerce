@@ -179,11 +179,16 @@ export function featured(list: readonly CardProduct[], limit: number): CardProdu
 }
 
 /**
- * Home "New arrivals" tab (issue 143): the newest indexable products that can be bought now
- * (out of stock is left out). `list` is expected newest first.
+ * The featured row's subtitle (Figma 198:216, issue 881): only when a product in the row was
+ * flagged `featured` by staff, so "hand-picked" is true. `preset` (client.json
+ * `home.featuredSubtitle`) wins over the neutral `fallback`.
  */
-export function newArrivals(list: readonly CardProduct[], limit: number): CardProduct[] {
-  return list.filter((p) => !p.noindex && p.stock !== "out_of_stock").slice(0, limit);
+export function featuredSubtitle(
+  row: readonly CardProduct[],
+  preset: string | undefined,
+  fallback: string,
+): string | undefined {
+  return row.some((p) => p.featured) ? preset || fallback : undefined;
 }
 
 /** A home category tab: indexable products of the category, in stock first, given order kept. */

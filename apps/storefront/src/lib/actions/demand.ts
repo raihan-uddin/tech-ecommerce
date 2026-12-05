@@ -12,6 +12,8 @@ import { parseProductRequest, parseStockAlert, type FieldError } from "../demand
 export interface DemandState {
   status: "idle" | "sent" | "invalid" | "failed";
   errors?: Record<string, FieldError>;
+  /** Sent request: the number the shopper gave, for "we'll call 01…". */
+  phone?: string;
 }
 
 /** Bots fill every field; people never see this one. The backend checks it too. */
@@ -51,5 +53,5 @@ export async function requestProduct(_prev: DemandState, form: FormData): Promis
   if (form.get("also_notify") && variant_id && email) {
     await post("/store/demand/alerts", { variant_id, email, ...(phone ? { phone } : {}), locale });
   }
-  return { status: "sent" };
+  return { status: "sent", ...(phone ? { phone } : {}) };
 }
