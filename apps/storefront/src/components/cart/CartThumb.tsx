@@ -4,6 +4,8 @@ import Image from "next/image";
 
 const sizeClass = {
   52: "size-13",
+  // Order-detail rows (#923).
+  56: "size-14",
   64: "size-16",
   72: "size-18",
   80: "size-20",

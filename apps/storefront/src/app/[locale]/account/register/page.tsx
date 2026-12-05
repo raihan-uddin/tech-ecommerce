@@ -32,6 +32,7 @@ export default async function RegisterPage({ params, searchParams }: Props) {
     <AuthShell
       locale={locale}
       crumb={t("registerTitle")}
+      badge={t("registerTitle")}
       heading={t("registerHeading")}
       intro={t("registerIntro")}
       aside={

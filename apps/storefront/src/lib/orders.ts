@@ -141,6 +141,18 @@ export interface TimelineStep {
 const first = (dates: (string | null)[]) => dates.filter((d): d is string => !!d).sort()[0] ?? null;
 
 /**
+ * Warranty months on an order line, from the product (`metadata.warranty`, same rule as the
+ * catalogue), which the store order endpoint returns under `items.variant.product` by default.
+ * Lines that do not carry the product have none: the page must not invent a term.
+ */
+export function lineWarrantyMonths(item: {
+  variant?: { product?: { metadata?: Record<string, unknown> | null } | null } | null;
+}): number | null {
+  const months = item.variant?.product?.metadata?.warranty;
+  return typeof months === "number" && Number.isFinite(months) && months > 0 ? months : null;
+}
+
+/**
  * Shipment timeline from what the backend records at launch (manual courier booking): placed,
  * handed to the courier, delivered; for store pickup: placed, ready, collected.
  */
@@ -180,10 +192,19 @@ export function formatDateTime(date: string, locale: "en" | "bn"): string {
   }).format(new Date(date));
 }
 
-/** Dashboard progress bar: filled segments out of PROGRESS_STEPS. */
-export const PROGRESS_STEPS = 3;
+/**
+ * Dashboard progress bar: five visual segments. The API records three states
+ * (preparing, handed over, delivered). They fill 2, 4 and 5. No extra status names.
+ */
+export const PROGRESS_STEPS = 5;
 export const progressOf = (s: OrderStatus) =>
-  s === "delivered" ? 3 : s === "shipped" || s === "ready_for_pickup" ? 2 : 1;
+  s === "delivered"
+    ? 5
+    : s === "shipped" || s === "ready_for_pickup"
+      ? 4
+      : s === "cancelled"
+        ? 0
+        : 2;
 
 /** `order` in the answer of POST /store/orders/lookup (#710): tracking without any order id. */
 export interface GuestTracking extends Omit<Tracking, "id"> {
@@ -200,6 +221,7 @@ export const TRACKING_MESSAGE_KEYS = [
   "pending",
   "done",
   "shipments",
+  "tracking",
   "courier",
   "trackingNumber",
   "trackOnCourier",

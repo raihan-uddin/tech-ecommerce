@@ -68,7 +68,7 @@ export default async function OrdersPage({ params, searchParams }: Props) {
   const tabHref = (to: OrderTab) => (query(to) ? `${base}?${query(to)}` : base);
 
   return (
-    <AccountShell locale={locale} customer={customer} active="orders">
+    <AccountShell locale={locale} customer={customer} active="orders" orders={all}>
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-h1 text-fg-primary">{t("orders")}</h1>
