@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { addFromProductPage } from "./helpers.ts";
+import { accountGreeting, addFromProductPage } from "./helpers.ts";
 
 // Sign-in pages (#214-#216) and /account on the mock Store API (E2E_MOCK=1), which follows the
 // merged `phonepass` contract (#734, apps/backend/README.md): register, login by phone or email,
@@ -293,7 +293,7 @@ test("/account: signed out goes to login and back; shows the customer; sign out"
   ).toHaveAttribute("href", "/track-order");
   await signIn(page, phone);
   await page.waitForURL((u) => u.pathname === "/account");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Karim");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Karim"));
   await expect(page.locator("main")).toContainText(phone);
   // Issue 788: the header says "My Account" on a cached page too; its HTML is the signed-out one.
   expect(await flagCookie(page)).toMatchObject({ value: "1", httpOnly: false });
@@ -303,7 +303,7 @@ test("/account: signed out goes to login and back; shows the customer; sign out"
   await expect(entry).toContainText("My Account");
   await expect(entry).toHaveAttribute("href", "/account");
   await page.goto("/account");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Log Out" }).click();
   await page.waitForURL((u) => u.pathname === "/");
   expect(await sessionCookie(page)).toBeUndefined();
   expect(await flagCookie(page)).toBeUndefined();
@@ -333,7 +333,7 @@ test("/bn/account: Bangla, and a stale session cookie does not loop", async ({
   await expect.poll(() => flagCookie(page)).toBeUndefined();
   await signIn(page, phone, PASSWORD, L.bn);
   await page.waitForURL((u) => u.pathname === "/bn/account");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("স্বাগতম, Karim");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Karim", "bn"));
   await expect(await accountEntry(page, isMobile, "মেনু")).toContainText("আমার অ্যাকাউন্ট");
   if (isMobile) await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "লগআউট" }).click();

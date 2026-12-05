@@ -446,9 +446,7 @@
     "panelOrders": "আপনার অর্ডার ও ডেলিভারির স্ট্যাটাস দেখুন",
     "panelSecure": "মোবাইল নম্বর দিয়ে আপনার অ্যাকাউন্ট সুরক্ষিত",
     "trackOrder": "লগইন ছাড়াই অর্ডার ট্র্যাক করুন",
-    "accountTitle": "আমার অ্যাকাউন্ট",
-    "accountHello": "স্বাগতম, {name}",
-    "signOut": "লগআউট"
+    "accountTitle": "আমার অ্যাকাউন্ট"
   },
   "checkout": {
     "title": "চেকআউট",
@@ -644,6 +642,12 @@
     "intro": "আপনার অ্যাকাউন্টের সারসংক্ষেপ এখানে দেখুন।",
     "statOrders": "মোট অর্ডার",
     "statActive": "চলমান",
+    "greetingMorning": "শুভ সকাল, {name} 👋",
+    "greetingAfternoon": "শুভ বিকেল, {name} 👋",
+    "greetingEvening": "শুভ সন্ধ্যা, {name} 👋",
+    "trackOrder": "অর্ডার ট্র্যাক",
+    "logOut": "লগআউট",
+    "activeCount": "{count, number, latn} সক্রিয়",
     "activeOrder": "চলমান অর্ডার",
     "viewAll": "সব অর্ডার দেখুন",
     "moreItems": "{title} + আরও {count, number, latn}টি",
@@ -694,7 +698,7 @@
     "page": "পেজ",
     "orderTitle": "অর্ডার #{number}",
     "placedOn": "অর্ডারের তারিখ: {date}",
-    "needHelp": "সাহায্য দরকার?",
+    "needHelp": "সাহায্য নিন",
     "downloadInvoice": "ইনভয়েস ডাউনলোড",
     "cancelledNotice": "এই অর্ডারটি বাতিল হয়েছে। আপনি যদি অর্ডারটি বাতিল করতে না বলে থাকেন, আমাদের কল করুন।",
     "tracking": "শিপমেন্ট ট্র্যাকিং",
@@ -762,7 +766,8 @@
     "security": "নিরাপত্তা",
     "passwordText": "আমরা {email} ঠিকানায় একটি লিংক পাঠাব। লিংকটি একবার, 30 মিনিটের জন্য কাজ করে; সেটি দিয়ে নতুন পাসওয়ার্ড বেছে নিন।",
     "passwordNoEmail": "পাসওয়ার্ড বদলাতে অ্যাকাউন্টে একটি ইমেইল থাকতে হবে। আমাদের কল করুন বা শোরুমে আসুন, আমরা ইমেইল যোগ করে দেব।",
-    "sendPasswordLink": "আমাকে রিসেট লিংক ইমেইল করুন",
+    "changePassword": "বদলান",
+    "changePasswordLabel": "পাসওয়ার্ড বদলান",
     "passwordSent": "{email} ঠিকানায় একটি রিসেট লিংক পাঠানো হচ্ছে। লিংকটি একবার, 30 মিনিটের জন্য কাজ করে।"
   },
   "specLabels": {

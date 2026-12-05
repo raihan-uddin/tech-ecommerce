@@ -446,9 +446,7 @@
     "panelOrders": "See your orders and their delivery status",
     "panelSecure": "Your mobile number keeps your account yours",
     "trackOrder": "Track an order without signing in",
-    "accountTitle": "My Account",
-    "accountHello": "Hello, {name}",
-    "signOut": "Sign out"
+    "accountTitle": "My Account"
   },
   "checkout": {
     "title": "Checkout",
@@ -644,6 +642,12 @@
     "intro": "Here's what's happening with your account.",
     "statOrders": "Total orders",
     "statActive": "In progress",
+    "greetingMorning": "Good morning, {name} 👋",
+    "greetingAfternoon": "Good afternoon, {name} 👋",
+    "greetingEvening": "Good evening, {name} 👋",
+    "trackOrder": "Track Order",
+    "logOut": "Log Out",
+    "activeCount": "{count, number, latn} active",
     "activeOrder": "Active order",
     "viewAll": "View all orders",
     "moreItems": "{title} + {count, number, latn} more",
@@ -694,8 +698,8 @@
     "page": "Page",
     "orderTitle": "Order #{number}",
     "placedOn": "Placed on {date}",
-    "needHelp": "Need help?",
-    "downloadInvoice": "Download Invoice",
+    "needHelp": "Get help",
+    "downloadInvoice": "Download invoice",
     "cancelledNotice": "This order was cancelled. Call us if you did not expect this.",
     "tracking": "Shipment tracking",
     "step": {
@@ -762,7 +766,8 @@
     "security": "Security",
     "passwordText": "We email a link to {email}. It works once, for 30 minutes, and lets you choose a new password.",
     "passwordNoEmail": "Changing your password needs an email on your account. Call or visit us and we'll add one.",
-    "sendPasswordLink": "Email me a reset link",
+    "changePassword": "Change",
+    "changePasswordLabel": "Change password",
     "passwordSent": "A reset link is on its way to {email}. It works once, for 30 minutes."
   },
   "specLabels": {
