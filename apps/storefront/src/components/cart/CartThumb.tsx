@@ -2,23 +2,32 @@ import { cx } from "@technova/ui";
 import { IconCamera } from "@technova/ui/icons";
 import Image from "next/image";
 
+const sizeClass = {
+  52: "size-13",
+  // Order-detail rows (#923).
+  56: "size-14",
+  64: "size-16",
+  72: "size-18",
+  80: "size-20",
+} as const;
+
+export type CartThumbSize = keyof typeof sizeClass;
+
 /** Product thumbnail for cart lines, the drawer and the checkout summary (decorative: alt=""). */
 export function CartThumb({
   src,
+  size = 64,
   className,
-  size = "md",
 }: {
   src?: string | undefined;
+  size?: CartThumbSize;
   className?: string;
-  /** `sm` is the order-detail row (56 px). Cart and checkout stay 64. */
-  size?: "md" | "sm";
 }) {
-  const px = size === "sm" ? 56 : 64;
   return (
     <span
       className={cx(
         "flex shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-page",
-        size === "sm" ? "size-14" : "size-16",
+        sizeClass[size],
         className,
       )}
     >
@@ -26,9 +35,9 @@ export function CartThumb({
         <Image
           src={src}
           alt=""
-          width={px}
-          height={px}
-          sizes={`${px}px`}
+          width={size}
+          height={size}
+          sizes={`${size}px`}
           // SVG needs no resizing (and Next only optimises raster images).
           unoptimized={src.endsWith(".svg")}
           className="size-full object-contain"

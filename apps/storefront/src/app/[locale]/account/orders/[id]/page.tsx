@@ -168,7 +168,7 @@ export default async function OrderPage({ params }: Props) {
             const months = lineWarrantyMonths(i);
             return (
               <li key={i.id} data-testid="order-item" className="flex min-h-21 items-center gap-4">
-                <CartThumb src={i.thumbnail ?? undefined} size="sm" />
+                <CartThumb src={i.thumbnail ?? undefined} size={56} />
                 <p className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-body font-medium text-fg-primary">
                     {i.product_title ?? i.title}
