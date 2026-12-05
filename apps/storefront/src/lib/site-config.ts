@@ -21,6 +21,11 @@ export interface SiteConfig {
   features: Pick<Client["features"], "packageBuilder" | "installation">;
   /** Home promo banners (client.json `home.promoBanners`; no CMS at launch, issue 140). */
   promoBanners: Client["home"]["promoBanners"];
+  /** Home hero slides and side banners (client.json `home`; Payload hero later, issue 574). */
+  heroSlides: Client["home"]["heroSlides"];
+  heroBanners: Client["home"]["heroBanners"];
+  /** Subtitle under "Featured Products" (client.json `home.featuredSubtitle`). */
+  featuredSubtitle: Client["home"]["featuredSubtitle"];
 }
 
 export function toSiteConfig(client: Client, logos: LogoManifest): SiteConfig {
@@ -43,5 +48,8 @@ export function toSiteConfig(client: Client, logos: LogoManifest): SiteConfig {
       installation: client.features.installation,
     },
     promoBanners: client.home.promoBanners,
+    heroSlides: client.home.heroSlides,
+    heroBanners: client.home.heroBanners,
+    featuredSubtitle: client.home.featuredSubtitle,
   };
 }

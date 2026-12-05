@@ -44,6 +44,80 @@
         "title": { "en": "Wi-Fi cameras for home", "bn": "বাসার জন্য Wi-Fi ক্যামেরা" },
         "cta": { "en": "Shop Wi-Fi cameras", "bn": "Wi-Fi ক্যামেরা দেখুন" }
       }
+    ],
+    "heroSlides": [
+      {
+        "category": "hard-disk-storage",
+        "tab": { "en": "Hard disks", "bn": "হার্ডডিস্ক" },
+        "eyebrow": { "en": "Storage", "bn": "স্টোরেজ" },
+        "title": { "en": "Hard disks for every recorder", "bn": "প্রতিটি রেকর্ডারের জন্য হার্ডডিস্ক" },
+        "subtitle": {
+          "en": "Surveillance hard disks and memory cards",
+          "bn": "সার্ভেইল্যান্স হার্ডডিস্ক ও মেমোরি কার্ড"
+        },
+        "cta": { "en": "Shop hard disks", "bn": "হার্ডডিস্ক দেখুন" },
+        "secondary": {
+          "label": { "en": "How to buy", "bn": "কীভাবে কিনবেন" },
+          "path": "/how-to-buy"
+        }
+      },
+      {
+        "category": "wifi-camera",
+        "tab": { "en": "Wi-Fi cameras", "bn": "Wi-Fi ক্যামেরা" },
+        "eyebrow": { "en": "Home security", "bn": "বাসার নিরাপত্তা" },
+        "title": { "en": "Wi-Fi cameras for home", "bn": "বাসার জন্য Wi-Fi ক্যামেরা" },
+        "subtitle": { "en": "Watch your home from your phone", "bn": "ফোন থেকেই বাসা দেখুন" },
+        "priceNote": { "en": "per camera", "bn": "প্রতি ক্যামেরা" },
+        "cta": { "en": "Shop Wi-Fi cameras", "bn": "Wi-Fi ক্যামেরা দেখুন" },
+        "secondary": {
+          "label": { "en": "How to buy", "bn": "কীভাবে কিনবেন" },
+          "path": "/how-to-buy"
+        }
+      },
+      {
+        "category": "cctv-accessories",
+        "tab": { "en": "Accessories", "bn": "অ্যাক্সেসরিজ" },
+        "eyebrow": { "en": "CCTV accessories", "bn": "সিসিটিভি অ্যাক্সেসরিজ" },
+        "title": { "en": "Everything to finish the job", "bn": "কাজ শেষ করতে যা যা লাগে" },
+        "subtitle": {
+          "en": "Baluns, racks, power supplies and more",
+          "bn": "বালুন, র‍্যাক, পাওয়ার সাপ্লাই ও আরও অনেক কিছু"
+        },
+        "cta": { "en": "Shop accessories", "bn": "অ্যাক্সেসরিজ দেখুন" },
+        "secondary": {
+          "label": { "en": "How to buy", "bn": "কীভাবে কিনবেন" },
+          "path": "/how-to-buy"
+        }
+      },
+      {
+        "category": "poe-switch",
+        "tab": { "en": "PoE switches", "bn": "PoE সুইচ" },
+        "eyebrow": { "en": "Network", "bn": "নেটওয়ার্ক" },
+        "title": { "en": "Power and data on one cable", "bn": "এক ক্যাবলে পাওয়ার ও ডেটা" },
+        "subtitle": {
+          "en": "PoE switches run your IP cameras without extra adapters",
+          "bn": "বাড়তি অ্যাডাপ্টার ছাড়াই PoE সুইচে আইপি ক্যামেরা চলে"
+        },
+        "cta": { "en": "Shop PoE switches", "bn": "PoE সুইচ দেখুন" },
+        "secondary": {
+          "label": { "en": "How to buy", "bn": "কীভাবে কিনবেন" },
+          "path": "/how-to-buy"
+        }
+      }
+    ],
+    "heroBanners": [
+      {
+        "category": "ups-power",
+        "eyebrow": { "en": "Power", "bn": "পাওয়ার" },
+        "title": { "en": "UPS & power supplies", "bn": "ইউপিএস ও পাওয়ার সাপ্লাই" },
+        "cta": { "en": "Shop power", "bn": "পাওয়ার দেখুন" }
+      },
+      {
+        "category": "poe-switch",
+        "eyebrow": { "en": "Network", "bn": "নেটওয়ার্ক" },
+        "title": { "en": "PoE & network switches", "bn": "PoE ও নেটওয়ার্ক সুইচ" },
+        "cta": { "en": "Shop switches", "bn": "সুইচ দেখুন" }
+      }
     ]
   },
   "seed": {

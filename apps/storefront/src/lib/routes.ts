@@ -25,8 +25,6 @@ export const routes = {
   /** The backend's reset email links here with `?token=` (#213, #216). */
   resetPassword: "/account/reset-password",
   builder: "/package-builder",
-  /** Offers index. The page itself follows its feature; the 404 links here. */
-  offers: "/offers",
   trackOrder: "/track-order",
   howToBuy: "/how-to-buy",
   delivery: "/delivery",

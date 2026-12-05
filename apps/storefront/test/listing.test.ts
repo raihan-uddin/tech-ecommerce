@@ -31,12 +31,25 @@ const p = (
 describe("parseListing (allowlisted keys and values only)", () => {
   it("defaults", () => expect(parseListing({})).toEqual(DEFAULT_STATE));
 
+  it("view (issue 888): list or the default grid; kept in links, never in the canonical", () => {
+    expect(parseListing({ view: "list" })?.view).toBe("list");
+    expect(parseListing({ view: "table" })?.view).toBe("grid");
+    expect(parseListing({ view: ["list", "grid"] })?.view).toBe("list");
+    expect(listingQuery({ ...DEFAULT_STATE, view: "list" })).toBe("view=list");
+    expect(listingQuery(DEFAULT_STATE)).toBe("");
+    expect(listingSeo({ ...DEFAULT_STATE, view: "list" })).toEqual({
+      canonicalQuery: "",
+      noindex: false,
+    });
+  });
+
   it("reads page, sort, limit and the in-stock filter", () => {
     expect(parseListing({ page: "3", sort: "price_desc", limit: "40", in_stock: "1" })).toEqual({
       page: 3,
       sort: "price_desc",
       limit: 40,
       inStock: true,
+      view: "grid",
     });
   });
 

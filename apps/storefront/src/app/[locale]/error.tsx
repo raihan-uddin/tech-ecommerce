@@ -3,9 +3,10 @@
 import { buttonClasses } from "@technova/ui";
 import { useLocale, useTranslations } from "next-intl";
 import { StatusPage, statusSecondaryLink } from "../../components/status/StatusPage.tsx";
-import { CAMERA_PATH, RECORDER_PATH, statusLinks } from "../../components/status/links.ts";
+import { statusLinks } from "../../components/status/links.ts";
 import { href } from "../../lib/catalog/categories.ts";
 import { routes } from "../../lib/routes.ts";
+import { site } from "../../lib/site.ts";
 
 // 500 for any page under a locale. No Figma frame: the 404 layout (issue 931).
 export default function ErrorPage({
@@ -34,14 +35,9 @@ export default function ErrorPage({
       secondary={statusSecondaryLink(href(routes.home, locale), n("home"))}
       links={statusLinks(
         locale,
-        {
-          cameras: n("cameras"),
-          recorders: n("recorders"),
-          builder: n("builder"),
-          track: n("track"),
-          help: n("help"),
-        },
-        { cameras: CAMERA_PATH, recorders: RECORDER_PATH },
+        { builder: n("builder"), track: n("track"), help: n("help") },
+        // No Help pill: a client boundary cannot check the content pages.
+        { builder: site.features.packageBuilder },
       )}
     />
   );

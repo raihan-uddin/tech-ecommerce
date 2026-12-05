@@ -8,6 +8,8 @@ export interface CategoryRecord {
   handle: string;
   parent_category_id: string | null;
   rank?: number | null;
+  /** The category's own text, written by the client in admin (the listing's intro). */
+  description?: string | null;
   metadata?: Record<string, unknown> | null;
 }
 
@@ -35,6 +37,15 @@ const byRank = (a: CategoryRecord, b: CategoryRecord) =>
 export function categoryName(c: CategoryRecord, locale: Locale): string {
   const bn = c.metadata?.name_bn;
   return locale === "bn" && typeof bn === "string" && bn.trim() ? bn : c.name;
+}
+
+/**
+ * The client's intro for a category in `locale`: the Medusa description in English, metadata
+ * `description_bn` in Bangla. Nothing when it is not written (never the other language's text).
+ */
+export function categoryIntro(c: CategoryRecord, locale: Locale): string {
+  const text = locale === "bn" ? c.metadata?.description_bn : c.description;
+  return typeof text === "string" ? text.trim() : "";
 }
 
 /** Two-level menu tree. Children whose parent is missing are dropped (they have no URL). */
@@ -96,20 +107,45 @@ export function categoriesWithProducts(
   return out;
 }
 
+/**
+ * Products per category, each product counted once in every category it is in and in all of
+ * their ancestors. `productCategoryIds` = one list of category ids per product.
+ */
+export function categoryProductCounts(
+  all: readonly CategoryRecord[],
+  productCategoryIds: Iterable<readonly string[]>,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const ids of productCategoryIds) {
+    for (const id of categoriesWithProducts(all, ids)) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Tiles in the home category strip (Figma 198:42 has twelve). */
+export const STRIP_TILES = 12;
+
+/**
+ * Home category strip tiles: the categories flagged `featured` in admin (leaf or top level),
+ * else the top level; then, while there is room, the sub-categories with the most products
+ * (issue 963: Figma's strip mixes both levels, and a short row is mostly empty space).
+ */
+export function stripTiles(
+  tree: readonly CategoryNode[],
+  counts: ReadonlyMap<string, number>,
+): CategoryNode[] {
+  const flagged = tree.flatMap((c) => [c, ...c.children]).filter((c) => c.featured);
+  const first = (flagged.length ? flagged : [...tree]).slice(0, STRIP_TILES);
+  const count = (c: CategoryNode) => counts.get(c.id) ?? 0;
+  const more = tree
+    .flatMap((c) => c.children)
+    .filter((c) => count(c) > 0 && !first.includes(c))
+    // Most products first; the menu order breaks a tie (sort is stable).
+    .sort((a, b) => count(b) - count(a));
+  return [...first, ...more.slice(0, STRIP_TILES - first.length)];
+}
+
 /** Locale-aware href for a locale-free path ("/cctv-camera" → "/bn/cctv-camera"). */
 export function href(path: string, locale: Locale): string {
   return localePath(path, locale);
-}
-
-/** Locale-free path of the category with `handle`, at any depth of the menu tree. */
-export function findCategoryPath(
-  tree: readonly CategoryNode[],
-  handle: string,
-): string | undefined {
-  for (const node of tree) {
-    if (node.handle === handle) return node.path;
-    const child = findCategoryPath(node.children, handle);
-    if (child) return child;
-  }
-  return undefined;
 }

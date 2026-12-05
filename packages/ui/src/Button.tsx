@@ -7,7 +7,7 @@ import { cx } from "./cx.ts";
  * "Add to Cart" on cards is primary); `secondary` = outlined; `ghost` = text.
  */
 export type ButtonVariant = "primary" | "accent" | "secondary" | "ghost";
-export type ButtonSize = "md" | "lg";
+export type ButtonSize = "md" | "lg" | "cta" | "cta-sm";
 
 interface CommonProps {
   variant?: ButtonVariant;
@@ -20,7 +20,7 @@ interface CommonProps {
 }
 
 const base =
-  "relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-button text-body font-semibold " +
+  "relative inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold " +
   "transition-[filter,background-color,box-shadow] select-none " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring " +
   "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 disabled:cursor-not-allowed disabled:opacity-50";
@@ -36,9 +36,13 @@ const variants: Record<ButtonVariant, string> = {
 };
 
 // md = 40 px (44 px touch target below md), lg = 48 px (Figma 2:234).
+// cta = the stock-state buttons (S-02 235:10514): radius 10, padding 13/20, label 15/21, 47 px
+// high; cta-sm = the same box with a 13 px label, 44 px high ("Add", 235:10534).
 const sizes: Record<ButtonSize, string> = {
-  md: "min-h-11 md:min-h-10 px-4 py-2.5",
-  lg: "min-h-12 px-6 py-3.5",
+  md: "min-h-11 md:min-h-10 rounded-button px-4 py-2.5 text-body",
+  lg: "min-h-12 rounded-button px-6 py-3.5 text-body",
+  cta: "rounded-lg px-5 py-3.25 text-price-sm leading-5.25",
+  "cta-sm": "rounded-lg px-5 py-3.25 text-body-sm",
 };
 
 export function buttonClasses({

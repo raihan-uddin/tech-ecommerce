@@ -1,7 +1,7 @@
 // Meilisearch `products` index stand-in (modules-and-apis §2.1) for e2e: documents built from the
 // Store API fixtures; supports exactly the query forms the storefront sends (lib/catalog/meili.ts):
-// q, page/hitsPerPage, sort, filter strings `<field> = <value>` and `<field> IN [<values>]`,
-// facets → facetDistribution. Start the storefront with MEILISEARCH_HOST=<mock url> and any
+// q, page/hitsPerPage, sort, filter strings `<field> = <value>`, `<field> IN [<values>]` and
+// `<field> >= <n>` / `<field> <= <n>`, facets → facetDistribution (+ facetStats for numbers). Start the storefront with MEILISEARCH_HOST=<mock url> and any
 // MEILISEARCH_SEARCH_KEY to use it; without them the storefront uses the Store API fallback.
 import { categories, products } from "./fixtures.ts";
 
@@ -60,9 +60,13 @@ const field = (d: Doc, name: string): unknown =>
 
 /** One filter string as the storefront writes it; throws on anything else (like Meilisearch). */
 function matches(d: Doc, filter: string): boolean {
-  const m = /^([\w.]+) (=|IN) (.+)$/.exec(filter);
+  const m = /^([\w.]+) (=|IN|>=|<=) (.+)$/.exec(filter);
   if (!m) throw new Error(`unsupported filter: ${filter}`);
   const [, name, op, raw] = m;
+  if (op === ">=" || op === "<=") {
+    const n = field(d, name!);
+    return typeof n === "number" && (op === ">=" ? n >= Number(raw) : n <= Number(raw));
+  }
   const wanted: unknown[] = op === "IN" ? JSON.parse(raw!) : [JSON.parse(raw!)];
   const value = field(d, name!);
   const values = Array.isArray(value) ? value : [value];
@@ -87,16 +91,20 @@ export function search(body: SearchBody) {
       (body.filter ?? []).every((f) => matches(d, f)),
   );
   const facetDistribution: Record<string, Record<string, number>> = {};
+  const facetStats: Record<string, { min: number; max: number }> = {};
   for (const name of body.facets ?? []) {
     const counts: Record<string, number> = {};
+    const numbers: number[] = [];
     for (const d of hits) {
       const value = field(d, name);
       for (const v of Array.isArray(value) ? value : [value]) {
         if (v === undefined || v === null) continue;
         counts[String(v)] = (counts[String(v)] ?? 0) + 1;
+        if (typeof v === "number") numbers.push(v);
       }
     }
     facetDistribution[name] = counts;
+    if (numbers.length) facetStats[name] = { min: Math.min(...numbers), max: Math.max(...numbers) };
   }
   // Ranking: the caller's sort, else relevance (here: stock_rank, as the last ranking rule).
   const sort = body.sort ?? ["stock_rank:asc"];
@@ -125,6 +133,7 @@ export function search(body: SearchBody) {
     totalHits: hits.length,
     totalPages: Math.ceil(hits.length / per),
     facetDistribution,
+    facetStats,
   };
 }
 
@@ -146,7 +155,8 @@ export const categoryFacets: Record<string, unknown[]> = Object.fromEntries(
         label: { en: "Audio", bn: "অডিও" },
         type: "boolean",
         unit: null,
-        display: "checkbox",
+        // Pill chips in the sidebar (T-02 198:1978).
+        display: "chip",
         options: null,
       },
     ],

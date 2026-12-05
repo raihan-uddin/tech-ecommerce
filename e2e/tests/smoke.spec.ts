@@ -123,12 +123,14 @@ test("unknown pages return a localised 404", async ({ page }) => {
   );
   await expect(main.getByText("404", { exact: true })).toBeVisible();
   await expect(main.getByRole("search")).toBeVisible();
-  await expect(main.getByRole("link", { name: "IP cameras" })).toBeVisible();
+  // Pills: the first two top-level categories of the catalogue, then only features that exist.
+  await expect(main.getByRole("link", { name: "CCTV Camera", exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Recorder (NVR / DVR)" })).toBeVisible();
   await expect(main.getByRole("link", { name: "Help Center" })).toBeVisible();
+  await expect(main.locator('a[href$="/offers"], a[href$="/package-builder"]')).toHaveCount(0);
   // The desktop frame has the two buttons and a fifth pill. The mobile frame does not.
   if (desktop) {
     await expect(main.getByRole("link", { name: "Go to Homepage" })).toBeVisible();
-    await expect(main.getByRole("link", { name: "Browse Offers" })).toBeVisible();
     await expect(main.getByRole("link", { name: "Track Order" })).toBeVisible();
   } else {
     await expect(main.getByRole("link", { name: "Go to Homepage" })).toHaveCount(0);
@@ -142,6 +144,10 @@ test("unknown pages return a localised 404", async ({ page }) => {
     "এই পাতাটি আর নেই",
   );
   await expect(page.locator("#main").getByRole("search")).toBeVisible();
+  // Category pills use the request locale's names.
+  await expect(
+    page.locator("#main").getByRole("link", { name: "রেকর্ডার (NVR / DVR)" }),
+  ).toBeVisible();
 });
 
 // E2E runs on a non-production host (localhost, staging), which must never be indexed.

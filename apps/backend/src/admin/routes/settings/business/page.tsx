@@ -74,7 +74,7 @@ const ADDRESS_PARTS: { key: string; label: Pair }[] = [
   { key: "city", label: { en: "City", bn: "শহর" } },
   { key: "postcode", label: { en: "Postcode", bn: "পোস্টকোড" } },
 ];
-const MAX_HIGHLIGHTS = 4;
+const MAX_HIGHLIGHTS = 5;
 const SOCIAL: Record<string, string> = {
   facebook: "Facebook",
   youtube: "YouTube",
@@ -553,13 +553,25 @@ function BusinessForm(props: {
           label={{ en: "Return policy summary", bn: "রিটার্ন নীতির সারাংশ" }}
           multiline
         />
+        <Field
+          ctx={ctx}
+          path="support.return_period_days"
+          label={{ en: "Replacement period (days)", bn: "রিপ্লেসমেন্টের সময় (দিন)" }}
+          type="number"
+          optional
+        />
+        <L10nField
+          ctx={ctx}
+          path="support.survey_area"
+          label={{ en: "Free site survey area", bn: "ফ্রি সাইট সার্ভের এলাকা" }}
+        />
       </Section>
 
       <Section
         title={{ en: "Highlights", bn: "হাইলাইট" }}
         help={{
-          en: "Up to 4 short promises in the footer, e.g. “Official warranty”. Only write what the shop really offers.",
-          bn: "ফুটারে সর্বোচ্চ 4টি ছোট প্রতিশ্রুতি, যেমন “অফিশিয়াল ওয়ারেন্টি”। দোকান যা সত্যিই দেয় শুধু তা-ই লিখুন।",
+          en: "Up to 5 short promises in the footer and on the home page, e.g. “Official warranty”. Only write what the shop really offers.",
+          bn: "ফুটারে ও হোম পেজে সর্বোচ্চ 5টি ছোট প্রতিশ্রুতি, যেমন “অফিশিয়াল ওয়ারেন্টি”। দোকান যা সত্যিই দেয় শুধু তা-ই লিখুন।",
         }}
       >
         {highlights.map((_, i) => (

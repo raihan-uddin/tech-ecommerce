@@ -1,18 +1,17 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import {
-  StatusPage,
-  statusPrimaryLink,
-  statusSecondaryLink,
-} from "../../components/status/StatusPage.tsx";
-import { statusCategoryPaths, statusLinks } from "../../components/status/links.ts";
+import type { Locale } from "next-intl";
+import { StatusPage, statusPrimaryLink } from "../../components/status/StatusPage.tsx";
+import { statusLinks } from "../../components/status/links.ts";
 import { buildCategoryTree, href } from "../../lib/catalog/categories.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
+import { hasContentPage } from "../../lib/content.ts";
 import { routes } from "../../lib/routes.ts";
+import { site } from "../../lib/site.ts";
 
-async function categoryTree() {
+async function categoryTree(locale: Locale) {
   try {
-    return buildCategoryTree(await listCategories(), "en");
+    return buildCategoryTree(await listCategories(), locale);
   } catch (err) {
     if (!(err instanceof MedusaUnavailableError)) console.error(err);
     return [];
@@ -20,12 +19,8 @@ async function categoryTree() {
 }
 
 export default async function NotFound() {
-  const [t, locale, tree] = await Promise.all([
-    getTranslations("notFound"),
-    getLocale(),
-    categoryTree(),
-  ]);
-  const paths = statusCategoryPaths(tree);
+  const locale = await getLocale();
+  const [t, tree] = await Promise.all([getTranslations("notFound"), categoryTree(locale)]);
   return (
     <StatusPage
       code={t("code")}
@@ -37,17 +32,10 @@ export default async function NotFound() {
       searchLabel={t("searchLabel")}
       searchPlaceholder={t("searchPlaceholder")}
       primary={statusPrimaryLink(href(routes.home, locale), t("home"))}
-      secondary={statusSecondaryLink(href(routes.offers, locale), t("offers"))}
       links={statusLinks(
         locale,
-        {
-          cameras: t("cameras"),
-          recorders: t("recorders"),
-          builder: t("builder"),
-          track: t("track"),
-          help: t("help"),
-        },
-        paths,
+        { builder: t("builder"), track: t("track"), help: t("help") },
+        { tree, builder: site.features.packageBuilder, help: hasContentPage("help", locale) },
       )}
     />
   );

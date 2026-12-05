@@ -12,7 +12,7 @@ import {
 } from "../src/model.ts";
 import { COLOR_TOKENS } from "../src/semantic.ts";
 import { TEXT } from "../src/scales.ts";
-import { checkContrast, FIGMA_WINS } from "../src/contrast.ts";
+import { checkContrast, FIGMA_WINS, RAW_WINS } from "../src/contrast.ts";
 import { baseCss, themeCss, tailwindCss } from "../src/css.ts";
 import { contrastRatio } from "../src/color.ts";
 
@@ -138,6 +138,26 @@ test("Figma values below AA are advisory; any other failing value blocks (#933)"
   // The light Figma value in the wrong appearance is not exempt either.
   const wrongMode = checkContrast({ ...client.colors.dark, "text-muted": "#64748B" }, "dark");
   assert.ok(wrongMode.gate.some((f) => f.fg === "text-muted"));
+});
+
+test("promo banners: only Figma's exact oranges are exempt below AA (198:242, #882)", () => {
+  assert.deepEqual(RAW_WINS, { "promo-orange-from": "#F97316", "promo-orange-to": "#EA580C" });
+  const onPromo = (r: ReturnType<typeof checkContrast>, kind: "gate" | "advisory", bg: string) =>
+    r[kind].some((f) => f.fg === "text-inverse" && f.bg === bg);
+  for (const app of ["light", "dark"] as const) {
+    const figma = checkContrast(client.colors[app], app);
+    assert.ok(onPromo(figma, "advisory", "promo-orange-from"));
+    assert.ok(!onPromo(figma, "gate", "promo-orange-from"));
+    assert.ok(!onPromo(figma, "gate", "promo-orange-to"));
+  }
+  // Any other failing value is gated: a lighter orange, or a teal too light for white text.
+  const lighter = checkContrast(
+    { ...client.colors.light, "promo-orange-from": "#FDBA74" },
+    "light",
+  );
+  assert.ok(onPromo(lighter, "gate", "promo-orange-from"));
+  const teal = checkContrast({ ...client.colors.light, "promo-teal-from": "#5EEAD4" }, "light");
+  assert.ok(onPromo(teal, "gate", "promo-teal-from"));
 });
 
 test("WCAG AA: no text pair fails in any theme or appearance (#41)", () => {

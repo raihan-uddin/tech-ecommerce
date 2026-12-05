@@ -28,8 +28,11 @@ export { Badge, type BadgeProps, type BadgeVariant } from "./Badge.tsx";
 export {
   Price,
   PriceBlock,
+  PriceBoxes,
+  priceBoxClass,
   type PriceProps,
   type PriceBlockProps,
+  type PriceBoxesProps,
   type PriceSize,
   type CompareAtProps,
 } from "./Price.tsx";

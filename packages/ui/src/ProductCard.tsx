@@ -14,11 +14,11 @@ export interface ProductCardImage {
 export type ProductCardProps = CompareAtProps & {
   /** Product page URL. The whole card is one link target (stretched title link). */
   href: string;
-  /** Full product name; clamped to 3 lines (model number stays in the first lines). */
+  /** Full product name; up to 3 lines (one on phones), so the model number stays visible. */
   title: string;
   /** An image file, or a ReactNode (e.g. next/image with alt="") that fills the 101:85 frame. */
   image: ProductCardImage | ReactNode;
-  /** Up to 3 key specs, one line each. */
+  /** Up to 3 key specs, one line each (not shown on phones). */
   specs?: readonly string[];
   /**
    * Cash price, or null for a call-for-price product (ADR 0008 §4): the card then shows
@@ -53,6 +53,13 @@ export type ProductCardProps = CompareAtProps & {
   hoverAction?: ReactNode;
   /** Heading level of the title in the page outline. */
   headingLevel?: 2 | 3 | 4;
+  /**
+   * `row` = the listing's list view from lg up (Figma T-04 198:4970): photo 150x120 on the left,
+   * title and specs in the middle, price and action in a 170 px column on the right. Below lg it
+   * is the card, except on phones (M03's toggle 198:10833): a 96 px photo beside the title,
+   * price and action.
+   */
+  layout?: "card" | "row" | "row-desktop";
   className?: string;
 };
 
@@ -61,9 +68,10 @@ function isImage(x: unknown): x is ProductCardImage {
 }
 
 /**
- * Product card (Figma 2:244 as used on 283:1159 and the stock states S-01
+ * Product card (Figma 2:244 as used on 283:1159, e.g. 198:231, and the stock states S-01
  * 235:9416): image → title → specs → price → stock → actions. 232 px wide in
- * the 5-column desktop grid; fills its grid cell. Server component.
+ * the 5-column desktop grid; fills its grid cell. Below md it is the phone card (TM-01
+ * 198:10599): image, one-line title, price and the action. Server component.
  *
  * Out of stock (product-owner rule): muted image and price, and no discount
  * signals at all (no discount badge, no former price, no extra badges).
@@ -87,8 +95,18 @@ export function ProductCard({
   secondaryActions,
   hoverAction,
   headingLevel = 3,
+  layout = "card",
   className,
 }: ProductCardProps) {
+  // "row-desktop" (search results): the row from lg up, the card on phones.
+  const rowClasses = (classes: string) =>
+    layout === "row-desktop"
+      ? classes
+          .split(" ")
+          .filter((c) => !c.startsWith("max-md:"))
+          .join(" ")
+      : classes;
+  const row = layout !== "card";
   const out = stock === "out_of_stock";
   const discounted = !out && price !== null && compareAt !== undefined && compareAt > price;
   const showBadges = !out && ((discounted && discountLabel) || badges);
@@ -96,14 +114,26 @@ export function ProductCard({
   return (
     <article
       className={cx(
-        "group relative flex h-full flex-col gap-2.5 rounded-card border border-line-default bg-surface-card p-3.5 shadow-card",
+        "group relative flex h-full flex-col gap-1.5 rounded-card-phone border border-line-default bg-surface-card p-2.5 md:gap-2.5 md:rounded-card md:p-3.5 md:shadow-card",
         // ring only when the card's link has keyboard focus, not its buttons
         "has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus-ring",
+        row &&
+          rowClasses(
+            "max-md:grid max-md:grid-cols-[--spacing(24)_minmax(0,1fr)] max-md:content-center max-md:gap-x-3 lg:grid lg:grid-cols-[--spacing(37.5)_minmax(0,1fr)_--spacing(42.5)] lg:grid-rows-[auto_auto_1fr] lg:content-center lg:gap-x-5 lg:gap-y-1.5 lg:p-4",
+          ),
         className,
       )}
       data-stock={stock}
     >
-      <div className="relative aspect-101/85 overflow-hidden rounded-md bg-surface-card">
+      <div
+        className={cx(
+          "relative aspect-149/110 overflow-hidden rounded-lg bg-surface-card md:aspect-101/85 md:rounded-md",
+          row &&
+            rowClasses(
+              "max-md:row-span-3 max-md:self-center lg:row-span-3 lg:aspect-5/4 lg:self-center",
+            ),
+        )}
+      >
         {/* Out of stock mutes the photo only: the "no photo" caption must keep its contrast. */}
         <div
           className={cx("flex size-full items-center justify-center", out && "[&_img]:opacity-55")}
@@ -136,42 +166,80 @@ export function ProductCard({
         ) : null}
       </div>
 
-      <H className="line-clamp-3 min-h-15 text-body font-medium text-fg-primary">
+      <H
+        className={cx(
+          "text-body-sm font-semibold text-fg-primary max-md:leading-4 md:line-clamp-3 md:text-body md:font-medium",
+          row &&
+            rowClasses("max-md:col-start-2 lg:col-start-2 lg:line-clamp-2 lg:self-end lg:text-h3"),
+        )}
+      >
         <a
           href={href}
-          className="outline-none after:absolute after:inset-0 after:rounded-card hover:text-brand-primary-text"
+          // One line on phones: the link itself is the clipped box, so its hit area stays in the card.
+          className="outline-none after:absolute after:inset-0 after:rounded-card-phone hover:text-brand-primary-text max-md:block max-md:truncate md:after:rounded-card"
         >
           {title}
         </a>
       </H>
 
       {specs.length ? (
-        <ul className="flex list-inside list-disc flex-col text-caption text-fg-secondary">
+        <ul
+          className={cx(
+            "flex flex-col text-caption leading-4.25 text-fg-secondary max-md:hidden",
+            row &&
+              rowClasses(
+                "lg:col-start-2 lg:row-start-2 lg:flex-row lg:flex-wrap lg:gap-x-3 lg:text-body",
+              ),
+          )}
+        >
           {specs.slice(0, 3).map((s, i) => (
-            <li key={i} className="truncate">
+            <li key={i} className="truncate before:content-['•_']">
               {s}
             </li>
           ))}
         </ul>
       ) : null}
 
-      <div className="mt-auto flex flex-col gap-1">
+      <div
+        className={cx(
+          "mt-auto flex flex-col gap-1 md:gap-2.5",
+          row &&
+            rowClasses(
+              "max-md:col-start-2 max-md:mt-0 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:items-end lg:gap-2 lg:self-end lg:text-right",
+            ),
+        )}
+      >
         {price === null ? (
           <span className="text-body font-semibold text-fg-primary">{priceOnRequestLabel}</span>
         ) : discounted ? (
-          <Price amount={price} compareAt={compareAt!} compareAtLabel={compareAtLabel ?? ""} />
+          <Price
+            amount={price}
+            compareAt={compareAt!}
+            compareAtLabel={compareAtLabel ?? ""}
+            {...(row ? { size: "row" as const } : {})}
+          />
         ) : (
-          <Price amount={price} muted={out} />
+          <Price amount={price} muted={out} {...(row ? { size: "row" as const } : {})} />
         )}
         {price !== null && priceUnit ? (
           <span className="text-caption text-fg-secondary">{priceUnit}</span>
         ) : null}
-        {stock ? <StockBadge state={stock}>{stockLabel}</StockBadge> : null}
+        {stock ? (
+          // Phones: only when there is something to say (the in-stock card has no stock line).
+          <StockBadge state={stock} className={stock === "in_stock" ? "max-md:hidden" : undefined}>
+            {stockLabel}
+          </StockBadge>
+        ) : null}
         {emi ? <p className="text-caption text-fg-muted">{emi}</p> : null}
       </div>
 
       {action || secondaryActions ? (
-        <div className="relative z-10 flex flex-wrap items-center gap-2">
+        <div
+          className={cx(
+            "relative z-10 flex items-start gap-2",
+            row && rowClasses("max-md:col-start-2 lg:col-start-3 lg:row-start-3"),
+          )}
+        >
           {action}
           {secondaryActions}
         </div>
@@ -191,7 +259,7 @@ export function ProductCardSkeleton({ className }: { className?: string }) {
         className,
       )}
     >
-      <div className={cx(bar, "aspect-101/85 w-full")} />
+      <div className={cx(bar, "aspect-149/110 w-full md:aspect-101/85")} />
       <div className={cx(bar, "h-3 w-full")} />
       <div className={cx(bar, "h-3 w-3/4")} />
       <div className={cx(bar, "h-2.5 w-1/2")} />

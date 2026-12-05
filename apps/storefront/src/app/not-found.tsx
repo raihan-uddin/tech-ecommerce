@@ -1,12 +1,9 @@
 import "./globals.css";
 import "client-theme.css";
 import en from "../../messages/en.json";
-import {
-  StatusPage,
-  statusPrimaryLink,
-  statusSecondaryLink,
-} from "../components/status/StatusPage.tsx";
-import { CAMERA_PATH, RECORDER_PATH, statusLinks } from "../components/status/links.ts";
+import { StatusPage, statusPrimaryLink } from "../components/status/StatusPage.tsx";
+import { statusLinks } from "../components/status/links.ts";
+import { hasContentPage } from "../lib/content.ts";
 import { site } from "../lib/site.ts";
 
 const t = en.notFound;
@@ -26,17 +23,10 @@ export default function GlobalNotFound() {
           searchLabel={t.searchLabel}
           searchPlaceholder={t.searchPlaceholder}
           primary={statusPrimaryLink("/", t.home)}
-          secondary={statusSecondaryLink("/offers", t.offers)}
           links={statusLinks(
             "en",
-            {
-              cameras: t.cameras,
-              recorders: t.recorders,
-              builder: t.builder,
-              track: t.track,
-              help: t.help,
-            },
-            { cameras: CAMERA_PATH, recorders: RECORDER_PATH },
+            { builder: t.builder, track: t.track, help: t.help },
+            { builder: site.features.packageBuilder, help: hasContentPage("help", "en") },
           )}
         />
       </body>

@@ -114,6 +114,8 @@ export function tailwindCss(): string {
       "--container-page",
       "calc(max(var(--tn-container), min(100vw - 2 * var(--tn-desktop-margin), var(--tn-container-max))) + 2 * var(--tn-gutter))",
     ],
+    // Letter-spacing of small capitals labels ("WE ACCEPT", Figma 3:276: 0.88 px at 11 px).
+    ["--tracking-label", "0.08em"],
     ["--spacing", "0.25rem"],
     ["--spacing-gutter", "var(--tn-gutter)"],
     ["--spacing-section", "var(--tn-section-gap)"],

@@ -27,11 +27,16 @@ export const FONT = {
  */
 export const TEXT = [
   { name: "display", figmaStyle: "Display", size: 40, leading: 48, weight: 700, bn: 56 },
+  // Home hero titles: desktop slide (198:11) and the mobile banner (198:10563, 22 px extra bold).
+  { name: "hero", figmaStyle: null, size: 44, leading: 50, weight: 700, bn: 62 },
+  { name: "hero-sm", figmaStyle: null, size: 22, leading: 27, weight: 800, bn: 34 },
   { name: "h1", figmaStyle: "H1", size: 32, leading: 40, weight: 700, bn: 46 },
   { name: "h2", figmaStyle: "H2", size: 24, leading: 32, weight: 700, bn: 36 },
   { name: "h3", figmaStyle: "H3", size: 18, leading: 26, weight: 600, bn: 28 },
   { name: "h4", figmaStyle: null, size: 20, leading: 28, weight: 700, bn: 30 },
   { name: "price", figmaStyle: "Price", size: 18, leading: 24, weight: 700, bn: 28 },
+  // Price on the phone product card (TM-01 198:10603): no Figma text style yet.
+  { name: "price-sm", figmaStyle: null, size: 15, leading: 24, weight: 700, bn: 24 },
   { name: "body-lg", figmaStyle: "Body/Large", size: 16, leading: 24, weight: 400, bn: 26 },
   { name: "body", figmaStyle: "Body", size: 14, leading: 20, weight: 400, bn: 22 },
   { name: "body-sm", figmaStyle: null, size: 13, leading: 18, weight: 400, bn: 20 },
@@ -54,11 +59,17 @@ export const RADIUS = {
   xl: 12,
   "2xl": 16,
   "3xl": 20,
+  // Home hero slider and side banners (Figma 198:8, 198:33).
+  hero: 18,
+  // Small photo and category tiles: phone hero photo (211:4303), category strip (198:42, 198:10567).
+  tile: 14,
   full: 9999,
 } as const;
 
 export const COMPONENT_RADIUS = {
   card: "var(--tn-radius-xl)",
+  // The phone product card (TM-01 198:10599): 14 px, between xl and 2xl.
+  "card-phone": rem(14),
   button: "var(--tn-radius-md)",
   input: "var(--tn-radius-md)",
   badge: "var(--tn-radius-xs)",
@@ -67,12 +78,14 @@ export const COMPONENT_RADIUS = {
 
 /** Shadow colour: Figma #0F1729 snapped to text-primary light #0F172A (15 23 42). */
 export const SHADOW = {
-  card: "0 2px 8px rgb(15 23 42 / 0.05)",
+  card: "0 2px 4px rgb(15 23 42 / 0.05)",
   dropdown: "0 8px 24px rgb(15 23 42 / 0.06)",
   sticky: "0 4px 16px rgb(0 0 0 / 0.18)",
   overlay: "0 16px 40px rgb(15 23 42 / 0.2)",
   focus: "0 0 0 3px var(--tn-focus-ring-soft)",
   pressed: "inset 0 2px 4px rgb(0 0 0 / 0.22)",
+  // Home promo banner photo circle (Figma 222:6803).
+  promo: "0 8px 24px rgb(0 0 0 / 0.18)",
 } as const;
 
 /** Breakpoints (min-width, px). Design frames: 390 mobile, 834 tablet, 1440 desktop. */

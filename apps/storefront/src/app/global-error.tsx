@@ -5,7 +5,7 @@ import "client-theme.css";
 import { buttonClasses } from "@technova/ui";
 import en from "../../messages/en.json";
 import { StatusPage, statusSecondaryLink } from "../components/status/StatusPage.tsx";
-import { CAMERA_PATH, RECORDER_PATH, statusLinks } from "../components/status/links.ts";
+import { statusLinks } from "../components/status/links.ts";
 import { site } from "../lib/site.ts";
 
 const n = en.notFound;
@@ -37,14 +37,9 @@ export default function GlobalError({
           secondary={statusSecondaryLink("/", n.home)}
           links={statusLinks(
             "en",
-            {
-              cameras: n.cameras,
-              recorders: n.recorders,
-              builder: n.builder,
-              track: n.track,
-              help: n.help,
-            },
-            { cameras: CAMERA_PATH, recorders: RECORDER_PATH },
+            { builder: n.builder, track: n.track, help: n.help },
+            // No Help pill: a client boundary cannot check the content pages.
+            { builder: site.features.packageBuilder },
           )}
         />
       </body>

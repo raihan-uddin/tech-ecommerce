@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
-import { Price, PriceBlock } from "./Price.tsx";
+import { Price, PriceBlock, PriceBoxes, priceBoxClass } from "./Price.tsx";
 import { StockBadge } from "./StockBadge.tsx";
 import { ProductCard, ProductCardSkeleton } from "./ProductCard.tsx";
 import { SectionTitle, CategoryTile } from "./sections.tsx";
@@ -61,7 +61,71 @@ describe("Price", () => {
   });
 });
 
+describe("PriceBoxes (product page, 198:3405)", () => {
+  it("cash box, card box with its note, then the caller's box; former price in the cash box", async () => {
+    const { container } = render(
+      <PriceBoxes
+        cash={2850}
+        card={2990}
+        compareAt={3100}
+        compareAtLabel="Previous price"
+        cashLabel="Cash / Online Price"
+        cardLabel="Regular Price"
+        cardNote="Card price"
+      >
+        <button type="button" className={priceBoxClass}>
+          Get a quote
+        </button>
+      </PriceBoxes>,
+    );
+    const cash = screen.getByText("Cash / Online Price").parentElement!;
+    expect(cash.className).toContain("bg-brand-accent-soft");
+    expect(within(cash).getByText("৳2,850")).toBeInTheDocument();
+    expect(cash.querySelector("s")).toHaveTextContent("Previous price: ৳3,100");
+    const card = screen.getByText("Regular Price").parentElement!;
+    expect(within(card).getByText("৳2,990")).toBeInTheDocument();
+    expect(within(card).getByText("Card price")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Get a quote" })).toBeInTheDocument();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+  it("no card price: no regular box; muted hides the former price", () => {
+    render(
+      <PriceBoxes
+        cash={2850}
+        compareAt={3100}
+        compareAtLabel="Previous price"
+        cashLabel="Cash"
+        cardLabel="Regular Price"
+        cardNote="Card price"
+        muted
+      />,
+    );
+    expect(screen.queryByText("Regular Price")).toBeNull();
+    expect(screen.queryByText("Card price")).toBeNull();
+    expect(document.querySelector("s")).toBeNull();
+  });
+});
+
 describe("StockBadge (no Expected state)", () => {
+  it('variant="chip": a filled chip; a check for in stock, a dot otherwise', () => {
+    render(
+      <>
+        <StockBadge state="in_stock" variant="chip">
+          In Stock
+        </StockBadge>
+        <StockBadge state="out_of_stock" variant="chip">
+          Out of stock
+        </StockBadge>
+      </>,
+    );
+    const inStock = screen.getByText("In Stock").parentElement!;
+    expect(inStock.className).toContain("bg-status-success-soft");
+    expect(inStock.className).toContain("text-status-success-text");
+    expect(inStock.querySelector("svg")).not.toBeNull();
+    const out = screen.getByText("Out of stock").parentElement!;
+    expect(out.className).toContain("bg-status-danger-soft");
+    expect(out.querySelector("svg")).toBeNull();
+  });
   it("renders the three launch states with the app's text, not colour alone", () => {
     render(
       <>

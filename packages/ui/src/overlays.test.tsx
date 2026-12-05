@@ -29,6 +29,30 @@ function ModalHarness({ drawer = false }: { drawer?: boolean }) {
   );
 }
 
+describe("Modal sizes", () => {
+  it("lg is the 560 px form dialog with the larger title; md stays as it was", () => {
+    const view = (size?: "lg") =>
+      render(
+        <Modal
+          open
+          onClose={() => {}}
+          title="Request"
+          closeLabel="Close"
+          {...(size ? { size } : {})}
+        >
+          <input aria-label="Phone" />
+        </Modal>,
+      );
+    const large = view("lg");
+    expect(screen.getByRole("dialog")).toHaveClass("md:max-w-140", "md:rounded-3xl");
+    expect(screen.getByRole("heading", { name: "Request" })).toHaveClass("text-hero-sm");
+    large.unmount();
+    view();
+    expect(screen.getByRole("dialog")).toHaveClass("md:max-w-120", "md:rounded-modal");
+    expect(screen.getByRole("heading", { name: "Request" })).toHaveClass("text-h3");
+  });
+});
+
 describe.each([
   ["Modal", false],
   ["Drawer", true],

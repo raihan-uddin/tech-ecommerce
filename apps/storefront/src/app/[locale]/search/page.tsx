@@ -1,4 +1,4 @@
-import { Breadcrumb, formatNumber, Pagination } from "@technova/ui";
+import { Breadcrumb, cx, formatNumber, Pagination } from "@technova/ui";
 import { IconSearch } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
@@ -11,6 +11,7 @@ import { RequestProductButton } from "../../../components/stock/Demand.tsx";
 import { buildCategoryTree, descendantIds, href } from "../../../lib/catalog/categories.ts";
 import { filterEntries, hasFilters, parseFilters } from "../../../lib/catalog/filters.ts";
 import { listingQuery, parseListing, type ListingState } from "../../../lib/catalog/listing.ts";
+import { CATEGORY_FACET } from "../../../lib/catalog/meili.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
@@ -78,6 +79,33 @@ export default async function SearchPage({ params, searchParams }: Props) {
     value: s,
     label: sortLabels[s],
   }));
+  // Category tabs (T-04 198:4935) and the sidebar's Category card: "All" and each top-level
+  // category that has results, with counts from the index. A tab keeps the query, the sort and
+  // the filters. Without the index there are no counts, so there are no tabs.
+  const tFilters = await getTranslations({ locale, namespace: "filters" });
+  const counts = result?.indexed ? result.facets[CATEGORY_FACET] : undefined;
+  const tabQuery = [...new URLSearchParams(listingQuery(state)), ...filterEntries(filters)];
+  const tab = (handle: string | null, name: string, n: number) => {
+    const query = new URLSearchParams([
+      ["q", q],
+      ...(handle ? [["category", handle]] : []),
+      ...tabQuery,
+    ]).toString();
+    return {
+      label: tFilters("count", { label: name, n: formatNumber(n) }),
+      href: `${basePath}?${query}`,
+      current: (category?.handle ?? null) === handle,
+    };
+  };
+  const tabs =
+    result && counts
+      ? [
+          tab(null, t("allCategories"), result.allTotal ?? result.total),
+          ...buildCategoryTree(categories, locale)
+            .filter((c) => (counts[c.handle] ?? 0) > 0)
+            .map((c) => tab(c.handle, c.name, counts[c.handle]!)),
+        ]
+      : [];
   const { sidebar, sheet, chips } = result
     ? await listingFilters({
         locale,
@@ -85,13 +113,14 @@ export default async function SearchPage({ params, searchParams }: Props) {
         keep,
         filters,
         // Facets only when the results came from the index (the fallback has no counts).
-        facets: result.indexed ? result.facets : {},
+        indexed: result.indexed,
+        facets: result.facets,
+        priceBounds: result.priceBounds,
         definitions: [],
         brands: result.indexed ? await listBrands() : [],
-        sort: state.sort,
-        sortOptions,
         inStock: state.inStock,
         total: result.total,
+        ...(tabs.length > 1 ? { categories: { title: t("category"), items: tabs } } : {}),
       })
     : { sidebar: null, sheet: null, chips: null };
 
@@ -102,14 +131,41 @@ export default async function SearchPage({ params, searchParams }: Props) {
         items={[{ label: tCommon("home"), href: href("/", locale) }, { label: t("title") }]}
       />
 
-      <header className="flex flex-col gap-2">
-        <h1 className="text-h1 text-fg-primary">{t("heading")}</h1>
+      {/* T-04 198:4932: "Search results for “query”" with the count 4 px below. */}
+      <header className="flex flex-col gap-1">
+        <h1 className="text-h2 text-fg-primary lg:text-h1">
+          {q ? t("resultsFor", { q }) : t("heading")}
+        </h1>
         {result ? (
           <p className="text-body text-fg-secondary" aria-live="polite">
-            {t("count", { count: result.total, n: formatNumber(result.total), q })}
+            {tCategory("count", { count: result.total, n: formatNumber(result.total) })}
           </p>
         ) : null}
       </header>
+
+      {tabs.length > 1 ? (
+        <nav aria-label={t("category")}>
+          <ul className="flex gap-2 max-lg:-mx-gutter max-lg:-my-1 max-lg:overflow-x-auto max-lg:px-gutter max-lg:py-1 lg:flex-wrap">
+            {tabs.map((c) => (
+              <li key={c.href} className="shrink-0">
+                <a
+                  href={c.href}
+                  aria-current={c.current ? "true" : undefined}
+                  className={cx(
+                    "inline-flex min-h-11 items-center rounded-full border px-3.5 text-body font-medium whitespace-nowrap md:min-h-9",
+                    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                    c.current
+                      ? "border-brand-primary bg-brand-primary-soft text-brand-primary-text"
+                      : "border-line-default bg-surface-card text-fg-secondary hover:border-brand-primary",
+                  )}
+                >
+                  {c.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : null}
 
       {!result ? (
         <p className="flex items-center gap-2 rounded-card border border-line-default bg-surface-card p-6 text-body text-fg-secondary">
@@ -133,16 +189,21 @@ export default async function SearchPage({ params, searchParams }: Props) {
           ) : null}
         </section>
       ) : (
-        <div
-          className={
-            sidebar ? "flex flex-col gap-4 lg:grid lg:grid-cols-4 lg:items-start lg:gap-6" : ""
-          }
-        >
+        // T-04 198:4946: a 260 px sidebar, then the results.
+        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[--spacing(65)_minmax(0,1fr)] lg:items-start lg:gap-6">
           {sidebar}
-          <section aria-label={t("heading")} className="flex flex-col gap-4 lg:col-span-3">
-            {chips}
-            <div className="flex items-stretch gap-2 lg:justify-end lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-4">
+          <section aria-label={t("heading")} className="flex min-w-0 flex-col gap-4">
+            {/* 198:4965: one row 64 high with the shown range and one sort select. */}
+            <div className="flex items-center gap-2 md:gap-2.5 lg:gap-3 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:px-4 lg:py-3">
+              <p className="text-body font-medium text-fg-secondary max-lg:hidden lg:min-w-0 lg:flex-1">
+                {tCategory("showing", {
+                  from: formatNumber(result.from),
+                  to: formatNumber(result.from + result.items.length - 1),
+                  total: formatNumber(result.total),
+                })}
+              </p>
               {sheet}
+              <span className="flex-1 max-md:hidden lg:hidden" />
               <ListingControls
                 action={basePath}
                 hidden={[...search, ...filterEntries(filters)]}
@@ -158,8 +219,10 @@ export default async function SearchPage({ params, searchParams }: Props) {
                   show: tCategory("show"),
                   apply: tCategory("apply"),
                 }}
+                showLimit={false}
               />
             </div>
+            {chips}
             {result.items.length ? (
               <ProductGrid
                 products={result.items}
@@ -168,7 +231,9 @@ export default async function SearchPage({ params, searchParams }: Props) {
                 priorityCount={2}
                 // No section heading above the results here: cards follow the page's h1.
                 headingLevel={2}
-                columns={sidebar ? 4 : 5}
+                columns={3}
+                // List rows from lg up (198:4970); cards on phones and tablets.
+                view="list-desktop"
                 quickView={{ cart: messages.cart }}
               />
             ) : (
@@ -183,7 +248,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
               previousLabel={tCategory("previous")}
               nextLabel={tCategory("next")}
               pageLabel={tCategory("page")}
-              className="self-center"
+              className="self-start"
             />
           </section>
         </div>
