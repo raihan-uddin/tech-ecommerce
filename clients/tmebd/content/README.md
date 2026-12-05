@@ -69,6 +69,10 @@ Bangla pages use the same English slug under `/bn` (`/bn/delivery`), per `docs/l
 
 Not drafted here: a separate Store pickup page. Pickup is covered on the Delivery page and payment on How to buy.
 
+## Policy summary (`privacy`, `terms`, `delivery`, `warranty`, `how-to-buy`)
+
+A section titled exactly `## In short` (English) or `## সংক্ষেপে` (Bangla), with `-` bullets, is shown in the blue summary box under the title. Summary bullets are plain text only. A line `Last updated: …` or `সর্বশেষ আপডেট: …` is shown as the caption under the title. Both are removed from the article body. Other pages do not use them.
+
 ## FAQ format (`faq.<locale>.md`, issues 527 and 249)
 
 The `faq` page is shown as an accordion, and its questions go into FAQPage structured data (Google shows every question and answer on the page, so write nothing in the Markdown that you would not want visible).

@@ -72,6 +72,8 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   t("text-inverse-muted", "surface-hero", "home hero subtitle"),
   t("text-inverse-subtle", "surface-hero", "home hero inactive slide tab"),
   t("text-primary", "brand-primary-soft", "text on selected chip"),
+  t("text-secondary", "brand-primary-soft", "policy summary bullets (252:59683)"),
+  ui("status-success-text", "brand-primary-soft", "policy summary check icon"),
   t("status-success-text", "surface-card", "in stock"),
   t("status-success-text", "surface-page", "success text on page"),
   t("status-success-text", "status-success-soft", "success alert text"),

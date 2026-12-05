@@ -9,6 +9,12 @@ seo_description: "How {{business.tradingName}} handles a problem with a product 
 
 # Returns and warranty
 
+## In short
+
+- We do not give refunds. A problem with a product is handled by phone or at the showroom.
+- Products carry the manufacturer's warranty. Bring the invoice to make a claim.
+- There is no online return form.
+
 ## Returns
 
 **We do not give refunds.** If there is a problem with a product you bought from us, we look at it case by case, **by phone or at our showroom**. There is no online return form.
@@ -38,3 +44,5 @@ The manufacturer's terms decide what is covered. A warranty normally does not co
 ## Questions
 
 Call {{contact.hotline}} or visit us during opening hours: {{hours}}.
+
+Last updated: 4 December 2026
