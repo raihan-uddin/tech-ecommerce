@@ -8,6 +8,7 @@ import {
   parseQuery,
   parseTab,
   progressOf,
+  lineWarrantyMonths,
   timeline,
   trackingStatus,
   type OrderRow,
@@ -175,13 +176,25 @@ describe("timeline", () => {
   });
 });
 
+describe("lineWarrantyMonths", () => {
+  it("uses product metadata months and ignores a missing or empty warranty", () => {
+    expect(lineWarrantyMonths({ variant: { product: { metadata: { warranty: 12 } } } })).toBe(12);
+    expect(lineWarrantyMonths({ variant: { product: { metadata: { warranty: 0 } } } })).toBeNull();
+    expect(
+      lineWarrantyMonths({ variant: { product: { metadata: { warranty: "12" } } } }),
+    ).toBeNull();
+    expect(lineWarrantyMonths({ variant: { product: { metadata: {} } } })).toBeNull();
+    expect(lineWarrantyMonths({})).toBeNull();
+  });
+});
+
 describe("display helpers", () => {
   it("fills the dashboard bar by status", () => {
     expect(
       ["processing", "shipped", "ready_for_pickup", "delivered"].map((s) =>
         progressOf(s as OrderRow["status"]),
       ),
-    ).toEqual([1, 2, 2, 3]);
+    ).toEqual([2, 4, 4, 5]);
   });
 
   it("formats times in Dhaka with Latin digits on both locales", () => {
