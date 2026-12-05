@@ -81,7 +81,7 @@ export default async function CheckoutPage({ params }: Props) {
       <h1 className="text-h2 text-fg-primary">{t("title")}</h1>
       <CheckoutSteps
         label={tCart("steps")}
-        steps={[tCart("stepCart"), tCart("stepCheckout"), tCart("stepDone")]}
+        steps={[tCart("stepCart"), tCart("stepCheckout"), tCart("stepPayment"), tCart("stepDone")]}
         current={1}
       />
       <CheckoutForm

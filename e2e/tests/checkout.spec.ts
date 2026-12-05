@@ -54,7 +54,10 @@ test("checkout shell: noindex, only the logo leaves, steps", async ({ page, isMo
   await expect(headerLinks).toHaveCount(2);
   await expect(headerLinks.first()).toHaveAttribute("href", "/");
   await expect(headerLinks.nth(1)).toHaveAttribute("href", /^tel:/);
-  await expect(page.getByRole("navigation", { name: "Checkout steps" })).toBeVisible();
+  const steps = page.getByRole("navigation", { name: "Checkout steps" });
+  await expect(steps).toBeVisible();
+  await expect(steps.getByRole("listitem")).toHaveCount(4);
+  await expect(steps.locator('[aria-current="step"]')).toContainText("Checkout");
   const width = page.viewportSize()!.width;
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     width,
@@ -93,6 +96,10 @@ test("delivery inside Dhaka: ৳60, cash on delivery, confirmation", async ({ pa
   await expect(
     page.getByRole("heading", { name: "Thank you, Rahim Ahmed! Your order is placed." }),
   ).toBeVisible();
+  // Same 4 steps as the cart and checkout, with Done current.
+  const doneSteps = page.getByRole("navigation", { name: "Checkout steps" }).getByRole("listitem");
+  await expect(doneSteps).toHaveCount(4);
+  await expect(doneSteps.last()).toHaveAttribute("aria-current", "step");
   await expect(page.getByTestId("order-number")).toHaveText(/^Order #\d+$/);
   await expect(
     page.getByText("Please pay ৳3,260 in cash when you receive your order."),

@@ -1,9 +1,14 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { buttonClasses } from "@technova/ui";
+import { useLocale, useTranslations } from "next-intl";
+import { StatusPage, statusSecondaryLink } from "../../components/status/StatusPage.tsx";
+import { statusLinks } from "../../components/status/links.ts";
+import { href } from "../../lib/catalog/categories.ts";
+import { routes } from "../../lib/routes.ts";
+import { site } from "../../lib/site.ts";
 
-// 500 / 503 state for any page under a locale. Medusa outages surface here as
-// MedusaUnavailableError (lib/data/store.ts).
+// 500 for any page under a locale. No Figma frame: the 404 layout (issue 931).
 export default function ErrorPage({
   reset,
 }: {
@@ -11,17 +16,29 @@ export default function ErrorPage({
   reset: () => void;
 }) {
   const t = useTranslations("error");
+  const n = useTranslations("notFound");
+  const locale = useLocale();
   return (
-    <main id="main" className="mx-auto max-w-page px-gutter py-16">
-      <h1 className="text-h1">{t("title")}</h1>
-      <p className="mt-4 text-fg-secondary">{t("body")}</p>
-      <button
-        type="button"
-        onClick={reset}
-        className="mt-6 rounded-button bg-brand-primary px-4 py-2 text-brand-on-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-      >
-        {t("retry")}
-      </button>
-    </main>
+    <StatusPage
+      code="500"
+      title={t("title")}
+      body={t("body")}
+      searchAction={href(routes.search, locale)}
+      searchLabel={n("searchLabel")}
+      searchPlaceholder={n("searchPlaceholder")}
+      actionsOnMobile
+      primary={
+        <button type="button" onClick={reset} className={buttonClasses({ size: "lg" })}>
+          {t("retry")}
+        </button>
+      }
+      secondary={statusSecondaryLink(href(routes.home, locale), n("home"))}
+      links={statusLinks(
+        locale,
+        { builder: n("builder"), track: n("track"), help: n("help") },
+        // No Help pill: a client boundary cannot check the content pages.
+        { builder: site.features.packageBuilder },
+      )}
+    />
   );
 }
