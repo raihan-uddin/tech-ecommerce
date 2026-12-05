@@ -446,9 +446,7 @@
     "panelOrders": "আপনার অর্ডার ও ডেলিভারির স্ট্যাটাস দেখুন",
     "panelSecure": "মোবাইল নম্বর দিয়ে আপনার অ্যাকাউন্ট সুরক্ষিত",
     "trackOrder": "লগইন ছাড়াই অর্ডার ট্র্যাক করুন",
-    "accountTitle": "আমার অ্যাকাউন্ট",
-    "accountHello": "স্বাগতম, {name}",
-    "signOut": "লগআউট"
+    "accountTitle": "আমার অ্যাকাউন্ট"
   },
   "checkout": {
     "title": "চেকআউট",
@@ -642,6 +640,12 @@
     "intro": "আপনার অ্যাকাউন্টের সারসংক্ষেপ এখানে দেখুন।",
     "statOrders": "মোট অর্ডার",
     "statActive": "চলমান",
+    "greetingMorning": "শুভ সকাল, {name} 👋",
+    "greetingAfternoon": "শুভ বিকেল, {name} 👋",
+    "greetingEvening": "শুভ সন্ধ্যা, {name} 👋",
+    "trackOrder": "অর্ডার ট্র্যাক",
+    "logOut": "লগআউট",
+    "activeCount": "{count, number, latn} সক্রিয়",
     "activeOrder": "চলমান অর্ডার",
     "viewAll": "সব অর্ডার দেখুন",
     "moreItems": "{title} + আরও {count, number, latn}টি",

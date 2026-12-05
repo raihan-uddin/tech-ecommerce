@@ -194,7 +194,7 @@ describe("display helpers", () => {
       ["processing", "shipped", "ready_for_pickup", "delivered"].map((s) =>
         progressOf(s as OrderRow["status"]),
       ),
-    ).toEqual([1, 2, 2, 3]);
+    ).toEqual([2, 4, 4, 5]);
   });
 
   it("formats times in Dhaka with Latin digits on both locales", () => {
