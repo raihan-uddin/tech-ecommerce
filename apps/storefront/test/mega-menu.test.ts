@@ -3,6 +3,7 @@ import { buildCategoryTree, type CategoryRecord } from "../src/lib/catalog/categ
 import {
   buildMegaMenus,
   MAX_MENU_BRANDS,
+  menuBrandPath,
   type MegaMenuBrand,
   type MegaMenuLabels,
   type MegaMenuProduct,
@@ -199,6 +200,40 @@ describe("buildMegaMenus (issue 878)", () => {
       "/root/cat-3",
       "/root/cat-4",
       "/root/cat-5",
+    ]);
+  });
+
+  it("brand links: the category's curated brand page when it exists, else the brand page", () => {
+    const pages = [
+      { category: "cameras", brand: "beta", intro: { en: "Beta cameras", bn: "বিটা" } },
+      { category: "ip-camera", brand: "alpha", intro: { en: "Alpha IP", bn: "আলফা" } },
+    ];
+    const cameras = { handle: "cameras", path: "/cameras" };
+    expect(menuBrandPath(cameras, "beta", pages)).toBe("/cameras/beta");
+    // A landing page of another category does not count: never a 404 under this category.
+    expect(menuBrandPath(cameras, "alpha", pages)).toBe("/brand/alpha");
+    expect(menuBrandPath(cameras, "gamma", [])).toBe("/brand/gamma");
+
+    // Every brand link of a panel follows the rule, in /bn too; never a `?brand=` filter URL.
+    const menus = buildMegaMenus({
+      categories: cats,
+      tree: buildCategoryTree(cats, "bn"),
+      products: ["alpha", "beta", "gamma"].map((handle) => ({
+        categories: [{ id: "ip" }],
+        brand: { handle },
+      })),
+      brands,
+      filterPages: pages,
+      menuPromos: [],
+      helpLinks: [],
+      locale: "bn",
+      labels,
+    });
+    const col = menus["cam"]!.columns.find((c) => c.heading === "Top brands")!;
+    expect(col.links.map((l) => l.href)).toEqual([
+      "/bn/brand/alpha",
+      "/bn/cameras/beta",
+      "/bn/brand/gamma",
     ]);
   });
 
