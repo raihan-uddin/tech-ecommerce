@@ -467,6 +467,8 @@
     "helpTitle": "Need help ordering?",
     "contactTitle": "Contact details",
     "contactAddressTitle": "Contact & Delivery Address",
+    "deliverTo": "Deliver to",
+    "change": "Change",
     "returningCustomer": "Returning customer? Sign in for faster checkout.",
     "signIn": "Sign in",
     "name": "Full name",

@@ -34,6 +34,8 @@ export interface AddressFieldsProps {
   linePlaceholder?: string;
   errors?: Partial<Record<keyof AddressValue, string>>;
   required?: boolean;
+  /** 34 px fields on tablets (see `tabletDense` on Input). */
+  tabletDense?: boolean;
   onChange?: (value: AddressValue) => void;
 }
 
@@ -54,6 +56,7 @@ export function AddressFields({
   linePlaceholder,
   errors = {},
   required = true,
+  tabletDense = false,
   onChange,
 }: AddressFieldsProps) {
   const [v, setV] = useState<AddressValue>(defaultValue);
@@ -70,6 +73,7 @@ export function AddressFields({
         name={`${name}.division`}
         autoComplete="address-level1"
         required={required}
+        tabletDense={tabletDense}
         placeholder={labels.choose}
         options={toOptions(BD_DIVISIONS, locale)}
         value={v.division ?? ""}
@@ -81,6 +85,7 @@ export function AddressFields({
         name={`${name}.district`}
         autoComplete="address-level2"
         required={required}
+        tabletDense={tabletDense}
         placeholder={labels.choose}
         options={toOptions(districtsOf(v.division ?? ""), locale)}
         value={v.district ?? ""}
@@ -94,6 +99,7 @@ export function AddressFields({
           name={`${name}.area`}
           autoComplete="address-level3"
           required={required}
+          tabletDense={tabletDense}
           placeholder={labels.choose}
           options={areaOptions}
           value={v.area ?? ""}
@@ -106,6 +112,7 @@ export function AddressFields({
           name={`${name}.area`}
           autoComplete="address-level3"
           required={required}
+          tabletDense={tabletDense}
           value={v.area ?? ""}
           disabled={!v.district}
           onChange={(e) => update({ area: e.target.value })}
@@ -117,6 +124,7 @@ export function AddressFields({
         label={labels.line}
         name={`${name}.line`}
         required={required}
+        tabletDense={tabletDense}
         autoComplete="street-address"
         placeholder={linePlaceholder}
         value={v.line ?? ""}
