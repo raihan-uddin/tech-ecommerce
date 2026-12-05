@@ -15,7 +15,27 @@ const tree: [string, string, string | null, Record<string, unknown> | null][] = 
     "cctv-camera",
     "CCTV Camera",
     null,
-    { icon: "eye", featured: true, name_bn: "সিসিটিভি ক্যামেরা" },
+    {
+      icon: "eye",
+      featured: true,
+      name_bn: "সিসিটিভি ক্যামেরা",
+      // Stand-in for post-launch category_content. Only this category has it, so every other
+      // category renders no SEO block and no FAQ. Sample text: no prices, dates or promises.
+      bottom_heading: { en: "About this category", bn: "এই ক্যাটাগরি সম্পর্কে" },
+      bottom_text: {
+        en: "Sample category text for the mock store. This paragraph lists the kinds of products a shopper compares on this page, such as cameras, recorders and the accessories that go with them. It is long enough to be cut to two lines on a wide screen, so the read-more control appears. It names no prices, dates or promises. The shop writes this text in the catalogue, and a category with no text shows nothing in this block. The same paragraph is stored per language, and a missing language shows nothing rather than the other language.",
+        bn: "নমুনা ক্যাটাগরি লেখা। এই অনুচ্ছেদে এই পাতার পণ্যের ধরন বলা হয়েছে, যেমন ক্যামেরা, রেকর্ডার এবং সাথে চলা জিনিসপত্র। লেখাটি চওড়া পর্দায় দুই লাইনে কাটা হয়, তাই আরও পড়ুন বোতাম দেখা যায়। এখানে কোনো দাম, তারিখ বা প্রতিশ্রুতি নেই। দোকান এই লেখা নিজে রাখে, আর লেখা না থাকলে এই অংশটি দেখায় না। একই লেখা ভাষা অনুসারে আলাদা, আর একটি ভাষা না থাকলে অন্য ভাষার লেখা দেখায় না।",
+      },
+      faqs: [
+        {
+          q: { en: "What does this category list?", bn: "এই ক্যাটাগরিতে কী থাকে?" },
+          a: {
+            en: "The products shown on this page. The shop writes each answer in the catalogue.",
+            bn: "এই পাতায় যে পণ্যগুলো আছে। দোকান এই উত্তরটি লেখে।",
+          },
+        },
+      ],
+    },
   ],
   ["ip-camera", "IP Camera", "cctv-camera", { icon: "camera", featured: true }],
   ["hd-analog-camera", "HD Analog Camera", "cctv-camera", { icon: "faceplate", featured: true }],
