@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage } from "./helpers.ts";
+import { addFromProductPage, newCustomer, signIn } from "./helpers.ts";
 
 // Checkout + confirmation (#204-#209, #233) on the mock Store API (E2E_MOCK=1): delivery inside
 // Dhaka, outside Dhaka and store pickup, EN and BN, desktop and mobile. Product: i=2 Hikvision
@@ -58,10 +58,63 @@ test("checkout shell: noindex, only the logo leaves, steps", async ({ page, isMo
   await expect(steps).toBeVisible();
   await expect(steps.getByRole("listitem")).toHaveCount(4);
   await expect(steps.locator('[aria-current="step"]')).toContainText("Checkout");
+  // Guests are offered sign-in, which comes back to this page.
+  await expect(
+    page.getByTestId("returning-customer-banner").getByRole("link", { name: "Sign in" }),
+  ).toHaveAttribute("href", "/account/login?next=%2Fcheckout");
+  // The shop's own hotline (business settings), in the header and in the help card.
+  await expect(page.getByTestId("checkout-help-card").getByRole("link")).toHaveAttribute(
+    "href",
+    "tel:01700000000",
+  );
+  // One line of quantity 1 in the summary.
+  await expect(page.getByTestId("summary-quantity")).toHaveText("×1");
   const width = page.viewportSize()!.width;
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     width,
   );
+});
+
+/** The numbered cards, in order, as [title, has the address fields]. */
+const sections = (page: Page) =>
+  page
+    .locator("section[aria-labelledby^='step-']")
+    .evaluateAll((all) =>
+      all.map((s) => [
+        s.querySelector("h2")!.textContent,
+        !!s.querySelector("[name='address.division']"),
+      ]),
+    );
+
+test("three cards: the address is part of the first, for home delivery only", async ({
+  page,
+  isMobile,
+}) => {
+  await toCheckout(page, isMobile);
+  const titles = ["1Contact & Delivery Address", "2Delivery Method", "3Payment Method"];
+  // Nothing chosen yet: contact fields only.
+  expect(await sections(page)).toEqual(titles.map((t) => [t, false]));
+  const first = page.locator("section[aria-labelledby='step-1']");
+  for (const label of ["Full name", "Mobile number", "Email (optional)", "Special instructions"]) {
+    await expect(first.getByLabel(label)).toBeVisible();
+  }
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  expect(await sections(page)).toEqual(titles.map((t, i) => [t, i === 0]));
+  for (const label of ["Division", "District", "Upazila / Thana", "Full address"]) {
+    await expect(first.getByLabel(label)).toBeVisible();
+  }
+  await page.getByRole("radio", { name: /Store Pickup/ }).check();
+  expect(await sections(page)).toEqual(titles.map((t) => [t, false]));
+  await expect(page.getByLabel("Division")).toHaveCount(0);
+});
+
+test("signed in: no sign-in banner", async ({ page, request, isMobile }) => {
+  const phone = newPhone();
+  await newCustomer(request, phone);
+  await signIn(page, phone, "/account");
+  await toCheckout(page, isMobile);
+  await expect(page.getByLabel("Full name")).toHaveValue("Karim Ahmed");
+  await expect(page.getByTestId("returning-customer-banner")).toHaveCount(0);
 });
 
 test("validation: messages per field, nothing is placed", async ({ page, isMobile }) => {
@@ -174,6 +227,17 @@ test("/bn checkout: Bangla UI, confirmation in Bangla, order locale bn", async (
   await expect(page.getByRole("heading", { name: "চেকআউট", level: 1 })).toBeVisible();
   // The pickup card shows the showroom address, never the English shipping-option name (issue 763).
   await expect(page.getByRole("radio", { name: /শোরুম থেকে পিকআপ/ })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "চেকআউটের ধাপ" }).locator('[aria-current="step"]'),
+  ).toContainText("চেকআউট");
+  await expect(page.locator("#step-1")).toContainText("যোগাযোগ ও ডেলিভারির ঠিকানা");
+  await expect(
+    page.getByTestId("returning-customer-banner").getByRole("link", { name: "লগইন" }),
+  ).toHaveAttribute("href", "/bn/account/login?next=%2Fbn%2Fcheckout");
+  await expect(page.getByTestId("checkout-help-card")).toContainText("অর্ডার করতে সাহায্য দরকার?");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
   await expect(page.locator("main")).not.toContainText("Store Pickup");
   await contact(page, phone, { name: "পুরো নাম", phone: "মোবাইল নম্বর" });
   await page.getByRole("radio", { name: /হোম ডেলিভারি/ }).check();
@@ -228,6 +292,8 @@ for (const bn of [false, true]) {
     await expect(
       page.getByRole("heading", { name: bn ? "আপনার অর্ডার (2)" : "Your order (2)" }),
     ).toBeVisible();
+    // The summary line carries its quantity.
+    await expect(page.getByTestId("summary-quantity")).toHaveText("×2");
     if (bn) return;
 
     await contact(page, phone);

@@ -121,6 +121,29 @@ describe("form controls (#47)", () => {
     expect(input.parentElement).toHaveClass("rounded-lg", "px-3");
     expect(input).toHaveClass("py-2.75");
   });
+  it("required Input and Select: one hidden mark each, the name is exactly the label", () => {
+    const { container } = render(
+      <>
+        <Input required label="Full name" />
+        <Input compact required label="Quantity" />
+        <Select required label="District" options={[{ value: "dhaka", label: "Dhaka" }]} />
+        <Input label="Email (optional)" />
+      </>,
+    );
+    expect(screen.getByRole("textbox", { name: "Full name" })).toHaveAccessibleName("Full name");
+    expect(screen.getByRole("textbox", { name: "Quantity" })).toHaveAccessibleName("Quantity");
+    expect(screen.getByRole("combobox", { name: "District" })).toHaveAccessibleName("District");
+    // The label's own text stays the label too (the mark sits beside it).
+    expect(screen.getByLabelText("Full name")).toBeRequired();
+    expect(screen.getByLabelText("District")).toBeRequired();
+    // One mark per required field (a compact field does not get a second one), none otherwise,
+    // and every mark is hidden from assistive technology.
+    const marks = [...container.querySelectorAll("span")].filter((s) =>
+      s.textContent.includes("*"),
+    );
+    expect(marks.map((s) => s.getAttribute("aria-hidden"))).toEqual(["true", "true", "true"]);
+    expect(container.textContent.match(/\*/g)).toHaveLength(3);
+  });
   it("Input works with Bangla labels", () => {
     render(<Input label="মোবাইল নম্বর" lang="bn" />);
     expect(screen.getByLabelText("মোবাইল নম্বর")).toBeInTheDocument();
