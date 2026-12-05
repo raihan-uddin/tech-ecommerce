@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button, ButtonLink, Checkbox, cx, Input, PhoneInput } from "@technova/ui";
-import { IconTruck } from "@technova/ui/icons";
+import { IconEye, IconTruck } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { startTransition, useActionState, useEffect, useState, type FormEvent } from "react";
 import { localePath } from "../../i18n/alternates.ts";
@@ -84,6 +84,55 @@ function Failure({ children }: { children: string | null }) {
 const linkClass =
   "font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring";
 
+/** Four bars from what was typed. The rule itself stays "10 characters, with a number". */
+function passwordScore(value: string): 0 | 1 | 2 | 3 | 4 {
+  if (!value) return 0;
+  const long = value.length >= 10;
+  const digit = /\d/.test(value);
+  if (long && digit) return 4;
+  if (long) return 3;
+  if (value.length >= 6) return 2;
+  return 1;
+}
+
+const segmentFill = {
+  1: "bg-status-danger",
+  2: "bg-status-warning",
+  3: "bg-brand-primary",
+  4: "bg-status-success",
+} as const;
+
+function PasswordMeter({ value }: { value: string }) {
+  const t = useTranslations("auth");
+  const score = passwordScore(value);
+  const word =
+    score === 1
+      ? t("strengthWeak")
+      : score === 2
+        ? t("strengthFair")
+        : score === 3
+          ? t("strengthGood")
+          : score === 4
+            ? t("strengthStrong")
+            : null;
+  return (
+    <span className="flex flex-col gap-2">
+      <span className="flex w-full gap-1" aria-hidden>
+        {[0, 1, 2, 3].map((i) => (
+          <span
+            key={i}
+            className={cx(
+              "h-meter min-w-0 flex-1 rounded-full",
+              i < score ? segmentFill[score as 1 | 2 | 3 | 4] : "bg-line-default",
+            )}
+          />
+        ))}
+      </span>
+      <span>{word ? `${word} · ${t("passwordHelp")}` : t("passwordHelp")}</span>
+    </span>
+  );
+}
+
 export function LoginForm({ next, phone }: { next: string; phone?: string | undefined }) {
   const t = useTranslations("auth");
   const err = useErrorText();
@@ -100,15 +149,15 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
   return (
     <form action={f.dispatch} onSubmit={f.onSubmit} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="next" value={next} />
-      <fieldset className="grid grid-cols-2 gap-1 rounded-lg bg-surface-page p-1">
+      <fieldset className="grid grid-cols-2 gap-1 rounded-full bg-surface-page p-1">
         <legend className="sr-only">{t("signInWith")}</legend>
         {(["phone", "email"] as const).map((v) => (
           <label
             key={v}
             className={cx(
-              "flex min-h-11 cursor-pointer items-center justify-center rounded-md text-body font-semibold lg:min-h-10",
+              "flex min-h-11 cursor-pointer items-center justify-center rounded-full text-body font-semibold",
               "has-focus-visible:outline-2 has-focus-visible:outline-focus-ring",
-              by === v ? "bg-surface-card text-fg-primary shadow-card" : "text-fg-secondary",
+              by === v ? "bg-surface-card text-fg-primary shadow-card" : "text-fg-muted",
             )}
           >
             <input
@@ -126,6 +175,8 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
       {by === "phone" ? (
         <PhoneInput
           key="phone"
+          size="lg"
+          dial
           label={t("phone")}
           name="identifier"
           defaultValue={phone}
@@ -135,6 +186,7 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
       ) : (
         <Input
           key="email"
+          size="lg"
           label={t("email")}
           name="identifier"
           type="email"
@@ -144,6 +196,7 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
         />
       )}
       <Input
+        size="lg"
         label={t("password")}
         name="password"
         type="password"
@@ -151,17 +204,20 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
         required
         error={err(f.errors.password)}
       />
-      <Failure>{failure}</Failure>
-      <Button type="submit" size="lg" block loading={f.pending}>
-        {t("signIn")}
-      </Button>
-      <Link href={routes.forgotPassword} className={cx(linkClass, "tap-target self-end text-body")}>
+      <Link
+        href={routes.forgotPassword}
+        className="inline-flex min-h-11 items-center self-end text-body font-semibold text-fg-secondary hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring"
+      >
         {t("forgot")}
       </Link>
+      <Failure>{failure}</Failure>
+      <Button type="submit" size="xl" block loading={f.pending} className="shadow-auth">
+        {t("signIn")}
+      </Button>
       <Link
         href={routes.trackOrder}
         className={cx(
-          "flex items-center gap-2 rounded-lg bg-surface-page px-3.5 py-3 text-body font-medium text-fg-primary",
+          "flex min-h-11 items-center gap-2 rounded-xl bg-surface-page px-3.5 py-3 text-body font-medium text-fg-primary",
           "hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring",
         )}
       >
@@ -178,6 +234,8 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
 export function RegisterForm({ next }: { next: string }) {
   const t = useTranslations("auth");
   const err = useErrorText();
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const f = useAuthForm<RegisterState>(register, { status: "idle" }, parseRegister);
   const taken = f.state.status === "taken" ? f.state.phone : null;
   const failure =
@@ -189,17 +247,20 @@ export function RegisterForm({ next }: { next: string }) {
   return (
     <form action={f.dispatch} onSubmit={f.onSubmit} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="next" value={next} />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-3">
         <Input
+          size="lg"
           label={t("firstName")}
           name="first_name"
           autoComplete="given-name"
           required
           error={err(f.errors.first_name)}
         />
-        <Input label={t("lastName")} name="last_name" autoComplete="family-name" />
+        <Input size="lg" label={t("lastName")} name="last_name" autoComplete="family-name" />
       </div>
       <PhoneInput
+        size="lg"
+        dial
         label={t("phone")}
         name="phone"
         required
@@ -215,7 +276,7 @@ export function RegisterForm({ next }: { next: string }) {
               href={{ pathname: routes.login, query: { phone: taken, next } }}
               className={linkClass}
             >
-              {t("signInInstead")}
+              {t("signInInstead")} <span aria-hidden>→</span>
             </Link>
           }
         >
@@ -223,6 +284,7 @@ export function RegisterForm({ next }: { next: string }) {
         </Alert>
       ) : null}
       <Input
+        size="lg"
         label={t("emailOptional")}
         name="email"
         type="email"
@@ -231,13 +293,25 @@ export function RegisterForm({ next }: { next: string }) {
         error={err(f.errors.email, "email")}
       />
       <Input
+        size="lg"
         label={t("password")}
         name="password"
-        type="password"
+        type={showPassword ? "text" : "password"}
         autoComplete="new-password"
         required
-        helper={t("passwordHelp")}
+        helper={<PasswordMeter value={password} />}
         error={err(f.errors.password, "password")}
+        onChange={(e) => setPassword(e.target.value)}
+        suffix={
+          <button
+            type="button"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-fg-secondary focus-visible:outline-2 focus-visible:outline-focus-ring"
+            aria-label={showPassword ? t("hidePassword") : t("showPassword")}
+            onClick={() => setShowPassword((v) => !v)}
+          >
+            <IconEye size={20} />
+          </button>
+        }
       />
       <div className="flex flex-col gap-1">
         <Checkbox
@@ -262,9 +336,12 @@ export function RegisterForm({ next }: { next: string }) {
         ) : null}
       </div>
       <Failure>{failure}</Failure>
-      <Button type="submit" size="lg" block loading={f.pending}>
-        {t("submitRegister")}
-      </Button>
+      {/* In flow: a pinned bar covers the password field and the site's bottom nav. */}
+      <div className="max-md:flex max-md:min-h-auth-bar max-md:items-center">
+        <Button type="submit" size="xl" block loading={f.pending} className="shadow-auth">
+          {t("submitRegister")}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -292,6 +369,7 @@ export function ForgotForm() {
       {/* The reset email and its link come in this language. */}
       <input type="hidden" name="locale" value={locale} />
       <Input
+        size="lg"
         label={t("email")}
         name="email"
         type="email"
@@ -300,7 +378,7 @@ export function ForgotForm() {
         error={err(f.errors.email, "email")}
       />
       <Failure>{failure}</Failure>
-      <Button type="submit" size="lg" block loading={f.pending}>
+      <Button type="submit" size="xl" block loading={f.pending} className="shadow-auth">
         {t("sendLink")}
       </Button>
     </form>

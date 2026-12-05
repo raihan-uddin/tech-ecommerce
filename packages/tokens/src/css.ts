@@ -129,6 +129,13 @@ export function tailwindCss(): string {
     // Guest track order (252:51406): the card is 800 wide. The not-found bar (252:51452) is 54 tall.
     ["--container-track", rem(800)],
     ["--spacing-banner", rem(54)],
+    // Auth style C (252:47619): fixed card and panel widths, the centred form column, the 5 px
+    // strength meter, and the 89 px mobile register bar. Widths are spacing tokens so `w-*` exists.
+    ["--spacing-auth-card", rem(656)],
+    ["--spacing-auth-panel", rem(520)],
+    ["--container-auth", rem(400)],
+    ["--spacing-meter", rem(5)],
+    ["--spacing-auth-bar", rem(89)],
   ];
   return (
     HEADER("Tailwind v4 theme") +
