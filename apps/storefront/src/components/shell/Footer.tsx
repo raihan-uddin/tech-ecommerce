@@ -7,7 +7,7 @@ import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { CookieSettingsButton } from "../consent/Consent.tsx";
 import { addressLine, ownL10n, pickL10n, type BusinessSettings } from "../../lib/data/settings.ts";
 import { serviceHighlights } from "../highlights.ts";
-import { CARD_MARKS, knownMarks, MARKS } from "./payment-marks.ts";
+import { knownMarks, MARKS, MASTERCARD_DISCS, securedGateway } from "./payment-marks.ts";
 import { hasContentPage } from "../../lib/content.ts";
 import { openingHoursRows } from "../../lib/opening-hours.ts";
 import { routes } from "../../lib/routes.ts";
@@ -37,6 +37,9 @@ const SOCIAL_NAMES: Record<(typeof SOCIAL)[number], [name: string, sign: string]
 
 const mark = "flex h-8.5 min-w-15 items-center justify-center rounded-sm px-2";
 const plainMark = cx(mark, "bg-surface-card text-caption font-bold text-fg-primary");
+// The middle dot before a legal id (125:84): 10 + 4 + 6 px, and the item's own 4 px gap.
+const dot =
+  "lg:before:ms-2.5 lg:before:me-1.5 lg:before:w-1 lg:before:text-center lg:before:content-['·']";
 
 function Column({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -65,16 +68,16 @@ export interface FooterProps {
    * Names without a mark here (a gateway added later) are left out.
    */
   paymentMarks?: readonly string[] | undefined;
-  /** Card gateway name from settings ("secured by …"); a generic line without it. */
+  /** Card gateway name from settings ("secured by …"); no line without it. */
   paymentGateway?: string | undefined;
 }
 
 /**
  * Footer / Desktop (3:153 in T-01 198:386), single column on phones: the service strip, the brand
  * column (320) with three link columns, and the bottom bar. Every business detail comes from
- * admin settings and is hidden when empty. Payment marks are 60x34 text marks (no third-party
- * logos without official files): cash on delivery and pay at showroom, plus the online methods
- * the shop has switched on. The newsletter column ships with its own issue.
+ * admin settings and is hidden when empty. Payment marks are 60x34 text marks, Mastercard its
+ * two discs (232:812): cash on delivery and pay at showroom, plus the online methods the shop
+ * has switched on. The newsletter column ships with its own issue.
  */
 export function Footer({
   locale,
@@ -91,6 +94,7 @@ export function Footer({
   paymentGateway,
 }: FooterProps) {
   const marks = knownMarks(paymentMarks);
+  const gateway = securedGateway(marks, paymentGateway);
   const highlights = serviceHighlights(s, locale, installation, t);
   const address = s ? addressLine(s, locale) : undefined;
   // The about paragraph (3:204); the tagline until the shop writes one.
@@ -263,21 +267,30 @@ export function Footer({
         ) : null}
       </div>
 
+      {/* Bottom bar (3:273): the legal block takes the free width, the payment block its own. */}
       <div className="border-t border-line-strong">
         <div className="mx-auto flex max-w-page flex-col gap-4 px-gutter pt-5.5 pb-6.5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-col gap-1.5 text-fg-muted">
+          <div className="flex min-w-0 flex-col gap-1.5 text-fg-muted lg:flex-1">
             <p className="text-body leading-4 font-medium">
               {t("rights", { year, name: legalName })}
             </p>
             {legal.length ? (
-              <dl aria-label={t("legal")} className="flex flex-wrap gap-x-4 gap-y-1 text-caption">
-                {legal.map(([key, value]) => (
-                  <div key={key} className="flex gap-1">
-                    <dt>{t(key)}:</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
+              // Legal row (125:84): the ids a middle dot apart from lg up. Every id starts with
+              // its dot, 24 px in all; the row is pulled left by as much and clipped, so a line
+              // never starts with a dot when the ids wrap.
+              <div className="overflow-hidden text-caption">
+                <dl
+                  aria-label={t("legal")}
+                  className="flex flex-wrap gap-x-4 gap-y-1 lg:-ms-6 lg:gap-x-0"
+                >
+                  {legal.map(([key, value]) => (
+                    <div key={key} className={cx("flex gap-1", dot)}>
+                      <dt>{t(key)}:</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
             ) : null}
             {cookieSettings ? (
               <CookieSettingsButton
@@ -286,7 +299,7 @@ export function Footer({
               />
             ) : null}
           </div>
-          <div className="flex flex-col gap-2.5 lg:items-end">
+          <div className="flex flex-col gap-2.5 lg:shrink-0 lg:items-end">
             <p
               className={cx(
                 "text-micro font-semibold text-fg-muted",
@@ -297,23 +310,39 @@ export function Footer({
               {t("weAccept")}
             </p>
             <ul className="flex flex-wrap gap-2 lg:justify-end">
-              {marks.map((k) => (
-                <li key={k} className={cx(mark, MARKS[k][1])}>
-                  {MARKS[k][0]}
-                </li>
-              ))}
+              {marks.map((k) =>
+                k === "mastercard" ? (
+                  // Mark · Mastercard (3:285): 52x34, two 20 px discs that overlap by half.
+                  <li
+                    key={k}
+                    className="flex h-8.5 w-13 items-center justify-center rounded-sm bg-surface-card"
+                  >
+                    <span className="sr-only">{MARKS[k][0]}</span>
+                    {MASTERCARD_DISCS.map((disc) => (
+                      <span
+                        key={disc}
+                        aria-hidden="true"
+                        className={cx("size-5 rounded-full", disc)}
+                      />
+                    ))}
+                  </li>
+                ) : (
+                  <li key={k} className={cx(mark, MARKS[k][1])}>
+                    {MARKS[k][0]}
+                  </li>
+                ),
+              )}
               <li className={plainMark}>
                 <span aria-hidden="true">{t("codMark")}</span>
                 <span className="sr-only">{t("cod")}</span>
               </li>
               <li className={plainMark}>{t("payAtShowroom")}</li>
             </ul>
-            {marks.some((k) => CARD_MARKS.has(k)) ? (
-              <p className="flex items-center gap-1.5 text-micro font-normal text-fg-muted">
+            {gateway ? (
+              // Secured by (238:10899): 13 px tall, the icon's height.
+              <p className="flex items-center gap-1.5 text-micro leading-none font-normal text-fg-muted">
                 <IconLock size={13} />
-                {paymentGateway?.trim()
-                  ? t("securedBy", { gateway: paymentGateway.trim() })
-                  : t("securedGeneric")}
+                {t("securedBy", { gateway })}
               </p>
             ) : null}
           </div>
