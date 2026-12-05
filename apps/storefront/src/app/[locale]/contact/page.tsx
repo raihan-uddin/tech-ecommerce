@@ -153,7 +153,11 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
       <section
         data-testid="contact-details"
         aria-label={t("details")}
-        className={cx(prose, "rounded-card border border-line-default bg-surface-card p-5 md:p-8")}
+        className={cx(
+          prose,
+          // The email and the map link stand on their own line: 44 px to tap.
+          "rounded-card border border-line-default bg-surface-card p-5 md:p-8 [&_a]:tap-target",
+        )}
         // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
         dangerouslySetInnerHTML={{
           __html: renderContent({ ...doc, body: withoutTitle(doc.body) }, values),
