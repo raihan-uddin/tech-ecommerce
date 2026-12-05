@@ -25,6 +25,7 @@ export function CartLink({
   showTotal,
   icon,
   children,
+  currentPath,
 }: {
   href: string;
   /** "Cart", shown to screen readers while the cart is empty or not loaded yet. */
@@ -38,6 +39,8 @@ export function CartLink({
   icon: ReactNode;
   /** The visible label, if any (rendered on the server). */
   children?: ReactNode;
+  /** Bottom bar: mark the link aria-current="page" on the cart page (locale-free `path`). */
+  currentPath?: string;
 }) {
   const t = useTranslations("header");
   const pathname = usePathname();
@@ -58,6 +61,7 @@ export function CartLink({
       // "Cart, 3 items". Where the subtotal is shown, the name comes from the content instead
       // ("Cart ৳4,500 3 items"), so it always contains what sighted users read (WCAG 2.5.3).
       aria-label={total !== null ? undefined : count ? t(`cartCount${form}`, { n }) : label}
+      aria-current={currentPath && pathname === currentPath ? "page" : undefined}
       className={cx("relative", className)}
     >
       {icon}

@@ -20,6 +20,7 @@ import { MegaMenuEscape } from "./MegaMenuEscape.tsx";
 import { CartLink } from "./CartLink.tsx";
 import { MenuButton } from "./MenuButton.tsx";
 import { SearchCategory } from "./SearchCategory.tsx";
+import { SearchSuggest } from "./SearchSuggest.tsx";
 import { SignedIn } from "./SignedIn.tsx";
 
 export type HeaderT = Awaited<ReturnType<typeof getTranslations<"header">>>;
@@ -68,7 +69,8 @@ function SearchForm({
         "flex min-w-0 flex-1 items-center overflow-hidden rounded-lg",
         // Keyboard focus in the field: a 2 px border on the whole bar (M05 27:15325).
         "has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-brand-primary",
-        compact ? "bg-surface-page" : "bg-surface-card",
+        // Phone: grey field on the white bar; tablet: white field on the dark bar (255:32813).
+        compact ? "bg-surface-page md:bg-surface-card" : "bg-surface-card",
       )}
     >
       {categories?.length ? (
@@ -98,15 +100,22 @@ function SearchForm({
       </label>
       <span className="flex min-w-0 flex-1 items-center gap-2 px-3.5">
         <IconSearch size={18} className="text-fg-muted" />
-        <input
+        <SearchSuggest
           id={id}
-          name="q"
-          type="search"
-          required
-          autoComplete="off"
-          enterKeyHint="search"
+          locale={locale}
+          searchPath={href(routes.search, locale)}
           placeholder={t("searchPlaceholder")}
-          className="min-h-11 w-full min-w-0 bg-transparent text-body text-fg-primary outline-none placeholder:text-fg-muted"
+          compact={!!compact}
+          labels={{
+            panel: t("suggestPanel"),
+            recent: t("suggestRecent"),
+            removeRecent: t("suggestRemove", { q: "{q}" }),
+            categories: t("suggestCategories"),
+            products: t("suggestProducts"),
+            seeAll: t("suggestSeeAll", { n: "{n}", q: "{q}" }),
+            empty: t("suggestEmpty"),
+            callForPrice: t("suggestCallForPrice"),
+          }}
         />
       </span>
       <button
@@ -130,7 +139,8 @@ function SearchForm({
 
 /**
  * Desktop category bar with a mega menu per top category (F-07b 252:44870). SSR links, CSS open.
- * As the master header (45:16830): items spread edge to edge over a 3 px brand line, 50 px high.
+ * As the master header (45:16830): items 2 px apart from the left edge (Figma's fourteen fill
+ * the row; a shorter list is not spread out, issue 963) over a 3 px brand line, 50 px high.
  * Below 1280 the text is a step smaller and the arrows are hidden, so the launch category list is
  * one row from 1024 up. A longer list wraps to a second row rather than run off the page.
  */
@@ -151,7 +161,7 @@ function CategoryBar({
     >
       <ul
         className={cx(
-          "relative mx-auto flex max-w-page flex-wrap items-center justify-between px-gutter pb-0.75",
+          "relative mx-auto flex max-w-page flex-wrap items-center gap-x-0.5 px-gutter pb-0.75",
           // The 3 px line under every item in Figma, drawn once across the content width.
           "after:absolute after:inset-x-gutter after:bottom-0 after:h-0.75 after:bg-brand-primary",
         )}
@@ -331,40 +341,86 @@ export function Header(p: HeaderProps) {
         </div>
       </header>
 
-      {/* Mobile and tablet */}
-      <header className="bg-surface-card px-4 pt-3 pb-2.5 lg:hidden">
-        <div className="flex items-center gap-3">
+      {/* Phones (Header / Mobile 198:10558): white, a 36 px row (icons keep 44 px tap areas) and
+          the search below. Tablets (TT-01 255:32787, 255:32824): a dark bar with the search
+          inline, then a white row of the top categories; no bottom bar. */}
+      <header className="lg:hidden">
+        <div className="flex flex-wrap items-center gap-x-3 bg-surface-card px-4 pt-3 pb-2.5 md:flex-nowrap md:gap-3.5 md:bg-surface-dark md:px-6 md:py-4">
           <MenuButton
             dialogId={p.menuDialogId}
             label={t("menu")}
             className={cx(
-              "-ms-2.5 inline-flex size-11 items-center justify-center rounded-md text-fg-primary",
+              "tap-target inline-flex size-6 items-center justify-center rounded-md text-fg-primary md:text-fg-inverse",
               focus,
             )}
           >
             <IconMenu />
           </MenuButton>
+          {/* Logo slot 150x36 (I198:10558;27:14555, 255:32790). */}
           <a
             href={href(routes.home, locale)}
-            className={cx("tap-target min-w-0 rounded-sm", focus)}
+            className={cx(
+              "tap-target flex h-9 max-w-37.5 min-w-0 shrink-0 items-center rounded-sm",
+              focus,
+            )}
           >
-            <Logo logo={p.logo} name={p.name} height={32} />
+            <Logo logo={p.logo} name={p.name} height={30} className="md:hidden" />
+            <Logo
+              logo={p.logo}
+              name={p.name}
+              surface="dark"
+              height={30}
+              className="max-md:hidden"
+            />
           </a>
-          <span className="flex-1" />
+          <span className="flex-1 md:hidden" />
+          <div className="order-last mt-2.5 flex basis-full md:order-none md:mt-0 md:min-w-0 md:flex-1 md:basis-auto">
+            <SearchForm locale={locale} t={t} compact />
+          </div>
           <CartLink
             href={href(routes.cart, locale)}
             label={t("cart")}
             className={cx(
-              "-me-2.5 inline-flex size-11 items-center justify-center rounded-md text-fg-primary",
+              "tap-target inline-flex h-8 w-8.5 items-center justify-center rounded-md text-fg-primary md:text-fg-inverse",
               focus,
             )}
-            badgeClassName="top-0.5 end-0.5 border-surface-card"
+            badgeClassName="top-0.5 end-0.5 border-surface-card md:border-surface-dark"
             icon={<IconCart />}
           />
         </div>
-        <div className="mt-2.5 flex">
-          <SearchForm locale={locale} t={t} compact />
-        </div>
+        <nav
+          aria-label={t("mainNav")}
+          className="border-b border-line-default bg-surface-card max-md:hidden"
+        >
+          <ul className="flex gap-5 overflow-x-auto px-6">
+            {p.categories.map((c) => (
+              <li key={c.id} className="shrink-0">
+                <a
+                  href={href(c.path, locale)}
+                  className={cx(
+                    "flex min-h-11 items-center rounded-sm text-body font-semibold whitespace-nowrap text-fg-primary hover:text-brand-primary-text",
+                    focus,
+                  )}
+                >
+                  {c.name}
+                </a>
+              </li>
+            ))}
+            {p.builder ? (
+              <li className="shrink-0">
+                <a
+                  href={href(routes.builder, locale)}
+                  className={cx(
+                    "flex min-h-11 items-center rounded-sm text-body font-semibold whitespace-nowrap text-brand-primary-text",
+                    focus,
+                  )}
+                >
+                  {t("builder")}
+                </a>
+              </li>
+            ) : null}
+          </ul>
+        </nav>
       </header>
     </>
   );

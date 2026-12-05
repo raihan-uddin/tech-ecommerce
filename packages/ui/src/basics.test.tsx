@@ -107,6 +107,20 @@ describe("form controls (#47)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a valid");
     expect(await axeViolations(container)).toEqual([]);
   });
+  it("compact Input: the label keeps the field's name, the box is the 44 px one", () => {
+    const ref = { current: null as HTMLInputElement | null };
+    render(<Input compact required label="Quantity" ref={ref} />);
+    // The visible "*" is aria-hidden, so the accessible name is exactly "Quantity".
+    const input = screen.getByRole("textbox", { name: "Quantity" });
+    expect(input).toHaveAccessibleName("Quantity");
+    expect(input).toBeRequired();
+    expect(ref.current).toBe(input);
+    const mark = screen.getByText("*", { exact: false, selector: "span" });
+    expect(mark).toHaveAttribute("aria-hidden", "true");
+    expect(mark.closest("label")).toHaveClass("text-body-sm");
+    expect(input.parentElement).toHaveClass("rounded-lg", "px-3");
+    expect(input).toHaveClass("py-2.75");
+  });
   it("Input works with Bangla labels", () => {
     render(<Input label="মোবাইল নম্বর" lang="bn" />);
     expect(screen.getByLabelText("মোবাইল নম্বর")).toBeInTheDocument();

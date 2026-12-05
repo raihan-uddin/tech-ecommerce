@@ -33,6 +33,10 @@ export interface ColorTokenDef {
 const FIX = "not in Figma: contrast fix, see docs/design/design-system.md §8";
 const NEW = "not in Figma yet: see docs/design/design-system.md §3.2";
 const RAW = "raw value in the Figma frames, no variable yet";
+// Figma's orange campaign gradient (198:242), the same for every client. White text on it is
+// below AA (2.8:1 and 3.6:1); Figma wins (owner, 4 Dec 2026): advisory in the contrast gate
+// only at exactly these values (RAW_WINS in contrast.ts).
+const PROMO_ORANGE = `${RAW}; below AA with white text, exempt at Figma's value only`;
 
 export const COLOR_TOKENS: readonly ColorTokenDef[] = [
   // brand
@@ -127,6 +131,55 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
     source: { figma: "surface/dark-2" },
     use: "Footer bottom row",
   },
+  {
+    name: "promo-orange-from",
+    tailwind: "promo-orange-from",
+    source: { value: "#F97316" },
+    use: "Home promo banner gradient (198:242); white text on it",
+    note: PROMO_ORANGE,
+  },
+  {
+    name: "promo-orange-to",
+    tailwind: "promo-orange-to",
+    source: { value: "#EA580C" },
+    use: "Home promo banner gradient (198:242); white text on it",
+    note: PROMO_ORANGE,
+  },
+  {
+    name: "promo-teal-from",
+    tailwind: "promo-teal-from",
+    source: { value: "#0F766E" },
+    use: "Home promo banner gradient (198:249); white text on it",
+    note: RAW,
+  },
+  {
+    name: "promo-teal-to",
+    tailwind: "promo-teal-to",
+    source: { value: "#115E59" },
+    use: "Home promo banner gradient (198:249); white text on it",
+    note: RAW,
+  },
+  {
+    name: "promo-purple-from",
+    tailwind: "promo-purple-from",
+    source: { value: "#7C3AED" },
+    use: "Home promo banner gradient (198:256); white text on it",
+    note: RAW,
+  },
+  {
+    name: "promo-purple-to",
+    tailwind: "promo-purple-to",
+    source: { value: "#5B21B6" },
+    use: "Home promo banner gradient (198:256); white text on it",
+    note: RAW,
+  },
+  {
+    name: "surface-hero",
+    tailwind: "surface-hero",
+    source: { value: "#0B1830" },
+    use: "Home hero slider and side banner base (198:8, 198:38)",
+    note: RAW,
+  },
   // text (Tailwind: fg-*, so classes read text-fg-muted rather than text-text-muted)
   {
     name: "text-primary",
@@ -157,6 +210,13 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
     tailwind: "fg-inverse-muted",
     source: { value: "#CBD5E1" },
     use: "Subtitles and secondary text on dark surfaces",
+    note: RAW,
+  },
+  {
+    name: "text-inverse-subtle",
+    tailwind: "fg-inverse-subtle",
+    source: { value: "#94A3B8" },
+    use: "Inactive tab labels on dark surfaces (hero slide tabs 198:24)",
     note: RAW,
   },
   // borders (Tailwind: line-*)

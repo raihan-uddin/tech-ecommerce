@@ -132,6 +132,7 @@ test("installation switched off: the shop stops mentioning installation", async 
   await page.goto("/");
   await expect(strip.getByRole("listitem").first()).toBeVisible();
   await expect(strip.getByText("Installation", { exact: true })).toHaveCount(0);
+  await expect(strip.getByText("Free site survey", { exact: true })).toHaveCount(0);
 });
 
 test("shopper dark mode, when the shop allows it: follows the device, the switch is remembered", async ({

@@ -1,0 +1,38 @@
+import type { CardProduct } from "./products.ts";
+
+/** What a hero slide or side banner shows from its category: a product photo and a lowest price. */
+export interface HeroPick {
+  /** Lowest price of the category's in-stock products; null when none has a price. */
+  from: number | null;
+  /** Photo of the cheapest in-stock product that has one, else of any product; null if none. */
+  photo: string | null;
+}
+
+const byPrice = (a: CardProduct, b: CardProduct) => (a.price ?? 0) - (b.price ?? 0);
+
+/**
+ * The "Starting ৳1,180" price and the product photo of a hero slide (Figma 198:13, 206:4355).
+ * Only products a shopper can buy now count for the price: in stock (or stock unknown), with a
+ * price, and not sold by the metre (a per-metre price would understate every other product).
+ * `complete` = `cards` is the whole category; otherwise a lower price may be unread, so no price.
+ */
+export function heroPick(cards: readonly CardProduct[], complete = true): HeroPick {
+  const buyable = cards
+    .filter((c) => c.price !== null && c.stock !== "out_of_stock" && !c.perMetre)
+    .sort(byPrice);
+  const photo = buyable.find((c) => c.image)?.image ?? cards.find((c) => c.image)?.image ?? null;
+  return { from: complete ? (buyable[0]?.price ?? null) : null, photo };
+}
+
+/**
+ * Whether a slide's second button may show (review of #948): a content page (`contentPaths`,
+ * slug -> path) only when the client has its text (`hasPage`); any other app route always.
+ */
+export function slideLinkExists(
+  path: string,
+  contentPaths: Readonly<Record<string, string>>,
+  hasPage: (slug: string) => boolean,
+): boolean {
+  const slug = Object.keys(contentPaths).find((k) => contentPaths[k] === path);
+  return slug === undefined || hasPage(slug);
+}

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { axeViolations } from "./helpers.ts";
 
 // Search results page (#163) on the mock Store API (E2E_MOCK=1): core `q` matches titles.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
@@ -11,8 +12,8 @@ test("header search lands on results: noindex, count, in stock first", async ({ 
   await box.press("Enter");
   await expect(page).toHaveURL(/\/search\?q=dahua$/);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search results");
-  await expect(page.getByText("8 products for “dahua”")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Search results for “dahua”");
+  await expect(page.locator("main header").getByText("8 products", { exact: true })).toBeVisible();
   const states = await page
     .getByTestId("product-grid")
     .locator(":scope > li")
@@ -54,7 +55,7 @@ test("empty query: prompt, no results list; bad page is 404", async ({ page, req
 
 test("/bn search page in Bangla", async ({ page }) => {
   await page.goto("/bn/search?q=dahua");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("খোঁজের ফলাফল");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("“dahua”-এর খোঁজের ফলাফল");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 });
 
@@ -74,23 +75,122 @@ test("header category select: only that category's results; an unknown category 
     await page.goto("/search?category=recorder&q=dahua");
   }
   const titles = page.getByTestId("product-grid").locator(":scope > li h2");
-  await expect(page.getByText("2 products for “dahua”")).toBeVisible();
+  await expect(page.locator("main header").getByText("2 products", { exact: true })).toBeVisible();
   await expect(titles).toHaveCount(2);
   for (const title of await titles.allInnerTexts())
     expect(title).toContain("Network Video Recorder");
   // Sort and page links keep the category.
   await expect(page.locator('main form input[name="category"]').first()).toHaveValue("recorder");
 
-  // "All" sends no category at all.
+  // The header's select shows the category the results are limited to (issue 891); choosing
+  // "All" again sends no category at all.
   if (!isMobile) {
     const form = page.locator('form[role="search"]:visible').first();
+    const select = form.getByRole("combobox", { name: "Search in category" });
+    await expect(select).toHaveValue("recorder");
+    await select.selectOption("");
     await form.locator('input[name="q"]').fill("dahua");
     await form.getByRole("button", { name: "Search" }).click();
     await expect(page).toHaveURL(/\/search\?q=dahua$/);
-    await expect(page.getByText("8 products for “dahua”")).toBeVisible();
+    await expect(
+      page.locator("main header").getByText("8 products", { exact: true }),
+    ).toBeVisible();
   }
 
   await page.goto("/search?q=dahua&category=bogus");
-  await expect(page.getByText("8 products for “dahua”")).toBeVisible();
+  await expect(page.locator("main header").getByText("8 products", { exact: true })).toBeVisible();
   await expect(page.locator('main form input[name="category"]')).toHaveCount(0);
+});
+
+// Issue 876 (T-04 198:5037, M05 27:15325): the header's suggestions panel.
+test("search suggestions: products, see all, keyboard, recent searches", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop panel");
+  await page.goto("/");
+  const field = page.locator('form[role="search"]:visible input[name="q"]').first();
+  await expect(field).toHaveAttribute("aria-expanded", "false");
+  await field.click();
+  await field.pressSequentially("dahua");
+  const panel = page.getByRole("listbox", { name: "Search suggestions" });
+  await expect(panel).toBeVisible();
+  await expect(field).toHaveAttribute("aria-expanded", "true");
+  // The first four products with their prices, then "See all" with the real total.
+  const products = panel.getByRole("option").filter({ hasText: /^Dahua / });
+  await expect(products).toHaveCount(4);
+  await expect(products.first()).toContainText("৳");
+  expect((await products.first().boundingBox())!.height).toBe(60);
+  const all = panel.getByRole("option", { name: "See all 8 results for “dahua”" });
+  await expect(all).toHaveAttribute("href", "/search?q=dahua");
+  // Screen readers hear that results arrived (live region outside the listbox).
+  const status = page.locator('form[role="search"]:visible [role="status"]').first();
+  await expect(status).toHaveText("See all 8 results for “dahua”");
+  // Under the search bar, inside the page.
+  const [box, form] = await Promise.all([
+    panel.boundingBox(),
+    page.locator('form[role="search"]:visible').first().boundingBox(),
+  ]);
+  expect(box!.y).toBeGreaterThanOrEqual(form!.y + form!.height);
+  expect(box!.y - (form!.y + form!.height)).toBeLessThanOrEqual(8);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(1440);
+  expect(await axeViolations(page)).toEqual([]);
+
+  // Arrow keys move through the rows; Enter opens the chosen one.
+  await field.press("ArrowDown");
+  const first = panel.getByRole("option").first();
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await expect(field).toHaveAttribute("aria-activedescendant", (await first.getAttribute("id"))!);
+  await field.press("ArrowUp");
+  await expect(all).toHaveAttribute("aria-selected", "true");
+  await field.press("Escape");
+  await expect(panel).toBeHidden();
+  // No match: the status says so.
+  await field.fill("zzqx-unknown");
+  await expect(status).toHaveText("No products found.");
+  await field.fill("dahua");
+  await expect(status).toHaveText("See all 8 results for “dahua”");
+  await field.press("Escape");
+  await field.press("ArrowDown");
+  await field.press("Enter");
+  await expect(page).toHaveURL(/\/dahua-[a-z0-9-]+$/);
+
+  // A search that was run comes back as a recent search, and can be removed.
+  await page.goto("/");
+  await field.fill("uniview");
+  await field.press("Enter");
+  await expect(page).toHaveURL(/\/search\?q=uniview$/);
+  await page.goto("/");
+  await field.click();
+  const recent = page
+    .getByRole("listbox", { name: "Search suggestions" })
+    .getByRole("option", { name: "uniview" });
+  await expect(recent).toHaveAttribute("href", "/search?q=uniview");
+  await field.press("ArrowDown");
+  await field.press("Delete");
+  await expect(recent).toHaveCount(0);
+});
+
+test("search suggestions on a phone: the panel fills the screen under the field", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "phone overlay");
+  await page.goto("/bn");
+  const field = page.locator('form[role="search"]:visible').first().getByRole("combobox");
+  await field.click();
+  await field.pressSequentially("dahua");
+  const panel = page.getByRole("listbox", { name: "সার্চ সাজেশন" });
+  await expect(panel).toBeVisible();
+  const box = (await panel.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect([box.x, box.width]).toEqual([0, viewport.width]);
+  expect(Math.round(box.y + box.height)).toBe(viewport.height);
+  const rows = panel.getByRole("option");
+  await expect(rows.filter({ hasText: /^Dahua / })).toHaveCount(4);
+  // Every row is at least 44 px tall.
+  for (const h of await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height)))
+    expect(h).toBeGreaterThanOrEqual(44);
+  await expect(rows.last()).toHaveAttribute("href", "/bn/search?q=dahua");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });

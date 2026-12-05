@@ -191,6 +191,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
             sort={state.sort}
             limit={String(state.limit)}
             inStock={state.inStock}
+            availabilityField
             sortOptions={(Object.keys(sortLabels) as ListingState["sort"][]).map((s) => ({
               value: s,
               label: sortLabels[s],

@@ -32,7 +32,7 @@ describe("shop settings schemas (#367)", () => {
     expect(bad({ legal: { ...base.legal, tin: "123" } })).toBe(true);
     expect(bad({ legal: { ...base.legal, bin: "1234567890123" } })).toBe(false);
     expect(bad({ social: { ...base.social, facebook: "not a url" } })).toBe(true);
-    expect(bad({ highlights: Array(5).fill({ en: "x", bn: "" }) })).toBe(true);
+    expect(bad({ highlights: Array(6).fill({ en: "x", bn: "" }) })).toBe(true);
     expect(bad({ extra: 1 })).toBe(true);
     expect(
       bad({ opening_hours: [{ day: "fri", open: "25:00", close: null, closed: false }] }),

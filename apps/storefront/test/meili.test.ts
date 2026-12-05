@@ -10,7 +10,10 @@ import { DEFAULT_STATE } from "../src/lib/catalog/listing.ts";
 import {
   facetQueries,
   hitToCard,
+  lowestPrice,
+  lowestPriceQueries,
   NO_FILTERS,
+  priceBounds,
   quote,
   searchBody,
   toIndexResult,
@@ -68,6 +71,71 @@ describe("searchBody (modules-and-apis §2.1)", () => {
       facets: [],
     });
     expect(body.filter).toEqual(['attrs.ok IN ["x\\" OR in_stock = false"]']);
+  });
+
+  it("price range (issue 887): either end, as numbers", () => {
+    const filter = (price: { min?: number; max?: number }) =>
+      searchBody({ state: DEFAULT_STATE, filters: { ...NO_FILTERS, price }, facets: [] }).filter;
+    expect(filter({ min: 1000, max: 5000 })).toEqual(["price >= 1000", "price <= 5000"]);
+    expect(filter({ min: 0 })).toEqual(["price >= 0"]);
+    expect(filter({ max: 5000 })).toEqual(["price <= 5000"]);
+  });
+});
+
+describe("search category tabs (issue 891)", () => {
+  it("counts every category without the picked one; the other filters stay", () => {
+    const query = {
+      q: "camera",
+      state: DEFAULT_STATE,
+      filters: { brands: ["dahua"], attrs: {} },
+      facets: ["brand_handle", "category_handles"],
+    };
+    expect(facetQueries(query).some((x) => x.facet === "category_handles")).toBe(false);
+    const all = facetQueries({ ...query, category: "cctv-camera" }).find(
+      (x) => x.facet === "category_handles",
+    )!;
+    expect(all.body).toMatchObject({
+      q: "camera",
+      facets: ["category_handles"],
+      hitsPerPage: 0,
+      filter: ['brand_handle IN ["dahua"]'],
+    });
+  });
+});
+
+describe("price slider (issue 887)", () => {
+  it("ends from facetStats, widened to whole steps; no range = no slider", () => {
+    expect(priceBounds({ min: 1180, max: 27150 })).toEqual({ min: 1100, max: 27200, step: 100 });
+    expect(priceBounds({ min: 120, max: 980 })).toEqual({ min: 120, max: 980, step: 10 });
+    expect(priceBounds({ min: 59, max: 75 })).toEqual({ min: 59, max: 75, step: 1 });
+    expect(priceBounds({ min: 900, max: 900 })).toBeNull();
+    expect(priceBounds(undefined)).toBeNull();
+    const r = toIndexResult(
+      { hits: [], facetStats: { price: { min: 1500, max: 27000 } } },
+      DEFAULT_STATE,
+    );
+    expect(r.priceBounds).toEqual({ min: 1500, max: 27000, step: 100 });
+    expect(toIndexResult({ hits: [] }, DEFAULT_STATE).priceBounds).toBeNull();
+  });
+
+  it("the ends are asked without the price filter itself", () => {
+    const queries = facetQueries({
+      state: DEFAULT_STATE,
+      category: "ip-camera",
+      filters: { brands: ["dahua"], attrs: {}, price: { min: 2000 } },
+      facets: ["brand_handle", "in_stock", "price"],
+    });
+    const price = queries.find((q) => q.facet === "price")!;
+    expect(price.body).toMatchObject({
+      facets: ["price"],
+      hitsPerPage: 0,
+      filter: ['category_handles = "ip-camera"', 'brand_handle IN ["dahua"]'],
+    });
+    // The brand counts keep the price range.
+    expect(queries.find((q) => q.facet === "brand_handle")!.body.filter).toEqual([
+      'category_handles = "ip-camera"',
+      "price >= 2000",
+    ]);
   });
 });
 
@@ -160,6 +228,28 @@ describe("URL filters (issues 156, 159)", () => {
     expect(withoutValue(f, "brand", "dahua").brands).toEqual(["uniview"]);
     expect(withoutValue(f, "attr_lens", "2.8 mm").attrs).toEqual({});
   });
+
+  it("price range (issue 887): whole taka only; junk and an upside-down range are ignored", () => {
+    expect(parseFilters({ price_min: "1000", price_max: "5000" }).price).toEqual({
+      min: 1000,
+      max: 5000,
+    });
+    expect(parseFilters({ price_min: "0" }).price).toEqual({ min: 0 });
+    expect(parseFilters({ price_max: ["900", "1"] }).price).toEqual({ max: 900 });
+    for (const junk of ["-5", "1e3", "12.5", " 10", "1234567890", ""]) {
+      expect(parseFilters({ price_min: junk })).toEqual(NO_FILTERS);
+    }
+    expect(parseFilters({ price_min: "5000", price_max: "1000" })).toEqual(NO_FILTERS);
+    const f = { brands: ["dahua"], attrs: {}, price: { min: 1000, max: 5000 } };
+    expect(hasFilters({ ...NO_FILTERS, price: { max: 1 } })).toBe(true);
+    expect(filterEntries(f)).toEqual([
+      ["brand", "dahua"],
+      ["price_min", "1000"],
+      ["price_max", "5000"],
+    ]);
+    expect(withoutValue(f, "price", "")).toEqual({ brands: ["dahua"], attrs: {} });
+    expect(withoutValue(f, "brand", "dahua").price).toEqual({ min: 1000, max: 5000 });
+  });
 });
 
 describe("facetGroups", () => {
@@ -188,7 +278,7 @@ describe("facetGroups", () => {
           unit: "MP",
           display: "checkbox",
         },
-        { key: "audio", label: { en: "Audio" }, type: "boolean", display: "checkbox" },
+        { key: "audio", label: { en: "Audio" }, type: "boolean", display: "chip" },
       ],
       brands: [{ handle: "dahua", name: "Dahua" }],
       filters: { brands: ["hikvision"], attrs: {} },
@@ -210,5 +300,36 @@ describe("facetGroups", () => {
     expect(groups[1]!.options.map((o) => o.label)).toEqual(["IP"]);
     expect(groups[2]!.options[0]!.label).toBe("4 MP");
     expect(groups[3]!.options.map((o) => o.label)).toEqual(["Yes", "No"]);
+    // Pill chips only when the definition asks for them (T-02 198:1978).
+    expect(groups.map((g) => g.display)).toEqual(["checkbox", "checkbox", "checkbox", "chip"]);
+  });
+});
+
+describe("lowestPriceQueries (home hero, issue 879)", () => {
+  it("one query per category: buyable now, cheapest first, one hit", () => {
+    expect(lowestPriceQueries(["ip-camera", 'we"ird'], "products")).toEqual([
+      {
+        indexUid: "products",
+        q: "",
+        filter: 'category_handles = "ip-camera" AND in_stock = true AND call_for_price = false',
+        sort: ["price:asc"],
+        hitsPerPage: 10,
+        attributesToRetrieve: ["price", "per_metre"],
+      },
+      expect.objectContaining({
+        filter: 'category_handles = "we\\"ird" AND in_stock = true AND call_for_price = false',
+      }),
+    ]);
+  });
+});
+
+// Review of PR 948: a per-metre cheapest hit is skipped.
+describe("lowestPrice (home hero, issue 879)", () => {
+  it("skips products sold by the metre; null when none qualifies", () => {
+    expect(lowestPrice([{ price: 23, per_metre: true }, { price: 1180 }, { price: 1500 }])).toBe(
+      1180,
+    );
+    expect(lowestPrice([{ price: 23, per_metre: true }])).toBeNull();
+    expect(lowestPrice([])).toBeNull();
   });
 });

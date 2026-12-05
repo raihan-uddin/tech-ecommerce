@@ -43,7 +43,7 @@ describe("businessErrors (shared schema)", () => {
   it("maps schema errors to form paths", () => {
     const b = seeded(CLIENTS[0]!).business;
     const bad = setPath(setPath(b, "whatsapp", "1832298761"), "emails.sales", "sales@");
-    const e = businessErrors(setPath(bad, "highlights", Array(5).fill({ en: "x", bn: "" })));
+    const e = businessErrors(setPath(bad, "highlights", Array(6).fill({ en: "x", bn: "" })));
     expect(e.whatsapp!.en).toMatch(/01XXXXXXXXX/);
     expect(Object.keys(e)).toEqual(
       expect.arrayContaining(["whatsapp", "emails.sales", "highlights"]),
@@ -116,7 +116,7 @@ describe("form errors in English and বাংলা (#773)", () => {
       "social.youtube": "youtube",
       "legal.tin": "123",
       "legal.bin": "123",
-      highlights: Array(5).fill({ en: "x", bn: "" }),
+      highlights: Array(6).fill({ en: "x", bn: "" }),
     };
     for (const [path, v] of Object.entries(edits)) b = setPath(b, path, v);
     return { errors: businessErrors(b), paths: Object.keys(edits) };
@@ -144,7 +144,7 @@ describe("form errors in English and বাংলা (#773)", () => {
     expect(errors["address.lat"]!.bn).toBe("90 বা তার কম হতে হবে");
     expect(errors["address.lng"]!.en).toBe("Must be -180 or more");
     expect(errors["address.country"]!.en).toBe("Must be exactly 2 letters");
-    expect(errors.highlights!.bn).toBe("সর্বোচ্চ 4টি দেওয়া যায়");
+    expect(errors.highlights!.bn).toBe("সর্বোচ্চ 5টি দেওয়া যায়");
     expect(errors["opening_hours.1.open"]).toBe(errors["opening_hours.0.open"]);
   });
   it("VAT and order-alert errors are bilingual too", () => {

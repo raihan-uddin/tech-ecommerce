@@ -10,6 +10,8 @@ export interface ListingFilters {
   brands: string[];
   /** `attrs.<key>` values per attribute key (keys come from the facet definitions). */
   attrs: Record<string, string[]>;
+  /** Price range in whole taka (`price_min` / `price_max`); either end may be open. */
+  price?: { min?: number; max?: number };
 }
 
 export const NO_FILTERS: ListingFilters = { brands: [], attrs: {} };
@@ -26,6 +28,8 @@ export interface IndexDoc {
   seo_noindex?: boolean;
   /** Missing in documents indexed before the field existed: no unit until the next reindex. */
   per_metre?: boolean;
+  /** Warranty in months. Not in the index yet (backend follow-up): until then no warranty text. */
+  warranty_months?: number;
   created_at?: number;
 }
 
@@ -39,6 +43,7 @@ const FIELDS = [
   "stock_state",
   "seo_noindex",
   "per_metre",
+  "warranty_months",
   "created_at",
 ] as const satisfies readonly (keyof IndexDoc)[];
 
@@ -60,6 +65,34 @@ export const ATTR_KEY = /^[a-z0-9_]+$/;
 /** A filter value in double quotes, with `"` and `\` escaped (§2.1). */
 export function quote(value: string): string {
   return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+/** Asked as a facet only for `facetStats.price` (the price slider's ends, §2.1). */
+export const PRICE_FACET = "price";
+/** Results per category, for the search page's category tabs (T-04 198:4935). */
+export const CATEGORY_FACET = "category_handles";
+/** "In Stock (n)" in the Availability group: `facetDistribution.in_stock.true`. */
+export const STOCK_FACET = "in_stock";
+
+export interface PriceBounds {
+  min: number;
+  max: number;
+  step: number;
+}
+
+/**
+ * The price slider's ends from `facetStats.price`, widened to whole steps so both ends can be
+ * reached; null when there is no range to choose from (no priced product, or one price).
+ */
+export function priceBounds(stats: { min: number; max: number } | undefined): PriceBounds | null {
+  if (!stats || !(stats.max > stats.min)) return null;
+  const span = stats.max - stats.min;
+  const step = span > 5000 ? 100 : span > 500 ? 10 : 1;
+  return {
+    min: Math.floor(stats.min / step) * step,
+    max: Math.ceil(stats.max / step) * step,
+    step,
+  };
 }
 
 export interface IndexQuery {
@@ -87,6 +120,8 @@ export function searchBody({ q, state, category, filters, numericAttrs, facets }
     const list = numeric ? values.filter((v) => /^-?\d+(\.\d+)?$/.test(v)) : values.map(quote);
     if (list.length) filter.push(`attrs.${key} IN [${list.join(", ")}]`);
   }
+  if (filters.price?.min !== undefined) filter.push(`price >= ${filters.price.min}`);
+  if (filters.price?.max !== undefined) filter.push(`price <= ${filters.price.max}`);
   const sort = SORTS[state.sort];
   return {
     q: q ?? "",
@@ -122,6 +157,21 @@ export function facetQueries(query: IndexQuery) {
     delete attrs[key];
     out.push(minimal(facet, { ...filters, attrs }));
   }
+  // The category tabs count every category, whichever one is picked.
+  if (query.category && query.facets.includes(CATEGORY_FACET)) {
+    const all: IndexQuery = {
+      state: query.state,
+      filters,
+      facets: [CATEGORY_FACET],
+      ...(query.q !== undefined ? { q: query.q } : {}),
+      ...(query.numericAttrs ? { numericAttrs: query.numericAttrs } : {}),
+    };
+    out.push({ facet: CATEGORY_FACET, body: { ...searchBody(all), hitsPerPage: 0, page: 1 } });
+  }
+  // The slider's ends are the range without the price filter itself.
+  if (filters.price && query.facets.includes(PRICE_FACET)) {
+    out.push(minimal(PRICE_FACET, { brands: filters.brands, attrs: filters.attrs }));
+  }
   return out;
 }
 
@@ -139,6 +189,7 @@ export function hitToCard(d: IndexDoc): CardProduct {
     specs: [],
     noindex: d.seo_noindex === true,
     perMetre: d.per_metre === true,
+    ...(Number(d.warranty_months) > 0 ? { warranty: true } : {}),
     featured: false,
     createdAt: d.created_at ? new Date(d.created_at * 1000).toISOString() : "",
   };
@@ -151,6 +202,10 @@ export interface IndexResult {
   from: number;
   /** facetDistribution: facet → value → count. */
   facets: Record<string, Record<string, number>>;
+  /** The price slider's ends; null when the index gave no price range. */
+  priceBounds: PriceBounds | null;
+  /** Search with a category picked: the number of results in every category ("All (n)"). */
+  allTotal?: number;
 }
 
 /** Response of a page-based search (`page` + `hitsPerPage` give exact `totalHits`). */
@@ -160,6 +215,7 @@ export function toIndexResult(
     totalHits?: number;
     totalPages?: number;
     facetDistribution?: Record<string, Record<string, number>>;
+    facetStats?: Record<string, { min: number; max: number }>;
   },
   state: ListingState,
 ): IndexResult {
@@ -170,5 +226,32 @@ export function toIndexResult(
     totalPages: Math.max(1, res.totalPages ?? Math.ceil(total / state.limit)),
     from: (state.page - 1) * state.limit + 1,
     facets: res.facetDistribution ?? {},
+    priceBounds: priceBounds(res.facetStats?.[PRICE_FACET]),
   };
+}
+
+/** Hits read per category: products sold by the metre are not filterable, so they are skipped. */
+export const LOWEST_PRICE_HITS = 10;
+
+/**
+ * Home hero "Starting ৳X" (issue 879): one query per category, the cheapest products a shopper
+ * can buy now (in stock, with a price) first. Index fields: modules-and-apis §2.1.
+ */
+export function lowestPriceQueries(handles: readonly string[], indexUid: string) {
+  return handles.map((h) => ({
+    indexUid,
+    q: "",
+    filter: `category_handles = ${quote(h)} AND in_stock = true AND call_for_price = false`,
+    sort: ["price:asc"],
+    hitsPerPage: LOWEST_PRICE_HITS,
+    attributesToRetrieve: ["price", "per_metre"],
+  }));
+}
+
+/**
+ * The lowest price among a category's hits (cheapest first), skipping products sold by the metre
+ * (a per-metre price would understate every other product); null when none qualifies.
+ */
+export function lowestPrice(hits: readonly Pick<IndexDoc, "price" | "per_metre">[]): number | null {
+  return hits.find((h) => !h.per_metre && typeof h.price === "number")?.price ?? null;
 }
