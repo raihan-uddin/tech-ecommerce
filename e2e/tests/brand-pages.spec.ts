@@ -17,12 +17,25 @@ async function jsonLdTypes(page: Page) {
   return blocks.map((b) => (JSON.parse(b) as { "@type": string })["@type"]);
 }
 
+/** The page fits the viewport: Bangla must not widen it (issue 892). */
+async function noOverflow(page: Page) {
+  expect(
+    await page.evaluate(() => {
+      const doc = document.documentElement;
+      return doc.scrollWidth <= doc.clientWidth + 1;
+    }),
+  ).toBe(true);
+}
+
 test("brand page: only that brand's products, own title, canonical, JSON-LD, category links", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/brand/dahua");
   const main = page.locator("main");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Dahua Price in Bangladesh");
+  const h1 = main.getByRole("heading", { level: 1 });
+  await expect(h1).toHaveText("Dahua Price in Bangladesh");
+  await expect(h1).toBeVisible();
   await expect(page).toHaveTitle(/^Dahua Price in Bangladesh/);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
@@ -39,10 +52,36 @@ test("brand page: only that brand's products, own title, canonical, JSON-LD, cat
   expect(names).toHaveLength(8);
   for (const name of names) expect(name).toMatch(/^Dahua /);
 
+  // Home › Brands › Dahua. Brands is the A–Z index.
+  await expect(
+    main.locator('nav[aria-label="Breadcrumb"]').getByRole("link", { name: "Brands" }),
+  ).toHaveAttribute("href", "/brands");
+
+  const stats = main.locator("header dl");
+  await expect(stats.locator("dt").nth(0)).toHaveText("8");
+  await expect(stats.locator("dd").nth(0)).toHaveText("products");
+  await expect(stats.locator("dt").nth(1)).toHaveText("1");
+  await expect(stats.locator("dd").nth(1)).toHaveText("category");
+  // M27 has no logo tile. Desktop shows the name when the brand has no logo file.
+  const logoTile = main.locator("header div.bg-surface-card");
+  if (isMobile) await expect(logoTile).toBeHidden();
+  else await expect(logoTile).toContainText("Dahua");
+
+  await expect(main.getByRole("heading", { level: 2, name: "Dahua products" })).toBeVisible();
+
   // The brand's curated category page, and back to a product list of that category only.
-  const chips = main.getByRole("navigation", { name: "Dahua by category" });
-  await expect(chips.getByRole("link")).toHaveText(["Dahua CCTV Camera"]);
+  // The caption is "See all"; the accessible name says which list it opens.
+  const chips = main.getByRole("navigation", { name: "Shop Dahua by category" });
+  await expect(chips.getByRole("link")).toHaveCount(1);
+  await expect(chips.getByRole("link")).toHaveText(["Dahua CCTV Camera See all"]);
   await expect(chips.getByRole("link")).toHaveAttribute("href", "/cctv-camera/dahua");
+  await expect(chips.getByRole("link")).toHaveAccessibleName("Dahua CCTV Camera See all");
+
+  // No partner badge, survey claim, or a "best-selling" ranking the catalogue cannot support.
+  await expect(main).not.toContainText("Official Partner");
+  await expect(main).not.toContainText("Free site survey");
+  await expect(main).not.toContainText("Best-selling");
+  await noOverflow(page);
   expect(await axeViolations(page)).toEqual([]);
 });
 
@@ -87,10 +126,13 @@ test("filter landing page: indexable, self-canonical, own H1 and intro, brand ap
     "/cctv-camera",
   );
   await expect(crumbs).toContainText("Dahua");
-  // Fallback listing (no facets): the brand is in the heading, not a removable chip.
-  if (!process.env.E2E_MEILI) {
-    await expect(main.getByRole("link", { name: "Clear all" })).toHaveCount(0);
-  }
+  // The brand is an applied filter with a removable chip, with the search index or without it
+  // (the Store API fallback has brand and price filters too).
+  await expect(
+    main
+      .getByRole("navigation", { name: "Active filters" })
+      .getByRole("link", { name: "Remove filter: Dahua" }),
+  ).toBeVisible();
   // IP cameras only (the mock's NVRs are in another category), Dahua only.
   const names = await titles(page);
   expect(names).toHaveLength(6);
@@ -150,8 +192,71 @@ test("sub-category landing page and /bn", async ({ page }) => {
   await expect(robots(page)).toHaveCount(0);
 
   await page.goto("/bn/brand/dahua");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("বাংলাদেশে Dahua-এর দাম");
+  const bnTitle = main.getByRole("heading", { level: 1 });
+  await expect(bnTitle).toHaveText("বাংলাদেশে Dahua-এর দাম");
+  await expect(bnTitle).toBeVisible();
   await expect(canonical(page)).toHaveAttribute("href", /\/bn\/brand\/dahua$/);
+  await expect(
+    main.locator('nav[aria-label="আপনি এখানে আছেন"]').getByRole("link", { name: "ব্র্যান্ড" }),
+  ).toHaveAttribute("href", "/bn/brands");
+  const bnChips = main.getByRole("navigation", { name: "ক্যাটাগরি অনুযায়ী Dahua" });
+  await expect(bnChips.getByRole("link")).toHaveCount(1);
+  await expect(bnChips.getByRole("link")).toHaveAttribute("href", "/bn/cctv-camera/dahua");
+  await expect(bnChips.getByRole("link")).toHaveAccessibleName("Dahua সিসিটিভি ক্যামেরা সব দেখুন");
+  await expect(main.getByRole("heading", { level: 2, name: "Dahua-এর পণ্য" })).toBeVisible();
+  await expect(main).not.toContainText("Official Partner");
+  await noOverflow(page);
+});
+
+test("all brands: A–Z index, real counts, search is noindex, /bn", async ({ page }) => {
+  await page.goto("/brands");
+  const main = page.locator("main");
+  const h1 = main.getByRole("heading", { level: 1 });
+  await expect(h1).toHaveText("All Brands");
+  await expect(h1).toBeVisible();
+  await expect(main).toContainText("Shop from 5 brands");
+  await expect(main.getByRole("link", { name: "Dahua 8 products", exact: true })).toHaveAttribute(
+    "href",
+    "/brand/dahua",
+  );
+  await expect(main.getByRole("link", { name: "Brands starting with D" })).toHaveAttribute(
+    "href",
+    "#brand-letter-D",
+  );
+  // A letter with no brand is text, not a link to an empty group.
+  await expect(main.getByRole("link", { name: "Brands starting with A" })).toHaveCount(0);
+  await expect(main).not.toContainText("Official Partner");
+  await expect(main).not.toContainText("320+");
+  await expect(canonical(page)).toHaveAttribute("href", /\/brands$/);
+  await expect(robots(page)).toHaveCount(0);
+  expect(await jsonLdTypes(page)).toEqual(["BreadcrumbList", "ItemList"]);
+  await noOverflow(page);
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.goto("/brands?q=dah");
+  await expect(robots(page)).toHaveAttribute("content", "noindex, follow");
+  await expect(canonical(page)).toHaveAttribute("href", /\/brands$/);
+  await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Dahua 8 products", exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: /Hikvision/ })).toHaveCount(0);
+
+  await page.goto("/bn/brands");
+  const bnTitle = main.getByRole("heading", { level: 1 });
+  await expect(bnTitle).toHaveText("সব ব্র্যান্ড");
+  await expect(bnTitle).toBeVisible();
+  await expect(main).toContainText("5টি ব্র্যান্ড থেকে কিনুন");
+  await expect(main.getByRole("link", { name: "Dahua 8 পণ্য", exact: true })).toHaveAttribute(
+    "href",
+    "/bn/brand/dahua",
+  );
+  await expect(main.getByRole("link", { name: "D দিয়ে শুরু হওয়া ব্র্যান্ড" })).toHaveAttribute(
+    "href",
+    "#brand-letter-D",
+  );
+  await expect(canonical(page)).toHaveAttribute("href", /\/bn\/brands$/);
+  await expect(robots(page)).toHaveCount(0);
+  await noOverflow(page);
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 test("sitemaps: brands.xml lists brand pages; categories.xml lists the landing pages", async ({
@@ -162,8 +267,10 @@ test("sitemaps: brands.xml lists brand pages; categories.xml lists the landing p
       (m) => new URL(m[1]!).pathname,
     );
   const brands = await paths("/sitemaps/brands.xml");
-  expect(brands).toEqual(expect.arrayContaining(["/brand/dahua", "/bn/brand/dahua"]));
-  expect(brands).toHaveLength(10); // 5 brands with products, 2 locales
+  expect(brands).toEqual(
+    expect.arrayContaining(["/brands", "/bn/brands", "/brand/dahua", "/bn/brand/dahua"]),
+  );
+  expect(brands).toHaveLength(12); // /brands plus 5 brands with products, 2 locales
   const categories = await paths("/sitemaps/categories.xml");
   expect(categories).toEqual(
     expect.arrayContaining([

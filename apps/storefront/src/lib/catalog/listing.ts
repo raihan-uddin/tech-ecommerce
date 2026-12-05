@@ -1,3 +1,4 @@
+import { priceBounds, STOCK_FACET, type ListingFilters, type PriceBounds } from "./meili.ts";
 import { inStockFirst, type CardProduct } from "./products.ts";
 
 // Category listing state from the URL. Only allowlisted keys and values are read; anything else
@@ -85,4 +86,53 @@ export function applyListing(all: readonly CardProduct[], s: ListingState) {
   const totalPages = Math.max(1, Math.ceil(total / s.limit));
   const start = (s.page - 1) * s.limit;
   return { items: list.slice(start, start + s.limit), total, totalPages, from: start + 1 };
+}
+
+/**
+ * The Store API fallback's brand and price filters (no search index): the whole category is
+ * loaded, so the brand counts, the price range and the in-stock count come from the products
+ * themselves, with the index's rules. Brand counts ignore the brand filter and the price range
+ * ignores the price filter (the other choices stay selectable); a price filter leaves out
+ * call-for-price products. Spec facets need the index and are not applied here.
+ */
+export function applyFacetedListing(
+  all: readonly { card: CardProduct; brand?: string | null | undefined }[],
+  s: ListingState,
+  filters: Pick<ListingFilters, "brands" | "price">,
+): ReturnType<typeof applyListing> & {
+  facets: Record<string, Record<string, number>>;
+  priceBounds: PriceBounds | null;
+} {
+  const { brands, price } = filters;
+  const inBrand = (p: (typeof all)[number]) =>
+    !brands.length || (!!p.brand && brands.includes(p.brand));
+  const inPrice = ({ card }: (typeof all)[number]) =>
+    !price ||
+    (card.price !== null &&
+      (price.min === undefined || card.price >= price.min) &&
+      (price.max === undefined || card.price <= price.max));
+  const available = s.inStock ? all.filter((p) => p.card.stock !== "out_of_stock") : all;
+  const brandCounts: Record<string, number> = {};
+  for (const p of available.filter(inPrice)) {
+    if (p.brand) brandCounts[p.brand] = (brandCounts[p.brand] ?? 0) + 1;
+  }
+  const prices = available
+    .filter(inBrand)
+    .flatMap((p) => (p.card.price === null ? [] : [p.card.price]));
+  const matching = all.filter((p) => inBrand(p) && inPrice(p));
+  const inStock = matching.filter((p) => p.card.stock !== "out_of_stock").length;
+  return {
+    ...applyListing(
+      matching.map((p) => p.card),
+      s,
+    ),
+    facets: {
+      brand_handle: brandCounts,
+      // As the index: a value nobody has is not in the distribution.
+      ...(inStock ? { [STOCK_FACET]: { true: inStock } } : {}),
+    },
+    priceBounds: prices.length
+      ? priceBounds({ min: Math.min(...prices), max: Math.max(...prices) })
+      : null,
+  };
 }
