@@ -151,7 +151,8 @@ export function Input({
           aria-describedby={describedBy(ids, helper, error, rest["aria-describedby"])}
           className={cx(
             "w-full min-w-0 bg-transparent outline-none placeholder:text-fg-muted disabled:cursor-not-allowed",
-            large ? "py-0 text-body-lg" : "min-h-11 md:min-h-0",
+            // lg: the input fills the 52/56 px box, so the whole box is the field (tap target).
+            large ? "self-stretch py-0 text-body-lg" : "min-h-11 md:min-h-0",
             large ? null : compact ? "py-2.75" : "py-3",
           )}
           {...rest}

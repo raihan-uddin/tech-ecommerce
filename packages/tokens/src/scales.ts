@@ -43,6 +43,11 @@ export const TEXT = [
   { name: "caption", figmaStyle: "Caption", size: 12, leading: 16, weight: 400, bn: 18 },
   // Count badges on the header icons (45:16797): no Figma text style yet.
   { name: "micro", figmaStyle: null, size: 11, leading: 16, weight: 600, bn: 16 },
+  // 404 numeral (252:60051 desktop 246×145, M37 138:2083 mobile 151×87). No text style.
+  // Sizes are the Inter Bold widths of "404" at weight 700 (the em box is wider than the
+  // font's default instance). Digits, so Bangla keeps the same leading.
+  { name: "display-md", figmaStyle: null, size: 75, leading: 87, weight: 700, bn: 87 },
+  { name: "display-lg", figmaStyle: null, size: 121, leading: 145, weight: 700, bn: 145 },
   // Auth style C (252:47619): the sign-in heading is 34/42. No Figma text style. Bangla leading 48.
   { name: "auth", figmaStyle: null, size: 34, leading: 42, weight: 700, bn: 48 },
   // Auth visual panel title (252:47619): 36/44. No Figma text style. Bangla leading 52.

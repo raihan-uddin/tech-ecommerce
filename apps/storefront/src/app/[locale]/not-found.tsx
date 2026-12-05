@@ -1,18 +1,42 @@
-import { getTranslations } from "next-intl/server";
-import { Link } from "../../i18n/navigation.ts";
+import { getLocale, getTranslations } from "next-intl/server";
+import type { Locale } from "next-intl";
+import { StatusPage, statusPrimaryLink } from "../../components/status/StatusPage.tsx";
+import { statusLinks } from "../../components/status/links.ts";
+import { buildCategoryTree, href } from "../../lib/catalog/categories.ts";
+import { listCategories } from "../../lib/data/categories.ts";
+import { MedusaUnavailableError } from "../../lib/data/store.ts";
+import { hasContentPage } from "../../lib/content.ts";
+import { routes } from "../../lib/routes.ts";
+import { site } from "../../lib/site.ts";
+
+async function categoryTree(locale: Locale) {
+  try {
+    return buildCategoryTree(await listCategories(), locale);
+  } catch (err) {
+    if (!(err instanceof MedusaUnavailableError)) console.error(err);
+    return [];
+  }
+}
 
 export default async function NotFound() {
-  const t = await getTranslations("notFound");
+  const locale = await getLocale();
+  const [t, tree] = await Promise.all([getTranslations("notFound"), categoryTree(locale)]);
   return (
-    <main id="main" className="mx-auto max-w-page px-gutter py-16">
-      <h1 className="text-h1">{t("title")}</h1>
-      <p className="mt-4 text-fg-secondary">{t("body")}</p>
-      <Link
-        href="/"
-        className="tap-target mt-6 inline-block text-brand-primary-text underline focus-visible:outline-2 focus-visible:outline-focus-ring"
-      >
-        {t("back")}
-      </Link>
-    </main>
+    <StatusPage
+      code={t("code")}
+      title={t("title")}
+      titleMobile={t("titleMobile")}
+      body={t("body")}
+      bodyMobile={t("bodyMobile")}
+      searchAction={href(routes.search, locale)}
+      searchLabel={t("searchLabel")}
+      searchPlaceholder={t("searchPlaceholder")}
+      primary={statusPrimaryLink(href(routes.home, locale), t("home"))}
+      links={statusLinks(
+        locale,
+        { builder: t("builder"), track: t("track"), help: t("help") },
+        { tree, builder: site.features.packageBuilder, help: hasContentPage("help", locale) },
+      )}
+    />
   );
 }

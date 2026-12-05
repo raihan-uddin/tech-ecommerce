@@ -1,15 +1,18 @@
+import { ButtonLink } from "@technova/ui";
+import { IconPhone } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ForgotForm } from "../../../../components/auth/AuthForms.tsx";
 import { AuthShell } from "../../../../components/auth/AuthShell.tsx";
 import { href } from "../../../../lib/catalog/categories.ts";
+import { getBusinessSettings } from "../../../../lib/data/settings.ts";
 import { routes } from "../../../../lib/routes.ts";
 
 // Forgot password /account/forgot-password (#216; F-24c 252:48953). The reset link is emailed.
-// Style C draws the back link and three steps for that email flow. It does not draw the showroom
-// callout: phone-only accounts are still reset in person (lead, 3 Dec), and the hotline stays in
-// the footer. The message keys for that callout stay in the catalogue.
+// Style C draws the back link and three steps for that email flow. Phone-only accounts are reset
+// at the showroom (lead, 3 Dec), so the note and the hotline from business settings stay under the
+// form even though the frame does not draw them: it is those shoppers' only way back in.
 
 type Props = PageProps<"/[locale]/account/forgot-password">;
 
@@ -22,7 +25,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ForgotPasswordPage({ params }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const t = await getTranslations({ locale, namespace: "auth" });
+  const [t, settings] = await Promise.all([
+    getTranslations({ locale, namespace: "auth" }),
+    getBusinessSettings(),
+  ]);
+  const hotline = settings?.hotline;
   const steps = [
     ["1", t("stepEmail")],
     ["2", t("stepLink")],
@@ -80,6 +87,19 @@ export default async function ForgotPasswordPage({ params }: Props) {
         ))}
       </ol>
       <ForgotForm />
+      <div className="flex flex-col gap-3 border-t border-line-default pt-4">
+        <p className="text-body text-fg-secondary">{t("noEmail")}</p>
+        {hotline ? (
+          <ButtonLink
+            href={`tel:${hotline.replace(/[^\d+]/g, "")}`}
+            variant="secondary"
+            icon={<IconPhone size={16} />}
+            className="self-start"
+          >
+            {t("call", { phone: hotline })}
+          </ButtonLink>
+        ) : null}
+      </div>
     </AuthShell>
   );
 }

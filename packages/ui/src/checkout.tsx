@@ -2,14 +2,16 @@ import type { ReactNode } from "react";
 import { cx } from "./cx.ts";
 import { Input, type InputProps } from "./forms.tsx";
 import { formatPrice } from "./format.ts";
-import { IconChevronDown } from "./icons/generated.tsx";
 
 export type PhoneInputProps = Omit<InputProps, "type" | "inputMode" | "prefix"> & {
   /** Bangladesh dial prefix inside the field (auth). Checkout leaves this off. */
   dial?: boolean;
 };
 
-/** Flag, +880, and a decorative chevron. One country at launch, so it is not a picker. */
+/**
+ * Flag and +880. One country at launch, so there is no picker and no chevron that would suggest
+ * one (review of #990).
+ */
 function BdDialPrefix() {
   return (
     <span className="inline-flex items-center gap-2 text-body font-semibold text-fg-primary">
@@ -25,7 +27,6 @@ function BdDialPrefix() {
         <circle cx="9" cy="8" r="5" fill="#F42A41" /> {/* tn-allow-hardcoded */}
       </svg>
       <span>+880</span>
-      <IconChevronDown size={14} className="text-fg-muted" />
       <span aria-hidden className="h-6 w-px bg-line-strong" />
     </span>
   );

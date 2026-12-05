@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { href } from "../../lib/catalog/categories.ts";
+import { getBusinessSettings, ownL10n } from "../../lib/data/settings.ts";
 
 /**
  * Sign-in page frame, login style C (F-21c 252:47619 / F-22c 252:48073 / F-24c 252:48953).
@@ -34,12 +35,15 @@ export async function AuthShell({
   back?: ReactNode;
   children: ReactNode;
 }) {
-  const [t, tCommon, tCategory, messages] = await Promise.all([
+  const [t, tCommon, tCategory, messages, settings] = await Promise.all([
     getTranslations({ locale, namespace: "auth" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
     getMessages({ locale }),
+    getBusinessSettings(),
   ]);
+  // The client's own tagline when it has one; otherwise a neutral line (no shop's claims here).
+  const panelTitle = ownL10n(settings?.tagline, locale) ?? t("panelTitle");
   return (
     <main
       id="main"
@@ -73,27 +77,22 @@ export async function AuthShell({
           </div>
         </section>
         <aside className="hidden w-auth-panel shrink-0 flex-col justify-end gap-6 rounded-panel bg-surface-dark p-8 text-fg-inverse xl:flex">
-          <h2 className="text-lead">{t("panelTitle")}</h2>
+          <h2 className="text-lead">{panelTitle}</h2>
           <ul className="flex flex-col gap-3">
             {(["panelCheckout", "panelOrders"] as const).map((k) => (
               <li
                 key={k}
-                className="flex items-center gap-3 rounded-card border border-fg-inverse/20 bg-fg-inverse/10 p-4 text-body-lg"
+                className="flex items-center gap-3 rounded-card border border-fg-inverse/20 bg-surface-dark-2 p-4 text-body-lg"
               >
                 <IconCheck size={20} className="shrink-0" />
                 {t(k)}
               </li>
             ))}
           </ul>
-          <p className="flex items-center gap-2 text-body text-fg-inverse/80">
+          <p className="flex items-center gap-2 text-body text-fg-inverse-muted">
             <IconCheck size={16} className="shrink-0" />
             {t("panelSecure")}
           </p>
-          <div className="flex gap-2" aria-hidden>
-            <span className="size-2 rounded-full bg-fg-inverse" />
-            <span className="size-2 rounded-full bg-fg-inverse/40" />
-            <span className="size-2 rounded-full bg-fg-inverse/40" />
-          </div>
         </aside>
       </div>
     </main>

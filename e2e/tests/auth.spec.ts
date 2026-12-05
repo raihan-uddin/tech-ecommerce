@@ -205,8 +205,13 @@ test("forgot password by email, then a new password; the link works once", async
   const email = `${phone}@example.com`;
   await customer(request, phone, email);
   await page.goto("/account/forgot-password");
-  // Style C shows the emailed-link steps. Phone-only accounts are still reset at the showroom;
-  // that note is no longer on this card.
+  // Phone-only accounts reset at the showroom: the page says so, with the hotline.
+  await expect(page.getByText(/No email on your account\? Call or visit us/)).toBeVisible();
+  await expect(page.locator("main").getByRole("link", { name: /^Call / })).toHaveAttribute(
+    "href",
+    /^tel:/,
+  );
+  // Style C shows the emailed-link steps.
   await expect(page.getByRole("link", { name: "Back to login" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Password reset steps" })).toBeVisible();
   await page.getByLabel("Email").fill(email);

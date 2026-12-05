@@ -119,6 +119,9 @@ export function tailwindCss(): string {
     ["--spacing", "0.25rem"],
     ["--spacing-gutter", "var(--tn-gutter)"],
     ["--spacing-section", "var(--tn-section-gap)"],
+    // 404 search (252:60051): 520 wide, 50 tall including the border.
+    ["--container-search", rem(520)],
+    ["--spacing-field", rem(50)],
     // Auth style C (252:47619): fixed card and panel widths, the centred form column, the 5 px
     // strength meter, and the 89 px mobile register bar. Widths are spacing tokens so `w-*` exists.
     ["--spacing-auth-card", rem(656)],
