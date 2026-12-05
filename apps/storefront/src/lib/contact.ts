@@ -24,6 +24,16 @@ const text = (form: FormData, key: string, max: number) => {
   return typeof v === "string" ? v.trim().slice(0, max) : "";
 };
 
+/**
+ * The topic as the first line of the message. The backend has one `message` field, so when the
+ * two do not fit its cap the topic is cut (or left out), never the customer's message.
+ */
+function withTopic(topic: string, message: string): string {
+  const room = CONTACT_LIMITS.message - message.length - 1;
+  const line = room > 0 ? topic.slice(0, room).trim() : "";
+  return line ? `${line}\n${message}` : message;
+}
+
 export type ParsedContact =
   { ok: true; body: ContactBody } | { ok: false; errors: Record<string, ContactError> };
 
@@ -35,6 +45,7 @@ export function parseContactForm(form: FormData): ParsedContact {
   const rawPhone = text(form, "phone", 40);
   const phone = rawPhone ? normalizeBdMobile(rawPhone) : null;
   const order = text(form, "order_number", CONTACT_LIMITS.order);
+  const topic = text(form, "topic", 80);
   const message = text(form, "message", CONTACT_LIMITS.message);
   if (!name) errors.name = "required";
   if (email && !EMAIL.test(email)) errors.email = "email";
@@ -50,7 +61,7 @@ export function parseContactForm(form: FormData): ParsedContact {
       ...(phone ? { phone } : {}),
       ...(email ? { email } : {}),
       ...(order ? { order_number: order } : {}),
-      message,
+      message: withTopic(topic, message),
       locale: text(form, "locale", 2) === "bn" ? "bn" : "en",
     },
   };

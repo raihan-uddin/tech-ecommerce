@@ -3,7 +3,34 @@ import { cx } from "./cx.ts";
 import { Input, type InputProps } from "./forms.tsx";
 import { formatPrice } from "./format.ts";
 
-export type PhoneInputProps = Omit<InputProps, "type" | "inputMode" | "prefix">;
+export type PhoneInputProps = Omit<InputProps, "type" | "inputMode" | "prefix"> & {
+  /** Bangladesh dial prefix inside the field (auth). Checkout leaves this off. */
+  dial?: boolean;
+};
+
+/**
+ * Flag and +880. One country at launch, so there is no picker and no chevron that would suggest
+ * one (review of #990).
+ */
+function BdDialPrefix() {
+  return (
+    <span className="inline-flex items-center gap-2 text-body font-semibold text-fg-primary">
+      <svg
+        width={22}
+        height={16}
+        viewBox="0 0 22 16"
+        aria-hidden
+        focusable="false"
+        className="shrink-0"
+      >
+        <rect width="22" height="16" rx="1" fill="#006A4E" /> {/* tn-allow-hardcoded */}
+        <circle cx="9" cy="8" r="5" fill="#F42A41" /> {/* tn-allow-hardcoded */}
+      </svg>
+      <span>+880</span>
+      <span aria-hidden className="h-6 w-px bg-line-strong" />
+    </span>
+  );
+}
 
 /**
  * BD mobile number field (checkout T-07, login/register): 11 digits
@@ -11,15 +38,20 @@ export type PhoneInputProps = Omit<InputProps, "type" | "inputMode" | "prefix">;
  * with `normalizeBdMobile` / `isValidBdMobile`; pass the translated error
  * ("Please enter a valid 11-digit mobile number"). Server component.
  */
-export function PhoneInput({ placeholder = "01XXXXXXXXX", ...rest }: PhoneInputProps) {
+export function PhoneInput({
+  placeholder = "01XXXXXXXXX",
+  dial = false,
+  ...rest
+}: PhoneInputProps) {
   return (
     <Input
+      {...rest}
       type="tel"
       inputMode="tel"
       autoComplete="tel-national"
       maxLength={20}
       placeholder={placeholder}
-      {...rest}
+      prefix={dial ? <BdDialPrefix /> : undefined}
     />
   );
 }
@@ -77,12 +109,12 @@ export function RadioCardGroup({
       >
         {legend}
       </legend>
-      <div className={cx("grid grid-cols-1 gap-3", cols[columns])}>
+      <div className={cx("grid grid-cols-1 gap-4", cols[columns])}>
         {options.map((o) => (
           <label
             key={o.value}
             className={cx(
-              "flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border border-line-default bg-surface-card px-4 py-3",
+              "flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-line-default bg-surface-card px-4 py-2.5 md:min-h-17 md:py-3.5",
               "has-checked:border-2 has-checked:border-brand-primary has-checked:bg-brand-primary-soft",
               "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus-ring",
               o.disabled && "cursor-not-allowed opacity-50",
@@ -139,6 +171,11 @@ export interface OrderSummaryProps {
   total: number;
   /** Header action, e.g. an "Edit cart" link. */
   action?: ReactNode;
+  /**
+   * On phones (< lg) a sticky bottom bar owns the Total (M07): the Total row is hidden and the
+   * heading is kept for screen readers only.
+   */
+  compactOnMobile?: boolean;
   /** Terms checkbox, Place order button, trust line. */
   children?: ReactNode;
   className?: string;
@@ -152,6 +189,7 @@ export function OrderSummary({
   totalLabel,
   total,
   action,
+  compactOnMobile = false,
   children,
   className,
 }: OrderSummaryProps) {
@@ -159,15 +197,29 @@ export function OrderSummary({
     <section
       className={cx(
         "flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-6",
+        compactOnMobile && "max-lg:gap-3 max-lg:p-4",
         className,
       )}
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-h3 text-fg-primary">{title}</h2>
+      <div
+        className={cx(
+          "flex items-center justify-between gap-3",
+          // The heading stays in the outline; with no visible row there is no gap to keep.
+          compactOnMobile && !action && "max-lg:-mb-3",
+        )}
+      >
+        <h2 className={cx("text-h3 text-fg-primary", compactOnMobile && "max-lg:sr-only")}>
+          {title}
+        </h2>
         {action}
       </div>
-      {items ? <div className="flex flex-col gap-3">{items}</div> : null}
-      <dl className="flex flex-col gap-3.5 border-t border-line-default pt-4 text-body">
+      {items ? <div className="flex flex-col gap-3.5">{items}</div> : null}
+      <dl
+        className={cx(
+          "flex flex-col gap-3.5 border-t border-line-default pt-4 text-body",
+          compactOnMobile && "max-lg:gap-2.5 max-lg:border-t-0 max-lg:pt-0",
+        )}
+      >
         {lines.map((l, i) => {
           const negative = l.amount !== undefined && l.amount < 0;
           return (
@@ -189,7 +241,12 @@ export function OrderSummary({
             </div>
           );
         })}
-        <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-line-default pt-4">
+        <div
+          className={cx(
+            "mt-1 flex items-baseline justify-between gap-3 border-t border-line-default pt-4",
+            compactOnMobile && "max-lg:hidden",
+          )}
+        >
           <dt className="text-h3 text-fg-primary">{totalLabel}</dt>
           <dd className="text-h2 tabular-nums text-fg-primary">{formatPrice(total)}</dd>
         </div>

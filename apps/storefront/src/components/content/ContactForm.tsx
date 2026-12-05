@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button, cx, Input, PhoneInput } from "@technova/ui";
+import { Alert, Button, cx, Input, PhoneInput, Select } from "@technova/ui";
 import { useLocale, useTranslations } from "next-intl";
 import { useActionState, useId } from "react";
 import { sendContact, type ContactState } from "../../lib/actions/contact.ts";
@@ -78,13 +78,22 @@ export function ContactForm({ hotline }: { hotline?: string }) {
           label={t("email")}
           error={err("email")}
         />
-        <Input
-          name="order_number"
-          maxLength={CONTACT_LIMITS.order}
-          label={t("orderNumber")}
-          helper={t("orderNumberHelp")}
+        <Select
+          name="topic"
+          defaultValue=""
+          label={t("topic")}
+          placeholder={t("topic")}
+          options={[t("topicOrder"), t("topicProduct"), t("topicWarranty"), t("topicOther")].map(
+            (label) => ({ value: label, label }),
+          )}
         />
       </div>
+      <Input
+        name="order_number"
+        maxLength={CONTACT_LIMITS.order}
+        label={t("orderNumber")}
+        helper={t("orderNumberHelp")}
+      />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={messageId} className="text-body font-medium text-fg-primary">
           {t("message")}
