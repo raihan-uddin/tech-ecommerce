@@ -124,7 +124,7 @@ export function Footer({
       ["warranty", routes.warranty, "warranty"],
     ] as const
   ).filter(([, , slug]) => hasContentPage(slug, locale));
-  const companyLinks = (
+  const documented = (
     [
       ["about", routes.about, "about"],
       ["contact", routes.contact, "contact"],
@@ -132,6 +132,16 @@ export function Footer({
       ["privacy", routes.privacy, "privacy"],
     ] as const
   ).filter(([, , slug]) => hasContentPage(slug, locale));
+  // The store locator is not a Markdown page, so it stays even when a client has no company docs.
+  const storeLink = ["stores", routes.stores] as const;
+  const contactAt = documented.findIndex(([, , slug]) => slug === "contact");
+  const aboutAt = documented.findIndex(([, , slug]) => slug === "about");
+  const insertAt = contactAt >= 0 ? contactAt + 1 : aboutAt >= 0 ? aboutAt + 1 : 0;
+  const companyLinks = [
+    ...documented.slice(0, insertAt).map(([key, path]) => [key, path] as const),
+    storeLink,
+    ...documented.slice(insertAt).map(([key, path]) => [key, path] as const),
+  ];
 
   return (
     <footer className="bg-surface-dark text-fg-inverse">

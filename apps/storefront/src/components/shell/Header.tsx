@@ -5,6 +5,7 @@ import {
   IconChevronRight,
   IconCpu,
   IconHeadset,
+  IconMapPin,
   IconMenu,
   IconPhone,
   IconSearch,
@@ -352,14 +353,15 @@ export function Header(p: HeaderProps) {
     </a>
   ) : null;
 
-  // Utility links (45:16723). Offers & Deals, Store Locator, EMI and Corporate join this list
-  // with their pages.
-  const utility = (
+  // Utility links (45:16723). Store Locator is the showroom list. Offers & Deals, EMI and
+  // Corporate join this list with their pages.
+  const pageLinks = (
     [
       ["track-order", routes.trackOrder, t("trackOrder"), IconTruck],
       ["help", routes.help, t("help"), IconHeadset],
     ] as const
   ).filter(([slug]) => hasContentPage(slug, locale));
+  const utility = [["stores", routes.stores, t("storeLocator"), IconMapPin] as const, ...pageLinks];
 
   return (
     <>

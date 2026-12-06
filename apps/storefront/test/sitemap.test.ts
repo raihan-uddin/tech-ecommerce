@@ -8,6 +8,7 @@ import {
   pageUrls,
   productUrls,
   sitemapIndexXml,
+  storeUrls,
   urlsetXml,
 } from "../src/lib/sitemap.ts";
 
@@ -45,6 +46,29 @@ describe("pageUrls", () => {
 
   it("one locale: no hreflang", () => {
     expect(pageUrls(origin, ["en"])).toEqual([{ loc: origin }]);
+  });
+});
+
+describe("storeUrls", () => {
+  it("lists nothing when no locale has a showroom", () => {
+    expect(storeUrls({}, origin, both)).toEqual([]);
+    expect(storeUrls({ en: "Not a slug" }, origin, both)).toEqual([]);
+  });
+
+  it("lists the locator and the showroom in each locale that published an address", () => {
+    expect(storeUrls({ en: "dhaka", bn: "dhaka" }, origin, both)).toEqual([
+      { loc: `${origin}/stores`, alternates: set("/stores") },
+      { loc: `${origin}/bn/stores`, alternates: set("/stores") },
+      { loc: `${origin}/stores/dhaka`, alternates: set("/stores/dhaka") },
+      { loc: `${origin}/bn/stores/dhaka`, alternates: set("/stores/dhaka") },
+    ]);
+  });
+
+  it("lists only the locale that has an address, with no hreflang", () => {
+    expect(storeUrls({ bn: "showroom" }, origin, both)).toEqual([
+      { loc: `${origin}/bn/stores` },
+      { loc: `${origin}/bn/stores/showroom` },
+    ]);
   });
 });
 

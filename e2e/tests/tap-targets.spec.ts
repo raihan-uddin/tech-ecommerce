@@ -214,6 +214,8 @@ for (const prefix of ["", "/bn"]) {
       "/dahua-ipc2100-2mp",
       "/delivery",
       "/contact",
+      "/stores",
+      "/stores/dhaka",
       "/about",
       "/help",
       "/faq",

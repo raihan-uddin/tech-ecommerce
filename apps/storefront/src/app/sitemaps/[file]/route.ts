@@ -6,8 +6,10 @@ import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/cont
 import { listCategories } from "../../../lib/data/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../../lib/data/products.ts";
+import { getBusinessSettings } from "../../../lib/data/settings.ts";
 import { MedusaUnavailableError } from "../../../lib/data/store.ts";
 import { siteUrl } from "../../../lib/site.ts";
+import { outletsFromSettings } from "../../../lib/showrooms.ts";
 import {
   brandUrls,
   categoryUrls,
@@ -15,6 +17,7 @@ import {
   pageUrls,
   productUrls,
   SITEMAPS,
+  storeUrls,
   urlsetXml,
   type SitemapName,
   type SitemapUrl,
@@ -39,7 +42,13 @@ async function urls(name: SitemapName): Promise<SitemapUrl[]> {
       path: contentPaths[slug],
       docs: Object.fromEntries(locales.map((l) => [l, getContentDoc(slug, l)])),
     }));
-    return pageUrls(origin, locales, content);
+    // Showrooms join the pages sitemap only when an address is published. A down backend
+    // returns no settings, so this branch still answers instead of failing the whole sitemap.
+    const settings = await getBusinessSettings();
+    const slugs = Object.fromEntries(
+      locales.map((locale) => [locale, outletsFromSettings(settings, locale)[0]?.slug]),
+    );
+    return [...pageUrls(origin, locales, content), ...storeUrls(slugs, origin, locales)];
   }
   const [categories, products] = await Promise.all([listCategories(), listProductsForSitemap()]);
   if (name === "categories") {
