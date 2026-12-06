@@ -60,7 +60,6 @@ describe("schema defaults", () => {
     expect(c.locales).toEqual(["en", "bn"]);
     expect(c.currency).toBe("BDT");
     expect(c.theme.appearance).toBe("light");
-    expect(c.theme.hero).toBe("A");
     expect(c.theme.logo).toBe("A");
     expect(c.seed.showrooms[0]?.pickup).toBe(true);
     expect(c.seed.tax).toEqual({ vatRatePct: 0, pricesIncludeTax: true });
@@ -91,8 +90,9 @@ describe("schema defaults", () => {
     expect(() => parseClient({ ...minimal, theme: { preset: "demo", logo: "Z" } })).toThrow(
       /theme\.logo/,
     );
-    expect(() => parseClient({ ...minimal, theme: { preset: "demo", hero: "Z" } })).toThrow(
-      /theme\.hero/,
+    // The hero variant is a published shop setting (Theme & layout), not client config (issue 1068).
+    expect(() => parseClient({ ...minimal, theme: { preset: "demo", hero: "A" } })).toThrow(
+      /theme/,
     );
   });
 });

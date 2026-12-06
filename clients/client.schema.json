@@ -73,16 +73,6 @@
           "type": "string",
           "minLength": 1
         },
-        "hero": {
-          "default": "A",
-          "type": "string",
-          "enum": [
-            "A",
-            "B",
-            "C",
-            "dynamic"
-          ]
-        },
         "logo": {
           "default": "A",
           "type": "string",

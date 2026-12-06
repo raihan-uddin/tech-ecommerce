@@ -26,6 +26,7 @@ export const CONTENT_LIMITS = {
   note: CATEGORY_NOTE_MAX,
   name: 120,
   intro: 1000,
+  price_list_answer: 600,
   bottom_heading: 120,
   bottom_text: 5000,
   faq_question: 200,
@@ -126,6 +127,10 @@ export const categoryContentSchema = z
     note_bn: line(L.note).optional(),
     description: text(L.intro).optional(),
     description_bn: text(L.intro).optional(),
+    // The price list page's quick answer (issue 1082; read by priceListAnswer in the storefront's
+    // lib/catalog/price-list.ts). Empty: the page writes its own from the real prices.
+    price_list_answer: text(L.price_list_answer).optional(),
+    price_list_answer_bn: text(L.price_list_answer).optional(),
     bottom_heading: pair(line(L.bottom_heading)).optional(),
     bottom_text: pair(text(L.bottom_text)).optional(),
     faqs: z
