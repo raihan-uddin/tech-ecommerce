@@ -19,6 +19,8 @@ jobs:
           cat changed.txt
           [ -s changed.txt ] || exit 0
           tr '\n' '\0' < changed.txt | xargs -0 bash tools/guardrails/check-files.sh
+      - name: No test-only E2E_* switches in production code or config
+        run: bash tools/guardrails/check-test-switches.sh
       - name: Secret scan (gitleaks CLI, free and open source)
         run: |
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | tar -xz gitleaks

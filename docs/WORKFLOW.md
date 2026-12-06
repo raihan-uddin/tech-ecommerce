@@ -108,6 +108,7 @@ Every code-writing or reviewing agent loads the skill `andrej-karpathy-skills:ka
 |---|---|---|
 | **Prevent** | Git hooks block commits/pushes to `main`, design exports, files > 5 MB, `.env` files and obvious secrets; Conventional Commit messages | `.githooks/` (run `tools/guardrails/install.sh` once per clone; worktrees inherit it) |
 | **Prevent** | The same checks + gitleaks + branch-name check on every PR | `.github/workflows/guardrails.yml` |
+| **Prevent** | No test-only `E2E_*` switch in production code or build config (app and package source, `next.config`, `turbo.json`, `infra/`): e2e data stays in `e2e/`, logic is covered by unit tests | `tools/guardrails/check-test-switches.sh` (guardrails job) |
 | **Detect** | One-command status: milestones (progress, overdue), PRs (CI, conflicts, waiting > 3 days), branches without PRs, in-progress/blocked issues, recent CI failures, open owner decisions | `python3 tools/status/status.py` |
 | **Detect** | Daily status issue "📊 Project status", updated 08:00 Dhaka | `.github/workflows/daily-status.yml` (runs once merged to `main`) |
 | **Respond** | Status labels `status:in-progress`, `status:blocked`, `status:in-review` set by whoever starts, blocks or opens a PR on an issue | GitHub issues |
