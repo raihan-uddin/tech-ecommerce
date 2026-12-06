@@ -327,6 +327,7 @@
     "installation": "Installation available, we'll call you",
     "photos": "Product photos",
     "photoAlt": "{title}, photo {n} of {total}",
+    "photoCount": "{n} of {total}",
     "showPhoto": "Show photo {n}",
     "zoom": "Click to zoom",
     "zoomHover": "Hover to zoom",

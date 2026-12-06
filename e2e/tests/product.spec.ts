@@ -186,6 +186,79 @@ test("gallery lightbox opens and closes with Esc", async ({ page }) => {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+// Issue 1035: on phones the viewer is the whole screen, not a bottom sheet.
+for (const [path, zoom, close, next, name, count] of [
+  ["", /Click to zoom/, "Close", "Next photo", (n: number) => `photo ${n} of 2`, "of 2"],
+  ["/bn", /বড় করে দেখতে ক্লিক করুন/, "বন্ধ করুন", "পরের ছবি", (n: number) => `ছবি ${n}/2`, "/2"],
+] as const) {
+  test(`photo viewer${path}: full screen on phones, arrows and swipe, focus returns`, async ({
+    page,
+    isMobile,
+  }) => {
+    await page.goto(`${path}/uniview-ipc2106-2mp`);
+    const stage = page.getByRole("button", { name: zoom });
+    const onPage = (await stage.locator("img").boundingBox())!;
+    await stage.click();
+    const dialog = page.getByRole("dialog");
+    const shows = (n: number) =>
+      expect(page.getByRole("dialog", { name: new RegExp(`${name(n)}$`) })).toBeVisible();
+    await shows(1);
+    const box = (await dialog.boundingBox())!;
+    const photo = (await dialog.locator("img").boundingBox())!;
+    const arrow = (await dialog.getByRole("button", { name: next }).boundingBox())!;
+    const counter = dialog.getByText(`1${count.startsWith("/") ? "" : " "}${count}`, {
+      exact: true,
+    });
+    const closeBtn = dialog.getByRole("button", { name: close });
+    if (isMobile) {
+      expect(box).toEqual({ x: 0, y: 0, ...page.viewportSize()! });
+      expect(photo.width).toBe(box.width);
+      expect(photo.width).toBeGreaterThanOrEqual(onPage.width);
+      // The arrows lie over the photo's sides.
+      expect(arrow.x + arrow.width).toBeLessThanOrEqual(photo.x + photo.width);
+      expect(arrow.x).toBeGreaterThan(photo.x);
+      await expect(counter).toBeVisible();
+      // Opened by tap: the close button has no focus ring.
+      await expect(closeBtn).not.toBeFocused();
+      expect(await closeBtn.evaluate((e) => e.matches(":focus-visible"))).toBe(false);
+    } else {
+      // md and up: the centred card with the arrows beside the photo, as before.
+      expect(box.width).toBeLessThan(page.viewportSize()!.width);
+      expect(box.height).toBeLessThan(page.viewportSize()!.height);
+      expect(arrow.x).toBeGreaterThanOrEqual(photo.x + photo.width);
+      await expect(counter).toBeHidden();
+    }
+    await dialog.getByRole("button", { name: next }).click();
+    await shows(2);
+    // A touch swipe to the right shows the previous photo, one to the left the next.
+    const swipe = async (dx: number) => {
+      const area = dialog.locator("img").locator("xpath=..");
+      const at = { pointerType: "touch", isPrimary: true, pointerId: 7, clientY: 400 };
+      await area.dispatchEvent("pointerdown", { ...at, clientX: 200 });
+      await area.dispatchEvent("pointerup", { ...at, clientX: 200 + dx });
+    };
+    // Arrow keys work from inside the photo area.
+    await page.keyboard.press("ArrowLeft");
+    await shows(1);
+    await swipe(-120);
+    await shows(2);
+    await swipe(30);
+    await shows(2);
+    await swipe(120);
+    await shows(1);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(stage).toBeFocused();
+    // Opened from the keyboard: focus starts on the close button, which closes and hands it back.
+    await page.keyboard.press("Enter");
+    await shows(1);
+    await expect(closeBtn).toBeFocused();
+    await closeBtn.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(stage).toBeFocused();
+  });
+}
+
 test("desktop columns follow Figma T-03: gallery 596 with a 500 x 420 photo, side column 300", async ({
   page,
   isMobile,

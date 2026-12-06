@@ -21,6 +21,8 @@ export interface GalleryLabels {
   close: string;
   previous: string;
   next: string;
+  /** Viewer on phones, per photo: "2 of 4". */
+  counts: readonly string[];
 }
 
 // Main image: 500 px in the fixed gallery column from 1280 (T-03 198:3339), half of the card
@@ -29,6 +31,14 @@ const MAIN_SIZES =
   "(min-width: 80rem) 500px, (min-width: 64rem) 50vw, (min-width: 48rem) 340px, 100vw";
 
 const svg = (src: string) => src.endsWith(".svg");
+
+// Sideways only: a mostly vertical drag is the page scrolling.
+const isSwipe = (dx: number, dy: number) => Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy);
+
+// Viewer arrows. Phones: laid over the photo's sides, so the photo keeps the full width.
+const ARROW =
+  "inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-line-default text-fg-secondary hover:text-fg-primary focus-visible:outline-2 focus-visible:outline-focus-ring " +
+  "max-md:absolute max-md:top-1/2 max-md:z-10 max-md:-translate-y-1/2 max-md:bg-surface-card";
 
 /**
  * Product photos (T-03 198:3338, M06 30:14923): main image (the LCP image, preloaded),
@@ -48,6 +58,11 @@ export function Gallery({
   // Phones: a sideways swipe on the photo shows the next or previous one.
   const touch = useRef<{ x: number; y: number } | null>(null);
   const [open, setOpen] = useState(false);
+  // The viewer: where a touch or pen swipe started, and its title, which takes the focus when
+  // the viewer was opened by tap or click (no focus ring on the close button then).
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const viewerTitle = useRef<HTMLSpanElement>(null);
+  const [byKeyboard, setByKeyboard] = useState(false);
   const total = images.length;
   const go = (step: number) => setCurrent((i) => (i + step + total) % total);
   const src = images[current]!;
@@ -56,7 +71,11 @@ export function Gallery({
     <section aria-label={labels.region} className={cx("flex min-w-0 flex-col gap-3.5", className)}>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={(e) => {
+          // A click from Enter or Space has no click count.
+          setByKeyboard(e.detail === 0);
+          setOpen(true);
+        }}
         // Hover zoom: the point under the pointer stays put while the photo scales. Set on the
         // element, so moving the mouse does not re-render the gallery.
         onMouseMove={(e) => {
@@ -74,8 +93,7 @@ export function Gallery({
           touch.current = null;
           if (!from || !to || total < 2) return;
           const [dx, dy] = [to.clientX - from.x, to.clientY - from.y];
-          // Sideways only: a mostly vertical drag is the page scrolling.
-          if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
+          if (isSwipe(dx, dy)) go(dx < 0 ? 1 : -1);
         }}
         className={cx(
           STAGE,
@@ -163,15 +181,38 @@ export function Gallery({
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title={labels.alts[current] ?? ""}
+        title={
+          <span ref={viewerTitle} tabIndex={-1} className="outline-none">
+            <span className="max-md:sr-only">{labels.alts[current] ?? ""}</span>
+            <span aria-hidden="true" className="text-body text-fg-secondary md:hidden">
+              {labels.counts[current]}
+            </span>
+          </span>
+        }
         closeLabel={labels.close}
+        fullscreen
+        {...(byKeyboard ? {} : { initialFocus: viewerTitle })}
         className="md:max-w-page"
       >
         <div
-          className="flex items-center gap-2"
+          className="relative flex touch-pan-y items-center gap-2"
           onKeyDown={(e) => {
             if (e.key === "ArrowRight") go(1);
             if (e.key === "ArrowLeft") go(-1);
+          }}
+          // Touch and pen: a sideways swipe shows the next or previous photo.
+          onPointerDown={(e) => {
+            drag.current = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY };
+          }}
+          onPointerUp={(e) => {
+            const from = drag.current;
+            drag.current = null;
+            if (!from || total < 2) return;
+            const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
+            if (isSwipe(dx, dy)) go(dx < 0 ? 1 : -1);
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
           }}
         >
           {total > 1 ? (
@@ -179,7 +220,7 @@ export function Gallery({
               type="button"
               aria-label={labels.previous}
               onClick={() => go(-1)}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-line-default text-fg-secondary hover:text-fg-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
+              className={cx(ARROW, "max-md:left-2")}
             >
               <IconChevronLeft size={20} />
             </button>
@@ -191,6 +232,7 @@ export function Gallery({
             height={1344}
             sizes="(min-width: 80rem) min(1400px, 90vw), 100vw"
             unoptimized={svg(src)}
+            draggable={false}
             className="aspect-101/85 min-w-0 flex-1 object-contain"
           />
           {total > 1 ? (
@@ -198,7 +240,7 @@ export function Gallery({
               type="button"
               aria-label={labels.next}
               onClick={() => go(1)}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-line-default text-fg-secondary hover:text-fg-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
+              className={cx(ARROW, "max-md:right-2")}
             >
               <IconChevronRight size={20} />
             </button>

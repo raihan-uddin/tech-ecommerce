@@ -327,6 +327,7 @@
     "installation": "ইনস্টলেশন সুবিধা আছে, আমরা আপনাকে কল করব",
     "photos": "পণ্যের ছবি",
     "photoAlt": "{title}, ছবি {n}/{total}",
+    "photoCount": "{n}/{total}",
     "showPhoto": "ছবি {n} দেখুন",
     "zoom": "বড় করে দেখতে ক্লিক করুন",
     "zoomHover": "বড় করে দেখতে মাউস রাখুন",

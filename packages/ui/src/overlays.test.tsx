@@ -53,6 +53,27 @@ describe("Modal sizes", () => {
   });
 });
 
+describe("Modal fullscreen (issue 1035)", () => {
+  it("fills the screen below md with no sheet corners or height cap; md and up keep theirs", () => {
+    const view = (fullscreen: boolean) =>
+      render(
+        <Modal open onClose={() => {}} title="Photo" closeLabel="Close" fullscreen={fullscreen}>
+          <img alt="" />
+        </Modal>,
+      );
+    const full = view(true);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveClass("max-md:h-full", "max-md:p-0", "md:max-h-9/10", "md:rounded-modal");
+    expect(dialog).not.toHaveClass("rounded-t-modal");
+    expect(dialog).not.toHaveClass("max-h-9/10");
+    expect(dialog.className).toContain("safe-area-inset-bottom");
+    full.unmount();
+    view(false);
+    expect(screen.getByRole("dialog")).toHaveClass("max-h-9/10", "rounded-t-modal");
+    expect(screen.getByRole("dialog")).not.toHaveClass("max-md:h-full");
+  });
+});
+
 describe("Drawer header (F-15 252:45155)", () => {
   it("72 px bar with the 24 px title and a named close button that is focused and closes", async () => {
     const user = userEvent.setup();
