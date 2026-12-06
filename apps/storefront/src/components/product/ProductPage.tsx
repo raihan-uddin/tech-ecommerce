@@ -179,17 +179,17 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     { similar, records },
     compared,
   ] = await Promise.all([
-      getTranslations({ locale, namespace: "pdp" }),
-      getTranslations({ locale, namespace: "product" }),
-      getTranslations({ locale, namespace: "common" }),
-      getTranslations({ locale, namespace: "stock" }),
-      getMessages({ locale }),
-      getBusinessSettings(),
-      getStorefrontSettings(),
-      loadSimilar(found.product),
-      // "Compare with" (issue 904): only the named products that exist and are published.
-      getProductsByHandles(found.product.content.compareHandles),
-    ]);
+    getTranslations({ locale, namespace: "pdp" }),
+    getTranslations({ locale, namespace: "product" }),
+    getTranslations({ locale, namespace: "common" }),
+    getTranslations({ locale, namespace: "stock" }),
+    getMessages({ locale }),
+    getBusinessSettings(),
+    getStorefrontSettings(),
+    loadSimilar(found.product),
+    // "Compare with" (issue 904): only the named products that exist and are published.
+    getProductsByHandles(found.product.content.compareHandles),
+  ]);
   const origin = siteUrl();
   const vat = vatNote(storefront?.tax);
   const trail = categoryTrail(p, tree);

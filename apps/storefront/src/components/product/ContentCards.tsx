@@ -256,7 +256,8 @@ export function HelpCard({
         href={`tel:${hotline.replace(/[^\d+]/g, "")}`}
         variant="accent"
         icon={<IconPhone size={18} />}
-        className="tap-target"
+        // 44 px for real, not a widened hit area: the showroom link sits right below.
+        className="min-h-11"
       >
         {call}
       </ButtonLink>
@@ -264,7 +265,7 @@ export function HelpCard({
         <a
           href={showroom.href}
           className={cx(
-            "tap-target rounded-xs text-body font-semibold text-fg-inverse underline",
+            "flex min-h-11 items-center rounded-xs text-body font-semibold text-fg-inverse underline",
             focusRing,
           )}
         >
