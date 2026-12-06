@@ -95,3 +95,28 @@ for (const prefix of ["", "/bn"] as const) {
     await expect(email).toBeInViewport();
   });
 }
+
+// Issues 939 and 973: a card built from the search index is the card the Store API fallback
+// builds. CI runs this on both storefronts, so the same lines are checked on each.
+test("a listing card has its spec lines, warranty stock line and the variant to add", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/cctv-camera/ip-camera?limit=60");
+  // fixtures.ts, i = 2: in stock, 12-month warranty, one variant.
+  const title = "Hikvision IPC2102-4MP IP Camera";
+  const card = page.getByTestId("product-grid").locator("li").filter({ hasText: title });
+  // Phones hide the spec lines and the in-stock line (card layout); they are still in the card.
+  await expect(card).toContainText("Resolution: 4MP");
+  await expect(card).toContainText("Lens: 2.8 mm");
+  await expect(card).toContainText("In stock · official warranty");
+  // Add to Cart posts the variant itself: no lookup by product.
+  await expect(card.locator('input[name="variant_id"]')).toHaveValue("variant_2");
+  await expect(card.locator('input[name="product_id"]')).toHaveCount(0);
+
+  if (isMobile) return; // Quick view is for desktop pointers.
+  await card.getByRole("button", { name: `Quick view: ${title}` }).click();
+  const dialog = page.getByRole("dialog", { name: title });
+  await expect(dialog.getByText("Lens: 2.8 mm")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Add to Cart" })).toBeVisible();
+});

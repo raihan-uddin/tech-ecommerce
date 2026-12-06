@@ -37,6 +37,12 @@ export type SearchDocument = {
   per_metre: boolean;
   /** The maker stopped the model (issue 314): never restocked, so cards offer no Notify me. */
   discontinued: boolean;
+  /** The card's spec lines: up to 3 "Label: value" from `metadata.key_specs`, in its order. */
+  key_specs: string[];
+  /** `metadata.warranty` in months; null when none (the card then says no "official warranty"). */
+  warranty_months: number | null;
+  /** Only when the product has exactly one variant: Add to Cart from a card needs no lookup. */
+  variant_id?: string;
   thumbnail: string | null;
   /** Unix seconds, for "newest". */
   created_at: number;
@@ -103,6 +109,7 @@ type ProductRow = {
   brand?: { name?: string; handle?: string } | null;
   attribute_values?: AttrValue[];
   variants?: {
+    id?: string;
     prices?: { amount?: unknown; currency_code?: string; price_list_id?: string | null }[];
     price_info?: { call_for_price?: boolean | null } | null;
   }[];
@@ -125,6 +132,7 @@ const PRODUCT_FIELDS = [
   "attribute_values.value_bool",
   "attribute_values.attribute.key",
   "attribute_values.attribute.type",
+  "variants.id",
   "variants.prices.amount",
   "variants.prices.currency_code",
   "variants.prices.price_list_id",
@@ -134,6 +142,32 @@ const PRODUCT_FIELDS = [
 /** `metadata.manufacturer_discontinued` (issue 314), as the storefront's product page reads it. */
 export function isDiscontinued(metadata: Record<string, unknown> | null | undefined): boolean {
   return metadata?.manufacturer_discontinued === true;
+}
+
+/**
+ * The card's spec lines, exactly as the storefront builds them from the Store API product
+ * (`toCardProduct`): the first 3 text or number entries of `metadata.key_specs`, "Label: value".
+ */
+export function keySpecs(metadata: Record<string, unknown> | null | undefined): string[] {
+  const specs = metadata?.key_specs;
+  if (!specs || typeof specs !== "object") return [];
+  return Object.entries(specs as Record<string, unknown>)
+    .filter(([, v]) => typeof v === "string" || typeof v === "number")
+    .slice(0, 3)
+    .map(([k, v]) => `${k}: ${v}`);
+}
+
+/** `metadata.warranty` in months, or null when there is none. */
+export function warrantyMonths(
+  metadata: Record<string, unknown> | null | undefined,
+): number | null {
+  const months = Number(metadata?.warranty);
+  return months > 0 ? months : null;
+}
+
+/** The variant a card can add without asking: the only one. Several variants: none. */
+export function soleVariantId(variants: { id?: string }[] | null | undefined): string | undefined {
+  return variants?.length === 1 ? variants[0]!.id : undefined;
 }
 
 async function storeCurrency(container: MedusaContainer): Promise<string | null> {
@@ -189,6 +223,7 @@ export async function buildSearchDocuments(
       .map((pr) => Number(pr.amount))
       .filter((n) => Number.isFinite(n));
     const s = stock[p.id]!.stock_state;
+    const variantId = soleVariantId(p.variants);
     return {
       id: p.id,
       handle: p.handle,
@@ -213,6 +248,9 @@ export async function buildSearchDocuments(
       seo_noindex: meta.seo_noindex === true || meta.seo_noindex === "true",
       per_metre: meta.unit === "m",
       discontinued: isDiscontinued(meta),
+      key_specs: keySpecs(meta),
+      warranty_months: warrantyMonths(meta),
+      ...(variantId ? { variant_id: variantId } : {}),
       thumbnail: p.thumbnail ?? null,
       created_at: Math.floor(new Date(p.created_at).getTime() / 1000),
     };

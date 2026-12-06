@@ -3,7 +3,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { stockOf } from "../../stock-state";
 import { stripQuantity, withStock } from "../../store-stock";
-import { attrValue, compactModel, isDiscontinued } from "../documents";
+import {
+  attrValue,
+  compactModel,
+  isDiscontinued,
+  keySpecs,
+  soleVariantId,
+  warrantyMonths,
+} from "../documents";
 import { meiliConfig } from "../meili";
 import { DEFAULT_SYNONYMS, indexSettings, loadSynonyms } from "../settings";
 
@@ -51,6 +58,33 @@ describe("search documents (#161)", () => {
     expect(isDiscontinued({ manufacturer_discontinued: false })).toBe(false);
     expect(isDiscontinued({})).toBe(false);
     expect(isDiscontinued(null)).toBe(false);
+  });
+
+  it("key specs: the first 3 text or number entries, in order, as the card's lines (issue 939)", () => {
+    expect(
+      keySpecs({
+        key_specs: { Resolution: "4MP", Lens: "2.8 mm", Bad: { a: 1 }, IR: 30, Audio: "Yes" },
+      }),
+    ).toEqual(["Resolution: 4MP", "Lens: 2.8 mm", "IR: 30"]);
+    expect(keySpecs({ key_specs: "4MP" })).toEqual([]);
+    expect(keySpecs({})).toEqual([]);
+    expect(keySpecs(null)).toEqual([]);
+  });
+
+  it("warranty months: a number above 0, else null", () => {
+    expect(warrantyMonths({ warranty: 12 })).toBe(12);
+    expect(warrantyMonths({ warranty: "24" })).toBe(24);
+    expect(warrantyMonths({ warranty: 0 })).toBeNull();
+    expect(warrantyMonths({ warranty: "lifetime" })).toBeNull();
+    expect(warrantyMonths({})).toBeNull();
+    expect(warrantyMonths(null)).toBeNull();
+  });
+
+  it("variant id: only when the product has exactly one variant", () => {
+    expect(soleVariantId([{ id: "variant_1" }])).toBe("variant_1");
+    expect(soleVariantId([{ id: "variant_1" }, { id: "variant_2" }])).toBeUndefined();
+    expect(soleVariantId([])).toBeUndefined();
+    expect(soleVariantId(undefined)).toBeUndefined();
   });
 
   it("typed attribute values", () => {

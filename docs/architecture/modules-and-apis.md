@@ -182,6 +182,9 @@ The storefront queries Meilisearch **directly** (server: `lib/search.ts`; browse
 | `seo_noindex` | boolean | | yes | | |
 | `per_metre` | boolean | | | | sold by the metre (product `metadata.unit = "m"`): cards show "per metre" after the price, as the product page does |
 | `discontinued` | boolean | | | | the maker stopped the model (product `metadata.manufacturer_discontinued = true`): a sold-out card offers no Notify me, as the product page does |
+| `key_specs` | string[] | | | | the card's spec lines: up to 3 `"Label: value"` strings from product `metadata.key_specs`, in its order (text and number values only), exactly as the storefront builds them from the Store API |
+| `warranty_months` | number \| null | | | | product `metadata.warranty` in months; `null` when none. Above 0, an in-stock card says "official warranty" |
+| `variant_id` | string, optional | | | | only when the product has **exactly one** variant: Add to Cart and Quick view on a card use it with no lookup. Absent for several variants |
 | `thumbnail` | string \| null | | | | |
 | `created_at` | number | | | yes | Unix seconds ("Newest") |
 
