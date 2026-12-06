@@ -161,6 +161,7 @@ medusaIntegrationTestRunner({
             )
           ).data.product_categories[0];
         const content = {
+          name_bn: "আইপি ক্যামেরা",
           note: "Free cable with every kit",
           note_bn: "",
           description: "Cameras that record over the network.",

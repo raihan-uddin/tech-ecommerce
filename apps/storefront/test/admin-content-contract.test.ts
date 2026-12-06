@@ -1,6 +1,6 @@
 import { validateContent } from "@technova/clients/content";
 import { describe, expect, it } from "vitest";
-import { categoryIntro, categoryNote } from "../src/lib/catalog/categories.ts";
+import { categoryIntro, categoryName, categoryNote } from "../src/lib/catalog/categories.ts";
 import { categoryBottom, categoryFaqs } from "../src/lib/catalog/category-bottom.ts";
 import { seoOverrides } from "../src/lib/seo-metadata.ts";
 
@@ -25,6 +25,7 @@ describe("category page text saved in admin", () => {
     handle: "ip-camera",
     parent_category_id: null,
     ...saved("category_content", {
+      name_bn: "আইপি ক্যামেরা",
       note: " Free cable\nwith every kit ",
       note_bn: "",
       description: "Cameras that record over the network.",
@@ -42,6 +43,8 @@ describe("category page text saved in admin", () => {
   };
 
   it("note and intro show per language, never the other language's text", () => {
+    expect(categoryName(record, "bn")).toBe("আইপি ক্যামেরা");
+    expect(categoryName(record, "en")).toBe("IP Camera");
     expect(categoryNote(record, "en")).toBe("Free cable with every kit");
     expect(categoryNote(record, "bn")).toBe("");
     expect(categoryIntro(record, "en")).toBe("Cameras that record over the network.");

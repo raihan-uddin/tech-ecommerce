@@ -24,6 +24,7 @@ export const CONTENT_LIMITS = {
   seo_description: SEO_DESCRIPTION_MAX,
   url: 500,
   note: CATEGORY_NOTE_MAX,
+  name: 120,
   intro: 1000,
   bottom_heading: 120,
   bottom_text: 5000,
@@ -112,13 +113,15 @@ export type ProductContent = z.infer<typeof productContentSchema>;
 const LANGS = ["en", "bn"] as const;
 
 /**
- * A category page's text: header note, intro (`description` is the category's own English
+ * A category page's text: Bangla name (`name_bn`; the English name is the category's own),
+ * header note, intro (`description` is the category's own English
  * description, `description_bn` its Bangla twin), the block and FAQ under the grid, and the SEO
  * overrides. The storefront shows the bottom block only with a heading and a body in that
  * language, and a FAQ row only with a question and an answer, so a half-written one is refused.
  */
 export const categoryContentSchema = z
   .strictObject({
+    name_bn: line(L.name).optional(),
     note: line(L.note).optional(),
     note_bn: line(L.note).optional(),
     description: text(L.intro).optional(),

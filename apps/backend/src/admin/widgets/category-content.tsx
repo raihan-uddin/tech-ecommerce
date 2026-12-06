@@ -85,6 +85,26 @@ const CategoryContentWidget = ({ data: category }: DetailWidgetProps<AdminProduc
 
       <div className="flex flex-col gap-y-3 px-6 py-4">
         {section(
+          { en: "Name in Bangla", bn: "বাংলা নাম" },
+          {
+            en: "The page heading and menu name on the Bangla site. Leave empty to show the English name.",
+            bn: "বাংলা সাইটে পেজের শিরোনাম ও মেনুর নাম। ফাঁকা রাখলে ইংরেজি নাম দেখাবে।",
+          },
+        )}
+        <TextField
+          id="category_name_bn"
+          label={{ en: "Category name (Bangla)", bn: "ক্যাটাগরির নাম (বাংলা)" }}
+          value={form.name_bn}
+          max={L.name}
+          lang="bn"
+          disabled={!canEdit}
+          error={errors.name_bn}
+          onChange={(name_bn) => set({ name_bn })}
+        />
+      </div>
+
+      <div className="flex flex-col gap-y-3 px-6 py-4">
+        {section(
           { en: "Header note", bn: "হেডার নোট" },
           {
             en: "A short chip beside the category name, such as an offer. Leave empty to hide.",

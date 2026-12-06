@@ -48,6 +48,8 @@ export const noindexFromMetadata = (metadata: Meta) => metadata?.seo_noindex ===
 
 export type Faq = { q: Pair; a: Pair };
 export type CategoryForm = SeoText & {
+  /** The page heading in Bangla; the English one is the category's own name. */
+  name_bn: string;
   note: string;
   note_bn: string;
   /** The English intro is the category's own description. */
@@ -69,6 +71,7 @@ export function categoryFormFrom(category: {
   const m = category.metadata ?? {};
   return {
     ...seoTextFromMetadata(m),
+    name_bn: str(m.name_bn),
     note: str(m.note),
     note_bn: str(m.note_bn),
     description: str(category.description),

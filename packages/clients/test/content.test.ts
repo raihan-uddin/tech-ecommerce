@@ -117,6 +117,7 @@ describe("category content patch", () => {
 
   it("note, intro, bottom block, FAQ and SEO overrides", () => {
     const value = ok("category_content", {
+      name_bn: " আইপি  ক্যামেরা ",
       note: " Free  cable\nwith kits ",
       description: "Line one\nLine two ",
       description_bn: "",
@@ -127,6 +128,7 @@ describe("category content patch", () => {
       og_image: "https://cdn.example.com/cat.jpg",
     });
     expect(value).toMatchObject({
+      name_bn: "আইপি ক্যামেরা",
       note: "Free cable with kits",
       description: "Line one\nLine two",
       description_bn: "",
