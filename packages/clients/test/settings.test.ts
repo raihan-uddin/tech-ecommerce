@@ -62,6 +62,13 @@ describe("shop settings schemas (#367)", () => {
     });
   });
 
+  it("delivery: free_over is a positive whole amount, or null for no free delivery", () => {
+    const v = (free_over: unknown) => validateSetting("delivery", { free_over }).ok;
+    expect(v(null)).toBe(true);
+    expect(v(5000)).toBe(true);
+    for (const bad of [0, -1, 99.5, "5000", undefined]) expect(v(bad)).toBe(false);
+  });
+
   it("couriers: https tracking templates with {tracking_number}, known slugs only", () => {
     const ok = "https://track.example.test/p?id={tracking_number}";
     const v = (templates: object) =>

@@ -12,14 +12,18 @@ import type IntegrationsModuleService from "../../../../modules/integrations/ser
 
 type Option = {
   type?: { code?: string } | null;
-  prices?: { amount: number; currency_code: string; price_rules?: unknown[] }[];
+  prices?: { amount: number; currency_code: string; price_rules?: unknown[] | null }[];
 };
 
 /**
- * GET /store/settings/storefront → {storefront: {delivery: {inside_dhaka, outside_dhaka, pickup}}}
- * so the product page can show delivery charges before a cart exists. Read live from the seeded
- * shipping options (by type code), so a fee changed in the admin shows here too; null when an
- * option is missing. Storefront cache tag: `settings`.
+ * GET /store/settings/storefront → {storefront: {delivery: {inside_dhaka, outside_dhaka, pickup,
+ * free_over}}} so the product page can show delivery charges before a cart exists. Read live from
+ * the seeded shipping options (by type code), so a fee changed in the admin shows here too; null
+ * when an option is missing. Storefront cache tag: `settings`.
+ *
+ * `delivery.free_over` (issue 964): home delivery is free for a cart of at least this many taka,
+ * from the `delivery` setting (admin Business & legal → Delivery). null = no free delivery: the
+ * storefront then says nothing about it.
  *
  * `analytics.ga4_measurement_id` (#549): the GA4 id from the `ga4` integration (admin Business &
  * legal → Integrations), or null. Only that public id is read; no other connector value is exposed.
@@ -36,12 +40,16 @@ type Option = {
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "shipping_option",
-    fields: ["type.code", "prices.amount", "prices.currency_code"],
+    fields: ["type.code", "prices.amount", "prices.currency_code", "prices.price_rules.attribute"],
     filters: {},
   });
   const amount = (code: string) => {
     const option = (data as Option[]).find((o) => o.type?.code === code);
-    const price = option?.prices?.find((p) => p.currency_code === CURRENCY);
+    // The plain fee: the price with no rule (the region's copy and the free-delivery price of
+    // issue 964 carry rules).
+    const price = option?.prices?.find(
+      (p) => p.currency_code === CURRENCY && !p.price_rules?.length,
+    );
     return price ? Number(price.amount) : null;
   };
   const ga4 = await req.scope.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE).getRow("ga4");
@@ -52,6 +60,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     vat_rate_pct?: number;
     prices_include_tax?: boolean;
   } | null;
+  const delivery = (await settings.getSetting("delivery")) as { free_over?: number | null } | null;
   res.json({
     storefront: {
       analytics: { ga4_measurement_id: ga4?.settings?.measurement_id ?? null },
@@ -65,6 +74,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         inside_dhaka: amount(DELIVERY_DHAKA),
         outside_dhaka: amount(DELIVERY_OUTSIDE),
         pickup: amount(STORE_PICKUP),
+        free_over: delivery?.free_over ?? null,
       },
     },
   });

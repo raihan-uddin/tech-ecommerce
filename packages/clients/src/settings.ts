@@ -125,6 +125,14 @@ export const taxSettingsSchema = z.strictObject({
   prices_include_tax: z.boolean(),
 });
 
+/**
+ * Free home delivery (issue 964): a cart whose items total at least `free_over` whole taka pays
+ * no delivery fee. null = no free delivery. Store pickup is free either way.
+ */
+export const deliverySettingsSchema = z.strictObject({
+  free_over: z.number().int().min(1).max(10_000_000).nullable(),
+});
+
 /** Staff addresses that get the new-order alert. */
 export const orderAlertsSettingsSchema = z.strictObject({
   emails: z.array(z.email()).max(10),
@@ -205,6 +213,7 @@ export const SETTINGS_SCHEMAS = {
   demand: demandSettingsSchema,
   checkout: checkoutSettingsSchema,
   tax: taxSettingsSchema,
+  delivery: deliverySettingsSchema,
   order_alerts: orderAlertsSettingsSchema,
   couriers: couriersSettingsSchema,
   theme: themeSettingsSchema,
@@ -280,6 +289,8 @@ export function defaultSettings(client: Client): ShopSettings {
       },
     },
     tax: { vat_rate_pct: tax.vatRatePct, prices_include_tax: tax.pricesIncludeTax },
+    // Off until the shop enters an amount in admin (owner, issue 964): never seeded.
+    delivery: { free_over: null },
     order_alerts: { emails: contact.email ? [contact.email] : [] },
     couriers: { tracking_url_templates: {} },
     theme: defaultTheme(client),

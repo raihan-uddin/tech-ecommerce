@@ -30,7 +30,9 @@ import {
   parseEmails,
   setPath,
   settingsAccess,
+  deliveryErrors,
   DEMAND_DEFAULT,
+  freeOverValue,
   STOCK_DEFAULT,
   stockErrors,
   taxErrors,
@@ -42,6 +44,7 @@ import {
   trackableCouriers,
   type Couriers,
   type BusinessSettings,
+  type DeliverySettings,
   type DemandSettings,
   type IntegrationField,
   type OrderAlerts,
@@ -780,6 +783,103 @@ function TaxSection() {
 }
 
 /**
+ * Free home delivery (issue 964): optional. An empty field means no free delivery, and the website
+ * then says nothing about it; an amount makes home delivery free for carts of at least that much.
+ */
+function DeliverySection({ canEdit }: { canEdit: boolean }) {
+  const { t } = useLang();
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["settings", "delivery"],
+    queryFn: () => apiGet<{ value: DeliverySettings | null }>("/admin/settings/delivery"),
+  });
+  const saved = q.data?.value ?? { free_over: null };
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (q.data) setText(String(q.data.value?.free_over ?? ""));
+  }, [q.data]);
+  const value = freeOverValue(text);
+  const changed = !!q.data && !same(value, saved);
+  useUnsaved("delivery", changed);
+  const errors = deliveryErrors(value);
+  const save = useMutation({
+    mutationFn: () => apiPost("/admin/settings/delivery", { value }),
+    onSuccess: () => {
+      toast.success(t({ en: "Free delivery saved", bn: "ফ্রি ডেলিভারি সেভ হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["settings", "delivery"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "Free home delivery", bn: "ফ্রি হোম ডেলিভারি" }}
+        help={{
+          en: "Optional. Orders of this amount or more pay no delivery charge, inside and outside Dhaka. Store pickup is always free. The delivery charges themselves are under Settings → Locations & Shipping.",
+          bn: "ঐচ্ছিক। এই পরিমাণ বা তার বেশি অর্ডারে ডেলিভারি চার্জ লাগে না, ঢাকার ভেতরে ও বাইরে। শোরুম থেকে পিকআপ সবসময় ফ্রি। ডেলিভারি চার্জ বদলাতে Settings → Locations & Shipping-এ যান।",
+        }}
+        langSwitch={false}
+        level="h2"
+      />
+      {q.isError ? (
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
+      ) : (
+        <div className="flex flex-col gap-y-3 px-6 py-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="flex flex-col gap-y-1">
+              <Label htmlFor="free_over">
+                {t({
+                  en: "Free delivery on orders from (৳)",
+                  bn: "যত টাকার অর্ডার থেকে ডেলিভারি ফ্রি (৳)",
+                })}
+              </Label>
+              <Input
+                id="free_over"
+                type="number"
+                min={1}
+                step={1}
+                className="w-40"
+                value={text}
+                disabled={!canEdit}
+                aria-invalid={!!errors.free_over}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </div>
+            {canEdit && (
+              <Button
+                size="small"
+                disabled={Object.keys(errors).length > 0 || !changed}
+                isLoading={save.isPending}
+                onClick={() => save.mutate()}
+              >
+                {t({ en: "Save", bn: "সেভ করুন" })}
+              </Button>
+            )}
+          </div>
+          {errors.free_over ? (
+            <Text size="xsmall" className="text-ui-fg-error">
+              {t(errors.free_over)}
+            </Text>
+          ) : (
+            <Help
+              {...(value.free_over === null
+                ? {
+                    en: "Empty: no free delivery. Every home delivery pays the charge, and the website does not mention free delivery.",
+                    bn: "খালি: ফ্রি ডেলিভারি নেই। সব হোম ডেলিভারিতে চার্জ লাগবে, আর ওয়েবসাইটে ফ্রি ডেলিভারির কথা থাকবে না।",
+                  }
+                : {
+                    en: `Orders of ৳${value.free_over} or more: free home delivery. Clear the field to switch it off.`,
+                    bn: `৳${value.free_over} বা তার বেশি অর্ডারে হোম ডেলিভারি ফ্রি। বন্ধ করতে ঘরটি খালি করুন।`,
+                  })}
+            />
+          )}
+        </div>
+      )}
+    </Container>
+  );
+}
+
+/**
  * Stock and out-of-stock settings (#314, #323): the low-stock threshold (`stock`) and the two
  * customer forms on out-of-stock products (`demand`). Each has its own Save; both are audited
  * and reach the website at once.
@@ -1269,6 +1369,11 @@ const BusinessSettingsPage = () => {
       content: settingsView && <StockSection canEdit={access.edit} />,
     },
     { key: "tax", label: { en: "VAT", bn: "ভ্যাট" }, content: access.tax && <TaxSection /> },
+    {
+      key: "delivery",
+      label: { en: "Delivery", bn: "ডেলিভারি" },
+      content: settingsView && <DeliverySection canEdit={access.edit} />,
+    },
     {
       key: "couriers",
       label: { en: "Couriers", bn: "কুরিয়ার" },

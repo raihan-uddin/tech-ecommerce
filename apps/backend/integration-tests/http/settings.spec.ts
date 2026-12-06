@@ -91,6 +91,7 @@ medusaIntegrationTestRunner({
             "demand",
             "checkout",
             "tax",
+            "delivery",
             "order_alerts",
             "couriers",
             "theme",
@@ -137,6 +138,7 @@ medusaIntegrationTestRunner({
               inside_dhaka: delivery.insideDhaka,
               outside_dhaka: delivery.outsideDhaka,
               pickup: 0,
+              free_over: null,
             },
           },
         });
