@@ -1,0 +1,512 @@
+import { Breadcrumb, cx, formatNumber, formatPrice, Pagination, StockBadge } from "@technova/ui";
+import type { Metadata } from "next";
+import type { Locale } from "next-intl";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { FaqItems } from "../../../../components/category/CategorySupplement.tsx";
+import { localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
+import { routing } from "../../../../i18n/routing.ts";
+import { categoryFaqs } from "../../../../lib/catalog/category-bottom.ts";
+import { descendantIds, href, pricesUpdatedBucket } from "../../../../lib/catalog/categories.ts";
+import { facetGroups } from "../../../../lib/catalog/facet-groups.ts";
+import { filterEntries, hasFilters, parseFilters } from "../../../../lib/catalog/filters.ts";
+import { DEFAULT_STATE, parseListing } from "../../../../lib/catalog/listing.ts";
+import {
+  findPriceListCategory,
+  hasPricedProduct,
+  monthYearLabel,
+  PRICE_LIST_ROWS,
+  priceListAnswer,
+  priceListChips,
+  priceListItemList,
+  priceListPicks,
+  priceStats,
+} from "../../../../lib/catalog/price-list.ts";
+import { listCategories } from "../../../../lib/data/categories.ts";
+import { getCategoryMeta, listBrands } from "../../../../lib/data/facets.ts";
+import { priceListPath } from "../../../../lib/routes.ts";
+import { listCategory, listCategoryCards } from "../../../../lib/search.ts";
+import { socialMetadata } from "../../../../lib/seo-metadata.ts";
+import { site, siteUrl } from "../../../../lib/site.ts";
+import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
+
+// Price list /price-list/{category} (technical-seo-spec §2-§4; T-09 198:9056, T48 171:5319,
+// M28 137:1793): a server-rendered table of the category's products, cheapest first, with real
+// facet chips as plain links. Not shown, because the catalogue has nothing behind them: the
+// "Checked by …" reviewer line, a time of day on the stamp, price-band chips and "Best for …"
+// picks (lib/catalog/price-list.ts). The page reads the query string, so it is rendered per
+// request: the month in the heading is always the current month in Bangladesh time.
+
+const focusRing =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+
+type Props = PageProps<"/[locale]/price-list/[category]">;
+
+// One load per request, shared by generateMetadata and the page (as on the category page).
+const loadPriceList = cache(async (locale: Locale, key: string) => {
+  const [handle, query] = JSON.parse(key) as [string, Awaited<Props["searchParams"]>];
+  const parsed = parseListing(query);
+  const categories = await listCategories();
+  const found = findPriceListCategory(categories, handle, locale);
+  if (!parsed || !found) notFound();
+  const { node } = found;
+  const categoryIds = descendantIds(categories, node.id);
+  const [all, { facets: definitions, pricesUpdatedAt }, brands] = await Promise.all([
+    listCategoryCards(categoryIds),
+    getCategoryMeta(node.handle),
+    listBrands(),
+  ]);
+  // No priced product: no price list.
+  if (!hasPricedProduct(all.map((p) => p.card))) notFound();
+  // Only the page number is read from the listing state: the table is always cheapest first.
+  const state = { ...DEFAULT_STATE, page: parsed.page, sort: "price_asc" as const };
+  const { brands: brandFilter, attrs } = parseFilters(
+    query,
+    definitions.map((d) => d.key),
+  );
+  const asked = { brands: brandFilter, attrs };
+  const listing = await listCategory({
+    handle: node.handle,
+    categoryIds,
+    state: { ...state, limit: PRICE_LIST_ROWS },
+    filters: asked,
+    attrKeys: definitions.map((d) => d.key),
+    numericAttrs: new Set(definitions.filter((d) => d.type === "number").map((d) => d.key)),
+  });
+  if (state.page > listing.totalPages) notFound();
+  // Without the index a spec filter in the URL was not applied: it is not a filter here.
+  const filters = listing.indexed ? asked : { ...asked, attrs: {} };
+  return {
+    locale,
+    page: state.page,
+    filters,
+    definitions,
+    brands,
+    pricesUpdatedAt,
+    all,
+    listing,
+    metadata: categories.find((c) => c.id === node.id)!.metadata,
+    path: priceListPath(node.handle),
+    ...found,
+  };
+});
+
+async function load(params: Props["params"], searchParams: Props["searchParams"]) {
+  const [{ locale, category }, query] = await Promise.all([params, searchParams]);
+  return loadPriceList(locale as Locale, JSON.stringify([category, query]));
+}
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const { locale, node, page, filters, all, path } = await load(params, searchParams);
+  const [t, tCategory] = await Promise.all([
+    getTranslations({ locale, namespace: "priceList" }),
+    getTranslations({ locale, namespace: "category" }),
+  ]);
+  const month = monthYearLabel(new Date(), locale);
+  const title = t("title", { category: node.name, month });
+  const description = t("metaDescription", {
+    category: node.name,
+    month,
+    store: site.name,
+    count: tCategory("count", { count: all.length, n: formatNumber(all.length) }),
+  });
+  // Self-canonical, `?page=n` included (§3); a filter chip makes the page noindex,follow (§5).
+  const noindex = hasFilters(filters);
+  const canonicalQuery = page > 1 ? `page=${page}` : "";
+  const origin = siteUrl();
+  return {
+    title,
+    description,
+    alternates: pageAlternates(
+      path,
+      locale,
+      origin,
+      noindex ? [] : routing.locales,
+      canonicalQuery,
+    ),
+    ...socialMetadata({
+      locale,
+      title,
+      description,
+      url: localeUrl(path, locale, origin) + (canonicalQuery ? `?${canonicalQuery}` : ""),
+      siteName: site.name,
+    }),
+    ...(noindex ? { robots: { index: false, follow: true } } : {}),
+  };
+}
+
+function jsonLd(data: unknown) {
+  return (
+    <script
+      type="application/ld+json"
+      // JSON.stringify output with "<" escaped cannot close the script element.
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }}
+    />
+  );
+}
+
+export default async function PriceListPage({ params, searchParams }: Props) {
+  const {
+    locale,
+    node,
+    parent,
+    page,
+    filters,
+    definitions,
+    brands,
+    pricesUpdatedAt,
+    all,
+    listing,
+    metadata,
+    path,
+  } = await load(params, searchParams);
+  setRequestLocale(locale);
+  const [t, tCategory, tCommon, tProduct, tFilters] = await Promise.all([
+    getTranslations({ locale, namespace: "priceList" }),
+    getTranslations({ locale, namespace: "category" }),
+    getTranslations({ locale, namespace: "common" }),
+    getTranslations({ locale, namespace: "product" }),
+    getTranslations({ locale, namespace: "filters" }),
+  ]);
+  const origin = siteUrl();
+  const basePath = href(path, locale);
+  const month = monthYearLabel(new Date(), locale);
+  const crumbName = t("crumb", { category: node.name });
+  const crumbs = [
+    { name: tCommon("home"), path: "/" },
+    ...(parent ? [{ name: parent.name, path: parent.path }] : []),
+    { name: node.name, path: node.path },
+    { name: crumbName, path },
+  ];
+
+  // The same real "prices updated" day as the category page (Dhaka calendar days, issue 976).
+  const bucket = pricesUpdatedBucket(pricesUpdatedAt);
+  const updatedLabel = bucket
+    ? bucket.kind === "today"
+      ? tCategory("pricesUpdatedToday")
+      : bucket.kind === "yesterday"
+        ? tCategory("pricesUpdatedYesterday")
+        : tCategory("pricesUpdatedDaysAgo", { n: formatNumber(bucket.days) })
+    : null;
+
+  const money = (amount: number, perMetre: boolean) =>
+    perMetre ? `${formatPrice(amount)} ${tProduct("perMetre")}` : formatPrice(amount);
+  // Quick answer: the shop's own text when written, else worked out from the prices.
+  const stats = priceStats(all.map((p) => p.card));
+  const answer =
+    priceListAnswer(metadata, locale) ||
+    (stats
+      ? stats.count === 1
+        ? t("answerOne", {
+            category: node.name,
+            store: site.name,
+            price: money(stats.min, stats.perMetre),
+          })
+        : stats.min === stats.max
+          ? t("answerSame", {
+              category: node.name,
+              store: site.name,
+              n: formatNumber(stats.count),
+              price: money(stats.min, stats.perMetre),
+            })
+          : t("answerRange", {
+              category: node.name,
+              store: site.name,
+              min: formatPrice(stats.min),
+              max: money(stats.max, stats.perMetre),
+              typical: money(stats.typical, stats.perMetre),
+              n: formatNumber(stats.count),
+            })
+      : "");
+
+  const chips = priceListChips(
+    facetGroups({
+      facets: listing.facets,
+      definitions,
+      brands,
+      filters,
+      locale,
+      labels: { brand: tFilters("brand"), yes: tFilters("yes"), no: tFilters("no") },
+    }),
+    definitions,
+  );
+  const filtered = hasFilters(filters);
+  const chipClass = (active: boolean) =>
+    cx(
+      "tap-target inline-flex h-7 items-center rounded-full border px-3 text-caption font-semibold whitespace-nowrap",
+      focusRing,
+      active
+        ? "border-brand-primary bg-brand-primary text-brand-on-primary"
+        : "border-line-default bg-surface-card text-fg-primary hover:border-brand-primary",
+    );
+
+  const brandName = new Map(brands.map((b) => [b.handle, b.name]));
+  const picks = priceListPicks(all.map((p) => ({ ...p.card, brand: p.brand })));
+  const faqs = categoryFaqs(metadata, locale);
+  const stockLabel = {
+    in_stock: tProduct("inStock"),
+    low_stock: t("lowStock"),
+    out_of_stock: tProduct("outOfStock"),
+  };
+  const th = "px-3 py-3 lg:px-5 text-start text-caption font-semibold text-fg-secondary";
+
+  return (
+    <main id="main" className="mx-auto flex max-w-page flex-col gap-3.5 px-gutter py-4 md:gap-8">
+      {jsonLd(breadcrumbListJsonLd(crumbs, locale, origin))}
+      {jsonLd(priceListItemList(listing.items, listing.from, listing.total, locale, origin))}
+
+      <Breadcrumb
+        className="max-md:hidden"
+        label={tCategory("breadcrumb")}
+        items={crumbs.map((c, i) =>
+          i === crumbs.length - 1
+            ? { label: c.name }
+            : { label: c.name, href: href(c.path, locale) },
+        )}
+      />
+
+      <header className="flex flex-col gap-3">
+        <h1 className="text-h4 font-extrabold text-fg-primary md:text-lead md:font-extrabold">
+          {t("title", { category: node.name, month })}
+        </h1>
+        <div className="flex flex-wrap items-center gap-3">
+          {updatedLabel ? (
+            <span
+              data-testid="prices-updated-pill"
+              className="inline-flex h-7 items-center gap-1.5 rounded-full bg-status-success-soft px-3 text-caption font-semibold text-status-success-text"
+            >
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-status-success" />
+              <span>{updatedLabel}</span>
+            </span>
+          ) : null}
+          <p className="text-body-sm text-fg-secondary">
+            {tCategory("count", { count: all.length, n: formatNumber(all.length) })}
+          </p>
+        </div>
+      </header>
+
+      {answer ? (
+        <section
+          aria-labelledby="price-list-answer"
+          data-testid="price-list-answer"
+          className="flex flex-col gap-1.5 rounded-tile bg-brand-primary-soft p-3.5 md:gap-2 md:rounded-2xl md:p-6"
+        >
+          <h2 id="price-list-answer" className="text-body-sm font-bold text-brand-primary-text">
+            {t("quickAnswer")}
+          </h2>
+          <p className="text-body text-fg-primary md:text-body-lg">{answer}</p>
+        </section>
+      ) : null}
+
+      {chips.length ? (
+        <nav aria-label={t("chips")}>
+          <ul className="flex gap-2 max-md:-mx-gutter max-md:-my-2 max-md:overflow-x-auto max-md:px-gutter max-md:py-2 md:flex-wrap md:gap-2.5">
+            <li className="shrink-0">
+              <a
+                href={basePath}
+                aria-current={filtered ? undefined : "true"}
+                className={chipClass(!filtered)}
+              >
+                {t("all", { n: formatNumber(all.length) })}
+              </a>
+            </li>
+            {chips.map((chip) => (
+              <li key={`${chip.param}=${chip.value}`} className="shrink-0">
+                <a
+                  // One chip at a time: an active chip links back to the whole list.
+                  href={
+                    chip.active
+                      ? basePath
+                      : `${basePath}?${new URLSearchParams([[chip.param, chip.value]])}`
+                  }
+                  aria-current={chip.active ? "true" : undefined}
+                  className={chipClass(chip.active)}
+                >
+                  {chip.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : null}
+
+      {listing.items.length ? (
+        <div className="overflow-hidden rounded-tile border border-line-default bg-surface-card md:rounded-2xl">
+          <table data-testid="price-list-table" className="w-full border-collapse text-start">
+            <caption className="sr-only">{t("caption", { category: node.name })}</caption>
+            <thead className="bg-surface-page max-md:sr-only">
+              <tr>
+                <th scope="col" className={cx(th, "w-12")}>
+                  {t("colNumber")}
+                </th>
+                <th scope="col" className={th}>
+                  {t("colModel")}
+                </th>
+                <th scope="col" className={th}>
+                  {t("colSpecs")}
+                </th>
+                <th scope="col" className={th}>
+                  {t("colPrice")}
+                </th>
+                <th scope="col" className={th}>
+                  {t("colStatus")}
+                </th>
+                <th scope="col" className={th}>
+                  <span className="sr-only">{t("colView")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {listing.items.map((p, i) => {
+                const specs = p.specs.join(" · ");
+                const status = p.stock ? stockLabel[p.stock] : "";
+                return (
+                  <tr
+                    key={p.id}
+                    className="border-line-default max-md:border-b max-md:last:border-b-0 md:even:bg-surface-page"
+                  >
+                    <td className="px-3 py-3.5 lg:px-5 text-body text-fg-primary tabular-nums max-md:hidden">
+                      {formatNumber(listing.from + i)}
+                    </td>
+                    <th
+                      scope="row"
+                      className="px-3.5 py-3 text-start font-normal md:px-3 md:py-3.5 lg:px-5"
+                    >
+                      <a
+                        href={href(p.path, locale)}
+                        className={cx(
+                          "rounded-xs text-body-sm font-semibold text-fg-primary hover:underline md:text-body",
+                          focusRing,
+                        )}
+                      >
+                        {p.title}
+                      </a>
+                      {/* Phones (M28 137:1821): specs and status sit under the model. */}
+                      {specs || status ? (
+                        <span
+                          className={cx(
+                            "mt-0.5 block text-caption md:hidden",
+                            p.stock && p.stock !== "in_stock"
+                              ? "text-status-warning-text"
+                              : "text-fg-secondary",
+                          )}
+                        >
+                          {[specs, status].filter(Boolean).join(" · ")}
+                        </span>
+                      ) : null}
+                    </th>
+                    <td className="px-3 py-3.5 lg:px-5 text-body text-fg-primary max-md:hidden">
+                      {specs}
+                    </td>
+                    <td className="px-3.5 py-3 text-end whitespace-nowrap md:px-3 md:py-3.5 lg:px-5 md:text-start">
+                      {p.price === null ? (
+                        <span className="text-body-sm text-fg-secondary">
+                          {tProduct("callForPrice")}
+                        </span>
+                      ) : (
+                        <span className="text-body font-bold text-brand-accent-text md:font-semibold">
+                          {formatPrice(p.price)}
+                          {p.perMetre ? (
+                            <span className="text-caption font-normal text-fg-secondary">
+                              {" "}
+                              {tProduct("perMetre")}
+                            </span>
+                          ) : null}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3.5 lg:px-5 max-md:hidden">
+                      {p.stock ? (
+                        <StockBadge state={p.stock} variant="chip" className="whitespace-nowrap">
+                          {status}
+                        </StockBadge>
+                      ) : null}
+                    </td>
+                    <td className="px-3 py-3.5 lg:px-5 max-md:hidden">
+                      <a
+                        href={href(p.path, locale)}
+                        aria-label={t("viewFor", { title: p.title })}
+                        className={cx(
+                          "tap-target inline-flex items-center gap-1 rounded-xs text-body-sm font-semibold whitespace-nowrap text-brand-primary-text hover:underline",
+                          focusRing,
+                        )}
+                      >
+                        <span>{t("view")}</span>
+                        <span aria-hidden="true">→</span>
+                      </a>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="text-fg-secondary">{tCategory("emptyFiltered")}</p>
+      )}
+
+      <Pagination
+        page={page}
+        totalPages={listing.totalPages}
+        basePath={basePath}
+        query={new URLSearchParams(filterEntries(filters)).toString()}
+        label={tCategory("pagination")}
+        previousLabel={tCategory("previous")}
+        nextLabel={tCategory("next")}
+        pageLabel={tCategory("page")}
+        className="self-start"
+      />
+
+      {picks.length ? (
+        <section aria-labelledby="price-list-picks" className="flex flex-col gap-4 md:gap-8">
+          <h2 id="price-list-picks" className="text-h3 font-bold text-fg-primary md:text-h2">
+            {t("picksHeading", { category: node.name, month })}
+          </h2>
+          <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            {picks.map((pick) => (
+              <li
+                key={pick.path}
+                data-testid="price-list-pick"
+                className="flex flex-col gap-1.5 rounded-2xl border border-line-default bg-surface-card p-5"
+              >
+                <span className="text-body-sm font-semibold text-brand-primary-text">
+                  {pick.kind === "brand"
+                    ? t("pickBrand", { brand: brandName.get(pick.brand!) ?? pick.brand! })
+                    : t("pickCheapest")}
+                </span>
+                <a
+                  href={href(pick.path, locale)}
+                  className={cx(
+                    "rounded-xs text-body-lg font-bold text-fg-primary hover:underline",
+                    focusRing,
+                  )}
+                >
+                  {pick.title}
+                </a>
+                <span className="text-body-sm text-fg-secondary">
+                  {money(pick.price, pick.perMetre)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {faqs.length ? (
+        <section
+          aria-labelledby="price-list-faq"
+          data-testid="price-list-faq"
+          className="flex flex-col gap-4 md:gap-8"
+        >
+          <h2 id="price-list-faq" className="text-h3 font-bold text-fg-primary md:text-h2">
+            {t("faqHeading", { category: node.name })}
+          </h2>
+          <div className="overflow-hidden rounded-tile border border-line-default bg-surface-card md:rounded-2xl [&>details:first-child]:border-t-0">
+            <FaqItems items={faqs} />
+          </div>
+        </section>
+      ) : null}
+    </main>
+  );
+}

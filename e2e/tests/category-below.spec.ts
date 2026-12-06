@@ -10,7 +10,7 @@ const COPY = {
     more: "Read more",
     less: "Show less",
     price: "CCTV Camera prices in Bangladesh",
-    viewAll: "View all 30 products",
+    viewAll: "Full price list",
     faq: "CCTV Camera questions",
     question: "What does this category list?",
     answer: "The products shown on this page",
@@ -25,7 +25,7 @@ const COPY = {
     more: "আরও পড়ুন",
     less: "কম দেখুন",
     price: "সিসিটিভি ক্যামেরা-এর দামের তালিকা",
-    viewAll: "সব 30টি পণ্য দেখুন",
+    viewAll: "সম্পূর্ণ দামের তালিকা",
     faq: "সিসিটিভি ক্যামেরা নিয়ে প্রশ্ন",
     question: "এই ক্যাটাগরিতে কী থাকে?",
     answer: "এই পাতায় যে পণ্যগুলো আছে",
@@ -68,7 +68,7 @@ for (const prefix of ["", "/bn"] as const) {
     await expect(first).toContainText("৳1,500");
     await expect(first).toHaveAttribute("href", `${prefix}/dahua-ipc2100-2mp`);
     const viewAll = prices.getByRole("link", { name: copy.viewAll });
-    await expect(viewAll).toHaveAttribute("href", `${prefix}/cctv-camera?sort=price_asc`);
+    await expect(viewAll).toHaveAttribute("href", `${prefix}/price-list/cctv-camera`);
 
     const faq = page.getByTestId("category-faq");
     await expect(faq.getByRole("heading", { level: 2 })).toHaveText(copy.faq);
@@ -117,7 +117,7 @@ for (const prefix of ["", "/bn"] as const) {
     await expect(prices.getByRole("listitem")).toHaveCount(10);
     await expect(prices.getByRole("link", { name: copy.viewAll })).toHaveAttribute(
       "href",
-      `${prefix}/cctv-camera/ip-camera?sort=price_asc`,
+      `${prefix}/price-list/ip-camera`,
     );
   });
 
@@ -135,7 +135,11 @@ for (const prefix of ["", "/bn"] as const) {
     const prices = page.getByTestId("category-prices");
     await expect(prices.getByRole("heading", { level: 2 })).toHaveText(copy.landingPrice);
     await expect(prices.getByRole("listitem")).toHaveCount(6);
-    await expect(prices.getByRole("link", { name: copy.viewAll })).toHaveCount(0);
+    // The full list opens with this page's brand applied.
+    await expect(prices.getByRole("link", { name: copy.viewAll })).toHaveAttribute(
+      "href",
+      `${prefix}/price-list/cctv-camera?brand=dahua`,
+    );
     await expect(prices.getByRole("link").first()).toContainText("Dahua IPC2100-2MP IP Camera");
   });
 }

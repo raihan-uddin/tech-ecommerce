@@ -53,6 +53,9 @@ const tree: [string, string, string | null, Record<string, unknown> | null][] = 
       name_bn: "রেকর্ডার (NVR / DVR)",
       // EN-only note to verify Bangla never falls back to English (issue 976).
       note: "Sample English-only category note",
+      // The shop's own price-list quick answer (issue 167), English only: /bn shows the
+      // generated one.
+      price_list_answer: "Sample quick answer written by the shop for the mock store.",
     },
   ],
   ["nvr", "NVR", "recorder", { icon: "rack", featured: true }],

@@ -589,8 +589,8 @@ test("Bangla listing: Bangla UI, Latin digits", async ({ page }) => {
 });
 
 // Issue 976 (T-02 198:1879): category note chip (locale-specific), real "Prices updated" pill
-// (hidden when >30 days or unknown), and jump link to the price table below the grid.
-test("desktop: category note chip per locale, Prices updated pill and jump link to price table", async ({
+// (hidden when >30 days or unknown), and the link to the full price list (issue 167).
+test("desktop: category note chip per locale, Prices updated pill and price list link", async ({
   page,
   isMobile,
 }) => {
@@ -604,16 +604,17 @@ test("desktop: category note chip per locale, Prices updated pill and jump link 
   );
   await expect(header.getByTestId("prices-updated-pill")).toHaveText("Prices updated today");
   const jump = header.getByTestId("price-list-link");
-  await expect(jump).toHaveAttribute("href", "#category-prices");
+  await expect(jump).toHaveAttribute("href", "/price-list/cctv-camera");
   await expect(jump).toContainText("See the full price list");
-  await jump.click();
-  await expect(page).toHaveURL(/#category-prices$/);
-  await expect(page.locator("#category-prices")).toBeInViewport();
 
   await page.goto("/bn/cctv-camera");
   await expect(page.getByTestId("category-note")).toHaveText("মক স্টোরের জন্য নমুনা ক্যাটাগরি নোট");
   await expect(page.getByTestId("prices-updated-pill")).toHaveText("আজ দাম আপডেট হয়েছে");
   await expect(page.getByTestId("price-list-link")).toContainText("সম্পূর্ণ দামের তালিকা দেখুন");
+  await expect(page.getByTestId("price-list-link")).toHaveAttribute(
+    "href",
+    "/bn/price-list/cctv-camera",
+  );
 
   // recorder: EN-only note (must NOT fall back to EN on /bn), updated 3 days ago (Latin digits).
   await page.goto("/recorder");

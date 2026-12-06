@@ -15,7 +15,7 @@ import {
   type IndexResult,
   type ListingFilters,
 } from "./catalog/meili.ts";
-import { toCardProduct, type ProductRecord } from "./catalog/products.ts";
+import { toCardProduct, type CardProduct, type ProductRecord } from "./catalog/products.ts";
 import { listProducts, searchProductsByText } from "./data/products.ts";
 import { SAFETY_REVALIDATE_SECONDS } from "./data/store.ts";
 import { tags } from "./data/tags.ts";
@@ -241,6 +241,18 @@ export async function listCategory(input: {
     ),
     indexed: false,
   };
+}
+
+/**
+ * Every product of the categories as a card, with its brand handle, from the Store API (cached,
+ * tag `listing`): the price list's price range and lowest-price picks need the whole category,
+ * which a paged index query does not give.
+ */
+export async function listCategoryCards(
+  categoryIds: string[],
+): Promise<{ card: CardProduct; brand?: string | null | undefined }[]> {
+  const products = await loadProducts(categoryIds, undefined, true);
+  return products.map((p) => ({ card: toCardProduct(p), brand: p.brand?.handle }));
 }
 
 /** A brand page (/brand/{handle}): every product of the brand, from the index or Medusa. */

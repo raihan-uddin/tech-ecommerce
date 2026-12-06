@@ -7,6 +7,30 @@ import { ReadMore } from "./ReadMore.tsx";
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
+/** The FAQ rows as closed disclosures: every answer is in the HTML. Also on the price list. */
+export function FaqItems({ items }: { items: { question: string; answer: string }[] }) {
+  return (
+    <>
+      {items.map((item, i) => (
+        <details key={`${i}:${item.question}`} className="group border-t border-line-default">
+          <summary
+            className={`flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-6 py-4 [&::-webkit-details-marker]:hidden ${focus}`}
+          >
+            <span className="text-body font-semibold text-fg-primary group-open:text-brand-primary-text">
+              {item.question}
+            </span>
+            <span aria-hidden className="relative size-5 shrink-0 text-fg-secondary">
+              <IconPlus size={20} className="group-open:hidden" />
+              <IconMinus size={20} className="hidden group-open:block" />
+            </span>
+          </summary>
+          <p className="px-6 pb-4 text-body text-fg-secondary">{item.answer}</p>
+        </details>
+      ))}
+    </>
+  );
+}
+
 export function CategorySupplement({
   bottom,
   prices,
@@ -91,22 +115,7 @@ export function CategorySupplement({
           <h2 id="category-faq-heading" className="px-6 py-4 text-h3 text-fg-primary">
             {faqs.heading}
           </h2>
-          {faqs.items.map((item, i) => (
-            <details key={`${i}:${item.question}`} className="group border-t border-line-default">
-              <summary
-                className={`flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-6 py-4 [&::-webkit-details-marker]:hidden ${focus}`}
-              >
-                <span className="text-body font-semibold text-fg-primary group-open:text-brand-primary-text">
-                  {item.question}
-                </span>
-                <span aria-hidden className="relative size-5 shrink-0 text-fg-secondary">
-                  <IconPlus size={20} className="group-open:hidden" />
-                  <IconMinus size={20} className="hidden group-open:block" />
-                </span>
-              </summary>
-              <p className="px-6 pb-4 text-body text-fg-secondary">{item.answer}</p>
-            </details>
-          ))}
+          <FaqItems items={faqs.items} />
         </section>
       ) : null}
     </>
