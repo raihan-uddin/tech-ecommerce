@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, QueryContext } from "@medusajs/framework/utils";
 import { getStockState, type StockState } from "../stock-state";
 
 /**
@@ -25,8 +25,12 @@ export type SearchDocument = {
   category_paths: string[];
   /** Typed spec values by attribute key: enum/text → string, enum_multi → string[], number, boolean. */
   attrs: Record<string, string | string[] | number | boolean>;
-  /** Lowest base price (whole BDT) in the store currency; null when call for price or unpriced. */
+  /** Lowest of the variants' calculated prices (Medusa's own, as the Store API returns them for the store's region); null when call for price or unpriced. */
   price: number | null;
+  /** That variant's original amount when it is above `price` (on sale); absent otherwise. */
+  compare_at?: number;
+  /** `metadata.needs_photo`: the card shows the placeholder, whatever the thumbnail. */
+  needs_photo: boolean;
   call_for_price: boolean;
   stock_state: StockState;
   in_stock: boolean;
@@ -99,6 +103,9 @@ export function attrValue(v: AttrValue): string | string[] | number | boolean | 
   }
 }
 
+/** Medusa's calculated price for a variant in the store's region and currency. */
+type CalculatedPrice = { calculated_amount?: unknown; original_amount?: unknown };
+
 type ProductRow = {
   id: string;
   handle: string;
@@ -112,7 +119,7 @@ type ProductRow = {
   attribute_values?: AttrValue[];
   variants?: {
     id?: string;
-    prices?: { amount?: unknown; currency_code?: string; price_list_id?: string | null }[];
+    calculated_price?: CalculatedPrice | null;
     price_info?: { call_for_price?: boolean | null } | null;
   }[];
 };
@@ -135,9 +142,6 @@ const PRODUCT_FIELDS = [
   "attribute_values.attribute.key",
   "attribute_values.attribute.type",
   "variants.id",
-  "variants.prices.amount",
-  "variants.prices.currency_code",
-  "variants.prices.price_list_id",
   "variants.price_info.call_for_price",
 ];
 
@@ -167,6 +171,34 @@ export function warrantyMonths(
   return months > 0 ? months : null;
 }
 
+/** `metadata.needs_photo`, as the storefront's `productPhoto` reads it. */
+export function needsPhoto(metadata: Record<string, unknown> | null | undefined): boolean {
+  return metadata?.needs_photo === true;
+}
+
+/**
+ * The card's price and former price from Medusa's calculated prices, by the storefront's rule
+ * (`toCardProduct`): the variant with the lowest calculated amount; `compareAt` is its original
+ * amount when that is higher. Which price applies (sales, dates, rules) is Medusa's decision
+ * alone. Null price: no variant has a price.
+ */
+export function cardPrice(
+  variants: { calculated_price?: CalculatedPrice | null }[] | null | undefined,
+): { price: number | null; compareAt?: number } {
+  let best: { price: number; original: number } | undefined;
+  for (const v of variants ?? []) {
+    const c = v.calculated_price;
+    if (c?.calculated_amount === null || c?.calculated_amount === undefined) continue;
+    const price = Number(c.calculated_amount);
+    if (!Number.isFinite(price) || (best && best.price <= price)) continue;
+    best = { price, original: Number(c.original_amount) };
+  }
+  if (!best) return { price: null };
+  return best.original > best.price
+    ? { price: best.price, compareAt: best.original }
+    : { price: best.price };
+}
+
 /** The variant a card can add without asking: the only one. Several variants: none. */
 export function soleVariantId(variants: { id?: string }[] | null | undefined): string | undefined {
   return variants?.length === 1 ? variants[0]!.id : undefined;
@@ -177,11 +209,25 @@ export function hasOptions(variants: unknown[] | null | undefined): boolean {
   return (variants?.length ?? 0) > 1;
 }
 
-async function storeCurrency(container: MedusaContainer): Promise<string | null> {
+/**
+ * The pricing context of the storefront's Store API calls (`region_id` of the shop's region):
+ * the store's default region and its currency; without a default region, the store's default
+ * currency. Null when the store has neither: nothing can be priced.
+ */
+async function pricingContext(
+  container: MedusaContainer,
+): Promise<{ currency_code: string; region_id?: string } | null> {
   const [store] = await container
     .resolve(Modules.STORE)
     .listStores({}, { relations: ["supported_currencies"], take: 1 });
-  return store?.supported_currencies?.find((c) => c.is_default)?.currency_code ?? null;
+  if (store?.default_region_id) {
+    const [region] = await container
+      .resolve(Modules.REGION)
+      .listRegions({ id: store.default_region_id }, { take: 1 });
+    if (region) return { region_id: region.id, currency_code: region.currency_code };
+  }
+  const currency = store?.supported_currencies?.find((c) => c.is_default)?.currency_code;
+  return currency ? { currency_code: currency } : null;
 }
 
 /**
@@ -193,17 +239,19 @@ export async function buildSearchDocuments(
   ids?: string[],
 ): Promise<{ docs: SearchDocument[]; remove: string[] }> {
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
-  const [{ data: products }, { data: categories }, currency] = await Promise.all([
+  const pricing = await pricingContext(container);
+  const [{ data: products }, { data: categories }] = await Promise.all([
+    // Prices are Medusa's own calculation, as in the Store API (`calculated_price`).
     query.graph({
       entity: "product",
-      fields: PRODUCT_FIELDS,
+      fields: pricing ? [...PRODUCT_FIELDS, "variants.calculated_price.*"] : PRODUCT_FIELDS,
       filters: ids ? { id: ids } : {},
+      ...(pricing ? { context: { variants: { calculated_price: QueryContext(pricing) } } } : {}),
     }),
     query.graph({
       entity: "product_category",
       fields: ["id", "handle", "name", "parent_category_id", "metadata"],
     }),
-    storeCurrency(container),
   ]);
   const byId = new Map((categories as Category[]).map((c) => [c.id, c]));
   const published = (products as ProductRow[]).filter((p) => p.status === "published");
@@ -224,11 +272,7 @@ export async function buildSearchDocuments(
       if (key && value !== null) attrs[key] = value;
     }
     const callForPrice = (p.variants ?? []).some((v) => v.price_info?.call_for_price === true);
-    const amounts = (p.variants ?? [])
-      .flatMap((v) => v.prices ?? [])
-      .filter((pr) => !pr.price_list_id && (!currency || pr.currency_code === currency))
-      .map((pr) => Number(pr.amount))
-      .filter((n) => Number.isFinite(n));
+    const { price, compareAt } = cardPrice(p.variants);
     const s = stock[p.id]!.stock_state;
     const variantId = soleVariantId(p.variants);
     return {
@@ -247,7 +291,9 @@ export async function buildSearchDocuments(
       ),
       category_paths: lines.map((l) => l.map((c) => c.name).join(" > ")),
       attrs,
-      price: callForPrice || !amounts.length ? null : Math.min(...amounts),
+      price: callForPrice ? null : price,
+      ...(!callForPrice && compareAt ? { compare_at: compareAt } : {}),
+      needs_photo: needsPhoto(meta),
       call_for_price: callForPrice,
       stock_state: s,
       in_stock: s !== "out",
