@@ -32,8 +32,9 @@ interface DialogBaseProps {
   size?: "md" | "lg";
   /**
    * Modal only: below md the dialog fills the screen (inside the safe area) with no padding
-   * around its content, which is centred under the header. For the photo viewer. md and up are
-   * as without it.
+   * around its content, which is centred under the header. For the photo viewer. md and up: the
+   * same card, but its content may shrink to the card's height (give it `min-h-0`) instead of
+   * the card scrolling.
    */
   fullscreen?: boolean;
   className?: string;
@@ -159,7 +160,12 @@ export function Modal({
             }
           />
         )}
-        <div className={cx("text-body text-fg-secondary", fullscreen && "max-md:my-auto")}>
+        <div
+          className={cx(
+            "text-body text-fg-secondary",
+            fullscreen && "max-md:my-auto md:flex md:min-h-0 md:flex-col",
+          )}
+        >
           {children}
         </div>
         {footer ? <div className="flex flex-wrap justify-end gap-2.5">{footer}</div> : null}
