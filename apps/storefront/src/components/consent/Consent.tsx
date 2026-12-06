@@ -15,6 +15,7 @@ import {
   writeConsent,
   type ConsentChoice,
 } from "../../lib/consent.ts";
+import { clearRecentCookie } from "../../lib/recently-viewed.ts";
 import { site } from "../../lib/site.ts";
 
 type GtagWindow = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
@@ -117,7 +118,10 @@ export function Consent({
   const decide = (next: ConsentChoice) => {
     writeConsent(storage(), next);
     const w = window as GtagWindow;
-    if (next === "denied") w.gtag?.("consent", "update", { analytics_storage: "denied" });
+    if (next === "denied") {
+      w.gtag?.("consent", "update", { analytics_storage: "denied" });
+      document.cookie = clearRecentCookie(window.location.protocol === "https:");
+    }
     setReopened(false);
     window.dispatchEvent(new Event(CONSENT_EVENT));
   };

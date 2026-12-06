@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseRecentIds, pushRecentId, recentCookie } from "../src/lib/recently-viewed.ts";
+import {
+  clearRecentCookie,
+  parseRecentIds,
+  pushRecentId,
+  recentCookie,
+} from "../src/lib/recently-viewed.ts";
 
 describe("recently-viewed cookie helpers", () => {
   it("parses valid unique ids up to 5 and ignores malformed entries", () => {
@@ -40,5 +45,10 @@ describe("recently-viewed cookie helpers", () => {
     expect(recentCookie(undefined, "prod_2", false, true)).toBe(
       "tn_recent=; Path=/; SameSite=Lax; Secure; Max-Age=0",
     );
+  });
+
+  it("clearRecentCookie expires tn_recent on http and https", () => {
+    expect(clearRecentCookie(false)).toBe("tn_recent=; Path=/; SameSite=Lax; Max-Age=0");
+    expect(clearRecentCookie(true)).toBe("tn_recent=; Path=/; SameSite=Lax; Secure; Max-Age=0");
   });
 });
