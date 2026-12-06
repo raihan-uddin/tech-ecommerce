@@ -238,7 +238,10 @@
     "sortPriceDesc": "Price: high to low",
     "sortNewest": "Newest",
     "empty": "No products here yet.",
-    "emptyFiltered": "No products match. Clear the filter to see all products."
+    "emptyFiltered": "No products match. Clear the filter to see all products.",
+    "priceHeading": "{category} prices in Bangladesh",
+    "viewAllPrices": "View all {n} products",
+    "faqHeading": "{category} questions"
   },
   "days": {
     "mon": "Monday",
