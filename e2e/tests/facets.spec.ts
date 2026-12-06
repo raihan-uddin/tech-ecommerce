@@ -218,7 +218,7 @@ test("search page: title, category tabs with counts, 260 px sidebar, one sort, l
   await page.goto("/search?q=camera");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Search results for “camera”");
-  // Tabs: All, then each top-level category with results; the counts add up.
+  // Tabs: All, then each sub-category with results (issue 979); the counts add up.
   const tabs = main.getByRole("navigation", { name: "Category" });
   await expect(tabs.getByRole("link", { name: /^All \(\d+\)$/ })).toHaveAttribute(
     "aria-current",
@@ -268,11 +268,10 @@ test("search page: title, category tabs with counts, 260 px sidebar, one sort, l
     if (r.price) expect(r.price).toBe("24px");
   }
 
-  // A tab limits the results; the header's category select then shows that category.
-  const second = tabs.getByRole("link").nth(1);
-  const name = (await second.textContent())!.replace(/ \(\d+\)$/, "");
-  await second.click();
-  await expect(page).toHaveURL(/category=/);
+  // A tab limits the results. The header's category select offers top-level categories only
+  // (issue 979): it shows "All" for a sub-category, and the category itself for a top-level one.
+  await tabs.getByRole("link").nth(1).click();
+  await expect(page).toHaveURL(/category=ip-camera/);
   await expect(page).toHaveURL(/q=camera/);
   await expect(
     page.getByRole("navigation", { name: "Category" }).getByRole("link", { name: /^All \(\d+\)$/ }),
@@ -281,7 +280,9 @@ test("search page: title, category tabs with counts, 260 px sidebar, one sort, l
     .getByRole("banner")
     .getByRole("combobox", { name: /categor/i })
     .first();
-  await expect(select.locator("option:checked")).toHaveText(name);
+  await expect(select.locator("option:checked")).toHaveText("All");
+  await page.goto("/search?q=camera&category=cctv-camera");
+  await expect(select.locator("option:checked")).toHaveText("CCTV Camera");
 });
 
 test("search: brand facet on results; Bangla labels on /bn", async ({ page }) => {

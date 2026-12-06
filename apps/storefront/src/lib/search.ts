@@ -43,6 +43,14 @@ export interface ListingResult extends IndexResult {
   indexed: boolean;
 }
 
+export interface SearchResult extends ListingResult {
+  /**
+   * Store API fallback only: ids of the categories the matches are assigned to, whichever
+   * category is picked. The index gives counts per category instead (`facets`).
+   */
+  categoryIds?: string[];
+}
+
 /** The trimmed query from `?q=`, or "" (no search yet). */
 export function parseQuery(raw: string | string[] | undefined): string {
   const q = Array.isArray(raw) ? raw[0] : raw;
@@ -141,15 +149,15 @@ export async function lowestPrices(
 
 /**
  * /search results: Meilisearch with brand facets, else Medusa core `q`. `category` (the header's
- * category select) keeps the results to that category and the ones below it: by handle in the
- * index, by `ids` (the category and its descendants) in the fallback.
+ * category select or a category tab) keeps the results to that category and the ones below it:
+ * by handle in the index, by `ids` (the category and its descendants) in the fallback.
  */
 export async function searchProducts(
   q: string,
   state: ListingState,
   filters: ListingFilters = NO_FILTERS,
   category?: { handle: string; ids: readonly string[] },
-): Promise<ListingResult> {
+): Promise<SearchResult> {
   const hit = await queryIndex({
     q,
     state,
@@ -158,12 +166,20 @@ export async function searchProducts(
     ...(category ? { category: category.handle } : {}),
   });
   if (hit) return { ...hit, indexed: true };
-  const products = await searchProductsByText(q, MAX_MATCHES, category?.ids);
+  // With a category picked, the tabs still need the matches in every category.
+  const [products, everywhere] = await Promise.all([
+    searchProductsByText(q, MAX_MATCHES, category?.ids),
+    category ? searchProductsByText(q, MAX_MATCHES) : null,
+  ]);
+  const shown = (everywhere ?? products).filter(
+    (p) => !state.inStock || toCardProduct(p).stock !== "out_of_stock",
+  );
   return {
     ...applyListing(products.map(toCardProduct), state),
     facets: {},
     priceBounds: null,
     indexed: false,
+    categoryIds: [...new Set(shown.flatMap((p) => (p.categories ?? []).map((c) => c.id)))],
   };
 }
 
