@@ -64,6 +64,8 @@
     "suggestSeeAll": "“{q}”-এর {n}টি ফলাফল দেখুন",
     "suggestEmpty": "কোনো পণ্য পাওয়া যায়নি।",
     "suggestCallForPrice": "দাম জানতে কল করুন",
+    "suggestClose": "সার্চ বন্ধ করুন",
+    "suggestClear": "লেখা মুছুন",
     "searchButton": "খুঁজুন",
     "searchAll": "সব",
     "searchCategory": "ক্যাটাগরিতে খুঁজুন",
