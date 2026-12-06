@@ -212,6 +212,8 @@ for (const prefix of ["", "/bn"]) {
       "/search?q=camera",
       "/uniview-ipc2101-3mp",
       "/dahua-ipc2100-2mp",
+      // Every content card (issue 904): the call, compare, spec sheet and showroom links.
+      "/imou-ipc2114-4mp",
       "/delivery",
       "/contact",
       "/stores",

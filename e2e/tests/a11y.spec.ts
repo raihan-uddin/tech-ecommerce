@@ -11,6 +11,8 @@ const PAGES = [
   // No products: the empty state.
   "/display-media/monitor",
   "/hikvision-ipc2102-4mp",
+  // Every product content card (issue 904).
+  "/imou-ipc2114-4mp",
   "/search?q=camera&limit=60",
   "/account/login",
   "/account/register",

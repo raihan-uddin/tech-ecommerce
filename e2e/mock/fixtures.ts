@@ -121,6 +121,10 @@ export const products = Array.from({ length: 38 }, (_, i) => {
   const callForPrice = i % 11 === 7;
   const stock = cable ? 12 : i % 4 === 0 ? 0 : i % 4 === 1 ? 2 : 12;
   const needsPhoto = i % 5 === 3;
+  // Content cards (issue 904): i = 14 has every field the shop can write; i = 17 has no content
+  // at all (no warranty, features, specs or notes), so its page shows none of the product cards.
+  const fullContent = i === 14;
+  const noContent = i === 17;
   // Taka: per piece, or per metre for the cable.
   const price = cable ? 45 : 1500 + i * 850;
   return {
@@ -153,20 +157,38 @@ export const products = Array.from({ length: 38 }, (_, i) => {
         : [],
     metadata: {
       model_number: model,
-      warranty: 12,
-      features: cable
-        ? ["Solid copper conductors", "Cut to length"]
-        : [`${(i % 3) + 2}MP image sensor`, "PoE powered"],
+      ...(noContent
+        ? {}
+        : {
+            warranty: 12,
+            features: cable
+              ? ["Solid copper conductors", "Cut to length"]
+              : [`${(i % 3) + 2}MP image sensor`, "PoE powered"],
+          }),
+      ...(fullContent
+        ? {
+            pros: ["Sample pro one", "Sample pro two"],
+            cons: ["Sample con one"],
+            best_for: ["Sample use one", "Sample use two"],
+            in_box: ["Sample item one", "Sample item two"],
+            summary_bn: "নমুনা বাংলা সারাংশ: মক স্টোরের জন্য লেখা।",
+            // The second handle does not exist: only the first becomes a link.
+            compare_with: ["dahua-ipc2115-2mp", "no-such-product"],
+            spec_pdf: "https://files.example.com/sample-spec-sheet.pdf",
+          }
+        : {}),
       ...(cable ? { unit: "m", sell_by_length: true } : {}),
       ...(needsPhoto || brandLand ? { needs_photo: true, seo_noindex: true } : {}),
       ...(i === 6 || i === 30 ? { featured: true } : {}),
       // Out of stock (24 % 4 = 0) and stopped by the maker: its card offers no Notify me.
       ...(i === 24 ? { manufacturer_discontinued: true } : {}),
-      key_specs: cable
-        ? { Category: "Cat6", Conductor: "Copper" }
-        : nvr
-          ? { Channels: i % 2 ? "8" : "16", PoE: "Yes" }
-          : { Resolution: `${(i % 3) + 2}MP`, Lens: "2.8 mm" },
+      key_specs: noContent
+        ? {}
+        : cable
+          ? { Category: "Cat6", Conductor: "Copper" }
+          : nvr
+            ? { Channels: i % 2 ? "8" : "16", PoE: "Yes" }
+            : { Resolution: `${(i % 3) + 2}MP`, Lens: "2.8 mm" },
     },
     categories: [{ id: `pcat_${cat}` }],
     // Computed by the backend (#182): shoppers get no exact counts, only a count when low.

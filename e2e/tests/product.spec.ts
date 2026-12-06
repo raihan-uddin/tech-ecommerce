@@ -98,7 +98,8 @@ test("call for price: no price, no Add to cart, hotline CTA, no Product JSON-LD"
   await page.goto("/hikvision-ipc2107-3mp");
   await expect(page.getByText("Call for price").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Add to Cart", exact: true })).toHaveCount(0);
-  await expect(page.locator("main").getByRole("link", { name: /^Call / })).toHaveAttribute(
+  // "Call {hotline}" in the price box; the help card further down has its own "Call us".
+  await expect(page.locator("main").getByRole("link", { name: /^Call 0/ })).toHaveAttribute(
     "href",
     /^tel:/,
   );
@@ -539,7 +540,10 @@ test("tabs sit in their own card and each panel is a card; phones get chips and 
     expect([(await box(list)).width, (await box(list)).height]).toEqual([876, 58]);
     expect((await box(active)).height).toBe(40);
     expect((await box(active)).x - (await box(list)).x).toBe(9);
-    expect((await box(card)).y - ((await box(list)).y + 58)).toBe(24);
+    // At a glance sits between the tabs and the panel (198:3479), 24 from each.
+    const glance = await box(section.getByRole("region", { name: "At a glance" }));
+    expect(glance.y - ((await box(list)).y + 58)).toBe(24);
+    expect((await box(card)).y - (glance.y + glance.height)).toBe(24);
     const heading = card.getByRole("heading", { name: "Specification" });
     expect(await style(heading, "font-size")).toBe("24px");
     expect((await box(heading)).x - (await box(card)).x).toBe(25);

@@ -69,11 +69,14 @@ createServer((req, res) => {
       return json(res, 200, { product_categories: list, count: list.length, limit, offset });
     }
     case "/store/products": {
-      const handle = q.get("handle");
+      // `handle`: one (the product page) or several (its "Compare with" links, issue 904).
+      const handles = [...q]
+        .filter(([k]) => k === "handle" || k.startsWith("handle["))
+        .map(([, v]) => v);
       // The JS SDK sends arrays as category_id[0]=…; accept every category_id key form.
       const catIds = [...q].filter(([k]) => k.startsWith("category_id")).map(([, v]) => v);
       let list = products;
-      if (handle) list = list.filter((p) => p.handle === handle);
+      if (handles.length) list = list.filter((p) => handles.includes(p.handle));
       // `id` (one or several, as the SDK sends them): the cart page's stock check.
       const ids = [...q].filter(([k]) => k === "id" || k.startsWith("id[")).map(([, v]) => v);
       if (ids.length) {
