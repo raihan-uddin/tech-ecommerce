@@ -1,8 +1,49 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 4 Dec 2026, morning (end of Day 2–3 session). Read this first in any new session. **Start with §0**, then open the linked docs for detail.
+**Last updated:** 6 Dec 2026 (end of the 4–5 Dec Figma full-match session). Read this first in any new session. **Start with §0**, then §0b (the 4 Dec launch-code handover) and the linked docs.
 
-## 0. Start here: handover, 4 Dec 2026 (morning)
+## 0. Start here: handover, 6 Dec 2026
+
+**What changed since 4 Dec:** the owner decided the storefront must **match Figma in full, including the deferred features** (4 Dec, epic #872, "Figma wins"; the 10 Dec date may move). **70 PRs merged 4–5 Dec.** Every storefront page now follows its Figma frame: home, header and mega menu, category and filters, search, product page, cart page, drawer and mobile, checkout (desktop, tablet, mobile), order confirmation, login/register/forgot, account dashboard, orders, order detail, addresses and profile, track order, help and FAQ, about and contact, policy pages, 404, toasts and footer.
+
+**Open right now:**
+- **PR #1006** (Grok): category SEO text, price table and FAQ (#889). Not yet reviewed.
+- **Figma issues not built**, mostly features that need backend work. Suggested: launch without them and add after.
+  - Product page: #903 reviews and Q&A; #904 content cards; #905 bulk pricing and price alerts; #906 delivery card, outlet stock, desktop sticky bar; #907 Frequently Bought Together, video, 360°.
+  - Cart and checkout: #912 cart extras; #915 checkout extras; #917 confirmation extras.
+  - Account and sign-in: #920 OTP and social sign-in; #925 account extras; #926 returns.
+  - Other pages: #886 footer newsletter; #932 store locator.
+- **Follow-ups filed 5 Dec:**
+  - #1015 "Notify me" and call buttons on product cards. Figma gives every card a button; the space is kept empty for now.
+  - #1016 CI never runs `facets.spec.ts`. **Production must set `MEILISEARCH_HOST` and `MEILISEARCH_SEARCH_KEY`**, or spec facets don't show.
+  - #998 clear `tn_recent` as soon as cookie consent is withdrawn.
+- **Before launch:** free delivery at checkout (#964); real-iPhone check (sticky-bar safe area, search panel on keyboard dismiss, #981); Bangla native-speaker check (#858).
+
+**Owner decisions, 4–5 Dec (also in memory `project-full-figma-match.md`):**
+- **Figma wins** on visuals, **except where it would put false or unbacked claims in shared code.** The rule is: no free delivery, delivery dates, EMI, demo promises, points, wishlist, offers or live chat until the feature or backend exists. **Free delivery** is hidden in the cart, the drawer and the home trust strip until #964 waives the fee at checkout (re-enable notes are on #964). **Unbacked features**, such as stat cards and promo tiles, are left out, not stubbed.
+- Shop by place tiles are out of the TMEBD config until place landing pages exist (#1005). The component stays.
+- No invoice download on cancelled orders. Processing orders still offer it (#992).
+- No fake controls: no slider dots, chevrons that do nothing, or a country picker (#990).
+- Forgot password keeps the "No email? Call or visit us" note and the hotline, although Figma doesn't draw it (#990). Phone-only accounts need it.
+- The order confirmation page has no step row (Figma S-01); cart, checkout and payment return show 4 steps (#1001).
+- Home category strip: tiles spread evenly across the card (#1007; supersedes #963 for short rows). Search dropdown takes the search bar's edges, not Figma's fixed 782 px (#1008, recorded on #876). The footer Mastercard chip is Figma's two-disc mark; swap in official artwork if the client sends it (#1010, recorded on #885).
+- Mega menu (#1002): top-level categories are **disclosure buttons**, with the category page reached via "Show all …". Count links read "IP Camera 30 products". The panel is `role=group` named by its trigger.
+- Toasts (#1003): the default style is alert, dark only for "Added to cart" and "Notify me", and an error is never dark. **Only one cart drawer exists:** `CartDrawerHost` in the locale layout. Add to Cart forms only announce (`lib/cart-drawer-bus.ts`), and the drawer closes on navigation (#1012). Below lg, toasts are hidden visually while a dialog is open and drawn again after it closes.
+
+**Agents and tools:**
+- **Agents:** owner, 4 Dec night: 1–3 at a time when needed, Fable for review and features. Grok and Antigravity (the owner's external agents) work from briefs the owner relays. Give each one ports and fresh branches from main, and never let two agents push to one branch.
+- **Merge script:** `chain2b.sh` (scratchpad; recreate it if gone). For each PR in turn it fast-forwards to the PR branch, merges `origin/main` (resolving only conflicts in `packages/tokens/src/css.ts` and `scales.ts` by keeping both sides), pushes, waits for all 6 checks, then merges with retries (GitHub TLS timeouts happen). Many PRs append to the same lines of `css.ts`, so always merge them one at a time.
+- **Pre-push checklist:** run the root `pnpm lint`, not just the storefront one, because it also lints `packages/ui` and the e2e folder.
+  - The token lint reads "#NNN" in strings, such as test names, as a hex colour. Write "issue NNN".
+  - Unused e2e fixtures fail `@technova/e2e:lint`.
+- **Local e2e:**
+  - Under load (several dev servers), whole suites time out at about 30–40 s. Rerun with `--workers=2` or `3` before blaming code.
+  - The account address-book tests and `category.spec.ts` mobile toolbar flake.
+  - After rebuilding `@technova/tokens` while `next dev` runs, every route answers 500. Delete `.next/dev` and restart.
+- **Browser checks** (chrome-devtools MCP) catch what tests miss: the stacked drawers, the mega menu semantics and the layout shifts were all found by the owner's eyes, not CI. Always look at a page before calling it done.
+- **The owner's local view on :3100** was running Grok's branch `feat/889-category-below` in the main checkout. The lead's test server is :3150 and is restarted often, so reload stale tabs.
+
+## 0b. Previous handover, 4 Dec 2026 (morning): launch code complete
 **Launch:** TMEBD live on **10 Dec 2026**; feature freeze 8 Dec evening. **The launch code is complete**: no open launch-blocking bug. Launch milestone: 185 closed / 75 open, and the open ones are almost all hosting/launch ops (~44) and TMEBD/owner inputs (~18). Two full real-stack QA passes and a final pre-launch security review (#35) are done and their findings fixed. 141 PRs merged since 3 Dec.
 
 **Working rules (owner):**
