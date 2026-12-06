@@ -82,7 +82,7 @@ export function contentRoute(slug: ContentSlug) {
           : [],
       ),
       ...socialMetadata({
-      locale,
+        locale,
         title,
         description,
         url,
