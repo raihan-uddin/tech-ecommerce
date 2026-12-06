@@ -1,4 +1,4 @@
-import type { BusinessSettings } from "./data/settings.ts";
+import { addressLine, type BusinessSettings } from "./data/settings.ts";
 
 // Home page JSON-LD (technical-seo-spec §4, #263): Organization and WebSite.
 // Contact details come from admin settings (#367) only; missing ones are left out.
@@ -61,4 +61,52 @@ export function faqPageJsonLd(items: { question: string; answerHtml: string }[])
  */
 export function websiteJsonLd({ name, home }: { name: string; home: string }) {
   return { "@context": "https://schema.org", "@type": "WebSite", name, url: home };
+}
+
+const DAY: Record<string, string> = {
+  mon: "Monday",
+  tue: "Tuesday",
+  wed: "Wednesday",
+  thu: "Thursday",
+  fri: "Friday",
+  sat: "Saturday",
+  sun: "Sunday",
+};
+
+/**
+ * Showroom and contact pages: LocalBusiness (ElectronicsStore), technical-seo-spec §4. The one
+ * place this record is built. `fallbackName` is the shop's display name.
+ */
+export function localBusiness(s: BusinessSettings, url: string, fallbackName: string) {
+  const a = s.address?.en;
+  return {
+    "@context": "https://schema.org",
+    "@type": "ElectronicsStore",
+    name: s.trading_name?.en || fallbackName,
+    url,
+    ...(s.hotline ? { telephone: s.hotline } : {}),
+    ...(s.emails?.info ? { email: s.emails.info } : {}),
+    ...(a
+      ? {
+          address: {
+            "@type": "PostalAddress",
+            streetAddress: addressLine(s, "en"),
+            addressLocality: a.city,
+            postalCode: a.postcode,
+            ...(s.address?.country ? { addressCountry: s.address.country } : {}),
+          },
+        }
+      : {}),
+    ...(s.address?.lat !== undefined && s.address.lng !== undefined
+      ? { geo: { "@type": "GeoCoordinates", latitude: s.address.lat, longitude: s.address.lng } }
+      : {}),
+    openingHoursSpecification: (s.opening_hours ?? [])
+      .filter((h) => !h.closed && h.open && h.close)
+      .map((h) => ({
+        "@type": "OpeningHoursSpecification",
+        dayOfWeek: `https://schema.org/${DAY[h.day]}`,
+        opens: h.open,
+        closes: h.close,
+      })),
+  };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { organizationJsonLd, websiteJsonLd } from "../src/lib/structured-data.ts";
+import { localBusiness, organizationJsonLd, websiteJsonLd } from "../src/lib/structured-data.ts";
 
 // #263: home Organization + WebSite JSON-LD; contact details only from admin settings.
 
@@ -51,5 +51,67 @@ describe("websiteJsonLd", () => {
       name: "Shop",
       url: "https://shop.test/bn",
     });
+  });
+});
+
+describe("localBusiness", () => {
+  const url = "https://shop.test/stores/dhaka";
+
+  it("builds the ElectronicsStore from English settings, with no rating", () => {
+    const ld = localBusiness(
+      {
+        trading_name: { en: "Sample Store", bn: "স্যাম্পল স্টোর" },
+        hotline: "01700-000000",
+        emails: { info: "info@example.com", support: "support@example.com" },
+        address: {
+          en: { shop: "Shop 1", building: "Sample Tower", city: "Dhaka", postcode: "1200" },
+          country: "BD",
+          lat: 23.78,
+          lng: 90.41,
+        },
+        opening_hours: [
+          { day: "sat", open: "10:00", close: "20:00" },
+          { day: "fri", closed: true },
+        ],
+      },
+      url,
+      "Shop",
+    );
+    expect(ld).toEqual({
+      "@context": "https://schema.org",
+      "@type": "ElectronicsStore",
+      name: "Sample Store",
+      url,
+      telephone: "01700-000000",
+      email: "info@example.com",
+      address: {
+        "@type": "PostalAddress",
+        streetAddress: "Shop 1, Sample Tower, Dhaka",
+        addressLocality: "Dhaka",
+        postalCode: "1200",
+        addressCountry: "BD",
+      },
+      geo: { "@type": "GeoCoordinates", latitude: 23.78, longitude: 90.41 },
+      openingHoursSpecification: [
+        {
+          "@type": "OpeningHoursSpecification",
+          dayOfWeek: "https://schema.org/Saturday",
+          opens: "10:00",
+          closes: "20:00",
+        },
+      ],
+    });
+  });
+
+  it("names no country when settings have none, and falls back to the display name", () => {
+    const ld = localBusiness({ address: { en: { city: "Dhaka" } } }, url, "Shop");
+    expect(ld.name).toBe("Shop");
+    expect(ld.address).toEqual({
+      "@type": "PostalAddress",
+      streetAddress: "Dhaka",
+      addressLocality: "Dhaka",
+      postalCode: undefined,
+    });
+    expect(ld).not.toHaveProperty("geo");
   });
 });

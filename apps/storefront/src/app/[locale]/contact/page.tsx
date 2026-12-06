@@ -5,7 +5,7 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { notFound, permanentRedirect } from "next/navigation";
 import type { ComponentType, ReactNode } from "react";
 import { ContactForm } from "../../../components/content/ContactForm.tsx";
-import { contentRoute, localBusiness, prose } from "../../../components/content/ContentPage.tsx";
+import { contentRoute, prose } from "../../../components/content/ContentPage.tsx";
 import { localePath, localeUrl } from "../../../i18n/alternates.ts";
 import { fillText, withoutTitle } from "../../../lib/content-doc.ts";
 import {
@@ -15,7 +15,8 @@ import {
   renderContent,
 } from "../../../lib/content.ts";
 import { routes } from "../../../lib/routes.ts";
-import { siteUrl } from "../../../lib/site.ts";
+import { site, siteUrl } from "../../../lib/site.ts";
+import { localBusiness } from "../../../lib/structured-data.ts";
 
 // Contact (252:58318). The form stays the existing message form. Phone, email, address and
 // hours come from settings. Under the Figma cards the client's contact Markdown is printed in
@@ -84,7 +85,7 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(
-              localBusiness(settings, localeUrl(routes.contact, locale, siteUrl())),
+              localBusiness(settings, localeUrl(routes.contact, locale, siteUrl()), site.name),
             ).replace(/</g, "\\u003c"),
           }}
         />
