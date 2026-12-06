@@ -1,10 +1,22 @@
 "use client";
 
-import { Button, buttonClasses, Modal, Price, StockBadge, type StockState } from "@technova/ui";
+import {
+  Button,
+  buttonClasses,
+  ButtonLink,
+  cx,
+  Modal,
+  Price,
+  QuantityStepper,
+  StockBadge,
+  type StockState,
+} from "@technova/ui";
 import { IconCart, IconCheck, IconEye } from "@technova/ui/icons";
 import type { Locale } from "next-intl";
-import { useActionState, useEffect, useState, type ReactNode } from "react";
+import Image from "next/image";
+import { useActionState, useEffect, useState, useTransition, type ReactNode } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
+import { productPhotos } from "../../lib/actions/product.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 export interface QuickViewLabels {
@@ -17,11 +29,22 @@ export interface QuickViewLabels {
   buyNow: string;
   error: string;
   details: string;
+  quantity: string;
+  decrease: string;
+  increase: string;
+  /** Names the thumbnail row ("Product photos"). */
+  photos: string;
+  /** "Show photo {n}": `{n}` is replaced with the photo's number. */
+  showPhoto: string;
+  /** "Choose Options", for a product with several variants. */
+  chooseOptions: string;
 }
 
 export interface QuickViewProduct {
   title: string;
   href: string;
+  /** For the rest of the photos, read when the dialog opens. */
+  handle: string;
   /** The card's photo or placeholder, rendered by the server. */
   image: ReactNode;
   price: number | null;
@@ -33,15 +56,19 @@ export interface QuickViewProduct {
   specs: readonly string[];
   /** Set only when the product can be bought now (priced, not out of stock). */
   variantId?: string;
+  /** Units left when stock is low: the most the stepper allows. */
+  max?: number;
+  /** Buyable, with several variants: the choice is made on the product page, never here. */
+  hasOptions?: boolean;
 }
 
 /**
  * Quick view (F-11 252:44627; issue 177): a button on the listing card (desktop with a mouse or
- * keyboard) opens the product's card data in a modal: photo, stock, price, key specs, Add to
- * cart, Buy now and a link to the full page. The URL does not change; the dialog traps focus,
- * closes with Esc and returns focus to the button (packages/ui Modal). The launch version reads
- * only what the listing already has: no gallery, rating or quantity (those are on the product
- * page).
+ * keyboard) opens the product's card data in a modal: photos with thumbnails, stock, price, key
+ * specs, quantity, Add to cart, Buy now and a link to the full page. The URL does not change; the
+ * dialog traps focus, closes with Esc and returns focus to the button (packages/ui Modal). The
+ * other photos are read when the dialog first opens. No rating and no EMI line: nothing backs
+ * them. A product with several variants links to its page instead of adding (issue 849).
  */
 export function QuickView({
   product: p,
@@ -57,6 +84,26 @@ export function QuickView({
     status: "idle",
   });
   const [buying, setBuying] = useState(false);
+  // Every photo of the product, once the dialog has opened; the card's own photo until then.
+  const [photos, setPhotos] = useState<string[] | null>(null);
+  const [current, setCurrent] = useState(0);
+  const [, startLoading] = useTransition();
+  const show = () => {
+    setOpen(true);
+    // A failed request (backend blip, or a stale action id after a deploy) must not throw into
+    // the error boundary and replace the grid: keep the card's own photo instead.
+    if (!photos)
+      startLoading(async () => {
+        try {
+          setPhotos(await productPhotos(p.handle));
+        } catch {
+          setPhotos([]);
+        }
+      });
+  };
+  // The product page's photo list once loaded (its first photo can differ from the card's);
+  // the card's own photo until then, or when the list is empty.
+  const photo = photos?.[current];
   // Added: the cart drawer takes over (focus goes back to the button first, then into the drawer).
   useEffect(() => {
     if (state.status === "added") setOpen(false);
@@ -69,7 +116,7 @@ export function QuickView({
         aria-label={labels.openFor}
         aria-haspopup="dialog"
         className="shadow-card"
-        onClick={() => setOpen(true)}
+        onClick={show}
       >
         {labels.open}
       </Button>
@@ -82,7 +129,53 @@ export function QuickView({
         className="md:max-w-200"
       >
         <div className="grid gap-6 md:grid-cols-2">
-          <div className="aspect-101/85 overflow-hidden rounded-md bg-surface-card">{p.image}</div>
+          <div className="flex min-w-0 flex-col gap-2.5">
+            <div className="aspect-101/85 overflow-hidden rounded-md bg-surface-card">
+              {photo ? (
+                <Image
+                  src={photo}
+                  alt=""
+                  width={808}
+                  height={680}
+                  sizes="(min-width: 48rem) 368px, 90vw"
+                  unoptimized={photo.endsWith(".svg")}
+                  className="size-full object-contain"
+                />
+              ) : (
+                p.image
+              )}
+            </div>
+            {/* Thumbnails (252:44634): 98 x 72, the photo on show has the primary border. */}
+            {photos && photos.length > 1 ? (
+              <ul aria-label={labels.photos} className="flex flex-wrap gap-2">
+                {photos.map((src, i) => (
+                  <li key={src}>
+                    <button
+                      type="button"
+                      aria-label={labels.showPhoto.replace("{n}", String(i + 1))}
+                      aria-current={i === current ? "true" : undefined}
+                      onClick={() => setCurrent(i)}
+                      className={cx(
+                        "block h-18 w-24.5 overflow-hidden rounded-md border bg-surface-card p-1",
+                        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                        i === current ? "border-2 border-brand-primary" : "border-line-default",
+                      )}
+                    >
+                      <Image
+                        src={src}
+                        alt=""
+                        width={196}
+                        height={144}
+                        sizes="98px"
+                        unoptimized={src.endsWith(".svg")}
+                        className="size-full object-contain"
+                      />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
           <div className="flex min-w-0 flex-col gap-3.5">
             {p.stock ? (
               <StockBadge state={p.stock.state} className="font-semibold">
@@ -119,19 +212,29 @@ export function QuickView({
             {p.variantId ? (
               <form action={action} className="flex flex-col gap-2.5">
                 <input type="hidden" name="variant_id" value={p.variantId} />
-                <input type="hidden" name="quantity" value="1" />
                 <input type="hidden" name="locale" value={locale} />
-                <Button
-                  type="submit"
-                  size="lg"
-                  block
-                  icon={<IconCart size={18} />}
-                  loading={pending && !buying}
-                  disabled={pending && buying}
-                  onClick={() => setBuying(false)}
-                >
-                  {labels.addToCart}
-                </Button>
+                {/* 252:44669: the stepper, then Add to Cart over the rest of the row. */}
+                <div className="flex items-center gap-2.5">
+                  <QuantityStepper
+                    name="quantity"
+                    label={labels.quantity}
+                    decreaseLabel={labels.decrease}
+                    increaseLabel={labels.increase}
+                    max={p.max ?? 99}
+                    size="lg"
+                  />
+                  <Button
+                    type="submit"
+                    size="lg"
+                    icon={<IconCart size={18} />}
+                    loading={pending && !buying}
+                    disabled={pending && buying}
+                    onClick={() => setBuying(false)}
+                    className="min-w-0 flex-1"
+                  >
+                    {labels.addToCart}
+                  </Button>
+                </div>
                 <Button
                   type="submit"
                   name="intent"
@@ -149,6 +252,10 @@ export function QuickView({
                   {state.status === "error" ? labels.error : null}
                 </p>
               </form>
+            ) : p.hasOptions ? (
+              <ButtonLink href={p.href} size="lg" block>
+                {labels.chooseOptions}
+              </ButtonLink>
             ) : null}
             <a
               href={p.href}

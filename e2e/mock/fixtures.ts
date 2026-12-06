@@ -139,6 +139,10 @@ export const products = Array.from({ length: 37 }, (_, i) => {
               },
             },
             { value_bool: true, attribute: { key: "audio", label: { en: "Audio" } } },
+            {
+              value_text: i % 6 === 1 ? "2.8 mm" : "3.6 mm",
+              attribute: { key: "lens", label: { en: "Lens", bn: "লেন্স" } },
+            },
           ]
         : [],
     metadata: {
@@ -163,10 +167,28 @@ export const products = Array.from({ length: 37 }, (_, i) => {
     // i = 10 has no stock_state (the backend's lookup failed): unknown, not out of stock.
     ...(i === 10 ? {} : { stock_state: stock === 0 ? "out" : stock <= 3 ? "low" : "in" }),
     ...(stock > 0 && stock <= 3 ? { low_stock_qty: stock } : {}),
+    // The options of the one product with several variants (i = 34, issue 849).
+    ...(i === 34
+      ? {
+          options: [
+            { id: "opt_disk", title: "Hard disk", values: [{ value: "None" }, { value: "2 TB" }] },
+            { id: "opt_colour", title: "Colour", values: [{ value: "Black" }, { value: "White" }] },
+          ],
+        }
+      : {}),
     variants: [
       {
         id: `variant_${i}`,
         sku: `SKU-${1000 + i}`,
+        ...(i === 34
+          ? {
+              stock_state: "in",
+              options: [
+                { option_id: "opt_disk", value: "None" },
+                { option_id: "opt_colour", value: "Black" },
+              ],
+            }
+          : {}),
         price_info: {
           call_for_price: callForPrice,
           card_amount: i % 3 === 0 && !cable ? price + 140 : null,
@@ -177,14 +199,34 @@ export const products = Array.from({ length: 37 }, (_, i) => {
           original_amount: i % 6 === 2 ? price + 400 : price,
         },
       },
-      // One NVR (i = 34, in stock) has a second variant: its card offers Choose Options.
+      // One NVR (i = 34, in stock) has more variants: its card offers Choose Options. With a
+      // 2 TB disk: dearer, a former price, 2 left and a photo of its own. White: out of stock.
+      // There is no white one with a disk, so that combination cannot be chosen.
       ...(i === 34
         ? [
             {
               id: "variant_34b",
               sku: "SKU-1034-B",
+              stock_state: "low",
+              low_stock_qty: 2,
+              options: [
+                { option_id: "opt_disk", value: "2 TB" },
+                { option_id: "opt_colour", value: "Black" },
+              ],
+              images: [{ url: "/brand/logo-a.svg" }],
               price_info: { call_for_price: false, card_amount: null },
-              calculated_price: { calculated_amount: price, original_amount: price },
+              calculated_price: { calculated_amount: price + 6500, original_amount: price + 8000 },
+            },
+            {
+              id: "variant_34c",
+              sku: "SKU-1034-C",
+              stock_state: "out",
+              options: [
+                { option_id: "opt_disk", value: "None" },
+                { option_id: "opt_colour", value: "White" },
+              ],
+              price_info: { call_for_price: false, card_amount: null },
+              calculated_price: { calculated_amount: price + 500, original_amount: price + 500 },
             },
           ]
         : []),
@@ -203,16 +245,40 @@ export const storefront = {
   demand: { notify_me: true, product_requests: true },
   // 0 %: the shop charges no VAT, so no page mentions VAT (issue 627).
   tax: { vat_rate_pct: 0, prices_include_tax: true },
-  // Proposed field (issue 885): online methods switched on, for the footer's payment marks.
-  payment_marks: ["bkash", "nagad", "visa", "mastercard"],
-  payment_gateway: "SSLCOMMERZ",
 };
+
+/**
+ * The backend's gateways and what each adds to `payment_marks` / `payment_gateway` of
+ * `GET /store/settings/storefront` (issue 945; apps/backend `GATEWAYS`). Never a stored list:
+ * the mock works the marks out from its gateway switches, like the backend (`paymentMarks`).
+ */
+export const GATEWAY_MARKS = {
+  sslcommerz: { marks: ["visa", "mastercard", "amex"], card_gateway: "SSLCOMMERZ" },
+  bkash: { marks: ["bkash"], card_gateway: null },
+} as const;
+export type GatewaySwitches = Partial<Record<keyof typeof GATEWAY_MARKS, boolean>>;
+/** The mock shop has both gateways switched on, so the footer shows marks in every journey. */
+export const GATEWAYS_ON: GatewaySwitches = { sslcommerz: true, bkash: true };
+const MARK_ORDER = ["bkash", "nagad", "rocket", "visa", "mastercard", "amex"];
+
+export function paymentMarks(on: GatewaySwitches) {
+  const offered = Object.entries(GATEWAY_MARKS).flatMap(([slug, g]) =>
+    on[slug as keyof typeof GATEWAY_MARKS] ? [g] : [],
+  );
+  const marks = offered.flatMap((g): readonly string[] => g.marks);
+  return {
+    payment_marks: MARK_ORDER.filter((m) => marks.includes(m)),
+    payment_gateway: offered.find((g) => g.card_gateway)?.card_gateway ?? null,
+  };
+}
 
 export const settings = {
   trading_name: { en: "Sample Store", bn: "স্যাম্পল স্টোর" },
   legal_name: "Sample Store Ltd.",
   short_name: "Sample",
   tagline: { en: "CCTV & security solutions", bn: "সিসিটিভি ও নিরাপত্তা সমাধান" },
+  // Written in English only (issue 945): the /bn footer keeps the Bangla tagline.
+  about: { en: "Sample Store sells CCTV cameras and installs them across Dhaka.", bn: "" },
   hotline: "01700-000000",
   whatsapp: "01700-000000",
   phones: [{ label: "sales", number: "01700-000001" }],

@@ -4,10 +4,13 @@ import { buildCategoryTree, categoriesWithProducts } from "../src/lib/catalog/ca
 import { toProductDetail } from "../src/lib/catalog/product-detail.ts";
 import { indexableLocales, productNoindex } from "../src/lib/catalog/products.ts";
 import {
+  brandUrls,
   categoryUrls,
   pageUrls,
   productUrls,
+  SITEMAPS,
   sitemapIndexXml,
+  sitemapUrlsForLocale,
   storeUrls,
   urlsetXml,
 } from "../src/lib/sitemap.ts";
@@ -189,5 +192,53 @@ describe("indexableLocales (product hreflang and sitemap share it)", () => {
       canonical: `${origin}/bn/cam`,
       languages: undefined,
     });
+  });
+});
+
+describe("separate Bangla sitemap split (issue 852)", () => {
+  it("SITEMAPS includes bn alongside the English sitemaps", () => {
+    expect(SITEMAPS).toEqual(["pages", "categories", "brands", "products", "bn"]);
+  });
+
+  it("splits EN and /bn URLs cleanly while preserving hreflang alternates and indexability rules", () => {
+    const doc = (status: string) => ({ title: "T", status, body: "" });
+    const combined = [
+      ...pageUrls(origin, both, [
+        { path: "/privacy", docs: { en: doc("approved"), bn: doc("approved") } },
+        { path: "/terms", docs: { en: doc("approved"), bn: doc("draft") } },
+      ]),
+      ...brandUrls(["dahua"], origin, both),
+      ...productUrls(
+        [{ handle: "cam-1", thumbnail: "/a.webp", metadata: {} }],
+        origin,
+        both,
+        new Set(),
+      ),
+    ];
+
+    const enOnly = sitemapUrlsForLocale(combined, origin, "en");
+    const bnOnly = sitemapUrlsForLocale(combined, origin, "bn");
+
+    expect(enOnly.map((u) => u.loc)).toEqual([
+      origin,
+      `${origin}/privacy`,
+      `${origin}/terms`,
+      `${origin}/brands`,
+      `${origin}/brand/dahua`,
+      `${origin}/cam-1`,
+    ]);
+    expect(enOnly.find((u) => u.loc === `${origin}/privacy`)?.alternates).toEqual(set("/privacy"));
+    expect(enOnly.find((u) => u.loc === `${origin}/terms`)?.alternates).toBeUndefined();
+
+    // Bangla sitemap lists /bn URLs only: no drafts (/terms), no English-only products (/cam-1).
+    expect(bnOnly.map((u) => u.loc)).toEqual([
+      `${origin}/bn`,
+      `${origin}/bn/privacy`,
+      `${origin}/bn/brands`,
+      `${origin}/bn/brand/dahua`,
+    ]);
+    expect(bnOnly.find((u) => u.loc === `${origin}/bn/privacy`)?.alternates).toEqual(
+      set("/privacy"),
+    );
   });
 });

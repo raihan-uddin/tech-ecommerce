@@ -25,10 +25,13 @@ import {
 import { listCategories } from "../../../../lib/data/categories.ts";
 import { listBrands } from "../../../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../../../lib/data/products.ts";
+import { getRedirectRules } from "../../../../lib/redirects.ts";
 import { brandPath, brandsPath } from "../../../../lib/routes.ts";
 import { listBrand } from "../../../../lib/search.ts";
 import type { SitemapProduct } from "../../../../lib/sitemap.ts";
+import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
+import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
 
 // Brand hub /brand/{handle} (T-08 198:8135, M27 137:1662). Dark hero, category photo tiles for
 // the brand's curated landing pages, then the product grid. Series chips, a "best-selling /
@@ -71,21 +74,27 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const { locale, state, brand, listing, path } = await load(params, searchParams);
   const t = await getTranslations({ locale, namespace: "brand" });
   const seo = listingSeo(state);
+  const title = t("title", { brand: brand.name });
+  const description = t("metaDescription", {
+    brand: brand.name,
+    store: site.name,
+    count: formatNumber(listing.total),
+  });
+  const origin = siteUrl();
+  const canonicalUrl =
+    localeUrl(path, locale, origin) + (seo.canonicalQuery ? `?${seo.canonicalQuery}` : "");
   return {
-    title: t("title", { brand: brand.name }),
-    description: t("metaDescription", {
-      brand: brand.name,
-      store: site.name,
-      count: formatNumber(listing.total),
-    }),
+    title,
+    description,
     // No hreflang set on a noindex page.
     alternates: pageAlternates(
       path,
       locale,
-      siteUrl(),
+      origin,
       seo.noindex ? [] : routing.locales,
       seo.canonicalQuery,
     ),
+    ...socialMetadata({ title, description, url: canonicalUrl, siteName: site.name, locale }),
     ...(seo.noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }
@@ -103,15 +112,17 @@ function jsonLd(data: unknown) {
 export default async function BrandPage({ params, searchParams }: Props) {
   const { locale, state, brand, listing, path } = await load(params, searchParams);
   setRequestLocale(locale);
-  const [t, tCategory, tCommon, tProduct, messages, categories, catalogue] = await Promise.all([
-    getTranslations({ locale, namespace: "brand" }),
-    getTranslations({ locale, namespace: "category" }),
-    getTranslations({ locale, namespace: "common" }),
-    getTranslations({ locale, namespace: "product" }),
-    getMessages({ locale }),
-    listCategories(),
-    listProductsForSitemap(),
-  ]);
+  const [t, tCategory, tCommon, tProduct, messages, categories, catalogue, rules] =
+    await Promise.all([
+      getTranslations({ locale, namespace: "brand" }),
+      getTranslations({ locale, namespace: "category" }),
+      getTranslations({ locale, namespace: "common" }),
+      getTranslations({ locale, namespace: "product" }),
+      getMessages({ locale }),
+      listCategories(),
+      listProductsForSitemap(),
+      getRedirectRules(),
+    ]);
   const origin = siteUrl();
   const basePath = href(path, locale);
   const title = t("title", { brand: brand.name });
@@ -124,6 +135,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
     locale,
     products: catalogue.map(hubProduct),
     filterPages,
+    redirects: rules,
   });
   const logo = brandLogoSrc(brand.logo_url, site.domains);
   const sortLabels: Record<ListingState["sort"], string> = {
@@ -141,16 +153,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5 md:gap-8">
-      {jsonLd({
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        itemListElement: crumbs.map((c, i) => ({
-          "@type": "ListItem",
-          position: i + 1,
-          name: c.name,
-          item: localeUrl(c.path, locale, origin),
-        })),
-      })}
+      {jsonLd(breadcrumbListJsonLd(crumbs, locale, origin))}
       {jsonLd({
         "@context": "https://schema.org",
         "@type": "ItemList",

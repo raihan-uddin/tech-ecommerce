@@ -5,7 +5,8 @@ const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
 const THEME = /theme\.spec\.ts$/;
 const FREE_DELIVERY_OFF = /free-delivery-off\.spec\.ts$/;
-const SHOP_SETTINGS = [THEME, FREE_DELIVERY_OFF];
+const FOOTER_SETTINGS = /footer-settings\.spec\.ts$/;
+const SHOP_SETTINGS = [THEME, FREE_DELIVERY_OFF, FOOTER_SETTINGS];
 
 export default defineConfig({
   testDir: "./tests",
@@ -50,6 +51,13 @@ export default defineConfig({
       name: "free-delivery-off",
       testMatch: FREE_DELIVERY_OFF,
       dependencies: ["theme"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    // Switching a payment gateway changes the footer of the whole shop, so it runs last.
+    {
+      name: "footer-settings",
+      testMatch: FOOTER_SETTINGS,
+      dependencies: ["free-delivery-off"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],

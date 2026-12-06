@@ -1,6 +1,6 @@
 import type { Locale } from "next-intl";
 import { buildCategoryTree, descendantIds, type CategoryRecord } from "./categories.ts";
-import { filterPagePath, type FilterPage } from "./filter-pages.ts";
+import { filterPagePath, resolveFilterPages, type FilterPage } from "./filter-pages.ts";
 
 // Brand hub (T-08 198:8135) and the A–Z index (F-09 252:44101). Everything here is derived from
 // the catalogue. A section with no data is left out by the caller: no series list, sales rank,
@@ -40,6 +40,8 @@ export function brandCategoryTiles(input: {
   locale: Locale;
   products: readonly BrandHubProduct[];
   filterPages: readonly FilterPage[];
+  /** Admin redirects, so a renamed category still tiles its landing page (issue 1042). */
+  redirects?: ReadonlyMap<string, string> | readonly { from_path: string; to_path: string }[];
 }): BrandCategoryTile[] {
   const nodes = buildCategoryTree(input.categories, input.locale).flatMap((top) => [
     top,
@@ -54,11 +56,13 @@ export function brandCategoryTiles(input: {
     }
     return null;
   };
-  const pages = input.filterPages.filter((p) => p.brand === input.brand);
+  const pages = resolveFilterPages(input.filterPages, nodes, input.redirects ?? []).filter(
+    (p) => p.brand === input.brand,
+  );
   const tiles: BrandCategoryTile[] = [];
   const seen = new Set<string>();
   for (const node of nodes) {
-    if (!pages.some((p) => p.category === node.handle)) continue;
+    if (!pages.some((p) => p.categoryId === node.id)) continue;
     const ids = new Set(descendantIds(input.categories, node.id));
     if (!mine.some((p) => p.categoryIds.some((id) => ids.has(id)))) continue;
     const path = filterPagePath(node.path, input.brand);

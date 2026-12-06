@@ -240,7 +240,7 @@ jobs:
         env:
           E2E_BASE_URL: http://127.0.0.1:3001
           E2E_MEILI: "1"
-        run: pnpm test:e2e facets card-actions quick-view search-tabs
+        run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs
 
       - name: Report on failure
         if: failure()

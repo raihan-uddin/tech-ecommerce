@@ -10,7 +10,13 @@ import {
   stripTiles,
   type CategoryRecord,
 } from "../src/lib/catalog/categories.ts";
-import { addressLine, ownL10n, pickL10n, type BusinessSettings } from "../src/lib/data/settings.ts";
+import {
+  addressLine,
+  footerAbout,
+  ownL10n,
+  pickL10n,
+  type BusinessSettings,
+} from "../src/lib/data/settings.ts";
 
 const cats: CategoryRecord[] = [
   { id: "r", name: "Recorder", handle: "recorder", parent_category_id: null, rank: 1 },
@@ -189,5 +195,21 @@ describe("business settings helpers", () => {
     expect(ownL10n({ en: "x", bn: " " }, "bn")).toBeUndefined();
     expect(ownL10n({ en: "x", bn: "য" }, "bn")).toBe("য");
     expect(ownL10n(s.tagline, "en")).toBe("CCTV & security");
+  });
+
+  it("footer about (issue 945): the shop's text per language, else that language's tagline", () => {
+    const tagline = { en: "CCTV & security", bn: "সিসিটিভি ও নিরাপত্তা" };
+    const about = { en: "A CCTV shop in Dhaka.", bn: "ঢাকার একটি সিসিটিভির দোকান।" };
+    expect(footerAbout({ tagline, about }, "en")).toBe(about.en);
+    expect(footerAbout({ tagline, about }, "bn")).toBe(about.bn);
+    // Seeded blank, or saved before the field existed: the tagline, as before.
+    expect(footerAbout({ tagline, about: { en: "", bn: " " } }, "en")).toBe(tagline.en);
+    expect(footerAbout({ tagline }, "bn")).toBe(tagline.bn);
+    // Written in English only: /bn keeps its own tagline and never shows the English text.
+    expect(footerAbout({ tagline, about: { en: about.en, bn: "" } }, "bn")).toBe(tagline.bn);
+    expect(footerAbout({ tagline: { en: tagline.en }, about: { en: about.en } }, "bn")).toBe(
+      undefined,
+    );
+    expect(footerAbout(null, "en")).toBeUndefined();
   });
 });

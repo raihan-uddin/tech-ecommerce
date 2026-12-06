@@ -18,6 +18,21 @@ describe("shop settings schemas (#367)", () => {
     }
     expect(settings.business.highlights).toEqual([]);
     expect(settings.business.hotline).toBe(loadClient(id).seed.contact.phone);
+    // The about text (issue 945) is the shop's own words: seeded blank for every client.
+    expect(settings.business.about).toEqual({ en: "", bn: "" });
+  });
+
+  it("about: EN + বাংলা up to 300 characters; settings saved before it existed load as blank", () => {
+    const old: Record<string, unknown> = defaultSettings(loadClient(listClients()[0])).business;
+    delete old.about;
+    expect(businessSettingsSchema.parse(old).about).toEqual({ en: "", bn: "" });
+    const about = { en: "CCTV shop since 2010.", bn: "২০১০ সাল থেকে সিসিটিভির দোকান।" };
+    expect(businessSettingsSchema.parse({ ...old, about }).about).toEqual(about);
+    const bad = (value: unknown) =>
+      !businessSettingsSchema.safeParse({ ...old, about: value }).success;
+    expect(bad({ en: "x".repeat(301), bn: "" })).toBe(true);
+    expect(bad({ en: "Only English" })).toBe(true);
+    expect(bad("plain text")).toBe(true);
   });
 
   it("validates formats: BD mobile, email, URL, TIN, BIN, time, highlights", () => {

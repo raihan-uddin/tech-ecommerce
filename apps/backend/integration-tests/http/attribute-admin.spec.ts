@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
+  createApiKeysWorkflow,
   createProductCategoriesWorkflow,
   createProductsWorkflow,
 } from "@medusajs/medusa/core-flows";
@@ -29,7 +30,7 @@ medusaIntegrationTestRunner({
       let productId: string;
       let categoryId: string;
       let ids: Record<string, string>;
-      let writer: { headers: Record<string, string>; user: { id: string } };
+      let writer: Awaited<ReturnType<typeof staffUser>>;
 
       beforeEach(async () => {
         const container = getContainer();
@@ -239,6 +240,62 @@ medusaIntegrationTestRunner({
         expect(
           (await set([{ attribute_id: ids.lens, value: "2.8mm" }], content.headers)).status,
         ).toBe(200);
+      });
+
+      it("facet display chip is saved, audited, and returned by the store facets route", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const post = (body: object, headers = manager.headers, id = categoryId) =>
+          api.post(`/admin/categories/${id}/attributes`, body, { headers, ...ok });
+
+        expect((await post({ attribute_id: ids.lens, display: "pills" })).status).toBe(400);
+        expect(
+          (await post({ attribute_id: ids.lens, display: "chip" }, writer.headers)).status,
+        ).toBe(403);
+        expect(
+          (await post({ attribute_id: ids.lens, display: "chip" }, manager.headers, "pcat_missing"))
+            .status,
+        ).toBe(404);
+        expect((await post({ attribute_id: ids.nvr_bays, display: "chip" })).status).toBe(404);
+
+        const saved = await post({ attribute_id: ids.lens, display: "chip" });
+        expect(saved.status).toBe(200);
+        expect(saved.data.category_attribute).toMatchObject({
+          category_id: categoryId,
+          attribute_id: ids.lens,
+          rank: 2,
+          is_facet: true,
+          display: "chip",
+        });
+
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries(
+          { entity_id: categoryId, action: "category.attributes.update" },
+          { order: { created_at: "ASC" } },
+        );
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({
+          actor_user_id: manager.user.id,
+          actor_role: "manager",
+          entity_type: "product_category",
+          before: { attribute_id: ids.lens, attribute: "lens", display: "checkbox" },
+          after: { attribute_id: ids.lens, attribute: "lens", display: "chip" },
+        });
+
+        const [category] = await container
+          .resolve(Modules.PRODUCT)
+          .listProductCategories({ id: categoryId }, { select: ["handle"], take: 1 });
+        const { result } = await createApiKeysWorkflow(container).run({
+          input: { api_keys: [{ title: "Storefront", type: "publishable", created_by: "" }] },
+        });
+        const store = await api.get(`/store/categories/${category!.handle}/facets`, {
+          headers: { "x-publishable-api-key": result[0]!.token },
+          ...ok,
+        });
+        expect(store.status).toBe(200);
+        const byKey = Object.fromEntries(store.data.facets.map((f: { key: string }) => [f.key, f]));
+        expect(byKey.lens).toMatchObject({ display: "chip" });
+        expect(byKey.resolution_mp).toMatchObject({ display: "range" });
       });
     });
   },

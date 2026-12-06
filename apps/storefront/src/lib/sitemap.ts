@@ -1,15 +1,15 @@
 import type { Locale } from "next-intl";
 import { getAlternates, localeUrl } from "../i18n/alternates.ts";
 import type { CategoryNode } from "./catalog/categories.ts";
-import { filterPagePath, type FilterPage } from "./catalog/filter-pages.ts";
+import { filterPagePath, resolveFilterPages, type FilterPage } from "./catalog/filter-pages.ts";
 import { contentIndexable, type ContentDoc } from "./content-doc.ts";
 import { indexableLocales, productNoindex } from "./catalog/products.ts";
 
-// XML sitemaps (technical-seo-spec §6, #264, #258): /sitemap.xml is an index of the child
-// sitemaps below; every URL is indexable, with its hreflang set (xhtml:link) when the page exists
-// indexable in more than one locale. Pure functions; the routes fetch the data.
+// XML sitemaps (technical-seo-spec §6, #264, #258, issue 852): /sitemap.xml is an index of the
+// child sitemaps below. EN child sitemaps list English URLs with hreflang alternates; /sitemaps/bn.xml
+// lists indexable /bn URLs only (also with reciprocal hreflang alternates). Pure functions; routes fetch data.
 
-export const SITEMAPS = ["pages", "categories", "brands", "products"] as const;
+export const SITEMAPS = ["pages", "categories", "brands", "products", "bn"] as const;
 export type SitemapName = (typeof SITEMAPS)[number];
 
 export interface SitemapUrl {
@@ -53,6 +53,22 @@ export function urlsetXml(urls: readonly SitemapUrl[]): string {
     ),
     "</urlset>",
   ].join("\n");
+}
+
+/**
+ * Keep only the sitemap entries whose `<loc>` belongs to `locale`, preserving each entry's full
+ * reciprocal `alternates` set (issue 852 / #258).
+ */
+export function sitemapUrlsForLocale(
+  urls: readonly SitemapUrl[],
+  origin: string,
+  locale: Locale,
+): SitemapUrl[] {
+  return urls.filter((u) => {
+    const path = u.loc.startsWith(origin) ? u.loc.slice(origin.length) || "/" : u.loc;
+    const isBn = path === "/bn" || path.startsWith("/bn/");
+    return locale === "bn" ? isBn : !isBn;
+  });
 }
 
 /** `path` in every locale, each entry carrying the full hreflang set (only for 2+ locales). */
@@ -126,10 +142,12 @@ export function filterPageUrls(
   origin: string,
   locales: readonly Locale[],
   hasProducts: (categoryId: string, brand: string) => boolean,
+  redirects: ReadonlyMap<string, string> | readonly { from_path: string; to_path: string }[] = [],
 ): SitemapUrl[] {
   const nodes = tree.flatMap((top) => [top, ...top.children]);
-  return pages.flatMap((p) => {
-    const node = nodes.find((n) => n.handle === p.category);
+  // The file stores the category handle. Resolve to the id so a rename keeps the new path.
+  return resolveFilterPages(pages, nodes, redirects).flatMap((p) => {
+    const node = nodes.find((n) => n.id === p.categoryId);
     return node && hasProducts(node.id, p.brand)
       ? inEveryLocale(filterPagePath(node.path, p.brand), origin, locales)
       : [];

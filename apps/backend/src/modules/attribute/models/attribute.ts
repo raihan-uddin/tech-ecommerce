@@ -1,4 +1,5 @@
 import { model } from "@medusajs/framework/utils";
+import { FACET_DISPLAYS } from "../../../lib/category-facets";
 
 // data-model.md §2.3: typed spec attributes shared by filters, search and the Package Builder.
 
@@ -26,7 +27,7 @@ export const CategoryAttribute = model
     attribute: model.belongsTo(() => Attribute, { mappedBy: "category_attributes" }),
     rank: model.number().default(0), // facet order
     is_facet: model.boolean().default(true),
-    display: model.enum(["checkbox", "range"]).default("checkbox"),
+    display: model.enum([...FACET_DISPLAYS]).default("checkbox"),
   })
   .indexes([{ on: ["category_id", "attribute_id"], unique: true }]);
 

@@ -8,7 +8,13 @@ import {
   type CategoryNode,
   type CategoryRecord,
 } from "./categories.ts";
-import { filterPagePath, findFilterPage, type FilterPage } from "./filter-pages.ts";
+import {
+  filterPagePath,
+  findFilterPage,
+  resolveFilterPages,
+  type FilterPage,
+  type ResolvedFilterPage,
+} from "./filter-pages.ts";
 
 // Desktop mega menu data (F-07b 252:44870, #878). Pure: every column, count, brand link and
 // optional promo tile is derived from the live category tree, catalogue products, active brands
@@ -81,6 +87,8 @@ export interface BuildMegaMenusInput {
   products: readonly MegaMenuProduct[];
   brands: readonly MegaMenuBrand[];
   filterPages: readonly FilterPage[];
+  /** Admin redirects, so a renamed category's landing link uses the category id (issue 1042). */
+  redirects?: ReadonlyMap<string, string> | readonly { from_path: string; to_path: string }[];
   menuPromos: readonly MenuPromoConfig[];
   helpLinks: readonly MegaMenuLink[];
   locale: Locale;
@@ -94,13 +102,14 @@ export interface BuildMegaMenusInput {
  * its brand page `/brand/{handle}`: `?brand=` on a category only filters when the index answers.
  */
 export function menuBrandPath(
-  category: Pick<CategoryNode, "handle" | "path">,
+  category: { id?: string; handle?: string; path: string },
   brand: string,
-  pages: readonly FilterPage[],
+  pages: readonly (FilterPage | ResolvedFilterPage)[],
 ): string {
-  return findFilterPage(category.handle, brand, pages)
-    ? filterPagePath(category.path, brand)
-    : brandPath(brand);
+  const hit =
+    (category.id ? findFilterPage(category.id, brand, pages) : undefined) ??
+    (category.handle ? findFilterPage(category.handle, brand, pages) : undefined);
+  return hit ? filterPagePath(category.path, brand) : brandPath(brand);
 }
 
 const pick = (v: { en: string; bn?: string | undefined }, locale: Locale) =>
@@ -174,6 +183,7 @@ export function buildMegaMenus({
   products,
   brands,
   filterPages,
+  redirects = [],
   menuPromos,
   helpLinks,
   locale,
@@ -182,6 +192,7 @@ export function buildMegaMenus({
   const byId = new Map(categories.map((c) => [c.id, c]));
   const brandNames = new Map(brands.map((b) => [b.handle, b.name]));
   const allNodes = tree.flatMap((top) => [top, ...top.children]);
+  const pages = resolveFilterPages(filterPages, allNodes, redirects);
   const nodeByHandle = new Map(allNodes.map((n) => [n.handle, n]));
 
   const counts = categoryProductCounts(
@@ -259,7 +270,7 @@ export function buildMegaMenus({
         heading: labels.topBrands,
         links: catBrands.slice(0, MAX_MENU_BRANDS).map((b) => ({
           label: b.name,
-          href: href(menuBrandPath(top, b.handle, filterPages), locale),
+          href: href(menuBrandPath(top, b.handle, pages), locale),
           count: b.count,
         })),
       });

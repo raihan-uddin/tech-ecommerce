@@ -48,6 +48,7 @@ test("desktop sidebar: a card per group, collapse, brand search, chips, 3-column
     "Availability",
     "Brand",
     "Resolution",
+    "Lens",
     "Audio",
   ]);
   const boxes = await cards.evaluateAll((els) =>
@@ -92,10 +93,10 @@ test("desktop sidebar: a card per group, collapse, brand search, chips, 3-column
   await expect(page).toHaveURL(new RegExp(`${IP}$`));
 
   // A facet whose definition asks for chips is a row of pills; ticking one filters.
-  await filters.getByRole("group", { name: "Audio" }).getByText("Yes", { exact: true }).click();
-  await expect(page).toHaveURL(/attr_audio=true/);
+  await filters.getByRole("group", { name: "Lens" }).getByText("2.8 mm", { exact: true }).click();
+  await expect(page).toHaveURL(/attr_lens=2\.8(?:\+|%20)mm/);
   await expect(
-    page.getByRole("form", { name: "Filters" }).locator("details", { hasText: "Audio" }),
+    page.getByRole("form", { name: "Filters" }).locator("details", { hasText: "Lens" }),
   ).toContainText("1 selected");
 });
 
