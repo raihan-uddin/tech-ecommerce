@@ -1,4 +1,4 @@
-import { MedusaError, Modules } from "@medusajs/framework/utils";
+import { MedusaError, Modules, ProductCategoryWorkflowEvents } from "@medusajs/framework/utils";
 import {
   createStep,
   createWorkflow,
@@ -6,17 +6,14 @@ import {
   transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import {
-  updateProductCategoriesWorkflow,
-  updateProductsWorkflow,
-} from "@medusajs/medusa/core-flows";
+import { emitEventStep, updateProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { contentSnapshot, isCleared } from "../../lib/page-content";
 
 // Staff-written page content (issues 309, 304, 303): the metadata keys the storefront reads.
-// The write is Medusa's own update workflow, so the search index and the storefront cache follow
-// through the usual product and category events; the audit entry (before and after of the keys
-// sent) is written last, and a failed audit write undoes the update.
+// The search index and the storefront cache follow through the usual product and category
+// events; the audit entry (before and after of the keys sent) is written last, and a failed
+// audit write undoes the update.
 
 type Changes = Record<string, unknown>;
 
@@ -118,7 +115,32 @@ const readCategoryStep = createStep(
         ...(Object.keys(meta).length ? { metadata } : {}),
         ...(typeof description === "string" ? { description } : {}),
       },
+      previous: { description: category.description, metadata: category.metadata ?? null },
     });
+  },
+);
+
+type CategoryUpdate = {
+  category_id: string;
+  update: { description?: string; metadata?: Record<string, unknown> };
+  previous: { description: string; metadata: Record<string, unknown> | null };
+};
+
+/**
+ * Our own step, not Medusa's category update workflow: its undo does not put the metadata back
+ * (2.23.1 reads the previous row without the metadata column).
+ */
+const updateCategoryStep = createStep(
+  "update-category-page-content",
+  async ({ category_id, update, previous }: CategoryUpdate, { container }) => {
+    await container.resolve(Modules.PRODUCT).updateProductCategories(category_id, update);
+    return new StepResponse(undefined, { category_id, previous });
+  },
+  async (undo, { container }) => {
+    if (!undo) return;
+    await container
+      .resolve(Modules.PRODUCT)
+      .updateProductCategories(undo.category_id, undo.previous);
   },
 );
 
@@ -126,11 +148,17 @@ export const updateCategoryPageContentWorkflow = createWorkflow(
   "update-category-page-content",
   (input: CategoryInput) => {
     const read = readCategoryStep(input);
-    updateProductCategoriesWorkflow.runAsStep({
-      input: transform({ input, read }, ({ input, read }) => ({
-        selector: { id: input.category_id },
+    updateCategoryStep(
+      transform({ input, read }, ({ input, read }) => ({
+        category_id: input.category_id,
         update: read.update,
+        previous: read.previous,
       })),
+    );
+    // What Medusa's own category update emits: the search index and product pages follow.
+    emitEventStep({
+      eventName: ProductCategoryWorkflowEvents.UPDATED,
+      data: transform({ input }, ({ input }) => [{ id: input.category_id }]),
     });
     recordAuditStep(
       transform({ input, read }, ({ input, read }) => ({
