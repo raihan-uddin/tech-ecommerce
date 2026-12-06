@@ -76,6 +76,31 @@ export function loadPalettes(id = process.env.CLIENT, dir = defaultClientsDir): 
   return result.data.themes.map(({ id, label, figmaMode }) => ({ id, label, figmaMode }));
 }
 
+/** Curated category + brand filter landing page (clients/<id>/filter-pages.json). */
+export type ClientFilterPage = { category: string; brand: string };
+
+const filterPagesFileSchema = z.array(
+  z.object({ category: z.string().min(1), brand: z.string().min(1) }),
+);
+
+/**
+ * Curated category + brand landing pages for a client, or [] when the client has no
+ * `filter-pages.json`. Used by the backend to keep brand landing page redirects in sync when a
+ * category handle changes (issue 852).
+ */
+export function loadFilterPages(
+  id = process.env.CLIENT,
+  dir = defaultClientsDir,
+): ClientFilterPage[] {
+  const file = join(dir, loadClient(id, dir).id, "filter-pages.json");
+  if (!existsSync(file)) return [];
+  const result = filterPagesFileSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
+  if (!result.success) {
+    throw new ClientConfigError(`Invalid ${file}:\n${z.prettifyError(result.error)}`);
+  }
+  return result.data;
+}
+
 export function isEnabled(client: Client, flag: FeatureFlag): boolean {
   return client.features[flag];
 }

@@ -1,7 +1,10 @@
 import {
   canRedirectFrom,
+  categoryPublicPaths,
+  categoryRedirectMoves,
   hasLocalePrefix,
   normalizeRedirectPath,
+  planRedirectSync,
   redirectLoops,
 } from "../redirects";
 
@@ -80,5 +83,106 @@ describe("redirectLoops", () => {
     expect(redirectLoops(rules, "/c", "/d")).toBe(false);
     expect(redirectLoops(rules, "/z", "/a")).toBe(false);
     expect(redirectLoops([], "/a", "/b")).toBe(false);
+  });
+});
+
+describe("categoryPublicPaths and categoryRedirectMoves (issue 852)", () => {
+  it("computes category, child category, and curated brand landing page moves when a parent handle changes", () => {
+    const before = [
+      { id: "c_top", handle: "cctv-camera", parent_category_id: null },
+      { id: "c_sub", handle: "ip-camera", parent_category_id: "c_top" },
+      { id: "c_other", handle: "nvr", parent_category_id: null },
+    ];
+    const after = [
+      { id: "c_top", handle: "security-cameras", parent_category_id: null },
+      { id: "c_sub", handle: "ip-camera", parent_category_id: "c_top" },
+      { id: "c_other", handle: "nvr", parent_category_id: null },
+    ];
+    const filterPages = [
+      { category: "cctv-camera", brand: "dahua" },
+      { category: "ip-camera", brand: "hikvision" },
+      { category: "nvr", brand: "hikvision" },
+    ];
+    expect(categoryPublicPaths(before)).toEqual(
+      new Map([
+        ["c_top", "/cctv-camera"],
+        ["c_sub", "/cctv-camera/ip-camera"],
+        ["c_other", "/nvr"],
+      ]),
+    );
+    const { moves, livePaths } = categoryRedirectMoves(before, after, filterPages);
+    expect(moves).toEqual([
+      { from_path: "/cctv-camera", to_path: "/security-cameras" },
+      { from_path: "/cctv-camera/dahua", to_path: "/security-cameras/dahua" },
+      { from_path: "/cctv-camera/ip-camera", to_path: "/security-cameras/ip-camera" },
+      {
+        from_path: "/cctv-camera/ip-camera/hikvision",
+        to_path: "/security-cameras/ip-camera/hikvision",
+      },
+    ]);
+    expect(livePaths).toEqual([
+      "/security-cameras",
+      "/security-cameras/dahua",
+      "/security-cameras/ip-camera",
+      "/security-cameras/ip-camera/hikvision",
+    ]);
+  });
+
+  it("carries forward existing redirected brand sub-paths on a second category rename", () => {
+    const before = [{ id: "c_top", handle: "security-cameras", parent_category_id: null }];
+    const after = [{ id: "c_top", handle: "cameras", parent_category_id: null }];
+    const existing = [
+      { from_path: "/cctv-camera", to_path: "/security-cameras" },
+      { from_path: "/cctv-camera/dahua", to_path: "/security-cameras/dahua" },
+    ];
+    const { moves } = categoryRedirectMoves(before, after, [], existing);
+    expect(moves).toEqual([
+      { from_path: "/security-cameras", to_path: "/cameras" },
+      { from_path: "/security-cameras/dahua", to_path: "/cameras/dahua" },
+    ]);
+  });
+});
+
+describe("planRedirectSync (issue 852)", () => {
+  it("collapses A → B then B → C into one hop (A → C and B → C)", () => {
+    const existing = [{ id: "r1", from_path: "/a", to_path: "/b" }];
+    const plan = planRedirectSync(existing, [{ from_path: "/b", to_path: "/c" }]);
+    expect(plan).toEqual({
+      toDelete: [],
+      toUpdate: [{ before: existing[0], to_path: "/c" }],
+      toCreate: [{ from_path: "/b", to_path: "/c" }],
+    });
+  });
+
+  it("breaks a cycle when B reverts back to A: deletes A → B and creates B → A", () => {
+    const existing = [{ id: "r1", from_path: "/a", to_path: "/b" }];
+    const plan = planRedirectSync(existing, [{ from_path: "/b", to_path: "/a" }]);
+    expect(plan).toEqual({
+      toDelete: [existing[0]],
+      toUpdate: [],
+      toCreate: [{ from_path: "/b", to_path: "/a" }],
+    });
+  });
+
+  it("removes a redirect when a new entity reuses its old path", () => {
+    const existing = [{ id: "r1", from_path: "/a", to_path: "/b" }];
+    const plan = planRedirectSync(existing, [], ["/a"]);
+    expect(plan).toEqual({
+      toDelete: [existing[0]],
+      toUpdate: [],
+      toCreate: [],
+    });
+  });
+
+  it("never creates X → X or redirects reserved paths", () => {
+    const plan = planRedirectSync(
+      [],
+      [
+        { from_path: "/same", to_path: "/same" },
+        { from_path: "/", to_path: "/home" },
+        { from_path: "/api/test", to_path: "/x" },
+      ],
+    );
+    expect(plan).toEqual({ toDelete: [], toUpdate: [], toCreate: [] });
   });
 });

@@ -69,8 +69,29 @@ describe("redirectLocation", () => {
     expect(locate("/gone")).toBe("/");
     expect(locate("/")).toBeNull();
     expect(locate("/bn")).toBeNull();
-    expect(locate("/Old-Cameras")).toBeNull(); // exact match only
+    expect(locate("/Old-Cameras")).toBe("/cctv-camera"); // one hop: lowercase + rule
     expect(locate("/en/old-cameras")).toBeNull(); // "en" has no prefix on this site
+  });
+
+  it("folds uppercase paths to lowercase in one hop without breaking /bn, Bangla or order IDs (issue 852)", () => {
+    expect(locate("/CCTV-Camera")).toBe("/cctv-camera");
+    expect(locate("/CCTV-Camera/IP-Camera")).toBe("/cctv-camera/ip-camera");
+    expect(locate("/CCTV-Camera/")).toBe("/cctv-camera");
+    expect(locate("/bn/CCTV-Camera")).toBe("/bn/cctv-camera");
+    expect(locate("/BN/CCTV-Camera")).toBe("/bn/cctv-camera");
+    expect(locate("/BN")).toBe("/bn");
+    expect(locate("/BN/Old-Cameras")).toBe("/bn/cctv-camera"); // one hop with rule
+    // Works even when the admin redirect list is empty.
+    expect(redirectLocation(new Map(), "/CCTV-Camera", ["en", "bn"], "en")).toBe("/cctv-camera");
+    // Percent-encoded Bangla URLs contain uppercase hex (%E0%A6…) but no uppercase letters.
+    expect(locate(encodeURI("/ক্যামেরা"))).toBeNull();
+    // Case-sensitive order IDs under /account/orders/:id are preserved.
+    expect(locate("/account/orders/order_01JXYZ8K9ABC")).toBeNull();
+    expect(locate("/bn/account/orders/order_01JXYZ8K9ABC")).toBeNull();
+    expect(locate("/BN/account/orders/order_01JXYZ8K9ABC")).toBe(
+      "/bn/account/orders/order_01JXYZ8K9ABC",
+    );
+    expect(locate("/checkout/payment/callback")).toBeNull();
   });
 
   it("matches encoded paths and gives an encoded Location", () => {
@@ -80,7 +101,7 @@ describe("redirectLocation", () => {
     expect(redirectLocation(bangla, "/a", ["en", "bn"], "en")).toBe(encodeURI("/ক্যামেরা"));
   });
 
-  it("an empty list never redirects", () => {
+  it("an empty list does not redirect lowercase paths", () => {
     expect(redirectLocation(new Map(), "/old-cameras", ["en", "bn"], "en")).toBeNull();
   });
 });

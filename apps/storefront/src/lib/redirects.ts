@@ -43,8 +43,19 @@ export function redirectTarget(rules: RedirectRules, path: string): string | nul
 }
 
 /**
- * The `Location` for a request path, or null. A rule is written without a locale and covers the
- * same page under every locale prefix: /bn/old → /bn/new. A trailing slash is ignored.
+ * Routes whose dynamic segment carries a case-sensitive backend ID (Medusa ULID) or payment
+ * callback; uppercase → lowercase folding must never alter their ID segment (issue 852).
+ */
+const PRESERVE_CASE = /^\/(?:account\/orders\/[^/]+|checkout\/payment\/callback)(?:\/|$)/i;
+
+/**
+ * The `Location` for a request path, or null.
+ * - A rule is written without a locale and covers the same page under every locale prefix:
+ *   `/bn/old → /bn/new`. A trailing slash is ignored.
+ * - Uppercase paths 301 to lowercase in one hop (issue 852): if the lowercased path also matches
+ *   a redirect rule (e.g. `/OLD-CAMERAS` or `/BN/OLD-CAMERAS`), the visitor goes straight to the
+ *   rule's target in one hop. Case-sensitive order ID routes and percent-encoded Bangla URLs are
+ *   preserved untouched.
  */
 export function redirectLocation(
   rules: RedirectRules,
@@ -52,7 +63,6 @@ export function redirectLocation(
   locales: readonly string[],
   defaultLocale: string,
 ): string | null {
-  if (!rules.size) return null;
   let decoded: string;
   try {
     decoded = decodeURI(pathname);
@@ -60,11 +70,30 @@ export function redirectLocation(
     return null;
   }
   const clean = decoded.length > 1 ? decoded.replace(/\/+$/, "") || "/" : decoded;
-  const first = clean.split("/")[1];
-  const locale = locales.find((l) => l !== defaultLocale && l === first);
-  const target = redirectTarget(rules, locale ? clean.slice(locale.length + 1) || "/" : clean);
-  if (target === null) return null;
-  return encodeURI(locale ? `/${locale}${target === "/" ? "" : target}` : target);
+  const firstRaw = clean.split("/")[1] ?? "";
+  const firstLower = firstRaw.toLowerCase();
+  const locale = locales.find((l) => l !== defaultLocale && l === firstLower);
+  const rest = locale ? clean.slice(firstRaw.length + 1) || "/" : clean;
+  const restLower = rest.toLowerCase();
+
+  if (rules.size) {
+    // Prefer an exact rule match (for any legacy mixed-case admin rule), then the lowercase path
+    // so `/OLD-CAMERAS` resolves directly to `/cctv-camera` in a single 301 hop.
+    const target =
+      redirectTarget(rules, rest) ?? (restLower !== rest ? redirectTarget(rules, restLower) : null);
+    if (target !== null) {
+      return encodeURI(locale ? `/${locale}${target === "/" ? "" : target}` : target);
+    }
+  }
+
+  // No redirect rule matched: fold uppercase page paths to lowercase in one hop.
+  if (PRESERVE_CASE.test(rest)) {
+    // Still fold an uppercase locale prefix (`/BN/account/orders/order_01…`), never the ID.
+    if (locale && firstRaw !== locale) return encodeURI(`/${locale}${rest}`);
+    return null;
+  }
+  const lowered = locale ? `/${locale}${restLower === "/" ? "" : restLower}` : restLower;
+  return lowered !== clean ? encodeURI(lowered) : null;
 }
 
 const TTL_MS = 60_000;
