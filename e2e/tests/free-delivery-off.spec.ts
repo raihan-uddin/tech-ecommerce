@@ -66,5 +66,18 @@ for (const vp of [
       await expect(page.getByTestId("free-delivery-strip")).toHaveCount(0);
       await expect(page.getByRole("progressbar")).toHaveCount(0);
     });
+
+    test(`free_over null (${vp.name}, ${c.prefix || "en"}): the product delivery card keeps its fees, no free line (issue 906)`, async ({
+      request,
+      page,
+    }) => {
+      await setFreeOver(request, null);
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto(`${c.prefix}/hikvision-ipc2102-4mp`);
+      const card = page.getByTestId("delivery-card").filter({ visible: true });
+      await expect(card.getByTestId("zone-fee")).toContainText("৳60");
+      await expect(page.getByTestId("free-over")).toHaveCount(0);
+      await expect(card.getByText(c.freeText)).toHaveCount(0);
+    });
   }
 }
