@@ -7,7 +7,11 @@ import { hasLocale } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import { ProductGrid } from "../../components/ProductGrid.tsx";
 import { routing } from "../../i18n/routing.ts";
+import { descendantIds } from "../catalog/categories.ts";
+import { parseFilters } from "../catalog/filters.ts";
 import { LIMITS, SORTS, VIEWS, type ListingState } from "../catalog/listing.ts";
+import { listCategories } from "../data/categories.ts";
+import { getCategoryMeta } from "../data/facets.ts";
 import type { LoadMoreRequest } from "../catalog/load-more.ts";
 import { listCategory } from "../search.ts";
 
@@ -23,10 +27,17 @@ function accepted(input: LoadMoreRequest): input is LoadMoreRequest {
   if (!input || typeof input !== "object") return false;
   if (!hasLocale(routing.locales, input.locale)) return false;
   if (typeof input.handle !== "string" || !/^[a-z0-9-]{1,80}$/.test(input.handle)) return false;
-  if (!Array.isArray(input.categoryIds) || input.categoryIds.length === 0) return false;
-  if (input.categoryIds.length > 80) return false;
-  if (!input.categoryIds.every((id) => typeof id === "string" && id.length > 0 && id.length <= 80))
-    return false;
+  // The raw query only: at most 40 keys, short safe keys, a few short string values each.
+  const { query } = input;
+  if (!query || typeof query !== "object" || Array.isArray(query)) return false;
+  const entries = Object.entries(query);
+  if (entries.length > 40) return false;
+  for (const [key, value] of entries) {
+    if (!/^[a-z0-9_]{1,40}$/.test(key)) return false;
+    const values = Array.isArray(value) ? value : [value];
+    if (values.length > 20) return false;
+    if (!values.every((v) => typeof v === "string" && v.length <= 200)) return false;
+  }
   const { state } = input;
   if (!state || !SORTS.includes(state.sort) || !VIEWS.includes(state.view)) return false;
   if (!LIMITS.includes(state.limit)) return false;
@@ -41,13 +52,24 @@ export async function loadMoreGrid(input: LoadMoreRequest): Promise<LoadMoreResu
   if (!accepted(input)) return null;
   const locale = input.locale as Locale;
   try {
+    // Everything the search sees is rebuilt here from the handle and the raw query, exactly as
+    // the category page does (parseFilters allowlists keys and values; ids come from the tree).
+    const [categories, meta] = await Promise.all([listCategories(), getCategoryMeta(input.handle)]);
+    const record = categories.find((c) => c.handle === input.handle);
+    if (!record) return null;
+    const definitions = meta.facets;
+    const parsed = parseFilters(
+      input.query,
+      definitions.map((d) => d.key),
+    );
+    const filters = input.brand ? { ...parsed, brands: [input.brand] } : parsed;
     const listing = await listCategory({
-      handle: input.handle,
-      categoryIds: input.categoryIds,
+      handle: record.handle,
+      categoryIds: descendantIds(categories, record.id),
       state: input.state,
-      filters: input.filters,
-      attrKeys: input.attrKeys,
-      numericAttrs: new Set(input.numericAttrs),
+      filters,
+      attrKeys: definitions.map((d) => d.key),
+      numericAttrs: new Set(definitions.filter((d) => d.type === "number").map((d) => d.key)),
       ...(input.brand ? { brand: input.brand } : {}),
     });
     if (input.state.page > listing.totalPages || listing.items.length === 0) return null;

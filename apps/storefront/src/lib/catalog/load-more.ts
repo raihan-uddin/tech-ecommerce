@@ -1,5 +1,4 @@
 import { LIMITS, type Limit, type ListingState } from "./listing.ts";
-import type { ListingFilters } from "./meili.ts";
 
 // Category "Load more" (issue 742). The next URL is written with history.replaceState, so reload
 // and Back land on the same page and limit, and the click does not add a history entry.
@@ -42,13 +41,15 @@ export function replaceListingHistory(
 }
 
 /** Arguments the category page passes to the server action. Plain data only. */
+/**
+ * What the browser sends for the next window. Only the category handle and the raw query: the
+ * server rebuilds filters, category ids and facet keys itself, the same way the page does, so a
+ * crafted request cannot put unparsed values into a search filter.
+ */
 export interface LoadMoreRequest {
   locale: string;
   handle: string;
-  categoryIds: string[];
+  query: Record<string, string | string[]>;
   state: ListingState;
-  filters: ListingFilters;
-  attrKeys: string[];
-  numericAttrs: string[];
   brand?: string;
 }

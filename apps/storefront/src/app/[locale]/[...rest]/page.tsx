@@ -295,6 +295,12 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     faqs,
     categoryIds,
   } = await load(params, searchParams);
+  // The raw query for Load more: the server action rebuilds filters from it (issue 742).
+  const loadMoreQuery = Object.fromEntries(
+    Object.entries(await searchParams).filter(
+      (entry): entry is [string, string | string[]] => entry[1] !== undefined,
+    ),
+  );
   setRequestLocale(locale);
   const [t, tFilters, tCommon, tProduct, messages] = await Promise.all([
     getTranslations({ locale, namespace: "category" }),
@@ -633,11 +639,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               request={{
                 locale,
                 handle: node.handle,
-                categoryIds,
+                query: loadMoreQuery,
                 state,
-                filters,
-                attrKeys: definitions.map((d) => d.key),
-                numericAttrs: definitions.filter((d) => d.type === "number").map((d) => d.key),
                 ...(landing ? { brand: landing.brand.handle } : {}),
               }}
             >
