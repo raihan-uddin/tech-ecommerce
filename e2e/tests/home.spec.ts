@@ -201,6 +201,79 @@ test("hero side banners: a photo or icon tile beside the text, never over it", a
   }
 });
 
+// Issue 972: below 1280 the 335 px slide photo covered the title and buttons. The photo shrinks
+// there; from 1280 it stays 335. Phone (112) and tablet (200) stay as they are.
+test("hero photo stays clear of the title, text and buttons", async ({ page, isMobile }) => {
+  test.skip(!mock || isMobile, "desktop hero");
+  const overlap = () =>
+    page
+      .locator("main > section")
+      .first()
+      .evaluate((section) => {
+        const head = [...section.querySelectorAll("h1, h2")].find(
+          (el) => el.getBoundingClientRect().width > 0,
+        );
+        const root = head?.parentElement;
+        if (!root || !head) return { photo: 0, overlaps: ["no slide"] };
+        const photo = [...root.querySelectorAll("[aria-hidden='true']")].find((el) =>
+          el.querySelector("img"),
+        );
+        const photoBox = photo?.getBoundingClientRect();
+        if (!photoBox || photoBox.width === 0) return { photo: 0, overlaps: [] };
+        const overlaps: string[] = [];
+        const hit = (box: DOMRect, name: string) => {
+          if (box.width <= 0 || box.height <= 0) return;
+          const across =
+            photoBox.left < box.right - 0.5 &&
+            photoBox.right > box.left + 0.5 &&
+            photoBox.top < box.bottom - 0.5 &&
+            photoBox.bottom > box.top + 0.5;
+          if (across) overlaps.push(name);
+        };
+        hit(head.getBoundingClientRect(), "title");
+        for (const el of root.querySelectorAll(":scope > p")) {
+          if (el.querySelector("a")) {
+            for (const link of el.querySelectorAll("a")) {
+              hit(link.getBoundingClientRect(), (link.textContent ?? "").trim());
+            }
+            continue;
+          }
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          for (const rect of range.getClientRects()) hit(rect, (el.textContent ?? "").trim());
+        }
+        return { photo: Math.round(photoBox.width), overlaps };
+      });
+
+  for (const path of ["/", "/bn"]) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(path);
+    const tabs = page.locator("main > section").first().getByRole("tab");
+    const count = await tabs.count();
+    expect(count).toBeGreaterThan(0);
+    for (const width of [1024, 1100, 1180, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (let i = 0; i < count; i++) {
+        await tabs.nth(i).click();
+        const hit = await overlap();
+        expect(hit.overlaps, `${path} ${width} slide ${i}`).toEqual([]);
+        if (hit.photo)
+          expect(hit.photo, `${path} ${width} slide ${i}`).toBe(width >= 1280 ? 335 : 160);
+      }
+    }
+    // The first slide has the photo. Phone and tablet sizes are unchanged.
+    for (const [width, size] of [
+      [390, 112],
+      [834, 200],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      const hit = await overlap();
+      expect(hit.photo, `${path} ${width}`).toBe(size);
+      expect(hit.overlaps, `${path} ${width}`).toEqual([]);
+    }
+  }
+});
+
 test("category tiles link to category URLs", async ({ page }) => {
   test.skip(!mock, "needs categories");
   await page.goto("/bn");
