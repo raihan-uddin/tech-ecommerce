@@ -43,9 +43,12 @@ test("head SEO tags and BreadcrumbList JSON-LD match literal snapshots (EN and /
           m.getAttribute("content"),
         ]);
       const links = [
-        ...document.querySelectorAll('head link[rel="canonical"], head link[rel="alternate"][hreflang]'),
+        ...document.querySelectorAll(
+          'head link[rel="canonical"], head link[rel="alternate"][hreflang]',
+        ),
       ].map((l) => [
-        l.getAttribute("rel") + (l.getAttribute("hreflang") ? `:${l.getAttribute("hreflang")}` : ""),
+        l.getAttribute("rel") +
+          (l.getAttribute("hreflang") ? `:${l.getAttribute("hreflang")}` : ""),
         l.getAttribute("href"),
       ]);
       const ld = [...document.querySelectorAll('script[type="application/ld+json"]')]

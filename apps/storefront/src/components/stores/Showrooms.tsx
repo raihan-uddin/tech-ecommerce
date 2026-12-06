@@ -14,7 +14,7 @@ import {
   type OpenState,
   type Outlet,
 } from "../../lib/showrooms.ts";
-import { localBusiness } from "../../lib/structured-data.ts";
+import { breadcrumbListJsonLd, localBusiness } from "../../lib/structured-data.ts";
 
 // Store locator and showroom detail (F-37 252:55944, F-51 252:60921, M31 138:1583, M32 138:1679,
 // issue 932) for the one showroom in business settings. Left out until something backs them:
@@ -38,20 +38,6 @@ function JsonLd({ data }: { data: object }) {
       dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }}
     />
   );
-}
-
-function breadcrumbLd(crumbs: { name: string; path: string }[], locale: Locale) {
-  const origin = siteUrl();
-  return {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: crumbs.map((crumb, i) => ({
-      "@type": "ListItem",
-      position: i + 1,
-      name: crumb.name,
-      item: localeUrl(crumb.path, locale, origin),
-    })),
-  };
 }
 
 /** Open or closed now. A line on the locator card (252:55979, 138:1601), a pill on the detail page (252:60927). */
@@ -155,7 +141,7 @@ export async function StoreLocator({
 
   return (
     <main id="main" className={cx(mainClass, "gap-3.5 md:gap-6")}>
-      <JsonLd data={breadcrumbLd(crumbs, locale)} />
+      <JsonLd data={breadcrumbListJsonLd(crumbs, locale, siteUrl())} />
       <Breadcrumb
         label={tCategory("breadcrumb")}
         items={[{ label: tCommon("home"), href: href("/", locale) }, { label: t("title") }]}
@@ -255,7 +241,7 @@ export async function ShowroomDetail({
 
   return (
     <main id="main" className={cx(mainClass, "gap-3.5 md:gap-8")}>
-      <JsonLd data={breadcrumbLd(crumbs, locale)} />
+      <JsonLd data={breadcrumbListJsonLd(crumbs, locale, siteUrl())} />
       <JsonLd data={localBusiness(settings, localeUrl(path, locale, siteUrl()), site.name)} />
       <Breadcrumb
         label={tCategory("breadcrumb")}

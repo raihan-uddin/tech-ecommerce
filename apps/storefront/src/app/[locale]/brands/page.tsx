@@ -19,6 +19,7 @@ import { listProductsForSitemap } from "../../../lib/data/products.ts";
 import { brandPath, brandsPath } from "../../../lib/routes.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
+import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
 
 // All Brands (F-09 252:44101). A–Z from the catalogue. No "official partner" row: a brand has
 // no partner flag. The count on each card is how many products it has. A brand with none is
@@ -91,19 +92,16 @@ export default async function BrandsPage({ params, searchParams }: Props) {
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5 md:gap-8">
-      {jsonLd({
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          { name: tCommon("home"), path: "/" },
-          { name: t("allBrands"), path: brandsPath },
-        ].map((c, i) => ({
-          "@type": "ListItem",
-          position: i + 1,
-          name: c.name,
-          item: localeUrl(c.path, locale, origin),
-        })),
-      })}
+      {jsonLd(
+        breadcrumbListJsonLd(
+          [
+            { name: tCommon("home"), path: "/" },
+            { name: t("allBrands"), path: brandsPath },
+          ],
+          locale,
+          origin,
+        ),
+      )}
       {jsonLd({
         "@context": "https://schema.org",
         "@type": "ItemList",

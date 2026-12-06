@@ -49,6 +49,7 @@ import { demandFlags } from "../../lib/demand.ts";
 import { routes } from "../../lib/routes.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
+import { breadcrumbListJsonLd } from "../../lib/structured-data.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { vatNote } from "../../lib/vat.ts";
 import { CardAdd } from "../listing/CardAdd.tsx";
@@ -344,16 +345,13 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       id="main"
       className="mx-auto flex max-w-page flex-col gap-3.5 px-gutter pt-5 pb-24 md:gap-4.5 lg:gap-6 lg:pb-10"
     >
-      {jsonLd({
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        itemListElement: crumbs.map((c, i) => ({
-          "@type": "ListItem",
-          position: i + 1,
-          name: c.label,
-          item: localeUrl(c.path, locale, origin),
-        })),
-      })}
+      {jsonLd(
+        breadcrumbListJsonLd(
+          crumbs.map((c) => ({ name: c.label, path: c.path })),
+          locale,
+          origin,
+        ),
+      )}
       {productLd ? jsonLd(productLd) : null}
       <TrackRecentView productId={p.id} />
 

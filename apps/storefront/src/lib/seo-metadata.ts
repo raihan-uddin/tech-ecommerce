@@ -41,11 +41,11 @@ export function seoOverrides(
   if (!metadata) return {};
   const title = localizeText
     ? str(locale === "bn" ? metadata.seo_title_bn : metadata.seo_title)
-    : (locale === "bn" ? str(metadata.seo_title_bn) : undefined) ?? str(metadata.seo_title);
+    : ((locale === "bn" ? str(metadata.seo_title_bn) : undefined) ?? str(metadata.seo_title));
   const description = localizeText
     ? str(locale === "bn" ? metadata.seo_description_bn : metadata.seo_description)
-    : (locale === "bn" ? str(metadata.seo_description_bn) : undefined) ??
-      str(metadata.seo_description);
+    : ((locale === "bn" ? str(metadata.seo_description_bn) : undefined) ??
+      str(metadata.seo_description));
   const ogImage = safeOgImage(metadata.og_image);
   return {
     ...(title ? { title } : {}),

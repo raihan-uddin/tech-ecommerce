@@ -47,6 +47,7 @@ import { getCategoryMeta, listBrands } from "../../../lib/data/facets.ts";
 import { listCategory } from "../../../lib/search.ts";
 import { seoOverrides, socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
+import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
 
 // Category listing: /{category} and /{category}/{sub} (technical-seo-spec §2; T-02 198:1875,
 // M03 27:15015). Products, counts and facets come from Meilisearch (lib/search.ts, §2.1), with
@@ -421,16 +422,13 @@ export default async function CategoryPage({ params, searchParams }: Props) {
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-5 md:gap-6">
-      {jsonLd({
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        itemListElement: crumbs.map((c, i) => ({
-          "@type": "ListItem",
-          position: i + 1,
-          name: c.label,
-          item: localeUrl(c.path, locale, origin),
-        })),
-      })}
+      {jsonLd(
+        breadcrumbListJsonLd(
+          crumbs.map((c) => ({ name: c.label, path: c.path })),
+          locale,
+          origin,
+        ),
+      )}
       {jsonLd({
         "@context": "https://schema.org",
         "@type": "ItemList",

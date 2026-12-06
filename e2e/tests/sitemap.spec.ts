@@ -124,6 +124,20 @@ test("products: indexable ones only, English only", async ({ request }) => {
   expect(paths.some((p) => p.startsWith("/bn/"))).toBe(false);
 });
 
+test("robots.txt lists both the sitemap index and the Bangla sitemap on production hosts (issue 852)", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  const canonical = await page.locator('head link[rel="canonical"]').getAttribute("href");
+  const prodHost = new URL(canonical!).host;
+  const res = await request.get("/robots.txt", { headers: { host: prodHost } });
+  expect(res.status()).toBe(200);
+  const text = await res.text();
+  expect(text).toContain(`Sitemap: https://${prodHost}/sitemap.xml`);
+  expect(text).toContain(`Sitemap: https://${prodHost}/sitemaps/bn.xml`);
+});
+
 test("product pages: no /bn hreflang while /bn product pages are noindex (#258)", async ({
   page,
 }) => {

@@ -30,6 +30,7 @@ import { listBrand } from "../../../../lib/search.ts";
 import type { SitemapProduct } from "../../../../lib/sitemap.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
+import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
 
 // Brand hub /brand/{handle} (T-08 198:8135, M27 137:1662). Dark hero, category photo tiles for
 // the brand's curated landing pages, then the product grid. Series chips, a "best-selling /
@@ -148,16 +149,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5 md:gap-8">
-      {jsonLd({
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        itemListElement: crumbs.map((c, i) => ({
-          "@type": "ListItem",
-          position: i + 1,
-          name: c.name,
-          item: localeUrl(c.path, locale, origin),
-        })),
-      })}
+      {jsonLd(breadcrumbListJsonLd(crumbs, locale, origin))}
       {jsonLd({
         "@context": "https://schema.org",
         "@type": "ItemList",
