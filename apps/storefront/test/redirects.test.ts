@@ -69,8 +69,45 @@ describe("redirectLocation", () => {
     expect(locate("/gone")).toBe("/");
     expect(locate("/")).toBeNull();
     expect(locate("/bn")).toBeNull();
-    expect(locate("/Old-Cameras")).toBeNull(); // exact match only
+    expect(locate("/Old-Cameras")).toBe("/cctv-camera"); // one hop: lowercase + rule
     expect(locate("/en/old-cameras")).toBeNull(); // "en" has no prefix on this site
+  });
+
+  it("folds uppercase paths to lowercase in one hop without breaking /bn, Bangla or order IDs (issue 852)", () => {
+    expect(locate("/CCTV-Camera")).toBe("/cctv-camera");
+    expect(locate("/CCTV-Camera/IP-Camera")).toBe("/cctv-camera/ip-camera");
+    expect(locate("/CCTV-Camera/")).toBe("/cctv-camera");
+    expect(locate("/bn/CCTV-Camera")).toBe("/bn/cctv-camera");
+    expect(locate("/BN/CCTV-Camera")).toBe("/bn/cctv-camera");
+    expect(locate("/BN")).toBe("/bn");
+    expect(locate("/BN/Old-Cameras")).toBe("/bn/cctv-camera"); // one hop with rule
+    // Works even when the admin redirect list is empty.
+    expect(redirectLocation(new Map(), "/CCTV-Camera", ["en", "bn"], "en")).toBe("/cctv-camera");
+    // Percent-encoded Bangla URLs contain uppercase hex (%E0%A6…) but no uppercase letters.
+    expect(locate(encodeURI("/ক্যামেরা"))).toBeNull();
+    // Case-sensitive order IDs under /account/orders/:id are preserved.
+    expect(locate("/account/orders/order_01JXYZ8K9ABC")).toBeNull();
+    expect(locate("/bn/account/orders/order_01JXYZ8K9ABC")).toBeNull();
+    expect(locate("/BN/account/orders/order_01JXYZ8K9ABC")).toBe(
+      "/bn/account/orders/order_01JXYZ8K9ABC",
+    );
+    expect(locate("/checkout/payment/callback")).toBeNull();
+    // Reserved %XX escapes are preserved without double-encoding (PR 1040 review).
+    expect(locate("/a%2Fb")).toBeNull();
+    expect(locate("/c%2B%2B")).toBeNull();
+    expect(locate("/A%2Fb")).toBe("/a%2Fb");
+    expect(locate("/C%2B%2B")).toBe("/c%2B%2B");
+    // Protocol-relative paths are rejected by SITE_PATH even when they have uppercase letters.
+    expect(locate("//3232235777/A")).toBeNull();
+    expect(locate("//evil.example.test/A")).toBeNull();
+    // Uppercase default-locale prefix drops /en in one hop so next-intl doesn't add a second hop.
+    expect(locate("/EN/Foo")).toBe("/foo");
+    expect(locate("/EN")).toBe("/");
+    expect(locate("/en/Foo")).toBe("/foo");
+    expect(locate("/EN/Old-Cameras")).toBe("/cctv-camera");
+    expect(locate("/EN/account/orders/order_01JXYZ8K9ABC")).toBe(
+      "/account/orders/order_01JXYZ8K9ABC",
+    );
   });
 
   it("matches encoded paths and gives an encoded Location", () => {
@@ -80,7 +117,7 @@ describe("redirectLocation", () => {
     expect(redirectLocation(bangla, "/a", ["en", "bn"], "en")).toBe(encodeURI("/ক্যামেরা"));
   });
 
-  it("an empty list never redirects", () => {
+  it("an empty list does not redirect lowercase paths", () => {
     expect(redirectLocation(new Map(), "/old-cameras", ["en", "bn"], "en")).toBeNull();
   });
 });

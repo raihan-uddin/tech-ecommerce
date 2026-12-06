@@ -26,6 +26,7 @@ import { StoreContactMessage } from "./store/contact/validators";
 import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
+import { bindAuditActor } from "../lib/audit/actor";
 import {
   adminPhonepassPhoneGuard,
   customerPhoneGuard,
@@ -228,8 +229,8 @@ const invoiceLimit = (name: string) =>
 export default defineMiddlewares({
   routes: [
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
-    // Then audit every successful core write (#294, src/lib/audit/core-writes.ts).
-    { matcher: "/admin/*", middlewares: [rbacGuard, auditCoreWrites] },
+    // Bind the staff actor for workflow hooks (issue 852), then audit every successful core write (#294).
+    { matcher: "/admin/*", middlewares: [rbacGuard, bindAuditActor, auditCoreWrites] },
     { matcher: "/rbac/*", middlewares: [blockCoreRbac] },
     // Defence in depth on money and export routes: re-check the key on the exact route (C1).
     {

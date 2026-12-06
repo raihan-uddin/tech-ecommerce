@@ -1,4 +1,12 @@
+import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import {
+  createProductCategoriesWorkflow,
+  createProductsWorkflow,
+  updateProductCategoriesWorkflow,
+  updateProductsWorkflow,
+} from "@medusajs/medusa/core-flows";
+import { loadFilterPages } from "../../src/lib/client";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -160,6 +168,289 @@ medusaIntegrationTestRunner({
         const manager = await staffUser(container, "manager");
         expect((await add("/m", "/x", manager.headers)).status).toBe(201);
         expect((await list()).data.count).toBe(2);
+      });
+
+      it("automatic 301s on product slug changes, one-hop collapse, reuse removal, and audit (issue 852)", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const { publishableKey } = await seedStore(container, client!);
+
+        const { result: created } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Test Bullet Camera",
+                handle: "slug-prod-a",
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [{ title: "Default", options: { Default: "Default" } }],
+              },
+            ],
+          },
+        });
+        const productId = created[0]!.id;
+
+        // 1. Rename via Medusa Admin HTTP route: A → B.
+        const r1 = await api.post(
+          `/admin/products/${productId}`,
+          { handle: "slug-prod-b" },
+          { headers: owner.headers, ...ok },
+        );
+        expect(r1.status).toBe(200);
+
+        const feed1 = await api.get("/store/redirects", {
+          headers: { "x-publishable-api-key": publishableKey },
+          ...ok,
+        });
+        expect(feed1.data.redirects).toEqual([
+          { from_path: "/slug-prod-a", to_path: "/slug-prod-b" },
+        ]);
+
+        // Audit entry recorded with the staff member who changed the handle.
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const createAudits = await audit.listAuditEntries({
+          entity_type: "redirect",
+          action: "redirect.create",
+        });
+        expect(createAudits).toHaveLength(1);
+        expect(createAudits[0]).toMatchObject({
+          actor_user_id: owner.user.id,
+          after: { from_path: "/slug-prod-a", to_path: "/slug-prod-b" },
+        });
+
+        // 2. Rename again via workflow directly (as catalogue import does): B → C.
+        //    Must collapse A → B into A → C (one hop only, no chain!).
+        await updateProductsWorkflow(container).run({
+          input: { selector: { id: productId }, update: { handle: "slug-prod-c" } },
+        });
+        const feed2 = await api.get("/store/redirects", {
+          headers: { "x-publishable-api-key": publishableKey },
+          ...ok,
+        });
+        expect(feed2.data.redirects).toEqual(
+          expect.arrayContaining([
+            { from_path: "/slug-prod-a", to_path: "/slug-prod-c" },
+            { from_path: "/slug-prod-b", to_path: "/slug-prod-c" },
+          ]),
+        );
+        expect(feed2.data.redirects).toHaveLength(2);
+
+        const updateAudits = await audit.listAuditEntries({
+          entity_type: "redirect",
+          action: "redirect.update",
+        });
+        expect(updateAudits).toHaveLength(1);
+        expect(updateAudits[0]).toMatchObject({
+          source: "system",
+          before: { from_path: "/slug-prod-a", to_path: "/slug-prod-b" },
+          after: { from_path: "/slug-prod-a", to_path: "/slug-prod-c" },
+        });
+
+        // 3. Reusing an old path with a new product removes its redirect so the live page wins.
+        await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Reused Slug Camera",
+                handle: "slug-prod-a",
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [{ title: "Default", options: { Default: "Default" } }],
+              },
+            ],
+          },
+        });
+        const feed3 = await api.get("/store/redirects", {
+          headers: { "x-publishable-api-key": publishableKey },
+          ...ok,
+        });
+        expect(feed3.data.redirects).toEqual([
+          { from_path: "/slug-prod-b", to_path: "/slug-prod-c" },
+        ]);
+
+        const deleteAudits = await audit.listAuditEntries({
+          entity_type: "redirect",
+          action: "redirect.delete",
+        });
+        expect(deleteAudits).toHaveLength(1);
+        expect(deleteAudits[0]).toMatchObject({
+          before: { from_path: "/slug-prod-a", to_path: "/slug-prod-c" },
+        });
+
+        // 4. Reverting C back to B breaks the cycle (no B → B or B → C → B): B → C is removed and C → B added.
+        await updateProductsWorkflow(container).run({
+          input: { selector: { id: productId }, update: { handle: "slug-prod-b" } },
+        });
+        const feed4 = await api.get("/store/redirects", {
+          headers: { "x-publishable-api-key": publishableKey },
+          ...ok,
+        });
+        expect(feed4.data.redirects).toEqual([
+          { from_path: "/slug-prod-c", to_path: "/slug-prod-b" },
+        ]);
+      });
+
+      it("category handle change creates redirects for the category, child categories, and brand landing pages (issue 852)", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const { publishableKey } = await seedStore(container, client!);
+
+        // Pick the active client's first curated filter-page category so brand landing page
+        // redirects are exercised without hard-coding client data.
+        const filterPages = await loadFilterPages();
+        const parentHandle = filterPages[0]?.category ?? "cameras-root";
+        const expectedBrands = filterPages
+          .filter((fp) => fp.category === parentHandle)
+          .map((fp) => fp.brand);
+        expect(expectedBrands.length).toBeGreaterThan(0);
+
+        const {
+          result: [parent],
+        } = await createProductCategoriesWorkflow(container).run({
+          input: {
+            product_categories: [{ name: "Parent Cat", handle: parentHandle, is_active: true }],
+          },
+        });
+        await createProductCategoriesWorkflow(container).run({
+          input: {
+            product_categories: [
+              {
+                name: "Child Cat",
+                handle: "sub-dome",
+                parent_category_id: parent!.id,
+                is_active: true,
+              },
+            ],
+          },
+        });
+
+        // 1. Rename parent category via Admin HTTP route.
+        const res = await api.post(
+          `/admin/product-categories/${parent!.id}`,
+          { handle: "security-cameras" },
+          { headers: owner.headers, ...ok },
+        );
+        expect(res.status).toBe(200);
+
+        const feed1 = await api.get("/store/redirects", {
+          headers: { "x-publishable-api-key": publishableKey },
+          ...ok,
+        });
+        expect(feed1.data.redirects).toEqual(
+          expect.arrayContaining([
+            { from_path: `/${parentHandle}`, to_path: "/security-cameras" },
+            { from_path: `/${parentHandle}/sub-dome`, to_path: "/security-cameras/sub-dome" },
+            ...expectedBrands.map((b) => ({
+              from_path: `/${parentHandle}/${b}`,
+              to_path: `/security-cameras/${b}`,
+            })),
+          ]),
+        );
+
+        // 2. Rename parent a second time via workflow: all rules (parent, child, brand landing pages)
+        //    collapse to one hop with zero chains.
+        await updateProductCategoriesWorkflow(container).run({
+          input: { selector: { id: parent!.id }, update: { handle: "video-cameras" } },
+        });
+        const feed2 = await api.get("/store/redirects", {
+          headers: { "x-publishable-api-key": publishableKey },
+          ...ok,
+        });
+        const byFrom = new Map(
+          (feed2.data.redirects as { from_path: string; to_path: string }[]).map((r) => [
+            r.from_path,
+            r.to_path,
+          ]),
+        );
+        expect(byFrom.get(`/${parentHandle}`)).toBe("/video-cameras");
+        expect(byFrom.get("/security-cameras")).toBe("/video-cameras");
+        expect(byFrom.get(`/${parentHandle}/sub-dome`)).toBe("/video-cameras/sub-dome");
+        expect(byFrom.get("/security-cameras/sub-dome")).toBe("/video-cameras/sub-dome");
+        for (const b of expectedBrands) {
+          expect(byFrom.get(`/${parentHandle}/${b}`)).toBe(`/video-cameras/${b}`);
+          expect(byFrom.get(`/security-cameras/${b}`)).toBe(`/video-cameras/${b}`);
+        }
+        // Invariant: no to_path is also a from_path (zero chains).
+        for (const to of byFrom.values()) {
+          expect(byFrom.has(to)).toBe(false);
+        }
+
+        // 3. Reusing the old category handle removes its redirect (and its brand landing redirects).
+        await createProductCategoriesWorkflow(container).run({
+          input: {
+            product_categories: [{ name: "Reused Cat", handle: parentHandle, is_active: true }],
+          },
+        });
+        const feed3 = await api.get("/store/redirects", {
+          headers: { "x-publishable-api-key": publishableKey },
+          ...ok,
+        });
+        const afterReuse = new Set(
+          (feed3.data.redirects as { from_path: string }[]).map((r) => r.from_path),
+        );
+        expect(afterReuse.has(`/${parentHandle}`)).toBe(false);
+        for (const b of expectedBrands) {
+          expect(afterReuse.has(`/${parentHandle}/${b}`)).toBe(false);
+        }
+        expect(afterReuse.has("/security-cameras")).toBe(true);
+
+        // Audit entries recorded for category redirect creation, updates, and deletion.
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries({ entity_type: "redirect" });
+        expect(
+          entries.some((e) => e.action === "redirect.create" && e.actor_user_id === owner.user.id),
+        ).toBe(true);
+        expect(entries.some((e) => e.action === "redirect.update")).toBe(true);
+        expect(entries.some((e) => e.action === "redirect.delete")).toBe(true);
+      });
+
+      it("rolls back automatic redirects if the audit write fails during a handle change (PR 1040 review)", async () => {
+        const container = getContainer();
+        const { publishableKey } = await seedStore(container, client!);
+
+        const {
+          result: [prod],
+        } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Rollback Test Camera",
+                handle: "rollback-slug-a",
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [{ title: "Default", options: { Default: "Default" } }],
+              },
+            ],
+          },
+        });
+
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValue(new Error("simulated audit failure"));
+
+        let caught: unknown;
+        try {
+          await updateProductsWorkflow(container).run({
+            input: { selector: { id: prod!.id }, update: { handle: "rollback-slug-b" } },
+          });
+        } catch (err) {
+          caught = err;
+        } finally {
+          spy.mockRestore();
+        }
+        expect(caught).toBeDefined();
+        expect(String((caught as { message?: string })?.message ?? caught)).toContain(
+          "simulated audit failure",
+        );
+
+        // Neither the redirect nor the handle rename may remain after the failed audit write.
+        const feed = await api.get("/store/redirects", {
+          headers: { "x-publishable-api-key": publishableKey },
+          ...ok,
+        });
+        expect(feed.data.redirects).toEqual([]);
+        const [after] = await container
+          .resolve(Modules.PRODUCT)
+          .listProducts({ id: prod!.id }, { select: ["id", "handle"] });
+        expect(after?.handle).toBe("rollback-slug-a");
       });
     });
   },

@@ -43,8 +43,30 @@ export function redirectTarget(rules: RedirectRules, path: string): string | nul
 }
 
 /**
- * The `Location` for a request path, or null. A rule is written without a locale and covers the
- * same page under every locale prefix: /bn/old → /bn/new. A trailing slash is ignored.
+ * Routes whose dynamic segment carries a case-sensitive backend ID (Medusa ULID) or payment
+ * callback; uppercase → lowercase folding must never alter their ID segment (issue 852).
+ */
+const PRESERVE_CASE = /^\/(?:account\/orders\/[^/]+|checkout\/payment\/callback)(?:\/|$)/i;
+
+/**
+ * Lowercase the raw pathname outside `%XX` percent-escapes, so reserved escapes (`%2F`, `%2B`)
+ * and UTF-8 Bangla escapes (`%E0%A6…`) are never double-encoded or rewritten (PR 1040 review).
+ */
+function lowerRawPath(raw: string): string {
+  return raw.replace(
+    /(%[0-9A-Fa-f]{2})|([^%]+)/g,
+    (_, esc: string | undefined, literal: string | undefined) => esc ?? literal!.toLowerCase(),
+  );
+}
+
+/**
+ * The `Location` for a request path, or null.
+ * - A rule is written without a locale and covers the same page under every locale prefix:
+ *   `/bn/old → /bn/new`. A trailing slash is ignored.
+ * - Uppercase paths 301 to lowercase in one hop (issue 852): if the lowercased path also matches
+ *   a redirect rule (e.g. `/OLD-CAMERAS` or `/BN/OLD-CAMERAS`), the visitor goes straight to the
+ *   rule's target in one hop. Reserved `%XX` escapes, case-sensitive order ID routes, and
+ *   percent-encoded Bangla URLs are preserved untouched.
  */
 export function redirectLocation(
   rules: RedirectRules,
@@ -52,19 +74,62 @@ export function redirectLocation(
   locales: readonly string[],
   defaultLocale: string,
 ): string | null {
-  if (!rules.size) return null;
+  const rawClean = pathname.length > 1 ? pathname.replace(/\/+$/, "") || "/" : pathname;
   let decoded: string;
   try {
-    decoded = decodeURI(pathname);
+    decoded = decodeURI(rawClean);
   } catch {
     return null;
   }
-  const clean = decoded.length > 1 ? decoded.replace(/\/+$/, "") || "/" : decoded;
-  const first = clean.split("/")[1];
-  const locale = locales.find((l) => l !== defaultLocale && l === first);
-  const target = redirectTarget(rules, locale ? clean.slice(locale.length + 1) || "/" : clean);
-  if (target === null) return null;
-  return encodeURI(locale ? `/${locale}${target === "/" ? "" : target}` : target);
+  const firstRaw = rawClean.split("/")[1] ?? "";
+  const firstLower = firstRaw.toLowerCase();
+  const locale = locales.find((l) => l !== defaultLocale && l === firstLower);
+  const hasDefaultPrefix = firstLower === defaultLocale;
+  const rawRest =
+    locale || hasDefaultPrefix ? rawClean.slice(firstRaw.length + 1) || "/" : rawClean;
+  const decodedRest =
+    locale || hasDefaultPrefix ? decoded.slice(firstRaw.length + 1) || "/" : decoded;
+  const decodedRestLower = decodedRest.toLowerCase();
+  const rawRestLower = lowerRawPath(rawRest);
+
+  if (rules.size && !hasDefaultPrefix) {
+    // Prefer an exact rule match (for any legacy mixed-case admin rule), then the lowercase path
+    // so `/OLD-CAMERAS` resolves directly to `/cctv-camera` in a single 301 hop.
+    const target =
+      redirectTarget(rules, decodedRest) ??
+      (decodedRestLower !== decodedRest ? redirectTarget(rules, decodedRestLower) : null);
+    if (target !== null) {
+      return encodeURI(locale ? `/${locale}${target === "/" ? "" : target}` : target);
+    }
+  }
+
+  // No redirect rule matched: fold uppercase page paths to lowercase in one hop, dropping an
+  // explicit default-locale prefix (`/EN/Foo` → `/foo`) so next-intl doesn't add a second hop.
+  if (PRESERVE_CASE.test(rawRest)) {
+    if (locale && firstRaw !== locale) {
+      const target = `/${locale}${rawRest}`;
+      return SITE_PATH.test(target) ? target : null;
+    }
+    if (hasDefaultPrefix && firstRaw !== defaultLocale) {
+      return SITE_PATH.test(rawRest) ? rawRest : null;
+    }
+    return null;
+  }
+
+  const rawLowered = lowerRawPath(rawClean);
+  if (rawLowered === rawClean) return null;
+
+  if (hasDefaultPrefix) {
+    // `/EN/Old-Cameras` resolves straight to the redirect rule target in one hop if one exists.
+    if (rules.size) {
+      const target = redirectTarget(rules, decodedRestLower);
+      if (target !== null) return encodeURI(target);
+    }
+    return SITE_PATH.test(rawRestLower) ? rawRestLower : null;
+  }
+
+  const lowered = locale ? `/${locale}${rawRestLower === "/" ? "" : rawRestLower}` : rawRestLower;
+  return lowered !== rawClean && SITE_PATH.test(lowered) ? lowered : null;
 }
 
 const TTL_MS = 60_000;

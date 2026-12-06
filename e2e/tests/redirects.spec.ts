@@ -52,3 +52,38 @@ test("pages without a rule, API routes and non-GET requests are untouched", asyn
   const post = await request.post("/old-cameras", { maxRedirects: 0, data: {} });
   expect(post.status()).not.toBe(301);
 });
+
+test("old product URL answers 301 in EN and /bn; uppercase paths 301 to lowercase in one hop (issue 852)", async ({
+  page,
+  request,
+}) => {
+  const cases: [string, string][] = [
+    ["/old-hikvision-4mp", "/hikvision-ipc2102-4mp"],
+    ["/bn/old-hikvision-4mp", "/bn/hikvision-ipc2102-4mp"],
+    ["/CCTV-Camera", "/cctv-camera"],
+    ["/CCTV-Camera?sort=price_asc", "/cctv-camera?sort=price_asc"],
+    ["/bn/CCTV-Camera", "/bn/cctv-camera"],
+    ["/BN/CCTV-Camera", "/bn/cctv-camera"],
+    ["/OLD-CAMERAS", "/cctv-camera"],
+    ["/BN/OLD-CAMERAS", "/bn/cctv-camera"],
+  ];
+  for (const [from, to] of cases) {
+    const res = await request.get(from, { maxRedirects: 0 });
+    expect({ from, status: res.status(), location: res.headers().location }).toEqual({
+      from,
+      status: 301,
+      location: to,
+    });
+  }
+
+  // Case-sensitive order IDs must not be lowercased.
+  const orderRes = await request.get("/account/orders/order_01TESTUPPER", { maxRedirects: 0 });
+  expect(orderRes.status()).not.toBe(301);
+
+  // Following the old product URL lands on the live product page.
+  await page.goto("/old-hikvision-4mp");
+  await expect(page).toHaveURL(/\/hikvision-ipc2102-4mp$/);
+  await expect(page.locator("main").getByRole("heading", { level: 1 })).toContainText(
+    "Hikvision IPC2102-4MP",
+  );
+});

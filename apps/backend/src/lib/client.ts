@@ -22,3 +22,23 @@ export function loadPalettes(): Promise<Palette[]> {
   );
   return palettes;
 }
+
+export type FilterPageRef = { category: string; brand: string };
+
+/**
+ * The client's curated category + brand landing pages (clients/<CLIENT>/filter-pages.json), or []
+ * when CLIENT is unset or the client has no file. Cached per CLIENT value.
+ */
+const filterPagesByClient = new Map<string, Promise<FilterPageRef[]>>();
+export function loadFilterPages(id = process.env.CLIENT): Promise<FilterPageRef[]> {
+  if (!id) return Promise.resolve([]);
+  let pending = filterPagesByClient.get(id);
+  if (!pending) {
+    const specifier: string = "@technova/clients";
+    pending = (import(specifier) as Promise<{ loadFilterPages(id?: string): FilterPageRef[] }>)
+      .then((c) => c.loadFilterPages(id))
+      .catch(() => []);
+    filterPagesByClient.set(id, pending);
+  }
+  return pending;
+}

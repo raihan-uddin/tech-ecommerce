@@ -136,6 +136,7 @@ createServer((req, res) => {
       return json(res, 200, {
         redirects: [
           { from_path: "/old-cameras", to_path: "/cctv-camera" },
+          { from_path: "/old-hikvision-4mp", to_path: "/hikvision-ipc2102-4mp" },
           { from_path: "/old-chain-a", to_path: "/old-chain-b" },
           { from_path: "/old-chain-b", to_path: "/old-chain-c" },
           { from_path: "/old-chain-c", to_path: "/cctv-camera/ip-camera" },
