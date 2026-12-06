@@ -317,7 +317,7 @@ test("cart page shows desktop steps / mobile M07 bar, Request Quotation link, an
     expect(Math.round(stickyBox?.height ?? 0)).toBe(84);
     // Phone cart M07 shows the free-delivery progress strip (issue 1028), below ৳5,000 here.
     await expect(page.getByTestId("free-delivery-strip")).toContainText(
-      "Add ৳1,800 more for FREE delivery",
+      "Just ৳1,800 more and delivery is FREE",
     );
     // "Order Summary" stays a heading for screen readers.
     await expect(page.getByRole("heading", { name: "Order Summary", level: 2 })).toHaveCount(1);
@@ -490,7 +490,7 @@ for (const c of [
     addLabel: "Add to Cart",
     incLabel: "Increase quantity",
     decLabel: "Decrease quantity",
-    below: "Add ৳1,800 more for FREE delivery",
+    below: "Just ৳1,800 more and delivery is FREE",
     unlocked: "You've unlocked FREE delivery!",
     progressLabel: "Free delivery progress",
   },
@@ -499,7 +499,7 @@ for (const c of [
     addLabel: "কার্টে যোগ করুন",
     incLabel: "পরিমাণ বাড়ান",
     decLabel: "পরিমাণ কমান",
-    below: "ফ্রি ডেলিভারির জন্য আরও ৳1,800 যোগ করুন",
+    below: "আর মাত্র ৳1,800 কিনলেই ডেলিভারি ফ্রি",
     unlocked: "আপনি ফ্রি ডেলিভারি পেয়ে গেছেন!",
     progressLabel: "ফ্রি ডেলিভারির অগ্রগতি",
   },

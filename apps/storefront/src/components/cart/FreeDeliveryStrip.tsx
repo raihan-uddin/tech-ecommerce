@@ -1,5 +1,4 @@
 import { formatPrice } from "@technova/ui";
-import { IconTruck } from "@technova/ui/icons";
 import { freeDeliveryProgress } from "../../lib/cart-view.ts";
 
 export interface FreeDeliveryStripLabels {
@@ -38,23 +37,16 @@ export function FreeDeliveryStrip({
   const layout = variant === "drawer" ? "shrink-0 px-6 py-3.5" : "rounded-lg px-3.5 py-2.5";
   const tone = progress.unlocked
     ? "bg-status-success-soft text-status-success-text"
-    : "bg-brand-primary-soft text-fg-primary";
+    : "bg-brand-primary-soft text-brand-primary-text";
   return (
     <div
       data-testid="free-delivery-strip"
       data-state={progress.unlocked ? "unlocked" : "progress"}
       className={["flex flex-col gap-2", layout, tone, className].filter(Boolean).join(" ")}
     >
-      <p className="flex items-center gap-2 text-body font-semibold tabular-nums">
-        <IconTruck
-          size={16}
-          aria-hidden
-          className={
-            progress.unlocked
-              ? "shrink-0 text-status-success-text"
-              : "shrink-0 text-brand-primary-text"
-          }
-        />
+      <p className="flex items-center gap-1.5 text-body font-semibold tabular-nums">
+        {/* Figma 252:45166 (Unlocked): a party popper before the text; the progress state has none. */}
+        {progress.unlocked ? <span aria-hidden="true">🎉</span> : null}
         <span>{message}</span>
       </p>
       <div
@@ -64,7 +56,11 @@ export function FreeDeliveryStrip({
         aria-valuemax={progress.threshold}
         aria-valuenow={Math.min(Math.max(0, subtotal), progress.threshold)}
         aria-valuetext={message}
-        className="h-1.5 w-full overflow-hidden rounded-full bg-line-strong"
+        className={
+          progress.unlocked
+            ? "h-1.5 w-full overflow-hidden rounded-full bg-status-success/20"
+            : "h-1.5 w-full overflow-hidden rounded-full bg-brand-primary/20"
+        }
       >
         <div
           className={

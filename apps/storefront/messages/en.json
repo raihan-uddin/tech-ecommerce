@@ -447,7 +447,7 @@
     "subtotal": "Subtotal ({count, plural, one {{n} item} other {{n} items}})",
     "delivery": "Delivery",
     "free": "FREE",
-    "freeDeliveryRemaining": "Add {amount} more for FREE delivery",
+    "freeDeliveryRemaining": "Just {amount} more and delivery is FREE",
     "freeDeliveryUnlocked": "You've unlocked FREE delivery!",
     "freeDeliveryProgress": "Free delivery progress",
     "deliveryAtCheckout": "Calculated at checkout",
