@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 /** What the bar shows next to its actions: the product's photo (decorative) and name. */
 export interface StickyProduct {
@@ -62,5 +62,38 @@ export function StickyBuyBar({
         {children}
       </div>
     </div>
+  );
+}
+
+/**
+ * Client wrapper around a server-rendered buy box (e.g. call-for-price) so `StickyBuyBar` can
+ * observe when it scrolls out of view (issue 906).
+ */
+export function StickyAnchor({
+  product,
+  desktopOnly = false,
+  className,
+  bar,
+  children,
+}: {
+  product: StickyProduct;
+  desktopOnly?: boolean;
+  className?: string;
+  /** Content rendered on the right of the sticky bar; omit to disable the bar. */
+  bar?: ReactNode;
+  children: ReactNode;
+}) {
+  const anchor = useRef<HTMLDivElement>(null);
+  return (
+    <>
+      <div ref={anchor} className={className}>
+        {children}
+      </div>
+      {bar ? (
+        <StickyBuyBar anchor={anchor} product={product} desktopOnly={desktopOnly}>
+          {bar}
+        </StickyBuyBar>
+      ) : null}
+    </>
   );
 }

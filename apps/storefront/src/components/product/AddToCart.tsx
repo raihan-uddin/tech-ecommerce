@@ -134,10 +134,10 @@ export function AddToCart({
 
       <StickyBuyBar anchor={form} product={sticky}>
         <div className="shrink-0">{stickyPrice}</div>
-        <Button {...add} form={formId} className="shrink-0">
+        <Button {...add} form={formId} className="tap-target shrink-0">
           {labels.addToCart}
         </Button>
-        <Button {...buy} form={formId} className="shrink-0">
+        <Button {...buy} form={formId} className="tap-target shrink-0">
           {labels.buyNow}
         </Button>
       </StickyBuyBar>

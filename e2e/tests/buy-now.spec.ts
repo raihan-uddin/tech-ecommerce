@@ -67,8 +67,32 @@ test.describe("desktop sticky buy bar", () => {
     await expect(bar).toContainText("Hikvision IPC2102-4MP IP Camera");
     await expect(bar).toContainText("৳3,200");
     await expect(bar.getByRole("button", { name: "Buy Now" })).toBeVisible();
+    // 72 px Figma bar (issue 906), fixed with no horizontal overflow, and 44 px tap targets.
+    const metrics = await bar.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const targets = [...el.querySelectorAll("button, a[href]")].map((c) => {
+        const cr = c.getBoundingClientRect();
+        const after = getComputedStyle(c, "::after");
+        const top = parseFloat(after.top) || 0;
+        const bottom = parseFloat(after.bottom) || 0;
+        return {
+          visualHeight: Math.round(cr.height),
+          hitHeight: Math.round(cr.height - top - bottom),
+        };
+      });
+      return {
+        height: Math.round(r.height),
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        targets,
+      };
+    });
+    expect(metrics.height).toBe(72);
+    expect(metrics.overflow).toBe(0);
+    for (const t of metrics.targets) expect(t.hitHeight).toBeGreaterThanOrEqual(44);
+
     await bar.getByRole("button", { name: "Add to Cart" }).click();
     const drawer = page.getByRole("dialog");
+    await expect(drawer).toHaveCount(1);
     await expect(drawer.getByRole("heading", { name: "Your cart (1)" })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -84,14 +108,96 @@ test.describe("desktop sticky buy bar", () => {
     await expect(page).toHaveURL(/\/checkout$/);
   });
 
-  test("out of stock: Notify me instead of the buy buttons", async ({ page }) => {
+  test("out of stock: stock state, Request and Notify me instead of buy buttons (issue 906)", async ({
+    page,
+  }) => {
     await page.goto("/dahua-ipc2100-2mp");
     await page.mouse.wheel(0, 1200);
     const bar = page.locator("[data-sticky-buy]");
-    await expect(bar.getByRole("button", { name: "Notify me" })).toBeVisible();
+    await expect(bar).toBeVisible();
+    await expect(bar).toContainText("Out of stock");
+    await expect(bar).toContainText("৳1,500");
     await expect(bar.getByRole("button", { name: "Add to Cart" })).toHaveCount(0);
+    await expect(bar.getByRole("button", { name: "Buy Now" })).toHaveCount(0);
+    await expect(bar.getByRole("button", { name: "Request" })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Notify me" })).toBeVisible();
+    await bar.getByRole("button", { name: "Request" }).click();
+    await expect(page.getByRole("dialog", { name: "Request this product" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await bar.getByRole("button", { name: "Notify me" }).click();
     await expect(page.getByRole("textbox", { name: /email/i })).toBeFocused();
+  });
+
+  test("call for price: shows Call for price and call link, never Add to Cart (issue 906)", async ({
+    page,
+  }) => {
+    await page.goto("/hikvision-ipc2107-3mp");
+    const bar = page.locator("[data-sticky-buy]");
+    await expect(bar).toHaveCount(0);
+    await page.mouse.wheel(0, 900);
+    await expect(bar).toBeVisible();
+    await expect(bar).toContainText("Call for price");
+    await expect(bar.locator('a[href^="tel:"]')).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Add to Cart" })).toHaveCount(0);
+    await expect(bar.getByRole("button", { name: "Buy Now" })).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(bar).toHaveCount(0);
+  });
+
+  test("per-metre product: sticky bar shows price per metre in EN and /bn (issue 906)", async ({
+    page,
+  }) => {
+    for (const c of [
+      { path: "/uniview-cat6", unit: "per metre" },
+      { path: "/bn/uniview-cat6", unit: "প্রতি মিটার" },
+    ]) {
+      await page.goto(c.path);
+      const bar = page.locator("[data-sticky-buy]");
+      await expect(bar).toHaveCount(0);
+      await page.evaluate(() => {
+        const form = document.querySelector("main form");
+        const y = form ? form.getBoundingClientRect().bottom + window.scrollY + 40 : 800;
+        window.scrollTo(0, y);
+      });
+      await expect(bar).toBeVisible();
+      await expect(bar).toContainText("৳45");
+      await expect(bar).toContainText(c.unit);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+    }
+  });
+
+  test("/bn: sticky bar appears on scroll, adds to the one drawer, and handles out-of-stock (issue 906)", async ({
+    page,
+  }) => {
+    await page.goto(`/bn${PRODUCT}`);
+    const bar = page.locator("[data-sticky-buy]");
+    await expect(bar).toHaveCount(0);
+    await page.mouse.wheel(0, 900);
+    await expect(bar).toBeVisible();
+    await expect(bar).toContainText("৳3,200");
+    await expect(bar.getByRole("button", { name: "এখনই কিনুন" })).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await bar.getByRole("button", { name: "কার্টে যোগ করুন" }).click();
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toHaveCount(1);
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(bar).toHaveCount(0);
+
+    await page.goto("/bn/dahua-ipc2100-2mp");
+    await page.mouse.wheel(0, 1200);
+    await expect(bar).toBeVisible();
+    await expect(bar).toContainText("স্টকে নেই");
+    await expect(bar.getByRole("button", { name: "কার্টে যোগ করুন" })).toHaveCount(0);
+    await expect(bar.getByRole("button", { name: "স্টকে এলে জানান" })).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
   });
 
   test("the cookie banner sits above the bar", async ({ browser, baseURL }) => {
