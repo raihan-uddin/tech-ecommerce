@@ -486,6 +486,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         slides={slides}
         locale={locale}
         tHeader={tHeader}
+        searchLabel={t("heroSearch")}
         shortcutsLabel={heroLabels.tabs}
         showroom={
           settings && addressLine(settings, locale)

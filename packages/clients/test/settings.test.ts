@@ -128,7 +128,8 @@ describe("shop settings schemas (#367)", () => {
   });
 
   it("theme hero (issue 138): a, b or c; a theme saved without one is hero A", () => {
-    const { hero: _, ...saved } = defaultSettings(loadClient(listClients()[0])).theme;
+    const { palette, flags } = defaultSettings(loadClient(listClients()[0])).theme;
+    const saved = { palette, flags };
     const parse = (patch: object) => validateSetting("theme", { ...saved, ...patch });
     expect(parse({})).toMatchObject({ ok: true, value: { hero: "a" } });
     for (const hero of ["a", "b", "c"]) {

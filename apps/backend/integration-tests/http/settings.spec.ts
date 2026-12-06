@@ -467,7 +467,7 @@ medusaIntegrationTestRunner({
         });
 
         // A theme published before the switch existed (no `hero`) is saved as hero A.
-        const { hero: _hero, ...old } = defaults;
+        const old = { palette: defaults.palette, flags: defaults.flags };
         expect((await postSetting("theme", old, owner.headers)).data.value.hero).toBe("a");
       });
 

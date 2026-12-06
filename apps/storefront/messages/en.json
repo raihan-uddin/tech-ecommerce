@@ -21,6 +21,7 @@
     "heroStarting": "Starting {price}",
     "heroFrom": "From {price}",
     "heroFromNote": "From {price} {note}",
+    "heroSearch": "Search the shop",
     "bannerEyebrow": "Popular category",
     "bannerCta": "Shop Now",
     "categories": "Shop by category",

@@ -17,6 +17,7 @@ export function HeroB({
   slides,
   locale,
   tHeader,
+  searchLabel,
   shortcutsLabel,
   showroom,
   trustLabel,
@@ -25,6 +26,8 @@ export function HeroB({
   slides: HeroSlide[];
   locale: Locale;
   tHeader: HeaderT;
+  /** Accessible name of the hero's search, apart from the header's. */
+  searchLabel: string;
   /** Accessible name of the shortcut links. */
   shortcutsLabel: string;
   /** "Visit our showroom", only when the shop published a showroom address. */
@@ -54,7 +57,7 @@ export function HeroB({
               className="size-full object-contain"
             />
             {/* 246:14465: the scene fades into the navy the text sits on. */}
-            <span className="absolute inset-0 bg-linear-to-t from-surface-hero to-transparent to-50% md:bg-linear-to-r" />
+            <span className="absolute inset-0 bg-linear-to-t from-surface-hero to-transparent to-40% md:bg-linear-to-r" />
           </div>
         ) : null}
         <div
@@ -77,10 +80,16 @@ export function HeroB({
           {/* The header's own search form: the wide one from tablet up, the phone one (full-screen
               suggestions) below. */}
           <div className="flex w-full max-w-150 text-fg-primary max-md:hidden">
-            <SearchForm locale={locale} t={tHeader} idPrefix="hero-search" />
+            <SearchForm locale={locale} t={tHeader} idPrefix="hero-search" label={searchLabel} />
           </div>
           <div className="flex min-h-11 w-full md:hidden">
-            <SearchForm locale={locale} t={tHeader} idPrefix="hero-search" compact />
+            <SearchForm
+              locale={locale}
+              t={tHeader}
+              idPrefix="hero-search"
+              label={searchLabel}
+              compact
+            />
           </div>
           {slides.length > 1 ? (
             <nav aria-label={shortcutsLabel}>

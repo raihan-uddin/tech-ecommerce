@@ -49,7 +49,7 @@ export function HeroC({
           {/* 246:14522: the photo fades into the navy the story sits on. */}
           <span
             aria-hidden="true"
-            className="absolute inset-0 bg-linear-to-b from-transparent from-50% to-surface-hero"
+            className="absolute inset-0 bg-linear-to-b from-transparent from-65% to-surface-hero"
           />
           {slide.eyebrow ? (
             <p className="absolute top-4 left-4 rounded-full bg-surface-hero px-3 py-1.5 text-body-sm font-semibold md:top-6 md:left-6">

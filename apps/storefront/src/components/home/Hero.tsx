@@ -8,7 +8,7 @@ import {
   type HeroLabels,
   type HeroSlide,
 } from "./HeroParts.tsx";
-import { HeroSlider } from "./HeroSlider.tsx";
+import { HeroSliderLazy } from "./HeroSliderLazy.tsx";
 
 /**
  * One slide, laid out per frame: phone M01 (198:10560: 170 high, title and price, photo 112, the
@@ -118,7 +118,7 @@ export function Hero({
 }) {
   return (
     <section className="flex flex-col gap-4 lg:flex-row">
-      <HeroSlider
+      <HeroSliderLazy
         label={labels.tabs}
         tabs={slides.map((s) => s.tab)}
         slides={slides.map((s, i) => (

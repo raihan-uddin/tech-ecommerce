@@ -63,18 +63,21 @@ export function SearchForm({
   compact,
   categories,
   idPrefix = "search",
+  label,
 }: {
   locale: Locale;
   t: HeaderT;
   compact?: boolean;
   categories?: CategoryNode[];
-  /** A second search on the page (home hero B) needs its own field ids. */
+  /** A second search on the page (home hero B) needs its own field ids and landmark name. */
   idPrefix?: string;
+  label?: string;
 }) {
   const id = `${idPrefix}-${compact ? "mobile" : "desktop"}`;
   return (
     <form
       role="search"
+      aria-label={label}
       action={href(routes.search, locale)}
       method="get"
       className={cx(
