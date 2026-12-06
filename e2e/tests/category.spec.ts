@@ -1,8 +1,20 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // Category listing smoke (#146-#150). Needs the mock Store API (E2E_MOCK=1): 30 IP cameras +
 // 6 NVRs with mixed stock, call-for-price and no-photo products.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+/**
+ * `load` fires while the sort select and the Filters button are still server HTML. A change or
+ * a click in that gap does nothing, and the 5s URL expect then fails (issue 952).
+ */
+async function whenListingHydrated(page: Page) {
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll("select[name='sort'], button[aria-haspopup='dialog']")].some(
+      (el) => Object.keys(el).some((key) => key.startsWith("__reactFiber")),
+    ),
+  );
+}
 
 test("sub-category page: H1, breadcrumb, JSON-LD, in-stock first, self-canonical", async ({
   page,
@@ -418,26 +430,30 @@ test("mobile filter sheet: result count, availability, Clear all; sort in the to
 }) => {
   test.skip(!isMobile, "mobile sheet");
   await page.goto("/cctv-camera/ip-camera");
+  await whenListingHydrated(page);
   await page.getByLabel("Sort by").selectOption("price_asc");
-  await expect(page).toHaveURL(/sort=price_asc/);
+  await page.waitForURL(/sort=price_asc/, { waitUntil: "domcontentloaded" });
+  await whenListingHydrated(page);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Filters" });
   // The count of the current results, until a choice changes.
   await expect(sheet.getByRole("button", { name: "Show 30 results" })).toBeVisible();
   await expect(sheet.getByLabel("Sort by")).toHaveCount(0);
   await sheet.getByRole("checkbox", { name: "In stock only" }).check();
-  await sheet.getByRole("button", { name: "Show results", exact: true }).click();
-  await expect(page).toHaveURL(/in_stock=1/);
+  await Promise.all([
+    page.waitForURL(/in_stock=1/, { waitUntil: "domcontentloaded" }),
+    sheet.getByRole("button", { name: "Show results", exact: true }).click(),
+  ]);
   await expect(page).toHaveURL(/sort=price_asc/);
   await expect(
     page.getByTestId("product-grid").locator('li[data-stock="out_of_stock"]'),
   ).toHaveCount(0);
+  await whenListingHydrated(page);
   await page.getByRole("button", { name: "Filters (1)" }).click();
-  await page
-    .getByRole("dialog", { name: "Filters" })
-    .getByRole("link", { name: "Clear all" })
-    .click();
-  await expect(page).not.toHaveURL(/in_stock/);
+  await Promise.all([
+    page.waitForURL((u) => !u.searchParams.has("in_stock"), { waitUntil: "domcontentloaded" }),
+    page.getByRole("dialog", { name: "Filters" }).getByRole("link", { name: "Clear all" }).click(),
+  ]);
   await expect(page).toHaveURL(/sort=price_asc/);
 });
 
@@ -448,6 +464,8 @@ test("mobile listing: short title with the count, 28 px chips, one 38 px toolbar
 }) => {
   test.skip(!isMobile, "mobile listing");
   await page.goto("/cctv-camera");
+  // Geometry below is exact pixels. Measure after webfonts, not at the first paint (issue 952).
+  await page.evaluate(() => document.fonts.ready);
   const main = page.getByRole("main");
   await expect(main.getByRole("navigation", { name: "Breadcrumb" })).toBeHidden();
   // The h1 keeps its full text; a phone shows the name, with the count beside it.

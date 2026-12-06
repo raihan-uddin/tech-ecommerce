@@ -37,8 +37,16 @@ async function contact(
 }
 
 async function address(page: Page, district: string, division = "dhaka") {
+  // Same cascade as the address book: the district select stays disabled until the division
+  // change has been applied by the client (issue 952).
+  await page.waitForFunction(() => {
+    const el = document.querySelector("select[name='address.division']");
+    return !!el && Object.keys(el).some((key) => key.startsWith("__reactFiber"));
+  });
   await page.getByLabel("Division").selectOption(division);
-  await page.getByLabel("District").selectOption(district);
+  const districtField = page.getByLabel("District");
+  await expect(districtField).toBeEnabled();
+  await districtField.selectOption(district);
   await page.getByLabel("Upazila / Thana").fill("Mirpur");
   await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
 }
@@ -370,8 +378,16 @@ test("delivery outside Dhaka: ৳120; a double click places one order", async ({
   await address(page, "gazipur");
   await expect(page.getByText("৳3,320").first()).toBeVisible();
   await page.getByLabel(/I agree to the/).check();
+  // dblclick returns before the server action. expect(page).toHaveURL gives up after 5s while
+  // POST /checkout is still open (trace: response status -1, URL still /checkout). One order
+  // lands after that. Wait for the action, then the confirmation document (issue 952).
+  const placed = page.waitForResponse((res) => {
+    const req = res.request();
+    return req.method() === "POST" && new URL(res.url()).pathname === "/checkout";
+  });
   await page.getByRole("button", { name: "Place Order" }).dblclick();
-  await expect(page).toHaveURL(/\/order-confirmed$/);
+  await placed;
+  await page.waitForURL(/\/order-confirmed$/, { waitUntil: "domcontentloaded" });
   await expect(
     page.getByText("Please pay ৳3,320 in cash when you receive your order."),
   ).toBeVisible();
