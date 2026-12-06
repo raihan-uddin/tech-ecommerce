@@ -173,7 +173,10 @@ function OptionList({
   );
 }
 
-/** Pill chips (198:1982) for a facet whose definition asks for them (`display: "chip"`). */
+/**
+ * Pill chips (198:1982) for a facet whose definition asks for them (`display: "chip"`).
+ * The sheet draws them 30 px high; the sidebar draws them 36 px. Both keep a 44 px hit area.
+ */
 function ChipOptions({
   group,
   countLabel,
@@ -181,7 +184,7 @@ function ChipOptions({
 }: {
   group: FacetGroup;
   countLabel: string;
-  /** The filter sheet's chips (M04 27:15259): 30 px high, 12 px text, each with a 44 px tap area. */
+  /** The filter sheet's chips (M04 27:15259): 30 px high, 12 px text. */
   small?: boolean;
 }) {
   return (
@@ -189,7 +192,7 @@ function ChipOptions({
       {group.options.map((o) => (
         <label
           key={o.value}
-          className={`inline-flex cursor-pointer items-center justify-center rounded-full border border-line-default bg-surface-card font-medium ${small ? "tap-target h-7.5 min-w-11 px-3 text-caption" : "h-9 px-3.5 text-body"} whitespace-nowrap text-fg-secondary hover:border-brand-primary has-[:checked]:border-brand-primary has-[:checked]:bg-brand-primary-soft has-[:checked]:text-brand-primary-text ${focusWithin}`}
+          className={`tap-target inline-flex min-w-11 cursor-pointer items-center justify-center rounded-full border border-line-default bg-surface-card font-medium ${small ? "h-7.5 px-3 text-caption" : "h-9 px-3.5 text-body"} whitespace-nowrap text-fg-secondary hover:border-brand-primary has-[:checked]:border-brand-primary has-[:checked]:bg-brand-primary-soft has-[:checked]:text-brand-primary-text ${focusWithin}`}
         >
           <input
             type="checkbox"

@@ -285,6 +285,12 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/products/:id/attributes",
     need: any("catalogue.edit_content", "catalogue.edit"),
   },
+  // How a category draws one facet (issue 969). Writers edit product values, not this.
+  {
+    methods: ["POST"],
+    path: "/admin/categories/:id/attributes",
+    need: key("catalogue.edit"),
+  },
   // Demand board (#322): lists hold customer contact details.
   { methods: ["GET"], path: "/admin/demand/summary", need: key("demand.view") },
   { methods: ["GET"], path: "/admin/demand/alerts", need: key("demand.view") },

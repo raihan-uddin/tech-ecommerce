@@ -21,6 +21,15 @@ describe("parseCategoryFacets (#759)", () => {
     ]);
   });
 
+  it("accepts chip", () => {
+    expect(
+      parseCategoryFacets(
+        [{ category: "ip-camera", attribute: "resolution_mp", rank: "1", display: "chip" }],
+        known,
+      ),
+    ).toEqual([{ category: "ip-camera", attribute: "resolution_mp", rank: 1, display: "chip" }]);
+  });
+
   it("collects every problem and throws once", () => {
     expect(() =>
       parseCategoryFacets(
@@ -38,7 +47,7 @@ describe("parseCategoryFacets (#759)", () => {
         '  category-facets.csv row 2: unknown category "ip-cam"',
         '  category-facets.csv row 3: unknown attribute "megapixels"',
         "  category-facets.csv row 3: rank must be a whole number",
-        "  category-facets.csv row 3: display must be checkbox or range",
+        "  category-facets.csv row 3: display must be checkbox, range or chip",
         "  category-facets.csv row 5: duplicate nvr/channels",
       ].join("\n"),
     );
@@ -75,6 +84,7 @@ describe("clients/*/import/category-facets.csv", () => {
     for (const f of facets) {
       const attr = CATALOGUE_ATTRIBUTES.find((a) => a.key === f.attribute)!;
       expect([f.attribute, attr.label.bn]).toEqual([f.attribute, expect.stringMatching(/\S/)]);
+      if (f.attribute === "lens") expect(f.display).toBe("chip");
     }
   });
 });

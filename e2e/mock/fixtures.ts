@@ -139,6 +139,10 @@ export const products = Array.from({ length: 37 }, (_, i) => {
               },
             },
             { value_bool: true, attribute: { key: "audio", label: { en: "Audio" } } },
+            {
+              value_text: i % 6 === 1 ? "2.8 mm" : "3.6 mm",
+              attribute: { key: "lens", label: { en: "Lens", bn: "লেন্স" } },
+            },
           ]
         : [],
     metadata: {
