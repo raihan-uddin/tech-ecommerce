@@ -23,7 +23,12 @@ import { hasContentPage, type ContentSlug } from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../lib/data/products.ts";
-import { getBusinessSettings, getStorefrontSettings, ownL10n } from "../../lib/data/settings.ts";
+import {
+  addressLine,
+  getBusinessSettings,
+  getStorefrontSettings,
+  ownL10n,
+} from "../../lib/data/settings.ts";
 import { routes } from "../../lib/routes.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { site, siteUrl } from "../../lib/site.ts";
@@ -233,6 +238,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 megaMenus={megaMenus}
                 hotline={hotline}
                 tagline={ownL10n(settings?.tagline, locale)}
+                stores={!!settings && !!addressLine(settings, locale)}
                 builder={site.features.packageBuilder}
                 menuDialogId={MENU_ID}
                 localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} />)}

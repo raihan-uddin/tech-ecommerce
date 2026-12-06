@@ -132,14 +132,15 @@ export function Footer({
       ["privacy", routes.privacy, "privacy"],
     ] as const
   ).filter(([, , slug]) => hasContentPage(slug, locale));
-  // The store locator is not a Markdown page, so it stays even when a client has no company docs.
-  const storeLink = ["stores", routes.stores] as const;
+  // The store locator is not a Markdown page: it shows when settings publish an address in this
+  // locale (the page is empty and noindex without one).
+  const storeLink = s && addressLine(s, locale) ? [["stores", routes.stores] as const] : [];
   const contactAt = documented.findIndex(([, , slug]) => slug === "contact");
   const aboutAt = documented.findIndex(([, , slug]) => slug === "about");
   const insertAt = contactAt >= 0 ? contactAt + 1 : aboutAt >= 0 ? aboutAt + 1 : 0;
   const companyLinks = [
     ...documented.slice(0, insertAt).map(([key, path]) => [key, path] as const),
-    storeLink,
+    ...storeLink,
     ...documented.slice(insertAt).map(([key, path]) => [key, path] as const),
   ];
 
