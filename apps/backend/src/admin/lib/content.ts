@@ -56,6 +56,9 @@ export type CategoryForm = SeoText & {
   /** The English intro is the category's own description. */
   description: string;
   description_bn: string;
+  /** The price list page's quick answer; empty means the page writes its own. */
+  price_list_answer: string;
+  price_list_answer_bn: string;
   bottom_heading: Pair;
   bottom_text: Pair;
   faqs: Faq[];
@@ -77,6 +80,8 @@ export function categoryFormFrom(category: {
     note_bn: str(m.note_bn),
     description: str(category.description),
     description_bn: str(m.description_bn),
+    price_list_answer: str(m.price_list_answer),
+    price_list_answer_bn: str(m.price_list_answer_bn),
     bottom_heading: pair(m.bottom_heading),
     bottom_text: pair(m.bottom_text),
     // A saved row with nothing readable in it is dropped, as the shop skips it too.
