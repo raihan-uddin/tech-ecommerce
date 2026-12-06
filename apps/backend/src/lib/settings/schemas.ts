@@ -26,6 +26,7 @@ type SettingsPackage = {
   defaultSettings(client: unknown): Record<SettingKey, Record<string, unknown>>;
   COURIER_SLUGS: readonly string[];
   defaultTheme(client: unknown): Record<string, unknown>;
+  PAYMENT_MARKS: readonly string[];
 };
 
 const specifier: string = "@technova/clients/settings";
@@ -40,6 +41,8 @@ export const defaultSettings = pkg.defaultSettings;
 export const COURIER_SLUGS = pkg.COURIER_SLUGS;
 
 export const defaultTheme = pkg.defaultTheme;
+/** The footer's online payment marks, in display order (issue 945). */
+export const PAYMENT_MARKS = pkg.PAYMENT_MARKS;
 
 export const isSettingKey = (k: string): k is SettingKey =>
   (SETTING_KEYS as readonly string[]).includes(k);

@@ -1,5 +1,8 @@
+import { container } from "@medusajs/framework";
+import { PAYMENT_MARKS } from "../../settings/schemas";
 import { createPayment, resetBkashTokens, settlePayment, type BkashConfig } from "../bkash";
-import { GatewayError, money, sameAmount, storefrontUrl, webhookUrl } from "../gateways";
+import { offeredGateways } from "../gateway-config";
+import { GATEWAYS, GatewayError, money, sameAmount, storefrontUrl, webhookUrl } from "../gateways";
 import { checkPayment, createSession, verdict, type SslConfig } from "../sslcommerz";
 
 // Fake values built at run time; responses are shaped from the gateways' docs
@@ -31,6 +34,32 @@ function mockFetch(answer: (url: string, body: string) => object | "down") {
 afterEach(() => {
   jest.restoreAllMocks();
   resetBkashTokens();
+});
+
+describe("what the shop offers (issue 945)", () => {
+  /** The integrations store with these connectors' saved values (null = keys incomplete). */
+  const saved = (values: Record<string, Record<string, string> | null>) =>
+    jest.spyOn(container, "resolve").mockReturnValue({
+      getConfig: async (slug: string) => (values[slug] ? { values: values[slug] } : null),
+    } as never);
+  const both = { sslcommerz: { enabled: "on" }, bkash: { enabled: "on" } };
+  const region = [{ id: "pp_system_default" }, { id: "pp_sslcommerz_default" }];
+
+  it("every gateway's marks are ones the footer can draw", () => {
+    for (const g of GATEWAYS) for (const m of g.marks) expect(PAYMENT_MARKS).toContain(m);
+  });
+
+  it("a gateway is offered only when switched on, with its keys, and enabled on the region", async () => {
+    const codes = async (providers: Parameters<typeof offeredGateways>[0]) =>
+      (await offeredGateways(providers)).map((g) => g.code);
+    saved(both);
+    expect(await codes(region)).toEqual(["sslcommerz"]);
+    expect(await codes([...region, { id: "pp_bkash_default" }])).toEqual(["sslcommerz", "bkash"]);
+    expect(await codes([{ id: "pp_sslcommerz_default", is_enabled: false }])).toEqual([]);
+    expect(await codes(null)).toEqual([]);
+    saved({ sslcommerz: { enabled: "off" }, bkash: null });
+    expect(await codes([...region, { id: "pp_bkash_default" }])).toEqual([]);
+  });
 });
 
 describe("amounts and URLs", () => {

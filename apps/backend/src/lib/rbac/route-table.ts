@@ -10,6 +10,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { validateSetting } from "../settings/schemas";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../modules/shop-settings/service";
 
@@ -197,7 +198,11 @@ const settingsWrite: Need = {
         .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
         .getSetting("business");
       const next = (body as { value?: unknown } | null)?.value;
-      const withoutHighlights = (v: unknown) => {
+      // Both values as the schema reads them, so a field added since the last save (blank by
+      // default, e.g. `about`) is not a change. A value the schema refuses is compared as sent.
+      const withoutHighlights = (raw: unknown) => {
+        const read = validateSetting("business", raw);
+        const v = read.ok ? read.value : raw;
         if (!v || typeof v !== "object") return v;
         const rest = { ...(v as Record<string, unknown>) };
         delete rest.highlights;
