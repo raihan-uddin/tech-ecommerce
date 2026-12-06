@@ -32,7 +32,7 @@ export const docs: Doc[] = products.map((p) => {
   const attrs: Record<string, unknown> = {};
   for (const a of p.attribute_values) {
     attrs[a.attribute.key] =
-      "value_bool" in a ? a.value_bool : Number((a as { value_number: string }).value_number);
+      "value_bool" in a ? a.value_bool : "value_text" in a ? a.value_text : Number(a.value_number);
   }
   return {
     id: p.id,
@@ -167,12 +167,20 @@ export const categoryFacets: Record<string, unknown[]> = Object.fromEntries(
         options: null,
       },
       {
+        key: "lens",
+        label: { en: "Lens", bn: "লেন্স" },
+        type: "text",
+        unit: null,
+        // Pill chips in the sidebar when the definition says chip (issue 969).
+        display: "chip",
+        options: null,
+      },
+      {
         key: "audio",
         label: { en: "Audio", bn: "অডিও" },
         type: "boolean",
         unit: null,
-        // Pill chips in the sidebar (T-02 198:1978).
-        display: "chip",
+        display: "checkbox",
         options: null,
       },
     ],

@@ -116,7 +116,7 @@ Margin is **computed**, never stored: `(cash_price − cost) / cash_price`. The 
 | | attribute_id | fk → attribute | |
 | | rank | int | facet order (drag in A06) |
 | | is_facet | bool | |
-| | display | enum `checkbox` \| `range` | |
+| | display | enum `checkbox` \| `range` \| `chip` | `chip` draws the values as pills in the filter sidebar (issue 969) |
 | `product_attribute_value` | product_id | text | linked to `product` |
 | | attribute_id | fk → attribute | |
 | | value_text | text, null | `enum` value or `text` |

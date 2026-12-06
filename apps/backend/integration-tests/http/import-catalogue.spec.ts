@@ -656,7 +656,7 @@ medusaIntegrationTestRunner({
         const container = getContainer();
         const seeded = await seedStore(container, client!);
         const facets: CategoryFacet[] = [
-          { category: "ip-camera", attribute: "lens", rank: 2, display: "checkbox" },
+          { category: "ip-camera", attribute: "lens", rank: 2, display: "chip" },
           { category: "ip-camera", attribute: "resolution_mp", rank: 1, display: "checkbox" },
         ];
         const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
@@ -683,7 +683,11 @@ medusaIntegrationTestRunner({
             unit: "MP",
             display: "checkbox",
           }),
-          expect.objectContaining({ key: "lens", label: { en: "Lens", bn: "লেন্স" } }),
+          expect.objectContaining({
+            key: "lens",
+            label: { en: "Lens", bn: "লেন্স" },
+            display: "chip",
+          }),
         ]);
 
         // Re-run: nothing new, no duplicates.
