@@ -27,6 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     alternates: pageAlternates(routes.stores, locale, origin, outlet ? routing.locales : []),
     ...socialMetadata({
+      locale,
       title,
       description,
       url: localeUrl(routes.stores, locale, origin),

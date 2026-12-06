@@ -57,6 +57,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     description,
     alternates: pageAlternates(brandsPath, locale, origin, query ? [] : routing.locales),
     ...socialMetadata({
+      locale,
       title,
       description,
       url: localeUrl(brandsPath, locale, origin),

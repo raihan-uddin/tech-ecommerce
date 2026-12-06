@@ -53,7 +53,7 @@
   },
   "/cctv-camera/ip-camera": {
     "title": "IP Camera Price in Bangladesh | Shop",
-    "description": "Buy IP Camera at the best price in Bangladesh from Shop: 30 products with official warranty.",
+    "description": "Buy IP Camera at the best price in Bangladesh from Shop: # products with official warranty.",
     "robots": null,
     "links": [
       ["canonical", "https://shop.example/cctv-camera/ip-camera"],
@@ -65,19 +65,21 @@
       ["og:title", "IP Camera Price in Bangladesh"],
       [
         "og:description",
-        "Buy IP Camera at the best price in Bangladesh from Shop: 30 products with official warranty."
+        "Buy IP Camera at the best price in Bangladesh from Shop: # products with official warranty."
       ],
       ["og:url", "https://shop.example/cctv-camera/ip-camera"],
       ["og:site_name", "Shop"],
+      ["og:image", "https://shop.example/en/opengraph-image"],
       ["og:type", "website"]
     ],
     "twitter": [
-      ["twitter:card", "summary"],
+      ["twitter:card", "summary_large_image"],
       ["twitter:title", "IP Camera Price in Bangladesh"],
       [
         "twitter:description",
-        "Buy IP Camera at the best price in Bangladesh from Shop: 30 products with official warranty."
-      ]
+        "Buy IP Camera at the best price in Bangladesh from Shop: # products with official warranty."
+      ],
+      ["twitter:image", "https://shop.example/en/opengraph-image"]
     ],
     "breadcrumbList": {
       "@context": "https://schema.org",
@@ -106,7 +108,7 @@
   },
   "/bn/cctv-camera/ip-camera": {
     "title": "বাংলাদেশে IP Camera-এর দাম | Shop",
-    "description": "Shop থেকে বাংলাদেশে সেরা দামে IP Camera কিনুন: অফিশিয়াল ওয়ারেন্টিসহ 30টি পণ্য।",
+    "description": "Shop থেকে বাংলাদেশে সেরা দামে IP Camera কিনুন: অফিশিয়াল ওয়ারেন্টিসহ #টি পণ্য।",
     "robots": null,
     "links": [
       ["canonical", "https://shop.example/bn/cctv-camera/ip-camera"],
@@ -118,19 +120,21 @@
       ["og:title", "বাংলাদেশে IP Camera-এর দাম"],
       [
         "og:description",
-        "Shop থেকে বাংলাদেশে সেরা দামে IP Camera কিনুন: অফিশিয়াল ওয়ারেন্টিসহ 30টি পণ্য।"
+        "Shop থেকে বাংলাদেশে সেরা দামে IP Camera কিনুন: অফিশিয়াল ওয়ারেন্টিসহ #টি পণ্য।"
       ],
       ["og:url", "https://shop.example/bn/cctv-camera/ip-camera"],
       ["og:site_name", "Shop"],
+      ["og:image", "https://shop.example/bn/opengraph-image"],
       ["og:type", "website"]
     ],
     "twitter": [
-      ["twitter:card", "summary"],
+      ["twitter:card", "summary_large_image"],
       ["twitter:title", "বাংলাদেশে IP Camera-এর দাম"],
       [
         "twitter:description",
-        "Shop থেকে বাংলাদেশে সেরা দামে IP Camera কিনুন: অফিশিয়াল ওয়ারেন্টিসহ 30টি পণ্য।"
-      ]
+        "Shop থেকে বাংলাদেশে সেরা দামে IP Camera কিনুন: অফিশিয়াল ওয়ারেন্টিসহ #টি পণ্য।"
+      ],
+      ["twitter:image", "https://shop.example/bn/opengraph-image"]
     ],
     "breadcrumbList": {
       "@context": "https://schema.org",
@@ -159,14 +163,14 @@
   },
   "/hikvision-ipc2102-4mp": {
     "title": "Hikvision IPC2102-4MP Price in Bangladesh | Shop",
-    "description": "Buy Hikvision IPC2102-4MP IP Camera at the best price in Bangladesh from Shop. See specifications, stock and delivery options.",
+    "description": "Buy Hikvision IPC#-#MP IP Camera at the best price in Bangladesh from Shop. See specifications, stock and delivery options.",
     "robots": null,
     "links": [["canonical", "https://shop.example/hikvision-ipc2102-4mp"]],
     "og": [
       ["og:title", "Hikvision IPC2102-4MP Price in Bangladesh"],
       [
         "og:description",
-        "Buy Hikvision IPC2102-4MP IP Camera at the best price in Bangladesh from Shop. See specifications, stock and delivery options."
+        "Buy Hikvision IPC#-#MP IP Camera at the best price in Bangladesh from Shop. See specifications, stock and delivery options."
       ],
       ["og:url", "https://shop.example/hikvision-ipc2102-4mp"],
       ["og:site_name", "Shop"],
@@ -178,7 +182,7 @@
       ["twitter:title", "Hikvision IPC2102-4MP Price in Bangladesh"],
       [
         "twitter:description",
-        "Buy Hikvision IPC2102-4MP IP Camera at the best price in Bangladesh from Shop. See specifications, stock and delivery options."
+        "Buy Hikvision IPC#-#MP IP Camera at the best price in Bangladesh from Shop. See specifications, stock and delivery options."
       ],
       ["twitter:image", "https://shop.example/brand/favicon.svg"]
     ],
@@ -215,14 +219,14 @@
   },
   "/bn/hikvision-ipc2102-4mp": {
     "title": "বাংলাদেশে Hikvision IPC2102-4MP-এর দাম | Shop",
-    "description": "Shop থেকে বাংলাদেশে সেরা দামে Hikvision IPC2102-4MP IP Camera কিনুন। স্পেসিফিকেশন, স্টক ও ডেলিভারির তথ্য দেখুন।",
+    "description": "Shop থেকে বাংলাদেশে সেরা দামে Hikvision IPC#-#MP IP Camera কিনুন। স্পেসিফিকেশন, স্টক ও ডেলিভারির তথ্য দেখুন।",
     "robots": "noindex, follow",
     "links": [["canonical", "https://shop.example/bn/hikvision-ipc2102-4mp"]],
     "og": [
       ["og:title", "বাংলাদেশে Hikvision IPC2102-4MP-এর দাম"],
       [
         "og:description",
-        "Shop থেকে বাংলাদেশে সেরা দামে Hikvision IPC2102-4MP IP Camera কিনুন। স্পেসিফিকেশন, স্টক ও ডেলিভারির তথ্য দেখুন।"
+        "Shop থেকে বাংলাদেশে সেরা দামে Hikvision IPC#-#MP IP Camera কিনুন। স্পেসিফিকেশন, স্টক ও ডেলিভারির তথ্য দেখুন।"
       ],
       ["og:url", "https://shop.example/bn/hikvision-ipc2102-4mp"],
       ["og:site_name", "Shop"],
@@ -234,7 +238,7 @@
       ["twitter:title", "বাংলাদেশে Hikvision IPC2102-4MP-এর দাম"],
       [
         "twitter:description",
-        "Shop থেকে বাংলাদেশে সেরা দামে Hikvision IPC2102-4MP IP Camera কিনুন। স্পেসিফিকেশন, স্টক ও ডেলিভারির তথ্য দেখুন।"
+        "Shop থেকে বাংলাদেশে সেরা দামে Hikvision IPC#-#MP IP Camera কিনুন। স্পেসিফিকেশন, স্টক ও ডেলিভারির তথ্য দেখুন।"
       ],
       ["twitter:image", "https://shop.example/brand/favicon.svg"]
     ],
@@ -271,7 +275,7 @@
   },
   "/cctv-camera/dahua": {
     "title": "Dahua CCTV Camera Price in Bangladesh | Shop",
-    "description": "Buy Dahua CCTV Camera at the best price in Bangladesh from Shop: 6 products with official warranty.",
+    "description": "Buy Dahua CCTV Camera at the best price in Bangladesh from Shop: # products with official warranty.",
     "robots": null,
     "links": [
       ["canonical", "https://shop.example/cctv-camera/dahua"],
@@ -283,19 +287,21 @@
       ["og:title", "Dahua CCTV Camera Price in Bangladesh"],
       [
         "og:description",
-        "Buy Dahua CCTV Camera at the best price in Bangladesh from Shop: 6 products with official warranty."
+        "Buy Dahua CCTV Camera at the best price in Bangladesh from Shop: # products with official warranty."
       ],
       ["og:url", "https://shop.example/cctv-camera/dahua"],
       ["og:site_name", "Shop"],
+      ["og:image", "https://shop.example/en/opengraph-image"],
       ["og:type", "website"]
     ],
     "twitter": [
-      ["twitter:card", "summary"],
+      ["twitter:card", "summary_large_image"],
       ["twitter:title", "Dahua CCTV Camera Price in Bangladesh"],
       [
         "twitter:description",
-        "Buy Dahua CCTV Camera at the best price in Bangladesh from Shop: 6 products with official warranty."
-      ]
+        "Buy Dahua CCTV Camera at the best price in Bangladesh from Shop: # products with official warranty."
+      ],
+      ["twitter:image", "https://shop.example/en/opengraph-image"]
     ],
     "breadcrumbList": {
       "@context": "https://schema.org",
@@ -324,7 +330,7 @@
   },
   "/bn/cctv-camera/dahua": {
     "title": "বাংলাদেশে Dahua সিসিটিভি ক্যামেরা-এর দাম | Shop",
-    "description": "Shop থেকে বাংলাদেশে সেরা দামে Dahua সিসিটিভি ক্যামেরা কিনুন: অফিশিয়াল ওয়ারেন্টিসহ 6টি পণ্য।",
+    "description": "Shop থেকে বাংলাদেশে সেরা দামে Dahua সিসিটিভি ক্যামেরা কিনুন: অফিশিয়াল ওয়ারেন্টিসহ #টি পণ্য।",
     "robots": null,
     "links": [
       ["canonical", "https://shop.example/bn/cctv-camera/dahua"],
@@ -336,19 +342,21 @@
       ["og:title", "বাংলাদেশে Dahua সিসিটিভি ক্যামেরা-এর দাম"],
       [
         "og:description",
-        "Shop থেকে বাংলাদেশে সেরা দামে Dahua সিসিটিভি ক্যামেরা কিনুন: অফিশিয়াল ওয়ারেন্টিসহ 6টি পণ্য।"
+        "Shop থেকে বাংলাদেশে সেরা দামে Dahua সিসিটিভি ক্যামেরা কিনুন: অফিশিয়াল ওয়ারেন্টিসহ #টি পণ্য।"
       ],
       ["og:url", "https://shop.example/bn/cctv-camera/dahua"],
       ["og:site_name", "Shop"],
+      ["og:image", "https://shop.example/bn/opengraph-image"],
       ["og:type", "website"]
     ],
     "twitter": [
-      ["twitter:card", "summary"],
+      ["twitter:card", "summary_large_image"],
       ["twitter:title", "বাংলাদেশে Dahua সিসিটিভি ক্যামেরা-এর দাম"],
       [
         "twitter:description",
-        "Shop থেকে বাংলাদেশে সেরা দামে Dahua সিসিটিভি ক্যামেরা কিনুন: অফিশিয়াল ওয়ারেন্টিসহ 6টি পণ্য।"
-      ]
+        "Shop থেকে বাংলাদেশে সেরা দামে Dahua সিসিটিভি ক্যামেরা কিনুন: অফিশিয়াল ওয়ারেন্টিসহ #টি পণ্য।"
+      ],
+      ["twitter:image", "https://shop.example/bn/opengraph-image"]
     ],
     "breadcrumbList": {
       "@context": "https://schema.org",
@@ -377,7 +385,7 @@
   },
   "/brand/dahua": {
     "title": "Dahua Price in Bangladesh | Shop",
-    "description": "Buy Dahua products at the best price in Bangladesh from Shop: 8 products with official warranty.",
+    "description": "Buy Dahua products at the best price in Bangladesh from Shop: # products with official warranty.",
     "robots": null,
     "links": [
       ["canonical", "https://shop.example/brand/dahua"],
@@ -389,19 +397,21 @@
       ["og:title", "Dahua Price in Bangladesh"],
       [
         "og:description",
-        "Buy Dahua products at the best price in Bangladesh from Shop: 8 products with official warranty."
+        "Buy Dahua products at the best price in Bangladesh from Shop: # products with official warranty."
       ],
       ["og:url", "https://shop.example/brand/dahua"],
       ["og:site_name", "Shop"],
+      ["og:image", "https://shop.example/en/opengraph-image"],
       ["og:type", "website"]
     ],
     "twitter": [
-      ["twitter:card", "summary"],
+      ["twitter:card", "summary_large_image"],
       ["twitter:title", "Dahua Price in Bangladesh"],
       [
         "twitter:description",
-        "Buy Dahua products at the best price in Bangladesh from Shop: 8 products with official warranty."
-      ]
+        "Buy Dahua products at the best price in Bangladesh from Shop: # products with official warranty."
+      ],
+      ["twitter:image", "https://shop.example/en/opengraph-image"]
     ],
     "breadcrumbList": {
       "@context": "https://schema.org",
@@ -430,7 +440,7 @@
   },
   "/bn/brand/dahua": {
     "title": "বাংলাদেশে Dahua-এর দাম | Shop",
-    "description": "Shop থেকে বাংলাদেশে সেরা দামে Dahua পণ্য কিনুন: অফিশিয়াল ওয়ারেন্টিসহ 8টি পণ্য।",
+    "description": "Shop থেকে বাংলাদেশে সেরা দামে Dahua পণ্য কিনুন: অফিশিয়াল ওয়ারেন্টিসহ #টি পণ্য।",
     "robots": null,
     "links": [
       ["canonical", "https://shop.example/bn/brand/dahua"],
@@ -442,19 +452,21 @@
       ["og:title", "বাংলাদেশে Dahua-এর দাম"],
       [
         "og:description",
-        "Shop থেকে বাংলাদেশে সেরা দামে Dahua পণ্য কিনুন: অফিশিয়াল ওয়ারেন্টিসহ 8টি পণ্য।"
+        "Shop থেকে বাংলাদেশে সেরা দামে Dahua পণ্য কিনুন: অফিশিয়াল ওয়ারেন্টিসহ #টি পণ্য।"
       ],
       ["og:url", "https://shop.example/bn/brand/dahua"],
       ["og:site_name", "Shop"],
+      ["og:image", "https://shop.example/bn/opengraph-image"],
       ["og:type", "website"]
     ],
     "twitter": [
-      ["twitter:card", "summary"],
+      ["twitter:card", "summary_large_image"],
       ["twitter:title", "বাংলাদেশে Dahua-এর দাম"],
       [
         "twitter:description",
-        "Shop থেকে বাংলাদেশে সেরা দামে Dahua পণ্য কিনুন: অফিশিয়াল ওয়ারেন্টিসহ 8টি পণ্য।"
-      ]
+        "Shop থেকে বাংলাদেশে সেরা দামে Dahua পণ্য কিনুন: অফিশিয়াল ওয়ারেন্টিসহ #টি পণ্য।"
+      ],
+      ["twitter:image", "https://shop.example/bn/opengraph-image"]
     ],
     "breadcrumbList": {
       "@context": "https://schema.org",
@@ -483,7 +495,7 @@
   },
   "/brands": {
     "title": "All Brands | Shop",
-    "description": "Shop 5 brands at Shop.",
+    "description": "Shop # brands at Shop.",
     "robots": null,
     "links": [
       ["canonical", "https://shop.example/brands"],
@@ -493,15 +505,17 @@
     ],
     "og": [
       ["og:title", "All Brands"],
-      ["og:description", "Shop 5 brands at Shop."],
+      ["og:description", "Shop # brands at Shop."],
       ["og:url", "https://shop.example/brands"],
       ["og:site_name", "Shop"],
+      ["og:image", "https://shop.example/en/opengraph-image"],
       ["og:type", "website"]
     ],
     "twitter": [
-      ["twitter:card", "summary"],
+      ["twitter:card", "summary_large_image"],
       ["twitter:title", "All Brands"],
-      ["twitter:description", "Shop 5 brands at Shop."]
+      ["twitter:description", "Shop # brands at Shop."],
+      ["twitter:image", "https://shop.example/en/opengraph-image"]
     ],
     "breadcrumbList": {
       "@context": "https://schema.org",
@@ -524,7 +538,7 @@
   },
   "/bn/brands": {
     "title": "সব ব্র্যান্ড | Shop",
-    "description": "Shop-এ 5টি ব্র্যান্ড।",
+    "description": "Shop-এ #টি ব্র্যান্ড।",
     "robots": null,
     "links": [
       ["canonical", "https://shop.example/bn/brands"],
@@ -534,15 +548,17 @@
     ],
     "og": [
       ["og:title", "সব ব্র্যান্ড"],
-      ["og:description", "Shop-এ 5টি ব্র্যান্ড।"],
+      ["og:description", "Shop-এ #টি ব্র্যান্ড।"],
       ["og:url", "https://shop.example/bn/brands"],
       ["og:site_name", "Shop"],
+      ["og:image", "https://shop.example/bn/opengraph-image"],
       ["og:type", "website"]
     ],
     "twitter": [
-      ["twitter:card", "summary"],
+      ["twitter:card", "summary_large_image"],
       ["twitter:title", "সব ব্র্যান্ড"],
-      ["twitter:description", "Shop-এ 5টি ব্র্যান্ড।"]
+      ["twitter:description", "Shop-এ #টি ব্র্যান্ড।"],
+      ["twitter:image", "https://shop.example/bn/opengraph-image"]
     ],
     "breadcrumbList": {
       "@context": "https://schema.org",
@@ -581,15 +597,17 @@
       ],
       ["og:url", "https://shop.example/privacy"],
       ["og:site_name", "Shop"],
+      ["og:image", "https://shop.example/en/opengraph-image"],
       ["og:type", "website"]
     ],
     "twitter": [
-      ["twitter:card", "summary"],
+      ["twitter:card", "summary_large_image"],
       ["twitter:title", "Privacy policy"],
       [
         "twitter:description",
         "What personal data Sample Store collects, why, and how to contact us about it."
-      ]
+      ],
+      ["twitter:image", "https://shop.example/en/opengraph-image"]
     ],
     "breadcrumbList": null
   },
@@ -611,21 +629,23 @@
       ],
       ["og:url", "https://shop.example/bn/privacy"],
       ["og:site_name", "Shop"],
+      ["og:image", "https://shop.example/bn/opengraph-image"],
       ["og:type", "website"]
     ],
     "twitter": [
-      ["twitter:card", "summary"],
+      ["twitter:card", "summary_large_image"],
       ["twitter:title", "গোপনীয়তা নীতি"],
       [
         "twitter:description",
         "স্যাম্পল স্টোর কী কী ব্যক্তিগত তথ্য নেয়, কেন নেয় এবং এ বিষয়ে কীভাবে যোগাযোগ করবেন।"
-      ]
+      ],
+      ["twitter:image", "https://shop.example/bn/opengraph-image"]
     ],
     "breadcrumbList": null
   },
   "/stores/dhaka": {
     "title": "Sample Store | Shop",
-    "description": "Visit Sample Store at Shop 1, 1st floor, Sample Tower, Dhaka.",
+    "description": "Visit Sample Store at Shop # #st floor, Sample Tower, Dhaka.",
     "robots": null,
     "links": [
       ["canonical", "https://shop.example/stores/dhaka"],
@@ -635,15 +655,17 @@
     ],
     "og": [
       ["og:title", "Sample Store"],
-      ["og:description", "Visit Sample Store at Shop 1, 1st floor, Sample Tower, Dhaka."],
+      ["og:description", "Visit Sample Store at Shop # #st floor, Sample Tower, Dhaka."],
       ["og:url", "https://shop.example/stores/dhaka"],
       ["og:site_name", "Shop"],
+      ["og:image", "https://shop.example/en/opengraph-image"],
       ["og:type", "website"]
     ],
     "twitter": [
-      ["twitter:card", "summary"],
+      ["twitter:card", "summary_large_image"],
       ["twitter:title", "Sample Store"],
-      ["twitter:description", "Visit Sample Store at Shop 1, 1st floor, Sample Tower, Dhaka."]
+      ["twitter:description", "Visit Sample Store at Shop # #st floor, Sample Tower, Dhaka."],
+      ["twitter:image", "https://shop.example/en/opengraph-image"]
     ],
     "breadcrumbList": {
       "@context": "https://schema.org",
@@ -685,12 +707,14 @@
       ["og:description", "দোকান ১, ১ম তলা, স্যাম্পল টাওয়ার, ঢাকা-এ স্যাম্পল স্টোর-এ আসুন।"],
       ["og:url", "https://shop.example/bn/stores/dhaka"],
       ["og:site_name", "Shop"],
+      ["og:image", "https://shop.example/bn/opengraph-image"],
       ["og:type", "website"]
     ],
     "twitter": [
-      ["twitter:card", "summary"],
+      ["twitter:card", "summary_large_image"],
       ["twitter:title", "স্যাম্পল স্টোর"],
-      ["twitter:description", "দোকান ১, ১ম তলা, স্যাম্পল টাওয়ার, ঢাকা-এ স্যাম্পল স্টোর-এ আসুন।"]
+      ["twitter:description", "দোকান ১, ১ম তলা, স্যাম্পল টাওয়ার, ঢাকা-এ স্যাম্পল স্টোর-এ আসুন।"],
+      ["twitter:image", "https://shop.example/bn/opengraph-image"]
     ],
     "breadcrumbList": {
       "@context": "https://schema.org",

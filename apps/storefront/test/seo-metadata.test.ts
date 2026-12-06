@@ -66,6 +66,15 @@ describe("seoOverrides (issue 852)", () => {
     });
   });
 
+  it("ignores overrides that are too long instead of cutting them", () => {
+    expect(
+      seoOverrides({ seo_title: "x".repeat(121), seo_description: "y".repeat(321) }, "en"),
+    ).toEqual({});
+    expect(
+      seoOverrides({ seo_title: "x".repeat(120), seo_description: "y".repeat(320) }, "en"),
+    ).toEqual({ title: "x".repeat(120), description: "y".repeat(320) });
+  });
+
   it("drops invalid og_image and handles null/empty metadata", () => {
     expect(seoOverrides({ og_image: "//evil.test/x.png" }, "en")).toEqual({});
     expect(seoOverrides(null, "en")).toEqual({});
@@ -80,6 +89,7 @@ describe("socialMetadata (issue 852)", () => {
       url: "https://shop.test/hikvision-4mp",
       image: "/media/cam.webp",
       siteName: "Shop",
+      locale: "en",
     });
     expect(meta).toEqual({
       openGraph: {
@@ -99,24 +109,28 @@ describe("socialMetadata (issue 852)", () => {
     });
   });
 
-  it("falls back to twitter summary without images when no valid image exists", () => {
+  it("uses the site's default Open Graph image when the page has no valid image", () => {
+    // A page-level openGraph without images would drop the inherited opengraph-image (issue 852).
     const meta = socialMetadata({
       title: "Privacy Policy",
       description: "How we handle your data.",
-      url: "https://shop.test/privacy",
+      url: "https://shop.test/bn/privacy",
       image: "javascript:alert(1)",
+      locale: "bn",
     });
     expect(meta).toEqual({
       openGraph: {
         type: "website",
         title: "Privacy Policy",
         description: "How we handle your data.",
-        url: "https://shop.test/privacy",
+        url: "https://shop.test/bn/privacy",
+        images: ["/bn/opengraph-image"],
       },
       twitter: {
-        card: "summary",
+        card: "summary_large_image",
         title: "Privacy Policy",
         description: "How we handle your data.",
+        images: ["/bn/opengraph-image"],
       },
     });
   });

@@ -94,7 +94,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       seo.noindex ? [] : routing.locales,
       seo.canonicalQuery,
     ),
-    ...socialMetadata({ title, description, url: canonicalUrl, siteName: site.name }),
+    ...socialMetadata({ title, description, url: canonicalUrl, siteName: site.name, locale }),
     ...(seo.noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }

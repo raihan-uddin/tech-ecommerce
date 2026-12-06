@@ -246,6 +246,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       seo.canonicalQuery,
     ),
     ...socialMetadata({
+      locale,
       title,
       description,
       url: canonicalUrl,

@@ -121,6 +121,7 @@ export async function productMetadata({ product: p }: Found, locale: Locale): Pr
       indexableLocales(p.noindex, routing.locales),
     ),
     ...socialMetadata({
+      locale,
       title,
       description,
       url: localeUrl(p.path, locale, origin),

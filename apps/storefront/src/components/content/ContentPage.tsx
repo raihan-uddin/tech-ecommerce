@@ -61,7 +61,7 @@ export function contentRoute(slug: ContentSlug) {
         title,
         description,
         alternates: pageAlternates(path, locale, origin, routing.locales),
-        ...socialMetadata({ title, description, url, siteName: site.name }),
+        ...socialMetadata({ title, description, url, siteName: site.name, locale }),
       };
     }
     if (!doc) return {};
@@ -82,6 +82,7 @@ export function contentRoute(slug: ContentSlug) {
           : [],
       ),
       ...socialMetadata({
+      locale,
         title,
         description,
         url,

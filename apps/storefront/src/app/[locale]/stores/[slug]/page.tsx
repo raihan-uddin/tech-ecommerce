@@ -39,6 +39,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     alternates: pageAlternates(path, locale, origin, translated),
     ...socialMetadata({
+      locale,
       title: name,
       description,
       url: localeUrl(path, locale, origin),

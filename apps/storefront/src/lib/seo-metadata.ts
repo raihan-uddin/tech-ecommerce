@@ -9,6 +9,14 @@ const SITE_IMAGE_PATH = /^\/(?![/\\])[^\s\\]+$/;
 const str = (v: unknown): string | undefined =>
   typeof v === "string" && v.trim() ? v.trim() : undefined;
 
+/** Override text longer than `max` is ignored, not cut: a broken title is worse than the default. */
+const SEO_TITLE_MAX = 120;
+const SEO_DESCRIPTION_MAX = 320;
+const capped = (v: unknown, max: number): string | undefined => {
+  const s = str(v);
+  return s && s.length <= max ? s : undefined;
+};
+
 /** Accepts a safe site-relative path ("/media/x.jpg") or an https:// URL; rejects everything else. */
 export function safeOgImage(raw: unknown): string | undefined {
   const s = str(raw);
@@ -39,13 +47,15 @@ export function seoOverrides(
   { localizeText = false }: { localizeText?: boolean } = {},
 ): SeoOverrides {
   if (!metadata) return {};
+  const t = (v: unknown) => capped(v, SEO_TITLE_MAX);
+  const d = (v: unknown) => capped(v, SEO_DESCRIPTION_MAX);
   const title = localizeText
-    ? str(locale === "bn" ? metadata.seo_title_bn : metadata.seo_title)
-    : ((locale === "bn" ? str(metadata.seo_title_bn) : undefined) ?? str(metadata.seo_title));
+    ? t(locale === "bn" ? metadata.seo_title_bn : metadata.seo_title)
+    : ((locale === "bn" ? t(metadata.seo_title_bn) : undefined) ?? t(metadata.seo_title));
   const description = localizeText
-    ? str(locale === "bn" ? metadata.seo_description_bn : metadata.seo_description)
-    : ((locale === "bn" ? str(metadata.seo_description_bn) : undefined) ??
-      str(metadata.seo_description));
+    ? d(locale === "bn" ? metadata.seo_description_bn : metadata.seo_description)
+    : ((locale === "bn" ? d(metadata.seo_description_bn) : undefined) ??
+      d(metadata.seo_description));
   const ogImage = safeOgImage(metadata.og_image);
   return {
     ...(title ? { title } : {}),
@@ -60,6 +70,12 @@ export interface SocialMetaInput {
   url: string;
   image?: string;
   siteName?: string;
+  /**
+   * The page's locale. A page without its own image falls back to the site's default Open Graph
+   * image (`app/[locale]/opengraph-image.tsx`): a page-level `openGraph` without `images` would
+   * otherwise drop the inherited one.
+   */
+  locale: string;
 }
 
 /**
@@ -72,8 +88,9 @@ export function socialMetadata({
   url,
   image,
   siteName,
+  locale,
 }: SocialMetaInput): Pick<Metadata, "openGraph" | "twitter"> {
-  const safeImage = safeOgImage(image);
+  const safeImage = safeOgImage(image) ?? `/${locale}/opengraph-image`;
   return {
     openGraph: {
       type: "website",

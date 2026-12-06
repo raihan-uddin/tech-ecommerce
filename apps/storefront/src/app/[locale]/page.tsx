@@ -112,9 +112,8 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
       title,
       description,
       url: localeUrl("/", loc, origin),
-      // Explicit path to the sibling opengraph-image route so OG and Twitter share the same
-      // clean URL (no build hash) and emit summary_large_image.
-      image: `/${loc}/opengraph-image`,
+      // No image: the helper uses the site's default /{locale}/opengraph-image, as every page.
+      locale: loc,
       siteName: site.name,
     }),
   };
