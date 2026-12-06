@@ -5,6 +5,7 @@ import {
   IconChevronRight,
   IconCpu,
   IconHeadset,
+  IconMapPin,
   IconMenu,
   IconPhone,
   IconSearch,
@@ -44,6 +45,8 @@ export interface HeaderProps {
   /** From business settings (issue 367); hidden when not set. */
   hotline?: string | undefined;
   tagline?: string | undefined;
+  /** Settings publish a showroom address in this locale: the Store Locator link shows. */
+  stores: boolean;
   builder: boolean;
   menuDialogId: string;
   /** The EN | বাং switch (client component). */
@@ -352,14 +355,18 @@ export function Header(p: HeaderProps) {
     </a>
   ) : null;
 
-  // Utility links (45:16723). Offers & Deals, Store Locator, EMI and Corporate join this list
-  // with their pages.
-  const utility = (
+  // Utility links (45:16723). Store Locator is the showroom page, shown when an address is
+  // published. Offers & Deals, EMI and Corporate join this list with their pages.
+  const pageLinks = (
     [
       ["track-order", routes.trackOrder, t("trackOrder"), IconTruck],
       ["help", routes.help, t("help"), IconHeadset],
     ] as const
   ).filter(([slug]) => hasContentPage(slug, locale));
+  const utility = [
+    ...(p.stores ? [["stores", routes.stores, t("storeLocator"), IconMapPin] as const] : []),
+    ...pageLinks,
+  ];
 
   return (
     <>

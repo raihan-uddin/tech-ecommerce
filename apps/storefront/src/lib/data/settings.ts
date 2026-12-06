@@ -92,16 +92,21 @@ export interface ServiceHighlight {
   text?: L10n;
 }
 
+/** Business settings, or null when the route is missing (404). Throws when Medusa is down. */
+export async function readBusinessSettings(): Promise<BusinessSettings | null> {
+  const res = await storeGet<{ business: BusinessSettings }>("/store/settings/business", {
+    tags: [tags.settings],
+  });
+  return res?.business ?? null;
+}
+
 /**
  * The store's business settings, or null when the route is missing (404, until issue 367 lands) or
  * Medusa is down: the shell then hides contact blocks instead of failing the page.
  */
 export async function getBusinessSettings(): Promise<BusinessSettings | null> {
   try {
-    const res = await storeGet<{ business: BusinessSettings }>("/store/settings/business", {
-      tags: [tags.settings],
-    });
-    return res?.business ?? null;
+    return await readBusinessSettings();
   } catch (err) {
     if (err instanceof MedusaUnavailableError) return null;
     throw err;

@@ -15,9 +15,8 @@ import {
   renderFaq,
   type ContentSlug,
 } from "../../lib/content.ts";
-import { addressLine, type BusinessSettings } from "../../lib/data/settings.ts";
 import { site, siteUrl } from "../../lib/site.ts";
-import { faqPageJsonLd } from "../../lib/structured-data.ts";
+import { faqPageJsonLd, localBusiness } from "../../lib/structured-data.ts";
 import { ContactForm } from "./ContactForm.tsx";
 import { FaqList } from "./FaqList.tsx";
 
@@ -42,51 +41,6 @@ export const prose = cx(
   "[&_td]:border [&_td]:border-line-default [&_td]:px-3 [&_td]:py-2 [&_td]:align-top",
   "[&_th]:border [&_th]:border-line-default [&_th]:bg-surface-page [&_th]:px-3 [&_th]:py-2 [&_th]:text-start [&_th]:font-semibold [&_th]:text-fg-primary",
 );
-
-const DAY: Record<string, string> = {
-  mon: "Monday",
-  tue: "Tuesday",
-  wed: "Wednesday",
-  thu: "Thursday",
-  fri: "Friday",
-  sat: "Saturday",
-  sun: "Sunday",
-};
-
-/** Showroom / contact page: LocalBusiness (ElectronicsStore), technical-seo-spec §4. */
-export function localBusiness(s: BusinessSettings, url: string) {
-  const a = s.address?.en;
-  return {
-    "@context": "https://schema.org",
-    "@type": "ElectronicsStore",
-    name: s.trading_name?.en || site.name,
-    url,
-    ...(s.hotline ? { telephone: s.hotline } : {}),
-    ...(s.emails?.info ? { email: s.emails.info } : {}),
-    ...(a
-      ? {
-          address: {
-            "@type": "PostalAddress",
-            streetAddress: addressLine(s, "en"),
-            addressLocality: a.city,
-            postalCode: a.postcode,
-            addressCountry: s.address?.country ?? "BD",
-          },
-        }
-      : {}),
-    ...(s.address?.lat !== undefined && s.address.lng !== undefined
-      ? { geo: { "@type": "GeoCoordinates", latitude: s.address.lat, longitude: s.address.lng } }
-      : {}),
-    openingHoursSpecification: (s.opening_hours ?? [])
-      .filter((h) => !h.closed && h.open && h.close)
-      .map((h) => ({
-        "@type": "OpeningHoursSpecification",
-        dayOfWeek: `https://schema.org/${DAY[h.day]}`,
-        opens: h.open,
-        closes: h.close,
-      })),
-  };
-}
 
 /** generateMetadata + page for one content route, e.g. `contentRoute("about")`. */
 export function contentRoute(slug: ContentSlug) {
@@ -164,7 +118,7 @@ export function contentRoute(slug: ContentSlug) {
             // JSON.stringify output with "<" escaped cannot close the script element.
             dangerouslySetInnerHTML={{
               __html: JSON.stringify(
-                localBusiness(settings, localeUrl(path, locale, siteUrl())),
+                localBusiness(settings, localeUrl(path, locale, siteUrl()), site.name),
               ).replace(/</g, "\\u003c"),
             }}
           />

@@ -26,7 +26,16 @@ test("pages: approved info and policy pages in English and Bangla with hreflang"
 }) => {
   const xml = await (await request.get("/sitemaps/pages.xml")).text();
   const paths = locs(xml);
-  for (const p of ["/about", "/delivery", "/warranty", "/privacy", "/terms", "/track-order"]) {
+  for (const p of [
+    "/about",
+    "/delivery",
+    "/warranty",
+    "/privacy",
+    "/terms",
+    "/track-order",
+    "/stores",
+    "/stores/dhaka",
+  ]) {
     expect(paths).toContain(p);
     expect(paths).toContain(`/bn${p}`);
   }

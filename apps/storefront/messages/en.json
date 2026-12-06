@@ -100,6 +100,7 @@
     "megaLinkCount": "{count, plural, one {{n} product} other {{n} products}}",
     "login": "Login / Register",
     "call": "Call {phone}",
+    "storeLocator": "Store Locator",
     "trackOrder": "Track Order",
     "help": "Help",
     "darkMode": "Dark mode"
@@ -116,6 +117,7 @@
     "warranty": "Warranty Policy",
     "about": "About Us",
     "contact": "Contact Us",
+    "stores": "Store Locator",
     "terms": "Terms & Conditions",
     "privacy": "Privacy Policy",
     "contactUs": "Contact",
@@ -760,6 +762,24 @@
   },
   "aboutPage": {
     "showroom": "Showroom"
+  },
+  "stores": {
+    "title": "Store Locator",
+    "heading": "Find a store near you",
+    "metaOne": "Visit {name} at {address}.",
+    "empty": "We have not published a showroom address yet.",
+    "emptyMeta": "Showroom addresses are published here when the shop adds them.",
+    "view": "Store details",
+    "openTill": "Open now · till {time}",
+    "closed": "Closed",
+    "phone": "Phone",
+    "email": "Email",
+    "whatsapp": "WhatsApp",
+    "hours": "Hours",
+    "address": "Address",
+    "call": "Call {phone}",
+    "callShort": "Call",
+    "callStore": "Call store"
   },
   "track": {
     "title": "Track your order",

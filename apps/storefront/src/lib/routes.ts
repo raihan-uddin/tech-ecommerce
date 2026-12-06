@@ -35,7 +35,12 @@ export const routes = {
   faq: "/faq",
   terms: "/terms",
   privacy: "/privacy",
+  /** Store locator (issue 932). One page for every published showroom. */
+  stores: "/stores",
 } as const;
+
+/** Showroom detail: /stores/{slug}. The slug is Latin (English area or city). */
+export const storePath = (slug: string) => `/stores/${slug}`;
 
 /** Brand page (technical-seo-spec §2): /brand/{handle}. */
 export const brandPath = (handle: string) => `/brand/${handle}`;

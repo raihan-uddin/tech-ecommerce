@@ -16,6 +16,8 @@ const PAGES = [
   "/account/register",
   "/account/reset-password",
   "/contact",
+  "/stores",
+  "/stores/dhaka",
 ];
 
 for (const prefix of ["", "/bn"]) {

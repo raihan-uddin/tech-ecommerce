@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import type { Locale } from "next-intl";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { StoreLocator } from "../../../components/stores/Showrooms.tsx";
+import { pageAlternates } from "../../../i18n/alternates.ts";
+import { routing } from "../../../i18n/routing.ts";
+import { routes } from "../../../lib/routes.ts";
+import { loadShowroom } from "../../../lib/showrooms-page.ts";
+import { site, siteUrl } from "../../../lib/site.ts";
+
+// Store locator (F-37 252:55944, M31 138:1583, issue 932). Indexable when a showroom is published.
+
+type Props = PageProps<"/[locale]/stores">;
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const locale = (await params).locale as Locale;
+  const { outlet } = await loadShowroom(locale);
+  const t = await getTranslations({ locale, namespace: "stores" });
+  return {
+    title: t("title"),
+    description: outlet
+      ? t("metaOne", { name: outlet.name || site.name, address: outlet.address })
+      : t("emptyMeta"),
+    alternates: pageAlternates(routes.stores, locale, siteUrl(), outlet ? routing.locales : []),
+    ...(outlet ? {} : { robots: { index: false, follow: true } }),
+  };
+}
+
+export default async function StoresPage({ params }: Props) {
+  const locale = (await params).locale as Locale;
+  setRequestLocale(locale);
+  const { outlet, now } = await loadShowroom(locale);
+  return <StoreLocator locale={locale} outlet={outlet} now={now} />;
+}

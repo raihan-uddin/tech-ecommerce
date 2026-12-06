@@ -136,6 +136,41 @@ export function filterPageUrls(
   });
 }
 
+const STORE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * Store locator and showroom pages (issue 932). A locale is listed only when that locale has a
+ * published address, so an empty locator stays out of the sitemap. hreflang only between the
+ * locales that share a slug.
+ */
+export function storeUrls(
+  slugsByLocale: Partial<Record<Locale, string | undefined>>,
+  origin: string,
+  locales: readonly Locale[],
+): SitemapUrl[] {
+  const present = locales.flatMap((locale) => {
+    const slug = slugsByLocale[locale];
+    return slug && STORE_SLUG.test(slug) ? [{ locale, slug }] : [];
+  });
+  if (!present.length) return [];
+  const bySlug = new Map<string, Locale[]>();
+  for (const row of present) {
+    const list = bySlug.get(row.slug) ?? [];
+    list.push(row.locale);
+    bySlug.set(row.slug, list);
+  }
+  return [
+    ...inEveryLocale(
+      "/stores",
+      origin,
+      present.map((row) => row.locale),
+    ),
+    ...[...bySlug.entries()].flatMap(([slug, locs]) =>
+      inEveryLocale(`/stores/${slug}`, origin, locs),
+    ),
+  ];
+}
+
 /**
  * The A–Z index (/brands) and the brand pages /brand/{handle} (§2), in every locale.
  * No brands with products: the index is left out too (it would list nothing).
