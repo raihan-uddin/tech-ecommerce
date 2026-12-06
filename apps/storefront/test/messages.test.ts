@@ -34,9 +34,39 @@ const pluralPound = /\b(?:plural|selectordinal)\b[^]*#/;
 const enMap = flatten(en);
 const bnMap = flatten(bn);
 
+/** Nested key paths present on only one side. Both arrays empty means the trees match. */
+export function catalogueKeyDiff(
+  enKeys: Iterable<string>,
+  bnKeys: Iterable<string>,
+): { missingFromBn: string[]; extraInBn: string[] } {
+  const bnSet = new Set(bnKeys);
+  const enSet = new Set(enKeys);
+  return {
+    missingFromBn: [...enSet].filter((key) => !bnSet.has(key)).sort(),
+    extraInBn: [...bnSet].filter((key) => !enSet.has(key)).sort(),
+  };
+}
+
+describe("catalogueKeyDiff (issue 54)", () => {
+  it("names the missing and extra nested keys", () => {
+    expect(catalogueKeyDiff(["home.title", "home.nest.a"], ["home.title", "home.nest.b"])).toEqual({
+      missingFromBn: ["home.nest.a"],
+      extraInBn: ["home.nest.b"],
+    });
+  });
+});
+
 describe("message catalogues", () => {
-  it("bn has every en key and no extra keys", () => {
-    expect([...bnMap.keys()].sort()).toEqual([...enMap.keys()].sort());
+  it("en and bn have exactly the same nested keys", () => {
+    const diff = catalogueKeyDiff(enMap.keys(), bnMap.keys());
+    expect(
+      diff,
+      [
+        "message catalogues differ",
+        `missing from bn.json: ${diff.missingFromBn.join(", ") || "(none)"}`,
+        `extra in bn.json: ${diff.extraInBn.join(", ") || "(none)"}`,
+      ].join("\n"),
+    ).toEqual({ missingFromBn: [], extraInBn: [] });
   });
 
   it("no message is empty", () => {
