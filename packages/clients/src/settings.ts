@@ -125,6 +125,15 @@ export const taxSettingsSchema = z.strictObject({
   prices_include_tax: z.boolean(),
 });
 
+/**
+ * Free home delivery (issue 964): a cart whose items total at least `free_over` whole taka pays
+ * no delivery fee. null = no free delivery. Store pickup is free either way. Input validation
+ * only: the amount is not a stored setting, it lives in the shipping options' prices.
+ */
+export const deliverySettingsSchema = z.strictObject({
+  free_over: z.number().int().min(1).max(10_000_000).nullable(),
+});
+
 /** Staff addresses that get the new-order alert. */
 export const orderAlertsSettingsSchema = z.strictObject({
   emails: z.array(z.email()).max(10),
@@ -212,6 +221,7 @@ export const SETTINGS_SCHEMAS = {
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
 export type BusinessSettings = z.output<typeof businessSettingsSchema>;
+export type DeliverySettings = z.output<typeof deliverySettingsSchema>;
 export type ShopSettings = { [K in SettingKey]: z.output<(typeof SETTINGS_SCHEMAS)[K]> };
 
 const blank = { en: "", bn: "" };
@@ -284,6 +294,14 @@ export function defaultSettings(client: Client): ShopSettings {
     couriers: { tracking_url_templates: {} },
     theme: defaultTheme(client),
   };
+}
+
+/** Readable validation errors for the free-delivery form (issue 964). */
+export function validateDelivery(value: unknown) {
+  const result = deliverySettingsSchema.safeParse(value);
+  return result.success
+    ? { ok: true as const, value: result.data }
+    : { ok: false as const, error: z.prettifyError(result.error) };
 }
 
 /** Readable validation errors for an admin form. */

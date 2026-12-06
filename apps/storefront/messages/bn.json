@@ -446,6 +446,7 @@
     "summary": "অর্ডারের সারসংক্ষেপ",
     "subtotal": "সাবটোটাল ({count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}})",
     "delivery": "ডেলিভারি",
+    "free": "ফ্রি",
     "deliveryAtCheckout": "চেকআউটে হিসাব হবে",
     "drawerNote": "ডেলিভারি চার্জ চেকআউটে হিসাব হবে।",
     "checkout": "চেকআউটে যান",
