@@ -11,8 +11,9 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
   if (!isProductionHost(host, site.domains)) {
     return { rules: [{ userAgent: "*", disallow: "/" }] };
   }
+  const origin = siteUrl();
   return {
     rules: [{ userAgent: "*", allow: "/", disallow: ["/api/"] }],
-    sitemap: `${siteUrl()}/sitemap.xml`,
+    sitemap: [`${origin}/sitemap.xml`, `${origin}/sitemaps/bn.xml`],
   };
 }

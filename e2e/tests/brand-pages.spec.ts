@@ -259,7 +259,7 @@ test("all brands: A–Z index, real counts, search is noindex, /bn", async ({ pa
   expect(await axeViolations(page)).toEqual([]);
 });
 
-test("sitemaps: brands.xml lists brand pages; categories.xml lists the landing pages", async ({
+test("sitemaps: brands.xml lists EN brand pages; categories.xml lists EN landing pages; bn.xml lists /bn", async ({
   request,
 }) => {
   const paths = async (file: string) =>
@@ -267,19 +267,20 @@ test("sitemaps: brands.xml lists brand pages; categories.xml lists the landing p
       (m) => new URL(m[1]!).pathname,
     );
   const brands = await paths("/sitemaps/brands.xml");
-  expect(brands).toEqual(
-    expect.arrayContaining(["/brands", "/bn/brands", "/brand/dahua", "/bn/brand/dahua"]),
-  );
-  expect(brands).toHaveLength(12); // /brands plus 5 brands with products, 2 locales
+  expect(brands).toEqual(expect.arrayContaining(["/brands", "/brand/dahua"]));
+  expect(brands).toHaveLength(6); // /brands plus 5 EN brands with products
   const categories = await paths("/sitemaps/categories.xml");
   expect(categories).toEqual(
     expect.arrayContaining([
       "/cctv-camera",
       "/cctv-camera/dahua",
-      "/bn/cctv-camera/dahua",
       "/cctv-camera/hikvision",
       "/cctv-camera/uniview",
       "/recorder/nvr/hikvision",
     ]),
+  );
+  const bn = await paths("/sitemaps/bn.xml");
+  expect(bn).toEqual(
+    expect.arrayContaining(["/bn/brands", "/bn/brand/dahua", "/bn/cctv-camera/dahua"]),
   );
 });

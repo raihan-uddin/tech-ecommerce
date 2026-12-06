@@ -17,14 +17,16 @@ import {
   pageUrls,
   productUrls,
   SITEMAPS,
+  sitemapUrlsForLocale,
   storeUrls,
   urlsetXml,
   type SitemapName,
   type SitemapUrl,
 } from "../../../lib/sitemap.ts";
 
-// Child sitemaps /sitemaps/{pages,categories,brands,products}.xml (technical-seo-spec §6). Built from the
-// cached Store API data (tag `listing`), so a product or category change refreshes them too.
+// Child sitemaps /sitemaps/{pages,categories,brands,products,bn}.xml (technical-seo-spec §6,
+// issue 852): EN sitemaps list EN URLs with hreflang alternates; bn.xml lists indexable /bn URLs
+// only. Built from cached Store API data (tag `listing`), so catalogue changes refresh them too.
 
 export const dynamicParams = false;
 // Static, refreshed by the `listing` tag; this is the safety net (store.ts SAFETY_REVALIDATE_SECONDS).
@@ -34,68 +36,111 @@ export function generateStaticParams() {
   return SITEMAPS.map((name) => ({ file: `${name}.xml` }));
 }
 
+async function allPageUrls(origin: string): Promise<SitemapUrl[]> {
+  const locales = routing.locales;
+  const content = (Object.keys(contentPaths) as ContentSlug[]).map((slug) => ({
+    path: contentPaths[slug],
+    docs: Object.fromEntries(locales.map((l) => [l, getContentDoc(slug, l)])),
+  }));
+  // Showrooms join the pages sitemap only when an address is published. A down backend throws,
+  // so GET answers 503 instead of caching a sitemap without the showroom.
+  const settings = await readBusinessSettings();
+  const slugs = Object.fromEntries(
+    locales.map((locale) => [locale, showroomFromSettings(settings, locale)?.slug]),
+  );
+  return [...pageUrls(origin, locales, content), ...storeUrls(slugs, origin, locales)];
+}
+
+function allCategoryUrls(
+  origin: string,
+  categories: Awaited<ReturnType<typeof listCategories>>,
+  products: Awaited<ReturnType<typeof listProductsForSitemap>>,
+): SitemapUrl[] {
+  const locales = routing.locales;
+  const updated = new Map(categories.map((c) => [c.id, c.updated_at ?? undefined]));
+  const lastmod = (id: string) => {
+    const v = updated.get(id);
+    return v ? new Date(v).toISOString() : undefined;
+  };
+  const withProducts = categoriesWithProducts(
+    categories,
+    products.flatMap((p) => (p.categories ?? []).map((c) => c.id)),
+  );
+  const tree = buildCategoryTree(categories, "en");
+  // Curated filter landing pages: listed while the brand has a product in the category.
+  const byBrand = new Map<string, Set<string>>();
+  const hasProducts = (categoryId: string, brand: string) => {
+    if (!byBrand.has(brand)) {
+      byBrand.set(
+        brand,
+        categoriesWithProducts(
+          categories,
+          products
+            .filter((p) => p.brand?.handle === brand)
+            .flatMap((p) => (p.categories ?? []).map((c) => c.id)),
+        ),
+      );
+    }
+    return byBrand.get(brand)!.has(categoryId);
+  };
+  return [
+    ...categoryUrls(tree, origin, locales, withProducts, lastmod),
+    // No live redirect list: that fetch is no-store and would drop this route's 600s cache.
+    // A renamed landing stays out of the sitemap until filter-pages.json uses the new handle (issue 1050).
+    ...filterPageUrls(filterPages, tree, origin, locales, hasProducts),
+  ];
+}
+
+async function allBrandUrls(
+  origin: string,
+  products: Awaited<ReturnType<typeof listProductsForSitemap>>,
+): Promise<SitemapUrl[]> {
+  // Active brands with at least one product (an empty brand page is a 404).
+  const used = new Set(products.map((p) => p.brand?.handle));
+  const brands = (await listBrands()).filter((b) => used.has(b.handle));
+  return brandUrls(
+    brands.map((b) => b.handle),
+    origin,
+    routing.locales,
+  );
+}
+
 async function urls(name: SitemapName): Promise<SitemapUrl[]> {
   const origin = siteUrl();
-  const locales = routing.locales;
   if (name === "pages") {
-    const content = (Object.keys(contentPaths) as ContentSlug[]).map((slug) => ({
-      path: contentPaths[slug],
-      docs: Object.fromEntries(locales.map((l) => [l, getContentDoc(slug, l)])),
-    }));
-    // Showrooms join the pages sitemap only when an address is published. A down backend throws,
-    // so GET answers 503 instead of caching a sitemap without the showroom.
-    const settings = await readBusinessSettings();
-    const slugs = Object.fromEntries(
-      locales.map((locale) => [locale, showroomFromSettings(settings, locale)?.slug]),
+    return sitemapUrlsForLocale(await allPageUrls(origin), origin, "en");
+  }
+  if (name === "bn") {
+    const [pages, categories, products] = await Promise.all([
+      allPageUrls(origin),
+      listCategories(),
+      listProductsForSitemap(),
+    ]);
+    const brands = await allBrandUrls(origin, products);
+    const allProducts = productUrls(
+      products,
+      origin,
+      routing.locales,
+      new Set(categories.map((c) => c.handle)),
     );
-    return [...pageUrls(origin, locales, content), ...storeUrls(slugs, origin, locales)];
+    return sitemapUrlsForLocale(
+      [...pages, ...allCategoryUrls(origin, categories, products), ...brands, ...allProducts],
+      origin,
+      "bn",
+    );
   }
   const [categories, products] = await Promise.all([listCategories(), listProductsForSitemap()]);
   if (name === "categories") {
-    const updated = new Map(categories.map((c) => [c.id, c.updated_at ?? undefined]));
-    const lastmod = (id: string) => {
-      const v = updated.get(id);
-      return v ? new Date(v).toISOString() : undefined;
-    };
-    const withProducts = categoriesWithProducts(
-      categories,
-      products.flatMap((p) => (p.categories ?? []).map((c) => c.id)),
-    );
-    const tree = buildCategoryTree(categories, "en");
-    // Curated filter landing pages: listed while the brand has a product in the category.
-    const byBrand = new Map<string, Set<string>>();
-    const hasProducts = (categoryId: string, brand: string) => {
-      if (!byBrand.has(brand)) {
-        byBrand.set(
-          brand,
-          categoriesWithProducts(
-            categories,
-            products
-              .filter((p) => p.brand?.handle === brand)
-              .flatMap((p) => (p.categories ?? []).map((c) => c.id)),
-          ),
-        );
-      }
-      return byBrand.get(brand)!.has(categoryId);
-    };
-    // No live redirect list: that fetch is no-store and would drop this route's 600s cache.
-    // A renamed landing stays out of the sitemap until filter-pages.json uses the new handle.
-    return [
-      ...categoryUrls(tree, origin, locales, withProducts, lastmod),
-      ...filterPageUrls(filterPages, tree, origin, locales, hasProducts),
-    ];
+    return sitemapUrlsForLocale(allCategoryUrls(origin, categories, products), origin, "en");
   }
   if (name === "brands") {
-    // Active brands with at least one product (an empty brand page is a 404).
-    const used = new Set(products.map((p) => p.brand?.handle));
-    const brands = (await listBrands()).filter((b) => used.has(b.handle));
-    return brandUrls(
-      brands.map((b) => b.handle),
-      origin,
-      locales,
-    );
+    return sitemapUrlsForLocale(await allBrandUrls(origin, products), origin, "en");
   }
-  return productUrls(products, origin, locales, new Set(categories.map((c) => c.handle)));
+  return sitemapUrlsForLocale(
+    productUrls(products, origin, routing.locales, new Set(categories.map((c) => c.handle))),
+    origin,
+    "en",
+  );
 }
 
 export async function GET(_request: Request, { params }: RouteContext<"/sitemaps/[file]">) {

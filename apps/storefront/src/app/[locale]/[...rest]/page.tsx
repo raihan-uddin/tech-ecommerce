@@ -53,7 +53,9 @@ import { listCategories } from "../../../lib/data/categories.ts";
 import { getCategoryMeta, listBrands } from "../../../lib/data/facets.ts";
 import { getRedirectRules } from "../../../lib/redirects.ts";
 import { listCategory } from "../../../lib/search.ts";
+import { seoOverrides, socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
+import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
 
 // Category listing: /{category} and /{category}/{sub} (technical-seo-spec §2; T-02 198:1875,
 // M03 27:15015). Products, counts and facets come from Meilisearch (lib/search.ts, §2.1), with
@@ -171,6 +173,7 @@ const loadListing = cache(async (locale: Locale, key: string) => {
     intro: landing?.intro ?? categoryIntro(record, locale),
     // Per-category note chip (metadata `note` / `note_bn`, issue 976); omitted on landing pages.
     note: landing ? "" : categoryNote(record, locale),
+    metadata: record.metadata,
     pricesUpdatedAt,
     // SEO text and FAQ are the category's own copy. A landing page keeps its intro only.
     bottom: landing ? null : categoryBottom(record.metadata, locale),
@@ -198,7 +201,7 @@ async function productFor(params: Props["params"]) {
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const product = await productFor(params);
   if (product) return productMetadata(product, (await params).locale as Locale);
-  const { locale, node, state, extra, landing, total } = await load(params, searchParams);
+  const { locale, node, state, extra, landing, total, metadata } = await load(params, searchParams);
   const t = await getTranslations({ locale, namespace: "category" });
   const seo = listingSeo(state);
   // Any facet filter is noindex,follow too (#159), except a curated landing page's own brand.
@@ -206,12 +209,15 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   // A category without products is a thin page: noindex until it has some, and the sitemap
   // leaves it out (issue 798).
   if (total === 0) seo.noindex = true;
-  return {
-    // No "(Month Year)" until there is a real "prices updated" stamp (product owner).
-    title: landing
+  const overrides = landing ? {} : seoOverrides(metadata, locale, { localizeText: true });
+  const title =
+    overrides.title ??
+    (landing
       ? t("brandTitle", { brand: landing.brand.name, category: node.name })
-      : t("title", { category: node.name }),
-    description: landing
+      : t("title", { category: node.name }));
+  const description =
+    overrides.description ??
+    (landing
       ? t("brandMetaDescription", {
           brand: landing.brand.name,
           category: node.name,
@@ -222,15 +228,31 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
           category: node.name,
           store: site.name,
           count: formatNumber(total),
-        }),
+        }));
+  const origin = siteUrl();
+  const path = landing?.path ?? node.path;
+  const canonicalUrl =
+    localeUrl(path, locale, origin) + (seo.canonicalQuery ? `?${seo.canonicalQuery}` : "");
+  return {
+    // No "(Month Year)" until there is a real "prices updated" stamp (product owner).
+    title,
+    description,
     // No hreflang set on a noindex page.
     alternates: pageAlternates(
-      landing?.path ?? node.path,
+      path,
       locale,
-      siteUrl(),
+      origin,
       seo.noindex ? [] : routing.locales,
       seo.canonicalQuery,
     ),
+    ...socialMetadata({
+      locale,
+      title,
+      description,
+      url: canonicalUrl,
+      image: overrides.ogImage,
+      siteName: site.name,
+    }),
     ...(seo.noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }
@@ -419,16 +441,13 @@ export default async function CategoryPage({ params, searchParams }: Props) {
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-5 md:gap-6">
-      {jsonLd({
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        itemListElement: crumbs.map((c, i) => ({
-          "@type": "ListItem",
-          position: i + 1,
-          name: c.label,
-          item: localeUrl(c.path, locale, origin),
-        })),
-      })}
+      {jsonLd(
+        breadcrumbListJsonLd(
+          crumbs.map((c) => ({ name: c.label, path: c.path })),
+          locale,
+          origin,
+        ),
+      )}
       {jsonLd({
         "@context": "https://schema.org",
         "@type": "ItemList",

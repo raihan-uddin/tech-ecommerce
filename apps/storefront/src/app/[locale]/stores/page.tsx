@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { StoreLocator } from "../../../components/stores/Showrooms.tsx";
-import { pageAlternates } from "../../../i18n/alternates.ts";
+import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import { routes } from "../../../lib/routes.ts";
+import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { loadShowroom } from "../../../lib/showrooms-page.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 
@@ -16,12 +17,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = (await params).locale as Locale;
   const { outlet } = await loadShowroom(locale);
   const t = await getTranslations({ locale, namespace: "stores" });
+  const title = t("title");
+  const description = outlet
+    ? t("metaOne", { name: outlet.name || site.name, address: outlet.address })
+    : t("emptyMeta");
+  const origin = siteUrl();
   return {
-    title: t("title"),
-    description: outlet
-      ? t("metaOne", { name: outlet.name || site.name, address: outlet.address })
-      : t("emptyMeta"),
-    alternates: pageAlternates(routes.stores, locale, siteUrl(), outlet ? routing.locales : []),
+    title,
+    description,
+    alternates: pageAlternates(routes.stores, locale, origin, outlet ? routing.locales : []),
+    ...socialMetadata({
+      locale,
+      title,
+      description,
+      url: localeUrl(routes.stores, locale, origin),
+      siteName: site.name,
+    }),
     ...(outlet ? {} : { robots: { index: false, follow: true } }),
   };
 }

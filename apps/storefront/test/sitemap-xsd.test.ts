@@ -8,6 +8,7 @@ import {
   productUrls,
   sitemapIndexXml,
   SITEMAPS,
+  sitemapUrlsForLocale,
   urlsetXml,
 } from "../src/lib/sitemap.ts";
 
@@ -76,6 +77,27 @@ describe("sitemaps validate against the sitemaps.org XSD", () => {
     );
     expect(urls).toHaveLength(1);
     expect(await validate(urlsetXml(urls), "urlset")).toEqual([]);
+  });
+
+  it("bn sitemap urlset with /bn URLs and reciprocal hreflang alternates", async () => {
+    const bnUrls = sitemapUrlsForLocale(
+      [
+        ...pageUrls(origin, both, [
+          { path: "/privacy", docs: { en: doc("approved"), bn: doc("approved") } },
+          { path: "/terms", docs: { en: doc("approved"), bn: doc("draft") } },
+        ]),
+        ...categoryUrls(
+          buildCategoryTree(records, "en"),
+          origin,
+          both,
+          categoriesWithProducts(records, ["c2"]),
+        ),
+      ],
+      origin,
+      "bn",
+    );
+    expect(bnUrls.every((u) => new URL(u.loc).pathname.startsWith("/bn"))).toBe(true);
+    expect(await validate(urlsetXml(bnUrls), "urlset")).toEqual([]);
   });
 
   it("an empty urlset is invalid (a sitemap must list a URL), so the validator is live", async () => {
