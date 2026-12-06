@@ -136,10 +136,9 @@ describe("admin route table (#284)", () => {
     const p = "/admin/products/prod_1";
     const content = { any: ["catalogue.edit_content", "catalogue.edit"] };
     expect(await need("POST", p, { description: "x", title: "y" })).toEqual(content);
-    expect(await need("POST", p, { metadata: { seo_title: "t", seo_description: "d" } })).toEqual(
-      content,
-    );
     for (const body of [
+      // SEO and content text have their own checked routes (issues 304, 303).
+      { metadata: { seo_title: "t", seo_description: "d" } },
       { handle: "new-slug" },
       { status: "published" },
       { description: "x", status: "published" },

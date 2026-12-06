@@ -1,0 +1,186 @@
+import { z } from "zod";
+import {
+  CATEGORY_FAQ_CAP,
+  CATEGORY_NOTE_MAX,
+  COMPARE_LIMIT,
+  safeOgImage,
+  SEO_DESCRIPTION_MAX,
+  SEO_TITLE_MAX,
+  specPdfUrl,
+} from "./content-rules.ts";
+
+/**
+ * What the admin content routes accept (issues 309, 304, 303): the metadata keys the storefront
+ * reads, checked with the storefront's own read rules (`./content-rules.ts`), so nothing is saved
+ * that the shop would not show. Shared by the backend (validation on save) and the admin widgets
+ * (the same check before sending). No `import.meta` here: the backend's Jest loads this file.
+ *
+ * Every body is a patch: only the keys sent are changed. An empty string or an empty list clears
+ * the key. Text is plain text; the storefront never renders it as HTML.
+ */
+
+export const CONTENT_LIMITS = {
+  seo_title: SEO_TITLE_MAX,
+  seo_description: SEO_DESCRIPTION_MAX,
+  url: 500,
+  note: CATEGORY_NOTE_MAX,
+  intro: 1000,
+  bottom_heading: 120,
+  bottom_text: 5000,
+  faq_question: 200,
+  faq_answer: 1500,
+  faqs: CATEGORY_FAQ_CAP,
+  list_items: 10,
+  list_item: 200,
+  summary: 600,
+  compare_with: COMPARE_LIMIT,
+} as const;
+
+const L = CONTENT_LIMITS;
+const HTML_TAG = /<\/?[a-z][^>]*>/i;
+const noHtml = (s: string) => !HTML_TAG.test(s);
+
+/** The schema's own messages (English). The admin widgets show staff wording for each. */
+export const CONTENT_MESSAGES = {
+  no_html: "plain text only, no HTML tags",
+  some_key: "send at least one field",
+  og_image: "an https:// link or a path on this site such as /media/photo.jpg",
+  spec_pdf: "an https:// link to a .pdf file",
+  twice: "the same product twice",
+  both: "write both, or leave both empty",
+  together: "send the heading and the text together",
+  question: "write the question",
+} as const;
+const M = CONTENT_MESSAGES;
+
+/** Plain text that may have line breaks. */
+const text = (max: number) => z.string().trim().max(max).refine(noHtml, M.no_html);
+/** One line of plain text: runs of whitespace (line breaks too) become one space. */
+const line = (max: number) =>
+  z
+    .string()
+    .transform((s) => s.replace(/\s+/g, " ").trim())
+    .pipe(z.string().max(max).refine(noHtml, M.no_html));
+/** `{en, bn}`; either language may be empty. */
+const pair = <T extends z.ZodType<string>>(t: T) => z.strictObject({ en: t, bn: t });
+
+const someKey = (v: object) => Object.keys(v).length > 0;
+
+const seoFields = {
+  seo_title: line(L.seo_title).optional(),
+  seo_title_bn: line(L.seo_title).optional(),
+  seo_description: line(L.seo_description).optional(),
+  seo_description_bn: line(L.seo_description).optional(),
+  og_image: z
+    .string()
+    .trim()
+    .max(L.url)
+    .refine((s) => s === "" || safeOgImage(s) !== undefined, M.og_image)
+    .optional(),
+};
+
+/** Product SEO overrides (`seo_title`, `seo_description`, their `_bn` twins, `og_image`). */
+export const productSeoSchema = z.strictObject(seoFields).refine(someKey, M.some_key);
+export type ProductSeo = z.infer<typeof productSeoSchema>;
+
+const item = (max: number) => line(max).pipe(z.string().min(1));
+const list = z.array(item(L.list_item)).max(L.list_items);
+
+/** The product page's content cards (`pros` … `spec_pdf`). `compare_with` holds product handles. */
+export const productContentSchema = z
+  .strictObject({
+    pros: list.optional(),
+    cons: list.optional(),
+    best_for: list.optional(),
+    in_box: list.optional(),
+    summary_bn: text(L.summary).optional(),
+    compare_with: z
+      .array(item(200))
+      .max(L.compare_with)
+      .refine((handles) => new Set(handles).size === handles.length, M.twice)
+      .optional(),
+    spec_pdf: z
+      .string()
+      .trim()
+      .max(L.url)
+      .refine((s) => s === "" || specPdfUrl(s) !== null, M.spec_pdf)
+      .optional(),
+  })
+  .refine(someKey, M.some_key);
+export type ProductContent = z.infer<typeof productContentSchema>;
+
+const LANGS = ["en", "bn"] as const;
+
+/**
+ * A category page's text: header note, intro (`description` is the category's own English
+ * description, `description_bn` its Bangla twin), the block and FAQ under the grid, and the SEO
+ * overrides. The storefront shows the bottom block only with a heading and a body in that
+ * language, and a FAQ row only with a question and an answer, so a half-written one is refused.
+ */
+export const categoryContentSchema = z
+  .strictObject({
+    note: line(L.note).optional(),
+    note_bn: line(L.note).optional(),
+    description: text(L.intro).optional(),
+    description_bn: text(L.intro).optional(),
+    bottom_heading: pair(line(L.bottom_heading)).optional(),
+    bottom_text: pair(text(L.bottom_text)).optional(),
+    faqs: z
+      .array(
+        z
+          .strictObject({ q: pair(line(L.faq_question)), a: pair(text(L.faq_answer)) })
+          .superRefine((row, ctx) => {
+            for (const lang of LANGS) {
+              if (!row.q[lang] !== !row.a[lang]) {
+                ctx.addIssue({
+                  code: "custom",
+                  path: [row.q[lang] ? "a" : "q", lang],
+                  message: M.both,
+                });
+              }
+            }
+            if (!row.q.en && !row.q.bn && !row.a.en && !row.a.bn) {
+              ctx.addIssue({ code: "custom", path: ["q"], message: M.question });
+            }
+          }),
+      )
+      .max(L.faqs)
+      .optional(),
+    ...seoFields,
+  })
+  .superRefine((v, ctx) => {
+    if (!v.bottom_heading !== !v.bottom_text) {
+      ctx.addIssue({
+        code: "custom",
+        path: [v.bottom_heading ? "bottom_text" : "bottom_heading"],
+        message: M.together,
+      });
+      return;
+    }
+    for (const lang of LANGS) {
+      if (!v.bottom_heading?.[lang] !== !v.bottom_text?.[lang]) {
+        ctx.addIssue({
+          code: "custom",
+          path: [v.bottom_heading?.[lang] ? "bottom_text" : "bottom_heading", lang],
+          message: M.both,
+        });
+      }
+    }
+  })
+  .refine(someKey, M.some_key);
+export type CategoryContent = z.infer<typeof categoryContentSchema>;
+
+const SCHEMAS = {
+  product_seo: productSeoSchema,
+  product_content: productContentSchema,
+  category_content: categoryContentSchema,
+} as const;
+export type ContentKind = keyof typeof SCHEMAS;
+
+/** The cleaned patch, or readable errors for an admin form. */
+export function validateContent(kind: ContentKind, value: unknown) {
+  const result = SCHEMAS[kind].safeParse(value);
+  return result.success
+    ? { ok: true as const, value: result.data as Record<string, unknown> }
+    : { ok: false as const, error: z.prettifyError(result.error) };
+}

@@ -1,34 +1,22 @@
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
+import { safeOgImage, SEO_DESCRIPTION_MAX, SEO_TITLE_MAX } from "@technova/clients/content-rules";
 
 // Shared Open Graph + Twitter card metadata and per-entity Medusa metadata overrides
 // (technical-seo-spec §3, issue 852 / #262). One source of truth: Twitter tags always mirror OG.
 
-const SITE_IMAGE_PATH = /^\/(?![/\\])[^\s\\]+$/;
+// The rules themselves (length caps, which image links are safe) are shared with the admin
+// routes that save these keys: `@technova/clients/content-rules`.
+export { safeOgImage };
 
 const str = (v: unknown): string | undefined =>
   typeof v === "string" && v.trim() ? v.trim() : undefined;
 
 /** Override text longer than `max` is ignored, not cut: a broken title is worse than the default. */
-const SEO_TITLE_MAX = 120;
-const SEO_DESCRIPTION_MAX = 320;
 const capped = (v: unknown, max: number): string | undefined => {
   const s = str(v);
   return s && s.length <= max ? s : undefined;
 };
-
-/** Accepts a safe site-relative path ("/media/x.jpg") or an https:// URL; rejects everything else. */
-export function safeOgImage(raw: unknown): string | undefined {
-  const s = str(raw);
-  if (!s) return undefined;
-  if (SITE_IMAGE_PATH.test(s)) return s;
-  try {
-    const u = new URL(s);
-    return u.protocol === "https:" ? u.toString() : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 export interface SeoOverrides {
   title?: string;

@@ -51,6 +51,19 @@
 | Events | `attribute.category.updated` → update Meilisearch `filterableAttributes`; `attribute.product.updated` → batch |
 | Admin UI | route `Catalogue → Attributes`; widgets `product_category.details.after` (facets), `product.details.after` (spec values) |
 
+### 1.3b Page content in `metadata`: admin-engineer · issues 309, 304
+Staff-written text for category and product pages. There is **no module**: the values live in the Medusa `metadata` keys the storefront already reads (the `category_content` and `seo_override` modules of data-model.md are still post-launch). One set of rules, `@technova/clients/content-rules` (read side: `safeOgImage`, `specPdfUrl`, the length caps) and `@technova/clients/content` (the strict zod schemas built on them), is used by the storefront readers, the admin routes and the admin widgets.
+
+| Kind | Items |
+|---|---|
+| Keys (category) | `description` (the category's own column, English intro), metadata `description_bn`, `note`, `note_bn`, `bottom_heading` and `bottom_text` (`{en,bn}`), `faqs` (`[{q:{en,bn}, a:{en,bn}}]`, at most 12), `seo_title`, `seo_description`, `seo_title_bn`, `seo_description_bn`, `og_image` |
+| Keys (product SEO) | metadata `seo_title`, `seo_description`, `seo_title_bn`, `seo_description_bn`, `og_image`. `seo_noindex` stays on core `POST /admin/products/:id` |
+| Workflows | `update-category-page-content`, `update-product-page-content`: read → Medusa's own update workflow (so the usual product and category events reindex and revalidate) → audit entry with before and after of the keys sent. A failed audit write undoes the update |
+| Admin API | `POST /admin/categories/:id/content` (`catalogue.edit`, or `catalogue.edit_content` + `content.publish`; audited `category.content.update`; revalidates `listing` and `category:{handle}`). `POST /admin/products/:id/seo` (`catalogue.edit_content` or `catalogue.edit`; audited `product.seo.update`). Bodies are patches: only the keys sent change, `""` or `[]` removes a key. Strict: unknown keys, HTML tags, text over the caps (title 120, description 320, note 80), an `og_image` that is not https or a site path, a bottom block or FAQ row without both parts in a language → 400 |
+| Core route | content editors can no longer write `seo_title` / `seo_description` as raw metadata on `POST /admin/products/:id` (only `seo_noindex`, with `content.publish`). `catalogue.edit` can still edit raw metadata in Medusa's own metadata editor; the storefront ignores a value that breaks the rules |
+| Store API | none of our own: the keys are returned by core `GET /store/product-categories` and `GET /store/products` (`fields=…,metadata`) |
+| Admin UI | widget `product_category.details.after` "Category page text" (replaces the note-only widget); widget `product.details.side.after` "Search engines (SEO)" |
+
 ### 1.4 Stock state (no module at launch): backend-engineer · #182, #183
 | Kind | Items |
 |---|---|

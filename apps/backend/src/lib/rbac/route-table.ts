@@ -116,6 +116,8 @@ function resource(prefix: string, read: Need, write: Need): Rule[] {
  * Product fields that count as content (text, media) for `catalogue.edit_content`, so a Writer or
  * Content & SEO editor can save them through the core product route. Any other field (handle =
  * the URL, status, categories, variants, prices, sales channels, brand …) needs `catalogue.edit`.
+ * The only metadata key they may set here is `seo_noindex`, and only with `content.publish` too;
+ * SEO and content text go through our own routes, which check them (issues 304, 303).
  */
 export const PRODUCT_CONTENT_FIELDS = new Set([
   "title",
@@ -125,8 +127,6 @@ export const PRODUCT_CONTENT_FIELDS = new Set([
   "images",
   "material",
 ]);
-/** Metadata keys content editors may set; `seo_noindex` only with `content.publish` too. */
-export const PRODUCT_SEO_METADATA = new Set(["seo_title", "seo_description"]);
 
 export const productUpdate: Need = {
   check: ({ body }) => {
@@ -138,9 +138,7 @@ export const productUpdate: Need = {
     const contentOnly =
       fields.length > 0 &&
       fields.every((f) => PRODUCT_CONTENT_FIELDS.has(f) || f === "metadata") &&
-      (!("metadata" in b) ||
-        (metaKeys !== null &&
-          metaKeys.every((k) => PRODUCT_SEO_METADATA.has(k) || k === "seo_noindex")));
+      (!("metadata" in b) || (metaKeys !== null && metaKeys.every((k) => k === "seo_noindex")));
     if (!contentOnly) return key("catalogue.edit");
     return metaKeys?.includes("seo_noindex")
       ? { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] }
@@ -295,6 +293,19 @@ export const ROUTE_TABLE: Rule[] = [
     methods: ["POST"],
     path: "/admin/categories/:id/attributes",
     need: key("catalogue.edit"),
+  },
+  // Page content in metadata (issues 304, 309), checked with the storefront's read rules.
+  // Product SEO text is product content. A category page's text is live at once, so it needs
+  // the right to publish (Content & SEO) or to edit the catalogue; a Writer cannot.
+  {
+    methods: ["POST"],
+    path: "/admin/products/:id/seo",
+    need: any("catalogue.edit_content", "catalogue.edit"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/categories/:id/content",
+    need: { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] },
   },
   // Demand board (#322): lists hold customer contact details.
   { methods: ["GET"], path: "/admin/demand/summary", need: key("demand.view") },

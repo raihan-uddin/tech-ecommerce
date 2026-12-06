@@ -1,0 +1,290 @@
+import { defineWidgetConfig } from "@medusajs/admin-sdk";
+import type { AdminProductCategory, DetailWidgetProps } from "@medusajs/framework/types";
+import { Button, Container, Heading, Text, toast } from "@medusajs/ui";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { SeoFields, TextField } from "../components/content-fields";
+import { Help, PageHeader } from "../components/notices";
+import {
+  blankFaq,
+  categoryFormFrom,
+  categoryPatch,
+  CONTENT_LIMITS,
+  contentErrors,
+  emptyFaq,
+  type CategoryForm,
+  type Pair,
+} from "../lib/content";
+import { useLang, type Text as Copy } from "../lib/i18n";
+import { usePermissions } from "../lib/permissions";
+import { apiPost, errorText } from "../lib/sdk";
+
+const LANGS = [
+  { lang: "en", name: { en: "English", bn: "ইংরেজি" } },
+  { lang: "bn", name: { en: "Bangla", bn: "বাংলা" } },
+] as const;
+
+const L = CONTENT_LIMITS;
+
+/**
+ * The category page's text (issue 309): header note, intro, the block and questions under the
+ * products, and the search overrides. Saved through `POST /admin/categories/:id/content`, which
+ * checks every value with the storefront's own read rules and records who changed what. Needs
+ * `catalogue.edit`, or `catalogue.edit_content` with `content.publish` (Content & SEO).
+ */
+const CategoryContentWidget = ({ data: category }: DetailWidgetProps<AdminProductCategory>) => {
+  const { t } = useLang();
+  const { can } = usePermissions();
+  const qc = useQueryClient();
+  const saved = categoryFormFrom(category);
+  const [form, setForm] = useState<CategoryForm>(saved);
+  useEffect(() => setForm(categoryFormFrom(category)), [category.description, category.metadata]);
+
+  const canEdit = can("catalogue.edit") || can("catalogue.edit_content", "content.publish");
+  const patch = categoryPatch(saved, form);
+  const errors = patch ? contentErrors("category", patch) : {};
+  const invalid = Object.keys(errors).length > 0;
+  const set = (next: Partial<CategoryForm>) => setForm({ ...form, ...next });
+
+  const save = useMutation({
+    mutationFn: () => apiPost(`/admin/categories/${category.id}/content`, patch!),
+    onSuccess: () => {
+      toast.success(t({ en: "Category page text saved", bn: "ক্যাটাগরি পেজের লেখা সেভ হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["product_category", category.id] });
+      qc.invalidateQueries({ queryKey: ["product_categories"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+
+  const section = (title: Copy, help: Copy) => (
+    <div className="flex flex-col gap-y-1">
+      <Heading level="h3">{t(title)}</Heading>
+      <Help {...help} />
+    </div>
+  );
+  const setFaq = (i: number, part: "q" | "a", lang: keyof Pair, value: string) =>
+    set({
+      faqs: form.faqs.map((f, n) =>
+        n === i ? { ...f, [part]: { ...f[part], [lang]: value } } : f,
+      ),
+    });
+  // Errors are keyed by the row's place among the rows that are sent (blank rows are left out).
+  const sentIndex = (i: number) => form.faqs.slice(0, i).filter((f) => !blankFaq(f)).length;
+
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        level="h2"
+        langSwitch={false}
+        title={{ en: "Category page text", bn: "ক্যাটাগরি পেজের লেখা" }}
+        help={{
+          en: "What shoppers and Google read on this category page. Plain text only. A language you leave empty shows nothing in that language.",
+          bn: "এই ক্যাটাগরি পেজে ক্রেতা ও Google যা পড়ে। শুধু সাধারণ লেখা। যে ভাষা ফাঁকা রাখবেন, সেই ভাষায় কিছু দেখাবে না।",
+        }}
+      />
+
+      <div className="flex flex-col gap-y-3 px-6 py-4">
+        {section(
+          { en: "Header note", bn: "হেডার নোট" },
+          {
+            en: "A short chip beside the category name, such as an offer. Leave empty to hide.",
+            bn: "ক্যাটাগরির নামের পাশে ছোট নোট, যেমন কোনো অফার। লুকাতে ফাঁকা রাখুন।",
+          },
+        )}
+        <TextField
+          id="category_note_en"
+          label={{ en: "Note (English)", bn: "নোট (ইংরেজি)" }}
+          value={form.note}
+          max={L.note}
+          disabled={!canEdit}
+          error={errors.note}
+          onChange={(note) => set({ note })}
+        />
+        <TextField
+          id="category_note_bn"
+          label={{ en: "Note (Bangla)", bn: "নোট (বাংলা)" }}
+          value={form.note_bn}
+          max={L.note}
+          lang="bn"
+          disabled={!canEdit}
+          error={errors.note_bn}
+          onChange={(note_bn) => set({ note_bn })}
+        />
+      </div>
+
+      <div className="flex flex-col gap-y-3 px-6 py-4">
+        {section(
+          { en: "Intro", bn: "ভূমিকা" },
+          {
+            en: "A few lines under the category name. The English intro is this category's description.",
+            bn: "ক্যাটাগরির নামের নিচে কয়েক লাইন। ইংরেজি ভূমিকাটিই এই ক্যাটাগরির বিবরণ।",
+          },
+        )}
+        <TextField
+          id="category_intro_en"
+          label={{ en: "Intro (English)", bn: "ভূমিকা (ইংরেজি)" }}
+          value={form.description}
+          max={L.intro}
+          rows={3}
+          disabled={!canEdit}
+          error={errors.description}
+          onChange={(description) => set({ description })}
+        />
+        <TextField
+          id="category_intro_bn"
+          label={{ en: "Intro (Bangla)", bn: "ভূমিকা (বাংলা)" }}
+          value={form.description_bn}
+          max={L.intro}
+          rows={3}
+          lang="bn"
+          disabled={!canEdit}
+          error={errors.description_bn}
+          onChange={(description_bn) => set({ description_bn })}
+        />
+      </div>
+
+      <div className="flex flex-col gap-y-3 px-6 py-4">
+        {section(
+          { en: "Text under the products", bn: "পণ্যের নিচের লেখা" },
+          {
+            en: "A heading and a longer text below the product grid. Each language needs both, or it is not shown.",
+            bn: "পণ্যের তালিকার নিচে একটি শিরোনাম ও বড় লেখা। প্রতিটি ভাষায় দুটোই লাগবে, নইলে দেখাবে না।",
+          },
+        )}
+        {LANGS.map(({ lang, name }) => (
+          <div key={lang} className="flex flex-col gap-y-3">
+            <TextField
+              id={`category_bottom_heading_${lang}`}
+              label={{ en: `Heading (${name.en})`, bn: `শিরোনাম (${name.bn})` }}
+              value={form.bottom_heading[lang]}
+              max={L.bottom_heading}
+              lang={lang}
+              disabled={!canEdit}
+              error={errors[`bottom_heading.${lang}`]}
+              onChange={(v) => set({ bottom_heading: { ...form.bottom_heading, [lang]: v } })}
+            />
+            <TextField
+              id={`category_bottom_text_${lang}`}
+              label={{ en: `Text (${name.en})`, bn: `লেখা (${name.bn})` }}
+              value={form.bottom_text[lang]}
+              max={L.bottom_text}
+              rows={5}
+              lang={lang}
+              disabled={!canEdit}
+              error={errors[`bottom_text.${lang}`]}
+              onChange={(v) => set({ bottom_text: { ...form.bottom_text, [lang]: v } })}
+            />
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-col gap-y-3 px-6 py-4">
+        {section(
+          { en: "Questions and answers", bn: "প্রশ্ন ও উত্তর" },
+          {
+            en: `Up to ${L.faqs} questions shown under the products and to Google. A question needs its answer in the same language.`,
+            bn: `সর্বোচ্চ ${L.faqs}টি প্রশ্ন, পণ্যের নিচে এবং Google-এ দেখায়। প্রশ্নের সাথে একই ভাষায় উত্তর লাগবে।`,
+          },
+        )}
+        {form.faqs.map((faq, i) => (
+          <fieldset key={i} className="flex flex-col gap-y-3 rounded-md border p-3">
+            <legend className="px-1">
+              <Text as="span" size="small" weight="plus">
+                {t({ en: `Question ${i + 1}`, bn: `প্রশ্ন ${i + 1}` })}
+              </Text>
+            </legend>
+            {LANGS.map(({ lang, name }) => (
+              <div key={lang} className="flex flex-col gap-y-3">
+                <TextField
+                  id={`category_faq_${i}_q_${lang}`}
+                  label={{ en: `Question (${name.en})`, bn: `প্রশ্ন (${name.bn})` }}
+                  value={faq.q[lang]}
+                  max={L.faq_question}
+                  lang={lang}
+                  disabled={!canEdit}
+                  error={errors[`faqs.${sentIndex(i)}.q.${lang}`]}
+                  onChange={(v) => setFaq(i, "q", lang, v)}
+                />
+                <TextField
+                  id={`category_faq_${i}_a_${lang}`}
+                  label={{ en: `Answer (${name.en})`, bn: `উত্তর (${name.bn})` }}
+                  value={faq.a[lang]}
+                  max={L.faq_answer}
+                  rows={3}
+                  lang={lang}
+                  disabled={!canEdit}
+                  error={errors[`faqs.${sentIndex(i)}.a.${lang}`]}
+                  onChange={(v) => setFaq(i, "a", lang, v)}
+                />
+              </div>
+            ))}
+            {canEdit && (
+              <div className="flex justify-end">
+                <Button
+                  size="small"
+                  variant="transparent"
+                  onClick={() => set({ faqs: form.faqs.filter((_, n) => n !== i) })}
+                >
+                  {t({ en: `Remove question ${i + 1}`, bn: `প্রশ্ন ${i + 1} মুছুন` })}
+                </Button>
+              </div>
+            )}
+          </fieldset>
+        ))}
+        {canEdit && form.faqs.length < L.faqs && (
+          <div>
+            <Button
+              size="small"
+              variant="secondary"
+              onClick={() => set({ faqs: [...form.faqs, emptyFaq()] })}
+            >
+              {t({ en: "Add a question", bn: "প্রশ্ন যোগ করুন" })}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-y-3 px-6 py-4">
+        {section(
+          { en: "Search engines (SEO)", bn: "সার্চ ইঞ্জিন (SEO)" },
+          {
+            en: "Leave empty to use the category name and intro.",
+            bn: "ফাঁকা রাখলে ক্যাটাগরির নাম ও ভূমিকা ব্যবহার হবে।",
+          },
+        )}
+        <SeoFields
+          idPrefix="category"
+          form={form}
+          onChange={set}
+          errors={errors}
+          disabled={!canEdit}
+        />
+      </div>
+
+      {canEdit && (
+        <div className="flex items-center justify-end gap-x-3 px-6 py-4">
+          {invalid && (
+            <Text size="small" className="text-ui-fg-error" role="alert">
+              {t({
+                en: "Fix the fields marked in red, then save.",
+                bn: "লাল চিহ্নিত ঘরগুলো ঠিক করে সেভ করুন।",
+              })}
+            </Text>
+          )}
+          <Button
+            size="small"
+            disabled={!patch || invalid}
+            isLoading={save.isPending}
+            onClick={() => save.mutate()}
+          >
+            {t({ en: "Save", bn: "সেভ করুন" })}
+          </Button>
+        </div>
+      )}
+    </Container>
+  );
+};
+
+export const config = defineWidgetConfig({ zone: "product_category.details.after" });
+
+export default CategoryContentWidget;

@@ -1,48 +1,62 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProduct, DetailWidgetProps } from "@medusajs/framework/types";
-import { Button, Container, Input, Label, Switch, Text, Textarea, toast } from "@medusajs/ui";
+import { Button, Container, Label, Switch, Text, toast } from "@medusajs/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { SeoFields } from "../components/content-fields";
 import { Help, PageHeader } from "../components/notices";
+import {
+  changedKeys,
+  contentErrors,
+  noindexFromMetadata,
+  seoTextFromMetadata,
+  type SeoText,
+} from "../lib/content";
 import { useLang } from "../lib/i18n";
-import { SEO_LIMITS, seoFromMetadata, seoPatch, type Seo } from "../lib/catalogue";
 import { usePermissions } from "../lib/permissions";
 import { apiPost, errorText } from "../lib/sdk";
 
 /**
- * SEO title, description and "hide from Google" on the product page. Stored in product metadata
- * through the core product route; content editors may save these keys, `seo_noindex` also needs
- * `content.publish` (or `catalogue.edit`), as the server checks.
+ * The product page's search overrides (issue 304): title, description (English and Bangla) and
+ * the sharing image, saved through `POST /admin/products/:id/seo`, which checks them with the
+ * storefront's own read rules and records who changed what. "Hide from Google" is the product's
+ * `seo_noindex` flag on the product route; it also needs `content.publish` (or `catalogue.edit`).
  */
 const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) => {
   const { t } = useLang();
   const { can, canAny } = usePermissions();
   const qc = useQueryClient();
-  const saved = seoFromMetadata(product.metadata);
-  const [form, setForm] = useState<Seo>(saved);
-  useEffect(() => setForm(seoFromMetadata(product.metadata)), [product.metadata]);
+  const saved = seoTextFromMetadata(product.metadata);
+  const savedNoindex = noindexFromMetadata(product.metadata);
+  const [form, setForm] = useState<SeoText>(saved);
+  const [noindex, setNoindex] = useState(savedNoindex);
+  useEffect(() => {
+    setForm(seoTextFromMetadata(product.metadata));
+    setNoindex(noindexFromMetadata(product.metadata));
+  }, [product.metadata]);
 
   const canEdit = canAny("catalogue.edit_content", "catalogue.edit");
   const canNoindex = can("catalogue.edit") || can("catalogue.edit_content", "content.publish");
-  const patch = seoPatch(saved, form);
+  const patch = changedKeys(saved, form);
+  const errors = patch ? contentErrors("product_seo", patch) : {};
+  const invalid = Object.keys(errors).length > 0;
+  const noindexChanged = noindex !== savedNoindex;
+
   const save = useMutation({
-    mutationFn: () => apiPost(`/admin/products/${product.id}`, { metadata: patch! }),
-    onSuccess: () => {
-      toast.success(t({ en: "SEO saved", bn: "SEO সেভ হয়েছে" }));
+    mutationFn: async () => {
+      if (patch) await apiPost(`/admin/products/${product.id}/seo`, patch);
+      if (noindexChanged) {
+        await apiPost(`/admin/products/${product.id}`, { metadata: { seo_noindex: noindex } });
+      }
+    },
+    onSuccess: () => toast.success(t({ en: "SEO saved", bn: "SEO সেভ হয়েছে" })),
+    onError: (e) => toast.error(t(errorText(e))),
+    // Also after an error: the first of the two saves may have gone through.
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ["product", product.id] });
       qc.invalidateQueries({ queryKey: ["products"] });
     },
-    onError: (e) => toast.error(t(errorText(e))),
   });
-
-  const counter = (k: keyof typeof SEO_LIMITS) => (
-    <Text
-      size="xsmall"
-      className={form[k].length > SEO_LIMITS[k] ? "text-ui-fg-error" : "text-ui-fg-muted"}
-    >
-      {form[k].length}/{SEO_LIMITS[k]}
-    </Text>
-  );
 
   return (
     <Container className="divide-y p-0">
@@ -56,31 +70,13 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
         }}
       />
       <div className="flex flex-col gap-y-3 px-6 py-4">
-        <div className="flex flex-col gap-y-1">
-          <div className="flex justify-between">
-            <Label htmlFor="seo_title">{t({ en: "SEO title", bn: "SEO টাইটেল" })}</Label>
-            {counter("seo_title")}
-          </div>
-          <Input
-            id="seo_title"
-            value={form.seo_title}
-            disabled={!canEdit}
-            onChange={(e) => setForm({ ...form, seo_title: e.target.value })}
-          />
-        </div>
-        <div className="flex flex-col gap-y-1">
-          <div className="flex justify-between">
-            <Label htmlFor="seo_description">{t({ en: "SEO description", bn: "SEO বিবরণ" })}</Label>
-            {counter("seo_description")}
-          </div>
-          <Textarea
-            id="seo_description"
-            rows={3}
-            value={form.seo_description}
-            disabled={!canEdit}
-            onChange={(e) => setForm({ ...form, seo_description: e.target.value })}
-          />
-        </div>
+        <SeoFields
+          idPrefix="product"
+          form={form}
+          onChange={(next) => setForm({ ...form, ...next })}
+          errors={errors}
+          disabled={!canEdit}
+        />
         <div className="flex items-center justify-between gap-x-2">
           <div>
             <Label htmlFor="seo_noindex">
@@ -93,16 +89,24 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
           </div>
           <Switch
             id="seo_noindex"
-            checked={form.seo_noindex}
+            checked={noindex}
             disabled={!canNoindex}
-            onCheckedChange={(v) => setForm({ ...form, seo_noindex: v })}
+            onCheckedChange={setNoindex}
           />
         </div>
         {canEdit && (
-          <div className="flex justify-end">
+          <div className="flex items-center justify-end gap-x-3">
+            {invalid && (
+              <Text size="small" className="text-ui-fg-error" role="alert">
+                {t({
+                  en: "Fix the fields marked in red, then save.",
+                  bn: "লাল চিহ্নিত ঘরগুলো ঠিক করে সেভ করুন।",
+                })}
+              </Text>
+            )}
             <Button
               size="small"
-              disabled={!patch}
+              disabled={(!patch && !noindexChanged) || invalid}
               isLoading={save.isPending}
               onClick={() => save.mutate()}
             >

@@ -1,0 +1,90 @@
+import { validateContent } from "@technova/clients/content";
+import { describe, expect, it } from "vitest";
+import { categoryIntro, categoryNote } from "../src/lib/catalog/categories.ts";
+import { categoryBottom, categoryFaqs } from "../src/lib/catalog/category-bottom.ts";
+import { seoOverrides } from "../src/lib/seo-metadata.ts";
+
+// One source of truth (issues 309, 304): what the admin routes save is what these readers show.
+// The routes store the validated patch as it is: `description` on the category, the rest in
+// `metadata`; an empty value removes the key.
+
+function saved(kind: "category_content" | "product_seo", body: unknown) {
+  const result = validateContent(kind, body);
+  if (!result.ok) throw new Error(result.error);
+  const { description, ...metadata } = result.value;
+  for (const [key, value] of Object.entries(metadata)) {
+    if (value === "" || (Array.isArray(value) && !value.length)) delete metadata[key];
+  }
+  return { description: typeof description === "string" ? description : null, metadata };
+}
+
+describe("category page text saved in admin", () => {
+  const record = {
+    id: "pcat_1",
+    name: "IP Camera",
+    handle: "ip-camera",
+    parent_category_id: null,
+    ...saved("category_content", {
+      note: " Free cable\nwith every kit ",
+      note_bn: "",
+      description: "Cameras that record over the network.",
+      description_bn: "নেটওয়ার্ক ক্যামেরা।",
+      bottom_heading: { en: "About IP cameras", bn: "" },
+      bottom_text: { en: "Pick by resolution.", bn: "" },
+      faqs: [
+        { q: { en: "Which one?", bn: "কোনটি?" }, a: { en: "The 4MP.", bn: "৪ এমপি।" } },
+        { q: { en: "PoE?", bn: "" }, a: { en: "Yes.", bn: "" } },
+      ],
+      seo_title: "IP Camera Price in Bangladesh",
+      seo_description_bn: "আইপি ক্যামেরার দাম",
+      og_image: "https://cdn.example.com/ip-camera.jpg",
+    }),
+  };
+
+  it("note and intro show per language, never the other language's text", () => {
+    expect(categoryNote(record, "en")).toBe("Free cable with every kit");
+    expect(categoryNote(record, "bn")).toBe("");
+    expect(categoryIntro(record, "en")).toBe("Cameras that record over the network.");
+    expect(categoryIntro(record, "bn")).toBe("নেটওয়ার্ক ক্যামেরা।");
+  });
+
+  it("the block under the products and the questions show where they were written", () => {
+    expect(categoryBottom(record.metadata, "en")).toEqual({
+      heading: "About IP cameras",
+      body: "Pick by resolution.",
+    });
+    expect(categoryBottom(record.metadata, "bn")).toBeNull();
+    expect(categoryFaqs(record.metadata, "en")).toHaveLength(2);
+    expect(categoryFaqs(record.metadata, "bn")).toEqual([
+      { question: "কোনটি?", answer: "৪ এমপি।" },
+    ]);
+  });
+
+  it("search overrides apply per language, with the sharing image", () => {
+    expect(seoOverrides(record.metadata, "en", { localizeText: true })).toEqual({
+      title: "IP Camera Price in Bangladesh",
+      ogImage: "https://cdn.example.com/ip-camera.jpg",
+    });
+    expect(seoOverrides(record.metadata, "bn", { localizeText: true })).toEqual({
+      description: "আইপি ক্যামেরার দাম",
+      ogImage: "https://cdn.example.com/ip-camera.jpg",
+    });
+  });
+});
+
+describe("product search overrides saved in admin", () => {
+  it("the longest text the admin accepts is still shown, not ignored", () => {
+    const { metadata } = saved("product_seo", {
+      seo_title: "t".repeat(120),
+      seo_description: "d".repeat(320),
+      seo_title_bn: "বুলেট ক্যামেরা",
+      og_image: "/media/bullet.jpg",
+    });
+    expect(seoOverrides(metadata, "en")).toEqual({
+      title: "t".repeat(120),
+      description: "d".repeat(320),
+      ogImage: "/media/bullet.jpg",
+    });
+    expect(seoOverrides(metadata, "bn").title).toBe("বুলেট ক্যামেরা");
+  });
+});

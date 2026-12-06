@@ -195,9 +195,9 @@ medusaIntegrationTestRunner({
           who.post(`/admin/products/${productId}`, body);
 
         expect((await edit(writer, { description: "Draft text by the writer" })).status).toBe(200);
+        expect((await edit(seo, { description: "Edited by SEO" })).status).toBe(200);
         expect(
-          (await edit(seo, { description: "Edited by SEO", metadata: { seo_title: "Best CCTV" } }))
-            .status,
+          (await seo.post(`/admin/products/${productId}/seo`, { seo_title: "Best CCTV" })).status,
         ).toBe(200);
         expect((await edit(writer, { metadata: { seo_noindex: true } })).status).toBe(403);
         expect((await edit(seo, { metadata: { seo_noindex: true } })).status).toBe(200);

@@ -1,3 +1,4 @@
+import { COMPARE_LIMIT, specPdfUrl } from "@technova/clients/content-rules";
 import type { ProductDetail, SpecRow } from "./product-detail.ts";
 
 // Product page content cards (T-03 198:3558, 198:3479, 198:3810, 198:3485; issue 904).
@@ -22,8 +23,9 @@ export interface ProductContent {
   specPdf: string | null;
 }
 
-/** Most products linked under "Compare with" (198:3594 draws three). */
-export const COMPARE_LIMIT = 3;
+// Shared with the admin route that saves these keys (`@technova/clients/content-rules`):
+// most products linked under "Compare with" (198:3594 draws three), and which link is a spec PDF.
+export { COMPARE_LIMIT, specPdfUrl };
 /** Rows in the At a glance box. */
 const GLANCE_SPECS = 4;
 const GLANCE_FEATURES = 3;
@@ -31,18 +33,6 @@ const GLANCE_FEATURES = 3;
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const list = (v: unknown): string[] =>
   Array.isArray(v) ? v.map(text).filter((s): s is string => s !== null) : [];
-
-/** An https link to a .pdf file, or null: the link says "PDF", so anything else is not shown. */
-export function specPdfUrl(v: unknown): string | null {
-  const raw = text(v);
-  if (!raw) return null;
-  try {
-    const url = new URL(raw);
-    return url.protocol === "https:" && /\.pdf$/i.test(url.pathname) ? url.href : null;
-  } catch {
-    return null;
-  }
-}
 
 export function productContent(
   metadata: Record<string, unknown> | null | undefined,

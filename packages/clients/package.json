@@ -6,7 +6,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./settings": "./src/settings.ts",
-    "./stock-count": "./src/stock-count.ts"
+    "./stock-count": "./src/stock-count.ts",
+    "./content": "./src/content.ts",
+    "./content-rules": "./src/content-rules.ts"
   },
   "scripts": {
     "build": "node scripts/build.ts",
