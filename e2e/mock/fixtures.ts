@@ -168,6 +168,17 @@ export const products = Array.from({ length: 37 }, (_, i) => {
           original_amount: i % 6 === 2 ? price + 400 : price,
         },
       },
+      // One NVR (i = 34, in stock) has a second variant: its card offers Choose Options.
+      ...(i === 34
+        ? [
+            {
+              id: "variant_34b",
+              sku: "SKU-1034-B",
+              price_info: { call_for_price: false, card_amount: null },
+              calculated_price: { calculated_amount: price, original_amount: price },
+            },
+          ]
+        : []),
     ],
   };
 });

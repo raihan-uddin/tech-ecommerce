@@ -219,7 +219,8 @@ jobs:
       # One production build, two storefront processes (a second start costs seconds, not a second
       # build or job): port 3000 has no search index, so listings use the Store API fallback
       # (issue 1014); port 3001 points at the mock Meilisearch (same mock process, mock/meili.ts)
-      # so the facet specs run (issue 1016).
+      # so the facet specs run (issue 1016), and the cards and Quick view built from index hits
+      # (issues 939, 973).
       - name: Mock Store API + index, production build, start both storefronts
         run: |
           nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
@@ -235,11 +236,11 @@ jobs:
       - name: e2e without the search index (Store API fallback)
         run: pnpm test:e2e
 
-      - name: e2e with the mock Meilisearch index (facets, card buttons)
+      - name: e2e with the mock Meilisearch index (facets, cards, Quick view)
         env:
           E2E_BASE_URL: http://127.0.0.1:3001
           E2E_MEILI: "1"
-        run: pnpm test:e2e facets card-actions
+        run: pnpm test:e2e facets card-actions quick-view
 
       - name: Report on failure
         if: failure()

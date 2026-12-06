@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 // Quick view from listing cards (issue 177) on the mock Store API (E2E_MOCK=1): desktop pointers
-// only. Products: i=2 Hikvision IPC2102-4MP in stock (৳3,200), i=0 Dahua IPC2100-2MP out of stock.
+// only. CI runs it twice: cards from the Store API, then from the mock search index. Products: i=2 Hikvision IPC2102-4MP in stock (৳3,200), i=0 Dahua IPC2100-2MP out of stock.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
 const LISTING = "/cctv-camera/ip-camera?limit=60";
