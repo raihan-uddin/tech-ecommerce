@@ -10,6 +10,7 @@ import {
   similarReason,
   specRows,
   toProductDetail,
+  type ProductDetail,
   type ProductDetailRecord,
 } from "../src/lib/catalog/product-detail.ts";
 import type { CardProduct } from "../src/lib/catalog/products.ts";
@@ -251,6 +252,8 @@ describe("specRows", () => {
 
 describe("productJsonLd", () => {
   const opts = { url: "https://shop.test/x", imageBase: "https://shop.test", seller: "Shop" };
+  // One variant: a single Offer (several variants give a list, test/variants.test.ts).
+  const offer = (p: ProductDetail) => [productJsonLd(p, opts)!.offers].flat()[0]!;
 
   it("Product + Offer with BDT price, availability, condition, brand, sku, mpn", () => {
     const ld = productJsonLd(toProductDetail(base(), "en"), opts);
@@ -272,20 +275,16 @@ describe("productJsonLd", () => {
 
   it("out of stock: OutOfStock availability", () => {
     const r = base({ stock_state: "out" });
-    expect(productJsonLd(toProductDetail(r, "en"), opts)?.offers.availability).toBe(
-      "https://schema.org/OutOfStock",
-    );
+    expect(offer(toProductDetail(r, "en")).availability).toBe("https://schema.org/OutOfStock");
   });
 
   it("discontinued by the maker: flagged; Discontinued availability only once sold out", () => {
     const meta = { metadata: { manufacturer_discontinued: true } };
     const selling = toProductDetail(base(meta), "en");
     expect(selling.discontinued).toBe(true);
-    expect(productJsonLd(selling, opts)?.offers.availability).toBe("https://schema.org/InStock");
+    expect(offer(selling).availability).toBe("https://schema.org/InStock");
     const soldOut = toProductDetail(base({ ...meta, stock_state: "out" }), "en");
-    expect(productJsonLd(soldOut, opts)?.offers.availability).toBe(
-      "https://schema.org/Discontinued",
-    );
+    expect(offer(soldOut).availability).toBe("https://schema.org/Discontinued");
     expect(toProductDetail(base(), "en").discontinued).toBe(false);
   });
 

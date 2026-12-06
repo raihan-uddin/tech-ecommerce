@@ -1,7 +1,7 @@
 import type { Locale } from "next-intl";
 import { getAlternates, localeUrl } from "../i18n/alternates.ts";
 import type { CategoryNode } from "./catalog/categories.ts";
-import { filterPagePath, type FilterPage } from "./catalog/filter-pages.ts";
+import { filterPagePath, resolveFilterPages, type FilterPage } from "./catalog/filter-pages.ts";
 import { contentIndexable, type ContentDoc } from "./content-doc.ts";
 import { indexableLocales, productNoindex } from "./catalog/products.ts";
 
@@ -142,10 +142,12 @@ export function filterPageUrls(
   origin: string,
   locales: readonly Locale[],
   hasProducts: (categoryId: string, brand: string) => boolean,
+  redirects: ReadonlyMap<string, string> | readonly { from_path: string; to_path: string }[] = [],
 ): SitemapUrl[] {
   const nodes = tree.flatMap((top) => [top, ...top.children]);
-  return pages.flatMap((p) => {
-    const node = nodes.find((n) => n.handle === p.category);
+  // The file stores the category handle. Resolve to the id so a rename keeps the new path.
+  return resolveFilterPages(pages, nodes, redirects).flatMap((p) => {
+    const node = nodes.find((n) => n.id === p.categoryId);
     return node && hasProducts(node.id, p.brand)
       ? inEveryLocale(filterPagePath(node.path, p.brand), origin, locales)
       : [];

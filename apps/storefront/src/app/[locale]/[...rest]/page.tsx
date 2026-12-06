@@ -32,7 +32,14 @@ import {
   type CategoryNode,
   type CategoryRecord,
 } from "../../../lib/catalog/categories.ts";
-import { filterPagePath, filterPages, findFilterPage } from "../../../lib/catalog/filter-pages.ts";
+import {
+  filterPagePath,
+  filterPages,
+  findFilterPage,
+  resolveFilterPages,
+  type FilterPage,
+  type ResolvedFilterPage,
+} from "../../../lib/catalog/filter-pages.ts";
 import { filterEntries, hasFilters, parseFilters } from "../../../lib/catalog/filters.ts";
 import {
   DEFAULT_STATE,
@@ -44,6 +51,7 @@ import {
 import { NO_FILTERS } from "../../../lib/catalog/meili.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { getCategoryMeta, listBrands } from "../../../lib/data/facets.ts";
+import { getRedirectRules } from "../../../lib/redirects.ts";
 import { listCategory } from "../../../lib/search.ts";
 import { seoOverrides, socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
@@ -90,6 +98,7 @@ function resolveLanding(
   categories: readonly CategoryRecord[],
   segments: string[],
   locale: Locale,
+  pages: readonly (FilterPage | ResolvedFilterPage)[],
 ): (Resolved & { brand: string }) | null {
   if (segments.length < 2 || segments.length > 3) return null;
   const all: Resolved[] = buildCategoryTree(categories, locale).flatMap((top) => [
@@ -100,7 +109,9 @@ function resolveLanding(
   if (all.some((r) => r.node.path === `/${segments.join("/")}`)) return null;
   const base = all.find((r) => r.node.path === `/${segments.slice(0, -1).join("/")}`);
   const brand = segments.at(-1)!;
-  return base && findFilterPage(base.node.handle, brand) ? { ...base, brand } : null;
+  // The list is stored by handle. Resolved pages are matched by category id, so a rename
+  // still finds the landing page at the category's new path (issue 1042).
+  return base && findFilterPage(base.node.id, brand, pages) ? { ...base, brand } : null;
 }
 
 // One load per request: generateMetadata and the page share the result, so the index (never in
@@ -109,8 +120,13 @@ function resolveLanding(
 const loadListing = cache(async (locale: Locale, key: string) => {
   const [rest, query] = JSON.parse(key) as [string[], Awaited<Props["searchParams"]>];
   const state = parseListing(query);
-  const categories = await listCategories();
-  const landingAt = resolveLanding(categories, rest, locale);
+  const [categories, rules] = await Promise.all([listCategories(), getRedirectRules()]);
+  const landingPages = resolveFilterPages(
+    filterPages,
+    buildCategoryTree(categories, locale).flatMap((top) => [top, ...top.children]),
+    rules,
+  );
+  const landingAt = resolveLanding(categories, rest, locale, landingPages);
   const resolved = landingAt ?? resolve(categories, rest, locale);
   if (!state || !resolved) notFound();
   const { node } = resolved;
@@ -123,7 +139,7 @@ const loadListing = cache(async (locale: Locale, key: string) => {
     ? {
         brand,
         path: filterPagePath(node.path, brand.handle),
-        intro: findFilterPage(node.handle, brand.handle)!.intro[locale],
+        intro: findFilterPage(node.id, brand.handle, landingPages)!.intro[locale],
       }
     : undefined;
   // Spec facets + latest real price-update timestamp of this category (§1.3, issue 976).
@@ -166,6 +182,7 @@ const loadListing = cache(async (locale: Locale, key: string) => {
     definitions,
     ...resolved,
     landing,
+    landingPages,
     listing,
     total: listing.total,
   };
@@ -265,6 +282,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     node,
     parent,
     landing,
+    landingPages,
     listing,
     total,
     intro,
@@ -314,8 +332,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const allBrands = await listBrands();
   const popular = landing
     ? []
-    : filterPages
-        .filter((p) => p.category === node.handle)
+    : landingPages
+        .filter((p) => p.categoryId === node.id)
         .flatMap((p) => {
           const brand = allBrands.find((b) => b.handle === p.brand);
           const count = listing.facets.brand_handle?.[p.brand];

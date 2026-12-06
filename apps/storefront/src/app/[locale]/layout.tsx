@@ -160,6 +160,9 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
       ? [{ label: tHeader("builder"), href: href(routes.builder, locale) }]
       : []),
   ];
+  // Redirects stay off this layout. getRedirectRules() uses cache: "no-store", so calling it
+  // here would opt every page out of static rendering (issue 1042). The listing page resolves
+  // a renamed brand landing; this menu matches the handle stored in filter-pages.
   const megaMenus = buildMegaMenus({
     categories,
     tree,

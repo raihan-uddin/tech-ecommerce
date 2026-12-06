@@ -185,6 +185,11 @@
     "callNowFor": "Call now: {title}",
     "addError": "Could not add to cart. Please try again.",
     "viewDetails": "View full details",
+    "quantity": "Quantity",
+    "decrease": "Decrease quantity",
+    "increase": "Increase quantity",
+    "photos": "Product photos",
+    "showPhoto": "Show photo {n}",
     "discontinued": "Discontinued model — available while stock lasts",
     "discontinuedOut": "Discontinued model — will not be restocked"
   },

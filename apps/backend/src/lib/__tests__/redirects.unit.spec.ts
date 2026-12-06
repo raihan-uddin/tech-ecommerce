@@ -88,15 +88,16 @@ describe("redirectLoops", () => {
 
 describe("categoryPublicPaths and categoryRedirectMoves (issue 852)", () => {
   it("computes category, child category, and curated brand landing page moves when a parent handle changes", () => {
+    const pub = { is_active: true, is_internal: false };
     const before = [
-      { id: "c_top", handle: "cctv-camera", parent_category_id: null },
-      { id: "c_sub", handle: "ip-camera", parent_category_id: "c_top" },
-      { id: "c_other", handle: "nvr", parent_category_id: null },
+      { id: "c_top", handle: "cctv-camera", parent_category_id: null, ...pub },
+      { id: "c_sub", handle: "ip-camera", parent_category_id: "c_top", ...pub },
+      { id: "c_other", handle: "nvr", parent_category_id: null, ...pub },
     ];
     const after = [
-      { id: "c_top", handle: "security-cameras", parent_category_id: null },
-      { id: "c_sub", handle: "ip-camera", parent_category_id: "c_top" },
-      { id: "c_other", handle: "nvr", parent_category_id: null },
+      { id: "c_top", handle: "security-cameras", parent_category_id: null, ...pub },
+      { id: "c_sub", handle: "ip-camera", parent_category_id: "c_top", ...pub },
+      { id: "c_other", handle: "nvr", parent_category_id: null, ...pub },
     ];
     const filterPages = [
       { category: "cctv-camera", brand: "dahua" },
@@ -141,6 +142,46 @@ describe("categoryPublicPaths and categoryRedirectMoves (issue 852)", () => {
       { from_path: "/security-cameras/dahua", to_path: "/cameras/dahua" },
     ]);
   });
+
+  it("an inactive category still moves, and does not free the new path (issue 1042)", () => {
+    const before = [{ id: "c", handle: "old-cat", parent_category_id: null, is_active: false }];
+    const after = [{ id: "c", handle: "new-cat", parent_category_id: null, is_active: false }];
+    const { moves, livePaths } = categoryRedirectMoves(before, after, [
+      { category: "old-cat", brand: "dahua" },
+    ]);
+    expect(moves).toEqual([
+      { from_path: "/old-cat", to_path: "/new-cat" },
+      { from_path: "/old-cat/dahua", to_path: "/new-cat/dahua" },
+    ]);
+    expect(livePaths).toEqual([]);
+  });
+
+  it("activating a category frees its path and its brand landing paths (issue 1042)", () => {
+    const before = [
+      { id: "c", handle: "cams", parent_category_id: null, is_active: false, is_internal: false },
+    ];
+    const after = [
+      { id: "c", handle: "cams", parent_category_id: null, is_active: true, is_internal: false },
+    ];
+    const { moves, livePaths } = categoryRedirectMoves(before, after, [
+      { category: "cams", brand: "dahua" },
+      { category: "other", brand: "hikvision" },
+    ]);
+    expect(moves).toEqual([]);
+    expect(livePaths).toEqual(["/cams", "/cams/dahua"]);
+  });
+
+  it("a hidden category, and a child of one, is not a live path (issue 1042)", () => {
+    const before = [
+      { id: "p", handle: "parent", parent_category_id: null, is_active: true, is_internal: true },
+      { id: "c", handle: "child", parent_category_id: "p", is_active: false, is_internal: false },
+    ];
+    const after = [
+      { id: "p", handle: "parent", parent_category_id: null, is_active: true, is_internal: true },
+      { id: "c", handle: "child", parent_category_id: "p", is_active: true, is_internal: false },
+    ];
+    expect(categoryRedirectMoves(before, after, []).livePaths).toEqual([]);
+  });
 });
 
 describe("planRedirectSync (issue 852)", () => {
@@ -161,6 +202,24 @@ describe("planRedirectSync (issue 852)", () => {
       toDelete: [existing[0]],
       toUpdate: [],
       toCreate: [{ from_path: "/b", to_path: "/a" }],
+    });
+  });
+
+  it("does not delete a redirect just because a move lands on its path (issue 1042)", () => {
+    const existing = [{ id: "r1", from_path: "/old", to_path: "/kept" }];
+    // A draft moving onto /old must keep the redirect that starts there, and collapse to one hop.
+    const kept = planRedirectSync(existing, [{ from_path: "/draft", to_path: "/old" }]);
+    expect(kept).toEqual({
+      toDelete: [],
+      toUpdate: [],
+      toCreate: [{ from_path: "/draft", to_path: "/kept" }],
+    });
+    // A published page on /old removes that redirect and points the move at the live page.
+    const live = planRedirectSync(existing, [{ from_path: "/draft", to_path: "/old" }], ["/old"]);
+    expect(live).toEqual({
+      toDelete: [existing[0]],
+      toUpdate: [],
+      toCreate: [{ from_path: "/draft", to_path: "/old" }],
     });
   });
 

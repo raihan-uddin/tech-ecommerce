@@ -85,6 +85,8 @@ function allCategoryUrls(
   };
   return [
     ...categoryUrls(tree, origin, locales, withProducts, lastmod),
+    // No live redirect list: that fetch is no-store and would drop this route's 600s cache.
+    // A renamed landing stays out of the sitemap until filter-pages.json uses the new handle (issue 1050).
     ...filterPageUrls(filterPages, tree, origin, locales, hasProducts),
   ];
 }
