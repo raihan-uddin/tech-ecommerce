@@ -17,10 +17,11 @@
   - #1015 "Notify me" and call buttons on product cards. Figma gives every card a button; the space is kept empty for now.
   - #1016 CI never runs `facets.spec.ts`. **Production must set `MEILISEARCH_HOST` and `MEILISEARCH_SEARCH_KEY`**, or spec facets don't show.
   - #998 clear `tn_recent` as soon as cookie consent is withdrawn.
-- **Before launch:** free delivery at checkout (#964); real-iPhone check (sticky-bar safe area, search panel on keyboard dismiss, #981); Bangla native-speaker check (#858).
+- **Free delivery (#964, built 6 Dec):** optional and off by default. Staff enter the amount under Admin → Settings → Business & legal → Delivery (empty = off; nothing is seeded for any client, so **TMEBD's ৳5,000 must be entered in admin after deploy**). Saving it puts a 0 price with an `item_total ≥ amount` rule on the two home-delivery shipping options, so Medusa waives the fee itself; change the amount only on that page. The home trust strip and the cart FREE row show it only when it is set. Figma's drawer and phone-cart progress strip is still not built.
+- **Before launch:** real-iPhone check (sticky-bar safe area, search panel on keyboard dismiss, #981); Bangla native-speaker check (#858).
 
 **Owner decisions, 4–5 Dec (also in memory `project-full-figma-match.md`):**
-- **Figma wins** on visuals, **except where it would put false or unbacked claims in shared code.** The rule is: no free delivery, delivery dates, EMI, demo promises, points, wishlist, offers or live chat until the feature or backend exists. **Free delivery** is hidden in the cart, the drawer and the home trust strip until #964 waives the fee at checkout (re-enable notes are on #964). **Unbacked features**, such as stat cards and promo tiles, are left out, not stubbed.
+- **Figma wins** on visuals, **except where it would put false or unbacked claims in shared code.** The rule is: no free delivery, delivery dates, EMI, demo promises, points, wishlist, offers or live chat until the feature or backend exists. **Free delivery** shows only when the shop has set a threshold in admin (#964). **Unbacked features**, such as stat cards and promo tiles, are left out, not stubbed.
 - Shop by place tiles are out of the TMEBD config until place landing pages exist (#1005). The component stays.
 - No invoice download on cancelled orders. Processing orders still offer it (#992).
 - No fake controls: no slider dots, chevrons that do nothing, or a country picker (#990).
