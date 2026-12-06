@@ -10,7 +10,6 @@ export const SETTING_KEYS = [
   "demand",
   "checkout",
   "tax",
-  "delivery",
   "order_alerts",
   "couriers",
   "theme",
@@ -21,6 +20,9 @@ type Validation = { ok: true; value: Record<string, unknown> } | { ok: false; er
 
 type SettingsPackage = {
   validateSetting(key: string, value: unknown): Validation;
+  validateDelivery(
+    value: unknown,
+  ): { ok: true; value: { free_over: number | null } } | { ok: false; error: string };
   defaultSettings(client: unknown): Record<SettingKey, Record<string, unknown>>;
   COURIER_SLUGS: readonly string[];
   defaultTheme(client: unknown): Record<string, unknown>;
@@ -31,6 +33,8 @@ const specifier: string = "@technova/clients/settings";
 const pkg = require(specifier) as SettingsPackage;
 
 export const validateSetting = pkg.validateSetting;
+/** `{free_over}` of the free-delivery form (issue 964): a whole amount from 1, or null. */
+export const validateDelivery = pkg.validateDelivery;
 export const defaultSettings = pkg.defaultSettings;
 /** Couriers with a tracking URL template (#684); the shipment form adds "other". */
 export const COURIER_SLUGS = pkg.COURIER_SLUGS;

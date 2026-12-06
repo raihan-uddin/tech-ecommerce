@@ -815,8 +815,8 @@ function DeliverySection({ canEdit }: { canEdit: boolean }) {
       <PageHeader
         title={{ en: "Free home delivery", bn: "ফ্রি হোম ডেলিভারি" }}
         help={{
-          en: "Optional. Orders of this amount or more pay no delivery charge, inside and outside Dhaka. Store pickup is always free. The delivery charges themselves are under Settings → Locations & Shipping.",
-          bn: "ঐচ্ছিক। এই পরিমাণ বা তার বেশি অর্ডারে ডেলিভারি চার্জ লাগে না, ঢাকার ভেতরে ও বাইরে। শোরুম থেকে পিকআপ সবসময় ফ্রি। ডেলিভারি চার্জ বদলাতে Settings → Locations & Shipping-এ যান।",
+          en: "Optional. Orders of this amount or more pay no delivery charge, inside and outside Dhaka. Store pickup is always free. The amount is saved as a ৳0 price on the home-delivery options, so it also shows with the delivery charges under Settings → Locations & Shipping.",
+          bn: "ঐচ্ছিক। এই পরিমাণ বা তার বেশি অর্ডারে ডেলিভারি চার্জ লাগে না, ঢাকার ভেতরে ও বাইরে। শোরুম থেকে পিকআপ সবসময় ফ্রি। পরিমাণটি হোম ডেলিভারি অপশনে ৳0 দাম হিসেবে সেভ হয়, তাই Settings → Locations & Shipping-এ ডেলিভারি চার্জের সাথেও দেখা যায়।",
         }}
         langSwitch={false}
         level="h2"
@@ -864,8 +864,8 @@ function DeliverySection({ canEdit }: { canEdit: boolean }) {
             <Help
               {...(value.free_over === null
                 ? {
-                    en: "Empty: no free delivery. Every home delivery pays the charge, and the website does not mention free delivery.",
-                    bn: "খালি: ফ্রি ডেলিভারি নেই। সব হোম ডেলিভারিতে চার্জ লাগবে, আর ওয়েবসাইটে ফ্রি ডেলিভারির কথা থাকবে না।",
+                    en: "Empty: the website does not mention free delivery. Saving it empty removes every free-delivery price from the home-delivery options.",
+                    bn: "খালি: ওয়েবসাইটে ফ্রি ডেলিভারির কথা থাকবে না। খালি রেখে সেভ করলে হোম ডেলিভারি অপশন থেকে ফ্রি ডেলিভারির সব দাম মুছে যায়।",
                   }
                 : {
                     en: `Orders of ৳${value.free_over} or more: free home delivery. Clear the field to switch it off.`,

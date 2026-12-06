@@ -91,7 +91,6 @@ medusaIntegrationTestRunner({
             "demand",
             "checkout",
             "tax",
-            "delivery",
             "order_alerts",
             "couriers",
             "theme",

@@ -10,15 +10,7 @@ import type ShopSettingsModuleService from "../../../../modules/shop-settings/se
 import { updateShopSettingWorkflow } from "../../../../workflows/settings/update-shop-setting";
 
 /** Keys whose change the storefront shows (header, footer, checkout): revalidate `settings`. */
-const STOREFRONT_KEYS = new Set([
-  "business",
-  "stock",
-  "demand",
-  "checkout",
-  "tax",
-  "delivery",
-  "theme",
-]);
+const STOREFRONT_KEYS = new Set(["business", "stock", "demand", "checkout", "tax", "theme"]);
 
 function settingKey(req: MedusaRequest): string {
   const key = req.params.key!;

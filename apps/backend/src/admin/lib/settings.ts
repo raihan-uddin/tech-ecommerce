@@ -7,6 +7,7 @@ import {
   stockSettingsSchema,
   taxSettingsSchema,
   type BusinessSettings,
+  type DeliverySettings,
   type ShopSettings,
 } from "@technova/clients/settings";
 import type { Text } from "./i18n";
@@ -21,7 +22,7 @@ export type TaxSettings = ShopSettings["tax"];
 export type OrderAlerts = ShopSettings["order_alerts"];
 export type StockSettings = ShopSettings["stock"];
 export type DemandSettings = ShopSettings["demand"];
-export type DeliverySettings = ShopSettings["delivery"];
+export type { DeliverySettings };
 
 /** What the server uses until the shop saves its own: in stock from 4, both forms on. */
 export const STOCK_DEFAULT: StockSettings = { in_stock_min: 4 };

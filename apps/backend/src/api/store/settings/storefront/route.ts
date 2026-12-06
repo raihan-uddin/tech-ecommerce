@@ -7,6 +7,7 @@ import {
   STORE_PICKUP,
 } from "../../../../lib/seed-store";
 import { demandSettings } from "../../../../lib/demand-settings";
+import { readFreeDelivery } from "../../../../lib/free-delivery";
 import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
 import type IntegrationsModuleService from "../../../../modules/integrations/service";
 
@@ -21,9 +22,9 @@ type Option = {
  * the seeded shipping options (by type code), so a fee changed in the admin shows here too; null
  * when an option is missing. Storefront cache tag: `settings`.
  *
- * `delivery.free_over` (issue 964): home delivery is free for a cart of at least this many taka,
- * from the `delivery` setting (admin Business & legal → Delivery). null = no free delivery: the
- * storefront then says nothing about it.
+ * `delivery.free_over` (issue 964): home delivery is free for a cart of at least this many taka.
+ * Read from the shipping options' prices (`readFreeDelivery`): an amount only when checkout waives
+ * every home-delivery fee from it, else null and the storefront says nothing about it.
  *
  * `analytics.ga4_measurement_id` (#549): the GA4 id from the `ga4` integration (admin Business &
  * legal → Integrations), or null. Only that public id is read; no other connector value is exposed.
@@ -60,7 +61,6 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     vat_rate_pct?: number;
     prices_include_tax?: boolean;
   } | null;
-  const delivery = (await settings.getSetting("delivery")) as { free_over?: number | null } | null;
   res.json({
     storefront: {
       analytics: { ga4_measurement_id: ga4?.settings?.measurement_id ?? null },
@@ -74,7 +74,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         inside_dhaka: amount(DELIVERY_DHAKA),
         outside_dhaka: amount(DELIVERY_OUTSIDE),
         pickup: amount(STORE_PICKUP),
-        free_over: delivery?.free_over ?? null,
+        free_over: await readFreeDelivery(req.scope),
       },
     },
   });
