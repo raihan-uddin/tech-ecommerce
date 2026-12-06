@@ -1,6 +1,6 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 6 Dec 2026, night. Read this first in any new session. **Start with §0-night**, then §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+**Last updated:** 6 Dec 2026, late night. Read this first in any new session. **Start with §0-night**, then §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
 
 ## 0-night. Update, 6 Dec 2026 (night)
 
@@ -9,14 +9,14 @@
 - Backend and admin: #1026 index former price and needs_photo from Medusa's calculated prices (#1030); #852 slug-change 301s, one hop, lowercase (#1040) and their follow-ups (#1048); renamed landings stay in the sitemap and mega menu via a cached redirect read (#1057); #941/#945 footer about text and payment marks derived from the real "Show at checkout" switches (#1054); **admin content widgets** (#1062, #1064): category page text, product SEO, product notes and a Products overview page.
 - SEO: separate Bangla sitemap, Twitter cards, metadata overrides, head snapshots, one BreadcrumbList helper, default share image on every page (#1051).
 - Ops: **CI guardrail** `tools/guardrails/check-test-switches.sh` fails a PR that reads any `E2E_*` variable in app or package source, next.config, turbo.json or infra (#1059); TMEBD seed no longer promises "7-day replacement" (#1058, matches the approved Terms: no refunds, case by case, manufacturer warranty).
-- Open at handover: Grok's #1065 (message-key parity test, every sort), #1066 (load more in the URL: the lead made its server action rebuild filters on the server; it used to trust the request), #1067 (WhatsApp greeting per language, Clear history). They merge when green.
+- Late night: Grok's #1065 (EN/BN message-key parity test, every sort), #1066 (load more in the URL; the lead made its server action rebuild filters on the server, it used to trust the request: never pass client-derived filters into a search query), #1067 (WhatsApp greeting per language, Clear history) are merged. The lead did #1068 (PR 1084: `theme.hero` removed from client config; the strict schema now rejects it) and #1082 (PR 1085: price list answer in the category widget; the facet-display route is in `SELF_AUDITED`, proven by an integration test that fails without it). #1077 was a duplicate of PR 1062 and is closed with both criteria verified.
 
 **Admin content keys (one source of truth).** Validation lives in `packages/clients/src/content-rules.ts` and `content.ts`; the storefront readers import the same rules, and a contract test checks that whatever the admin accepts is shown.
-- Category (widget "Category page text", `POST /admin/categories/:id/content`, audited `category.content.update`): `name_bn`, the category description and `description_bn`, `note`/`note_bn`, `bottom_heading`/`bottom_text`, `faqs`, `seo_title`/`seo_description` (+ `_bn`), `og_image`. Not in the widget yet: `price_list_answer`/`_bn` (#1082).
+- Category (widget "Category page text", `POST /admin/categories/:id/content`, audited `category.content.update`): `name_bn`, the category description and `description_bn`, `note`/`note_bn`, `bottom_heading`/`bottom_text`, `faqs`, `seo_title`/`seo_description` (+ `_bn`), `og_image`. Also `price_list_answer`/`_bn` (PR 1085).
 - Product SEO (`POST /admin/products/:id/seo`) and product notes (`POST /admin/products/:id/content`): `seo_*`, `og_image`, `pros`, `cons`, `best_for`, `in_box`, `summary_bn`, `compare_with` (existing handles only), `spec_pdf` (https .pdf only). Writers may edit product SEO (role matrix). Raw `seo_*` writes through core `POST /admin/products/:id` are refused.
 - Products overview (Products → Products overview): tabs for no SEO text, no description, needs photo, hidden from Google, low or out of stock. It reads all products in memory; measure it on staging (#1076).
 
-**Hero B/C (#138):** Admin → Settings → Theme & layout → "Home page hero" (a/b/c, default a; publish needs theme.edit + theme.publish, audited). Only the selected variant's client code ships. Hero C's Quick quote waits for the Package Builder (P2), so hero C shows hero A's content in the story layout. Figma's scene photos were not used (licence unknown); TMEBD can supply a showroom or installation photo. #1068: remove the unused `theme.hero` from client.json.
+**Hero B/C (#138):** Admin → Settings → Theme & layout → "Home page hero" (a/b/c, default a; publish needs theme.edit + theme.publish, audited). Only the selected variant's client code ships. Hero C's Quick quote waits for the Package Builder (P2), so hero C shows hero A's content in the story layout. Figma's scene photos were not used (licence unknown); TMEBD can supply a showroom or installation photo. The old client.json `theme.hero` is removed (#1068).
 
 **Owner decisions and rules, 6 Dec night:**
 - **Models: mix by task** again (owner): opus for security and hard bugs, fable for features, sonnet for tests, QA and close-out, haiku for mechanical work. This replaces "Agents use Fable" below.
@@ -24,13 +24,13 @@
 - **Process kills:** every agent brief says to stop only its own processes, by PID or its own ports. Never `pkill`/`killall` by pattern, `-P` or `-u`: at 17:13 an agent's `pkill -f "next start" -u $USER -P 1` killed 54 owner processes (Docker Desktop with the medbox and lioncinema containers, the demo, MCP servers). Don't restart Docker or other shared services without the owner's OK.
 - **Closing issues:** only when every acceptance checkbox is verified (tick it in the issue). A milestone audit that closed 42 old sprint issues on "the main file exists" was reversed (40 reopened); S0–S8 percentages are honest again.
 - **Amex mark:** moot for now: footer marks follow the real payment switches, and SSLCOMMERZ is off. Decide when it is switched on.
-- Stale remote branches: all 29 deleted (merged or superseded); the repo has only `main` plus open PR branches. Git history (incl. the old ERP export, commit 3829e06) is unchanged: keep, make private or purge is still the owner's call.
+- Stale remote branches: all 29 deleted (merged or superseded); merged PR branches are now removed automatically, so the repo has only `main` plus open PR branches. Git history (incl. the old ERP export, commit 3829e06) is unchanged: keep, make private or purge is still the owner's call.
 
 **Open questions for the owner:** outlet stock exact counts on the product page (#906); sign-in options (OTP needs an SMS gateway; social login; passkey; #920); keep the cart cross-sell row on phones; footer app badges (no app); a showroom photo for hero B.
 
 **Local machine state (6 Dec night):** Docker Desktop running (technova Postgres, Redis and Meilisearch healthy; medbox and lioncinema up). The demo runs from `.claude/worktrees/demo` (built 4 Dec morning, so it does not show today's work): storefront :3200, backend and admin :9200, photos :9300. To stop it, kill those three PIDs (`lsof -ti tcp:3200`, etc.), never by pattern. Rebuild the demo from current main after launch work settles.
 
-**In flight:** Grok on the S1/S2 close-out (verify each checkbox, build small gaps, split big ones: #1069–#1081 came from it); Antigravity on #906 (delivery card: real fees, Dhaka/outside zone switch, free-delivery line; no express or dates; outlet stock waits for the owner). Next small tasks: #1068, #1082. After launch: #1075 (price list Figma polish), #1070 (flash deals, packages, blog pages), P4 admin issues.
+**In flight:** nothing of the lead's is running. Grok finished its first S1/S2 close-out batch (#1069–#1081 were split from it) and waits for the owner to send more. Antigravity has #906 (delivery card: real fees, Dhaka/outside zone switch, free-delivery line; no express or dates; outlet stock waits for the owner) but has not started: its worktree `feat-906-delivery-card` has no changes (likely its quota). After launch: #1075 (price list Figma polish), #1070 (flash deals, packages, blog pages), #1076 (products overview at 1,200 products), P4 admin issues.
 
 ## 0-pm. Update, 6 Dec 2026 (afternoon and evening)
 
