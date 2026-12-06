@@ -6,7 +6,9 @@ import { stripQuantity, withStock } from "../../store-stock";
 import {
   attrValue,
   compactModel,
+  cardPrice,
   hasOptions,
+  needsPhoto,
   isDiscontinued,
   keySpecs,
   soleVariantId,
@@ -86,6 +88,30 @@ describe("search documents (#161)", () => {
     expect(soleVariantId([{ id: "variant_1" }, { id: "variant_2" }])).toBeUndefined();
     expect(soleVariantId([])).toBeUndefined();
     expect(soleVariantId(undefined)).toBeUndefined();
+  });
+
+  it("needs photo: only the flag set to true", () => {
+    expect(needsPhoto({ needs_photo: true })).toBe(true);
+    expect(needsPhoto({ needs_photo: "true" })).toBe(false);
+    expect(needsPhoto({})).toBe(false);
+    expect(needsPhoto(undefined)).toBe(false);
+  });
+
+  it("card price: the lowest calculated price, with that variant's original amount above it", () => {
+    const calc = (calculated_amount: unknown, original_amount: unknown = calculated_amount) => ({
+      calculated_price: { calculated_amount, original_amount },
+    });
+    expect(cardPrice([calc(5000)])).toEqual({ price: 5000 });
+    expect(cardPrice([calc(4200, 5000)])).toEqual({ price: 4200, compareAt: 5000 });
+    // The cheapest variant decides, with its own original amount.
+    expect(cardPrice([calc(4200, 5000), calc(3000)])).toEqual({ price: 3000 });
+    expect(cardPrice([calc(4000), calc(3500, 4500)])).toEqual({ price: 3500, compareAt: 4500 });
+    // Unpriced variants are skipped; nothing priced gives no price.
+    expect(cardPrice([calc(null), { calculated_price: null }, calc(2000)])).toEqual({
+      price: 2000,
+    });
+    expect(cardPrice([calc(null), {}])).toEqual({ price: null });
+    expect(cardPrice(undefined)).toEqual({ price: null });
   });
 
   it("has options: only with more than one variant (the card then never picks one)", () => {

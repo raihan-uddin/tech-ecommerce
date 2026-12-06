@@ -232,6 +232,21 @@ describe("hits and results", () => {
     expect(hitToCard(hit).hasOptions).toBeUndefined();
   });
 
+  it("former price and needs-photo: asked for and mapped as the Store API card does", () => {
+    const body = searchBody({ state: DEFAULT_STATE, filters: NO_FILTERS, facets: [] });
+    expect(body.attributesToRetrieve).toContain("compare_at");
+    expect(body.attributesToRetrieve).toContain("needs_photo");
+    const hit = { id: "p", handle: "h", title: "T", price: 3200, thumbnail: "/a.jpg" };
+    expect(hitToCard({ ...hit, compare_at: 3600 }).compareAt).toBe(3600);
+    // Not above the price, or call for price: no strike-through.
+    expect(hitToCard({ ...hit, compare_at: 3200 }).compareAt).toBeUndefined();
+    expect(hitToCard({ ...hit, compare_at: 3600, call_for_price: true }).compareAt).toBeUndefined();
+    expect(hitToCard({ ...hit, needs_photo: true }).image).toBeNull();
+    // Indexed before the fields existed: as before.
+    expect(hitToCard(hit).compareAt).toBeUndefined();
+    expect(hitToCard(hit).image).toBe("/a.jpg");
+  });
+
   it("per metre: asked for and mapped; a document without the field shows no unit", () => {
     const body = searchBody({ state: DEFAULT_STATE, filters: NO_FILTERS, facets: [] });
     expect(body.attributesToRetrieve).toContain("per_metre");

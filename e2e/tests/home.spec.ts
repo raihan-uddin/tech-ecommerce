@@ -119,47 +119,52 @@ test("category strip: tiles spread over the card with equal space, labels on one
   isMobile,
 }) => {
   test.skip(!mock || isMobile, "desktop strip");
-  for (const width of [1728, 1440, 1280, 1024]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
-    const m = await page
-      .getByRole("region", { name: "Shop by category" })
-      .getByRole("list")
-      .evaluate((list) => {
-        const box = list.getBoundingClientRect();
-        const style = getComputedStyle(list);
-        const items = [...list.children].map((e) => e.getBoundingClientRect());
-        const gap = parseFloat(style.columnGap);
-        const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
-        const right =
-          box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
-        return {
-          // Free space left by justify-content: before the first tile, between tiles, after the last.
-          free: [
-            items[0]!.left - left,
-            ...items.slice(1).map((b, i) => b.left - items[i]!.right - gap),
-            right - items.at(-1)!.right,
-          ],
-          card: box.width,
-          span: items.at(-1)!.right - items[0]!.left,
-          labelLines: [...list.querySelectorAll("a > span:last-child")].map((e) =>
-            Math.round(
-              e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight),
+  // Bangla labels are wider; the strip must still hold on one row.
+  for (const [path, region] of [
+    ["/", "Shop by category"],
+    ["/bn", "ক্যাটাগরি অনুযায়ী কিনুন"],
+  ] as const)
+    for (const width of [1728, 1440, 1280, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      const m = await page
+        .getByRole("region", { name: region })
+        .getByRole("list")
+        .evaluate((list) => {
+          const box = list.getBoundingClientRect();
+          const style = getComputedStyle(list);
+          const items = [...list.children].map((e) => e.getBoundingClientRect());
+          const gap = parseFloat(style.columnGap);
+          const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+          const right =
+            box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+          return {
+            // Free space left by justify-content: before the first tile, between tiles, after the last.
+            free: [
+              items[0]!.left - left,
+              ...items.slice(1).map((b, i) => b.left - items[i]!.right - gap),
+              right - items.at(-1)!.right,
+            ],
+            card: box.width,
+            span: items.at(-1)!.right - items[0]!.left,
+            labelLines: [...list.querySelectorAll("a > span:last-child")].map((e) =>
+              Math.round(
+                e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight),
+              ),
             ),
-          ),
-          rows: new Set(items.map((b) => Math.round(b.top))).size,
-          scroll: document.documentElement.scrollWidth - innerWidth,
-        };
-      });
-    expect(m.free.length, `tiles at ${width}`).toBeGreaterThan(2);
-    expect(m.free.length).toBeLessThanOrEqual(13);
-    for (const f of m.free) expect(f, `equal space at ${width}`).toBeCloseTo(m.free[0]!, 0);
-    // No dead area: the row of tiles covers the card but for one share of space at each end.
-    expect(m.span + 2 * m.free[0]!, `spread at ${width}`).toBeGreaterThan(m.card - 24);
-    for (const lines of m.labelLines) expect(lines, `label lines at ${width}`).toBe(1);
-    expect(m.rows, `rows at ${width}`).toBe(1);
-    expect(m.scroll, `sideways scroll at ${width}`).toBe(0);
-  }
+            rows: new Set(items.map((b) => Math.round(b.top))).size,
+            scroll: document.documentElement.scrollWidth - innerWidth,
+          };
+        });
+      expect(m.free.length, `tiles at ${width}`).toBeGreaterThan(2);
+      expect(m.free.length).toBeLessThanOrEqual(13);
+      for (const f of m.free) expect(f, `equal space at ${width}`).toBeCloseTo(m.free[0]!, 0);
+      // No dead area: the row of tiles covers the card but for one share of space at each end.
+      expect(m.span + 2 * m.free[0]!, `spread at ${width}`).toBeGreaterThan(m.card - 24);
+      for (const lines of m.labelLines) expect(lines, `label lines at ${width}`).toBe(1);
+      expect(m.rows, `rows at ${width}`).toBe(1);
+      expect(m.scroll, `sideways scroll at ${width}`).toBe(0);
+    }
 });
 
 // Issue 963 (Figma 198:33): a side banner is never half empty. Its photo tile, or the category
@@ -197,6 +202,79 @@ test("hero side banners: a photo or icon tile beside the text, never over it", a
       // From 1280 up the tile is there, as in Figma; below that there is no room for it.
       if (width >= 1280) expect(b.tile, `tile at ${width}`).not.toBeNull();
       if (b.tile !== null) expect(b.textRight, `text at ${width}`).toBeLessThanOrEqual(b.tile);
+    }
+  }
+});
+
+// Issue 972: below 1280 the 335 px slide photo covered the title and buttons. The photo shrinks
+// there; from 1280 it stays 335. Phone (112) and tablet (200) stay as they are.
+test("hero photo stays clear of the title, text and buttons", async ({ page, isMobile }) => {
+  test.skip(!mock || isMobile, "desktop hero");
+  const overlap = () =>
+    page
+      .locator("main > section")
+      .first()
+      .evaluate((section) => {
+        const head = [...section.querySelectorAll("h1, h2")].find(
+          (el) => el.getBoundingClientRect().width > 0,
+        );
+        const root = head?.parentElement;
+        if (!root || !head) return { photo: 0, overlaps: ["no slide"] };
+        const photo = [...root.querySelectorAll("[aria-hidden='true']")].find((el) =>
+          el.querySelector("img"),
+        );
+        const photoBox = photo?.getBoundingClientRect();
+        if (!photoBox || photoBox.width === 0) return { photo: 0, overlaps: [] };
+        const overlaps: string[] = [];
+        const hit = (box: DOMRect, name: string) => {
+          if (box.width <= 0 || box.height <= 0) return;
+          const across =
+            photoBox.left < box.right - 0.5 &&
+            photoBox.right > box.left + 0.5 &&
+            photoBox.top < box.bottom - 0.5 &&
+            photoBox.bottom > box.top + 0.5;
+          if (across) overlaps.push(name);
+        };
+        hit(head.getBoundingClientRect(), "title");
+        for (const el of root.querySelectorAll(":scope > p")) {
+          if (el.querySelector("a")) {
+            for (const link of el.querySelectorAll("a")) {
+              hit(link.getBoundingClientRect(), (link.textContent ?? "").trim());
+            }
+            continue;
+          }
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          for (const rect of range.getClientRects()) hit(rect, (el.textContent ?? "").trim());
+        }
+        return { photo: Math.round(photoBox.width), overlaps };
+      });
+
+  for (const path of ["/", "/bn"]) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(path);
+    const tabs = page.locator("main > section").first().getByRole("tab");
+    const count = await tabs.count();
+    expect(count).toBeGreaterThan(0);
+    for (const width of [1024, 1100, 1180, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (let i = 0; i < count; i++) {
+        await tabs.nth(i).click();
+        const hit = await overlap();
+        expect(hit.overlaps, `${path} ${width} slide ${i}`).toEqual([]);
+        if (hit.photo)
+          expect(hit.photo, `${path} ${width} slide ${i}`).toBe(width >= 1280 ? 335 : 160);
+      }
+    }
+    // The first slide has the photo. Phone and tablet sizes are unchanged.
+    for (const [width, size] of [
+      [390, 112],
+      [834, 200],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      const hit = await overlap();
+      expect(hit.photo, `${path} ${width}`).toBe(size);
+      expect(hit.overlaps, `${path} ${width}`).toEqual([]);
     }
   }
 });

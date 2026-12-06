@@ -141,12 +141,17 @@ function RequestForm({
   const err = useErrorText();
   const [state, action, pending] = useActionState(requestProduct, IDLE);
   const sent = state.status === "sent";
+  // The form (and its focused submit button) is removed when sent: hand focus to Keep shopping.
+  const sentPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (sent) sentPanel.current?.querySelector("button")?.focus();
+  }, [sent]);
   return (
     <>
       {/* Always there, so the result is announced when it arrives. */}
       <div role="status">
         {sent ? (
-          <div className="flex flex-col items-center gap-2.5 py-4 text-center">
+          <div ref={sentPanel} className="flex flex-col items-center gap-2.5 py-4 text-center">
             <span className="inline-flex size-12 items-center justify-center rounded-full bg-status-success-soft text-status-success-text">
               <IconCheck size={24} />
             </span>
@@ -342,6 +347,7 @@ export function OutOfStockPanel({
   sticky,
   status,
   price,
+  priceUnit,
   children,
 }: {
   variantId: string;
@@ -350,9 +356,11 @@ export function OutOfStockPanel({
   request?: boolean;
   /** Photo and name for the desktop sticky bar. */
   sticky: StickyProduct;
-  /** "Out of stock" and the formatted price, for the tablet bar. */
+  /** "Out of stock" and the formatted price, for the tablet and desktop bars. */
   status: string;
   price?: string;
+  /** "per metre" unit label for cable products, omitted otherwise. */
+  priceUnit?: ReactNode;
   children?: ReactNode;
 }) {
   const t = useTranslations("stock");
@@ -433,13 +441,38 @@ export function OutOfStockPanel({
       </div>
       {children}
 
-      {notify ? (
-        // Desktop: Notify me in the sticky bar instead of the buy buttons (issue 176). Tablets
-        // have the always-on bar below.
+      {notify || request ? (
+        // Desktop: stock state, price and out-of-stock actions in the sticky bar (issue 906,
+        // issue 176). Tablets have the always-on bar below (S-07).
         <StickyBuyBar anchor={panel} product={sticky} desktopOnly>
-          <Button className="shrink-0" icon={<IconBell size={18} />} onClick={showNotify}>
-            {t("notifyShort")}
-          </Button>
+          <div className="flex shrink-0 flex-col items-end">
+            <span className="text-caption font-semibold text-status-danger-text">{status}</span>
+            {price ? (
+              <span className="flex items-baseline gap-1.5">
+                <span className="text-price text-brand-accent-text tabular-nums">{price}</span>
+                {priceUnit}
+              </span>
+            ) : null}
+          </div>
+          {request ? (
+            <RequestProductButton
+              variantId={variantId}
+              product={product}
+              alsoNotify={notify}
+              buttonProps={{ className: "tap-target shrink-0" }}
+            >
+              {t("requestShort")}
+            </RequestProductButton>
+          ) : null}
+          {notify ? (
+            <Button
+              className="tap-target shrink-0"
+              icon={<IconBell size={18} />}
+              onClick={showNotify}
+            >
+              {t("notifyShort")}
+            </Button>
+          ) : null}
         </StickyBuyBar>
       ) : null}
 

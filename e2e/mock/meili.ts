@@ -44,6 +44,11 @@ export const docs: Doc[] = products.map((p) => {
     category_handles: p.categories.flatMap((c) => withAncestors(c.id)),
     attrs,
     price: callForPrice ? null : v.calculated_price.calculated_amount,
+    // The former price, as the backend builds it: the base price above the one now.
+    ...(!callForPrice && v.calculated_price.original_amount > v.calculated_price.calculated_amount
+      ? { compare_at: v.calculated_price.original_amount }
+      : {}),
+    needs_photo: (p.metadata as { needs_photo?: boolean }).needs_photo === true,
     call_for_price: callForPrice,
     ...(state ? { stock_state: state } : {}),
     in_stock: state !== "out",
@@ -60,7 +65,8 @@ export const docs: Doc[] = products.map((p) => {
     warranty_months: p.metadata.warranty,
     ...(p.variants.length === 1 ? { variant_id: v.id } : {}),
     has_options: p.variants.length > 1,
-    thumbnail: p.thumbnail,
+    // A needs-photo product can still have a thumbnail in the index: the flag wins.
+    thumbnail: p.thumbnail ?? "/brand/favicon.svg",
     created_at: Math.floor(Date.parse(p.created_at) / 1000),
   };
 });

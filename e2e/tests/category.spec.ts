@@ -232,41 +232,48 @@ test("desktop: the category bar is one row from the left edge, items 2 px apart,
   isMobile,
 }) => {
   test.skip(isMobile, "desktop header");
-  for (const width of [1728, 1440, 1280, 1024]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto("/cctv-camera/ip-camera");
-    const tops = await page
-      .getByRole("navigation", { name: "Product categories" })
-      .locator("ul")
-      .first()
-      .locator(":scope > li")
-      .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-    expect(tops).toHaveLength(9);
-    expect(new Set(tops).size, `rows at ${width}`).toBe(1);
-    // No sideways scroll; the first item starts at the content's left edge, the gaps are Figma's
-    // 2 px at every width, and the 3 px line still runs across the whole content width.
-    const m = await page.evaluate(() => {
-      const list = document.querySelector("#category-nav > ul")!;
-      const items = [...list.querySelectorAll(":scope > li")].map((e) => e.getBoundingClientRect());
-      const style = getComputedStyle(list);
-      const line = getComputedStyle(list, "::after");
-      const box = list.getBoundingClientRect();
-      const inner = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      return {
-        scroll: document.documentElement.scrollWidth - innerWidth,
-        start: Math.round(items[0]!.left - box.left - parseFloat(style.paddingLeft)),
-        gaps: items.slice(1).map((b, i) => Math.round(b.left - items[i]!.right)),
-        end: Math.round(items.at(-1)!.right),
-        contentEnd: Math.round(box.right - parseFloat(style.paddingRight)),
-        line: [Math.round(parseFloat(line.width)), line.height, Math.round(inner)],
-      };
-    });
-    expect(m.scroll, `sideways scroll at ${width}`).toBe(0);
-    expect(m.start, `first item at ${width}`).toBe(0);
-    expect(m.gaps, `gaps at ${width}`).toEqual(Array.from({ length: 8 }, () => 2));
-    expect(m.end, `last item at ${width}`).toBeLessThanOrEqual(m.contentEnd);
-    expect(m.line, `line at ${width}`).toEqual([m.line[2], "3px", m.line[2]]);
-  }
+  // Bangla labels are wider; the row relies on wrapping rules, so check /bn too.
+  for (const [prefix, nav] of [
+    ["", "Product categories"],
+    ["/bn", "পণ্যের ক্যাটাগরি"],
+  ] as const)
+    for (const width of [1728, 1440, 1280, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${prefix}/cctv-camera/ip-camera`);
+      const tops = await page
+        .getByRole("navigation", { name: nav })
+        .locator("ul")
+        .first()
+        .locator(":scope > li")
+        .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+      expect(tops).toHaveLength(9);
+      expect(new Set(tops).size, `rows at ${width}`).toBe(1);
+      // No sideways scroll; the first item starts at the content's left edge, the gaps are Figma's
+      // 2 px at every width, and the 3 px line still runs across the whole content width.
+      const m = await page.evaluate(() => {
+        const list = document.querySelector("#category-nav > ul")!;
+        const items = [...list.querySelectorAll(":scope > li")].map((e) =>
+          e.getBoundingClientRect(),
+        );
+        const style = getComputedStyle(list);
+        const line = getComputedStyle(list, "::after");
+        const box = list.getBoundingClientRect();
+        const inner = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return {
+          scroll: document.documentElement.scrollWidth - innerWidth,
+          start: Math.round(items[0]!.left - box.left - parseFloat(style.paddingLeft)),
+          gaps: items.slice(1).map((b, i) => Math.round(b.left - items[i]!.right)),
+          end: Math.round(items.at(-1)!.right),
+          contentEnd: Math.round(box.right - parseFloat(style.paddingRight)),
+          line: [Math.round(parseFloat(line.width)), line.height, Math.round(inner)],
+        };
+      });
+      expect(m.scroll, `sideways scroll at ${width}`).toBe(0);
+      expect(m.start, `first item at ${width}`).toBe(0);
+      expect(m.gaps, `gaps at ${width}`).toEqual(Array.from({ length: 8 }, () => 2));
+      expect(m.end, `last item at ${width}`).toBeLessThanOrEqual(m.contentEnd);
+      expect(m.line, `line at ${width}`).toEqual([m.line[2], "3px", m.line[2]]);
+    }
 });
 
 test("mobile: the first products are on the first screen; chips are one scrolling row", async ({

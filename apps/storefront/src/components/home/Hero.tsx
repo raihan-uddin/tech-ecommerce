@@ -97,8 +97,10 @@ function Slide({ slide, first, labels }: { slide: HeroSlide; first: boolean; lab
         <Photo
           src={slide.photo}
           priority={first}
-          sizes="(min-width: 64rem) 335px, (min-width: 48rem) 200px, 112px"
-          className="top-3.5 right-3.5 size-28 rounded-tile md:top-1/2 md:right-6 md:size-50 md:-translate-y-1/2 md:rounded-2xl lg:size-83.75"
+          // 335 from xl (the desktop frame). Between lg and xl the slide is too narrow for that
+          // photo beside the text column, so the panel is spacing 40 (issue 972).
+          sizes="(min-width: 80rem) 335px, (min-width: 64rem) 160px, (min-width: 48rem) 200px, 112px"
+          className="top-3.5 right-3.5 size-28 rounded-tile md:top-1/2 md:right-6 md:size-50 md:-translate-y-1/2 md:rounded-2xl lg:max-xl:size-40 xl:size-83.75"
         />
       ) : null}
       {slide.eyebrow ? (
