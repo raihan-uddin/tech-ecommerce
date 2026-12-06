@@ -6,7 +6,10 @@ import { describe, expect, it, vi } from "vitest";
 const getProduct = vi.fn();
 vi.mock("../src/lib/data/products.ts", () => ({ getProduct: (h: string) => getProduct(h) }));
 vi.mock("../src/lib/catalog/product-detail.ts", () => ({
-  toProductDetail: () => ({ images: ["/a.jpg", "/b.jpg"] }),
+  toProductDetail: (record: { quantity?: number }) => ({
+    images: ["/a.jpg", "/b.jpg"],
+    ...(typeof record?.quantity === "number" ? { quantity: record.quantity } : {}),
+  }),
 }));
 
 const { productPhotos } = await import("../src/lib/actions/product.ts");
@@ -14,18 +17,26 @@ const { productPhotos } = await import("../src/lib/actions/product.ts");
 describe("productPhotos", () => {
   it("returns the product page's photos", async () => {
     getProduct.mockResolvedValueOnce({ handle: "cam" });
-    await expect(productPhotos("cam")).resolves.toEqual(["/a.jpg", "/b.jpg"]);
+    await expect(productPhotos("cam")).resolves.toEqual({ images: ["/a.jpg", "/b.jpg"] });
+  });
+
+  it("returns the low-stock cap with the photos (issue 1049)", async () => {
+    getProduct.mockResolvedValueOnce({ quantity: 2 });
+    await expect(productPhotos("cam")).resolves.toEqual({
+      images: ["/a.jpg", "/b.jpg"],
+      max: 2,
+    });
   });
 
   it("returns an empty list when the backend fails", async () => {
     getProduct.mockRejectedValueOnce(new Error("HTTP 502"));
-    await expect(productPhotos("cam")).resolves.toEqual([]);
+    await expect(productPhotos("cam")).resolves.toEqual({ images: [] });
   });
 
   it("returns an empty list for an unknown product or a bad handle", async () => {
     getProduct.mockResolvedValueOnce(null);
-    await expect(productPhotos("gone")).resolves.toEqual([]);
-    await expect(productPhotos("")).resolves.toEqual([]);
-    await expect(productPhotos("x".repeat(201))).resolves.toEqual([]);
+    await expect(productPhotos("gone")).resolves.toEqual({ images: [] });
+    await expect(productPhotos("")).resolves.toEqual({ images: [] });
+    await expect(productPhotos("x".repeat(201))).resolves.toEqual({ images: [] });
   });
 });
