@@ -163,6 +163,56 @@ export async function buyAgain(form: FormData): Promise<void> {
   redirect(`${localePath(routes.cart, locale)}${skipped ? `?skipped=${skipped}` : ""}`);
 }
 
+/** Most lines one "Add all to cart" may send: the product and what is bought with it (issue 907). */
+const BUNDLE_MAX = 4;
+
+export type BundleState = AddToCartState & {
+  /** Lines the backend refused (sold out since the page was built, call for price). */
+  skipped?: number;
+};
+
+/**
+ * "Add all to cart" of Frequently Bought Together (issue 907): one of each `variant_id`, in
+ * order. Medusa checks stock and price per line; a refused line is skipped and counted, and the
+ * drawer opens on the cart as it is. Nothing added at all is an error.
+ */
+export async function addBundleToCart(_prev: BundleState, form: FormData): Promise<BundleState> {
+  const ids = [
+    ...new Set(form.getAll("variant_id").filter((v): v is string => typeof v === "string" && !!v)),
+  ];
+  if (!ids.length || ids.length > BUNDLE_MAX) return { status: "error" };
+  try {
+    const headers = await backendClientHeaders();
+    const cartId = await usableCart(headers);
+    let cart: HttpTypes.StoreCart | undefined;
+    let added = 0;
+    for (const variant_id of ids) {
+      try {
+        ({ cart } = await medusa().store.cart.createLineItem(
+          cartId,
+          { variant_id, quantity: 1 },
+          {},
+          headers,
+        ));
+        added++;
+      } catch (err) {
+        console.error("bundle line skipped", err);
+      }
+    }
+    if (!cart) return { status: "error" };
+    const skipped = ids.length - added;
+    return {
+      status: "added",
+      cart: toCartView(cart),
+      at: Date.now(),
+      ...(skipped ? { skipped } : {}),
+    };
+  } catch (err) {
+    console.error("add bundle failed", err);
+    return { status: "error" };
+  }
+}
+
 async function lineCall(
   form: FormData,
   call: (

@@ -3,8 +3,9 @@
 import { cx, Modal } from "@technova/ui";
 import { IconChevronLeft, IconChevronRight, IconSearch } from "@technova/ui/icons";
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { STAGE } from "./stage.ts";
+import videoPlay from "./video-play.svg";
 
 export interface GalleryLabels {
   region: string;
@@ -25,6 +26,15 @@ export interface GalleryLabels {
   counts: readonly string[];
 }
 
+/** The product video (issue 907): a YouTube page, opened in a new tab (no player on our page). */
+export interface GalleryVideo {
+  href: string;
+  /** "Watch the product video on YouTube (opens in a new tab)" */
+  label: string;
+  /** Visible text of the link below desktop ("Video"). */
+  short: string;
+}
+
 // Main image: 500 px in the fixed gallery column from 1280 (T-03 198:3339), half of the card
 // between 1024 and 1279, 340 px on tablets (TT-03 255:33046), full width on phones.
 const MAIN_SIZES =
@@ -43,15 +53,19 @@ const ARROW =
 /**
  * Product photos (T-03 198:3338, M06 30:14923): main image (the LCP image, preloaded),
  * thumbnails, and a lightbox for zoom with arrow keys and Esc (Modal). With a mouse the photo
- * also magnifies under the pointer. Video and 360 are not built.
+ * also magnifies under the pointer. With a video (issue 907): a play thumbnail second in the
+ * row (198:3349), and below desktop a "Video" link under the photo (M26 137:1542). It opens
+ * YouTube in a new tab: the shop's CSP allows no frames. 360° is not built (no data).
  */
 export function Gallery({
   images,
   labels,
+  video,
   className,
 }: {
   images: readonly string[];
   labels: GalleryLabels;
+  video?: GalleryVideo;
   className?: string;
 }) {
   const [current, setCurrent] = useState(0);
@@ -157,33 +171,79 @@ export function Gallery({
         </div>
       ) : null}
 
+      {video ? (
+        <a
+          href={video.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={video.label}
+          className="inline-flex min-h-11 w-fit items-center gap-1.5 rounded-xs text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring lg:hidden"
+        >
+          <span aria-hidden="true">▶</span>
+          {video.short}
+        </a>
+      ) : null}
+
       {/* Thumbnails: desktop only (the tablet frame TT-03 has none; the lightbox has them all). */}
-      {total > 1 ? (
+      {total > 1 || video ? (
         <ul className="hidden grid-cols-6 gap-2.5 lg:grid xl:flex xl:flex-wrap">
           {images.map((img, i) => (
-            <li key={img}>
-              <button
-                type="button"
-                aria-label={labels.show[i]}
-                aria-current={i === current ? "true" : undefined}
-                onClick={() => setCurrent(i)}
-                className={cx(
-                  "block aspect-91/80 w-full overflow-hidden rounded-md border bg-surface-card p-1 xl:w-22.75",
-                  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-                  i === current ? "border-2 border-brand-primary" : "border-line-default",
-                )}
-              >
-                <Image
-                  src={img}
-                  alt=""
-                  width={182}
-                  height={160}
-                  sizes="91px"
-                  unoptimized={svg(img)}
-                  className="size-full object-contain"
-                />
-              </button>
-            </li>
+            <Fragment key={img}>
+              <li>
+                <button
+                  type="button"
+                  aria-label={labels.show[i]}
+                  aria-current={i === current ? "true" : undefined}
+                  onClick={() => setCurrent(i)}
+                  className={cx(
+                    "block aspect-91/80 w-full overflow-hidden rounded-md border bg-surface-card p-1 xl:w-22.75",
+                    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                    i === current ? "border-2 border-brand-primary" : "border-line-default",
+                  )}
+                >
+                  <Image
+                    src={img}
+                    alt=""
+                    width={182}
+                    height={160}
+                    sizes="91px"
+                    unoptimized={svg(img)}
+                    className="size-full object-contain"
+                  />
+                </button>
+              </li>
+              {/* The video thumb: second, as drawn; the first photo under a play mark. */}
+              {video && i === 0 ? (
+                <li>
+                  <a
+                    href={video.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={video.label}
+                    data-testid="video-thumb"
+                    className="relative flex aspect-91/80 w-full items-center justify-center overflow-hidden rounded-md border border-line-default bg-surface-card p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring xl:w-22.75"
+                  >
+                    <Image
+                      src={img}
+                      alt=""
+                      width={182}
+                      height={160}
+                      sizes="91px"
+                      unoptimized={svg(img)}
+                      className="absolute inset-0 size-full object-contain p-1"
+                    />
+                    <Image
+                      src={videoPlay}
+                      alt=""
+                      width={32}
+                      height={32}
+                      unoptimized
+                      className="relative"
+                    />
+                  </a>
+                </li>
+              ) : null}
+            </Fragment>
           ))}
         </ul>
       ) : null}

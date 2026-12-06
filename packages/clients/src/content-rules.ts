@@ -15,6 +15,8 @@ export const CATEGORY_NOTE_MAX = 80;
 export const CATEGORY_FAQ_CAP = 12;
 /** Most products linked under "Compare with" on a product page. */
 export const COMPARE_LIMIT = 3;
+/** Most products in "Frequently Bought Together" besides the product itself (T-03 198:3820). */
+export const BOUGHT_WITH_LIMIT = 3;
 
 const SITE_IMAGE_PATH = /^\/(?![/\\])[^\s\\]+$/;
 
@@ -44,4 +46,35 @@ export function specPdfUrl(v: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+
+/**
+ * The video id of a YouTube link (youtube.com/watch?v=…, youtu.be/…, /shorts/…, /embed/…), or
+ * null: the product page links only to a video on YouTube, so anything else is not shown.
+ */
+export function youtubeVideoId(v: unknown): string | null {
+  const raw = str(v);
+  if (!raw) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:") return null;
+  const host = url.hostname.replace(/^(www|m)\./, "");
+  let id: string | null | undefined = null;
+  if (host === "youtu.be") id = url.pathname.split("/")[1];
+  else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    const [first, second] = url.pathname.split("/").slice(1);
+    id =
+      first === "watch"
+        ? url.searchParams.get("v")
+        : ["shorts", "embed", "live"].includes(first ?? "")
+          ? second
+          : null;
+  }
+  return id && YOUTUBE_ID.test(id) ? id : null;
 }

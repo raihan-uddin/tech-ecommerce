@@ -368,6 +368,8 @@ medusaIntegrationTestRunner({
             summary_bn: "রাতে পরিষ্কার ছবি দেয়।",
             compare_with: ["dome-2mp"],
             spec_pdf: "https://cdn.example.com/bullet-4mp.pdf",
+            bought_with: ["dome-2mp"],
+            video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
           };
           const res = await post(path(), notes, staff.writer);
           expect(res.status).toBe(200);
@@ -404,6 +406,13 @@ medusaIntegrationTestRunner({
             ],
             ["cannot be compared with itself", { compare_with: ["bullet-4mp"] }],
             ["compare_with", { compare_with: ["a", "b", "c", "d"] }],
+            // Issue 907: bought together holds existing handles, the video a YouTube link.
+            [
+              "bought_with: no product with the handle no-such-product",
+              { bought_with: ["dome-2mp", "no-such-product"] },
+            ],
+            ["cannot be bought together with itself", { bought_with: ["bullet-4mp"] }],
+            ["video_url", { video_url: "https://vimeo.com/123" }],
             ["pros", { pros: Array(11).fill("x") }],
             ["cons", { cons: ["x".repeat(201)] }],
             ["plain text", { best_for: ["<b>Shops</b>"] }],

@@ -27,6 +27,7 @@ import type { ReactNode } from "react";
 import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
+import { bundleItems } from "../../lib/catalog/bought-together.ts";
 import { atAGlance, hasOurTake } from "../../lib/catalog/product-content.ts";
 import {
   canAddToCart,
@@ -45,7 +46,12 @@ import {
   type ProductRecord,
 } from "../../lib/catalog/products.ts";
 import { listCategories } from "../../lib/data/categories.ts";
-import { getProduct, getProductsByHandles, listProducts } from "../../lib/data/products.ts";
+import {
+  getCardProductsByHandles,
+  getProduct,
+  getProductsByHandles,
+  listProducts,
+} from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
 import { demandFlags } from "../../lib/demand.ts";
 import { hasShowroomInfo } from "../../lib/home-sections.ts";
@@ -60,9 +66,11 @@ import { NoPhoto, ProductGrid } from "../ProductGrid.tsx";
 import { NothingSimilar, OutOfStockPanel, RequestProductBox } from "../stock/Demand.tsx";
 import { QuickAdd } from "../stock/QuickAdd.tsx";
 import { AddToCart } from "./AddToCart.tsx";
+import { BoughtTogether } from "./BoughtTogether.tsx";
 import { AtAGlance, HelpCard, OurTake, WarrantyCard } from "./ContentCards.tsx";
 import { Gallery } from "./Gallery.tsx";
 import { Share } from "./Share.tsx";
+import { SimilarSideList } from "./SimilarSideList.tsx";
 import { STAGE } from "./stage.ts";
 import { StickyAnchor, type StickyProduct } from "./StickyBuyBar.tsx";
 import { TrackRecentView } from "./TrackRecentView.tsx";
@@ -74,6 +82,8 @@ import { VariantProvider, VariantSelector, VariantSlot } from "./Variants.tsx";
 /** Products checked for "similar in stock" (same category). */
 const SIMILAR_POOL = 40;
 const SIMILAR_SHOWN = 5;
+/** Rows in the desktop "Similar Products" side list (T-03 198:3847), after the grid's ones. */
+const SIMILAR_SIDE = 4;
 /** Rows in the out-of-stock panel (#184: max 3). */
 const SIMILAR_IN_PANEL = 3;
 /** Shared key specs named in a similar product's reason line. */
@@ -148,15 +158,18 @@ function jsonLd(data: unknown) {
 /** Similar products in stock and, by product id, their records (for the reason line). */
 async function loadSimilar(p: ProductDetail) {
   const categoryId = p.categoryIds[0];
-  if (!categoryId) return { similar: [], records: new Map<string, ProductRecord>() };
+  if (!categoryId) return { similar: [], more: [], records: new Map<string, ProductRecord>() };
   const res = await listProducts({
     categoryIds: [categoryId],
     limit: SIMILAR_POOL,
     withBrand: true,
   });
   const products: ProductRecord[] = res.products;
+  const all = similarInStock(products.map(toCardProduct), p, SIMILAR_SHOWN + SIMILAR_SIDE);
   return {
-    similar: similarInStock(products.map(toCardProduct), p, SIMILAR_SHOWN),
+    similar: all.slice(0, SIMILAR_SHOWN),
+    // The side list (issue 907): the next ones, so no product is shown twice on the page.
+    more: all.slice(SIMILAR_SHOWN),
     records: new Map(products.map((r) => [r.id, r])),
   };
 }
@@ -185,8 +198,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     messages,
     business,
     storefront,
-    { similar, records },
+    { similar, more, records },
     compared,
+    boughtWith,
   ] = await Promise.all([
     getTranslations({ locale, namespace: "pdp" }),
     getTranslations({ locale, namespace: "product" }),
@@ -198,6 +212,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     loadSimilar(found.product),
     // "Compare with" (issue 904): only the named products that exist and are published.
     getProductsByHandles(found.product.content.compareHandles),
+    // Frequently Bought Together (issue 907): the staff's picks, with price and stock.
+    getCardProductsByHandles(found.product.content.boughtWithHandles),
   ]);
   const origin = siteUrl();
   const vat = vatNote(storefront?.tax);
@@ -238,6 +254,21 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const warrantyText = p.warrantyMonths
     ? t("warrantyMonths", { months: String(p.warrantyMonths) })
     : null;
+  // Product video (issue 907): a YouTube link from admin, opened on YouTube in a new tab.
+  const video = content.videoId
+    ? {
+        href: `https://www.youtube.com/watch?v=${content.videoId}`,
+        label: t("videoLink", { title: p.title }),
+        short: t("video"),
+      }
+    : null;
+  // Frequently Bought Together (issue 907): only with one variant to add (no option to choose)
+  // and a price and stock for this product, and at least one listed product that can be sold.
+  const bundle = bundleItems(boughtWith.map(toCardProduct), p.id);
+  const bundleOwn =
+    !p.variants.length && canAddToCart(p) && p.price !== null && p.variantId
+      ? { variantId: p.variantId, price: p.price }
+      : null;
   const glanceData = atAGlance(p);
   const glance = (className: string) =>
     glanceData ? (
@@ -410,6 +441,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           key={p.images.join()}
           className={galleryCell}
           images={p.images}
+          {...(video ? { video } : {})}
           labels={{
             region: t("photos"),
             alts: p.images.map((_, i) =>
@@ -953,6 +985,34 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 : {})}
             />
           ) : null}
+          {bundleOwn && bundle.length ? (
+            <NextIntlClientProvider messages={{ cart: messages.cart }}>
+              <BoughtTogether
+                own={bundleOwn}
+                items={bundle}
+                labels={{
+                  title: t("boughtTogether"),
+                  total: t("bundleTotal"),
+                  addAll: Array.from({ length: bundle.length + 2 }, (_, n) =>
+                    n < 2 ? t("addToCart") : t("addAllToCart", { n: String(n) }),
+                  ),
+                  perMetre: tProduct("perMetre"),
+                  added: t("added"),
+                  skipped: Array.from({ length: bundle.length + 2 }, (_, n) =>
+                    t("bundleSkipped", { count: n, n: String(n) }),
+                  ),
+                  error: t("addError"),
+                }}
+              />
+            </NextIntlClientProvider>
+          ) : null}
+          <SimilarSideList
+            title={t("similar")}
+            products={more}
+            hrefOf={(path) => href(path, locale)}
+            perMetre={tProduct("perMetre")}
+            className="max-lg:hidden"
+          />
         </aside>
       </div>
 

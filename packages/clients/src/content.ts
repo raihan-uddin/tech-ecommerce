@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  BOUGHT_WITH_LIMIT,
   CATEGORY_FAQ_CAP,
   CATEGORY_NOTE_MAX,
   COMPARE_LIMIT,
@@ -7,6 +8,7 @@ import {
   SEO_DESCRIPTION_MAX,
   SEO_TITLE_MAX,
   specPdfUrl,
+  youtubeVideoId,
 } from "./content-rules.ts";
 
 /**
@@ -36,6 +38,7 @@ export const CONTENT_LIMITS = {
   list_item: 200,
   summary: 600,
   compare_with: COMPARE_LIMIT,
+  bought_with: BOUGHT_WITH_LIMIT,
 } as const;
 
 const L = CONTENT_LIMITS;
@@ -48,6 +51,7 @@ export const CONTENT_MESSAGES = {
   some_key: "send at least one field",
   og_image: "an https:// link or a path on this site such as /media/photo.jpg",
   spec_pdf: "an https:// link to a .pdf file",
+  video_url: "a YouTube link",
   twice: "the same product twice",
   both: "write both, or leave both empty",
   together: "send the heading and the text together",
@@ -88,7 +92,16 @@ export type ProductSeo = z.infer<typeof productSeoSchema>;
 const item = (max: number) => line(max).pipe(z.string().min(1));
 const list = z.array(item(L.list_item)).max(L.list_items);
 
-/** The product page's content cards (`pros` … `spec_pdf`). `compare_with` holds product handles. */
+const handles = (max: number) =>
+  z
+    .array(item(200))
+    .max(max)
+    .refine((h) => new Set(h).size === h.length, M.twice);
+
+/**
+ * The product page's content cards (`pros` … `spec_pdf`) and extras (issue 907): `compare_with`
+ * and `bought_with` hold product handles, `video_url` a YouTube link.
+ */
 export const productContentSchema = z
   .strictObject({
     pros: list.optional(),
@@ -96,16 +109,19 @@ export const productContentSchema = z
     best_for: list.optional(),
     in_box: list.optional(),
     summary_bn: text(L.summary).optional(),
-    compare_with: z
-      .array(item(200))
-      .max(L.compare_with)
-      .refine((handles) => new Set(handles).size === handles.length, M.twice)
-      .optional(),
+    compare_with: handles(L.compare_with).optional(),
+    bought_with: handles(L.bought_with).optional(),
     spec_pdf: z
       .string()
       .trim()
       .max(L.url)
       .refine((s) => s === "" || specPdfUrl(s) !== null, M.spec_pdf)
+      .optional(),
+    video_url: z
+      .string()
+      .trim()
+      .max(L.url)
+      .refine((s) => s === "" || youtubeVideoId(s) !== null, M.video_url)
       .optional(),
   })
   .refine(someKey, M.some_key);
