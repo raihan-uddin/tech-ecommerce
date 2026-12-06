@@ -1,6 +1,7 @@
 import type { StockState } from "@technova/ui";
 import type { Locale } from "next-intl";
 import bn from "../../../messages/bn.json" with { type: "json" };
+import { seoOverrides } from "../seo-metadata.ts";
 import { productNoindex, toCardProduct, type CardProduct, type ProductRecord } from "./products.ts";
 
 /** Product page fields on top of the card fields (lib/data/products.ts DETAIL_FIELDS). */
@@ -80,6 +81,10 @@ export interface ProductDetail {
   discontinued: boolean;
   noindex: boolean;
   categoryIds: string[];
+  /** Per-entity SEO overrides from Medusa metadata (issue 852 / #262). */
+  seoTitle?: string;
+  seoDescription?: string;
+  ogImage?: string;
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -232,6 +237,7 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
   const urls = [...new Set((p.images ?? []).map((i) => i.url))];
   const images = !card.image ? [] : urls.length ? urls : [card.image];
   const warranty = typeof meta.warranty === "number" && meta.warranty > 0 ? meta.warranty : null;
+  const seo = seoOverrides(p.metadata, locale);
   return {
     id: p.id,
     handle: p.handle,
@@ -261,6 +267,9 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
     discontinued: meta.manufacturer_discontinued === true,
     noindex: productNoindex(p),
     categoryIds: (p.categories ?? []).map((c) => c.id),
+    ...(seo.title ? { seoTitle: seo.title } : {}),
+    ...(seo.description ? { seoDescription: seo.description } : {}),
+    ...(seo.ogImage ? { ogImage: seo.ogImage } : {}),
   };
 }
 

@@ -15,6 +15,7 @@ import {
   renderFaq,
   type ContentSlug,
 } from "../../lib/content.ts";
+import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { faqPageJsonLd, localBusiness } from "../../lib/structured-data.ts";
 import { ContactForm } from "./ContactForm.tsx";
@@ -49,32 +50,44 @@ export function contentRoute(slug: ContentSlug) {
   async function generateMetadata({ params }: Props): Promise<Metadata> {
     const locale = (await params).locale as Locale;
     const doc = getContentDoc(slug, locale);
+    const origin = siteUrl();
+    const url = localeUrl(path, locale, origin);
     if (!doc && slug === "track-order") {
       // No Markdown for this locale: the page is the lookup form alone, in every locale (#710).
       const t = await getTranslations({ locale, namespace: "track" });
+      const title = t("title");
+      const description = t("description");
       return {
-        title: t("title"),
-        description: t("description"),
-        alternates: pageAlternates(path, locale, siteUrl(), routing.locales),
+        title,
+        description,
+        alternates: pageAlternates(path, locale, origin, routing.locales),
+        ...socialMetadata({ title, description, url, siteName: site.name }),
       };
     }
     if (!doc) return {};
     const { values } = await contentValues(locale);
-    const title = doc.seoTitle && fillText(doc.seoTitle, values);
+    const title = (doc.seoTitle && fillText(doc.seoTitle, values)) || doc.title;
     const description = doc.seoDescription && fillText(doc.seoDescription, values);
     return {
       // The layout template adds the shop's display name, as on every other page.
-      title: title || doc.title,
+      title,
       ...(description ? { description } : {}),
       // hreflang only between approved (indexable) versions, as in the sitemap; none on a draft.
       alternates: pageAlternates(
         path,
         locale,
-        siteUrl(),
+        origin,
         contentIndexable(doc)
           ? routing.locales.filter((l) => contentIndexable(getContentDoc(slug, l)))
           : [],
       ),
+      ...socialMetadata({
+        title,
+        description,
+        url,
+        image: doc.ogImage,
+        siteName: site.name,
+      }),
       // Unapproved text (#671) stays out of search results (same rule as the sitemap).
       ...(contentIndexable(doc) ? {} : { robots: { index: false, follow: true } }),
     };

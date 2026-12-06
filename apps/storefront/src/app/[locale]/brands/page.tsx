@@ -17,6 +17,7 @@ import { href } from "../../../lib/catalog/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../../lib/data/products.ts";
 import { brandPath, brandsPath } from "../../../lib/routes.ts";
+import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 
 // All Brands (F-09 252:44101). A–Z from the catalogue. No "official partner" row: a brand has
@@ -47,10 +48,19 @@ async function load(params: Props["params"], searchParams: Props["searchParams"]
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { locale, query, total } = await load(params, searchParams);
   const t = await getTranslations({ locale, namespace: "brand" });
+  const title = t("allBrands");
+  const description = t("allBrandsMeta", { count: formatNumber(total), store: site.name });
+  const origin = siteUrl();
   return {
-    title: t("allBrands"),
-    description: t("allBrandsMeta", { count: formatNumber(total), store: site.name }),
-    alternates: pageAlternates(brandsPath, locale, siteUrl(), query ? [] : routing.locales),
+    title,
+    description,
+    alternates: pageAlternates(brandsPath, locale, origin, query ? [] : routing.locales),
+    ...socialMetadata({
+      title,
+      description,
+      url: localeUrl(brandsPath, locale, origin),
+      siteName: site.name,
+    }),
     // A name search is a filter: noindex, canonical on the plain index (technical-seo-spec §5).
     ...(query ? { robots: { index: false, follow: true } } : {}),
   };

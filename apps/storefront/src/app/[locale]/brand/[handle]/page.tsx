@@ -28,6 +28,7 @@ import { listProductsForSitemap } from "../../../../lib/data/products.ts";
 import { brandPath, brandsPath } from "../../../../lib/routes.ts";
 import { listBrand } from "../../../../lib/search.ts";
 import type { SitemapProduct } from "../../../../lib/sitemap.ts";
+import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 
 // Brand hub /brand/{handle} (T-08 198:8135, M27 137:1662). Dark hero, category photo tiles for
@@ -71,21 +72,27 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const { locale, state, brand, listing, path } = await load(params, searchParams);
   const t = await getTranslations({ locale, namespace: "brand" });
   const seo = listingSeo(state);
+  const title = t("title", { brand: brand.name });
+  const description = t("metaDescription", {
+    brand: brand.name,
+    store: site.name,
+    count: formatNumber(listing.total),
+  });
+  const origin = siteUrl();
+  const canonicalUrl =
+    localeUrl(path, locale, origin) + (seo.canonicalQuery ? `?${seo.canonicalQuery}` : "");
   return {
-    title: t("title", { brand: brand.name }),
-    description: t("metaDescription", {
-      brand: brand.name,
-      store: site.name,
-      count: formatNumber(listing.total),
-    }),
+    title,
+    description,
     // No hreflang set on a noindex page.
     alternates: pageAlternates(
       path,
       locale,
-      siteUrl(),
+      origin,
       seo.noindex ? [] : routing.locales,
       seo.canonicalQuery,
     ),
+    ...socialMetadata({ title, description, url: canonicalUrl, siteName: site.name }),
     ...(seo.noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }

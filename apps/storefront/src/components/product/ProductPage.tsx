@@ -47,6 +47,7 @@ import { getProduct, listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
 import { demandFlags } from "../../lib/demand.ts";
 import { routes } from "../../lib/routes.ts";
+import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { vatNote } from "../../lib/vat.ts";
@@ -103,22 +104,26 @@ export async function productMetadata({ product: p }: Found, locale: Locale): Pr
   const t = await getTranslations({ locale, namespace: "pdp" });
   const name = seoName(p);
   const noindex = !productIndexable(p.noindex, locale);
+  const title = p.seoTitle ?? t("title", { name });
+  const description = p.seoDescription ?? t("metaDescription", { name: p.title, store: site.name });
+  const origin = siteUrl();
   return {
-    title: t("title", { name }),
-    description: t("metaDescription", { name: p.title, store: site.name }),
+    title,
+    description,
     // hreflang only between indexable versions (#258): none while /bn product pages are noindex.
     alternates: pageAlternates(
       p.path,
       locale,
-      siteUrl(),
+      origin,
       indexableLocales(p.noindex, routing.locales),
     ),
-    openGraph: {
-      type: "website",
-      title: p.title,
-      url: localeUrl(p.path, locale, siteUrl()),
-      ...(p.images[0] ? { images: [p.images[0]] } : {}),
-    },
+    ...socialMetadata({
+      title,
+      description,
+      url: localeUrl(p.path, locale, origin),
+      image: p.ogImage ?? p.images[0],
+      siteName: site.name,
+    }),
     ...(noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }

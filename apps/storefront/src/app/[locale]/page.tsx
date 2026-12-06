@@ -55,6 +55,7 @@ import {
 import { extractAboutSummary, HOME_FAQ_LIMIT, topBrandsForHome } from "../../lib/home-sections.ts";
 import { brandPath, routes } from "../../lib/routes.ts";
 import { lowestPrices } from "../../lib/search.ts";
+import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
@@ -97,11 +98,25 @@ async function featuredCandidates() {
 
 export async function generateMetadata({ params }: PageProps<"/[locale]">): Promise<Metadata> {
   const { locale } = await params;
-  const t = await getTranslations({ locale: locale as Locale, namespace: "meta" });
+  const loc = locale as Locale;
+  const t = await getTranslations({ locale: loc, namespace: "meta" });
+  const title = t("homeTitle", { store: site.name });
+  const description = t("description", { store: site.name });
+  const origin = siteUrl();
   return {
     // The brand name alone says nothing in a search result: name + what the shop sells.
-    title: { absolute: t("homeTitle", { store: site.name }) },
-    alternates: pageAlternates("/", locale as Locale, siteUrl(), routing.locales),
+    title: { absolute: title },
+    description,
+    alternates: pageAlternates("/", loc, origin, routing.locales),
+    ...socialMetadata({
+      title,
+      description,
+      url: localeUrl("/", loc, origin),
+      // Explicit path to the sibling opengraph-image route so OG and Twitter share the same
+      // clean URL (no build hash) and emit summary_large_image.
+      image: `/${loc}/opengraph-image`,
+      siteName: site.name,
+    }),
   };
 }
 
