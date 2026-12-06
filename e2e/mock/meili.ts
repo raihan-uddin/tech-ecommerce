@@ -53,12 +53,13 @@ export const docs: Doc[] = products.map((p) => {
     discontinued:
       (p.metadata as { manufacturer_discontinued?: boolean }).manufacturer_discontinued === true,
     // As the backend builds them (lib/search/documents.ts): up to 3 "Label: value" lines, the
-    // warranty in months, and the variant only when there is exactly one.
+    // warranty in months, the variant only when there is exactly one, and the several-variants flag.
     key_specs: Object.entries(p.metadata.key_specs)
       .slice(0, 3)
       .map(([k, value]) => `${k}: ${value}`),
     warranty_months: p.metadata.warranty,
     ...(p.variants.length === 1 ? { variant_id: v.id } : {}),
+    has_options: p.variants.length > 1,
     thumbnail: p.thumbnail,
     created_at: Math.floor(Date.parse(p.created_at) / 1000),
   };

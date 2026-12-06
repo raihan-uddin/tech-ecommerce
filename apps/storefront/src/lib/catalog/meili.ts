@@ -34,6 +34,8 @@ export interface IndexDoc {
   key_specs?: string[];
   /** Only for a product with exactly one variant. Missing: Add to Cart looks the variant up. */
   variant_id?: string;
+  /** Several variants: "Choose Options". Missing before the next reindex: Add to Cart as before. */
+  has_options?: boolean;
   /** Missing in documents indexed before the field existed: Notify me shows until the next reindex. */
   discontinued?: boolean;
   created_at?: number;
@@ -52,6 +54,7 @@ const FIELDS = [
   "warranty_months",
   "key_specs",
   "variant_id",
+  "has_options",
   "discontinued",
   "created_at",
 ] as const satisfies readonly (keyof IndexDoc)[];
@@ -190,6 +193,7 @@ export function hitToCard(d: IndexDoc): CardProduct {
   return {
     id: d.id,
     ...(d.variant_id ? { variantId: d.variant_id } : {}),
+    ...(d.has_options === true ? { hasOptions: true } : {}),
     path: `/${d.handle}`,
     title: d.title,
     image: d.thumbnail || null,

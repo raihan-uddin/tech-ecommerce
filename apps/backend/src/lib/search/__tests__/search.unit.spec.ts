@@ -6,6 +6,7 @@ import { stripQuantity, withStock } from "../../store-stock";
 import {
   attrValue,
   compactModel,
+  hasOptions,
   isDiscontinued,
   keySpecs,
   soleVariantId,
@@ -85,6 +86,13 @@ describe("search documents (#161)", () => {
     expect(soleVariantId([{ id: "variant_1" }, { id: "variant_2" }])).toBeUndefined();
     expect(soleVariantId([])).toBeUndefined();
     expect(soleVariantId(undefined)).toBeUndefined();
+  });
+
+  it("has options: only with more than one variant (the card then never picks one)", () => {
+    expect(hasOptions([{ id: "variant_1" }, { id: "variant_2" }])).toBe(true);
+    expect(hasOptions([{ id: "variant_1" }])).toBe(false);
+    expect(hasOptions([])).toBe(false);
+    expect(hasOptions(undefined)).toBe(false);
   });
 
   it("typed attribute values", () => {

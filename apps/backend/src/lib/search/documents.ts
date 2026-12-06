@@ -43,6 +43,8 @@ export type SearchDocument = {
   warranty_months: number | null;
   /** Only when the product has exactly one variant: Add to Cart from a card needs no lookup. */
   variant_id?: string;
+  /** Several variants: the card links to the product page ("Choose Options"), never adds one. */
+  has_options: boolean;
   thumbnail: string | null;
   /** Unix seconds, for "newest". */
   created_at: number;
@@ -170,6 +172,11 @@ export function soleVariantId(variants: { id?: string }[] | null | undefined): s
   return variants?.length === 1 ? variants[0]!.id : undefined;
 }
 
+/** More than one variant: the shopper chooses on the product page. */
+export function hasOptions(variants: unknown[] | null | undefined): boolean {
+  return (variants?.length ?? 0) > 1;
+}
+
 async function storeCurrency(container: MedusaContainer): Promise<string | null> {
   const [store] = await container
     .resolve(Modules.STORE)
@@ -251,6 +258,7 @@ export async function buildSearchDocuments(
       key_specs: keySpecs(meta),
       warranty_months: warrantyMonths(meta),
       ...(variantId ? { variant_id: variantId } : {}),
+      has_options: hasOptions(p.variants),
       thumbnail: p.thumbnail ?? null,
       created_at: Math.floor(new Date(p.created_at).getTime() / 1000),
     };

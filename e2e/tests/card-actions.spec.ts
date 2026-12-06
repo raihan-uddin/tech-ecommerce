@@ -120,3 +120,17 @@ test("a listing card has its spec lines, warranty stock line and the variant to 
   await expect(dialog.getByText("Lens: 2.8 mm")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Add to Cart" })).toBeVisible();
 });
+
+test("a product with several variants: Choose Options, never Add to Cart", async ({ page }) => {
+  await page.goto("/recorder/nvr");
+  // fixtures.ts, i = 34: in stock with two variants.
+  const title = "Imou NVR4134-16P Network Video Recorder";
+  const card = page.getByTestId("product-grid").locator("li").filter({ hasText: title });
+  await expect(card.getByRole("link", { name: `Choose Options: ${title}` })).toHaveAttribute(
+    "href",
+    "/imou-nvr4134-16p",
+  );
+  // No variant is chosen for the shopper: the card has no add form at all.
+  await expect(card.getByRole("button", { name: /^Add to Cart/ })).toHaveCount(0);
+  await expect(card.locator("form")).toHaveCount(0);
+});

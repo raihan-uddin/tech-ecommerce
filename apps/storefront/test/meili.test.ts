@@ -220,6 +220,18 @@ describe("hits and results", () => {
     }
   });
 
+  it("has options: asked for and mapped, so a card with several variants never adds one", () => {
+    const body = searchBody({ state: DEFAULT_STATE, filters: NO_FILTERS, facets: [] });
+    expect(body.attributesToRetrieve).toContain("has_options");
+    const hit = { id: "p", handle: "h", title: "T", price: 59 };
+    const card = hitToCard({ ...hit, has_options: true });
+    expect(card.hasOptions).toBe(true);
+    expect(card.variantId).toBeUndefined();
+    // One variant, or indexed before the field existed.
+    expect(hitToCard({ ...hit, has_options: false }).hasOptions).toBeUndefined();
+    expect(hitToCard(hit).hasOptions).toBeUndefined();
+  });
+
   it("per metre: asked for and mapped; a document without the field shows no unit", () => {
     const body = searchBody({ state: DEFAULT_STATE, filters: NO_FILTERS, facets: [] });
     expect(body.attributesToRetrieve).toContain("per_metre");

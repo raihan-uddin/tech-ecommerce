@@ -185,6 +185,7 @@ The storefront queries Meilisearch **directly** (server: `lib/search.ts`; browse
 | `key_specs` | string[] | | | | the card's spec lines: up to 3 `"Label: value"` strings from product `metadata.key_specs`, in its order (text and number values only), exactly as the storefront builds them from the Store API |
 | `warranty_months` | number \| null | | | | product `metadata.warranty` in months; `null` when none. Above 0, an in-stock card says "official warranty" |
 | `variant_id` | string, optional | | | | only when the product has **exactly one** variant: Add to Cart and Quick view on a card use it with no lookup. Absent for several variants |
+| `has_options` | boolean | | | | the product has more than one variant: the card links to the product page ("Choose Options") and never adds a variant for the shopper |
 | `thumbnail` | string \| null | | | | |
 | `created_at` | number | | | yes | Unix seconds ("Newest") |
 
