@@ -107,7 +107,11 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
 
 /** Newest products of the first categories of the strip, for the category tabs (issue 143, 881). */
 async function categoryRows(categories: CategoryRecord[], counts: ReadonlyMap<string, number>) {
-  const tops = stripTiles(buildCategoryTree(categories, routing.defaultLocale), counts);
+  // Only the first CATEGORY_TABS tiles become tabs, so only those are fetched (issue 974).
+  const tops = stripTiles(buildCategoryTree(categories, routing.defaultLocale), counts).slice(
+    0,
+    CATEGORY_TABS,
+  );
   return Promise.all(
     tops.map(async (top) => ({
       id: top.id,
