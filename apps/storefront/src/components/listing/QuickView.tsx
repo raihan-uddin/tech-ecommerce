@@ -90,9 +90,20 @@ export function QuickView({
   const [, startLoading] = useTransition();
   const show = () => {
     setOpen(true);
-    if (!photos) startLoading(async () => setPhotos(await productPhotos(p.handle)));
+    // A failed request (backend blip, or a stale action id after a deploy) must not throw into
+    // the error boundary and replace the grid: keep the card's own photo instead.
+    if (!photos)
+      startLoading(async () => {
+        try {
+          setPhotos(await productPhotos(p.handle));
+        } catch {
+          setPhotos([]);
+        }
+      });
   };
-  const photo = current > 0 ? photos?.[current] : undefined;
+  // The product page's photo list once loaded (its first photo can differ from the card's);
+  // the card's own photo until then, or when the list is empty.
+  const photo = photos?.[current];
   // Added: the cart drawer takes over (focus goes back to the button first, then into the drawer).
   useEffect(() => {
     if (state.status === "added") setOpen(false);

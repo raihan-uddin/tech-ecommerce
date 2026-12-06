@@ -9,6 +9,11 @@ import { getProduct } from "../data/products.ts";
  */
 export async function productPhotos(handle: string): Promise<string[]> {
   if (typeof handle !== "string" || !handle || handle.length > 200) return [];
-  const record = await getProduct(handle);
-  return record ? toProductDetail(record, "en").images : [];
+  try {
+    const record = await getProduct(handle);
+    return record ? toProductDetail(record, "en").images : [];
+  } catch {
+    // Backend down or erroring: the quick view keeps the card's photo.
+    return [];
+  }
 }
