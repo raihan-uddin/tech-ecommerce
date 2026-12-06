@@ -89,7 +89,9 @@ async function signIn(page: Page, phone: string, next: string, bn = false) {
   await page.getByRole("textbox", { name: bn ? "মোবাইল নম্বর" : "Mobile number" }).fill(phone);
   await page.getByLabel(bn ? "পাসওয়ার্ড" : "Password").fill(PASSWORD);
   await page.getByRole("button", { name: bn ? "লগইন" : "Sign in", exact: true }).click();
-  await page.waitForURL((u) => u.pathname === next);
+  // "load" also waits for prefetched routes (the trace sat on the sign-in page until the test
+  // clock ran out, issue 952). The document being parsed is the sign-in having finished.
+  await page.waitForURL((u) => u.pathname === next, { waitUntil: "domcontentloaded" });
 }
 
 const noindex = (page: Page) =>
@@ -567,10 +569,51 @@ test("track-order page links to my orders (signed out: via login)", async ({ pag
   ).toHaveAttribute("href", "/bn/account/orders");
 });
 
+/** Save / set-default / delete: a server-action POST to the address page (issue 952). */
+function addressPost(page: Page) {
+  return page.waitForResponse((res) => {
+    const req = res.request();
+    if (req.method() !== "POST" || !req.headers()["next-action"]) return false;
+    return new URL(res.url()).pathname.endsWith("/account/addresses");
+  });
+}
+
+/**
+ * The address form prevents the native submit and starts the server action after the click
+ * returns, so the click does not wait for the redirect. A 5s expect on the card list then
+ * fails while Save is still disabled and the previous card is the only one (issue 952).
+ * Wait for that POST, and when it leaves the form, for the list document.
+ */
+async function settleAddress(page: Page, act: () => Promise<unknown>, backToList: boolean) {
+  const post = addressPost(page);
+  const listed = backToList
+    ? page.waitForURL((u) => u.pathname.endsWith("/account/addresses") && u.search === "", {
+        waitUntil: "domcontentloaded",
+      })
+    : null;
+  await act();
+  await post;
+  if (listed) await listed;
+}
+
+/**
+ * The add/edit document's `load` event fires before AddressFields has state. Selecting a
+ * division then only changes the DOM: District stays disabled (issue 952).
+ */
+async function whenAddressHydrated(page: Page) {
+  await page.waitForFunction(() => {
+    const el = document.querySelector("main form select[name='address.division']");
+    return !!el && Object.keys(el).some((key) => key.startsWith("__reactFiber"));
+  });
+}
+
 async function fillAddress(page: Page, division: string, district: string, line: string) {
   const form = page.locator("main form").filter({ hasText: "Save Address" });
+  await whenAddressHydrated(page);
   await form.getByLabel("Division").selectOption(division);
-  await form.getByLabel("District").selectOption(district);
+  const districtField = form.getByLabel("District");
+  await expect(districtField).toBeEnabled();
+  await districtField.selectOption(district);
   await form.getByLabel("Upazila / Thana").fill("Sadar");
   await form.getByLabel("Full address").fill(line);
   return form;
@@ -602,8 +645,11 @@ test("address book: add, set default, edit and delete", async ({ page, request }
   await form.getByRole("radio", { name: "Office" }).check();
   // The first address is the default unless the customer says otherwise.
   await expect(form.getByLabel("Use as my default delivery address")).toBeChecked();
-  await form.getByRole("button", { name: "Save Address" }).click();
-  await page.waitForURL((u) => u.pathname === "/account/addresses" && !u.search);
+  await settleAddress(
+    page,
+    () => form.getByRole("button", { name: "Save Address" }).click({ noWaitAfter: true }),
+    true,
+  );
   const cards = main.getByTestId("address-card");
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText("Office");
@@ -624,11 +670,19 @@ test("address book: add, set default, edit and delete", async ({ page, request }
   await main.getByRole("link", { name: "Add new address" }).click();
   await fillAddress(page, "chattogram", "chattogram", "Level 7, Agrabad");
   await expect(form.getByLabel("Use as my default delivery address")).not.toBeChecked();
-  await form.getByRole("button", { name: "Save Address" }).click();
+  await settleAddress(
+    page,
+    () => form.getByRole("button", { name: "Save Address" }).click({ noWaitAfter: true }),
+    true,
+  );
   await expect(cards).toHaveCount(2);
   const second = cards.filter({ hasText: "Level 7, Agrabad" });
   await expect(second).toContainText("Home");
-  await second.getByRole("button", { name: /^Set as default/ }).click();
+  await settleAddress(
+    page,
+    () => second.getByRole("button", { name: /^Set as default/ }).click({ noWaitAfter: true }),
+    false,
+  );
   await expect(second).toContainText("Default");
   // One default at a time, shown first.
   await expect(main.getByText("Default", { exact: true })).toHaveCount(1);
@@ -639,15 +693,23 @@ test("address book: add, set default, edit and delete", async ({ page, request }
   await expect(form.getByLabel("Division")).toHaveValue("chattogram");
   await expect(form.getByLabel("District")).toHaveValue("chattogram");
   await form.getByLabel("Full address").fill("Level 9, Agrabad");
-  await form.getByRole("button", { name: "Save Address" }).click();
-  await page.waitForURL((u) => u.pathname === "/account/addresses" && !u.search);
+  await settleAddress(
+    page,
+    () => form.getByRole("button", { name: "Save Address" }).click({ noWaitAfter: true }),
+    true,
+  );
   await expect(cards.first()).toContainText("Level 9, Agrabad, Sadar, Chattogram");
 
   await page.goto("/account/addresses");
-  await cards
-    .filter({ hasText: "House 12, Road 4" })
-    .getByRole("button", { name: /^Delete address/ })
-    .click();
+  await settleAddress(
+    page,
+    () =>
+      cards
+        .filter({ hasText: "House 12, Road 4" })
+        .getByRole("button", { name: /^Delete address/ })
+        .click({ noWaitAfter: true }),
+    false,
+  );
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText("Level 9, Agrabad");
 });
@@ -767,12 +829,18 @@ test("/bn address book: Bangla labels and place names; another customer's list i
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("ঠিকানার তালিকা");
   await main.getByRole("link", { name: "নতুন ঠিকানা যোগ করুন" }).click();
   const form = main.locator("form").filter({ hasText: "ঠিকানা সেভ করুন" });
+  await whenAddressHydrated(page);
   await form.getByLabel("বিভাগ", { exact: true }).selectOption("chattogram");
-  await form.getByLabel("জেলা", { exact: true }).selectOption("chattogram");
+  const district = form.getByLabel("জেলা", { exact: true });
+  await expect(district).toBeEnabled();
+  await district.selectOption("chattogram");
   await form.getByLabel("উপজেলা / থানা").fill("সদর");
   await form.getByLabel("পূর্ণ ঠিকানা").fill("বাড়ি 12");
-  await form.getByRole("button", { name: "ঠিকানা সেভ করুন" }).click();
-  await page.waitForURL((u) => u.pathname === "/bn/account/addresses" && !u.search);
+  await settleAddress(
+    page,
+    () => form.getByRole("button", { name: "ঠিকানা সেভ করুন" }).click({ noWaitAfter: true }),
+    true,
+  );
   const card = main.getByTestId("address-card");
   await expect(card).toContainText("বাসা");
   await expect(card).toContainText("ডিফল্ট");
@@ -784,6 +852,8 @@ test("/bn address book: Bangla labels and place names; another customer's list i
   await customer(request, other, "Rahim");
   await page.context().clearCookies();
   await signIn(page, other, "/account/addresses");
+  // Count 0 is true of a page that has not rendered yet. The empty heading is the list.
+  await expect(page.getByRole("heading", { name: "No saved addresses yet" })).toBeVisible();
   await expect(page.locator("main").getByTestId("address-card")).toHaveCount(0);
 });
 
