@@ -107,23 +107,32 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
 
 /** Newest products of the first categories of the strip, for the category tabs (issue 143, 881). */
 async function categoryRows(categories: CategoryRecord[], counts: ReadonlyMap<string, number>) {
-  // Only the first CATEGORY_TABS tiles become tabs, so only those are fetched (issue 974).
-  const tops = stripTiles(buildCategoryTree(categories, routing.defaultLocale), counts).slice(
-    0,
-    CATEGORY_TABS,
-  );
-  return Promise.all(
-    tops.map(async (top) => ({
-      id: top.id,
-      products: (
-        await listProducts({
-          categoryIds: descendantIds(categories, top.id),
-          limit: ROW_POOL,
-          order: "-created_at",
-        })
-      ).products,
-    })),
-  );
+  // Only CATEGORY_TABS tiles become tabs, so tiles are fetched that many at a time, in strip
+  // order, until that many rows have a card to show (issue 974). A tile whose products are all
+  // noindex (no photo yet) is skipped as before and the next tile fills its place.
+  const tops = stripTiles(buildCategoryTree(categories, routing.defaultLocale), counts);
+  const rows: { id: string; products: Awaited<ReturnType<typeof listProducts>>["products"] }[] = [];
+  let shown = 0;
+  for (let i = 0; i < tops.length && shown < CATEGORY_TABS;) {
+    const take = CATEGORY_TABS - shown;
+    const batch = await Promise.all(
+      tops.slice(i, i + take).map(async (top) => ({
+        id: top.id,
+        products: (
+          await listProducts({
+            categoryIds: descendantIds(categories, top.id),
+            limit: ROW_POOL,
+            order: "-created_at",
+          })
+        ).products,
+      })),
+    );
+    i += take;
+    rows.push(...batch);
+    // The same test the tabs use below: the row has at least one card.
+    shown += batch.filter((row) => categoryRow(row.products.map(toCardProduct), 1).length).length;
+  }
+  return rows;
 }
 
 // Hero slides and side banners (issue 879): how many of a category's products are read for its
