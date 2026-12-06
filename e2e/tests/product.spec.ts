@@ -187,9 +187,26 @@ test("gallery lightbox opens and closes with Esc", async ({ page }) => {
 });
 
 // Issue 1035: on phones the viewer is the whole screen, not a bottom sheet.
-for (const [path, zoom, close, next, name, count] of [
-  ["", /Click to zoom/, "Close", "Next photo", (n: number) => `photo ${n} of 2`, "of 2"],
-  ["/bn", /বড় করে দেখতে ক্লিক করুন/, "বন্ধ করুন", "পরের ছবি", (n: number) => `ছবি ${n}/2`, "/2"],
+// Issue 1038: from md up the photo fits the dialog, and Left and Right work from any control.
+for (const [path, zoom, close, previous, next, name, count] of [
+  [
+    "",
+    /Click to zoom/,
+    "Close",
+    "Previous photo",
+    "Next photo",
+    (n: number) => `photo ${n} of 2`,
+    "of 2",
+  ],
+  [
+    "/bn",
+    /বড় করে দেখতে ক্লিক করুন/,
+    "বন্ধ করুন",
+    "আগের ছবি",
+    "পরের ছবি",
+    (n: number) => `ছবি ${n}/2`,
+    "/2",
+  ],
 ] as const) {
   test(`photo viewer${path}: full screen on phones, arrows and swipe, focus returns`, async ({
     page,
@@ -227,6 +244,33 @@ for (const [path, zoom, close, next, name, count] of [
       expect(box.height).toBeLessThan(page.viewportSize()!.height);
       expect(arrow.x).toBeGreaterThanOrEqual(photo.x + photo.width);
       await expect(counter).toBeHidden();
+      // Nothing scrolls: the whole photo box and both arrows are inside the dialog and the screen.
+      for (const [width, height] of [
+        [1280, 720],
+        [1440, 900],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        const card = (await dialog.boundingBox())!;
+        expect(
+          await dialog.evaluate((d) => d.scrollHeight - d.clientHeight),
+          `${width} x ${height}`,
+        ).toBeLessThanOrEqual(0);
+        expect(card.y).toBeGreaterThanOrEqual(0);
+        expect(card.y + card.height).toBeLessThanOrEqual(height);
+        for (const part of [
+          dialog.locator("img"),
+          dialog.getByRole("button", { name: previous }),
+          dialog.getByRole("button", { name: next }),
+          closeBtn,
+        ]) {
+          const b = (await part.boundingBox())!;
+          expect(b.x).toBeGreaterThanOrEqual(card.x);
+          expect(b.y).toBeGreaterThanOrEqual(card.y);
+          expect(b.x + b.width).toBeLessThanOrEqual(card.x + card.width);
+          expect(b.y + b.height).toBeLessThanOrEqual(card.y + card.height);
+        }
+        await expect(dialog.locator("img")).toHaveCSS("object-fit", "contain");
+      }
     }
     await dialog.getByRole("button", { name: next }).click();
     await shows(2);
@@ -251,6 +295,12 @@ for (const [path, zoom, close, next, name, count] of [
     await expect(stage).toBeFocused();
     // Opened from the keyboard: focus starts on the close button, which closes and hands it back.
     await page.keyboard.press("Enter");
+    await shows(1);
+    await expect(closeBtn).toBeFocused();
+    // Left and Right change the photo from the close button too, and focus stays on it.
+    await page.keyboard.press("ArrowRight");
+    await shows(2);
+    await page.keyboard.press("ArrowLeft");
     await shows(1);
     await expect(closeBtn).toBeFocused();
     await closeBtn.click();

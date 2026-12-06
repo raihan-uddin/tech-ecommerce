@@ -67,6 +67,8 @@ describe("Modal fullscreen (issue 1035)", () => {
     expect(dialog).not.toHaveClass("rounded-t-modal");
     expect(dialog).not.toHaveClass("max-h-9/10");
     expect(dialog.className).toContain("safe-area-inset-bottom");
+    // Issue 1038: from md up the content may shrink to the card instead of the card scrolling.
+    expect(full.baseElement.querySelector("img")!.parentElement).toHaveClass("md:min-h-0");
     full.unmount();
     view(false);
     expect(screen.getByRole("dialog")).toHaveClass("max-h-9/10", "rounded-t-modal");

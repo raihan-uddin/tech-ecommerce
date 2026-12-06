@@ -68,7 +68,17 @@ export function Gallery({
   const src = images[current]!;
 
   return (
-    <section aria-label={labels.region} className={cx("flex min-w-0 flex-col gap-3.5", className)}>
+    <section
+      aria-label={labels.region}
+      className={cx("flex min-w-0 flex-col gap-3.5", className)}
+      // The viewer is a portal, but its key presses bubble here through React: Left and Right
+      // change the photo from anywhere inside it (close button, title, arrows).
+      onKeyDown={(e) => {
+        if (!open) return;
+        if (e.key === "ArrowRight") go(1);
+        if (e.key === "ArrowLeft") go(-1);
+      }}
+    >
       <button
         type="button"
         onClick={(e) => {
@@ -195,11 +205,8 @@ export function Gallery({
         className="md:max-w-page"
       >
         <div
-          className="relative flex touch-pan-y items-center gap-2"
-          onKeyDown={(e) => {
-            if (e.key === "ArrowRight") go(1);
-            if (e.key === "ArrowLeft") go(-1);
-          }}
+          // md and up: the row is as tall as the dialog has room for, and the photo fits inside.
+          className="relative flex touch-pan-y items-center gap-2 md:min-h-0"
           // Touch and pen: a sideways swipe shows the next or previous photo.
           onPointerDown={(e) => {
             drag.current = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY };
@@ -233,7 +240,7 @@ export function Gallery({
             sizes="(min-width: 80rem) min(1400px, 90vw), 100vw"
             unoptimized={svg(src)}
             draggable={false}
-            className="aspect-101/85 min-w-0 flex-1 object-contain"
+            className="aspect-101/85 min-w-0 flex-1 object-contain md:min-h-0 md:self-stretch"
           />
           {total > 1 ? (
             <button
