@@ -1,16 +1,16 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError, Modules } from "@medusajs/framework/utils";
+import { categoryPricesUpdatedAt } from "../../../../../lib/category-prices-updated";
 import { ATTRIBUTE_MODULE } from "../../../../../modules/attribute";
 import type AttributeModuleService from "../../../../../modules/attribute/service";
 
 type Option = { value: string; label?: { en?: string; bn?: string } };
 
 /**
- * GET /store/categories/:handle/facets (#155, modules-and-apis §1.3): the category's spec facet
- * definitions in facet order: key (= Meilisearch `attrs.<key>`), label `{en, bn}`, type, unit,
- * display (checkbox | range) and, for enum types, the options with their labels. Counts come
- * from Meilisearch. Brand, price and availability facets are the same for every category and
- * are not listed here.
+ * GET /store/categories/:handle/facets (#155, #976, modules-and-apis §1.3): the category's spec
+ * facet definitions in facet order plus `prices_updated_at` (max `price.updated_at` across
+ * published variants in the category and its sub-categories, or null). Counts come from
+ * Meilisearch. Brand, price and availability facets are generic and not listed here.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const [category] = await req.scope
@@ -21,12 +21,15 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     );
   if (!category) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Category not found");
 
-  const rows = await req.scope
-    .resolve<AttributeModuleService>(ATTRIBUTE_MODULE)
-    .listCategoryAttributes(
-      { category_id: category.id, is_facet: true },
-      { relations: ["attribute"], order: { rank: "ASC" } },
-    );
+  const [rows, prices_updated_at] = await Promise.all([
+    req.scope
+      .resolve<AttributeModuleService>(ATTRIBUTE_MODULE)
+      .listCategoryAttributes(
+        { category_id: category.id, is_facet: true },
+        { relations: ["attribute"], order: { rank: "ASC" } },
+      ),
+    categoryPricesUpdatedAt(req.scope, category.id),
+  ]);
   const facets = rows.map((r) => {
     const a = r.attribute;
     return {
@@ -40,5 +43,9 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         : null,
     };
   });
-  res.json({ category: { id: category.id, handle: category.handle }, facets });
+  res.json({
+    category: { id: category.id, handle: category.handle },
+    facets,
+    prices_updated_at,
+  });
 }

@@ -48,6 +48,58 @@ export function categoryIntro(c: CategoryRecord, locale: Locale): string {
   return typeof text === "string" ? text.trim() : "";
 }
 
+/**
+ * Short plain-text note for the category header chip (issue 976): metadata `note` in English,
+ * `note_bn` in Bangla. Nothing when not set for `locale` (never falls back to the other language).
+ */
+export function categoryNote(c: CategoryRecord, locale: Locale): string {
+  const text = locale === "bn" ? c.metadata?.note_bn : c.metadata?.note;
+  return typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
+}
+
+/** Hide "Prices updated …" once the last change is older than 30 days (issue 976). */
+export const PRICES_UPDATED_MAX_DAYS = 30;
+
+export type PricesUpdatedBucket =
+  { kind: "today" } | { kind: "yesterday" } | { kind: "days"; days: number };
+
+const DHAKA_TZ = "Asia/Dhaka";
+const MS_PER_DAY = 86_400_000;
+const CLOCK_SKEW_MS = 3_600_000;
+
+function calendarDayNumber(date: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const year = Number(parts.find((p) => p.type === "year")?.value);
+  const month = Number(parts.find((p) => p.type === "month")?.value);
+  const day = Number(parts.find((p) => p.type === "day")?.value);
+  return Math.floor(Date.UTC(year, month - 1, day) / MS_PER_DAY);
+}
+
+/**
+ * Relative-day bucket for the "Prices updated …" pill, using calendar days in Bangladesh time
+ * (Asia/Dhaka). Returns null when unknown, invalid, in the future, or older than 30 days.
+ */
+export function pricesUpdatedBucket(
+  iso: string | null | undefined,
+  now: Date = new Date(),
+  timeZone: string = DHAKA_TZ,
+): PricesUpdatedBucket | null {
+  if (!iso) return null;
+  const updated = new Date(iso);
+  if (Number.isNaN(updated.getTime())) return null;
+  if (updated.getTime() - now.getTime() > CLOCK_SKEW_MS) return null;
+  const diff = calendarDayNumber(now, timeZone) - calendarDayNumber(updated, timeZone);
+  if (diff <= 0) return { kind: "today" };
+  if (diff === 1) return { kind: "yesterday" };
+  if (diff > PRICES_UPDATED_MAX_DAYS) return null;
+  return { kind: "days", days: diff };
+}
+
 /** Two-level menu tree. Children whose parent is missing are dropped (they have no URL). */
 export function buildCategoryTree(all: readonly CategoryRecord[], locale: Locale): CategoryNode[] {
   const node = (c: CategoryRecord, path: string): CategoryNode => ({

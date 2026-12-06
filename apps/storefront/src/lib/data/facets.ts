@@ -44,16 +44,36 @@ export async function listBrands(): Promise<Brand[]> {
   }
 }
 
-/** The category's facet attributes in display order; [] until the route exists. */
-export async function getCategoryFacets(handle: string): Promise<FacetDefinition[]> {
+export interface CategoryMeta {
+  facets: FacetDefinition[];
+  /** Latest real variant price `updated_at` across the category and its sub-categories, or null. */
+  pricesUpdatedAt: string | null;
+}
+
+/**
+ * The category's facet attributes in display order plus its real latest price-change timestamp
+ * (issue 976). Tagged with `listing` so price updates revalidate the static category page.
+ */
+export async function getCategoryMeta(handle: string): Promise<CategoryMeta> {
   try {
-    const res = await storeGet<{ category: string; facets: FacetDefinition[] }>(
-      `/store/categories/${encodeURIComponent(handle)}/facets`,
-      { tags: [tags.category(handle)] },
-    );
-    return res?.facets ?? [];
+    const res = await storeGet<{
+      category: unknown;
+      facets: FacetDefinition[];
+      prices_updated_at?: string | null;
+    }>(`/store/categories/${encodeURIComponent(handle)}/facets`, {
+      tags: [tags.listing, tags.category(handle)],
+    });
+    return {
+      facets: res?.facets ?? [],
+      pricesUpdatedAt: typeof res?.prices_updated_at === "string" ? res.prices_updated_at : null,
+    };
   } catch (err) {
-    if (err instanceof MedusaUnavailableError) return [];
+    if (err instanceof MedusaUnavailableError) return { facets: [], pricesUpdatedAt: null };
     throw err;
   }
+}
+
+/** The category's facet attributes in display order; [] until the route exists. */
+export async function getCategoryFacets(handle: string): Promise<FacetDefinition[]> {
+  return (await getCategoryMeta(handle)).facets;
 }

@@ -1,7 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
-import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { createProductsWorkflow, updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -446,6 +446,7 @@ medusaIntegrationTestRunner({
               options: null,
             },
           ],
+          prices_updated_at: expect.any(String),
         });
         // A category without attributes: empty list (brand, price, stock facets are generic).
         expect((await api.get("/store/categories/cctv/facets", { headers })).data.facets).toEqual(
@@ -460,6 +461,84 @@ medusaIntegrationTestRunner({
           validateStatus: () => true,
         });
         expect(noKey.status).toBe(400);
+      });
+
+      it("GET /store/categories/:handle/facets: prices_updated_at comes from real variant price.updated_at across sub-categories (issue 976)", async () => {
+        const container = getContainer();
+        const headers = { "x-publishable-api-key": seeded.publishableKey };
+        const query = container.resolve(ContainerRegistrationKeys.QUERY);
+
+        const variantPriceUpdatedAt = async () => {
+          const { data } = await query.graph({
+            entity: "product_variant",
+            fields: ["id", "prices.updated_at"],
+            filters: { id: variantId },
+          });
+          const rows = data as { prices?: { updated_at?: string | Date }[] }[];
+          const ts = rows[0]?.prices?.[0]?.updated_at;
+          return ts ? new Date(ts).toISOString() : null;
+        };
+
+        const initial = await variantPriceUpdatedAt();
+        expect(initial).toEqual(expect.any(String));
+
+        // Both the leaf category and its parent report the exact real price.updated_at.
+        const leafRes = await api.get("/store/categories/ip-camera/facets", { headers });
+        const rootRes = await api.get("/store/categories/cctv/facets", { headers });
+        expect(leafRes.data.prices_updated_at).toBe(initial);
+        expect(rootRes.data.prices_updated_at).toBe(initial);
+
+        // An empty category (or one with only a draft product) returns null.
+        const [emptyCat] = await container
+          .resolve(Modules.PRODUCT)
+          .createProductCategories([{ name: "Empty", handle: "empty-cat", is_active: true }]);
+        expect(
+          (await api.get("/store/categories/empty-cat/facets", { headers })).data.prices_updated_at,
+        ).toBeNull();
+
+        await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Draft Camera",
+                handle: "draft-camera",
+                status: ProductStatus.DRAFT,
+                category_ids: [emptyCat!.id],
+                options: [{ title: "Default", values: ["Default"] }],
+                sales_channels: [{ id: seeded.salesChannelId }],
+                variants: [
+                  {
+                    title: "Default",
+                    sku: "DRAFT-1",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 9999 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        expect(
+          (await api.get("/store/categories/empty-cat/facets", { headers })).data.prices_updated_at,
+        ).toBeNull();
+
+        // Updating the published variant's price advances prices_updated_at on both leaf and parent.
+        await new Promise((r) => setTimeout(r, 30));
+        await updateProductVariantsWorkflow(container).run({
+          input: {
+            selector: { id: variantId },
+            update: { prices: [{ currency_code: "bdt", amount: 5400 }] },
+          },
+        });
+        const updated = await variantPriceUpdatedAt();
+        expect(updated).not.toBe(initial);
+        expect(new Date(updated!).getTime()).toBeGreaterThan(new Date(initial!).getTime());
+
+        const leafAfter = await api.get("/store/categories/ip-camera/facets", { headers });
+        const rootAfter = await api.get("/store/categories/cctv/facets", { headers });
+        expect(leafAfter.data.prices_updated_at).toBe(updated);
+        expect(rootAfter.data.prices_updated_at).toBe(updated);
       });
 
       it("sync step (brand edits) and the nightly job keep the index current", async () => {

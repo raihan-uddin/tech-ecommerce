@@ -43,9 +43,10 @@ export function CategorySupplement({
       ) : null}
       {prices ? (
         <section
+          id="category-prices"
           aria-labelledby="category-prices-heading"
           data-testid="category-prices"
-          className="rounded-card border border-line-default bg-surface-card"
+          className="scroll-mt-6 rounded-card border border-line-default bg-surface-card"
         >
           <h2 id="category-prices-heading" className="px-6 py-4 text-h3 text-fg-primary">
             {prices.heading}

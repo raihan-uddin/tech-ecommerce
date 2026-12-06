@@ -247,7 +247,11 @@
     "emptyFiltered": "কোনো পণ্য মেলেনি। সব পণ্য দেখতে ফিল্টার মুছে দিন।",
     "priceHeading": "{category}-এর দামের তালিকা",
     "viewAllPrices": "সব {n}টি পণ্য দেখুন",
-    "faqHeading": "{category} নিয়ে প্রশ্ন"
+    "faqHeading": "{category} নিয়ে প্রশ্ন",
+    "pricesUpdatedToday": "আজ দাম আপডেট হয়েছে",
+    "pricesUpdatedYesterday": "গতকাল দাম আপডেট হয়েছে",
+    "pricesUpdatedDaysAgo": "{n} দিন আগে দাম আপডেট হয়েছে",
+    "seePriceList": "সম্পূর্ণ দামের তালিকা দেখুন"
   },
   "days": {
     "mon": "সোমবার",

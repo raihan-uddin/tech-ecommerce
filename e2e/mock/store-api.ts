@@ -171,11 +171,27 @@ createServer((req, res) => {
       return;
     }
   }
-  // Facet definitions (§1.3): 404 for categories without spec facets in the mock.
+  // Facet definitions (§1.3) + real latest price update timestamp (issue 976).
   const facetsFor = /^\/store\/categories\/([^/]+)\/facets$/.exec(url.pathname);
   if (facetsFor) {
-    const facets = categoryFacets[decodeURIComponent(facetsFor[1]!)];
-    if (facets) return json(res, 200, { category: facetsFor[1], facets });
+    const handle = decodeURIComponent(facetsFor[1]!);
+    const cat = categories.find((c) => c.handle === handle);
+    if (cat) {
+      const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+      const updatedByHandle: Record<string, string | null> = {
+        "cctv-camera": daysAgo(0),
+        "ip-camera": daysAgo(0),
+        recorder: daysAgo(3),
+        nvr: daysAgo(3),
+        accessories: daysAgo(45),
+        "cable-connectors": daysAgo(45),
+      };
+      return json(res, 200, {
+        category: { id: cat.id, handle: cat.handle },
+        facets: categoryFacets[handle] ?? [],
+        prices_updated_at: updatedByHandle[handle] ?? null,
+      });
+    }
   }
   // Carts, shipping options, payment sessions, complete and orders (carts.ts).
   if (handleCarts(req, res, url)) return;
