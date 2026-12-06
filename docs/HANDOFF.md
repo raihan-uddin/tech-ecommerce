@@ -1,22 +1,35 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 6 Dec 2026, afternoon. Read this first in any new session. **Start with §0-pm**, then §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+**Last updated:** 6 Dec 2026, evening. Read this first in any new session. **Start with §0-pm**, then §0, §0b (the 4 Dec launch-code handover) and the linked docs.
 
-## 0-pm. Update, 6 Dec 2026 (afternoon)
+## 0-pm. Update, 6 Dec 2026 (afternoon and evening)
 
-**Merged 6 Dec:** #1006 (category SEO text, price table, FAQ; per-metre rows show "per metre"), #1018 (CI runs the index-backed e2e: a second storefront on :3001 with the mock Meilisearch runs `facets card-actions quick-view`), #1021 (card Notify me / Call now; none for discontinued models), #1019 (free delivery, see below), #1024 (index cards: key specs, warranty, `variant_id`, `has_options`).
+**Merged 6 Dec (24 PRs):**
+- Catalogue: #1006 (category SEO text, price table, FAQ; per-metre rows show "per metre"), #1034 (home fetches category rows 5 at a time until 5 tabs have cards).
+- Search index: #1018 (CI runs the index-backed e2e: a second storefront on :3001 with the mock Meilisearch runs `facets card-actions quick-view`), #1024 (key specs, warranty, `variant_id`, `has_options`), #1030 (former price and `needs_photo`; prices are **Medusa's calculated prices** for the store's default region, never a hand-written price-list rule).
+- Cards and product page: #1021 (Notify me / Call now; none for discontinued models), #1033 (focus ring on the title link only; phone radius follows the theme), #1023 (desktop sticky bar for out-of-stock and call-for-price), #1037 (phone photo viewer full screen with swipe; `Modal` has a `fullscreen` prop).
+- Cart and checkout: #1019 (free delivery, see below), #1036 (drawer and phone-cart free-delivery strip), #1025 (cart row "Goes well with your cart": left column like Figma 198:6827, noindex excluded, one cached query per cart category, Suspense), #1031 (request form focus).
+- Other: #1020 (consent decline clears `tn_recent`), #1027 (/bn prefetch loop: `experimental.optimisticRouting: false` in next.config, a Next.js 16.5 bug), #1032 (hero photo 160 px between lg and xl), #1022 (store locator `/stores` and showroom page, one showroom from business settings, no map), plus handover docs.
 
-**After deploy, in this order:** `search:reindex` (the index document gained `discontinued`, `key_specs`, `warranty_months`, `variant_id`, `has_options`; old documents render as before until then), then enter the free-delivery amount in admin. Production must set `MEILISEARCH_HOST` and `MEILISEARCH_SEARCH_KEY` (deploy runbook).
+**After deploy, in this order:** `search:reindex` (the index document gained `discontinued`, `key_specs`, `warranty_months`, `variant_id`, `has_options`, `compare_at`, `needs_photo`; old documents render as before until then; time the first full reindex on staging), then enter the free-delivery amount in admin. Production must set `MEILISEARCH_HOST` and `MEILISEARCH_SEARCH_KEY` (deploy runbook). A sale that starts or ends by date reaches listing cards at the nightly reindex (03:00 Dhaka); product page and checkout are always current.
 
 **Owner decisions, 6 Dec:**
-- **One source of truth.** The owner rejected keeping a value in two places (free delivery was first stored as a setting *and* a price rule). Design so the shop's promise is derived from what checkout actually does.
+- **One source of truth.** The owner rejected keeping a value in two places (free delivery was first stored as a setting *and* a price rule). Design so the shop's promise is derived from what checkout actually does. The same rule made #1030 use Medusa's own price calculation.
 - Free delivery is optional and configurable; nothing is seeded for any client.
+- **Agents use Fable** (owner, 6 Dec: "use fable5"), for building and reviewing.
+- **Figma fix, F-15 free-delivery strip:** background, text and bar were all `status/success`, so only the emoji showed. Figma now has a **"Free-delivery strip" component** (node 357:24037, beside F-15) with states **Progress** ("Just ৳1,800 more and delivery is FREE") and **Unlocked** ("🎉 You've unlocked FREE delivery!"); F-15 uses the Unlocked instance. Tints sit on separate layers with layer opacity, because a variable-bound paint's opacity is dropped inside instances.
+- The lead (not Grok) fixed Grok's #1022 and #1025 after review, on the owner's request.
 
-**In flight (6 Dec afternoon):**
-- Lead agents: #1026 (index: compare-at price + needs_photo), #989 (request form focus).
-- Antigravity (briefs relayed by the owner), in order: #968 (/bn sub-category prefetch loop, launch risk), #998, #906 part 1 (desktop sticky buy bar only), #1028 (drawer/phone-cart free-delivery strip, split out of closed #910). Ports 3190/9190 and 3195/9195.
-- Grok, in order: #932 (store locator), #912 (cart cross-sell row only, heading "Goes well with your cart", no "Frequently bought"), #972 (hero at 1024). Port 3110/9110.
+**Open questions for the owner:** keep the cart cross-sell row on phones (Figma M07 does not draw it; currently shown, 2 columns at 390)?
+
+**Follow-ups:** #1038 (desktop photo viewer scrolls at 1440x900; arrow keys only on the photo row: lead agent working), #858 (native Bangla check now also covers the free-delivery line and three store-locator labels), #981 (real iPhone: also the full-screen viewer's safe area).
+
+**In flight (6 Dec evening):**
+- Lead agent: #1038.
+- Antigravity (briefs relayed by the owner): #852 part 1 (automatic 301 on slug change, one hop, lowercase). Ports 3195/9195.
+- Grok: #952 (flaky e2e: address book, checkout double click, category mobile sheet; root causes, not timeouts). Ports 3110/9110.
 - Grok has no Figma access by default: give it the Figma MCP (`https://mcp.figma.com/mcp`, or the desktop app's local server), a read-only REST token kept in an env var only (repo is public), or a reference pack exported by the lead.
+- Merge helper: `merge-green.sh <PR…>` in the lead's scratchpad merges reviewed PRs as their checks turn green (stops on failure or conflict). Recreate it if gone.
 
 ## 0. Handover, 6 Dec 2026 (morning)
 
