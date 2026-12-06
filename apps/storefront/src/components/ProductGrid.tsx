@@ -140,7 +140,8 @@ function ProductItem({
                     variant="secondary"
                     block
                     aria-label={t("notifyMeFor", { title: p.title })}
-                    className="tap-target max-md:min-h-10!"
+                    // 40 px with its border, as Add to Cart (Figma draws the border inside).
+                    className="tap-target py-2.25! max-md:min-h-10!"
                   >
                     {t("notifyMe")}
                   </ButtonLink>
@@ -155,7 +156,7 @@ function ProductItem({
                       block
                       icon={<IconPhone size={16} />}
                       aria-label={t("callNowFor", { title: p.title })}
-                      className="tap-target max-md:min-h-10!"
+                      className="tap-target py-2.25! max-md:min-h-10!"
                     >
                       {t("callNow")}
                     </ButtonLink>

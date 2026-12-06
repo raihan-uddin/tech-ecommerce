@@ -356,7 +356,10 @@ test("product cards: price, stock line and action line up across each row", asyn
               };
             }),
           );
-        expect(cards.every((c) => c.action !== null), `${path} at ${width}, tab ${i}`).toBe(true);
+        expect(
+          cards.every((c) => c.action !== null),
+          `${path} at ${width}, tab ${i}`,
+        ).toBe(true);
         for (const row of new Set(cards.map((c) => c.row))) {
           const inRow = cards.filter((c) => c.row === row);
           for (const key of ["price", "stock", "action"] as const) {

@@ -380,7 +380,6 @@ export function OutOfStockPanel({
   useEffect(() => {
     if (notify && window.location.hash === "#notify") showNotify();
     // Once, on arrival.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <>
