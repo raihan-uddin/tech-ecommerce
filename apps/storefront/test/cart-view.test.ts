@@ -1,6 +1,11 @@
 import type { HttpTypes } from "@medusajs/types";
 import { describe, expect, it } from "vitest";
-import { isFreeDelivery, lineStockIssue, toCartView } from "../src/lib/cart-view.ts";
+import {
+  freeDeliveryProgress,
+  isFreeDelivery,
+  lineStockIssue,
+  toCartView,
+} from "../src/lib/cart-view.ts";
 
 const line = (over: Partial<HttpTypes.StoreCartLineItem>) =>
   ({
@@ -30,6 +35,52 @@ describe("isFreeDelivery (issue 964)", () => {
     expect(isFreeDelivery(4999, 5000)).toBe(false);
     expect(isFreeDelivery(5000, 5000)).toBe(true);
     expect(isFreeDelivery(8500, 5000)).toBe(true);
+  });
+});
+
+describe("freeDeliveryProgress (issue 1028)", () => {
+  it("returns null when the shop has no positive threshold", () => {
+    expect(freeDeliveryProgress(3200, undefined)).toBeNull();
+    expect(freeDeliveryProgress(3200, null)).toBeNull();
+    expect(freeDeliveryProgress(3200, 0)).toBeNull();
+    expect(freeDeliveryProgress(3200, -500)).toBeNull();
+  });
+
+  it("computes remaining taka and capped percentage below the threshold", () => {
+    expect(freeDeliveryProgress(0, 5000)).toEqual({
+      threshold: 5000,
+      unlocked: false,
+      remaining: 5000,
+      percent: 0,
+    });
+    expect(freeDeliveryProgress(3200, 5000)).toEqual({
+      threshold: 5000,
+      unlocked: false,
+      remaining: 1800,
+      percent: 64,
+    });
+    // Still below the threshold: bar stays under 100% even when rounding would hit 100.
+    expect(freeDeliveryProgress(4999, 5000)).toEqual({
+      threshold: 5000,
+      unlocked: false,
+      remaining: 1,
+      percent: 99,
+    });
+  });
+
+  it("returns unlocked with 0 remaining and 100% fill at or above the threshold", () => {
+    expect(freeDeliveryProgress(5000, 5000)).toEqual({
+      threshold: 5000,
+      unlocked: true,
+      remaining: 0,
+      percent: 100,
+    });
+    expect(freeDeliveryProgress(8500, 5000)).toEqual({
+      threshold: 5000,
+      unlocked: true,
+      remaining: 0,
+      percent: 100,
+    });
   });
 });
 

@@ -172,6 +172,8 @@ export function Modal({
 export interface DrawerProps extends DialogBaseProps {
   /** Edge it slides from: right for the cart, left for the mobile menu. */
   side?: "left" | "right";
+  /** Optional full-width strip rendered directly below the header and above the scrollable body. */
+  banner?: ReactNode;
 }
 
 /** Side drawer for the cart and the mobile menu. Same behaviour as Modal. Client component. */
@@ -180,6 +182,7 @@ export function Drawer({
   onClose,
   title,
   closeLabel,
+  banner,
   children,
   footer,
   initialFocus,
@@ -220,6 +223,7 @@ export function Drawer({
             drawer
           />
         </div>
+        {banner}
         <div className="flex-1 overflow-y-auto p-6">{children}</div>
         {footer ? <div className="border-t border-line-default p-6">{footer}</div> : null}
       </div>

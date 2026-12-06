@@ -38,6 +38,36 @@ export function isFreeDelivery(subtotal: number, freeOver: unknown): boolean {
   return typeof freeOver === "number" && freeOver > 0 && subtotal >= freeOver;
 }
 
+export interface FreeDeliveryProgress {
+  /** Shop's free-delivery threshold in taka (always > 0). */
+  threshold: number;
+  /** True when `isFreeDelivery(subtotal, threshold)` is true. */
+  unlocked: boolean;
+  /** Taka still needed to reach `threshold`; 0 when unlocked. */
+  remaining: number;
+  /** Clamped 0–100 bar fill percentage (stays at most 99 while still below the threshold). */
+  percent: number;
+}
+
+/**
+ * Progress towards free home delivery (issue 1028), or null when the shop has no threshold.
+ * Delegates the threshold check to `isFreeDelivery` so the drawer, cart page and checkout agree.
+ */
+export function freeDeliveryProgress(
+  subtotal: number,
+  freeOver: unknown,
+): FreeDeliveryProgress | null {
+  if (typeof freeOver !== "number" || freeOver <= 0) return null;
+  const unlocked = isFreeDelivery(subtotal, freeOver);
+  const clamped = Math.max(0, subtotal);
+  return {
+    threshold: freeOver,
+    unlocked,
+    remaining: unlocked ? 0 : Math.max(0, freeOver - clamped),
+    percent: unlocked ? 100 : Math.min(99, Math.round((clamped / freeOver) * 100)),
+  };
+}
+
 /** Why a cart line cannot be ordered as it is: nothing left, or fewer left than the line asks. */
 export type LineStockIssue = { kind: "out" } | { kind: "short"; left: number };
 

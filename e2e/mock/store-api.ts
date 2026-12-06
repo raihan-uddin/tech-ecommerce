@@ -25,6 +25,13 @@ const stockNow = new Map<string, { stock_state: string; low_stock_qty?: number }
  */
 let themeNow: unknown = null;
 
+/**
+ * Test hook (free-delivery-off.spec.ts): override `delivery.free_over` in storefront settings
+ * (issue 1028). POST /__mock/delivery with `{ free_over: number | null }`; an empty body goes back
+ * to the fixture default (৳5,000). The storefront shows it after its `settings` tag is revalidated.
+ */
+let freeOverNow: number | null | undefined = undefined;
+
 function json(res: import("node:http").ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
@@ -91,7 +98,29 @@ createServer((req, res) => {
     case "/store/settings/business":
       return json(res, 200, { business: settings });
     case "/store/settings/storefront":
-      return json(res, 200, { storefront: { ...storefront, theme: themeNow } });
+      return json(res, 200, {
+        storefront: {
+          ...storefront,
+          delivery:
+            freeOverNow === undefined
+              ? storefront.delivery
+              : { ...storefront.delivery, free_over: freeOverNow },
+          theme: themeNow,
+        },
+      });
+    case "/__mock/delivery": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        if (!raw) freeOverNow = undefined;
+        else {
+          const body = JSON.parse(raw) as { free_over?: number | null };
+          freeOverNow = body.free_over ?? null;
+        }
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
     case "/__mock/theme": {
       let raw = "";
       req.on("data", (c) => (raw += c));

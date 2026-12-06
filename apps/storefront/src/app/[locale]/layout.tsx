@@ -46,6 +46,9 @@ const CART_DRAWER_KEYS = [
   "drawerTitle",
   "emptyTitle",
   "error",
+  "freeDeliveryProgress",
+  "freeDeliveryRemaining",
+  "freeDeliveryUnlocked",
   "increase",
   "quantity",
   "quantityOf",
@@ -228,7 +231,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             }}
           >
             <ToastProvider regionLabel={t("notifications")} closeLabel={t("dismiss")}>
-              <CartDrawerHost />
+              <CartDrawerHost freeOver={storefront?.delivery?.free_over ?? null} />
               <Header
                 locale={locale}
                 t={tHeader}

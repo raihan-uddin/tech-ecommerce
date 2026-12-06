@@ -24,6 +24,7 @@ import { CheckoutLink } from "../../../components/cart/CartPending.tsx";
 import { CartSummarySync } from "../../../components/cart/CartSummarySync.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
+import { FreeDeliveryStrip } from "../../../components/cart/FreeDeliveryStrip.tsx";
 import { getCart } from "../../../lib/cart.ts";
 import { isFreeDelivery, lineStockIssue, toCartView } from "../../../lib/cart-view.ts";
 import { href } from "../../../lib/catalog/categories.ts";
@@ -145,6 +146,17 @@ export default async function CartPage({ params, searchParams }: Props) {
           {t("mobileTitle", { n: cart.count })}
         </h1>
       </div>
+      <FreeDeliveryStrip
+        variant="card"
+        subtotal={cart.subtotal}
+        freeOver={storefront?.delivery?.free_over}
+        labels={{
+          remaining: (amount) => t("freeDeliveryRemaining", { amount }),
+          unlocked: t("freeDeliveryUnlocked"),
+          progressLabel: t("freeDeliveryProgress"),
+        }}
+        className="md:hidden"
+      />
       <div className="hidden md:block">
         <CheckoutSteps
           label={t("steps")}

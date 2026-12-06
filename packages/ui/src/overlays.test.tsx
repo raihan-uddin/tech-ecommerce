@@ -93,6 +93,24 @@ describe("Drawer header (F-15 252:45155)", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("renders an optional banner between the header and body", () => {
+    render(
+      <Drawer
+        open
+        onClose={() => {}}
+        title="Your cart (1)"
+        closeLabel="Close"
+        banner={<div data-testid="drawer-banner">Free delivery</div>}
+      >
+        <p>Items</p>
+      </Drawer>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Your cart (1)" });
+    const banner = screen.getByTestId("drawer-banner");
+    expect(dialog.contains(banner)).toBe(true);
+    expect(banner.parentElement).toBe(dialog);
+  });
+
   it("the modal keeps its own close button", () => {
     render(
       <Modal open onClose={() => {}} title="Request" closeLabel="Close">

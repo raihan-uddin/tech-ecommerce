@@ -4,6 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
 const THEME = /theme\.spec\.ts$/;
+const FREE_DELIVERY_OFF = /free-delivery-off\.spec\.ts$/;
+const SHOP_SETTINGS = [THEME, FREE_DELIVERY_OFF];
 
 export default defineConfig({
   testDir: "./tests",
@@ -28,12 +30,12 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
-      testIgnore: THEME,
+      testIgnore: SHOP_SETTINGS,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
       name: "mobile",
-      testIgnore: THEME,
+      testIgnore: SHOP_SETTINGS,
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
     },
     // Theme & Layout changes the look of the whole shop, so it runs alone once the rest is done.
@@ -41,6 +43,13 @@ export default defineConfig({
       name: "theme",
       testMatch: THEME,
       dependencies: ["desktop", "mobile"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    // Free-delivery off mutates shop-wide delivery settings, so it runs alone after theme.
+    {
+      name: "free-delivery-off",
+      testMatch: FREE_DELIVERY_OFF,
+      dependencies: ["theme"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],
