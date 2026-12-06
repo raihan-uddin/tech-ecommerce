@@ -141,12 +141,17 @@ function RequestForm({
   const err = useErrorText();
   const [state, action, pending] = useActionState(requestProduct, IDLE);
   const sent = state.status === "sent";
+  // The form (and its focused submit button) is removed when sent: hand focus to Keep shopping.
+  const sentPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (sent) sentPanel.current?.querySelector("button")?.focus();
+  }, [sent]);
   return (
     <>
       {/* Always there, so the result is announced when it arrives. */}
       <div role="status">
         {sent ? (
-          <div className="flex flex-col items-center gap-2.5 py-4 text-center">
+          <div ref={sentPanel} className="flex flex-col items-center gap-2.5 py-4 text-center">
             <span className="inline-flex size-12 items-center justify-center rounded-full bg-status-success-soft text-status-success-text">
               <IconCheck size={24} />
             </span>
