@@ -19,3 +19,10 @@
     overflow: hidden;
   }
 }
+
+/* The checkout address block is in the first HTML, with the `hidden` utility until Home
+   delivery is chosen. The radio is a real input, so this shows the block before React
+   hydrates and a division picked in that gap is still in the DOM (issue 1044). */
+#checkout-form:has(input[name="method"][value="delivery"]:checked) .checkout-address {
+  display: block;
+}

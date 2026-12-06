@@ -70,6 +70,33 @@ export async function signIn(page: Page, phone: string, next: string) {
   await page.waitForURL((u) => u.pathname === next);
 }
 
+/**
+ * Stall script responses until `release`. The document still renders, so a shopper can change a
+ * server-rendered control before React hydrates (issue 1044). Call `release` when that choice is
+ * made; a second call does nothing.
+ */
+export async function holdScripts(page: Page): Promise<() => void> {
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  let opened = false;
+  const release = () => {
+    if (opened) return;
+    opened = true;
+    open();
+  };
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    const script =
+      req.resourceType() === "script" ||
+      /\/_next\/static\/chunks\/[^?]*\.js(?:\?|$)/.test(req.url());
+    if (script) await gate;
+    await route.continue();
+  });
+  return release;
+}
+
 // axe-core, run inside the page (page.evaluate is not subject to the site's CSP).
 const axeSource = readFileSync(
   createRequire(import.meta.url).resolve("axe-core/axe.min.js"),

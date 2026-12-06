@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { accountGreeting, axeViolations } from "./helpers.ts";
+import { accountGreeting, axeViolations, holdScripts } from "./helpers.ts";
 
 // The account area (#220-#224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my orders
 // (tabs, search, pages), order detail with the shipment timeline, address book, profile and
@@ -596,20 +596,8 @@ async function settleAddress(page: Page, act: () => Promise<unknown>, backToList
   if (listed) await listed;
 }
 
-/**
- * The add/edit document's `load` event fires before AddressFields has state. Selecting a
- * division then only changes the DOM: District stays disabled (issue 952).
- */
-async function whenAddressHydrated(page: Page) {
-  await page.waitForFunction(() => {
-    const el = document.querySelector("main form select[name='address.division']");
-    return !!el && Object.keys(el).some((key) => key.startsWith("__reactFiber"));
-  });
-}
-
 async function fillAddress(page: Page, division: string, district: string, line: string) {
   const form = page.locator("main form").filter({ hasText: "Save Address" });
-  await whenAddressHydrated(page);
   await form.getByLabel("Division").selectOption(division);
   const districtField = form.getByLabel("District");
   await expect(districtField).toBeEnabled();
@@ -829,7 +817,6 @@ test("/bn address book: Bangla labels and place names; another customer's list i
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("ঠিকানার তালিকা");
   await main.getByRole("link", { name: "নতুন ঠিকানা যোগ করুন" }).click();
   const form = main.locator("form").filter({ hasText: "ঠিকানা সেভ করুন" });
-  await whenAddressHydrated(page);
   await form.getByLabel("বিভাগ", { exact: true }).selectOption("chattogram");
   const district = form.getByLabel("জেলা", { exact: true });
   await expect(district).toBeEnabled();
@@ -962,3 +949,72 @@ test("order detail: Download invoice streams the customer's own PDF by page loca
   );
   expect((await page.request.get("/api/account/orders/a%20b/invoice")).status()).toBe(404);
 });
+
+// A division picked while the page's scripts are held never reaches React state, so District
+// stays disabled (issue 1044). Desktop and mobile are the two Playwright projects.
+for (const locale of [
+  {
+    name: "EN",
+    prefix: "",
+    bn: false,
+    area: "Upazila / Thana",
+    line: "Full address",
+    save: "Save Address",
+    areaValue: "Sadar",
+    lineValue: "House 4, Road 8",
+    card: "House 4, Road 8, Sadar, Cox's Bazar, Chattogram",
+  },
+  {
+    name: "বাংলা",
+    prefix: "/bn",
+    bn: true,
+    area: "উপজেলা / থানা",
+    line: "পূর্ণ ঠিকানা",
+    save: "ঠিকানা সেভ করুন",
+    areaValue: "সদর",
+    lineValue: "বাড়ি 4",
+    card: "বাড়ি 4, সদর, কক্সবাজার, চট্টগ্রাম",
+  },
+] as const) {
+  test(`address book keeps a division picked before hydration (${locale.name})`, async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(60_000);
+    const phone = newPhone();
+    await customer(request, phone);
+    await signIn(page, phone, `${locale.prefix}/account/addresses`, locale.bn);
+    const release = await holdScripts(page);
+    try {
+      await page.goto(`${locale.prefix}/account/addresses?add=1`, { waitUntil: "commit" });
+      const form = page.locator("main form").filter({ hasText: locale.save });
+      const division = form.locator("select[name='address.division']");
+      await division.waitFor({ state: "attached" });
+      await expect(division).toBeVisible();
+      await division.selectOption("chattogram");
+      const district = form.locator("select[name='address.district']");
+      await expect(district).toBeDisabled();
+      expect(
+        await division.evaluate((el) =>
+          Object.keys(el).some((key) => key.startsWith("__reactFiber")),
+        ),
+      ).toBe(false);
+      release();
+      await expect(division).toHaveValue("chattogram");
+      await expect(district).toBeEnabled({ timeout: 15_000 });
+      await expect(district.locator("option[value='coxs-bazar']")).toHaveCount(1);
+      await expect(district.locator("option[value='gazipur']")).toHaveCount(0);
+      await district.selectOption("coxs-bazar");
+      await form.getByLabel(locale.area).fill(locale.areaValue);
+      await form.getByLabel(locale.line).fill(locale.lineValue);
+      await settleAddress(
+        page,
+        () => form.getByRole("button", { name: locale.save }).click({ noWaitAfter: true }),
+        true,
+      );
+      await expect(page.locator("main").getByTestId("address-card")).toContainText(locale.card);
+    } finally {
+      release();
+    }
+  });
+}
