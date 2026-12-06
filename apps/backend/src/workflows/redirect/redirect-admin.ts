@@ -1,5 +1,5 @@
-import type { MedusaContainer } from "@medusajs/framework/types";
-import { MedusaError } from "@medusajs/framework/utils";
+import type { Logger, MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import {
   createStep,
   createWorkflow,
@@ -189,59 +189,77 @@ export async function syncSlugRedirects(
   const audits: Omit<AuditInput, "actor">[] = [];
   const source: AuditInput["source"] = input.actor.user_id ? "medusa" : "system";
 
-  // 1. Soft-delete live-path / cycle rows first so unique `from_path` slots are freed.
-  if (plan.toDelete.length) {
-    const ids = plan.toDelete.map((r) => r.id);
-    await svc.softDeleteRedirects(ids);
-    undo.deletedIds.push(...ids);
-    for (const row of plan.toDelete) {
-      audits.push({
-        action: "redirect.delete",
-        entity_type: "redirect",
-        entity_id: row.id,
-        before: pick(row),
-        source,
-      });
+  try {
+    // 1. Soft-delete live-path / cycle rows first so unique `from_path` slots are freed.
+    if (plan.toDelete.length) {
+      const ids = plan.toDelete.map((r) => r.id);
+      await svc.softDeleteRedirects(ids);
+      undo.deletedIds.push(...ids);
+      for (const row of plan.toDelete) {
+        audits.push({
+          action: "redirect.delete",
+          entity_type: "redirect",
+          entity_id: row.id,
+          before: pick(row),
+          source,
+        });
+      }
     }
-  }
 
-  // 2. Collapse chains / update targets in place.
-  for (const item of plan.toUpdate) {
-    const updated = await svc.updateRedirects({ id: item.before.id, to_path: item.to_path });
-    const after = pick(updated);
-    undo.updated.push(pick(item.before));
-    audits.push({
-      action: "redirect.update",
-      entity_type: "redirect",
-      entity_id: after.id,
-      before: pick(item.before),
-      after,
-      source,
-    });
-  }
-
-  // 3. Create new redirects (respecting MAX_REDIRECTS cap).
-  const remainingRoom = Math.max(0, MAX_REDIRECTS - (existing.length - plan.toDelete.length));
-  const toInsert = plan.toCreate.slice(0, remainingRoom);
-  if (toInsert.length) {
-    const created = await svc.createRedirects(toInsert);
-    for (const row of created) {
-      const after = pick(row);
-      undo.createdIds.push(after.id);
+    // 2. Collapse chains / update targets in place.
+    for (const item of plan.toUpdate) {
+      const updated = await svc.updateRedirects({ id: item.before.id, to_path: item.to_path });
+      const after = pick(updated);
+      undo.updated.push(pick(item.before));
       audits.push({
-        action: "redirect.create",
+        action: "redirect.update",
         entity_type: "redirect",
         entity_id: after.id,
+        before: pick(item.before),
         after,
         source,
       });
     }
-  }
 
-  if (audits.length) {
-    await recordAudits(container, input.actor, audits);
+    // 3. Create new redirects (respecting MAX_REDIRECTS cap).
+    const remainingRoom = Math.max(0, MAX_REDIRECTS - (existing.length - plan.toDelete.length));
+    const toInsert = plan.toCreate.slice(0, remainingRoom);
+    const dropped = plan.toCreate.slice(remainingRoom);
+    if (dropped.length) {
+      const message =
+        `[redirects] cap of ${MAX_REDIRECTS} reached; dropped ${dropped.length} automatic ` +
+        `redirect(s): ${dropped.map((d) => `${d.from_path} -> ${d.to_path}`).join(", ")}`;
+      try {
+        container.resolve<Logger>(ContainerRegistrationKeys.LOGGER).warn(message);
+      } catch {
+        console.warn(message);
+      }
+    }
+    if (toInsert.length) {
+      const created = await svc.createRedirects(toInsert);
+      for (const row of created) {
+        const after = pick(row);
+        undo.createdIds.push(after.id);
+        audits.push({
+          action: "redirect.create",
+          entity_type: "redirect",
+          entity_id: after.id,
+          after,
+          source,
+        });
+      }
+    }
+
+    if (audits.length) {
+      await recordAudits(container, input.actor, audits);
+    }
+    return undo;
+  } catch (err) {
+    // A throwing hook step receives no compensation payload from Medusa, so undo every redirect
+    // write made so far before rethrowing (PR 1040 review).
+    await undoSlugRedirects(container, undo);
+    throw err;
   }
-  return undo;
 }
 
 /** Reverses a `syncSlugRedirects` call during workflow compensation. */

@@ -1,3 +1,4 @@
+import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import {
   createProductCategoriesWorkflow,
@@ -399,6 +400,57 @@ medusaIntegrationTestRunner({
         ).toBe(true);
         expect(entries.some((e) => e.action === "redirect.update")).toBe(true);
         expect(entries.some((e) => e.action === "redirect.delete")).toBe(true);
+      });
+
+      it("rolls back automatic redirects if the audit write fails during a handle change (PR 1040 review)", async () => {
+        const container = getContainer();
+        const { publishableKey } = await seedStore(container, client!);
+
+        const {
+          result: [prod],
+        } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Rollback Test Camera",
+                handle: "rollback-slug-a",
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [{ title: "Default", options: { Default: "Default" } }],
+              },
+            ],
+          },
+        });
+
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValue(new Error("simulated audit failure"));
+
+        let caught: unknown;
+        try {
+          await updateProductsWorkflow(container).run({
+            input: { selector: { id: prod!.id }, update: { handle: "rollback-slug-b" } },
+          });
+        } catch (err) {
+          caught = err;
+        } finally {
+          spy.mockRestore();
+        }
+        expect(caught).toBeDefined();
+        expect(String((caught as { message?: string })?.message ?? caught)).toContain(
+          "simulated audit failure",
+        );
+
+        // Neither the redirect nor the handle rename may remain after the failed audit write.
+        const feed = await api.get("/store/redirects", {
+          headers: { "x-publishable-api-key": publishableKey },
+          ...ok,
+        });
+        expect(feed.data.redirects).toEqual([]);
+        const [after] = await container
+          .resolve(Modules.PRODUCT)
+          .listProducts({ id: prod!.id }, { select: ["id", "handle"] });
+        expect(after?.handle).toBe("rollback-slug-a");
       });
     });
   },
