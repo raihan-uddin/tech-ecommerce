@@ -24,6 +24,80 @@ test.describe("desktop", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "bn");
   });
 
+  test("language switch does not loop prefetches on /bn sub-category or control (issue 968)", async ({
+    page,
+  }) => {
+    test.skip(!mock, "needs categories (E2E_MOCK=1)");
+    test.setTimeout(45_000);
+    for (const c of [
+      { path: "/bn/cctv-camera/ip-camera", target: "/cctv-camera/ip-camera" },
+      { path: "/cctv-camera/ip-camera", target: "/bn/cctv-camera/ip-camera" },
+      { path: "/bn/cctv-camera", target: "/cctv-camera" },
+    ]) {
+      const hits: { seg: string | null }[] = [];
+      const onRequest = (req: { url(): string; headers(): Record<string, string> }) => {
+        if (new URL(req.url()).pathname === c.target) {
+          hits.push({ seg: req.headers()["next-router-segment-prefetch"] ?? null });
+        }
+      };
+      page.on("request", onRequest);
+      await page.goto(c.path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.waitForTimeout(5000);
+      page.off("request", onRequest);
+      // One Next.js prefetch is at most 1 /_tree + 1 metadata request (never a 400+ req/5s loop).
+      const nonTree = hits.filter((h) => h.seg !== "/_tree");
+      expect(nonTree.length, `${c.path} -> ${c.target} non-tree prefetches`).toBeLessThanOrEqual(1);
+      expect(hits.length, `${c.path} -> ${c.target} total prefetches`).toBeLessThanOrEqual(2);
+    }
+  });
+
+  test("language switch navigates both ways on sub-category and brand landing without looping (issue 968)", async ({
+    page,
+  }) => {
+    test.skip(!mock, "needs categories (E2E_MOCK=1)");
+    test.setTimeout(30_000);
+    // Also verify no prefetch loop on a 2-segment /bn brand landing page.
+    const hits: { seg: string | null }[] = [];
+    const onRequest = (req: { url(): string; headers(): Record<string, string> }) => {
+      if (new URL(req.url()).pathname === "/cctv-camera/dahua") {
+        hits.push({ seg: req.headers()["next-router-segment-prefetch"] ?? null });
+      }
+    };
+    page.on("request", onRequest);
+    await page.goto("/bn/cctv-camera/dahua");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForTimeout(5000);
+    page.off("request", onRequest);
+    expect(hits.filter((h) => h.seg !== "/_tree").length).toBeLessThanOrEqual(1);
+    expect(hits.length).toBeLessThanOrEqual(2);
+
+    const enLink = () => page.getByRole("link", { name: "EN (English)" }).filter({ visible: true });
+    const bnLink = () => page.getByRole("link", { name: "বাং (বাংলা)" }).filter({ visible: true });
+
+    // Brand landing page: /bn -> EN -> /bn.
+    await enLink().first().click();
+    await expect(page).toHaveURL(/\/cctv-camera\/dahua$/);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await bnLink().first().click();
+    await expect(page).toHaveURL(/\/bn\/cctv-camera\/dahua$/);
+    await expect(page.locator("html")).toHaveAttribute("lang", "bn");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+    // Nested sub-category: /bn -> EN -> /bn.
+    await page.goto("/bn/cctv-camera/ip-camera");
+    await expect(page.locator("html")).toHaveAttribute("lang", "bn");
+    await enLink().first().click();
+    await expect(page).toHaveURL(/\/cctv-camera\/ip-camera$/);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await bnLink().first().click();
+    await expect(page).toHaveURL(/\/bn\/cctv-camera\/ip-camera$/);
+    await expect(page.locator("html")).toHaveAttribute("lang", "bn");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+
   test("mega menu: links in SSR HTML; hover opens one panel at a time and leaving closes", async ({
     page,
     request,

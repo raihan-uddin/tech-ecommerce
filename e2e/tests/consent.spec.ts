@@ -89,6 +89,56 @@ test.describe("staging / localhost host", () => {
     const nav = await page.locator("nav.fixed.bottom-0").boundingBox();
     expect(box && nav && box.y + box.height <= nav.y + 1).toBe(true);
   });
+
+  const recentCookie = async (page: Page) =>
+    (await page.context().cookies()).find((c) => c.name === "tn_recent");
+
+  for (const c of [
+    {
+      prefix: "",
+      banner: "Cookie consent",
+      accept: "Accept",
+      reject: "Reject",
+      settings: "Cookie settings",
+      emptyCart: "Your cart is empty",
+      recent: "Recently Viewed",
+    },
+    {
+      prefix: "/bn",
+      banner: "কুকি সম্মতি",
+      accept: "সম্মতি দিন",
+      reject: "সম্মতি দেব না",
+      settings: "কুকি সেটিংস",
+      emptyCart: "আপনার কার্ট খালি",
+      recent: "সম্প্রতি দেখা পণ্য",
+    },
+  ]) {
+    test(`${c.prefix || "/"}: declining consent on home clears tn_recent and hides Recently Viewed on cart (issue 998)`, async ({
+      page,
+    }) => {
+      const region = page.getByRole("region", { name: c.banner });
+      await page.goto(c.prefix || "/");
+      await expect(region).toBeVisible();
+      await region.getByRole("button", { name: c.accept }).click();
+      await expect(region).toBeHidden();
+
+      await page.goto(`${c.prefix}/hikvision-ipc2102-4mp`);
+      await expect.poll(async () => (await recentCookie(page))?.value).toBeTruthy();
+      await page.goto(`${c.prefix}/uniview-ipc2101-3mp`);
+      await expect.poll(async () => (await recentCookie(page))?.value).toContain("%2C");
+
+      await page.goto(c.prefix || "/");
+      await page.getByRole("button", { name: c.settings }).click();
+      await expect(region).toBeVisible();
+      await region.getByRole("button", { name: c.reject }).click();
+      await expect(region).toBeHidden();
+      await expect.poll(() => recentCookie(page)).toBeUndefined();
+
+      await page.goto(`${c.prefix}/cart`);
+      await expect(page.getByRole("heading", { name: c.emptyCart, level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: c.recent })).toHaveCount(0);
+    });
+  }
 });
 
 test.describe("production host", () => {

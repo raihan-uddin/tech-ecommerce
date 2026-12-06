@@ -302,3 +302,40 @@ test("bn: out-of-stock panel in Bangla, notify me sends locale bn", async ({ pag
   await main.getByRole("button", { name: "জানান", exact: true }).click();
   await expect(main.getByText("স্টকে এলে আমরা আপনাকে ইমেইল করব।")).toBeVisible();
 });
+
+// Issue 989: the form is removed on send, so focus must move to Keep shopping.
+const sentFocus = [
+  {
+    path: OOS,
+    open: /^Request this product/,
+    dialog: "Request this product",
+    nameLabel: "Your name",
+    name: "Rahim Uddin",
+    phone: "Mobile number",
+    send: "Send request",
+    keep: "Keep shopping",
+  },
+  {
+    path: `/bn${OOS}`,
+    open: /^পণ্যটির জন্য অনুরোধ করুন/,
+    dialog: "পণ্যটির জন্য অনুরোধ করুন",
+    nameLabel: "আপনার নাম",
+    name: "রহিম উদ্দিন",
+    phone: "মোবাইল নম্বর",
+    send: "অনুরোধ পাঠান",
+    keep: "কেনাকাটা চালিয়ে যান",
+  },
+];
+for (const l of sentFocus) {
+  test(`request this product: focus moves to Keep shopping after send (${l.path})`, async ({
+    page,
+  }) => {
+    await page.goto(l.path);
+    await page.locator("main").getByRole("button", { name: l.open }).first().click();
+    const dialog = page.getByRole("dialog", { name: l.dialog });
+    await dialog.getByLabel(l.nameLabel).fill(l.name);
+    await dialog.getByRole("textbox", { name: l.phone, exact: true }).fill("01712345678");
+    await dialog.getByRole("button", { name: l.send }).click();
+    await expect(dialog.getByRole("button", { name: l.keep })).toBeFocused();
+  });
+}

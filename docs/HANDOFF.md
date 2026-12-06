@@ -1,23 +1,36 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 6 Dec 2026 (end of the 4–5 Dec Figma full-match session). Read this first in any new session. **Start with §0**, then §0b (the 4 Dec launch-code handover) and the linked docs.
+**Last updated:** 6 Dec 2026, afternoon. Read this first in any new session. **Start with §0-pm**, then §0, §0b (the 4 Dec launch-code handover) and the linked docs.
 
-## 0. Start here: handover, 6 Dec 2026
+## 0-pm. Update, 6 Dec 2026 (afternoon)
+
+**Merged 6 Dec:** #1006 (category SEO text, price table, FAQ; per-metre rows show "per metre"), #1018 (CI runs the index-backed e2e: a second storefront on :3001 with the mock Meilisearch runs `facets card-actions quick-view`), #1021 (card Notify me / Call now; none for discontinued models), #1019 (free delivery, see below), #1024 (index cards: key specs, warranty, `variant_id`, `has_options`).
+
+**After deploy, in this order:** `search:reindex` (the index document gained `discontinued`, `key_specs`, `warranty_months`, `variant_id`, `has_options`; old documents render as before until then), then enter the free-delivery amount in admin. Production must set `MEILISEARCH_HOST` and `MEILISEARCH_SEARCH_KEY` (deploy runbook).
+
+**Owner decisions, 6 Dec:**
+- **One source of truth.** The owner rejected keeping a value in two places (free delivery was first stored as a setting *and* a price rule). Design so the shop's promise is derived from what checkout actually does.
+- Free delivery is optional and configurable; nothing is seeded for any client.
+
+**In flight (6 Dec afternoon):**
+- Lead agents: #1026 (index: compare-at price + needs_photo), #989 (request form focus).
+- Antigravity (briefs relayed by the owner), in order: #968 (/bn sub-category prefetch loop, launch risk), #998, #906 part 1 (desktop sticky buy bar only), #1028 (drawer/phone-cart free-delivery strip, split out of closed #910). Ports 3190/9190 and 3195/9195.
+- Grok, in order: #932 (store locator), #912 (cart cross-sell row only, heading "Goes well with your cart", no "Frequently bought"), #972 (hero at 1024). Port 3110/9110.
+- Grok has no Figma access by default: give it the Figma MCP (`https://mcp.figma.com/mcp`, or the desktop app's local server), a read-only REST token kept in an env var only (repo is public), or a reference pack exported by the lead.
+
+## 0. Handover, 6 Dec 2026 (morning)
 
 **What changed since 4 Dec:** the owner decided the storefront must **match Figma in full, including the deferred features** (4 Dec, epic #872, "Figma wins"; the 10 Dec date may move). **70 PRs merged 4–5 Dec.** Every storefront page now follows its Figma frame: home, header and mega menu, category and filters, search, product page, cart page, drawer and mobile, checkout (desktop, tablet, mobile), order confirmation, login/register/forgot, account dashboard, orders, order detail, addresses and profile, track order, help and FAQ, about and contact, policy pages, 404, toasts and footer.
 
 **Open right now:**
-- **PR #1006** (Grok): category SEO text, price table and FAQ (#889). Not yet reviewed.
+- ~~PR #1006~~ merged 6 Dec (see §0-pm).
 - **Figma issues not built**, mostly features that need backend work. Suggested: launch without them and add after.
   - Product page: #903 reviews and Q&A; #904 content cards; #905 bulk pricing and price alerts; #906 delivery card, outlet stock, desktop sticky bar; #907 Frequently Bought Together, video, 360°.
   - Cart and checkout: #912 cart extras; #915 checkout extras; #917 confirmation extras.
   - Account and sign-in: #920 OTP and social sign-in; #925 account extras; #926 returns.
   - Other pages: #886 footer newsletter; #932 store locator.
-- **Follow-ups filed 5 Dec:**
-  - #1015 "Notify me" and call buttons on product cards. Figma gives every card a button; the space is kept empty for now.
-  - #1016 CI never runs `facets.spec.ts`. **Production must set `MEILISEARCH_HOST` and `MEILISEARCH_SEARCH_KEY`**, or spec facets don't show.
-  - #998 clear `tn_recent` as soon as cookie consent is withdrawn.
-- **Free delivery (#964, built 6 Dec):** optional and off by default. Staff enter the amount under Admin → Settings → Business & legal → Delivery (empty = off; nothing is seeded for any client, so **TMEBD's ৳5,000 must be entered in admin after deploy**). The amount is **not a stored setting**: it lives only as a 0 price with an `item_total ≥ amount` rule on the home-delivery shipping options, so Medusa waives the fee itself. The Delivery tab and Medusa's shipping-option prices edit the same data. The Store API gives `delivery.free_over` only when every home-delivery fee is waived from one shared amount, else `null`. The home trust strip and the cart FREE row show it only then. Figma's drawer and phone-cart progress strip is still not built.
+- **Follow-ups filed 5 Dec:** #1015 and #1016 merged 6 Dec; #998 (clear `tn_recent` when consent is withdrawn) is with Antigravity.
+- **Free delivery (#964, built 6 Dec):** optional and off by default. Staff enter the amount under Admin → Settings → Business & legal → Delivery (empty = off; nothing is seeded for any client, so **TMEBD's ৳5,000 must be entered in admin after deploy**). The amount is **not a stored setting**: it lives only as a 0 price with an `item_total ≥ amount` rule on the home-delivery shipping options, so Medusa waives the fee itself. The Delivery tab and Medusa's shipping-option prices edit the same data. The Store API gives `delivery.free_over` only when every home-delivery fee is waived from one shared amount, else `null`. The home trust strip and the cart FREE row show it only then. Figma's drawer and phone-cart progress strip is #1028.
 - **Before launch:** real-iPhone check (sticky-bar safe area, search panel on keyboard dismiss, #981); Bangla native-speaker check (#858).
 
 **Owner decisions, 4–5 Dec (also in memory `project-full-figma-match.md`):**

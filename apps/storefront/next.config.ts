@@ -52,6 +52,11 @@ const nextConfig: NextConfig = {
   },
   // ADR 0003 / 0006: Cache Components stays off while Payload 3.x does not support it.
   cacheComponents: false,
+  // Next.js 16.5 optimistic routing mispredicts middleware-rewritten 2+ segment English URLs
+  // (e.g. /cctv-camera/ip-camera) as /[locale]/[...rest] after visiting any /bn catch-all page,
+  // and head-only prefetches clear predictedFrom so the cache miss loops indefinitely (issue 968).
+  // Disabling optimisticRouting restores server /_tree resolution while keeping prefetch intact.
+  experimental: { optimisticRouting: false },
   turbopack: {
     // Only the active client's theme CSS is bundled (data-theme on <html> = client theme.preset).
     resolveAlias: { "client-theme.css": `@technova/tokens/themes/${site.theme}.css` },
