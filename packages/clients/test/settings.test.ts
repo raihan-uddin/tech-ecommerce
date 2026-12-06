@@ -106,6 +106,7 @@ describe("shop settings schemas (#367)", () => {
     const theme = defaultSettings(client).theme;
     expect(theme).toEqual({
       palette: client.theme.preset,
+      hero: "a",
       flags: { installation: client.features.installation, shopper_dark_mode: false },
     });
     // The default palette is one of the client's designed palettes, listed first.
@@ -124,5 +125,17 @@ describe("shop settings schemas (#367)", () => {
     expect(ok({ primary: "red" })).toBe(false);
     expect(ok({ flags: { ...base.flags, wishlist: true } })).toBe(false);
     expect(ok({ flags: { installation: true } })).toBe(false);
+  });
+
+  it("theme hero (issue 138): a, b or c; a theme saved without one is hero A", () => {
+    const { hero: _, ...saved } = defaultSettings(loadClient(listClients()[0])).theme;
+    const parse = (patch: object) => validateSetting("theme", { ...saved, ...patch });
+    expect(parse({})).toMatchObject({ ok: true, value: { hero: "a" } });
+    for (const hero of ["a", "b", "c"]) {
+      expect(parse({ hero })).toMatchObject({ ok: true, value: { hero } });
+    }
+    for (const hero of ["d", "A", "dynamic", "", null, 1, ["b"]]) {
+      expect(parse({ hero }).ok).toBe(false);
+    }
   });
 });

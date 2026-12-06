@@ -98,6 +98,7 @@ medusaIntegrationTestRunner({
           // Theme & Layout starts as the look the client was built with (issue 356).
           expect(await settings.getSetting("theme")).toEqual({
             palette: (c as unknown as { theme: { preset: string } }).theme.preset,
+            hero: "a",
             flags: {
               installation: (c as unknown as { features: { installation: boolean } }).features
                 .installation,
@@ -398,8 +399,10 @@ medusaIntegrationTestRunner({
         // Read: theme.view. Write: theme.edit + theme.publish (Owner, Developer).
         expect((await getSetting("theme", manager.headers)).status).toBe(200);
         expect((await getSetting("theme", accounts.headers)).status).toBe(403);
+        expect(defaults.hero).toBe("a");
         const next = {
           palette: palettes[1].id,
+          hero: "a",
           flags: { ...defaults.flags, shopper_dark_mode: true },
         };
         expect((await postSetting("theme", next, manager.headers)).status).toBe(403);
@@ -426,6 +429,46 @@ medusaIntegrationTestRunner({
           before: expect.objectContaining({ palette: expect.any(String) }),
           after: expect.objectContaining({ palette: palettes[1].id }),
         });
+      });
+
+      it("theme hero (issue 138): a, b or c; publishing needs theme.edit + theme.publish; audited", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const manager = await staffUser(container, "manager"); // theme.view only
+        const accounts = await staffUser(container, "accounts"); // no theme key
+        const storeTheme = async () =>
+          (await api.get("/store/settings/storefront", { headers: store })).data.storefront.theme;
+        const { defaults } = (await api.get("/admin/theme/options", opts(owner.headers))).data;
+        const before = await storeTheme();
+        const next = { ...defaults, hero: "b" };
+
+        expect((await postSetting("theme", next, manager.headers)).status).toBe(403);
+        expect((await postSetting("theme", next, accounts.headers)).status).toBe(403);
+        expect(await storeTheme()).toEqual(before);
+        for (const hero of ["d", "B", "dynamic", "", null]) {
+          expect((await postSetting("theme", { ...defaults, hero }, owner.headers)).status).toBe(
+            400,
+          );
+        }
+
+        const saved = await postSetting("theme", next, owner.headers);
+        expect(saved.status).toBe(200);
+        expect(saved.data.value.hero).toBe("b");
+        expect((await storeTheme()).hero).toBe("b");
+        const entries = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.theme.update" });
+        expect(
+          entries.find((e) => (e.after as { hero?: string } | null)?.hero === "b"),
+        ).toMatchObject({
+          actor_user_id: owner.user.id,
+          before: expect.objectContaining({ hero: before.hero }),
+          after: expect.objectContaining({ hero: "b" }),
+        });
+
+        // A theme published before the switch existed (no `hero`) is saved as hero A.
+        const { hero: _hero, ...old } = defaults;
+        expect((await postSetting("theme", old, owner.headers)).data.value.hero).toBe("a");
       });
 
       it("theme: an installation seeded before Theme & Layout answers null (today's look)", async () => {
