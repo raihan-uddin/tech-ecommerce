@@ -165,6 +165,37 @@ const CategoryContentWidget = ({ data: category }: DetailWidgetProps<AdminProduc
 
       <div className="flex flex-col gap-y-3 px-6 py-4">
         {section(
+          { en: "Price list answer", bn: "মূল্য তালিকার সংক্ষিপ্ত উত্তর" },
+          {
+            en: "The short answer at the top of this category's price list page. Leave empty and the page writes one from the real prices.",
+            bn: "এই ক্যাটাগরির মূল্য তালিকা পেজের ওপরের ছোট উত্তর। ফাঁকা রাখলে পেজটি আসল দাম থেকে নিজে লিখে নেয়।",
+          },
+        )}
+        <TextField
+          id="category_price_list_answer_en"
+          label={{ en: "Answer (English)", bn: "উত্তর (ইংরেজি)" }}
+          value={form.price_list_answer}
+          max={L.price_list_answer}
+          rows={3}
+          disabled={!canEdit}
+          error={errors.price_list_answer}
+          onChange={(price_list_answer) => set({ price_list_answer })}
+        />
+        <TextField
+          id="category_price_list_answer_bn"
+          label={{ en: "Answer (Bangla)", bn: "উত্তর (বাংলা)" }}
+          value={form.price_list_answer_bn}
+          max={L.price_list_answer}
+          rows={3}
+          lang="bn"
+          disabled={!canEdit}
+          error={errors.price_list_answer_bn}
+          onChange={(price_list_answer_bn) => set({ price_list_answer_bn })}
+        />
+      </div>
+
+      <div className="flex flex-col gap-y-3 px-6 py-4">
+        {section(
           { en: "Text under the products", bn: "পণ্যের নিচের লেখা" },
           {
             en: "A heading and a longer text below the product grid. Each language needs both, or it is not shown.",

@@ -2,6 +2,7 @@ import { validateContent } from "@technova/clients/content";
 import { describe, expect, it } from "vitest";
 import { categoryIntro, categoryName, categoryNote } from "../src/lib/catalog/categories.ts";
 import { categoryBottom, categoryFaqs } from "../src/lib/catalog/category-bottom.ts";
+import { priceListAnswer } from "../src/lib/catalog/price-list.ts";
 import { productContent } from "../src/lib/catalog/product-content.ts";
 import { seoOverrides } from "../src/lib/seo-metadata.ts";
 
@@ -31,6 +32,8 @@ describe("category page text saved in admin", () => {
       note_bn: "",
       description: "Cameras that record over the network.",
       description_bn: "নেটওয়ার্ক ক্যামেরা।",
+      price_list_answer: "IP cameras cost ৳2,500 to ৳9,000.\nMost buy the 4MP.",
+      price_list_answer_bn: "",
       bottom_heading: { en: "About IP cameras", bn: "" },
       bottom_text: { en: "Pick by resolution.", bn: "" },
       faqs: [
@@ -50,6 +53,14 @@ describe("category page text saved in admin", () => {
     expect(categoryNote(record, "bn")).toBe("");
     expect(categoryIntro(record, "en")).toBe("Cameras that record over the network.");
     expect(categoryIntro(record, "bn")).toBe("নেটওয়ার্ক ক্যামেরা।");
+  });
+
+  it("the price list answer shows per language, as plain text (issue 1082)", () => {
+    expect(priceListAnswer(record.metadata, "en")).toBe(
+      "IP cameras cost ৳2,500 to ৳9,000. Most buy the 4MP.",
+    );
+    // Not written in Bangla: the page writes its own answer, never the English one.
+    expect(priceListAnswer(record.metadata, "bn")).toBe("");
   });
 
   it("the block under the products and the questions show where they were written", () => {

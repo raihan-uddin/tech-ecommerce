@@ -258,6 +258,8 @@ medusaIntegrationTestRunner({
         ).toBe(404);
         expect((await post({ attribute_id: ids.nvr_bays, display: "chip" })).status).toBe(404);
 
+        // Everything audited for this category from here on (issue 1082: once, not twice).
+        const since = new Date();
         const saved = await post({ attribute_id: ids.lens, display: "chip" });
         expect(saved.status).toBe(200);
         expect(saved.data.category_attribute).toMatchObject({
@@ -274,6 +276,16 @@ medusaIntegrationTestRunner({
           { order: { created_at: "ASC" } },
         );
         expect(entries).toHaveLength(1);
+        // The route audits in its own workflow; the generic middleware must not add a second entry
+        // (it would be "categories.attributes", written after the response, so wait for it).
+        const forCategory = async () =>
+          (await audit.listAuditEntries({ entity_id: categoryId })).filter(
+            (e) => new Date(e.created_at) >= since,
+          );
+        for (let i = 0; i < 10 && (await forCategory()).length < 2; i++) {
+          await new Promise((r) => setTimeout(r, 150));
+        }
+        expect((await forCategory()).map((e) => e.action)).toEqual(["category.attributes.update"]);
         expect(entries[0]).toMatchObject({
           actor_user_id: manager.user.id,
           actor_role: "manager",
