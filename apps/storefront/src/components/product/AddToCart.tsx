@@ -77,7 +77,7 @@ export function AddToCart({
         ref={form}
         id={formId}
         action={action}
-        className="flex flex-col gap-3 max-md:hidden md:max-lg:col-start-2 md:max-lg:row-start-5"
+        className="flex flex-col gap-3 max-md:hidden md:max-lg:col-start-2 md:max-lg:row-start-5 md:max-lg:in-data-variants:row-start-6"
       >
         <input type="hidden" name="variant_id" value={variantId} />
         <input type="hidden" name="locale" value={locale} />

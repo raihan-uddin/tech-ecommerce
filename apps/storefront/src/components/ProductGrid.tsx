@@ -171,6 +171,7 @@ function ProductItem({
                 product={{
                   title: p.title,
                   href: href(p.path, locale),
+                  handle: p.path.slice(1),
                   image: p.image ? (
                     <Image
                       src={p.image}
@@ -196,6 +197,8 @@ function ProductItem({
                   ...(p.price !== null && p.variantId && p.stock !== "out_of_stock"
                     ? { variantId: p.variantId }
                     : {}),
+                  ...(p.quantity !== undefined ? { max: p.quantity } : {}),
+                  ...(buyable && p.hasOptions ? { hasOptions: true } : {}),
                 }}
                 labels={{
                   open: t("quickView"),
@@ -205,6 +208,12 @@ function ProductItem({
                   buyNow: t("buyNow"),
                   error: t("addError"),
                   details: t("viewDetails"),
+                  quantity: t("quantity"),
+                  decrease: t("decrease"),
+                  increase: t("increase"),
+                  photos: t("photos"),
+                  showPhoto: t("showPhoto", { n: "{n}" }),
+                  chooseOptions: t("chooseOptions"),
                 }}
               />
             ),
