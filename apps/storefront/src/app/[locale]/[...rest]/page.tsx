@@ -52,6 +52,7 @@ import { NO_FILTERS } from "../../../lib/catalog/meili.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { getCategoryMeta, listBrands } from "../../../lib/data/facets.ts";
 import { getRedirectRules } from "../../../lib/redirects.ts";
+import { priceListPath } from "../../../lib/routes.ts";
 import { listCategory } from "../../../lib/search.ts";
 import { seoOverrides, socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
@@ -379,6 +380,10 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   });
   const priceRows = categoryPriceRows(priced.items);
   const priceName = landing ? `${landing.brand.name} ${node.name}` : node.name;
+  // The full price list (issue 167). It exists whenever this category has a priced product; a
+  // landing page links to it with its brand applied.
+  const priceListHref =
+    href(priceListPath(node.handle), locale) + (landing ? `?brand=${landing.brand.handle}` : "");
   const updatedBucket = pricesUpdatedBucket(pricesUpdatedAt);
   const pricesUpdatedLabel = updatedBucket
     ? updatedBucket.kind === "today"
@@ -517,7 +522,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           </div>
         ) : null}
         {pricesUpdatedLabel || priceRows.length ? (
-          // T-02 198:1879: "Prices updated …" pill + jump link to the price table (issue 976).
+          // T-02 198:1879: "Prices updated …" pill (issue 976) + link to the full price list.
           <div className="flex flex-wrap items-center gap-3 max-md:hidden">
             {pricesUpdatedLabel ? (
               <span
@@ -533,7 +538,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             ) : null}
             {priceRows.length ? (
               <a
-                href="#category-prices"
+                href={priceListHref}
                 data-testid="price-list-link"
                 className="tap-target inline-flex items-center gap-1 rounded-xs text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
               >
@@ -667,13 +672,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                       priceLabel: formatPrice(row.price),
                       ...(row.perMetre ? { priceUnit: tProduct("perMetre") } : {}),
                     })),
-                    viewAll:
-                      priced.total > priceRows.length
-                        ? {
-                            href: `${basePath}?sort=price_asc`,
-                            label: t("viewAllPrices", { n: formatNumber(priced.total) }),
-                          }
-                        : null,
+                    viewAll: { href: priceListHref, label: t("fullPriceList") },
                   }
                 : null
             }

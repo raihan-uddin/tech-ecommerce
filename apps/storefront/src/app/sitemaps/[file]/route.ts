@@ -5,7 +5,7 @@ import { filterPages } from "../../../lib/catalog/filter-pages.ts";
 import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/content.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
-import { listProductsForSitemap } from "../../../lib/data/products.ts";
+import { listPricedCategoryIds, listProductsForSitemap } from "../../../lib/data/products.ts";
 import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
 import { readBusinessSettings } from "../../../lib/data/settings.ts";
 import type { RedirectRules } from "../../../lib/redirects.ts";
@@ -17,6 +17,7 @@ import {
   categoryUrls,
   filterPageUrls,
   pageUrls,
+  priceListUrls,
   productUrls,
   SITEMAPS,
   sitemapUrlsForLocale,
@@ -26,7 +27,7 @@ import {
   type SitemapUrl,
 } from "../../../lib/sitemap.ts";
 
-// Child sitemaps /sitemaps/{pages,categories,brands,products,bn}.xml (technical-seo-spec §6,
+// Child sitemaps /sitemaps/{pages,categories,brands,price-lists,products,bn}.xml (technical-seo-spec §6,
 // issue 852): EN sitemaps list EN URLs with hreflang alternates; bn.xml lists indexable /bn URLs
 // only. Built from cached Store API data (tag `listing`), so catalogue changes refresh them too.
 
@@ -108,6 +109,15 @@ async function allBrandUrls(
   );
 }
 
+/** Price lists of the categories that have a priced product (the page's own 404 rule). */
+async function allPriceListUrls(
+  origin: string,
+  categories: Awaited<ReturnType<typeof listCategories>>,
+): Promise<SitemapUrl[]> {
+  const withPrices = categoriesWithProducts(categories, await listPricedCategoryIds());
+  return priceListUrls(buildCategoryTree(categories, "en"), origin, routing.locales, withPrices);
+}
+
 async function urls(name: SitemapName): Promise<SitemapUrl[]> {
   const origin = siteUrl();
   if (name === "pages") {
@@ -120,7 +130,10 @@ async function urls(name: SitemapName): Promise<SitemapUrl[]> {
       listProductsForSitemap(),
       getCachedRedirectRules(),
     ]);
-    const brands = await allBrandUrls(origin, products);
+    const [brands, priceLists] = await Promise.all([
+      allBrandUrls(origin, products),
+      allPriceListUrls(origin, categories),
+    ]);
     const allProducts = productUrls(
       products,
       origin,
@@ -132,10 +145,18 @@ async function urls(name: SitemapName): Promise<SitemapUrl[]> {
         ...pages,
         ...allCategoryUrls(origin, categories, products, redirects),
         ...brands,
+        ...priceLists,
         ...allProducts,
       ],
       origin,
       "bn",
+    );
+  }
+  if (name === "price-lists") {
+    return sitemapUrlsForLocale(
+      await allPriceListUrls(origin, await listCategories()),
+      origin,
+      "en",
     );
   }
   const [categories, products] = await Promise.all([listCategories(), listProductsForSitemap()]);
