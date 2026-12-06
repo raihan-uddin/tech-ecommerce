@@ -29,6 +29,15 @@ export interface CartView {
   items: CartLineView[];
 }
 
+/**
+ * Whether `subtotal` qualifies for free delivery under the shop's `storefront.delivery.free_over`
+ * setting (issue 964: the backend waives the fee on the same number, the cart's item total).
+ * False when the setting is missing or not positive, so a shop without the offer never shows it.
+ */
+export function isFreeDelivery(subtotal: number, freeOver: unknown): boolean {
+  return typeof freeOver === "number" && freeOver > 0 && subtotal >= freeOver;
+}
+
 /** Why a cart line cannot be ordered as it is: nothing left, or fewer left than the line asks. */
 export type LineStockIssue = { kind: "out" } | { kind: "short"; left: number };
 

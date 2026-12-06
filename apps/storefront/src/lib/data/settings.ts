@@ -120,10 +120,10 @@ export interface StorefrontSettings {
     outside_dhaka?: number;
     pickup?: number;
     /**
-     * Free delivery on orders over this amount in taka (owner, 4 Dec: ৳5,000). Not sent by the
-     * backend yet: until it is, the trust strip shows the plain delivery claim.
+     * Home delivery is free for a cart of at least this many taka (issue 964; checkout waives the
+     * fee). null = the shop has no free delivery: nothing on the storefront mentions it.
      */
-    free_over?: number;
+    free_over?: number | null;
   };
   /** GA4 measurement id from admin Integrations (#549); null when not set. Public by nature. */
   analytics?: { ga4_measurement_id?: string | null };
