@@ -3,7 +3,10 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, ProductStatus } from "@medusajs/framework/utils";
-import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createProductCategoriesWorkflow,
+  createProductsWorkflow,
+} from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
 import { flushRevalidation } from "../../src/lib/storefront-revalidate";
@@ -167,6 +170,43 @@ medusaIntegrationTestRunner({
         expect(saved.status).toBe(200);
         await waitForTags("settings");
         expect(await waitForTags("product:dahua-hac-hdw1200tlp-a")).toContain("listing");
+      });
+
+      it("writing a redirect revalidates the storefront redirects tag (issue 1050)", async () => {
+        received.length = 0;
+        const created = await post("/admin/redirects", {
+          from_path: "/old-revalidate-path",
+          to_path: "/cctv-camera",
+        });
+        expect(created.status).toBe(201);
+        expect(await waitForTags("redirects")).toEqual(["redirects"]);
+
+        received.length = 0;
+        const removed = await api.delete(`/admin/redirects/${created.data.redirect.id}`, {
+          headers,
+          validateStatus: () => true,
+        });
+        expect(removed.status).toBe(200);
+        expect(await waitForTags("redirects")).toEqual(["redirects"]);
+      });
+
+      it("a category rename revalidates the storefront redirects tag (issue 1050)", async () => {
+        const container = getContainer();
+        const {
+          result: [cat],
+        } = await createProductCategoriesWorkflow(container).run({
+          input: {
+            product_categories: [
+              { name: "Revalidate Cat", handle: "revalidate-cat-from", is_active: true },
+            ],
+          },
+        });
+        received.length = 0;
+        const res = await post(`/admin/product-categories/${cat!.id}`, {
+          handle: "revalidate-cat-to",
+        });
+        expect(res.status).toBe(200);
+        expect(await waitForTags("redirects")).toEqual(["redirects"]);
       });
 
       it("many changes in a moment become one call", async () => {

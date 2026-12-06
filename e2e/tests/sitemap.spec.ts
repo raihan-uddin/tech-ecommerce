@@ -56,15 +56,21 @@ test("categories: every category with products in English and Bangla with hrefla
     expect(paths).toContain(p);
   }
   expect(xml).toContain('hreflang="x-default"');
-  // No products in the mock: left out, like its noindex page (issue 798).
-  expect(paths).not.toContain("/display-media");
+  // A renamed landing (issue 1050) is listed at the new path. Its parent has the product, so
+  // the parent is listed too. The empty sibling stays out, and the old path is not listed.
+  expect(paths).toContain("/display-media");
+  expect(paths).toContain("/display-media/new-brand-land/hikvision");
+  expect(paths).toContain("/bn/display-media/new-brand-land/hikvision");
+  expect(paths).not.toContain("/old-brand-land/hikvision");
+  expect(paths).not.toContain("/bn/old-brand-land/hikvision");
+  expect(paths).not.toContain("/display-media/monitor");
   expect(paths).not.toContain("/bn/display-media/monitor");
 });
 
 test("a category without products is noindex, with no hreflang set (issue 798)", async ({
   page,
 }) => {
-  for (const path of ["/display-media/monitor", "/bn/display-media"]) {
+  for (const path of ["/display-media/monitor", "/bn/office"]) {
     await page.goto(path);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
     await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);

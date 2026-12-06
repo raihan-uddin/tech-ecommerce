@@ -4,7 +4,8 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", ".next/**", "!.next/cache/**", ".medusa/**"]
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", ".medusa/**"],
+      "env": ["E2E_MOCK"]
     },
     "dev": { "cache": false, "persistent": true },
     "lint": {},

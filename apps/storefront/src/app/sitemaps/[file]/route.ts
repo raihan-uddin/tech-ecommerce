@@ -6,6 +6,7 @@ import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/cont
 import { listCategories } from "../../../lib/data/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../../lib/data/products.ts";
+import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
 import { readBusinessSettings } from "../../../lib/data/settings.ts";
 import { MedusaUnavailableError } from "../../../lib/data/store.ts";
 import { siteUrl } from "../../../lib/site.ts";
@@ -78,11 +79,12 @@ async function urls(name: SitemapName): Promise<SitemapUrl[]> {
       }
       return byBrand.get(brand)!.has(categoryId);
     };
-    // No live redirect list: that fetch is no-store and would drop this route's 600s cache.
-    // A renamed landing stays out of the sitemap until filter-pages.json uses the new handle.
+    // Cached rules (tag `redirects`), so a renamed landing is listed at its new path.
+    // The no-store list would make this route dynamic.
+    const redirects = await getCachedRedirectRules();
     return [
       ...categoryUrls(tree, origin, locales, withProducts, lastmod),
-      ...filterPageUrls(filterPages, tree, origin, locales, hasProducts),
+      ...filterPageUrls(filterPages, tree, origin, locales, hasProducts, redirects),
     ];
   }
   if (name === "brands") {

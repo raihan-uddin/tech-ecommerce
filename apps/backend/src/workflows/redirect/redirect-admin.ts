@@ -20,6 +20,7 @@ import {
   type RedirectPair,
   type RedirectRow,
 } from "../../lib/redirects";
+import { revalidateStorefront } from "../../lib/settings/revalidate";
 import { REDIRECT_MODULE } from "../../modules/redirect";
 import type RedirectModuleService from "../../modules/redirect/service";
 
@@ -34,6 +35,24 @@ type Row = RedirectRow;
 const pick = (r: Row): Row => ({ id: r.id, from_path: r.from_path, to_path: r.to_path });
 
 const redirects = (c: MedusaContainer) => c.resolve<RedirectModuleService>(REDIRECT_MODULE);
+
+/** Drops the storefront's cached redirect list. Best effort: never fails the write. */
+async function notifyRedirectsChanged(container: MedusaContainer): Promise<void> {
+  try {
+    const logger = container.resolve<Logger>(ContainerRegistrationKeys.LOGGER);
+    await revalidateStorefront(["redirects"], logger);
+  } catch (err) {
+    console.warn(`[redirects] revalidate skipped: ${(err as Error).name}`);
+  }
+}
+
+const revalidateRedirectsStep = createStep(
+  "revalidate-storefront-redirects",
+  async (_input: Record<string, never>, { container }) => {
+    await notifyRedirectsChanged(container);
+    return new StepResponse(undefined);
+  },
+);
 
 type CreateInput = { data: { from_path: string; to_path: string }; actor: AuditActor };
 
@@ -124,6 +143,8 @@ export const createRedirectWorkflow = createWorkflow("create-redirect", (input: 
       actor: input.actor,
     })),
   );
+  // After the audits, so a failed audit rolls the write back and does not refresh the cache.
+  revalidateRedirectsStep({});
   return new WorkflowResponse(transform({ created }, ({ created }) => created.redirect));
 });
 
@@ -152,6 +173,7 @@ export const deleteRedirectWorkflow = createWorkflow("delete-redirect", (input: 
       before,
     })),
   );
+  revalidateRedirectsStep({});
   return new WorkflowResponse(before);
 });
 
@@ -252,6 +274,7 @@ export async function syncSlugRedirects(
 
     if (audits.length) {
       await recordAudits(container, input.actor, audits);
+      await notifyRedirectsChanged(container);
     }
     return undo;
   } catch (err) {
@@ -268,10 +291,13 @@ export async function undoSlugRedirects(
   undo: SlugRedirectUndo | undefined,
 ): Promise<void> {
   if (!undo) return;
+  const changed = undo.createdIds.length + undo.updated.length + undo.deletedIds.length > 0;
+  if (!changed) return;
   const svc = redirects(container);
   if (undo.createdIds.length) await svc.deleteRedirects(undo.createdIds);
   for (const prev of undo.updated) {
     await svc.updateRedirects({ id: prev.id, to_path: prev.to_path });
   }
   if (undo.deletedIds.length) await svc.restoreRedirects(undo.deletedIds);
+  await notifyRedirectsChanged(container);
 }
