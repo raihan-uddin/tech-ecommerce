@@ -35,6 +35,8 @@ export type SearchDocument = {
   seo_noindex: boolean;
   /** Sold by the metre (`metadata.unit = "m"`): cards show the price as per metre. */
   per_metre: boolean;
+  /** The maker stopped the model (issue 314): never restocked, so cards offer no Notify me. */
+  discontinued: boolean;
   thumbnail: string | null;
   /** Unix seconds, for "newest". */
   created_at: number;
@@ -129,6 +131,11 @@ const PRODUCT_FIELDS = [
   "variants.price_info.call_for_price",
 ];
 
+/** `metadata.manufacturer_discontinued` (issue 314), as the storefront's product page reads it. */
+export function isDiscontinued(metadata: Record<string, unknown> | null | undefined): boolean {
+  return metadata?.manufacturer_discontinued === true;
+}
+
 async function storeCurrency(container: MedusaContainer): Promise<string | null> {
   const [store] = await container
     .resolve(Modules.STORE)
@@ -205,6 +212,7 @@ export async function buildSearchDocuments(
       stock_rank: STOCK_RANK[s],
       seo_noindex: meta.seo_noindex === true || meta.seo_noindex === "true",
       per_metre: meta.unit === "m",
+      discontinued: isDiscontinued(meta),
       thumbnail: p.thumbnail ?? null,
       created_at: Math.floor(new Date(p.created_at).getTime() / 1000),
     };

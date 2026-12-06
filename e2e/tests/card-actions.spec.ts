@@ -2,8 +2,12 @@ import { expect, test } from "@playwright/test";
 
 // Product card bottom button (S-01 235:9416, issue 1015) on the mock Store API: out-of-stock
 // cards link to the product page's Notify me form, call-for-price cards call the hotline from
-// settings (fixture: 01700-000000). Home grid and a category listing, EN and /bn.
+// settings (fixture: 01700-000000). Home grid and a category listing, EN and /bn. CI runs it
+// twice: listings from the Store API, then from the mock search index (E2E_MEILI=1).
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+/** The mock's sold-out discontinued camera (fixtures.ts, i = 24): never restocked, no Notify me. */
+const DISCONTINUED = "Imou IPC2124-2MP IP Camera";
 
 const LABELS = {
   "": { notify: "Notify me", call: "Call now", callForPrice: "Call for price" },
@@ -28,13 +32,22 @@ for (const prefix of ["", "/bn"] as const) {
 
       const out = cards('li[data-stock="out_of_stock"]');
       expect(await out.count()).toBeGreaterThan(0);
+      let discontinued = 0;
       for (const card of await out.all()) {
         const title = (await card.getByRole("heading", hidden).textContent()) ?? "";
+        if (title === DISCONTINUED) {
+          // No fake control: only the card's own link, and the button's place stays empty.
+          discontinued++;
+          await expect(card.getByRole("link", { includeHidden: true })).toHaveCount(1);
+          continue;
+        }
         const notify = card.getByRole("link", { name: `${labels.notify}: ${title}`, ...hidden });
         await expect(notify).toHaveText(labels.notify);
         const product = await card.locator("h2 a, h3 a").getAttribute("href");
         await expect(notify).toHaveAttribute("href", `${product}#notify`);
       }
+      // The whole category is listed, so the discontinued camera was among the cards.
+      if (path !== "/") expect(discontinued).toBe(1);
 
       const call = cards('li:not([data-stock="out_of_stock"])').filter({
         hasText: labels.callForPrice,

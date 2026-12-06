@@ -185,6 +185,14 @@ describe("hits and results", () => {
     expect(hitToCard({ id: "p", handle: "h", title: "T" }).stock).toBeNull();
   });
 
+  it("discontinued: asked for and mapped, so the card offers no Notify me (issue 1015)", () => {
+    const body = searchBody({ state: DEFAULT_STATE, filters: NO_FILTERS, facets: [] });
+    expect(body.attributesToRetrieve).toContain("discontinued");
+    const hit = { id: "p", handle: "h", title: "T", price: 59 };
+    expect(hitToCard({ ...hit, discontinued: true }).discontinued).toBe(true);
+    expect(hitToCard(hit).discontinued).toBeUndefined();
+  });
+
   it("per metre: asked for and mapped; a document without the field shows no unit", () => {
     const body = searchBody({ state: DEFAULT_STATE, filters: NO_FILTERS, facets: [] });
     expect(body.attributesToRetrieve).toContain("per_metre");

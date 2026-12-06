@@ -30,6 +30,8 @@ export interface IndexDoc {
   per_metre?: boolean;
   /** Warranty in months. Not in the index yet (backend follow-up): until then no warranty text. */
   warranty_months?: number;
+  /** Missing in documents indexed before the field existed: Notify me shows until the next reindex. */
+  discontinued?: boolean;
   created_at?: number;
 }
 
@@ -44,6 +46,7 @@ const FIELDS = [
   "seo_noindex",
   "per_metre",
   "warranty_months",
+  "discontinued",
   "created_at",
 ] as const satisfies readonly (keyof IndexDoc)[];
 
@@ -191,6 +194,7 @@ export function hitToCard(d: IndexDoc): CardProduct {
     perMetre: d.per_metre === true,
     ...(Number(d.warranty_months) > 0 ? { warranty: true } : {}),
     featured: false,
+    ...(d.discontinued === true ? { discontinued: true } : {}),
     createdAt: d.created_at ? new Date(d.created_at * 1000).toISOString() : "",
   };
 }
