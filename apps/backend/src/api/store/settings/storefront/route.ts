@@ -8,6 +8,7 @@ import {
 } from "../../../../lib/seed-store";
 import { demandSettings } from "../../../../lib/demand-settings";
 import { readFreeDelivery } from "../../../../lib/free-delivery";
+import { paymentMarks } from "../../../../lib/payments/gateway-config";
 import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
 import type IntegrationsModuleService from "../../../../modules/integrations/service";
 
@@ -37,6 +38,10 @@ type Option = {
  *
  * `theme` (issue 353): the published Theme & Layout choices, or null until the shop saves any
  * (the storefront then keeps the look it was built with).
+ *
+ * `payment_marks`, `payment_gateway` (issue 945): the online payment marks the footer may show
+ * and the card gateway's name (or null). Not stored: worked out from the gateways the payment
+ * step offers (`paymentMarks`), so a gateway switched off in admin is gone from both.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -76,6 +81,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         pickup: amount(STORE_PICKUP),
         free_over: await readFreeDelivery(req.scope),
       },
+      ...(await paymentMarks(req.scope)),
     },
   });
 }

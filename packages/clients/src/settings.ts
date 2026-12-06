@@ -38,6 +38,9 @@ export const businessSettingsSchema = z.strictObject({
   legal_name: z.string().min(1).max(200),
   short_name: z.string().min(1).max(60),
   tagline: text(160),
+  // The footer's about paragraph (Figma 3:204); blank = the storefront shows the tagline there.
+  // Settings saved before the field existed load as blank.
+  about: text(300).default({ en: "", bn: "" }),
   hotline: bdMobile,
   phones: z
     .array(
@@ -104,6 +107,14 @@ export const businessSettingsSchema = z.strictObject({
   // Up to 5 short claims for the service strips (Figma 3:154, 198:91), e.g. "Official warranty" (Owner or Content & SEO).
   highlights: z.array(text(60)).max(5),
 });
+
+/**
+ * Online payment marks the footer can draw ("We accept", Figma 232:812), in Figma's order. The
+ * list a shop shows is never stored: `GET /store/settings/storefront` works it out from the
+ * gateways its checkout offers (`payment_marks`).
+ */
+export const PAYMENT_MARKS = ["bkash", "nagad", "rocket", "visa", "mastercard", "amex"] as const;
+export type PaymentMark = (typeof PAYMENT_MARKS)[number];
 
 export const stockSettingsSchema = z.strictObject({
   /** Available quantity at or above this is "In stock"; 1 … below is "Low stock". */
@@ -241,6 +252,7 @@ export function defaultSettings(client: Client): ShopSettings {
       legal_name: client.legalName,
       short_name: client.displayName,
       tagline: blank,
+      about: blank,
       hotline: contact.phone,
       phones: [],
       whatsapp: null,

@@ -227,7 +227,12 @@ function BusinessForm(props: {
   const { t } = useLang();
   const qc = useQueryClient();
   // Seven rows in week order from the start, so error indexes match the rows shown.
-  const withWeek = (b: BusinessSettings) => ({ ...b, opening_hours: fullWeek(b.opening_hours) });
+  // Settings saved before the about text existed have none: both languages start blank.
+  const withWeek = (b: BusinessSettings) => ({
+    ...b,
+    about: b.about ?? { en: "", bn: "" },
+    opening_hours: fullWeek(b.opening_hours),
+  });
   const [value, setValue] = useState<BusinessSettings>(() => withWeek(initial));
   useEffect(() => setValue(withWeek(initial)), [initial]);
   useUnsaved("business", !same(value, withWeek(initial)));
@@ -279,6 +284,15 @@ function BusinessForm(props: {
         />
         <Field ctx={ctx} path="short_name" label={{ en: "Short name", bn: "সংক্ষিপ্ত নাম" }} />
         <L10nField ctx={ctx} path="tagline" label={{ en: "Tagline", bn: "ট্যাগলাইন" }} />
+        <L10nField
+          ctx={ctx}
+          path="about"
+          label={{
+            en: "About the shop (footer; the tagline shows when empty)",
+            bn: "দোকান সম্পর্কে (ফুটার; খালি থাকলে ট্যাগলাইন দেখায়)",
+          }}
+          multiline
+        />
       </Section>
 
       <Section

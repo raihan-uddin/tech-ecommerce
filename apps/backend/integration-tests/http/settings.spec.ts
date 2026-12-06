@@ -139,8 +139,78 @@ medusaIntegrationTestRunner({
               pickup: 0,
               free_over: null,
             },
+            // No gateway is switched on: the footer shows no online payment mark (issue 945).
+            payment_marks: [],
+            payment_gateway: null,
           },
         });
+      });
+
+      it("about: seeded blank, edited by the owner, audited, public on the store API (issue 945)", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        const business = (await getSetting("business", owner.headers)).data.value;
+        expect(business.about).toEqual({ en: "", bn: "" });
+
+        const about = { en: "CCTV and security shop.", bn: "সিসিটিভি ও নিরাপত্তার দোকান।" };
+        expect((await postSetting("business", { ...business, about }, owner.headers)).status).toBe(
+          200,
+        );
+        expect(
+          (await api.get("/store/settings/business", { headers: store })).data.business.about,
+        ).toEqual(about);
+        const [entry] = await getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.business.update" });
+        expect(entry).toMatchObject({
+          actor_user_id: owner.user.id,
+          before: expect.objectContaining({ about: { en: "", bn: "" } }),
+          after: expect.objectContaining({ about }),
+        });
+
+        const long = { en: "x".repeat(301), bn: "" };
+        const bad = await postSetting("business", { ...business, about: long }, owner.headers);
+        expect(bad.status).toBe(400);
+        expect(bad.data.message).toMatch(/about/);
+        const sales = await staffUser(getContainer(), "sales_showroom");
+        expect((await postSetting("business", { ...business, about }, sales.headers)).status).toBe(
+          403,
+        );
+      });
+
+      it("about: settings saved before the field existed still load and save", async () => {
+        const container = getContainer();
+        const [row] = await settings.listShopSettings({ key: "business" });
+        const old = { ...(row!.value as Record<string, unknown>) };
+        delete old.about;
+        // A new row: an update would merge the JSON and keep `about`.
+        await settings.deleteShopSettings(row!.id);
+        await settings.createShopSettings({ key: "business", value: old });
+
+        const shop = (await api.get("/store/settings/business", { headers: store })).data.business;
+        expect(shop.about).toBeUndefined();
+        expect(shop.hotline).toBe(old.hotline);
+
+        // Content & SEO still saves the highlights alone: the form sends the blank about text.
+        const seo = await staffUser(container, "content_seo");
+        const highlights = [{ en: "Official warranty", bn: "" }];
+        const blank = { en: "", bn: "" };
+        expect(
+          (await postSetting("business", { ...old, about: blank, highlights }, seo.headers)).status,
+        ).toBe(200);
+        expect(
+          (
+            await postSetting(
+              "business",
+              { ...old, about: { en: "Ours", bn: "" }, highlights },
+              seo.headers,
+            )
+          ).status,
+        ).toBe(403);
+
+        // An old value sent back as it was stored is saved with the blank text.
+        const owner = await staffUser(container, "owner");
+        expect((await postSetting("business", old, owner.headers)).status).toBe(200);
+        expect(await settings.getSetting("business")).toMatchObject({ about: blank });
       });
 
       it("store: the GA4 id saved under Integrations reaches GET /store/settings/storefront (#549)", async () => {

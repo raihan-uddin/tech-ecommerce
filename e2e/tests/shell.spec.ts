@@ -421,13 +421,14 @@ test("footer: business details come from settings; empty legal ids are hidden", 
   await expect(footer.getByText("01700-000000")).toBeVisible();
   await expect(footer.getByText("TRAD/0000")).toBeVisible();
   await expect(footer.getByText("BIN (VAT)")).toHaveCount(0);
-  // Payment marks (issue 885): the online methods from settings, then cash on delivery and showroom.
+  // Payment marks (issue 885): the marks of the gateways switched on (bKash and SSLCOMMERZ in
+  // the mock, issue 945), then cash on delivery and showroom.
   const marks = footer.getByText("We accept").locator("xpath=following-sibling::ul[1]");
   await expect(marks.getByRole("listitem")).toHaveText([
     "bKash",
-    "Nagad",
     "VISA",
     "Mastercard",
+    "AMEX",
     "CODCash on Delivery",
     "Pay at showroom",
   ]);
@@ -439,6 +440,22 @@ test("footer: business details come from settings; empty legal ids are hidden", 
   await expect(
     footer.getByRole("list", { name: "Follow us" }).getByRole("link", { name: "Facebook" }),
   ).toHaveAttribute("href", "https://facebook.example.com/sample");
+});
+
+// About paragraph (issue 945, Figma 3:204): the shop's own text from settings. The mock shop wrote
+// it in English only, so /bn keeps the Bangla tagline and never shows the English text.
+test("footer about: the shop's text where written, else that language's tagline", async ({
+  page,
+}) => {
+  test.skip(!mock, "needs settings (E2E_MOCK=1)");
+  const about = "Sample Store sells CCTV cameras and installs them across Dhaka.";
+  await page.goto("/");
+  await expect(page.locator("footer").getByText(about)).toBeVisible();
+  await expect(page.locator("footer").getByText("CCTV & security solutions")).toHaveCount(0);
+
+  await page.goto("/bn");
+  await expect(page.locator("footer").getByText("সিসিটিভি ও নিরাপত্তা সমাধান")).toBeVisible();
+  await expect(page.locator("footer").getByText(about)).toHaveCount(0);
 });
 
 // Owner bug, 5 Dec: one row per day with the times far to the right. Days with the same hours

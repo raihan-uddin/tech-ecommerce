@@ -14,6 +14,8 @@ Who: a role with `integrations.keys.edit` (Owner, Developer). Every save is in t
 
 To switch it off: set **Show at checkout** to Off and save. The method disappears from checkout at once. A shopper who is already paying still gets their order.
 
+The footer's "We accept" marks follow the same switch: bKash adds the bKash mark; SSLCOMMERZ adds Visa, Mastercard and Amex and the line "Card payments secured by SSLCOMMERZ". With both off the footer shows cash on delivery and pay at showroom only. There is no separate list to keep up to date.
+
 | Gateway | Keys to enter |
 |---|---|
 | SSLCOMMERZ | Store ID, Store password |
