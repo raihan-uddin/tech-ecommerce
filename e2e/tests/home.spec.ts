@@ -119,47 +119,52 @@ test("category strip: tiles spread over the card with equal space, labels on one
   isMobile,
 }) => {
   test.skip(!mock || isMobile, "desktop strip");
-  for (const width of [1728, 1440, 1280, 1024]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
-    const m = await page
-      .getByRole("region", { name: "Shop by category" })
-      .getByRole("list")
-      .evaluate((list) => {
-        const box = list.getBoundingClientRect();
-        const style = getComputedStyle(list);
-        const items = [...list.children].map((e) => e.getBoundingClientRect());
-        const gap = parseFloat(style.columnGap);
-        const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
-        const right =
-          box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
-        return {
-          // Free space left by justify-content: before the first tile, between tiles, after the last.
-          free: [
-            items[0]!.left - left,
-            ...items.slice(1).map((b, i) => b.left - items[i]!.right - gap),
-            right - items.at(-1)!.right,
-          ],
-          card: box.width,
-          span: items.at(-1)!.right - items[0]!.left,
-          labelLines: [...list.querySelectorAll("a > span:last-child")].map((e) =>
-            Math.round(
-              e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight),
+  // Bangla labels are wider; the strip must still hold on one row.
+  for (const [path, region] of [
+    ["/", "Shop by category"],
+    ["/bn", "ক্যাটাগরি অনুযায়ী কিনুন"],
+  ] as const)
+    for (const width of [1728, 1440, 1280, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      const m = await page
+        .getByRole("region", { name: region })
+        .getByRole("list")
+        .evaluate((list) => {
+          const box = list.getBoundingClientRect();
+          const style = getComputedStyle(list);
+          const items = [...list.children].map((e) => e.getBoundingClientRect());
+          const gap = parseFloat(style.columnGap);
+          const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+          const right =
+            box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+          return {
+            // Free space left by justify-content: before the first tile, between tiles, after the last.
+            free: [
+              items[0]!.left - left,
+              ...items.slice(1).map((b, i) => b.left - items[i]!.right - gap),
+              right - items.at(-1)!.right,
+            ],
+            card: box.width,
+            span: items.at(-1)!.right - items[0]!.left,
+            labelLines: [...list.querySelectorAll("a > span:last-child")].map((e) =>
+              Math.round(
+                e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight),
+              ),
             ),
-          ),
-          rows: new Set(items.map((b) => Math.round(b.top))).size,
-          scroll: document.documentElement.scrollWidth - innerWidth,
-        };
-      });
-    expect(m.free.length, `tiles at ${width}`).toBeGreaterThan(2);
-    expect(m.free.length).toBeLessThanOrEqual(13);
-    for (const f of m.free) expect(f, `equal space at ${width}`).toBeCloseTo(m.free[0]!, 0);
-    // No dead area: the row of tiles covers the card but for one share of space at each end.
-    expect(m.span + 2 * m.free[0]!, `spread at ${width}`).toBeGreaterThan(m.card - 24);
-    for (const lines of m.labelLines) expect(lines, `label lines at ${width}`).toBe(1);
-    expect(m.rows, `rows at ${width}`).toBe(1);
-    expect(m.scroll, `sideways scroll at ${width}`).toBe(0);
-  }
+            rows: new Set(items.map((b) => Math.round(b.top))).size,
+            scroll: document.documentElement.scrollWidth - innerWidth,
+          };
+        });
+      expect(m.free.length, `tiles at ${width}`).toBeGreaterThan(2);
+      expect(m.free.length).toBeLessThanOrEqual(13);
+      for (const f of m.free) expect(f, `equal space at ${width}`).toBeCloseTo(m.free[0]!, 0);
+      // No dead area: the row of tiles covers the card but for one share of space at each end.
+      expect(m.span + 2 * m.free[0]!, `spread at ${width}`).toBeGreaterThan(m.card - 24);
+      for (const lines of m.labelLines) expect(lines, `label lines at ${width}`).toBe(1);
+      expect(m.rows, `rows at ${width}`).toBe(1);
+      expect(m.scroll, `sideways scroll at ${width}`).toBe(0);
+    }
 });
 
 // Issue 963 (Figma 198:33): a side banner is never half empty. Its photo tile, or the category
