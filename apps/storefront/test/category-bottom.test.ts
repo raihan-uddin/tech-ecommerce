@@ -69,8 +69,8 @@ describe("categoryPriceRows", () => {
       { title: "Zero", path: "/zero", price: 0 },
     ]);
     expect(rows).toEqual([
-      { title: "Zero", path: "/zero", price: 0 },
-      { title: "Allowed", path: "/allowed", price: 1500 },
+      { title: "Zero", path: "/zero", price: 0, perMetre: false },
+      { title: "Allowed", path: "/allowed", price: 1500, perMetre: false },
     ]);
   });
 
@@ -89,9 +89,20 @@ describe("categoryPriceRows", () => {
     const rows = categoryPriceRows(products);
     expect(rows).toHaveLength(CATEGORY_PRICE_ROWS);
     expect(rows.slice(0, 3)).toEqual([
-      { title: "A", path: "/a", price: 10 },
-      { title: "C", path: "/c", price: 10 },
-      { title: "B", path: "/b", price: 20 },
+      { title: "A", path: "/a", price: 10, perMetre: false },
+      { title: "C", path: "/c", price: 10, perMetre: false },
+      { title: "B", path: "/b", price: 20, perMetre: false },
+    ]);
+  });
+
+  it("keeps the per-metre flag, so the row can show the unit (a per-metre price is not a piece price)", () => {
+    const rows = categoryPriceRows([
+      { title: "Cable", path: "/cable", price: 45, perMetre: true },
+      { title: "Box", path: "/box", price: 900 },
+    ]);
+    expect(rows).toEqual([
+      { title: "Cable", path: "/cable", price: 45, perMetre: true },
+      { title: "Box", path: "/box", price: 900, perMetre: false },
     ]);
   });
 });

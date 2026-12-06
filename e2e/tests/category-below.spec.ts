@@ -140,6 +140,19 @@ for (const prefix of ["", "/bn"] as const) {
   });
 }
 
+test("a cable sold by the metre shows its price per metre in the price table", async ({ page }) => {
+  for (const [path, unit] of [
+    ["/accessories/cable-connectors", "per metre"],
+    ["/bn/accessories/cable-connectors", "প্রতি মিটার"],
+  ] as const) {
+    await page.goto(path);
+    const row = page.getByTestId("category-prices").getByRole("link").first();
+    await expect(row).toContainText("Cable");
+    await expect(row).toContainText("৳45");
+    await expect(row).toContainText(unit);
+  }
+});
+
 test("an empty category has no seo text, price table or faq", async ({ page }) => {
   for (const path of ["/display-media/monitor", "/bn/display-media/monitor"]) {
     await page.goto(path);

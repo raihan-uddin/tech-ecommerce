@@ -15,7 +15,7 @@ export function CategorySupplement({
   bottom: { heading: string; body: string; more: string; less: string } | null;
   prices: {
     heading: string;
-    rows: { path: string; href: string; title: string; priceLabel: string }[];
+    rows: { path: string; href: string; title: string; priceLabel: string; priceUnit?: string }[];
     viewAll: { href: string; label: string } | null;
   } | null;
   faqs: { heading: string; items: { question: string; answer: string }[] } | null;
@@ -60,6 +60,12 @@ export function CategorySupplement({
                   <span className="min-w-0 text-body text-fg-primary">{row.title}</span>
                   <span className="shrink-0 text-body-lg font-semibold text-fg-primary">
                     {row.priceLabel}
+                    {row.priceUnit ? (
+                      <span className="text-caption font-normal text-fg-secondary">
+                        {" "}
+                        {row.priceUnit}
+                      </span>
+                    ) : null}
                   </span>
                 </a>
               </li>

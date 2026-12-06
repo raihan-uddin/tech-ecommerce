@@ -574,6 +574,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                       href: href(row.path, locale),
                       title: row.title,
                       priceLabel: formatPrice(row.price),
+                      ...(row.perMetre ? { priceUnit: tProduct("perMetre") } : {}),
                     })),
                     viewAll:
                       priced.total > priceRows.length

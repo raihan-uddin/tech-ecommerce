@@ -63,12 +63,15 @@ export interface PriceRowInput {
   path: string;
   /** null = call for price: left out of a price table. */
   price: number | null;
+  /** Sold by the metre: the price is per metre, so the row shows the unit. */
+  perMetre?: boolean;
 }
 
 export interface PriceRow {
   title: string;
   path: string;
   price: number;
+  perMetre: boolean;
 }
 
 /**
@@ -83,10 +86,11 @@ export function categoryPriceRows(
   for (const product of products) {
     const title = product.title.trim();
     const { price, path } = product;
+    const perMetre = product.perMetre === true;
     if (!title || typeof price !== "number" || !Number.isFinite(price) || price < 0) continue;
     if (!path.startsWith("/") || path.startsWith("//")) continue;
     const existing = byPath.get(path);
-    if (!existing || price < existing.price) byPath.set(path, { title, path, price });
+    if (!existing || price < existing.price) byPath.set(path, { title, path, price, perMetre });
   }
   return [...byPath.values()]
     .sort(
