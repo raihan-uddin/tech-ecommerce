@@ -16,7 +16,19 @@ const colour = (page: Page) => page.getByRole("radiogroup", { name: "Colour" });
 /** The chip is the radio's label: the radio itself is visually hidden. */
 const choose = (group: ReturnType<typeof disk>, value: string) =>
   group.locator("label").filter({ hasText: value }).click();
-const variantParam = (page: Page) => new URL(page.url()).searchParams.get("variant");
+/** The variant the page is showing: the hash wins, then the older `?variant=` link. */
+const variantParam = (page: Page) => {
+  const url = new URL(page.url());
+  return (
+    new URLSearchParams(url.hash.replace(/^#/, "")).get("variant") ||
+    url.searchParams.get("variant")
+  );
+};
+/** Path and query, which is the URL GA4 compares. A chip must not change it (issue 1049). */
+const pageUrl = (page: Page) => {
+  const url = new URL(page.url());
+  return url.pathname + url.search;
+};
 /** The buy box and the phone price card both hold the price; one of them is on screen. */
 const price = (page: Page, amount: string) =>
   page.locator("main > section").first().getByText(amount, { exact: true }).locator("visible=true");
@@ -35,9 +47,13 @@ for (const prefix of ["", "/bn"]) {
     await expect(page.locator("input[name=variant_id]").first()).toHaveValue("variant_34");
 
     await page.evaluate(() => Object.assign(window, { samePage: true }));
+    const address = pageUrl(page);
     await choose(disk(page), "2 TB");
     await expect(disk(page).getByRole("radio", { name: "2 TB" })).toBeChecked();
     await expect.poll(() => variantParam(page)).toBe("variant_34b");
+    // Hash only: the fragment-less URL is unchanged, so GA4 does not count a page view.
+    expect(pageUrl(page)).toBe(address);
+    expect(new URL(page.url()).hash).toBe("#variant=variant_34b");
     // replaceState, not a navigation: the document is the same one.
     expect(await page.evaluate(() => "samePage" in window)).toBe(true);
     await expect(price(page, "৳36,900").first()).toBeVisible();
@@ -91,22 +107,87 @@ test("an out-of-stock option can be chosen and shows the out-of-stock state", as
   await expect(page.getByRole("button", { name: "Notify me" })).toHaveCount(0);
 });
 
-test("a link with ?variant opens on that variant; the canonical has no parameter", async ({
+test("a link with ?variant or #variant opens on that variant; the canonical has no parameter", async ({
   page,
 }) => {
-  await page.goto(`${PATH}?variant=variant_34b`);
-  await expect(disk(page).getByRole("radio", { name: "2 TB" })).toBeChecked();
-  await expect(price(page, "৳36,900").first()).toBeVisible();
-  await expect(page.locator("input[name=variant_id]").first()).toHaveValue("variant_34b");
-  const canonical = await page.locator("link[rel=canonical]").getAttribute("href");
-  expect(new URL(canonical!).pathname).toBe(PATH);
-  expect(new URL(canonical!).search).toBe("");
+  for (const href of [`${PATH}?variant=variant_34b`, `${PATH}#variant=variant_34b`]) {
+    await page.goto(href);
+    await expect(disk(page).getByRole("radio", { name: "2 TB" })).toBeChecked();
+    await expect(price(page, "৳36,900").first()).toBeVisible();
+    await expect(page.locator("input[name=variant_id]").first()).toHaveValue("variant_34b");
+    const canonical = new URL((await page.locator("link[rel=canonical]").getAttribute("href"))!);
+    expect(canonical.pathname).toBe(PATH);
+    expect(canonical.search).toBe("");
+    expect(canonical.hash).toBe("");
+  }
 
   // Not a variant of this product: the first one in stock.
   await page.goto(`${PATH}?variant=variant_2`);
   await expect(disk(page).getByRole("radio", { name: "None" })).toBeChecked();
   await expect(page.locator("input[name=variant_id]").first()).toHaveValue("variant_34");
+
+  // A later chip wins over the query. The query stays, so the fragment-less URL does not change.
+  await page.goto(`${PATH}?variant=variant_34`);
+  await expect(disk(page).getByRole("radio", { name: "None" })).toBeChecked();
+  const address = pageUrl(page);
+  await choose(disk(page), "2 TB");
+  await expect(disk(page).getByRole("radio", { name: "2 TB" })).toBeChecked();
+  expect(pageUrl(page)).toBe(address);
+  const url = new URL(page.url());
+  expect(url.searchParams.get("variant")).toBe("variant_34");
+  expect(url.hash).toBe("#variant=variant_34b");
+  expect(variantParam(page)).toBe("variant_34b");
 });
+
+// Issue 1049: switching variant while an add is pending used to unmount the form, so the old
+// variant was added and the cart drawer never opened. The chips ignore input until it finishes.
+for (const prefix of ["", "/bn"]) {
+  test(`${prefix || "/en"}: chips wait while an add is in flight, then the drawer shows that variant`, async ({
+    page,
+    isMobile,
+  }) => {
+    await page.goto(prefix + PATH);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/*", async (route) => {
+      const req = route.request();
+      if (req.method() === "POST" && req.headers()["next-action"]) await gate;
+      await route.continue();
+    });
+    const add = page.getByRole("button", {
+      name: prefix ? "কার্টে যোগ করুন" : "Add to Cart",
+      exact: true,
+    });
+    const clicking = (isMobile ? add.last() : add.first()).click();
+    try {
+      await expect(page.locator("[data-variant-busy]")).toHaveText(
+        prefix
+          ? "কার্টে যোগ হচ্ছে। একটু পরে অপশন বদলানো যাবে।"
+          : "Adding to cart. Options can be changed in a moment.",
+      );
+      await expect(disk(page).getByRole("radio", { name: "2 TB" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      const none = disk(page).getByRole("radio", { name: "None" });
+      await none.focus();
+      await page.keyboard.press("ArrowRight");
+      await expect(none).toBeChecked();
+      expect(variantParam(page)).toBeNull();
+    } finally {
+      release();
+    }
+    await clicking;
+    const drawer = page.getByRole("dialog");
+    await expect(
+      drawer.getByRole("heading", { name: prefix ? "আপনার কার্ট (1)" : "Your cart (1)" }),
+    ).toBeVisible();
+    await expect(drawer).toContainText("৳30,400");
+    await expect(drawer).not.toContainText("৳36,900");
+  });
+}
 
 test("keyboard: arrow keys move through the radio group and keep the focus", async ({
   page,

@@ -101,6 +101,29 @@ test.describe("desktop", () => {
     await expect(page.getByRole("heading", { name: "Your cart (2)" })).toBeVisible();
   });
 
+  // Issue 1049: a low-stock product's stepper stops at the units left. The cap for an index
+  // card arrives with the photos, so the thumbnails are on screen before the stepper moves.
+  test("low stock: the stepper stops at the units left and the cart gets that quantity", async ({
+    page,
+  }) => {
+    const title = "Uniview IPC2101-3MP IP Camera";
+    await page.goto(LISTING);
+    await page.getByRole("button", { name: `Quick view: ${title}` }).click();
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(
+      dialog.getByRole("list", { name: "Product photos" }).getByRole("button"),
+    ).toHaveCount(2);
+    const quantity = dialog.getByRole("spinbutton", { name: "Quantity" });
+    const increase = dialog.getByRole("button", { name: "Increase quantity" });
+    await expect(quantity).toHaveAttribute("aria-valuenow", "1");
+    await increase.click();
+    await expect(quantity).toHaveAttribute("aria-valuenow", "2");
+    await expect(quantity).toHaveAttribute("aria-valuemax", "2");
+    await expect(increase).toBeDisabled();
+    await dialog.getByRole("button", { name: "Add to Cart" }).click();
+    await expect(page.getByRole("heading", { name: "Your cart (2)" })).toBeVisible();
+  });
+
   test("several variants: Choose Options goes to the product page, nothing is added here", async ({
     page,
   }) => {

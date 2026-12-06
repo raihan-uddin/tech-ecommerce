@@ -333,6 +333,7 @@
     "added": "Added to cart.",
     "viewCart": "View Cart",
     "addError": "Could not add to cart. Please try again.",
+    "optionsBusy": "Adding to cart. Options can be changed in a moment.",
     "callForPriceNote": "Call us for today's price and availability.",
     "call": "Call {phone}",
     "installation": "Installation available, we'll call you",
