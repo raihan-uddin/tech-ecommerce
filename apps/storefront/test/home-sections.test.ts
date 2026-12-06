@@ -4,6 +4,7 @@ import {
   hasShowroomInfo,
   MAX_HOME_BRANDS,
   topBrandsForHome,
+  whatsappFloatHref,
   whatsappHref,
 } from "../src/lib/home-sections.ts";
 
@@ -73,6 +74,27 @@ describe("whatsappHref (issue 883)", () => {
     expect(whatsappHref("")).toBeNull();
     expect(whatsappHref("   ")).toBeNull();
     expect(whatsappHref("1234")).toBeNull();
+  });
+});
+
+describe("whatsappFloatHref (issue 135)", () => {
+  it("uses wa.me with the message encoded", () => {
+    const text = "Hello & welcome";
+    expect(whatsappFloatHref("01700-000000", text)).toBe(
+      `https://wa.me/8801700000000?text=${encodeURIComponent(text)}`,
+    );
+    expect(whatsappFloatHref("+880 1832-298761", "হ্যালো")).toBe(
+      `https://wa.me/8801832298761?text=${encodeURIComponent("হ্যালো")}`,
+    );
+  });
+
+  it("is omitted when no number is configured, or there is no message", () => {
+    expect(whatsappFloatHref(undefined, "Hello")).toBeNull();
+    expect(whatsappFloatHref(null, "Hello")).toBeNull();
+    expect(whatsappFloatHref("", "Hello")).toBeNull();
+    expect(whatsappFloatHref("   ", "Hello")).toBeNull();
+    expect(whatsappFloatHref("1234", "Hello")).toBeNull();
+    expect(whatsappFloatHref("01700-000000", "  ")).toBeNull();
   });
 });
 

@@ -1,12 +1,4 @@
-import {
-  Alert,
-  Breadcrumb,
-  ButtonLink,
-  EmptyState,
-  formatPrice,
-  OrderSummary,
-  SectionTitle,
-} from "@technova/ui";
+import { Alert, Breadcrumb, ButtonLink, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
 import { IconCart, IconChevronLeft, IconLock } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -14,6 +6,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
+import { RecentlyViewed } from "../../../components/cart/RecentlyViewed.tsx";
 import { CartCrossSell } from "../../../components/cart/CartCrossSell.tsx";
 import {
   CartLineControls,
@@ -32,7 +25,7 @@ import { toCardProduct } from "../../../lib/catalog/products.ts";
 import { hasContentPage } from "../../../lib/content.ts";
 import { getProductsByIds, getStockStates } from "../../../lib/data/products.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
-import { parseRecentIds, RECENT_COOKIE } from "../../../lib/recently-viewed.ts";
+import { parseRecentIds, RECENT_COOKIE, showRecentRow } from "../../../lib/recently-viewed.ts";
 import { routes } from "../../../lib/routes.ts";
 import { vatNote } from "../../../lib/vat.ts";
 
@@ -102,11 +95,10 @@ export default async function CartPage({ params, searchParams }: Props) {
             </ButtonLink>
           }
         />
-        {recent.length && tProduct ? (
-          <section aria-labelledby="recent-heading" className="flex flex-col gap-4">
-            <SectionTitle id="recent-heading" title={t("recentlyViewed")} />
+        {showRecentRow(recent.length) && tProduct ? (
+          <RecentlyViewed title={t("recentlyViewed")} clearLabel={t("clearHistory")}>
             <ProductGrid products={recent} locale={locale} t={tProduct} headingLevel={3} />
-          </section>
+          </RecentlyViewed>
         ) : null}
       </main>
     );

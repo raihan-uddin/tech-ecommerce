@@ -71,12 +71,27 @@ export function extractAboutSummary(body: string, values: Placeholders): string[
  * Normalise a WhatsApp phone number from business settings into a `https://wa.me/<digits>` link,
  * or null when empty / invalid (so the floating button is omitted whenever unset).
  */
-export function whatsappHref(raw: string | undefined | null): string | null {
+export function whatsappHref(raw: string | undefined | null, text?: string | null): string | null {
   if (!raw?.trim()) return null;
   const bd = normalizeBdMobile(raw);
-  if (bd) return `https://wa.me/88${bd}`;
   const digits = raw.replace(/\D/g, "");
-  return digits.length >= 8 && digits.length <= 15 ? `https://wa.me/${digits}` : null;
+  const base = bd
+    ? `https://wa.me/88${bd}`
+    : digits.length >= 8 && digits.length <= 15
+      ? `https://wa.me/${digits}`
+      : null;
+  if (!base) return null;
+  const message = text?.trim();
+  return message ? `${base}?text=${encodeURIComponent(message)}` : base;
+}
+
+/**
+ * The floating button (issue 135): a wa.me link whose text is encoded, or null when no number
+ * is configured or there is no message to send. The button is omitted in both cases.
+ */
+export function whatsappFloatHref(phone: string | null | undefined, text: string): string | null {
+  if (!text.trim()) return null;
+  return whatsappHref(phone, text);
 }
 
 /**
