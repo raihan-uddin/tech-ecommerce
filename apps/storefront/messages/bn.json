@@ -262,7 +262,7 @@
   },
   "priceList": {
     "title": "বাংলাদেশে {category}-এর দামের তালিকা ({month})",
-    "metaDescription": "{store}-এ {month}-এর {category}-এর দামের তালিকা: {count}টি পণ্যের মডেল, মূল স্পেসিফিকেশন, দাম ও স্টকের অবস্থা।",
+    "metaDescription": "{store}-এ {month}-এর {category}-এর দামের তালিকা: {count}, প্রতিটির মডেল, মূল স্পেসিফিকেশন, দাম ও স্টকের অবস্থা।",
     "crumb": "{category}-এর দামের তালিকা",
     "quickAnswer": "সংক্ষেপে উত্তর",
     "answerRange": "{store}-এ {category}-এর দাম {min} থেকে {max} পর্যন্ত। সাধারণ দাম {typical}: স্টকে থাকা {n}টি পণ্যের মাঝামাঝি দাম।",

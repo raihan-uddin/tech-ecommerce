@@ -8,7 +8,9 @@ const api = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 const locs = (xml: string) =>
   [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]!).pathname);
 
-test("index lists the pages, categories, brands, products and bn sitemaps", async ({ request }) => {
+test("index lists the pages, categories, brands, price-lists, products and bn sitemaps", async ({
+  request,
+}) => {
   const res = await request.get("/sitemap.xml");
   expect(res.headers()["content-type"]).toContain("xml");
   const xml = await res.text();
@@ -17,6 +19,7 @@ test("index lists the pages, categories, brands, products and bn sitemaps", asyn
     "/sitemaps/pages.xml",
     "/sitemaps/categories.xml",
     "/sitemaps/brands.xml",
+    "/sitemaps/price-lists.xml",
     "/sitemaps/products.xml",
     "/sitemaps/bn.xml",
   ]);
@@ -79,17 +82,43 @@ test("bn sitemap: /bn indexable URLs only, no empty categories, no noindex produ
     "/bn/recorder/nvr",
     "/bn/brands",
     "/bn/brand/dahua",
+    "/bn/price-list/cctv-camera",
+    "/bn/price-list/nvr",
   ]) {
     expect(paths).toContain(p);
   }
   // Empty categories and English-only noindex /bn product pages stay out.
   expect(paths).not.toContain("/bn/display-media");
   expect(paths).not.toContain("/bn/display-media/monitor");
+  expect(paths).not.toContain("/bn/price-list/monitor");
   expect(paths).not.toContain("/bn/hikvision-ipc2102-4mp");
   // Reciprocal hreflang alternates stay consistent (en, bn, x-default -> EN).
   expect(xml).toMatch(/hreflang="en" href="[^"]+\/privacy"/);
   expect(xml).toMatch(/hreflang="bn" href="[^"]+\/bn\/privacy"/);
   expect(xml).toMatch(/hreflang="x-default" href="[^"]+\/privacy"/);
+});
+
+test("price lists: one per category with a priced product, with hreflang (issue 167)", async ({
+  request,
+}) => {
+  const xml = await (await request.get("/sitemaps/price-lists.xml")).text();
+  const paths = locs(xml);
+  for (const p of [
+    "/price-list/cctv-camera",
+    "/price-list/ip-camera",
+    "/price-list/recorder",
+    "/price-list/nvr",
+    "/price-list/cable-connectors",
+  ]) {
+    expect(paths).toContain(p);
+  }
+  // No product in the mock: no price list (the page answers 404).
+  expect(paths).not.toContain("/price-list/monitor");
+  expect(paths).not.toContain("/price-list/storage");
+  expect(paths.some((p) => p.startsWith("/bn/"))).toBe(false);
+  expect(xml).toMatch(/hreflang="bn" href="[^"]+\/bn\/price-list\/cctv-camera"/);
+  // Every listed price list is a page.
+  for (const p of paths) expect((await request.get(p)).status(), p).toBe(200);
 });
 
 test("a category without products is noindex, with no hreflang set (issue 798)", async ({

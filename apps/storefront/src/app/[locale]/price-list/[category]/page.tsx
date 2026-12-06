@@ -99,14 +99,17 @@ async function load(params: Props["params"], searchParams: Props["searchParams"]
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { locale, node, page, filters, all, path } = await load(params, searchParams);
-  const t = await getTranslations({ locale, namespace: "priceList" });
+  const [t, tCategory] = await Promise.all([
+    getTranslations({ locale, namespace: "priceList" }),
+    getTranslations({ locale, namespace: "category" }),
+  ]);
   const month = monthYearLabel(new Date(), locale);
   const title = t("title", { category: node.name, month });
   const description = t("metaDescription", {
     category: node.name,
     month,
     store: site.name,
-    count: formatNumber(all.length),
+    count: tCategory("count", { count: all.length, n: formatNumber(all.length) }),
   });
   // Self-canonical, `?page=n` included (§3); a filter chip makes the page noindex,follow (§5).
   const noindex = hasFilters(filters);
@@ -246,7 +249,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
     low_stock: t("lowStock"),
     out_of_stock: tProduct("outOfStock"),
   };
-  const th = "px-5 py-3 text-start text-caption font-semibold text-fg-secondary";
+  const th = "px-3 py-3 lg:px-5 text-start text-caption font-semibold text-fg-secondary";
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-3.5 px-gutter py-4 md:gap-8">
@@ -363,12 +366,12 @@ export default async function PriceListPage({ params, searchParams }: Props) {
                     key={p.id}
                     className="border-line-default max-md:border-b max-md:last:border-b-0 md:even:bg-surface-page"
                   >
-                    <td className="px-5 py-3.5 text-body text-fg-primary tabular-nums max-md:hidden">
+                    <td className="px-3 py-3.5 lg:px-5 text-body text-fg-primary tabular-nums max-md:hidden">
                       {formatNumber(listing.from + i)}
                     </td>
                     <th
                       scope="row"
-                      className="px-3.5 py-3 text-start font-normal md:px-5 md:py-3.5"
+                      className="px-3.5 py-3 text-start font-normal md:px-3 md:py-3.5 lg:px-5"
                     >
                       <a
                         href={href(p.path, locale)}
@@ -393,8 +396,10 @@ export default async function PriceListPage({ params, searchParams }: Props) {
                         </span>
                       ) : null}
                     </th>
-                    <td className="px-5 py-3.5 text-body text-fg-primary max-md:hidden">{specs}</td>
-                    <td className="px-3.5 py-3 text-end whitespace-nowrap md:px-5 md:py-3.5 md:text-start">
+                    <td className="px-3 py-3.5 lg:px-5 text-body text-fg-primary max-md:hidden">
+                      {specs}
+                    </td>
+                    <td className="px-3.5 py-3 text-end whitespace-nowrap md:px-3 md:py-3.5 lg:px-5 md:text-start">
                       {p.price === null ? (
                         <span className="text-body-sm text-fg-secondary">
                           {tProduct("callForPrice")}
@@ -411,14 +416,14 @@ export default async function PriceListPage({ params, searchParams }: Props) {
                         </span>
                       )}
                     </td>
-                    <td className="px-5 py-3.5 max-md:hidden">
+                    <td className="px-3 py-3.5 lg:px-5 max-md:hidden">
                       {p.stock ? (
-                        <StockBadge state={p.stock} variant="chip">
+                        <StockBadge state={p.stock} variant="chip" className="whitespace-nowrap">
                           {status}
                         </StockBadge>
                       ) : null}
                     </td>
-                    <td className="px-5 py-3.5 max-md:hidden">
+                    <td className="px-3 py-3.5 lg:px-5 max-md:hidden">
                       <a
                         href={href(p.path, locale)}
                         aria-label={t("viewFor", { title: p.title })}

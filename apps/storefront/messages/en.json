@@ -262,7 +262,7 @@
   },
   "priceList": {
     "title": "{category} Price List in Bangladesh ({month})",
-    "metaDescription": "{category} price list in Bangladesh for {month} from {store}: model, key specs, price and stock status of {count} products.",
+    "metaDescription": "{category} price list in Bangladesh for {month} from {store}: model, key specs, price and stock status of {count}.",
     "crumb": "{category} Price List",
     "quickAnswer": "Quick answer",
     "answerRange": "{category} prices at {store} range from {min} to {max}. A typical price is {typical}: the middle price of the {n} products in stock.",
