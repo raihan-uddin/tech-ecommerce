@@ -321,8 +321,8 @@ test("product tabs: the grid keeps its left edge, width and columns on every tab
 });
 
 // Figma 198:231 and S-01 235:9416: price, stock line and action at the same height in every card
-// of a row. Cards without a button (call for price, out of stock) or without a stock line keep
-// the place empty instead of letting the price drop.
+// of a row. Every card has a button (issue 1015: Notify me out of stock, a call link on call for
+// price); a card without a stock line keeps the place empty instead of letting the price drop.
 test("product cards: price, stock line and action line up across each row", async ({
   page,
   isMobile,
@@ -334,7 +334,6 @@ test("product cards: price, stock line and action line up across each row", asyn
       await page.goto(path);
       const region = page.locator("section[aria-labelledby=home-featured]");
       const tabs = region.getByRole("tab");
-      let without = 0;
       for (let i = 0; i < (await tabs.count()); i++) {
         await tabs.nth(i).click();
         await expect(tabs.nth(i)).toHaveAttribute("aria-selected", "true");
@@ -357,7 +356,7 @@ test("product cards: price, stock line and action line up across each row", asyn
               };
             }),
           );
-        without += cards.filter((c) => c.action === null).length;
+        expect(cards.every((c) => c.action !== null), `${path} at ${width}, tab ${i}`).toBe(true);
         for (const row of new Set(cards.map((c) => c.row))) {
           const inRow = cards.filter((c) => c.row === row);
           for (const key of ["price", "stock", "action"] as const) {
@@ -368,8 +367,6 @@ test("product cards: price, stock line and action line up across each row", asyn
           }
         }
       }
-      // Cards without a button were among them.
-      expect(without, `${path} at ${width}`).toBeGreaterThan(0);
     }
   }
 });
