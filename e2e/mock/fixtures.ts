@@ -203,16 +203,40 @@ export const storefront = {
   demand: { notify_me: true, product_requests: true },
   // 0 %: the shop charges no VAT, so no page mentions VAT (issue 627).
   tax: { vat_rate_pct: 0, prices_include_tax: true },
-  // Proposed field (issue 885): online methods switched on, for the footer's payment marks.
-  payment_marks: ["bkash", "nagad", "visa", "mastercard"],
-  payment_gateway: "SSLCOMMERZ",
 };
+
+/**
+ * The backend's gateways and what each adds to `payment_marks` / `payment_gateway` of
+ * `GET /store/settings/storefront` (issue 945; apps/backend `GATEWAYS`). Never a stored list:
+ * the mock works the marks out from its gateway switches, like the backend (`paymentMarks`).
+ */
+export const GATEWAY_MARKS = {
+  sslcommerz: { marks: ["visa", "mastercard", "amex"], card_gateway: "SSLCOMMERZ" },
+  bkash: { marks: ["bkash"], card_gateway: null },
+} as const;
+export type GatewaySwitches = Partial<Record<keyof typeof GATEWAY_MARKS, boolean>>;
+/** The mock shop has both gateways switched on, so the footer shows marks in every journey. */
+export const GATEWAYS_ON: GatewaySwitches = { sslcommerz: true, bkash: true };
+const MARK_ORDER = ["bkash", "nagad", "rocket", "visa", "mastercard", "amex"];
+
+export function paymentMarks(on: GatewaySwitches) {
+  const offered = Object.entries(GATEWAY_MARKS).flatMap(([slug, g]) =>
+    on[slug as keyof typeof GATEWAY_MARKS] ? [g] : [],
+  );
+  const marks = offered.flatMap((g): readonly string[] => g.marks);
+  return {
+    payment_marks: MARK_ORDER.filter((m) => marks.includes(m)),
+    payment_gateway: offered.find((g) => g.card_gateway)?.card_gateway ?? null,
+  };
+}
 
 export const settings = {
   trading_name: { en: "Sample Store", bn: "স্যাম্পল স্টোর" },
   legal_name: "Sample Store Ltd.",
   short_name: "Sample",
   tagline: { en: "CCTV & security solutions", bn: "সিসিটিভি ও নিরাপত্তা সমাধান" },
+  // Written in English only (issue 945): the /bn footer keeps the Bangla tagline.
+  about: { en: "Sample Store sells CCTV cameras and installs them across Dhaka.", bn: "" },
   hotline: "01700-000000",
   whatsapp: "01700-000000",
   phones: [{ label: "sales", number: "01700-000001" }],

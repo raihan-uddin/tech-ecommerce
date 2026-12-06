@@ -1,4 +1,5 @@
 import "server-only";
+import type { PaymentMark } from "@technova/clients/settings";
 import type { Locale } from "next-intl";
 import { MedusaUnavailableError, storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
@@ -35,7 +36,10 @@ export interface BusinessSettings {
   legal_name?: string;
   short_name?: string;
   tagline?: L10n;
-  /** The footer's about paragraph (Figma 3:204). Not in the settings schema yet: the tagline shows until it is. */
+  /**
+   * The footer's about paragraph (Figma 3:204), written by the shop in admin; read with
+   * `footerAbout`. Blank when seeded, and absent from settings saved before the field existed.
+   */
   about?: L10n;
   hotline?: string;
   phones?: { label: string; number: string }[];
@@ -139,15 +143,16 @@ export interface StorefrontSettings {
   /** Theme & Layout as published in admin (issue 353), or null; read with `siteTheme`. */
   theme?: unknown;
   /**
-   * Online payment methods the shop has switched on, for the footer's "We accept" marks. Not sent
-   * by the backend yet: until it is, the footer shows cash on delivery and pay at showroom only.
+   * The footer's "We accept" marks (issue 945): the online methods the checkout offers now, worked
+   * out by the backend from the gateways switched on in admin. Empty = cash on delivery and pay
+   * at showroom only. A name this storefront has no mark for is left out (`knownMarks`).
    */
   payment_marks?: string[];
-  /** Name of the card gateway switched on (e.g. "SSLCOMMERZ"), for "secured by …". Not sent yet. */
-  payment_gateway?: string;
+  /** Name of the card gateway switched on, for "secured by …"; null when the shop takes no cards. */
+  payment_gateway?: string | null;
 }
 
-export type PaymentMark = "bkash" | "nagad" | "rocket" | "visa" | "mastercard" | "amex";
+export type { PaymentMark };
 
 /** Storefront settings, or null when the route is missing or Medusa is down (fees are hidden). */
 export async function getStorefrontSettings(): Promise<StorefrontSettings | null> {
@@ -173,6 +178,17 @@ export function pickL10n(value: L10n | undefined, locale: Locale): string | unde
  */
 export function ownL10n(value: L10n | undefined, locale: Locale): string | undefined {
   return (locale === "bn" ? value?.bn : value?.en)?.trim() || undefined;
+}
+
+/**
+ * The footer's about paragraph in `locale`: the shop's about text, or its tagline until it writes
+ * one. Each in its own language only: a text missing in Bangla never shows the English one.
+ */
+export function footerAbout(
+  settings: Pick<BusinessSettings, "about" | "tagline"> | null,
+  locale: Locale,
+): string | undefined {
+  return ownL10n(settings?.about, locale) ?? ownL10n(settings?.tagline, locale);
 }
 
 /**
