@@ -135,6 +135,43 @@ test("a product with several variants: Choose Options, never Add to Cart", async
   await expect(card.locator("form")).toHaveCount(0);
 });
 
+// Issue 947: keyboard focus on a card's button or action link rings that control only; the
+// card outline is for the title link.
+test("card focus ring: the title link outlines the card, buttons and action links do not", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "keyboard focus is for desktop pointers");
+  await page.goto("/cctv-camera/ip-camera?limit=60");
+  const grid = page.getByTestId("product-grid");
+  const outline = (card: ReturnType<typeof grid.locator>) =>
+    card.evaluate((el) => getComputedStyle(el).outlineStyle);
+  const cards = [
+    grid.locator('li:not([data-stock="out_of_stock"])').first(),
+    grid.locator('li[data-stock="out_of_stock"]').first(),
+  ];
+  for (const card of cards) {
+    const article = card.locator("article");
+    const control = card.locator("form button, a[href$='#notify']").first();
+    await control.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(control).toBeFocused();
+    expect(await outline(article)).toBe("none");
+    await card.locator("[data-card-link]").focus();
+    expect(await outline(article)).not.toBe("none");
+  }
+
+  await page.goto("/recorder/nvr");
+  const multi = grid
+    .locator("li")
+    .filter({ hasText: "Imou NVR4134-16P Network Video Recorder" })
+    .first();
+  await page.keyboard.press("Tab");
+  await multi.getByRole("link", { name: /^Choose Options/ }).focus();
+  expect(await outline(multi.locator("article"))).toBe("none");
+});
+
 // Issue 1026: former price and the needs-photo rule are the same from the index as from the Store API.
 test("a card shows the former price and discount, and a needs-photo product has no photo", async ({
   page,

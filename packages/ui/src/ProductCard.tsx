@@ -120,7 +120,7 @@ export function ProductCard({
       className={cx(
         "group relative flex h-full flex-col gap-1.5 rounded-card-phone border border-line-default bg-surface-card p-2.5 md:gap-2.5 md:rounded-card md:p-3.5 md:shadow-card",
         // ring only when the card's link has keyboard focus, not its buttons
-        "has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus-ring",
+        "has-[a[data-card-link]:focus-visible]:outline-2 has-[a[data-card-link]:focus-visible]:outline-offset-2 has-[a[data-card-link]:focus-visible]:outline-focus-ring",
         row &&
           rowClasses(
             "max-md:grid max-md:grid-cols-[--spacing(24)_minmax(0,1fr)] max-md:content-center max-md:gap-x-3 lg:grid lg:grid-cols-[--spacing(37.5)_minmax(0,1fr)_--spacing(42.5)] lg:grid-rows-[auto_auto_1fr] lg:content-center lg:gap-x-5 lg:gap-y-1.5 lg:p-4",
@@ -179,6 +179,7 @@ export function ProductCard({
       >
         <a
           href={href}
+          data-card-link
           // One line on phones: the link itself is the clipped box, so its hit area stays in the card.
           className="outline-none after:absolute after:inset-0 after:rounded-card-phone hover:text-brand-primary-text max-md:block max-md:truncate md:after:rounded-card"
         >

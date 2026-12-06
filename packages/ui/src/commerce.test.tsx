@@ -180,7 +180,7 @@ describe("ProductCard", () => {
     const img = container.querySelector("img")!;
     expect(img).toHaveAttribute("alt", "");
     expect(img).toHaveAttribute("width");
-    expect(card.className).toContain("has-[a:focus-visible]:outline-2");
+    expect(card.className).toContain("has-[a[data-card-link]:focus-visible]:outline-2");
     expect(card.className).not.toContain("focus-within");
     expect(await axeViolations(container)).toEqual([]);
   });
