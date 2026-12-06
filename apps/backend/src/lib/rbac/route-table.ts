@@ -294,9 +294,14 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/categories/:id/attributes",
     need: key("catalogue.edit"),
   },
-  // Page content in metadata (issues 304, 309), checked with the storefront's read rules.
-  // Product SEO text is product content. A category page's text is live at once, so it needs
-  // the right to publish (Content & SEO) or to edit the catalogue; a Writer cannot.
+  // Page content in metadata (issues 303, 304, 309), checked with the storefront's read rules.
+  // Product notes and SEO text are product content. A category page's text is live at once, so
+  // it needs the right to publish (Content & SEO) or to edit the catalogue; a Writer cannot.
+  {
+    methods: ["POST"],
+    path: "/admin/products/:id/content",
+    need: any("catalogue.edit_content", "catalogue.edit"),
+  },
   {
     methods: ["POST"],
     path: "/admin/products/:id/seo",

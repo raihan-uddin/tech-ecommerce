@@ -4,7 +4,10 @@ import {
   changedKeys,
   contentErrors,
   emptyFaq,
+  linesOf,
   noindexFromMetadata,
+  productContentFormFrom,
+  productContentPatch,
   seoTextFromMetadata,
 } from "../content";
 
@@ -104,5 +107,53 @@ describe("category page text form", () => {
     expect(errors["bottom_text.en"]!.en).toContain("Write both");
     // The blank first row is not sent, so the second row is row 0 of the patch.
     expect(errors["faqs.0.a.en"]!.bn).toContain("দুটোই");
+  });
+});
+
+describe("product page notes form", () => {
+  const metadata = {
+    pros: ["Sharp at night", 5, "Easy setup"],
+    compare_with: ["dome-2mp"],
+    summary_bn: "ভালো ক্যামেরা",
+    features: ["Night vision"],
+  };
+
+  it("shows each list as text, one entry per line", () => {
+    expect(productContentFormFrom(metadata)).toEqual({
+      pros: "Sharp at night\nEasy setup",
+      cons: "",
+      best_for: "",
+      in_box: "",
+      compare_with: "dome-2mp",
+      summary_bn: "ভালো ক্যামেরা",
+      spec_pdf: "",
+    });
+    expect(linesOf(" a \n\n b\n")).toEqual(["a", "b"]);
+  });
+
+  it("sends changed keys only, lists as arrays; an emptied list is sent empty", () => {
+    const saved = productContentFormFrom({ pros: ["Sharp at night", "Easy setup"] });
+    expect(productContentPatch(saved, saved)).toBeNull();
+    // A blank line or spaces alone change nothing.
+    expect(
+      productContentPatch(saved, { ...saved, pros: "Sharp at night\n\n Easy setup " }),
+    ).toBeNull();
+    expect(
+      productContentPatch(saved, { ...saved, pros: "", in_box: "Camera\nScrews", spec_pdf: "x" }),
+    ).toEqual({ pros: [], in_box: ["Camera", "Screws"], spec_pdf: "x" });
+  });
+
+  it("marks what the server would refuse", () => {
+    const saved = productContentFormFrom({});
+    const patch = productContentPatch(saved, {
+      ...saved,
+      spec_pdf: "https://cdn.example.com/sheet.html",
+      compare_with: "a\nb\nc\nd",
+      cons: "<i>Heavy</i>",
+    });
+    const errors = contentErrors("product_content", patch);
+    expect(errors.spec_pdf!.en).toContain(".pdf");
+    expect(errors.compare_with!.en).toBe("No more than 3 allowed");
+    expect(errors["cons.0"]!.bn).toContain("HTML");
   });
 });

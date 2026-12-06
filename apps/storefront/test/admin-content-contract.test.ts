@@ -2,13 +2,14 @@ import { validateContent } from "@technova/clients/content";
 import { describe, expect, it } from "vitest";
 import { categoryIntro, categoryName, categoryNote } from "../src/lib/catalog/categories.ts";
 import { categoryBottom, categoryFaqs } from "../src/lib/catalog/category-bottom.ts";
+import { productContent } from "../src/lib/catalog/product-content.ts";
 import { seoOverrides } from "../src/lib/seo-metadata.ts";
 
-// One source of truth (issues 309, 304): what the admin routes save is what these readers show.
+// One source of truth (issues 309, 304, 303): what the admin routes save is what these readers show.
 // The routes store the validated patch as it is: `description` on the category, the rest in
 // `metadata`; an empty value removes the key.
 
-function saved(kind: "category_content" | "product_seo", body: unknown) {
+function saved(kind: "category_content" | "product_seo" | "product_content", body: unknown) {
   const result = validateContent(kind, body);
   if (!result.ok) throw new Error(result.error);
   const { description, ...metadata } = result.value;
@@ -89,5 +90,33 @@ describe("product search overrides saved in admin", () => {
       ogImage: "/media/bullet.jpg",
     });
     expect(seoOverrides(metadata, "bn").title).toBe("বুলেট ক্যামেরা");
+  });
+});
+
+describe("product notes saved in admin", () => {
+  it("every saved value is shown: nothing is dropped or cut by the reader", () => {
+    const { metadata } = saved("product_content", {
+      pros: Array.from({ length: 10 }, (_, i) => ` Pro ${i} `),
+      cons: ["No microphone"],
+      best_for: ["Shops"],
+      in_box: ["Camera", "Screws"],
+      summary_bn: " রাতে পরিষ্কার ছবি দেয়। ",
+      compare_with: ["cam-a", "cam-b", "cam-c"],
+      spec_pdf: "https://cdn.example.com/bullet-4mp.pdf",
+    });
+    expect(productContent(metadata)).toEqual({
+      pros: Array.from({ length: 10 }, (_, i) => `Pro ${i}`),
+      cons: ["No microphone"],
+      bestFor: ["Shops"],
+      inBox: ["Camera", "Screws"],
+      summaryBn: "রাতে পরিষ্কার ছবি দেয়।",
+      compareHandles: ["cam-a", "cam-b", "cam-c"],
+      specPdf: "https://cdn.example.com/bullet-4mp.pdf",
+    });
+  });
+
+  it("cleared keys read as not written", () => {
+    const { metadata } = saved("product_content", { pros: [], spec_pdf: "", summary_bn: "" });
+    expect(productContent(metadata)).toMatchObject({ pros: [], specPdf: null, summaryBn: null });
   });
 });

@@ -69,7 +69,7 @@ const ROLES = [
 medusaIntegrationTestRunner({
   env: {},
   testSuite: ({ api, getContainer }) => {
-    describe("page content in metadata: category content and product SEO (issues 309, 304)", () => {
+    describe("page content in metadata: category text, product SEO and notes (issues 309, 304, 303)", () => {
       let seeded: SeedStoreResult;
       let audit: AuditLogModuleService;
       let categoryId: string;
@@ -349,6 +349,110 @@ medusaIntegrationTestRunner({
             .resolve(Modules.PRODUCT)
             .listProducts({ id: productId }, { select: ["metadata"] });
           expect(product!.metadata).toEqual({ features: ["Night vision"], seo_title: "Old title" });
+        });
+      });
+
+      describe("POST /admin/products/:id/content", () => {
+        const path = () => `/admin/products/${productId}/content`;
+        const storeProduct = async () =>
+          (await store("/store/products?handle=bullet-4mp&fields=id,handle,metadata")).data
+            .products[0];
+        const untouched = { features: ["Night vision"], seo_title: "Old title" };
+
+        it("saves the keys the product page reads; the Store API returns them; audited; cache dropped", async () => {
+          const notes = {
+            pros: ["Sharp at night", "Easy setup"],
+            cons: ["No microphone"],
+            best_for: ["Shops"],
+            in_box: ["Camera", "Screws"],
+            summary_bn: "রাতে পরিষ্কার ছবি দেয়।",
+            compare_with: ["dome-2mp"],
+            spec_pdf: "https://cdn.example.com/bullet-4mp.pdf",
+          };
+          const res = await post(path(), notes, staff.writer);
+          expect(res.status).toBe(200);
+          expect((await storeProduct()).metadata).toEqual({ ...untouched, ...notes });
+
+          const [entry] = await entries("product.content.update");
+          expect(entry).toMatchObject({
+            entity_id: productId,
+            actor_role: "writer",
+            before: { pros: null, compare_with: null, spec_pdf: null },
+            after: notes,
+          });
+          const tags = await waitForTags("product:bullet-4mp");
+          expect(tags).toContain("listing");
+
+          expect(
+            (await post(path(), { cons: [], spec_pdf: "", compare_with: [] }, staff.content_seo))
+              .status,
+          ).toBe(200);
+          const cleared = (await storeProduct()).metadata;
+          for (const key of ["cons", "spec_pdf", "compare_with"]) {
+            expect(cleared).not.toHaveProperty(key);
+          }
+          expect(cleared).toMatchObject({ ...untouched, pros: notes.pros });
+        });
+
+        it("refuses what the product page would not show, and saves nothing", async () => {
+          const cases: [string, unknown][] = [
+            ["spec_pdf", { spec_pdf: "http://cdn.example.com/a.pdf" }],
+            ["spec_pdf", { spec_pdf: "https://cdn.example.com/a.html" }],
+            [
+              "no product with the handle no-such-product",
+              { compare_with: ["dome-2mp", "no-such-product"] },
+            ],
+            ["cannot be compared with itself", { compare_with: ["bullet-4mp"] }],
+            ["compare_with", { compare_with: ["a", "b", "c", "d"] }],
+            ["pros", { pros: Array(11).fill("x") }],
+            ["cons", { cons: ["x".repeat(201)] }],
+            ["plain text", { best_for: ["<b>Shops</b>"] }],
+            ["summary_bn", { summary_bn: "x".repeat(601) }],
+            ["warranty_text", { warranty_text: "1 year" }],
+            ["seo_title", { seo_title: "Not here" }],
+            ["at least one", {}],
+          ];
+          for (const [word, body] of cases) {
+            const res = await post(path(), body, staff.owner);
+            expect([word, res.status]).toEqual([word, 400]);
+            expect(res.data.message).toContain(word);
+          }
+          expect((await storeProduct()).metadata).toEqual(untouched);
+          expect(await entries("product.content.update")).toHaveLength(0);
+          expect(
+            (await post("/admin/products/prod_missing/content", { pros: ["x"] }, staff.owner))
+              .status,
+          ).toBe(404);
+        });
+
+        it("only roles that may edit product content can save; a content editor cannot change a price", async () => {
+          const allowed = ["owner", "manager", "content_seo", "writer", "developer"];
+          for (const role of ROLES) {
+            const res = await post(path(), { pros: [`By ${role}`] }, staff[role]);
+            expect([role, res.status]).toEqual([role, allowed.includes(role) ? 200 : 403]);
+          }
+          const { data } = await api.get(`/admin/products/${productId}?fields=id,variants.id`, {
+            headers: staff.owner,
+            ...ok,
+          });
+          const variantId = data.product.variants[0].id;
+          for (const role of ["writer", "content_seo"] as const) {
+            expect(
+              (await post(`/admin/variants/${variantId}/pricing`, { amount: 1 }, staff[role]))
+                .status,
+            ).toBe(403);
+          }
+        });
+
+        it("a failed audit write undoes the save", async () => {
+          const spy = failAudit();
+          const res = await post(path(), { pros: ["Not saved"], spec_pdf: "" }, staff.owner);
+          spy.mockRestore();
+          expect(res.status).toBeGreaterThanOrEqual(400);
+          const [product] = await getContainer()
+            .resolve(Modules.PRODUCT)
+            .listProducts({ id: productId }, { select: ["metadata"] });
+          expect(product!.metadata).toEqual(untouched);
         });
       });
     });
