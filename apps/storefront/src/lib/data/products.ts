@@ -115,6 +115,25 @@ export async function getProductsByIds(ids: readonly string[]): Promise<ProductR
   return ids.map((id) => byId.get(id)).filter((p): p is ProductRecord => !!p);
 }
 
+/**
+ * The published products among `handles` (handle and title only), in the order asked, for the
+ * product page's "Compare with" links: an unknown or unpublished handle is simply not returned.
+ */
+export async function getProductsByHandles(
+  handles: readonly string[],
+): Promise<Pick<ProductRecord, "id" | "handle" | "title">[]> {
+  if (!handles.length) return [];
+  const res = await storeGet<{ products: Pick<ProductRecord, "id" | "handle" | "title">[] }>(
+    "/store/products",
+    {
+      query: { handle: [...handles], fields: "id,handle,title", limit: handles.length },
+      tags: [tags.listing],
+    },
+  );
+  const found = res?.products ?? [];
+  return handles.flatMap((h) => found.filter((p) => p.handle === h));
+}
+
 export interface ProductCategoryRef {
   id: string;
   parent_category_id?: string | null;

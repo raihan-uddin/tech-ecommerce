@@ -2,6 +2,7 @@ import type { StockState } from "@technova/ui";
 import type { Locale } from "next-intl";
 import bn from "../../../messages/bn.json" with { type: "json" };
 import { seoOverrides } from "../seo-metadata.ts";
+import { productContent, type ProductContent } from "./product-content.ts";
 import {
   productNoindex,
   productStock,
@@ -84,6 +85,8 @@ export interface ProductDetail {
   specs: SpecRow[];
   /** `metadata.key_specs` as text (English): compared with similar products (`sharedSpecs`). */
   keySpecs: Record<string, string>;
+  /** The shop's own notes for the content cards (issue 904); empty when not written. */
+  content: ProductContent;
   /** The variant the buy box adds to the cart (launch products have one variant). */
   variantId: string | null;
   /** Cash price; null = call for price. */
@@ -329,6 +332,7 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
       : [],
     specs: specRows(p, locale),
     keySpecs: keySpecs(p),
+    content: productContent(meta),
     variantId: variant?.id ?? null,
     price: card.price,
     ...(card.price !== null && typeof cardAmount === "number" && cardAmount > card.price

@@ -1,0 +1,122 @@
+import { expect, test } from "@playwright/test";
+
+// Product page content cards (issue 904). Needs the mock Store API (E2E_MOCK=1). fixtures.ts:
+// i = 14 (imou-ipc2114-4mp) has every content field, i = 17 (hikvision-ipc2117-4mp) has none.
+// The rule under test: a card shows only with data behind it, else nothing at all.
+test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+const FULL = "/imou-ipc2114-4mp";
+const NONE = "/hikvision-ipc2117-4mp";
+// Promises the shop does not make, and a chat it does not have (EN and Bangla).
+const UNBACKED = /7-day|replacement|site survey|chat|রিপ্লেসমেন্ট|চ্যাট|সার্ভে/i;
+
+const locales = [
+  {
+    prefix: "",
+    glance: "At a glance",
+    take: "Our take",
+    lists: ["Pros", "Cons", "Best for", "What’s in the box", "Warranty"],
+    months: "12 months warranty",
+    compare: "vs Dahua IPC2115-2MP IP Camera",
+    pdf: /Download spec sheet \(PDF\)/,
+    help: "Need help choosing?",
+    call: "Call us",
+    showroom: "Visit our showroom",
+  },
+  {
+    prefix: "/bn",
+    glance: "এক নজরে",
+    take: "আমাদের মতামত",
+    lists: ["সুবিধা", "অসুবিধা", "যাদের জন্য ভালো", "বাক্সে যা থাকে", "ওয়ারেন্টি"],
+    months: "12 মাসের ওয়ারেন্টি",
+    compare: "বনাম Dahua IPC2115-2MP IP Camera",
+    pdf: /স্পেসিফিকেশন শিট ডাউনলোড \(PDF\)/,
+    help: "কোনটি নেবেন বুঝতে পারছেন না?",
+    call: "কল করুন",
+    showroom: "আমাদের শোরুমে আসুন",
+  },
+];
+
+for (const l of locales) {
+  const name = l.prefix || "/en";
+
+  test(`${name}: a product with full data shows every content card`, async ({ page }) => {
+    await page.goto(`${l.prefix}${FULL}`);
+    const main = page.getByRole("main");
+
+    // At a glance: the first specs, one box per width.
+    const glance = main.getByRole("region", { name: l.glance }).filter({ visible: true });
+    await expect(glance).toHaveCount(1);
+    await expect(glance).toContainText("4MP");
+    await expect(glance).toContainText("2.8 mm");
+
+    // Our take: each written field, the warranty months and the Bangla summary.
+    const take = main.getByRole("region", { name: l.take });
+    await expect(take.getByRole("heading", { level: 2, name: l.take })).toBeVisible();
+    for (const heading of [...l.lists, "বাংলায় সংক্ষেপে"]) {
+      await expect(
+        take.getByRole("heading", { level: 3, name: heading, exact: true }),
+      ).toBeVisible();
+    }
+    for (const text of ["Sample pro one", "Sample con one", "Sample use two", "Sample item one"]) {
+      await expect(take.getByText(text)).toBeVisible();
+    }
+    await expect(take.getByText(l.months)).toBeVisible();
+    const lang = (text: string) =>
+      take.getByText(text).evaluate((el) => el.closest("[lang]")?.getAttribute("lang"));
+    expect(await lang("নমুনা বাংলা সারাংশ: মক স্টোরের জন্য লেখা।")).toBe("bn");
+    // Product text stays English, and is marked as English.
+    expect(await lang("Sample pro one")).toBe("en");
+
+    // Compare with: only the product that exists; the unknown handle makes no link.
+    const links = take.getByRole("link");
+    await expect(links).toHaveCount(1);
+    await expect(links).toHaveAccessibleName(l.compare);
+    await expect(links).toHaveAttribute("href", `${l.prefix}/dahua-ipc2115-2mp`);
+
+    // Warranty card: the product's months, nothing else.
+    await expect(main.getByTestId("warranty-card")).toHaveText(l.months);
+
+    // Spec sheet: the product's own PDF.
+    const pdf = main.getByRole("link", { name: l.pdf });
+    await expect(pdf).toBeVisible();
+    await expect(pdf).toHaveAttribute("href", "https://files.example.com/sample-spec-sheet.pdf");
+
+    // Need help choosing: a call to the hotline from business settings, and the showroom.
+    const help = main.getByRole("region", { name: l.help });
+    await expect(help).toContainText("01700-000000");
+    await expect(help.getByRole("link", { name: l.call, exact: true })).toHaveAttribute(
+      "href",
+      "tel:01700000000",
+    );
+    await expect(help.getByRole("link", { name: l.showroom })).toHaveAttribute(
+      "href",
+      `${l.prefix}/stores`,
+    );
+
+    await expect(main).not.toContainText(UNBACKED);
+
+    // No sideways scroll at this width.
+    const width = page.viewportSize()!.width;
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  });
+
+  test(`${name}: a product with no data shows no product content card`, async ({ page }) => {
+    const res = await page.goto(`${l.prefix}${NONE}`);
+    expect(res?.status()).toBe(200);
+    const main = page.getByRole("main");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(main.getByRole("region", { name: l.glance })).toHaveCount(0);
+    await expect(main.getByRole("region", { name: l.take })).toHaveCount(0);
+    await expect(main.getByTestId("warranty-card")).toHaveCount(0);
+    await expect(main.getByRole("link", { name: l.pdf })).toHaveCount(0);
+    await expect(main.getByText(l.lists[0]!, { exact: true })).toHaveCount(0);
+    await expect(main).not.toContainText(UNBACKED);
+    // The help card needs no product data: the hotline in business settings backs it.
+    await expect(
+      main.getByRole("region", { name: l.help }).getByRole("link", { name: l.call, exact: true }),
+    ).toHaveAttribute("href", "tel:01700000000");
+  });
+}
