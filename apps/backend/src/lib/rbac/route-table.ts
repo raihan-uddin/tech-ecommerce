@@ -212,6 +212,9 @@ const settingsWrite: Need = {
 };
 
 export const ROUTE_TABLE: Rule[] = [
+  // Free delivery (issue 964): its own route (not a stored setting); listed before `:key`.
+  { methods: ["GET"], path: "/admin/settings/delivery", need: key("settings.view") },
+  { methods: ["POST"], path: "/admin/settings/delivery", need: key("settings.edit") },
   { methods: ["GET"], path: "/admin/settings/:key", need: settingsRead },
   { methods: ["POST"], path: "/admin/settings/:key", need: settingsWrite },
   // --- Our own routes (each listed exactly) ---

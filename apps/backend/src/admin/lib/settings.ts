@@ -2,10 +2,12 @@ import {
   businessSettingsSchema,
   COURIER_SLUGS,
   couriersSettingsSchema,
+  deliverySettingsSchema,
   orderAlertsSettingsSchema,
   stockSettingsSchema,
   taxSettingsSchema,
   type BusinessSettings,
+  type DeliverySettings,
   type ShopSettings,
 } from "@technova/clients/settings";
 import type { Text } from "./i18n";
@@ -20,6 +22,7 @@ export type TaxSettings = ShopSettings["tax"];
 export type OrderAlerts = ShopSettings["order_alerts"];
 export type StockSettings = ShopSettings["stock"];
 export type DemandSettings = ShopSettings["demand"];
+export type { DeliverySettings };
 
 /** What the server uses until the shop saves its own: in stock from 4, both forms on. */
 export const STOCK_DEFAULT: StockSettings = { in_stock_min: 4 };
@@ -183,6 +186,16 @@ export function taxErrors(t: TaxSettings): Record<string, Text> {
 
 export function stockErrors(s: StockSettings): Record<string, Text> {
   const r = stockSettingsSchema.safeParse(s);
+  return r.success ? {} : issuesByPath(r.error.issues);
+}
+
+/** Free delivery (issue 964): an empty field is null = off; otherwise the number typed. */
+export function freeOverValue(text: string): DeliverySettings {
+  return { free_over: text.trim() === "" ? null : Number(text) };
+}
+
+export function deliveryErrors(d: DeliverySettings): Record<string, Text> {
+  const r = deliverySettingsSchema.safeParse(d);
   return r.success ? {} : issuesByPath(r.error.issues);
 }
 

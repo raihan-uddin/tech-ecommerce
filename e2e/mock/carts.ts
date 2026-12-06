@@ -96,6 +96,17 @@ export const shippingOptions = [
   service_zone: { fulfillment_set: { type: o.set } },
 }));
 
+/**
+ * An option's fee for a cart: home delivery is free from `storefront.delivery.free_over` (issue
+ * 964), as the backend prices it.
+ */
+function feeFor(option: (typeof shippingOptions)[number], itemTotal: number) {
+  const waived =
+    option.service_zone.fulfillment_set.type === "shipping" &&
+    itemTotal >= storefront.delivery.free_over;
+  return waived ? 0 : option.amount;
+}
+
 /** Stock per variant, from the fixture's shopper-facing state (out 0, low = shown count, in 12). */
 function stockOf(variantId: string) {
   const p = products.find((x) => x.variants[0]!.id === variantId);
@@ -179,7 +190,7 @@ function serialize(c: Cart) {
   });
   const option = shippingOptions.find((o) => o.id === c.shipping_option_id);
   const item_total = items.reduce((s, i) => s + i.total, 0);
-  const shipping_total = option?.amount ?? 0;
+  const shipping_total = option ? feeFor(option, item_total) : 0;
   return {
     id: c.id,
     region_id: region.id,
@@ -195,7 +206,7 @@ function serialize(c: Cart) {
             id: `sm_${c.id}`,
             shipping_option_id: option.id,
             name: option.name,
-            amount: option.amount,
+            amount: shipping_total,
           },
         ]
       : [],
@@ -272,8 +283,15 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
   }
 
   if (path === "/store/shipping-options" && method === "GET") {
-    if (!carts.has(url.searchParams.get("cart_id") ?? "")) return (invalid(res, "cart_id"), true);
-    return (json(res, 200, { shipping_options: shippingOptions }), true);
+    const cart = carts.get(url.searchParams.get("cart_id") ?? "");
+    if (!cart) return (invalid(res, "cart_id"), true);
+    const { item_total } = serialize(cart);
+    return (
+      json(res, 200, {
+        shipping_options: shippingOptions.map((o) => ({ ...o, amount: feeFor(o, item_total) })),
+      }),
+      true
+    );
   }
 
   const pc = /^\/store\/payment-collections(?:\/([^/]+)\/payment-sessions)?$/.exec(path);

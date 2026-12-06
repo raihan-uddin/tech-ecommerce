@@ -385,22 +385,20 @@ test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)"
   // The e2e build is a client that installs; a client without installation gets no such item.
   await expect(strip.getByText("Installation", { exact: true })).toBeVisible();
   if (mock) {
-    // Figma 198:91 (issue 880): five items. The mock has free_over ৳5,000, but the strip makes no
-    // free-delivery promise until checkout waives the fee (issue 964).
+    // Figma 198:91 (issue 880): five items; free delivery from the shop's threshold (৳5,000 in
+    // the mock, issue 964). A shop without one gets the plain delivery claim (unit-tested).
     await expect(strip.getByRole("listitem")).toHaveText([
-      "Nationwide DeliveryCourier delivery to every district",
+      "Free DeliveryOn orders over ৳5,000",
       "Genuine ProductsOfficial brand warranty",
       "InstallationBy trained technicians",
       "7-Day ReplacementHassle-free returns",
       "Free site surveyDhaka city & nearby",
     ]);
   }
-  await expect(page.getByText(/Free Delivery/i)).toHaveCount(0);
   await page.goto("/bn");
   await expect(
     page.getByRole("region", { name: "আমাদের সেবা" }).getByText("ইনস্টলেশন"),
   ).toBeVisible();
-  await expect(page.getByText("ফ্রি ডেলিভারি")).toHaveCount(0);
 });
 
 test("promo banners (issue 882): 180 high, one-line button, 140 px photo circle", async ({

@@ -65,7 +65,7 @@ function UndoCartButton({
  * Cart drawer after an add (F-15 252:45155; #200, #763, #910, #901): 440 px wide, 72 px header,
  * 24 px padding, 72 px thumbnails, top-right trash, compact stepper, Checkout (accent) + View Cart
  * footer, and the dark bottom-left "Added to cart" toast with a real Undo. Figma's free-delivery
- * strip is left out until checkout waives the fee (#964).
+ * strip is not built yet (follow-up to #964).
  * Needs the "cart" messages in a NextIntlClientProvider.
  */
 export function CartDrawer({ state }: { state: AddToCartState }) {

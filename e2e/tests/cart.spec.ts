@@ -58,7 +58,7 @@ test("drawer: Added line, linked title, stepper, remove, Continue shopping", asy
     "href",
     "/checkout",
   );
-  // No free-delivery strip until checkout waives the fee (#964), and no extra "Continue
+  // No free-delivery progress strip yet (not built; follow-up to #964), and no extra "Continue
   // Shopping" button in the non-empty footer (#910).
   await expect(drawer.getByTestId("free-delivery-strip")).toHaveCount(0);
   await expect(drawer.getByText(/free delivery/i)).toHaveCount(0);
@@ -313,7 +313,7 @@ test("cart page shows desktop steps / mobile M07 bar, Request Quotation link, an
     await expect(sticky).toBeVisible();
     const stickyBox = await sticky.boundingBox();
     expect(Math.round(stickyBox?.height ?? 0)).toBe(84);
-    // No free-delivery strip: checkout does not waive the fee yet (#964).
+    // No free-delivery progress strip yet (not built; follow-up to #964).
     await expect(page.getByTestId("free-delivery-strip")).toHaveCount(0);
     // "Order Summary" stays a heading for screen readers.
     await expect(page.getByRole("heading", { name: "Order Summary", level: 2 })).toHaveCount(1);
@@ -324,11 +324,12 @@ test("cart page shows desktop steps / mobile M07 bar, Request Quotation link, an
   // Below storefront.delivery.free_over (৳5,000 in mock): "Calculated at checkout".
   await expect(page.getByText("Calculated at checkout")).toBeVisible();
   await expect(page.getByText(/Move to wishlist|Delivery by/)).toHaveCount(0);
-  // Above storefront.delivery.free_over too: checkout doesn't waive the fee yet (#964).
+  await expect(page.getByText("FREE", { exact: true })).toHaveCount(0);
+  // At or above it: checkout waives the fee (#964), so the row says FREE.
   await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
   await page.goto("/cart");
-  await expect(page.getByText("Calculated at checkout")).toBeVisible();
-  await expect(page.getByText("FREE", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("FREE", { exact: true })).toBeVisible();
+  await expect(page.getByText("Calculated at checkout")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Request Quotation (B2B)" })).toHaveAttribute(
     "href",
     "/contact",

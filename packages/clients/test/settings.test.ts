@@ -4,6 +4,7 @@ import {
   bdMobile,
   businessSettingsSchema,
   defaultSettings,
+  validateDelivery,
   SETTINGS_SCHEMAS,
   validateSetting,
 } from "../src/settings.ts";
@@ -60,6 +61,16 @@ describe("shop settings schemas (#367)", () => {
       ok: true,
       value: { emails: ["a@b.co"] },
     });
+  });
+
+  it("delivery: free_over is a positive whole amount, or null for no free delivery", () => {
+    const v = (free_over: unknown) => validateDelivery({ free_over }).ok;
+    // Not a stored setting: the amount lives in the shipping options' prices.
+    expect(validateSetting("delivery", { free_over: 5000 }).ok).toBe(false);
+    expect(Object.keys(defaultSettings(loadClient(listClients()[0])))).not.toContain("delivery");
+    expect(v(null)).toBe(true);
+    expect(v(5000)).toBe(true);
+    for (const bad of [0, -1, 99.5, "5000", undefined]) expect(v(bad)).toBe(false);
   });
 
   it("couriers: https tracking templates with {tracking_number}, known slugs only", () => {
