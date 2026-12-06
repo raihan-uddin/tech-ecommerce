@@ -1,6 +1,7 @@
 import { Breadcrumb, cx, formatNumber, formatPrice, Pagination } from "@technova/ui";
 import { IconGift } from "@technova/ui/icons";
 import { CategorySupplement } from "../../../components/category/CategorySupplement.tsx";
+import { ListingLoadMore } from "../../../components/category/LoadMore.tsx";
 import { ReadMore } from "../../../components/category/ReadMore.tsx";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -619,15 +620,32 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           {filterChips}
 
           {listing.items.length ? (
-            <ProductGrid
-              products={listing.items}
-              locale={locale}
-              t={tProduct}
-              priorityCount={2}
-              columns={3}
-              view={state.view}
-              quickView={{ cart: messages.cart }}
-            />
+            <ListingLoadMore
+              total={listing.total}
+              label={t("loadMore")}
+              busyLabel={t("loadMoreBusy")}
+              errorLabel={t("loadMoreError")}
+              request={{
+                locale,
+                handle: node.handle,
+                categoryIds,
+                state,
+                filters,
+                attrKeys: definitions.map((d) => d.key),
+                numericAttrs: definitions.filter((d) => d.type === "number").map((d) => d.key),
+                ...(landing ? { brand: landing.brand.handle } : {}),
+              }}
+            >
+              <ProductGrid
+                products={listing.items}
+                locale={locale}
+                t={tProduct}
+                priorityCount={2}
+                columns={3}
+                view={state.view}
+                quickView={{ cart: messages.cart }}
+              />
+            </ListingLoadMore>
           ) : (
             <p className="text-fg-secondary">
               {state.inStock || hasFilters(extra) ? t("emptyFiltered") : t("empty")}
