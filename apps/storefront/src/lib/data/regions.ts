@@ -16,9 +16,7 @@ export async function getRegion(): Promise<HttpTypes.StoreRegion> {
     (r) => r.currency_code === CURRENCY && r.countries?.some((c) => c.iso_2 === COUNTRY),
   );
   if (!region) {
-    throw new MedusaUnavailableError(
-      `No region with country "${COUNTRY}" and currency "${CURRENCY}"`,
-    );
+    throw new MedusaUnavailableError(`No region with country "${COUNTRY}" and currency "${CURRENCY}"`);
   }
   return region;
 }

@@ -10,24 +10,18 @@ const CATEGORY_FIELDS =
   "id,name,handle,description,parent_category_id,rank,metadata,updated_at,*category_children";
 
 export async function listCategories(): Promise<HttpTypes.StoreProductCategory[]> {
-  const res = await storeGet<HttpTypes.StoreProductCategoryListResponse>(
-    "/store/product-categories",
-    {
-      query: { fields: CATEGORY_FIELDS, limit: 500 },
-      tags: [tags.listing],
-    },
-  );
+  const res = await storeGet<HttpTypes.StoreProductCategoryListResponse>("/store/product-categories", {
+    query: { fields: CATEGORY_FIELDS, limit: 500 },
+    tags: [tags.listing],
+  });
   return res?.product_categories ?? [];
 }
 
 /** One category by handle, or null (caller calls notFound()). */
 export async function getCategory(handle: string): Promise<HttpTypes.StoreProductCategory | null> {
-  const res = await storeGet<HttpTypes.StoreProductCategoryListResponse>(
-    "/store/product-categories",
-    {
-      query: { handle, fields: CATEGORY_FIELDS, limit: 1 },
-      tags: [tags.category(handle)],
-    },
-  );
+  const res = await storeGet<HttpTypes.StoreProductCategoryListResponse>("/store/product-categories", {
+    query: { handle, fields: CATEGORY_FIELDS, limit: 1 },
+    tags: [tags.category(handle)],
+  });
   return res?.product_categories[0] ?? null;
 }
