@@ -48,7 +48,9 @@ import { getProduct, listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
 import { demandFlags } from "../../lib/demand.ts";
 import { routes } from "../../lib/routes.ts";
+import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
+import { breadcrumbListJsonLd } from "../../lib/structured-data.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { vatNote } from "../../lib/vat.ts";
 import { CardAdd } from "../listing/CardAdd.tsx";
@@ -105,22 +107,27 @@ export async function productMetadata({ product: p }: Found, locale: Locale): Pr
   const t = await getTranslations({ locale, namespace: "pdp" });
   const name = seoName(p);
   const noindex = !productIndexable(p.noindex, locale);
+  const title = p.seoTitle ?? t("title", { name });
+  const description = p.seoDescription ?? t("metaDescription", { name: p.title, store: site.name });
+  const origin = siteUrl();
   return {
-    title: t("title", { name }),
-    description: t("metaDescription", { name: p.title, store: site.name }),
+    title,
+    description,
     // hreflang only between indexable versions (#258): none while /bn product pages are noindex.
     alternates: pageAlternates(
       p.path,
       locale,
-      siteUrl(),
+      origin,
       indexableLocales(p.noindex, routing.locales),
     ),
-    openGraph: {
-      type: "website",
-      title: p.title,
-      url: localeUrl(p.path, locale, siteUrl()),
-      ...(p.images[0] ? { images: [p.images[0]] } : {}),
-    },
+    ...socialMetadata({
+      locale,
+      title,
+      description,
+      url: localeUrl(p.path, locale, origin),
+      image: p.ogImage ?? p.images[0],
+      siteName: site.name,
+    }),
     ...(noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }
@@ -757,16 +764,13 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       id="main"
       className="mx-auto flex max-w-page flex-col gap-3.5 px-gutter pt-5 pb-24 md:gap-4.5 lg:gap-6 lg:pb-10"
     >
-      {jsonLd({
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        itemListElement: crumbs.map((c, i) => ({
-          "@type": "ListItem",
-          position: i + 1,
-          name: c.label,
-          item: localeUrl(c.path, locale, origin),
-        })),
-      })}
+      {jsonLd(
+        breadcrumbListJsonLd(
+          crumbs.map((c) => ({ name: c.label, path: c.path })),
+          locale,
+          origin,
+        ),
+      )}
       {productLd ? jsonLd(productLd) : null}
       <TrackRecentView productId={p.id} />
 

@@ -5,10 +5,25 @@ import type { BigNumberInput } from "@medusajs/framework/types";
  * Online payment gateways (#491). `slug` is the connector in the integrations store (keys and
  * the on/off switch), `provider_id` the Medusa payment provider, `code` what the storefront
  * shows. A gateway is offered only while its connector is switched on with every key saved.
+ * `marks` are the footer's "We accept" marks the gateway stands for (issue 945; names from
+ * `PAYMENT_MARKS` in @technova/clients/settings); `card_gateway` is its name in the footer's
+ * "secured by …" line, for a gateway that takes cards.
  */
 export const GATEWAYS = [
-  { slug: "sslcommerz", provider_id: "pp_sslcommerz_default", code: "sslcommerz" },
-  { slug: "bkash", provider_id: "pp_bkash_default", code: "bkash" },
+  {
+    slug: "sslcommerz",
+    provider_id: "pp_sslcommerz_default",
+    code: "sslcommerz",
+    marks: ["visa", "mastercard", "amex"],
+    card_gateway: "SSLCOMMERZ",
+  },
+  {
+    slug: "bkash",
+    provider_id: "pp_bkash_default",
+    code: "bkash",
+    marks: ["bkash"],
+    card_gateway: null,
+  },
 ] as const;
 
 export type GatewaySlug = (typeof GATEWAYS)[number]["slug"];

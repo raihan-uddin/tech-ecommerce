@@ -723,6 +723,44 @@ medusaIntegrationTestRunner({
         expect((await cart.startPayment(SSL_PROVIDER)).status).toBeGreaterThanOrEqual(400);
       });
 
+      it("the footer's payment marks follow what checkout offers (issue 945)", async () => {
+        const seeded = await seedStore(container, clients[0]!);
+        const marks = async () => {
+          const { payment_marks, payment_gateway } = (
+            await api.get("/store/settings/storefront", {
+              headers: { "x-publishable-api-key": seeded.publishableKey },
+            })
+          ).data.storefront;
+          return { payment_marks, payment_gateway };
+        };
+        const none = { payment_marks: [], payment_gateway: null };
+        expect(await marks()).toEqual(none);
+
+        // Keys without the switch, or the switch without keys: checkout offers nothing online.
+        await save("sslcommerz", { mode: "sandbox", ...SSL_KEYS });
+        await save("bkash", { enabled: "on", mode: "sandbox" });
+        expect(await marks()).toEqual(none);
+
+        await save("sslcommerz", { enabled: "on" });
+        expect(await marks()).toEqual({
+          payment_marks: ["visa", "mastercard", "amex"],
+          payment_gateway: "SSLCOMMERZ",
+        });
+        await save("bkash", { enabled: "on", mode: "sandbox", ...BKASH_KEYS });
+        expect(await marks()).toEqual({
+          payment_marks: ["bkash", "visa", "mastercard", "amex"],
+          payment_gateway: "SSLCOMMERZ",
+        });
+        const cart = await openCart();
+        expect((await cart.methods()).payment_methods).toEqual([cod, ssl, bkash]);
+
+        await save("sslcommerz", { enabled: "off" });
+        expect(await marks()).toEqual({ payment_marks: ["bkash"], payment_gateway: null });
+        expect((await cart.methods()).payment_methods).toEqual([cod, bkash]);
+        await save("bkash", { enabled: "off" });
+        expect(await marks()).toEqual(none);
+      });
+
       it("keys that cannot be read switch the gateway off; cash on delivery keeps working", async () => {
         await switchOn("sslcommerz", SSL_KEYS);
         const cart = await openCart();

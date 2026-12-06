@@ -45,8 +45,9 @@ export async function POST(
   await updateConnectorWorkflow(req.scope).run({
     input: { slug, settings, secrets, actor: auditActor(req) },
   });
-  // The storefront reads the GA4 id via GET /store/settings/storefront (cache tag `settings`).
-  if (def.category === "analytics") {
+  // The storefront reads the GA4 id and the payment marks of the gateways switched on (issue 945)
+  // via GET /store/settings/storefront (cache tag `settings`).
+  if (def.category === "analytics" || def.category === "payments") {
     void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
   }
   res.json({ integration: await view(req) });

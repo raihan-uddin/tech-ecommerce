@@ -138,6 +138,21 @@ export function descendantIds(all: readonly CategoryRecord[], id: string): strin
 }
 
 /**
+ * The search page's category tabs (T-04 198:4935, issue 979): the sub-categories that have
+ * results, in menu order. A top-level category stands in for its children when none of them has
+ * any (its results sit on the category itself).
+ */
+export function searchTabCategories(
+  tree: readonly CategoryNode[],
+  hasResults: (c: CategoryNode) => boolean,
+): CategoryNode[] {
+  return tree.filter(hasResults).flatMap((top) => {
+    const children = top.children.filter(hasResults);
+    return children.length ? children : [top];
+  });
+}
+
+/**
  * Ids of the categories that have at least one product, directly or in a category below them:
  * `productCategoryIds` (the categories products are assigned to) plus all their ancestors.
  */

@@ -75,7 +75,9 @@ test("hreflang is reciprocal and matches the sitemap (home, category, privacy)",
   request,
 }) => {
   const sitemaps = await Promise.all(
-    ["pages", "categories"].map(async (n) => (await request.get(`/sitemaps/${n}.xml`)).text()),
+    ["pages", "categories", "bn"].map(async (n) =>
+      (await request.get(`/sitemaps/${n}.xml`)).text(),
+    ),
   );
   const listed = sitemaps.join("\n");
   for (const path of ["/", "/cctv-camera/ip-camera", "/privacy"]) {

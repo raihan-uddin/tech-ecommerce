@@ -5,7 +5,7 @@ import {
   shippingChoice,
   type Shipping,
 } from "../../../../../lib/payment-rule";
-import { enabledGateways } from "../../../../../lib/payments/gateway-config";
+import { offeredGateways } from "../../../../../lib/payments/gateway-config";
 
 type CartRow = {
   region?: { payment_providers?: { id: string; is_enabled?: boolean }[] } | null;
@@ -62,7 +62,9 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 
   // Online gateways (#494) follow the launch method, for delivery and pickup alike, and only
   // while switched on in admin with every key saved: none are, until the client does that.
-  const online = (await enabledGateways()).map(({ provider_id, code }) => ({ provider_id, code }));
+  const online = (await offeredGateways(cart.region?.payment_providers)).map(
+    ({ provider_id, code }) => ({ provider_id, code }),
+  );
   const byShipping = Object.fromEntries(
     (Object.keys(LAUNCH_PAYMENT_METHODS) as Shipping[]).map((s) => [
       s,

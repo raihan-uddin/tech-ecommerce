@@ -4,7 +4,9 @@
  * The loader links them in `category_attribute`; GET /store/categories/:handle/facets serves them.
  */
 
-export const FACET_DISPLAYS = ["checkbox", "range"] as const;
+export const FACET_DISPLAYS = ["checkbox", "range", "chip"] as const;
+
+export type FacetDisplay = (typeof FACET_DISPLAYS)[number];
 
 export type CategoryFacet = {
   category: string;
@@ -36,7 +38,7 @@ export function parseCategoryFacets(
     if (!attributes.has(attribute)) errors.push(`${line}: unknown attribute "${attribute}"`);
     if (!/^\d+$/.test(rankText)) errors.push(`${line}: rank must be a whole number`);
     if (!FACET_DISPLAYS.includes(display))
-      errors.push(`${line}: display must be checkbox or range`);
+      errors.push(`${line}: display must be checkbox, range or chip`);
     const pair = `${category}/${attribute}`;
     if (seen.has(pair)) errors.push(`${line}: duplicate ${pair}`);
     seen.add(pair);

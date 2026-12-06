@@ -117,8 +117,10 @@ test("sitemap and footer list help and faq, and the pages are indexable", async 
   page,
   request,
 }) => {
-  const xml = await (await request.get("/sitemaps/pages.xml")).text();
-  for (const p of ["/help", "/faq", "/bn/help", "/bn/faq"]) expect(xml).toContain(`${p}</loc>`);
+  const pagesXml = await (await request.get("/sitemaps/pages.xml")).text();
+  for (const p of ["/help", "/faq"]) expect(pagesXml).toContain(`${p}</loc>`);
+  const bnXml = await (await request.get("/sitemaps/bn.xml")).text();
+  for (const p of ["/bn/help", "/bn/faq"]) expect(bnXml).toContain(`${p}</loc>`);
   await page.goto("/faq");
   expect(await page.locator('meta[name="robots"]').count()).toBe(0);
   await expect(page.locator("footer").getByRole("link", { name: "FAQ" })).toHaveAttribute(

@@ -5,7 +5,12 @@ import type { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { CookieSettingsButton } from "../consent/Consent.tsx";
-import { addressLine, ownL10n, pickL10n, type BusinessSettings } from "../../lib/data/settings.ts";
+import {
+  addressLine,
+  footerAbout,
+  pickL10n,
+  type BusinessSettings,
+} from "../../lib/data/settings.ts";
 import { serviceHighlights } from "../highlights.ts";
 import { knownMarks, MARKS, MASTERCARD_DISCS, securedGateway } from "./payment-marks.ts";
 import { hasContentPage } from "../../lib/content.ts";
@@ -69,7 +74,7 @@ export interface FooterProps {
    */
   paymentMarks?: readonly string[] | undefined;
   /** Card gateway name from settings ("secured by …"); no line without it. */
-  paymentGateway?: string | undefined;
+  paymentGateway?: string | null | undefined;
 }
 
 /**
@@ -97,8 +102,7 @@ export function Footer({
   const gateway = securedGateway(marks, paymentGateway);
   const highlights = serviceHighlights(s, locale, installation, t);
   const address = s ? addressLine(s, locale) : undefined;
-  // The about paragraph (3:204); the tagline until the shop writes one.
-  const about = ownL10n(s?.about, locale) ?? ownL10n(s?.tagline, locale);
+  const about = footerAbout(s, locale);
   const email = s?.emails?.support ?? s?.emails?.info;
   const legalName = s?.legal_name || pickL10n(s?.trading_name, locale) || name;
   const legal = s?.legal

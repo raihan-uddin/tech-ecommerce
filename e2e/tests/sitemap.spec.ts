@@ -8,7 +8,7 @@ const api = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 const locs = (xml: string) =>
   [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]!).pathname);
 
-test("index lists the pages, categories, brands and products sitemaps", async ({ request }) => {
+test("index lists the pages, categories, brands, products and bn sitemaps", async ({ request }) => {
   const res = await request.get("/sitemap.xml");
   expect(res.headers()["content-type"]).toContain("xml");
   const xml = await res.text();
@@ -18,15 +18,17 @@ test("index lists the pages, categories, brands and products sitemaps", async ({
     "/sitemaps/categories.xml",
     "/sitemaps/brands.xml",
     "/sitemaps/products.xml",
+    "/sitemaps/bn.xml",
   ]);
 });
 
-test("pages: approved info and policy pages in English and Bangla with hreflang", async ({
+test("pages: approved English info and policy pages with hreflang alternates", async ({
   request,
 }) => {
   const xml = await (await request.get("/sitemaps/pages.xml")).text();
   const paths = locs(xml);
   for (const p of [
+    "/",
     "/about",
     "/delivery",
     "/warranty",
@@ -37,34 +39,62 @@ test("pages: approved info and policy pages in English and Bangla with hreflang"
     "/stores/dhaka",
   ]) {
     expect(paths).toContain(p);
-    expect(paths).toContain(`/bn${p}`);
   }
+  // Bangla URLs live in /sitemaps/bn.xml, while EN entries keep their hreflang alternates.
+  expect(paths.some((p) => p === "/bn" || p.startsWith("/bn/"))).toBe(false);
   expect(xml).toMatch(/hreflang="bn" href="[^"]+\/bn\/privacy"/);
+  expect(xml).toMatch(/hreflang="x-default" href="[^"]+\/privacy"/);
 });
 
-test("categories: every category with products in English and Bangla with hreflang", async ({
+test("categories: every English category with products, carrying hreflang alternates", async ({
   request,
 }) => {
   const xml = await (await request.get("/sitemaps/categories.xml")).text();
   const paths = locs(xml);
+  for (const p of ["/cctv-camera", "/cctv-camera/ip-camera", "/recorder/nvr"]) {
+    expect(paths).toContain(p);
+  }
+  expect(paths.some((p) => p === "/bn" || p.startsWith("/bn/"))).toBe(false);
+  expect(xml).toContain('hreflang="bn"');
+  expect(xml).toContain('hreflang="x-default"');
+  // A renamed landing (issue 1050) is listed at the new English path. Its parent has the
+  // product, so the parent is listed too. The empty sibling and the old path stay out.
+  expect(paths).toContain("/display-media");
+  expect(paths).toContain("/display-media/new-brand-land/hikvision");
+  expect(paths).not.toContain("/old-brand-land/hikvision");
+  expect(paths).not.toContain("/display-media/monitor");
+});
+
+test("bn sitemap: /bn indexable URLs only, no empty categories, no noindex products (issue 852)", async ({
+  request,
+}) => {
+  const xml = await (await request.get("/sitemaps/bn.xml")).text();
+  const paths = locs(xml);
+  expect(paths.length).toBeGreaterThan(0);
+  expect(paths.every((p) => p === "/bn" || p.startsWith("/bn/"))).toBe(true);
   for (const p of [
-    "/cctv-camera",
+    "/bn",
+    "/bn/privacy",
+    "/bn/stores",
+    "/bn/stores/dhaka",
     "/bn/cctv-camera",
-    "/cctv-camera/ip-camera",
+    "/bn/cctv-camera/ip-camera",
     "/bn/recorder/nvr",
+    "/bn/brands",
+    "/bn/brand/dahua",
+    "/bn/display-media",
+    "/bn/display-media/new-brand-land/hikvision",
   ]) {
     expect(paths).toContain(p);
   }
-  expect(xml).toContain('hreflang="x-default"');
-  // A renamed landing (issue 1050) is listed at the new path. Its parent has the product, so
-  // the parent is listed too. The empty sibling stays out, and the old path is not listed.
-  expect(paths).toContain("/display-media");
-  expect(paths).toContain("/display-media/new-brand-land/hikvision");
-  expect(paths).toContain("/bn/display-media/new-brand-land/hikvision");
-  expect(paths).not.toContain("/old-brand-land/hikvision");
+  // Empty categories, the old landing path, and English-only noindex /bn product pages stay out.
   expect(paths).not.toContain("/bn/old-brand-land/hikvision");
-  expect(paths).not.toContain("/display-media/monitor");
   expect(paths).not.toContain("/bn/display-media/monitor");
+  expect(paths).not.toContain("/bn/hikvision-ipc2102-4mp");
+  // Reciprocal hreflang alternates stay consistent (en, bn, x-default -> EN).
+  expect(xml).toMatch(/hreflang="en" href="[^"]+\/privacy"/);
+  expect(xml).toMatch(/hreflang="bn" href="[^"]+\/bn\/privacy"/);
+  expect(xml).toMatch(/hreflang="x-default" href="[^"]+\/privacy"/);
 });
 
 test("a category without products is noindex, with no hreflang set (issue 798)", async ({
@@ -97,6 +127,20 @@ test("products: indexable ones only, English only", async ({ request }) => {
   expect(noindex.length).toBeGreaterThan(0);
   expect(paths.sort()).toEqual(indexable.sort());
   expect(paths.some((p) => p.startsWith("/bn/"))).toBe(false);
+});
+
+test("robots.txt lists both the sitemap index and the Bangla sitemap on production hosts (issue 852)", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  const canonical = await page.locator('head link[rel="canonical"]').getAttribute("href");
+  const prodHost = new URL(canonical!).host;
+  const res = await request.get("/robots.txt", { headers: { host: prodHost } });
+  expect(res.status()).toBe(200);
+  const text = await res.text();
+  expect(text).toContain(`Sitemap: https://${prodHost}/sitemap.xml`);
+  expect(text).toContain(`Sitemap: https://${prodHost}/sitemaps/bn.xml`);
 });
 
 test("product pages: no /bn hreflang while /bn product pages are noindex (#258)", async ({

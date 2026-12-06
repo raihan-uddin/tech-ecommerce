@@ -6,7 +6,16 @@
 import { createServer } from "node:http";
 import { handleAuth } from "./auth.ts";
 import { handleCarts } from "./carts.ts";
-import { categories, products, region, settings, storefront } from "./fixtures.ts";
+import {
+  categories,
+  GATEWAYS_ON,
+  paymentMarks,
+  products,
+  region,
+  settings,
+  storefront,
+  type GatewaySwitches,
+} from "./fixtures.ts";
 import { categoryFacets, search, type SearchBody } from "./meili.ts";
 
 const port = Number(process.argv[2] ?? 9100);
@@ -31,6 +40,15 @@ let themeNow: unknown = null;
  * to the fixture default (৳5,000). The storefront shows it after its `settings` tag is revalidated.
  */
 let freeOverNow: number | null | undefined = undefined;
+
+/**
+ * Test hook (footer-settings.spec.ts): the gateways' "Show at checkout" switches as the shop set
+ * them in admin (issue 945). POST /__mock/gateways with `{ sslcommerz?: boolean, bkash?: boolean }`;
+ * an empty body goes back to the fixture default (both on). Only `payment_marks` and
+ * `payment_gateway` follow it; the payment step's gateway stays a per-cart hook (carts.ts). The
+ * storefront shows it after its `settings` tag is revalidated.
+ */
+let gatewaysNow: GatewaySwitches = GATEWAYS_ON;
 
 function json(res: import("node:http").ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { "content-type": "application/json" });
@@ -106,8 +124,18 @@ createServer((req, res) => {
               ? storefront.delivery
               : { ...storefront.delivery, free_over: freeOverNow },
           theme: themeNow,
+          ...paymentMarks(gatewaysNow),
         },
       });
+    case "/__mock/gateways": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        gatewaysNow = raw ? (JSON.parse(raw) as GatewaySwitches) : GATEWAYS_ON;
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
     case "/__mock/delivery": {
       let raw = "";
       req.on("data", (c) => (raw += c));
