@@ -205,6 +205,13 @@ test("generators are deterministic and scope themes by data-theme / data-appeara
   assert.ok(baseCss().includes(":lang(bn) {\n  --tn-text-display-leading"));
 });
 
+test("card-phone radius follows the card radius, so a theme override reaches phone cards (issue 947)", () => {
+  const css = baseCss();
+  assert.match(css, /--tn-radius-card-phone: calc\(var\(--tn-radius-card\) \+ 0\.125rem\)/);
+  // Default card radius is xl (12 px): 12 + 2 keeps today's 14 px.
+  assert.match(css, /--tn-radius-card: var\(--tn-radius-xl\)/);
+});
+
 test("Tailwind v4: token utilities resolve to theme variables; default palette is gone (#39)", async () => {
   const { compile } = await import("@tailwindcss/node");
   const compiler = await compile(`@import "tailwindcss";\n${tailwindCss()}`, {
