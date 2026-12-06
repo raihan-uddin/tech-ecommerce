@@ -609,7 +609,12 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
     // WhatsApp float from settings.
     const wa = page.getByRole("link", { name: labels.whatsapp });
     await expect(wa).toBeVisible();
-    await expect(wa).toHaveAttribute("href", "https://wa.me/8801700000000");
+    // wa.me with the page language's greeting, encoded (issue 135).
+    const waHref = new URL((await wa.getAttribute("href"))!);
+    expect(`${waHref.origin}${waHref.pathname}`).toBe("https://wa.me/8801700000000");
+    expect(waHref.searchParams.get("text")).toBe(
+      prefix ? "হ্যালো, আমার একটি প্রশ্ন আছে।" : "Hello, I have a question.",
+    );
 
     // No horizontal overflow.
     const overflow = await page.evaluate(
