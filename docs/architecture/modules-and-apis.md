@@ -65,6 +65,12 @@ Staff-written text for category and product pages. There is **no module**: the v
 | Store API | none of our own: the keys are returned by core `GET /store/product-categories` and `GET /store/products` (`fields=…,metadata`) |
 | Admin UI | widget `product_category.details.after` "Category page text" (replaces the note-only widget); widget `product.details.side.after` "Search engines (SEO)"; widget `product.details.after` "Our notes on this product" |
 
+### 1.3c Products overview: admin-engineer · issue 306
+| Kind | Items |
+|---|---|
+| Admin API | `GET /admin/products-overview?tab=&q=&limit=&offset=` (`catalogue.view`) → `{products, count, counts, stock}`. Tabs: `all`, `published`, `draft`, `low_stock`, `out_of_stock`, `missing_seo` (no `seo_title` or no `seo_description`), `missing_content` (no description), `needs_photo` (`needs_photo` flag or no thumbnail), `noindex` (`seo_noindex`). `q` matches name, handle or SKU; `counts` are per tab for that search. Stock states and the two stock tabs only with `stock.view` (403 otherwise). No new storage: `lib/products-overview.ts` reads every product and filters in memory, with the shop's own stock state (`lib/stock-state.ts`) |
+| Admin UI | route `Products → Products overview`: tabs with counts, search, table (product, SKU, stock, to-do badges, status); a row opens Medusa's product page |
+
 ### 1.4 Stock state (no module at launch): backend-engineer · #182, #183
 | Kind | Items |
 |---|---|

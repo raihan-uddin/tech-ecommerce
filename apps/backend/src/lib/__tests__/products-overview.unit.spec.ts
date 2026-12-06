@@ -1,0 +1,112 @@
+import {
+  inTab,
+  matchesSearch,
+  OVERVIEW_TABS,
+  overviewRow,
+  tabCounts,
+  type OverviewProduct,
+} from "../products-overview";
+
+const product = (over: Partial<OverviewProduct> = {}): OverviewProduct => ({
+  id: "prod_1",
+  title: "Bullet 4MP",
+  handle: "bullet-4mp",
+  status: "published",
+  thumbnail: "https://cdn.example.com/a.jpg",
+  description: "Sharp at night.",
+  metadata: { seo_title: "Bullet 4MP price", seo_description: "Sharp at night, with PoE." },
+  variants: [{ sku: "DH-4MP" }, { sku: null }],
+  ...over,
+});
+
+describe("products overview flags (issue 306)", () => {
+  it("a complete product has no flag; stock only when given", () => {
+    const row = overviewRow(product());
+    expect(row).toEqual({
+      id: "prod_1",
+      title: "Bullet 4MP",
+      handle: "bullet-4mp",
+      status: "published",
+      thumbnail: "https://cdn.example.com/a.jpg",
+      skus: ["DH-4MP"],
+      missing_seo: false,
+      missing_content: false,
+      needs_photo: false,
+      noindex: false,
+    });
+    expect(overviewRow(product(), { stock_state: "low", low_stock_qty: 2 })).toMatchObject({
+      stock_state: "low",
+      low_stock_qty: 2,
+    });
+  });
+
+  it("missing SEO: either text is not written (blank counts as not written)", () => {
+    for (const metadata of [
+      null,
+      {},
+      { seo_title: "T" },
+      { seo_title: " ", seo_description: "D" },
+    ]) {
+      expect(overviewRow(product({ metadata })).missing_seo).toBe(true);
+    }
+  });
+
+  it("missing content, needs photo and noindex follow what the shop shows", () => {
+    expect(overviewRow(product({ description: "  " })).missing_content).toBe(true);
+    expect(overviewRow(product({ description: null })).missing_content).toBe(true);
+    expect(overviewRow(product({ thumbnail: null })).needs_photo).toBe(true);
+    expect(overviewRow(product({ metadata: { needs_photo: true } })).needs_photo).toBe(true);
+    expect(overviewRow(product({ metadata: { seo_noindex: true } })).noindex).toBe(true);
+    expect(overviewRow(product({ metadata: { seo_noindex: "true" } })).noindex).toBe(false);
+  });
+});
+
+describe("products overview tabs and search", () => {
+  const rows = [
+    overviewRow(product(), { stock_state: "in" }),
+    overviewRow(product({ id: "prod_2", title: "Dome 2MP", handle: "dome-2mp", status: "draft" }), {
+      stock_state: "out",
+    }),
+    overviewRow(
+      product({
+        id: "prod_3",
+        title: "NVR 8ch",
+        handle: "nvr-8ch",
+        description: "",
+        thumbnail: null,
+        metadata: { seo_noindex: true },
+        variants: [{ sku: "NVR-8" }],
+      }),
+      { stock_state: "low", low_stock_qty: 1 },
+    ),
+  ];
+
+  it("counts per tab", () => {
+    expect(tabCounts(rows, OVERVIEW_TABS)).toEqual({
+      all: 3,
+      published: 2,
+      draft: 1,
+      low_stock: 1,
+      out_of_stock: 1,
+      missing_seo: 1,
+      missing_content: 1,
+      needs_photo: 1,
+      noindex: 1,
+    });
+    expect(rows.filter((r) => inTab(r, "out_of_stock")).map((r) => r.id)).toEqual(["prod_2"]);
+  });
+
+  it("without stock states the stock tabs hold nothing", () => {
+    const row = overviewRow(product());
+    expect(inTab(row, "low_stock")).toBe(false);
+    expect(inTab(row, "out_of_stock")).toBe(false);
+  });
+
+  it("search matches name, handle or SKU, any case; filters work together with it", () => {
+    expect(rows.filter((r) => matchesSearch(r, " nvr-8 ")).map((r) => r.id)).toEqual(["prod_3"]);
+    expect(rows.filter((r) => matchesSearch(r, "DOME")).map((r) => r.id)).toEqual(["prod_2"]);
+    expect(rows.filter((r) => matchesSearch(r, "")).length).toBe(3);
+    const found = rows.filter((r) => matchesSearch(r, "mp"));
+    expect(tabCounts(found, ["all", "draft", "noindex"])).toEqual({ all: 2, draft: 1, noindex: 0 });
+  });
+});

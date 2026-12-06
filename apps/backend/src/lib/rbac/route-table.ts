@@ -312,6 +312,9 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/categories/:id/content",
     need: { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] },
   },
+  // Products overview (issue 306): the list is catalogue data; stock columns need stock.view too
+  // (checked in the route).
+  { methods: ["GET"], path: "/admin/products-overview", need: key("catalogue.view") },
   // Demand board (#322): lists hold customer contact details.
   { methods: ["GET"], path: "/admin/demand/summary", need: key("demand.view") },
   { methods: ["GET"], path: "/admin/demand/alerts", need: key("demand.view") },
