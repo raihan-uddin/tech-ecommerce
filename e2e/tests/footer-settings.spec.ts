@@ -81,6 +81,6 @@ test("every gateway off: cash on delivery and pay at showroom only, EN and /bn",
   await expect(page.locator("footer").getByText(/secured by/)).toHaveCount(0);
 
   await page.goto("/bn");
-  await expect(marks(page, "আমরা গ্রহণ করি")).toHaveCount(2);
+  await expect(marks(page, "পেমেন্ট পদ্ধতি")).toHaveCount(2);
   await expect(page.locator("footer").getByText(/bKash|VISA|AMEX|দ্বারা সুরক্ষিত/)).toHaveCount(0);
 });
