@@ -1,7 +1,7 @@
 import "server-only";
 import type { HttpTypes } from "@medusajs/types";
 import type { ProductDetailRecord } from "../catalog/product-detail.ts";
-import type { ProductRecord } from "../catalog/products.ts";
+import { toCardProduct, type ProductRecord } from "../catalog/products.ts";
 import type { SitemapProduct } from "../sitemap.ts";
 import { getRegion } from "./regions.ts";
 import { storeGet } from "./store.ts";
@@ -203,6 +203,36 @@ export async function listProductsForSitemap(): Promise<SitemapProduct[]> {
     const page = res?.products ?? [];
     out.push(...page);
     if (!page.length || out.length >= (res?.count ?? 0)) return out;
+  }
+}
+
+/**
+ * The category ids of every published product that shows a price (`toCardProduct`: priced and
+ * not call for price), for the price-list sitemap: a category has a price list only when one of
+ * its products does. Pages of 200, cached like listings.
+ */
+export async function listPricedCategoryIds(): Promise<string[]> {
+  const region = await getRegion();
+  const out: string[] = [];
+  for (let offset = 0, seen = 0; ; offset += SITEMAP_PAGE) {
+    const res = await storeGet<{
+      products: (ProductRecord & { categories?: { id: string }[] | null })[];
+      count: number;
+    }>("/store/products", {
+      query: {
+        fields: `${PRODUCT_FIELDS},*categories`,
+        region_id: region.id,
+        limit: SITEMAP_PAGE,
+        offset,
+      },
+      tags: [tags.listing],
+    });
+    const page = res?.products ?? [];
+    seen += page.length;
+    for (const p of page) {
+      if (toCardProduct(p).price !== null) out.push(...(p.categories ?? []).map((c) => c.id));
+    }
+    if (!page.length || seen >= (res?.count ?? 0)) return out;
   }
 }
 

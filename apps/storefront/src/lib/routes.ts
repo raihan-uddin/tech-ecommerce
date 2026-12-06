@@ -45,5 +45,8 @@ export const storePath = (slug: string) => `/stores/${slug}`;
 /** Brand page (technical-seo-spec §2): /brand/{handle}. */
 export const brandPath = (handle: string) => `/brand/${handle}`;
 
+/** Price list of a category (technical-seo-spec §2): /price-list/{category handle}. */
+export const priceListPath = (handle: string) => `/price-list/${handle}`;
+
 /** A–Z brand index (F-09 252:44101). */
 export const brandsPath = "/brands";
