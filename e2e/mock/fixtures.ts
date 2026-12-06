@@ -19,6 +19,9 @@ const tree: [string, string, string | null, Record<string, unknown> | null][] = 
       icon: "eye",
       featured: true,
       name_bn: "সিসিটিভি ক্যামেরা",
+      // Per-category header note chip (issue 976). Sample copy: no client names or unbacked claims.
+      note: "Sample category note for the mock store",
+      note_bn: "মক স্টোরের জন্য নমুনা ক্যাটাগরি নোট",
       // Stand-in for post-launch category_content. Only this category has it, so every other
       // category renders no SEO block and no FAQ. Sample text: no prices, dates or promises.
       bottom_heading: { en: "About this category", bn: "এই ক্যাটাগরি সম্পর্কে" },
@@ -44,7 +47,13 @@ const tree: [string, string, string | null, Record<string, unknown> | null][] = 
     "recorder",
     "Recorder (NVR / DVR)",
     null,
-    { icon: "film", featured: true, name_bn: "রেকর্ডার (NVR / DVR)" },
+    {
+      icon: "film",
+      featured: true,
+      name_bn: "রেকর্ডার (NVR / DVR)",
+      // EN-only note to verify Bangla never falls back to English (issue 976).
+      note: "Sample English-only category note",
+    },
   ],
   ["nvr", "NVR", "recorder", { icon: "rack", featured: true }],
   ["dvr-xvr", "DVR / XVR", "recorder", null],

@@ -1,4 +1,5 @@
 import { Breadcrumb, cx, formatNumber, formatPrice, Pagination } from "@technova/ui";
+import { IconGift } from "@technova/ui/icons";
 import { CategorySupplement } from "../../../components/category/CategorySupplement.tsx";
 import { ReadMore } from "../../../components/category/ReadMore.tsx";
 import type { Metadata } from "next";
@@ -24,8 +25,10 @@ import {
 import {
   buildCategoryTree,
   categoryIntro,
+  categoryNote,
   descendantIds,
   href,
+  pricesUpdatedBucket,
   type CategoryNode,
   type CategoryRecord,
 } from "../../../lib/catalog/categories.ts";
@@ -40,7 +43,7 @@ import {
 } from "../../../lib/catalog/listing.ts";
 import { NO_FILTERS } from "../../../lib/catalog/meili.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
-import { getCategoryFacets, listBrands } from "../../../lib/data/facets.ts";
+import { getCategoryMeta, listBrands } from "../../../lib/data/facets.ts";
 import { listCategory } from "../../../lib/search.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 
@@ -121,8 +124,8 @@ const loadListing = cache(async (locale: Locale, key: string) => {
         intro: findFilterPage(node.handle, brand.handle)!.intro[locale],
       }
     : undefined;
-  // Spec facets of this category (§1.3); only their keys are read from the URL.
-  const definitions = await getCategoryFacets(node.handle);
+  // Spec facets + latest real price-update timestamp of this category (§1.3, issue 976).
+  const { facets: definitions, pricesUpdatedAt } = await getCategoryMeta(node.handle);
   const parsed = parseFilters(
     query,
     definitions.map((d) => d.key),
@@ -150,6 +153,9 @@ const loadListing = cache(async (locale: Locale, key: string) => {
     extra: landing ? { ...filters, brands: [] } : filters,
     // The client's own text for this category (landing pages have their own intro).
     intro: landing?.intro ?? categoryIntro(record, locale),
+    // Per-category note chip (metadata `note` / `note_bn`, issue 976); omitted on landing pages.
+    note: landing ? "" : categoryNote(record, locale),
+    pricesUpdatedAt,
     // SEO text and FAQ are the category's own copy. A landing page keeps its intro only.
     bottom: landing ? null : categoryBottom(record.metadata, locale),
     faqs: landing ? [] : categoryFaqs(record.metadata, locale),
@@ -241,6 +247,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     listing,
     total,
     intro,
+    note,
+    pricesUpdatedAt,
     bottom,
     faqs,
     categoryIds,
@@ -331,6 +339,14 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   });
   const priceRows = categoryPriceRows(priced.items);
   const priceName = landing ? `${landing.brand.name} ${node.name}` : node.name;
+  const updatedBucket = pricesUpdatedBucket(pricesUpdatedAt);
+  const pricesUpdatedLabel = updatedBucket
+    ? updatedBucket.kind === "today"
+      ? t("pricesUpdatedToday")
+      : updatedBucket.kind === "yesterday"
+        ? t("pricesUpdatedYesterday")
+        : t("pricesUpdatedDaysAgo", { n: formatNumber(updatedBucket.days) })
+    : null;
   const {
     sidebar,
     sheet,
@@ -417,29 +433,40 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       {/* Phones (M03 27:15015): no card, smaller title and one row of chips, so the first products
           are on the first screen (issue 762). */}
       <header className="flex flex-col gap-4 md:gap-3.5 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-6">
-        {/* 198:1881: the title with its count line 4 px below. */}
-        <div className="flex flex-col gap-1">
-          {/* Phones (TM-02 198:10816): the name alone, with the count beside it. The h1's text
-              is the same title at every width; only the words around the name are hidden. */}
-          <div className="flex items-baseline gap-1.5">
-            <h1 className="text-h2 text-fg-primary lg:text-h1">
-              {nameAt < 0 ? (
-                title
-              ) : (
-                <>
-                  <span className="max-md:hidden">{title.slice(0, nameAt)}</span>
-                  {shortName}
-                  <span className="max-md:hidden">{title.slice(nameAt + shortName.length)}</span>
-                </>
-              )}
-            </h1>
-            <span data-testid="listing-count" className="text-h2 text-fg-primary md:hidden">
-              ({formatNumber(total)})
-            </span>
+        {/* 198:1881: title + count 4 px below, with optional note chip on the right (issue 976). */}
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
+          <div className="flex flex-col gap-1">
+            {/* Phones (TM-02 198:10816): the name alone, with the count beside it. The h1's text
+                is the same title at every width; only the words around the name are hidden. */}
+            <div className="flex items-baseline gap-1.5">
+              <h1 className="text-h2 text-fg-primary lg:text-h1">
+                {nameAt < 0 ? (
+                  title
+                ) : (
+                  <>
+                    <span className="max-md:hidden">{title.slice(0, nameAt)}</span>
+                    {shortName}
+                    <span className="max-md:hidden">{title.slice(nameAt + shortName.length)}</span>
+                  </>
+                )}
+              </h1>
+              <span data-testid="listing-count" className="text-h2 text-fg-primary md:hidden">
+                ({formatNumber(total)})
+              </span>
+            </div>
+            <p className="text-body text-fg-secondary max-md:hidden">
+              {t("count", { count: total, n: formatNumber(total) })}
+            </p>
           </div>
-          <p className="text-body text-fg-secondary max-md:hidden">
-            {t("count", { count: total, n: formatNumber(total) })}
-          </p>
+          {note ? (
+            <p
+              data-testid="category-note"
+              className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md bg-brand-accent-soft px-3.5 py-2 text-body-sm font-medium text-brand-accent-text max-md:hidden lg:max-w-md"
+            >
+              <IconGift size={16} className="shrink-0" aria-hidden />
+              <span>{note}</span>
+            </p>
+          ) : null}
         </div>
         {intro ? (
           // Phones have no intro in the frame (TM-02): the products come first there.
@@ -450,6 +477,33 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               less={t("readLess")}
               testId="listing-intro"
             />
+          </div>
+        ) : null}
+        {pricesUpdatedLabel || priceRows.length ? (
+          // T-02 198:1879: "Prices updated …" pill + jump link to the price table (issue 976).
+          <div className="flex flex-wrap items-center gap-3 max-md:hidden">
+            {pricesUpdatedLabel ? (
+              <span
+                data-testid="prices-updated-pill"
+                className="inline-flex h-7 items-center gap-1.5 rounded-full bg-status-success-soft px-3 text-caption font-semibold text-status-success-text"
+              >
+                <span
+                  aria-hidden="true"
+                  className="size-2 shrink-0 rounded-full bg-status-success"
+                />
+                <span>{pricesUpdatedLabel}</span>
+              </span>
+            ) : null}
+            {priceRows.length ? (
+              <a
+                href="#category-prices"
+                data-testid="price-list-link"
+                className="tap-target inline-flex items-center gap-1 rounded-xs text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+              >
+                <span>{t("seePriceList")}</span>
+                <span aria-hidden="true">→</span>
+              </a>
+            ) : null}
           </div>
         ) : null}
         {chipsNav("md:max-lg:hidden")}

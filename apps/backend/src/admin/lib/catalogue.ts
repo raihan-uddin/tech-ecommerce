@@ -105,6 +105,54 @@ export function seoPatch(before: Seo, after: Seo): Partial<Seo> | null {
   return Object.keys(patch).length ? patch : null;
 }
 
+// --- Category header note (category metadata `note` / `note_bn`, issue 976) ---
+
+export type CategoryNote = { note: string; note_bn: string };
+export const CATEGORY_NOTE_MAX = 80;
+
+/** Normalises a plain-text category note: single line, trimmed. */
+export function cleanCategoryNote(input: string): string {
+  return input.replace(/\s+/g, " ").trim();
+}
+
+export function categoryNoteFromMetadata(
+  metadata: Record<string, unknown> | null | undefined,
+): CategoryNote {
+  const m = metadata ?? {};
+  return {
+    note: typeof m.note === "string" ? cleanCategoryNote(m.note) : "",
+    note_bn: typeof m.note_bn === "string" ? cleanCategoryNote(m.note_bn) : "",
+  };
+}
+
+/** Validation message when a note exceeds the 80-character limit, or null when valid. */
+export function categoryNoteError(form: CategoryNote): Text | null {
+  if (
+    cleanCategoryNote(form.note).length > CATEGORY_NOTE_MAX ||
+    cleanCategoryNote(form.note_bn).length > CATEGORY_NOTE_MAX
+  ) {
+    return {
+      en: `Keep each note within ${CATEGORY_NOTE_MAX} characters`,
+      bn: `প্রতিটি নোট ${CATEGORY_NOTE_MAX} অক্ষরের মধ্যে রাখুন`,
+    };
+  }
+  return null;
+}
+
+/** Changed keys only (empty string clears a metadata key in Medusa); null when unchanged or invalid. */
+export function categoryNotePatch(
+  before: CategoryNote,
+  after: CategoryNote,
+): Partial<CategoryNote> | null {
+  if (categoryNoteError(after)) return null;
+  const patch: Partial<CategoryNote> = {};
+  const en = cleanCategoryNote(after.note);
+  const bn = cleanCategoryNote(after.note_bn);
+  if (en !== before.note) patch.note = en;
+  if (bn !== before.note_bn) patch.note_bn = bn;
+  return Object.keys(patch).length ? patch : null;
+}
+
 // --- Price info ---
 
 /** Whole taka from an input; null for empty; NaN-safe (undefined = invalid). */

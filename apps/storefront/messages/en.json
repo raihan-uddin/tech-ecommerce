@@ -247,7 +247,11 @@
     "emptyFiltered": "No products match. Clear the filter to see all products.",
     "priceHeading": "{category} prices in Bangladesh",
     "viewAllPrices": "View all {n} products",
-    "faqHeading": "{category} questions"
+    "faqHeading": "{category} questions",
+    "pricesUpdatedToday": "Prices updated today",
+    "pricesUpdatedYesterday": "Prices updated yesterday",
+    "pricesUpdatedDaysAgo": "Prices updated {n} days ago",
+    "seePriceList": "See the full price list"
   },
   "days": {
     "mon": "Monday",
