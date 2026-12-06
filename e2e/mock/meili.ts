@@ -50,6 +50,8 @@ export const docs: Doc[] = products.map((p) => {
     stock_rank: RANK[state ?? "in"],
     seo_noindex: p.metadata.seo_noindex === true,
     per_metre: (p.metadata as { unit?: string }).unit === "m",
+    discontinued:
+      (p.metadata as { manufacturer_discontinued?: boolean }).manufacturer_discontinued === true,
     thumbnail: p.thumbnail,
     created_at: Math.floor(Date.parse(p.created_at) / 1000),
   };

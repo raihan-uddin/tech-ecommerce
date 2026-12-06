@@ -263,7 +263,7 @@ export function ProductCard({
           {secondaryActions}
         </div>
       ) : (
-        // No action (call for price, out of stock): the button's place is kept (card layout, md
+        // No action (e.g. call for price with no hotline): the button's place is kept (card layout, md
         // up): one line of the md Button's text and padding, so it is as high in every language.
         <div
           aria-hidden

@@ -58,6 +58,11 @@ export interface CardProduct {
   warranty?: boolean;
   /** `metadata.featured`: picked for home Featured in admin. */
   featured: boolean;
+  /**
+   * `metadata.manufacturer_discontinued` (issue 314), or the index document's `discontinued`:
+   * not restocked, so no Notify me.
+   */
+  discontinued?: boolean;
   createdAt: string;
 }
 
@@ -155,6 +160,7 @@ export function toCardProduct(p: ProductRecord): CardProduct {
     perMetre: meta.unit === "m",
     ...(Number(meta.warranty) > 0 ? { warranty: true } : {}),
     featured: meta.featured === true,
+    ...(meta.manufacturer_discontinued === true ? { discontinued: true } : {}),
     createdAt: p.created_at ?? "",
   };
 }
