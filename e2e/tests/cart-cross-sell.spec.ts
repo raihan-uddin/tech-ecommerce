@@ -2,13 +2,14 @@ import { expect, test } from "@playwright/test";
 import { addFromProductPage } from "./helpers.ts";
 
 // Cart cross-sell row (issue 912) on the mock Store API. The cart line is an IP camera
-// (i = 2). The next in-stock, priced cameras in that category are i = 1, 3 and 5.
+// (i = 2). The first in-stock, priced, indexable cameras in that category are i = 1, 5 and 6;
+// i = 3 is in stock but noindex (no photo), so it is not offered.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
 const CARDS = [
   "Uniview IPC2101-3MP IP Camera",
-  "EZVIZ IPC2103-2MP IP Camera",
   "Dahua IPC2105-4MP IP Camera",
+  "Uniview IPC2106-2MP IP Camera",
 ];
 
 test("the row lists three other in-stock products and adds through the one drawer", async ({
@@ -24,6 +25,7 @@ test("the row lists three other in-stock products and adds through the one drawe
     await expect(row.getByRole("link", { name: title })).toBeVisible();
   }
   await expect(row.getByRole("link", { name: "Hikvision IPC2102-4MP IP Camera" })).toHaveCount(0);
+  await expect(row.getByRole("link", { name: /IPC2103/ })).toHaveCount(0);
   await expect(page.getByText(/frequently bought/i)).toHaveCount(0);
 
   const add = row.getByRole("button", { name: `Add to Cart: ${CARDS[0]}` });

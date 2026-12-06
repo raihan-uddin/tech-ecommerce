@@ -15,6 +15,8 @@ export interface CrossSellCandidate {
   price: number | null;
   /** null = the backend sent no stock state. */
   stock: StockState | null;
+  /** `metadata.seo_noindex` (no photo, unchecked data): not offered, as on the home rows. */
+  noindex: boolean;
 }
 
 /**
@@ -42,25 +44,41 @@ export function crossSellCategoryIds(
 
 const SELLABLE = new Set<StockState>(["in_stock", "low_stock"]);
 
+function qualifies(candidate: CrossSellCandidate): boolean {
+  if (!candidate.id || candidate.noindex) return false;
+  if (candidate.price === null || !Number.isFinite(candidate.price)) return false;
+  return !!candidate.stock && SELLABLE.has(candidate.stock);
+}
+
 /**
- * In-stock, priced products that are not already in the cart, at most `limit`, in the order
- * given. Out of stock, unknown stock and call-for-price products are left out. An empty result
- * means the row is not rendered.
+ * At most `limit` in-stock, priced, indexable products that are not already in the cart. Out of
+ * stock, unknown stock, call-for-price and noindex products are left out. `pools` is one list
+ * per cart category: each pool gives its next qualifying product in turn, so one category
+ * cannot crowd out the others and a pool that starts with unsellable products still counts.
+ * An empty result means the row is not rendered.
  */
 export function pickCrossSell<T extends CrossSellCandidate>(
-  candidates: readonly T[],
+  pools: readonly (readonly T[])[],
   inCart: ReadonlySet<string>,
   limit = CROSS_SELL_LIMIT,
 ): T[] {
   const out: T[] = [];
-  const seen = new Set<string>();
-  for (const candidate of candidates) {
-    if (out.length >= limit) break;
-    if (!candidate.id || seen.has(candidate.id) || inCart.has(candidate.id)) continue;
-    if (candidate.price === null || !Number.isFinite(candidate.price)) continue;
-    if (!candidate.stock || !SELLABLE.has(candidate.stock)) continue;
-    seen.add(candidate.id);
-    out.push(candidate);
+  const seen = new Set(inCart);
+  const queues = pools.map((pool) => pool.filter(qualifies));
+  const next = queues.map(() => 0);
+  for (let added = true; added && out.length < limit;) {
+    added = false;
+    for (const [q, queue] of queues.entries()) {
+      if (out.length >= limit) break;
+      while (next[q]! < queue.length) {
+        const candidate = queue[next[q]!++]!;
+        if (seen.has(candidate.id)) continue;
+        seen.add(candidate.id);
+        out.push(candidate);
+        added = true;
+        break;
+      }
+    }
   }
   return out;
 }

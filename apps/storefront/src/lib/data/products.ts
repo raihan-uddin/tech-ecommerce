@@ -112,50 +112,39 @@ export async function getProductsByIds(ids: readonly string[]): Promise<ProductR
   return ids.map((id) => byId.get(id)).filter((p): p is ProductRecord => !!p);
 }
 
-/**
- * The current stock state of the given products, by product id, for the cart page: never cached
- * (the cart must not show stock older than the checkout's answer).
- */
-export async function getStockStates(ids: readonly string[]): Promise<Map<string, StockInfo>> {
-  if (!ids.length) return new Map();
-  const res = await storeGet<{ products: ({ id: string } & StockInfo)[] }>("/store/products", {
-    query: { id: [...ids], fields: "id", limit: ids.length },
-    noStore: true,
-  });
-  return new Map((res?.products ?? []).map((p) => [p.id, p]));
-}
-
 export interface ProductCategoryRef {
   id: string;
   parent_category_id?: string | null;
 }
 
 /**
- * Categories of the given products, for the cart cross-sell row. `*categories` is required:
- * Medusa drops `categories.id` (issue 735). Never cached (the id list is this shopper's cart).
+ * The current stock state of the given products, by product id, for the cart page: never cached
+ * (the cart must not show stock older than the checkout's answer). Also each product's
+ * categories, for the cross-sell row (issue 912). `*categories` is required: Medusa drops
+ * `categories.id` (issue 735).
  */
-export async function getProductCategoryRefs(
+export async function getStockStates(
   ids: readonly string[],
-): Promise<{ id: string; categories: ProductCategoryRef[] }[]> {
-  if (!ids.length) return [];
+): Promise<Map<string, StockInfo & { categories?: ProductCategoryRef[] | null }>> {
+  if (!ids.length) return new Map();
   const res = await storeGet<{
-    products: { id: string; categories?: ProductCategoryRef[] | null }[];
+    products: ({ id: string; categories?: ProductCategoryRef[] | null } & StockInfo)[];
   }>("/store/products", {
     query: { id: [...ids], fields: "id,*categories", limit: ids.length },
     noStore: true,
   });
-  return (res?.products ?? []).map((p) => ({ id: p.id, categories: p.categories ?? [] }));
+  return new Map((res?.products ?? []).map((p) => [p.id, p]));
 }
 
 /**
- * Card fields plus categories, limited to the given categories. Never cached. The caller drops
- * products whose own categories are outside that set, because a parent id also returns children.
+ * Card fields plus categories for one category, for the cart cross-sell row. Cached like
+ * `listProducts`, one entry per category. The caller drops products whose own categories are
+ * outside the cart's set, because a parent id also returns its children.
  */
 export async function listCategoryProducts(
-  categoryIds: readonly string[],
+  categoryId: string,
   limit: number,
 ): Promise<(ProductRecord & { categories?: { id: string }[] | null })[]> {
-  if (!categoryIds.length) return [];
   const region = await getRegion();
   const res = await storeGet<{
     products: (ProductRecord & { categories?: { id: string }[] | null })[];
@@ -164,9 +153,9 @@ export async function listCategoryProducts(
       fields: `${PRODUCT_FIELDS},*categories`,
       region_id: region.id,
       limit,
-      category_id: [...categoryIds],
+      category_id: [categoryId],
     },
-    noStore: true,
+    tags: [tags.listing],
   });
   return res?.products ?? [];
 }
