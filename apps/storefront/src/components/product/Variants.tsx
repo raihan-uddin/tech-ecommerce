@@ -95,7 +95,7 @@ export function VariantSelector({
   return (
     <div data-variant={current.id} className={cx("flex flex-col gap-4", className)}>
       {groups.map((group, index) => (
-        <fieldset key={group.id} className="min-w-0">
+        <fieldset key={group.id} role="radiogroup" className="min-w-0">
           {/* Option names and values are catalogue text: English on /bn too (HANDOFF §2). */}
           <legend lang="en" className="pb-2 text-body font-semibold text-fg-primary">
             {group.title}
@@ -104,6 +104,8 @@ export function VariantSelector({
             {group.values.map((value) => {
               const target = variantFor(variants, groups, current, index, value);
               const checked = current.options[group.id] === value;
+              // Marked only on a chip not chosen yet: the stock badge speaks for the chosen one.
+              const leadsToOut = !checked && target?.outOfStock;
               return (
                 <label
                   key={value}
@@ -116,7 +118,7 @@ export function VariantSelector({
                     target
                       ? "cursor-pointer hover:border-brand-primary"
                       : "cursor-not-allowed border-dashed opacity-50",
-                    target?.outOfStock && "line-through",
+                    leadsToOut && "line-through",
                   )}
                 >
                   <input
@@ -129,7 +131,7 @@ export function VariantSelector({
                     className="sr-only"
                   />
                   {value}
-                  {target?.outOfStock ? <span className="sr-only">, {outOfStockLabel}</span> : null}
+                  {leadsToOut ? <span className="sr-only">, {outOfStockLabel}</span> : null}
                 </label>
               );
             })}

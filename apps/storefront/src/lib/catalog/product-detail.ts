@@ -284,10 +284,14 @@ function toVariantDetail(v: VariantRecord, photos: string[]): VariantDetail {
 
 /** The product as the page shows it with `v` chosen: the variant's fields over the product's. */
 export function withVariant(p: ProductDetail, v: VariantDetail): ProductDetail {
-  // Dropped first: a variant without a card price, former price or count must not keep them.
-  const { card: _card, compareAt: _compareAt, quantity: _quantity, ...product } = p;
-  const { id, options: _options, outOfStock: _out, ...fields } = v;
-  return { ...product, ...fields, variantId: id };
+  const { id, sku, price, stock, images } = v;
+  const next: ProductDetail = { ...p, variantId: id, sku, price, stock, images };
+  // A variant without a card price, former price or count must not keep another's.
+  for (const key of ["card", "compareAt", "quantity"] as const) {
+    if (v[key] === undefined) delete next[key];
+    else next[key] = v[key];
+  }
+  return next;
 }
 
 export function toProductDetail(p: ProductDetailRecord, locale: Locale): ProductDetail {
