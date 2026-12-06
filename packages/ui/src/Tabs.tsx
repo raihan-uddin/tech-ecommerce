@@ -24,6 +24,8 @@ export interface TabsProps {
   /** Controlled selection. */
   value?: string;
   onChange?: (id: string) => void;
+  /** Content between the tab list and the panels, shown with every tab (T-03 198:3479). */
+  afterList?: ReactNode;
   className?: string;
 }
 
@@ -39,6 +41,7 @@ export function Tabs({
   defaultTab,
   value,
   onChange,
+  afterList,
   className,
 }: TabsProps) {
   const base = useId();
@@ -147,6 +150,7 @@ export function Tabs({
           );
         })}
       </div>
+      {afterList}
       {items.map((t) => (
         <div
           key={t.id}

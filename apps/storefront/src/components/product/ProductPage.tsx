@@ -27,6 +27,7 @@ import type { ReactNode } from "react";
 import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
+import { atAGlance, hasOurTake } from "../../lib/catalog/product-content.ts";
 import {
   canAddToCart,
   productJsonLd,
@@ -43,9 +44,10 @@ import {
   type ProductRecord,
 } from "../../lib/catalog/products.ts";
 import { listCategories } from "../../lib/data/categories.ts";
-import { getProduct, listProducts } from "../../lib/data/products.ts";
+import { getProduct, getProductsByHandles, listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
 import { demandFlags } from "../../lib/demand.ts";
+import { hasShowroomInfo } from "../../lib/home-sections.ts";
 import { routes } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { siteTheme } from "../../lib/theme.ts";
@@ -55,6 +57,7 @@ import { NoPhoto, ProductGrid } from "../ProductGrid.tsx";
 import { NothingSimilar, OutOfStockPanel, RequestProductBox } from "../stock/Demand.tsx";
 import { QuickAdd } from "../stock/QuickAdd.tsx";
 import { AddToCart } from "./AddToCart.tsx";
+import { AtAGlance, HelpCard, OurTake, WarrantyCard } from "./ContentCards.tsx";
 import { Gallery } from "./Gallery.tsx";
 import { Share } from "./Share.tsx";
 import { STAGE } from "./stage.ts";
@@ -165,8 +168,17 @@ function Line({ icon, title, text }: { icon: ReactNode; title: ReactNode; text?:
 
 export async function ProductPage({ found, locale }: { found: Found; locale: Locale }) {
   const { product: p, tree } = found;
-  const [t, tProduct, tCommon, tStock, messages, business, storefront, { similar, records }] =
-    await Promise.all([
+  const [
+    t,
+    tProduct,
+    tCommon,
+    tStock,
+    messages,
+    business,
+    storefront,
+    { similar, records },
+    compared,
+  ] = await Promise.all([
       getTranslations({ locale, namespace: "pdp" }),
       getTranslations({ locale, namespace: "product" }),
       getTranslations({ locale, namespace: "common" }),
@@ -175,6 +187,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       getBusinessSettings(),
       getStorefrontSettings(),
       loadSimilar(found.product),
+      // "Compare with" (issue 904): only the named products that exist and are published.
+      getProductsByHandles(found.product.content.compareHandles),
     ]);
   const origin = siteUrl();
   const vat = vatNote(storefront?.tax);
@@ -215,6 +229,28 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         })
       : null;
   };
+  // Content cards (issue 904): each one only with data behind it, else nothing at all.
+  const content = p.content;
+  const compareLinks = compared
+    .filter((c) => c.id !== p.id)
+    .map((c) => ({
+      href: href(`/${c.handle}`, locale),
+      label: t("compareLink", { title: c.title }),
+    }));
+  const warrantyText = p.warrantyMonths
+    ? t("warrantyMonths", { months: String(p.warrantyMonths) })
+    : null;
+  const glanceData = atAGlance(p);
+  const glance = (className: string) =>
+    glanceData ? (
+      <AtAGlance
+        title={t("atAGlance")}
+        glance={glanceData}
+        yes={t("yes")}
+        no={t("no")}
+        className={className}
+      />
+    ) : null;
   const total = p.images.length;
   const specsId = "product-specs";
   const category = trail.at(-1);
@@ -301,7 +337,21 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   // where the rows run to the card edge and the tab already names the table.
   const specPanel = (
     <div className={panelCard}>
-      <h2 className="pb-4 text-h2 text-fg-primary max-md:sr-only">{t("specification")}</h2>
+      {/* 198:3483: the title, and the spec sheet link when the product has a PDF. */}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 md:pb-4">
+        <h2 className="text-h2 text-fg-primary max-md:sr-only">{t("specification")}</h2>
+        {content.specPdf ? (
+          <a
+            href={content.specPdf}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="tap-target rounded-xs text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring max-md:px-3.5 max-md:py-2.75"
+          >
+            {t("specSheet")}
+            <span className="sr-only"> ({t("newTab")})</span>
+          </a>
+        ) : null}
+      </div>
       {p.specs.length ? (
         <table className="w-full border-separate border-spacing-0 text-body-sm md:text-body">
           <caption className="sr-only">{t("specification")}</caption>
@@ -551,6 +601,10 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             </>
           )}
 
+          {/* Phones (TM-03 198:11000): At a glance under the price. From tablet up it sits
+              between the tabs and their panel (T-03 198:3479). */}
+          {glance("md:hidden")}
+
           {/* Tablet (255:33051): the stock state as a line under the price. */}
           {p.stock ? (
             <div className="hidden md:max-lg:col-start-2 md:max-lg:row-start-4 md:max-lg:block">
@@ -738,6 +792,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           <Tabs
             variant="card"
             label={t("details")}
+            afterList={glance("mt-6 max-md:hidden")}
             items={[
               { id: "specification", label: t("specification"), panel: specPanel },
               {
@@ -772,6 +827,24 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               },
             ]}
           />
+          {hasOurTake(content, compareLinks.length) ? (
+            <OurTake
+              className="mt-3.5 md:mt-6"
+              content={content}
+              warranty={warrantyText}
+              compare={compareLinks}
+              labels={{
+                title: t("ourTake"),
+                pros: t("pros"),
+                cons: t("cons"),
+                bestFor: t("bestFor"),
+                inBox: t("inBox"),
+                warranty: t("warranty"),
+                summaryBn: t("summaryBn"),
+                compareWith: t("compareWith"),
+              }}
+            />
+          ) : null}
         </section>
 
         <aside className="flex flex-col gap-4">
@@ -801,6 +874,18 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               <Line icon={<IconCard size={18} />} title={t("cod")} text={t("codText")} />
             </ul>
           </section>
+          {warrantyText ? <WarrantyCard text={warrantyText} /> : null}
+          {hotline ? (
+            <HelpCard
+              title={t("helpTitle")}
+              text={t("helpText", { phone: hotline })}
+              call={t("callUs")}
+              hotline={hotline}
+              {...(hasShowroomInfo(business, locale)
+                ? { showroom: { href: href(routes.stores, locale), label: t("visitShowroom") } }
+                : {})}
+            />
+          ) : null}
         </aside>
       </div>
 
