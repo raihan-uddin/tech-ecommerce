@@ -26,10 +26,9 @@ for (const c of [
     closed: "Closed",
     open: /^Open now · till \d{2}:\d{2}$/,
     directions: "Get directions",
-    view: "View store",
+    view: "Store details",
     header: "Store Locator",
     footer: "Store Locator",
-    emptySearch: "No showroom matches that search.",
     tagline: "CCTV & security solutions",
     email: "support@example.com",
     sales: "01700-000001",
@@ -44,10 +43,9 @@ for (const c of [
     closed: "বন্ধ",
     open: /^এখন খোলা · \d{2}:\d{2} পর্যন্ত$/,
     directions: "ম্যাপে দেখুন",
-    view: "শোরুম দেখুন",
+    view: "শোরুমের বিস্তারিত",
     header: "শোরুম",
     footer: "শোরুম",
-    emptySearch: "এই খোঁজে কোনো শোরুম মেলেনি।",
     tagline: "সিসিটিভি ও নিরাপত্তা সমাধান",
     email: "support@example.com",
     sales: "01700-000001",
@@ -79,7 +77,7 @@ for (const c of [
       "https://maps.example.com/sample",
     );
     await expect(main.locator("iframe")).toHaveCount(0);
-    await expect(main.getByRole("searchbox")).toHaveCount(0);
+    await expect(main.locator("form, input")).toHaveCount(0);
     for (const banned of BANNED) await expect(main).not.toContainText(banned);
 
     const view = main.getByRole("link", { name: c.view, exact: true });
@@ -98,10 +96,8 @@ for (const c of [
     await expect(main.getByTestId("store-hours")).toContainText(c.hours);
     await expect(main.getByTestId("store-hours")).toContainText("10:00–20:00");
     await expect(main.getByTestId("store-hours")).toContainText(c.closed);
-    await expect(main.getByRole("link", { name: "01700-000000" })).toHaveAttribute(
-      "href",
-      "tel:01700000000",
-    );
+    for (const call of await main.getByRole("link", { name: "01700-000000" }).all())
+      await expect(call).toHaveAttribute("href", "tel:01700000000");
     await expect(main.getByRole("link", { name: c.sales })).toHaveAttribute(
       "href",
       "tel:01700000001",
@@ -119,18 +115,17 @@ for (const c of [
     await directions.focus();
     await expect(directions).toBeFocused();
     await expect(main.locator("iframe")).toHaveCount(0);
-    await expect(main).not.toContainText("Other showrooms");
-    await expect(main).not.toContainText("অন্য শোরুম");
     for (const banned of BANNED) await expect(main).not.toContainText(banned);
 
     const blocks = await page.locator('script[type="application/ld+json"]').allTextContents();
     const json = blocks.map((text) => JSON.parse(text) as { [key: string]: unknown });
     const store = json.find((block) => block["@type"] === "ElectronicsStore");
+    // The same record as the contact page (one builder): English name and address.
     expect(store).toMatchObject({
       name: "Sample Store",
       telephone: "01700-000000",
-      email: "support@example.com",
-      hasMap: "https://maps.example.com/sample",
+      url: expect.stringMatching(new RegExp(`${c.prefix}/stores/dhaka$`)),
+      address: { streetAddress: "Shop 1, 1st floor, Sample Tower, Dhaka", addressCountry: "BD" },
     });
     expect(store).not.toHaveProperty("aggregateRating");
     expect(JSON.stringify(store)).not.toMatch(/review/i);
@@ -155,21 +150,6 @@ for (const c of [
     await footer.click();
     await expect(page).toHaveURL(`${c.prefix}/stores`);
   });
-
-  test(`${c.prefix || "/en"}: a search with no match is noindex and links back`, async ({
-    page,
-  }) => {
-    await page.goto(`${c.prefix}/stores?q=zzzz`);
-    const main = page.locator("main");
-    await expect(main).toContainText(c.emptySearch);
-    await expect(main.getByTestId("store-card")).toHaveCount(0);
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-      "href",
-      new RegExp(`${c.prefix}/stores$`),
-    );
-    await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
-  });
 }
 
 test("no horizontal overflow at 1440, 834 and 390", async ({ page, isMobile }) => {
@@ -189,7 +169,7 @@ test("phone and directions are 44px targets at 390", async ({ page }) => {
   const main = page.locator("main");
   // The phone link's accessible name is "Call {number}", so match the tel href.
   const targets = [
-    main.locator('a[href="tel:01700000000"]'),
+    ...(await main.locator('a[href="tel:01700000000"]').all()),
     main.getByRole("link", { name: "Get directions", exact: true }),
   ];
   for (const link of targets) {

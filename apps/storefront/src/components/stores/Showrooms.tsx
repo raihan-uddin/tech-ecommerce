@@ -1,33 +1,33 @@
-import { Breadcrumb, cx, formatNumber } from "@technova/ui";
+import { Breadcrumb, buttonClasses, cx } from "@technova/ui";
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
+import type { ReactNode } from "react";
 import { localeUrl } from "../../i18n/alternates.ts";
 import { href } from "../../lib/catalog/categories.ts";
-import { openingHoursRows } from "../../lib/opening-hours.ts";
+import type { BusinessSettings } from "../../lib/data/settings.ts";
 import { routes, storePath } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import {
-  cityCounts,
-  filterOutlets,
   hoursSummary,
-  locatorControls,
   openState,
-  showroomJsonLd,
   telHref,
   type OpenState,
   type Outlet,
 } from "../../lib/showrooms.ts";
+import { localBusiness } from "../../lib/structured-data.ts";
 
-// Store locator and showroom detail (F-37 252:55944, F-51 252:60921, issue 932).
-// One card per published outlet. Search and city chips appear only when there are several.
-// No map iframe: the storefront CSP blocks frames, so directions are a link to the map URL.
+// Store locator and showroom detail (F-37 252:55944, F-51 252:60921, M31 138:1583, M32 138:1679,
+// issue 932) for the one showroom in business settings. Left out until something backs them:
+// search, city chips, distance and "near me", cart or outlet stock, photos, services, parking and
+// Google reviews. No map: the storefront CSP blocks frames, so directions are a link to the map URL.
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
-const tap =
-  "inline-block min-h-11 min-w-11 max-w-full break-words rounded-xs font-semibold underline-offset-2 hover:underline";
-const link = cx(tap, "text-brand-primary-text", focus);
-const mainClass = "mx-auto flex w-full min-w-0 max-w-page flex-col gap-6 px-gutter pt-6 pb-16";
+const link = cx(
+  "inline-flex min-h-11 min-w-11 max-w-full items-center break-all rounded-xs font-semibold text-brand-primary-text underline-offset-2 hover:underline md:min-h-0 md:min-w-0",
+  focus,
+);
+const mainClass = "mx-auto flex w-full min-w-0 max-w-page flex-col px-gutter pt-5 pb-20";
 
 type DayLabel = (day: Outlet["hours"][number]["day"]) => string;
 
@@ -54,81 +54,88 @@ function breadcrumbLd(crumbs: { name: string; path: string }[], locale: Locale) 
   };
 }
 
-function listHref(locale: Locale, q: string, city: string): string {
-  const params = new URLSearchParams();
-  if (q) params.set("q", q);
-  if (city) params.set("city", city);
-  const query = params.toString();
-  return href(routes.stores, locale) + (query ? `?${query}` : "");
-}
-
-function chip(current: boolean): string {
-  return cx(
-    "inline-block min-h-11 min-w-11 max-w-full break-words rounded-full border px-4 py-2 text-center text-body font-semibold",
-    current
-      ? "border-brand-primary bg-brand-primary text-brand-on-primary"
-      : "border-line-default bg-surface-card text-fg-primary",
-    focus,
-  );
-}
-
+/** Open or closed now. A line on the locator card (252:55979, 138:1601), a pill on the detail page (252:60927). */
 function Status({
   state,
   openTill,
   closed,
+  pill,
 }: {
   state: OpenState;
   openTill: string;
   closed: string;
+  pill?: boolean;
 }) {
   if (state.kind === "unknown") return null;
-  if (state.kind === "closed") {
-    return (
-      <p data-testid="store-status" className="text-body font-semibold text-fg-secondary">
-        {closed}
-      </p>
-    );
-  }
+  const open = state.kind === "open";
   return (
     <p
       data-testid="store-status"
-      className="inline-flex w-fit items-center rounded-full bg-status-success-soft px-3 py-1 text-caption font-semibold text-status-success-text"
+      className={cx(
+        "flex w-fit items-center gap-1.5 text-caption font-semibold",
+        open ? "text-status-success-text" : "text-status-danger-text",
+        pill && "rounded-full px-3 py-1.5",
+        pill && (open ? "bg-status-success-soft" : "bg-status-danger-soft"),
+      )}
     >
-      {openTill}
+      <span aria-hidden className={cx("size-2 rounded-full bg-current", !pill && "md:hidden")} />
+      {open ? openTill : closed}
     </p>
   );
 }
 
-function External({ href: url, children }: { href: string; children: string }) {
+function Actions({
+  outlet,
+  directions,
+  call,
+  className,
+  item,
+  children,
+}: {
+  outlet: Outlet;
+  directions: string;
+  /** Visible label. The number follows it for screen readers. */
+  call: string;
+  className: string;
+  /** Extra classes for each button. */
+  item?: string;
+  children?: ReactNode;
+}) {
+  const phone = outlet.phone ?? outlet.phones[0]?.number;
+  if (!outlet.mapsUrl && !phone && !children) return null;
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className={link}>
+    <div className={className}>
+      {outlet.mapsUrl ? (
+        <a
+          href={outlet.mapsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={buttonClasses({ className: item })}
+        >
+          {directions}
+        </a>
+      ) : null}
+      {phone ? (
+        <a
+          href={telHref(phone)}
+          className={buttonClasses({ variant: "secondary", className: item })}
+        >
+          {call}
+          <span className="sr-only"> {phone}</span>
+        </a>
+      ) : null}
       {children}
-    </a>
+    </div>
   );
-}
-
-function hourLines(outlet: Outlet, dayLabel: DayLabel, closed: string) {
-  return openingHoursRows(outlet.hours).map((row) => ({
-    label: row.from === row.to ? dayLabel(row.from) : `${dayLabel(row.from)}–${dayLabel(row.to)}`,
-    value: row.closed ? closed : `${row.open}–${row.close}`,
-  }));
 }
 
 export async function StoreLocator({
   locale,
-  outlets,
-  q,
-  city,
-  queried,
+  outlet,
   now,
 }: {
   locale: Locale;
-  outlets: readonly Outlet[];
-  q: string;
-  /** Applied city. Empty when the query names no published city. */
-  city: string;
-  /** The URL has a search or a city query, known or not. */
-  queried: boolean;
+  outlet: Outlet | undefined;
   now: Date;
 }) {
   const [t, tFooter, days, tCommon, tCategory] = await Promise.all([
@@ -138,224 +145,89 @@ export async function StoreLocator({
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
   ]);
-  const shown = filterOutlets(outlets, q, city);
-  const controls = locatorControls(outlets);
-  const counts = cityCounts(outlets);
   const dayLabel: DayLabel = (day) => days(day);
-  const summary =
-    outlets.length === 1 ? hoursSummary(outlets[0]!.hours, dayLabel, tFooter("closed")) : undefined;
-  const countLine =
-    outlets.length > 1
-      ? counts.length > 1
-        ? t("outletsCities", {
-            count: outlets.length,
-            n: formatNumber(outlets.length),
-            cities: counts.length,
-            c: formatNumber(counts.length),
-          })
-        : t("outlets", { count: outlets.length, n: formatNumber(outlets.length) })
-      : undefined;
+  const summary = outlet ? hoursSummary(outlet.hours, dayLabel, tFooter("closed")) : undefined;
+  const state = outlet ? openState(outlet.hours, now) : undefined;
   const crumbs = [
     { name: tCommon("home"), path: "/" },
     { name: t("title"), path: routes.stores },
   ];
 
   return (
-    <main id="main" className={mainClass}>
+    <main id="main" className={cx(mainClass, "gap-3.5 md:gap-6")}>
       <JsonLd data={breadcrumbLd(crumbs, locale)} />
       <Breadcrumb
         label={tCategory("breadcrumb")}
         items={[{ label: tCommon("home"), href: href("/", locale) }, { label: t("title") }]}
       />
-      <header className="flex min-w-0 flex-col gap-2">
-        <h1 className="text-display break-words text-fg-primary">{t("heading")}</h1>
-        {summary || countLine ? (
-          <p className="max-w-3xl text-body-lg break-words text-fg-secondary">
-            {summary ?? countLine}
-          </p>
-        ) : null}
+      <header className="flex min-w-0 flex-col gap-1">
+        <h1 className="text-h2 break-words text-fg-primary md:text-h1">{t("heading")}</h1>
+        {summary ? <p className="text-body break-words text-fg-secondary">{summary}</p> : null}
       </header>
 
-      {controls.search ? (
-        <form
-          role="search"
-          method="get"
-          action={href(routes.stores, locale)}
-          aria-label={t("searchLabel")}
-          className="flex flex-col gap-3 sm:flex-row sm:items-center"
-        >
-          {city ? <input type="hidden" name="city" value={city} /> : null}
-          <label htmlFor="store-search" className="sr-only">
-            {t("searchLabel")}
-          </label>
-          <input
-            id="store-search"
-            name="q"
-            type="search"
-            defaultValue={q}
-            placeholder={t("searchPlaceholder")}
-            className="h-11 w-full min-w-0 rounded-input border border-line-strong bg-surface-card px-3 text-body text-fg-primary"
-          />
-          <button
-            type="submit"
-            className={cx(
-              "inline-flex min-h-11 items-center justify-center rounded-full bg-brand-primary px-5 font-semibold text-brand-on-primary",
-              focus,
-            )}
+      {outlet && state ? (
+        <div data-testid="store-list" className="flex flex-col gap-3 lg:max-w-110">
+          <article
+            data-testid="store-card"
+            className="flex min-w-0 flex-col gap-1 rounded-card-phone border border-line-default bg-surface-card p-3.5 md:gap-2 md:rounded-card md:p-4.5"
           >
-            {t("searchSubmit")}
-          </button>
-        </form>
-      ) : null}
-
-      {controls.cities ? (
-        <nav aria-label={t("cities")} className="flex flex-wrap gap-2">
-          <a
-            href={listHref(locale, q, "")}
-            aria-current={city ? undefined : "page"}
-            className={chip(!city)}
-          >
-            {t("allCities")}
-          </a>
-          {counts.map((entry) => (
-            <a
-              key={entry.city}
-              href={listHref(locale, q, entry.city)}
-              aria-current={entry.city === city ? "page" : undefined}
-              className={chip(entry.city === city)}
+            <h2 className="text-body-lg font-semibold break-words text-fg-primary md:text-h3">
+              {outlet.name || site.name}
+            </h2>
+            <p className="text-body-sm break-words text-fg-secondary md:text-body">
+              {outlet.address}
+            </p>
+            <Status
+              state={state}
+              closed={t("closed")}
+              openTill={state.kind === "open" ? t("openTill", { time: state.close }) : ""}
+            />
+            {outlet.phones.length ? (
+              <dl className="hidden flex-col gap-1 rounded-md bg-surface-page px-3 py-2.5 text-caption md:flex">
+                {outlet.phones.map((phone) => (
+                  <div
+                    key={`${phone.label}:${phone.number}`}
+                    className="flex justify-between gap-4"
+                  >
+                    <dt className="break-words text-fg-secondary">{phone.label || t("phone")}</dt>
+                    <dd className="font-semibold text-fg-primary">{phone.number}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+            <Actions
+              outlet={outlet}
+              directions={tFooter("directions")}
+              call={t("callShort")}
+              className="flex flex-wrap gap-2 max-md:pt-1"
             >
-              {t("cityCount", { city: entry.city, n: formatNumber(entry.count) })}
-            </a>
-          ))}
-        </nav>
-      ) : null}
-
-      {!outlets.length ? (
+              <a
+                href={href(storePath(outlet.slug), locale)}
+                className={buttonClasses({ variant: "ghost" })}
+              >
+                {t("view")}
+              </a>
+            </Actions>
+          </article>
+        </div>
+      ) : (
         <p data-testid="stores-empty" className="text-body text-fg-secondary">
           {t("empty")}
         </p>
-      ) : !shown.length ? (
-        <div className="flex flex-col items-start gap-2">
-          <p className="text-body text-fg-secondary">{t("noMatches")}</p>
-          <a href={href(routes.stores, locale)} className={link}>
-            {t("clear")}
-          </a>
-        </div>
-      ) : (
-        <div data-testid="store-list" className="flex flex-col gap-4">
-          {shown.map((outlet) => (
-            <StoreCard
-              key={outlet.slug}
-              locale={locale}
-              outlet={outlet}
-              now={now}
-              view={t("view")}
-              closed={t("closed")}
-              openLabel={(time) => t("openTill", { time })}
-              hoursLabel={t("hours")}
-              hours={
-                outlets.length > 1
-                  ? hoursSummary(outlet.hours, dayLabel, tFooter("closed"))
-                  : undefined
-              }
-              directions={
-                outlets.length > 1 && outlet.name
-                  ? t("directionsTo", { name: outlet.name })
-                  : tFooter("directions")
-              }
-              callLabel={(phone) => t("call", { phone })}
-            />
-          ))}
-        </div>
       )}
-      {queried && shown.length ? (
-        <a href={href(routes.stores, locale)} className={link}>
-          {t("clear")}
-        </a>
-      ) : null}
     </main>
-  );
-}
-
-function StoreCard({
-  locale,
-  outlet,
-  now,
-  view,
-  closed,
-  openLabel,
-  hoursLabel,
-  hours,
-  directions,
-  callLabel,
-}: {
-  locale: Locale;
-  outlet: Outlet;
-  now: Date;
-  view: string;
-  closed: string;
-  openLabel: (time: string) => string;
-  hoursLabel: string;
-  hours?: string;
-  directions: string;
-  callLabel: (phone: string) => string;
-}) {
-  const name = outlet.name || site.name;
-  const state = openState(outlet.hours, now);
-  const phone = outlet.phone ?? outlet.phones[0]?.number;
-  return (
-    <article
-      data-testid="store-card"
-      className="flex min-w-0 flex-col gap-3 rounded-card border border-line-default bg-surface-card p-5 md:p-8"
-    >
-      <h2 className="text-h2 break-words text-fg-primary">
-        <a
-          href={href(storePath(outlet.slug), locale)}
-          className={cx(tap, "text-fg-primary no-underline hover:underline", focus)}
-        >
-          {name}
-        </a>
-      </h2>
-      <p className="text-body break-words text-fg-secondary">{outlet.address}</p>
-      <Status
-        state={state}
-        closed={closed}
-        openTill={state.kind === "open" ? openLabel(state.close) : ""}
-      />
-      {hours ? (
-        <p className="text-body break-words text-fg-primary">
-          <span className="sr-only">{hoursLabel}: </span>
-          {hours}
-        </p>
-      ) : null}
-      <div className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:gap-x-6">
-        {phone ? (
-          <a
-            href={telHref(phone)}
-            aria-label={callLabel(phone)}
-            className={cx(tap, "text-fg-primary", focus)}
-          >
-            {phone}
-          </a>
-        ) : null}
-        {outlet.mapsUrl ? <External href={outlet.mapsUrl}>{directions}</External> : null}
-        <a href={href(storePath(outlet.slug), locale)} className={link}>
-          {view}
-        </a>
-      </div>
-    </article>
   );
 }
 
 export async function ShowroomDetail({
   locale,
+  settings,
   outlet,
-  others,
   now,
 }: {
   locale: Locale;
+  settings: BusinessSettings;
   outlet: Outlet;
-  others: readonly Outlet[];
   now: Date;
 }) {
   const [t, tFooter, days, tCommon, tCategory] = await Promise.all([
@@ -369,18 +241,22 @@ export async function ShowroomDetail({
   const state = openState(outlet.hours, now);
   const path = storePath(outlet.slug);
   const dayLabel: DayLabel = (day) => days(day);
-  const hours = hourLines(outlet, dayLabel, tFooter("closed"));
-  const schema = showroomJsonLd(outlet, localeUrl(path, locale, siteUrl()));
+  const hours = hoursSummary(outlet.hours, dayLabel, tFooter("closed"));
   const crumbs = [
     { name: tCommon("home"), path: "/" },
     { name: t("title"), path: routes.stores },
     { name, path },
   ];
+  const dot = (
+    <span aria-hidden className="text-fg-muted">
+      ·
+    </span>
+  );
 
   return (
-    <main id="main" className={mainClass}>
+    <main id="main" className={cx(mainClass, "gap-3.5 md:gap-8")}>
       <JsonLd data={breadcrumbLd(crumbs, locale)} />
-      {schema ? <JsonLd data={schema} /> : null}
+      <JsonLd data={localBusiness(settings, localeUrl(path, locale, siteUrl()), site.name)} />
       <Breadcrumb
         label={tCategory("breadcrumb")}
         items={[
@@ -389,115 +265,112 @@ export async function ShowroomDetail({
           { label: name },
         ]}
       />
-      <header className="flex min-w-0 flex-col gap-2">
-        <Status
-          state={state}
-          closed={t("closed")}
-          openTill={state.kind === "open" ? t("openTill", { time: state.close }) : ""}
-        />
-        <h1 id="store-name" className="text-display break-words text-fg-primary">
-          {name}
-        </h1>
-        {outlet.tagline ? (
-          <p className="text-body-lg break-words text-fg-secondary">{outlet.tagline}</p>
-        ) : null}
-      </header>
-      <article
-        aria-labelledby="store-name"
-        data-testid="store-detail"
-        className="flex min-w-0 flex-col gap-5 rounded-card border border-line-default bg-surface-card p-5 md:p-8"
-      >
-        <div className="flex flex-col gap-1">
-          <h2 className="text-caption font-semibold text-fg-secondary">{t("address")}</h2>
-          <p className="text-body break-words text-fg-primary">{outlet.address}</p>
-          {outlet.mapsUrl ? (
-            <External href={outlet.mapsUrl}>{tFooter("directions")}</External>
+      <div className="flex min-w-0 flex-col gap-3.5 lg:flex-row lg:items-start lg:gap-8">
+        <div className="flex min-w-0 flex-col gap-3.5 md:gap-4 lg:flex-1">
+          <Status
+            pill
+            state={state}
+            closed={t("closed")}
+            openTill={state.kind === "open" ? t("openTill", { time: state.close }) : ""}
+          />
+          <h1 className="text-h4 font-extrabold break-words text-fg-primary md:text-lead md:font-extrabold">
+            {name}
+          </h1>
+          {outlet.tagline ? (
+            <p className="text-body break-words text-fg-secondary">{outlet.tagline}</p>
           ) : null}
-        </div>
-        {outlet.phone ? (
-          <Fact
-            label={t("phone")}
-            value={outlet.phone}
-            href={telHref(outlet.phone)}
-            call={t("call", { phone: outlet.phone })}
-          />
-        ) : null}
-        {outlet.phones.map((phone) => (
-          <Fact
-            key={`${phone.label}:${phone.number}`}
-            label={phone.label || t("phone")}
-            value={phone.number}
-            href={telHref(phone.number)}
-            call={t("call", { phone: phone.number })}
-          />
-        ))}
-        {outlet.email ? (
-          <Fact label={t("email")} value={outlet.email} href={`mailto:${outlet.email}`} />
-        ) : null}
-        {outlet.whatsapp ? (
-          <div className="flex flex-col gap-1">
-            <h2 className="text-caption font-semibold text-fg-secondary">{t("whatsapp")}</h2>
-            <External href={outlet.whatsapp}>{t("whatsapp")}</External>
-          </div>
-        ) : null}
-        {hours.length ? (
-          <div className="flex flex-col gap-1">
-            <h2 className="text-caption font-semibold text-fg-secondary">{t("hours")}</h2>
-            <dl
-              data-testid="store-hours"
-              className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-body"
-            >
-              {hours.map((row) => (
-                <div key={row.label} className="contents">
-                  <dt className="text-fg-secondary">{row.label}</dt>
-                  <dd className="text-fg-primary tabular-nums">{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-            {outlet.holidayNote ? (
-              <p className="text-body break-words text-fg-secondary">{outlet.holidayNote}</p>
+          <dl
+            data-testid="store-detail"
+            className="flex min-w-0 flex-col gap-2.5 rounded-card-phone border border-line-default bg-surface-card p-3.5 md:gap-0 md:rounded-2xl md:p-0"
+          >
+            <Row label={t("address")}>{outlet.address}</Row>
+            {outlet.phone || outlet.phones.length || outlet.whatsapp ? (
+              <Row label={t("phone")}>
+                <span className="flex flex-wrap items-center gap-x-2">
+                  {outlet.phone ? (
+                    <a
+                      href={telHref(outlet.phone)}
+                      aria-label={t("call", { phone: outlet.phone })}
+                      className={link}
+                    >
+                      {outlet.phone}
+                    </a>
+                  ) : null}
+                  {outlet.phones.map((phone, i) => (
+                    <span
+                      key={`${phone.label}:${phone.number}`}
+                      className="flex items-center gap-x-2"
+                    >
+                      {outlet.phone || i ? dot : null}
+                      <a
+                        href={telHref(phone.number)}
+                        aria-label={t("call", { phone: phone.number })}
+                        className={link}
+                      >
+                        {phone.number}
+                      </a>
+                      {phone.label ? (
+                        <span className="text-fg-secondary">({phone.label})</span>
+                      ) : null}
+                    </span>
+                  ))}
+                  {outlet.whatsapp ? (
+                    <span className="flex items-center gap-x-2">
+                      {outlet.phone || outlet.phones.length ? dot : null}
+                      <a
+                        href={outlet.whatsapp}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={link}
+                      >
+                        {t("whatsapp")}
+                      </a>
+                    </span>
+                  ) : null}
+                </span>
+              </Row>
             ) : null}
-          </div>
-        ) : null}
-      </article>
-      {others.length ? (
-        <section className="flex flex-col gap-3" aria-labelledby="other-showrooms">
-          <h2 id="other-showrooms" className="text-h2 text-fg-primary">
-            {t("other")}
-          </h2>
-          <ul className="flex flex-col gap-3">
-            {others.map((other) => (
-              <li key={other.slug} className="min-w-0">
-                <a href={href(storePath(other.slug), locale)} className={link}>
-                  {other.name || site.name}
+            {outlet.email ? (
+              <Row label={t("email")}>
+                <a href={`mailto:${outlet.email}`} className={link}>
+                  {outlet.email}
                 </a>
-                <p className="text-body break-words text-fg-secondary">{other.address}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+              </Row>
+            ) : null}
+            {hours ? (
+              <Row label={t("hours")}>
+                <span data-testid="store-hours" className="tabular-nums">
+                  {hours}
+                </span>
+                {outlet.holidayNote ? (
+                  <span className="block text-fg-secondary">{outlet.holidayNote}</span>
+                ) : null}
+              </Row>
+            ) : null}
+          </dl>
+        </div>
+        <Actions
+          outlet={outlet}
+          directions={tFooter("directions")}
+          call={t("callStore")}
+          className="flex min-w-0 gap-2.5 lg:w-105 lg:shrink-0"
+          item="min-w-0 flex-1"
+        />
+      </div>
     </main>
   );
 }
 
-function Fact({
-  label,
-  value,
-  href: url,
-  call,
-}: {
-  label: string;
-  value: string;
-  href: string;
-  call?: string;
-}) {
+/** One line of the details card: label over value on phones (138:1697), side by side from md (252:60941). */
+function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1">
-      <h2 className="text-caption font-semibold text-fg-secondary">{label}</h2>
-      <a href={url} aria-label={call} className={cx(tap, "w-fit break-all text-fg-primary", focus)}>
-        {value}
-      </a>
+    <div className="flex min-w-0 flex-col gap-0.5 md:flex-row md:gap-6 md:border-b md:border-line-default md:px-6 md:py-3.5 md:last:border-b-0">
+      <dt className="text-micro text-fg-muted md:w-27.5 md:shrink-0 md:text-body md:font-semibold md:text-fg-secondary">
+        {label}
+      </dt>
+      <dd className="min-w-0 text-body-sm break-words text-fg-primary md:flex-1 md:text-body">
+        {children}
+      </dd>
     </div>
   );
 }

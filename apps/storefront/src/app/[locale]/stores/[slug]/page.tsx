@@ -6,8 +6,8 @@ import { ShowroomDetail } from "../../../../components/stores/Showrooms.tsx";
 import { pageAlternates } from "../../../../i18n/alternates.ts";
 import { routing } from "../../../../i18n/routing.ts";
 import { storePath } from "../../../../lib/routes.ts";
-import { loadShowrooms } from "../../../../lib/showrooms-page.ts";
-import { isStoreSlug, outletsFromSettings } from "../../../../lib/showrooms.ts";
+import { loadShowroom } from "../../../../lib/showrooms-page.ts";
+import { isStoreSlug, showroomFromSettings } from "../../../../lib/showrooms.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 
 // One showroom (F-51 252:60921, M32 138:1679, issue 932). The slug is the English area or city,
@@ -20,13 +20,10 @@ async function load(params: Props["params"]) {
   const { locale: raw, slug } = await params;
   const locale = raw as Locale;
   if (!isStoreSlug(slug)) notFound();
-  const { settings, outlets, now } = await loadShowrooms(locale);
-  const outlet = outlets.find((item) => item.slug === slug);
-  if (!outlet) notFound();
-  const translated = routing.locales.filter((item) =>
-    outletsFromSettings(settings, item).some((row) => row.slug === slug),
-  );
-  return { locale, outlet, others: outlets.filter((item) => item.slug !== slug), now, translated };
+  const { settings, outlet, now } = await loadShowroom(locale);
+  if (!settings || outlet?.slug !== slug) notFound();
+  const translated = routing.locales.filter((item) => showroomFromSettings(settings, item));
+  return { locale, settings, outlet, now, translated };
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -41,7 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function ShowroomPage({ params }: Props) {
-  const { locale, outlet, others, now } = await load(params);
+  const { locale, settings, outlet, now } = await load(params);
   setRequestLocale(locale);
-  return <ShowroomDetail locale={locale} outlet={outlet} others={others} now={now} />;
+  return <ShowroomDetail locale={locale} settings={settings} outlet={outlet} now={now} />;
 }

@@ -1,20 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { BusinessSettings, OpeningHours } from "../src/lib/data/settings.ts";
 import {
-  appliedCity,
-  cityCounts,
-  filterOutlets,
   hoursSummary,
   isStoreSlug,
-  locatorControls,
   openState,
-  outletsFromSettings,
-  showroomJsonLd,
+  showroomFromSettings,
   slugFromAddress,
   slugify,
   telHref,
-  uniqueSlug,
-  type Outlet,
 } from "../src/lib/showrooms.ts";
 
 const week = (["sat", "sun", "mon", "tue", "wed", "thu"] as const).map((day): OpeningHours => ({
@@ -53,30 +46,18 @@ const settings = (): BusinessSettings => ({
   holiday_note: { en: "Closed on Eid day" },
 });
 
-function outlet(partial: Partial<Outlet> & Pick<Outlet, "slug" | "name" | "address">): Outlet {
-  return {
-    nameEn: partial.name,
-    addressEn: partial.address,
-    phones: [],
-    hours: [],
-    ...partial,
-  };
-}
-
-describe("outletsFromSettings", () => {
+describe("showroomFromSettings", () => {
   it("returns nothing without settings or without an address in that locale", () => {
-    expect(outletsFromSettings(null, "en")).toEqual([]);
-    expect(outletsFromSettings({ trading_name: { en: "Sample Store" } }, "en")).toEqual([]);
-    expect(outletsFromSettings({ address: { bn: { city: "ঢাকা" } } }, "en")).toEqual([]);
+    expect(showroomFromSettings(null, "en")).toBeUndefined();
+    expect(showroomFromSettings({ trading_name: { en: "Sample Store" } }, "en")).toBeUndefined();
+    expect(showroomFromSettings({ address: { bn: { city: "ঢাকা" } } }, "en")).toBeUndefined();
   });
 
   it("maps the published shop: English slug, locale address, real contact only", () => {
-    const [en] = outletsFromSettings(settings(), "en");
+    const en = showroomFromSettings(settings(), "en");
     expect(en?.slug).toBe("dhaka");
     expect(en?.name).toBe("Sample Store");
-    expect(en?.nameEn).toBe("Sample Store");
     expect(en?.address).toBe("Shop 1, 1st floor, Sample Tower, Dhaka");
-    expect(en?.city).toBe("Dhaka");
     expect(en?.phone).toBe("01700-000000");
     expect(en?.phones).toEqual([{ label: "sales", number: "01700-000001" }]);
     expect(en?.email).toBe("support@example.com");
@@ -84,15 +65,11 @@ describe("outletsFromSettings", () => {
     expect(en?.mapsUrl).toBe("https://maps.example.com/sample");
     expect(en?.tagline).toBe("CCTV & security solutions");
     expect(en?.holidayNote).toBe("Closed on Eid day");
-    expect(en?.lat).toBe(23.78);
 
-    const [bn] = outletsFromSettings(settings(), "bn");
+    const bn = showroomFromSettings(settings(), "bn");
     expect(bn?.slug).toBe("dhaka");
     expect(bn?.name).toBe("স্যাম্পল স্টোর");
     expect(bn?.address).toBe("দোকান ১, ১ম তলা, স্যাম্পল টাওয়ার, ঢাকা");
-    expect(bn?.city).toBe("ঢাকা");
-    expect(bn?.cityEn).toBe("Dhaka");
-    expect(bn?.addressEn).toContain("Dhaka");
     expect(bn?.holidayNote).toBeUndefined();
   });
 
@@ -100,7 +77,7 @@ describe("outletsFromSettings", () => {
     const source = settings();
     source.tagline = { en: "English only" };
     source.address!.maps_url = "javascript:alert(1)";
-    const [bn] = outletsFromSettings(source, "bn");
+    const bn = showroomFromSettings(source, "bn");
     expect(bn?.tagline).toBeUndefined();
     expect(bn?.mapsUrl).toBeUndefined();
   });
@@ -109,10 +86,9 @@ describe("outletsFromSettings", () => {
     const source = settings();
     source.trading_name = undefined;
     source.address!.en!.area = "Gulshan 1";
-    const [en] = outletsFromSettings(source, "en");
+    const en = showroomFromSettings(source, "en");
     expect(en?.slug).toBe("gulshan-1");
     expect(en?.name).toBe("Sample Store Ltd.");
-    expect(en?.nameEn).toBe("Sample Store Ltd.");
   });
 });
 
@@ -125,45 +101,10 @@ describe("slugs", () => {
     expect(isStoreSlug("-dhaka")).toBe(false);
   });
 
-  it("numbers a slug that is already taken", () => {
-    const taken = new Set(["dhaka"]);
-    expect(uniqueSlug("dhaka", taken)).toBe("dhaka-2");
-    taken.add("dhaka-2");
-    expect(uniqueSlug("dhaka", taken)).toBe("dhaka-3");
-    expect(slugFromAddress({ city: "Dhaka" }, new Set(["dhaka"]))).toBe("dhaka-2");
-    expect(slugFromAddress(undefined, new Set())).toBe("showroom");
-  });
-});
-
-describe("filterOutlets", () => {
-  const outlets = [
-    outlet({ slug: "dhaka", name: "North", address: "Shop 1, Dhaka", city: "Dhaka" }),
-    outlet({ slug: "sylhet", name: "East", address: "Road 2, Sylhet", city: "Sylhet" }),
-    outlet({ slug: "plain", name: "Plain", address: "No city named" }),
-  ];
-
-  it("matches a city ignoring case, and ignores an unknown city at the page boundary", () => {
-    expect(filterOutlets(outlets, "", "dhaka").map((item) => item.slug)).toEqual(["dhaka"]);
-    expect(appliedCity(outlets, "DHAKA")).toBe("Dhaka");
-    expect(appliedCity(outlets, "Rajshahi")).toBe("");
-    expect(cityCounts(outlets)).toEqual([
-      { city: "Dhaka", count: 1 },
-      { city: "Sylhet", count: 1 },
-    ]);
-  });
-
-  it("matches a search against the name, address and city", () => {
-    expect(filterOutlets(outlets, "road", "").map((item) => item.slug)).toEqual(["sylhet"]);
-    expect(filterOutlets(outlets, "  ", "Sylhet").map((item) => item.slug)).toEqual(["sylhet"]);
-  });
-
-  it("shows search only for several outlets, and city chips only for several cities", () => {
-    expect(locatorControls(outlets.slice(0, 1))).toEqual({ search: false, cities: false });
-    expect(locatorControls([outlets[0]!, { ...outlets[0]!, slug: "dhaka-2" }])).toEqual({
-      search: true,
-      cities: false,
-    });
-    expect(locatorControls(outlets)).toEqual({ search: true, cities: true });
+  it("uses the area, then the city, then a fixed word", () => {
+    expect(slugFromAddress({ area: "Gulshan 1", city: "Dhaka" })).toBe("gulshan-1");
+    expect(slugFromAddress({ city: "Dhaka" })).toBe("dhaka");
+    expect(slugFromAddress(undefined)).toBe("showroom");
   });
 });
 
@@ -215,56 +156,5 @@ describe("hoursSummary and telHref", () => {
   it("builds a tel link from the published number", () => {
     expect(telHref(" 01700-000000 ")).toBe("tel:01700000000");
     expect(telHref("+880 1700-000000")).toBe("tel:+8801700000000");
-  });
-});
-
-describe("showroomJsonLd", () => {
-  it("emits an ElectronicsStore from English fields and leaves ratings out", () => {
-    const [shop] = outletsFromSettings(settings(), "bn");
-    const ld = showroomJsonLd(shop!, "https://shop.test/stores/dhaka");
-    expect(ld).toMatchObject({
-      "@type": "ElectronicsStore",
-      name: "Sample Store",
-      url: "https://shop.test/stores/dhaka",
-      telephone: "01700-000000",
-      email: "support@example.com",
-      hasMap: "https://maps.example.com/sample",
-      address: {
-        "@type": "PostalAddress",
-        streetAddress: "Shop 1, 1st floor, Sample Tower, Dhaka",
-        addressLocality: "Dhaka",
-        postalCode: "1200",
-        addressCountry: "BD",
-      },
-      geo: { "@type": "GeoCoordinates", latitude: 23.78, longitude: 90.41 },
-    });
-    const specs = ld?.openingHoursSpecification as { opens: string; closes: string }[];
-    expect(specs).toHaveLength(6);
-    expect(specs[0]).toMatchObject({ opens: "10:00", closes: "20:00" });
-    expect(ld).not.toHaveProperty("aggregateRating");
-    expect(JSON.stringify(ld)).not.toMatch(/review/i);
-  });
-
-  it("omits the block without an English name, and omits empty hours and a one-sided geo", () => {
-    expect(
-      showroomJsonLd(
-        outlet({ slug: "x", name: "দোকান", nameEn: "", address: "ঢাকা", addressEn: "" }),
-        "https://shop.test/stores/x",
-      ),
-    ).toBeUndefined();
-    const ld = showroomJsonLd(
-      outlet({
-        slug: "dhaka",
-        name: "Sample Store",
-        nameEn: "Sample Store",
-        address: "Dhaka",
-        addressEn: "Dhaka",
-        lat: 1,
-      }),
-      "https://shop.test/stores/dhaka",
-    );
-    expect(ld).not.toHaveProperty("openingHoursSpecification");
-    expect(ld).not.toHaveProperty("geo");
-    expect(ld).not.toHaveProperty("hasMap");
   });
 });
