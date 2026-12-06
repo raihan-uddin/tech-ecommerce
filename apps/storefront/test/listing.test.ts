@@ -7,6 +7,8 @@ import {
   listingQuery,
   listingSeo,
   parseListing,
+  SORTS,
+  type Sort,
 } from "../src/lib/catalog/listing.ts";
 import type { CardProduct } from "../src/lib/catalog/products.ts";
 
@@ -122,6 +124,30 @@ describe("applyListing", () => {
 
   it("in-stock filter drops only out-of-stock products", () => {
     expect(applyListing(all, { ...DEFAULT_STATE, inStock: true }).total).toBe(3);
+  });
+
+  it("every sort option, including newest, on the Store API fallback (issue 741)", () => {
+    // Dates and prices are chosen so the four orders cannot pass by accident.
+    const rows = [
+      p("a", 300, "in_stock", "2026-01-01"),
+      p("b", 100, "in_stock", "2026-03-01"),
+      p("c", 200, "low_stock", "2026-02-01"),
+      p("d", 50, "out_of_stock", "2026-04-01"),
+      p("e", null, "in_stock", "2026-05-01"),
+    ];
+    const expected: Record<Sort, string[]> = {
+      recommended: ["a", "b", "c", "e", "d"],
+      price_asc: ["b", "c", "a", "e", "d"],
+      price_desc: ["a", "c", "b", "e", "d"],
+      newest: ["e", "b", "c", "a", "d"],
+    };
+    expect(Object.keys(expected).sort()).toEqual([...SORTS].sort());
+    for (const sort of SORTS) {
+      expect(
+        applyListing(rows, { ...DEFAULT_STATE, sort }).items.map((item) => item.id),
+        sort,
+      ).toEqual(expected[sort]);
+    }
   });
 
   it("pages after sorting the whole category", () => {

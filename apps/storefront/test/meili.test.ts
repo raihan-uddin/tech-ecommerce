@@ -6,7 +6,7 @@ import {
   parseFilters,
   withoutValue,
 } from "../src/lib/catalog/filters.ts";
-import { DEFAULT_STATE } from "../src/lib/catalog/listing.ts";
+import { DEFAULT_STATE, SORTS, type Sort } from "../src/lib/catalog/listing.ts";
 import {
   facetQueries,
   hitToCard,
@@ -35,6 +35,25 @@ describe("searchBody (modules-and-apis §2.1)", () => {
     expect(sort("price_asc")).toEqual(["in_stock:desc", "price:asc"]);
     expect(sort("price_desc")).toEqual(["in_stock:desc", "price:desc"]);
     expect(sort("newest")).toEqual(["in_stock:desc", "created_at:desc"]);
+  });
+
+  it("every sort option, including newest, on the index (issue 741)", () => {
+    const indexSort: Record<Sort, string[] | undefined> = {
+      recommended: undefined,
+      price_asc: ["in_stock:desc", "price:asc"],
+      price_desc: ["in_stock:desc", "price:desc"],
+      newest: ["in_stock:desc", "created_at:desc"],
+    };
+    expect(Object.keys(indexSort).sort()).toEqual([...SORTS].sort());
+    for (const sort of SORTS) {
+      const body = searchBody({
+        state: { ...DEFAULT_STATE, sort },
+        filters: NO_FILTERS,
+        facets: [],
+      });
+      if (indexSort[sort] === undefined) expect(body, sort).not.toHaveProperty("sort");
+      else expect(body.sort, sort).toEqual(indexSort[sort]);
+    }
   });
 
   it("filters: in stock, category, brands (OR), attrs (quoted; numbers unquoted)", () => {
