@@ -116,6 +116,9 @@ test("search suggestions: products, see all, keyboard, recent searches", async (
   const panel = page.getByRole("listbox", { name: "Search suggestions" });
   await expect(panel).toBeVisible();
   await expect(field).toHaveAttribute("aria-expanded", "true");
+  // The full-screen overlay and its back arrow are for phones only (issue 981).
+  await expect(page.getByRole("button", { name: "Close search" })).toHaveCount(0);
+  await expect(page.locator('form[role="search"][data-overlay]')).toHaveCount(0);
   // The first four products with their prices, then "See all" with the real total.
   const products = panel.getByRole("option").filter({ hasText: /^Dahua / });
   await expect(products).toHaveCount(4);
@@ -187,26 +190,95 @@ test("search suggestions: products, see all, keyboard, recent searches", async (
   await expect(recent).toHaveCount(0);
 });
 
-test("search suggestions on a phone: the panel fills the screen under the field", async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(!isMobile, "phone overlay");
-  await page.goto("/bn");
-  const field = page.locator('form[role="search"]:visible').first().getByRole("combobox");
-  await field.click();
-  await field.pressSequentially("dahua");
-  const panel = page.getByRole("listbox", { name: "সার্চ সাজেশন" });
-  await expect(panel).toBeVisible();
-  const box = (await panel.boundingBox())!;
-  const viewport = page.viewportSize()!;
-  expect([box.x, box.width]).toEqual([0, viewport.width]);
-  expect(Math.round(box.y + box.height)).toBe(viewport.height);
-  const rows = panel.getByRole("option");
-  await expect(rows.filter({ hasText: /^Dahua / })).toHaveCount(4);
-  // Every row is at least 44 px tall.
-  for (const h of await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height)))
-    expect(h).toBeGreaterThanOrEqual(44);
-  await expect(rows.last()).toHaveAttribute("href", "/bn/search?q=dahua");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
-});
+// Issue 981 (M05 27:15325): on phones the search is a full-screen overlay with a back arrow.
+for (const { home, panelName, closeName } of [
+  { home: "/", panelName: "Search suggestions", closeName: "Close search" },
+  { home: "/bn", panelName: "সার্চ সাজেশন", closeName: "সার্চ বন্ধ করুন" },
+]) {
+  test(`search overlay on a phone (${home}): full screen; back arrow, Esc and Back close it`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, "phone overlay");
+    await page.goto(home);
+    const form = page.locator('form[role="search"]:visible').first();
+    const field = form.getByRole("combobox");
+    const back = page.getByRole("button", { name: closeName });
+    const pageInert = () => page.locator("main").evaluate((el) => el.closest("[inert]") !== null);
+    await expect(back).toHaveCount(0);
+
+    // A tap on the field opens the overlay: a 44 px back arrow, the field beside it at the top.
+    await field.click();
+    await expect(back).toBeVisible();
+    const viewport = page.viewportSize()!;
+    const [arrow, bar] = [(await back.boundingBox())!, (await form.boundingBox())!];
+    expect([arrow.width, arrow.height]).toEqual([44, 44]);
+    expect(bar.y).toBeLessThan(arrow.height);
+    expect(bar.x).toBeGreaterThanOrEqual(arrow.x + arrow.width - 4);
+    expect(bar.x + bar.width).toBeLessThanOrEqual(viewport.width);
+    expect(await pageInert()).toBe(true);
+
+    await field.pressSequentially("dahua");
+    const panel = page.getByRole("listbox", { name: panelName });
+    await expect(panel).toBeVisible();
+    const box = (await panel.boundingBox())!;
+    expect([box.x, box.y, box.width, Math.round(box.height)]).toEqual([
+      0,
+      0,
+      viewport.width,
+      viewport.height,
+    ]);
+    const rows = panel.getByRole("option");
+    await expect(rows.filter({ hasText: /^Dahua / })).toHaveCount(4);
+    // Every row is at least 44 px tall.
+    for (const h of await rows.evaluateAll((els) =>
+      els.map((e) => e.getBoundingClientRect().height),
+    ))
+      expect(h).toBeGreaterThanOrEqual(44);
+    await expect(rows.last()).toHaveAttribute("href", /\/search\?q=dahua$/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    expect(await axeViolations(page)).toEqual([]);
+
+    // Tab never leaves the field's form and the panel.
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("Tab");
+      expect(
+        await page.evaluate(() => {
+          const el = document.activeElement;
+          return el === document.body || !!el?.closest('form[role="search"], [role="listbox"]');
+        }),
+      ).toBe(true);
+    }
+
+    // Esc closes it; focus is in the field and the text is kept.
+    await field.focus();
+    await page.keyboard.press("Escape");
+    await expect(back).toHaveCount(0);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("dahua");
+    expect(await pageInert()).toBe(false);
+
+    // A tap opens it again; the back arrow closes it.
+    await field.click();
+    await back.click();
+    await expect(back).toHaveCount(0);
+    await expect(field).toBeFocused();
+
+    // The browser's Back closes it and stays on the page.
+    await field.click();
+    await expect(back).toBeVisible();
+    await page.goBack();
+    await expect(back).toHaveCount(0);
+    await expect(field).toBeFocused();
+    expect(new URL(page.url()).pathname).toBe(home);
+
+    // A search run from the overlay leaves no extra history entry behind.
+    await field.click();
+    await expect(back).toBeVisible();
+    await field.press("Enter");
+    await expect(page).toHaveURL(/\/search\?q=dahua$/);
+    await page.goBack();
+    await expect(page).toHaveURL((url) => url.pathname === home);
+    await expect(back).toHaveCount(0);
+  });
+}

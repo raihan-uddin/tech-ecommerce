@@ -80,6 +80,10 @@ function SearchForm({
         "has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-brand-primary",
         // Phone: grey field on the white bar; tablet: white field on the dark bar (255:32813).
         compact ? "bg-surface-page md:bg-surface-card" : "bg-surface-card",
+        // The phone search overlay (issue 981, M05): the field at the top of the screen, beside
+        // the back arrow, above the overlay's panel.
+        compact &&
+          "data-overlay:fixed data-overlay:top-[calc(env(safe-area-inset-top)+--spacing(1))] data-overlay:right-[max(--spacing(4),env(safe-area-inset-right))] data-overlay:left-[calc(env(safe-area-inset-left)+--spacing(11.5))] data-overlay:z-60 data-overlay:bg-surface-card",
       )}
     >
       {categories?.length ? (
@@ -124,6 +128,8 @@ function SearchForm({
             seeAll: t("suggestSeeAll", { n: "{n}", q: "{q}" }),
             empty: t("suggestEmpty"),
             callForPrice: t("suggestCallForPrice"),
+            close: t("suggestClose"),
+            clear: t("suggestClear"),
           }}
         />
       </span>
@@ -495,7 +501,7 @@ export function Header(p: HeaderProps) {
             />
           </a>
           <span className="flex-1 md:hidden" />
-          <div className="order-last mt-2.5 flex basis-full md:order-none md:mt-0 md:min-w-0 md:flex-1 md:basis-auto">
+          <div className="order-last mt-2.5 flex min-h-11 basis-full md:order-none md:mt-0 md:min-w-0 md:flex-1 md:basis-auto">
             <SearchForm locale={locale} t={t} compact />
           </div>
           <CartLink

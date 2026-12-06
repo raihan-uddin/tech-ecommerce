@@ -75,6 +75,47 @@ test.describe("desktop", () => {
     await expect(page).toHaveURL(/\/bn\/checkout$/);
   });
 
+  // Issue 849 (F-11 252:44634, 252:44669): thumbnails and a quantity stepper.
+  test("thumbnails change the photo; the stepper sets the quantity added", async ({ page }) => {
+    await page.goto(LISTING);
+    await page.getByRole("button", { name: `Quick view: ${TITLE}` }).click();
+    const dialog = page.getByRole("dialog", { name: TITLE });
+    const thumbs = dialog.getByRole("list", { name: "Product photos" }).getByRole("button");
+    await expect(thumbs).toHaveCount(2);
+    await expect(thumbs.first()).toHaveAttribute("aria-current", "true");
+    const size = (await thumbs.first().boundingBox())!;
+    expect([size.width, size.height]).toEqual([98, 72]);
+    const main = dialog.locator("img").first();
+    const before = await main.getAttribute("src");
+    await dialog.getByRole("button", { name: "Show photo 2" }).click();
+    await expect(thumbs.nth(1)).toHaveAttribute("aria-current", "true");
+    await expect(main).not.toHaveAttribute("src", before!);
+    // Nothing backs a rating or an EMI line: neither is shown.
+    await expect(dialog).not.toContainText(/EMI|review|★/i);
+
+    const quantity = dialog.getByRole("spinbutton", { name: "Quantity" });
+    await expect(quantity).toHaveAttribute("aria-valuenow", "1");
+    await dialog.getByRole("button", { name: "Increase quantity" }).click();
+    await expect(quantity).toHaveAttribute("aria-valuenow", "2");
+    await dialog.getByRole("button", { name: "Add to Cart" }).click();
+    await expect(page.getByRole("heading", { name: "Your cart (2)" })).toBeVisible();
+  });
+
+  test("several variants: Choose Options goes to the product page, nothing is added here", async ({
+    page,
+  }) => {
+    await page.goto("/recorder/nvr");
+    const title = "Imou NVR4134-16P Network Video Recorder";
+    await page.getByRole("button", { name: `Quick view: ${title}` }).click();
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog.getByRole("link", { name: "Choose Options" })).toHaveAttribute(
+      "href",
+      "/imou-nvr4134-16p",
+    );
+    await expect(dialog.getByRole("button", { name: "Add to Cart" })).toHaveCount(0);
+    await expect(dialog.getByRole("spinbutton")).toHaveCount(0);
+  });
+
   test("out of stock: details only, nothing to buy", async ({ page }) => {
     await page.goto(LISTING);
     const title = "Dahua IPC2100-2MP IP Camera";

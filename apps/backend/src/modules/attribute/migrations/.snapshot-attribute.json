@@ -310,7 +310,7 @@
           "scale": null,
           "default": "'checkbox'",
           "comment": null,
-          "enumItems": ["checkbox", "range"],
+          "enumItems": ["checkbox", "range", "chip"],
           "mappedType": "enum"
         },
         "created_at": {

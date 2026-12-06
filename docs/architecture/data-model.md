@@ -116,7 +116,7 @@ Margin is **computed**, never stored: `(cash_price − cost) / cash_price`. The 
 | | attribute_id | fk → attribute | |
 | | rank | int | facet order (drag in A06) |
 | | is_facet | bool | |
-| | display | enum `checkbox` \| `range` | |
+| | display | enum `checkbox` \| `range` \| `chip` | `chip` draws the values as pills in the filter sidebar (issue 969) |
 | `product_attribute_value` | product_id | text | linked to `product` |
 | | attribute_id | fk → attribute | |
 | | value_text | text, null | `enum` value or `text` |
@@ -216,7 +216,7 @@ One module for everything that is "one value per store". Every key has a zod sch
 
 The `business` value (#367), returned as `{ "business": … }` by `GET /store/settings/business`. **Everything in it is public** (the footer shows the legal IDs); never put secrets in it. `{en,bn}` = EN + বাংলা text (Bangla may be empty until translated).
 ```
-{ trading_name{en,bn}, legal_name, short_name, tagline{en,bn},
+{ trading_name{en,bn}, legal_name, short_name, tagline{en,bn}, about{en,bn},
   hotline,                                   // BD mobile 01XXXXXXXXX
   phones:[{label: sales|support|installation|accounts|other, number}], whatsapp|null,
   emails:{info, sales, support} (each email|null), domain,

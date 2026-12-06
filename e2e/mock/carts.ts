@@ -109,10 +109,13 @@ function feeFor(option: (typeof shippingOptions)[number], itemTotal: number) {
 
 /** Stock per variant, from the fixture's shopper-facing state (out 0, low = shown count, in 12). */
 function stockOf(variantId: string) {
-  const p = products.find((x) => x.variants[0]!.id === variantId);
+  const p = products.find((x) => x.variants.some((v) => v.id === variantId));
   if (!p) return null;
-  const stock = p.stock_state === "out" ? 0 : p.stock_state === "low" ? (p.low_stock_qty ?? 1) : 12;
-  return { p, v: p.variants[0]!, stock };
+  const v = p.variants.find((x) => x.id === variantId)!;
+  // A variant of the product with several (i = 34) has a state of its own.
+  const s: { stock_state?: string; low_stock_qty?: number } = "stock_state" in v ? v : p;
+  const stock = s.stock_state === "out" ? 0 : s.stock_state === "low" ? (s.low_stock_qty ?? 1) : 12;
+  return { p, v, stock };
 }
 
 /** Medusa's fulfilment status for the list, from the mock's shipments. */

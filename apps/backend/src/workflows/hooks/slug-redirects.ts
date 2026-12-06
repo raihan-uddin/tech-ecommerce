@@ -14,6 +14,7 @@ import { StepResponse } from "@medusajs/framework/workflows-sdk";
 import { currentAuditActor } from "../../lib/audit/actor";
 import { loadFilterPages } from "../../lib/client";
 import {
+  categoryIsPublic,
   categoryPublicPaths,
   categoryRedirectMoves,
   normalizeRedirectPath,
@@ -36,13 +37,22 @@ import {
 //   `productsUpdated` workflow hook (composed with `product-brand.ts`, since Medusa allows one
 //   handler per hook name).
 // - Category updates: snapshots the category tree before `update-product-categories` runs whenever
-//   `handle` or `parent_category_id` is touched, then applies redirects for the category, every
-//   moved child/descendant category, and curated brand landing pages inside `categoriesUpdated`.
-// - Product and category creates: removes any existing redirect whose `from_path` is now live,
-//   so a live page always wins.
+//   `handle`, `parent_category_id`, `is_active` or `is_internal` is touched, then applies redirects
+//   for the category, every moved child, and curated brand landing pages inside `categoriesUpdated`.
+// - A redirect is removed only when the destination is actually public (issue 1042): a published
+//   product, or a category that is active and not hidden (and whose ancestors are too).
+// - Product and category creates: same rule. A draft does not free the path.
+//
+// Medusa 2.23 has no public hook that receives the old and the new handle. `productsUpdated` and
+// `categoriesUpdated` only see the new rows, and the `product.updated` event only carries `{ id }`.
+// The old handle lives in this step's private compensation payload, so the patch below stays.
+// If a Medusa upgrade moves that payload, boot throws instead of silently stopping redirects.
+
+/** Named in the boot error so a failed attach points at this file (issue 1042). */
+const FILE = "apps/backend/src/workflows/hooks/slug-redirects.ts";
 
 type StepHandler = {
-  invoke?: (args: StepArgs) => Promise<unknown>;
+  invoke: (args: StepArgs) => Promise<unknown>;
   compensate?: (args: StepArgs) => Promise<unknown>;
 };
 
@@ -74,41 +84,109 @@ function runKey(args: {
   );
 }
 
-function getStepHandler(workflowId: string, stepId: string): StepHandler | undefined {
-  const wf = WorkflowManager.getWorkflow(workflowId) as
-    { handlers_?: Map<string, StepHandler> } | undefined;
-  return wf?.handlers_?.get(stepId);
+type ProductSnap = { id?: string; handle?: string | null; status?: string | null };
+
+/**
+ * The workflow step this hook wraps. Throws at boot when Medusa no longer exposes `handlers_`
+ * or the step's invoke, and when `StepResponse.toJSON()` loses the fields the wrapper reads.
+ * `workflow` is the real registration unless a test passes a stand-in.
+ */
+export function requireStepHandler(
+  workflowId: string,
+  stepId: string,
+  workflow: unknown = WorkflowManager.getWorkflow(workflowId),
+): StepHandler {
+  const handlers = (workflow as { handlers_?: unknown } | undefined)?.handlers_;
+  if (!(handlers instanceof Map)) {
+    throw new Error(
+      `${FILE}: workflow "${workflowId}" has no handlers_ map. Medusa's private step map changed, so automatic slug redirects cannot attach.`,
+    );
+  }
+  const handler = handlers.get(stepId) as { invoke?: unknown; compensate?: unknown } | undefined;
+  if (!handler || typeof handler.invoke !== "function") {
+    throw new Error(
+      `${FILE}: workflow "${workflowId}" is missing an invoke handler for step "${stepId}". Automatic slug redirects cannot attach.`,
+    );
+  }
+  const sample = new StepResponse([], { prevProducts: [] }).toJSON() as Record<string, unknown>;
+  if (!("output" in sample) || !("compensateInput" in sample)) {
+    throw new Error(
+      `${FILE}: StepResponse.toJSON() no longer has "output" and "compensateInput". Automatic slug redirects cannot read the old handle.`,
+    );
+  }
+  return handler as StepHandler;
 }
 
+/** Workflow input, whether the orchestrator nested it under `payload.data` or left it on top. */
+function stepInput(payload: unknown): Record<string, unknown> | undefined {
+  if (!payload || typeof payload !== "object") return undefined;
+  const obj = payload as { data?: unknown; update?: unknown; products?: unknown };
+  if ("update" in obj || "products" in obj) return obj as Record<string, unknown>;
+  if (obj.data && typeof obj.data === "object") return obj.data as Record<string, unknown>;
+  return obj as Record<string, unknown>;
+}
+
+function productUpdateTouchesStatus(payload: unknown): boolean {
+  const input = stepInput(payload);
+  const products = input?.products;
+  const update = input?.update;
+  const rows = [
+    ...(Array.isArray(products) ? products : []),
+    ...(update && typeof update === "object" ? [update] : []),
+  ] as Record<string, unknown>[];
+  return rows.some((row) => row && "status" in row);
+}
+
+function productSnapshots(res: unknown): { prev: ProductSnap[]; next: ProductSnap[] } {
+  const body = (
+    res as {
+      output?: { output?: unknown; compensateInput?: { prevProducts?: unknown } };
+    } | null
+  )?.output;
+  const next = body?.output;
+  const prev = body?.compensateInput?.prevProducts;
+  if (!Array.isArray(next) || !Array.isArray(prev)) {
+    throw new Error(
+      `${FILE}: update-products returned an unexpected shape (expected output.output and compensateInput.prevProducts arrays). Automatic slug redirects cannot read the old handle.`,
+    );
+  }
+  return { prev: prev as ProductSnap[], next: next as ProductSnap[] };
+}
+
+const CATEGORY_SELECT = ["id", "handle", "parent_category_id", "is_active", "is_internal"] as const;
+
 // 1. Capture pre-update product handles from `updateProductsStep`'s compensation data.
-const updateProductsHandler = getStepHandler(updateProductsWorkflowId, updateProductsStepId);
-if (updateProductsHandler?.invoke && !(updateProductsHandler as Record<symbol, boolean>)[WRAPPED]) {
+const updateProductsHandler = requireStepHandler(updateProductsWorkflowId, updateProductsStepId);
+if (!(updateProductsHandler as Record<symbol, boolean>)[WRAPPED]) {
   (updateProductsHandler as Record<symbol, boolean>)[WRAPPED] = true;
   const origInvoke = updateProductsHandler.invoke;
   updateProductsHandler.invoke = async (args: StepArgs) => {
-    const res = (await origInvoke(args)) as {
-      output?: {
-        output?: { id: string; handle?: string | null }[];
-        compensateInput?: { prevProducts?: { id: string; handle?: string | null }[] };
-      };
-    };
-    const prev = res?.output?.compensateInput?.prevProducts ?? [];
-    const next = res?.output?.output ?? [];
-    const prevById = new Map(
-      prev
-        .filter((p): p is { id: string; handle: string } => typeof p.handle === "string")
-        .map((p) => [p.id, p.handle]),
-    );
+    const res = await origInvoke(args);
+    const { prev, next } = productSnapshots(res);
+    const touchesStatus = productUpdateTouchesStatus(args.payload);
+    const prevById = new Map(prev.filter((p) => p.id).map((p) => [p.id as string, p]));
     const moves: RedirectPair[] = [];
     const livePaths: string[] = [];
     for (const p of next) {
-      const oldHandle = prevById.get(p.id);
-      if (!oldHandle || !p.handle || oldHandle === p.handle) continue;
-      moves.push({ from_path: `/${oldHandle}`, to_path: `/${p.handle}` });
-      livePaths.push(`/${p.handle}`);
+      if (!p.id || typeof p.handle !== "string" || !p.handle) continue;
+      const old = prevById.get(p.id);
+      const oldHandle = typeof old?.handle === "string" ? old.handle : undefined;
+      const handleChanged = Boolean(oldHandle && oldHandle !== p.handle);
+      if (handleChanged && oldHandle) {
+        moves.push({ from_path: `/${oldHandle}`, to_path: `/${p.handle}` });
+      }
+      // Free the path only for a published product, and only when this update changed the handle
+      // or the status. A title edit of a live product must not scan the redirect table.
+      const statusChanged = old?.status != null && old.status !== p.status;
+      const published = p.status === "published";
+      if (published && (handleChanged || statusChanged || touchesStatus)) {
+        const live = normalizeRedirectPath(`/${p.handle}`);
+        if (live) livePaths.push(live);
+      }
     }
     const key = runKey(args);
-    if (key && moves.length) pendingProductDiffs.set(key, { moves, livePaths });
+    if (key && (moves.length || livePaths.length))
+      pendingProductDiffs.set(key, { moves, livePaths });
     return res;
   };
   if (updateProductsHandler.compensate) {
@@ -139,10 +217,12 @@ export async function applyPendingProductSlugRedirects(
   });
 }
 
-// 2. Product creates: if a new product reuses an old redirected handle, remove that redirect.
+// 2. Product creates: a published product reuses an old path and removes that redirect.
+//    A draft has no page yet, so the redirect stays until the product is published.
 createProductsWorkflow.hooks.productsCreated(
   async ({ products }, { container }) => {
     const livePaths = products
+      .filter((p) => p.status === "published")
       .map((p) => (p.handle ? normalizeRedirectPath(`/${p.handle}`) : null))
       .filter((p): p is string => Boolean(p));
     if (!livePaths.length) return new StepResponse(undefined);
@@ -158,26 +238,29 @@ createProductsWorkflow.hooks.productsCreated(
   },
 );
 
-// 3. Capture pre-update category tree before `updateProductCategoriesStep` touches handle/parent.
-const updateCategoriesHandler = getStepHandler(
+// 3. Capture the category tree before `updateProductCategoriesStep` changes the path or visibility.
+const updateCategoriesHandler = requireStepHandler(
   updateProductCategoriesWorkflowId,
   updateProductCategoriesStepId,
 );
-if (
-  updateCategoriesHandler?.invoke &&
-  !(updateCategoriesHandler as Record<symbol, boolean>)[WRAPPED]
-) {
+if (!(updateCategoriesHandler as Record<symbol, boolean>)[WRAPPED]) {
   (updateCategoriesHandler as Record<symbol, boolean>)[WRAPPED] = true;
   const origInvoke = updateCategoriesHandler.invoke;
   updateCategoriesHandler.invoke = async (args: StepArgs) => {
-    const update = (args.payload as { update?: Record<string, unknown> } | undefined)?.update;
-    const touchesPath = Boolean(update && ("handle" in update || "parent_category_id" in update));
+    const update = stepInput(args.payload)?.update;
+    const touches =
+      !!update &&
+      typeof update === "object" &&
+      ("handle" in update ||
+        "parent_category_id" in update ||
+        "is_active" in update ||
+        "is_internal" in update);
     const key = runKey(args);
-    if (touchesPath && key) {
+    if (touches && key) {
       const productService = args.container.resolve(Modules.PRODUCT);
       const snapshot = (await productService.listProductCategories(
         {},
-        { select: ["id", "handle", "parent_category_id"], take: null },
+        { select: [...CATEGORY_SELECT], take: null },
       )) as CategoryHandleRow[];
       pendingCategoryTrees.set(key, snapshot);
     }
@@ -207,7 +290,7 @@ updateProductCategoriesWorkflow.hooks.categoriesUpdated(
     const productService = ctx.container.resolve(Modules.PRODUCT);
     const afterCats = (await productService.listProductCategories(
       {},
-      { select: ["id", "handle", "parent_category_id"], take: null },
+      { select: [...CATEGORY_SELECT], take: null },
     )) as CategoryHandleRow[];
     const filterPages = await loadFilterPages();
     const existingRedirects = (await ctx.container
@@ -237,26 +320,31 @@ updateProductCategoriesWorkflow.hooks.categoriesUpdated(
   },
 );
 
-// 4. Category creates: if a new category (or its curated brand landing pages) reuses a previously
-//    redirected path, remove those redirects so the live page wins.
+// 4. Category creates: a public category (active, visible, public ancestors) reuses an old path
+//    and removes that redirect, including its curated brand landing pages. A hidden category does not.
 createProductCategoriesWorkflow.hooks.categoriesCreated(
   async ({ categories }, { container }) => {
     if (!categories.length) return new StepResponse(undefined);
     const productService = container.resolve(Modules.PRODUCT);
     const allCats = (await productService.listProductCategories(
       {},
-      { select: ["id", "handle", "parent_category_id"], take: null },
+      { select: [...CATEGORY_SELECT], take: null },
     )) as CategoryHandleRow[];
+    const byId = new Map(allCats.map((c) => [c.id, c]));
     const paths = categoryPublicPaths(allCats);
     const filterPages = await loadFilterPages();
 
     const livePaths: string[] = [];
     for (const c of categories) {
-      const p = paths.get(c.id);
+      const row = byId.get(c.id);
+      if (!row || !categoryIsPublic(row.id, byId)) continue;
+      const p = paths.get(row.id);
       if (!p) continue;
       livePaths.push(p);
       for (const fp of filterPages) {
-        if (fp.category === c.handle) livePaths.push(`${p}/${fp.brand}`);
+        if (fp.category !== row.handle) continue;
+        const brandPath = normalizeRedirectPath(`${p}/${fp.brand}`);
+        if (brandPath) livePaths.push(brandPath);
       }
     }
     if (!livePaths.length) return new StepResponse(undefined);

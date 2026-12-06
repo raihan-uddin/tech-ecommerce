@@ -35,6 +35,7 @@ import {
   similarInStock,
   similarReason,
   toProductDetail,
+  withVariant,
   type ProductDetail,
 } from "../../lib/catalog/product-detail.ts";
 import {
@@ -63,6 +64,7 @@ import { Share } from "./Share.tsx";
 import { STAGE } from "./stage.ts";
 import { StickyAnchor, type StickyProduct } from "./StickyBuyBar.tsx";
 import { TrackRecentView } from "./TrackRecentView.tsx";
+import { VariantProvider, VariantSelector, VariantSlot } from "./Variants.tsx";
 
 // Product page /{handle} (technical-seo-spec §2; T-03 198:3333, M06 30:14923 / M26 137:1542).
 // Server-rendered; only the gallery and the add-to-cart form are client components.
@@ -199,17 +201,6 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     { label: p.title, path: p.path },
   ];
   const hotline = business?.hotline;
-  const out = p.stock === "out_of_stock";
-  const stockLabel = out
-    ? tProduct("outOfStock")
-    : p.stock === "low_stock"
-      ? p.quantity !== undefined
-        ? tProduct("lowStock", { count: p.quantity })
-        : tProduct("lowStockShort")
-      : t("inStock");
-  const compare: CompareAtProps = p.compareAt
-    ? { compareAt: p.compareAt, compareAtLabel: tProduct("previousPrice") }
-    : {};
   const priceUnit = p.perMetre ? (
     <span className="text-caption text-fg-secondary"> {tProduct("perMetre")}</span>
   ) : null;
@@ -251,7 +242,6 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         className={className}
       />
     ) : null;
-  const total = p.images.length;
   const specsId = "product-specs";
   const category = trail.at(-1);
   // Chips above the title (198:3362): 22 high, padding 3/8.
@@ -264,7 +254,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   );
   // Tablet grid cells (see the section below): the photo beside rows 1 to 6; the blocks after
   // the buttons go full width under the two columns, in their HTML order.
-  const galleryCell = "md:max-lg:col-start-1 md:max-lg:row-start-1 md:max-lg:row-span-6";
+  // With option chips (`data-variants` on the section) the right column has one more row.
+  const galleryCell =
+    "md:max-lg:col-start-1 md:max-lg:row-start-1 md:max-lg:row-span-6 md:max-lg:in-data-variants:row-span-7";
   const below = "md:max-lg:col-span-2";
   // Key features: inside the info column on desktop (198:3384), a card of its own below it.
   const features = (className: string) =>
@@ -292,41 +284,6 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         </a>
       </div>
     ) : null;
-  // Desktop sticky bar (F-03b 252:43466): the first photo, decorative next to the title.
-  const sticky: StickyProduct = {
-    title: p.title,
-    thumb: p.images[0] ? (
-      <Image
-        src={p.images[0]}
-        alt=""
-        width={80}
-        height={80}
-        sizes="40px"
-        unoptimized={p.images[0].endsWith(".svg")}
-        className="size-10 shrink-0 rounded-md border border-line-default object-contain"
-      />
-    ) : null,
-  };
-
-  // The product row on top of the request form (S-03 235:10557): name and a 52 px photo.
-  const requested = {
-    title: p.title,
-    ...(p.images[0]
-      ? {
-          image: (
-            <Image
-              src={p.images[0]}
-              alt=""
-              width={104}
-              height={104}
-              sizes="52px"
-              unoptimized={p.images[0].endsWith(".svg")}
-              className="size-full object-contain"
-            />
-          ),
-        }
-      : {}),
-  };
 
   // Panels under the tabs (T-03 198:3482, 198:3555): each its own card, padding 24 + border, with
   // a 24/32 heading. Phones (TM-03 198:11023): radius 14.
@@ -384,67 +341,91 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     seller: site.name,
   });
 
-  return (
-    <main
-      id="main"
-      className="mx-auto flex max-w-page flex-col gap-3.5 px-gutter pt-5 pb-24 md:gap-4.5 lg:gap-6 lg:pb-10"
-    >
-      {jsonLd({
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        itemListElement: crumbs.map((c, i) => ({
-          "@type": "ListItem",
-          position: i + 1,
-          name: c.label,
-          item: localeUrl(c.path, locale, origin),
-        })),
-      })}
-      {productLd ? jsonLd(productLd) : null}
-      <TrackRecentView productId={p.id} />
+  // Everything that depends on the chosen variant, for one variant (`p` is the product with that
+  // variant's price, stock, SKU and photos): a product with several variants renders these once
+  // per variant, and the selector shows one (issue 849).
+  const parts = (p: ProductDetail) => {
+    const out = p.stock === "out_of_stock";
+    const stockLabel = out
+      ? tProduct("outOfStock")
+      : p.stock === "low_stock"
+        ? p.quantity !== undefined
+          ? tProduct("lowStock", { count: p.quantity })
+          : tProduct("lowStockShort")
+        : t("inStock");
+    const compare: CompareAtProps = p.compareAt
+      ? { compareAt: p.compareAt, compareAtLabel: tProduct("previousPrice") }
+      : {};
+    const total = p.images.length;
+    // Desktop sticky bar (F-03b 252:43466): the first photo, decorative next to the title.
+    const sticky: StickyProduct = {
+      title: p.title,
+      thumb: p.images[0] ? (
+        <Image
+          src={p.images[0]}
+          alt=""
+          width={80}
+          height={80}
+          sizes="40px"
+          unoptimized={p.images[0].endsWith(".svg")}
+          className="size-10 shrink-0 rounded-md border border-line-default object-contain"
+        />
+      ) : null,
+    };
 
-      <Breadcrumb
-        label={t("breadcrumb")}
-        home="icon"
-        // Phones and tablets (TM-03 198:10978, TT-03 255:33044): without the product's own name.
-        className="max-lg:[&_li:last-child]:hidden"
-        items={crumbs.map(({ label, href }) => ({ label, href }))}
-      />
-
-      {locale !== "en" ? <Alert variant="info">{t("englishNotice")}</Alert> : null}
-
-      {/* Three layouts. Phone (TM-03 198:10968): blocks stacked on the page background, 14 apart.
-          Tablet (TT-03 255:32998): a 340 photo with title, price, stock and buttons beside it
-          (five rows and a filler), then full-width blocks. Desktop (T-03): one card, the info
-          column beside the gallery. Below desktop the info column is `contents`, so its blocks
-          are placed straight on this grid. */}
-      <section className="grid grid-cols-1 gap-3.5 md:grid-cols-[--spacing(85)_minmax(0,1fr)] md:grid-rows-[repeat(5,auto)_1fr] md:gap-x-5 md:gap-y-3 lg:grid-cols-2 lg:grid-rows-none lg:gap-10 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-7 xl:grid-cols-[--spacing(149)_minmax(0,1fr)]">
-        {total ? (
-          <Gallery
-            className={galleryCell}
-            images={p.images}
-            labels={{
-              region: t("photos"),
-              alts: p.images.map((_, i) =>
-                t("photoAlt", { title: p.title, n: String(i + 1), total: String(total) }),
-              ),
-              show: p.images.map((_, i) => t("showPhoto", { n: String(i + 1) })),
-              zoom: t("zoom"),
-              zoomHover: t("zoomHover"),
-              close: t("close"),
-              previous: t("previousPhoto"),
-              next: t("nextPhoto"),
-              counts: p.images.map((_, i) =>
-                t("photoCount", { n: String(i + 1), total: String(total) }),
-              ),
-            }}
-          />
-        ) : (
-          <div className={cx(STAGE, galleryCell)}>
-            <NoPhoto label={tProduct("noPhoto")} />
-          </div>
-        )}
-
-        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+    // The product row on top of the request form (S-03 235:10557): name and a 52 px photo.
+    const requested = {
+      title: p.title,
+      ...(p.images[0]
+        ? {
+            image: (
+              <Image
+                src={p.images[0]}
+                alt=""
+                width={104}
+                height={104}
+                sizes="52px"
+                unoptimized={p.images[0].endsWith(".svg")}
+                className="size-full object-contain"
+              />
+            ),
+          }
+        : {}),
+    };
+    return {
+      // Read out by the selector after a change: the price and the stock state.
+      summary: [p.price !== null ? formatPrice(p.price) : tProduct("callForPrice"), stockLabel]
+        .filter(Boolean)
+        .join(", "),
+      gallery: total ? (
+        <Gallery
+          // A variant with its own photos starts again at its first one.
+          key={p.images.join()}
+          className={galleryCell}
+          images={p.images}
+          labels={{
+            region: t("photos"),
+            alts: p.images.map((_, i) =>
+              t("photoAlt", { title: p.title, n: String(i + 1), total: String(total) }),
+            ),
+            show: p.images.map((_, i) => t("showPhoto", { n: String(i + 1) })),
+            zoom: t("zoom"),
+            zoomHover: t("zoomHover"),
+            close: t("close"),
+            previous: t("previousPhoto"),
+            next: t("nextPhoto"),
+            counts: p.images.map((_, i) =>
+              t("photoCount", { n: String(i + 1), total: String(total) }),
+            ),
+          }}
+        />
+      ) : (
+        <div className={cx(STAGE, galleryCell)}>
+          <NoPhoto label={tProduct("noPhoto")} />
+        </div>
+      ),
+      info: (
+        <>
           {/* Chips: phone and desktop. The tablet frame has a stock line under the price. */}
           <div className="flex flex-wrap items-center gap-1.5 md:max-lg:hidden lg:gap-2">
             {p.brand ? (
@@ -601,10 +582,6 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             </>
           )}
 
-          {/* Phones (TM-03 198:11000): At a glance under the price. From tablet up it sits
-              between the tabs and their panel (T-03 198:3479). */}
-          {glance("md:hidden")}
-
           {/* Tablet (255:33051): the stock state as a line under the price. */}
           {p.stock ? (
             <div className="hidden md:max-lg:col-start-2 md:max-lg:row-start-4 md:max-lg:block">
@@ -618,11 +595,16 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               ) : null}
             </div>
           ) : null}
-
+        </>
+      ),
+      buy: (
+        <>
           {canAddToCart(p) && p.price !== null && p.variantId ? (
             // The cart drawer (opened after an add) reads the "cart" messages.
             <NextIntlClientProvider messages={{ cart: messages.cart }}>
               <AddToCart
+                // Another variant: the quantity starts again at 1 (its stock may be lower).
+                key={p.variantId}
                 variantId={p.variantId}
                 max={p.quantity}
                 locale={locale}
@@ -754,38 +736,118 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               </OutOfStockPanel>
             </NextIntlClientProvider>
           ) : null}
+        </>
+      ),
+    };
+  };
+  const views = p.variants.map((v) => parts(withVariant(p, v)));
+  const single = views.length ? null : parts(p);
+  const slot = (part: "gallery" | "info" | "buy") =>
+    single ? (
+      single[part]
+    ) : (
+      <VariantSlot views={Object.fromEntries(p.variants.map((v, i) => [v.id, views[i]![part]]))} />
+    );
+  // The option chips (T-03 198:3423, M06 30:14959): between the price and the buttons.
+  const selector = single ? null : (
+    <VariantSelector
+      groups={p.options}
+      summaries={Object.fromEntries(p.variants.map((v, i) => [v.id, views[i]!.summary]))}
+      outOfStockLabel={tProduct("outOfStock")}
+      className="md:max-lg:col-start-2 md:max-lg:row-start-5"
+    />
+  );
+  const section = (
+    <section
+      {...(single ? {} : { "data-variants": "" })}
+      className="grid grid-cols-1 gap-3.5 md:grid-cols-[--spacing(85)_minmax(0,1fr)] md:grid-rows-[repeat(5,auto)_1fr] md:gap-x-5 md:gap-y-3 md:data-variants:grid-rows-[repeat(6,auto)_1fr] lg:grid-cols-2 lg:grid-rows-none lg:gap-10 lg:rounded-card lg:border lg:border-line-default lg:bg-surface-card lg:p-7 lg:data-variants:grid-rows-none xl:grid-cols-[--spacing(149)_minmax(0,1fr)]"
+    >
+      {slot("gallery")}
 
-          {/* Phone and tablet: Key features in its own full-width card (TT-03 255:33062). */}
-          {features(
-            "flex flex-col gap-2 rounded-card-phone border border-line-default bg-surface-card p-4 md:max-lg:col-span-2 lg:hidden",
-          )}
+      <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+        {slot("info")}
+        {/* Phones (TM-03 198:11000): At a glance under the price, above the option chips. From
+            tablet up it sits between the tabs and their panel (T-03 198:3479). Product-level,
+            so it is outside the per-variant parts and renders once. */}
+        {glance("md:hidden")}
+        {selector}
+        {slot("buy")}
 
-          {siteTheme(storefront?.theme).flags.installation ? (
-            <p className={cx("flex items-center gap-2 text-body text-fg-secondary", below)}>
-              <IconWrench size={16} className="shrink-0 text-brand-primary-text" />
-              {t("installation")}
-            </p>
-          ) : null}
+        {/* Phone and tablet: Key features in its own full-width card (TT-03 255:33062). */}
+        {features(
+          "flex flex-col gap-2 rounded-card-phone border border-line-default bg-surface-card p-4 md:max-lg:col-span-2 lg:hidden",
+        )}
 
-          {/* Phones: room for the 44 px hit area between the blocks above and the tab chips. */}
-          <div className={cx(below, "max-md:py-3")}>
-            <Share
-              url={localeUrl(p.path, locale, origin)}
-              title={p.title}
-              labels={{
-                share: t("share"),
-                whatsapp: t("shareWhatsapp"),
-                facebook: t("shareFacebook"),
-                copy: t("copyLink"),
-                copied: t("linkCopied"),
-                copyManually: t("copyManually"),
-                newTab: t("newTab"),
-                link: t("productLink"),
-              }}
-            />
-          </div>
+        {siteTheme(storefront?.theme).flags.installation ? (
+          <p className={cx("flex items-center gap-2 text-body text-fg-secondary", below)}>
+            <IconWrench size={16} className="shrink-0 text-brand-primary-text" />
+            {t("installation")}
+          </p>
+        ) : null}
+
+        {/* Phones: room for the 44 px hit area between the blocks above and the tab chips. */}
+        <div className={cx(below, "max-md:py-3")}>
+          <Share
+            url={localeUrl(p.path, locale, origin)}
+            title={p.title}
+            labels={{
+              share: t("share"),
+              whatsapp: t("shareWhatsapp"),
+              facebook: t("shareFacebook"),
+              copy: t("copyLink"),
+              copied: t("linkCopied"),
+              copyManually: t("copyManually"),
+              newTab: t("newTab"),
+              link: t("productLink"),
+            }}
+          />
         </div>
-      </section>
+      </div>
+    </section>
+  );
+
+  return (
+    <main
+      id="main"
+      className="mx-auto flex max-w-page flex-col gap-3.5 px-gutter pt-5 pb-24 md:gap-4.5 lg:gap-6 lg:pb-10"
+    >
+      {jsonLd({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        itemListElement: crumbs.map((c, i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          name: c.label,
+          item: localeUrl(c.path, locale, origin),
+        })),
+      })}
+      {productLd ? jsonLd(productLd) : null}
+      <TrackRecentView productId={p.id} />
+
+      <Breadcrumb
+        label={t("breadcrumb")}
+        home="icon"
+        // Phones and tablets (TM-03 198:10978, TT-03 255:33044): without the product's own name.
+        className="max-lg:[&_li:last-child]:hidden"
+        items={crumbs.map(({ label, href }) => ({ label, href }))}
+      />
+
+      {locale !== "en" ? <Alert variant="info">{t("englishNotice")}</Alert> : null}
+
+      {/* Three layouts. Phone (TM-03 198:10968): blocks stacked on the page background, 14 apart.
+          Tablet (TT-03 255:32998): a 340 photo with title, price, stock and buttons beside it
+          (five rows and a filler), then full-width blocks. Desktop (T-03): one card, the info
+          column beside the gallery. Below desktop the info column is `contents`, so its blocks
+          are placed straight on this grid. */}
+      {single ? (
+        section
+      ) : (
+        <VariantProvider
+          variants={p.variants.map(({ id, options, outOfStock }) => ({ id, options, outOfStock }))}
+        >
+          {section}
+        </VariantProvider>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_--spacing(75)]">
         <section id={specsId} aria-label={t("details")} className="min-w-0 scroll-mt-4">
