@@ -22,6 +22,7 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
 5. **After the deploy**
    - The last line must read `✔ vX.Y.Z is live on tmebd-prod`. The log is `/srv/tmebd-prod/deploy.log`.
    - Reindex search if the release changed products, attributes or search settings: [search-reindex.md](search-reindex.md).
+   - **Launch check:** the storefront container must have `MEILISEARCH_HOST` and `MEILISEARCH_SEARCH_KEY` set (compose sets the host; the key comes from `MEILI_SEARCH_KEY` in the env file). Without them category pages silently use the Store API fallback and the spec facets (Resolution, Audio, price range) do not show. Check: open a camera category on the live shop and confirm the Resolution filter shows.
    - Open the shop and the admin once. If error tracking is on, watch for new errors for 15 minutes.
 
 ## If it fails

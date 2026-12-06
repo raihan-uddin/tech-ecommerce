@@ -216,15 +216,30 @@ jobs:
           echo "::add-mask::$secret"
           echo "REVALIDATE_SECRET=$secret" >> "$GITHUB_ENV"
 
-      - name: Mock Store API, production build, start
+      # One production build, two storefront processes (a second start costs seconds, not a second
+      # build or job): port 3000 has no search index, so listings use the Store API fallback
+      # (issue 1014); port 3001 points at the mock Meilisearch (same mock process, mock/meili.ts)
+      # so the facet specs run (issue 1016).
+      - name: Mock Store API + index, production build, start both storefronts
         run: |
           nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
           pnpm turbo run build --filter "@technova/storefront..."
           nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
-          for i in $(seq 60); do curl -fsS -o /dev/null "$E2E_BASE_URL/" && exit 0; sleep 1; done
-          echo "storefront did not start"; tail -50 storefront.log; exit 1
+          PORT=3001 MEILISEARCH_HOST=http://127.0.0.1:9100 MEILISEARCH_SEARCH_KEY=mock-search-key \
+            nohup pnpm --filter @technova/storefront start > storefront-meili.log 2>&1 &
+          for port in 3000 3001; do
+            for i in $(seq 60); do curl -fsS -o /dev/null "http://127.0.0.1:$port/" && continue 2; sleep 1; done
+            echo "storefront on $port did not start"; tail -50 storefront*.log; exit 1
+          done
 
-      - run: pnpm test:e2e
+      - name: e2e without the search index (Store API fallback)
+        run: pnpm test:e2e
+
+      - name: e2e with the mock Meilisearch index (facets)
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3001
+          E2E_MEILI: "1"
+        run: pnpm test:e2e facets
 
       - name: Report on failure
         if: failure()
@@ -235,5 +250,6 @@ jobs:
             e2e/playwright-report
             e2e/test-results
             storefront.log
+            storefront-meili.log
             mock.log
           retention-days: 3
