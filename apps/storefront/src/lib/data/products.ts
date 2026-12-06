@@ -125,6 +125,52 @@ export async function getStockStates(ids: readonly string[]): Promise<Map<string
   return new Map((res?.products ?? []).map((p) => [p.id, p]));
 }
 
+export interface ProductCategoryRef {
+  id: string;
+  parent_category_id?: string | null;
+}
+
+/**
+ * Categories of the given products, for the cart cross-sell row. `*categories` is required:
+ * Medusa drops `categories.id` (issue 735). Never cached (the id list is this shopper's cart).
+ */
+export async function getProductCategoryRefs(
+  ids: readonly string[],
+): Promise<{ id: string; categories: ProductCategoryRef[] }[]> {
+  if (!ids.length) return [];
+  const res = await storeGet<{
+    products: { id: string; categories?: ProductCategoryRef[] | null }[];
+  }>("/store/products", {
+    query: { id: [...ids], fields: "id,*categories", limit: ids.length },
+    noStore: true,
+  });
+  return (res?.products ?? []).map((p) => ({ id: p.id, categories: p.categories ?? [] }));
+}
+
+/**
+ * Card fields plus categories, limited to the given categories. Never cached. The caller drops
+ * products whose own categories are outside that set, because a parent id also returns children.
+ */
+export async function listCategoryProducts(
+  categoryIds: readonly string[],
+  limit: number,
+): Promise<(ProductRecord & { categories?: { id: string }[] | null })[]> {
+  if (!categoryIds.length) return [];
+  const region = await getRegion();
+  const res = await storeGet<{
+    products: (ProductRecord & { categories?: { id: string }[] | null })[];
+  }>("/store/products", {
+    query: {
+      fields: `${PRODUCT_FIELDS},*categories`,
+      region_id: region.id,
+      limit,
+      category_id: [...categoryIds],
+    },
+    noStore: true,
+  });
+  return res?.products ?? [];
+}
+
 const SITEMAP_PAGE = 200;
 
 /**

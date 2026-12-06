@@ -13,6 +13,7 @@ import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { cookies } from "next/headers";
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
+import { CartCrossSell } from "../../../components/cart/CartCrossSell.tsx";
 import {
   CartLineControls,
   CartLineRemove,
@@ -311,6 +312,8 @@ export default async function CartPage({ params, searchParams }: Props) {
           </p>
         </OrderSummary>
       </div>
+
+      <CartCrossSell productIds={cart.items.map((i) => i.productId)} locale={locale} />
 
       {/* Phones (M07, #911): 84 px sticky total bar at bottom-0, hiding the bottom tab bar. */}
       <div
