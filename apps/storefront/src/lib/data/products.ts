@@ -50,7 +50,8 @@ export async function listProducts({
 
 /**
  * Free-text match (Medusa core `q`) for the search page until Meilisearch (lib/search.ts).
- * Never cached: every query string would otherwise add a data-cache entry.
+ * Never cached: every query string would otherwise add a data-cache entry. Each match carries
+ * its categories, for the search page's category tabs (`*categories`: issue 735).
  */
 export async function searchProductsByText(
   q: string,
@@ -60,7 +61,7 @@ export async function searchProductsByText(
   const region = await getRegion();
   const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
     query: {
-      fields: PRODUCT_FIELDS,
+      fields: `${PRODUCT_FIELDS},*categories`,
       region_id: region.id,
       limit,
       q,

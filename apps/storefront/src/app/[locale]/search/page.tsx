@@ -8,7 +8,14 @@ import { ListingControls } from "../../../components/category/ListingControls.ts
 import { listingFilters } from "../../../components/listing/listingFilters.tsx";
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
 import { RequestProductButton } from "../../../components/stock/Demand.tsx";
-import { buildCategoryTree, descendantIds, href } from "../../../lib/catalog/categories.ts";
+import {
+  buildCategoryTree,
+  categoriesWithProducts,
+  categoryName,
+  descendantIds,
+  href,
+  searchTabCategories,
+} from "../../../lib/catalog/categories.ts";
 import { filterEntries, hasFilters, parseFilters } from "../../../lib/catalog/filters.ts";
 import { listingQuery, parseListing, type ListingState } from "../../../lib/catalog/listing.ts";
 import { CATEGORY_FACET } from "../../../lib/catalog/meili.ts";
@@ -53,12 +60,11 @@ export default async function SearchPage({ params, searchParams }: Props) {
     listCategories(),
   ]);
   const canRequest = demandFlags(storefront?.demand).request;
-  // `category` from the header's select: a top-level category handle, anything else means All.
+  // `category` from the header's select or a category tab: the handle of any category in the
+  // tree (issue 979); anything else means All.
   const picked = Array.isArray(query.category) ? query.category[0] : query.category;
-  const top = picked
-    ? buildCategoryTree(categories, locale).find((c) => c.handle === picked)
-    : undefined;
-  const category = top && { handle: top.handle, ids: descendantIds(categories, top.id) };
+  const record = picked ? categories.find((c) => c.handle === picked) : undefined;
+  const category = record && { handle: record.handle, ids: descendantIds(categories, record.id) };
   const result = q ? await searchProducts(q, state, filters, category) : null;
   if (result && state.page > result.totalPages) notFound();
   const basePath = href(routes.search, locale);
@@ -79,33 +85,42 @@ export default async function SearchPage({ params, searchParams }: Props) {
     value: s,
     label: sortLabels[s],
   }));
-  // Category tabs (T-04 198:4935) and the sidebar's Category card: "All" and each top-level
-  // category that has results, with counts from the index. A tab keeps the query, the sort and
-  // the filters. Without the index there are no counts, so there are no tabs.
+  // Category tabs (T-04 198:4935) and the sidebar's Category card: "All" and each sub-category
+  // that has results. A tab keeps the query, the sort and the filters. Counts come from the
+  // index; the Store API fallback only knows which categories have results, so its tabs have none.
   const tFilters = await getTranslations({ locale, namespace: "filters" });
   const counts = result?.indexed ? result.facets[CATEGORY_FACET] : undefined;
+  const matched = categoriesWithProducts(categories, result?.categoryIds ?? []);
   const tabQuery = [...new URLSearchParams(listingQuery(state)), ...filterEntries(filters)];
-  const tab = (handle: string | null, name: string, n: number) => {
+  const tab = (handle: string | null, name: string, n: number | undefined) => {
     const query = new URLSearchParams([
       ["q", q],
       ...(handle ? [["category", handle]] : []),
       ...tabQuery,
     ]).toString();
     return {
-      label: tFilters("count", { label: name, n: formatNumber(n) }),
+      label: n === undefined ? name : tFilters("count", { label: name, n: formatNumber(n) }),
       href: `${basePath}?${query}`,
       current: (category?.handle ?? null) === handle,
     };
   };
-  const tabs =
-    result && counts
-      ? [
-          tab(null, t("allCategories"), result.allTotal ?? result.total),
-          ...buildCategoryTree(categories, locale)
-            .filter((c) => (counts[c.handle] ?? 0) > 0)
-            .map((c) => tab(c.handle, c.name, counts[c.handle]!)),
-        ]
+  const withResults = searchTabCategories(buildCategoryTree(categories, locale), (c) =>
+    counts ? (counts[c.handle] ?? 0) > 0 : matched.has(c.id),
+  );
+  // A picked category that is not one of them (a top-level one from the header's select, or one
+  // below the menu's two levels) gets its own tab after "All", so the page shows what limits it.
+  const own =
+    record && !withResults.some((c) => c.handle === record.handle)
+      ? [{ handle: record.handle, name: categoryName(record, locale) }]
       : [];
+  const tabs = result
+    ? [
+        tab(null, t("allCategories"), counts && (result.allTotal ?? result.total)),
+        ...[...own, ...withResults].map((c) =>
+          tab(c.handle, c.name, counts && (counts[c.handle] ?? 0)),
+        ),
+      ]
+    : [];
   const { sidebar, sheet, chips } = result
     ? await listingFilters({
         locale,
