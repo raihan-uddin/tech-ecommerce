@@ -25,6 +25,7 @@ function palettes(): string[] {
 
 const preset = (patch: object = {}) => ({
   palette: palettes()[0],
+  hero: "a",
   flags: { installation: true, shopper_dark_mode: false },
   ...patch,
 });
@@ -181,4 +182,112 @@ test("shopper dark mode, when the shop allows it: follows the device, the switch
   await expect(mobile).toHaveAttribute("aria-checked", "true");
   await mobile.click();
   await expect(root).toHaveAttribute("data-appearance", "light");
+});
+
+// Home hero versions (issue 138, Figma 246:14417). The texts are the client's own first slide and
+// the message catalogue, so the tests hold for every client.
+type L10n = { en: string; bn: string };
+const read = (path: string) =>
+  JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"));
+const firstSlide = () =>
+  (
+    read(`clients/${process.env.CLIENT}/client.json`) as {
+      home: { heroSlides: { title: L10n; cta: L10n }[] };
+    }
+  ).home.heroSlides[0]!;
+const message = (locale: "en" | "bn", key: string) =>
+  (read(`apps/storefront/messages/${locale}.json`) as { home: Record<string, string> }).home[key]!;
+
+const VIEWPORTS = [
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "tablet", width: 834, height: 1112 },
+  { name: "mobile", width: 390, height: 844 },
+];
+const LOCALES = [
+  { locale: "en", prefix: "" },
+  { locale: "bn", prefix: "/bn" },
+] as const;
+
+test("hero: nothing published, hero A or an unknown version is today's hero A, unchanged", async ({
+  request,
+  page,
+}) => {
+  const hero = page.locator("main > section").first();
+  const seen: string[] = [];
+  for (const theme of [null, preset(), preset({ hero: "d" })]) {
+    await publish(request, theme);
+    await page.goto("/");
+    await expect(hero.getByRole("tab")).toHaveCount(4);
+    await expect(hero.locator("form")).toHaveCount(0);
+    seen.push(await hero.evaluate((el) => el.outerHTML));
+  }
+  expect(seen[1]).toBe(seen[0]);
+  expect(seen[2]).toBe(seen[0]);
+  await expect(page.getByRole("region", { name: message("en", "trust") })).toHaveCount(1);
+});
+
+test("hero B: the scene with the real search, shortcuts and the trust row", async ({
+  request,
+  page,
+}) => {
+  await publish(request, preset({ hero: "b" }));
+  const hero = page.locator("main > section").first();
+  for (const vp of VIEWPORTS) {
+    for (const { locale, prefix } of LOCALES) {
+      const at = `${vp.name} ${locale}`;
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto(prefix || "/");
+      await expect(hero.getByRole("heading", { level: 1 }), at).toHaveText(
+        firstSlide().title[locale],
+      );
+      await expect(hero.getByRole("link", { name: firstSlide().cta[locale] }), at).toBeVisible();
+      // Hero A's slide tabs are not in the page; the other slides are shortcut links.
+      await expect(hero.getByRole("tab"), at).toHaveCount(0);
+      await expect(
+        hero.getByRole("navigation", { name: message(locale, "heroTabs") }).getByRole("link"),
+        at,
+      ).toHaveCount(3);
+      // The trust row is the hero's: the page has it once.
+      const trust = page.getByRole("region", { name: message(locale, "trust") });
+      await expect(trust, at).toHaveCount(1);
+      await expect(hero.getByRole("region").getByRole("listitem").first(), at).toBeVisible();
+      expect([at, await axeViolations(page)]).toEqual([at, []]);
+
+      // The header's search: suggestions while typing, Enter opens the results page.
+      const field = hero.locator("input[type=search]:visible");
+      await expect(field, at).toHaveCount(1);
+      await field.click();
+      await field.fill("camera");
+      await expect(page.getByRole("listbox"), at).toBeVisible();
+      await field.press("Enter");
+      await expect(page, at).toHaveURL(new RegExp(`${prefix}/search\\?q=camera$`));
+    }
+  }
+});
+
+test("hero C: the story card with hero A's content and no Quick quote form", async ({
+  request,
+  page,
+}) => {
+  await publish(request, preset({ hero: "c" }));
+  const hero = page.locator("main > section").first();
+  for (const vp of VIEWPORTS) {
+    for (const { locale, prefix } of LOCALES) {
+      const at = `${vp.name} ${locale}`;
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto(prefix || "/");
+      await expect(hero.getByRole("heading", { level: 1 }), at).toHaveText(
+        firstSlide().title[locale],
+      );
+      await expect(hero.getByRole("link", { name: firstSlide().cta[locale] }), at).toBeVisible();
+      await expect(hero.getByRole("tab"), at).toHaveCount(0);
+      // The Quick quote needs the Package Builder: no place picker, stepper or form until then.
+      await expect(hero.locator("form, input, select, button, [role=radio]"), at).toHaveCount(0);
+      // Hero A's side banners take the widget's column on desktop.
+      await expect(hero.getByRole("heading", { level: 2 }), at).toHaveCount(
+        vp.name === "desktop" ? 2 : 0,
+      );
+      expect([at, await axeViolations(page)]).toEqual([at, []]);
+    }
+  }
 });

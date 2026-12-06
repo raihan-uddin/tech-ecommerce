@@ -1,5 +1,5 @@
 import "server-only";
-import type { ThemeSettings } from "@technova/clients/settings";
+import type { HeroVariant, ThemeSettings } from "@technova/clients/settings";
 import { site } from "./site.ts";
 
 // Theme & Layout (issue 353): the look the shop published in admin, applied on the server so
@@ -14,6 +14,8 @@ export interface SiteTheme {
   palette: string;
   /** Inline CSS of a non-default palette; "" for the default one (it is in the bundle). */
   css: string;
+  /** Home hero version (issue 138); hero A unless the shop published B or C. */
+  hero: HeroVariant;
   /** Feature flags (registry: `FEATURE_FLAGS` in @technova/clients). */
   flags: ThemeSettings["flags"];
 }
@@ -37,6 +39,7 @@ export function siteTheme(
   return {
     palette,
     css: palette === defaults.palette ? "" : palettes[palette]!,
+    hero: s.hero === "b" || s.hero === "c" ? s.hero : "a",
     flags: {
       installation: flag(s.flags?.installation, defaults.installation),
       shopper_dark_mode: flag(s.flags?.shopper_dark_mode, false),

@@ -54,9 +54,10 @@ The storefront follows Figma's exact colours in light and dark. `text-muted` (#6
 
 What a shop may switch in admin is only what is designed in Figma:
 
-| Switch                 | Choices                                                        | How                                                                  |
-| ---------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Palette                | the themes in `clients/<id>/theme.json` (designed Figma modes) | `data-theme` + that theme's CSS                                      |
-| Dark mode for shoppers | off (default) · on                                             | `data-appearance="system"`; a shopper's choice sets `light` / `dark` |
+| Switch                 | Choices                                                        | How                                                                                         |
+| ---------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Palette                | the themes in `clients/<id>/theme.json` (designed Figma modes) | `data-theme` + that theme's CSS                                                             |
+| Dark mode for shoppers | off (default) · on                                             | `data-appearance="system"`; a shopper's choice sets `light` / `dark`                        |
+| Home hero              | A slider (default) · B photo and search · C story              | only the published version is rendered; hero A's slide tabs are a client chunk of their own |
 
 A new palette is a new Figma mode plus an entry in the client's `theme.json`; the build fails if it breaks a WCAG AA text pair, so it cannot reach the admin list. Card corners, card style and heading font are not switches: Figma has one card and no heading font other than Inter. `--tn-radius-card`, `--tn-shadow-card` and `--tn-font-display` are the tokens such a switch would override once it is designed.

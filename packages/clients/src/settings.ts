@@ -199,11 +199,17 @@ export const FEATURE_FLAGS = {
 } as const;
 export type ThemeFlag = keyof typeof FEATURE_FLAGS;
 
+/** Home hero versions drawn in Figma (246:14417): A slider, B scene + search, C story. */
+export const HERO_VARIANTS = ["a", "b", "c"] as const;
+export type HeroVariant = (typeof HERO_VARIANTS)[number];
+
 export const themeSettingsSchema = z.strictObject({
   palette: z
     .string()
     .regex(/^[a-z0-9-]+$/, "palette id")
     .max(60),
+  /** A theme saved before the hero switch has no `hero`: it reads as hero A (issue 138). */
+  hero: z.enum(HERO_VARIANTS).default("a"),
   flags: z.strictObject({ installation: z.boolean(), shopper_dark_mode: z.boolean() }),
 });
 export type ThemeSettings = z.output<typeof themeSettingsSchema>;
@@ -212,6 +218,7 @@ export type ThemeSettings = z.output<typeof themeSettingsSchema>;
 export function defaultTheme(client: Client): ThemeSettings {
   return {
     palette: client.theme.preset,
+    hero: "a",
     flags: {
       installation: FEATURE_FLAGS.installation.seed(client),
       shopper_dark_mode: FEATURE_FLAGS.shopper_dark_mode.seed(client),

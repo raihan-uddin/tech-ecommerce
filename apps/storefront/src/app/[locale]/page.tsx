@@ -3,11 +3,12 @@ import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { connection } from "next/server";
+import type { ReactNode } from "react";
 import { CategoryIcon } from "../../components/CategoryIcon.tsx";
 import { serviceHighlights, TRUST_KINDS } from "../../components/highlights.ts";
 import { AboutFaqSection } from "../../components/home/AboutFaqSection.tsx";
 import { CategoryStrip } from "../../components/home/CategoryStrip.tsx";
-import { Hero, type HeroBanner, type HeroSlide } from "../../components/home/Hero.tsx";
+import type { HeroBanner, HeroSlide } from "../../components/home/HeroParts.tsx";
 import { PromoBanners, type PromoBanner } from "../../components/home/PromoBanners.tsx";
 import { ShopByNeed, ShopByPlace } from "../../components/home/ShopByGuided.tsx";
 import { ShowroomSection } from "../../components/home/ShowroomSection.tsx";
@@ -46,6 +47,7 @@ import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { listProducts, listProductsForSitemap } from "../../lib/data/products.ts";
 import {
+  addressLine,
   getBusinessSettings,
   getStorefrontSettings,
   ownL10n,
@@ -458,6 +460,51 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         .slice(0, HOME_FAQ_LIMIT)
     : [];
 
+  const theme = siteTheme(storefront?.theme);
+  const trust = serviceHighlights(settings, locale, theme.flags.installation, tFooter, {
+    kinds: TRUST_KINDS,
+    // "Free delivery over ৳X" only when the shop set a threshold in admin (#964); else the
+    // plain delivery claim.
+    freeOver: storefront?.delivery?.free_over,
+  });
+  const heroLabels = {
+    tabs: t("heroTabs"),
+    starting: (price: string) => t("heroStarting", { price }),
+    from: (price: string, note?: string) =>
+      note ? t("heroFromNote", { price, note }) : t("heroFrom", { price }),
+  };
+  // The hero version the shop published (Admin → Theme & layout, issue 138). Each one is imported
+  // only when chosen, so the client code of the others (hero A's slide tabs) is not sent.
+  let hero: ReactNode;
+  if (theme.hero === "b") {
+    const [{ HeroB }, tHeader] = await Promise.all([
+      import("../../components/home/HeroB.tsx"),
+      getTranslations({ locale, namespace: "header" }),
+    ]);
+    hero = (
+      <HeroB
+        slides={slides}
+        locale={locale}
+        tHeader={tHeader}
+        searchLabel={t("heroSearch")}
+        shortcutsLabel={heroLabels.tabs}
+        showroom={
+          settings && addressLine(settings, locale)
+            ? { label: t("showroomTitle"), href: href(routes.stores, locale) }
+            : undefined
+        }
+        trustLabel={t("trust")}
+        trust={trust}
+      />
+    );
+  } else if (theme.hero === "c") {
+    const { HeroC } = await import("../../components/home/HeroC.tsx");
+    hero = <HeroC slides={slides} banners={banners} labels={heroLabels} />;
+  } else {
+    const { Hero } = await import("../../components/home/Hero.tsx");
+    hero = <Hero slides={slides} banners={banners} labels={heroLabels} />;
+  }
+
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-section px-gutter py-6">
       {jsonLd(
@@ -474,16 +521,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           home: localeUrl("/", locale, origin),
         }),
       )}
-      <Hero
-        slides={slides}
-        banners={banners}
-        labels={{
-          tabs: t("heroTabs"),
-          starting: (price) => t("heroStarting", { price }),
-          from: (price, note) =>
-            note ? t("heroFromNote", { price, note }) : t("heroFrom", { price }),
-        }}
-      />
+      {hero}
 
       <CategoryStrip
         title={t("categories")}
@@ -496,18 +534,8 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         }))}
       />
 
-      <TrustStrip
-        label={t("trust")}
-        items={serviceHighlights(
-          settings,
-          locale,
-          siteTheme(storefront?.theme).flags.installation,
-          tFooter,
-          // "Free delivery over ৳X" only when the shop set a threshold in admin (#964); else the
-          // plain delivery claim.
-          { kinds: TRUST_KINDS, freeOver: storefront?.delivery?.free_over },
-        )}
-      />
+      {/* Hero B has the trust row under its scene (246:14493). */}
+      {theme.hero === "b" ? null : <TrustStrip label={t("trust")} items={trust} />}
 
       <ShopByPlace title={t("shopByPlace")} items={placeTiles} />
 

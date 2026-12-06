@@ -26,6 +26,31 @@ export const FLAG_NAMES: Record<keyof ThemeSettings["flags"], { label: Text; hel
   },
 };
 
+/** Home hero versions (Figma 246:14417). Only the chosen one is sent to shoppers. */
+export const HERO_NAMES: Record<ThemeSettings["hero"], { label: Text; help: Text }> = {
+  a: {
+    label: { en: "A · Slider and side banners", bn: "A · স্লাইডার ও পাশের ব্যানার" },
+    help: {
+      en: "Several offers in tabs, with two banners beside them.",
+      bn: "ট্যাবে কয়েকটি অফার, পাশে দুটি ব্যানার।",
+    },
+  },
+  b: {
+    label: { en: "B · Photo and search", bn: "B · ছবি ও সার্চ" },
+    help: {
+      en: "One offer with a large search box, shortcuts and your service highlights under it.",
+      bn: "একটি অফার, বড় সার্চ বক্স, শর্টকাট এবং নিচে আপনার সার্ভিসের তথ্য।",
+    },
+  },
+  c: {
+    label: { en: "C · Story", bn: "C · স্টোরি" },
+    help: {
+      en: "One offer as a large photo card, with the two banners beside it.",
+      bn: "একটি অফার বড় ছবির কার্ডে, পাশে দুটি ব্যানার।",
+    },
+  },
+};
+
 /** The four colours a palette card shows, plus the text colours for the preview buttons. */
 export const SWATCH_VARIABLES = {
   primary: "brand/primary",
