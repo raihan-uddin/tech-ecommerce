@@ -78,6 +78,8 @@ async function urls(name: SitemapName): Promise<SitemapUrl[]> {
       }
       return byBrand.get(brand)!.has(categoryId);
     };
+    // No live redirect list: that fetch is no-store and would drop this route's 600s cache.
+    // A renamed landing stays out of the sitemap until filter-pages.json uses the new handle.
     return [
       ...categoryUrls(tree, origin, locales, withProducts, lastmod),
       ...filterPageUrls(filterPages, tree, origin, locales, hasProducts),

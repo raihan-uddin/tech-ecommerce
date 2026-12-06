@@ -8,13 +8,31 @@ import { loadContent, loadFilterPages, loadPaletteCss, loadSite } from "./src/li
 // app; business details (phone, address) come from admin settings at runtime (issue 367).
 const site = loadSite();
 
+// The e2e mock renames a category and keeps this landing page under the old handle (issue 1042).
+// Baked only when that mock is the backend, so a production build is the client's file alone.
+// turbo.json lists E2E_MOCK on the build task; otherwise the task never sees the variable.
+const filterPages =
+  process.env.E2E_MOCK === "1"
+    ? [
+        ...loadFilterPages(site.id),
+        {
+          category: "old-brand-land",
+          brand: "hikvision",
+          intro: {
+            en: "Renamed brand landing page for the mock store.",
+            bn: "মক স্টোরের নতুন নামের ব্র্যান্ড ল্যান্ডিং পাতা।",
+          },
+        },
+      ]
+    : loadFilterPages(site.id);
+
 const nextConfig: NextConfig = {
   // TN_CONTENT: the client's info and policy pages (Markdown), read on the server (lib/content.ts).
   // TN_FILTER_PAGES: the indexable filter landing pages (lib/catalog/filter-pages.ts).
   env: {
     TN_SITE: JSON.stringify(site),
     TN_CONTENT: JSON.stringify(loadContent(site.id)),
-    TN_FILTER_PAGES: JSON.stringify(loadFilterPages(site.id)),
+    TN_FILTER_PAGES: JSON.stringify(filterPages),
     // The client's non-default palettes, read on the server only (lib/theme.ts, issue 359).
     // `pnpm typecheck` (TN_TYPEGEN) only writes route types, with whichever client: no CSS needed.
     TN_PALETTES: JSON.stringify(process.env.TN_TYPEGEN ? {} : loadPaletteCss(site.id, site.theme)),

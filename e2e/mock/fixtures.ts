@@ -69,6 +69,8 @@ const tree: [string, string, string | null, Record<string, unknown> | null][] = 
   // category bar is then as full as a real store's.
   ["display-media", "Display & Media", null, { name_bn: "ডিসপ্লে ও মিডিয়া" }],
   ["monitor", "Monitor", "display-media", null],
+  // Child, not featured: a renamed brand landing (issue 1042) without a tenth top-level nav item.
+  ["new-brand-land", "Brand Land", "display-media", null],
   ["office", "Office & Computer", null, { name_bn: "অফিস ও কম্পিউটার" }],
   ["computer-accessories", "Computer Accessories", "office", null],
   ["accessories", "Accessories", null, { name_bn: "অ্যাক্সেসরিজ" }],

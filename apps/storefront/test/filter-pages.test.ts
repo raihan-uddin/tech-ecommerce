@@ -4,6 +4,7 @@ import {
   filterPagePath,
   findFilterPage,
   parseFilterPages,
+  resolveFilterPages,
   type FilterPage,
 } from "../src/lib/catalog/filter-pages.ts";
 import { brandUrls, filterPageUrls } from "../src/lib/sitemap.ts";
@@ -48,6 +49,43 @@ describe("findFilterPage", () => {
   });
   it("the path is the category's path plus the brand", () => {
     expect(filterPagePath("/recorder/nvr", "hikvision")).toBe("/recorder/nvr/hikvision");
+  });
+
+  it("resolves a renamed category by id, following the redirect (issue 1042)", () => {
+    const pages = [page("cctv-camera", "dahua")];
+    const categories = [{ id: "c1", handle: "security-cameras", path: "/security-cameras" }];
+    const redirects = [
+      { from_path: "/cctv-camera", to_path: "/security-cameras" },
+      { from_path: "/cctv-camera/dahua", to_path: "/security-cameras/dahua" },
+    ];
+    const resolved = resolveFilterPages(pages, categories, redirects);
+    expect(resolved).toEqual([{ ...pages[0], categoryId: "c1" }]);
+    expect(findFilterPage("c1", "dahua", resolved)).toBe(resolved[0]);
+    // The new handle is not the stored key. The category id is.
+    expect(findFilterPage("security-cameras", "dahua", resolved)).toBeUndefined();
+  });
+
+  it("follows a brand-landing redirect when the category redirect is absent (issue 1042)", () => {
+    const pages = [page("cctv-camera", "dahua")];
+    const resolved = resolveFilterPages(
+      pages,
+      [{ id: "c1", handle: "security-cameras", path: "/recorder/security-cameras" }],
+      [{ from_path: "/cctv-camera/dahua", to_path: "/recorder/security-cameras/dahua" }],
+    );
+    expect(resolved[0]?.categoryId).toBe("c1");
+  });
+
+  it("a category that still has the stored handle wins over a redirect (issue 1042)", () => {
+    const pages = [page("cctv-camera", "dahua")];
+    const resolved = resolveFilterPages(
+      pages,
+      [
+        { id: "live", handle: "cctv-camera", path: "/cctv-camera" },
+        { id: "other", handle: "security-cameras", path: "/security-cameras" },
+      ],
+      [{ from_path: "/cctv-camera", to_path: "/security-cameras" }],
+    );
+    expect(resolved[0]?.categoryId).toBe("live");
   });
 });
 

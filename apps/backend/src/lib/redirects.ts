@@ -48,6 +48,10 @@ export type CategoryHandleRow = {
   id: string;
   handle: string;
   parent_category_id?: string | null;
+  /** Store API lists a category only when this is true. Absent means not public. */
+  is_active?: boolean | null;
+  /** Store API hides a category when this is true. */
+  is_internal?: boolean | null;
 };
 
 export interface RedirectSyncPlan {
@@ -137,10 +141,34 @@ export function categoryPublicPaths(categories: readonly CategoryHandleRow[]): M
 }
 
 /**
- * Computes all path moves and newly-live paths caused by a category handle or parent change
- * (issue 852): the category itself, every child/descendant category whose path contains it,
+ * A category the storefront can open: `is_active` and not `is_internal`, and the same for every
+ * ancestor. Matches the Store API filter. A broken or cyclic parent chain is not public.
+ */
+export function categoryIsPublic(
+  id: string,
+  byId: ReadonlyMap<string, CategoryHandleRow>,
+): boolean {
+  const seen = new Set<string>();
+  let cur = byId.get(id);
+  while (cur) {
+    if (seen.has(cur.id)) return false;
+    seen.add(cur.id);
+    if (cur.is_active !== true || cur.is_internal === true) return false;
+    if (!cur.parent_category_id) return true;
+    const parent = byId.get(cur.parent_category_id);
+    if (!parent) return false;
+    cur = parent;
+  }
+  return false;
+}
+
+/**
+ * Computes path moves and newly-live paths caused by a category handle, parent, or visibility
+ * change (issue 852, issue 1042): the category itself, every child whose path contains it,
  * curated brand landing pages (`/{categoryPath}/{brand}` from filter-pages.json), and any
- * existing redirect targets under the old category prefix (covering multi-hop brand page renames).
+ * existing redirect targets under the old category prefix (a second rename of a brand page).
+ * A move is recorded even when the category is still a draft. `livePaths` includes a path only
+ * when the category is public afterwards, so a draft does not delete the redirect on that path.
  */
 export function categoryRedirectMoves(
   beforeCats: readonly CategoryHandleRow[],
@@ -149,13 +177,19 @@ export function categoryRedirectMoves(
   existingRedirects: readonly { from_path: string; to_path: string }[] = [],
 ): { moves: RedirectPair[]; livePaths: string[] } {
   const beforeById = new Map(beforeCats.map((c) => [c.id, c]));
+  const afterById = new Map(afterCats.map((c) => [c.id, c]));
   const beforePaths = categoryPublicPaths(beforeCats);
   const afterPaths = categoryPublicPaths(afterCats);
   const moves: RedirectPair[] = [];
   const seenMoves = new Set<string>();
   const livePaths = new Set<string>();
 
-  const addMove = (from: string, to: string) => {
+  const addLive = (path: string) => {
+    const n = normalizeRedirectPath(path);
+    if (n) livePaths.add(n);
+  };
+
+  const addMove = (from: string, to: string, live: boolean) => {
     const f = normalizeRedirectPath(from);
     const t = normalizeRedirectPath(to);
     if (!f || !t || f === t) return;
@@ -163,22 +197,28 @@ export function categoryRedirectMoves(
     if (seenMoves.has(key)) return;
     seenMoves.add(key);
     moves.push({ from_path: f, to_path: t });
-    livePaths.add(t);
+    if (live) livePaths.add(t);
   };
+
+  const brandPaths = (handle: string | undefined, otherHandle: string | undefined) =>
+    filterPages.filter((fp) => fp.category === handle || fp.category === otherHandle);
 
   const changedCategoryOldPaths = new Set<string>();
   for (const after of afterCats) {
     const oldPath = beforePaths.get(after.id);
     const newPath = afterPaths.get(after.id);
-    if (!oldPath || !newPath || oldPath === newPath) continue;
-    changedCategoryOldPaths.add(oldPath);
-    addMove(oldPath, newPath);
-
+    if (!oldPath || !newPath) continue;
+    const live = categoryIsPublic(after.id, afterById);
+    const wasLive = categoryIsPublic(after.id, beforeById);
     const oldHandle = beforeById.get(after.id)?.handle;
-    for (const fp of filterPages) {
-      if (fp.category === oldHandle || fp.category === after.handle) {
-        addMove(`${oldPath}/${fp.brand}`, `${newPath}/${fp.brand}`);
-      }
+    const brands = brandPaths(oldHandle, after.handle);
+    if (oldPath !== newPath) {
+      changedCategoryOldPaths.add(oldPath);
+      addMove(oldPath, newPath, live);
+      for (const fp of brands) addMove(`${oldPath}/${fp.brand}`, `${newPath}/${fp.brand}`, live);
+    } else if (live && !wasLive) {
+      addLive(newPath);
+      for (const fp of brands) addLive(`${newPath}/${fp.brand}`);
     }
   }
 
@@ -188,12 +228,13 @@ export function categoryRedirectMoves(
     const oldPath = beforePaths.get(after.id);
     const newPath = afterPaths.get(after.id);
     if (!oldPath || !newPath || oldPath === newPath) continue;
+    const live = categoryIsPublic(after.id, afterById);
     const prefix = `${oldPath}/`;
     for (const r of existingRedirects) {
       if (!r.to_path.startsWith(prefix)) continue;
       if (changedCategoryOldPaths.has(r.to_path)) continue;
       const suffix = r.to_path.slice(prefix.length);
-      if (suffix) addMove(r.to_path, `${newPath}/${suffix}`);
+      if (suffix) addMove(r.to_path, `${newPath}/${suffix}`, live);
     }
   }
 
@@ -202,8 +243,10 @@ export function categoryRedirectMoves(
 
 /**
  * Plans redirect deletions, updates, and creations for automatic slug changes and live-path reuse
- * (issue 852). Enforces three invariants:
+ * (issue 852, issue 1042). Enforces three invariants:
  * 1. Live paths always win: any existing redirect whose `from_path` is in `livePaths` is deleted.
+ *    A move's destination is not live on its own. Callers pass only paths that have a public page
+ *    (a published product, or a category that is active and visible), so a draft keeps the redirect.
  * 2. One hop only: if `A → B` exists and `B → C` is added, `A` is updated to `A → C` (no chains).
  * 3. No loops / self-redirects: never creates `X → X`, and breaks any cycle that would appear.
  */
@@ -220,10 +263,6 @@ export function planRedirectSync(
   const live = new Set<string>();
   for (const p of livePaths) {
     const norm = normalizeRedirectPath(p);
-    if (norm) live.add(norm);
-  }
-  for (const m of moves) {
-    const norm = normalizeRedirectPath(m.to_path);
     if (norm) live.add(norm);
   }
 

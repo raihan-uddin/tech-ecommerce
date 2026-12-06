@@ -87,3 +87,19 @@ test("old product URL answers 301 in EN and /bn; uppercase paths 301 to lowercas
     "Hikvision IPC2102-4MP",
   );
 });
+
+test("a renamed category keeps its brand landing page at the new path (issue 1042)", async ({
+  page,
+  request,
+}) => {
+  const res = await request.get("/old-brand-land/hikvision", { maxRedirects: 0 });
+  expect(res.status()).toBe(301);
+  expect(res.headers().location).toBe("/display-media/new-brand-land/hikvision");
+
+  await page.goto("/old-brand-land/hikvision");
+  await expect(page).toHaveURL(/\/display-media\/new-brand-land\/hikvision$/);
+  await expect(page.locator("main").getByRole("heading", { level: 1 })).toContainText("Hikvision");
+  await expect(page.getByTestId("listing-intro")).toContainText(
+    "Renamed brand landing page for the mock store.",
+  );
+});
