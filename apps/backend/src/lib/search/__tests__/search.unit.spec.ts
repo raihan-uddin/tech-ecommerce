@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { stockOf } from "../../stock-state";
 import { stripQuantity, withStock } from "../../store-stock";
-import { attrValue, compactModel } from "../documents";
+import { attrValue, compactModel, isDiscontinued } from "../documents";
 import { meiliConfig } from "../meili";
 import { DEFAULT_SYNONYMS, indexSettings, loadSynonyms } from "../settings";
 
@@ -44,6 +44,13 @@ describe("search documents (#161)", () => {
     expect(compactModel("DS-2CD1023G0E-I / 2.8mm")).toBe("ds2cd1023g0ei28mm");
     expect(compactModel(null)).toBeNull();
     expect(compactModel(" - ")).toBeNull();
+  });
+
+  it("discontinued: only the flag set to true (the card then offers no Notify me)", () => {
+    expect(isDiscontinued({ manufacturer_discontinued: true })).toBe(true);
+    expect(isDiscontinued({ manufacturer_discontinued: false })).toBe(false);
+    expect(isDiscontinued({})).toBe(false);
+    expect(isDiscontinued(null)).toBe(false);
   });
 
   it("typed attribute values", () => {

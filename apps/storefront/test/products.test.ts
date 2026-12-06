@@ -96,6 +96,12 @@ describe("toCardProduct", () => {
     expect(toCardProduct(base({ metadata: { sell_by_length: true } })).perMetre).toBe(false);
   });
 
+  it("a discontinued model is flagged, so its card offers no Notify me (issue 1015)", () => {
+    const p = toCardProduct(base({ metadata: { manufacturer_discontinued: true } }));
+    expect(p.discontinued).toBe(true);
+    expect(toCardProduct(base({})).discontinued).toBeUndefined();
+  });
+
   it("needs_photo shows the placeholder (image null) and seo_noindex is carried", () => {
     const p = toCardProduct(base({ metadata: { needs_photo: true, seo_noindex: true } }));
     expect(p.image).toBeNull();

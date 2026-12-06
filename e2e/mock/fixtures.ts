@@ -141,6 +141,8 @@ export const products = Array.from({ length: 37 }, (_, i) => {
       ...(cable ? { unit: "m", sell_by_length: true } : {}),
       ...(needsPhoto ? { needs_photo: true, seo_noindex: true } : {}),
       ...(i === 6 || i === 30 ? { featured: true } : {}),
+      // Out of stock (24 % 4 = 0) and stopped by the maker: its card offers no Notify me.
+      ...(i === 24 ? { manufacturer_discontinued: true } : {}),
       key_specs: cable
         ? { Category: "Cat6", Conductor: "Copper" }
         : nvr

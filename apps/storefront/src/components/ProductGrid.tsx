@@ -1,10 +1,12 @@
 import { ButtonLink, cx, ProductCard, type CompareAtProps } from "@technova/ui";
-import { IconCamera } from "@technova/ui/icons";
+import { IconCamera, IconPhone } from "@technova/ui/icons";
 import { NextIntlClientProvider, type AbstractIntlMessages, type Locale } from "next-intl";
 import { getMessages, type getTranslations } from "next-intl/server";
 import Image from "next/image";
 import { href } from "../lib/catalog/categories.ts";
 import type { CardProduct } from "../lib/catalog/products.ts";
+import { getBusinessSettings, getStorefrontSettings } from "../lib/data/settings.ts";
+import { demandFlags } from "../lib/demand.ts";
 import { CardAdd } from "./listing/CardAdd.tsx";
 import { QuickView } from "./listing/QuickView.tsx";
 
@@ -33,6 +35,8 @@ function ProductItem({
   headingLevel,
   quickView,
   list,
+  notify,
+  hotline,
 }: {
   p: CardProduct;
   locale: Locale;
@@ -41,6 +45,10 @@ function ProductItem({
   headingLevel: 2 | 3;
   quickView: boolean;
   list: "row" | "row-desktop" | false;
+  /** The shop offers Notify me (admin demand switch). */
+  notify: boolean;
+  /** The hotline from admin settings; none = no call button. */
+  hotline: string | undefined;
 }) {
   const stockLabel =
     p.stock === "out_of_stock"
@@ -56,6 +64,9 @@ function ProductItem({
   // several variants gets a link to its page instead: a variant is never chosen for the shopper.
   const buyable = p.price !== null && p.stock !== "out_of_stock";
   const canAdd = buyable && !p.hasOptions;
+  // The product page offers Notify me for the same products: switched on, and not a discontinued
+  // model (issue 314). The link opens its form there (`#notify`, OutOfStockPanel).
+  const canNotify = p.stock === "out_of_stock" && notify && !p.discontinued;
   const discount =
     p.price !== null && p.compareAt
       ? t("discount", { percent: Math.round((1 - p.price / p.compareAt) * 100) })
@@ -121,7 +132,37 @@ function ProductItem({
                 </ButtonLink>
               ),
             }
-          : {})}
+          : canNotify
+            ? {
+                action: (
+                  <ButtonLink
+                    href={`${href(p.path, locale)}#notify`}
+                    variant="secondary"
+                    block
+                    aria-label={t("notifyMeFor", { title: p.title })}
+                    // 40 px with its border, as Add to Cart (Figma draws the border inside).
+                    className="tap-target py-2.25! max-md:min-h-10!"
+                  >
+                    {t("notifyMe")}
+                  </ButtonLink>
+                ),
+              }
+            : p.price === null && hotline
+              ? {
+                  action: (
+                    <ButtonLink
+                      href={`tel:${hotline.replace(/[^\d+]/g, "")}`}
+                      variant="secondary"
+                      block
+                      icon={<IconPhone size={16} />}
+                      aria-label={t("callNowFor", { title: p.title })}
+                      className="tap-target py-2.25! max-md:min-h-10!"
+                    >
+                      {t("callNow")}
+                    </ButtonLink>
+                  ),
+                }
+              : {})}
       {...(quickView
         ? {
             hoverAction: (
@@ -175,8 +216,9 @@ function ProductItem({
 
 /**
  * Product card grid (T-01 Featured, T-02 listing). Every card that can be bought has Add to Cart
- * (issue 873). Out-of-stock cards have no discount badge (ProductCard rule) and no button;
- * call-for-price cards show the label and no button.
+ * (issue 873). Out-of-stock cards have no discount badge (ProductCard rule) and a Notify me link
+ * to the product page's form; call-for-price cards show the label and a call link to the hotline
+ * (S-01 235:9416, issue 1015). Notify me switched off, or no hotline: no button.
  */
 export async function ProductGrid({
   products,
@@ -210,6 +252,11 @@ export async function ProductGrid({
   quickView?: { cart: AbstractIntlMessages };
   className?: string;
 }) {
+  const [business, storefront] = await Promise.all([
+    getBusinessSettings(),
+    getStorefrontSettings(),
+  ]);
+  const { notify } = demandFlags(storefront?.demand);
   const grid = (
     <ul
       className={cx(
@@ -235,6 +282,8 @@ export async function ProductGrid({
             headingLevel={headingLevel}
             quickView={!!quickView}
             list={view === "list" ? "row" : view === "list-desktop" ? "row-desktop" : false}
+            notify={notify}
+            hotline={business?.hotline}
           />
         </li>
       ))}
