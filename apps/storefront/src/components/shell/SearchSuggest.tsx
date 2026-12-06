@@ -502,9 +502,9 @@ export function SearchSuggest({
                 </div>
               ) : null}
             </div>,
-            // Inside the header landmark (page content must sit in a landmark); fixed, so the
-            // header's own layout does not clip or move it.
-            input.current?.closest("header") ?? document.body,
+            // Inside the field's landmark, the header or (home hero B) the main content (page
+            // content must sit in a landmark); fixed, so that layout does not clip or move it.
+            input.current?.closest("header, main") ?? document.body,
           )
         : null}
     </>

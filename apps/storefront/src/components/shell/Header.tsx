@@ -57,21 +57,27 @@ export interface HeaderProps {
  * GET form to the search page: works without JS (Meilisearch results page, issue 162). With
  * `categories` it starts with the "All" category select of the master header (45:16768).
  */
-function SearchForm({
+export function SearchForm({
   locale,
   t,
   compact,
   categories,
+  idPrefix = "search",
+  label,
 }: {
   locale: Locale;
   t: HeaderT;
   compact?: boolean;
   categories?: CategoryNode[];
+  /** A second search on the page (home hero B) needs its own field ids and landmark name. */
+  idPrefix?: string;
+  label?: string;
 }) {
-  const id = compact ? "search-mobile" : "search-desktop";
+  const id = `${idPrefix}-${compact ? "mobile" : "desktop"}`;
   return (
     <form
       role="search"
+      aria-label={label}
       action={href(routes.search, locale)}
       method="get"
       className={cx(

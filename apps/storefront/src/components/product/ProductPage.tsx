@@ -761,6 +761,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       groups={p.options}
       summaries={Object.fromEntries(p.variants.map((v, i) => [v.id, views[i]!.summary]))}
       outOfStockLabel={tProduct("outOfStock")}
+      busyLabel={t("optionsBusy")}
       className="md:max-lg:col-start-2 md:max-lg:row-start-5"
     />
   );

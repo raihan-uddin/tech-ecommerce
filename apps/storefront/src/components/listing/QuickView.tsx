@@ -86,6 +86,9 @@ export function QuickView({
   const [buying, setBuying] = useState(false);
   // Every photo of the product, once the dialog has opened; the card's own photo until then.
   const [photos, setPhotos] = useState<string[] | null>(null);
+  // The card's cap until the product answers. The index has no unit count, so a low-stock
+  // product's cap arrives with its photos (issue 1049).
+  const [cap, setCap] = useState(p.max);
   const [current, setCurrent] = useState(0);
   const [, startLoading] = useTransition();
   const show = () => {
@@ -95,7 +98,9 @@ export function QuickView({
     if (!photos)
       startLoading(async () => {
         try {
-          setPhotos(await productPhotos(p.handle));
+          const facts = await productPhotos(p.handle);
+          setPhotos(facts.images);
+          if (facts.max !== undefined) setCap(facts.max);
         } catch {
           setPhotos([]);
         }
@@ -220,7 +225,7 @@ export function QuickView({
                     label={labels.quantity}
                     decreaseLabel={labels.decrease}
                     increaseLabel={labels.increase}
-                    max={p.max ?? 99}
+                    max={cap ?? 99}
                     size="lg"
                   />
                   <Button

@@ -25,6 +25,7 @@ describe("siteTheme", () => {
       expect(siteTheme(saved)).toEqual({
         palette: site.theme,
         css: "",
+        hero: "a",
         flags: defaults.flags,
       });
     },
@@ -43,8 +44,16 @@ describe("siteTheme", () => {
       card_style: "</style>",
       flags: { installation: "yes", shopper_dark_mode: 1 },
     });
-    expect(theme).toEqual({ palette: site.theme, css: "", flags: defaults.flags });
+    expect(theme).toEqual({ palette: site.theme, css: "", hero: "a", flags: defaults.flags });
     expect(siteTheme({ palette: "constructor" }).palette).toBe(site.theme);
+  });
+
+  it("hero (issue 138): the published version, hero A for anything else", () => {
+    expect(siteTheme({ ...defaults, hero: "b" }).hero).toBe("b");
+    expect(siteTheme({ ...defaults, hero: "c" }).hero).toBe("c");
+    for (const hero of ["a", "B", "d", "dynamic", "", null, 2, ["b"], { b: 1 }]) {
+      expect(siteTheme({ ...defaults, hero }).hero).toBe("a");
+    }
   });
 
   it("flags: installation and the dark-mode switch follow admin", () => {

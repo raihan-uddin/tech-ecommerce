@@ -30,6 +30,8 @@ export const TEXT = [
   // Home hero titles: desktop slide (198:11) and the mobile banner (198:10563, 22 px extra bold).
   { name: "hero", figmaStyle: null, size: 44, leading: 50, weight: 700, bn: 62 },
   { name: "hero-sm", figmaStyle: null, size: 22, leading: 27, weight: 800, bn: 34 },
+  // Home hero B title (246:14469): 52 px extra bold at 1.3. No Figma text style.
+  { name: "hero-lg", figmaStyle: null, size: 52, leading: 68, weight: 800, bn: 74 },
   { name: "h1", figmaStyle: "H1", size: 32, leading: 40, weight: 700, bn: 46 },
   { name: "h2", figmaStyle: "H2", size: 24, leading: 32, weight: 700, bn: 36 },
   { name: "h3", figmaStyle: "H3", size: 18, leading: 26, weight: 600, bn: 28 },

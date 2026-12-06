@@ -46,8 +46,43 @@ export function optionGroups(p: OptionRecords): OptionGroup[] {
     .filter((g) => g.values.length);
 }
 
+/** Query and hash name for the chosen variant. The hash is what a chip writes (issue 1049). */
+export const VARIANT_PARAM = "variant";
+
 /**
- * The variant the page opens on: the one named in `?variant` when it exists, else the first one
+ * The variant named in the URL. The hash wins; the query is the older deep link (`?variant=`).
+ * Empty when neither names one.
+ */
+export function variantIdFromLocation(search: string, hash: string): string | null {
+  const fromHash = new URLSearchParams(hash.replace(/^#/, "")).get(VARIANT_PARAM);
+  if (fromHash) return fromHash;
+  return new URLSearchParams(search).get(VARIANT_PARAM) || null;
+}
+
+/**
+ * The URL GA4 compares for a history page view: everything before the fragment. A hash-only
+ * change is the same page (enhanced measurement listens for pushState, replaceState and
+ * popstate, and ignores the fragment).
+ */
+export function pageUrlWithoutHash(href: string): string {
+  const hash = href.indexOf("#");
+  return hash < 0 ? href : href.slice(0, hash);
+}
+
+/**
+ * The same URL with the variant in the hash. The query is left as it is: removing `?variant`
+ * would change the fragment-less URL, and GA4 would count a page view.
+ */
+export function variantInHash(href: string, id: string): string {
+  const url = new URL(href);
+  const params = new URLSearchParams(url.hash.replace(/^#/, ""));
+  params.set(VARIANT_PARAM, id);
+  url.hash = params.toString();
+  return url.href;
+}
+
+/**
+ * The variant the page opens on: the one named in the URL when it exists, else the first one
  * in stock, else the first. With several variants this is the page's visible first state.
  */
 export function initialVariant<V extends VariantChoice>(

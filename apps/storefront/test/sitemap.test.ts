@@ -197,7 +197,7 @@ describe("indexableLocales (product hreflang and sitemap share it)", () => {
 
 describe("separate Bangla sitemap split (issue 852)", () => {
   it("SITEMAPS includes bn alongside the English sitemaps", () => {
-    expect(SITEMAPS).toEqual(["pages", "categories", "brands", "products", "bn"]);
+    expect(SITEMAPS).toEqual(["pages", "categories", "brands", "price-lists", "products", "bn"]);
   });
 
   it("splits EN and /bn URLs cleanly while preserving hreflang alternates and indexability rules", () => {

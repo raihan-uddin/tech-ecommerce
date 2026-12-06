@@ -125,7 +125,7 @@ Staff-written text for category and product pages. There is **no module**: the v
 
 | Kind | Items |
 |---|---|
-| Value | `{palette, flags: {installation, shopper_dark_mode}}`: only what is designed in Figma (lead decision, 4 Dec 2026; card style, corners and heading fonts join the schema once they are drawn). Schema and the flag registry (`FEATURE_FLAGS`): `packages/clients/src/settings.ts`. `palette` must be an id from `clients/<id>/theme.json` (the designed Figma modes); anything else is `400` |
+| Value | `{palette, hero, flags: {installation, shopper_dark_mode}}` (`hero` = `a`, `b` or `c`, the home hero version, issue 138; a value saved without it is hero A): only what is designed in Figma (lead decision, 4 Dec 2026; card style, corners and heading fonts join the schema once they are drawn). Schema and the flag registry (`FEATURE_FLAGS`): `packages/clients/src/settings.ts`. `palette` must be an id from `clients/<id>/theme.json` (the designed Figma modes); anything else is `400` |
 | Admin API | `GET /admin/settings/theme` (`theme.view`; `null` until the shop saves); `POST /admin/settings/theme {value}` (`theme.edit` + `theme.publish`); `GET /admin/theme/options` → `{palettes, defaults}` (`theme.view`) |
 | Store API | `GET /store/settings/storefront` → `storefront.theme` (the saved value or `null` = the look the storefront was built with) |
 | Revalidation | storefront tag `settings` |

@@ -11,7 +11,10 @@ import {
 import {
   initialVariant,
   optionGroups,
+  pageUrlWithoutHash,
   variantFor,
+  variantIdFromLocation,
+  variantInHash,
   type VariantChoice,
 } from "../src/lib/catalog/variants.ts";
 import { jsonLdProblems } from "./jsonld-rules.ts";
@@ -56,6 +59,37 @@ describe("optionGroups", () => {
 
   it("no options: nothing to choose", () => {
     expect(optionGroups({ variants: [{ id: "v1" }] })).toEqual([]);
+  });
+});
+
+describe("variant URL (issue 1049)", () => {
+  // GA4 enhanced measurement compares the URL with the fragment removed. A chip may change
+  // only the hash. Dropping `?variant` would change that URL and count as a page view.
+  it("reads the hash first, then the older ?variant= deep link", () => {
+    expect(variantIdFromLocation("", "")).toBeNull();
+    expect(variantIdFromLocation("?variant=variant_34b", "")).toBe("variant_34b");
+    expect(variantIdFromLocation("", "#variant=variant_34b")).toBe("variant_34b");
+    expect(variantIdFromLocation("?variant=variant_34", "#variant=variant_34b")).toBe(
+      "variant_34b",
+    );
+    expect(variantIdFromLocation("?variant=variant_34", "#variant=")).toBe("variant_34");
+  });
+
+  it("writes the variant into the hash and leaves the fragment-less URL alone", () => {
+    const page = "https://shop.test/cam?utm=1";
+    const chosen = variantInHash(page, "variant_34b");
+    expect(chosen).toBe("https://shop.test/cam?utm=1#variant=variant_34b");
+    expect(pageUrlWithoutHash(chosen)).toBe(pageUrlWithoutHash(page));
+    expect(pageUrlWithoutHash(page)).toBe(page);
+
+    const deep = "https://shop.test/cam?variant=variant_34";
+    const next = variantInHash(deep, "variant_34c");
+    expect(pageUrlWithoutHash(next)).toBe(deep);
+    expect(variantIdFromLocation(new URL(next).search, new URL(next).hash)).toBe("variant_34c");
+
+    expect(variantInHash("https://shop.test/cam#section=buy", "variant_34b")).toBe(
+      "https://shop.test/cam#section=buy&variant=variant_34b",
+    );
   });
 });
 

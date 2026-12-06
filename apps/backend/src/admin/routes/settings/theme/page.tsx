@@ -10,6 +10,7 @@ import { usePermissions } from "../../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../../lib/sdk";
 import {
   FLAG_NAMES,
+  HERO_NAMES,
   swatches,
   themeAccess,
   type Palette,
@@ -142,8 +143,10 @@ const ThemePage = () => {
     queryFn: () => apiGet<{ value: ThemeSettings | null }>("/admin/settings/theme"),
     enabled: access.view,
   });
-  // Until the shop publishes its own, the screen shows the look the shop was built with.
-  const current = saved.data && options.data ? (saved.data.value ?? options.data.defaults) : null;
+  // Until the shop publishes its own, the screen shows the look the shop was built with. A theme
+  // published before the hero switch has no `hero`: the shop shows hero A.
+  const current =
+    saved.data && options.data ? { ...options.data.defaults, ...saved.data.value } : null;
   const [theme, setTheme] = useState<ThemeSettings | null>(null);
   useEffect(() => {
     if (current) setTheme(current);
@@ -258,6 +261,38 @@ const ThemePage = () => {
           onChange={(palette) => set({ palette })}
         />
         <Preview palette={palettes.find((p) => p.id === theme.palette)} />
+      </Section>
+
+      <Section
+        title={{ en: "Home page hero", bn: "হোম পেজের হিরো" }}
+        help={{
+          en: "The large block at the top of the home page. It shows your own offers, photos and service highlights in each version.",
+          bn: "হোম পেজের উপরের বড় অংশ। প্রতিটি সংস্করণে আপনার নিজের অফার, ছবি ও সার্ভিসের তথ্য দেখায়।",
+        }}
+      >
+        <fieldset disabled={locked} className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <legend className="sr-only">{t({ en: "Home page hero", bn: "হোম পেজের হিরো" })}</legend>
+          {(Object.keys(HERO_NAMES) as ThemeSettings["hero"][]).map((hero) => (
+            <label
+              key={hero}
+              className="border-ui-border-base has-[:checked]:border-ui-border-interactive has-[:focus-visible]:shadow-borders-focus flex cursor-pointer flex-col gap-1 rounded-lg border p-3"
+            >
+              <span className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="hero"
+                  value={hero}
+                  checked={theme.hero === hero}
+                  onChange={() => set({ hero })}
+                />
+                <Text size="small" weight="plus">
+                  {t(HERO_NAMES[hero].label)}
+                </Text>
+              </span>
+              <Help {...HERO_NAMES[hero].help} />
+            </label>
+          ))}
+        </fieldset>
       </Section>
 
       <Section

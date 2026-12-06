@@ -1,0 +1,86 @@
+import { buttonClasses, cx, formatPrice } from "@technova/ui";
+import Image from "next/image";
+import {
+  focus,
+  HeroBanners,
+  outlined,
+  type HeroBanner,
+  type HeroLabels,
+  type HeroSlide,
+} from "./HeroParts.tsx";
+
+/**
+ * Hero C (Figma 246:14516; desktop frame only, tablet and phone are built from it): the story
+ * card. Its Quick quote widget needs the Package Builder, which is not built, so per issue 138
+ * the hero shows hero A's content instead: the first slide as the story and the two side banners
+ * in the widget's column. No place picker or camera stepper is drawn until they can answer with
+ * a real price. The story is the slide's own text and product photo, not the design's sample
+ * night-vision claim.
+ */
+export function HeroC({
+  slides,
+  banners,
+  labels,
+}: {
+  slides: HeroSlide[];
+  banners: HeroBanner[];
+  labels: HeroLabels;
+}) {
+  const slide = slides[0];
+  if (!slide) return null;
+  const price = slide.from ? formatPrice(slide.from) : null;
+  const line = price ? labels.from(price, slide.priceNote) : slide.subtitle;
+  return (
+    <section className="flex flex-col gap-5 lg:flex-row">
+      <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl bg-surface-hero text-fg-inverse md:rounded-auth lg:min-h-125 lg:flex-39">
+        <div className="relative h-40 bg-surface-card md:h-60 lg:h-auto lg:flex-1">
+          {slide.photo ? (
+            <Image
+              src={slide.photo}
+              alt=""
+              width={670}
+              height={670}
+              sizes="(min-width: 90rem) 936px, (min-width: 64rem) 65vw, 100vw"
+              priority
+              unoptimized={slide.photo.endsWith(".svg")}
+              className="absolute inset-0 size-full object-contain"
+            />
+          ) : null}
+          {/* 246:14522: the photo fades into the navy the story sits on. */}
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 bg-linear-to-b from-transparent from-65% to-surface-hero"
+          />
+          {slide.eyebrow ? (
+            <p className="absolute top-4 left-4 rounded-full bg-surface-hero px-3 py-1.5 text-body-sm font-semibold md:top-6 md:left-6">
+              {slide.eyebrow}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex flex-col items-start gap-3 p-4.5 md:p-8">
+          <h1 className="max-w-160 text-hero-sm md:text-h1 md:font-extrabold">{slide.title}</h1>
+          {line ? <p className="text-body-lg font-medium text-fg-inverse-muted">{line}</p> : null}
+          <p className="flex flex-wrap gap-3">
+            <a
+              href={slide.cta.href}
+              // 246:14531: the first button is white.
+              className={buttonClasses({ variant: "secondary", size: "lg", className: focus })}
+            >
+              {slide.cta.label}
+            </a>
+            {slide.secondary ? (
+              <a
+                href={slide.secondary.href}
+                // 246:14533: outlined in white, the size of the button beside it.
+                className={cx(outlined, focus)}
+              >
+                {slide.secondary.label}
+              </a>
+            ) : null}
+          </p>
+        </div>
+      </div>
+      <HeroBanners banners={banners} className="lg:flex-20" />
+    </section>
+  );
+}

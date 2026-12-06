@@ -4,12 +4,13 @@ import type { CategoryNode } from "./catalog/categories.ts";
 import { filterPagePath, resolveFilterPages, type FilterPage } from "./catalog/filter-pages.ts";
 import { contentIndexable, type ContentDoc } from "./content-doc.ts";
 import { indexableLocales, productNoindex } from "./catalog/products.ts";
+import { priceListPath } from "./routes.ts";
 
 // XML sitemaps (technical-seo-spec §6, #264, #258, issue 852): /sitemap.xml is an index of the
-// child sitemaps below. EN child sitemaps list English URLs with hreflang alternates; /sitemaps/bn.xml
+// child sitemaps below (price lists: issue 167). EN child sitemaps list English URLs with hreflang alternates; /sitemaps/bn.xml
 // lists indexable /bn URLs only (also with reciprocal hreflang alternates). Pure functions; routes fetch data.
 
-export const SITEMAPS = ["pages", "categories", "brands", "products", "bn"] as const;
+export const SITEMAPS = ["pages", "categories", "brands", "price-lists", "products", "bn"] as const;
 export type SitemapName = (typeof SITEMAPS)[number];
 
 export interface SitemapUrl {
@@ -202,6 +203,23 @@ export function brandUrls(
   return ["/brands", ...handles.map((h) => `/brand/${h}`)].flatMap((path) =>
     inEveryLocale(path, origin, locales),
   );
+}
+
+/**
+ * The price lists /price-list/{handle} (§2) of every category and sub-category with a priced
+ * product (`withPrices`: its id is in the set), in every locale. A category without one has no
+ * price list (the page answers 404).
+ */
+export function priceListUrls(
+  tree: readonly CategoryNode[],
+  origin: string,
+  locales: readonly Locale[],
+  withPrices: ReadonlySet<string>,
+): SitemapUrl[] {
+  return tree
+    .flatMap((top) => [top, ...top.children])
+    .filter((c) => withPrices.has(c.id))
+    .flatMap((c) => inEveryLocale(priceListPath(c.handle), origin, locales));
 }
 
 export interface SitemapProduct {
