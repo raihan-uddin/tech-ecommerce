@@ -64,6 +64,8 @@
     "suggestSeeAll": "See all {n} results for “{q}”",
     "suggestEmpty": "No products found.",
     "suggestCallForPrice": "Call for price",
+    "suggestClose": "Close search",
+    "suggestClear": "Clear search",
     "searchButton": "Search",
     "searchAll": "All",
     "searchCategory": "Search in category",

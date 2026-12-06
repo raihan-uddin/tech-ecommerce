@@ -1,9 +1,9 @@
 "use client";
 
 import { formatNumber, formatPrice } from "@technova/ui";
-import { IconChevronRight, IconRefresh, IconX } from "@technova/ui/icons";
+import { IconChevronLeft, IconChevronRight, IconRefresh, IconX } from "@technova/ui/icons";
 import Image from "next/image";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { SearchSuggestions } from "../../app/api/search/suggest/route.ts";
 
@@ -19,6 +19,10 @@ export interface SearchSuggestLabels {
   seeAll: string;
   empty: string;
   callForPrice: string;
+  /** The phone overlay's back arrow. */
+  close: string;
+  /** The phone overlay's x in the field. */
+  clear: string;
 }
 
 const RECENT_KEY = "tn_recent_searches";
@@ -26,6 +30,10 @@ const RECENT_MAX = 5;
 const MIN_QUERY = 2;
 /** Wait after the last keystroke before asking (issue 162). */
 const DEBOUNCE_MS = 150;
+/** Below md the panel is a full-screen overlay (M05 27:15325). */
+const PHONE = "(width < 48rem)";
+/** Marks the history entry the overlay adds, so the browser's Back closes it. */
+const OVERLAY_STATE = "tnSearchOverlay";
 
 const fill = (template: string, values: Record<string, string>) =>
   template.replace(/\{(\w+)\}/g, (m, k: string) => (Object.hasOwn(values, k) ? values[k]! : m));
@@ -57,8 +65,11 @@ const activeRow = "data-active:bg-surface-page";
  * recent searches (kept in this browser only), matching categories, the first products and
  * "See all N results". A combobox: arrow keys move through the rows, Enter opens the chosen one
  * (or submits the form), Esc closes. On desktop the panel hangs under the search bar with the
- * bar's own left and right edges, its two columns in Figma's 300:480 ratio; on phones and tablets
- * it fills the screen below the field. Without JS the field is a plain search input.
+ * bar's own left and right edges, its two columns in Figma's 300:480 ratio; on tablets it fills the
+ * screen below the field. On phones a tap on the field opens a full-screen overlay (issue 981):
+ * the field moves to the top beside a back arrow, the rest of the page is inert, and the back
+ * arrow, Esc or the browser's Back close it (a blur does not: on iOS, dismissing the keyboard
+ * blurs the field). Without JS the field is a plain search input.
  */
 export function SearchSuggest({
   id,
@@ -86,19 +97,95 @@ export function SearchSuggest({
   const [data, setData] = useState<(SearchSuggestions & { q: string }) | null>(null);
   const [active, setActive] = useState(-1);
   const [box, setBox] = useState<{ left: number; bottom: number; width: number } | null>(null);
+  // The phone overlay: `overlay` draws it; `entry` says its history entry is still ours to pop.
+  const [overlay, setOverlay] = useState(false);
+  const entry = useRef(false);
+  /** Set while focus is put back in the field, so that does not open the panel again. */
+  const quiet = useRef(false);
   const term = q.replace(/\s+/g, " ").trim();
+  const searchHref = (value: string) => `${searchPath}?${new URLSearchParams({ q: value })}`;
+
+  const openPanel = () => {
+    setOpen(true);
+    if (!compact || entry.current || !window.matchMedia(PHONE).matches) return;
+    entry.current = true;
+    setOverlay(true);
+    window.history.pushState({ ...window.history.state, [OVERLAY_STATE]: true }, "");
+  };
+  const closePanel = () => {
+    setActive(-1);
+    // The overlay closes when its history entry is left (the popstate handler below).
+    if (entry.current) {
+      entry.current = false;
+      window.history.back();
+    } else setOpen(false);
+  };
+  /** Leaving from the overlay replaces its history entry, so Back skips it. */
+  const go = (url: string) =>
+    entry.current ? window.location.replace(url) : window.location.assign(url);
 
   // A search that is run is remembered, newest first.
   useEffect(() => {
     const form = input.current?.form;
     if (!form) return;
-    const remember = () => {
+    const remember = (e: SubmitEvent) => {
       const value = (input.current?.value ?? "").replace(/\s+/g, " ").trim();
-      if (value) writeRecent([value, ...readRecent().filter((r) => r !== value)]);
+      if (!value) return;
+      writeRecent([value, ...readRecent().filter((r) => r !== value)]);
+      if (entry.current) {
+        e.preventDefault();
+        window.location.replace(`${searchPath}?${new URLSearchParams({ q: value })}`);
+      }
     };
     form.addEventListener("submit", remember);
     return () => form.removeEventListener("submit", remember);
-  }, []);
+  }, [searchPath]);
+
+  // While the phone overlay is open: the form sits at the top of the screen (the header styles
+  // `data-overlay`), everything outside the form and the panel is inert, the page does not
+  // scroll, and leaving the overlay's history entry closes it with focus back in the field.
+  useLayoutEffect(() => {
+    if (!overlay) return;
+    const field = input.current;
+    const form = field?.form;
+    if (!field || !form) return;
+    form.setAttribute("data-overlay", "");
+    const madeInert: Element[] = [];
+    for (let node: Element = form; node.parentElement && node !== document.body;) {
+      const parent: Element = node.parentElement;
+      for (const sibling of parent.children) {
+        if (
+          sibling === node ||
+          sibling === panel.current ||
+          sibling.hasAttribute("inert") ||
+          sibling.hasAttribute("data-toast-region")
+        )
+          continue;
+        sibling.setAttribute("inert", "");
+        madeInert.push(sibling);
+      }
+      node = parent;
+    }
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onPop = () => {
+      entry.current = false;
+      setOverlay(false);
+      setOpen(false);
+      setActive(-1);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      form.removeAttribute("data-overlay");
+      for (const el of madeInert) el.removeAttribute("inert");
+      document.body.style.overflow = overflow;
+      // Focus goes back to the field without opening the panel again.
+      quiet.current = true;
+      field.focus();
+      quiet.current = false;
+    };
+  }, [overlay]);
 
   useEffect(() => {
     if (term.length < MIN_QUERY) {
@@ -141,7 +228,6 @@ export function SearchSuggest({
   }, [open]);
 
   const results = data && data.q === term ? data : null;
-  const searchHref = (value: string) => `${searchPath}?${new URLSearchParams({ q: value })}`;
   const matchingRecent = recent.filter((r) => r.toLowerCase().includes(term.toLowerCase()));
   // The rows in keyboard order.
   const rows = [
@@ -152,7 +238,10 @@ export function SearchSuggest({
   ];
   const index = (key: string) => rows.findIndex((r) => r.key === key);
   const optionId = (key: string) => `${listId}-${index(key)}`;
-  const show = open && box !== null && (rows.length > 0 || results !== null);
+  const listed = rows.length > 0 || results !== null;
+  // The overlay is drawn as soon as it opens; the other panels wait for something to list.
+  const show = open && (overlay || (box !== null && listed));
+  const expanded = show && listed;
   const row = (key: string) => ({
     id: optionId(key),
     role: "option" as const,
@@ -170,6 +259,16 @@ export function SearchSuggest({
 
   return (
     <>
+      {overlay ? (
+        <button
+          type="button"
+          aria-label={labels.close}
+          onClick={closePanel}
+          className="fixed top-[calc(env(safe-area-inset-top)+--spacing(1))] left-[calc(env(safe-area-inset-left)+--spacing(1.25))] flex size-11 items-center justify-center rounded-md text-fg-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
+        >
+          <IconChevronLeft size={22} />
+        </button>
+      ) : null}
       <input
         ref={input}
         id={id}
@@ -180,34 +279,39 @@ export function SearchSuggest({
         enterKeyHint="search"
         placeholder={placeholder}
         role="combobox"
-        aria-expanded={show}
+        aria-expanded={expanded}
         aria-controls={listId}
         aria-autocomplete="list"
-        aria-activedescendant={show && active >= 0 ? `${listId}-${active}` : undefined}
+        aria-activedescendant={expanded && active >= 0 ? `${listId}-${active}` : undefined}
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
           setActive(-1);
-          setOpen(true);
+          openPanel();
         }}
         onFocus={() => {
+          if (quiet.current) return;
           setRecent(readRecent());
-          setOpen(true);
+          openPanel();
+        }}
+        // A tap on the field that kept focus after the phone overlay closed opens it again.
+        onClick={() => {
+          if (compact && !open) openPanel();
         }}
         onBlur={(e) => {
-          // Focus moving into the panel (a row's remove button) keeps it open.
-          if (!panel.current?.contains(e.relatedTarget)) setOpen(false);
+          // Focus moving into the panel (a row's remove button) keeps it open, and the phone
+          // overlay has its own close control.
+          if (!entry.current && !panel.current?.contains(e.relatedTarget)) setOpen(false);
         }}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             // The first Esc closes the panel and keeps the text; a second one clears the field.
             if (show) e.preventDefault();
-            setOpen(false);
-            setActive(-1);
+            closePanel();
           } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             if (!rows.length) return;
             e.preventDefault();
-            setOpen(true);
+            openPanel();
             const step = e.key === "ArrowDown" ? 1 : -1;
             setActive((a) => (a + step + rows.length + (a < 0 && step < 0 ? 1 : 0)) % rows.length);
           } else if (e.key === "Delete" && show && rows[active]?.key.startsWith("r:")) {
@@ -215,11 +319,28 @@ export function SearchSuggest({
             removeRecent(rows[active].key.slice(2));
           } else if (e.key === "Enter" && show && active >= 0 && rows[active]) {
             e.preventDefault();
-            window.location.assign(rows[active].href);
+            go(rows[active].href);
           }
         }}
-        className="min-h-11 w-full min-w-0 bg-transparent text-body text-fg-primary outline-none placeholder:text-fg-muted"
+        className={`min-h-11 w-full min-w-0 bg-transparent text-body text-fg-primary outline-none placeholder:text-fg-muted ${
+          // The overlay draws its own x (M05), also where the browser has none.
+          overlay ? "[&::-webkit-search-cancel-button]:appearance-none" : ""
+        }`}
       />
+      {overlay && q ? (
+        <button
+          type="button"
+          aria-label={labels.clear}
+          onClick={() => {
+            setQ("");
+            setActive(-1);
+            input.current?.focus();
+          }}
+          className="tap-target flex size-4 shrink-0 items-center justify-center rounded-sm text-fg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        >
+          <IconX size={16} />
+        </button>
+      ) : null}
       {/* Announces that suggestions arrived, or that there are none (WCAG 4.1.3; review of #980).
           Always rendered, outside the listbox, so screen readers pick up each change. */}
       <span role="status" className="sr-only">
@@ -234,19 +355,30 @@ export function SearchSuggest({
             <div
               ref={panel}
               id={listId}
-              role="listbox"
-              aria-label={labels.panel}
+              // An empty overlay (nothing typed, no recent searches) is not a list yet.
+              role={listed ? "listbox" : undefined}
+              aria-label={listed ? labels.panel : undefined}
               // Keep the field focused while a row is pressed, so the panel does not close first.
               onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                const link = (e.target as Element).closest("a");
+                if (!link || !entry.current || e.metaKey || e.ctrlKey || e.shiftKey) return;
+                e.preventDefault();
+                go(link.href);
+              }}
               style={
-                compact
-                  ? { top: box.bottom + 8 }
-                  : { left: box.left, top: box.bottom + 6, width: box.width }
+                overlay || !box
+                  ? undefined
+                  : compact
+                    ? { top: box.bottom + 8 }
+                    : { left: box.left, top: box.bottom + 6, width: box.width }
               }
               className={
-                compact
-                  ? "fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto bg-surface-card p-4"
-                  : "fixed z-50 flex overflow-hidden rounded-card border border-line-default bg-surface-card shadow-dropdown"
+                overlay
+                  ? "fixed inset-0 z-50 flex flex-col gap-4 overflow-y-auto bg-surface-page pt-[calc(env(safe-area-inset-top)+--spacing(16))] pr-[max(--spacing(4),env(safe-area-inset-right))] pb-[max(--spacing(4),env(safe-area-inset-bottom))] pl-[max(--spacing(4),env(safe-area-inset-left))]"
+                  : compact
+                    ? "fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto bg-surface-card p-4"
+                    : "fixed z-50 flex overflow-hidden rounded-card border border-line-default bg-surface-card shadow-dropdown"
               }
             >
               {matchingRecent.length || results?.categories.length ? (
@@ -323,7 +455,13 @@ export function SearchSuggest({
                         href={p.href}
                         className={`flex h-15 items-center gap-3 rounded-sm p-2 hover:bg-surface-page ${activeRow}`}
                       >
-                        <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-line-default bg-surface-card">
+                        <span
+                          className={`flex shrink-0 items-center justify-center overflow-hidden bg-surface-card ${
+                            overlay
+                              ? "size-12 rounded-md"
+                              : "size-11 rounded-sm border border-line-default"
+                          }`}
+                        >
                           {p.image ? (
                             <Image
                               src={p.image}
@@ -337,7 +475,11 @@ export function SearchSuggest({
                           ) : null}
                         </span>
                         <span className="flex min-w-0 flex-col">
-                          <span className="truncate text-body text-fg-primary">{p.title}</span>
+                          <span
+                            className={`truncate text-fg-primary ${overlay ? "text-caption font-semibold" : "text-body"}`}
+                          >
+                            {p.title}
+                          </span>
                           <span className="text-body font-semibold text-brand-accent-text">
                             {p.price === null ? labels.callForPrice : formatPrice(p.price)}
                           </span>
