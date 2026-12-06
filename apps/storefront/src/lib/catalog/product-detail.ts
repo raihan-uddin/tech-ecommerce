@@ -1,6 +1,7 @@
 import type { StockState } from "@technova/ui";
 import type { Locale } from "next-intl";
 import bn from "../../../messages/bn.json" with { type: "json" };
+import { seoOverrides } from "../seo-metadata.ts";
 import {
   productNoindex,
   productStock,
@@ -102,6 +103,10 @@ export interface ProductDetail {
   discontinued: boolean;
   noindex: boolean;
   categoryIds: string[];
+  /** Per-entity SEO overrides from Medusa metadata (issue 852 / #262). */
+  seoTitle?: string;
+  seoDescription?: string;
+  ogImage?: string;
   /** The options to choose from; empty unless the product has several variants. */
   options: OptionGroup[];
   /** Every variant's own buy box fields; empty unless the product has several variants. */
@@ -305,6 +310,7 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
   const urls = [...new Set((p.images ?? []).map((i) => i.url))];
   const images = !card.image ? [] : urls.length ? urls : [card.image];
   const warranty = typeof meta.warranty === "number" && meta.warranty > 0 ? meta.warranty : null;
+  const seo = seoOverrides(p.metadata, locale);
   const many = (p.variants?.length ?? 0) > 1;
   return {
     id: p.id,
@@ -335,6 +341,9 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
     discontinued: meta.manufacturer_discontinued === true,
     noindex: productNoindex(p),
     categoryIds: (p.categories ?? []).map((c) => c.id),
+    ...(seo.title ? { seoTitle: seo.title } : {}),
+    ...(seo.description ? { seoDescription: seo.description } : {}),
+    ...(seo.ogImage ? { ogImage: seo.ogImage } : {}),
     // One variant: nothing to choose, and the page is the same as before (issue 849).
     options: many ? optionGroups(p) : [],
     variants: many ? p.variants!.map((v) => toVariantDetail(v, images)) : [],

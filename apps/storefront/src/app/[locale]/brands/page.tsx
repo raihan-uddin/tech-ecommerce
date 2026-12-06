@@ -17,7 +17,9 @@ import { href } from "../../../lib/catalog/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../../lib/data/products.ts";
 import { brandPath, brandsPath } from "../../../lib/routes.ts";
+import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
+import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
 
 // All Brands (F-09 252:44101). A–Z from the catalogue. No "official partner" row: a brand has
 // no partner flag. The count on each card is how many products it has. A brand with none is
@@ -47,10 +49,20 @@ async function load(params: Props["params"], searchParams: Props["searchParams"]
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { locale, query, total } = await load(params, searchParams);
   const t = await getTranslations({ locale, namespace: "brand" });
+  const title = t("allBrands");
+  const description = t("allBrandsMeta", { count: formatNumber(total), store: site.name });
+  const origin = siteUrl();
   return {
-    title: t("allBrands"),
-    description: t("allBrandsMeta", { count: formatNumber(total), store: site.name }),
-    alternates: pageAlternates(brandsPath, locale, siteUrl(), query ? [] : routing.locales),
+    title,
+    description,
+    alternates: pageAlternates(brandsPath, locale, origin, query ? [] : routing.locales),
+    ...socialMetadata({
+      locale,
+      title,
+      description,
+      url: localeUrl(brandsPath, locale, origin),
+      siteName: site.name,
+    }),
     // A name search is a filter: noindex, canonical on the plain index (technical-seo-spec §5).
     ...(query ? { robots: { index: false, follow: true } } : {}),
   };
@@ -81,19 +93,16 @@ export default async function BrandsPage({ params, searchParams }: Props) {
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5 md:gap-8">
-      {jsonLd({
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          { name: tCommon("home"), path: "/" },
-          { name: t("allBrands"), path: brandsPath },
-        ].map((c, i) => ({
-          "@type": "ListItem",
-          position: i + 1,
-          name: c.name,
-          item: localeUrl(c.path, locale, origin),
-        })),
-      })}
+      {jsonLd(
+        breadcrumbListJsonLd(
+          [
+            { name: tCommon("home"), path: "/" },
+            { name: t("allBrands"), path: brandsPath },
+          ],
+          locale,
+          origin,
+        ),
+      )}
       {jsonLd({
         "@context": "https://schema.org",
         "@type": "ItemList",

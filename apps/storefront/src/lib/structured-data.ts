@@ -1,3 +1,5 @@
+import type { Locale } from "next-intl";
+import { localeUrl } from "../i18n/alternates.ts";
 import { addressLine, type BusinessSettings } from "./data/settings.ts";
 
 // Home page JSON-LD (technical-seo-spec §4, #263): Organization and WebSite.
@@ -61,6 +63,33 @@ export function faqPageJsonLd(items: { question: string; answerHtml: string }[])
  */
 export function websiteJsonLd({ name, home }: { name: string; home: string }) {
   return { "@context": "https://schema.org", "@type": "WebSite", name, url: home };
+}
+
+export interface BreadcrumbItem {
+  name: string;
+  /** Locale-free site path, e.g. "/" or "/cctv-camera/ip-camera". */
+  path: string;
+}
+
+/**
+ * Shared BreadcrumbList JSON-LD builder (technical-seo-spec §4, issue 852 / #263).
+ * Used across category, product, brand, brands index, and showroom pages.
+ */
+export function breadcrumbListJsonLd(
+  crumbs: readonly BreadcrumbItem[],
+  locale: Locale,
+  origin: string,
+) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: crumbs.map((c, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: c.name,
+      item: localeUrl(c.path, locale, origin),
+    })),
+  };
 }
 
 const DAY: Record<string, string> = {

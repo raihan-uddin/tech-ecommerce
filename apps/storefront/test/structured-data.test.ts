@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { localBusiness, organizationJsonLd, websiteJsonLd } from "../src/lib/structured-data.ts";
+import {
+  breadcrumbListJsonLd,
+  localBusiness,
+  organizationJsonLd,
+  websiteJsonLd,
+} from "../src/lib/structured-data.ts";
 
 // #263: home Organization + WebSite JSON-LD; contact details only from admin settings.
 
@@ -113,5 +118,47 @@ describe("localBusiness", () => {
       postalCode: undefined,
     });
     expect(ld).not.toHaveProperty("geo");
+  });
+});
+
+describe("breadcrumbListJsonLd (issue 852)", () => {
+  it("builds 1-indexed schema.org BreadcrumbList items for English and Bangla", () => {
+    const crumbs = [
+      { name: "Home", path: "/" },
+      { name: "CCTV Camera", path: "/cctv-camera" },
+      { name: "IP Camera", path: "/cctv-camera/ip-camera" },
+    ];
+    expect(breadcrumbListJsonLd(crumbs, "en", "https://shop.test")).toEqual({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: "https://shop.test" },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: "CCTV Camera",
+          item: "https://shop.test/cctv-camera",
+        },
+        {
+          "@type": "ListItem",
+          position: 3,
+          name: "IP Camera",
+          item: "https://shop.test/cctv-camera/ip-camera",
+        },
+      ],
+    });
+    expect(breadcrumbListJsonLd(crumbs.slice(0, 2), "bn", "https://shop.test")).toEqual({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: "https://shop.test/bn" },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: "CCTV Camera",
+          item: "https://shop.test/bn/cctv-camera",
+        },
+      ],
+    });
   });
 });
