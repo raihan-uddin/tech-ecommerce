@@ -137,6 +137,7 @@ medusaIntegrationTestRunner({
               inside_dhaka: delivery.insideDhaka,
               outside_dhaka: delivery.outsideDhaka,
               pickup: 0,
+              free_over: null,
             },
           },
         });

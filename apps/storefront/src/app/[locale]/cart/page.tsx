@@ -23,7 +23,7 @@ import { CartSummarySync } from "../../../components/cart/CartSummarySync.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
 import { getCart } from "../../../lib/cart.ts";
-import { lineStockIssue, toCartView } from "../../../lib/cart-view.ts";
+import { isFreeDelivery, lineStockIssue, toCartView } from "../../../lib/cart-view.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { toCardProduct } from "../../../lib/catalog/products.ts";
 import { hasContentPage } from "../../../lib/content.ts";
@@ -282,9 +282,13 @@ export default async function CartPage({ params, searchParams }: Props) {
             { label: t("subtotal", { count: cart.count, n: cart.count }), amount: cart.subtotal },
             {
               label: t("delivery"),
-              // Always "Calculated at checkout": free delivery (storefront.delivery.free_over) is
-              // shown only once checkout applies it (#964).
-              display: t("deliveryAtCheckout"),
+              // FREE only when the shop has a threshold (storefront.delivery.free_over) and the
+              // cart reaches it: checkout then charges no delivery fee (#964).
+              display: isFreeDelivery(cart.subtotal, storefront?.delivery?.free_over) ? (
+                <span className="font-semibold text-status-success-text">{t("free")}</span>
+              ) : (
+                t("deliveryAtCheckout")
+              ),
             },
           ]}
           totalLabel={t("total")}

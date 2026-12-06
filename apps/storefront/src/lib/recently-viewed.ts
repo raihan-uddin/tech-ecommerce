@@ -30,6 +30,11 @@ export function pushRecentId(current: readonly string[], id: string): string[] {
 
 const THIRTY_DAYS = 60 * 60 * 24 * 30;
 
+/** `document.cookie` assignment that expires `tn_recent`. `Secure` on https. */
+export function clearRecentCookie(secure: boolean): string {
+  return `${RECENT_COOKIE}=; Path=/; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=0`;
+}
+
 /**
  * The `document.cookie` assignment after a product view: the list with `id` first when the
  * visitor accepted cookies, otherwise the cookie's removal. `Secure` on https.
@@ -40,8 +45,8 @@ export function recentCookie(
   consented: boolean,
   secure: boolean,
 ): string {
+  if (!consented) return clearRecentCookie(secure);
   const attrs = `Path=/; SameSite=Lax${secure ? "; Secure" : ""}`;
-  if (!consented) return `${RECENT_COOKIE}=; ${attrs}; Max-Age=0`;
   const ids = pushRecentId(parseRecentIds(raw), id);
   return `${RECENT_COOKIE}=${encodeURIComponent(ids.join(","))}; ${attrs}; Max-Age=${THIRTY_DAYS}`;
 }

@@ -193,6 +193,45 @@ describe("hits and results", () => {
     expect(hitToCard(hit).discontinued).toBeUndefined();
   });
 
+  it("key specs, warranty and variant id: asked for and mapped (issue 939)", () => {
+    const body = searchBody({ state: DEFAULT_STATE, filters: NO_FILTERS, facets: [] });
+    expect(body.attributesToRetrieve).toEqual(
+      expect.arrayContaining(["key_specs", "warranty_months", "variant_id"]),
+    );
+    const hit = { id: "p", handle: "h", title: "T", price: 59 };
+    expect(
+      hitToCard({
+        ...hit,
+        key_specs: ["Resolution: 4MP", "Lens: 2.8 mm"],
+        warranty_months: 12,
+        variant_id: "variant_1",
+      }),
+    ).toMatchObject({
+      specs: ["Resolution: 4MP", "Lens: 2.8 mm"],
+      warranty: true,
+      variantId: "variant_1",
+    });
+    // Indexed before the fields existed, or a product with several variants and no warranty.
+    for (const old of [hit, { ...hit, warranty_months: null }]) {
+      const card = hitToCard(old);
+      expect(card.specs).toEqual([]);
+      expect(card.warranty).toBeUndefined();
+      expect(card.variantId).toBeUndefined();
+    }
+  });
+
+  it("has options: asked for and mapped, so a card with several variants never adds one", () => {
+    const body = searchBody({ state: DEFAULT_STATE, filters: NO_FILTERS, facets: [] });
+    expect(body.attributesToRetrieve).toContain("has_options");
+    const hit = { id: "p", handle: "h", title: "T", price: 59 };
+    const card = hitToCard({ ...hit, has_options: true });
+    expect(card.hasOptions).toBe(true);
+    expect(card.variantId).toBeUndefined();
+    // One variant, or indexed before the field existed.
+    expect(hitToCard({ ...hit, has_options: false }).hasOptions).toBeUndefined();
+    expect(hitToCard(hit).hasOptions).toBeUndefined();
+  });
+
   it("per metre: asked for and mapped; a document without the field shows no unit", () => {
     const body = searchBody({ state: DEFAULT_STATE, filters: NO_FILTERS, facets: [] });
     expect(body.attributesToRetrieve).toContain("per_metre");

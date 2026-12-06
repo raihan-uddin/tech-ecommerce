@@ -168,6 +168,17 @@ export const products = Array.from({ length: 37 }, (_, i) => {
           original_amount: i % 6 === 2 ? price + 400 : price,
         },
       },
+      // One NVR (i = 34, in stock) has a second variant: its card offers Choose Options.
+      ...(i === 34
+        ? [
+            {
+              id: "variant_34b",
+              sku: "SKU-1034-B",
+              price_info: { call_for_price: false, card_amount: null },
+              calculated_price: { calculated_amount: price, original_amount: price },
+            },
+          ]
+        : []),
     ],
   };
 });
@@ -177,7 +188,7 @@ export const products = Array.from({ length: 37 }, (_, i) => {
  * from admin Integrations (#549; a test id, so the cookie banner shows).
  */
 export const storefront = {
-  // free_over: proposed field (issue 880), free delivery on orders over ৳5,000 (owner, 4 Dec).
+  // free_over (issue 964): the mock shop gives free delivery on orders from ৳5,000.
   delivery: { inside_dhaka: 60, outside_dhaka: 120, pickup: 0, free_over: 5000 },
   analytics: { ga4_measurement_id: "G-TEST000001" },
   demand: { notify_me: true, product_requests: true },

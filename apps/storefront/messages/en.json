@@ -448,6 +448,7 @@
     "summary": "Order Summary",
     "subtotal": "Subtotal ({count, plural, one {{n} item} other {{n} items}})",
     "delivery": "Delivery",
+    "free": "FREE",
     "deliveryAtCheckout": "Calculated at checkout",
     "drawerNote": "Delivery is calculated at checkout.",
     "checkout": "Proceed to Checkout",

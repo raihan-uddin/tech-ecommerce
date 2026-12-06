@@ -15,6 +15,8 @@ import {
   setPath,
   settingsAccess,
   stockErrors,
+  deliveryErrors,
+  freeOverValue,
   taxErrors,
   thresholdHelp,
   timeInputValue,
@@ -193,6 +195,16 @@ describe("form helpers", () => {
     expect(thresholdHelp(4).en).toBe("4 or more: In stock. 1 to 3: Low stock. 0: Out of stock.");
     expect(thresholdHelp(4).bn).toContain("1 থেকে 3: স্টক সীমিত");
     expect(thresholdHelp(1).en).toContain("Nothing shows as Low stock");
+  });
+  it("free delivery: empty = off, else a whole amount from 1 (issue 964)", () => {
+    expect(freeOverValue("")).toEqual({ free_over: null });
+    expect(freeOverValue("  ")).toEqual({ free_over: null });
+    expect(freeOverValue("5000")).toEqual({ free_over: 5000 });
+    expect(deliveryErrors({ free_over: null })).toEqual({});
+    expect(deliveryErrors({ free_over: 5000 })).toEqual({});
+    for (const bad of [0, -5, 99.5, NaN]) {
+      expect(deliveryErrors({ free_over: bad }).free_over?.bn).toBeTruthy();
+    }
   });
   it("order alert emails", () => {
     expect(parseEmails("a@x.com, b@x.com\nc@x.com")).toEqual(["a@x.com", "b@x.com", "c@x.com"]);

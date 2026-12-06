@@ -28,8 +28,14 @@ export interface IndexDoc {
   seo_noindex?: boolean;
   /** Missing in documents indexed before the field existed: no unit until the next reindex. */
   per_metre?: boolean;
-  /** Warranty in months. Not in the index yet (backend follow-up): until then no warranty text. */
-  warranty_months?: number;
+  /** Warranty in months; missing or null (none, or indexed before the field): no warranty text. */
+  warranty_months?: number | null;
+  /** The card's spec lines, ready to show. Missing before the next reindex: no spec lines. */
+  key_specs?: string[];
+  /** Only for a product with exactly one variant. Missing: Add to Cart looks the variant up. */
+  variant_id?: string;
+  /** Several variants: "Choose Options". Missing before the next reindex: Add to Cart as before. */
+  has_options?: boolean;
   /** Missing in documents indexed before the field existed: Notify me shows until the next reindex. */
   discontinued?: boolean;
   created_at?: number;
@@ -46,6 +52,9 @@ const FIELDS = [
   "seo_noindex",
   "per_metre",
   "warranty_months",
+  "key_specs",
+  "variant_id",
+  "has_options",
   "discontinued",
   "created_at",
 ] as const satisfies readonly (keyof IndexDoc)[];
@@ -183,13 +192,15 @@ export function hitToCard(d: IndexDoc): CardProduct {
   const price = d.call_for_price || typeof d.price !== "number" ? null : d.price;
   return {
     id: d.id,
+    ...(d.variant_id ? { variantId: d.variant_id } : {}),
+    ...(d.has_options === true ? { hasOptions: true } : {}),
     path: `/${d.handle}`,
     title: d.title,
     image: d.thumbnail || null,
     price,
     stock,
     ...(quantity !== undefined ? { quantity } : {}),
-    specs: [],
+    specs: Array.isArray(d.key_specs) ? d.key_specs.slice(0, 3) : [],
     noindex: d.seo_noindex === true,
     perMetre: d.per_metre === true,
     ...(Number(d.warranty_months) > 0 ? { warranty: true } : {}),
