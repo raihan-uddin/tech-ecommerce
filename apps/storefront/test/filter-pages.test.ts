@@ -127,6 +127,39 @@ describe("sitemap entries", () => {
     });
   });
 
+  it("lists a renamed landing at the new path (issue 1050)", () => {
+    const renamed = buildCategoryTree(
+      [
+        { id: "dm", name: "Display", handle: "display-media", parent_category_id: null },
+        {
+          id: "land",
+          name: "Brand Land",
+          handle: "new-brand-land",
+          parent_category_id: "dm",
+        },
+      ],
+      "en",
+    );
+    const urls = filterPageUrls(
+      [page("old-brand-land", "hikvision")],
+      renamed,
+      origin,
+      both,
+      () => true,
+      [
+        { from_path: "/old-brand-land", to_path: "/display-media/new-brand-land" },
+        {
+          from_path: "/old-brand-land/hikvision",
+          to_path: "/display-media/new-brand-land/hikvision",
+        },
+      ],
+    );
+    expect(urls.map((u) => u.loc)).toEqual([
+      `${origin}/display-media/new-brand-land/hikvision`,
+      `${origin}/bn/display-media/new-brand-land/hikvision`,
+    ]);
+  });
+
   it("brand pages in both locales", () => {
     expect(brandUrls(["dahua"], origin, both).map((u) => u.loc)).toEqual([
       `${origin}/brands`,

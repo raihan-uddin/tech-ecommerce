@@ -4,4 +4,6 @@ export const tags = {
   category: (handle: string) => `category:${handle}`,
   listing: "listing",
   settings: "settings",
+  /** The admin redirect list. Static routes (sitemap, mega menu) cache it under this tag. */
+  redirects: "redirects",
 } as const;

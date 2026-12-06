@@ -23,6 +23,7 @@ import { hasContentPage, type ContentSlug } from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../lib/data/products.ts";
+import { getCachedRedirectRules } from "../../lib/data/redirects.ts";
 import {
   addressLine,
   getBusinessSettings,
@@ -103,6 +104,21 @@ async function loadCategories() {
   }
 }
 
+/**
+ * Cached redirect rules for the mega menu. A failure renders per request, like categories,
+ * instead of caching a menu that still points at a renamed landing's old path.
+ */
+async function loadRedirectRules() {
+  try {
+    return await getCachedRedirectRules();
+  } catch (err) {
+    if (!(err instanceof MedusaUnavailableError)) throw err;
+    await connection();
+    console.error(err);
+    return new Map<string, string>();
+  }
+}
+
 /** Catalogue counts and brands for the desktop mega menu; failures never break the shell. */
 async function loadMenuCatalog() {
   try {
@@ -130,6 +146,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     menuCatalog,
     settings,
     storefront,
+    redirects,
   ] = await Promise.all([
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "header" }),
@@ -141,6 +158,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     loadMenuCatalog(),
     getBusinessSettings(),
     getStorefrontSettings(),
+    loadRedirectRules(),
   ]);
   // GA4 id from admin Integrations (#549): no id = no banner and no tag.
   const ga4 = storefront?.analytics?.ga4_measurement_id ?? null;
@@ -160,15 +178,13 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
       ? [{ label: tHeader("builder"), href: href(routes.builder, locale) }]
       : []),
   ];
-  // Redirects stay off this layout. getRedirectRules() uses cache: "no-store", so calling it
-  // here would opt every page out of static rendering (issue 1042). The listing page resolves
-  // a renamed brand landing; this menu matches the handle stored in filter-pages.
   const megaMenus = buildMegaMenus({
     categories,
     tree,
     products: menuCatalog.products,
     brands: menuCatalog.brands,
     filterPages,
+    redirects,
     menuPromos: site.menuPromos,
     helpLinks,
     locale,

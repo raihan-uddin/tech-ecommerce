@@ -339,4 +339,37 @@ describe("buildMegaMenus (issue 878)", () => {
     expect(menus["cam"]!.columns[0]!.heading).toBe("Categories");
     expect(menus["cam"]!.columns[0]!.links.every((l) => l.count === undefined)).toBe(true);
   });
+
+  it("links a renamed category's brand landing at the new path (issue 1050)", () => {
+    const renamed: CategoryRecord[] = [
+      {
+        id: "cam",
+        name: "Security Cameras",
+        handle: "security-cameras",
+        parent_category_id: null,
+        rank: 0,
+      },
+      { id: "ip", name: "IP Camera", handle: "ip-camera", parent_category_id: "cam", rank: 0 },
+    ];
+    const menus = buildMegaMenus({
+      categories: renamed,
+      tree: buildCategoryTree(renamed, "en"),
+      products: [{ categories: [{ id: "ip" }], brand: { handle: "beta" } }],
+      brands: [{ handle: "beta", name: "Beta" }],
+      filterPages: [
+        { category: "cameras", brand: "beta", intro: { en: "Beta cameras", bn: "বিটা" } },
+      ],
+      redirects: [
+        { from_path: "/cameras", to_path: "/security-cameras" },
+        { from_path: "/cameras/beta", to_path: "/security-cameras/beta" },
+      ],
+      menuPromos: [],
+      helpLinks: [],
+      locale: "en",
+      labels,
+    });
+    expect(menus["cam"]!.columns.find((c) => c.heading === "Top brands")?.links).toEqual([
+      { label: "Beta", href: "/security-cameras/beta", count: 1 },
+    ]);
+  });
 });
