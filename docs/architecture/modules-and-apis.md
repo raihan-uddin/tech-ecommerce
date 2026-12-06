@@ -51,18 +51,25 @@
 | Events | `attribute.category.updated` → update Meilisearch `filterableAttributes`; `attribute.product.updated` → batch |
 | Admin UI | route `Catalogue → Attributes`; widgets `product_category.details.after` (facets), `product.details.after` (spec values) |
 
-### 1.3b Page content in `metadata`: admin-engineer · issues 309, 304
+### 1.3b Page content in `metadata`: admin-engineer · issues 309, 304, 303
 Staff-written text for category and product pages. There is **no module**: the values live in the Medusa `metadata` keys the storefront already reads (the `category_content` and `seo_override` modules of data-model.md are still post-launch). One set of rules, `@technova/clients/content-rules` (read side: `safeOgImage`, `specPdfUrl`, the length caps) and `@technova/clients/content` (the strict zod schemas built on them), is used by the storefront readers, the admin routes and the admin widgets.
 
 | Kind | Items |
 |---|---|
 | Keys (category) | `description` (the category's own column, English intro), metadata `name_bn` (Bangla name and page heading), `description_bn`, `note`, `note_bn`, `bottom_heading` and `bottom_text` (`{en,bn}`), `faqs` (`[{q:{en,bn}, a:{en,bn}}]`, at most 12), `seo_title`, `seo_description`, `seo_title_bn`, `seo_description_bn`, `og_image` |
 | Keys (product SEO) | metadata `seo_title`, `seo_description`, `seo_title_bn`, `seo_description_bn`, `og_image`. `seo_noindex` stays on core `POST /admin/products/:id` |
+| Keys (product notes) | metadata `pros`, `cons`, `best_for`, `in_box` (lists of one-line notes, at most 10 of 200 characters), `summary_bn`, `compare_with` (handles of other products that exist, at most 3), `spec_pdf` (https link to a `.pdf`) |
 | Workflows | `update-category-page-content`, `update-product-page-content`: read → update (the product through Medusa's own update workflow; the category through our own step, because Medusa 2.23.1 does not restore category metadata on undo; both emit the usual updated event, so reindex and revalidation follow) → audit entry with before and after of the keys sent. A failed audit write undoes the update |
-| Admin API | `POST /admin/categories/:id/content` (`catalogue.edit`, or `catalogue.edit_content` + `content.publish`; audited `category.content.update`; revalidates `listing` and `category:{handle}`). `POST /admin/products/:id/seo` (`catalogue.edit_content` or `catalogue.edit`; audited `product.seo.update`). Bodies are patches: only the keys sent change, `""` or `[]` removes a key. Strict: unknown keys, HTML tags, text over the caps (title 120, description 320, note 80), an `og_image` that is not https or a site path, a bottom block or FAQ row without both parts in a language → 400 |
+| Admin API | `POST /admin/categories/:id/content` (`catalogue.edit`, or `catalogue.edit_content` + `content.publish`; audited `category.content.update`; revalidates `listing` and `category:{handle}`). `POST /admin/products/:id/seo` and `POST /admin/products/:id/content` (`catalogue.edit_content` or `catalogue.edit`; audited `product.seo.update` / `product.content.update`; an unknown `compare_with` handle → 400). Bodies are patches: only the keys sent change, `""` or `[]` removes a key. Strict: unknown keys, HTML tags, text over the caps (title 120, description 320, note 80), an `og_image` that is not https or a site path, a bottom block or FAQ row without both parts in a language → 400 |
 | Core route | content editors can no longer write `seo_title` / `seo_description` as raw metadata on `POST /admin/products/:id` (only `seo_noindex`, with `content.publish`). `catalogue.edit` can still edit raw metadata in Medusa's own metadata editor; the storefront ignores a value that breaks the rules |
 | Store API | none of our own: the keys are returned by core `GET /store/product-categories` and `GET /store/products` (`fields=…,metadata`) |
-| Admin UI | widget `product_category.details.after` "Category page text" (replaces the note-only widget); widget `product.details.side.after` "Search engines (SEO)" |
+| Admin UI | widget `product_category.details.after` "Category page text" (replaces the note-only widget); widget `product.details.side.after` "Search engines (SEO)"; widget `product.details.after` "Our notes on this product" |
+
+### 1.3c Products overview: admin-engineer · issue 306
+| Kind | Items |
+|---|---|
+| Admin API | `GET /admin/products-overview?tab=&q=&limit=&offset=` (`catalogue.view`) → `{products, count, counts, stock}`. Tabs: `all`, `published`, `draft`, `low_stock`, `out_of_stock`, `missing_seo` (no `seo_title` or no `seo_description`), `missing_content` (no description), `needs_photo` (`needs_photo` flag or no thumbnail), `noindex` (`seo_noindex`). `q` matches name, handle or SKU; `counts` are per tab for that search. Stock states and the two stock tabs only with `stock.view` (403 otherwise). No new storage: `lib/products-overview.ts` reads every product and filters in memory, with the shop's own stock state (`lib/stock-state.ts`) |
+| Admin UI | route `Products → Products overview`: tabs with counts, search, table (product, SKU, stock, to-do badges, status); a row opens Medusa's product page |
 
 ### 1.4 Stock state (no module at launch): backend-engineer · #182, #183
 | Kind | Items |

@@ -226,6 +226,7 @@ export const SELF_AUDITED = [
   "/admin/redirects",
   "/admin/redirects/:id",
   "/admin/products/:id/attributes",
+  "/admin/products/:id/content",
   "/admin/products/:id/seo",
   "/admin/categories/:id/content",
   "/admin/variants/:id/pricing",

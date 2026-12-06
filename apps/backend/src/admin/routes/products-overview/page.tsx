@@ -1,0 +1,222 @@
+import { defineRouteConfig } from "@medusajs/admin-sdk";
+import { Badge, Container, Table, Tabs, Text } from "@medusajs/ui";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Help, NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { useLang, type Text as Pair } from "../../lib/i18n";
+import { usePermissions } from "../../lib/permissions";
+import { apiGet } from "../../lib/sdk";
+
+const PAGE = 50;
+// 13 px links need 4.5:1 (issue 738): this token is 5.2:1 on white.
+const LINK = "text-ui-fg-interactive-hover hover:underline";
+
+type Tab =
+  | "all"
+  | "published"
+  | "draft"
+  | "low_stock"
+  | "out_of_stock"
+  | "missing_seo"
+  | "missing_content"
+  | "needs_photo"
+  | "noindex";
+
+const TABS: { tab: Tab; label: Pair }[] = [
+  { tab: "all", label: { en: "All", bn: "সব" } },
+  { tab: "published", label: { en: "Active", bn: "চালু" } },
+  { tab: "draft", label: { en: "Draft", bn: "খসড়া" } },
+  { tab: "low_stock", label: { en: "Low stock", bn: "স্টক কম" } },
+  { tab: "out_of_stock", label: { en: "Out of stock", bn: "স্টক নেই" } },
+  { tab: "missing_seo", label: { en: "No SEO text", bn: "SEO লেখা নেই" } },
+  { tab: "missing_content", label: { en: "No description", bn: "বিবরণ নেই" } },
+  { tab: "needs_photo", label: { en: "Needs photo", bn: "ছবি দরকার" } },
+  { tab: "noindex", label: { en: "Hidden from Google", bn: "Google থেকে লুকানো" } },
+];
+
+type Row = {
+  id: string;
+  title: string;
+  handle: string;
+  status: string;
+  thumbnail: string | null;
+  skus: string[];
+  missing_seo: boolean;
+  missing_content: boolean;
+  needs_photo: boolean;
+  noindex: boolean;
+  stock_state?: "in" | "low" | "out";
+  low_stock_qty?: number;
+};
+type Response = {
+  products: Row[];
+  count: number;
+  counts: Partial<Record<Tab, number>>;
+  stock: boolean;
+};
+
+const STOCK: Record<
+  NonNullable<Row["stock_state"]>,
+  { color: "green" | "orange" | "red"; label: Pair }
+> = {
+  in: { color: "green", label: { en: "In stock", bn: "স্টকে আছে" } },
+  low: { color: "orange", label: { en: "Low", bn: "কম" } },
+  out: { color: "red", label: { en: "Out", bn: "নেই" } },
+};
+const TODO: { flag: "missing_seo" | "missing_content" | "needs_photo" | "noindex"; label: Pair }[] =
+  [
+    { flag: "missing_content", label: { en: "No description", bn: "বিবরণ নেই" } },
+    { flag: "missing_seo", label: { en: "No SEO text", bn: "SEO লেখা নেই" } },
+    { flag: "needs_photo", label: { en: "Needs photo", bn: "ছবি দরকার" } },
+    { flag: "noindex", label: { en: "Hidden from Google", bn: "Google থেকে লুকানো" } },
+  ];
+
+/**
+ * Products overview (issue 306): the product list with tabs Medusa's own list lacks: stock
+ * state, missing description or SEO text, no photo, hidden from Google. Reading only; a row
+ * opens Medusa's product page, where the widgets edit these things. Needs `catalogue.view`;
+ * stock shows only with `stock.view`.
+ */
+const ProductsOverviewPage = () => {
+  const { t, lang } = useLang();
+  const { can, isLoading } = usePermissions();
+  const [tab, setTab] = useState<Tab>("all");
+  const [search, setSearch] = useState("");
+  const [offset, setOffset] = useState(0);
+  const allowed = can("catalogue.view");
+  const q = useQuery({
+    queryKey: ["products-overview", tab, search, offset],
+    queryFn: () =>
+      apiGet<Response>("/admin/products-overview", { tab, q: search, limit: PAGE, offset }),
+    enabled: allowed,
+    placeholderData: keepPreviousData,
+  });
+
+  if (!isLoading && !allowed) return <NoAccess />;
+  const rows = q.data?.products ?? [];
+  const count = q.data?.count ?? 0;
+  const showStock = q.data?.stock ?? can("stock.view");
+  const tabs = TABS.filter((x) => showStock || !["low_stock", "out_of_stock"].includes(x.tab));
+
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "Products overview", bn: "পণ্যের সারসংক্ষেপ" }}
+        help={{
+          en: "Find products that need work: no description, no SEO text, no photo, or low stock. Click a product to edit it.",
+          bn: "যে পণ্যে কাজ বাকি তা খুঁজুন: বিবরণ নেই, SEO লেখা নেই, ছবি নেই, বা স্টক কম। সম্পাদনা করতে পণ্যে ক্লিক করুন।",
+        }}
+      />
+      <Tabs
+        value={tab}
+        onValueChange={(next) => {
+          setTab(next as Tab);
+          setOffset(0);
+        }}
+      >
+        <Tabs.List className="flex-wrap px-6 pt-3" lang={lang}>
+          {tabs.map(({ tab: value, label }) => (
+            <Tabs.Trigger key={value} value={value}>
+              {t(label)} ({q.data?.counts[value] ?? "…"})
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+      </Tabs>
+      <div className="max-w-sm px-6 py-3">
+        <SearchInput
+          placeholder={t({ en: "Search name, handle or SKU", bn: "নাম, হ্যান্ডেল বা SKU খুঁজুন" })}
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setOffset(0);
+          }}
+        />
+      </div>
+      {q.isError && (
+        <div className="px-6 py-4">
+          <Text size="small" className="text-ui-fg-error" role="alert">
+            {t({
+              en: "The list could not be loaded. Reload the page.",
+              bn: "তালিকা লোড করা যায়নি। পেজটি আবার লোড করুন।",
+            })}
+          </Text>
+        </div>
+      )}
+      {rows.length > 0 && (
+        <Table>
+          <Table.Header>
+            <Table.Row>
+              <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
+              <Table.HeaderCell>SKU</Table.HeaderCell>
+              {showStock && <Table.HeaderCell>{t({ en: "Stock", bn: "স্টক" })}</Table.HeaderCell>}
+              <Table.HeaderCell>{t({ en: "To do", bn: "যা বাকি" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Status", bn: "স্ট্যাটাস" })}</Table.HeaderCell>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {rows.map((r) => (
+              <Table.Row key={r.id}>
+                <Table.Cell className="max-w-80 whitespace-normal">
+                  <Link to={`/products/${r.id}`} className={LINK}>
+                    {r.title}
+                  </Link>
+                </Table.Cell>
+                <Table.Cell>{r.skus.join(", ") || "–"}</Table.Cell>
+                {showStock && (
+                  <Table.Cell>
+                    {r.stock_state && (
+                      <Badge size="2xsmall" color={STOCK[r.stock_state].color}>
+                        {t(STOCK[r.stock_state].label)}
+                        {r.low_stock_qty !== undefined ? ` (${r.low_stock_qty})` : ""}
+                      </Badge>
+                    )}
+                  </Table.Cell>
+                )}
+                <Table.Cell>
+                  <div className="flex flex-wrap gap-1">
+                    {TODO.filter(({ flag }) => r[flag]).map(({ flag, label }) => (
+                      <Badge key={flag} size="2xsmall" color="orange">
+                        {t(label)}
+                      </Badge>
+                    ))}
+                  </div>
+                </Table.Cell>
+                <Table.Cell>
+                  <Badge size="2xsmall" color={r.status === "published" ? "green" : "grey"}>
+                    {r.status === "published"
+                      ? t({ en: "Active", bn: "চালু" })
+                      : r.status === "draft"
+                        ? t({ en: "Draft", bn: "খসড়া" })
+                        : r.status}
+                  </Badge>
+                </Table.Cell>
+              </Table.Row>
+            ))}
+          </Table.Body>
+        </Table>
+      )}
+      {q.data && rows.length === 0 && (
+        <div className="px-6 py-4">
+          <Help en="No products match." bn="কোনো পণ্য মেলেনি।" />
+        </div>
+      )}
+      {count > PAGE && (
+        <Table.Pagination
+          count={count}
+          pageSize={PAGE}
+          pageIndex={offset / PAGE}
+          pageCount={Math.ceil(count / PAGE)}
+          canPreviousPage={offset > 0}
+          canNextPage={offset + PAGE < count}
+          previousPage={() => setOffset(offset - PAGE)}
+          nextPage={() => setOffset(offset + PAGE)}
+        />
+      )}
+    </Container>
+  );
+};
+
+export const config = defineRouteConfig({ label: "Products overview", nested: "/products" });
+
+export default ProductsOverviewPage;

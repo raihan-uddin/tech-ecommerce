@@ -21,8 +21,8 @@ export function TextField({
   label: Pair;
   value: string;
   onChange: (value: string) => void;
-  /** Hard limit: the server refuses more. */
-  max: number;
+  /** Hard limit: the server refuses more. Without one there is no counter. */
+  max?: number;
   /** Softer mark (what a search result shows); the counter warns past it. */
   shown?: number;
   /** A number makes it a multi-line box. */
@@ -36,7 +36,11 @@ export function TextField({
   const { t } = useLang();
   const length = value.trim().length;
   const tone =
-    length > max ? "text-ui-fg-error" : shown && length > shown ? "text-ui-tag-orange-text" : "";
+    max && length > max
+      ? "text-ui-fg-error"
+      : shown && length > shown
+        ? "text-ui-tag-orange-text"
+        : "";
   const props = {
     id,
     value,
@@ -50,9 +54,11 @@ export function TextField({
     <div className="flex flex-col gap-y-1">
       <div className="flex justify-between gap-x-2">
         <Label htmlFor={id}>{t(label)}</Label>
-        <Text size="xsmall" className={tone || "text-ui-fg-muted"}>
-          {length}/{shown ?? max}
-        </Text>
+        {max && (
+          <Text size="xsmall" className={tone || "text-ui-fg-muted"}>
+            {length}/{shown ?? max}
+          </Text>
+        )}
       </div>
       {rows ? (
         <Textarea {...props} rows={rows} onChange={(e) => onChange(e.target.value)} />

@@ -2,12 +2,13 @@ import {
   categoryContentSchema,
   CONTENT_LIMITS,
   CONTENT_MESSAGES,
+  productContentSchema,
   productSeoSchema,
 } from "@technova/clients/content";
 import type { Text } from "./i18n";
 import { issueText, type Issue } from "./settings";
 
-// Form ↔ API conversion for the page-content widgets (issues 309, 304): the metadata keys the
+// Form ↔ API conversion for the page-content widgets (issues 309, 304, 303): the metadata keys the
 // storefront reads. The forms are checked with the schemas the server uses on save
 // (`@technova/clients/content`), so a widget refuses what the server would refuse.
 
@@ -88,6 +89,46 @@ export function categoryFormFrom(category: {
   };
 }
 
+// --- Product page notes ---
+
+export const PRODUCT_LIST_KEYS = ["pros", "cons", "best_for", "in_box", "compare_with"] as const;
+type ListKey = (typeof PRODUCT_LIST_KEYS)[number];
+/** The form holds each list as text, one entry per line. */
+export type ProductContentForm = Record<ListKey, string> & { summary_bn: string; spec_pdf: string };
+
+/** One entry per line; blank lines are not entries. */
+export const linesOf = (text: string) =>
+  text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+export function productContentFormFrom(metadata: Meta): ProductContentForm {
+  const m = metadata ?? {};
+  const lines = (v: unknown) =>
+    (Array.isArray(v) ? v : []).filter((x) => typeof x === "string").join("\n");
+  return {
+    ...(Object.fromEntries(PRODUCT_LIST_KEYS.map((k) => [k, lines(m[k])])) as Record<
+      ListKey,
+      string
+    >),
+    summary_bn: str(m.summary_bn),
+    spec_pdf: str(m.spec_pdf),
+  };
+}
+
+/** What a product notes save sends: changed keys only, the lists as arrays. */
+export function productContentPatch(saved: ProductContentForm, form: ProductContentForm) {
+  const send = (f: ProductContentForm) => ({
+    ...f,
+    ...(Object.fromEntries(PRODUCT_LIST_KEYS.map((k) => [k, linesOf(f[k])])) as Record<
+      ListKey,
+      string[]
+    >),
+  });
+  return changedKeys(send(saved), send(form));
+}
+
 // --- Patches and errors ---
 
 /** The keys of `form` that differ from what is saved; null when nothing changed. */
@@ -142,7 +183,11 @@ const MESSAGES: Record<string, Text> = {
   },
 };
 
-const SCHEMAS = { category: categoryContentSchema, product_seo: productSeoSchema } as const;
+const SCHEMAS = {
+  category: categoryContentSchema,
+  product_seo: productSeoSchema,
+  product_content: productContentSchema,
+} as const;
 
 /** Field path ("seo_title", "faqs.0.a.en") → message, for a patch the server would refuse. */
 export function contentErrors(kind: keyof typeof SCHEMAS, patch: unknown): Record<string, Text> {
