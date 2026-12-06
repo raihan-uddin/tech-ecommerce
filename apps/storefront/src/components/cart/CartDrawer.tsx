@@ -20,6 +20,7 @@ import { routes } from "../../lib/routes.ts";
 import { CartLineControls, CartLineRemove } from "./CartLineControls.tsx";
 import { CheckoutLink } from "./CartPending.tsx";
 import { CartThumb } from "./CartThumb.tsx";
+import { FreeDeliveryStrip } from "./FreeDeliveryStrip.tsx";
 
 const titleLink =
   "text-body font-medium text-fg-primary hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring max-lg:flex max-lg:min-h-11 max-lg:items-center";
@@ -62,10 +63,10 @@ function UndoCartButton({
 }
 
 /**
- * Cart drawer after an add (F-15 252:45155; #200, #763, #910, #901): 440 px wide, 72 px header,
- * 24 px padding, 72 px thumbnails, top-right trash, compact stepper, Checkout (accent) + View Cart
- * footer, and the dark bottom-left "Added to cart" toast with a real Undo. Figma's free-delivery
- * strip is not built yet (follow-up to #964).
+ * Cart drawer after an add (F-15 252:45155; #200, #763, #910, #901, #1028): 440 px wide, 72 px
+ * header, optional 62 px free-delivery progress strip (252:45166) when `freeOver` is set, 24 px
+ * padding, 72 px thumbnails, top-right trash, compact stepper, Checkout (accent) + View Cart
+ * footer, and the dark bottom-left "Added to cart" toast with a real Undo.
  * Needs the "cart" messages in a NextIntlClientProvider.
  */
 export function CartDrawer({ state }: { state: AddToCartState }) {
@@ -86,7 +87,7 @@ export function CartDrawer({ state }: { state: AddToCartState }) {
  * NextIntlClientProvider with the "cart" messages). It shows the newest add: an answer that arrives
  * out of order (`at` older than the one shown) is ignored.
  */
-export function CartDrawerHost() {
+export function CartDrawerHost({ freeOver = null }: { freeOver?: number | null }) {
   const t = useTranslations("cart");
   const locale = useLocale();
   const toast = useOptionalToast();
@@ -149,6 +150,19 @@ export function CartDrawerHost() {
       onClose={close}
       title={t("drawerTitle", { n: cart.count })}
       closeLabel={t("close")}
+      banner={
+        cart.items.length ? (
+          <FreeDeliveryStrip
+            subtotal={cart.subtotal}
+            freeOver={freeOver}
+            labels={{
+              remaining: (amount) => t("freeDeliveryRemaining", { amount }),
+              unlocked: t("freeDeliveryUnlocked"),
+              progressLabel: t("freeDeliveryProgress"),
+            }}
+          />
+        ) : undefined
+      }
       footer={
         <div className="flex flex-col gap-3">
           {cart.items.length ? (

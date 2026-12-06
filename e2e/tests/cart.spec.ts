@@ -58,15 +58,17 @@ test("drawer: Added line, linked title, stepper, remove, Continue shopping", asy
     "href",
     "/checkout",
   );
-  // No free-delivery progress strip yet (not built; follow-up to #964), and no extra "Continue
+  // Free-delivery strip (issue 1028) is unlocked at ৳6,400 (>= ৳5,000), and no extra "Continue
   // Shopping" button in the non-empty footer (#910).
-  await expect(drawer.getByTestId("free-delivery-strip")).toHaveCount(0);
-  await expect(drawer.getByText(/free delivery/i)).toHaveCount(0);
+  await expect(drawer.getByTestId("free-delivery-strip")).toContainText(
+    "You've unlocked FREE delivery!",
+  );
   await expect(drawer.getByRole("button", { name: "Continue Shopping" })).toHaveCount(0);
   await expect(drawer.getByText("Added to your cart")).toHaveCount(0);
 
   await drawer.getByRole("button", { name: /^Remove / }).click();
   await expect(drawer.getByText("Your cart is empty")).toBeVisible();
+  await expect(drawer.getByTestId("free-delivery-strip")).toHaveCount(0);
   await expect(drawer.getByRole("link", { name: /^Checkout/ })).toHaveCount(0);
   await drawer.getByRole("button", { name: "Continue Shopping" }).click();
   await expect(drawer).toBeHidden();
@@ -313,13 +315,16 @@ test("cart page shows desktop steps / mobile M07 bar, Request Quotation link, an
     await expect(sticky).toBeVisible();
     const stickyBox = await sticky.boundingBox();
     expect(Math.round(stickyBox?.height ?? 0)).toBe(84);
-    // No free-delivery progress strip yet (not built; follow-up to #964).
-    await expect(page.getByTestId("free-delivery-strip")).toHaveCount(0);
+    // Phone cart M07 shows the free-delivery progress strip (issue 1028), below ৳5,000 here.
+    await expect(page.getByTestId("free-delivery-strip")).toContainText(
+      "Add ৳1,800 more for FREE delivery",
+    );
     // "Order Summary" stays a heading for screen readers.
     await expect(page.getByRole("heading", { name: "Order Summary", level: 2 })).toHaveCount(1);
   } else {
     const steps = page.getByRole("navigation", { name: "Checkout steps" }).getByRole("listitem");
     await expect(steps).toHaveCount(4);
+    await expect(page.getByTestId("free-delivery-strip")).toBeHidden();
   }
   // Below storefront.delivery.free_over (৳5,000 in mock): "Calculated at checkout".
   await expect(page.getByText("Calculated at checkout")).toBeVisible();
@@ -328,6 +333,11 @@ test("cart page shows desktop steps / mobile M07 bar, Request Quotation link, an
   // At or above it: checkout waives the fee (#964), so the row says FREE.
   await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
   await page.goto("/cart");
+  if (isMobile) {
+    await expect(page.getByTestId("free-delivery-strip")).toContainText(
+      "You've unlocked FREE delivery!",
+    );
+  }
   await expect(page.getByText("FREE", { exact: true })).toBeVisible();
   await expect(page.getByText("Calculated at checkout")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Request Quotation (B2B)" })).toHaveAttribute(
@@ -473,3 +483,67 @@ test("several quick adds: one drawer with the whole cart, Close works, one Added
   await expect(page.getByRole("dialog")).toHaveCount(0);
   if (!isMobile) await expect(page.getByTestId("toast")).toHaveCount(1);
 });
+
+for (const c of [
+  {
+    prefix: "",
+    addLabel: "Add to Cart",
+    incLabel: "Increase quantity",
+    decLabel: "Decrease quantity",
+    below: "Add ৳1,800 more for FREE delivery",
+    unlocked: "You've unlocked FREE delivery!",
+    progressLabel: "Free delivery progress",
+  },
+  {
+    prefix: "/bn",
+    addLabel: "কার্টে যোগ করুন",
+    incLabel: "পরিমাণ বাড়ান",
+    decLabel: "পরিমাণ কমান",
+    below: "ফ্রি ডেলিভারির জন্য আরও ৳1,800 যোগ করুন",
+    unlocked: "আপনি ফ্রি ডেলিভারি পেয়ে গেছেন!",
+    progressLabel: "ফ্রি ডেলিভারির অগ্রগতি",
+  },
+]) {
+  test(`${c.prefix || "/"} free-delivery strip: below, live quantity change to unlocked and back, phone cart (issue 1028)`, async ({
+    page,
+    isMobile,
+  }) => {
+    const drawer = await addFromProductPage(
+      page,
+      `${c.prefix}/hikvision-ipc2102-4mp`,
+      isMobile,
+      c.addLabel,
+    );
+    const strip = drawer.getByTestId("free-delivery-strip");
+    await expect(strip).toBeVisible();
+    await expect(strip).toContainText(c.below);
+    const bar = strip.getByRole("progressbar", { name: c.progressLabel });
+    await expect(bar).toHaveAttribute("aria-valuenow", "3200");
+    await expect(bar).toHaveAttribute("aria-valuemax", "5000");
+
+    // Live update on + in drawer: 2 × ৳3,200 = ৳6,400 >= ৳5,000 -> unlocked.
+    await drawer.getByRole("button", { name: c.incLabel }).click();
+    await expect(strip).toContainText(c.unlocked);
+    await expect(bar).toHaveAttribute("aria-valuenow", "5000");
+
+    // Live update on - in drawer: back to ৳3,200 -> below threshold.
+    await drawer.getByRole("button", { name: c.decLabel }).click();
+    await expect(strip).toContainText(c.below);
+    await expect(bar).toHaveAttribute("aria-valuenow", "3200");
+
+    // Cart page: phone cart shows the strip and updates on quantity change; desktop hides it.
+    await page.goto(`${c.prefix}/cart`);
+    const cartStrip = page.getByTestId("free-delivery-strip");
+    if (isMobile) {
+      await expect(cartStrip).toBeVisible();
+      await expect(cartStrip).toContainText(c.below);
+      const cartBar = cartStrip.getByRole("progressbar", { name: c.progressLabel });
+      await expect(cartBar).toHaveAttribute("aria-valuenow", "3200");
+      await page.getByTestId("cart-line").getByRole("button", { name: c.incLabel }).click();
+      await expect(cartStrip).toContainText(c.unlocked);
+      await expect(cartBar).toHaveAttribute("aria-valuenow", "5000");
+    } else {
+      await expect(cartStrip).toBeHidden();
+    }
+  });
+}
