@@ -1,6 +1,36 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 6 Dec 2026, evening. Read this first in any new session. **Start with §0-pm**, then §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+**Last updated:** 6 Dec 2026, night. Read this first in any new session. **Start with §0-night**, then §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+
+## 0-night. Update, 6 Dec 2026 (night)
+
+**Merged since §0-pm (about 20 more; 6 Dec total is over 60):**
+- Storefront: #1038 desktop photo viewer fits at 1440x900 (#1041); #849 variant switching (#1047), with chips that write `#variant=<id>` (a URL hash GA4 ignores; `?variant=` deep links still work) and lock while Add to Cart is pending (#1060); #1044 a Division picked before hydration is kept (#1045); #952 flaky e2e fixed at the root (#1043); #947 card focus ring (#1033); #904 product content cards shown only with data (#1052); #981 full-screen phone search overlay (#1053); #979 search sub-category tabs, any `?category=` (#1056); #969 facet display `chip` for Lens (#1055); #167 **price list page** (#1061); #138 **hero B and C** switchable in Theme & layout (#1063).
+- Backend and admin: #1026 index former price and needs_photo from Medusa's calculated prices (#1030); #852 slug-change 301s, one hop, lowercase (#1040) and their follow-ups (#1048); renamed landings stay in the sitemap and mega menu via a cached redirect read (#1057); #941/#945 footer about text and payment marks derived from the real "Show at checkout" switches (#1054); **admin content widgets** (#1062, #1064): category page text, product SEO, product notes and a Products overview page.
+- SEO: separate Bangla sitemap, Twitter cards, metadata overrides, head snapshots, one BreadcrumbList helper, default share image on every page (#1051).
+- Ops: **CI guardrail** `tools/guardrails/check-test-switches.sh` fails a PR that reads any `E2E_*` variable in app or package source, next.config, turbo.json or infra (#1059); TMEBD seed no longer promises "7-day replacement" (#1058, matches the approved Terms: no refunds, case by case, manufacturer warranty).
+- Open at handover: Grok's #1065 (message-key parity test, every sort), #1066 (load more in the URL: the lead made its server action rebuild filters on the server; it used to trust the request), #1067 (WhatsApp greeting per language, Clear history). They merge when green.
+
+**Admin content keys (one source of truth).** Validation lives in `packages/clients/src/content-rules.ts` and `content.ts`; the storefront readers import the same rules, and a contract test checks that whatever the admin accepts is shown.
+- Category (widget "Category page text", `POST /admin/categories/:id/content`, audited `category.content.update`): `name_bn`, the category description and `description_bn`, `note`/`note_bn`, `bottom_heading`/`bottom_text`, `faqs`, `seo_title`/`seo_description` (+ `_bn`), `og_image`. Not in the widget yet: `price_list_answer`/`_bn` (#1082).
+- Product SEO (`POST /admin/products/:id/seo`) and product notes (`POST /admin/products/:id/content`): `seo_*`, `og_image`, `pros`, `cons`, `best_for`, `in_box`, `summary_bn`, `compare_with` (existing handles only), `spec_pdf` (https .pdf only). Writers may edit product SEO (role matrix). Raw `seo_*` writes through core `POST /admin/products/:id` are refused.
+- Products overview (Products → Products overview): tabs for no SEO text, no description, needs photo, hidden from Google, low or out of stock. It reads all products in memory; measure it on staging (#1076).
+
+**Hero B/C (#138):** Admin → Settings → Theme & layout → "Home page hero" (a/b/c, default a; publish needs theme.edit + theme.publish, audited). Only the selected variant's client code ships. Hero C's Quick quote waits for the Package Builder (P2), so hero C shows hero A's content in the story layout. Figma's scene photos were not used (licence unknown); TMEBD can supply a showroom or installation photo. #1068: remove the unused `theme.hero` from client.json.
+
+**Owner decisions and rules, 6 Dec night:**
+- **Models: mix by task** again (owner): opus for security and hard bugs, fable for features, sonnet for tests, QA and close-out, haiku for mechanical work. This replaces "Agents use Fable" below.
+- **Agents may be started when the owner asks**; otherwise the lead reviews and fixes itself.
+- **Process kills:** every agent brief says to stop only its own processes, by PID or its own ports. Never `pkill`/`killall` by pattern, `-P` or `-u`: at 17:13 an agent's `pkill -f "next start" -u $USER -P 1` killed 54 owner processes (Docker Desktop with the medbox and lioncinema containers, the demo, MCP servers). Don't restart Docker or other shared services without the owner's OK.
+- **Closing issues:** only when every acceptance checkbox is verified (tick it in the issue). A milestone audit that closed 42 old sprint issues on "the main file exists" was reversed (40 reopened); S0–S8 percentages are honest again.
+- **Amex mark:** moot for now: footer marks follow the real payment switches, and SSLCOMMERZ is off. Decide when it is switched on.
+- Stale remote branches: all 29 deleted (merged or superseded); the repo has only `main` plus open PR branches. Git history (incl. the old ERP export, commit 3829e06) is unchanged: keep, make private or purge is still the owner's call.
+
+**Open questions for the owner:** outlet stock exact counts on the product page (#906); sign-in options (OTP needs an SMS gateway; social login; passkey; #920); keep the cart cross-sell row on phones; footer app badges (no app); a showroom photo for hero B.
+
+**Local machine state (6 Dec night):** Docker Desktop running (technova Postgres, Redis and Meilisearch healthy; medbox and lioncinema up). The demo runs from `.claude/worktrees/demo` (built 4 Dec morning, so it does not show today's work): storefront :3200, backend and admin :9200, photos :9300. To stop it, kill those three PIDs (`lsof -ti tcp:3200`, etc.), never by pattern. Rebuild the demo from current main after launch work settles.
+
+**In flight:** Grok on the S1/S2 close-out (verify each checkbox, build small gaps, split big ones: #1069–#1081 came from it); Antigravity on #906 (delivery card: real fees, Dhaka/outside zone switch, free-delivery line; no express or dates; outlet stock waits for the owner). Next small tasks: #1068, #1082. After launch: #1075 (price list Figma polish), #1070 (flash deals, packages, blog pages), P4 admin issues.
 
 ## 0-pm. Update, 6 Dec 2026 (afternoon and evening)
 
@@ -11,14 +41,14 @@
 - Cart and checkout: #1019 (free delivery, see below), #1036 (drawer and phone-cart free-delivery strip), #1025 (cart row "Goes well with your cart": left column like Figma 198:6827, noindex excluded, one cached query per cart category, Suspense), #1031 (request form focus).
 - Other: #1020 (consent decline clears `tn_recent`), #1027 (/bn prefetch loop: `experimental.optimisticRouting: false` in next.config, a Next.js 16.5 bug), #1032 (hero photo 160 px between lg and xl), #1022 (store locator `/stores` and showroom page, one showroom from business settings, no map), plus handover docs.
 
-**Price list page (#167, PR open):** `/price-list/{category handle}` and `/bn/…` for every category or sub-category with a priced product (404 otherwise), listed in `/sitemaps/price-lists.xml` and the Bangla sitemap. Table cheapest first, 20 rows a page, `?page=n` self-canonical; a chip (`?brand=` or `?attr_…=`) makes the page noindex. The page is rendered per request, so the month in the H1 is always the current Dhaka month. Quick answer = min / median / max of priced in-stock products, or the shop's own text in category metadata `price_list_answer` / `price_list_answer_bn` (plain text). The FAQ is the category's `faqs`. Left out as unbacked: the "Checked by …" line, a time of day on the stamp, price-band chips and "Best for …" picks (the picks are lowest prices only). Spec chips need the search index; brand chips work without it.
+**Price list page (#167, merged in PR 1061):** `/price-list/{category handle}` and `/bn/…` for every category or sub-category with a priced product (404 otherwise), listed in `/sitemaps/price-lists.xml` and the Bangla sitemap. Table cheapest first, 20 rows a page, `?page=n` self-canonical; a chip (`?brand=` or `?attr_…=`) makes the page noindex. The page is rendered per request, so the month in the H1 is always the current Dhaka month. Quick answer = min / median / max of priced in-stock products, or the shop's own text in category metadata `price_list_answer` / `price_list_answer_bn` (plain text). The FAQ is the category's `faqs`. Left out as unbacked: the "Checked by …" line, a time of day on the stamp, price-band chips and "Best for …" picks (the picks are lowest prices only). Spec chips need the search index; brand chips work without it.
 
 **After deploy, in this order:** `search:reindex` (the index document gained `discontinued`, `key_specs`, `warranty_months`, `variant_id`, `has_options`, `compare_at`, `needs_photo`; old documents render as before until then; time the first full reindex on staging), then enter the free-delivery amount in admin. Production must set `MEILISEARCH_HOST` and `MEILISEARCH_SEARCH_KEY` (deploy runbook). A sale that starts or ends by date reaches listing cards at the nightly reindex (03:00 Dhaka); product page and checkout are always current.
 
 **Owner decisions, 6 Dec:**
 - **One source of truth.** The owner rejected keeping a value in two places (free delivery was first stored as a setting *and* a price rule). Design so the shop's promise is derived from what checkout actually does. The same rule made #1030 use Medusa's own price calculation.
 - Free delivery is optional and configurable; nothing is seeded for any client.
-- **Agents use Fable** (owner, 6 Dec: "use fable5"), for building and reviewing.
+- ~~Agents use Fable~~ (superseded the same night: mix by task, see §0-night).
 - **Figma fix, F-15 free-delivery strip:** background, text and bar were all `status/success`, so only the emoji showed. Figma now has a **"Free-delivery strip" component** (node 357:24037, beside F-15) with states **Progress** ("Just ৳1,800 more and delivery is FREE") and **Unlocked** ("🎉 You've unlocked FREE delivery!"); F-15 uses the Unlocked instance. Tints sit on separate layers with layer opacity, because a variable-bound paint's opacity is dropped inside instances.
 - The lead (not Grok) fixed Grok's #1022 and #1025 after review, on the owner's request.
 
@@ -26,7 +56,7 @@
 
 **Follow-ups:** #1038 (desktop photo viewer scrolls at 1440x900; arrow keys only on the photo row: lead agent working), #858 (native Bangla check now also covers the free-delivery line and three store-locator labels), #981 (real iPhone: also the full-screen viewer's safe area).
 
-**In flight (6 Dec evening):**
+**In flight (6 Dec evening; superseded by §0-night):**
 - Lead agent: #1038.
 - Antigravity (briefs relayed by the owner): #852 part 1 (automatic 301 on slug change, one hop, lowercase). Ports 3195/9195.
 - Grok: #952 (flaky e2e: address book, checkout double click, category mobile sheet; root causes, not timeouts). Ports 3110/9110.
