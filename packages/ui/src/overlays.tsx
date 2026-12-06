@@ -30,6 +30,12 @@ interface DialogBaseProps {
    * bold title.
    */
   size?: "md" | "lg";
+  /**
+   * Modal only: below md the dialog fills the screen (inside the safe area) with no padding
+   * around its content, which is centred under the header. For the photo viewer. md and up are
+   * as without it.
+   */
+  fullscreen?: boolean;
   className?: string;
 }
 
@@ -44,6 +50,7 @@ function Header({
   onClose,
   large = false,
   drawer = false,
+  className,
 }: {
   titleId: string;
   title: ReactNode;
@@ -53,10 +60,15 @@ function Header({
   large?: boolean;
   /** The drawer's header (F-15 252:45155): 24 px title and a 28 px close box with a 44 px hit area. */
   drawer?: boolean;
+  className?: string | undefined;
 }) {
   return (
     <div
-      className={cx("flex justify-between gap-4", large || drawer ? "items-center" : "items-start")}
+      className={cx(
+        "flex justify-between gap-4",
+        large || drawer ? "items-center" : "items-start",
+        className,
+      )}
     >
       <h2
         id={titleId}
@@ -100,6 +112,7 @@ export function Modal({
   dismissOnBackdrop = true,
   header,
   size = "md",
+  fullscreen = false,
   className,
 }: DialogBaseProps) {
   const panel = useRef<HTMLDivElement>(null);
@@ -124,8 +137,10 @@ export function Modal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cx(
-          "relative flex max-h-9/10 w-full flex-col gap-4 overflow-y-auto bg-surface-card p-5 shadow-overlay outline-none",
-          "rounded-t-modal md:p-7",
+          "relative flex w-full flex-col gap-4 overflow-y-auto bg-surface-card p-5 shadow-overlay outline-none md:p-7",
+          fullscreen
+            ? "max-md:h-full max-md:p-0 max-md:pt-[env(safe-area-inset-top)] max-md:pr-[env(safe-area-inset-right)] max-md:pb-[env(safe-area-inset-bottom)] max-md:pl-[env(safe-area-inset-left)] md:max-h-9/10"
+            : "max-h-9/10 rounded-t-modal",
           size === "lg" ? "md:max-w-140 md:rounded-3xl" : "md:max-w-120 md:rounded-modal",
           className,
         )}
@@ -139,9 +154,14 @@ export function Modal({
             closeLabel={closeLabel}
             onClose={onClose}
             large={size === "lg"}
+            className={
+              fullscreen ? "max-md:items-center max-md:py-2 max-md:pr-2 max-md:pl-4" : undefined
+            }
           />
         )}
-        <div className="text-body text-fg-secondary">{children}</div>
+        <div className={cx("text-body text-fg-secondary", fullscreen && "max-md:my-auto")}>
+          {children}
+        </div>
         {footer ? <div className="flex flex-wrap justify-end gap-2.5">{footer}</div> : null}
       </div>
     </div>,

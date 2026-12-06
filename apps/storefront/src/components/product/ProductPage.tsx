@@ -383,6 +383,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
               close: t("close"),
               previous: t("previousPhoto"),
               next: t("nextPhoto"),
+              counts: p.images.map((_, i) =>
+                t("photoCount", { n: String(i + 1), total: String(total) }),
+              ),
             }}
           />
         ) : (
