@@ -58,7 +58,7 @@ import { AddToCart } from "./AddToCart.tsx";
 import { Gallery } from "./Gallery.tsx";
 import { Share } from "./Share.tsx";
 import { STAGE } from "./stage.ts";
-import type { StickyProduct } from "./StickyBuyBar.tsx";
+import { StickyAnchor, type StickyProduct } from "./StickyBuyBar.tsx";
 import { TrackRecentView } from "./TrackRecentView.tsx";
 
 // Product page /{handle} (technical-seo-spec §2; T-03 198:3333, M06 30:14923 / M26 137:1542).
@@ -439,8 +439,31 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           {features("hidden flex-col gap-1.5 lg:flex")}
 
           {p.price === null ? (
-            // Call for price: no amount and no Add to cart (ADR 0008 §4).
-            <div className="flex flex-col gap-3 rounded-card border border-line-strong bg-surface-page p-4 md:max-lg:col-start-2 md:max-lg:row-start-3">
+            // Call for price: no amount and no Add to cart (ADR 0008 §4). When not out of stock,
+            // the sticky bar mirrors the call action once this box scrolls away (issue 906).
+            <StickyAnchor
+              product={sticky}
+              className="flex flex-col gap-3 rounded-card border border-line-strong bg-surface-page p-4 md:max-lg:col-start-2 md:max-lg:row-start-3"
+              bar={
+                out ? undefined : (
+                  <>
+                    <span className="shrink-0 text-price text-fg-primary">
+                      {tProduct("callForPrice")}
+                    </span>
+                    {hotline ? (
+                      <ButtonLink
+                        href={`tel:${hotline.replace(/[^\d+]/g, "")}`}
+                        variant="accent"
+                        icon={<IconPhone size={18} />}
+                        className="tap-target shrink-0"
+                      >
+                        {t("call", { phone: hotline })}
+                      </ButtonLink>
+                    ) : null}
+                  </>
+                )
+              }
+            >
               <p className="text-h4 text-fg-primary">{tProduct("callForPrice")}</p>
               <p className="text-body text-fg-secondary">{t("callForPriceNote")}</p>
               {hotline ? (
@@ -453,7 +476,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   {t("call", { phone: hotline })}
                 </ButtonLink>
               ) : null}
-            </div>
+            </StickyAnchor>
           ) : (
             <>
               {/* Phone: its own price card (TM-03 198:10994). Tablet: the price alone (255:33050). */}
@@ -549,8 +572,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 sticky={sticky}
                 cartHref={href(routes.cart, locale)}
                 stickyPrice={
-                  <span className="flex flex-col">
-                    <span className="text-h4 text-brand-accent-text tabular-nums">
+                  <span className="flex items-baseline gap-1.5">
+                    <span className="text-price text-brand-accent-text tabular-nums">
                       {formatPrice(p.price)}
                     </span>
                     {priceUnit}
@@ -580,7 +603,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 request={demand.request}
                 sticky={sticky}
                 status={stockLabel}
-                {...(p.price !== null ? { price: formatPrice(p.price) } : {})}
+                {...(p.price !== null ? { price: formatPrice(p.price), priceUnit } : {})}
                 product={{
                   ...requested,
                   ...(p.price !== null
