@@ -51,7 +51,8 @@
     "aboutMore": "Read more about us",
     "faqTitle": "Frequently asked questions",
     "faqMore": "View all FAQs",
-    "whatsappLabel": "Chat with us on WhatsApp"
+    "whatsappLabel": "Chat with us on WhatsApp",
+    "whatsappText": "Hello, I have a question."
   },
   "header": {
     "search": "Search products",
@@ -490,6 +491,7 @@
     "emptyText": "Looks like you haven't added anything yet. Explore our cameras, recorders and accessories.",
     "startShopping": "Start Shopping",
     "recentlyViewed": "Recently Viewed",
+    "clearHistory": "Clear history",
     "goesWell": "Goes well with your cart",
     "error": "Could not update your cart. Please try again.",
     "stock": "Not enough stock for that quantity. Lower it or call us.",

@@ -35,6 +35,19 @@ export function clearRecentCookie(secure: boolean): string {
   return `${RECENT_COOKIE}=; Path=/; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=0`;
 }
 
+/** Clear history (issue 141): expire the cookie and hide the row. */
+export function clearHistoryResult(secure: boolean): { cookie: string; visible: false } {
+  return { cookie: clearRecentCookie(secure), visible: false };
+}
+
+/**
+ * The row is rendered only when products were found. A first-time visitor has none, so the page
+ * does not reserve height for an empty row.
+ */
+export function showRecentRow(count: number): boolean {
+  return count > 0;
+}
+
 /**
  * The `document.cookie` assignment after a product view: the list with `id` first when the
  * visitor accepted cookies, otherwise the cookie's removal. `Secure` on https.

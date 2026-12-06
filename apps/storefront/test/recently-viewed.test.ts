@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  clearHistoryResult,
   clearRecentCookie,
   parseRecentIds,
   pushRecentId,
   recentCookie,
+  showRecentRow,
 } from "../src/lib/recently-viewed.ts";
 
 describe("recently-viewed cookie helpers", () => {
@@ -45,6 +47,21 @@ describe("recently-viewed cookie helpers", () => {
     expect(recentCookie(undefined, "prod_2", false, true)).toBe(
       "tn_recent=; Path=/; SameSite=Lax; Secure; Max-Age=0",
     );
+  });
+
+  it("clear history expires the cookie and hides the row (issue 141)", () => {
+    expect(clearHistoryResult(false)).toEqual({
+      cookie: "tn_recent=; Path=/; SameSite=Lax; Max-Age=0",
+      visible: false,
+    });
+    expect(clearHistoryResult(true).cookie).toBe(
+      "tn_recent=; Path=/; SameSite=Lax; Secure; Max-Age=0",
+    );
+  });
+
+  it("the row is hidden for a first-time visitor and shown only when products exist (issue 141)", () => {
+    expect(showRecentRow(0)).toBe(false);
+    expect(showRecentRow(2)).toBe(true);
   });
 
   it("clearRecentCookie expires tn_recent on http and https", () => {

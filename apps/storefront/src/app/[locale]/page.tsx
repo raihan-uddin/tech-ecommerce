@@ -582,7 +582,11 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         }
       />
 
-      <WhatsAppFloat phone={settings?.whatsapp} label={t("whatsappLabel")} />
+      <WhatsAppFloat
+        phone={settings?.whatsapp}
+        label={t("whatsappLabel")}
+        text={t("whatsappText")}
+      />
     </main>
   );
 }

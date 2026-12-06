@@ -1,6 +1,6 @@
 import { cx } from "@technova/ui";
 import { IconChat } from "@technova/ui/icons";
-import { whatsappHref } from "../../lib/home-sections.ts";
+import { whatsappFloatHref } from "../../lib/home-sections.ts";
 
 /**
  * Floating WhatsApp button (T-01 198:387, issue 883): round green button pinned bottom-right
@@ -10,11 +10,14 @@ import { whatsappHref } from "../../lib/home-sections.ts";
 export function WhatsAppFloat({
   phone,
   label,
+  text,
 }: {
   phone: string | undefined | null;
   label: string;
+  /** Prefilled chat message. Encoded into the wa.me link. No message, no button. */
+  text: string;
 }) {
-  const url = whatsappHref(phone);
+  const url = whatsappFloatHref(phone, text);
   if (!url) return null;
   return (
     <a
