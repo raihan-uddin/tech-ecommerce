@@ -154,10 +154,28 @@ export const products = Array.from({ length: 37 }, (_, i) => {
     // i = 10 has no stock_state (the backend's lookup failed): unknown, not out of stock.
     ...(i === 10 ? {} : { stock_state: stock === 0 ? "out" : stock <= 3 ? "low" : "in" }),
     ...(stock > 0 && stock <= 3 ? { low_stock_qty: stock } : {}),
+    // The options of the one product with several variants (i = 34, issue 849).
+    ...(i === 34
+      ? {
+          options: [
+            { id: "opt_disk", title: "Hard disk", values: [{ value: "None" }, { value: "2 TB" }] },
+            { id: "opt_colour", title: "Colour", values: [{ value: "Black" }, { value: "White" }] },
+          ],
+        }
+      : {}),
     variants: [
       {
         id: `variant_${i}`,
         sku: `SKU-${1000 + i}`,
+        ...(i === 34
+          ? {
+              stock_state: "in",
+              options: [
+                { option_id: "opt_disk", value: "None" },
+                { option_id: "opt_colour", value: "Black" },
+              ],
+            }
+          : {}),
         price_info: {
           call_for_price: callForPrice,
           card_amount: i % 3 === 0 && !cable ? price + 140 : null,
@@ -168,14 +186,34 @@ export const products = Array.from({ length: 37 }, (_, i) => {
           original_amount: i % 6 === 2 ? price + 400 : price,
         },
       },
-      // One NVR (i = 34, in stock) has a second variant: its card offers Choose Options.
+      // One NVR (i = 34, in stock) has more variants: its card offers Choose Options. With a
+      // 2 TB disk: dearer, a former price, 2 left and a photo of its own. White: out of stock.
+      // There is no white one with a disk, so that combination cannot be chosen.
       ...(i === 34
         ? [
             {
               id: "variant_34b",
               sku: "SKU-1034-B",
+              stock_state: "low",
+              low_stock_qty: 2,
+              options: [
+                { option_id: "opt_disk", value: "2 TB" },
+                { option_id: "opt_colour", value: "Black" },
+              ],
+              images: [{ url: "/brand/logo-a.svg" }],
               price_info: { call_for_price: false, card_amount: null },
-              calculated_price: { calculated_amount: price, original_amount: price },
+              calculated_price: { calculated_amount: price + 6500, original_amount: price + 8000 },
+            },
+            {
+              id: "variant_34c",
+              sku: "SKU-1034-C",
+              stock_state: "out",
+              options: [
+                { option_id: "opt_disk", value: "None" },
+                { option_id: "opt_colour", value: "White" },
+              ],
+              price_info: { call_for_price: false, card_amount: null },
+              calculated_price: { calculated_amount: price + 500, original_amount: price + 500 },
             },
           ]
         : []),

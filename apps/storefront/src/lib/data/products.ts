@@ -93,6 +93,8 @@ const DETAIL_FIELDS = [
   "+brand.name,+brand.handle",
   "+attribute_values.*,+attribute_values.attribute.*",
   "+variants.sku,+variants.price_info.card_amount",
+  // Variant choice (issue 849): the options, each variant's values and its own photos.
+  "*options,*options.values,*variants.options,*variants.images",
 ].join(",");
 
 export type StockInfo = Pick<ProductRecord, "stock_state" | "low_stock_qty">;

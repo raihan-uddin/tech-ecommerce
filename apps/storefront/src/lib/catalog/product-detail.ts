@@ -1,7 +1,21 @@
 import type { StockState } from "@technova/ui";
 import type { Locale } from "next-intl";
 import bn from "../../../messages/bn.json" with { type: "json" };
-import { productNoindex, toCardProduct, type CardProduct, type ProductRecord } from "./products.ts";
+import {
+  productNoindex,
+  productStock,
+  toCardProduct,
+  type ApiStockState,
+  type CardProduct,
+  type ProductRecord,
+} from "./products.ts";
+import {
+  optionGroups,
+  variantOptions,
+  type OptionGroup,
+  type OptionRecords,
+  type VariantChoice,
+} from "./variants.ts";
 
 /** Product page fields on top of the card fields (lib/data/products.ts DETAIL_FIELDS). */
 export interface ProductDetailRecord extends ProductRecord {
@@ -32,8 +46,16 @@ export interface ProductDetailRecord extends ProductRecord {
         id: string;
         sku?: string | null;
         price_info?: { call_for_price?: boolean | null; card_amount?: number | null } | null;
+        /** Option values (`*variants.options`), stock of this variant (backend, issue 182). */
+        options?: { option_id?: string | null; value: string }[] | null;
+        stock_state?: ApiStockState | null;
+        low_stock_qty?: number | null;
+        /** Photos of this variant only (`*variants.images`); none = the product's photos. */
+        images?: { url: string }[] | null;
       })[]
     | null;
+  /** Product options with their values (`*options`, `*options.values`). */
+  options?: OptionRecords["options"];
 }
 
 /** One spec row; `value` is null for a yes/no attribute (the page prints Yes / No). */
@@ -80,6 +102,18 @@ export interface ProductDetail {
   discontinued: boolean;
   noindex: boolean;
   categoryIds: string[];
+  /** The options to choose from; empty unless the product has several variants. */
+  options: OptionGroup[];
+  /** Every variant's own buy box fields; empty unless the product has several variants. */
+  variants: VariantDetail[];
+}
+
+/** What differs between the variants of one product (issue 849). */
+export interface VariantDetail
+  extends VariantChoice, Pick<ProductDetail, "sku" | "price" | "stock" | "images"> {
+  card?: number;
+  compareAt?: number;
+  quantity?: number;
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -221,6 +255,41 @@ export function similarReason(
   return specs.length ? text.sameSpecs(specs.join(" · ")) : null;
 }
 
+type VariantRecord = NonNullable<ProductDetailRecord["variants"]>[number];
+
+/** One variant's price, stock, SKU and photos (`photos`: the product's, used when it has none). */
+function toVariantDetail(v: VariantRecord, photos: string[]): VariantDetail {
+  const amount = v.calculated_price?.calculated_amount;
+  const price = v.price_info?.call_for_price === true || typeof amount !== "number" ? null : amount;
+  const original = v.calculated_price?.original_amount;
+  const cardAmount = v.price_info?.card_amount;
+  const { stock, quantity } = productStock(v);
+  const own = [...new Set((v.images ?? []).map((i) => i.url))];
+  return {
+    id: v.id,
+    options: variantOptions(v),
+    outOfStock: stock === "out_of_stock",
+    sku: str(v.sku),
+    price,
+    ...(price !== null && typeof cardAmount === "number" && cardAmount > price
+      ? { card: cardAmount }
+      : {}),
+    ...(price !== null && original && original > price ? { compareAt: original } : {}),
+    stock,
+    ...(quantity !== undefined ? { quantity } : {}),
+    // A product without a photo (`needs_photo`) shows the placeholder for every variant.
+    images: photos.length && own.length ? own : photos,
+  };
+}
+
+/** The product as the page shows it with `v` chosen: the variant's fields over the product's. */
+export function withVariant(p: ProductDetail, v: VariantDetail): ProductDetail {
+  // Dropped first: a variant without a card price, former price or count must not keep them.
+  const { card: _card, compareAt: _compareAt, quantity: _quantity, ...product } = p;
+  const { id, options: _options, outOfStock: _out, ...fields } = v;
+  return { ...product, ...fields, variantId: id };
+}
+
 export function toProductDetail(p: ProductDetailRecord, locale: Locale): ProductDetail {
   const card = toCardProduct(p);
   const meta = p.metadata ?? {};
@@ -232,6 +301,7 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
   const urls = [...new Set((p.images ?? []).map((i) => i.url))];
   const images = !card.image ? [] : urls.length ? urls : [card.image];
   const warranty = typeof meta.warranty === "number" && meta.warranty > 0 ? meta.warranty : null;
+  const many = (p.variants?.length ?? 0) > 1;
   return {
     id: p.id,
     handle: p.handle,
@@ -261,6 +331,9 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
     discontinued: meta.manufacturer_discontinued === true,
     noindex: productNoindex(p),
     categoryIds: (p.categories ?? []).map((c) => c.id),
+    // One variant: nothing to choose, and the page is the same as before (issue 849).
+    options: many ? optionGroups(p) : [],
+    variants: many ? p.variants!.map((v) => toVariantDetail(v, images)) : [],
   };
 }
 
@@ -309,7 +382,21 @@ export function productJsonLd(
   p: ProductDetail,
   { url, imageBase, seller }: { url: string; imageBase: string; seller: string },
 ) {
-  if (p.price === null) return null;
+  // Several variants: one Offer each with its own price, stock and SKU (issue 849). Call-for-price
+  // variants have no Offer. All offers carry the product URL: `?variant` is not a page of its own.
+  const variants = p.variants.filter((v) => v.price !== null);
+  if (p.variants.length ? !variants.length : p.price === null) return null;
+  const offer = (o: Pick<ProductDetail, "price" | "stock" | "sku">, withSku: boolean) => ({
+    "@type": "Offer",
+    url,
+    ...(withSku && o.sku ? { sku: o.sku } : {}),
+    price: o.price,
+    priceCurrency: "BDT",
+    // Unknown stock (no stock_state): no availability claim.
+    ...(o.stock ? { availability: availability(o.stock, p.discontinued) } : {}),
+    itemCondition: "https://schema.org/NewCondition",
+    seller: { "@type": "Organization", name: seller },
+  });
   const abs = (src: string) => (/^https?:\/\//.test(src) ? src : imageBase + src);
   return {
     "@context": "https://schema.org",
@@ -318,19 +405,11 @@ export function productJsonLd(
     url,
     ...(p.images.length ? { image: p.images.map(abs) } : {}),
     ...(p.description ? { description: p.description } : {}),
-    ...(p.sku ? { sku: p.sku } : {}),
+    // Several variants: each Offer has its own SKU instead.
+    ...(p.sku && !variants.length ? { sku: p.sku } : {}),
     ...(p.mpn || p.model ? { mpn: p.mpn ?? p.model } : {}),
     ...(p.brand ? { brand: { "@type": "Brand", name: p.brand.name } } : {}),
-    offers: {
-      "@type": "Offer",
-      url,
-      price: p.price,
-      priceCurrency: "BDT",
-      // Unknown stock (no stock_state): no availability claim.
-      ...(p.stock ? { availability: availability(p.stock, p.discontinued) } : {}),
-      itemCondition: "https://schema.org/NewCondition",
-      seller: { "@type": "Organization", name: seller },
-    },
+    offers: variants.length ? variants.map((v) => offer(v, true)) : offer(p, false),
   };
 }
 

@@ -396,7 +396,7 @@ export function OutOfStockPanel({
         id="notify"
         // Tablets (S-07 252:16473): in the right column, where the buy buttons would be; the
         // title alone, padding 16.
-        className="flex flex-col gap-3.5 rounded-card-phone border border-line-strong bg-surface-card p-5 md:max-lg:col-start-2 md:max-lg:row-start-5 md:max-lg:gap-2.5 md:max-lg:p-4"
+        className="flex flex-col gap-3.5 rounded-card-phone border border-line-strong bg-surface-card p-5 md:max-lg:col-start-2 md:max-lg:row-start-5 md:max-lg:gap-2.5 md:max-lg:p-4 md:max-lg:in-data-variants:row-start-6"
       >
         <div className="flex items-center gap-3">
           <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-primary-soft text-brand-primary-text md:max-lg:hidden">
