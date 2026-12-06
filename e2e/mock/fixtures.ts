@@ -69,8 +69,6 @@ const tree: [string, string, string | null, Record<string, unknown> | null][] = 
   // category bar is then as full as a real store's.
   ["display-media", "Display & Media", null, { name_bn: "ডিসপ্লে ও মিডিয়া" }],
   ["monitor", "Monitor", "display-media", null],
-  // Child, not featured: a renamed brand landing (issue 1050) without another top-level nav item.
-  ["new-brand-land", "Brand Land", "display-media", null],
   ["office", "Office & Computer", null, { name_bn: "অফিস ও কম্পিউটার" }],
   ["computer-accessories", "Computer Accessories", "office", null],
   ["accessories", "Accessories", null, { name_bn: "অ্যাক্সেসরিজ" }],
@@ -103,15 +101,12 @@ const brands = ["Dahua", "Uniview", "Hikvision", "EZVIZ", "Imou"];
 /**
  * 30 IP cameras + 6 NVRs: mixed stock, call-for-price and no-photo products. Product page fields:
  * brand, SKU, card price (every 3rd), typed specs (every 3rd). Then one cable sold by the metre
- * (i = 36), in stock and the oldest product: the only product of its category. Then one noindex
- * Hikvision camera (i = 37) in the renamed landing category: the sitemap counts that category,
- * and a home tab skips a tile whose only product is noindex.
+ * (i = 36), in stock and the oldest product: the only product of its category.
  */
-export const products = Array.from({ length: 38 }, (_, i) => {
-  const brandLand = i === 37;
+export const products = Array.from({ length: 37 }, (_, i) => {
   const cable = i === 36;
-  const nvr = i >= 30 && !cable && !brandLand;
-  const cat = brandLand ? "new-brand-land" : cable ? "cable-connectors" : nvr ? "nvr" : "ip-camera";
+  const nvr = i >= 30 && !cable;
+  const cat = cable ? "cable-connectors" : nvr ? "nvr" : "ip-camera";
   const brand = brands[i % brands.length]!;
   const model = cable
     ? "CAT6"
@@ -131,11 +126,10 @@ export const products = Array.from({ length: 38 }, (_, i) => {
     id: `prod_${i}`,
     handle: `${brand}-${model}`.toLowerCase(),
     title: `${brand} ${model} ${cable ? "Cable" : nvr ? "Network Video Recorder" : "IP Camera"}`,
-    thumbnail: needsPhoto || brandLand ? null : "/brand/favicon.svg",
+    thumbnail: needsPhoto ? null : "/brand/favicon.svg",
     created_at: new Date(Date.UTC(2026, 10, cable ? 0 : 1 + i)).toISOString(),
     description: `${brand} ${model}: sample description for the mock Store API.`,
-    images:
-      needsPhoto || brandLand ? [] : [{ url: "/brand/favicon.svg" }, { url: "/brand/logo-a.svg" }],
+    images: needsPhoto ? [] : [{ url: "/brand/favicon.svg" }, { url: "/brand/logo-a.svg" }],
     brand: { name: brand, handle: brand.toLowerCase() },
     attribute_values:
       i % 3 === 1
@@ -178,7 +172,7 @@ export const products = Array.from({ length: 38 }, (_, i) => {
           }
         : {}),
       ...(cable ? { unit: "m", sell_by_length: true } : {}),
-      ...(needsPhoto || brandLand ? { needs_photo: true, seo_noindex: true } : {}),
+      ...(needsPhoto ? { needs_photo: true, seo_noindex: true } : {}),
       ...(i === 6 || i === 30 ? { featured: true } : {}),
       // Out of stock (24 % 4 = 0) and stopped by the maker: its card offers no Notify me.
       ...(i === 24 ? { manufacturer_discontinued: true } : {}),

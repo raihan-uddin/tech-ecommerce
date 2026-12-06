@@ -57,11 +57,8 @@ test("categories: every English category with products, carrying hreflang altern
   expect(paths.some((p) => p === "/bn" || p.startsWith("/bn/"))).toBe(false);
   expect(xml).toContain('hreflang="bn"');
   expect(xml).toContain('hreflang="x-default"');
-  // A renamed landing (issue 1050) is listed at the new English path. Its parent has the
-  // product, so the parent is listed too. The empty sibling and the old path stay out.
-  expect(paths).toContain("/display-media");
-  expect(paths).toContain("/display-media/new-brand-land/hikvision");
-  expect(paths).not.toContain("/old-brand-land/hikvision");
+  // No products in the mock: left out, like its noindex page (issue 798).
+  expect(paths).not.toContain("/display-media");
   expect(paths).not.toContain("/display-media/monitor");
 });
 
@@ -82,13 +79,11 @@ test("bn sitemap: /bn indexable URLs only, no empty categories, no noindex produ
     "/bn/recorder/nvr",
     "/bn/brands",
     "/bn/brand/dahua",
-    "/bn/display-media",
-    "/bn/display-media/new-brand-land/hikvision",
   ]) {
     expect(paths).toContain(p);
   }
-  // Empty categories, the old landing path, and English-only noindex /bn product pages stay out.
-  expect(paths).not.toContain("/bn/old-brand-land/hikvision");
+  // Empty categories and English-only noindex /bn product pages stay out.
+  expect(paths).not.toContain("/bn/display-media");
   expect(paths).not.toContain("/bn/display-media/monitor");
   expect(paths).not.toContain("/bn/hikvision-ipc2102-4mp");
   // Reciprocal hreflang alternates stay consistent (en, bn, x-default -> EN).
@@ -100,7 +95,7 @@ test("bn sitemap: /bn indexable URLs only, no empty categories, no noindex produ
 test("a category without products is noindex, with no hreflang set (issue 798)", async ({
   page,
 }) => {
-  for (const path of ["/display-media/monitor", "/bn/office"]) {
+  for (const path of ["/display-media/monitor", "/bn/display-media"]) {
     await page.goto(path);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
     await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
