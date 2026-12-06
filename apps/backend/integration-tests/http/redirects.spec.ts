@@ -245,13 +245,15 @@ medusaIntegrationTestRunner({
           after: { from_path: "/slug-prod-a", to_path: "/slug-prod-c" },
         });
 
-        // 3. Reusing an old path with a new product removes its redirect so the live page wins.
+        // 3. Reusing an old path with a published product removes its redirect so the live page wins.
+        //    A draft would keep the redirect (issue 1042); this product is published.
         await createProductsWorkflow(container).run({
           input: {
             products: [
               {
                 title: "Reused Slug Camera",
                 handle: "slug-prod-a",
+                status: "published",
                 options: [{ title: "Default", values: ["Default"] }],
                 variants: [{ title: "Default", options: { Default: "Default" } }],
               },
@@ -451,6 +453,127 @@ medusaIntegrationTestRunner({
           .resolve(Modules.PRODUCT)
           .listProducts({ id: prod!.id }, { select: ["id", "handle"] });
         expect(after?.handle).toBe("rollback-slug-a");
+      });
+
+      it("a draft on an old path keeps the redirect until the product is published (issue 1042)", async () => {
+        const container = getContainer();
+        const { publishableKey } = await seedStore(container, client!);
+        const headers = { "x-publishable-api-key": publishableKey };
+
+        const { result: renamed } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Draft Redirect Source",
+                handle: "issue1042-from",
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [{ title: "Default", options: { Default: "Default" } }],
+              },
+            ],
+          },
+        });
+        await updateProductsWorkflow(container).run({
+          input: { selector: { id: renamed[0]!.id }, update: { handle: "issue1042-to" } },
+        });
+
+        const { result: draft } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Draft On Old Path",
+                handle: "issue1042-from",
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [{ title: "Default", options: { Default: "Default" } }],
+              },
+            ],
+          },
+        });
+        const whileDraft = await api.get("/store/redirects", { headers, ...ok });
+        expect(whileDraft.data.redirects).toEqual(
+          expect.arrayContaining([{ from_path: "/issue1042-from", to_path: "/issue1042-to" }]),
+        );
+
+        await updateProductsWorkflow(container).run({
+          input: { selector: { id: draft[0]!.id }, update: { status: "published" } },
+        });
+        const published = await api.get("/store/redirects", { headers, ...ok });
+        const paths = (published.data.redirects as { from_path: string }[]).map((r) => r.from_path);
+        expect(paths).not.toContain("/issue1042-from");
+      });
+
+      it("an inactive or hidden category keeps the redirect until it is public (issue 1042)", async () => {
+        const container = getContainer();
+        const { publishableKey } = await seedStore(container, client!);
+        const headers = { "x-publishable-api-key": publishableKey };
+        const pathsOf = async () => {
+          const feed = await api.get("/store/redirects", { headers, ...ok });
+          return (feed.data.redirects as { from_path: string }[]).map((r) => r.from_path);
+        };
+
+        const {
+          result: [source],
+        } = await createProductCategoriesWorkflow(container).run({
+          input: {
+            product_categories: [
+              { name: "Visibility Source", handle: "issue1042-cat-from", is_active: true },
+            ],
+          },
+        });
+        await updateProductCategoriesWorkflow(container).run({
+          input: { selector: { id: source!.id }, update: { handle: "issue1042-cat-to" } },
+        });
+
+        const {
+          result: [inactive],
+        } = await createProductCategoriesWorkflow(container).run({
+          input: {
+            product_categories: [
+              { name: "Inactive On Old Path", handle: "issue1042-cat-from", is_active: false },
+            ],
+          },
+        });
+        expect(await pathsOf()).toContain("/issue1042-cat-from");
+
+        await updateProductCategoriesWorkflow(container).run({
+          input: { selector: { id: inactive!.id }, update: { is_active: true } },
+        });
+        expect(await pathsOf()).not.toContain("/issue1042-cat-from");
+
+        const {
+          result: [hiddenSource],
+        } = await createProductCategoriesWorkflow(container).run({
+          input: {
+            product_categories: [
+              { name: "Hidden Source", handle: "issue1042-hidden-from", is_active: true },
+            ],
+          },
+        });
+        await updateProductCategoriesWorkflow(container).run({
+          input: {
+            selector: { id: hiddenSource!.id },
+            update: { handle: "issue1042-hidden-to" },
+          },
+        });
+        const {
+          result: [hidden],
+        } = await createProductCategoriesWorkflow(container).run({
+          input: {
+            product_categories: [
+              {
+                name: "Hidden On Old Path",
+                handle: "issue1042-hidden-from",
+                is_active: true,
+                is_internal: true,
+              },
+            ],
+          },
+        });
+        expect(await pathsOf()).toContain("/issue1042-hidden-from");
+
+        await updateProductCategoriesWorkflow(container).run({
+          input: { selector: { id: hidden!.id }, update: { is_internal: false } },
+        });
+        expect(await pathsOf()).not.toContain("/issue1042-hidden-from");
       });
     });
   },

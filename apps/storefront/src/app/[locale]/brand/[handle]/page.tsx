@@ -25,6 +25,7 @@ import {
 import { listCategories } from "../../../../lib/data/categories.ts";
 import { listBrands } from "../../../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../../../lib/data/products.ts";
+import { getRedirectRules } from "../../../../lib/redirects.ts";
 import { brandPath, brandsPath } from "../../../../lib/routes.ts";
 import { listBrand } from "../../../../lib/search.ts";
 import type { SitemapProduct } from "../../../../lib/sitemap.ts";
@@ -103,15 +104,17 @@ function jsonLd(data: unknown) {
 export default async function BrandPage({ params, searchParams }: Props) {
   const { locale, state, brand, listing, path } = await load(params, searchParams);
   setRequestLocale(locale);
-  const [t, tCategory, tCommon, tProduct, messages, categories, catalogue] = await Promise.all([
-    getTranslations({ locale, namespace: "brand" }),
-    getTranslations({ locale, namespace: "category" }),
-    getTranslations({ locale, namespace: "common" }),
-    getTranslations({ locale, namespace: "product" }),
-    getMessages({ locale }),
-    listCategories(),
-    listProductsForSitemap(),
-  ]);
+  const [t, tCategory, tCommon, tProduct, messages, categories, catalogue, rules] =
+    await Promise.all([
+      getTranslations({ locale, namespace: "brand" }),
+      getTranslations({ locale, namespace: "category" }),
+      getTranslations({ locale, namespace: "common" }),
+      getTranslations({ locale, namespace: "product" }),
+      getMessages({ locale }),
+      listCategories(),
+      listProductsForSitemap(),
+      getRedirectRules(),
+    ]);
   const origin = siteUrl();
   const basePath = href(path, locale);
   const title = t("title", { brand: brand.name });
@@ -124,6 +127,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
     locale,
     products: catalogue.map(hubProduct),
     filterPages,
+    redirects: rules,
   });
   const logo = brandLogoSrc(brand.logo_url, site.domains);
   const sortLabels: Record<ListingState["sort"], string> = {
