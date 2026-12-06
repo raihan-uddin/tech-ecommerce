@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { addFromProductPage, newCustomer, signIn } from "./helpers.ts";
+import { addFromProductPage, holdScripts, newCustomer, signIn } from "./helpers.ts";
 
 // Checkout + confirmation (#204-#209, #233) on the mock Store API (E2E_MOCK=1): delivery inside
 // Dhaka, outside Dhaka and store pickup, EN and BN, desktop and mobile. Product: i=2 Hikvision
@@ -37,12 +37,6 @@ async function contact(
 }
 
 async function address(page: Page, district: string, division = "dhaka") {
-  // Same cascade as the address book: the district select stays disabled until the division
-  // change has been applied by the client (issue 952).
-  await page.waitForFunction(() => {
-    const el = document.querySelector("select[name='address.division']");
-    return !!el && Object.keys(el).some((key) => key.startsWith("__reactFiber"));
-  });
   await page.getByLabel("Division").selectOption(division);
   const districtField = page.getByLabel("District");
   await expect(districtField).toBeEnabled();
@@ -90,16 +84,18 @@ test("checkout shell: noindex, only the logo leaves, steps", async ({ page, isMo
   );
 });
 
-/** The numbered cards, in order, as [title, has the address fields]. */
+/** The numbered cards, in order, as [title, address fields shown]. They stay in the HTML before
+ * a method is chosen (issue 1044) and are hidden until Home delivery. */
 const sections = (page: Page) =>
-  page
-    .locator("section[aria-labelledby^='step-']")
-    .evaluateAll((all) =>
-      all.map((s) => [
+  page.locator("section[aria-labelledby^='step-']").evaluateAll((all) =>
+    all.map((s) => {
+      const division = s.querySelector<HTMLElement>("[name='address.division']");
+      return [
         s.querySelector("h2")!.textContent,
-        !!s.querySelector("[name='address.division']"),
-      ]),
-    );
+        !!division && division.getClientRects().length > 0,
+      ];
+    }),
+  );
 
 test("three cards: the address is part of the first, for home delivery only", async ({
   page,
@@ -107,7 +103,7 @@ test("three cards: the address is part of the first, for home delivery only", as
 }) => {
   await toCheckout(page, isMobile);
   const titles = ["1Contact & Delivery Address", "2Delivery Method", "3Payment Method"];
-  // Nothing chosen yet: contact fields only.
+  // Nothing chosen yet: contact fields only. The address block is in the HTML, hidden.
   expect(await sections(page)).toEqual(titles.map((t) => [t, false]));
   const first = page.locator("section[aria-labelledby='step-1']");
   for (const label of ["Full name", "Mobile number", "Email (optional)", "Special instructions"]) {
@@ -536,3 +532,96 @@ test("an empty cart cannot check out; no order shows no confirmation", async ({ 
   await page.goto("/order-confirmed");
   await expect(page.getByRole("heading", { name: "No recent order found" })).toBeVisible();
 });
+
+// Home delivery reveals the address block without JavaScript. A division picked while scripts
+// are held must still enable that division's districts once React hydrates (issue 1044).
+for (const locale of [
+  {
+    name: "EN",
+    prefix: "",
+    delivery: /Home delivery/,
+    area: "Upazila / Thana",
+    line: "Full address",
+    nameLabel: "Full name",
+    phoneLabel: "Mobile number",
+    terms: /I agree to the/,
+    place: "Place Order",
+    areaValue: "Sadar",
+    lineValue: "House 4, Road 8",
+  },
+  {
+    name: "বাংলা",
+    prefix: "/bn",
+    delivery: /হোম ডেলিভারি/,
+    area: "উপজেলা / থানা",
+    line: "পূর্ণ ঠিকানা",
+    nameLabel: "পুরো নাম",
+    phoneLabel: "মোবাইল নম্বর",
+    terms: /মেনে নিচ্ছি/,
+    place: "অর্ডার করুন",
+    areaValue: "সদর",
+    lineValue: "বাড়ি 4",
+  },
+] as const) {
+  test(`checkout keeps a division picked before hydration (${locale.name})`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const phone = newPhone();
+    await toCheckout(page, isMobile, locale.prefix);
+    const release = await holdScripts(page);
+    try {
+      await page.goto(`${locale.prefix}/checkout`, { waitUntil: "commit" });
+      const division = page.locator("select[name='address.division']");
+      await division.waitFor({ state: "attached" });
+      await page.getByLabel(locale.nameLabel).fill("Rahim Ahmed");
+      await page.getByLabel(locale.phoneLabel).fill(phone);
+      await page.getByRole("radio", { name: locale.delivery }).check();
+      await expect(division).toBeVisible();
+      await division.selectOption("chattogram");
+      const district = page.locator("select[name='address.district']");
+      await expect(district).toBeDisabled();
+      expect(
+        await division.evaluate((el) =>
+          Object.keys(el).some((key) => key.startsWith("__reactFiber")),
+        ),
+      ).toBe(false);
+      release();
+      await expect(division).toHaveValue("chattogram");
+      await expect(district).toBeEnabled({ timeout: 15_000 });
+      await expect(district.locator("option[value='coxs-bazar']")).toHaveCount(1);
+      await expect(district.locator("option[value='gazipur']")).toHaveCount(0);
+      await district.selectOption("coxs-bazar");
+      await page.getByLabel(locale.area).fill(locale.areaValue);
+      await page.getByLabel(locale.line).fill(locale.lineValue);
+      await page.getByLabel(locale.terms).check();
+      const placed = page.waitForResponse((res) => {
+        const req = res.request();
+        return req.method() === "POST" && new URL(res.url()).pathname.endsWith("/checkout");
+      });
+      await page.getByRole("button", { name: locale.place }).click();
+      await placed;
+      await page.waitForURL(/\/order-confirmed$/, { waitUntil: "domcontentloaded" });
+      const orders = (await ordersFor(page, phone)) as {
+        shipping_address?: {
+          address_1?: string;
+          address_2?: string;
+          city?: string;
+          province?: string;
+          phone?: string;
+        };
+      }[];
+      expect(orders).toHaveLength(1);
+      expect(orders[0]!.shipping_address).toMatchObject({
+        address_1: locale.lineValue,
+        address_2: locale.areaValue,
+        city: "Cox's Bazar",
+        province: "Chattogram",
+        phone,
+      });
+    } finally {
+      release();
+    }
+  });
+}

@@ -128,6 +128,16 @@ export function CheckoutForm(p: CheckoutFormProps) {
       : null;
   const [editingAddress, setEditingAddress] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  // A method picked before hydration only checks the radio. Copy it once, in
+  // this effect rather than a layout effect, so AddressFields still sees the
+  // division in the DOM on the same commit (issue 1044).
+  useEffect(() => {
+    const checked = formRef.current?.querySelector<HTMLInputElement>(
+      "input[name='method']:checked",
+    );
+    if (checked && checked.value !== method) setMethod(checked.value);
+    // First render only. `method` here is the value from the server render.
+  }, []);
   /** The shopper's own pick; until then (and with one method) the first offered is used. */
   const [pay, setPay] = useState("");
 
@@ -339,8 +349,13 @@ export function CheckoutForm(p: CheckoutFormProps) {
                 error={message("note")}
               />
             </div>
-            {isDelivery ? (
-              <div className="border-t border-line-default pt-4">
+            {/* In the first HTML as well as after Home delivery is chosen, so a division
+                picked before hydration is in the DOM. Hidden until that radio is checked
+                (globals.css). Unmounted for store pickup, so those fields are not submitted. */}
+            {method === "" || isDelivery ? (
+              <div
+                className={`checkout-address border-t border-line-default pt-4${method === "delivery" ? "" : " hidden"}`}
+              >
                 <AddressFields
                   locale={p.locale}
                   labels={{

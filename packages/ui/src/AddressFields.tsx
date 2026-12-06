@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Input, Select, type SelectOption } from "./forms.tsx";
 import { BD_DIVISIONS, districtsOf, type BdPlace } from "./data/bd-geo.ts";
 
@@ -60,6 +60,55 @@ export function AddressFields({
   onChange,
 }: AddressFieldsProps) {
   const [v, setV] = useState<AddressValue>(defaultValue);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // A choice made before hydration is only in the DOM. React leaves that value
+  // in place and does not copy it into state, so District stays disabled until
+  // the division is picked again (issue 1044). Read the fields once, after
+  // commit. A layout effect would re-render from a parent setState before this
+  // read. Later edits go through onChange, so the effect does not re-run.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const read = (field: string) =>
+      root.querySelector<HTMLInputElement | HTMLSelectElement>(
+        `[name="${CSS.escape(`${name}.${field}`)}"]`,
+      )?.value ?? "";
+    const divisionRaw = read("division");
+    const division = BD_DIVISIONS.some((d) => d.id === divisionRaw) ? divisionRaw : "";
+    const districtRaw = read("district");
+    const district = districtsOf(division).some((d) => d.id === districtRaw) ? districtRaw : "";
+    const areaRaw = read("area");
+    const sameDistrict = district === (defaultValue.district ?? "");
+    const listed = district && sameDistrict ? areas?.(district) : undefined;
+    const area =
+      !district || !sameDistrict
+        ? ""
+        : listed && listed.length
+          ? listed.some((o) => o.value === areaRaw)
+            ? areaRaw
+            : ""
+          : areaRaw;
+    const line = read("line");
+    const next = { division, district, area, line };
+    const prev = {
+      division: defaultValue.division ?? "",
+      district: defaultValue.district ?? "",
+      area: defaultValue.area ?? "",
+      line: defaultValue.line ?? "",
+    };
+    if (
+      next.division === prev.division &&
+      next.district === prev.district &&
+      next.area === prev.area &&
+      next.line === prev.line
+    ) {
+      return;
+    }
+    setV(next);
+    onChange?.(next);
+    // First render only. `onChange` is a new function on many parents, and a
+    // later run would adopt the same DOM value again.
+  }, []);
   const update = (patch: AddressValue) => {
     const next = { ...v, ...patch };
     setV(next);
@@ -67,7 +116,7 @@ export function AddressFields({
   };
   const areaOptions = v.district ? areas?.(v.district) : undefined;
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+    <div ref={rootRef} className="grid grid-cols-1 gap-4 md:grid-cols-3">
       <Select
         label={labels.division}
         name={`${name}.division`}
