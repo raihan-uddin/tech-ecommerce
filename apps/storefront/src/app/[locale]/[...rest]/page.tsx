@@ -46,7 +46,7 @@ import { site, siteUrl } from "../../../lib/site.ts";
 
 // Category listing: /{category} and /{category}/{sub} (technical-seo-spec §2; T-02 198:1875,
 // M03 27:15015). Products, counts and facets come from Meilisearch (lib/search.ts, §2.1), with
-// the Store API (whole category, sorted in the app, no facets) as the fallback. Product pages
+// the Store API (whole category, sorted in the app, brand and price filters only) as the fallback. Product pages
 // (/{product}) resolve here too, after the category check (components/product/ProductPage.tsx).
 // A curated filter landing page /{category path}/{brand} (§5, lib/catalog/filter-pages.ts) is the
 // category listing with that brand applied: indexable, self-canonical, with its own intro.
@@ -289,7 +289,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         .filter((p) => p.category === node.handle)
         .flatMap((p) => {
           const brand = allBrands.find((b) => b.handle === p.brand);
-          const count = listing.indexed ? listing.facets.brand_handle?.[p.brand] : undefined;
+          const count = listing.facets.brand_handle?.[p.brand];
           if (!brand || count === 0) return [];
           return [
             {
@@ -337,18 +337,17 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     chips: filterChips,
   } = await listingFilters({
     locale,
-    // A landing page's brand is a ticked facet when the index gave facets: filter changes then
-    // go to the category's query URLs. In the fallback (no facets) the sheet has sort and
-    // availability only and stays on this page, without a chip for the brand.
-    basePath: !landing || listing.indexed ? href(node.path, locale) : basePath,
+    // A landing page's brand is a ticked facet: filter changes go to the category's query URLs.
+    basePath: href(node.path, locale),
     keep,
-    filters: !landing || listing.indexed ? filters : extra,
-    // Facets only when the listing came from the index (the fallback has no counts).
-    indexed: listing.indexed,
+    // Without the index the listing has brand and price only: a spec filter in the URL was not
+    // applied, so it gets no chip and no group.
+    filters: listing.indexed ? filters : { ...filters, attrs: {} },
+    indexed: true,
     facets: listing.facets,
     priceBounds: listing.priceBounds,
     definitions,
-    brands: listing.indexed ? allBrands : [],
+    brands: allBrands,
     inStock: state.inStock,
     total: listing.total,
   });

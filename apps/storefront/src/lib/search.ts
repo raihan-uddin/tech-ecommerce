@@ -1,5 +1,5 @@
 import "server-only";
-import { applyListing, type ListingState } from "./catalog/listing.ts";
+import { applyFacetedListing, applyListing, type ListingState } from "./catalog/listing.ts";
 import {
   CATEGORY_FACET,
   facetQueries,
@@ -24,7 +24,8 @@ import { serverEnv } from "./env.ts";
 // Search and category listings (ADR 0007, modules-and-apis §2.1): the storefront server queries
 // the Meilisearch `products` index directly with the search-only key (never sent to browsers).
 // If Meilisearch is not configured or fails, both fall back to the Medusa Store API: core `q`
-// for search, the whole category for listings, sorted and paged in the app, without facets.
+// for search, the whole category for listings, sorted and paged in the app. A category listing
+// then still has its brand and price filters, counted in the app; spec facets need the index.
 
 /** Longest query sent to the index or the backend. */
 export const MAX_QUERY = 100;
@@ -35,7 +36,10 @@ const PAGE = 200;
 const TIMEOUT_MS = 3000;
 
 export interface ListingResult extends IndexResult {
-  /** false = Medusa fallback (no facet counts, filters other than "in stock" not applied). */
+  /**
+   * false = Medusa fallback. Search and brand pages then have no facets and apply "in stock"
+   * only; a category listing has brand and price (`listCategory`), never the spec facets.
+   */
   indexed: boolean;
 }
 
@@ -55,12 +59,12 @@ async function queryIndex(query: IndexQuery): Promise<IndexResult | null> {
     MEILISEARCH_INDEX: indexUid,
   } = serverEnv();
   if (!host || !key) {
-    // Without the index, listings have no facet filters, price range or counts (issue 887).
+    // Without the index, listings have no spec facets and search has no filters (issue 887).
     if (!warnedNoIndex) {
       warnedNoIndex = true;
       console.warn(
         "MEILISEARCH_HOST or MEILISEARCH_SEARCH_KEY is not set: listings and search use the " +
-          "Store API fallback, without facet filters",
+          "Store API fallback, without spec filters",
       );
     }
     return null;
@@ -163,15 +167,22 @@ export async function searchProducts(
   };
 }
 
-/** Fallback: every product of the categories (all products without them), one brand if given. */
-async function loadProducts(categoryIds?: string[], brand?: string): Promise<ProductRecord[]> {
+/**
+ * Fallback: every product of the categories (all products without them), one brand if given.
+ * `withBrand` also reads each product's brand handle (a brand filter asks for it anyway).
+ */
+async function loadProducts(
+  categoryIds?: string[],
+  brand?: string,
+  withBrand = !!brand,
+): Promise<ProductRecord[]> {
   const all: ProductRecord[] = [];
   for (let offset = 0, seen = 0; ; offset += PAGE) {
     const { products, count } = await listProducts({
       ...(categoryIds ? { categoryIds } : {}),
       limit: PAGE,
       offset,
-      withBrand: !!brand,
+      withBrand,
     });
     seen += products.length;
     const page: ProductRecord[] = products;
@@ -183,7 +194,8 @@ async function loadProducts(categoryIds?: string[], brand?: string): Promise<Pro
 /**
  * A category listing (#146, #156): Meilisearch filtered on `category_handles` (children included,
  * the index stores ancestors), facets for brand and the category's spec attributes; else the
- * whole category from Medusa (`categoryIds` = the category and every category below it).
+ * whole category from Medusa (`categoryIds` = the category and every category below it), with
+ * the brand and price filters applied and counted in the app (`applyFacetedListing`).
  */
 export async function listCategory(input: {
   handle: string;
@@ -195,19 +207,22 @@ export async function listCategory(input: {
   /** Filter landing page (lib/catalog/filter-pages.ts): this brand only, in the fallback too. */
   brand?: string;
 }): Promise<ListingResult> {
+  const filters = input.brand ? { ...input.filters, brands: [input.brand] } : input.filters;
   const hit = await queryIndex({
     state: input.state,
     category: input.handle,
-    filters: input.brand ? { ...input.filters, brands: [input.brand] } : input.filters,
+    filters,
     numericAttrs: input.numericAttrs,
     facets: ["brand_handle", STOCK_FACET, PRICE_FACET, ...input.attrKeys.map((k) => `attrs.${k}`)],
   });
   if (hit) return { ...hit, indexed: true };
-  const products = await loadProducts(input.categoryIds, input.brand);
+  const products = await loadProducts(input.categoryIds, undefined, true);
   return {
-    ...applyListing(products.map(toCardProduct), input.state),
-    facets: {},
-    priceBounds: null,
+    ...applyFacetedListing(
+      products.map((p) => ({ card: toCardProduct(p), brand: p.brand?.handle })),
+      input.state,
+      filters,
+    ),
     indexed: false,
   };
 }
