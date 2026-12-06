@@ -174,7 +174,7 @@ The storefront queries Meilisearch **directly** (server: `lib/search.ts`; browse
 | `category_names_en`, `category_names_bn` | string[] | yes | | | `name_bn` from category metadata |
 | `category_paths` | string[] | | | | `"CCTV > IP Camera"`, one per assigned category (display) |
 | `attrs.<key>` | string \| string[] \| number \| boolean | | yes (any key) | | typed attribute values: `enum`/`text` string, `enum_multi` string[], `number` number (use `>=`, `<=`, `TO`), `boolean`. Keys and labels `{en,bn}` from the attribute definitions |
-| `price` | number \| null | | yes | yes | lowest base price, whole BDT; `null` when call for price or unpriced (sorts last) |
+| `price` | number \| null | | yes | yes | lowest price a card shows, whole BDT (base, or the active sale price, see `compare_at`); `null` when call for price or unpriced (sorts last) |
 | `call_for_price` | boolean | | yes | | hide price and Add to cart |
 | `stock_state` | `in` \| `low` \| `out` | | yes | | same values as the Store API; from stock summed over locations vs `shop_settings.stock.in_stock_min` (default 4) |
 | `in_stock` | boolean | | yes | yes | `stock_state != out` ("In stock only" toggle; first key of the price and newest sorts) |
@@ -186,6 +186,8 @@ The storefront queries Meilisearch **directly** (server: `lib/search.ts`; browse
 | `warranty_months` | number \| null | | | | product `metadata.warranty` in months; `null` when none. Above 0, an in-stock card says "official warranty" |
 | `variant_id` | string, optional | | | | only when the product has **exactly one** variant: Add to Cart and Quick view on a card use it with no lookup. Absent for several variants |
 | `has_options` | boolean | | | | the product has more than one variant: the card links to the product page ("Choose Options") and never adds a variant for the shopper |
+| `compare_at` | number, optional | | | | former price while on sale: the cheapest variant's base price when above `price` (`price` is then the active sale price: price list `active`, type sale, in its dates, no customer-group or other rule), as the Store API card derives it. Absent otherwise. Needs `search:reindex` |
+| `needs_photo` | boolean | | | | product `metadata.needs_photo`: the card shows the placeholder whatever `thumbnail` holds, as the Store API card does. Needs `search:reindex` |
 | `thumbnail` | string \| null | | | | |
 | `created_at` | number | | | yes | Unix seconds ("Newest") |
 

@@ -25,8 +25,12 @@ export type SearchDocument = {
   category_paths: string[];
   /** Typed spec values by attribute key: enum/text → string, enum_multi → string[], number, boolean. */
   attrs: Record<string, string | string[] | number | boolean>;
-  /** Lowest base price (whole BDT) in the store currency; null when call for price or unpriced. */
+  /** Lowest price (whole BDT) in the store currency as a card shows it (an active sale applied); null when call for price or unpriced. */
   price: number | null;
+  /** Former price of the cheapest variant when it is on sale (above `price`); absent otherwise. */
+  compare_at?: number;
+  /** `metadata.needs_photo`: the card shows the placeholder, whatever the thumbnail. */
+  needs_photo: boolean;
   call_for_price: boolean;
   stock_state: StockState;
   in_stock: boolean;
@@ -99,6 +103,20 @@ export function attrValue(v: AttrValue): string | string[] | number | boolean | 
   }
 }
 
+type PriceRow = {
+  amount?: unknown;
+  currency_code?: string;
+  price_list_id?: string | null;
+  rules_count?: number | null;
+  price_list?: {
+    status?: string;
+    type?: string;
+    starts_at?: string | Date | null;
+    ends_at?: string | Date | null;
+    rules_count?: number | null;
+  } | null;
+};
+
 type ProductRow = {
   id: string;
   handle: string;
@@ -112,7 +130,7 @@ type ProductRow = {
   attribute_values?: AttrValue[];
   variants?: {
     id?: string;
-    prices?: { amount?: unknown; currency_code?: string; price_list_id?: string | null }[];
+    prices?: PriceRow[];
     price_info?: { call_for_price?: boolean | null } | null;
   }[];
 };
@@ -138,6 +156,12 @@ const PRODUCT_FIELDS = [
   "variants.prices.amount",
   "variants.prices.currency_code",
   "variants.prices.price_list_id",
+  "variants.prices.rules_count",
+  "variants.prices.price_list.status",
+  "variants.prices.price_list.type",
+  "variants.prices.price_list.starts_at",
+  "variants.prices.price_list.ends_at",
+  "variants.prices.price_list.rules_count",
   "variants.price_info.call_for_price",
 ];
 
@@ -165,6 +189,54 @@ export function warrantyMonths(
 ): number | null {
   const months = Number(metadata?.warranty);
   return months > 0 ? months : null;
+}
+
+/** `metadata.needs_photo`, as the storefront's `productPhoto` reads it. */
+export function needsPhoto(metadata: Record<string, unknown> | null | undefined): boolean {
+  return metadata?.needs_photo === true;
+}
+
+/** An active sale price that applies to everyone: no customer group or other rule. */
+function activeSale(pr: PriceRow, now: Date): boolean {
+  const l = pr.price_list;
+  if (!l || l.status !== "active" || l.type !== "sale") return false;
+  if (l.rules_count || pr.rules_count) return false;
+  if (l.starts_at && new Date(l.starts_at) > now) return false;
+  if (l.ends_at && new Date(l.ends_at) < now) return false;
+  return true;
+}
+
+/**
+ * The card's price and former price, by the storefront's rule (`toCardProduct`): the cheapest
+ * variant by its price now (base, or an active sale); `compareAt` is that variant's base price
+ * when it is higher. Null price: nothing priced in `currency`.
+ */
+export function cardPrice(
+  variants: { prices?: PriceRow[] }[] | null | undefined,
+  currency: string | null,
+  now: Date = new Date(),
+): { price: number | null; compareAt?: number } {
+  let best: { price: number; base: number } | undefined;
+  for (const v of variants ?? []) {
+    const rows = (v.prices ?? []).filter((pr) => !currency || pr.currency_code === currency);
+    const base = Math.min(
+      ...rows
+        .filter((pr) => !pr.price_list_id)
+        .map((pr) => Number(pr.amount))
+        .filter(Number.isFinite),
+    );
+    if (!Number.isFinite(base)) continue;
+    const sales = rows
+      .filter((pr) => pr.price_list_id && activeSale(pr, now))
+      .map((pr) => Number(pr.amount))
+      .filter(Number.isFinite);
+    const price = Math.min(base, ...sales);
+    if (!best || price < best.price) best = { price, base };
+  }
+  if (!best) return { price: null };
+  return best.base > best.price
+    ? { price: best.price, compareAt: best.base }
+    : { price: best.price };
 }
 
 /** The variant a card can add without asking: the only one. Several variants: none. */
@@ -224,11 +296,7 @@ export async function buildSearchDocuments(
       if (key && value !== null) attrs[key] = value;
     }
     const callForPrice = (p.variants ?? []).some((v) => v.price_info?.call_for_price === true);
-    const amounts = (p.variants ?? [])
-      .flatMap((v) => v.prices ?? [])
-      .filter((pr) => !pr.price_list_id && (!currency || pr.currency_code === currency))
-      .map((pr) => Number(pr.amount))
-      .filter((n) => Number.isFinite(n));
+    const { price, compareAt } = cardPrice(p.variants, currency);
     const s = stock[p.id]!.stock_state;
     const variantId = soleVariantId(p.variants);
     return {
@@ -247,7 +315,9 @@ export async function buildSearchDocuments(
       ),
       category_paths: lines.map((l) => l.map((c) => c.name).join(" > ")),
       attrs,
-      price: callForPrice || !amounts.length ? null : Math.min(...amounts),
+      price: callForPrice ? null : price,
+      ...(!callForPrice && compareAt ? { compare_at: compareAt } : {}),
+      needs_photo: needsPhoto(meta),
       call_for_price: callForPrice,
       stock_state: s,
       in_stock: s !== "out",

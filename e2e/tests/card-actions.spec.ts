@@ -134,3 +134,19 @@ test("a product with several variants: Choose Options, never Add to Cart", async
   await expect(card.getByRole("button", { name: /^Add to Cart/ })).toHaveCount(0);
   await expect(card.locator("form")).toHaveCount(0);
 });
+
+// Issue 1026: former price and the needs-photo rule are the same from the index as from the Store API.
+test("a card shows the former price and discount, and a needs-photo product has no photo", async ({
+  page,
+}) => {
+  await page.goto("/cctv-camera/ip-camera?limit=60");
+  const grid = page.getByTestId("product-grid");
+  // fixtures.ts, i = 2: on sale, 3,600 down to 3,200 (-11%).
+  const sale = grid.locator("li").filter({ hasText: "Hikvision IPC2102-4MP IP Camera" });
+  await expect(sale.locator("s")).toContainText("Previous price: ৳3,600");
+  await expect(sale).toContainText("-11%");
+  // i = 3: flagged needs_photo; the card shows the placeholder, not an image.
+  const bare = grid.locator("li").filter({ hasText: "EZVIZ IPC2103-5MP IP Camera" });
+  await expect(bare.locator("s")).toHaveCount(0);
+  await expect(bare.locator("img")).toHaveCount(0);
+});

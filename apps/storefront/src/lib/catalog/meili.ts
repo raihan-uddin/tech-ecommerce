@@ -32,6 +32,10 @@ export interface IndexDoc {
   warranty_months?: number | null;
   /** The card's spec lines, ready to show. Missing before the next reindex: no spec lines. */
   key_specs?: string[];
+  /** Former price while on sale (above `price`). Missing: no strike-through (or before the next reindex). */
+  compare_at?: number;
+  /** `metadata.needs_photo`: the card shows the placeholder. Missing: the thumbnail shows. */
+  needs_photo?: boolean;
   /** Only for a product with exactly one variant. Missing: Add to Cart looks the variant up. */
   variant_id?: string;
   /** Several variants: "Choose Options". Missing before the next reindex: Add to Cart as before. */
@@ -47,6 +51,8 @@ const FIELDS = [
   "title",
   "thumbnail",
   "price",
+  "compare_at",
+  "needs_photo",
   "call_for_price",
   "stock_state",
   "seo_noindex",
@@ -196,8 +202,11 @@ export function hitToCard(d: IndexDoc): CardProduct {
     ...(d.has_options === true ? { hasOptions: true } : {}),
     path: `/${d.handle}`,
     title: d.title,
-    image: d.thumbnail || null,
+    image: d.needs_photo === true || !d.thumbnail ? null : d.thumbnail,
     price,
+    ...(price !== null && typeof d.compare_at === "number" && d.compare_at > price
+      ? { compareAt: d.compare_at }
+      : {}),
     stock,
     ...(quantity !== undefined ? { quantity } : {}),
     specs: Array.isArray(d.key_specs) ? d.key_specs.slice(0, 3) : [],

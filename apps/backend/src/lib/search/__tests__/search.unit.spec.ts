@@ -6,7 +6,9 @@ import { stripQuantity, withStock } from "../../store-stock";
 import {
   attrValue,
   compactModel,
+  cardPrice,
   hasOptions,
+  needsPhoto,
   isDiscontinued,
   keySpecs,
   soleVariantId,
@@ -86,6 +88,49 @@ describe("search documents (#161)", () => {
     expect(soleVariantId([{ id: "variant_1" }, { id: "variant_2" }])).toBeUndefined();
     expect(soleVariantId([])).toBeUndefined();
     expect(soleVariantId(undefined)).toBeUndefined();
+  });
+
+  it("needs photo: only the flag set to true", () => {
+    expect(needsPhoto({ needs_photo: true })).toBe(true);
+    expect(needsPhoto({ needs_photo: "true" })).toBe(false);
+    expect(needsPhoto({})).toBe(false);
+    expect(needsPhoto(undefined)).toBe(false);
+  });
+
+  it("card price and former price: cheapest variant now, base price above it", () => {
+    const now = new Date("2026-12-06T00:00:00Z");
+    const base = (amount: number) => ({ amount, currency_code: "bdt" });
+    const sale = (amount: number, over: Record<string, unknown> = {}) => ({
+      amount,
+      currency_code: "bdt",
+      price_list_id: "plist_1",
+      price_list: { status: "active", type: "sale", rules_count: 0 },
+      ...over,
+    });
+    expect(cardPrice([{ prices: [base(5000)] }], "bdt", now)).toEqual({ price: 5000 });
+    expect(cardPrice([{ prices: [base(5000), sale(4200)] }], "bdt", now)).toEqual({
+      price: 4200,
+      compareAt: 5000,
+    });
+    // The cheapest variant decides, with its own base price.
+    expect(
+      cardPrice([{ prices: [base(5000), sale(4200)] }, { prices: [base(3000)] }], "bdt", now),
+    ).toEqual({ price: 3000 });
+    // Not applied: draft, override type, ended, not started, rule-bound, other currency.
+    for (const over of [
+      { price_list: { status: "draft", type: "sale" } },
+      { price_list: { status: "active", type: "override" } },
+      { price_list: { status: "active", type: "sale", ends_at: "2026-12-01T00:00:00Z" } },
+      { price_list: { status: "active", type: "sale", starts_at: "2026-12-10T00:00:00Z" } },
+      { price_list: { status: "active", type: "sale", rules_count: 1 } },
+      { currency_code: "usd" },
+    ]) {
+      expect(cardPrice([{ prices: [base(5000), sale(4200, over)] }], "bdt", now)).toEqual({
+        price: 5000,
+      });
+    }
+    expect(cardPrice([], "bdt", now)).toEqual({ price: null });
+    expect(cardPrice(undefined, null, now)).toEqual({ price: null });
   });
 
   it("has options: only with more than one variant (the card then never picks one)", () => {
