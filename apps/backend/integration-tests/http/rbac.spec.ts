@@ -769,7 +769,15 @@ medusaIntegrationTestRunner({
           const edit = (headers: object, body: object) =>
             call("post", `/admin/products/${ids.productId}`, headers, body);
           expect((await edit(writer.headers, { description: "New text" })).status).toBe(200);
-          expect((await edit(writer.headers, { metadata: { seo_title: "T" } })).status).toBe(200);
+          // SEO text goes through its own checked route (issue 304), not raw metadata.
+          expect((await edit(writer.headers, { metadata: { seo_title: "T" } })).status).toBe(403);
+          expect(
+            (
+              await call("post", `/admin/products/${ids.productId}/seo`, writer.headers, {
+                seo_title: "T",
+              })
+            ).status,
+          ).toBe(200);
           expect((await edit(writer.headers, { status: "draft" })).status).toBe(403);
           expect((await edit(writer.headers, { handle: "new-slug" })).status).toBe(403);
           expect((await edit(writer.headers, { metadata: { seo_noindex: true } })).status).toBe(

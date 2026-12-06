@@ -1,4 +1,5 @@
 import type { Locale } from "next-intl";
+import { CATEGORY_FAQ_CAP } from "@technova/clients/content-rules";
 
 /**
  * Below the category grid (Figma 198:2081 and 198:2109). The `category_content` module
@@ -11,8 +12,8 @@ import type { Locale } from "next-intl";
  * are the cheapest priced products and the heading does not name a month.
  */
 
-/** How many FAQ rows a category page will show. */
-export const CATEGORY_FAQ_CAP = 12;
+/** How many FAQ rows a category page will show (shared with the admin route that saves them). */
+export { CATEGORY_FAQ_CAP };
 /** The frame is named "top 10". Cheapest priced products, since nothing records popularity. */
 export const CATEGORY_PRICE_ROWS = 10;
 

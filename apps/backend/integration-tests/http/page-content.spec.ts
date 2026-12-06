@@ -1,0 +1,356 @@
+import { createHmac } from "node:crypto";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import {
+  createProductCategoriesWorkflow,
+  createProductsWorkflow,
+} from "@medusajs/medusa/core-flows";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
+import { flushRevalidation } from "../../src/lib/storefront-revalidate";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+const [client] = loadAllClients();
+const SECRET = "test-revalidate-secret";
+const ok = { validateStatus: () => true };
+
+/** A stand-in storefront `/api/revalidate` that checks the signature and records the tags. */
+const received: string[][] = [];
+const storefront = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => {
+    const ts = String(req.headers["x-revalidate-timestamp"]);
+    const sig = "sha256=" + createHmac("sha256", SECRET).update(`${ts}.${body}`).digest("hex");
+    if (req.url !== "/api/revalidate" || req.headers["x-revalidate-signature"] !== sig) {
+      res.writeHead(401).end();
+      return;
+    }
+    received.push((JSON.parse(body) as { tags: string[] }).tags);
+    res.writeHead(200).end("{}");
+  });
+});
+const savedEnv = {
+  STOREFRONT_URL: process.env.STOREFRONT_URL,
+  SECRET: process.env.REVALIDATE_SECRET,
+};
+
+async function waitForTags(tag: string, timeoutMs = 10_000) {
+  for (const end = Date.now() + timeoutMs; ;) {
+    await flushRevalidation();
+    const hit = received.find((tags) => tags.includes(tag));
+    if (hit) return hit;
+    if (Date.now() > end)
+      throw new Error(`no revalidation with ${tag}: ${JSON.stringify(received)}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+const ROLES = [
+  "owner",
+  "manager",
+  "order_manager",
+  "sales_showroom",
+  "warehouse_stock",
+  "accounts",
+  "content_seo",
+  "writer",
+  "support_readonly",
+  "developer",
+] as const;
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("page content in metadata: category content and product SEO (issues 309, 304)", () => {
+      let seeded: SeedStoreResult;
+      let audit: AuditLogModuleService;
+      let categoryId: string;
+      let productId: string;
+      let staff: Record<(typeof ROLES)[number], Record<string, string>>;
+
+      beforeAll(async () => {
+        await new Promise<void>((r) => storefront.listen(0, "127.0.0.1", r));
+        process.env.STOREFRONT_URL = `http://127.0.0.1:${(storefront.address() as AddressInfo).port}`;
+        process.env.REVALIDATE_SECRET = SECRET;
+      });
+
+      afterAll(async () => {
+        await new Promise((r) => storefront.close(r));
+        if (savedEnv.STOREFRONT_URL === undefined) delete process.env.STOREFRONT_URL;
+        else process.env.STOREFRONT_URL = savedEnv.STOREFRONT_URL;
+        if (savedEnv.SECRET === undefined) delete process.env.REVALIDATE_SECRET;
+        else process.env.REVALIDATE_SECRET = savedEnv.SECRET;
+      });
+
+      beforeEach(async () => {
+        const container = getContainer();
+        seeded = await seedStore(container, client!);
+        await seedRoles(container);
+        audit = container.resolve(AUDIT_LOG_MODULE);
+        staff = Object.fromEntries(
+          await Promise.all(
+            ROLES.map(async (r) => [r, (await staffUser(container, r)).headers] as const),
+          ),
+        ) as unknown as typeof staff;
+        const { result: cats } = await createProductCategoriesWorkflow(container).run({
+          input: {
+            product_categories: [
+              {
+                name: "IP Camera",
+                handle: "ip-camera",
+                is_active: true,
+                description: "Old intro",
+                metadata: { icon: "camera", note: "Old note" },
+              },
+            ],
+          },
+        });
+        categoryId = cats[0]!.id;
+        const product = (title: string, handle: string) => ({
+          title,
+          handle,
+          status: ProductStatus.PUBLISHED,
+          category_ids: [categoryId],
+          metadata: { features: ["Night vision"], seo_title: "Old title" },
+          options: [{ title: "Default", values: ["Default"] }],
+          sales_channels: [{ id: seeded.salesChannelId }],
+          variants: [
+            {
+              title: "Default",
+              options: { Default: "Default" },
+              manage_inventory: false,
+              prices: [{ currency_code: "bdt", amount: 3000 }],
+            },
+          ],
+        });
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [product("Bullet 4MP", "bullet-4mp"), product("Dome 2MP", "dome-2mp")],
+          },
+        });
+        productId = result[0]!.id;
+        await flushRevalidation();
+        received.length = 0;
+      });
+
+      const post = (path: string, body: unknown, headers: Record<string, string>) =>
+        api.post(path, body, { headers, ...ok });
+      const store = (path: string) =>
+        api.get(path, { headers: { "x-publishable-api-key": seeded.publishableKey }, ...ok });
+      const entries = (action: string) =>
+        audit.listAuditEntries({ action }) as unknown as Promise<
+          { entity_id: string; actor_role: string; before: unknown; after: unknown }[]
+        >;
+      const failAudit = () =>
+        jest.spyOn(audit, "createAuditEntries").mockRejectedValueOnce(new Error("db down"));
+
+      describe("POST /admin/categories/:id/content", () => {
+        const path = () => `/admin/categories/${categoryId}/content`;
+        const storeCategory = async () =>
+          (
+            await store(
+              "/store/product-categories?handle=ip-camera&fields=id,handle,description,metadata",
+            )
+          ).data.product_categories[0];
+        const content = {
+          name_bn: "আইপি ক্যামেরা",
+          note: "Free cable with every kit",
+          note_bn: "",
+          description: "Cameras that record over the network.",
+          description_bn: "নেটওয়ার্কে রেকর্ড করে এমন ক্যামেরা।",
+          bottom_heading: { en: "About IP cameras", bn: "" },
+          bottom_text: { en: "Pick by resolution.\n\nThen by lens.", bn: "" },
+          faqs: [
+            { q: { en: "Which one?", bn: "কোনটি?" }, a: { en: "The 4MP.", bn: "৪ এমপি।" } },
+            { q: { en: "PoE?", bn: "" }, a: { en: "Yes.", bn: "" } },
+          ],
+          seo_title: "IP Camera Price in Bangladesh",
+          seo_description_bn: "আইপি ক্যামেরার দাম",
+          og_image: "https://cdn.example.com/ip-camera.jpg",
+        };
+
+        it("saves the keys the storefront reads; the Store API returns them; audited; cache dropped", async () => {
+          const res = await post(path(), content, staff.content_seo);
+          expect(res.status).toBe(200);
+
+          const saved = await storeCategory();
+          expect(saved.description).toBe(content.description);
+          const metadata: Record<string, unknown> = { ...content };
+          delete metadata.note_bn;
+          delete metadata.description;
+          // Other metadata (the menu icon) is kept; a cleared key is gone, not an empty string.
+          expect(saved.metadata).toEqual({ icon: "camera", ...metadata });
+
+          const [entry] = await entries("category.content.update");
+          expect(entry).toMatchObject({
+            entity_id: categoryId,
+            actor_role: "content_seo",
+            before: { note: "Old note", note_bn: null, description: "Old intro", faqs: null },
+            after: { note: content.note, note_bn: null, description: content.description },
+          });
+          expect((entry!.after as { faqs: unknown[] }).faqs).toHaveLength(2);
+
+          const tags = await waitForTags("category:ip-camera");
+          expect(tags).toContain("listing");
+
+          // Clearing: "" and [] remove the key; keys that were not sent stay.
+          expect(
+            (await post(path(), { note: "", faqs: [], description: "" }, staff.manager)).status,
+          ).toBe(200);
+          const cleared = await storeCategory();
+          expect(cleared.description).toBe("");
+          expect(cleared.metadata).not.toHaveProperty("note");
+          expect(cleared.metadata).not.toHaveProperty("faqs");
+          expect(cleared.metadata).toMatchObject({ icon: "camera", seo_title: content.seo_title });
+        });
+
+        it("refuses what the storefront would not show, and saves nothing", async () => {
+          const half = { bottom_heading: { en: "About", bn: "" } };
+          const faq = { q: { en: "Q", bn: "" }, a: { en: "A", bn: "" } };
+          const cases: [string, unknown][] = [
+            ["og_image", { og_image: "http://cdn.example.com/a.jpg" }],
+            ["og_image", { og_image: "javascript:alert(1)" }],
+            ["note", { note: "x".repeat(81) }],
+            ["seo_title", { seo_title: "x".repeat(121) }],
+            ["seo_description_bn", { seo_description_bn: "x".repeat(321) }],
+            ["together", half],
+            ["bottom_text", { ...half, bottom_text: { en: "", bn: "" } }],
+            ["plain text", { ...half, bottom_text: { en: "<p>Text</p>", bn: "" } }],
+            ["faqs", { faqs: [{ ...faq, a: { en: "", bn: "" } }] }],
+            ["faqs", { faqs: Array(13).fill(faq) }],
+            ["h1", { h1: "IP Camera" }],
+            ["at least one", {}],
+          ];
+          for (const [word, body] of cases) {
+            const res = await post(path(), body, staff.owner);
+            expect([word, res.status]).toEqual([word, 400]);
+            expect(res.data.message).toContain(word);
+          }
+          expect((await storeCategory()).metadata).toEqual({ icon: "camera", note: "Old note" });
+          expect(await entries("category.content.update")).toHaveLength(0);
+          expect(
+            (await post("/admin/categories/pcat_missing/content", { note: "x" }, staff.owner))
+              .status,
+          ).toBe(404);
+        });
+
+        it("only roles that may publish content or edit the catalogue can save", async () => {
+          const allowed = ["owner", "manager", "content_seo", "developer"];
+          for (const role of ROLES) {
+            const res = await post(path(), { note: `By ${role}` }, staff[role]);
+            expect([role, res.status]).toEqual([role, allowed.includes(role) ? 200 : 403]);
+          }
+          expect((await storeCategory()).metadata.note).toBe("By developer");
+        });
+
+        it("a failed audit write undoes the save", async () => {
+          const spy = failAudit();
+          const res = await post(
+            path(),
+            { note: "Not saved", description: "Not saved", seo_title: "Not saved" },
+            staff.owner,
+          );
+          spy.mockRestore();
+          expect(res.status).toBeGreaterThanOrEqual(400);
+          const saved = await storeCategory();
+          expect(saved.description).toBe("Old intro");
+          expect(saved.metadata).toEqual({ icon: "camera", note: "Old note" });
+        });
+      });
+
+      describe("POST /admin/products/:id/seo", () => {
+        const path = () => `/admin/products/${productId}/seo`;
+        const storeProduct = async () =>
+          (await store("/store/products?handle=bullet-4mp&fields=id,handle,metadata")).data
+            .products[0];
+
+        it("saves the overrides the storefront reads; the Store API returns them; audited; cache dropped", async () => {
+          const seo = {
+            seo_title: "Bullet 4MP IP Camera Price in Bangladesh",
+            seo_title_bn: "বুলেট ৪ এমপি ক্যামেরা",
+            seo_description: "Sharp at night, with PoE.",
+            og_image: "/media/bullet-4mp.jpg",
+          };
+          const res = await post(path(), seo, staff.writer);
+          expect(res.status).toBe(200);
+          expect((await storeProduct()).metadata).toEqual({ features: ["Night vision"], ...seo });
+
+          const [entry] = await entries("product.seo.update");
+          expect(entry).toMatchObject({
+            entity_id: productId,
+            actor_role: "writer",
+            before: { seo_title: "Old title", seo_title_bn: null, og_image: null },
+            after: seo,
+          });
+          const tags = await waitForTags("product:bullet-4mp");
+          expect(tags).toContain("listing");
+
+          expect(
+            (await post(path(), { seo_title: "", og_image: "" }, staff.content_seo)).status,
+          ).toBe(200);
+          const cleared = (await storeProduct()).metadata;
+          expect(cleared).not.toHaveProperty("seo_title");
+          expect(cleared).not.toHaveProperty("og_image");
+          expect(cleared).toMatchObject({ seo_title_bn: seo.seo_title_bn });
+        });
+
+        it("refuses what the storefront would not show, and saves nothing", async () => {
+          const cases: [string, unknown][] = [
+            ["og_image", { og_image: "http://cdn.example.com/a.jpg" }],
+            ["og_image", { og_image: "//cdn.example.com/a.jpg" }],
+            ["seo_title", { seo_title: "x".repeat(121) }],
+            ["seo_description", { seo_description: "x".repeat(321) }],
+            ["plain text", { seo_description: "<b>Best</b> camera" }],
+            ["seo_noindex", { seo_noindex: true }],
+            ["at least one", {}],
+          ];
+          for (const [word, body] of cases) {
+            const res = await post(path(), body, staff.owner);
+            expect([word, res.status]).toEqual([word, 400]);
+            expect(res.data.message).toContain(word);
+          }
+          expect((await storeProduct()).metadata).toEqual({
+            features: ["Night vision"],
+            seo_title: "Old title",
+          });
+          expect(await entries("product.seo.update")).toHaveLength(0);
+          expect(
+            (await post("/admin/products/prod_missing/seo", { seo_title: "x" }, staff.owner))
+              .status,
+          ).toBe(404);
+        });
+
+        it("only roles that may edit product content can save", async () => {
+          const allowed = ["owner", "manager", "content_seo", "writer", "developer"];
+          for (const role of ROLES) {
+            const res = await post(path(), { seo_title: `By ${role}` }, staff[role]);
+            expect([role, res.status]).toEqual([role, allowed.includes(role) ? 200 : 403]);
+          }
+        });
+
+        it("a failed audit write undoes the save", async () => {
+          const spy = failAudit();
+          const res = await post(
+            path(),
+            { seo_title: "Not saved", og_image: "/media/not-saved.jpg" },
+            staff.owner,
+          );
+          spy.mockRestore();
+          expect(res.status).toBeGreaterThanOrEqual(400);
+          const [product] = await getContainer()
+            .resolve(Modules.PRODUCT)
+            .listProducts({ id: productId }, { select: ["metadata"] });
+          expect(product!.metadata).toEqual({ features: ["Night vision"], seo_title: "Old title" });
+        });
+      });
+    });
+  },
+});

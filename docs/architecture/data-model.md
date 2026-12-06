@@ -140,7 +140,7 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | title, meta_description | json `{en,bn}` | overrides on top of templates |
 | | canonical | text, null | |
 | | noindex | bool | |
-| `category_content` | category_id | text | linked 1–1 to `product_category` |
+| `category_content` | category_id | text | linked 1–1 to `product_category`. **Not built:** until then the same shapes live in category `metadata` and are edited through `POST /admin/categories/:id/content` (modules-and-apis.md §1.3b) |
 | | h1, intro, bottom_text | json `{en,bn}` | |
 | | faqs | json `[{q:{en,bn}, a:{en,bn}}]` | |
 | `seo_template` | entity_type | enum | e.g. `{Model} Price in Bangladesh \| {Store}` |

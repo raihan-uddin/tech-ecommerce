@@ -226,6 +226,8 @@ export const SELF_AUDITED = [
   "/admin/redirects",
   "/admin/redirects/:id",
   "/admin/products/:id/attributes",
+  "/admin/products/:id/seo",
+  "/admin/categories/:id/content",
   "/admin/variants/:id/pricing",
   "/admin/stock-count/preview", // reads only
   "/admin/stock-count/apply", // one entry per changed level, in apply-stock-count

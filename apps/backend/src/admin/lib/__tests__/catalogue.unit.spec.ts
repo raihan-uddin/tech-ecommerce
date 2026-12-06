@@ -1,13 +1,7 @@
 import {
-  CATEGORY_NOTE_MAX,
   attributesBody,
-  categoryNoteError,
-  categoryNoteFromMetadata,
-  categoryNotePatch,
   fieldError,
   parseTaka,
-  seoFromMetadata,
-  seoPatch,
   slugify,
   toField,
   toValue,
@@ -58,23 +52,6 @@ describe("typed attribute values", () => {
   });
 });
 
-describe("SEO fields", () => {
-  it("reads metadata safely", () => {
-    expect(seoFromMetadata(null)).toEqual({
-      seo_title: "",
-      seo_description: "",
-      seo_noindex: false,
-    });
-    expect(seoFromMetadata({ seo_title: "T", seo_noindex: true }).seo_noindex).toBe(true);
-  });
-  it("sends only changed keys, so a Writer never sends seo_noindex", () => {
-    const before = seoFromMetadata({ seo_title: "Old" });
-    expect(seoPatch(before, { ...before, seo_title: " New " })).toEqual({ seo_title: "New" });
-    expect(seoPatch(before, before)).toBeNull();
-    expect(seoPatch(before, { ...before, seo_noindex: true })).toEqual({ seo_noindex: true });
-  });
-});
-
 describe("parseTaka", () => {
   it.each([
     ["1,18,500", 118500],
@@ -91,42 +68,4 @@ describe("slugify", () => {
     ["Hikvision", "hikvision"],
     ["  Dahua Technology ", "dahua-technology"],
   ])("%p → %p", (a, b) => expect(slugify(a)).toBe(b));
-});
-
-describe("category note fields (issue 976)", () => {
-  it("reads plain strings from metadata safely", () => {
-    expect(categoryNoteFromMetadata(null)).toEqual({ note: "", note_bn: "" });
-    expect(categoryNoteFromMetadata({ note: "Hello", note_bn: 123 })).toEqual({
-      note: "Hello",
-      note_bn: "",
-    });
-  });
-
-  it("validates plain text length against CATEGORY_NOTE_MAX", () => {
-    expect(categoryNoteError({ note: "a".repeat(CATEGORY_NOTE_MAX), note_bn: "" })).toBeNull();
-    expect(
-      categoryNoteError({ note: `  ${"a".repeat(CATEGORY_NOTE_MAX)}  `, note_bn: "" }),
-    ).toBeNull();
-    expect(categoryNoteError({ note: "a".repeat(CATEGORY_NOTE_MAX + 1), note_bn: "" })).toEqual({
-      en: `Keep each note within ${CATEGORY_NOTE_MAX} characters`,
-      bn: `প্রতিটি নোট ${CATEGORY_NOTE_MAX} অক্ষরের মধ্যে রাখুন`,
-    });
-    expect(categoryNoteError({ note: "", note_bn: "অ".repeat(CATEGORY_NOTE_MAX + 1) })).toEqual({
-      en: `Keep each note within ${CATEGORY_NOTE_MAX} characters`,
-      bn: `প্রতিটি নোট ${CATEGORY_NOTE_MAX} অক্ষরের মধ্যে রাখুন`,
-    });
-  });
-
-  it("builds a minimal patch, collapsing whitespace and clearing empty values", () => {
-    const before = categoryNoteFromMetadata({ note: "Old\nnote", note_bn: "" });
-    expect(categoryNotePatch(before, { note: "Old   note", note_bn: "   " })).toBeNull();
-    expect(categoryNotePatch(before, { note: "New\n line ", note_bn: "নতুন" })).toEqual({
-      note: "New line",
-      note_bn: "নতুন",
-    });
-    expect(categoryNotePatch(before, { note: "  ", note_bn: "" })).toEqual({ note: "" });
-    expect(
-      categoryNotePatch(before, { note: "a".repeat(CATEGORY_NOTE_MAX + 1), note_bn: "" }),
-    ).toBeNull();
-  });
 });

@@ -1,0 +1,156 @@
+import {
+  categoryContentSchema,
+  CONTENT_LIMITS,
+  CONTENT_MESSAGES,
+  productSeoSchema,
+} from "@technova/clients/content";
+import type { Text } from "./i18n";
+import { issueText, type Issue } from "./settings";
+
+// Form ↔ API conversion for the page-content widgets (issues 309, 304): the metadata keys the
+// storefront reads. The forms are checked with the schemas the server uses on save
+// (`@technova/clients/content`), so a widget refuses what the server would refuse.
+
+export { CONTENT_LIMITS };
+
+type Meta = Record<string, unknown> | null | undefined;
+export type Pair = { en: string; bn: string };
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const pair = (v: unknown): Pair => {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  return { en: str(o.en), bn: str(o.bn) };
+};
+
+// --- SEO overrides (product and category metadata) ---
+
+export const SEO_TEXT_KEYS = [
+  "seo_title",
+  "seo_title_bn",
+  "seo_description",
+  "seo_description_bn",
+  "og_image",
+] as const;
+export type SeoText = Record<(typeof SEO_TEXT_KEYS)[number], string>;
+
+/** About what a search result shows before it is cut; longer text is saved, up to the hard limit. */
+export const SEO_SHOWN = { title: 60, description: 155 } as const;
+
+export function seoTextFromMetadata(metadata: Meta): SeoText {
+  const m = metadata ?? {};
+  return Object.fromEntries(SEO_TEXT_KEYS.map((k) => [k, str(m[k])])) as SeoText;
+}
+
+/** The product's own "hide from Google" switch (`seo_noindex`, saved through the product route). */
+export const noindexFromMetadata = (metadata: Meta) => metadata?.seo_noindex === true;
+
+// --- Category page content ---
+
+export type Faq = { q: Pair; a: Pair };
+export type CategoryForm = SeoText & {
+  /** The page heading in Bangla; the English one is the category's own name. */
+  name_bn: string;
+  note: string;
+  note_bn: string;
+  /** The English intro is the category's own description. */
+  description: string;
+  description_bn: string;
+  bottom_heading: Pair;
+  bottom_text: Pair;
+  faqs: Faq[];
+};
+
+export const emptyFaq = (): Faq => ({ q: { en: "", bn: "" }, a: { en: "", bn: "" } });
+/** A row nobody filled in: it is not sent. */
+export const blankFaq = (f: Faq) => ![f.q.en, f.q.bn, f.a.en, f.a.bn].some((s) => s.trim());
+
+export function categoryFormFrom(category: {
+  description?: string | null;
+  metadata?: Meta;
+}): CategoryForm {
+  const m = category.metadata ?? {};
+  return {
+    ...seoTextFromMetadata(m),
+    name_bn: str(m.name_bn),
+    note: str(m.note),
+    note_bn: str(m.note_bn),
+    description: str(category.description),
+    description_bn: str(m.description_bn),
+    bottom_heading: pair(m.bottom_heading),
+    bottom_text: pair(m.bottom_text),
+    // A saved row with nothing readable in it is dropped, as the shop skips it too.
+    faqs: (Array.isArray(m.faqs) ? m.faqs : [])
+      .map((f) => {
+        const row = (f && typeof f === "object" ? f : {}) as Record<string, unknown>;
+        return { q: pair(row.q), a: pair(row.a) };
+      })
+      .filter((f) => !blankFaq(f)),
+  };
+}
+
+// --- Patches and errors ---
+
+/** The keys of `form` that differ from what is saved; null when nothing changed. */
+export function changedKeys<T extends Record<string, unknown>>(
+  saved: T,
+  form: T,
+): Partial<T> | null {
+  const patch: Partial<T> = {};
+  for (const k of Object.keys(form) as (keyof T)[]) {
+    if (JSON.stringify(form[k]) !== JSON.stringify(saved[k])) patch[k] = form[k];
+  }
+  return Object.keys(patch).length ? patch : null;
+}
+
+/**
+ * What a category save sends: changed keys only. FAQ rows nobody filled in are left out, and the
+ * heading and text under the products always travel together (the shop shows them only as a pair).
+ */
+export function categoryPatch(
+  saved: CategoryForm,
+  form: CategoryForm,
+): Partial<CategoryForm> | null {
+  const patch = changedKeys(saved, { ...form, faqs: form.faqs.filter((f) => !blankFaq(f)) });
+  if (patch && ("bottom_heading" in patch || "bottom_text" in patch)) {
+    patch.bottom_heading = form.bottom_heading;
+    patch.bottom_text = form.bottom_text;
+  }
+  return patch;
+}
+
+/** The schema's own messages in staff words; length and count limits come from `issueText`. */
+const MESSAGES: Record<string, Text> = {
+  [CONTENT_MESSAGES.no_html]: {
+    en: "Plain text only: remove the HTML tags",
+    bn: "শুধু সাধারণ লেখা দিন: HTML ট্যাগ বাদ দিন",
+  },
+  [CONTENT_MESSAGES.og_image]: {
+    en: "Use a link that starts with https://, or a path on this site such as /media/photo.jpg",
+    bn: "https:// দিয়ে শুরু লিংক দিন, অথবা এই সাইটের পাথ, যেমন /media/photo.jpg",
+  },
+  [CONTENT_MESSAGES.spec_pdf]: {
+    en: "Use a link that starts with https:// and ends in .pdf",
+    bn: "https:// দিয়ে শুরু এবং .pdf দিয়ে শেষ লিংক দিন",
+  },
+  [CONTENT_MESSAGES.twice]: {
+    en: "The same product is listed twice",
+    bn: "একই পণ্য দুবার দেওয়া হয়েছে",
+  },
+  [CONTENT_MESSAGES.both]: {
+    en: "Write both, or leave both empty: the shop shows them only together",
+    bn: "দুটোই লিখুন, অথবা দুটোই ফাঁকা রাখুন: দোকানে এগুলো শুধু একসাথে দেখায়",
+  },
+};
+
+const SCHEMAS = { category: categoryContentSchema, product_seo: productSeoSchema } as const;
+
+/** Field path ("seo_title", "faqs.0.a.en") → message, for a patch the server would refuse. */
+export function contentErrors(kind: keyof typeof SCHEMAS, patch: unknown): Record<string, Text> {
+  const result = SCHEMAS[kind].safeParse(patch);
+  const out: Record<string, Text> = {};
+  if (result.success) return out;
+  for (const issue of result.error.issues as Issue[]) {
+    out[issue.path.map(String).join(".")] ??= MESSAGES[issue.message] ?? issueText(issue);
+  }
+  return out;
+}
