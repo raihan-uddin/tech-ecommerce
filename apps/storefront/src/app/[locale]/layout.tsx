@@ -8,7 +8,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import type { ReactElement } from "react";
 import { CartDrawerHost } from "../../components/cart/CartDrawer.tsx";
-import { Consent } from "../../components/consent/Consent.tsx";
+import { preloadFonts } from "../../lib/font-preload.ts";
+import { Consent, ConsentPrepaint } from "../../components/consent/Consent.tsx";
 import { AppearanceSwitch } from "../../components/shell/AppearanceSwitch.tsx";
 import { Footer } from "../../components/shell/Footer.tsx";
 import { Header } from "../../components/shell/Header.tsx";
@@ -136,6 +137,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const { locale } = (await params) as { locale: Locale };
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
+  preloadFonts(locale);
   const [
     t,
     tHeader,
@@ -224,7 +226,13 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     );
 
   return (
-    <html lang={locale} data-theme={theme.palette} {...appearanceProps(theme, site.appearance)}>
+    <html
+      lang={locale}
+      data-theme={theme.palette}
+      {...appearanceProps(theme, site.appearance)}
+      // ConsentPrepaint may add data-consent before hydration (issue 1098).
+      suppressHydrationWarning
+    >
       {withTheme(
         theme,
         <body className="min-h-dvh pb-16 md:pb-0">
@@ -251,6 +259,20 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             }}
           >
             <ToastProvider regionLabel={t("notifications")} closeLabel={t("dismiss")}>
+              {/* First in the page (after the skip link), so the cookie banner paints with the first frame
+                  instead of after the page content (issue 1098). It is fixed to the bottom of the screen. */}
+              <ConsentPrepaint />
+              <Consent
+                measurementId={ga4}
+                privacyHref={href(routes.privacy, locale)}
+                labels={{
+                  label: tConsent("label"),
+                  text: tConsent("text"),
+                  privacy: tConsent("privacy"),
+                  accept: tConsent("accept"),
+                  reject: tConsent("reject"),
+                }}
+              />
               <CartDrawerHost freeOver={storefront?.delivery?.free_over ?? null} />
               <Header
                 locale={locale}
@@ -297,17 +319,6 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 homeLabel={t("home")}
                 menuDialogId={MENU_ID}
                 builder={site.features.packageBuilder}
-              />
-              <Consent
-                measurementId={ga4}
-                privacyHref={href(routes.privacy, locale)}
-                labels={{
-                  label: tConsent("label"),
-                  text: tConsent("text"),
-                  privacy: tConsent("privacy"),
-                  accept: tConsent("accept"),
-                  reject: tConsent("reject"),
-                }}
               />
             </ToastProvider>
           </NextIntlClientProvider>

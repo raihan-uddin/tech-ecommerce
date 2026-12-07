@@ -7,6 +7,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   CONSENT_ACCEPTED,
   CONSENT_EVENT,
+  CONSENT_KEY,
   CONSENT_OPEN_EVENT,
   gtagQueue,
   isTagFreePath,
@@ -37,7 +38,9 @@ function subscribe(onChange: () => void) {
   };
 }
 
-// Server render and hydration: "unknown", so the cached HTML never contains the banner or a tag.
+// Server render and hydration: "unknown". The cached HTML is the same for everyone (ADR 0006): it
+// holds the banner (so it paints with the page, not after hydration: issue 1098) but never a tag.
+// ConsentPrepaint hides that copy before the first paint when a choice is already saved.
 const useChoice = () =>
   useSyncExternalStore(
     subscribe,
@@ -127,7 +130,10 @@ export function Consent({
   };
 
   const current = choice === "unknown" ? null : choice;
-  const open = choice !== "unknown" && (choice === null || reopened);
+  // "unknown" (server HTML and hydration) renders the banner; CSS hides it before the first paint
+  // when a choice is saved (ConsentPrepaint), and React drops it once the choice is read.
+  const pending = choice === "unknown";
+  const open = pending || choice === null || reopened;
 
   return (
     <>
@@ -138,6 +144,7 @@ export function Consent({
         <section
           aria-label={labels.label}
           data-consent-banner
+          data-consent-pending={pending ? "" : undefined}
           className={cx(
             "fixed inset-x-0 bottom-16 z-50 pb-2 md:bottom-0 lg:pb-4",
             // Product page on phones: above its sticky buy bar (72 px plus the home indicator),
@@ -175,6 +182,21 @@ export function Consent({
         </section>
       ) : null}
     </>
+  );
+}
+
+/**
+ * Runs while the HTML is parsed, before the first paint: marks `<html data-consent>` when the
+ * visitor has already chosen, so the server-rendered banner stays hidden (globals.css). Static
+ * text, so cached HTML stays identical for everyone (ADR 0006). Put it before <Consent>.
+ */
+export function ConsentPrepaint() {
+  return (
+    <script
+      dangerouslySetInnerHTML={{
+        __html: `try{var c=localStorage.getItem(${JSON.stringify(CONSENT_KEY)});if(c==="granted"||c==="denied")document.documentElement.setAttribute("data-consent","")}catch(e){}`,
+      }}
+    />
   );
 }
 

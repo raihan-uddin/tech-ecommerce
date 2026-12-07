@@ -36,3 +36,10 @@
 @utility video-fit-card {
   max-width: calc((90dvh - var(--spacing) * 48) * 16 / 9);
 }
+
+/* The cookie banner is in the server HTML (issue 1098: it paints with the page instead of after
+   hydration). A saved choice hides that copy before the first paint (ConsentPrepaint sets
+   html[data-consent]); after hydration React renders the banner only when it should show. */
+html[data-consent] [data-consent-banner][data-consent-pending] {
+  display: none;
+}
