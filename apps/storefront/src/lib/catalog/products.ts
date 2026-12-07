@@ -22,6 +22,8 @@ export interface ProductRecord {
         calculated_price?: {
           calculated_amount?: number | null;
           original_amount?: number | null;
+          /** The price behind the amount; a flash deal checks which price list it is from. */
+          calculated_price?: { price_list_id?: string | null } | null;
         } | null;
         /** pricing_extras link (issue 301): call for price hides the price and Add to cart. */
         price_info?: { call_for_price?: boolean | null } | null;

@@ -53,7 +53,26 @@
     "faqTitle": "সাধারণ জিজ্ঞাসা",
     "faqMore": "সব প্রশ্ন দেখুন",
     "whatsappLabel": "হোয়াটসঅ্যাপে যোগাযোগ করুন",
-    "whatsappText": "হ্যালো, আমার একটি প্রশ্ন আছে।"
+    "whatsappText": "হ্যালো, আমার একটি প্রশ্ন আছে।",
+    "flashDeals": "ফ্ল্যাশ ডিল",
+    "flashEndsIn": "শেষ হতে বাকি",
+    "flashHours": "ঘণ্টা",
+    "flashMinutes": "মিনিট",
+    "flashSeconds": "সেকেন্ড",
+    "flashEndsAt": "শেষ হবে {date}, বাংলাদেশ সময়",
+    "flashViewAll": "সব ডিল দেখুন",
+    "flashClaimed": "{percent}% বিক্রি হয়েছে · {left}টি বাকি",
+    "flashAllClaimed": "সব বিক্রি হয়ে গেছে",
+    "flashClaimedLabel": "ডিলের কতটা বিক্রি হয়েছে"
+  },
+  "deals": {
+    "title": "ফ্ল্যাশ ডিল",
+    "metaTitle": "ফ্ল্যাশ ডিল: সীমিত সময়ের দাম",
+    "metaDescription": "{store}-এ সীমিত সময়ের ডিলের দাম। চলতি ফ্ল্যাশ ডিলের সব পণ্য এবং ডিল কখন শেষ হবে দেখুন।",
+    "count": "{count, plural, one {{n}টি পণ্য ডিলের দামে} other {{n}টি পণ্য ডিলের দামে}}",
+    "emptyTitle": "এখন কোনো ফ্ল্যাশ ডিল নেই",
+    "emptyText": "এখন কোনো ফ্ল্যাশ ডিল চলছে না। নতুন ডিল শুরু হলে এখানে ও হোম পেজে দেখা যাবে।",
+    "emptyCta": "হোম পেজে ফিরে যান"
   },
   "header": {
     "search": "পণ্য খুঁজুন",

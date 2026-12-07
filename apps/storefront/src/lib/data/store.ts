@@ -17,11 +17,14 @@ type StoreGetOptions = {
       /** Next.js cache tags; the response is cached until one of them is revalidated (ADR 0006). */
       tags: string[];
       noStore?: false;
+      /** Seconds until the entry expires on its own, when sooner than the safety net. */
+      revalidate?: number;
     }
   | {
       /** Never cached: free-text queries (search) must not grow the data cache. */
       noStore: true;
       tags?: never;
+      revalidate?: never;
     }
 );
 
@@ -43,7 +46,13 @@ export async function storeGet<T>(path: string, options: StoreGetOptions): Promi
         : {
             cache: "force-cache" as const,
             // Tags give instant updates; the 10-minute expiry is a safety net if a webhook is lost.
-            next: { tags: options.tags, revalidate: SAFETY_REVALIDATE_SECONDS },
+            next: {
+              tags: options.tags,
+              revalidate: Math.min(
+                options.revalidate ?? SAFETY_REVALIDATE_SECONDS,
+                SAFETY_REVALIDATE_SECONDS,
+              ),
+            },
           }),
     });
   } catch (err) {
