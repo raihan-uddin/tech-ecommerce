@@ -24,3 +24,9 @@ erp_id,field,value,reason
 1608,model_number,DS-2CE76G0T-LPFS,Letter O typed for a zero (research agrees)
 1667,model_number,DS-2CE70DF0T-LMFS,Letter O typed for a zero
 74,exclude,yes,"ERP accounting line ""BOOKIPI DUE AMOUNT"", not a product"
+407,call_for_price,yes,"ELECTRIC CABLE at ৳35 is a per-length price on a whole item; unit not decided (issue 840)"
+905,call_for_price,yes,"TELEPHONE CABLE at ৳35 is a per-length price on a whole item; unit not decided (issue 840)"
+1179,call_for_price,yes,"RJ6 WITH POWER CABLE at ৳27 is a per-length price on a whole item; unit not decided (issue 840)"
+1213,call_for_price,yes,"14/76 FT CABLE at ৳38 is a per-length price on a whole item; unit not decided (issue 840)"
+1398,call_for_price,yes,"BRB 23/76 FT CABLE at ৳51 is a per-length price on a whole item; unit not decided (issue 840)"
+1452,call_for_price,yes,"BRB POWER CABLE at ৳38 is a per-length price on a whole item; unit not decided (issue 840)"
