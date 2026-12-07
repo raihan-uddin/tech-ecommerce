@@ -3,33 +3,15 @@
 import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
 import { formats } from "../src/i18n/formats.ts";
+import {
+  flatten,
+  looksLikeBijoy,
+  nonLatnFormat,
+  placeholders,
+  pluralPound,
+} from "../src/i18n/message-checks.ts";
 import bn from "../messages/bn.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
-
-type Tree = { [key: string]: string | Tree };
-
-function flatten(tree: Tree, prefix = ""): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const [k, v] of Object.entries(tree)) {
-    const key = prefix ? `${prefix}.${k}` : k;
-    if (typeof v === "string") out.set(key, v);
-    else for (const [kk, vv] of flatten(v, key)) out.set(kk, vv);
-  }
-  return out;
-}
-
-const placeholders = (s: string) => [...s.matchAll(/\{(\w+)/g)].map((m) => m[1]).sort();
-
-// Text pasted from Bijoy/SutonnyMJ arrives as Latin look-alikes ("Avgvi †`k" = আমার দেশ) instead of
-// U+0980-U+09FF. Best effort: cp1252 glyphs Bijoy uses for vowel signs (© ® × · ° allowed), or a
-// string with no Bangla at all that has Bijoy's ASCII letters (` \ | ~ ^) inside words.
-const bijoySymbols = /[\u0080-¨ª-­¯±-¶¸-ÖØ-ÿŒœŠšŸƒˆ˜†‡‰‹›]/u;
-const looksLikeBijoy = (s: string) =>
-  bijoySymbols.test(s) || (!/[ঀ-৿]/u.test(s) && /\w[`\\|~^]|[`\\|~^]\w/.test(s));
-
-// next-intl formats numbers and dates for "bn" with Bangla digits unless the latn format is named.
-const nonLatnFormat = /\{\s*\w+\s*,\s*(?:number|date|time)\s*(?:\}|,(?!\s*latn\s*\}))/;
-const pluralPound = /\b(?:plural|selectordinal)\b[^]*#/;
 
 const enMap = flatten(en);
 const bnMap = flatten(bn);

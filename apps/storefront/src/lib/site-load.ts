@@ -3,9 +3,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultClientsDir, listClients, loadClient, loadPalettes } from "@technova/clients";
 import type { LogoManifest } from "@technova/ui";
+import bn from "../../messages/bn.json" with { type: "json" };
+import en from "../../messages/en.json" with { type: "json" };
+import { overrideProblems, type MessageOverrides } from "../i18n/message-checks.ts";
 import { parseFilterPages, type FilterPage } from "./catalog/filter-pages.ts";
 import { parseContentDoc, type ContentSet } from "./content-doc.ts";
 import { toSiteConfig, type SiteConfig } from "./site-config.ts";
+
+const sharedMessages = { en, bn };
 
 /** clients/<id>/brand: logos and favicon. Copied to public/brand/ by scripts/copy-brand.ts. */
 export function brandDir(id: string): string {
@@ -67,4 +72,22 @@ export function loadFilterPages(id: string): FilterPage[] {
     JSON.parse(readFileSync(file, "utf8")),
     `clients/${id}/filter-pages.json`,
   );
+}
+
+/**
+ * The client's message overrides, clients/<id>/messages/<locale>.json (issue 1069): sparse files
+ * with only the keys the client words differently, merged over the shared catalogue by
+ * i18n/message-overrides.ts. No files = {}. A wrong key or a broken placeholder fails the build.
+ */
+export function loadMessageOverrides(id: string, dir = defaultClientsDir): MessageOverrides {
+  const out: MessageOverrides = {};
+  for (const locale of Object.keys(sharedMessages)) {
+    const file = join(dir, id, "messages", `${locale}.json`);
+    if (existsSync(file)) out[locale] = JSON.parse(readFileSync(file, "utf8"));
+  }
+  const problems = overrideProblems(out, sharedMessages);
+  if (problems.length > 0) {
+    throw new Error(`Invalid clients/${id}/messages:\n${problems.join("\n")}`);
+  }
+  return out;
 }
