@@ -36,7 +36,7 @@ for (const c of [
     // Default zone: inside Dhaka, its fee from settings.
     await expect(box.getByTestId("zone-fee")).toHaveText(`${c.inside} · ৳60`);
     await expect(box.getByTestId("free-over")).toHaveText(c.free);
-    await expect(box.getByText(c.pickupFree, { exact: false }).first()).toBeVisible();
+    await expect(box.getByTestId("pickup-text")).toHaveText(new RegExp(`^${c.pickupFree}`));
 
     const toggle = box.getByRole("button", { name: new RegExp(c.change) });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");

@@ -197,7 +197,7 @@ export function DeliveryCard({
           </>
         )}
         <Line icon={<IconHome size={18} />} title={pickup.title}>
-          <span className={caption}>
+          <span className={caption} data-testid="pickup-text">
             {pickup.text}
             {pickup.link ? (
               <>
