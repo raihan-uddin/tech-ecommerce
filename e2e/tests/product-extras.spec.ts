@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 // Product page extras (issue 907): Frequently Bought Together from the staff's `bought_with`,
-// the product video (a YouTube link) and the desktop Similar Products side list. Mock product
+// the product video (played in a dialog) and the desktop Similar Products side list. Mock product
 // i = 14 lists an NVR, the per-metre cable and an out-of-stock NVR, and has a video; i = 1 has
 // none of them. Prices: own ৳13,400, NVR ৳27,850, cable ৳45 a metre.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
@@ -44,28 +44,80 @@ test("bought together, /bn: Bangla labels, Latin digits", async ({ page }) => {
   await expect(card.getByRole("button", { name: "3টিই কার্টে যোগ করুন" })).toBeVisible();
 });
 
-test("video: opens the YouTube page in a new tab; desktop thumb, phone link", async ({
-  page,
-  isMobile,
-}) => {
+// The product video plays on the page in YouTube's privacy mode, and only after a tap: before
+// it, no frame and no request to a YouTube or Google host. The player itself never loads here.
+const EMBED = "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ";
+const GOOGLE = /youtube|ytimg|ggpht|google|gstatic|doubleclick/;
+
+for (const [locale, path, play, title, close, watch] of [
+  ["EN", WITH, /^Play the video of /, /IPC2114.* video$/, "Close", "Watch on YouTube"],
+  ["বাংলা", `/bn${WITH}`, /-এর ভিডিও চালান$/, /IPC2114.*-এর ভিডিও$/, "বন্ধ করুন", "YouTube-এ দেখুন"],
+] as const) {
+  test(`video (${locale}): nothing from YouTube before the tap, then the privacy-mode player in a dialog`, async ({
+    page,
+    isMobile,
+  }) => {
+    const hosts: string[] = [];
+    page.on("request", (r) => hosts.push(new URL(r.url()).host));
+    await page.route(/youtube/, (route) => route.abort());
+    await page.goto(path);
+    // Desktop: the play thumbnail in the strip. Below desktop: the "Video" button.
+    const trigger = isMobile
+      ? page.getByRole("button", { name: play }).filter({ visible: true })
+      : page.getByTestId("video-thumb");
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toHaveAccessibleName(play);
+    if (isMobile) expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("iframe")).toHaveCount(0);
+    expect(hosts.filter((h) => GOOGLE.test(h))).toEqual([]);
+
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: title });
+    const frame = dialog.locator("iframe");
+    await expect(frame).toHaveAttribute("src", `${EMBED}?autoplay=1&rel=0&modestbranding=1`);
+    await expect(frame).toHaveAttribute("title", title);
+    await expect(frame).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    // 16:9.
+    const box = (await frame.boundingBox())!;
+    expect(box.width / box.height).toBeCloseTo(16 / 9, 1);
+    // Focus is inside the dialog; the link is for when the frame is blocked.
+    await expect(dialog.getByRole("button", { name: close })).toBeFocused();
+    const link = dialog.getByRole("link", { name: watch });
+    await expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    // Only the privacy-mode host was asked for.
+    expect([...new Set(hosts.filter((h) => GOOGLE.test(h)))]).toEqual(["www.youtube-nocookie.com"]);
+
+    // Closing removes the player (playback stops) and gives the focus back.
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator("iframe")).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  });
+}
+
+test("video: no autoplay for people who asked for reduced motion", async ({ page, isMobile }) => {
+  await page.route(/youtube/, (route) => route.abort());
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(WITH);
-  const href = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
-  const link = isMobile
-    ? page.getByRole("link", { name: /Watch the video/ }).filter({ visible: true })
-    : page.getByTestId("video-thumb");
-  await expect(link).toBeVisible();
-  await expect(link).toHaveAttribute("href", href);
-  await expect(link).toHaveAttribute("target", "_blank");
-  await expect(link).toHaveAttribute("rel", /noopener/);
-  // No player or frame on the page (the CSP allows none).
-  await expect(page.locator("iframe")).toHaveCount(0);
+  await (
+    isMobile
+      ? page.getByRole("button", { name: /^Play the video of / }).filter({ visible: true })
+      : page.getByTestId("video-thumb")
+  ).click();
+  await expect(page.getByRole("dialog").locator("iframe")).toHaveAttribute(
+    "src",
+    `${EMBED}?rel=0&modestbranding=1`,
+  );
 });
 
 test("without picks or a video, neither shows (and no 360° view anywhere)", async ({ page }) => {
   await page.goto(WITHOUT);
   await expect(page.getByTestId("bought-together")).toHaveCount(0);
   await expect(page.getByTestId("video-thumb")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Watch the video/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Play the video/ })).toHaveCount(0);
   expect(await page.locator("main").innerText()).not.toMatch(/360/);
 });
 

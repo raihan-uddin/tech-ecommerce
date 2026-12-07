@@ -3,7 +3,7 @@
 import { cx, Modal } from "@technova/ui";
 import { IconChevronLeft, IconChevronRight, IconSearch } from "@technova/ui/icons";
 import Image from "next/image";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { STAGE } from "./stage.ts";
 
 export interface GalleryLabels {
@@ -25,13 +25,98 @@ export interface GalleryLabels {
   counts: readonly string[];
 }
 
-/** The product video (issue 907): a YouTube page, opened in a new tab (no player on our page). */
+/** The product video (issue 907): played in a dialog, in YouTube's privacy mode. */
 export interface GalleryVideo {
-  href: string;
-  /** "Watch the product video on YouTube (opens in a new tab)" */
+  /** YouTube video id, already validated (`youtubeVideoId`). */
+  id: string;
+  /** Name of the play buttons: "Play the video of <product>". */
   label: string;
-  /** Visible text of the link below desktop ("Video"). */
+  /** Visible text of the button below desktop ("Video"). */
   short: string;
+  /** Title of the dialog and of the player frame: "<product> video". */
+  title: string;
+  /** Link for when the frame is blocked: "Watch on YouTube". */
+  watch: string;
+  /** "opens in a new tab" */
+  newTab: string;
+  close: string;
+}
+
+const VIDEO_TEXT =
+  "inline-flex min-h-11 w-fit items-center gap-1.5 rounded-xs text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+
+/**
+ * Play button for the product video (issue 907). Nothing of YouTube's loads before the tap: the
+ * player frame (youtube-nocookie.com) exists only while the dialog is open, so closing it stops
+ * playback. With `children` they are the button's face (the gallery's thumbnail); without, the
+ * "▶ Video" text.
+ */
+export function VideoButton({
+  video,
+  className,
+  children,
+  ...rest
+}: {
+  video: GalleryVideo;
+  className?: string;
+  children?: ReactNode;
+  "data-testid"?: string;
+}) {
+  // The player's address while the dialog is open.
+  const [src, setSrc] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={video.label}
+        onClick={() => {
+          // People who asked for reduced motion press play inside the player themselves.
+          const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          setSrc(
+            `https://www.youtube-nocookie.com/embed/${video.id}?${still ? "" : "autoplay=1&"}rel=0&modestbranding=1`,
+          );
+        }}
+        className={cx(children ? null : VIDEO_TEXT, className)}
+        {...rest}
+      >
+        {children ?? (
+          <>
+            <span aria-hidden="true">▶</span>
+            {video.short}
+          </>
+        )}
+      </button>
+      <Modal
+        open={src !== null}
+        onClose={() => setSrc(null)}
+        title={video.title}
+        closeLabel={video.close}
+        fullscreen
+        className="md:max-w-240"
+      >
+        {src ? (
+          <iframe
+            src={src}
+            title={video.title}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            loading="lazy"
+            className="aspect-video w-full border-0 bg-surface-dark"
+          />
+        ) : null}
+        <a
+          href={`https://www.youtube.com/watch?v=${video.id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 inline-flex min-h-11 w-fit items-center rounded-xs text-caption text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring max-md:mx-4"
+        >
+          {video.watch}
+          <span className="sr-only"> ({video.newTab})</span>
+        </a>
+      </Modal>
+    </>
+  );
 }
 
 // Main image: 500 px in the fixed gallery column from 1280 (T-03 198:3339), half of the card
@@ -53,8 +138,8 @@ const ARROW =
  * Product photos (T-03 198:3338, M06 30:14923): main image (the LCP image, preloaded),
  * thumbnails, and a lightbox for zoom with arrow keys and Esc (Modal). With a mouse the photo
  * also magnifies under the pointer. With a video (issue 907): a play thumbnail second in the
- * row (198:3349), and below desktop a "Video" link under the photo (M26 137:1542). It opens
- * YouTube in a new tab: the shop's CSP allows no frames. 360° is not built (no data).
+ * row (198:3349), and below desktop a "Video" button under the photo (M26 137:1542). Both open
+ * the player in a dialog (VideoButton). 360° is not built (no data).
  */
 export function Gallery({
   images,
@@ -170,18 +255,7 @@ export function Gallery({
         </div>
       ) : null}
 
-      {video ? (
-        <a
-          href={video.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={video.label}
-          className="inline-flex min-h-11 w-fit items-center gap-1.5 rounded-xs text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring lg:hidden"
-        >
-          <span aria-hidden="true">▶</span>
-          {video.short}
-        </a>
-      ) : null}
+      {video ? <VideoButton video={video} className="lg:hidden" /> : null}
 
       {/* Thumbnails: desktop only (the tablet frame TT-03 has none; the lightbox has them all). */}
       {total > 1 || video ? (
@@ -214,11 +288,8 @@ export function Gallery({
               {/* The video thumb: second, as drawn; the first photo under a play mark. */}
               {video && i === 0 ? (
                 <li>
-                  <a
-                    href={video.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={video.label}
+                  <VideoButton
+                    video={video}
                     data-testid="video-thumb"
                     className="relative flex aspect-91/80 w-full items-center justify-center overflow-hidden rounded-md border border-line-default bg-surface-card p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring xl:w-22.75"
                   >
@@ -242,7 +313,7 @@ export function Gallery({
                       <circle cx="16" cy="16" r="16" className="fill-overlay" />
                       <path d="M13 10.5V21.5L22 16L13 10.5Z" className="fill-fg-inverse" />
                     </svg>
-                  </a>
+                  </VideoButton>
                 </li>
               ) : null}
             </Fragment>

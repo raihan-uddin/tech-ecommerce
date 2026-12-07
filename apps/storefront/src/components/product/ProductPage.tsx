@@ -62,7 +62,7 @@ import { AddToCart } from "./AddToCart.tsx";
 import { BoughtTogether } from "./BoughtTogether.tsx";
 import { AtAGlance, HelpCard, OurTake, WarrantyCard } from "./ContentCards.tsx";
 import { DeliveryCard } from "./DeliveryCard.tsx";
-import { Gallery } from "./Gallery.tsx";
+import { Gallery, VideoButton } from "./Gallery.tsx";
 import { Share } from "./Share.tsx";
 import { SimilarSideList } from "./SimilarSideList.tsx";
 import { STAGE } from "./stage.ts";
@@ -279,12 +279,17 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const warrantyText = p.warrantyMonths
     ? t("warrantyMonths", { months: String(p.warrantyMonths) })
     : null;
-  // Product video (issue 907): a YouTube link from admin, opened on YouTube in a new tab.
+  // Product video (issue 907): a YouTube link from admin, played on the page in YouTube's
+  // privacy mode once the shopper taps play.
   const video = content.videoId
     ? {
-        href: `https://www.youtube.com/watch?v=${content.videoId}`,
-        label: t("videoLink", { title: p.title }),
+        id: content.videoId,
+        label: t("videoPlay", { title: p.title }),
         short: t("video"),
+        title: t("videoTitle", { title: p.title }),
+        watch: t("videoWatch"),
+        newTab: t("newTab"),
+        close: t("close"),
       }
     : null;
   // Frequently Bought Together (issue 907): only with one variant to add (no option to choose)
@@ -494,18 +499,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             <NoPhoto label={tProduct("noPhoto")} />
           </div>
           {/* No photos yet: the product video is still offered (issue 907). */}
-          {video ? (
-            <a
-              href={video.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={video.label}
-              className="inline-flex min-h-11 w-fit items-center gap-1.5 rounded-xs text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-            >
-              <span aria-hidden="true">▶</span>
-              {video.short}
-            </a>
-          ) : null}
+          {video ? <VideoButton video={video} /> : null}
         </div>
       ),
       info: (
