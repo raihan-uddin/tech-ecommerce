@@ -64,6 +64,8 @@ export function VideoButton({
 }) {
   // The player's address while the dialog is open.
   const [src, setSrc] = useState<string | null>(null);
+  // Only a real video id reaches the addresses below, whatever the caller passes.
+  if (!/^[A-Za-z0-9_-]{11}$/.test(video.id)) return null;
   return (
     <>
       <button
@@ -73,7 +75,7 @@ export function VideoButton({
           // People who asked for reduced motion press play inside the player themselves.
           const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
           setSrc(
-            `https://www.youtube-nocookie.com/embed/${video.id}?${still ? "" : "autoplay=1&"}rel=0&modestbranding=1`,
+            `https://www.youtube-nocookie.com/embed/${video.id}?${still ? "" : "autoplay=1&"}rel=0`,
           );
         }}
         className={cx(children ? null : VIDEO_TEXT, className)}
@@ -95,15 +97,18 @@ export function VideoButton({
         className="md:max-w-240"
       >
         {src ? (
-          <iframe
-            src={src}
-            title={video.title}
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-            loading="lazy"
-            className="aspect-video w-full border-0 bg-surface-dark"
-          />
+          // 16:9, and no wider than the screen's height allows next to the title row and the
+          // link (a phone on its side), so the close button never scrolls away.
+          <div className="mx-auto w-full max-w-[calc((100dvh-9rem)*16/9)] md:max-w-[calc((90dvh-12rem)*16/9)]">
+            <iframe
+              src={src}
+              title={video.title}
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+              className="aspect-video w-full border-0 bg-surface-dark"
+            />
+          </div>
         ) : null}
         <a
           href={`https://www.youtube.com/watch?v=${video.id}`}

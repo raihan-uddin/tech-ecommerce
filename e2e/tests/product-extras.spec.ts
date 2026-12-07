@@ -75,7 +75,7 @@ for (const [locale, path, play, title, close, watch] of [
     await trigger.click();
     const dialog = page.getByRole("dialog", { name: title });
     const frame = dialog.locator("iframe");
-    await expect(frame).toHaveAttribute("src", `${EMBED}?autoplay=1&rel=0&modestbranding=1`);
+    await expect(frame).toHaveAttribute("src", `${EMBED}?autoplay=1&rel=0`);
     await expect(frame).toHaveAttribute("title", title);
     await expect(frame).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
     // 16:9.
@@ -88,7 +88,9 @@ for (const [locale, path, play, title, close, watch] of [
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
     // Only the privacy-mode host was asked for.
-    expect([...new Set(hosts.filter((h) => GOOGLE.test(h)))]).toEqual(["www.youtube-nocookie.com"]);
+    await expect
+      .poll(() => [...new Set(hosts.filter((h) => GOOGLE.test(h)))])
+      .toEqual(["www.youtube-nocookie.com"]);
 
     // Closing removes the player (playback stops) and gives the focus back.
     await page.keyboard.press("Escape");
@@ -107,10 +109,25 @@ test("video: no autoplay for people who asked for reduced motion", async ({ page
       ? page.getByRole("button", { name: /^Play the video of / }).filter({ visible: true })
       : page.getByTestId("video-thumb")
   ).click();
-  await expect(page.getByRole("dialog").locator("iframe")).toHaveAttribute(
-    "src",
-    `${EMBED}?rel=0&modestbranding=1`,
-  );
+  await expect(page.getByRole("dialog").locator("iframe")).toHaveAttribute("src", `${EMBED}?rel=0`);
+});
+
+test("video: on a phone held sideways the close button and the whole player stay on screen", async ({
+  page,
+}) => {
+  await page.route(/youtube/, (route) => route.abort());
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto(WITH);
+  await page
+    .getByRole("button", { name: /^Play the video of / })
+    .filter({ visible: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const frame = dialog.locator("iframe");
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
+  await expect(frame).toBeInViewport({ ratio: 1 });
+  const box = (await frame.boundingBox())!;
+  expect(box.width / box.height).toBeCloseTo(16 / 9, 1);
 });
 
 test("without picks or a video, neither shows (and no 360° view anywhere)", async ({ page }) => {
