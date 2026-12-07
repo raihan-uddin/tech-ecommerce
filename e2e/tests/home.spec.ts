@@ -1,10 +1,15 @@
 import { expect, test } from "@playwright/test";
+import { clientInstalls, ipCameraHome } from "./helpers.ts";
 
 // Home smoke (#136 #137 #140 #143). Data checks need the mock Store API (E2E_MOCK=1).
 test.skip(!process.env.E2E_BASE_URL, "set E2E_BASE_URL to a running storefront");
 const mock = !!process.env.E2E_MOCK;
 
 test("hero is the server-rendered H1 with a category CTA", async ({ page }) => {
+  test.skip(
+    !ipCameraHome(),
+    "these assertions follow a home whose first slide is the IP camera category",
+  );
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   test.skip(!mock, "needs categories");
@@ -20,6 +25,10 @@ test("hero slides (issue 879): tabs on desktop, the category's lowest price, one
   isMobile,
 }) => {
   test.skip(!mock, "needs categories and products");
+  test.skip(
+    !ipCameraHome(),
+    "these assertions follow a home whose first slide is the IP camera category",
+  );
   await page.goto("/");
   const hero = page.locator("main section").first();
   const tabs = hero.getByRole("tab");
@@ -80,7 +89,10 @@ test("service highlights: home has its trust strip and the footer strip; other p
     if (isMobile) await expect(page.getByRole("region", { name: strip })).toBeHidden();
     else await expect(page.getByRole("region", { name: strip })).toBeVisible();
     await expect(page.getByRole("region", { name: band })).toBeVisible();
-    await expect(page.getByRole("region", { name: band }).getByRole("listitem")).toHaveCount(5);
+    // Installation is one of the five claims, and only for a client that installs.
+    await expect(page.getByRole("region", { name: band }).getByRole("listitem")).toHaveCount(
+      clientInstalls() ? 5 : 4,
+    );
   }
   await page.goto("/cart");
   await expect(page.getByRole("region", { name: "Our service" })).toHaveCount(0);
@@ -460,23 +472,30 @@ test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)"
   await page.goto("/");
   const strip = page.getByRole("region", { name: "Our service" });
   await expect(strip.getByRole("listitem").first()).toBeVisible();
-  // The e2e build is a client that installs; a client without installation gets no such item.
-  await expect(strip.getByText("Installation", { exact: true })).toBeVisible();
+  const installs = clientInstalls();
+  // Installation and the site survey are claims only for a client that installs.
+  if (installs) await expect(strip.getByText("Installation", { exact: true })).toBeVisible();
+  else {
+    await expect(strip.getByText("Installation", { exact: true })).toHaveCount(0);
+    await expect(strip.getByText("Free site survey", { exact: true })).toHaveCount(0);
+  }
   if (mock) {
     // Figma 198:91 (issue 880): five items; free delivery from the shop's threshold (৳5,000 in
     // the mock, issue 964). A shop without one gets the plain delivery claim (unit-tested).
-    await expect(strip.getByRole("listitem")).toHaveText([
+    // Without installation, that claim and the site survey are left out.
+    const items = [
       "Free DeliveryOn orders over ৳5,000",
       "Genuine ProductsOfficial brand warranty",
-      "InstallationBy trained technicians",
+      ...(installs ? ["InstallationBy trained technicians"] : []),
       "7-Day ReplacementHassle-free returns",
-      "Free site surveyDhaka city & nearby",
-    ]);
+      ...(installs ? ["Free site surveyDhaka city & nearby"] : []),
+    ];
+    await expect(strip.getByRole("listitem")).toHaveText(items);
   }
   await page.goto("/bn");
-  await expect(
-    page.getByRole("region", { name: "আমাদের সেবা" }).getByText("ইনস্টলেশন"),
-  ).toBeVisible();
+  const bnInstall = page.getByRole("region", { name: "আমাদের সেবা" }).getByText("ইনস্টলেশন");
+  if (installs) await expect(bnInstall).toBeVisible();
+  else await expect(bnInstall).toHaveCount(0);
 });
 
 test("promo banners (issue 882): 180 high, one-line button, 140 px photo circle", async ({
