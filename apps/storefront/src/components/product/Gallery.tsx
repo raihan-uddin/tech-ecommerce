@@ -99,7 +99,7 @@ export function VideoButton({
         {src ? (
           // 16:9, and no wider than the screen's height allows next to the title row and the
           // link (a phone on its side), so the close button never scrolls away.
-          <div className="mx-auto w-full max-w-[calc((100dvh-9rem)*16/9)] md:max-w-[calc((90dvh-12rem)*16/9)]">
+          <div className="mx-auto video-fit w-full md:video-fit-card">
             <iframe
               src={src}
               title={video.title}

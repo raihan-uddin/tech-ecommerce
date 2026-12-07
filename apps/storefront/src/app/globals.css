@@ -26,3 +26,13 @@
 #checkout-form:has(input[name="method"][value="delivery"]:checked) .checkout-address {
   display: block;
 }
+
+/* The product video's 16:9 player (issue 907): no wider than the screen's height allows beside
+   the dialog's title row and link, so the close button never scrolls away on a phone held
+   sideways. `video-fit` is the fullscreen dialog (below md), `video-fit-card` the card. */
+@utility video-fit {
+  max-width: calc((100dvh - var(--spacing) * 36) * 16 / 9);
+}
+@utility video-fit-card {
+  max-width: calc((90dvh - var(--spacing) * 48) * 16 / 9);
+}
