@@ -125,8 +125,10 @@ describe("product page notes form", () => {
       best_for: "",
       in_box: "",
       compare_with: "dome-2mp",
+      bought_with: "",
       summary_bn: "ভালো ক্যামেরা",
       spec_pdf: "",
+      video_url: "",
     });
     expect(linesOf(" a \n\n b\n")).toEqual(["a", "b"]);
   });
@@ -155,5 +157,30 @@ describe("product page notes form", () => {
     expect(errors.spec_pdf!.en).toContain(".pdf");
     expect(errors.compare_with!.en).toBe("No more than 3 allowed");
     expect(errors["cons.0"]!.bn).toContain("HTML");
+  });
+
+  it("bought together and the video (issue 907)", () => {
+    const saved = productContentFormFrom({
+      bought_with: ["nvr-8ch"],
+      video_url: "https://youtu.be/dQw4w9WgXcQ",
+    });
+    expect(saved.bought_with).toBe("nvr-8ch");
+    expect(saved.video_url).toBe("https://youtu.be/dQw4w9WgXcQ");
+    expect(
+      productContentPatch(saved, { ...saved, bought_with: "nvr-8ch\ncat6", video_url: "" }),
+    ).toEqual({
+      bought_with: ["nvr-8ch", "cat6"],
+      video_url: "",
+    });
+    const errors = contentErrors(
+      "product_content",
+      productContentPatch(saved, {
+        ...saved,
+        bought_with: "a\nb\nc\nd",
+        video_url: "https://vimeo.com/1",
+      }),
+    );
+    expect(errors.bought_with!.en).toBe("No more than 3 allowed");
+    expect(errors.video_url!.en).toContain("YouTube");
   });
 });

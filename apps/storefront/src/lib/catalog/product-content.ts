@@ -1,4 +1,9 @@
-import { COMPARE_LIMIT, specPdfUrl } from "@technova/clients/content-rules";
+import {
+  BOUGHT_WITH_LIMIT,
+  COMPARE_LIMIT,
+  specPdfUrl,
+  youtubeVideoId,
+} from "@technova/clients/content-rules";
 import type { ProductDetail, SpecRow } from "./product-detail.ts";
 
 // Product page content cards (T-03 198:3558, 198:3479, 198:3810, 198:3485; issue 904).
@@ -21,11 +26,15 @@ export interface ProductContent {
   compareHandles: string[];
   /** `metadata.spec_pdf`: the spec sheet, only an https link to a .pdf file. */
   specPdf: string | null;
+  /** `metadata.bought_with`: handles of products bought with this one (issue 907). */
+  boughtWithHandles: string[];
+  /** `metadata.video_url`: the YouTube video id of the product video, or null (issue 907). */
+  videoId: string | null;
 }
 
 // Shared with the admin route that saves these keys (`@technova/clients/content-rules`):
 // most products linked under "Compare with" (198:3594 draws three), and which link is a spec PDF.
-export { COMPARE_LIMIT, specPdfUrl };
+export { BOUGHT_WITH_LIMIT, COMPARE_LIMIT, specPdfUrl };
 /** Rows in the At a glance box. */
 const GLANCE_SPECS = 4;
 const GLANCE_FEATURES = 3;
@@ -46,6 +55,8 @@ export function productContent(
     summaryBn: text(meta.summary_bn),
     compareHandles: [...new Set(list(meta.compare_with))].slice(0, COMPARE_LIMIT),
     specPdf: specPdfUrl(meta.spec_pdf),
+    boughtWithHandles: [...new Set(list(meta.bought_with))].slice(0, BOUGHT_WITH_LIMIT),
+    videoId: youtubeVideoId(meta.video_url),
   };
 }
 

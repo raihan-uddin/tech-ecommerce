@@ -85,7 +85,7 @@ export function renderReport(
     "Launch gate (#66, product owner, 3 Dec 2026):",
     "",
     "- `published`: leaf category, name, a brand (or researched generic) or a real model number, and a valid price. A photo is not required.",
-    "- `call_for_price`: the same, with no cash price. Imported with `call_for_price = true`.",
+    "- `call_for_price`: the same, with no cash price or an owner `call_for_price` override. Imported with `call_for_price = true`.",
     "- Published without a photo: `metadata.needs_photo = true` (placeholder shown). Published without a photo **or** without checked (high/medium) research copy: `metadata.seo_noindex = true`.",
     "- `draft`: fails the gate. `excluded` (rentals, ERP placeholders) never goes live.",
     "- Discontinued by the maker (lead, 3 Dec): a flag, not a status (`metadata.manufacturer_discontinued`). The product stays published while the shop has stock; after the go-live count, discontinued products with 0 stock are unpublished (`stock count`, `unpublish: true`).",
@@ -186,7 +186,7 @@ export function renderReport(
     "",
     table(
       ["Override", "Products", "ERP ids"],
-      ["exclude", "discontinued", "category", "model_number"].map((f) => [
+      ["exclude", "discontinued", "call_for_price", "category", "name", "model_number"].map((f) => [
         f,
         count(has(`override_${f}`)),
         ids(has(`override_${f}`)),

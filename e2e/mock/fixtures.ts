@@ -172,6 +172,10 @@ export const products = Array.from({ length: 37 }, (_, i) => {
             // The second handle does not exist: only the first becomes a link.
             compare_with: ["dahua-ipc2115-2mp", "no-such-product"],
             spec_pdf: "https://files.example.com/sample-spec-sheet.pdf",
+            // Issue 907: an NVR (in stock), the per-metre cable and an NVR that is out of stock
+            // (left out of the card), and the product video.
+            bought_with: ["uniview-nvr4131-8p", "uniview-cat6", "hikvision-nvr4132-16p"],
+            video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
           }
         : {}),
       ...(cable ? { unit: "m", sell_by_length: true } : {}),

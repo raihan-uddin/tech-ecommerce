@@ -12,7 +12,7 @@ import { tags } from "./tags.ts";
 // counts are never requested (product-owner decision 3 Dec).
 // metadata: needs_photo, seo_noindex, key_specs, featured (ADR 0008).
 // variants.price_info.call_for_price: read-only link field from pricing_extras (issue 301).
-const PRODUCT_FIELDS =
+export const PRODUCT_FIELDS =
   "id,handle,title,thumbnail,created_at,metadata,*variants.calculated_price,+variants.price_info.call_for_price";
 
 export interface ListProductsInput {
@@ -113,6 +113,28 @@ export async function getProductsByIds(ids: readonly string[]): Promise<ProductR
   });
   const byId = new Map((res?.products ?? []).map((p) => [p.id, p]));
   return ids.map((id) => byId.get(id)).filter((p): p is ProductRecord => !!p);
+}
+
+/**
+ * Published products by handle with card fields (price, stock, variant), in the order asked: the
+ * product page's Frequently Bought Together (issue 907). An unknown handle is not returned.
+ */
+export async function getCardProductsByHandles(
+  handles: readonly string[],
+): Promise<ProductRecord[]> {
+  if (!handles.length) return [];
+  const region = await getRegion();
+  const res = await storeGet<{ products: ProductRecord[] }>("/store/products", {
+    query: {
+      handle: [...handles],
+      fields: PRODUCT_FIELDS,
+      region_id: region.id,
+      limit: handles.length,
+    },
+    tags: [tags.listing],
+  });
+  const found = res?.products ?? [];
+  return handles.flatMap((h) => found.filter((p) => p.handle === h));
 }
 
 /**

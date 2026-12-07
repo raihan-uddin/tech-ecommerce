@@ -32,6 +32,8 @@ describe("loadOverrides", () => {
     ["1,category,nope,unknown", /not a leaf/],
     ["1,exclude,no,bad value", /takes "yes"/],
     ["1,model_number,,empty", /empty/],
+    ["1,name,,empty", /name is empty/],
+    [`1,name,${"x".repeat(121)},too long`, /longer than 120/],
     ["1,exclude,yes,", /reason is required/],
     ["1,exclude,yes,a\n1,exclude,yes,b", /given twice/],
   ])("rejects %s", (csv, message) => {
@@ -50,6 +52,27 @@ describe("overrides in the merge", () => {
     expect(excluded!.flags).toContain("override_exclude");
     expect(discontinued).toMatchObject({ status: "published", published: true });
     expect(discontinued!.metadata.manufacturer_discontinued).toBe(true);
+  });
+
+  it("call_for_price sells a priced item as call for price (issue 840)", () => {
+    const [m] = run({
+      products: [snap({ id: 2, code: "DH-X2", erp_category: "NVR" })],
+      overrides: load("2,call_for_price,yes,per-metre price on a whole item"),
+    });
+    expect(m).toMatchObject({ status: "call_for_price", published: true, call_for_price: true });
+    expect(m!.flags).toContain("override_call_for_price");
+    expect(() => load("1,call_for_price,no,bad")).toThrow(/takes "yes"/);
+  });
+
+  it("name replaces the ERP name (issue 840)", () => {
+    const [m] = run({
+      products: [snap({ id: 2, code: "DH-X2", erp_category: "NVR" })],
+      overrides: load('2,name,"BRB 23/76 2-Core Flexible Power Cable",ERP name is a code'),
+    });
+    expect(m!.name).toBe("BRB 23/76 2-Core Flexible Power Cable");
+    // A brand + model handle does not change with the name.
+    expect(m!.handle).toBe("dahua-dh-x2");
+    expect(m!.flags).toContain("override_name");
   });
 
   it("the category override wins over trusted research and ERP rules", () => {

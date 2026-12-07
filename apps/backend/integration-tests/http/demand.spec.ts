@@ -605,6 +605,107 @@ medusaIntegrationTestRunner({
         expect(await demand.listProductRequests({})).toHaveLength(1);
         expect(await flags()).toEqual({ notify_me: true, product_requests: false });
       });
+
+      it("store: a customer lists and cancels only their own alerts and requests (issue 925)", async () => {
+        const signInWord = ["own", "demand", "925"].join("-");
+        const signUp = async (phone: string) => {
+          const { data } = await api.post("/auth/customer/phonepass/register", {
+            phone,
+            password: signInWord,
+          });
+          await api.post(
+            "/store/customers",
+            { email: `${phone}@example.test` },
+            { headers: { ...store, authorization: `Bearer ${data.token as string}` } },
+          );
+          const login = await api.post("/auth/customer/phonepass", {
+            identifier: phone,
+            password: signInWord,
+          });
+          return { ...store, authorization: `Bearer ${login.data.token as string}` };
+        };
+        const owner = await signUp("01711000001");
+        const stranger = await signUp("01711000002");
+        const as = (headers: object) => ({ headers, ...ok });
+
+        // The owner signs up signed in; a guest uses the stranger's account email.
+        const body = { variant_id: variantId, email: "owner@example.com", phone: "01711000001" };
+        expect((await api.post("/store/demand/alerts", body, as(owner))).status).toBe(201);
+        expect(
+          (await alert({ variant_id: variantId, email: "01711000002@example.test" })).status,
+        ).toBe(201);
+        const ask = { variant_id: variantId, quantity: 10, name: "Rahim", phone: "01711000001" };
+        expect(
+          (await api.post("/store/demand/requests", { ...ask, note: "bulk" }, as(owner))).status,
+        ).toBe(201);
+        expect((await request(ask)).status).toBe(201); // guest
+
+        // Signed out: nothing.
+        expect((await api.get("/store/demand/alerts", as(store))).status).toBe(401);
+        expect((await api.get("/store/demand/requests", as(store))).status).toBe(401);
+        expect((await api.delete("/store/demand/alerts/salert_x", as(store))).status).toBe(401);
+
+        const mine = await api.get("/store/demand/alerts", as(owner));
+        expect(mine.status).toBe(200);
+        expect(mine.data.alerts).toHaveLength(1);
+        const own = mine.data.alerts[0];
+        expect(own).toEqual({
+          id: expect.any(String),
+          variant_id: variantId,
+          product_id: productId,
+          status: "active",
+          created_at: expect.any(String),
+          notified_at: null,
+          product: { title: "Dome camera 4MP", handle: expect.any(String), thumbnail: null },
+        });
+        // A guest alert with the stranger's email is not the stranger's (emails are unverified).
+        expect((await api.get("/store/demand/alerts", as(stranger))).data.alerts).toEqual([]);
+
+        const requests = await api.get("/store/demand/requests", as(owner));
+        expect(requests.data.requests).toEqual([
+          {
+            id: expect.any(String),
+            product_id: productId,
+            product_text: null,
+            quantity: 10,
+            status: "open",
+            created_at: expect.any(String),
+            product: { title: "Dome camera 4MP", handle: expect.any(String), thumbnail: null },
+          },
+        ]);
+        expect((await api.get("/store/demand/requests", as(stranger))).data.requests).toEqual([]);
+
+        // Someone else's alert, a guest's alert and an unknown id all answer 404; nothing changes.
+        const guest = (await demand.listStockAlerts({ email: "01711000002@example.test" }))[0]!;
+        for (const id of [own.id, guest.id, "salert_unknown"]) {
+          expect((await api.delete(`/store/demand/alerts/${id}`, as(stranger))).status).toBe(404);
+        }
+        expect(await statuses()).toEqual({
+          "owner@example.com": "active",
+          "01711000002@example.test": "active",
+        });
+
+        const cancelled = await api.delete(`/store/demand/alerts/${own.id}`, as(owner));
+        expect(cancelled.status).toBe(200);
+        expect(cancelled.data).toEqual({ id: own.id, object: "stock_alert", deleted: true });
+        expect((await statuses())["owner@example.com"]).toBe("cancelled");
+        expect((await api.get("/store/demand/alerts", as(owner))).data.alerts).toEqual([]);
+        // Cancelling twice: it is no longer waiting.
+        expect((await api.delete(`/store/demand/alerts/${own.id}`, as(owner))).status).toBe(404);
+
+        // An alert the back-in-stock job has claimed is not cancelled under it.
+        expect((await api.post("/store/demand/alerts", body, as(owner))).status).toBe(201);
+        const [again] = (await api.get("/store/demand/alerts", as(owner))).data.alerts;
+        await demand.updateStockAlerts({ id: again.id, status: "sending" });
+        expect((await api.delete(`/store/demand/alerts/${again.id}`, as(owner))).status).toBe(404);
+        expect((await statuses())["owner@example.com"]).toBe("sending");
+
+        // Known gap (issue 1095): one active alert per product and email, whoever sent it. The
+        // stranger signs up with the email a guest already waits with: 201, but no row of theirs.
+        const dup = { variant_id: variantId, email: "01711000002@example.test" };
+        expect((await api.post("/store/demand/alerts", dup, as(stranger))).status).toBe(201);
+        expect((await api.get("/store/demand/alerts", as(stranger))).data.alerts).toEqual([]);
+      });
     });
   },
 });

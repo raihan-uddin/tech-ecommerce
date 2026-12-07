@@ -17,6 +17,8 @@ export const routes = {
   orderConfirmed: "/order-confirmed",
   account: "/account",
   accountOrders: "/account/orders",
+  accountAlerts: "/account/alerts",
+  accountQuotations: "/account/quotations",
   accountAddresses: "/account/addresses",
   accountProfile: "/account/profile",
   login: "/account/login",
@@ -37,6 +39,8 @@ export const routes = {
   privacy: "/privacy",
   /** Store locator (issue 932). One page for every published showroom. */
   stores: "/stores",
+  /** Every product of the flash deal that is live now (issue 1073). */
+  deals: "/deals",
 } as const;
 
 /** Showroom detail: /stores/{slug}. The slug is Latin (English area or city). */

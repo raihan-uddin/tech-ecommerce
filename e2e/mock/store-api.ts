@@ -6,6 +6,7 @@
 import { createServer } from "node:http";
 import { handleAuth } from "./auth.ts";
 import { handleCarts } from "./carts.ts";
+import { handleOwnDemand, recordDemand } from "./demand.ts";
 import {
   categories,
   GATEWAYS_ON,
@@ -50,6 +51,42 @@ let freeOverNow: number | null | undefined = undefined;
  */
 let gatewaysNow: GatewaySwitches = GATEWAYS_ON;
 
+/**
+ * Test hook (flash-deals.spec.ts): the flash deal that is live in the mock shop (issue 1073).
+ * POST /__mock/flash-deal with `{ ends_in: seconds, products: [{ id, quantity?, claimed?,
+ * sold_out? }] }` (a sold-out product keeps its normal price);
+ * an empty body goes back to "no deal" (the default, so no other journey sees the section).
+ * While it is live, `GET /store/flash-deals` returns it and the deal's products are priced from
+ * its price list (20 % under the list price), as Medusa's calculated price would be. The
+ * storefront shows it after its `listing` tag is revalidated.
+ */
+const FLASH_LIST = "plist_mock_flash";
+type FlashRow = {
+  id: string;
+  quantity?: number | null;
+  claimed?: number | null;
+  /** Its quantity is used up: the backend took its deal price away. */
+  sold_out?: boolean;
+};
+let flashNow: { starts_at: string; ends_at: string; products: FlashRow[] } | null = null;
+const flashLive = () => (flashNow && new Date(flashNow.ends_at) > new Date() ? flashNow : null);
+
+/** The product as the Store API prices it while it is in the live flash deal. */
+function withFlashPrice<P extends (typeof products)[number]>(p: P): P {
+  if (!flashLive()?.products.some((row) => row.id === p.id && !row.sold_out)) return p;
+  return {
+    ...p,
+    variants: p.variants.map((v) => ({
+      ...v,
+      calculated_price: {
+        calculated_amount: Math.round(v.calculated_price.calculated_amount * 0.8),
+        original_amount: v.calculated_price.calculated_amount,
+        calculated_price: { price_list_id: FLASH_LIST },
+      },
+    })),
+  };
+}
+
 function json(res: import("node:http").ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
@@ -75,7 +112,7 @@ createServer((req, res) => {
         .map(([, v]) => v);
       // The JS SDK sends arrays as category_id[0]=…; accept every category_id key form.
       const catIds = [...q].filter(([k]) => k.startsWith("category_id")).map(([, v]) => v);
-      let list = products;
+      let list = products.map(withFlashPrice);
       if (handles.length) list = list.filter((p) => handles.includes(p.handle));
       // `id` (one or several, as the SDK sends them): the cart page's stock check.
       const ids = [...q].filter(([k]) => k === "id" || k.startsWith("id[")).map(([, v]) => v);
@@ -103,6 +140,39 @@ createServer((req, res) => {
         limit,
         offset,
       });
+    }
+    case "/store/flash-deals": {
+      const deal = flashLive();
+      return json(res, 200, {
+        flash_deal: deal && {
+          id: FLASH_LIST,
+          starts_at: deal.starts_at,
+          ends_at: deal.ends_at,
+          products: deal.products.map((row) => ({
+            id: row.id,
+            quantity: row.quantity ?? null,
+            claimed: row.quantity ? (row.claimed ?? 0) : null,
+            sold_out: row.sold_out === true,
+          })),
+        },
+      });
+    }
+    case "/__mock/flash-deal": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        if (!raw) flashNow = null;
+        else {
+          const body = JSON.parse(raw) as { ends_in: number; products: FlashRow[] };
+          flashNow = {
+            starts_at: new Date(Date.now() - 3_600_000).toISOString(),
+            ends_at: new Date(Date.now() + body.ends_in * 1000).toISOString(),
+            products: body.products,
+          };
+        }
+        json(res, 200, { ok: true });
+      });
+      return;
     }
     case "/__mock/stock": {
       const state = q.get("state");
@@ -235,6 +305,8 @@ createServer((req, res) => {
   if (handleCarts(req, res, url)) return;
   // Customer register / login / reset (phonepass, #213 contract) and /store/customers (auth.ts).
   if (handleAuth(req, res, url)) return;
+  // The signed-in customer's own alerts and requests (demand.ts, issue 925).
+  if (handleOwnDemand(req, res, url)) return;
   // Demand store routes (#685): always 201 {ok: true}, no ids or numbers. Like the backend's
   // strict validators, unknown keys get a 400. A name or email starting with "fail" gets a 503,
   // so the storefront's failure state can be tested.
@@ -268,6 +340,7 @@ createServer((req, res) => {
       if (/^fail/i.test(String(body.name ?? body.email ?? ""))) {
         return json(res, 503, { type: "unavailable", message: "mock failure" });
       }
+      recordDemand(req, url.pathname, body);
       json(res, 201, { ok: true });
     });
     return;

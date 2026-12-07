@@ -7,7 +7,8 @@ import { updateProductPageContentWorkflow } from "../../../../../workflows/conte
  * POST /admin/products/:id/content (`catalogue.edit_content` or `catalogue.edit`, issue 303): the
  * shop's own notes on the product page, in metadata: `pros`, `cons`, `best_for`, `in_box` (lists
  * of one-line notes), `summary_bn`, `compare_with` (handles of products that exist, at most 3)
- * and `spec_pdf` (an https link to a .pdf file). Only the keys sent change; "" or [] clears one.
+ * and `spec_pdf` (an https link to a .pdf file); issue 907: `bought_with` (handles, at most 3)
+ * and `video_url` (a YouTube link). Only the keys sent change; "" or [] clears one.
  * Checked with the storefront's own read rules, audited as `product.content.update`.
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
