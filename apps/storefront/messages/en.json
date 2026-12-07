@@ -637,6 +637,7 @@
   },
   "checkout": {
     "title": "Checkout",
+    "description": "Delivery and payment details for your order.",
     "secure": "Secure checkout",
     "needHelp": "Need help? {phone}",
     "helpTitle": "Need help ordering?",

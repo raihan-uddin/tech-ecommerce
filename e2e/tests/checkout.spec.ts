@@ -51,9 +51,25 @@ test("checkout shell: noindex, only the logo leaves, steps", async ({ page, isMo
   await toCheckout(page, isMobile);
   await expect(page.getByRole("heading", { name: "Checkout", level: 1 })).toBeVisible();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    "Delivery and payment details for your order.",
+  );
   // Header: the logo (home) and the help phone only; no menu, search or account links.
   const headerLinks = page.locator("header a");
   await expect(headerLinks).toHaveCount(2);
+  // The link boxes themselves are at least 24px, and the logo does not cover the phone.
+  const boxes = await headerLinks.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { width: r.width, height: r.height, left: r.left, right: r.right };
+    }),
+  );
+  for (const box of boxes) {
+    expect(box.width).toBeGreaterThanOrEqual(24);
+    expect(box.height).toBeGreaterThanOrEqual(24);
+  }
+  expect(boxes[0]!.right).toBeLessThanOrEqual(boxes[1]!.left + 1);
   await expect(headerLinks.first()).toHaveAttribute("href", "/");
   await expect(headerLinks.nth(1)).toHaveAttribute("href", /^tel:/);
   const steps = page.getByRole("navigation", { name: "Checkout steps" });
@@ -429,6 +445,10 @@ test("/bn checkout: Bangla UI, confirmation in Bangla, order locale bn", async (
   const phone = newPhone();
   await toCheckout(page, isMobile, "/bn");
   await expect(page.getByRole("heading", { name: "চেকআউট", level: 1 })).toBeVisible();
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    "আপনার অর্ডারের ডেলিভারি ও পেমেন্টের তথ্য।",
+  );
   // The pickup card shows the showroom address, never the English shipping-option name (issue 763).
   await expect(page.getByRole("radio", { name: /শোরুম থেকে পিকআপ/ })).toBeVisible();
   await expect(
