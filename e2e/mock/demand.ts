@@ -1,0 +1,94 @@
+// The signed-in customer's own stock alerts and quote requests (issue 925), as the backend serves
+// them (apps/backend src/api/store/demand): GET /store/demand/alerts and /store/demand/requests
+// list only the caller's rows (401 without a session, no contact details), and
+// DELETE /store/demand/alerts/:id cancels the caller's own waiting alert (404 for anything else).
+// Rows come from the demand forms: `recordDemand` keeps what a signed-in customer posted.
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { customerFor } from "./auth.ts";
+import { products } from "./fixtures.ts";
+
+type Json = Record<string, unknown>;
+type Row = Json & { id: string; customer: string; status: string; created_at: string };
+
+const alerts: Row[] = [];
+const requests: Row[] = [];
+let seq = 0;
+
+const json = (res: ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+};
+
+function productOf(variantId: unknown) {
+  const p = products.find((x) => x.variants.some((v) => v.id === variantId));
+  return p ? { title: p.title, handle: p.handle, thumbnail: p.thumbnail ?? null } : null;
+}
+
+const view = ({ customer: _customer, ...row }: Row) => row;
+
+/** A valid demand form POST: kept when the sender is signed in (guests leave nothing to list). */
+export function recordDemand(req: IncomingMessage, path: string, body: Json): void {
+  const customer = customerFor(req)?.id;
+  if (!customer) return;
+  const base = { customer, created_at: new Date().toISOString() };
+  if (path === "/store/demand/alerts") {
+    const waiting = alerts.some(
+      (a) =>
+        a.customer === customer && a.variant_id === body.variant_id && a.status === "active",
+    );
+    if (waiting) return;
+    alerts.unshift({
+      ...base,
+      id: `salert_${++seq}`,
+      variant_id: body.variant_id,
+      status: "active",
+      notified_at: null,
+      product: productOf(body.variant_id),
+    });
+  } else if (path === "/store/demand/requests") {
+    requests.unshift({
+      ...base,
+      id: `preq_${++seq}`,
+      product_text: body.product_text ?? null,
+      quantity: body.quantity ?? 1,
+      status: "open",
+      product: productOf(body.variant_id),
+    });
+  }
+}
+
+export function handleOwnDemand(req: IncomingMessage, res: ServerResponse, url: URL): boolean {
+  const path = url.pathname;
+  // Test hook: what staff or the stock event does. POST /__mock/demand/<alert or request id>
+  // ?status=notified|called|…
+  const hook = /^\/__mock\/demand\/([^/]+)$/.exec(path);
+  if (hook && req.method === "POST") {
+    const row = [...alerts, ...requests].find((r) => r.id === hook[1]);
+    if (!row) return (json(res, 404, { type: "not_found", message: "not found" }), true);
+    row.status = url.searchParams.get("status") ?? row.status;
+    if (row.status === "notified") row.notified_at = new Date().toISOString();
+    return (json(res, 200, { ok: true }), true);
+  }
+  const one = /^\/store\/demand\/alerts\/([^/]+)$/.exec(path);
+  const list =
+    req.method === "GET" && (path === "/store/demand/alerts" || path === "/store/demand/requests");
+  if (!list && !(one && req.method === "DELETE")) return false;
+
+  const customer = customerFor(req)?.id;
+  if (!customer) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
+  if (one) {
+    const row = alerts.find(
+      (a) => a.id === one[1] && a.customer === customer && a.status === "active",
+    );
+    if (!row) return (json(res, 404, { type: "not_found", message: "Alert not found" }), true);
+    row.status = "cancelled";
+    return (json(res, 200, { id: row.id, object: "stock_alert", deleted: true }), true);
+  }
+  const mine = (rows: Row[]) => rows.filter((r) => r.customer === customer).map(view);
+  if (path === "/store/demand/alerts") {
+    json(res, 200, { alerts: mine(alerts).filter((a) => a.status !== "cancelled") });
+  } else {
+    json(res, 200, { requests: mine(requests) });
+  }
+  return true;
+}
