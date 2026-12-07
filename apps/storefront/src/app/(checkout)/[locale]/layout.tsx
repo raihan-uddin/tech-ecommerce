@@ -4,7 +4,8 @@ import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { Consent } from "../../../components/consent/Consent.tsx";
+import { FontPreload } from "../../../lib/font-preload.tsx";
+import { Consent, ConsentPrepaint } from "../../../components/consent/Consent.tsx";
 import { appearanceProps, withTheme } from "../../../components/shell/ThemeCss.tsx";
 import { routing } from "../../../i18n/routing.ts";
 import { href } from "../../../lib/catalog/categories.ts";
@@ -47,7 +48,13 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
   const theme = siteTheme(storefront?.theme);
 
   return (
-    <html lang={locale} data-theme={theme.palette} {...appearanceProps(theme, site.appearance)}>
+    <html
+      lang={locale}
+      data-theme={theme.palette}
+      {...appearanceProps(theme, site.appearance)}
+      // ConsentPrepaint may add data-consent before hydration (issue 1098).
+      suppressHydrationWarning
+    >
       {withTheme(
         theme,
         <body className="flex min-h-dvh flex-col bg-surface-page">
@@ -60,8 +67,11 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
           <NextIntlClientProvider
             messages={{ checkout: messages.checkout, cart: messages.cart, error: messages.error }}
           >
-            {children}
-            {/* Same banner and GA4 gating as the shop (#549); on phones it sits above the pay bar. */}
+            {/* First in the page (after the skip link), so the cookie banner paints with the first frame
+                instead of after the page content (issue 1098). Same banner and GA4 gating as the shop
+                (#549); fixed to the bottom of the screen, above the pay bar on phones. */}
+            <FontPreload locale={locale} />
+            <ConsentPrepaint />
             <Consent
               measurementId={storefront?.analytics?.ga4_measurement_id ?? null}
               privacyHref={href(routes.privacy, locale)}
@@ -73,6 +83,7 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
                 reject: tConsent("reject"),
               }}
             />
+            {children}
           </NextIntlClientProvider>
           <footer className="mt-auto border-t border-line-default bg-surface-card">
             <p className="mx-auto max-w-page px-gutter py-4 text-caption text-fg-muted">

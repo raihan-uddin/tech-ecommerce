@@ -192,3 +192,57 @@ test.describe("production host", () => {
     expect(hits).toEqual([]);
   });
 });
+
+// Issue 1098: the banner is in the server HTML, so it paints with the page instead of after
+// hydration (it was the late LCP element). The HTML is the same for every visitor (ADR 0006); a
+// small inline script hides that copy before the first paint when a choice is saved.
+test.describe("banner in the first paint (issue 1098)", () => {
+  /** Blocks the app's JavaScript chunks: the page stays as the server sent it (no hydration). */
+  const noHydration = (page: Page) =>
+    page.route(/\/_next\/static\/chunks\/.*\.js/, (route) => route.abort());
+
+  test("no saved choice: the banner shows before hydration", async ({ page }) => {
+    await noHydration(page);
+    await page.goto("/");
+    await expect(banner(page)).toBeVisible();
+    await expect(banner(page).getByRole("button", { name: "Accept" })).toBeVisible();
+  });
+
+  test("saved choice: the server copy never shows, before or after hydration", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("tn_consent", "denied"));
+    await noHydration(page);
+    await page.goto("/");
+    await expect(page.locator("[data-consent-banner]")).toBeAttached();
+    await expect(banner(page)).toBeHidden();
+
+    await page.unrouteAll();
+    await page.goto("/");
+    await expect(banner(page)).toBeHidden();
+    await expect(page.locator("[data-consent-banner]")).toHaveCount(0);
+  });
+
+  test("server HTML: the hide script comes before the pending banner", async ({ request }) => {
+    // The choice lives in localStorage, which the server never sees, so the HTML cannot vary by it
+    // (ADR 0006). What matters is the order: the script must run before the banner is parsed.
+    const html = await (await request.get("/")).text();
+    const script = html.indexOf('localStorage.getItem("tn_consent")');
+    const pending = html.search(/data-consent-banner[^>]*data-consent-pending/);
+    expect(script).toBeGreaterThan(-1);
+    expect(pending).toBeGreaterThan(script);
+  });
+
+  test("/bn preloads the regular Bengali face; English pages preload no font", async ({
+    request,
+  }) => {
+    // /bn home is prerendered at build time; /bn/search is rendered per request. Both need it.
+    for (const path of ["/bn", "/bn/search?q=camera"]) {
+      const bn = await (await request.get(path)).text();
+      expect(bn, path).toMatch(
+        /<link rel="preload" href="[^"]*hind-siliguri-bengali-400[^"]*" as="font"/,
+      );
+      expect(bn, path).not.toMatch(/rel="preload"[^>]*hind-siliguri-bengali-(600|700)/);
+    }
+    const en = await (await request.get("/")).text();
+    expect(en).not.toMatch(/rel="preload"[^>]*as="font"/);
+  });
+});
