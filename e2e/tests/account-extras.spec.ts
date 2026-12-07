@@ -171,9 +171,9 @@ test("stock alerts: Notify me on a product page while signed in shows up in the 
   await expect(rows.getByRole("link")).toHaveAttribute("href", SOLD_OUT.path);
 });
 
-// Known gap (issue 1095), as the backend behaves today: one active alert per product and email,
-// whoever sent it. The mock copies it so this page is tested against the real behaviour.
-test("stock alerts: a signed-in sign-up is dropped when a guest already waits with that email", async ({
+// Issue 1095: a signed-in sign-up gets its own alert even when a guest already waits with that
+// email (guest rows are never attached to an account by email).
+test("stock alerts: a signed-in sign-up is kept when a guest already waits with that email", async ({
   page,
   request,
 }) => {
@@ -182,9 +182,9 @@ test("stock alerts: a signed-in sign-up is dropped when a guest already waits wi
   const email = newEmail();
   await notify(request, null, "variant_16", email);
   await notify(request, token, "variant_16", email);
-  expect(await own(request, token, "alerts")).toEqual([]);
+  expect(await own(request, token, "alerts")).toHaveLength(1);
   await signIn(page, phone, "/account/alerts");
-  await expect(page.locator("main").getByTestId("alert-row")).toHaveCount(0);
+  await expect(page.locator("main").getByTestId("alert-row")).toHaveCount(1);
 });
 
 test("/bn stock alerts: Bangla labels with Latin digits; signed out goes to login", async ({

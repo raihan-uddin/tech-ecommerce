@@ -509,7 +509,16 @@
           "constraint": false,
           "primary": false,
           "unique": false,
-          "expression": "CREATE UNIQUE INDEX IF NOT EXISTS \"IDX_stock_alert_variant_id_email_unique\" ON \"stock_alert\" (\"variant_id\", \"email\") WHERE status = 'active' AND deleted_at IS NULL"
+          "expression": "CREATE UNIQUE INDEX IF NOT EXISTS \"IDX_stock_alert_variant_id_email_unique\" ON \"stock_alert\" (\"variant_id\", \"email\") WHERE status = 'active' AND customer_id IS NULL AND deleted_at IS NULL"
+        },
+        {
+          "keyName": "IDX_stock_alert_variant_id_customer_id_unique",
+          "columnNames": [],
+          "composite": false,
+          "constraint": false,
+          "primary": false,
+          "unique": false,
+          "expression": "CREATE UNIQUE INDEX IF NOT EXISTS \"IDX_stock_alert_variant_id_customer_id_unique\" ON \"stock_alert\" (\"variant_id\", \"customer_id\") WHERE status = 'active' AND customer_id IS NOT NULL AND deleted_at IS NULL"
         },
         {
           "keyName": "IDX_stock_alert_variant_id_status",
