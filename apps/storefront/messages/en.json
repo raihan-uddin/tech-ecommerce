@@ -62,6 +62,7 @@
     "flashEndsAt": "Ends {date}, Bangladesh time",
     "flashViewAll": "View all deals",
     "flashClaimed": "{percent}% claimed · {left} left",
+    "flashAllClaimed": "All claimed",
     "flashClaimedLabel": "How much of the deal is claimed"
   },
   "deals": {
@@ -70,7 +71,7 @@
     "metaDescription": "Limited-time deal prices at {store}. See every product in the current flash deal and when it ends.",
     "count": "{count, plural, one {{n} product at a deal price} other {{n} products at a deal price}}",
     "emptyTitle": "No flash deal right now",
-    "emptyText": "The last deal has ended. New deals appear here and on the home page when they start.",
+    "emptyText": "There is no flash deal on right now. New deals appear here and on the home page when they start.",
     "emptyCta": "Back to the home page"
   },
   "header": {

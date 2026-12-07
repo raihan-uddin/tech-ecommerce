@@ -206,6 +206,22 @@ test("no quantity entered: the section shows without a claimed bar", async ({ re
   await expect(page.getByTestId("deals-header").getByRole("progressbar")).toHaveCount(0);
 });
 
+test("everything claimed: the bar says so and never shows a zero left", async ({
+  request,
+  page,
+}) => {
+  const products = IDS.map((id) => (id === "prod_1" ? { id, quantity: 10, claimed: 10 } : { id }));
+  await setDeal(request, { ends_in: 2 * HOUR, products });
+  await page.goto("/");
+  const claimed = page.getByTestId("flash-deals").getByTestId("flash-claimed");
+  await expect(claimed).toHaveText("All claimed");
+  await expect(claimed.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
+  await page.goto("/bn/deals");
+  await expect(page.getByTestId("deals-header").getByTestId("flash-claimed")).toHaveText(
+    "সব বিক্রি হয়ে গেছে",
+  );
+});
+
 test("at the end time the section goes: in the open page at once, then from the server, no deploy", async ({
   request,
   page,

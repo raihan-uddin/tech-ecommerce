@@ -6,7 +6,8 @@ import { getRegion } from "./regions.ts";
 import { storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
 
-// One Store API page; a deal with more products shows the first 100 (by product id).
+// One Store API page: a deal with more products shows the first 100 (by product id), on the
+// home page and on /deals. The admin widget says so.
 const MAX_PRODUCTS = 100;
 
 /**
@@ -19,6 +20,8 @@ const MAX_PRODUCTS = 100;
 export async function getFlashDeal(now = new Date()): Promise<FlashDeal | null> {
   const res = await storeGet<{ flash_deal: FlashDealRecord | null }>("/store/flash-deals", {
     tags: [tags.listing],
+    // Claimed counts and a deal's start reach the page within a minute even if a call is lost.
+    revalidate: 60,
   });
   const record = res?.flash_deal;
   const secondsLeft = record ? (new Date(record.ends_at).getTime() - now.getTime()) / 1000 : 0;

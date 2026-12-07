@@ -30,10 +30,12 @@ export function ClaimedBar({
   t: HomeT;
   className?: string;
 }) {
-  const text = t("flashClaimed", {
-    percent: String(claimed.percent),
-    left: formatNumber(claimed.left),
-  });
+  // Nothing left: "All claimed", never "0 left". The deal price may still sell (the quantity is
+  // not a cap), so a zero would claim a scarcity the shop does not enforce.
+  const text =
+    claimed.left > 0
+      ? t("flashClaimed", { percent: String(claimed.percent), left: formatNumber(claimed.left) })
+      : t("flashAllClaimed");
   return (
     <div
       data-testid="flash-claimed"

@@ -146,8 +146,8 @@ const PriceListFlashDealWidget = ({ data: list }: DetailWidgetProps<AdminPriceLi
                   {t({ en: "Show as flash deal", bn: "ফ্ল্যাশ ডিল হিসেবে দেখান" })}
                 </Label>
                 <Help
-                  en="Needs a start date and an end date on this price list, and the status Active."
-                  bn="এই প্রাইস লিস্টে শুরু ও শেষের তারিখ এবং Active স্ট্যাটাস থাকতে হবে।"
+                  en="Needs a start date and an end date on this price list, the status Active, and no customer groups (a deal is for every shopper)."
+                  bn="এই প্রাইস লিস্টে শুরু ও শেষের তারিখ ও Active স্ট্যাটাস থাকতে হবে, এবং কোনো কাস্টমার গ্রুপ থাকা যাবে না (ডিল সব ক্রেতার জন্য)।"
                 />
               </div>
               <Switch
@@ -164,8 +164,8 @@ const PriceListFlashDealWidget = ({ data: list }: DetailWidgetProps<AdminPriceLi
 
           <div className="flex flex-col gap-y-3 px-6 py-4">
             <Help
-              en="Deal quantity: how many units you offer at the deal price. The home page then shows how much is claimed, counted from real orders since the start date. Leave empty to show no bar. The quantity is shown to shoppers; it does not stop sales when it is reached."
-              bn="ডিলের পরিমাণ: ডিলের দামে কতটি ইউনিট দিচ্ছেন। হোম পেজ তখন দেখায় কতটা বিক্রি হয়েছে, শুরুর তারিখ থেকে আসল অর্ডার গুনে। ফাঁকা রাখলে বার দেখাবে না। পরিমাণটি ক্রেতাকে দেখানো হয়; পূর্ণ হলে বিক্রি বন্ধ হয় না।"
+              en="Deal quantity: how many units you offer at the deal price. The home page then shows how much is claimed, counted from real orders since the start date. Leave empty to show no bar. The quantity is shown to shoppers; it does not stop sales when it is reached (the page then says All claimed). Units returned later still count as claimed. The home page shows the first 100 products of the list."
+              bn="ডিলের পরিমাণ: ডিলের দামে কতটি ইউনিট দিচ্ছেন। হোম পেজ তখন দেখায় কতটা বিক্রি হয়েছে, শুরুর তারিখ থেকে আসল অর্ডার গুনে। ফাঁকা রাখলে বার দেখাবে না। পরিমাণটি ক্রেতাকে দেখানো হয়; পূর্ণ হলে বিক্রি বন্ধ হয় না (পেজে তখন লেখা থাকে: সব বিক্রি হয়ে গেছে)। পরে ফেরত আসা ইউনিটও বিক্রি হিসেবেই গোনা হয়। হোম পেজ লিস্টের প্রথম ১০০টি পণ্য দেখায়।"
             />
             {deal.products.length === 0 ? (
               <Help

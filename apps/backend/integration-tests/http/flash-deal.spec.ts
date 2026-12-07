@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { clearClaimedCache } from "../../src/lib/flash-deal";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -30,6 +31,7 @@ medusaIntegrationTestRunner({
 
       beforeEach(async () => {
         const container = getContainer();
+        clearClaimedCache();
         await seedRoles(container);
         const seeded = await seedStore(container, client!);
         store = { "x-publishable-api-key": seeded.publishableKey };
@@ -153,16 +155,27 @@ medusaIntegrationTestRunner({
         await new Promise((r) => setTimeout(r, 1100));
         const id = await createList({ starts_at: iso(-1000) });
         await mark(id, { flash_deal: true, quantities: { [camera.id]: 4, [recorder.id]: 20 } });
-        const claimed = async () =>
-          Object.fromEntries(
+        const claimed = async ({ cached = false } = {}) => {
+          // The Store route reuses a count for 30 s; a fresh one is asked for unless `cached`.
+          if (!cached) clearClaimedCache();
+          return Object.fromEntries(
             ((await storeDeal()).products as { id: string; claimed: number }[]).map((p) => [
               p.id,
               p.claimed,
             ]),
           );
+        };
         expect(await claimed()).toEqual({ [camera.id]: 0, [recorder.id]: 0 });
 
         const first = await order(3);
+        // Within the 30 s the public route does not count again; the admin widget always does.
+        expect(await claimed({ cached: true })).toEqual({ [camera.id]: 0, [recorder.id]: 0 });
+        const widget = await api.get(`/admin/price-lists/${id}/flash-deal`, {
+          headers: manager.headers,
+        });
+        expect(
+          widget.data.flash_deal.products.find((p: { id: string }) => p.id === camera.id).claimed,
+        ).toBe(3);
         expect(await claimed()).toEqual({ [camera.id]: 3, [recorder.id]: 0 });
 
         // More ordered than the deal quantity: the bar stops at the quantity, never above 100 %.
@@ -233,6 +246,93 @@ medusaIntegrationTestRunner({
         }
         expect((await mark(id, { flash_deal: true, extra: 1 })).status).toBe(400);
         expect((await mark("plist_missing", { flash_deal: true })).status).toBe(404);
+      });
+
+      it("a price list for a customer group cannot be a flash deal and is never served", async () => {
+        const container = getContainer();
+        const [group] = await container
+          .resolve(Modules.CUSTOMER)
+          .createCustomerGroups([{ name: "Dealers" }]);
+        const rules = { "customer.groups.id": [group!.id] };
+
+        // Marking a list that has rules is refused.
+        const grouped = await createList({ title: "Dealers only", rules });
+        const res = await mark(grouped, { flash_deal: true });
+        expect(res.status).toBe(400);
+        expect(res.data.message).toMatch(/every shopper/);
+
+        // A marked public list that later gets a group (in Medusa's own form) stops being served,
+        // even though it would end first: the public deal is shown, and no id or count leaks.
+        const leaky = await createList({
+          title: "Becomes dealers only",
+          ends_at: iso(HOUR / 2),
+          prices: [{ variant_id: camera.variantId, currency_code: "bdt", amount: 3000 }],
+        });
+        const open = await createList({ title: "Public", ends_at: iso(2 * HOUR) });
+        await mark(leaky, { flash_deal: true, quantities: { [camera.id]: 7 } });
+        await mark(open, { flash_deal: true });
+        expect((await storeDeal()).id).toBe(leaky);
+        const edited = await api.post(
+          `/admin/price-lists/${leaky}`,
+          { rules },
+          { headers: manager.headers, ...ok },
+        );
+        expect(edited.status).toBe(200);
+        const deal = await storeDeal();
+        expect(deal.id).toBe(open);
+        expect(JSON.stringify(deal)).not.toContain(leaky);
+        const view = await api.get(`/admin/price-lists/${leaky}/flash-deal`, {
+          headers: manager.headers,
+        });
+        expect(view.data.flash_deal.showing).toBe(false);
+
+        await mark(open, { flash_deal: false });
+        expect(await storeDeal()).toBeNull();
+      });
+
+      it("names only products that are published and in the store's sales channel", async () => {
+        const container = getContainer();
+        const variant = {
+          title: "Default",
+          options: { Default: "Default" },
+          manage_inventory: false,
+          prices: [{ currency_code: "bdt", amount: 7000 }],
+        };
+        const base = { options: [{ title: "Default", values: ["Default"] }], variants: [variant] };
+        const [channel] = await container
+          .resolve(Modules.SALES_CHANNEL)
+          .listSalesChannels({}, { take: 1 });
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              // Not released yet.
+              {
+                ...base,
+                title: "Draft camera",
+                status: ProductStatus.DRAFT,
+                sales_channels: [{ id: channel!.id }],
+              },
+              // Published, but in no sales channel of the storefront's key.
+              { ...base, title: "Other channel camera", status: ProductStatus.PUBLISHED },
+            ],
+          },
+        });
+        const id = await createList({
+          prices: [
+            { variant_id: camera.variantId, currency_code: "bdt", amount: 4000 },
+            ...result.map((p) => ({
+              variant_id: p.variants[0]!.id,
+              currency_code: "bdt",
+              amount: 6000,
+            })),
+          ],
+        });
+        const res = await mark(id, { flash_deal: true });
+        // Staff see every product of the list.
+        expect(res.data.flash_deal.products).toHaveLength(3);
+        expect((await storeDeal()).products).toEqual([
+          { id: camera.id, quantity: null, claimed: null },
+        ]);
       });
 
       it("needs prices.edit to change and prices.view to read", async () => {

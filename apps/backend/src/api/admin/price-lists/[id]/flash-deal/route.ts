@@ -5,6 +5,7 @@ import { auditActor } from "../../../../../lib/audit/actor";
 import {
   dealProducts,
   isFlash,
+  LIST_FIELDS,
   listFlashLists,
   MAX_DEAL_QUANTITY,
   pickLive,
@@ -22,13 +23,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const id = req.params.id!;
   const [list] = (await req.scope
     .resolve(Modules.PRICING)
-    .listPriceLists(
-      { id: [id] },
-      { select: ["id", "status", "type", "starts_at", "ends_at", "metadata"], take: 1 },
-    )) as FlashList[];
+    .listPriceLists({ id: [id] }, { select: LIST_FIELDS, take: 1 })) as FlashList[];
   if (!list) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Price list not found");
 
-  const products = await dealProducts(req.scope, list);
+  const products = await dealProducts(req.scope, list, { fresh: true });
   const titles = products.length
     ? await req.scope
         .resolve(Modules.PRODUCT)

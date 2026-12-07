@@ -14,6 +14,7 @@ Applies to every white-label store (TMEBD, Arvex, future clients). Built into th
 | Product | `/{product-slug}` (model in slug) | `/uniview-ipc3612lb-af28k-dl` |
 | Brand | `/brand/{brand}` | `/brand/dahua` |
 | Price list | `/price-list/{category}` | `/price-list/cctv-camera` |
+| Flash deals | `/deals` (indexable and in the sitemap only while a deal is live; otherwise `noindex, follow`) | `/deals` |
 | Comparison | `/compare/{a}-vs-{b}` | `/compare/dahua-hac-t1a21p-vs-uniview-ipc3612lb` |
 | Guide / blog | `/guides/{slug}` | `/guides/nvr-vs-xvr` |
 | Bangla | `/bn/…` mirror | `/bn/cctv-camera` |

@@ -95,19 +95,20 @@ export default async function DealsPage({ params }: Props) {
       />
       {deal ? (
         <>
-          {jsonLd({
-            "@context": "https://schema.org",
-            "@type": "ItemList",
-            numberOfItems: deal.products.length,
-            itemListElement: deal.products.map((p, i) => ({
-              "@type": "ListItem",
-              position: i + 1,
-              url: localeUrl(p.path, locale, origin),
-              name: p.title,
-            })),
-          })}
           {/* At the end time the browser swaps the deal for the "no deal" text, like the server. */}
           <FlashDealGate endsAt={deal.endsAt} fallback={empty}>
+            {/* Inside the gate: the product list goes with the deal at the end time. */}
+            {jsonLd({
+              "@context": "https://schema.org",
+              "@type": "ItemList",
+              numberOfItems: deal.products.length,
+              itemListElement: deal.products.map((p, i) => ({
+                "@type": "ListItem",
+                position: i + 1,
+                url: localeUrl(p.path, locale, origin),
+                name: p.title,
+              })),
+            })}
             <header
               data-testid="deals-header"
               className="flex flex-col gap-4 rounded-2xl border-2 border-brand-accent bg-surface-card p-4 md:gap-5 md:p-6"

@@ -10,7 +10,9 @@ import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import {
   dealQuantities,
   FLASH_KEY,
+  hasRules,
   isFlash,
+  LIST_FIELDS,
   listProductIds,
   QUANTITIES_KEY,
   type FlashList,
@@ -39,7 +41,7 @@ const updateStep = createStep(
     const pricing = container.resolve(Modules.PRICING);
     const [list] = (await pricing.listPriceLists(
       { id: [price_list_id] },
-      { select: ["id", "type", "starts_at", "ends_at", "metadata"], take: 1 },
+      { select: LIST_FIELDS, take: 1 },
     )) as FlashList[];
     if (!list) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Price list not found");
 
@@ -53,6 +55,11 @@ const updateStep = createStep(
     };
     if (flash_deal && !before.flash_deal) {
       if (list.type !== "sale") throw invalid("Only a Sale price list can be a flash deal.");
+      if (hasRules(list)) {
+        throw invalid(
+          "Only a price list for every shopper can be a flash deal. Remove its customer groups first.",
+        );
+      }
       if (!list.starts_at || !list.ends_at) {
         throw invalid(
           "Give the price list a start and an end date first: the countdown runs to the end, and claimed units are counted from the start.",
@@ -75,6 +82,8 @@ const updateStep = createStep(
     }
 
     // Medusa merges price-list metadata key by key, so only these two keys are touched.
+    // The quantities are one key, read and written whole: two staff saving at the same moment
+    // can lose one of the two changes (accepted; the widget shows what was saved).
     const write = (s: Snapshot) =>
       pricing.updatePriceLists([
         {

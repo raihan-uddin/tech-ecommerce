@@ -10,8 +10,9 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
  * - `metadata.flash_quantities = { <product id>: units }` is the deal quantity staff entered per
  *   product, for the "claimed" bar. No quantity, no bar.
  *
- * A deal is **live** while the list is active, of type sale, and now is within
- * `starts_at` ≤ now < `ends_at`; both dates are required (the countdown needs the end, the claimed
+ * A deal is **live** while the list is active, of type sale, has no rules (a list for one
+ * customer group is not a public deal, and its products and counts must not reach anonymous
+ * callers), and now is within `starts_at` ≤ now < `ends_at`; both dates are required (the countdown needs the end, the claimed
  * count needs the start). When several are live, the one that **ends first** is shown (then the
  * one that started first, then the lower id), so the countdown always runs to the nearest end and
  * the next deal takes over when it is reached.
@@ -26,6 +27,8 @@ export type FlashList = {
   type?: string | null;
   starts_at?: Date | string | null;
   ends_at?: Date | string | null;
+  /** Price-list rules (customer groups …): a list with any is never a flash deal. */
+  rules_count?: number | null;
   metadata?: Record<string, unknown> | null;
 };
 
@@ -33,9 +36,17 @@ const time = (v: Date | string | null | undefined) => (v ? new Date(v).getTime()
 
 export const isFlash = (list: FlashList) => list.metadata?.[FLASH_KEY] === true;
 
+/** The list applies to some shoppers only (it has price-list rules). */
+export const hasRules = (list: FlashList) => Number(list.rules_count ?? 0) > 0;
+
 /** Marked as a flash deal with a start before its end; says nothing about status or the clock. */
 export function isFlashWindow(list: FlashList): boolean {
-  return isFlash(list) && list.type === "sale" && time(list.starts_at) < time(list.ends_at);
+  return (
+    isFlash(list) &&
+    !hasRules(list) &&
+    list.type === "sale" &&
+    time(list.starts_at) < time(list.ends_at)
+  );
 }
 
 export function isLive(list: FlashList, now: Date): boolean {
@@ -72,33 +83,21 @@ export function dealQuantities(metadata: FlashList["metadata"]): Record<string, 
   );
 }
 
-type OrderRow = {
-  status?: string | null;
-  canceled_at?: unknown;
-  items?: ({ product_id?: string | null; quantity?: unknown } | null)[] | null;
-};
+/** How long a claimed count is reused (the Store route is public and cached by the storefront). */
+export const CLAIMED_TTL_MS = 30_000;
+const claimedCache = new Map<string, { at: number; claimed: Record<string, number> }>();
 
-/** Units per product on the orders given; cancelled orders do not count. */
-export function sumClaimed(orders: readonly OrderRow[], productIds: ReadonlySet<string>) {
-  const claimed: Record<string, number> = {};
-  for (const order of orders) {
-    if (order.canceled_at || order.status === "canceled") continue;
-    for (const item of order.items ?? []) {
-      const id = item?.product_id;
-      const quantity = Number(item?.quantity);
-      if (!id || !productIds.has(id) || !Number.isFinite(quantity)) continue;
-      claimed[id] = (claimed[id] ?? 0) + quantity;
-    }
-  }
-  return claimed;
+/** Forgets the cached counts (tests). */
+export function clearClaimedCache() {
+  claimedCache.clear();
 }
-
-const ORDER_PAGE = 200;
 
 /**
  * Units of each product ordered from `since` (the deal's start) until `until` (its end), counted
- * from the shop's real orders. Draft and cancelled orders do not count. Every variant of the
- * product counts, whatever price the line was sold at.
+ * in the database from the shop's real orders: the order lines of these products (the
+ * `product_id` index), at their order's current version, on orders that are not drafts and not
+ * cancelled. Every variant of the product counts, whatever price the line was sold at. Units
+ * returned or refunded later still count: they were claimed.
  */
 export async function countClaimed(
   container: MedusaContainer,
@@ -107,31 +106,42 @@ export async function countClaimed(
   until: Date,
 ): Promise<Record<string, number>> {
   if (!productIds.length) return {};
-  const query = container.resolve(ContainerRegistrationKeys.QUERY);
-  const wanted = new Set(productIds);
-  const total: Record<string, number> = {};
-  for (let skip = 0; ; skip += ORDER_PAGE) {
-    const { data } = await query.graph({
-      entity: "order",
-      fields: ["id", "status", "canceled_at", "items.product_id", "items.quantity"],
-      filters: { is_draft_order: false, created_at: { $gte: since, $lt: until } },
-      pagination: { skip, take: ORDER_PAGE, order: { created_at: "ASC" } },
-    });
-    for (const [id, n] of Object.entries(sumClaimed(data as OrderRow[], wanted))) {
-      total[id] = (total[id] ?? 0) + n;
-    }
-    if (data.length < ORDER_PAGE) return total;
-  }
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+  const { rows } = (await pg.raw(
+    `select li.product_id, sum(oi.quantity) as units
+       from order_line_item li
+       join order_item oi on oi.item_id = li.id and oi.deleted_at is null
+       join "order" o on o.id = oi.order_id and o.version = oi.version
+      where li.product_id = any(?)
+        and li.deleted_at is null
+        and o.deleted_at is null
+        and o.is_draft_order = false
+        and o.status <> 'canceled'
+        and o.canceled_at is null
+        and o.created_at >= ?
+        and o.created_at < ?
+      group by li.product_id`,
+    [[...productIds], since, until],
+  )) as { rows: { product_id: string; units: string | number }[] };
+  return Object.fromEntries(rows.map((r) => [r.product_id, Number(r.units)]));
 }
 
-const LIST_FIELDS = ["id", "status", "type", "starts_at", "ends_at", "metadata"];
+export const LIST_FIELDS = [
+  "id",
+  "status",
+  "type",
+  "starts_at",
+  "ends_at",
+  "rules_count",
+  "metadata",
+];
 
-/** Every price list marked as a flash deal (any status, any dates). */
+/** Every price list marked as a flash deal (any status, any dates) that is for every shopper. */
 export async function listFlashLists(container: MedusaContainer): Promise<FlashList[]> {
   const lists = await container
     .resolve(Modules.PRICING)
     .listPriceLists({}, { select: LIST_FIELDS, take: null });
-  return (lists as FlashList[]).filter(isFlash);
+  return (lists as FlashList[]).filter((l) => isFlash(l) && !hasRules(l));
 }
 
 /** The products with a price in the list (through the variant ↔ price set link), in a fixed order. */
@@ -156,19 +166,30 @@ export type DealProduct = { id: string; quantity: number | null; claimed: number
 
 /**
  * The list's products with the quantity staff entered and the units claimed since the start.
- * `claimed` is a number only next to a quantity (and capped at it); orders are read only then.
+ * `claimed` is a number only next to a quantity (and capped at it); orders are read only then,
+ * and the count is reused for CLAIMED_TTL_MS unless `fresh` (the admin widget).
  */
 export async function dealProducts(
   container: MedusaContainer,
   list: FlashList,
+  { fresh = false }: { fresh?: boolean } = {},
 ): Promise<DealProduct[]> {
   const ids = await listProductIds(container, list.id);
   const quantities = dealQuantities(list.metadata);
   const counted = ids.filter((id) => quantities[id] !== undefined);
-  const claimed =
-    counted.length && list.starts_at && list.ends_at
-      ? await countClaimed(container, counted, new Date(list.starts_at), new Date(list.ends_at))
-      : null;
+  let claimed: Record<string, number> | null = null;
+  if (counted.length && list.starts_at && list.ends_at) {
+    const since = new Date(list.starts_at);
+    const until = new Date(list.ends_at);
+    const key = [list.id, since.getTime(), until.getTime(), ...counted].join(":");
+    const hit = claimedCache.get(key);
+    if (!fresh && hit && Date.now() - hit.at < CLAIMED_TTL_MS) claimed = hit.claimed;
+    else {
+      claimed = await countClaimed(container, counted, since, until);
+      claimedCache.clear(); // one live deal at a time: keep only the newest entry
+      claimedCache.set(key, { at: Date.now(), claimed });
+    }
+  }
   return ids.map((id) => {
     const quantity = quantities[id] ?? null;
     return {
@@ -177,4 +198,35 @@ export async function dealProducts(
       claimed: quantity === null || !claimed ? null : Math.min(claimed[id] ?? 0, quantity),
     };
   });
+}
+
+/**
+ * Of `ids`, the products a shopper can see: published and in one of the sales channels of the
+ * request's publishable key. Drafts and products of other channels are never named.
+ */
+export async function visibleProductIds(
+  container: MedusaContainer,
+  ids: readonly string[],
+  salesChannelIds: readonly string[],
+): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product",
+    fields: ["id", "status", "sales_channels.id"],
+    filters: { id: [...ids] },
+  });
+  const rows = data as {
+    id: string;
+    status?: string;
+    sales_channels?: ({ id: string } | null)[];
+  }[];
+  return new Set(
+    rows
+      .filter(
+        (p) =>
+          p.status === "published" &&
+          (p.sales_channels ?? []).some((c) => c && salesChannelIds.includes(c.id)),
+      )
+      .map((p) => p.id),
+  );
 }

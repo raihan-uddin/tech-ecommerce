@@ -1,5 +1,5 @@
-import { dealQuantities, isLive, pickLive, sumClaimed, type FlashList } from "../flash-deal";
-import { LOOKAHEAD_MS, upcomingBoundaries } from "../../jobs/flash-deal-boundaries";
+import { dealQuantities, isLive, pickLive, type FlashList } from "../flash-deal";
+import { boundariesBetween, LOOKAHEAD_MS, runWindow } from "../../jobs/flash-deal-boundaries";
 
 const NOW = new Date("2026-12-10T06:00:00Z");
 const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000).toISOString();
@@ -65,37 +65,14 @@ describe("flash deal rules (issue 1073)", () => {
     expect(dealQuantities(null)).toEqual({});
   });
 
-  it("counts ordered units per deal product and skips cancelled orders", () => {
-    const orders = [
-      {
-        status: "pending",
-        items: [
-          { product_id: "prod_1", quantity: 2 },
-          { product_id: "prod_9", quantity: 7 },
-        ],
-      },
-      {
-        status: "completed",
-        items: [
-          { product_id: "prod_1", quantity: 3 },
-          { product_id: "prod_2", quantity: 1 },
-        ],
-      },
-      { status: "canceled", items: [{ product_id: "prod_1", quantity: 50 }] },
-      {
-        status: "pending",
-        canceled_at: "2026-12-10T05:00:00Z",
-        items: [{ product_id: "prod_2", quantity: 50 }],
-      },
-      { status: "pending", items: null },
-    ];
-    expect(sumClaimed(orders, new Set(["prod_1", "prod_2", "prod_3"]))).toEqual({
-      prod_1: 5,
-      prod_2: 1,
-    });
+  it("a list with rules (a customer group) is never a flash deal", () => {
+    expect(isLive(list({ rules_count: 1 }), NOW)).toBe(false);
+    expect(isLive(list({ rules_count: 0 }), NOW)).toBe(true);
+    const group = list({ id: "plist_group", ends_at: at(5), rules_count: 1 });
+    expect(pickLive([group, list({ id: "plist_public" })], NOW)?.id).toBe("plist_public");
   });
 
-  it("finds the starts and ends that fall in the next minute", () => {
+  it("finds the starts and ends inside a window", () => {
     const now = NOW.getTime();
     const lists = [
       { id: "a", starts_at: new Date(now + 30_000), ends_at: new Date(now + 3_600_000) },
@@ -103,9 +80,31 @@ describe("flash deal rules (issue 1073)", () => {
       { id: "c", starts_at: new Date(now - 10), ends_at: new Date(now + LOOKAHEAD_MS + 1) },
       { id: "d", starts_at: null, ends_at: null },
     ];
-    expect(upcomingBoundaries(lists, now)).toEqual([
+    expect(boundariesBetween(lists, now, now + LOOKAHEAD_MS)).toEqual([
       { id: "a", at: now + 30_000 },
       { id: "b", at: now + LOOKAHEAD_MS },
     ]);
+  });
+
+  it("two runs with scheduler jitter leave no gap and count no boundary twice", () => {
+    const t0 = NOW.getTime();
+    // The second run is 7 s late: a boundary 63 s after the first run would fall between two
+    // "next minute" windows.
+    const ends = {
+      id: "late",
+      starts_at: new Date(t0 - 3_600_000),
+      ends_at: new Date(t0 + 63_000),
+    };
+    const first = runWindow(t0, undefined);
+    expect(boundariesBetween([ends], first.from, first.to)).toEqual([]);
+    const second = runWindow(t0 + 67_000, first.to);
+    expect(second.from).toBe(first.to);
+    expect(boundariesBetween([ends], second.from, second.to)).toEqual([
+      { id: "late", at: t0 + 63_000 },
+    ]);
+    const third = runWindow(t0 + 120_000, second.to);
+    expect(boundariesBetween([ends], third.from, third.to)).toEqual([]);
+    // The first run after a restart looks one window back.
+    expect(runWindow(t0, undefined)).toEqual({ from: t0 - LOOKAHEAD_MS, to: t0 + LOOKAHEAD_MS });
   });
 });
