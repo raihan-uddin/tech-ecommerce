@@ -37,6 +37,7 @@ export {
   type CompareAtProps,
 } from "./Price.tsx";
 export { StockBadge, type StockBadgeProps, type StockState } from "./StockBadge.tsx";
+export { Rating, type RatingProps, type RatingSize } from "./Rating.tsx";
 export {
   ProductCard,
   ProductCardSkeleton,
