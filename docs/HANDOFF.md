@@ -1,6 +1,52 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 6 Dec 2026, late night. Read this first in any new session. **Start with §0-night**, then §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+**Last updated:** 7 Dec 2026. Read this first in any new session. **Start with §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+
+## 0-dec7. Update, 7 Dec 2026
+
+**Merged 7 Dec (7 PRs, each passed a reviewer agent and green CI):**
+- **#1087 delivery card (issue 906):** fees from `GET /store/settings/storefront` `delivery.*`, a "Delivering to … Change" zone control kept in localStorage (`tn_delivery_zone`), free-delivery line only when `free_over` is set, pickup and COD rows. No express, dates or outlet stock.
+- **#1088 product extras (issue 907):** Frequently Bought Together (admin product notes `bought_with`, up to 3 handles; live total; "Add All N to Cart"), product video (admin `video_url`, YouTube only, saved as `https://youtu.be/<id>` so the audit log keeps the id), desktop "More similar products" side list. FBT and video show on no product until staff fill them in: start with 10–20 best sellers.
+- **#1089 Rating component (issue 1074)** in packages/ui. It shows the number by default, because the `rating` token is under 3:1 on light surfaces. Not used by any page yet (reviews are issue 190).
+- **#1090 per-client message overrides (issue 1069):** optional `clients/<id>/messages/{en,bn}.json`, sparse. The build fails on an unknown key, a changed placeholder, a broken ICU message, a Bangla rule, or an en/bn pair that doesn't match. No client has overrides yet.
+- **#1092 Flash Deals and /deals (issue 1073).** See the decisions and staff steps below.
+- **#1093 import overrides (issue 840):** `overrides.csv` gains `call_for_price` and `name`. Six cables are held at call for price (ERP ids 407, 905, 1179, 1213, 1398, 1452: per-length ERP prices on whole items). `name` applies only when the loader first creates a product; on an installed store, rename in admin (the slug 301 applies there).
+- **#1094 account Stock Alerts and Quotations (issue 925):** `/account/alerts` lists the customer's Notify-me sign-ups with cancel and a sidebar badge; `/account/quotations` lists their requests and statuses. New store routes `GET /store/demand/alerts`, `DELETE /store/demand/alerts/:id` and `GET /store/demand/requests` are scoped by the session `customer_id` only; guest sign-ups are never matched by email (emails are unverified). Wishlist, Saved Packages, Reward Points and Warranty are left out.
+
+**Open PRs at the end of 7 Dec:**
+- **#1096 product video in privacy mode:** CSP `frame-src https://www.youtube-nocookie.com` (was `'none'`; the CSP must not grow beyond this one host); a click-to-load facade, so nothing from YouTube loads before the tap; plays in the photo viewer. The reviewer passed it; merge when CI is green.
+- **#1097 cable sale units (issue 840):** a per-variant "Sold by: metre | piece" with min and step, set in admin (audited `variant.sale_unit.update`), enforced by cart hooks; the unit is saved on order lines; the import no longer refreshes the price or call for price of a staff-configured variant. Merge when CI is green.
+- **#1091 price list Figma match (Grok, issue 1075):** the reviewer passed it after fixes; the fix list was sent back to Grok. It needs the owner's OK to merge.
+
+**Flash deals, staff steps (after deploy):** Medusa admin → Price lists → Create, type Sale, start and end dates → add products and deal prices → Active → in the "Flash deal" card switch on "Show as flash deal", optionally a quantity per product → Save. Only a list for every shopper (no customer groups) can be a flash deal. When the quantity is ordered, that product's deal price is removed (audited `price_list.flash_deal.sold_out`) and kept in the list's metadata; raising the quantity, unmarking the list or cancelling orders restores it (`…restored`). Removal and restore take the Redis lock `flash-sold-out:<list id>`, so the server and the worker can't clash. Known limit: a cart priced just before the last unit can still check out at the deal price. Contract: `docs/architecture/modules-and-apis.md` §1.2b.
+
+**Cable sale units, staff steps (once #1097 merges):** keep the imported variant as the per-metre one (its ERP price is a per-length price), set Sold by = Metre with a minimum and step, and add the coil or box as a NEW variant with Sold by = Piece and the coil price. When the owner says a cable's unit is set, a developer removes its `call_for_price` row from `clients/tmebd/import/overrides.csv` in a PR; otherwise the next import puts it back to call for price.
+
+**Owner decisions, 7 Dec:**
+- **Flash deals (issue 1073):** a Medusa sale price list marked as a flash deal; staff-entered quantities; claimed = units ordered since the start (draft and cancelled orders excluded; returns still count); **the quantity is a cap**; COD orders count at order time and are released when staff cancel (the marketplace standard); a `/deals` page, indexable only while a deal is live; built before launch. Phones show no claimed bar (TM-01 draws none).
+- **Cables:** the sale unit is configurable per variant (per metre and/or box or coil), not decided in code. The six unclear cables stay at call for price until staff set them up. Real names for the six come from the shop; there is a `name` override for new installs.
+- **Product video:** embedded in privacy mode, loaded on tap.
+- **Outlet stock ("Stock at Our Outlets"):** left out for launch; staff don't count stock per outlet (recorded on issue 906).
+- **Footer newsletter and app badges:** left out (no mailing plan, no app); issue 886 closed as not planned.
+- **Wishlist:** after launch, issue 196.
+- **Questions to the owner:** ask decisions as small multiple-choice sets based on standard practice, recommended option first.
+
+**After deploy, in addition to §0-pm:**
+1. `import:catalogue`, then `search:reindex` (the six cables become call for price; search documents gain `min_quantity` and `quantity_step` once #1097 is in).
+2. Revalidate the storefront, or wait 10 minutes.
+3. Check by hand on staging: the flash deal admin card (including its warning toast), the sale-unit widget, the real YouTube player on iOS Safari.
+
+**Follow-ups filed or open:**
+- #1095: a signed-in Notify me is dropped when an active guest alert with the same email exists (needs a per-customer unique key).
+- Privacy policy: TMEBD's (and Arvex's) third-party section lists only Google Analytics; playing a product video contacts YouTube (Google). The client must add a line.
+- #858: native Bangla check now also covers the delivery card, FBT, the video strings, flash deals (storefront and widget), account alerts and quotations, and the sale-unit captions.
+- Issues 906 and 907 stay open: their acceptance criteria want measured Figma values at 1440/834/390 (the PRs had screenshots), and 907 also lists 360° (no data). A brief for this measurement pass, with WhatsApp issue 1071, was written for Grok.
+- Staff order paths (order edits, draft orders, exchanges, claims) don't enforce the sale unit (#1097 "left open").
+- `card-actions.spec.ts:80` (a card's Notify me opens the form, by keyboard) failed intermittently in local runs; it passed in CI each time. Watch it.
+
+**Agents, lessons of 7 Dec:** several agents shared the scratchpad and used generic `mock.pid`/`sf.pid` files; one agent's cleanup killed another's servers mid-run. Every brief now says: pid and log files go in a private scratchpad subfolder, and stop only a PID that `lsof` shows listening on your own ports. Secret gists (the brief's evidence screenshots) trip the "public data-sharing" monitor; they are secret, not public. Port map used on 7 Dec: 3195/9195 (lead), 3205/9205 (Grok), 3215, 3225, 3235, 3245, 3255, 3265 (agents).
+
+**Open questions for the owner:** sign-in options (#920); keep the cart cross-sell row on phones; a showroom photo for hero B; real names and units for the six cables; whether to merge Grok's #1091 once green.
 
 ## 0-night. Update, 6 Dec 2026 (night)
 
@@ -129,7 +175,7 @@
 - **Info/policy pages are static Markdown** in `clients/<id>/content/<slug>.<locale>.md` (`status: draft|approved`; drafts are noindex and stay out of the sitemap). Payload (#574) is after launch-critical work.
 - **Customers log in with phonepass only** (phone or email + password); customer emailpass is off. GET on customer auth routes answers 405 (backend + Caddy). Limits: 5 failed logins per number/15 min, 30 per IP. Numbers stored as `01XXXXXXXXX`. No DB unique index on customer phone. Register may say a number is taken.
 - Phone-only customers who forget their password: showroom staff verify identity, add an email in admin, the customer uses Forgot password.
-- Account area at launch: password change = emailed reset link; email read-only; no invoice download, stock-alerts panel or extra timeline steps (#789, post-launch).
+- Account area at launch: password change = emailed reset link; email read-only; stock alerts `/account/alerts` and quotations `/account/quotations` (#925, PR 1094); no invoice download or extra timeline steps (#789, post-launch).
 - Call-for-price products emit no Product JSON-LD. Product pages emit hreflang only for indexable locales (none for /bn product pages at launch).
 - GA4 id: Admin → Settings → Business & legal → Integrations → Google Analytics 4. GA4 loads only after consent, only on the production domain, never on `/account/reset-password`. Keep "Page changes based on browser history events" on in GA4.
 - Storefront building blocks: `tap-target` utility (44 px hit area via pseudo-element); `tn_signed_in` = readable flag cookie (no PII) beside the httpOnly `tn_auth`, used only to label the header.
