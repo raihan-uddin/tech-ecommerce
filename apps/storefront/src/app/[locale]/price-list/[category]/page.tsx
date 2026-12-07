@@ -32,11 +32,12 @@ import { site, siteUrl } from "../../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
 
 // Price list /price-list/{category} (technical-seo-spec §2-§4; T-09 198:9056, T48 171:5319,
-// M28 137:1793): a server-rendered table of the category's products, cheapest first, with real
-// facet chips as plain links. Not shown, because the catalogue has nothing behind them: the
-// "Checked by …" reviewer line, a time of day on the stamp, price-band chips and "Best for …"
-// picks (lib/catalog/price-list.ts). The page reads the query string, so it is rendered per
-// request: the month in the heading is always the current month in Bangladesh time.
+// M28 137:1793). Issue 1075 matches those frames. Not shown, because nothing in the catalogue
+// backs them: the "Checked by …" line, a time of day on the stamp, price-band chips ("Under ৳…")
+// and "Best for …" lines on the picks (lib/catalog/price-list.ts). The picks stay the cheapest
+// in stock and the cheapest of the largest brands, and they are desktop and tablet only (M28 has
+// no picks block). The page reads the query string, so it is rendered per request: the month in
+// the heading is always the current month in Bangladesh time.
 
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -249,10 +250,21 @@ export default async function PriceListPage({ params, searchParams }: Props) {
     low_stock: t("lowStock"),
     out_of_stock: tProduct("outOfStock"),
   };
-  const th = "px-3 py-3 lg:px-5 text-start text-caption font-semibold text-fg-secondary";
+  // T-09 is one row of columns. T48 wraps the same cells: number + model, then specs + price +
+  // status, then View. M28 is the model and a price, with specs and status under the model.
+  const headRow =
+    "md:max-lg:grid md:max-lg:grid-cols-12 md:max-lg:items-center md:max-lg:gap-y-3 md:max-lg:px-5 md:max-lg:py-3";
+  // Phones (M28) separate rows with a hairline. Tablet and desktop (T48, T-09) use a zebra fill.
+  const bodyRow =
+    "max-md:border-b max-md:border-line-default max-md:last:border-b-0 md:even:bg-surface-page max-md:flex max-md:items-center max-md:gap-2.5 max-md:px-3.5 md:max-lg:grid md:max-lg:grid-cols-12 md:max-lg:items-center md:max-lg:gap-y-3 md:max-lg:px-5 md:max-lg:py-3.5";
+  const desk = "lg:px-5 lg:py-3.5";
+  const th = "lg:px-5 lg:py-3 text-start text-caption font-semibold text-fg-secondary";
 
   return (
-    <main id="main" className="mx-auto flex max-w-page flex-col gap-3.5 px-gutter py-4 md:gap-8">
+    <main
+      id="main"
+      className="mx-auto flex max-w-page flex-col gap-3.5 px-gutter py-4 md:gap-8 md:py-6"
+    >
       {jsonLd(breadcrumbListJsonLd(crumbs, locale, origin))}
       {jsonLd(priceListItemList(listing.items, listing.from, listing.total, locale, origin))}
 
@@ -266,7 +278,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
         )}
       />
 
-      <header className="flex flex-col gap-3">
+      <header className="flex flex-col gap-3.5 md:gap-3">
         <h1 className="text-h4 font-extrabold text-fg-primary md:text-lead md:font-extrabold">
           {t("title", { category: node.name, month })}
         </h1>
@@ -274,13 +286,14 @@ export default async function PriceListPage({ params, searchParams }: Props) {
           {updatedLabel ? (
             <span
               data-testid="prices-updated-pill"
-              className="inline-flex h-7 items-center gap-1.5 rounded-full bg-status-success-soft px-3 text-caption font-semibold text-status-success-text"
+              className="inline-flex items-center gap-1.5 rounded-full bg-status-success-soft px-2.5 py-1 text-caption font-semibold text-status-success-text md:px-3 md:py-1.5"
             >
               <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-status-success" />
               <span>{updatedLabel}</span>
             </span>
           ) : null}
-          <p className="text-body-sm text-fg-secondary">
+          {/* M28 has no count beside the stamp. The number is real, so it stays from the tablet up. */}
+          <p className="text-body-sm text-fg-secondary max-md:hidden">
             {tCategory("count", { count: all.length, n: formatNumber(all.length) })}
           </p>
         </div>
@@ -290,7 +303,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
         <section
           aria-labelledby="price-list-answer"
           data-testid="price-list-answer"
-          className="flex flex-col gap-1.5 rounded-tile bg-brand-primary-soft p-3.5 md:gap-2 md:rounded-2xl md:p-6"
+          className="flex flex-col gap-1.5 rounded-2xl bg-brand-primary-soft p-3.5 md:gap-2 md:p-6"
         >
           <h2 id="price-list-answer" className="text-body-sm font-bold text-brand-primary-text">
             {t("quickAnswer")}
@@ -332,80 +345,116 @@ export default async function PriceListPage({ params, searchParams }: Props) {
       ) : null}
 
       {listing.items.length ? (
-        <div className="overflow-hidden rounded-tile border border-line-default bg-surface-card md:rounded-2xl">
-          <table data-testid="price-list-table" className="w-full border-collapse text-start">
+        <div className="overflow-hidden rounded-2xl border border-line-default bg-surface-card">
+          {/* Explicit roles: phones and tablets change `display` on rows, which drops table semantics in WebKit. */}
+          <table
+            role="table"
+            data-testid="price-list-table"
+            className="w-full border-collapse text-start"
+          >
             <caption className="sr-only">{t("caption", { category: node.name })}</caption>
-            <thead className="bg-surface-page max-md:sr-only">
-              <tr>
-                <th scope="col" className={cx(th, "w-12")}>
+            <thead role="rowgroup" className="bg-surface-page max-md:sr-only">
+              <tr role="row" className={headRow}>
+                <th
+                  role="columnheader"
+                  scope="col"
+                  className={cx(th, "md:max-lg:col-span-1 lg:w-12")}
+                >
                   {t("colNumber")}
                 </th>
-                <th scope="col" className={th}>
+                <th role="columnheader" scope="col" className={cx(th, "md:max-lg:col-span-11")}>
                   {t("colModel")}
                 </th>
-                <th scope="col" className={th}>
+                <th role="columnheader" scope="col" className={cx(th, "md:max-lg:col-span-6")}>
                   {t("colSpecs")}
                 </th>
-                <th scope="col" className={th}>
+                <th role="columnheader" scope="col" className={cx(th, "md:max-lg:col-span-3")}>
                   {t("colPrice")}
                 </th>
-                <th scope="col" className={th}>
+                <th role="columnheader" scope="col" className={cx(th, "md:max-lg:col-span-3")}>
                   {t("colStatus")}
                 </th>
-                <th scope="col" className={th}>
+                <th role="columnheader" scope="col" className={cx(th, "max-lg:hidden")}>
                   <span className="sr-only">{t("colView")}</span>
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {listing.items.map((p, i) => {
                 const specs = p.specs.join(" · ");
                 const status = p.stock ? stockLabel[p.stock] : "";
                 return (
-                  <tr
-                    key={p.id}
-                    className="border-line-default max-md:border-b max-md:last:border-b-0 md:even:bg-surface-page"
-                  >
-                    <td className="px-3 py-3.5 lg:px-5 text-body text-fg-primary tabular-nums max-md:hidden">
+                  <tr role="row" key={p.id} className={bodyRow}>
+                    <td
+                      role="cell"
+                      className={cx(
+                        desk,
+                        "text-body text-fg-primary tabular-nums max-md:hidden md:max-lg:col-span-1",
+                      )}
+                    >
                       {formatNumber(listing.from + i)}
                     </td>
                     <th
+                      role="rowheader"
                       scope="row"
-                      className="px-3.5 py-3 text-start font-normal md:px-3 md:py-3.5 lg:px-5"
+                      className={cx(
+                        desk,
+                        "text-start font-normal max-md:min-w-0 max-md:flex-1 max-md:p-0 md:max-lg:col-span-11",
+                      )}
                     >
                       <a
                         href={href(p.path, locale)}
                         className={cx(
                           "rounded-xs text-body-sm font-semibold text-fg-primary hover:underline md:text-body",
+                          "max-md:flex max-md:min-h-11 max-md:flex-col max-md:justify-center max-md:py-3",
                           focusRing,
                         )}
                       >
-                        {p.title}
+                        <span>{p.title}</span>
+                        {/* Phones (M28 137:1821): specs and status sit under the model. */}
+                        {specs || status ? (
+                          <span className="mt-0.5 block text-micro font-normal text-fg-secondary md:hidden">
+                            {specs}
+                            {specs && status ? " · " : null}
+                            {status ? (
+                              <span
+                                className={
+                                  p.stock === "low_stock"
+                                    ? "text-status-warning-text"
+                                    : p.stock === "out_of_stock"
+                                      ? "text-status-danger-text"
+                                      : undefined
+                                }
+                              >
+                                {status}
+                              </span>
+                            ) : null}
+                          </span>
+                        ) : null}
                       </a>
-                      {/* Phones (M28 137:1821): specs and status sit under the model. */}
-                      {specs || status ? (
-                        <span
-                          className={cx(
-                            "mt-0.5 block text-caption md:hidden",
-                            p.stock && p.stock !== "in_stock"
-                              ? "text-status-warning-text"
-                              : "text-fg-secondary",
-                          )}
-                        >
-                          {[specs, status].filter(Boolean).join(" · ")}
-                        </span>
-                      ) : null}
                     </th>
-                    <td className="px-3 py-3.5 lg:px-5 text-body text-fg-primary max-md:hidden">
+                    <td
+                      role="cell"
+                      className={cx(
+                        desk,
+                        "text-body text-fg-primary max-md:hidden md:max-lg:col-span-6",
+                      )}
+                    >
                       {specs}
                     </td>
-                    <td className="px-3.5 py-3 text-end whitespace-nowrap md:px-3 md:py-3.5 lg:px-5 md:text-start">
+                    <td
+                      role="cell"
+                      className={cx(
+                        desk,
+                        "text-end whitespace-nowrap max-md:shrink-0 max-md:p-0 md:max-lg:col-span-3 md:text-start",
+                      )}
+                    >
                       {p.price === null ? (
                         <span className="text-body-sm text-fg-secondary">
                           {tProduct("callForPrice")}
                         </span>
                       ) : (
-                        <span className="text-body font-bold text-brand-accent-text md:font-semibold">
+                        <span className="text-body font-bold text-brand-accent-text">
                           {formatPrice(p.price)}
                           {p.perMetre ? (
                             <span className="text-caption font-normal text-fg-secondary">
@@ -416,14 +465,14 @@ export default async function PriceListPage({ params, searchParams }: Props) {
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-3.5 lg:px-5 max-md:hidden">
+                    <td role="cell" className={cx(desk, "max-md:hidden md:max-lg:col-span-3")}>
                       {p.stock ? (
-                        <StockBadge state={p.stock} variant="chip" className="whitespace-nowrap">
+                        <StockBadge state={p.stock} variant="pill" className="whitespace-nowrap">
                           {status}
                         </StockBadge>
                       ) : null}
                     </td>
-                    <td className="px-3 py-3.5 lg:px-5 max-md:hidden">
+                    <td role="cell" className={cx(desk, "max-md:hidden md:max-lg:col-span-12")}>
                       <a
                         href={href(p.path, locale)}
                         aria-label={t("viewFor", { title: p.title })}
@@ -459,8 +508,8 @@ export default async function PriceListPage({ params, searchParams }: Props) {
       />
 
       {picks.length ? (
-        <section aria-labelledby="price-list-picks" className="flex flex-col gap-4 md:gap-8">
-          <h2 id="price-list-picks" className="text-h3 font-bold text-fg-primary md:text-h2">
+        <section aria-labelledby="price-list-picks" className="flex flex-col gap-8 max-md:hidden">
+          <h2 id="price-list-picks" className="text-h2 text-fg-primary">
             {t("picksHeading", { category: node.name, month })}
           </h2>
           <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -484,7 +533,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
                 >
                   {pick.title}
                 </a>
-                <span className="text-body-sm text-fg-secondary">
+                <span className="text-body-lg font-bold text-fg-primary">
                   {money(pick.price, pick.perMetre)}
                 </span>
               </li>
@@ -502,8 +551,8 @@ export default async function PriceListPage({ params, searchParams }: Props) {
           <h2 id="price-list-faq" className="text-h3 font-bold text-fg-primary md:text-h2">
             {t("faqHeading", { category: node.name })}
           </h2>
-          <div className="overflow-hidden rounded-tile border border-line-default bg-surface-card md:rounded-2xl [&>details:first-child]:border-t-0">
-            <FaqItems items={faqs} />
+          <div className="overflow-hidden rounded-2xl border border-line-default bg-surface-card [&>details:first-child]:border-t-0">
+            <FaqItems items={faqs} plain />
           </div>
         </section>
       ) : null}

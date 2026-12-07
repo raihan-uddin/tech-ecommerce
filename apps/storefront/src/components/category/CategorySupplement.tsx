@@ -7,24 +7,53 @@ import { ReadMore } from "./ReadMore.tsx";
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
-/** The FAQ rows as closed disclosures: every answer is in the HTML. Also on the price list. */
-export function FaqItems({ items }: { items: { question: string; answer: string }[] }) {
+/**
+ * The FAQ rows as closed disclosures: every answer is in the HTML.
+ * `plain` is the price-list accordion (T-09 198:9286, M28 137:1863): a 16 px question, a muted
+ * icon, and no colour change when open. The default is the category page.
+ */
+export function FaqItems({
+  items,
+  plain = false,
+}: {
+  items: { question: string; answer: string }[];
+  plain?: boolean;
+}) {
   return (
     <>
       {items.map((item, i) => (
         <details key={`${i}:${item.question}`} className="group border-t border-line-default">
           <summary
-            className={`flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-6 py-4 [&::-webkit-details-marker]:hidden ${focus}`}
+            className={`flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden ${
+              plain ? "px-3.5 pt-3.5 pb-2 md:px-6 md:pt-4 md:pb-2" : "px-6 py-4"
+            } ${focus}`}
           >
-            <span className="text-body font-semibold text-fg-primary group-open:text-brand-primary-text">
+            <span
+              className={
+                plain
+                  ? "text-body font-semibold text-fg-primary md:text-body-lg"
+                  : "text-body font-semibold text-fg-primary group-open:text-brand-primary-text"
+              }
+            >
               {item.question}
             </span>
-            <span aria-hidden className="relative size-5 shrink-0 text-fg-secondary">
+            <span
+              aria-hidden
+              className={`relative size-5 shrink-0 ${plain ? "text-fg-muted" : "text-fg-secondary"}`}
+            >
               <IconPlus size={20} className="group-open:hidden" />
               <IconMinus size={20} className="hidden group-open:block" />
             </span>
           </summary>
-          <p className="px-6 pb-4 text-body text-fg-secondary">{item.answer}</p>
+          <p
+            className={
+              plain
+                ? "px-3.5 pb-3.5 text-body text-fg-secondary md:px-6 md:pb-4"
+                : "px-6 pb-4 text-body text-fg-secondary"
+            }
+          >
+            {item.answer}
+          </p>
         </details>
       ))}
     </>
