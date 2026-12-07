@@ -7,11 +7,16 @@ type Tree = { [key: string]: unknown };
 
 const overrides: Record<string, Tree | undefined> = JSON.parse(process.env.TN_MESSAGES ?? "{}");
 
-/** `base` with the override's leaves replaced. `base` is not changed. */
+/**
+ * `base` with the override's leaves replaced. `base` is not changed. An override value is taken
+ * only where the shared catalogue has the same kind of value (text for text, group for group);
+ * the build check (message-checks.ts) reports anything else.
+ */
 export function mergeMessages<T>(base: T, override: Tree | undefined): T {
   if (!override) return base;
   const out: Tree = { ...(base as Tree) };
   for (const [key, value] of Object.entries(override)) {
+    if (!Object.hasOwn(out, key) || typeof value !== typeof out[key]) continue;
     out[key] = typeof value === "string" ? value : mergeMessages(out[key], value as Tree);
   }
   return out as T;

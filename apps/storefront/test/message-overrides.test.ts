@@ -45,16 +45,57 @@ describe("overrideProblems (issue 1069)", () => {
 
   it("fails on a key the shared catalogue does not have", () => {
     const overrides = {
-      en: { home: { tagline: "New" }, cart: "Cart", terms: { short: "Terms" } },
-      bn: { home: { tagline: "নতুন" }, cart: "কার্ট", terms: { short: "শর্ত" } },
+      en: { home: { tagline: "New" }, noSuchNamespace: {} },
+      bn: { home: { tagline: "নতুন" }, other: { key: "x" } },
     };
     expect(overrideProblems(overrides, shared)).toEqual([
-      "bn: cart: not a message key of the shared catalogue",
-      "bn: home.tagline: not a message key of the shared catalogue",
-      "bn: terms.short: not a message key of the shared catalogue",
-      "en: cart: not a message key of the shared catalogue",
-      "en: home.tagline: not a message key of the shared catalogue",
-      "en: terms.short: not a message key of the shared catalogue",
+      "bn: home.tagline: not a key of the shared catalogue",
+      "bn: other: not a key of the shared catalogue",
+      "en: home.tagline: not a key of the shared catalogue",
+      "en: noSuchNamespace: not a key of the shared catalogue",
+    ]);
+  });
+
+  it("fails when text and groups are mixed up, or a group is empty", () => {
+    expect(
+      overrideProblems(
+        {
+          en: { home: { title: {} }, cart: "Cart", terms: { short: "Terms" } },
+          bn: { home: {}, cart: { count: { other: "x" } } },
+        },
+        shared,
+      ),
+    ).toEqual([
+      "bn: cart.count: must be text, as in the shared catalogue",
+      "bn: home: empty object",
+      "en: cart: a group of messages in the shared catalogue, not text",
+      "en: home.title: must be text, as in the shared catalogue",
+      "en: terms: must be text, as in the shared catalogue",
+    ]);
+  });
+
+  it("rejects prototype keys", () => {
+    const en = JSON.parse('{"__proto__":{},"home":{"constructor":"x","prototype":{"a":"b"}}}');
+    expect(overrideProblems({ en }, shared)).toEqual([
+      "en: __proto__: key name not allowed",
+      "en: home.constructor: key name not allowed",
+      "en: home.prototype: key name not allowed",
+    ]);
+    expect(({} as { polluted?: unknown }).polluted).toBeUndefined();
+  });
+
+  it("fails on ICU syntax errors", () => {
+    expect(
+      overrideProblems(
+        {
+          en: { home: { greeting: "Hello {name" }, cart: { count: "{count, plural, one {{n}}}" } },
+          bn: { home: { greeting: "হ্যালো {name}" }, cart: { count: shared.bn.cart.count } },
+        },
+        shared,
+      ),
+    ).toEqual([
+      "en: cart.count: not a valid ICU message (INVALID_MESSAGE)",
+      "en: home.greeting: not a valid ICU message (INVALID_MESSAGE)",
     ]);
   });
 
@@ -93,12 +134,17 @@ describe("overrideProblems (issue 1069)", () => {
   it("fails on empty values, non-string values and unknown locales", () => {
     expect(
       overrideProblems(
-        { en: { home: { title: " " }, terms: 5 }, bn: { home: { title: "দোকান" } }, hi: {} },
+        {
+          en: { home: { title: " " }, terms: 5, cart: [] },
+          bn: { home: { title: "দোকান" } },
+          hi: {},
+        },
         shared,
       ),
     ).toEqual([
+      "en: cart: must be a string or an object of strings",
       "en: home.title: empty",
-      "en: terms: must be a string or an object of strings",
+      "en: terms: must be text, as in the shared catalogue",
       "hi: no shared catalogue for this locale",
     ]);
   });
@@ -117,6 +163,14 @@ describe("overrideProblems (issue 1069)", () => {
     ]);
     expect(withBn("{count, number} {n}")).toEqual(["bn: cart.count: add the latn format"]);
     expect(withBn("{count, number, latn} {n}")).toEqual([]);
+    // য় typed as U+09DF: NFC is য + nukta (U+09AF U+09BC).
+    expect(withBn("{count, number, latn} {n} সম\u09DF")).toEqual([
+      "bn: cart.count: not Unicode NFC",
+    ]);
+    expect(withBn("{count, number, latn} {n} সম\u09AF\u09BC")).toEqual([]);
+    expect(withBn("{count, number, latn} {n} Avgvi †`k")).toEqual([
+      "bn: cart.count: Bijoy/ANSI text, retype in Unicode",
+    ]);
   });
 });
 
@@ -127,6 +181,11 @@ describe("mergeMessages (issue 1069)", () => {
     expect(merged).toEqual({ ...shared.en, home: { title: "Shop", greeting: "Hello {name}" } });
     expect(merged.cart).toBe(shared.en.cart);
     expect(JSON.stringify(shared.en)).toBe(before);
+  });
+
+  it("ignores an override value of another kind than the shared one (backstop)", () => {
+    const bad = JSON.parse('{"home":{"title":{}},"cart":"Cart","extra":"x","__proto__":{"a":1}}');
+    expect(mergeMessages(shared.en, bad)).toEqual(shared.en);
   });
 
   it("returns the shared catalogue itself when there is no override", () => {
@@ -169,9 +228,7 @@ describe("client override files (issue 1069)", () => {
   it("an invalid file fails the load (and so the build) with every problem listed", () => {
     write("bad", "en", { noSuchNamespace: { key: "x" } });
     expect(() => loadMessageOverrides("bad", dir)).toThrow(
-      "Invalid clients/bad/messages:\n" +
-        "bn: noSuchNamespace.key: overridden in en but not in bn\n" +
-        "en: noSuchNamespace.key: not a message key of the shared catalogue",
+      "Invalid clients/bad/messages:\n" + "en: noSuchNamespace: not a key of the shared catalogue",
     );
   });
 
@@ -179,7 +236,9 @@ describe("client override files (issue 1069)", () => {
     for (const id of listClients()) expect(() => loadMessageOverrides(id), id).not.toThrow();
   });
 
-  it("the catalogue in use is the shared one when the active client has no overrides", () => {
-    if (process.env.TN_MESSAGES === "{}") expect(withOverrides("en", en)).toBe(en);
+  it("the active client's overrides are the ones the app merges (TN_MESSAGES)", () => {
+    const active = JSON.parse(process.env.TN_MESSAGES!) as Record<string, never>;
+    expect(withOverrides("en", en)).toEqual(mergeMessages(en, active.en));
+    if (!active.en) expect(withOverrides("en", en)).toBe(en);
   });
 });
