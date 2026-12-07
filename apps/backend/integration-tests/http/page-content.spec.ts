@@ -373,15 +373,16 @@ medusaIntegrationTestRunner({
           };
           const res = await post(path(), notes, staff.writer);
           expect(res.status).toBe(200);
-          expect((await storeProduct()).metadata).toEqual({ ...untouched, ...notes });
+          // The link is saved in one form, with the video id in the path.
+          const saved = { ...notes, video_url: "https://youtu.be/dQw4w9WgXcQ" };
+          expect((await storeProduct()).metadata).toEqual({ ...untouched, ...saved });
 
           const [entry] = await entries("product.content.update");
           expect(entry).toMatchObject({
             entity_id: productId,
             actor_role: "writer",
             before: { pros: null, compare_with: null, spec_pdf: null },
-            // The audit log keeps no query strings (A1); the product keeps the full link (above).
-            after: { ...notes, video_url: "https://www.youtube.com/watch" },
+            after: saved,
           });
           const tags = await waitForTags("product:bullet-4mp");
           expect(tags).toContain("listing");

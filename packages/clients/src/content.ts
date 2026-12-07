@@ -122,6 +122,9 @@ export const productContentSchema = z
       .trim()
       .max(L.url)
       .refine((s) => s === "" || youtubeVideoId(s) !== null, M.video_url)
+      // Saved as `https://youtu.be/<id>`: the id survives the audit log's query-string strip (A1)
+      // and tracking parameters (`?si=`) are dropped.
+      .transform((s) => (s === "" ? s : `https://youtu.be/${youtubeVideoId(s)}`))
       .optional(),
   })
   .refine(someKey, M.some_key);

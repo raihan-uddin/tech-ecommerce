@@ -5,7 +5,6 @@ import { IconChevronLeft, IconChevronRight, IconSearch } from "@technova/ui/icon
 import Image from "next/image";
 import { Fragment, useRef, useState } from "react";
 import { STAGE } from "./stage.ts";
-import videoPlay from "./video-play.svg";
 
 export interface GalleryLabels {
   region: string;
@@ -232,14 +231,17 @@ export function Gallery({
                       unoptimized={svg(img)}
                       className="absolute inset-0 size-full object-contain p-1"
                     />
-                    <Image
-                      src={videoPlay}
-                      alt=""
-                      width={32}
-                      height={32}
-                      unoptimized
+                    {/* Figma's play mark (198:3349), drawn in theme tokens. */}
+                    <svg
+                      aria-hidden="true"
+                      width="32"
+                      height="32"
+                      viewBox="0 0 32 32"
                       className="relative"
-                    />
+                    >
+                      <circle cx="16" cy="16" r="16" className="fill-overlay" />
+                      <path d="M13 10.5V21.5L22 16L13 10.5Z" className="fill-fg-inverse" />
+                    </svg>
                   </a>
                 </li>
               ) : null}

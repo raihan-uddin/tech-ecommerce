@@ -79,7 +79,7 @@ test("similar side list: desktop only, other products than the grid, no Compare"
     await expect(side).toBeHidden();
     return;
   }
-  await expect(side.getByRole("heading", { name: "Similar products" })).toBeVisible();
+  await expect(side.getByRole("heading", { name: "More similar products" })).toBeVisible();
   const sideLinks = await side
     .getByRole("link")
     .evaluateAll((as) => as.map((a) => a.getAttribute("href")));

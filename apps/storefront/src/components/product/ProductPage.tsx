@@ -266,7 +266,12 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   // and a price and stock for this product, and at least one listed product that can be sold.
   const bundle = bundleItems(boughtWith.map(toCardProduct), p.id);
   const bundleOwn =
-    !p.variants.length && canAddToCart(p) && p.price !== null && p.variantId
+    !p.variants.length &&
+    canAddToCart(p) &&
+    // Known stock only, as for the listed products: Medusa would refuse this line otherwise.
+    (p.stock === "in_stock" || p.stock === "low_stock") &&
+    p.price !== null &&
+    p.variantId
       ? { variantId: p.variantId, price: p.price }
       : null;
   const glanceData = atAGlance(p);
@@ -459,8 +464,23 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           }}
         />
       ) : (
-        <div className={cx(STAGE, galleryCell)}>
-          <NoPhoto label={tProduct("noPhoto")} />
+        <div className={cx("flex flex-col gap-3.5", galleryCell)}>
+          <div className={STAGE}>
+            <NoPhoto label={tProduct("noPhoto")} />
+          </div>
+          {/* No photos yet: the product video is still offered (issue 907). */}
+          {video ? (
+            <a
+              href={video.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={video.label}
+              className="inline-flex min-h-11 w-fit items-center gap-1.5 rounded-xs text-caption font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            >
+              <span aria-hidden="true">▶</span>
+              {video.short}
+            </a>
+          ) : null}
         </div>
       ),
       info: (
@@ -1007,7 +1027,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             </NextIntlClientProvider>
           ) : null}
           <SimilarSideList
-            title={t("similar")}
+            title={t("similarMore")}
             products={more}
             hrefOf={(path) => href(path, locale)}
             perMetre={tProduct("perMetre")}

@@ -116,6 +116,9 @@ describe("product content patch", () => {
       }),
     ).toEqual({ bought_with: ["nvr-8ch", "cat6"], video_url: "https://youtu.be/dQw4w9WgXcQ" });
     expect(ok("product_content", { video_url: "" })).toEqual({ video_url: "" });
+    expect(
+      ok("product_content", { video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=abc" }),
+    ).toEqual({ video_url: "https://youtu.be/dQw4w9WgXcQ" });
     expect(bad("product_content", { bought_with: ["a", "b", "c", "d"] })).toContain("bought_with");
     expect(bad("product_content", { bought_with: ["a", "a"] })).toContain("twice");
     for (const video_url of ["https://vimeo.com/123", "http://youtu.be/dQw4w9WgXcQ", "youtube"]) {
