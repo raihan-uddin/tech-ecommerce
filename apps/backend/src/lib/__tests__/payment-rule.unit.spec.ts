@@ -1,4 +1,12 @@
-import { LAUNCH_PAYMENT_METHODS, paymentShippingError, shippingChoice } from "../payment-rule";
+import { districtIdOf } from "../bd-district";
+import {
+  applyPaymentRules,
+  LAUNCH_PAYMENT_METHODS,
+  paymentShippingError,
+  ruleBlocks,
+  shippingChoice,
+} from "../payment-rule";
+import { paymentRules } from "../settings/schemas";
 
 describe("LAUNCH_PAYMENT_METHODS (#625)", () => {
   const types = { delivery: ["shipping"], pickup: ["pickup"] } as const;
@@ -37,5 +45,83 @@ describe("paymentShippingError (#625)", () => {
 
   it("refuses COD with store pickup", () => {
     expect(paymentShippingError(["pp_system_default"], ["pickup"])).toMatch(/home delivery/);
+  });
+});
+
+describe("admin payment rules (#494)", () => {
+  const cod = { provider_id: "pp_system_default", code: "cod" };
+  const bkash = { provider_id: "pp_bkash_default", code: "bkash" };
+  const ssl = { provider_id: "pp_sslcommerz_default", code: "sslcommerz" };
+  const rule = (code: string, over: Record<string, unknown> = {}) => ({
+    code,
+    name: { en: `${code} EN`, bn: "" },
+    min_order: null,
+    max_order: null,
+    districts: [] as string[],
+    ...over,
+  });
+  const cart = (itemTotal: number, district: string | null = null) => ({ itemTotal, district });
+
+  it("hides COD above the max amount, and keeps it at the max itself", () => {
+    const rules = [rule("cod", { max_order: 50_000 })];
+    expect(ruleBlocks(rules[0], cart(50_000))).toBeNull();
+    expect(ruleBlocks(rules[0], cart(50_001))).toBe("max_order");
+    expect(applyPaymentRules([cod], rules, cart(50_001), "en")).toEqual([]);
+  });
+
+  it("hides a method below its minimum and keeps it at the minimum", () => {
+    const r = rule("bkash", { min_order: 500 });
+    expect(ruleBlocks(r, cart(499))).toBe("min_order");
+    expect(ruleBlocks(r, cart(500))).toBeNull();
+  });
+
+  it("hides COD outside its districts once the address is known, never before", () => {
+    const r = rule("cod", { districts: ["dhaka", "gazipur"] });
+    expect(ruleBlocks(r, cart(1000, "gazipur"))).toBeNull();
+    expect(ruleBlocks(r, cart(1000, "sylhet"))).toBe("district");
+    expect(ruleBlocks(r, cart(1000, null))).toBeNull();
+    expect(applyPaymentRules([cod], [r], cart(1000), "en")[0]!.districts).toEqual([
+      "dhaka",
+      "gazipur",
+    ]);
+  });
+
+  it("lists methods in the admin order, unruled ones last", () => {
+    const rules = [rule("bkash"), rule("cod")];
+    expect(
+      applyPaymentRules([cod, ssl, bkash], rules, cart(1000), "en").map((m) => m.code),
+    ).toEqual(["bkash", "cod", "sslcommerz"]);
+  });
+
+  it("names a method in Bangla for bn, falling back to English when none is set", () => {
+    const rules = [
+      rule("cod", { name: { en: "Cash on Delivery", bn: "ক্যাশ অন ডেলিভারি" } }),
+      rule("bkash"),
+    ];
+    const bn = applyPaymentRules([cod, bkash], rules, cart(1000), "bn");
+    expect(bn.map((m) => m.name)).toEqual(["ক্যাশ অন ডেলিভারি", "bkash EN"]);
+    expect(applyPaymentRules([cod], rules, cart(1000), "en")[0]!.name).toBe("Cash on Delivery");
+  });
+
+  it("gives every method its built-in name and no limits when nothing is saved", () => {
+    const rules = paymentRules(null);
+    expect(rules.map((r) => r.code)).toEqual(["cod", "showroom", "sslcommerz", "bkash"]);
+    expect(
+      rules.every((r) => r.min_order === null && r.max_order === null && !r.districts.length),
+    ).toBe(true);
+    const bn = applyPaymentRules([cod], rules, cart(10_000_000, "sylhet"), "bn");
+    expect(bn).toEqual([{ ...cod, name: "ক্যাশ অন ডেলিভারি", districts: [] }]);
+  });
+
+  it("keeps a saved order and appends methods the saved list lacks", () => {
+    const rules = paymentRules({ methods: [rule("bkash"), rule("cod")] });
+    expect(rules.map((r) => r.code)).toEqual(["bkash", "cod", "showroom", "sslcommerz"]);
+  });
+
+  it("reads the district id from the address city the storefront saves", () => {
+    expect(districtIdOf("Dhaka")).toBe("dhaka");
+    expect(districtIdOf(" cox's bazar ")).toBe(districtIdOf("Cox's Bazar"));
+    expect(districtIdOf("Nowhere")).toBeNull();
+    expect(districtIdOf(undefined)).toBeNull();
   });
 });

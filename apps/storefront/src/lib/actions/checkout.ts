@@ -162,10 +162,11 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
 
     // The shopper's choice must be one the backend offers for this cart now; without a choice
     // (one method only) it is the first.
-    const { payment_methods } = await getPaymentMethods(cart.id);
+    // Now that the cart has its address, the admin rules (#494: amount, district) are applied.
+    const { payment_methods } = await getPaymentMethods(cart.id, v.locale);
     const chosen = form.get("payment");
     const method = chosen ? payment_methods.find((m) => m.code === chosen) : payment_methods[0];
-    if (!method) throw new Error(`no payment method for cart ${cart.id}`);
+    if (!method) return { status: "invalid", errors: { payment: "invalid" } };
     const { cart: fresh } = await sdk.store.cart.retrieve(cart.id, {}, headers);
 
     if (onlinePaymentCode(method.provider_id)) {

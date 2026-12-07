@@ -1,6 +1,6 @@
 import "server-only";
 import { backendClientHeaders } from "./backend-headers.ts";
-import type { PaymentCode } from "./checkout.ts";
+import { isPaymentCode, type PaymentCode } from "./checkout.ts";
 import { medusa } from "./medusa.ts";
 
 // Per-cart checkout reads, uncached. Fees are the shipping options' live prices (seeded from
@@ -40,19 +40,40 @@ export async function listShippingChoices(cartId: string): Promise<ShippingChoic
 }
 
 export type { PaymentCode };
+export interface PaymentMethod {
+  provider_id: string;
+  code: string;
+  /** The name in the asked locale, from Admin → Payments (#494). */
+  name: string;
+  /** District ids the method is limited to; empty = every district. */
+  districts: string[];
+}
 export interface PaymentMethods {
   shipping: "delivery" | "pickup" | null;
-  payment_methods: { provider_id: string; code: PaymentCode }[];
-  by_shipping: Record<"delivery" | "pickup", { provider_id: string; code: PaymentCode }[]>;
+  payment_methods: PaymentMethod[];
+  by_shipping: Record<"delivery" | "pickup", PaymentMethod[]>;
 }
+/** What the checkout form shows for one method. */
+export type PaymentOption = { code: PaymentCode; name: string; districts: string[] };
 
 /**
- * `GET /store/carts/:id/payment-methods` (#625, #691): COD for delivery, showroom for pickup,
- * then any online gateway the client has switched on (#494). The first one is the default.
+ * `GET /store/carts/:id/payment-methods` (#625, #691, #494): COD for delivery, showroom for
+ * pickup, then any online gateway the client has switched on, in the admin's order with the
+ * admin's names in `locale`, leaving out what the admin rules exclude. The first is the default.
  */
-export async function getPaymentMethods(cartId: string): Promise<PaymentMethods> {
+export async function getPaymentMethods(
+  cartId: string,
+  locale: "en" | "bn" = "en",
+): Promise<PaymentMethods> {
   return medusa().client.fetch<PaymentMethods>(`/store/carts/${cartId}/payment-methods`, {
     method: "GET",
+    query: { locale },
     headers: await backendClientHeaders(),
   });
 }
+
+/** The methods this storefront knows, as the form wants them. */
+export const paymentOptions = (methods: PaymentMethod[]): PaymentOption[] =>
+  methods.flatMap((m) =>
+    isPaymentCode(m.code) ? [{ code: m.code, name: m.name, districts: m.districts ?? [] }] : [],
+  );

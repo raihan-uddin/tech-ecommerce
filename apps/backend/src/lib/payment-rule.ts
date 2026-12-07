@@ -1,3 +1,4 @@
+import type { PaymentMethodRule } from "./settings/schemas";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "./seed-store";
 
 /**
@@ -34,4 +35,66 @@ export const LAUNCH_PAYMENT_METHODS: Record<Shipping, { provider_id: string; cod
 export function shippingChoice(fulfillmentTypes: string[]): Shipping | null {
   if (!fulfillmentTypes.length) return null;
   return fulfillmentTypes.every((t) => t === "pickup") ? "pickup" : "delivery";
+}
+
+/** What the admin payment rules (#494) look at: the items total and the delivery district. */
+export type CartFacts = {
+  /** Sum of the cart's lines, delivery excluded, in whole taka. */
+  itemTotal: number;
+  /** District id of the delivery address ("dhaka"), or null while there is none. */
+  district: string | null;
+};
+
+/**
+ * Why an admin rule keeps this method off this cart, or null when it may be offered. A
+ * district rule is checked only once the cart has a delivery address; the checkout form checks
+ * it as the shopper picks a district, and completing the cart checks it again.
+ */
+export function ruleBlocks(
+  rule: Pick<PaymentMethodRule, "min_order" | "max_order" | "districts"> | undefined,
+  cart: CartFacts,
+): "min_order" | "max_order" | "district" | null {
+  if (!rule) return null;
+  if (rule.min_order !== null && cart.itemTotal < rule.min_order) return "min_order";
+  if (rule.max_order !== null && cart.itemTotal > rule.max_order) return "max_order";
+  if (cart.district && rule.districts.length && !rule.districts.includes(cart.district)) {
+    return "district";
+  }
+  return null;
+}
+
+export type OfferedMethod = {
+  provider_id: string;
+  code: string;
+  /** The name in the asked locale (admin → Payments; English when the Bangla one is empty). */
+  name: string;
+  /** District ids the method is limited to; empty = every district. */
+  districts: string[];
+};
+
+/**
+ * The methods the rules allow for this cart, in the admin's order, with their names. `methods`
+ * are the ones the launch rule and the gateway switches offer; a method with no rule keeps its
+ * place after the ruled ones.
+ */
+export function applyPaymentRules(
+  methods: { provider_id: string; code: string }[],
+  rules: PaymentMethodRule[],
+  cart: CartFacts,
+  locale: "en" | "bn",
+): OfferedMethod[] {
+  const position = (code: string) => {
+    const i = rules.findIndex((r) => r.code === code);
+    return i === -1 ? rules.length : i;
+  };
+  return methods
+    .map((m) => ({ m, rule: rules.find((r) => r.code === m.code) }))
+    .filter(({ rule }) => ruleBlocks(rule, cart) === null)
+    .sort((a, b) => position(a.m.code) - position(b.m.code))
+    .map(({ m, rule }) => ({
+      provider_id: m.provider_id,
+      code: m.code,
+      name: (locale === "bn" && rule?.name.bn) || rule?.name.en || m.code,
+      districts: rule?.districts ?? [],
+    }));
 }

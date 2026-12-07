@@ -13,6 +13,7 @@ export const SETTING_KEYS = [
   "order_alerts",
   "couriers",
   "theme",
+  "payments",
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
@@ -27,6 +28,16 @@ type SettingsPackage = {
   COURIER_SLUGS: readonly string[];
   defaultTheme(client: unknown): Record<string, unknown>;
   PAYMENT_MARKS: readonly string[];
+  paymentRules(saved: unknown): PaymentMethodRule[];
+};
+
+/** One payment method's admin rules (#494; `paymentMethodRuleSchema` in @technova/clients). */
+export type PaymentMethodRule = {
+  code: string;
+  name: { en: string; bn: string };
+  min_order: number | null;
+  max_order: number | null;
+  districts: string[];
 };
 
 const specifier: string = "@technova/clients/settings";
@@ -43,6 +54,8 @@ export const COURIER_SLUGS = pkg.COURIER_SLUGS;
 export const defaultTheme = pkg.defaultTheme;
 /** The footer's online payment marks, in display order (issue 945). */
 export const PAYMENT_MARKS = pkg.PAYMENT_MARKS;
+/** Admin → Payments rules for every method, in checkout order (saved list, then defaults). */
+export const paymentRules = pkg.paymentRules;
 
 export const isSettingKey = (k: string): k is SettingKey =>
   (SETTING_KEYS as readonly string[]).includes(k);

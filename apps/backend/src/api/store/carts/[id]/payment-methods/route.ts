@@ -1,13 +1,22 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { BigNumber, ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import type { BigNumberInput } from "@medusajs/framework/types";
+import { districtIdOf } from "../../../../../lib/bd-district";
 import {
+  applyPaymentRules,
   LAUNCH_PAYMENT_METHODS,
   shippingChoice,
+  type OfferedMethod,
   type Shipping,
 } from "../../../../../lib/payment-rule";
 import { offeredGateways } from "../../../../../lib/payments/gateway-config";
+import { paymentRules } from "../../../../../lib/settings/schemas";
+import { SHOP_SETTINGS_MODULE } from "../../../../../modules/shop-settings";
+import type ShopSettingsModuleService from "../../../../../modules/shop-settings/service";
 
 type CartRow = {
+  item_total?: BigNumberInput | null;
+  shipping_address?: { city?: string | null } | null;
   region?: { payment_providers?: { id: string; is_enabled?: boolean }[] } | null;
   shipping_methods?: { shipping_option_id?: string | null }[];
 };
@@ -24,6 +33,11 @@ type CartRow = {
  * - `payment_methods`: what to show now (empty until a shipping method is picked)
  * - `by_shipping`: the methods for each choice, so the page can update without another call
  *
+ * Admin → Payments (#494) then decides the order, the names (`?locale=bn` for বাংলা) and
+ * which methods this cart may use: min and max items total, and districts. A method limited to
+ * some districts carries them in `districts`, so the page can hide it as the shopper picks a
+ * district; once the cart has an address, the list here already leaves it out.
+ *
  * Delivery fees are the shipping options' prices (core `GET /store/shipping-options?cart_id=`),
  * seeded from client.json and edited in admin.
  */
@@ -32,6 +46,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { data: carts } = await query.graph({
     entity: "cart",
     fields: [
+      "item_total",
+      "shipping_address.city",
       "region.payment_providers.id",
       "region.payment_providers.is_enabled",
       "shipping_methods.shipping_option_id",
@@ -65,12 +81,27 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const online = (await offeredGateways(cart.region?.payment_providers)).map(
     ({ provider_id, code }) => ({ provider_id, code }),
   );
+  const rules = paymentRules(
+    await req.scope.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE).getSetting("payments"),
+  );
+  const facts = {
+    itemTotal: new BigNumber(cart.item_total ?? 0).numeric,
+    district: districtIdOf(cart.shipping_address?.city),
+  };
+  // Medusa's locale middleware moves `?locale=` (or `x-medusa-locale`) to `req.locale`.
+  const asked = (req as { locale?: string }).locale ?? req.query.locale;
+  const locale = typeof asked === "string" && asked.toLowerCase().startsWith("bn") ? "bn" : "en";
   const byShipping = Object.fromEntries(
     (Object.keys(LAUNCH_PAYMENT_METHODS) as Shipping[]).map((s) => [
       s,
-      [...LAUNCH_PAYMENT_METHODS[s], ...online].filter((m) => enabled.has(m.provider_id)),
+      applyPaymentRules(
+        [...LAUNCH_PAYMENT_METHODS[s], ...online].filter((m) => enabled.has(m.provider_id)),
+        rules,
+        facts,
+        locale,
+      ),
     ]),
-  ) as Record<Shipping, { provider_id: string; code: string }[]>;
+  ) as Record<Shipping, OfferedMethod[]>;
 
   res.json({
     shipping,

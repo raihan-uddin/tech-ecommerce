@@ -4,7 +4,8 @@
 // - shipping options are the seeded three (inside Dhaka, outside Dhaka, store pickup) with fees
 //   from the storefront settings fixture; pickup options sit in a "pickup" fulfilment set;
 // - GET /store/carts/:id/payment-methods and the complete-time rule follow #625 (delivery → COD,
-//   pickup → pay at showroom);
+//   pickup → pay at showroom) and the Admin → Payments rules (#494: order, names per `?locale=`,
+//   min/max items total, districts), set per cart by POST /__mock/carts/:id/payment-rules;
 // - completing a completed cart returns the same order (Medusa's idempotent complete);
 // - GET /store/orders lists the signed-in customer's own orders (401 without a session), newest
 //   first, with `fulfillment_status`; GET /store/orders/:id is open to whoever has the id (core);
@@ -14,6 +15,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { customerFor } from "./auth.ts";
 import { products, region, saleUnitOf, storefront, type SaleUnit } from "./fixtures.ts";
+import { paymentRules, type PaymentMethodRule } from "../../packages/clients/src/settings.ts";
+import { BD_DIVISIONS } from "../../packages/ui/src/data/bd-geo.ts";
 
 type Json = Record<string, unknown>;
 const LINE_UPDATE_DELAY_MS = 800;
@@ -31,6 +34,8 @@ type Cart = {
   metadata?: Json;
   completed_order_id?: string;
   customer_id?: string;
+  /** Admin → Payments rules (#494) for this cart only, set by the test hook. */
+  payment_rules?: PaymentMethodRule[];
 };
 type Shipment = {
   courier: string | null;
@@ -64,6 +69,47 @@ const SHOWROOM = "pp_showroom_default";
 // its own cart (POST /__mock/carts/:id/gateway), so other journeys keep the launch methods.
 const GATEWAY = "pp_sslcommerz_default";
 export const GATEWAY_PAGE = "https://sandbox.sslcommerz.com/EasyCheckOut/mock";
+
+const districtByName = new Map(
+  BD_DIVISIONS.flatMap((d) => d.districts).map((d) => [d.en.toLowerCase(), d.id]),
+);
+/** Like the backend's ruleBlocks (#494): why a rule keeps this method off the cart, or null. */
+function ruleBlocks(c: Cart, code: string): string | null {
+  const rule = paymentRules(c.payment_rules ? { methods: c.payment_rules } : null).find(
+    (r) => r.code === code,
+  );
+  if (!rule) return null;
+  const total = serialize(c).item_total;
+  const city = (c.shipping_address as { city?: string } | undefined)?.city;
+  const district = city ? (districtByName.get(city.toLowerCase()) ?? null) : null;
+  if (rule.min_order !== null && total < rule.min_order) return "min_order";
+  if (rule.max_order !== null && total > rule.max_order) return "max_order";
+  if (district && rule.districts.length && !rule.districts.includes(district)) return "district";
+  return null;
+}
+/** The methods the rules allow, in the admin's order, named in `locale`. */
+function applyRules(c: Cart, methods: { provider_id: string; code: string }[], locale: string) {
+  const rules = paymentRules(c.payment_rules ? { methods: c.payment_rules } : null);
+  const at = (code: string) => rules.findIndex((r) => r.code === code);
+  return methods
+    .filter((m) => !ruleBlocks(c, m.code))
+    .sort((a, b) => at(a.code) - at(b.code))
+    .map((m) => {
+      const r = rules.find((x) => x.code === m.code)!;
+      return {
+        ...m,
+        name: (locale === "bn" && r.name.bn) || r.name.en,
+        districts: r.districts,
+      };
+    });
+}
+const RULE_ERROR: Record<string, string> = {
+  min_order: "This payment method needs a larger order. Please choose another payment method.",
+  max_order:
+    "This payment method is not available for an order this size. Please choose another payment method.",
+  district:
+    "This payment method is not available for your delivery district. Please choose another payment method.",
+};
 
 export const shippingOptions = [
   {
@@ -288,6 +334,20 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
       c.gateway = (["paid", "problem", "busy"] as const).find((s) => s === body.state) ?? "unpaid";
       json(res, 200, { gateway: c.gateway });
+    });
+  }
+
+  // Test hook: Admin → Payments rules (#494) for this cart. Body: {methods: [...]} as saved by
+  // POST /admin/settings/payments; an empty body goes back to the defaults.
+  const rulesHook = /^\/__mock\/carts\/([^/]+)\/payment-rules$/.exec(path);
+  if (rulesHook && method === "POST") {
+    return run((body) => {
+      const c = carts.get(rulesHook[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      c.payment_rules = Array.isArray(body.methods)
+        ? (body.methods as PaymentMethodRule[])
+        : undefined;
+      json(res, 200, { ok: true });
     });
   }
 
@@ -527,9 +587,10 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       .fulfillment_set.type;
     const shipping = set ? (set === "pickup" ? "pickup" : "delivery") : null;
     const online = c.gateway ? [{ provider_id: GATEWAY, code: "sslcommerz" }] : [];
+    const locale = url.searchParams.get("locale") ?? "en";
     const by_shipping = {
-      delivery: [{ provider_id: COD, code: "cod" }, ...online],
-      pickup: [{ provider_id: SHOWROOM, code: "showroom" }, ...online],
+      delivery: applyRules(c, [{ provider_id: COD, code: "cod" }, ...online], locale),
+      pickup: applyRules(c, [{ provider_id: SHOWROOM, code: "showroom" }, ...online], locale),
     };
     return (
       json(res, 200, {
@@ -575,6 +636,11 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
                     ? "Session was not authorized with the provider."
                     : null;
       if (error) return json(res, 400, { type: "not_allowed", message: error });
+      // Like the backend: the rules are checked again for the methods paid later, never for a
+      // gateway the shopper has already paid.
+      const code = c.provider_id === COD ? "cod" : c.provider_id === SHOWROOM ? "showroom" : null;
+      const blocked = code ? ruleBlocks(c, code) : null;
+      if (blocked) return json(res, 400, { type: "not_allowed", message: RULE_ERROR[blocked] });
       for (const l of c.items) {
         if (l.quantity > stockOf(l.variant_id)!.stock) {
           return invalid(res, `Variant ${l.variant_id} does not have the required inventory`);

@@ -14,14 +14,13 @@ import { currentCustomer, listAddresses } from "../../../../lib/account.ts";
 import { getCart } from "../../../../lib/cart.ts";
 import { toCartView } from "../../../../lib/cart-view.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
-import { getPaymentMethods, listShippingChoices } from "../../../../lib/checkout-data.ts";
-import { hasContentPage } from "../../../../lib/content.ts";
 import {
-  checkoutHelp,
-  DELIVERY_DHAKA,
-  DELIVERY_OUTSIDE,
-  isPaymentCode,
-} from "../../../../lib/checkout.ts";
+  getPaymentMethods,
+  listShippingChoices,
+  paymentOptions,
+} from "../../../../lib/checkout-data.ts";
+import { hasContentPage } from "../../../../lib/content.ts";
+import { checkoutHelp, DELIVERY_DHAKA, DELIVERY_OUTSIDE } from "../../../../lib/checkout.ts";
 import {
   addressLine,
   getBusinessSettings,
@@ -82,7 +81,7 @@ export default async function CheckoutPage({ params }: Props) {
       getTranslations({ locale, namespace: "common" }),
       getTranslations({ locale, namespace: "category" }),
       listShippingChoices(cart.id),
-      getPaymentMethods(cart.id),
+      getPaymentMethods(cart.id, locale),
       getBusinessSettings(),
       getStorefrontSettings(),
       customerDefaults(locale),
@@ -153,8 +152,8 @@ export default async function CheckoutPage({ params }: Props) {
           pickupAddress={settings ? addressLine(settings, locale) : undefined}
           help={checkoutHelp(settings)}
           payment={{
-            delivery: payment.by_shipping.delivery.map((m) => m.code).filter(isPaymentCode),
-            pickup: payment.by_shipping.pickup.map((m) => m.code).filter(isPaymentCode),
+            delivery: paymentOptions(payment.by_shipping.delivery),
+            pickup: paymentOptions(payment.by_shipping.pickup),
           }}
           defaults={account.defaults}
           vatNote={vat ? tCommon(vat.key, { rate: vat.rate }) : undefined}

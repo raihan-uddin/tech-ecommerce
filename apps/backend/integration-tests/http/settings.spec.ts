@@ -94,6 +94,7 @@ medusaIntegrationTestRunner({
             "order_alerts",
             "couriers",
             "theme",
+            "payments",
           ]);
           // Theme & Layout starts as the look the client was built with (issue 356).
           expect(await settings.getSetting("theme")).toEqual({

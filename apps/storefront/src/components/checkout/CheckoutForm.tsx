@@ -26,7 +26,7 @@ import {
 import { Link } from "../../i18n/navigation.ts";
 import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
-import type { PaymentCode, ShippingChoice } from "../../lib/checkout-data.ts";
+import type { PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
 import {
   DHAKA_DISTRICT,
   findPlace,
@@ -51,9 +51,10 @@ export interface CheckoutFormProps {
   help?: { phone: string; hours?: string | undefined } | undefined;
   /**
    * The payment methods per delivery choice (GET /store/carts/:id/payment-methods), default
-   * first: cash on delivery or pay at showroom, then any online gateway the client switched on.
+   * first: cash on delivery or pay at showroom, then any online gateway the client switched on,
+   * in Admin → Payments order with the names set there (#494).
    */
-  payment: { delivery: PaymentCode[]; pickup: PaymentCode[] };
+  payment: { delivery: PaymentOption[]; pickup: PaymentOption[] };
   /** Whether the client has a terms / privacy page to link to (lib/content.ts). */
   legalPages: { terms: boolean; privacy: boolean };
   /** The shop's VAT line (issue 627); absent when it charges no VAT. */
@@ -165,6 +166,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
       district: t("districtInvalid"),
       note: t("noteInvalid"),
       method: t("methodRequired"),
+      payment: t("paymentUnavailable"),
     }[f as "phone"];
   };
 
@@ -192,8 +194,16 @@ export function CheckoutForm(p: CheckoutFormProps) {
     : isPickup
       ? (p.pickups.find((o) => o.id === method)?.amount ?? 0)
       : null;
-  const paymentCodes = isDelivery ? p.payment.delivery : isPickup ? p.payment.pickup : [];
-  const paymentCode = paymentCodes.find((c) => c === pay) ?? paymentCodes[0];
+  // A method limited to some districts (Admin → Payments, #494) shows once the shopper's district
+  // is one of them; before a district is picked it is listed. Placing the order checks again.
+  const paymentOptions = isDelivery
+    ? p.payment.delivery.filter(
+        (o) => !district || !o.districts.length || o.districts.includes(district),
+      )
+    : isPickup
+      ? p.payment.pickup
+      : [];
+  const paymentCode = (paymentOptions.find((o) => o.code === pay) ?? paymentOptions[0])?.code;
   const fees = (amount: number) => (amount ? formatPrice(amount) : t("free"));
 
   const methods: RadioCardOption[] = [
@@ -402,6 +412,11 @@ export function CheckoutForm(p: CheckoutFormProps) {
         </Section>
 
         <Section n={3} title={t("paymentTitle")}>
+          {message("payment") ? (
+            <p role="alert" className="text-caption text-status-danger-text">
+              {message("payment")}
+            </p>
+          ) : null}
           {paymentCode ? (
             <>
               <RadioCardGroup
@@ -410,9 +425,9 @@ export function CheckoutForm(p: CheckoutFormProps) {
                 name="payment"
                 value={paymentCode}
                 onChange={setPay}
-                options={paymentCodes.map((code) => ({
+                options={paymentOptions.map(({ code, name }) => ({
                   value: code,
-                  title: t(code),
+                  title: name,
                   description: t(`${code}Text`),
                   icon:
                     code === "cod" || code === "showroom" ? (
@@ -431,7 +446,9 @@ export function CheckoutForm(p: CheckoutFormProps) {
               </Alert>
             </>
           ) : (
-            <p className="text-body text-fg-secondary">{t("paymentAfterDelivery")}</p>
+            <p className="text-body text-fg-secondary">
+              {isDelivery && district ? t("paymentNoneHere") : t("paymentAfterDelivery")}
+            </p>
           )}
         </Section>
       </div>

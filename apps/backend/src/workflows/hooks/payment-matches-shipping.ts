@@ -1,15 +1,36 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { BigNumber, ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
 import { assertSaleQuantities } from "../../lib/sale-unit";
 import { saveOrderSaleUnits } from "../../lib/order-sale-unit";
 import type { BigNumberInput, MedusaContainer } from "@medusajs/framework/types";
-import { paymentShippingError } from "../../lib/payment-rule";
+import { districtIdOf } from "../../lib/bd-district";
+import { LAUNCH_PAYMENT_METHODS, paymentShippingError, ruleBlocks } from "../../lib/payment-rule";
 import { isGatewayProvider, money, sameAmount } from "../../lib/payments/gateways";
+import { paymentRules } from "../../lib/settings/schemas";
+import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
+import type ShopSettingsModuleService from "../../modules/shop-settings/service";
+
+/** Payment provider → the method code admin rules use (#494), for the methods paid later. */
+const METHOD_CODE = new Map<string, string>(
+  Object.values(LAUNCH_PAYMENT_METHODS)
+    .flat()
+    .map((m) => [m.provider_id, m.code]),
+);
+
+/** The shopper-facing refusal per rule; the storefront re-checks first, so this is the backstop. */
+const RULE_ERROR = {
+  min_order: "This payment method needs a larger order. Please choose another payment method.",
+  max_order:
+    "This payment method is not available for an order this size. Please choose another payment method.",
+  district:
+    "This payment method is not available for your delivery district. Please choose another payment method.",
+} as const;
 
 /**
  * #625 launch rule, enforced on the server at checkout (the storefront only hides options):
- * pay at showroom needs store pickup, and cash on delivery needs home delivery.
+ * pay at showroom needs store pickup, and cash on delivery needs home delivery; and the admin
+ * payment rules (#494): min and max items total, and delivery districts.
  * Also refuses a cart holding a call-for-price item (#719; this is the hook's one handler), or
  * a line whose quantity breaks its variant's sale unit (issue 840).
  */
@@ -25,6 +46,8 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
       "payment_collection.payment_sessions.status",
       "payment_collection.payment_sessions.amount",
       "total",
+      "item_total",
+      "shipping_address.city",
     ],
     filters: { id: cart.id },
   });
@@ -36,6 +59,8 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
           payment_sessions?: { provider_id: string; status: string; amount?: BigNumberInput }[];
         };
         total?: BigNumberInput;
+        item_total?: BigNumberInput;
+        shipping_address?: { city?: string | null } | null;
       }
     | undefined;
   await assertNotCallForPrice(
@@ -66,6 +91,28 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
 
   const error = paymentShippingError(providers, fulfillmentTypes);
   if (error) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, error);
+
+  // Admin → Payments rules (#494), the same check the payment-methods list makes, for the
+  // methods paid later (cash on delivery, pay at showroom). Never for an online gateway: by now
+  // the shopper has paid, and refusing would leave money taken with no order. A gateway's rules
+  // were checked when its payment started (the storefront asks the list first).
+  const rules = paymentRules(
+    await container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE).getSetting("payments"),
+  );
+  const facts = {
+    itemTotal: new BigNumber(row?.item_total ?? 0).numeric,
+    district: districtIdOf(row?.shipping_address?.city),
+  };
+  for (const provider of providers.filter((p) => !isGatewayProvider(p))) {
+    const code = METHOD_CODE.get(provider);
+    const blocked = code
+      ? ruleBlocks(
+          rules.find((r) => r.code === code),
+          facts,
+        )
+      : null;
+    if (blocked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, RULE_ERROR[blocked]);
+  }
 
   // An online gateway was asked for the session's amount (#491). Medusa drops a session when the
   // cart total changes; this is the second lock: a gateway payment never completes a cart whose

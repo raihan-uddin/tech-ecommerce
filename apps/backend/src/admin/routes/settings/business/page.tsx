@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router-dom";
 import { ApiPending, Help, NoAccess, PageHeader } from "../../../components/notices";
+import { PaymentsSection } from "../../../components/payments-section";
 import { useLang, type Text as Pair } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
 import { apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
@@ -110,6 +111,13 @@ function useUnsaved(key: string, unsaved: boolean) {
   }, [report, key, unsaved]);
 }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The Payments tab (#494) lives in its own file; it reports unsaved edits through this. */
+function Payments({ canEdit }: { canEdit: boolean }) {
+  const report = useContext(UnsavedContext);
+  const onUnsaved = useCallback((unsaved: boolean) => report("payments", unsaved), [report]);
+  return <PaymentsSection canEdit={canEdit} onUnsaved={onUnsaved} />;
+}
 
 function get(obj: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], obj);
@@ -1387,6 +1395,11 @@ const BusinessSettingsPage = () => {
       key: "delivery",
       label: { en: "Delivery", bn: "ডেলিভারি" },
       content: settingsView && <DeliverySection canEdit={access.edit} />,
+    },
+    {
+      key: "payments",
+      label: { en: "Payments", bn: "পেমেন্ট" },
+      content: settingsView && <Payments canEdit={access.edit} />,
     },
     {
       key: "couriers",

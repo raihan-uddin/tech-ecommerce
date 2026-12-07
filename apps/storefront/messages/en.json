@@ -672,6 +672,8 @@
     "choose": "Select",
     "paymentTitle": "Payment Method",
     "paymentAfterDelivery": "Choose a delivery method to see how you can pay.",
+    "paymentNoneHere": "No payment method is available for delivery to this district. Please call us to order.",
+    "paymentUnavailable": "This payment method is not available for this order. Please choose another one.",
     "sslcommerz": "Card, mobile banking or net banking",
     "sslcommerzText": "Pay on SSLCOMMERZ's secure page",
     "bkash": "bKash",

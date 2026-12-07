@@ -62,7 +62,7 @@ Search the backend log for `[payments]`.
 ## Limits at launch
 
 - **Refunds are manual.** A refund in admin only records it. Send the money from the gateway's merchant panel. (No refunds at launch is the owner's decision; the refund APIs are a follow-up.)
-- No gateway fee line, minimum or maximum amount, district rules or saved cards yet. SSLCOMMERZ itself accepts ৳10 to ৳500,000 per payment.
+- Order, names (EN and বাংলা), minimum and maximum order and districts per method are set under Admin → Settings → Business & legal → Payments (#494). No gateway fee line or saved cards yet. SSLCOMMERZ itself accepts ৳10 to ৳500,000 per payment, so a maximum above that has no effect.
 - Do not set up discount campaigns inside the SSLCOMMERZ panel: a payment for a different amount is refused.
 - SSLCOMMERZ marks some payments as risky (`risk_level` 1 in the payment's data in admin). Call the customer before shipping those.
 - bKash is built from bKash's API documents (v2) and tested against a mock. Test it with the client's sandbox keys before going live; bKash did not publish the live address in its documents, so confirm it in the go-live email (`tokenized.pay.bka.sh` is used).
