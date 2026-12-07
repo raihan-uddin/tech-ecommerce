@@ -51,9 +51,7 @@ export const Sizes: Story = {
 
 /** The number next to the stars. */
 export const WithValue: Story = {
-  render: (_, { globals }) => (
-    <Rating value={4.5} showValue label={strings(globals.locale).rated(4.5)} />
-  ),
+  render: (_, { globals }) => <Rating value={4.5} label={strings(globals.locale).rated(4.5)} />,
 };
 
 /** Review count, BD grouping for large counts. */
@@ -75,9 +73,9 @@ export const WithValueAndCount: Story = {
     const t = strings(globals.locale);
     return (
       <div className="grid gap-3">
-        <Rating value={4.3} showValue count={12} label={t.ratedCount(4.3, 12)} />
+        <Rating value={4.3} count={12} label={t.ratedCount(4.3, 12)} />
         <div className="rounded-card bg-surface-card p-4">
-          <Rating value={4.3} showValue count={12} label={t.ratedCount(4.3, 12)} />
+          <Rating value={4.3} count={12} label={t.ratedCount(4.3, 12)} />
         </div>
       </div>
     );

@@ -54,9 +54,17 @@ describe("Rating (issue 1074)", () => {
     expect(empty!.querySelectorAll("svg")).toHaveLength(1);
     expect(empty!.querySelector("svg")).toHaveAttribute("fill", "none");
   });
-  it("shows no number or count unless asked", () => {
-    const { container } = render(<Rating value={4.5} label="x" />);
-    expect(container.textContent).toBe("");
+  it("shows the number by default (stars alone are below 3:1), no count unless asked", () => {
+    expect(render(<Rating value={4.5} label="x" />).container.textContent).toBe("4.5");
+    const off = render(<Rating value={4.5} showValue={false} label="y" />);
+    expect(off.container.textContent).toBe("");
+  });
+  it("NaN shows as 0; a negative or non-finite count is not shown", () => {
+    const { container } = render(<Rating value={Number.NaN} count={-3} label="x" />);
+    expect(container.textContent).toBe("0.0");
+    expect(container.querySelectorAll('[data-star="0"]')).toHaveLength(5);
+    const inf = render(<Rating value={4} showValue={false} count={Infinity} label="y" />);
+    expect(inf.container.textContent).toBe("");
   });
   it("shows the number with one decimal and the count in brackets, Latin digits", () => {
     render(<Rating value={4} showValue count={125000} label="x" />);
@@ -64,7 +72,7 @@ describe("Rating (issue 1074)", () => {
     expect(screen.getByText("(1,25,000)").className).toContain("text-fg-secondary");
   });
   it("shows a count of zero", () => {
-    render(<Rating value={0} count={0} label="x" />);
+    render(<Rating value={0} showValue={false} count={0} label="x" />);
     expect(screen.getByText("(0)")).toBeInTheDocument();
   });
   it("sizes map to icon sizes and type tokens; stars use the rating token", () => {

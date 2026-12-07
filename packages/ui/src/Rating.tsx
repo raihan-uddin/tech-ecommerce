@@ -20,11 +20,16 @@ export interface RatingProps {
   /**
    * Accessible name, e.g. "Rated 4.5 out of 5" / "5-এর মধ্যে 4.5 রেটিং". Required: no English
    * defaults. The whole component is one image for screen readers, so when `count` or
-   * `showValue` is set, say it here too ("Rated 4.5 out of 5, 12 reviews").
+   * `showValue` is set, say it here too ("Rated 4.5 out of 5, 12 reviews"). Never empty: an
+   * image without a name fails axe.
    */
   label: string;
   size?: RatingSize;
-  /** Show the number next to the stars, one decimal: "4.5". Latin digits on both locales. */
+  /**
+   * Show the number next to the stars, one decimal: "4.5". Latin digits on both locales. On by
+   * default: the `rating` token is below 3:1 on light surfaces, so the stars alone fail WCAG
+   * 1.4.11. Turn it off only where the rating is written out in visible text nearby.
+   */
   showValue?: boolean;
   /** Number of reviews, shown as "(12)". Latin digits on both locales. */
   count?: number;
@@ -36,11 +41,14 @@ export function Rating({
   value,
   label,
   size = "md",
-  showValue = false,
+  showValue = true,
   count,
   className,
 }: RatingProps) {
-  const clamped = Math.min(5, Math.max(0, value));
+  // NaN (no reviews: 0 / 0) shows as 0, never "NaN".
+  const clamped = Number.isFinite(value) ? Math.min(5, Math.max(0, value)) : value > 0 ? 5 : 0;
+  const shownCount =
+    count !== undefined && Number.isFinite(count) && count >= 0 ? Math.round(count) : null;
   const halves = Math.round(clamped * 2);
   const { star, text } = sizes[size];
   return (
@@ -48,7 +56,6 @@ export function Rating({
       role="img"
       aria-label={label}
       className={cx("inline-flex items-center gap-1.5", text, className)}
-      data-rating={halves / 2}
     >
       <span className="inline-flex gap-0.5 text-rating">
         {[0, 1, 2, 3, 4].map((i) => {
@@ -68,8 +75,8 @@ export function Rating({
       {showValue ? (
         <span className="font-semibold text-fg-primary">{clamped.toFixed(1)}</span>
       ) : null}
-      {count !== undefined ? (
-        <span className="text-fg-secondary">({formatNumber(count)})</span>
+      {shownCount !== null ? (
+        <span className="text-fg-secondary">({formatNumber(shownCount)})</span>
       ) : null}
     </span>
   );
