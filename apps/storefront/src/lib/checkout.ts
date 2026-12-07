@@ -51,7 +51,9 @@ export type CheckoutField =
   | "area"
   | "line"
   | "note"
-  | "terms";
+  | "terms"
+  /** The chosen payment method is not offered for this order (Admin → Payments rules, #494). */
+  | "payment";
 export type CheckoutErrors = Partial<Record<CheckoutField, "required" | "invalid">>;
 
 export interface CheckoutInput {

@@ -1,0 +1,96 @@
+import { expect, test, type Page } from "@playwright/test";
+import { addFromProductPage } from "./helpers.ts";
+
+// Admin → Payments rules at checkout (#494, #512) on the mock Store API (E2E_MOCK=1): the order
+// and names staff set, Bangla names on /bn, a method limited to some districts, and a maximum
+// order. The mock applies the rules to this test's cart only (POST /__mock/carts/:id/payment-rules).
+// Product: i=2 Hikvision IPC2102-4MP, ৳3,200.
+test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
+const PRODUCT = "/hikvision-ipc2102-4mp";
+
+type Rule = {
+  code: string;
+  name?: { en: string; bn: string };
+  min_order?: number | null;
+  max_order?: number | null;
+  districts?: string[];
+};
+const NAMES: Record<string, { en: string; bn: string }> = {
+  cod: { en: "Cash on Delivery", bn: "ক্যাশ অন ডেলিভারি" },
+  sslcommerz: {
+    en: "Card, mobile banking or net banking",
+    bn: "কার্ড, মোবাইল ব্যাংকিং বা নেট ব্যাংকিং",
+  },
+};
+
+/** Cart with the product and the rules saved for it. */
+async function cartWithRules(page: Page, isMobile: boolean, rules: Rule[]) {
+  await addFromProductPage(page, PRODUCT, isMobile);
+  const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+  const methods = rules.map((r) => ({
+    name: NAMES[r.code] ?? { en: r.code, bn: "" },
+    min_order: null,
+    max_order: null,
+    districts: [],
+    ...r,
+  }));
+  await page.request.post(`${MOCK}/__mock/carts/${cartId}/payment-rules`, { data: { methods } });
+  return cartId;
+}
+
+const paymentRadios = (page: Page) => page.locator('input[type="radio"][name="payment"]');
+
+test("methods follow the admin order and names; the first is the default", async ({
+  page,
+  isMobile,
+}) => {
+  const cartId = await cartWithRules(page, isMobile, [
+    { code: "sslcommerz", name: { en: "Card or mobile wallet", bn: "কার্ড বা মোবাইল ওয়ালেট" } },
+    { code: "cod", name: { en: "Cash when it arrives", bn: "" } },
+  ]);
+  await page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, { data: { state: "unpaid" } });
+  await page.goto("/checkout");
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  await expect(paymentRadios(page)).toHaveCount(2);
+  await expect(paymentRadios(page).nth(0)).toHaveAccessibleName(/Card or mobile wallet/);
+  await expect(paymentRadios(page).nth(0)).toBeChecked();
+  await expect(paymentRadios(page).nth(1)).toHaveAccessibleName(/Cash when it arrives/);
+
+  // /bn: the Bangla name, or the English one while no Bangla name is set.
+  await page.goto("/bn/checkout");
+  await page.getByRole("radio", { name: /হোম ডেলিভারি/ }).check();
+  await expect(paymentRadios(page).nth(0)).toHaveAccessibleName(/কার্ড বা মোবাইল ওয়ালেট/);
+  await expect(paymentRadios(page).nth(1)).toHaveAccessibleName(/Cash when it arrives/);
+});
+
+test("a method limited to some districts shows only once one of them is picked", async ({
+  page,
+  isMobile,
+}) => {
+  await cartWithRules(page, isMobile, [{ code: "cod", districts: ["dhaka", "gazipur"] }]);
+  await page.goto("/checkout");
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+
+  await page.getByLabel("Division").selectOption("sylhet");
+  await page.getByLabel("District").selectOption("sylhet");
+  await expect(page.getByRole("radio", { name: /Cash on Delivery/ })).toHaveCount(0);
+  await expect(
+    page.getByText("No payment method is available for delivery to this district."),
+  ).toBeVisible();
+
+  await page.getByLabel("Division").selectOption("dhaka");
+  await page.getByLabel("District").selectOption("gazipur");
+  await expect(page.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
+});
+
+test("above COD's maximum order, home delivery (COD only) is not offered", async ({
+  page,
+  isMobile,
+}) => {
+  await cartWithRules(page, isMobile, [{ code: "cod", max_order: 3000 }]);
+  await page.goto("/checkout");
+  await expect(page.getByRole("radio", { name: /Store Pickup/ })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Home delivery/ })).toHaveCount(0);
+});

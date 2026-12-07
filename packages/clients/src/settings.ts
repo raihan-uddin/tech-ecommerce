@@ -131,6 +131,80 @@ export const checkoutSettingsSchema = z.strictObject({
   cod_confirm_note: text(400),
 });
 
+/**
+ * The payment methods the checkout can offer (#494), by the code the Store API uses. Whether a
+ * method is offered at all still comes from the launch rule (COD with delivery, showroom with
+ * pickup) and, for an online gateway, its switch and keys under Integrations.
+ */
+export const PAYMENT_METHOD_CODES = ["cod", "showroom", "sslcommerz", "bkash"] as const;
+export type PaymentMethodCode = (typeof PAYMENT_METHOD_CODES)[number];
+
+/** A district id from the checkout's district list (`@technova/ui` bd-geo), e.g. "dhaka". */
+const districtId = z.string().regex(/^[a-z][a-z-]{1,30}$/, "district id");
+const taka = z.number().int().min(1).max(100_000_000);
+
+export const paymentMethodRuleSchema = z
+  .strictObject({
+    code: z.enum(PAYMENT_METHOD_CODES),
+    /** The name the checkout shows. */
+    name: z.strictObject({ en: z.string().trim().min(1).max(60), bn: z.string().trim().max(60) }),
+    /** Offered only when the cart's items total at least this (whole taka); null = no minimum. */
+    min_order: taka.nullable(),
+    /** Offered only up to this items total; null = no limit. */
+    max_order: taka.nullable(),
+    /** Offered only for addresses in these districts; empty = every district. */
+    districts: z.array(districtId).max(64),
+  })
+  .refine((m) => m.min_order === null || m.max_order === null || m.min_order <= m.max_order, {
+    message: "the minimum order is above the maximum",
+    path: ["max_order"],
+  });
+export type PaymentMethodRule = z.output<typeof paymentMethodRuleSchema>;
+
+/**
+ * Admin → Payments (#494): one entry per method, in the order the checkout lists them. Only the
+ * rules staff can set without a gateway account; fees to the customer come with the gateways.
+ */
+export const paymentsSettingsSchema = z
+  .strictObject({ methods: z.array(paymentMethodRuleSchema).max(PAYMENT_METHOD_CODES.length) })
+  .refine((v) => new Set(v.methods.map((m) => m.code)).size === v.methods.length, {
+    message: "a payment method is listed twice",
+    path: ["methods"],
+  });
+export type PaymentsSettings = z.output<typeof paymentsSettingsSchema>;
+
+/** The built-in names, the same as the storefront's catalogue (messages/*.json `checkout`). */
+export const PAYMENT_METHOD_NAMES: Record<PaymentMethodCode, { en: string; bn: string }> = {
+  cod: { en: "Cash on Delivery", bn: "ক্যাশ অন ডেলিভারি" },
+  showroom: { en: "Pay at showroom", bn: "শোরুমে পেমেন্ট" },
+  sslcommerz: {
+    en: "Card, mobile banking or net banking",
+    bn: "কার্ড, মোবাইল ব্যাংকিং বা নেট ব্যাংকিং",
+  },
+  bkash: { en: "bKash", bn: "bKash" },
+};
+
+/** Every method with its built-in name and no limits, in the launch order. */
+export const defaultPayments = (): PaymentsSettings => ({
+  methods: PAYMENT_METHOD_CODES.map((code) => ({
+    code,
+    name: { ...PAYMENT_METHOD_NAMES[code] },
+    min_order: null,
+    max_order: null,
+    districts: [],
+  })),
+});
+
+/**
+ * The saved rules with every method present: a method missing from the saved list (one added
+ * in a later release) follows the listed ones with its defaults. `saved` null = nothing saved.
+ */
+export function paymentRules(saved: PaymentsSettings | null | undefined): PaymentMethodRule[] {
+  const listed = saved?.methods ?? [];
+  const missing = defaultPayments().methods.filter((d) => !listed.some((m) => m.code === d.code));
+  return [...listed, ...missing];
+}
+
 export const taxSettingsSchema = z.strictObject({
   vat_rate_pct: z.number().min(0).max(100),
   prices_include_tax: z.boolean(),
@@ -235,6 +309,7 @@ export const SETTINGS_SCHEMAS = {
   order_alerts: orderAlertsSettingsSchema,
   couriers: couriersSettingsSchema,
   theme: themeSettingsSchema,
+  payments: paymentsSettingsSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -312,6 +387,7 @@ export function defaultSettings(client: Client): ShopSettings {
     order_alerts: { emails: contact.email ? [contact.email] : [] },
     couriers: { tracking_url_templates: {} },
     theme: defaultTheme(client),
+    payments: defaultPayments(),
   };
 }
 

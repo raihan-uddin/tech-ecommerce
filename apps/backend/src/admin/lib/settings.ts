@@ -4,6 +4,8 @@ import {
   couriersSettingsSchema,
   deliverySettingsSchema,
   orderAlertsSettingsSchema,
+  paymentRules,
+  paymentsSettingsSchema,
   stockSettingsSchema,
   taxSettingsSchema,
   type BusinessSettings,
@@ -197,6 +199,32 @@ export function freeOverValue(text: string): DeliverySettings {
 export function deliveryErrors(d: DeliverySettings): Record<string, Text> {
   const r = deliverySettingsSchema.safeParse(d);
   return r.success ? {} : issuesByPath(r.error.issues);
+}
+
+export type PaymentsSettings = ShopSettings["payments"];
+export type PaymentRule = PaymentsSettings["methods"][number];
+
+/** Admin → Payments (#494): every method, saved ones in their order, then the rest. */
+export const paymentsValue = (saved: PaymentsSettings | null | undefined): PaymentsSettings => ({
+  methods: paymentRules(saved),
+});
+
+export function paymentsErrors(p: PaymentsSettings): Record<string, Text> {
+  const r = paymentsSettingsSchema.safeParse(p);
+  return r.success ? {} : issuesByPath(r.error.issues);
+}
+
+/** A taka limit field: empty = no limit (null); anything else the number typed. */
+export const limitValue = (text: string): number | null =>
+  text.trim() === "" ? null : Number(text);
+
+/** The list with the method at `i` moved one place up (-1) or down (+1). */
+export function moveMethod<T>(list: T[], i: number, by: -1 | 1): T[] {
+  const j = i + by;
+  if (j < 0 || j >= list.length) return list;
+  const next = [...list];
+  [next[i], next[j]] = [next[j]!, next[i]!];
+  return next;
 }
 
 /** The three states for a threshold, in staff words (shown under the field). */

@@ -2,6 +2,10 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { defaultSettings } from "@technova/clients/settings";
 import {
+  limitValue,
+  moveMethod,
+  paymentsErrors,
+  paymentsValue,
   businessErrors,
   businessToSave,
   CHECK_VALUE,
@@ -303,5 +307,47 @@ describe("courier tracking links", () => {
   it("offers only couriers that can have a tracking link", () => {
     const list = [{ code: "pathao" }, { code: "redx" }, { code: "other" }];
     expect(trackableCouriers(list).map((c) => c.code)).toEqual(["pathao", "redx"]);
+  });
+});
+
+describe("Admin → Payments (#494)", () => {
+  it("lists every method, saved ones first in their order", () => {
+    expect(paymentsValue(null).methods.map((m) => m.code)).toEqual([
+      "cod",
+      "showroom",
+      "sslcommerz",
+      "bkash",
+    ]);
+    const saved = paymentsValue(null);
+    const bkashFirst = { methods: [saved.methods[3]!, saved.methods[0]!] };
+    expect(paymentsValue(bkashFirst).methods.map((m) => m.code)).toEqual([
+      "bkash",
+      "cod",
+      "showroom",
+      "sslcommerz",
+    ]);
+  });
+
+  it("moves a method one place and stops at the ends", () => {
+    expect(moveMethod(["a", "b", "c"], 2, -1)).toEqual(["a", "c", "b"]);
+    expect(moveMethod(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]);
+    expect(moveMethod(["a", "b", "c"], 2, 1)).toEqual(["a", "b", "c"]);
+  });
+
+  it("reads an empty limit as no limit and refuses min above max, 0 and fractions", () => {
+    expect(limitValue(" ")).toBeNull();
+    expect(limitValue("5000")).toBe(5000);
+    const value = paymentsValue(null);
+    expect(paymentsErrors(value)).toEqual({});
+    const cod = (patch: object) => ({ methods: [{ ...value.methods[0]!, ...patch }] });
+    expect(Object.keys(paymentsErrors(cod({ min_order: 9000, max_order: 5000 })))).toEqual([
+      "methods.0.max_order",
+    ]);
+    expect(Object.keys(paymentsErrors(cod({ max_order: 0 })))).toEqual(["methods.0.max_order"]);
+    expect(Object.keys(paymentsErrors(cod({ min_order: 10.5 })))).toEqual(["methods.0.min_order"]);
+    expect(Object.keys(paymentsErrors(cod({ name: { en: " ", bn: "" } })))).toEqual([
+      "methods.0.name.en",
+    ]);
+    expect(paymentsErrors({ methods: [value.methods[0]!, value.methods[0]!] })).not.toEqual({});
   });
 });

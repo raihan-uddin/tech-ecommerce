@@ -1,0 +1,317 @@
+import { ArrowDownMini, ArrowUpMini } from "@medusajs/icons";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Container,
+  IconButton,
+  Input,
+  Label,
+  Text,
+  toast,
+} from "@medusajs/ui";
+import { BD_DIVISIONS } from "@technova/ui/geo";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Help, PageHeader } from "./notices";
+import { useLang, type Text as Pair } from "../lib/i18n";
+import { apiGet, apiPost, errorText } from "../lib/sdk";
+import {
+  limitValue,
+  moveMethod,
+  paymentsErrors,
+  paymentsValue,
+  type PaymentRule,
+  type PaymentsSettings,
+} from "../lib/settings";
+
+/** What each method is, for staff (the shopper sees the name set below). */
+const METHOD_LABEL: Record<string, Pair> = {
+  cod: {
+    en: "Cash on delivery (home delivery only)",
+    bn: "ক্যাশ অন ডেলিভারি (শুধু হোম ডেলিভারি)",
+  },
+  showroom: {
+    en: "Pay at showroom (store pickup only)",
+    bn: "শোরুমে পেমেন্ট (শুধু স্টোর পিকআপ)",
+  },
+  sslcommerz: {
+    en: "SSLCOMMERZ (shown once switched on under Integrations)",
+    bn: "SSLCOMMERZ (ইন্টিগ্রেশনে চালু করলে দেখাবে)",
+  },
+  bkash: {
+    en: "bKash (shown once switched on under Integrations)",
+    bn: "bKash (ইন্টিগ্রেশনে চালু করলে দেখাবে)",
+  },
+};
+
+const DISTRICT_IDS = BD_DIVISIONS.flatMap((d) => d.districts.map((x) => x.id));
+
+/**
+ * Admin → Payments (#494): the order the checkout lists the payment methods in, the name it
+ * shows (EN + বাংলা), and when a method is offered: items total from / up to, and districts.
+ * Saved as the `payments` shop setting; the Store API and cart completion apply it at once.
+ */
+export function PaymentsSection({
+  canEdit,
+  onUnsaved,
+}: {
+  canEdit: boolean;
+  /** Reports edits not yet saved (the page warns before they are dropped). */
+  onUnsaved: (unsaved: boolean) => void;
+}) {
+  const { t, lang } = useLang();
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["settings", "payments"],
+    queryFn: () => apiGet<{ value: PaymentsSettings | null }>("/admin/settings/payments"),
+  });
+  const saved = paymentsValue(q.data?.value);
+  const [value, setValue] = useState<PaymentsSettings>(saved);
+  // Limits as typed, so an empty or half-typed field is not turned into a number too early.
+  const [limits, setLimits] = useState<Record<string, string>>({});
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => {
+    if (!q.data) return;
+    const v = paymentsValue(q.data.value);
+    setValue(v);
+    setLimits(
+      Object.fromEntries(
+        v.methods.flatMap((m) => [
+          [`${m.code}.min_order`, m.min_order === null ? "" : String(m.min_order)],
+          [`${m.code}.max_order`, m.max_order === null ? "" : String(m.max_order)],
+        ]),
+      ),
+    );
+  }, [q.data]);
+
+  const toSave: PaymentsSettings = {
+    methods: value.methods.map((m) => ({
+      ...m,
+      min_order: limitValue(limits[`${m.code}.min_order`] ?? ""),
+      max_order: limitValue(limits[`${m.code}.max_order`] ?? ""),
+    })),
+  };
+  const changed = !!q.data && JSON.stringify(toSave) !== JSON.stringify(saved);
+  useEffect(() => onUnsaved(changed), [changed, onUnsaved]);
+  useEffect(() => () => onUnsaved(false), [onUnsaved]);
+  const errors = paymentsErrors(toSave);
+
+  const save = useMutation({
+    mutationFn: () => apiPost("/admin/settings/payments", { value: toSave }),
+    onSuccess: () => {
+      toast.success(t({ en: "Payment settings saved", bn: "পেমেন্ট সেটিং সেভ হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["settings", "payments"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+
+  const update = (i: number, patch: Partial<PaymentRule>) =>
+    setValue((v) => ({
+      methods: v.methods.map((m, k) => (k === i ? { ...m, ...patch } : m)),
+    }));
+  const error = (i: number, field: string) => errors[`methods.${i}.${field}`];
+  const minAboveMax = (i: number) => {
+    const { min_order: min, max_order: max } = toSave.methods[i]!;
+    return min !== null && max !== null && min > max;
+  };
+
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "Payment methods", bn: "পেমেন্ট পদ্ধতি" }}
+        help={{
+          en: "The order the checkout lists the payment methods in, the name it shows, and when each one is offered. Empty limits and no districts: always offered. The website and the order check use these at once.",
+          bn: "চেকআউটে পেমেন্ট পদ্ধতিগুলো কোন ক্রমে দেখাবে, কী নামে দেখাবে এবং কখন দেখাবে। সীমা খালি ও কোনো জেলা না বাছলে: সবসময় দেখাবে। ওয়েবসাইট ও অর্ডার যাচাই সাথে সাথে এগুলো মানে।",
+        }}
+        langSwitch={false}
+        level="h2"
+      />
+      {q.isError ? (
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
+      ) : (
+        <>
+          {value.methods.map((m, i) => {
+            const districts = m.districts.length;
+            return (
+              <div key={m.code} className="flex flex-col gap-y-3 px-6 py-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Badge size="2xsmall">{i + 1}</Badge>
+                    <Text weight="plus">
+                      {t(METHOD_LABEL[m.code] ?? { en: m.code, bn: m.code })}
+                    </Text>
+                  </div>
+                  {canEdit && (
+                    <div className="flex gap-1">
+                      <IconButton
+                        size="small"
+                        variant="transparent"
+                        disabled={i === 0}
+                        aria-label={t({ en: "Move up", bn: "উপরে নিন" })}
+                        onClick={() => setValue((v) => ({ methods: moveMethod(v.methods, i, -1) }))}
+                      >
+                        <ArrowUpMini />
+                      </IconButton>
+                      <IconButton
+                        size="small"
+                        variant="transparent"
+                        disabled={i === value.methods.length - 1}
+                        aria-label={t({ en: "Move down", bn: "নিচে নিন" })}
+                        onClick={() => setValue((v) => ({ methods: moveMethod(v.methods, i, 1) }))}
+                      >
+                        <ArrowDownMini />
+                      </IconButton>
+                    </div>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {(["en", "bn"] as const).map((l) => (
+                    <div key={l} className="flex flex-col gap-y-1">
+                      <Label htmlFor={`pay-${m.code}-name-${l}`}>
+                        {l === "en"
+                          ? t({ en: "Name (English)", bn: "নাম (ইংরেজি)" })
+                          : t({ en: "Name (বাংলা)", bn: "নাম (বাংলা)" })}
+                      </Label>
+                      <Input
+                        id={`pay-${m.code}-name-${l}`}
+                        value={m.name[l]}
+                        disabled={!canEdit}
+                        aria-invalid={!!error(i, `name.${l}`)}
+                        onChange={(e) => update(i, { name: { ...m.name, [l]: e.target.value } })}
+                      />
+                      {error(i, `name.${l}`) && (
+                        <Text size="xsmall" className="text-ui-fg-error">
+                          {t(error(i, `name.${l}`)!)}
+                        </Text>
+                      )}
+                    </div>
+                  ))}
+                  {(["min_order", "max_order"] as const).map((f) => (
+                    <div key={f} className="flex flex-col gap-y-1">
+                      <Label htmlFor={`pay-${m.code}-${f}`}>
+                        {f === "min_order"
+                          ? t({
+                              en: "Offer from an order of (৳)",
+                              bn: "যত টাকার অর্ডার থেকে দেখাবে (৳)",
+                            })
+                          : t({
+                              en: "Offer up to an order of (৳)",
+                              bn: "যত টাকার অর্ডার পর্যন্ত দেখাবে (৳)",
+                            })}
+                      </Label>
+                      <Input
+                        id={`pay-${m.code}-${f}`}
+                        type="number"
+                        min={1}
+                        step={1}
+                        placeholder={t({ en: "No limit", bn: "সীমা নেই" })}
+                        value={limits[`${m.code}.${f}`] ?? ""}
+                        disabled={!canEdit}
+                        aria-invalid={!!error(i, f)}
+                        onChange={(e) =>
+                          setLimits((x) => ({ ...x, [`${m.code}.${f}`]: e.target.value }))
+                        }
+                      />
+                      {error(i, f) && (
+                        <Text size="xsmall" className="text-ui-fg-error">
+                          {f === "max_order" && minAboveMax(i)
+                            ? t({
+                                en: "Must be at least the “from” amount",
+                                bn: "“থেকে” পরিমাণের সমান বা বেশি হতে হবে",
+                              })
+                            : t(error(i, f)!)}
+                        </Text>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-col gap-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Text size="small">
+                      {districts
+                        ? t({
+                            en: `Only for delivery to ${districts} of 64 districts`,
+                            bn: `শুধু ৬৪টির মধ্যে ${districts}টি জেলায় ডেলিভারিতে`,
+                          })
+                        : t({ en: "Every district", bn: "সব জেলা" })}
+                    </Text>
+                    <Button
+                      size="small"
+                      variant="transparent"
+                      aria-expanded={open === m.code}
+                      onClick={() => setOpen(open === m.code ? null : m.code)}
+                    >
+                      {open === m.code
+                        ? t({ en: "Hide districts", bn: "জেলা লুকান" })
+                        : t({ en: "Choose districts", bn: "জেলা বাছুন" })}
+                    </Button>
+                    {canEdit && districts > 0 && (
+                      <Button
+                        size="small"
+                        variant="transparent"
+                        onClick={() => update(i, { districts: [] })}
+                      >
+                        {t({ en: "All districts", bn: "সব জেলা" })}
+                      </Button>
+                    )}
+                  </div>
+                  {open === m.code && (
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+                      {BD_DIVISIONS.map((div) => (
+                        <fieldset key={div.id} className="flex flex-col gap-y-1">
+                          <legend className="txt-compact-small-plus">{div[lang]}</legend>
+                          {div.districts.map((d) => {
+                            const id = `pay-${m.code}-d-${d.id}`;
+                            return (
+                              <div key={d.id} className="flex items-center gap-x-2">
+                                <Checkbox
+                                  id={id}
+                                  disabled={!canEdit}
+                                  checked={m.districts.includes(d.id)}
+                                  onCheckedChange={(on) =>
+                                    update(i, {
+                                      // Kept in the list's order, so the same choice saves the same.
+                                      districts: on
+                                        ? DISTRICT_IDS.filter(
+                                            (x) => x === d.id || m.districts.includes(x),
+                                          )
+                                        : m.districts.filter((x) => x !== d.id),
+                                    })
+                                  }
+                                />
+                                <Label htmlFor={id} size="small">
+                                  {d[lang]}
+                                </Label>
+                              </div>
+                            );
+                          })}
+                        </fieldset>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+            <Help
+              en="Fees to the customer come with the online gateways; none are charged now. The order check refuses a method these rules do not allow, whatever the page showed."
+              bn="গ্রাহকের ফি অনলাইন গেটওয়ের সাথে আসবে; এখন কোনো ফি নেই। এই নিয়মে যে পদ্ধতি চলে না, পেজে যা-ই দেখাক, অর্ডার যাচাই তা নেয় না।"
+            />
+            {canEdit && (
+              <Button
+                size="small"
+                disabled={Object.keys(errors).length > 0 || !changed}
+                isLoading={save.isPending}
+                onClick={() => save.mutate()}
+              >
+                {t({ en: "Save", bn: "সেভ করুন" })}
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+    </Container>
+  );
+}

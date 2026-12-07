@@ -292,10 +292,26 @@ medusaIntegrationTestRunner({
         return ((data[0] as any)?.payment_collections?.[0]?.payments ?? []) as any[];
       };
 
-      const cod = { provider_id: COD_PROVIDER, code: "cod" };
-      const showroom = { provider_id: SHOWROOM_PROVIDER, code: "showroom" };
-      const ssl = { provider_id: SSL_PROVIDER, code: "sslcommerz" };
-      const bkash = { provider_id: BKASH_PROVIDER, code: "bkash" };
+      // Names and districts from Admin → Payments (#494): the defaults, nothing saved.
+      const cod = {
+        provider_id: COD_PROVIDER,
+        code: "cod",
+        name: "Cash on Delivery",
+        districts: [],
+      };
+      const showroom = {
+        provider_id: SHOWROOM_PROVIDER,
+        code: "showroom",
+        name: "Pay at showroom",
+        districts: [],
+      };
+      const ssl = {
+        provider_id: SSL_PROVIDER,
+        code: "sslcommerz",
+        name: "Card, mobile banking or net banking",
+        districts: [],
+      };
+      const bkash = { provider_id: BKASH_PROVIDER, code: "bkash", name: "bKash", districts: [] };
 
       describe("switched off (the default)", () => {
         it.each(clients.map((c) => [c.id, c] as const))(
