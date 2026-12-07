@@ -11,19 +11,11 @@ import {
   Tabs,
   type CompareAtProps,
 } from "@technova/ui";
-import {
-  IconCheck,
-  IconHome,
-  IconPhone,
-  IconTruck,
-  IconWrench,
-  IconCard,
-} from "@technova/ui/icons";
+import { IconCheck, IconPhone, IconWrench } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import Image from "next/image";
-import type { ReactNode } from "react";
 import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
@@ -48,6 +40,7 @@ import { listCategories } from "../../lib/data/categories.ts";
 import { getProduct, getProductsByHandles, listProducts } from "../../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
 import { demandFlags } from "../../lib/demand.ts";
+import { canPickZone, deliveryFees, zoneFee, type DeliveryZone } from "../../lib/delivery-zone.ts";
 import { hasShowroomInfo } from "../../lib/home-sections.ts";
 import { routes } from "../../lib/routes.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
@@ -60,6 +53,7 @@ import { NoPhoto, ProductGrid } from "../ProductGrid.tsx";
 import { NothingSimilar, OutOfStockPanel, RequestProductBox } from "../stock/Demand.tsx";
 import { QuickAdd } from "../stock/QuickAdd.tsx";
 import { AddToCart } from "./AddToCart.tsx";
+import { DeliveryCard } from "./DeliveryCard.tsx";
 import { AtAGlance, HelpCard, OurTake, WarrantyCard } from "./ContentCards.tsx";
 import { Gallery } from "./Gallery.tsx";
 import { Share } from "./Share.tsx";
@@ -161,20 +155,6 @@ async function loadSimilar(p: ProductDetail) {
   };
 }
 
-function Line({ icon, title, text }: { icon: ReactNode; title: ReactNode; text?: ReactNode }) {
-  return (
-    <li className="flex items-start gap-2.5">
-      <span aria-hidden className="mt-0.5 shrink-0 text-brand-primary-text">
-        {icon}
-      </span>
-      <span className="flex flex-col">
-        <span className="text-body font-medium text-fg-primary">{title}</span>
-        {text ? <span className="text-caption text-fg-secondary">{text}</span> : null}
-      </span>
-    </li>
-  );
-}
-
 export async function ProductPage({ found, locale }: { found: Found; locale: Locale }) {
   const { product: p, tree } = found;
   const [
@@ -211,12 +191,57 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const priceUnit = p.perMetre ? (
     <span className="text-caption text-fg-secondary"> {tProduct("perMetre")}</span>
   ) : null;
-  const fees = storefront?.delivery;
+  const fees = deliveryFees(storefront?.delivery);
   const flags = demandFlags(storefront?.demand);
   // A discontinued model is not restocked, so there is nothing to notify about (issue 314).
   const demand = { ...flags, notify: flags.notify && !p.discontinued };
   const fee = (amount: number | undefined) =>
     amount === undefined ? undefined : amount === 0 ? t("free") : formatPrice(amount);
+  // Delivery Options (T-03 198:3769; issue 906): fees only from the storefront settings.
+  const zoneView = (zone: DeliveryZone, name: string) => {
+    const amount = zoneFee(fees, zone);
+    return { name, fee: amount === undefined ? "" : fee(amount)! };
+  };
+  const delivery = (className: string) => (
+    <DeliveryCard
+      className={className}
+      {...(canPickZone(fees)
+        ? {
+            zones: {
+              inside: zoneView("inside", t("zoneInside")),
+              outside: zoneView("outside", t("zoneOutside")),
+            },
+          }
+        : {
+            fallbackRows: [
+              { title: t("insideDhaka"), fee: fees.inside },
+              { title: t("outsideDhaka"), fee: fees.outside },
+            ].map((r) => ({
+              title: r.title,
+              text: [t("courier"), fee(r.fee)].filter(Boolean).join(" · "),
+            })),
+          })}
+      {...(fees.freeOver !== null
+        ? { freeLine: t("freeOver", { amount: formatPrice(fees.freeOver) }) }
+        : {})}
+      pickup={{
+        title: t("pickup"),
+        // "Free · See our stores" fits one line of the 300 px column; the place is in the title.
+        text: fee(fees.pickup) ?? t("pickupText"),
+        ...(hasShowroomInfo(business, locale)
+          ? { link: { href: href(routes.stores, locale), label: t("ourStores") } }
+          : {}),
+      }}
+      cod={{ title: t("cod"), text: t("codText") }}
+      labels={{
+        title: t("delivery"),
+        homeDelivery: t("homeDelivery"),
+        deliverTo: t("deliverTo"),
+        change: t("changeZone"),
+        area: t("deliveryArea"),
+      }}
+    />
+  );
   // The green line under a similar product: facts both products share, or nothing.
   const reason = (id: string) => {
     const other = records.get(id);
@@ -780,6 +805,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         {glance("md:hidden")}
         {selector}
         {slot("buy")}
+        {/* Phones (M06 30:14923): delivery right under the buttons; from tablet up in the aside. */}
+        {delivery("md:hidden")}
 
         {/* Phone and tablet: Key features in its own full-width card (TT-03 255:33062). */}
         {features(
@@ -915,32 +942,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         </section>
 
         <aside className="flex flex-col gap-4">
-          <section
-            aria-labelledby="delivery-heading"
-            className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-4"
-          >
-            <h2 id="delivery-heading" className="text-body font-semibold text-fg-primary">
-              {t("delivery")}
-            </h2>
-            <ul className="flex flex-col gap-3">
-              <Line
-                icon={<IconTruck size={18} />}
-                title={t("insideDhaka")}
-                text={[t("courier"), fee(fees?.inside_dhaka)].filter(Boolean).join(" · ")}
-              />
-              <Line
-                icon={<IconTruck size={18} />}
-                title={t("outsideDhaka")}
-                text={[t("courier"), fee(fees?.outside_dhaka)].filter(Boolean).join(" · ")}
-              />
-              <Line
-                icon={<IconHome size={18} />}
-                title={t("pickup")}
-                text={[t("pickupText"), fee(fees?.pickup)].filter(Boolean).join(" · ")}
-              />
-              <Line icon={<IconCard size={18} />} title={t("cod")} text={t("codText")} />
-            </ul>
-          </section>
+          {delivery("max-md:hidden")}
           {warrantyText ? <WarrantyCard text={warrantyText} /> : null}
           {hotline ? (
             <HelpCard

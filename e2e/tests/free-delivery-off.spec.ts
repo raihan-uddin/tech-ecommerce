@@ -42,8 +42,18 @@ for (const vp of [
   { name: "mobile", width: 390, height: 844, isMobile: true },
 ]) {
   for (const c of [
-    { prefix: "", addLabel: "Add to Cart", freeText: /free delivery/i },
-    { prefix: "/bn", addLabel: "কার্টে যোগ করুন", freeText: /ফ্রি ডেলিভারি/ },
+    {
+      prefix: "",
+      addLabel: "Add to Cart",
+      freeText: /free delivery/i,
+      cardFree: /free home delivery/i,
+    },
+    {
+      prefix: "/bn",
+      addLabel: "কার্টে যোগ করুন",
+      freeText: /ফ্রি ডেলিভারি/,
+      cardFree: /ফ্রি হোম ডেলিভারি/,
+    },
   ]) {
     test(`free_over null (${vp.name}, ${c.prefix || "en"}): no strip in drawer or cart (issue 1028)`, async ({
       request,
@@ -65,6 +75,19 @@ for (const vp of [
       await expect(page.getByTestId("cart-line")).toHaveCount(1);
       await expect(page.getByTestId("free-delivery-strip")).toHaveCount(0);
       await expect(page.getByRole("progressbar")).toHaveCount(0);
+    });
+
+    test(`free_over null (${vp.name}, ${c.prefix || "en"}): the product delivery card keeps its fees, no free line (issue 906)`, async ({
+      request,
+      page,
+    }) => {
+      await setFreeOver(request, null);
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto(`${c.prefix}/hikvision-ipc2102-4mp`);
+      const card = page.getByTestId("delivery-card").filter({ visible: true });
+      await expect(card.getByTestId("zone-fee")).toContainText("৳60");
+      await expect(page.getByTestId("free-over")).toHaveCount(0);
+      await expect(card.getByText(c.cardFree)).toHaveCount(0);
     });
   }
 }
