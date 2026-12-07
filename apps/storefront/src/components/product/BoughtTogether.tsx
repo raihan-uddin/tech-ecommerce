@@ -1,0 +1,138 @@
+"use client";
+
+import { Button, Checkbox, cx, formatPrice } from "@technova/ui";
+import Image from "next/image";
+import { useActionState, useState } from "react";
+import { addBundleToCart, type BundleState } from "../../lib/actions/cart.ts";
+import { bundleTotal, type BundleItem } from "../../lib/catalog/bought-together.ts";
+import { CartDrawer } from "../cart/CartDrawer.tsx";
+
+export interface BoughtTogetherLabels {
+  title: string;
+  total: string;
+  /** "Add all {count} to cart", already filled per count (index = count). */
+  addAll: readonly string[];
+  perMetre: string;
+  added: string;
+  /** "{count} items could not be added", per count. */
+  skipped: readonly string[];
+  error: string;
+}
+
+/**
+ * Frequently Bought Together (T-03 198:3820, issue 907): the staff's picks with a box each (all
+ * ticked), the bundle total with this product included, and one button that adds this product
+ * and every ticked row, one of each. Rows come from `bundleItems` (sellable now only).
+ */
+export function BoughtTogether({
+  own,
+  items,
+  labels,
+  className,
+}: {
+  /** This product's variant and price: always part of the bundle. */
+  own: { variantId: string; price: number };
+  items: readonly BundleItem[];
+  labels: BoughtTogetherLabels;
+  className?: string;
+}) {
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set(items.map((i) => i.id)));
+  const [state, action, pending] = useActionState<BundleState, FormData>(addBundleToCart, {
+    status: "idle",
+  });
+  const chosen = items.filter((i) => ticked.has(i.id));
+  const count = chosen.length + 1;
+  const toggle = (id: string) =>
+    setTicked((t) => {
+      const next = new Set(t);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  return (
+    <section
+      aria-labelledby="bought-together-title"
+      data-testid="bought-together"
+      className={cx(
+        "flex flex-col gap-3 rounded-card-phone border border-line-default bg-surface-card p-4.5 md:rounded-card",
+        className,
+      )}
+    >
+      <h2 id="bought-together-title" className="text-h3 text-fg-primary">
+        {labels.title}
+      </h2>
+      <ul className="flex flex-col gap-3">
+        {items.map((item) => (
+          <li key={item.id}>
+            <Checkbox
+              checked={ticked.has(item.id)}
+              onChange={() => toggle(item.id)}
+              className="flex w-full"
+              label={
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="size-10 shrink-0 overflow-hidden rounded-md border border-line-default bg-surface-card">
+                    {item.image ? (
+                      <Image
+                        src={item.image}
+                        alt=""
+                        width={80}
+                        height={80}
+                        sizes="40px"
+                        unoptimized={item.image.endsWith(".svg")}
+                        className="size-full object-contain"
+                      />
+                    ) : null}
+                  </span>
+                  <span className="flex min-w-0 flex-col">
+                    <span lang="en" className="text-caption font-semibold text-fg-primary">
+                      {item.title}
+                    </span>
+                    <span className="text-body font-semibold text-brand-accent-text tabular-nums">
+                      {formatPrice(item.price)}
+                      {item.perMetre ? (
+                        <span className="text-caption font-normal text-fg-secondary">
+                          {" "}
+                          {labels.perMetre}
+                        </span>
+                      ) : null}
+                    </span>
+                  </span>
+                </span>
+              }
+            />
+          </li>
+        ))}
+      </ul>
+      <p className="flex items-baseline justify-between gap-3">
+        <span className="text-body font-medium text-fg-secondary">{labels.total}</span>
+        <span
+          data-testid="bundle-total"
+          aria-live="polite"
+          className="text-h3 font-bold text-fg-primary tabular-nums"
+        >
+          {formatPrice(bundleTotal(own.price, chosen))}
+        </span>
+      </p>
+      <form action={action}>
+        <input type="hidden" name="variant_id" value={own.variantId} />
+        {chosen.map((i) => (
+          <input key={i.id} type="hidden" name="variant_id" value={i.variantId} />
+        ))}
+        <Button type="submit" className="w-full" loading={pending}>
+          {labels.addAll[count] ?? labels.addAll.at(-1)}
+        </Button>
+      </form>
+      <p role="status" className="text-caption text-fg-secondary empty:hidden">
+        {state.status === "added"
+          ? state.skipped
+            ? labels.skipped[state.skipped]
+            : labels.added
+          : state.status === "error"
+            ? labels.error
+            : ""}
+      </p>
+      <CartDrawer state={state} />
+    </section>
+  );
+}

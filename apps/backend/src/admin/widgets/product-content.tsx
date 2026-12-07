@@ -28,7 +28,8 @@ const LISTS: { key: "pros" | "cons" | "best_for" | "in_box"; label: Copy }[] = [
 
 /**
  * The shop's own notes on the product page (issue 303): good points, things to know, who it suits,
- * what is in the box, a Bangla summary, products to compare with and the spec sheet. Saved through
+ * what is in the box, a Bangla summary, products to compare with, products bought together, a
+ * YouTube video and the spec sheet (issue 907 added the last three but one). Saved through
  * `POST /admin/products/:id/content`, which checks every value with the storefront's own read
  * rules and records who changed what. Needs `catalogue.edit_content` or `catalogue.edit`.
  */
@@ -113,6 +114,28 @@ const ProductContentWidget = ({ data: product }: DetailWidgetProps<AdminProduct>
         <Help
           en="One handle per line: the last part of a product's page address, shown as “Handle” on its admin page. The products must exist."
           bn="প্রতি লাইনে একটি হ্যান্ডেল: পণ্যের পেজের ঠিকানার শেষ অংশ, অ্যাডমিন পেজে “Handle” নামে দেখায়। পণ্যগুলো থাকতে হবে।"
+        />
+        {lines(
+          "bought_with",
+          {
+            en: "Frequently bought together (product handles)",
+            bn: "প্রায়ই একসাথে কেনা হয় (পণ্যের হ্যান্ডেল)",
+          },
+          L.bought_with,
+        )}
+        <Help
+          en="The products customers usually buy with this one, such as the NVR, cable or hard disk for a camera. Shown with a bundle total and “Add all to cart”; products that are out of stock or call for price are left out."
+          bn="এই পণ্যের সাথে গ্রাহকরা সাধারণত যা কেনেন, যেমন ক্যামেরার সাথে NVR, কেবল বা হার্ডডিস্ক। মোট দাম আর “সব কার্টে যোগ করুন” সহ দেখায়; স্টকে নেই বা দামের জন্য কল করতে হয় এমন পণ্য বাদ যায়।"
+        />
+        <TextField
+          id="product_content_video_url"
+          label={{ en: "Product video (YouTube link)", bn: "পণ্যের ভিডিও (YouTube লিংক)" }}
+          value={form.video_url}
+          max={L.url}
+          placeholder="https://www.youtube.com/watch?v="
+          disabled={!canEdit}
+          error={errors.video_url}
+          onChange={(video_url) => set({ video_url })}
         />
         <TextField
           id="product_content_spec_pdf"

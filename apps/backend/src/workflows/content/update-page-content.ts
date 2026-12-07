@@ -37,17 +37,24 @@ const readProductStep = createStep(
     );
     if (!product) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Product not found");
 
-    // "Compare with" holds handles: the product page links only products that exist.
-    const handles = Array.isArray(changes.compare_with) ? (changes.compare_with as string[]) : [];
-    if (handles.includes(product.handle)) {
-      throw invalid("compare_with: a product cannot be compared with itself");
-    }
-    if (handles.length) {
-      const found = await products.listProducts({ handle: handles }, { select: ["handle"] });
-      const known = new Set(found.map((p) => p.handle));
-      const unknown = handles.filter((h) => !known.has(h));
-      if (unknown.length) {
-        throw invalid(`compare_with: no product with the handle ${unknown.join(", ")}`);
+    // "Compare with" and "Bought together" (issue 907) hold handles: the product page shows only
+    // products that exist, and never the product itself.
+    for (const key of ["compare_with", "bought_with"] as const) {
+      const handles = Array.isArray(changes[key]) ? (changes[key] as string[]) : [];
+      if (handles.includes(product.handle)) {
+        throw invalid(
+          key === "compare_with"
+            ? "compare_with: a product cannot be compared with itself"
+            : "bought_with: a product cannot be bought together with itself",
+        );
+      }
+      if (handles.length) {
+        const found = await products.listProducts({ handle: handles }, { select: ["handle"] });
+        const known = new Set(found.map((p) => p.handle));
+        const unknown = handles.filter((h) => !known.has(h));
+        if (unknown.length) {
+          throw invalid(`${key}: no product with the handle ${unknown.join(", ")}`);
+        }
       }
     }
     return new StepResponse({
