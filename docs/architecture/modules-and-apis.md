@@ -41,6 +41,20 @@
 | Field stripping | a response serializer on every admin route that can return variants (core product routes included) removes `variant_cost` fields unless the user has `cost.view`. CSV export goes through our export route, which applies the same rule. |
 | Admin UI | widget `product_variant.details.after`: cash price, card price, call for price; cost and margin only with `cost.view` |
 
+### 1.2b Flash deals (no module: a marked sale price list) · issue 1073
+
+Owner decision, 7 Dec 2026: a flash deal **is** a Medusa sale price list, so the deal price is the price cart and checkout charge. Nothing is stored outside the list (`apps/backend/src/lib/flash-deal.ts`).
+
+| | |
+|---|---|
+| Mark | `metadata.flash_deal = true` on the price list (price lists have metadata since Medusa 2.14.2; a title convention would break on a rename, and price-list rules change who gets the price). Deal quantity per product: `metadata.flash_quantities = { <product id>: units }`. |
+| Live | status `active`, type `sale`, marked, and `starts_at` ≤ now < `ends_at` (both dates required). Several live at once: the one that **ends first** is shown, then the one that started first, then the lower id. |
+| Claimed | Units of the product on real orders created from `starts_at` (not draft, not cancelled), capped at the quantity. No quantity: `null`, and the storefront shows no bar. The quantity is information for shoppers; it does not stop sales at the deal price. |
+| Store API | `GET /store/flash-deals` → `{flash_deal: {id, starts_at, ends_at, products: [{id, quantity, claimed}]} \| null}`. Storefront cache tag `listing`. The storefront shows a product only while its `calculated_price.calculated_price.price_list_id` is the deal's `id`. |
+| Admin API | `GET /admin/price-lists/:id/flash-deal` (`prices.view`), `POST … {flash_deal?, quantities?}` (`prices.edit`; workflow `update-price-list-flash-deal`, audited `price_list.flash_deal.update`, in `SELF_AUDITED`). Widget "Flash deal" on the price list page. |
+| Timing | Price-list edits already revalidate `listing` (search-sync subscriber). Job `flash-deal-boundaries` (every minute) sets a timer for each start and end in the next minute: re-indexes the list's products and revalidates the storefront. The storefront also compares `ends_at` with the clock on every render and hides the section in the browser at zero. |
+| Storefront | Home section (T-01 198:144, TM-01 198:10595) and `/deals` (indexable and in the pages sitemap only while a deal is live; otherwise `noindex, follow`). `deals` is a reserved product slug. |
+
 ### 1.3 `attribute` (filters and specs): backend-engineer · #302, #310, #155
 | Kind | Items |
 |---|---|

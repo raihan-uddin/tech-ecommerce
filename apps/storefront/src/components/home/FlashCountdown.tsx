@@ -4,7 +4,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { timeLeft, twoDigits } from "../../lib/catalog/flash-deal.ts";
 
 // One clock for every countdown on the page: the current second, or null on the server and
-// during hydration (the page is cached, so the server cannot know how much time is left).
+// during hydration (the HTML may come from a cache, so it carries no time left).
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | undefined;
 
