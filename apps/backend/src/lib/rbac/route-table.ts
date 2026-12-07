@@ -245,6 +245,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/pricing", need: key("prices.edit") },
   { methods: ["POST"], path: "/admin/variants/:id/cost", need: key("cost.edit") },
+  // Sold by the metre or as one piece (issue 840): a variant edit, like Medusa's own.
+  { methods: ["GET"], path: "/admin/variants/:id/sale-unit", need: key("catalogue.view") },
+  { methods: ["POST"], path: "/admin/variants/:id/sale-unit", need: key("catalogue.edit") },
   // Flash deal mark and deal quantities of a sale price list (issue 1073).
   { methods: ["GET"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.edit") },

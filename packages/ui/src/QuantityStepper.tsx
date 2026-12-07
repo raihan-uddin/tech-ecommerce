@@ -15,6 +15,11 @@ export interface QuantityStepperProps {
   min?: number;
   /** Upper bound; pass the available stock. */
   max?: number;
+  /**
+   * What one press adds (default 1). The value stays `min` plus whole steps, so with a step the
+   * highest value is the last one on the step at or under `max`.
+   */
+  step?: number;
   disabled?: boolean;
   onChange?: (value: number) => void;
   /** Form field name: renders a hidden input carrying the value. */
@@ -36,9 +41,10 @@ export function QuantityStepper({
   decreaseLabel,
   increaseLabel,
   value,
-  defaultValue = 1,
   min = 1,
+  defaultValue = min,
   max = 99,
+  step = 1,
   disabled = false,
   onChange,
   name,
@@ -47,20 +53,24 @@ export function QuantityStepper({
 }: QuantityStepperProps) {
   const [inner, setInner] = useState(defaultValue);
   const current = value ?? inner;
+  // The last value on the step at or under `max` (never under `min`).
+  const top = min + Math.max(0, Math.floor((max - min) / step)) * step;
   const set = (v: number) => {
-    const next = Math.min(max, Math.max(min, v));
+    const clamped = Math.min(top, Math.max(min, v));
+    // Snapped to the step, so a value that started off it (an older cart line) gets back on.
+    const next = min + Math.round((clamped - min) / step) * step;
     if (next === current) return;
     if (value === undefined) setInner(next);
     onChange?.(next);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const keys: Record<string, number> = {
-      ArrowUp: current + 1,
-      ArrowRight: current + 1,
-      ArrowDown: current - 1,
-      ArrowLeft: current - 1,
+      ArrowUp: current + step,
+      ArrowRight: current + step,
+      ArrowDown: current - step,
+      ArrowLeft: current - step,
       Home: min,
-      End: max,
+      End: top,
     };
     const target = keys[e.key];
     if (target === undefined || disabled) return;
@@ -89,7 +99,7 @@ export function QuantityStepper({
         className={btn}
         aria-label={decreaseLabel}
         disabled={disabled || current <= min}
-        onClick={() => set(current - 1)}
+        onClick={() => set(current - step)}
       >
         <IconMinus size={iconSize} />
       </button>
@@ -99,7 +109,7 @@ export function QuantityStepper({
         aria-label={label}
         aria-valuenow={current}
         aria-valuemin={min}
-        aria-valuemax={max}
+        aria-valuemax={top}
         aria-disabled={disabled || undefined}
         aria-live="polite"
         onKeyDown={onKeyDown}
@@ -114,8 +124,8 @@ export function QuantityStepper({
         type="button"
         className={btn}
         aria-label={increaseLabel}
-        disabled={disabled || current >= max}
-        onClick={() => set(current + 1)}
+        disabled={disabled || current >= top}
+        onClick={() => set(current + step)}
       >
         <IconPlus size={iconSize} />
       </button>

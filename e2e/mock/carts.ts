@@ -13,7 +13,7 @@
 // - customers see only the public metadata keys (`courier`, `pickup_ready.at`, #624).
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { customerFor } from "./auth.ts";
-import { products, region, storefront } from "./fixtures.ts";
+import { products, region, saleUnitOf, storefront, type SaleUnit } from "./fixtures.ts";
 
 type Json = Record<string, unknown>;
 const LINE_UPDATE_DELAY_MS = 800;
@@ -115,7 +115,18 @@ function stockOf(variantId: string) {
   // A variant of the product with several (i = 34) has a state of its own.
   const s: { stock_state?: string; low_stock_qty?: number } = "stock_state" in v ? v : p;
   const stock = s.stock_state === "out" ? 0 : s.stock_state === "low" ? (s.low_stock_qty ?? 1) : 12;
-  return { p, v, stock };
+  return { p, v, stock, unit: saleUnitOf(p, v) };
+}
+
+/** The backend's refusal for a quantity that breaks the variant's rule, or null. */
+function saleQuantityError(unit: SaleUnit, quantity: number): string | null {
+  if (unit.sold_by !== "metre") {
+    return Number.isInteger(quantity) ? null : "The quantity must be a whole number";
+  }
+  if (quantity < unit.min) return `This item is sold by the metre: the least is ${unit.min} m`;
+  return Number.isInteger((quantity - unit.min) / unit.step)
+    ? null
+    : `This item is sold by the metre in steps of ${unit.step} m from ${unit.min} m`;
 }
 
 /** Medusa's fulfilment status for the list, from the mock's shipments. */
@@ -168,8 +179,10 @@ function tracking(o: Order) {
 
 function serialize(c: Cart) {
   const items = c.items.map((l) => {
-    const { p, v } = stockOf(l.variant_id)!;
+    const { p, v, unit: sale_unit } = stockOf(l.variant_id)!;
     const unit = v.calculated_price.calculated_amount;
+    // The per-metre and coil variants (i = 37) are told apart by name in the cart.
+    const soldAs = "sale_unit" in v ? v.options[0]?.value : undefined;
     return {
       id: l.id,
       title: "Default",
@@ -177,8 +190,9 @@ function serialize(c: Cart) {
       product_id: p.id,
       product_title: p.title,
       product_handle: p.handle,
-      variant_title: "Default",
+      variant_title: soldAs ?? "Default",
       thumbnail: p.thumbnail,
+      sale_unit,
       // Catalogue warranty (`metadata.warranty` months). Absent when the product has none.
       ...(typeof p.metadata.warranty === "number" && p.metadata.warranty > 0
         ? {
@@ -475,6 +489,8 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       if (quantity > found.stock) {
         return invalid(res, `Variant ${found.v.id} does not have the required inventory`);
       }
+      const refusal = saleQuantityError(found.unit, quantity);
+      if (refusal) return invalid(res, refusal);
       if (line) line.quantity = quantity;
       else c.items.push({ id: nextId("cali"), variant_id: found.v.id, quantity });
       json(res, 200, { cart: serialize(c) });

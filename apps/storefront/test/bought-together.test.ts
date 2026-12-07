@@ -27,6 +27,14 @@ describe("bundleItems", () => {
     expect(rows[0]).toMatchObject({ variantId: "var_b", price: 1000, path: "/b" });
   });
 
+  it("leaves out a cable with a minimum length: one tap adds one of each (issue 840)", () => {
+    const rows = bundleItems(
+      [card("reel", { perMetre: true, minQuantity: 5 }), card("patch", { perMetre: true })],
+      "self",
+    );
+    expect(rows.map((r) => r.id)).toEqual(["patch"]);
+  });
+
   it("leaves out what cannot be added as it is", () => {
     const rows = bundleItems(
       [

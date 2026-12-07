@@ -96,6 +96,32 @@ describe("toCardProduct", () => {
     expect(toCardProduct(base({ metadata: { sell_by_length: true } })).perMetre).toBe(false);
   });
 
+  it("sold by the metre per variant: the card follows the variant whose price it shows (issue 840)", () => {
+    const priced = (amount: number) => ({
+      calculated_price: { calculated_amount: amount, original_amount: amount },
+    });
+    const metre = { id: "v_m", ...priced(25), sale_unit: { sold_by: "metre", min: 5, step: 5 } };
+    const coil = { id: "v_c", ...priced(6500), sale_unit: { sold_by: "piece", min: 1, step: 1 } };
+    expect(toCardProduct(base({ variants: [coil, metre] }))).toMatchObject({
+      price: 25,
+      perMetre: true,
+      minQuantity: 5,
+      quantityStep: 5,
+      hasOptions: true,
+    });
+    // A shop that sells only coils: one piece, even if the import marked the product per metre.
+    const onlyCoil = toCardProduct(base({ variants: [coil], metadata: { unit: "m" } }));
+    expect(onlyCoil.perMetre).toBe(false);
+    expect(onlyCoil).not.toHaveProperty("minQuantity");
+    // From 1 m in steps of 1 m: nothing extra on the card, as before.
+    const plain = toCardProduct(
+      base({ variants: [{ ...metre, sale_unit: { sold_by: "metre", min: 1, step: 1 } }] }),
+    );
+    expect(plain.perMetre).toBe(true);
+    expect(plain).not.toHaveProperty("minQuantity");
+    expect(plain).not.toHaveProperty("quantityStep");
+  });
+
   it("a discontinued model is flagged, so its card offers no Notify me (issue 1015)", () => {
     const p = toCardProduct(base({ metadata: { manufacturer_discontinued: true } }));
     expect(p.discontinued).toBe(true);

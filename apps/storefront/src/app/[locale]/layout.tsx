@@ -51,6 +51,7 @@ const CART_DRAWER_KEYS = [
   "freeDeliveryRemaining",
   "freeDeliveryUnlocked",
   "increase",
+  "metreUnit",
   "quantity",
   "quantityOf",
   "removeItem",

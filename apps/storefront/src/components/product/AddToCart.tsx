@@ -31,6 +31,8 @@ export interface AddToCartLabels {
  */
 export function AddToCart({
   variantId,
+  min = 1,
+  step = 1,
   max,
   locale,
   cartHref,
@@ -39,6 +41,9 @@ export function AddToCart({
   sticky,
 }: {
   variantId: string;
+  /** Sold by the metre: the least a line can hold and what a press adds (issue 840). */
+  min?: number;
+  step?: number;
   /** Available units (quantity is capped at stock); undefined when stock is not tracked. */
   max: number | undefined;
   /** For the checkout URL after Buy now. */
@@ -80,7 +85,8 @@ export function AddToCart({
   return (
     <>
       {/* Phones (TM-03): no inline quantity or buttons; the sticky bar adds one and the cart
-          changes the quantity. The quantity field stays in the form (value 1) at every width. */}
+          changes the quantity. The quantity field stays in the form (the least the product
+          sells, usually 1) at every width. */}
       <form
         ref={form}
         id={formId}
@@ -106,6 +112,8 @@ export function AddToCart({
               label={labels.quantity}
               decreaseLabel={labels.decrease}
               increaseLabel={labels.increase}
+              min={min}
+              step={step}
               max={max ?? 99}
               size="lg"
             />

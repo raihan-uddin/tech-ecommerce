@@ -251,6 +251,55 @@ describe("form controls (#47)", () => {
     expect(onChange).toHaveBeenLastCalledWith(1);
     expect(await axeViolations(container)).toEqual([]);
   });
+  it("QuantityStepper with a step starts at min and stays on the step (issue 840)", async () => {
+    const { container } = render(
+      <QuantityStepper
+        label="Quantity in metres"
+        decreaseLabel="Decrease quantity"
+        increaseLabel="Increase quantity"
+        name="quantity"
+        min={5}
+        step={5}
+        max={18}
+      />,
+    );
+    const user = userEvent.setup();
+    const spin = screen.getByRole("spinbutton", { name: "Quantity in metres" });
+    const inc = screen.getByRole("button", { name: "Increase quantity" });
+    expect(spin).toHaveAttribute("aria-valuenow", "5");
+    expect(screen.getByRole("button", { name: "Decrease quantity" })).toBeDisabled();
+    await user.click(inc);
+    expect(spin).toHaveAttribute("aria-valuenow", "10");
+    // 18 is the cap, so the last value on the step is 15.
+    await user.click(inc);
+    expect(spin).toHaveAttribute("aria-valuenow", "15");
+    expect(spin).toHaveAttribute("aria-valuemax", "15");
+    expect(inc).toBeDisabled();
+    spin.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(container.querySelector('input[name="quantity"]')).toHaveValue("10");
+    await user.keyboard("{End}");
+    expect(spin).toHaveAttribute("aria-valuenow", "15");
+  });
+  it("QuantityStepper snaps an off-step value back onto the step", async () => {
+    render(
+      <QuantityStepper
+        label="Quantity in metres"
+        decreaseLabel="Decrease quantity"
+        increaseLabel="Increase quantity"
+        defaultValue={7}
+        min={5}
+        step={5}
+        max={999}
+      />,
+    );
+    const user = userEvent.setup();
+    const spin = screen.getByRole("spinbutton", { name: "Quantity in metres" });
+    await user.click(screen.getByRole("button", { name: "Increase quantity" }));
+    expect(spin).toHaveAttribute("aria-valuenow", "10");
+    await user.click(screen.getByRole("button", { name: "Decrease quantity" }));
+    expect(spin).toHaveAttribute("aria-valuenow", "5");
+  });
   it("QuantityStepper compact size uses 14 px icons and compact dimensions", async () => {
     const { container } = render(
       <QuantityStepper

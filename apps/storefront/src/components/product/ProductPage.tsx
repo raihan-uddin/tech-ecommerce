@@ -73,6 +73,8 @@ import { VariantProvider, VariantSelector, VariantSlot } from "./Variants.tsx";
 // Product page /{handle} (technical-seo-spec §2; T-03 198:3333, M06 30:14923 / M26 137:1542).
 // Server-rendered; only the gallery and the add-to-cart form are client components.
 
+/** The longest length one line can hold (the cart action's limit). */
+const MAX_METRES = 999;
 /** Products checked for "similar in stock" (same category). */
 const SIMILAR_POOL = 40;
 const SIMILAR_SHOWN = 5;
@@ -204,9 +206,6 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     { label: p.title, path: p.path },
   ];
   const hotline = business?.hotline;
-  const priceUnit = p.perMetre ? (
-    <span className="text-caption text-fg-secondary"> {tProduct("perMetre")}</span>
-  ) : null;
   const fees = deliveryFees(storefront?.delivery);
   const flags = demandFlags(storefront?.demand);
   // A discontinued model is not restocked, so there is nothing to notify about (issue 314).
@@ -298,6 +297,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const bundleOwn =
     !p.variants.length &&
     canAddToCart(p) &&
+    // "One of each": a cable with a minimum length is added from its own stepper instead.
+    p.minQuantity === 1 &&
     // Known stock only, as for the listed products: Medusa would refuse this line otherwise.
     (p.stock === "in_stock" || p.stock === "low_stock") &&
     p.price !== null &&
@@ -419,6 +420,19 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   // per variant, and the selector shows one (issue 849).
   const parts = (p: ProductDetail) => {
     const out = p.stock === "out_of_stock";
+    // Per variant (issue 840): a cable can have a per-metre variant and a coil.
+    const priceUnit = p.perMetre ? (
+      <span className="text-caption text-fg-secondary"> {tProduct("perMetre")}</span>
+    ) : null;
+    // The rule the cart enforces, said up front, and how the length is shipped.
+    const metreNote = p.perMetre ? (
+      <p data-testid="metre-note" className="text-caption text-fg-secondary">
+        {p.minQuantity > 1 || p.quantityStep > 1
+          ? `${t("metreRule", { min: String(p.minQuantity), step: String(p.quantityStep) })} `
+          : null}
+        {t("onePiece")}
+      </p>
+    ) : null;
     const stockLabel = out
       ? tProduct("outOfStock")
       : p.stock === "low_stock"
@@ -467,7 +481,14 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     };
     return {
       // Read out by the selector after a change: the price and the stock state.
-      summary: [p.price !== null ? formatPrice(p.price) : tProduct("callForPrice"), stockLabel]
+      summary: [
+        p.price === null
+          ? tProduct("callForPrice")
+          : p.perMetre
+            ? `${formatPrice(p.price)} ${tProduct("perMetre")}`
+            : formatPrice(p.price),
+        stockLabel,
+      ]
         .filter(Boolean)
         .join(", "),
       gallery: total ? (
@@ -602,6 +623,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   </span>
                   {priceUnit}
                 </p>
+                {metreNote}
                 {p.card || demand.request ? (
                   <p className="text-body-sm text-fg-secondary md:hidden">
                     {[
@@ -651,6 +673,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   ) : null}
                 </PriceBoxes>
                 {priceUnit}
+                {metreNote}
                 {vat ? (
                   <p className="text-caption text-fg-secondary">
                     {tCommon(vat.key, { rate: vat.rate })}
@@ -684,7 +707,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 // Another variant: the quantity starts again at 1 (its stock may be lower).
                 key={p.variantId}
                 variantId={p.variantId}
-                max={p.quantity}
+                min={p.minQuantity}
+                step={p.quantityStep}
+                max={p.quantity ?? (p.perMetre ? MAX_METRES : undefined)}
                 locale={locale}
                 sticky={sticky}
                 cartHref={href(routes.cart, locale)}
@@ -787,6 +812,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                           {s.price !== null && s.variantId ? (
                             <QuickAdd
                               variantId={s.variantId}
+                              quantity={s.minQuantity}
                               label={
                                 <>
                                   <span className="md:max-lg:hidden">{tStock("add")}</span>
@@ -1104,6 +1130,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                     <CardAdd
                       productId={s.id}
                       variantId={s.variantId}
+                      quantity={s.minQuantity}
                       label={tProduct("addToCart")}
                       shortLabel={tProduct("add")}
                       ariaLabel={tProduct("addToCartFor", { title: s.title })}

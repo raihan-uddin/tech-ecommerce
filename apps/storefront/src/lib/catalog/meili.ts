@@ -28,6 +28,9 @@ export interface IndexDoc {
   seo_noindex?: boolean;
   /** Missing in documents indexed before the field existed: no unit until the next reindex. */
   per_metre?: boolean;
+  /** The least the card's variant sells and its step (issue 840). Missing: 1. */
+  min_quantity?: number;
+  quantity_step?: number;
   /** Warranty in months; missing or null (none, or indexed before the field): no warranty text. */
   warranty_months?: number | null;
   /** The card's spec lines, ready to show. Missing before the next reindex: no spec lines. */
@@ -57,6 +60,8 @@ const FIELDS = [
   "stock_state",
   "seo_noindex",
   "per_metre",
+  "min_quantity",
+  "quantity_step",
   "warranty_months",
   "key_specs",
   "variant_id",
@@ -212,6 +217,8 @@ export function hitToCard(d: IndexDoc): CardProduct {
     specs: Array.isArray(d.key_specs) ? d.key_specs.slice(0, 3) : [],
     noindex: d.seo_noindex === true,
     perMetre: d.per_metre === true,
+    ...(Number(d.min_quantity) > 1 ? { minQuantity: Number(d.min_quantity) } : {}),
+    ...(Number(d.quantity_step) > 1 ? { quantityStep: Number(d.quantity_step) } : {}),
     ...(Number(d.warranty_months) > 0 ? { warranty: true } : {}),
     featured: false,
     ...(d.discontinued === true ? { discontinued: true } : {}),

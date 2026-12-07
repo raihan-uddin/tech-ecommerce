@@ -1,4 +1,5 @@
 import type { StockState } from "@technova/ui";
+import { saleRule, type SaleUnitRecord } from "./sale-unit.ts";
 
 /** The product fields the storefront reads from the Store API (see lib/data/products.ts). */
 export interface ProductRecord {
@@ -27,6 +28,8 @@ export interface ProductRecord {
         } | null;
         /** pricing_extras link (issue 301): call for price hides the price and Add to cart. */
         price_info?: { call_for_price?: boolean | null } | null;
+        /** Added by the backend to every variant (issue 840). */
+        sale_unit?: SaleUnitRecord | null;
       }[]
     | null;
 }
@@ -54,8 +57,15 @@ export interface CardProduct {
   specs: string[];
   /** `metadata.seo_noindex`: kept out of indexable lists such as home Featured. */
   noindex: boolean;
-  /** Sold by the metre (`metadata.unit = "m"`): the price is per metre, as on the product page. */
+  /**
+   * The variant whose price the card shows is sold by the metre (issue 840): the price is per
+   * metre, as on the product page.
+   */
   perMetre: boolean;
+  /** The least that variant sells (metres), only when above 1: one-tap Add adds this much. */
+  minQuantity?: number;
+  /** What the quantity stepper adds per press, only when above 1. */
+  quantityStep?: number;
   /** Has a warranty (`metadata.warranty` months > 0): the card says "In stock · official warranty". */
   warranty?: boolean;
   /** `metadata.featured`: picked for home Featured in admin. */
@@ -124,13 +134,14 @@ export function indexableLocales<L extends string>(noindex: boolean, locales: re
 export function toCardProduct(p: ProductRecord): CardProduct {
   const variants = p.variants ?? [];
   const priced = variants
-    .map((v) => v.calculated_price)
-    .filter(
-      (c): c is { calculated_amount: number; original_amount?: number | null } =>
-        typeof c?.calculated_amount === "number",
-    )
-    .sort((a, b) => a.calculated_amount - b.calculated_amount);
-  const cheapest = priced[0];
+    .filter((v) => typeof v.calculated_price?.calculated_amount === "number")
+    .sort(
+      (a, b) => a.calculated_price!.calculated_amount! - b.calculated_price!.calculated_amount!,
+    );
+  const cheapest = priced[0]?.calculated_price as
+    { calculated_amount: number; original_amount?: number | null } | undefined;
+  // The unit of the variant whose price the card shows; without any price, the first variant.
+  const rule = saleRule((priced[0] ?? variants[0])?.sale_unit, p.metadata);
   const { stock, quantity } = productStock(p);
   const meta = p.metadata ?? {};
   const keySpecs = meta.key_specs;
@@ -159,7 +170,9 @@ export function toCardProduct(p: ProductRecord): CardProduct {
     ...(quantity !== undefined ? { quantity } : {}),
     specs,
     noindex: meta.seo_noindex === true,
-    perMetre: meta.unit === "m",
+    perMetre: rule.perMetre,
+    ...(rule.min > 1 ? { minQuantity: rule.min } : {}),
+    ...(rule.step > 1 ? { quantityStep: rule.step } : {}),
     ...(Number(meta.warranty) > 0 ? { warranty: true } : {}),
     featured: meta.featured === true,
     ...(meta.manufacturer_discontinued === true ? { discontinued: true } : {}),

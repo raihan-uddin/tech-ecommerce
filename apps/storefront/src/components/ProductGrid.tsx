@@ -112,6 +112,7 @@ function ProductItem({
               <CardAdd
                 productId={p.id}
                 variantId={p.variantId}
+                quantity={p.minQuantity}
                 label={t("addToCart")}
                 shortLabel={t("add")}
                 ariaLabel={t("addToCartFor", { title: p.title })}
@@ -198,6 +199,8 @@ function ProductItem({
                     ? { variantId: p.variantId }
                     : {}),
                   ...(p.quantity !== undefined ? { max: p.quantity } : {}),
+                  ...(p.minQuantity ? { min: p.minQuantity } : {}),
+                  ...(p.quantityStep ? { step: p.quantityStep } : {}),
                   ...(buyable && p.hasOptions ? { hasOptions: true } : {}),
                 }}
                 labels={{

@@ -8,7 +8,8 @@
     "./settings": "./src/settings.ts",
     "./stock-count": "./src/stock-count.ts",
     "./content": "./src/content.ts",
-    "./content-rules": "./src/content-rules.ts"
+    "./content-rules": "./src/content-rules.ts",
+    "./sale-unit": "./src/sale-unit.ts"
   },
   "scripts": {
     "build": "node scripts/build.ts",

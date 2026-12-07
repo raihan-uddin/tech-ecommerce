@@ -204,6 +204,9 @@ describe("toProductDetail with several variants", () => {
         price: 2850,
         card: 2990,
         stock: "out_of_stock",
+        perMetre: false,
+        minQuantity: 1,
+        quantityStep: 1,
         images: ["https://media.shop.test/a.webp", "https://media.shop.test/b.webp"],
       },
       {
@@ -215,9 +218,37 @@ describe("toProductDetail with several variants", () => {
         compareAt: 3400,
         stock: "low_stock",
         quantity: 2,
+        perMetre: false,
+        minQuantity: 1,
+        quantityStep: 1,
         images: ["https://media.shop.test/4mm.webp"],
       },
     ]);
+  });
+
+  it("each variant is sold its own way: by the metre or as a coil (issue 840)", () => {
+    const r = record();
+    const [metre, coil] = r.variants!;
+    const p = toProductDetail(
+      {
+        ...r,
+        variants: [
+          { ...metre!, sale_unit: { sold_by: "metre", min: 5, step: 5 } },
+          { ...coil!, sale_unit: { sold_by: "piece", min: 1, step: 1 } },
+        ],
+      },
+      "en",
+    );
+    expect(p.variants[0]).toMatchObject({ perMetre: true, minQuantity: 5, quantityStep: 5 });
+    expect(p.variants[1]).toMatchObject({ perMetre: false, minQuantity: 1, quantityStep: 1 });
+    // Switching: the page follows the chosen variant, both ways.
+    const asCoil = withVariant(withVariant(p, p.variants[0]!), p.variants[1]!);
+    expect(asCoil).toMatchObject({ perMetre: false, minQuantity: 1, quantityStep: 1 });
+    expect(withVariant(asCoil, p.variants[0]!)).toMatchObject({
+      perMetre: true,
+      minQuantity: 5,
+      quantityStep: 5,
+    });
   });
 
   it("withVariant: the variant's fields replace the product's, none left over from another", () => {

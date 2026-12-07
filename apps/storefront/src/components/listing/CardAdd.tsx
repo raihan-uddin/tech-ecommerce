@@ -6,7 +6,7 @@ import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 /**
- * The product card's Add to Cart (quantity 1; 2:256, "Add" on phones 198:10605). A plain form
+ * The product card's Add to Cart (the least the product sells, usually 1; 2:256, "Add" on phones 198:10605). A plain form
  * posting to the server action, so it works by tap, click and keyboard; the cart drawer opens
  * after the add. Cards from the search index have no variant id: the action finds the product's
  * variant from `productId`. Needs the "cart" messages in a NextIntlClientProvider.
@@ -14,6 +14,7 @@ import { CartDrawer } from "../cart/CartDrawer.tsx";
 export function CardAdd({
   productId,
   variantId,
+  quantity = 1,
   label,
   shortLabel,
   ariaLabel,
@@ -22,6 +23,8 @@ export function CardAdd({
 }: {
   productId: string;
   variantId?: string | undefined;
+  /** The least the product sells: 1, or the minimum length of a cable sold by the metre. */
+  quantity?: number | undefined;
   /** "Add to Cart" (from md up). */
   label: string;
   /** "Add" (phones). */
@@ -45,7 +48,7 @@ export function CardAdd({
       ) : (
         <input type="hidden" name="product_id" value={productId} />
       )}
-      <input type="hidden" name="quantity" value="1" />
+      <input type="hidden" name="quantity" value={quantity} />
       <Button
         type="submit"
         block

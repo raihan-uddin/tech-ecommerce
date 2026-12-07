@@ -243,6 +243,8 @@ export function CartDrawerHost({ freeOver = null }: { freeOver?: number | null }
                     <CartLineControls
                       lineId={i.id}
                       quantity={i.quantity}
+                      min={i.minQuantity}
+                      step={i.quantityStep}
                       size="compact"
                       showRemove={false}
                       onCart={onCart}
@@ -253,6 +255,7 @@ export function CartDrawerHost({ freeOver = null }: { freeOver?: number | null }
                         remove: t("removeItem", { title: i.title }),
                         error: t("error"),
                         stock: t("stock"),
+                        ...(i.perMetre ? { unit: t("metreUnit") } : {}),
                       }}
                     />
                     <span className="text-body font-semibold tabular-nums text-fg-primary">

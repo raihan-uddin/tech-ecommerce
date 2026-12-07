@@ -4,10 +4,12 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
  * Order metadata keys a customer may see in Store API responses. Staff notes (`cod_call`) and
  * anything added later stay private by default: every other `metadata` key is removed.
  * `courier` is the courier name on a fulfilment (tracking); `pickup_ready` keeps only `at`, so no
- * staff id or email leaves the API.
+ * staff id or email leaves the API; `sale_unit` is how an order line was sold (metre or piece).
  */
 const PUBLIC_METADATA: Record<string, (v: unknown) => unknown> = {
   courier: (v) => v,
+  // On an order line (issue 840): the unit it was sold in. The same facts the shop shows.
+  sale_unit: (v) => v,
   pickup_ready: (v) =>
     v && typeof v === "object" && "at" in v ? { at: (v as { at: unknown }).at } : null,
 };

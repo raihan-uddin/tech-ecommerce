@@ -1,4 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
@@ -349,6 +350,50 @@ medusaIntegrationTestRunner({
         // Levels are not duplicated by re-runs.
         const levels = await container.resolve(Modules.INVENTORY).listInventoryLevels({});
         expect(levels).toHaveLength(3);
+      });
+
+      it("issue 840: a variant whose Sold by staff set keeps its price and call for price", async () => {
+        const container = getContainer();
+        await importCatalogue(container, { categories, products: fixture });
+        const rows = await productRows(container);
+        const coil = rows.get("1")!.variants[0]!.id;
+        const plain = rows.get("2")!.variants[0]!.id;
+        // Staff turn product 1's variant into a coil at their own price.
+        await updateProductVariantsWorkflow(container).run({
+          input: {
+            selector: { id: coil },
+            update: {
+              metadata: { sold_by: "piece", metre_min: 1, metre_step: 1 },
+              prices: [{ currency_code: "bdt", amount: 15000 }],
+            },
+          },
+        });
+        const changed = fixture.map((p) => ({
+          ...p,
+          call_for_price: true,
+          prices: { ...p.prices, cash: 35 },
+        }));
+        const dry = await importCatalogue(
+          container,
+          { categories, products: changed },
+          { dryRun: true },
+        );
+        expect(dry.rows.find((r) => r.erp_id === 1)!.notes).toBe("kept: staff sale unit");
+
+        const again = await importCatalogue(container, { categories, products: changed });
+        expect(again.rows.find((r) => r.erp_id === 1)).toMatchObject({
+          action: "update",
+          notes: "kept: staff sale unit",
+        });
+        const after = await productRows(container);
+        expect(after.get("1")!.variants[0]!.prices.map((p) => p.amount)).toEqual([15000]);
+        // A variant staff have not configured is refreshed as before.
+        expect(after.get("2")!.variants[0]!.prices.map((p) => p.amount)).toEqual([35]);
+        const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+        const flag = async (variant_id: string) =>
+          (await pricing.listVariantPriceInfos({ variant_id }))[0]!.call_for_price;
+        expect(await flag(coil)).toBe(false);
+        expect(await flag(plain)).toBe(true);
       });
 
       it("re-import with no cash price removes the price: no calculated price, add-to-cart fails", async () => {

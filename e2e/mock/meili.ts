@@ -3,7 +3,7 @@
 // q, page/hitsPerPage, sort, filter strings `<field> = <value>`, `<field> IN [<values>]` and
 // `<field> >= <n>` / `<field> <= <n>`, facets → facetDistribution (+ facetStats for numbers). Start the storefront with MEILISEARCH_HOST=<mock url> and any
 // MEILISEARCH_SEARCH_KEY to use it; without them the storefront uses the Store API fallback.
-import { categories, products } from "./fixtures.ts";
+import { categories, products, saleUnitOf } from "./fixtures.ts";
 
 type Doc = Record<string, unknown> & { attrs: Record<string, unknown> };
 
@@ -27,6 +27,7 @@ const RANK = { in: 0, low: 1, out: 2 } as const;
 export const docs: Doc[] = products.map((p) => {
   const v = p.variants[0]!;
   const callForPrice = v.price_info.call_for_price;
+  const unit = saleUnitOf(p, v);
   // Mirrors the Store API fixture: a product without stock_state (i = 10) has none here either.
   const state = (p as { stock_state?: keyof typeof RANK }).stock_state;
   const attrs: Record<string, unknown> = {};
@@ -54,7 +55,10 @@ export const docs: Doc[] = products.map((p) => {
     in_stock: state !== "out",
     stock_rank: RANK[state ?? "in"],
     seo_noindex: p.metadata.seo_noindex === true,
-    per_metre: (p.metadata as { unit?: string }).unit === "m",
+    // The card's variant is the cheapest: the first one in the fixtures.
+    per_metre: unit.sold_by === "metre",
+    min_quantity: unit.min,
+    quantity_step: unit.step,
     discontinued:
       (p.metadata as { manufacturer_discontinued?: boolean }).manufacturer_discontinued === true,
     // As the backend builds them (lib/search/documents.ts): up to 3 "Label: value" lines, the

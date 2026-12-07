@@ -30,7 +30,8 @@ const SYSTEM_IMPORT = {
  *
  * Idempotent per `product.external_id` (= ERP id): a second run creates nothing. Existing
  * products only get price (removed when the file has none), cost and call-for-price refreshed
- * (pre-launch refresh, #67), and a draft is promoted to published only while its status is still
+ * (pre-launch refresh, #67; never the price or call-for-price of a variant whose "Sold by" staff
+ * have set, issue 840: its price is theirs, e.g. a coil), and a draft is promoted to published only while its status is still
  * the one the loader set (`metadata.import_status`); names, copy, handles and any status staff
  * changed are left alone. Stock is NOT imported from
  * the ERP (untrusted, HANDOFF §5): each variant gets a level of 0 at the showroom until the
@@ -454,10 +455,21 @@ export async function importCatalogue(
   // 5. Refresh products that already existed: price (removed when the file has none), draft →
   //    published promotion while staff have not changed the status, non-public metadata cleanup.
   const updates = toImport.filter((p) => !creates.includes(p));
+  // Variants whose "Sold by" staff have set (issue 840): their price may now be a coil's, so
+  // the ERP's per-length price and its call-for-price flag are no longer written to them.
+  const staffUnit = new Set<string>();
   for (const batch of chunks(updates)) {
     const { data } = await query.graph({
       entity: "product",
-      fields: ["id", "status", "thumbnail", "metadata", "variants.id", "variants.prices.*"],
+      fields: [
+        "id",
+        "status",
+        "thumbnail",
+        "metadata",
+        "variants.id",
+        "variants.metadata",
+        "variants.prices.*",
+      ],
       filters: { id: batch.map((p) => existing.get(p.external_id)!.id) },
     });
     type Current = {
@@ -465,7 +477,11 @@ export async function importCatalogue(
       status: ProductStatus;
       thumbnail: string | null;
       metadata: Record<string, unknown> | null;
-      variants: { id: string; prices?: { amount: number; currency_code: string }[] }[];
+      variants: {
+        id: string;
+        metadata?: Record<string, unknown> | null;
+        prices?: { amount: number; currency_code: string }[];
+      }[];
     };
     const byId = new Map((data as unknown as Current[]).map((d) => [d.id, d]));
     for (const p of batch) {
@@ -476,7 +492,11 @@ export async function importCatalogue(
       const metadata = current.metadata ?? {};
       const notes: string[] = [];
 
-      if (price !== p.prices.cash) {
+      const kept = typeof variant?.metadata?.sold_by === "string";
+      if (kept) {
+        staffUnit.add(variantId);
+        notes.push("kept: staff sale unit");
+      } else if (price !== p.prices.cash) {
         notes.push(`price ${price ?? "none"} → ${p.prices.cash ?? "none"}`);
         if (!dryRun) {
           await updateProductVariantsWorkflow(container).run({
@@ -684,7 +704,7 @@ export async function importCatalogue(
     const newInfos = batch.filter((x) => !infoBy.has(x.variantId));
     const changedInfos = batch.filter((x) => {
       const i = infoBy.get(x.variantId);
-      return i && i.call_for_price !== x.p.call_for_price;
+      return i && i.call_for_price !== x.p.call_for_price && !staffUnit.has(x.variantId);
     });
     if (newInfos.length) {
       await pricing.createVariantPriceInfos(
