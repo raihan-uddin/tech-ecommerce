@@ -13,14 +13,15 @@
 - **#1093 import overrides (issue 840):** `overrides.csv` gains `call_for_price` and `name`. Six cables are held at call for price (ERP ids 407, 905, 1179, 1213, 1398, 1452: per-length ERP prices on whole items). `name` applies only when the loader first creates a product; on an installed store, rename in admin (the slug 301 applies there).
 - **#1094 account Stock Alerts and Quotations (issue 925):** `/account/alerts` lists the customer's Notify-me sign-ups with cancel and a sidebar badge; `/account/quotations` lists their requests and statuses. New store routes `GET /store/demand/alerts`, `DELETE /store/demand/alerts/:id` and `GET /store/demand/requests` are scoped by the session `customer_id` only; guest sign-ups are never matched by email (emails are unverified). Wishlist, Saved Packages, Reward Points and Warranty are left out.
 
-**Open PRs at the end of 7 Dec:**
-- **#1096 product video in privacy mode:** CSP `frame-src https://www.youtube-nocookie.com` (was `'none'`; the CSP must not grow beyond this one host); a click-to-load facade, so nothing from YouTube loads before the tap; plays in the photo viewer. The reviewer passed it; merge when CI is green.
-- **#1097 cable sale units (issue 840):** a per-variant "Sold by: metre | piece" with min and step, set in admin (audited `variant.sale_unit.update`), enforced by cart hooks; the unit is saved on order lines; the import no longer refreshes the price or call for price of a staff-configured variant. Merge when CI is green.
-- **#1091 price list Figma match (Grok, issue 1075):** the reviewer passed it after fixes; the fix list was sent back to Grok. It needs the owner's OK to merge.
+**Merged later on 7 Dec (lead review, green CI):**
+- **#1096 product video in privacy mode:** CSP `frame-src https://www.youtube-nocookie.com` (was `'none'`; the CSP must not grow beyond this one host); a click-to-load facade, so nothing from YouTube loads before the tap; plays in a dialog.
+- **#1097 cable sale units (issue 840):** a per-variant "Sold by: metre | piece" with min and step, set in admin (audited `variant.sale_unit.update`), enforced by cart hooks (create, add, update, complete); the unit is saved on order lines (`orderCreated` hook); the import no longer refreshes the price or call for price of a staff-configured variant.
+- **#1091 price list Figma match (Grok, issue 1075):** owner OK'd the merge. The lead added explicit table roles (`role="table|row|cell|…"`), because the phone (flex) and tablet (grid) rows change `display`, which drops table semantics in WebKit; same pattern as `/account/quotations`.
+- **#1099 launch quality gate dry run (issue 102):** results in `docs/qa/launch-gate-dry-run-2026-12-07.md`; checkout meta description and header tap targets fixed. Mobile LCP over 2.5 s everywhere is #1098 (consent banner is the LCP element; Bangla font not preloaded). Issue 102 stays open for the production-hardware run.
 
 **Flash deals, staff steps (after deploy):** Medusa admin → Price lists → Create, type Sale, start and end dates → add products and deal prices → Active → in the "Flash deal" card switch on "Show as flash deal", optionally a quantity per product → Save. Only a list for every shopper (no customer groups) can be a flash deal. When the quantity is ordered, that product's deal price is removed (audited `price_list.flash_deal.sold_out`) and kept in the list's metadata; raising the quantity, unmarking the list or cancelling orders restores it (`…restored`). Removal and restore take the Redis lock `flash-sold-out:<list id>`, so the server and the worker can't clash. Known limit: a cart priced just before the last unit can still check out at the deal price. Contract: `docs/architecture/modules-and-apis.md` §1.2b.
 
-**Cable sale units, staff steps (once #1097 merges):** keep the imported variant as the per-metre one (its ERP price is a per-length price), set Sold by = Metre with a minimum and step, and add the coil or box as a NEW variant with Sold by = Piece and the coil price. When the owner says a cable's unit is set, a developer removes its `call_for_price` row from `clients/tmebd/import/overrides.csv` in a PR; otherwise the next import puts it back to call for price.
+**Cable sale units, staff steps (after deploy):** keep the imported variant as the per-metre one (its ERP price is a per-length price), set Sold by = Metre with a minimum and step, and add the coil or box as a NEW variant with Sold by = Piece and the coil price. When the owner says a cable's unit is set, a developer removes its `call_for_price` row from `clients/tmebd/import/overrides.csv` in a PR; otherwise the next import puts it back to call for price.
 
 **Owner decisions, 7 Dec:**
 - **Flash deals (issue 1073):** a Medusa sale price list marked as a flash deal; staff-entered quantities; claimed = units ordered since the start (draft and cancelled orders excluded; returns still count); **the quantity is a cap**; COD orders count at order time and are released when staff cancel (the marketplace standard); a `/deals` page, indexable only while a deal is live; built before launch. Phones show no claimed bar (TM-01 draws none).
@@ -32,13 +33,14 @@
 - **Questions to the owner:** ask decisions as small multiple-choice sets based on standard practice, recommended option first.
 
 **After deploy, in addition to §0-pm:**
-1. `import:catalogue`, then `search:reindex` (the six cables become call for price; search documents gain `min_quantity` and `quantity_step` once #1097 is in).
+1. `import:catalogue`, then `search:reindex` (the six cables become call for price; search documents gain `min_quantity` and `quantity_step`).
 2. Revalidate the storefront, or wait 10 minutes.
 3. Check by hand on staging: the flash deal admin card (including its warning toast), the sale-unit widget, the real YouTube player on iOS Safari.
 
 **Follow-ups filed or open:**
 - #1095: a signed-in Notify me is dropped when an active guest alert with the same email exists (needs a per-customer unique key).
-- Privacy policy: TMEBD's (and Arvex's) third-party section lists only Google Analytics; playing a product video contacts YouTube (Google). The client must add a line.
+- #1101 (launch milestone): the privacy policy's third-party list names only Google Analytics; playing a product video contacts YouTube (Google). Proposed EN/BN line is on the issue; TMEBD's page is `approved`, so the shop OKs the wording first. Arvex gets it with its content pages (#818).
+- #1097 follow-up: a shopper can send `metadata.sale_unit` on a cart line; the order hook overwrites it with the real unit, so it only matters if that write fails (display only, never the quantity rule).
 - #858: native Bangla check now also covers the delivery card, FBT, the video strings, flash deals (storefront and widget), account alerts and quotations, and the sale-unit captions.
 - Issues 906 and 907 stay open: their acceptance criteria want measured Figma values at 1440/834/390 (the PRs had screenshots), and 907 also lists 360° (no data). A brief for this measurement pass, with WhatsApp issue 1071, was written for Grok.
 - Staff order paths (order edits, draft orders, exchanges, claims) don't enforce the sale unit (#1097 "left open").
@@ -46,7 +48,7 @@
 
 **Agents, lessons of 7 Dec:** several agents shared the scratchpad and used generic `mock.pid`/`sf.pid` files; one agent's cleanup killed another's servers mid-run. Every brief now says: pid and log files go in a private scratchpad subfolder, and stop only a PID that `lsof` shows listening on your own ports. Secret gists (the brief's evidence screenshots) trip the "public data-sharing" monitor; they are secret, not public. Port map used on 7 Dec: 3195/9195 (lead), 3205/9205 (Grok), 3215, 3225, 3235, 3245, 3255, 3265 (agents).
 
-**Open questions for the owner:** sign-in options (#920); keep the cart cross-sell row on phones; a showroom photo for hero B; real names and units for the six cables; whether to merge Grok's #1091 once green.
+**Open questions for the owner:** sign-in options (#920); keep the cart cross-sell row on phones; a showroom photo for hero B; real names and units for the six cables; the YouTube line for the privacy policy (#1101).
 
 ## 0-night. Update, 6 Dec 2026 (night)
 
