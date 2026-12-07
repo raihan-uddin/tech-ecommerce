@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { requestName, waitingCount, type OwnAlert, type OwnRequest } from "../src/lib/own-demand.ts";
+import {
+  requestName,
+  waitingCount,
+  type OwnAlert,
+  type OwnRequest,
+} from "../src/lib/own-demand.ts";
 
 const alert = (status: OwnAlert["status"]): OwnAlert => ({
   id: status,

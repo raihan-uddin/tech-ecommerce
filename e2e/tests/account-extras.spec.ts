@@ -36,8 +36,11 @@ async function ask(request: APIRequestContext, token: string, data: Record<strin
 }
 
 const own = async (request: APIRequestContext, token: string, kind: "alerts" | "requests") =>
-  ((await (await request.get(`${MOCK}/store/demand/${kind}`, { headers: as(token) })).json()) as
-    Record<string, Row[]>)[kind]!;
+  (
+    (await (
+      await request.get(`${MOCK}/store/demand/${kind}`, { headers: as(token) })
+    ).json()) as Record<string, Row[]>
+  )[kind]!;
 
 /** What staff or the stock event does (mock test hook). */
 const setStatus = (request: APIRequestContext, id: string, status: string) =>
@@ -52,9 +55,9 @@ async function signIn(page: Page, phone: string, next: string, bn = false) {
 }
 
 const noOverflow = async (page: Page) =>
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-  ).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
 
 test("stock alerts: signed out goes to login and back; a new customer sees the empty state", async ({
   page,
@@ -101,19 +104,20 @@ test("stock alerts: own alerts with their state, the menu badge, and cancelling 
   const main = page.locator("main");
   const menu = main.getByRole("navigation", { name: "Account menu" });
   await expect(menu.getByRole("link", { name: /Stock Alerts/ })).toContainText("2");
-  await expect(menu.getByRole("link", { name: /Stock Alerts/ })).toContainText(
-    "2 alerts waiting",
-  );
+  await expect(menu.getByRole("link", { name: /Stock Alerts/ })).toContainText("2 alerts waiting");
   if (isMobile) await menu.getByRole("link", { name: /Stock Alerts/ }).click();
   await page.waitForURL((u) => u.pathname === "/account/alerts");
 
   const rows = main.getByTestId("alert-row");
   await expect(rows).toHaveCount(3);
-  await expect(rows.getByTestId("alert-status")).toHaveText([
-    "Waiting",
-    /^Back in stock · emailed \d{1,2} \w+ \d{4}$/,
-    "Waiting",
-  ]);
+  const states = rows.getByTestId("alert-status");
+  await expect(states).toHaveText(["Waiting", /Back in stock/, "Waiting"]);
+  // Phones show the short pill (M24); the date of the email shows from tablets up.
+  await expect(states.nth(1).getByText(/^Back in stock · emailed \w+ \d{1,2}, \d{4}$/)).toBeVisible(
+    {
+      visible: !isMobile,
+    },
+  );
   await expect(rows.last().getByRole("link")).toHaveAttribute("href", SOLD_OUT.path);
   // Only a waiting alert can be cancelled.
   await expect(rows.nth(1).getByRole("button")).toHaveCount(0);
@@ -144,6 +148,7 @@ test("stock alerts: Notify me on a product page while signed in shows up in the 
   await newCustomer(request, phone);
   await signIn(page, phone, "/account");
   await page.goto(SOLD_OUT.path);
+  await page.getByRole("button", { name: "Notify me when available" }).first().click();
   const form = page.getByRole("form", { name: "Get an email when it's back" }).first();
   await form.getByRole("textbox", { name: /email/i }).fill("karim@example.test");
   await form.getByRole("button", { name: "Notify me" }).click();

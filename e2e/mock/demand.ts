@@ -24,7 +24,9 @@ function productOf(variantId: unknown) {
   return p ? { title: p.title, handle: p.handle, thumbnail: p.thumbnail ?? null } : null;
 }
 
-const view = ({ customer: _customer, ...row }: Row) => row;
+/** The row without its owner: what the API returns. */
+const view = (row: Row) =>
+  Object.fromEntries(Object.entries(row).filter(([k]) => k !== "customer"));
 
 /** A valid demand form POST: kept when the sender is signed in (guests leave nothing to list). */
 export function recordDemand(req: IncomingMessage, path: string, body: Json): void {
@@ -33,8 +35,7 @@ export function recordDemand(req: IncomingMessage, path: string, body: Json): vo
   const base = { customer, created_at: new Date().toISOString() };
   if (path === "/store/demand/alerts") {
     const waiting = alerts.some(
-      (a) =>
-        a.customer === customer && a.variant_id === body.variant_id && a.status === "active",
+      (a) => a.customer === customer && a.variant_id === body.variant_id && a.status === "active",
     );
     if (waiting) return;
     alerts.unshift({

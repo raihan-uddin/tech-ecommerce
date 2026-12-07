@@ -73,7 +73,7 @@ export default async function QuotationsPage({ params }: Props) {
           <table className="w-full text-left text-body text-fg-primary max-md:block">
             <thead className="bg-surface-page text-caption font-semibold text-fg-secondary max-md:sr-only">
               <tr>
-                <th scope="col" className="w-37.5 py-3 pr-3 pl-5 font-semibold">
+                <th scope="col" className="w-44 py-3 pr-3 pl-5 font-semibold">
                   {t("quoteDate")}
                 </th>
                 <th scope="col" className="px-3 py-3 font-semibold">
@@ -96,7 +96,7 @@ export default async function QuotationsPage({ params }: Props) {
                     data-testid="quote-row"
                     className="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:p-4"
                   >
-                    <td className="py-3.5 pr-3 pl-5 font-semibold tabular-nums max-md:order-2 max-md:p-0 max-md:text-caption max-md:font-normal max-md:text-fg-secondary">
+                    <td className="py-3.5 pr-3 pl-5 font-semibold whitespace-nowrap tabular-nums max-md:order-2 max-md:p-0 max-md:text-caption max-md:font-normal max-md:text-fg-secondary">
                       {formatDate(r.created_at, locale)}
                     </td>
                     <td className="px-3 py-3.5 max-md:order-1 max-md:w-full max-md:p-0 max-md:font-semibold">

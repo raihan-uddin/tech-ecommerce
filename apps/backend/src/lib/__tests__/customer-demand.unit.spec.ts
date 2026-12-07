@@ -50,7 +50,8 @@ describe("customer demand views (issue 925)", () => {
       created_at: "2026-12-01T00:00:00Z",
       product: null,
     });
-    expect(ownRequestView({ ...row, product_id: null, product_text: "64-port switch" }, products))
-      .toMatchObject({ product_text: "64-port switch", product: null });
+    expect(
+      ownRequestView({ ...row, product_id: null, product_text: "64-port switch" }, products),
+    ).toMatchObject({ product_text: "64-port switch", product: null });
   });
 });

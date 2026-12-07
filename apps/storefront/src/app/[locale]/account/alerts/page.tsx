@@ -1,4 +1,4 @@
-import { Badge, cx, EmptyState, formatDate } from "@technova/ui";
+import { cx, EmptyState, formatDate } from "@technova/ui";
 import { IconBell, IconTrash } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -56,7 +56,13 @@ export default async function AlertsPage({ params }: Props) {
                 data-testid="alert-row"
                 className="flex items-center gap-4 rounded-card border border-line-default bg-surface-card p-4 max-md:gap-2.5 max-md:p-3.5"
               >
-                <CartThumb src={a.product?.thumbnail ?? undefined} size={56} card />
+                {/* 56 on desktop (F-31), 52 on phones (M24). */}
+                <CartThumb
+                  src={a.product?.thumbnail ?? undefined}
+                  size={56}
+                  card
+                  className="max-md:size-13"
+                />
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     {a.product ? (
@@ -72,24 +78,34 @@ export default async function AlertsPage({ params }: Props) {
                     ) : (
                       <span className="text-body font-semibold text-fg-secondary">{name}</span>
                     )}
-                    <Badge className="max-md:hidden">{t("alertKind")}</Badge>
+                    <span className="rounded-badge bg-brand-primary-soft px-2 py-0.75 text-caption font-semibold text-brand-primary-text max-md:hidden">
+                      {t("alertKind")}
+                    </span>
                   </p>
                   <p className="text-caption text-fg-secondary">{t("alertNote")}</p>
                 </div>
                 <p
                   data-testid="alert-status"
                   className={cx(
-                    "shrink-0 text-body font-medium max-md:max-w-32 max-md:rounded-full max-md:px-2.5 max-md:py-1 max-md:text-center max-md:text-caption max-md:font-semibold",
+                    "shrink-0 text-body font-medium max-md:max-w-32 max-md:rounded-full max-md:px-2.5 max-md:py-1.25 max-md:text-center max-md:text-micro max-md:font-semibold",
                     waiting
                       ? "text-fg-secondary max-md:bg-surface-page"
                       : "text-status-success-text max-md:bg-status-success-soft",
                   )}
                 >
-                  {waiting
-                    ? t("alertWaiting")
-                    : a.status === "notified" && a.notified_at
-                      ? t("alertEmailed", { date: formatDate(a.notified_at, locale) })
-                      : t("alertBack")}
+                  {waiting ? (
+                    t("alertWaiting")
+                  ) : a.status === "notified" && a.notified_at ? (
+                    <>
+                      {/* The phone pill (M24) stays one line: the date shows from tablets up. */}
+                      <span className="md:hidden">{t("alertBack")}</span>
+                      <span className="max-md:hidden">
+                        {t("alertEmailed", { date: formatDate(a.notified_at, locale) })}
+                      </span>
+                    </>
+                  ) : (
+                    t("alertBack")
+                  )}
                 </p>
                 {waiting ? (
                   <form action={cancelAlert} className="-m-3 shrink-0">
