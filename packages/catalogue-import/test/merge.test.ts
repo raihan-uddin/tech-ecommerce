@@ -238,7 +238,9 @@ describe("merge precedence (#62)", () => {
       research: [research({ confidence: "low", name: "Guess", brand: "Uniview", category: "NVR" })],
     });
     expect(m).toMatchObject({
-      name: "DAHUA DH-IPC-HFW1230S 2MP BULLET",
+      // The ERP name in the shop's pattern (issue 765); the raw one stays in erp_name.
+      name: "Dahua DH-IPC-HFW1230S 2MP Bullet",
+      erp_name: "DAHUA DH-IPC-HFW1230S 2MP BULLET",
       brand: { name: "Dahua", source: "erp_alias" },
       category: { handle: "cctv-camera", source: "erp_map" },
       status: "draft",
@@ -257,7 +259,8 @@ describe("merge precedence (#62)", () => {
       ],
     });
     expect(m).toMatchObject({
-      name: "CAMERA STAND",
+      name: "Camera Stand",
+      erp_name: "CAMERA STAND",
       brand: null,
       brand_status: "unknown",
       model_number: null,
@@ -466,5 +469,27 @@ describe("report", () => {
     for (const secret of ["98765", "87654", "4321", "2026-12-03"]) expect(md).not.toContain(secret);
     expect(md).toContain("| Active ERP products (excluding service items) | 1 |");
     expect(renderReport(s, merged, categories, folders)).toBe(md);
+  });
+});
+
+describe("ERP names in the shop's pattern (issue 765)", () => {
+  const typed = { ...policy, nameTypes: { "cctv-camera": "Camera" } };
+
+  it("a bare model code gets the brand first and its category's type", () => {
+    const [m] = run({
+      products: [snap({ model_name: "DH-HAC-HDW1200RP", code: "DH-HAC-HDW1200RP" })],
+      policy: typed,
+    });
+    expect(m).toMatchObject({
+      name: "Dahua DH-HAC-HDW1200RP Camera",
+      erp_name: "DH-HAC-HDW1200RP",
+    });
+  });
+
+  it("a name that already says what it is gets no type; research names are not touched", () => {
+    const [plain] = run({ policy: typed });
+    expect(plain!.name).toBe("Dahua DH-IPC-HFW1230S 2MP Bullet");
+    const [researched] = run({ research: [research()], policy: typed });
+    expect(researched!.name).toBe(research().name);
   });
 });

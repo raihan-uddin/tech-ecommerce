@@ -93,7 +93,7 @@ describe("overrides in the merge", () => {
       sku: "DS-2CE16DOT-ITF",
       model_number: "DS-2CE16D0T-ITF",
       mpn: "DS-2CE16D0T-ITF",
-      name: "HIKVISION DS-2CE16D0T-ITF CAMERA",
+      name: "Hikvision DS-2CE16D0T-ITF Camera",
       handle: "hikvision-ds-2ce16d0t-itf",
     });
     expect(m!.code_typo).toEqual({ erp: "DS-2CE16DOT-ITF", suggested: "DS-2CE16D0T-ITF" });
