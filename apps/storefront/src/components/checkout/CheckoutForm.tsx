@@ -455,7 +455,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
                   data-testid="summary-quantity"
                   className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-micro text-brand-on-primary tabular-nums"
                 >
-                  ×{i.quantity}
+                  {i.perMetre ? `${i.quantity} ${tCart("metreUnit")}` : `×${i.quantity}`}
                 </span>
               </div>
               <span className="min-w-0 flex-1 text-caption text-fg-primary">{i.title}</span>

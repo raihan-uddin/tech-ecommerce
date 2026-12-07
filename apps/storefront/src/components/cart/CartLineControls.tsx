@@ -15,6 +15,8 @@ export interface CartLineLabels {
   remove: string;
   error: string;
   stock: string;
+  /** "m" after the stepper of a line sold by the metre; omitted otherwise. */
+  unit?: string;
 }
 
 /**
@@ -26,6 +28,8 @@ export interface CartLineLabels {
 export function CartLineControls({
   lineId,
   quantity,
+  min = 1,
+  step = 1,
   labels,
   onCart,
   size = "md",
@@ -33,6 +37,9 @@ export function CartLineControls({
 }: {
   lineId: string;
   quantity: number;
+  /** A line sold by the metre: the least it can hold and what a press adds (issue 840). */
+  min?: number | undefined;
+  step?: number | undefined;
   labels: CartLineLabels;
   /** Called with the cart after each saved change. Must be stable (a state setter). */
   onCart?: (cart: CartView) => void;
@@ -73,6 +80,9 @@ export function CartLineControls({
             decreaseLabel={labels.decrease}
             increaseLabel={labels.increase}
             defaultValue={quantity}
+            min={min}
+            step={step}
+            max={labels.unit ? 999 : 99}
             disabled={updating || removing}
             size={size}
             onChange={(q) => {
@@ -83,6 +93,11 @@ export function CartLineControls({
             }}
           />
         </div>
+        {labels.unit ? (
+          <span data-testid="line-unit" className="text-body text-fg-secondary">
+            {labels.unit}
+          </span>
+        ) : null}
         {showRemove ? (
           <form action={remove}>
             <input type="hidden" name="line_id" value={lineId} />

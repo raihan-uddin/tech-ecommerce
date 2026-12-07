@@ -19,7 +19,8 @@ const SELLABLE = new Set(["in_stock", "low_stock"]);
 
 /**
  * The listed products that one "Add all" can really add: one variant (no option to choose), a
- * price (not call for price), in stock, not discontinued, and not the product itself. In the
+ * price (not call for price), in stock, not discontinued, sold from one unit (a cable with a
+ * minimum length is bought on its own page), and not the product itself. In the
  * order staff listed them. A product the shop cannot sell now is left out, not shown greyed.
  */
 export function bundleItems(listed: readonly CardProduct[], currentId: string): BundleItem[] {
@@ -29,7 +30,7 @@ export function bundleItems(listed: readonly CardProduct[], currentId: string): 
     if (seen.has(p.id)) continue;
     seen.add(p.id);
     if (!p.variantId || p.price === null || !Number.isFinite(p.price)) continue;
-    if (!p.stock || !SELLABLE.has(p.stock) || p.discontinued) continue;
+    if (!p.stock || !SELLABLE.has(p.stock) || p.discontinued || p.minQuantity) continue;
     out.push({
       id: p.id,
       variantId: p.variantId,

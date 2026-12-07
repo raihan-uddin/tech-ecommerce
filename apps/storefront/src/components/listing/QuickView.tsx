@@ -58,6 +58,9 @@ export interface QuickViewProduct {
   variantId?: string;
   /** Units left when stock is low: the most the stepper allows. */
   max?: number;
+  /** A cable sold by the metre: the least it sells and the stepper's step (issue 840). */
+  min?: number;
+  step?: number;
   /** Buyable, with several variants: the choice is made on the product page, never here. */
   hasOptions?: boolean;
 }
@@ -225,7 +228,9 @@ export function QuickView({
                     label={labels.quantity}
                     decreaseLabel={labels.decrease}
                     increaseLabel={labels.increase}
-                    max={cap ?? 99}
+                    min={p.min ?? 1}
+                    step={p.step ?? 1}
+                    max={cap ?? (p.priceUnit ? 999 : 99)}
                     size="lg"
                   />
                   <Button

@@ -104,6 +104,30 @@ describe("lineStockIssue (cart after a failed checkout, issue 800)", () => {
   });
 });
 
+describe("toCartView: lines sold by the metre (issue 840)", () => {
+  const unit = (sale_unit: unknown) => line({ sale_unit } as Partial<HttpTypes.StoreCartLineItem>);
+  const view = toCartView({
+    id: "cart_1",
+    items: [
+      unit({ sold_by: "metre", min: 5, step: 5 }),
+      unit({ sold_by: "metre", min: 1, step: 1 }),
+      unit({ sold_by: "piece", min: 1, step: 1 }),
+      line({}),
+    ],
+  } as HttpTypes.StoreCart);
+
+  it("a metre line carries its unit, minimum and step; a piece line nothing", () => {
+    expect(view.items[0]).toMatchObject({ perMetre: true, minQuantity: 5, quantityStep: 5 });
+    expect(view.items[1]).toMatchObject({ perMetre: true });
+    for (const i of [1, 2, 3]) {
+      expect(view.items[i]).not.toHaveProperty("minQuantity");
+      expect(view.items[i]).not.toHaveProperty("quantityStep");
+    }
+    expect(view.items[2]).not.toHaveProperty("perMetre");
+    expect(view.items[3]).not.toHaveProperty("perMetre");
+  });
+});
+
 describe("toCartView", () => {
   it("maps lines, counts units and reads Medusa's totals", () => {
     const view = toCartView({

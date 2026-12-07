@@ -272,6 +272,15 @@ describe("hits and results", () => {
     const hit = { id: "p", handle: "h", title: "T", price: 59 };
     expect(hitToCard({ ...hit, per_metre: true }).perMetre).toBe(true);
     expect(hitToCard(hit).perMetre).toBe(false);
+    // The least the card's variant sells and its step (issue 840); 1 adds nothing to the card.
+    expect(body.attributesToRetrieve).toEqual(
+      expect.arrayContaining(["min_quantity", "quantity_step"]),
+    );
+    const reel = hitToCard({ ...hit, per_metre: true, min_quantity: 5, quantity_step: 5 });
+    expect(reel).toMatchObject({ minQuantity: 5, quantityStep: 5 });
+    const plain = hitToCard({ ...hit, per_metre: true, min_quantity: 1, quantity_step: 1 });
+    expect(plain).not.toHaveProperty("minQuantity");
+    expect(hitToCard(hit)).not.toHaveProperty("quantityStep");
   });
 
   it("page-based totals and facet counts", () => {

@@ -1,4 +1,5 @@
 import type { HttpTypes } from "@medusajs/types";
+import { saleRule, type SaleUnitRecord } from "./catalog/sale-unit.ts";
 
 // The parts of a Medusa cart the cart page, drawer and checkout show. Plain data, so a server
 // action can return it to the drawer. Amounts are in taka (Medusa v2 major units).
@@ -15,7 +16,15 @@ export interface CartLineView {
   unitPrice: number;
   quantity: number;
   total: number;
+  /** Sold by the metre (the backend's `sale_unit` on the line): the quantity is a length. */
+  perMetre?: true;
+  /** The least the line can hold and the stepper's step, only when above 1. */
+  minQuantity?: number;
+  quantityStep?: number;
 }
+
+/** A cart or order line as the backend sends it (issue 840). */
+type LineWithUnit = { sale_unit?: SaleUnitRecord | null };
 
 export interface CartView {
   id: string;
@@ -91,6 +100,7 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
       i.variant_title && i.variant_title !== "Default" && i.variant_title !== i.product_title
         ? i.variant_title
         : undefined;
+    const rule = saleRule((i as LineWithUnit).sale_unit);
     return {
       id: i.id,
       variantId: i.variant_id ?? "",
@@ -102,6 +112,9 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
       unitPrice: i.unit_price,
       quantity: i.quantity,
       total: i.total ?? i.unit_price * i.quantity,
+      ...(rule.perMetre ? { perMetre: true as const } : {}),
+      ...(rule.min > 1 ? { minQuantity: rule.min } : {}),
+      ...(rule.step > 1 ? { quantityStep: rule.step } : {}),
     };
   });
   const subtotal = cart.item_total ?? items.reduce((s, i) => s + i.total, 0);

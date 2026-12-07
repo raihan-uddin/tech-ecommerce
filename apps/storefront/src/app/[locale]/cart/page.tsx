@@ -238,6 +238,8 @@ export default async function CartPage({ params, searchParams }: Props) {
                         <CartLineControls
                           lineId={i.id}
                           quantity={i.quantity}
+                          min={i.minQuantity}
+                          step={i.quantityStep}
                           size="compact"
                           showRemove={false}
                           labels={{
@@ -247,6 +249,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                             remove: t("removeItem", { title: i.title }),
                             error: t("error"),
                             stock: t("stock"),
+                            ...(i.perMetre ? { unit: t("metreUnit") } : {}),
                           }}
                         />
                       </div>

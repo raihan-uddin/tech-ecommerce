@@ -12,6 +12,7 @@ import {
   type CardProduct,
   type ProductRecord,
 } from "./products.ts";
+import { saleRule } from "./sale-unit.ts";
 import {
   optionGroups,
   variantOptions,
@@ -98,8 +99,11 @@ export interface ProductDetail {
   /** null = unknown (no stock_state from the backend): no badge, Add to cart allowed. */
   stock: StockState | null;
   quantity?: number;
-  /** Sold by the metre (`metadata.unit = "m"`): price is per metre, quantity in metres. */
+  /** Sold by the metre (issue 840): the price is per metre and the quantity is in metres. */
   perMetre: boolean;
+  /** The least a cart line can hold, and what the stepper adds per press (1 for a piece). */
+  minQuantity: number;
+  quantityStep: number;
   /**
    * The maker stopped this model (`metadata.manufacturer_discontinued`, issue 314): sold while
    * stock lasts, then no "Notify me" because it is not restocked.
@@ -119,7 +123,12 @@ export interface ProductDetail {
 
 /** What differs between the variants of one product (issue 849). */
 export interface VariantDetail
-  extends VariantChoice, Pick<ProductDetail, "sku" | "price" | "stock" | "images"> {
+  extends
+    VariantChoice,
+    Pick<
+      ProductDetail,
+      "sku" | "price" | "stock" | "images" | "perMetre" | "minQuantity" | "quantityStep"
+    > {
   card?: number;
   compareAt?: number;
   quantity?: number;
@@ -267,7 +276,12 @@ export function similarReason(
 type VariantRecord = NonNullable<ProductDetailRecord["variants"]>[number];
 
 /** One variant's price, stock, SKU and photos (`photos`: the product's, used when it has none). */
-function toVariantDetail(v: VariantRecord, photos: string[]): VariantDetail {
+function toVariantDetail(
+  v: VariantRecord,
+  photos: string[],
+  metadata: ProductRecord["metadata"],
+): VariantDetail {
+  const rule = saleRule(v.sale_unit, metadata);
   const amount = v.calculated_price?.calculated_amount;
   const price = v.price_info?.call_for_price === true || typeof amount !== "number" ? null : amount;
   const original = v.calculated_price?.original_amount;
@@ -286,6 +300,9 @@ function toVariantDetail(v: VariantRecord, photos: string[]): VariantDetail {
     ...(price !== null && original && original > price ? { compareAt: original } : {}),
     stock,
     ...(quantity !== undefined ? { quantity } : {}),
+    perMetre: rule.perMetre,
+    minQuantity: rule.min,
+    quantityStep: rule.step,
     // A product without a photo (`needs_photo`) shows the placeholder for every variant.
     images: photos.length && own.length ? own : photos,
   };
@@ -293,8 +310,18 @@ function toVariantDetail(v: VariantRecord, photos: string[]): VariantDetail {
 
 /** The product as the page shows it with `v` chosen: the variant's fields over the product's. */
 export function withVariant(p: ProductDetail, v: VariantDetail): ProductDetail {
-  const { id, sku, price, stock, images } = v;
-  const next: ProductDetail = { ...p, variantId: id, sku, price, stock, images };
+  const { id, sku, price, stock, images, perMetre, minQuantity, quantityStep } = v;
+  const next: ProductDetail = {
+    ...p,
+    variantId: id,
+    sku,
+    price,
+    stock,
+    images,
+    perMetre,
+    minQuantity,
+    quantityStep,
+  };
   // A variant without a card price, former price or count must not keep another's.
   for (const key of ["card", "compareAt", "quantity"] as const) {
     if (v[key] === undefined) delete next[key];
@@ -343,6 +370,8 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
     stock: card.stock,
     ...(card.quantity !== undefined ? { quantity: card.quantity } : {}),
     perMetre: card.perMetre,
+    minQuantity: card.minQuantity ?? 1,
+    quantityStep: card.quantityStep ?? 1,
     discontinued: meta.manufacturer_discontinued === true,
     noindex: productNoindex(p),
     categoryIds: (p.categories ?? []).map((c) => c.id),
@@ -351,7 +380,7 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
     ...(seo.ogImage ? { ogImage: seo.ogImage } : {}),
     // One variant: nothing to choose, and the page is the same as before (issue 849).
     options: many ? optionGroups(p) : [],
-    variants: many ? p.variants!.map((v) => toVariantDetail(v, images)) : [],
+    variants: many ? p.variants!.map((v) => toVariantDetail(v, images, p.metadata)) : [],
   };
 }
 
