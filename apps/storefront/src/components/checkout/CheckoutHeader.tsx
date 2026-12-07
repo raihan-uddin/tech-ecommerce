@@ -26,12 +26,14 @@ export async function CheckoutHeader({ locale, step }: { locale: Locale; step: n
   return (
     <header className="bg-brand-primary-dark text-fg-inverse">
       <div className="mx-auto flex h-14 max-w-page items-center justify-between gap-4 px-gutter md:h-18">
-        <div className="flex items-center gap-4">
+        {/* min-w-0 lets a wide logo shrink beside the phone link. The link box stays 44px
+            (h-11) so the target is still large when the image scales down. */}
+        <div className="flex min-w-0 items-center gap-4">
           <a
             href={href(routes.home, locale)}
-            className="tap-target shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-focus-ring"
+            className="tap-target inline-flex h-11 min-w-0 items-center overflow-hidden rounded-sm focus-visible:outline-2 focus-visible:outline-focus-ring"
           >
-            <Logo logo={logo} name={site.name} surface="dark" height={32} />
+            <Logo logo={logo} name={site.name} surface="dark" height={32} className="max-h-full" />
           </a>
           <span className="flex items-center gap-1.5 text-body font-semibold max-md:sr-only">
             <IconLock size={16} />
@@ -54,7 +56,7 @@ export async function CheckoutHeader({ locale, step }: { locale: Locale; step: n
         {hotline ? (
           <a
             href={`tel:${hotline.replace(/[^\d+]/g, "")}`}
-            className="tap-target flex shrink-0 items-center gap-1.5 rounded-sm text-body focus-visible:outline-2 focus-visible:outline-focus-ring"
+            className="tap-target flex min-h-11 shrink-0 items-center gap-1.5 rounded-sm text-body focus-visible:outline-2 focus-visible:outline-focus-ring"
           >
             <IconPhone size={16} />
             <span className="max-md:sr-only">{t("needHelp", { phone: hotline })}</span>

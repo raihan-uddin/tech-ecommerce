@@ -66,7 +66,7 @@ type Props = PageProps<"/[locale]/checkout">;
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale: locale as Locale, namespace: "checkout" });
-  return { title: t("title") };
+  return { title: t("title"), description: t("description") };
 }
 
 export default async function CheckoutPage({ params }: Props) {
