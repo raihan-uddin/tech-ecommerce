@@ -70,8 +70,16 @@ export async function settleStockAlert(
   id: string,
   status: "notified" | "failed",
 ) {
-  await container.resolve<DemandModuleService>(DEMAND_MODULE).updateStockAlerts({
-    selector: { id, status: "sending" },
-    data: { status, ...(status === "notified" && { notified_at: new Date() }) },
+  const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+  const data = { status, ...(status === "notified" && { notified_at: new Date() }) };
+  const [alert] = await demand.listStockAlerts(
+    { id, status: "sending" },
+    { select: ["variant_id", "email"], take: 1 },
+  );
+  if (!alert) return;
+  // The rows sent with it (same product and address, issue 1095) share its outcome.
+  await demand.updateStockAlerts({
+    selector: { variant_id: alert.variant_id, email: alert.email, status: "sending" },
+    data,
   });
 }

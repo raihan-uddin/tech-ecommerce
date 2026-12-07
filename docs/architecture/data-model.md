@@ -186,7 +186,7 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | status | enum `open` \| `called` \| `fulfilled` \| `closed` | |
 | | staff_note | text, null | call-back notes |
 
-Unique active alert per `(variant_id, email)` (partial unique index). All of it is PII: only admin routes with `demand.view` return it.
+Unique active alert per `(variant_id, email)` for guests and per `(variant_id, customer_id)` for signed-in customers (partial unique indexes, issue 1095); guest rows are never attached to an account by email. One back-in-stock email goes to each address per variant. All of it is PII: only admin routes with `demand.view` return it.
 
 ### 2.7 `installation`: package-value bands (#336, #337) · POST-LAUNCH
 | Model | Field | Type | Notes |

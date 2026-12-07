@@ -13,7 +13,7 @@ export const LOCALES = ["en", "bn"] as const;
  * One "notify me" sign-up. `active` → `sending` when the variant is back in stock (the
  * back-in-stock subscriber emits `demand.stock_alert.back_in_stock`) → `notified` once the
  * email provider has sent it, or `failed` when the last retry failed (#496). One active alert
- * per variant and email.
+ * per variant and email for guests, and per variant and account for customers (issue 1095).
  */
 export const StockAlert = model
   .define("stock_alert", {
@@ -28,7 +28,19 @@ export const StockAlert = model
     notified_at: model.dateTime().nullable(),
   })
   .indexes([
-    { on: ["variant_id", "email"], unique: true, where: "status = 'active'" },
+    // A guest waits once per product and email (issue 1095). A signed-in customer waits once per
+    // product and account, even when a guest row with the same email exists: guest rows are never
+    // attached to an account by email (account emails are not verified).
+    {
+      on: ["variant_id", "email"],
+      unique: true,
+      where: "status = 'active' AND customer_id IS NULL",
+    },
+    {
+      on: ["variant_id", "customer_id"],
+      unique: true,
+      where: "status = 'active' AND customer_id IS NOT NULL",
+    },
     { on: ["variant_id", "status"] },
   ]);
 

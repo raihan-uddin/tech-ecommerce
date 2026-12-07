@@ -2,9 +2,9 @@
 // them (apps/backend src/api/store/demand): GET /store/demand/alerts and /store/demand/requests
 // list only the caller's rows (401 without a session, no contact details), and
 // DELETE /store/demand/alerts/:id cancels the caller's own waiting alert (404 for anything else).
-// Rows come from the demand forms (`recordDemand`). Like the backend, one active alert exists
-// per variant and email whoever sent it, so a signed-in sign-up is dropped when a guest already
-// waits with that email (a known gap, listed in the pull request for issue 925).
+// Rows come from the demand forms (`recordDemand`). Like the backend (issue 1095), a signed-in
+// customer waits once per variant and account, even when a guest waits with the same email; a
+// guest waits once per variant and email (an email that already waits adds nothing).
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { customerFor } from "./auth.ts";
 import { products } from "./fixtures.ts";
@@ -37,7 +37,10 @@ export function recordDemand(req: IncomingMessage, path: string, body: Json): vo
   if (path === "/store/demand/alerts") {
     const email = String(body.email ?? "").toLowerCase();
     const waiting = alerts.some(
-      (a) => a.variant_id === body.variant_id && a.email === email && a.status === "active",
+      (a) =>
+        a.variant_id === body.variant_id &&
+        a.status === "active" &&
+        (customer ? a.customer === customer : a.email === email),
     );
     if (waiting) return;
     alerts.unshift({

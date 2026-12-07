@@ -62,10 +62,17 @@ const createAlertStep = createStep(
   async (input: CreateAlertInput, { container }) => {
     const product_id = await publishedVariant(container, input.variant_id);
     const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+    // A signed-in customer waits once per product and account; a guest once per product and email
+    // (issue 1095). A guest row is never attached to an account by email (account emails are not
+    // verified), so a customer gets a row of their own even when a guest waits with that email.
+    // A guest who signs up with an email that already waits (guest or account) adds nothing: one
+    // email per address and product is sent either way (back-in-stock.ts).
     const findActive = async () =>
       (
         await demand.listStockAlerts(
-          { variant_id: input.variant_id, email: input.email, status: "active" },
+          input.customer_id
+            ? { variant_id: input.variant_id, customer_id: input.customer_id, status: "active" }
+            : { variant_id: input.variant_id, email: input.email, status: "active" },
           { take: 1 },
         )
       )[0];

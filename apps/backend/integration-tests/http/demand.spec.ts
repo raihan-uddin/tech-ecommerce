@@ -606,6 +606,58 @@ medusaIntegrationTestRunner({
         expect(await flags()).toEqual({ notify_me: true, product_requests: false });
       });
 
+      it("back in stock: one email per address when a guest and an account wait with it (issue 1095)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        const word = ["one", "mail", "1095"].join("-");
+        const { data } = await api.post("/auth/customer/phonepass/register", {
+          phone: "01711000009",
+          password: word,
+        });
+        await api.post(
+          "/store/customers",
+          { email: "shared@example.test" },
+          { headers: { ...store, authorization: `Bearer ${data.token as string}` } },
+        );
+        const login = await api.post("/auth/customer/phonepass", {
+          identifier: "01711000009",
+          password: word,
+        });
+        const member = {
+          headers: { ...store, authorization: `Bearer ${login.data.token}` },
+          ...ok,
+        };
+        const body = { variant_id: variantId, email: "shared@example.test" };
+
+        // A guest first, then the account holder with the same email: two rows, one each.
+        expect((await alert(body)).status).toBe(201);
+        expect((await api.post("/store/demand/alerts", body, member)).status).toBe(201);
+        // Another guest sign-up with that email adds nothing.
+        expect((await alert(body)).status).toBe(201);
+        const rows = await demand.listStockAlerts({ status: "active" });
+        expect(rows).toHaveLength(2);
+        expect(rows.filter((r) => r.customer_id).length).toBe(1);
+
+        const emit = jest.spyOn(container.resolve(Modules.EVENT_BUS), "emit");
+        await restock(5);
+        const done = async () => {
+          for (const end = Date.now() + 8000; Date.now() < end;) {
+            const all = await demand.listStockAlerts({});
+            if (all.every((a) => a.status === "notified")) return all;
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          return demand.listStockAlerts({});
+        };
+        const settled = await done();
+        expect(settled.map((a) => a.status)).toEqual(["notified", "notified"]);
+        for (const a of settled) expect(a.notified_at).toBeTruthy();
+        const events = emit.mock.calls
+          .flatMap(([m]) => (Array.isArray(m) ? m : [m]))
+          .filter((m) => (m as { name: string }).name === DEMAND_EVENTS.backInStock);
+        expect(events).toHaveLength(1);
+        expect(brevo.sent.map((m) => m.to)).toEqual(["shared@example.test"]);
+      });
+
       it("store: a customer lists and cancels only their own alerts and requests (issue 925)", async () => {
         const signInWord = ["own", "demand", "925"].join("-");
         const signUp = async (phone: string) => {
@@ -700,11 +752,15 @@ medusaIntegrationTestRunner({
         expect((await api.delete(`/store/demand/alerts/${again.id}`, as(owner))).status).toBe(404);
         expect((await statuses())["owner@example.com"]).toBe("sending");
 
-        // Known gap (issue 1095): one active alert per product and email, whoever sent it. The
-        // stranger signs up with the email a guest already waits with: 201, but no row of theirs.
+        // Issue 1095: the stranger signs up with the email a guest already waits with. They get a
+        // row of their own (the guest row is not attached to their account), and a second
+        // sign-up keeps that one row.
         const dup = { variant_id: variantId, email: "01711000002@example.test" };
         expect((await api.post("/store/demand/alerts", dup, as(stranger))).status).toBe(201);
-        expect((await api.get("/store/demand/alerts", as(stranger))).data.alerts).toEqual([]);
+        expect((await api.post("/store/demand/alerts", dup, as(stranger))).status).toBe(201);
+        const strangers = (await api.get("/store/demand/alerts", as(stranger))).data.alerts;
+        expect(strangers).toHaveLength(1);
+        expect(strangers[0]).toMatchObject({ variant_id: variantId, status: "active" });
       });
     });
   },

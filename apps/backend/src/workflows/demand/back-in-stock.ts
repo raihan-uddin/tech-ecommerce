@@ -16,8 +16,8 @@ import type DemandModuleService from "../../modules/demand/service";
 import { DEMAND_EVENTS } from "./store-demand";
 
 // When stock arrives (#324, #185): active alerts of variants that now have stock become
-// `sending`, and one `demand.stock_alert.back_in_stock {id}` event per alert is emitted, oldest
-// sign-up first. The `demand-back-in-stock-email` subscriber queues the email; the email provider
+// `sending`, and one `demand.stock_alert.back_in_stock {id}` event per address and variant is
+// emitted (the oldest sign-up; issue 1095), oldest first. The `demand-back-in-stock-email` subscriber queues the email; the email provider
 // marks the alert `notified`, or `failed` after the last retry (#496). While the email connector
 // is not configured the alerts stay `active`; the `retry-failed-emails` job runs this again.
 // Alerts exist only while people wait for stock, so "has active alerts and now has stock" is the
@@ -64,16 +64,30 @@ const markStep = createStep(
   "mark-stock-alerts-back-in-stock",
   async ({ variant_ids }: { variant_ids: string[] }, { container }) => {
     const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+    const none = { ids: [] as string[], send: [] as string[] };
     const alerts = await demand.listStockAlerts(
       { variant_id: variant_ids, status: "active" },
-      { select: ["id", "variant_id"], order: { created_at: "ASC" } },
+      { select: ["id", "variant_id", "email"], order: { created_at: "ASC" } },
     );
-    if (!alerts.length) return new StepResponse([] as string[], [] as string[]);
+    if (!alerts.length) return new StepResponse(none, [] as string[]);
     const stock = await availableQuantities(container, [
       ...new Set(alerts.map((a) => a.variant_id)),
     ]);
-    const ids = alerts.filter((a) => (stock.get(a.variant_id) ?? 0) > 0).map((a) => a.id);
-    if (!ids.length) return new StepResponse([] as string[], [] as string[]);
+    const stocked = alerts.filter((a) => (stock.get(a.variant_id) ?? 0) > 0);
+    const ids = stocked.map((a) => a.id);
+    if (!ids.length) return new StepResponse(none, [] as string[]);
+    // One email per address and product (issue 1095): a guest row and an account row can wait with
+    // the same email. All of them are claimed; only the oldest gets the email, and the provider
+    // settles the others with it (settleStockAlert).
+    const seen = new Set<string>();
+    const send = stocked
+      .filter((a) => {
+        const key = `${a.variant_id}\u0000${a.email}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((a) => a.id);
     const email = await container
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
       .getConfig("email");
@@ -83,10 +97,10 @@ const markStep = createStep(
         .warn(
           `[demand] ${ids.length} stock alert(s) wait: the email connector is not configured in admin`,
         );
-      return new StepResponse([] as string[], [] as string[]);
+      return new StepResponse(none, [] as string[]);
     }
     await demand.updateStockAlerts({ selector: { id: ids }, data: { status: "sending" } });
-    return new StepResponse(ids, ids);
+    return new StepResponse({ ids, send }, ids);
   },
   async (ids, { container }) => {
     if (!ids?.length) return;
@@ -99,13 +113,13 @@ const markStep = createStep(
 export const backInStockWorkflow = createWorkflow(
   "demand-back-in-stock",
   (input: { variant_ids: string[] }) => {
-    const ids = markStep(input);
-    when({ ids }, ({ ids }) => ids.length > 0).then(() => {
+    const marked = markStep(input);
+    when({ marked }, ({ marked }) => marked.send.length > 0).then(() => {
       emitEventStep({
         eventName: DEMAND_EVENTS.backInStock,
-        data: transform({ ids }, ({ ids }) => ids.map((id) => ({ id }))),
+        data: transform({ marked }, ({ marked }) => marked.send.map((id) => ({ id }))),
       });
     });
-    return new WorkflowResponse(ids);
+    return new WorkflowResponse(transform({ marked }, ({ marked }) => marked.ids));
   },
 );
