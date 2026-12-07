@@ -49,9 +49,9 @@
 
 **Agents, lessons of 7 Dec:** several agents shared the scratchpad and used generic `mock.pid`/`sf.pid` files; one agent's cleanup killed another's servers mid-run. Every brief now says: pid and log files go in a private scratchpad subfolder, and stop only a PID that `lsof` shows listening on your own ports. Secret gists (the brief's evidence screenshots) trip the "public data-sharing" monitor; they are secret, not public. Port map used on 7 Dec: 3195/9195 (lead), 3205/9205 (Grok), 3215, 3225, 3235, 3245, 3255, 3265 (agents).
 
-**Lead, lessons of 7 Dec (late):** the main checkout is shared, and its branch changed under the lead mid-session (`docs/handoff-7-dec` → `feat/889-category-below`), so a HANDOFF commit landed on the wrong branch and #1100 merged without it. Run `git branch --show-current` before every commit in the main checkout, or commit from your own worktree. `.claude/worktrees/` holds about 170 old worktrees (20 locked); Grok's 1091 worktree was removed. Cleanup of the rest (clean, pushed and merged only, locked ones skipped) waits on the owner's OK.
+**Lead, lessons of 7 Dec (late):** the main checkout is shared, and its branch changed under the lead mid-session (`docs/handoff-7-dec` → `feat/889-category-below`), so a HANDOFF commit landed on the wrong branch and #1100 merged without it. Run `git branch --show-current` before every commit in the main checkout, or commit from your own worktree. Worktree cleanup (owner OK, 7 Dec): 175 old worktrees and 172 local branches removed; only `.claude/worktrees/demo` is left (the `run-local-demo` skill uses it, and it holds the newest `catalogue_merged.json`, 4 Dec; rebuild with `packages/catalogue-import` if it goes). New agent worktrees should be removed once their PR merges.
 
-**Open questions for the owner:** sign-in options (#920); keep the cart cross-sell row on phones; a showroom photo for hero B; real names and units for the six cables; the YouTube line for the privacy policy (#1101); whether to clean up the old worktrees.
+**Open questions for the owner:** sign-in options (#920); keep the cart cross-sell row on phones; a showroom photo for hero B; real names and units for the six cables; the YouTube line for the privacy policy (#1101).
 
 ## 0-night. Update, 6 Dec 2026 (night)
 
