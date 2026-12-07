@@ -10,7 +10,7 @@ import type { SnapshotProduct } from "./extract.ts";
 import type { ProductOverride } from "./overrides.ts";
 import { isBlockedHost } from "./photos.ts";
 import { assignHandles } from "./slug.ts";
-import { compactForm, slugify } from "./text.ts";
+import { compactForm, displayName, hasTypeWord, slugify } from "./text.ts";
 
 /** One row of catalogue_researched.json (RESEARCH_BRIEF.md output schema). */
 export type Research = {
@@ -140,6 +140,12 @@ export type StorePolicy = {
    * → attribute keys dropped for it and everything under it, e.g. a resolution on a switch (#775).
    */
   attributesNotFor?: Record<string, string[]>;
+  /**
+   * Product type per category (import.json `nameTypes`, issue 765): appended to a name from the
+   * ERP that does not say what the product is ("Dahua DH-HAC-HDW1200RP" → "… HD Analog Camera").
+   * The nearest category on the product's path wins.
+   */
+  nameTypes?: Record<string, string>;
 };
 
 /** Flags that mark a product as needing a human check (`needs_check`); they no longer block publishing. */
@@ -443,8 +449,28 @@ export function mergeProduct(
   // The ERP name repeats the ERP code; show the corrected one.
   const erpName =
     o.model_number && p.code ? p.model_name.split(p.code).join(o.model_number) : p.model_name;
-  // An owner name override wins over research and the ERP (issue 840).
-  const name = o.name ?? ((trusted && r?.name.trim()) || erpName);
+  // An owner name override wins over research and the ERP (issue 840). A name from the ERP gets
+  // the shop's pattern (issue 765): brand first and spelled the canonical way, display case, and
+  // the category's product type when the name does not say what the product is. The ERP name
+  // stays in `erp_name` and the report.
+  const shownErpName = (): string => {
+    if (!erpName) return erpName;
+    const known = brand ? inputs.brands.find((b) => b.name === brand!.name) : undefined;
+    let shown = displayName(
+      erpName,
+      brand ? { name: brand.name, aliases: known?.aliases ?? [] } : null,
+    );
+    if (!hasTypeWord(shown)) {
+      const type = category.path
+        .split("/")
+        .reverse()
+        .map((h) => inputs.policy.nameTypes?.[h])
+        .find(Boolean);
+      if (type) shown = `${shown} ${type}`;
+    }
+    return shown;
+  };
+  const name = o.name ?? ((trusted && r?.name.trim()) || shownErpName());
   if (!name) flags.push("missing_name");
   const discontinued = !!r?.discontinued || !!o.discontinued;
   // Discontinued by the maker is a flag, not a status: the shop sells its remaining stock. After the

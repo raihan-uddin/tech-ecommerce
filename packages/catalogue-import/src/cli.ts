@@ -35,6 +35,8 @@ type ImportConfig = {
   photoDirs: string[];
   neverFetchHosts?: string[];
   attributesNotFor?: Record<string, string[]>;
+  /** Category handle → product type added to ERP names that lack one (issue 765). */
+  nameTypes?: Record<string, string>;
   outDir: string;
   report: string;
 };
@@ -124,11 +126,14 @@ async function main() {
         TEXT_ATTR_FORMATS,
       )
     : new Map();
-  const unknownCategory = Object.keys(cfg.attributesNotFor ?? {}).find(
-    (handle) => !categories.tree.has(handle),
-  );
-  if (unknownCategory)
-    throw new Error(`import.json attributesNotFor: unknown category "${unknownCategory}"`);
+  for (const [key, map] of [
+    ["attributesNotFor", cfg.attributesNotFor],
+    ["nameTypes", cfg.nameTypes],
+  ] as const) {
+    const unknownCategory = Object.keys(map ?? {}).find((handle) => !categories.tree.has(handle));
+    if (unknownCategory)
+      throw new Error(`import.json ${key}: unknown category "${unknownCategory}"`);
+  }
 
   // #61–#63 merge, categories, handles
   const photos = (values["photo-dir"] ?? cfg.photoDirs).map((dir) => ({
@@ -147,6 +152,7 @@ async function main() {
     attributeFixes,
     policy: {
       attributesNotFor: cfg.attributesNotFor ?? {},
+      nameTypes: cfg.nameTypes ?? {},
       skuFallbackPrefix: cfg.skuFallbackPrefix,
       excludeErpCategories: cfg.excludeErpCategories.map((c) => c.trim().toUpperCase()),
       metreName: new RegExp(cfg.metreNamePattern, "i"),

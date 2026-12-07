@@ -23,6 +23,17 @@
     "hikvision.com",
     "www.hikvision.com"
   ],
+  "nameTypes": {
+    "ip-camera": "IP Camera",
+    "hd-analog-camera": "HD Analog Camera",
+    "wifi-camera": "Wi-Fi Camera",
+    "dvr-xvr": "DVR",
+    "nvr": "NVR",
+    "poe-switch": "PoE Switch",
+    "network-switch": "Network Switch",
+    "router-wifi": "Router",
+    "monitor": "Monitor"
+  },
   "attributesNotFor": {
     "network": [
       "signal",
