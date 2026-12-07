@@ -346,37 +346,47 @@ export default async function PriceListPage({ params, searchParams }: Props) {
 
       {listing.items.length ? (
         <div className="overflow-hidden rounded-2xl border border-line-default bg-surface-card">
-          <table data-testid="price-list-table" className="w-full border-collapse text-start">
+          {/* Explicit roles: phones and tablets change `display` on rows, which drops table semantics in WebKit. */}
+          <table
+            role="table"
+            data-testid="price-list-table"
+            className="w-full border-collapse text-start"
+          >
             <caption className="sr-only">{t("caption", { category: node.name })}</caption>
-            <thead className="bg-surface-page max-md:sr-only">
-              <tr className={headRow}>
-                <th scope="col" className={cx(th, "md:max-lg:col-span-1 lg:w-12")}>
+            <thead role="rowgroup" className="bg-surface-page max-md:sr-only">
+              <tr role="row" className={headRow}>
+                <th
+                  role="columnheader"
+                  scope="col"
+                  className={cx(th, "md:max-lg:col-span-1 lg:w-12")}
+                >
                   {t("colNumber")}
                 </th>
-                <th scope="col" className={cx(th, "md:max-lg:col-span-11")}>
+                <th role="columnheader" scope="col" className={cx(th, "md:max-lg:col-span-11")}>
                   {t("colModel")}
                 </th>
-                <th scope="col" className={cx(th, "md:max-lg:col-span-6")}>
+                <th role="columnheader" scope="col" className={cx(th, "md:max-lg:col-span-6")}>
                   {t("colSpecs")}
                 </th>
-                <th scope="col" className={cx(th, "md:max-lg:col-span-3")}>
+                <th role="columnheader" scope="col" className={cx(th, "md:max-lg:col-span-3")}>
                   {t("colPrice")}
                 </th>
-                <th scope="col" className={cx(th, "md:max-lg:col-span-3")}>
+                <th role="columnheader" scope="col" className={cx(th, "md:max-lg:col-span-3")}>
                   {t("colStatus")}
                 </th>
-                <th scope="col" className={cx(th, "max-lg:hidden")}>
+                <th role="columnheader" scope="col" className={cx(th, "max-lg:hidden")}>
                   <span className="sr-only">{t("colView")}</span>
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {listing.items.map((p, i) => {
                 const specs = p.specs.join(" · ");
                 const status = p.stock ? stockLabel[p.stock] : "";
                 return (
-                  <tr key={p.id} className={bodyRow}>
+                  <tr role="row" key={p.id} className={bodyRow}>
                     <td
+                      role="cell"
                       className={cx(
                         desk,
                         "text-body text-fg-primary tabular-nums max-md:hidden md:max-lg:col-span-1",
@@ -385,6 +395,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
                       {formatNumber(listing.from + i)}
                     </td>
                     <th
+                      role="rowheader"
                       scope="row"
                       className={cx(
                         desk,
@@ -423,6 +434,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
                       </a>
                     </th>
                     <td
+                      role="cell"
                       className={cx(
                         desk,
                         "text-body text-fg-primary max-md:hidden md:max-lg:col-span-6",
@@ -431,6 +443,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
                       {specs}
                     </td>
                     <td
+                      role="cell"
                       className={cx(
                         desk,
                         "text-end whitespace-nowrap max-md:shrink-0 max-md:p-0 md:max-lg:col-span-3 md:text-start",
@@ -452,14 +465,14 @@ export default async function PriceListPage({ params, searchParams }: Props) {
                         </span>
                       )}
                     </td>
-                    <td className={cx(desk, "max-md:hidden md:max-lg:col-span-3")}>
+                    <td role="cell" className={cx(desk, "max-md:hidden md:max-lg:col-span-3")}>
                       {p.stock ? (
                         <StockBadge state={p.stock} variant="pill" className="whitespace-nowrap">
                           {status}
                         </StockBadge>
                       ) : null}
                     </td>
-                    <td className={cx(desk, "max-md:hidden md:max-lg:col-span-12")}>
+                    <td role="cell" className={cx(desk, "max-md:hidden md:max-lg:col-span-12")}>
                       <a
                         href={href(p.path, locale)}
                         aria-label={t("viewFor", { title: p.title })}
