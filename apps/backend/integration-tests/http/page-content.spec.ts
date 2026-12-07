@@ -380,7 +380,8 @@ medusaIntegrationTestRunner({
             entity_id: productId,
             actor_role: "writer",
             before: { pros: null, compare_with: null, spec_pdf: null },
-            after: notes,
+            // The audit log keeps no query strings (A1); the product keeps the full link (above).
+            after: { ...notes, video_url: "https://www.youtube.com/watch" },
           });
           const tags = await waitForTags("product:bullet-4mp");
           expect(tags).toContain("listing");
