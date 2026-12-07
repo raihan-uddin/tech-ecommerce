@@ -18,6 +18,7 @@
 - **#1097 cable sale units (issue 840):** a per-variant "Sold by: metre | piece" with min and step, set in admin (audited `variant.sale_unit.update`), enforced by cart hooks (create, add, update, complete); the unit is saved on order lines (`orderCreated` hook); the import no longer refreshes the price or call for price of a staff-configured variant.
 - **#1091 price list Figma match (Grok, issue 1075):** owner OK'd the merge. The lead added explicit table roles (`role="table|row|cell|…"`), because the phone (flex) and tablet (grid) rows change `display`, which drops table semantics in WebKit; same pattern as `/account/quotations`.
 - **#1099 launch quality gate dry run (issue 102):** results in `docs/qa/launch-gate-dry-run-2026-12-07.md`; checkout meta description and header tap targets fixed. Mobile LCP over 2.5 s everywhere is #1098 (consent banner is the LCP element; Bangla font not preloaded). Issue 102 stays open for the production-hardware run.
+- **#1100 / #1102 this handover:** #1100 merged its first version only; the rest came in #1102 (see the lesson below).
 
 **Flash deals, staff steps (after deploy):** Medusa admin → Price lists → Create, type Sale, start and end dates → add products and deal prices → Active → in the "Flash deal" card switch on "Show as flash deal", optionally a quantity per product → Save. Only a list for every shopper (no customer groups) can be a flash deal. When the quantity is ordered, that product's deal price is removed (audited `price_list.flash_deal.sold_out`) and kept in the list's metadata; raising the quantity, unmarking the list or cancelling orders restores it (`…restored`). Removal and restore take the Redis lock `flash-sold-out:<list id>`, so the server and the worker can't clash. Known limit: a cart priced just before the last unit can still check out at the deal price. Contract: `docs/architecture/modules-and-apis.md` §1.2b.
 
@@ -48,7 +49,9 @@
 
 **Agents, lessons of 7 Dec:** several agents shared the scratchpad and used generic `mock.pid`/`sf.pid` files; one agent's cleanup killed another's servers mid-run. Every brief now says: pid and log files go in a private scratchpad subfolder, and stop only a PID that `lsof` shows listening on your own ports. Secret gists (the brief's evidence screenshots) trip the "public data-sharing" monitor; they are secret, not public. Port map used on 7 Dec: 3195/9195 (lead), 3205/9205 (Grok), 3215, 3225, 3235, 3245, 3255, 3265 (agents).
 
-**Open questions for the owner:** sign-in options (#920); keep the cart cross-sell row on phones; a showroom photo for hero B; real names and units for the six cables; the YouTube line for the privacy policy (#1101).
+**Lead, lessons of 7 Dec (late):** the main checkout is shared, and its branch changed under the lead mid-session (`docs/handoff-7-dec` → `feat/889-category-below`), so a HANDOFF commit landed on the wrong branch and #1100 merged without it. Run `git branch --show-current` before every commit in the main checkout, or commit from your own worktree. `.claude/worktrees/` holds about 170 old worktrees (20 locked); Grok's 1091 worktree was removed. Cleanup of the rest (clean, pushed and merged only, locked ones skipped) waits on the owner's OK.
+
+**Open questions for the owner:** sign-in options (#920); keep the cart cross-sell row on phones; a showroom photo for hero B; real names and units for the six cables; the YouTube line for the privacy policy (#1101); whether to clean up the old worktrees.
 
 ## 0-night. Update, 6 Dec 2026 (night)
 
