@@ -6,10 +6,10 @@ import { buttonClasses } from "@technova/ui";
 import en from "../../messages/en.json";
 import { StatusPage, statusSecondaryLink } from "../components/status/StatusPage.tsx";
 import { statusLinks } from "../components/status/links.ts";
+import { withOverrides } from "../i18n/message-overrides.ts";
 import { site } from "../lib/site.ts";
 
-const n = en.notFound;
-const e = en.error;
+const { notFound: n, error: e } = withOverrides("en", en);
 
 // Last-resort boundary when the locale layout itself fails. Same layout as the 404.
 export default function GlobalError({

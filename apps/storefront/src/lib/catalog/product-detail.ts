@@ -1,6 +1,7 @@
 import type { StockState } from "@technova/ui";
 import type { Locale } from "next-intl";
 import bn from "../../../messages/bn.json" with { type: "json" };
+import { withOverrides } from "../../i18n/message-overrides.ts";
 import { seoOverrides } from "../seo-metadata.ts";
 import { productContent, type ProductContent } from "./product-content.ts";
 import {
@@ -135,7 +136,7 @@ export const localLabel = (l: { en?: string; bn?: string } | null | undefined, l
  * `label.bn`, and the English-keyed `key_specs`): the glossary terms in `specLabels`, keyed by the
  * English label ("Bitrate (estimate)" -> bitrate_estimate). Unknown labels stay English.
  */
-const SPEC_LABELS_BN: Record<string, string> = bn.specLabels;
+const SPEC_LABELS_BN: Record<string, string> = withOverrides("bn", bn).specLabels;
 const specLabelKey = (en: string) =>
   en
     .toLowerCase()
