@@ -26,7 +26,8 @@ export function contentSecurityPolicy(domains: readonly string[], dev = false): 
     `img-src 'self' data: blob: ${own} ${GA_IMG}`,
     "font-src 'self' data:",
     `connect-src 'self' ${GA_CONNECT}`,
-    "frame-src 'none'",
+    // The product video (issue 907): YouTube's privacy mode, and only once the shopper taps play.
+    "frame-src https://www.youtube-nocookie.com",
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",

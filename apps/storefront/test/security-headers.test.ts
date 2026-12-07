@@ -16,6 +16,28 @@ describe("contentSecurityPolicy", () => {
     expect(csp).toContain("form-action 'self'");
   });
 
+  it("allows one frame host, YouTube's privacy mode, and changes nothing else (issue 907)", () => {
+    expect(directive(csp, "frame-src")).toBe("frame-src https://www.youtube-nocookie.com");
+    expect(csp).toBe(
+      [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob: https://shop.test https://*.shop.test https://www.googletagmanager.com https://*.google-analytics.com",
+        "font-src 'self' data:",
+        "connect-src 'self' https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com",
+        "frame-src https://www.youtube-nocookie.com",
+        "frame-ancestors 'none'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+      ].join("; "),
+    );
+    // No YouTube or other Google host joins the script or connect lists: the player runs in
+    // its own origin.
+    expect(csp.replace(directive(csp, "frame-src"), "")).not.toMatch(/youtube|ytimg/);
+  });
+
   it("allows GA4: gtag.js from googletagmanager.com, hits to google-analytics.com", () => {
     expect(directive(csp, "script-src")).toContain("https://www.googletagmanager.com");
     expect(directive(csp, "connect-src")).toContain("https://*.google-analytics.com");
