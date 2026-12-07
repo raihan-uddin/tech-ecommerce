@@ -116,6 +116,28 @@ export async function getProductsByIds(ids: readonly string[]): Promise<ProductR
 }
 
 /**
+ * Published products by handle with card fields (price, stock, variant), in the order asked: the
+ * product page's Frequently Bought Together (issue 907). An unknown handle is not returned.
+ */
+export async function getCardProductsByHandles(
+  handles: readonly string[],
+): Promise<ProductRecord[]> {
+  if (!handles.length) return [];
+  const region = await getRegion();
+  const res = await storeGet<{ products: ProductRecord[] }>("/store/products", {
+    query: {
+      handle: [...handles],
+      fields: PRODUCT_FIELDS,
+      region_id: region.id,
+      limit: handles.length,
+    },
+    tags: [tags.listing],
+  });
+  const found = res?.products ?? [];
+  return handles.flatMap((h) => found.filter((p) => p.handle === h));
+}
+
+/**
  * The published products among `handles` (handle and title only), in the order asked, for the
  * product page's "Compare with" links: an unknown or unpublished handle is simply not returned.
  */

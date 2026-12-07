@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { safeOgImage, specPdfUrl } from "../src/content-rules.ts";
+import { safeOgImage, specPdfUrl, youtubeVideoId } from "../src/content-rules.ts";
 import { CONTENT_LIMITS, validateContent } from "../src/content.ts";
 
 const ok = (kind: Parameters<typeof validateContent>[0], value: unknown) => {
@@ -106,6 +106,56 @@ describe("product content patch", () => {
     );
     expect(bad("product_content", { compare_with: ["a", "a"] })).toContain("twice");
     expect(bad("product_content", { warranty_text: "1 year" })).toContain("warranty_text");
+  });
+
+  it("bought together: up to 3 distinct handles; video: a YouTube link only (issue 907)", () => {
+    expect(
+      ok("product_content", {
+        bought_with: ["nvr-8ch", "cat6"],
+        video_url: " https://youtu.be/dQw4w9WgXcQ ",
+      }),
+    ).toEqual({ bought_with: ["nvr-8ch", "cat6"], video_url: "https://youtu.be/dQw4w9WgXcQ" });
+    expect(ok("product_content", { video_url: "" })).toEqual({ video_url: "" });
+    expect(
+      ok("product_content", { video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=abc" }),
+    ).toEqual({ video_url: "https://youtu.be/dQw4w9WgXcQ" });
+    expect(bad("product_content", { bought_with: ["a", "b", "c", "d"] })).toContain("bought_with");
+    expect(bad("product_content", { bought_with: ["a", "a"] })).toContain("twice");
+    for (const video_url of ["https://vimeo.com/123", "http://youtu.be/dQw4w9WgXcQ", "youtube"]) {
+      expect(bad("product_content", { video_url })).toContain("video_url");
+    }
+  });
+});
+
+describe("youtubeVideoId", () => {
+  it("reads the id from the usual YouTube link forms", () => {
+    for (const url of [
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "https://youtube.com/watch?v=dQw4w9WgXcQ&t=30s",
+      "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
+      "https://youtu.be/dQw4w9WgXcQ?si=abc",
+      "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+      "https://www.youtube.com/embed/dQw4w9WgXcQ",
+      "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+    ]) {
+      expect(youtubeVideoId(url)).toBe("dQw4w9WgXcQ");
+    }
+  });
+
+  it("refuses other hosts, http, bad ids and non-strings", () => {
+    for (const v of [
+      "http://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "https://evil.com/watch?v=dQw4w9WgXcQ",
+      "https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ",
+      "https://www.youtube.com/watch?v=short",
+      "https://www.youtube.com/channel/dQw4w9WgXcQ",
+      "javascript:alert(1)",
+      "",
+      42,
+      null,
+    ]) {
+      expect(youtubeVideoId(v)).toBeNull();
+    }
   });
 });
 

@@ -96,10 +96,21 @@ export function categoryFormFrom(category: {
 
 // --- Product page notes ---
 
-export const PRODUCT_LIST_KEYS = ["pros", "cons", "best_for", "in_box", "compare_with"] as const;
+export const PRODUCT_LIST_KEYS = [
+  "pros",
+  "cons",
+  "best_for",
+  "in_box",
+  "compare_with",
+  "bought_with",
+] as const;
 type ListKey = (typeof PRODUCT_LIST_KEYS)[number];
 /** The form holds each list as text, one entry per line. */
-export type ProductContentForm = Record<ListKey, string> & { summary_bn: string; spec_pdf: string };
+export type ProductContentForm = Record<ListKey, string> & {
+  summary_bn: string;
+  spec_pdf: string;
+  video_url: string;
+};
 
 /** One entry per line; blank lines are not entries. */
 export const linesOf = (text: string) =>
@@ -119,6 +130,7 @@ export function productContentFormFrom(metadata: Meta): ProductContentForm {
     >),
     summary_bn: str(m.summary_bn),
     spec_pdf: str(m.spec_pdf),
+    video_url: str(m.video_url),
   };
 }
 
@@ -177,6 +189,10 @@ const MESSAGES: Record<string, Text> = {
   [CONTENT_MESSAGES.spec_pdf]: {
     en: "Use a link that starts with https:// and ends in .pdf",
     bn: "https:// দিয়ে শুরু এবং .pdf দিয়ে শেষ লিংক দিন",
+  },
+  [CONTENT_MESSAGES.video_url]: {
+    en: "Use a YouTube link, such as https://www.youtube.com/watch?v=… or https://youtu.be/…",
+    bn: "YouTube লিংক দিন, যেমন https://www.youtube.com/watch?v=… অথবা https://youtu.be/…",
   },
   [CONTENT_MESSAGES.twice]: {
     en: "The same product is listed twice",

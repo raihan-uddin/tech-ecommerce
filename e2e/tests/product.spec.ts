@@ -47,7 +47,9 @@ test("in-stock product: title, breadcrumb, price, Product + Offer JSON-LD, canon
     width,
   );
   // Delivery fees come from the storefront settings.
-  await expect(page.getByText(/By courier · ৳60/)).toBeVisible();
+  await expect(
+    page.getByTestId("delivery-card").filter({ visible: true }).getByTestId("zone-fee"),
+  ).toHaveText("Inside Dhaka · ৳60");
 });
 
 test("add to cart posts to the server action and confirms", async ({ page, isMobile }) => {

@@ -22,6 +22,8 @@ describe("productContent", () => {
         summaryBn: null,
         compareHandles: [],
         specPdf: null,
+        boughtWithHandles: [],
+        videoId: null,
       });
     }
   });

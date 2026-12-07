@@ -114,6 +114,8 @@ describe("product notes saved in admin", () => {
       summary_bn: " রাতে পরিষ্কার ছবি দেয়। ",
       compare_with: ["cam-a", "cam-b", "cam-c"],
       spec_pdf: "https://cdn.example.com/bullet-4mp.pdf",
+      bought_with: ["nvr-a", "cable-b", "hdd-c"],
+      video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     });
     expect(productContent(metadata)).toEqual({
       pros: Array.from({ length: 10 }, (_, i) => `Pro ${i}`),
@@ -123,11 +125,25 @@ describe("product notes saved in admin", () => {
       summaryBn: "রাতে পরিষ্কার ছবি দেয়।",
       compareHandles: ["cam-a", "cam-b", "cam-c"],
       specPdf: "https://cdn.example.com/bullet-4mp.pdf",
+      boughtWithHandles: ["nvr-a", "cable-b", "hdd-c"],
+      videoId: "dQw4w9WgXcQ",
     });
   });
 
   it("cleared keys read as not written", () => {
-    const { metadata } = saved("product_content", { pros: [], spec_pdf: "", summary_bn: "" });
-    expect(productContent(metadata)).toMatchObject({ pros: [], specPdf: null, summaryBn: null });
+    const { metadata } = saved("product_content", {
+      pros: [],
+      spec_pdf: "",
+      summary_bn: "",
+      bought_with: [],
+      video_url: "",
+    });
+    expect(productContent(metadata)).toMatchObject({
+      pros: [],
+      specPdf: null,
+      summaryBn: null,
+      boughtWithHandles: [],
+      videoId: null,
+    });
   });
 });
