@@ -11,7 +11,7 @@ Reviewable config for the one-time ERP import (#57: #60–#63), read by `package
 | `brands.csv`          | Curated brand list: canonical name, aliases found in `model_name`, and model-number prefixes                                                                                                                                                                                                             | #59, #62   |
 | `category-facets.csv` | Spec filters per category: `category,attribute,rank,display` (`checkbox`, `range` or `chip`). `chip` draws the values as pills. The backend loader links them once (`category_attribute`); re-runs add only new pairs, existing links are kept. Optional: without it a client gets the brand filter only | #759, #969 |
 | `attribute-fixes.csv` | Reviewed corrections to the attribute sheet: `erp_id,attribute,value,source` (see Attributes below)                                                                                                                                                                                                      | #775       |
-| `overrides.csv`       | Product-owner decisions per ERP id: exclude, discontinued, category, model number (no prices)                                                                                                                                                                                                            | #73        |
+| `overrides.csv`       | Product-owner decisions per ERP id: exclude, discontinued, call for price, category, name, model number (no prices)                                                                                                                                                                                      | #73        |
 | `REPORT.md`           | Generated data-quality report (counts and ERP ids only)                                                                                                                                                                                                                                                  | #60–#63    |
 
 ## Run
@@ -116,12 +116,14 @@ The category icons are loaded by the backend loader (`import:catalogue`) into ca
 
 `overrides.csv` holds product-owner decisions, one row per change: `erp_id,field,value,reason`. They win over ERP and research and are listed in `REPORT.md` ("Owner overrides").
 
-| Field          | Value             | Effect                                                                                                                             |
-| -------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `exclude`      | `yes`             | Status `excluded`: never reaches the store (ERP placeholders, services).                                                           |
-| `discontinued` | `yes`             | `metadata.manufacturer_discontinued`: published while in stock, unpublished after the count at 0.                                  |
-| `category`     | a leaf handle     | The store category, whatever the ERP bucket, rules or research say.                                                                |
-| `model_number` | the corrected MPN | Model number, handle, and the ERP name (where it repeats the ERP code). **The SKU keeps the ERP code** so the count sheet matches. |
+| Field            | Value                             | Effect                                                                                                                             |
+| ---------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `exclude`        | `yes`                             | Status `excluded`: never reaches the store (ERP placeholders, services).                                                           |
+| `discontinued`   | `yes`                             | `metadata.manufacturer_discontinued`: published while in stock, unpublished after the count at 0.                                  |
+| `call_for_price` | `yes`                             | Sold as call for price even with an ERP cash price (a price that is wrong for how the item is sold, issue 840).                    |
+| `category`       | a leaf handle                     | The store category, whatever the ERP bucket, rules or research say.                                                                |
+| `name`           | the store name (≤ 120 characters) | The name the store shows, over research and ERP. Without a model number the handle follows it (old links redirect).                |
+| `model_number`   | the corrected MPN                 | Model number, handle, and the ERP name (where it repeats the ERP code). **The SKU keeps the ERP code** so the count sheet matches. |
 
 The import stops on a row it cannot apply exactly: an unknown field, a category that is not a leaf, a field given twice, a missing reason, or an ERP id that is no longer in the extract.
 

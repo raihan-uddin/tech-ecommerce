@@ -443,7 +443,8 @@ export function mergeProduct(
   // The ERP name repeats the ERP code; show the corrected one.
   const erpName =
     o.model_number && p.code ? p.model_name.split(p.code).join(o.model_number) : p.model_name;
-  const name = (trusted && r?.name.trim()) || erpName;
+  // An owner name override wins over research and the ERP (issue 840).
+  const name = o.name ?? ((trusted && r?.name.trim()) || erpName);
   if (!name) flags.push("missing_name");
   const discontinued = !!r?.discontinued || !!o.discontinued;
   // Discontinued by the maker is a flag, not a status: the shop sells its remaining stock. After the

@@ -11,6 +11,12 @@ export type ProductOverride = {
   call_for_price?: true;
   /** A leaf category handle from categories.csv. */
   category?: string;
+  /**
+   * The product name the store shows, instead of the ERP or research name (issue 840: ERP names
+   * such as "14/76 FT CABLE"). Without a model number the handle is built from the name, so it
+   * changes too; old links redirect (slug-change 301s). A brand + model handle stays as it is.
+   */
+  name?: string;
   /** The corrected model number (MPN). The SKU keeps the ERP code. */
   model_number?: string;
 };
@@ -19,7 +25,17 @@ export class OverrideError extends Error {
   override name = "OverrideError";
 }
 
-const FIELDS = ["exclude", "discontinued", "call_for_price", "category", "model_number"] as const;
+const FIELDS = [
+  "exclude",
+  "discontinued",
+  "call_for_price",
+  "category",
+  "name",
+  "model_number",
+] as const;
+
+/** Longest store name an override may set (the product page title and cards stay readable). */
+export const NAME_MAX = 120;
 
 /**
  * Parse overrides.csv (`erp_id,field,value,reason`). Fails on anything it cannot apply exactly:
@@ -50,6 +66,11 @@ export function loadOverrides(
       if (!categories.tree.has(value) || !isLeaf(categories, value))
         throw new OverrideError(`${where}: "${value}" is not a leaf category`);
       o.category = value;
+    } else if (field === "name") {
+      if (!value) throw new OverrideError(`${where}: name is empty`);
+      if (value.length > NAME_MAX)
+        throw new OverrideError(`${where}: name is longer than ${NAME_MAX} characters`);
+      o.name = value;
     } else {
       if (!value) throw new OverrideError(`${where}: model_number is empty`);
       o.model_number = value;
