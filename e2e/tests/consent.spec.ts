@@ -234,9 +234,14 @@ test.describe("banner in the first paint (issue 1098)", () => {
   test("/bn preloads the regular Bengali face; English pages preload no font", async ({
     request,
   }) => {
-    const bn = await (await request.get("/bn")).text();
-    expect(bn).toMatch(/<link rel="preload" href="[^"]*hind-siliguri-bengali-400[^"]*" as="font"/);
-    expect(bn).not.toMatch(/rel="preload"[^>]*hind-siliguri-bengali-(600|700)/);
+    // /bn home is prerendered at build time; /bn/search is rendered per request. Both need it.
+    for (const path of ["/bn", "/bn/search?q=camera"]) {
+      const bn = await (await request.get(path)).text();
+      expect(bn, path).toMatch(
+        /<link rel="preload" href="[^"]*hind-siliguri-bengali-400[^"]*" as="font"/,
+      );
+      expect(bn, path).not.toMatch(/rel="preload"[^>]*hind-siliguri-bengali-(600|700)/);
+    }
     const en = await (await request.get("/")).text();
     expect(en).not.toMatch(/rel="preload"[^>]*as="font"/);
   });

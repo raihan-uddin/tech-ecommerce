@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { preloadFonts } from "../../../lib/font-preload.ts";
+import { FontPreload } from "../../../lib/font-preload.tsx";
 import { Consent, ConsentPrepaint } from "../../../components/consent/Consent.tsx";
 import { appearanceProps, withTheme } from "../../../components/shell/ThemeCss.tsx";
 import { routing } from "../../../i18n/routing.ts";
@@ -37,7 +37,6 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
   const { locale } = (await params) as { locale: Locale };
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
-  preloadFonts(locale);
   const [t, tCommon, tConsent, messages, settings, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "checkout" }),
     getTranslations({ locale, namespace: "common" }),
@@ -71,6 +70,7 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
             {/* First in the page (after the skip link), so the cookie banner paints with the first frame
                 instead of after the page content (issue 1098). Same banner and GA4 gating as the shop
                 (#549); fixed to the bottom of the screen, above the pay bar on phones. */}
+            <FontPreload locale={locale} />
             <ConsentPrepaint />
             <Consent
               measurementId={storefront?.analytics?.ga4_measurement_id ?? null}

@@ -8,7 +8,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import type { ReactElement } from "react";
 import { CartDrawerHost } from "../../components/cart/CartDrawer.tsx";
-import { preloadFonts } from "../../lib/font-preload.ts";
+import { FontPreload } from "../../lib/font-preload.tsx";
 import { Consent, ConsentPrepaint } from "../../components/consent/Consent.tsx";
 import { AppearanceSwitch } from "../../components/shell/AppearanceSwitch.tsx";
 import { Footer } from "../../components/shell/Footer.tsx";
@@ -137,7 +137,6 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const { locale } = (await params) as { locale: Locale };
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
-  preloadFonts(locale);
   const [
     t,
     tHeader,
@@ -261,6 +260,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             <ToastProvider regionLabel={t("notifications")} closeLabel={t("dismiss")}>
               {/* First in the page (after the skip link), so the cookie banner paints with the first frame
                   instead of after the page content (issue 1098). It is fixed to the bottom of the screen. */}
+              <FontPreload locale={locale} />
               <ConsentPrepaint />
               <Consent
                 measurementId={ga4}
