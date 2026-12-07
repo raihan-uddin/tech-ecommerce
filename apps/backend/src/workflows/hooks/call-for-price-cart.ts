@@ -4,7 +4,7 @@ import {
   updateLineItemInCartWorkflow,
 } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, isPresent } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
 import { assertSaleQuantities, type SaleLine } from "../../lib/sale-unit";
 
@@ -15,12 +15,24 @@ import { assertSaleQuantities, type SaleLine } from "../../lib/sale-unit";
 // The same handlers refuse a quantity that breaks the variant's sale unit (issue 840): a metre
 // line below the minimum or off the step, a piece line that is not a whole number.
 
-type CartLine = { id: string; variant_id: string | null; quantity: unknown };
+type CartLine = {
+  id: string;
+  variant_id: string | null;
+  quantity: unknown;
+  metadata?: Record<string, unknown> | null;
+  is_custom_price?: boolean | null;
+};
 
 async function cartLines(container: MedusaContainer, cartId: string): Promise<CartLine[]> {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "cart",
-    fields: ["items.id", "items.variant_id", "items.quantity"],
+    fields: [
+      "items.id",
+      "items.variant_id",
+      "items.quantity",
+      "items.metadata",
+      "items.is_custom_price",
+    ],
     filters: { id: cartId },
   });
   return (data[0] as { items?: CartLine[] } | undefined)?.items ?? [];
@@ -42,21 +54,30 @@ addToCartWorkflow.hooks.validate(async ({ input }, { container }) => {
     container,
     items.map((i) => i.variant_id),
   );
-  // Medusa adds to the line the cart already has for the variant, so the line's new quantity is
-  // judged: 3 m more on a 5 m line is fine. Completing the cart checks every line once more.
+  // Medusa adds a plain item (no metadata, no custom price) to the plain line the cart already
+  // has for the variant, so that line's new quantity is judged: 3 m more on a 5 m line is fine.
+  // Any other item becomes, or joins, a line of its own and is judged alone. Completing the cart
+  // checks every line once more.
   const existing = await cartLines(container, input.cart_id);
+  const plain = (x: { metadata?: unknown; is_custom_price?: unknown }) =>
+    !isPresent(x.metadata) && !x.is_custom_price;
   const totals = new Map<string, number>();
+  const alone: SaleLine[] = [];
   for (const item of items) {
     if (!item.variant_id) continue;
+    if (!plain(item)) {
+      alone.push(item);
+      continue;
+    }
     const before =
       totals.get(item.variant_id) ??
-      Number(existing.find((l) => l.variant_id === item.variant_id)?.quantity ?? 0);
+      Number(existing.find((l) => l.variant_id === item.variant_id && plain(l))?.quantity ?? 0);
     totals.set(item.variant_id, before + Number(item.quantity ?? 1));
   }
-  await assertSaleQuantities(
-    container,
-    [...totals].map(([variant_id, quantity]) => ({ variant_id, quantity })),
-  );
+  await assertSaleQuantities(container, [
+    ...alone,
+    ...[...totals].map(([variant_id, quantity]) => ({ variant_id, quantity })),
+  ]);
 });
 
 updateLineItemInCartWorkflow.hooks.validate(async ({ input, cart }, { container }) => {

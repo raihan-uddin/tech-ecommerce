@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { buildSearchDocuments } from "../../src/lib/search/documents";
@@ -385,6 +385,86 @@ medusaIntegrationTestRunner({
         expect(lines(done.data.order.items)[metre]).toEqual(expected[metre]);
         const order = await api.get(`/store/orders/${done.data.order.id}`, { headers });
         expect(lines(order.data.order.items)[metre]).toEqual(expected[metre]);
+
+        // The order keeps the unit it was sold in (saved on the line), whatever staff do later.
+        const owner = await staffUser(getContainer(), "owner");
+        await api.post(
+          `/admin/variants/${metre}/sale-unit`,
+          { sold_by: "piece", metre_min: 1, metre_step: 1 },
+          { headers: owner.headers },
+        );
+        const admin = await api.get(
+          `/admin/orders/${done.data.order.id}?fields=id,items.variant_id,items.metadata`,
+          { headers: owner.headers },
+        );
+        expect(
+          admin.data.order.items.find((i: Line) => i.variant_id === metre).metadata.sale_unit,
+        ).toEqual({ sold_by: "metre", min: 5, step: 5 });
+        const later = await api.get(`/store/orders/${done.data.order.id}`, { headers });
+        expect(lines(later.data.order.items)[metre]).toEqual(expected[metre]);
+        // The cart line itself carries no such metadata, so a second add still merges.
+        expect(JSON.stringify(read.data.cart.items.map((i: Line) => i))).not.toMatch(
+          /"metadata":\{[^}]*sale_unit/,
+        );
+      });
+
+      it("adding with metadata of its own makes a separate line, judged alone", async () => {
+        const { data } = await newCart([{ variant_id: metre, quantity: 5 }]);
+        const id = data.cart.id;
+        const gift = (quantity: number) =>
+          api.post(
+            `/store/carts/${id}/line-items`,
+            { variant_id: metre, quantity, metadata: { note: "for the gate" } },
+            { headers, ...ok },
+          );
+        // It will not join the 5 m line, so 5 m more is a line of 5 m, and 3 m is below the minimum.
+        expect((await gift(3)).data.message).toBe(BELOW);
+        const added = await gift(5);
+        expect(added.status).toBe(200);
+        expect(
+          added.data.cart.items
+            .filter((i: { variant_id: string }) => i.variant_id === metre)
+            .map((i: { quantity: number }) => i.quantity),
+        ).toEqual([5, 5]);
+      });
+
+      it("a failed sale_unit lookup: a saved cart change still answers 200, a product read 503", async () => {
+        const container = getContainer();
+        const { data } = await newCart([{ variant_id: camera, quantity: 1 }]);
+        const query = container.resolve(ContainerRegistrationKeys.QUERY);
+        const graph = query.graph.bind(query);
+        // Both the cart hook's check and the response's lookup read product_variant with
+        // product.metadata: `allow` such reads pass, then they fail.
+        let allow = 0;
+        const spy = jest.spyOn(query, "graph").mockImplementation(((args: {
+          entity: string;
+          fields: string[];
+        }) => {
+          const ours =
+            args.entity === "product_variant" && args.fields.includes("product.metadata");
+          return ours && allow-- <= 0
+            ? Promise.reject(new Error("lookup down"))
+            : graph(args as never);
+        }) as never);
+        try {
+          allow = 1; // the hook's check passes; the lookup for the response fails
+          const added = await add(data.cart.id, camera, 1);
+          expect(added.status).toBe(200);
+          expect(added.data.cart.items[0].quantity).toBe(2);
+          expect(added.data.cart.items[0].sale_unit).toBeUndefined();
+
+          allow = 0;
+          const products = await api.get(`/store/products?id[]=${cableId}&region_id=${regionId}`, {
+            headers,
+            ...ok,
+          });
+          expect(products.status).toBe(503);
+        } finally {
+          spy.mockRestore();
+        }
+        // The line was added once.
+        const read = await api.get(`/store/carts/${data.cart.id}`, { headers });
+        expect(read.data.cart.items[0].quantity).toBe(2);
       });
 
       it("search documents: the unit of the variant whose price the card shows", async () => {

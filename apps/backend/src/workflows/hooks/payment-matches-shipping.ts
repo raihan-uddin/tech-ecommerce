@@ -2,7 +2,8 @@ import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
 import { assertSaleQuantities } from "../../lib/sale-unit";
-import type { BigNumberInput } from "@medusajs/framework/types";
+import { saveOrderSaleUnits } from "../../lib/order-sale-unit";
+import type { BigNumberInput, MedusaContainer } from "@medusajs/framework/types";
 import { paymentShippingError } from "../../lib/payment-rule";
 import { isGatewayProvider, money, sameAmount } from "../../lib/payments/gateways";
 
@@ -82,3 +83,14 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
     }
   }
 });
+
+// The unit each line was sold in stays on the order (issue 840). Medusa declares `orderCreated`
+// in the workflow (it runs once the order exists) but leaves it out of the typed hook list.
+type OrderCreated = (
+  handler: (data: { order_id: string }, context: { container: MedusaContainer }) => Promise<void>,
+) => void;
+(completeCartWorkflow.hooks as unknown as { orderCreated: OrderCreated }).orderCreated(
+  async ({ order_id }, { container }) => {
+    await saveOrderSaleUnits(container, order_id);
+  },
+);

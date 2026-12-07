@@ -56,7 +56,9 @@ export function QuantityStepper({
   // The last value on the step at or under `max` (never under `min`).
   const top = min + Math.max(0, Math.floor((max - min) / step)) * step;
   const set = (v: number) => {
-    const next = Math.min(top, Math.max(min, v));
+    const clamped = Math.min(top, Math.max(min, v));
+    // Snapped to the step, so a value that started off it (an older cart line) gets back on.
+    const next = min + Math.round((clamped - min) / step) * step;
     if (next === current) return;
     if (value === undefined) setInner(next);
     onChange?.(next);

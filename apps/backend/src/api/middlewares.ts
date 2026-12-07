@@ -649,17 +649,21 @@ export default defineMiddlewares({
     // Shoppers may set only locale and note on a cart; it becomes the order's metadata (#720).
     { matcher: "/store/carts", methods: ["POST"], middlewares: [cartMetadataAllowlist] },
     { matcher: "/store/carts/:id", methods: ["POST"], middlewares: [cartMetadataAllowlist] },
-    { matcher: "/store/orders", middlewares: [stripPrivateOrderMetadata] },
-    { matcher: "/store/orders/*", middlewares: [stripPrivateOrderMetadata] },
-    { matcher: "/store/customers/me/orders", middlewares: [stripPrivateOrderMetadata] },
-    { matcher: "/store/customers/me/orders/*", middlewares: [stripPrivateOrderMetadata] },
-    // How each cart and order line is sold (issue 840): `sale_unit` on every line.
+    // `sale_unit` on every order line (issue 840), from the line's saved `metadata.sale_unit`,
+    // which the metadata filter lets through.
+    { matcher: "/store/orders", middlewares: [stripPrivateOrderMetadata, addStoreSaleUnits] },
+    { matcher: "/store/orders/*", middlewares: [stripPrivateOrderMetadata, addStoreSaleUnits] },
+    {
+      matcher: "/store/customers/me/orders",
+      middlewares: [stripPrivateOrderMetadata, addStoreSaleUnits],
+    },
+    {
+      matcher: "/store/customers/me/orders/*",
+      middlewares: [stripPrivateOrderMetadata, addStoreSaleUnits],
+    },
+    // How each cart line is sold (issue 840): `sale_unit` on every line.
     { matcher: "/store/carts", middlewares: [addStoreSaleUnits] },
     { matcher: "/store/carts/*", middlewares: [addStoreSaleUnits] },
-    { matcher: "/store/orders", middlewares: [addStoreSaleUnits] },
-    { matcher: "/store/orders/*", middlewares: [addStoreSaleUnits] },
-    { matcher: "/store/customers/me/orders", middlewares: [addStoreSaleUnits] },
-    { matcher: "/store/customers/me/orders/*", middlewares: [addStoreSaleUnits] },
     // Stock state instead of the exact quantity (#182); loader bookkeeping hidden (#65); how
     // each variant is sold (issue 840).
     {

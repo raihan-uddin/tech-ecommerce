@@ -281,6 +281,25 @@ describe("form controls (#47)", () => {
     await user.keyboard("{End}");
     expect(spin).toHaveAttribute("aria-valuenow", "15");
   });
+  it("QuantityStepper snaps an off-step value back onto the step", async () => {
+    render(
+      <QuantityStepper
+        label="Quantity in metres"
+        decreaseLabel="Decrease quantity"
+        increaseLabel="Increase quantity"
+        defaultValue={7}
+        min={5}
+        step={5}
+        max={999}
+      />,
+    );
+    const user = userEvent.setup();
+    const spin = screen.getByRole("spinbutton", { name: "Quantity in metres" });
+    await user.click(screen.getByRole("button", { name: "Increase quantity" }));
+    expect(spin).toHaveAttribute("aria-valuenow", "10");
+    await user.click(screen.getByRole("button", { name: "Decrease quantity" }));
+    expect(spin).toHaveAttribute("aria-valuenow", "5");
+  });
   it("QuantityStepper compact size uses 14 px icons and compact dimensions", async () => {
     const { container } = render(
       <QuantityStepper
