@@ -8,6 +8,7 @@ import {
   AccountShell,
   Avatar,
   customerName,
+  waitingAlertCount,
 } from "../../../components/account/AccountShell.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { listOrders, requireCustomer } from "../../../lib/account.ts";
@@ -39,9 +40,10 @@ export default async function AccountPage({ params }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
   const customer = await requireCustomer(locale, routes.account);
-  const [t, orders] = await Promise.all([
+  const [t, orders, alertCount] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     listOrders(locale, routes.account),
+    waitingAlertCount(locale),
   ]);
   const name = customerName(customer);
   const active = orders.filter((o) => isActive(o.status));
@@ -113,6 +115,7 @@ export default async function AccountPage({ params }: Props) {
         active="dashboard"
         variant="list"
         activeCount={active.length}
+        alertCount={alertCount}
         className="rounded-card border border-line-default bg-surface-card p-1 md:hidden"
       />
 
