@@ -6,6 +6,7 @@
 import { createServer } from "node:http";
 import { handleAuth } from "./auth.ts";
 import { handleCarts } from "./carts.ts";
+import { handleOwnDemand, recordDemand } from "./demand.ts";
 import {
   categories,
   GATEWAYS_ON,
@@ -235,6 +236,8 @@ createServer((req, res) => {
   if (handleCarts(req, res, url)) return;
   // Customer register / login / reset (phonepass, #213 contract) and /store/customers (auth.ts).
   if (handleAuth(req, res, url)) return;
+  // The signed-in customer's own alerts and requests (demand.ts, issue 925).
+  if (handleOwnDemand(req, res, url)) return;
   // Demand store routes (#685): always 201 {ok: true}, no ids or numbers. Like the backend's
   // strict validators, unknown keys get a 400. A name or email starting with "fail" gets a 503,
   // so the storefront's failure state can be tested.
@@ -268,6 +271,7 @@ createServer((req, res) => {
       if (/^fail/i.test(String(body.name ?? body.email ?? ""))) {
         return json(res, 503, { type: "unavailable", message: "mock failure" });
       }
+      recordDemand(req, url.pathname, body);
       json(res, 201, { ok: true });
     });
     return;
