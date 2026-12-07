@@ -1,9 +1,11 @@
 import { Breadcrumb, cx } from "@technova/ui";
 import {
+  IconBell,
   IconChevronLeft,
   IconChevronRight,
   IconHome,
   IconLogout,
+  IconMail,
   IconMapPin,
   IconPackage,
   IconTruck,
@@ -15,17 +17,20 @@ import { unstable_rethrow } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { signOut } from "../../lib/actions/auth.ts";
-import { listOrders } from "../../lib/account.ts";
+import { listAlerts, listOrders } from "../../lib/account.ts";
 import { href } from "../../lib/catalog/categories.ts";
 import { isActive, type OrderRow } from "../../lib/orders.ts";
+import { waitingCount, type OwnAlert } from "../../lib/own-demand.ts";
 import { routes } from "../../lib/routes.ts";
 
 // Account area frame (#220, #224): breadcrumb, side menu on desktop (F-25 sidebar 252:49782),
 // pill tabs on tablets (TT-05 259:35151). Phones (M10 30:15192) get the menu as a list on the
-// dashboard and a "My account" back link on the other pages. Menu entries for features that are off at
-// launch (wishlist, alerts, points, warranty, quotations) are left out.
+// dashboard and a "My account" back link on the other pages. The menu follows the Figma order
+// (I252:49782;21:6804-6833); entries with nothing behind them yet (wishlist, saved packages,
+// reward points, warranty and service) are left out (issue 925).
 
-export type AccountSection = "dashboard" | "orders" | "addresses" | "profile";
+export type AccountSection =
+  "dashboard" | "orders" | "alerts" | "quotations" | "addresses" | "profile";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -34,6 +39,8 @@ const ITEMS = [
   { id: "dashboard", path: routes.account, Icon: IconHome },
   { id: "orders", path: routes.accountOrders, Icon: IconPackage },
   { id: "track", path: routes.trackOrder, Icon: IconTruck },
+  { id: "alerts", path: routes.accountAlerts, Icon: IconBell },
+  { id: "quotations", path: routes.accountQuotations, Icon: IconMail },
   { id: "addresses", path: routes.accountAddresses, Icon: IconMapPin },
   { id: "profile", path: routes.accountProfile, Icon: IconUser },
 ] as const;
@@ -77,6 +84,7 @@ export async function AccountMenu({
   active,
   variant,
   activeCount = 0,
+  alertCount = 0,
   className,
 }: {
   locale: Locale;
@@ -84,6 +92,8 @@ export async function AccountMenu({
   variant: "side" | "tabs" | "list";
   /** Orders in progress, for the "N active" badge on My Orders (none at 0). From `activeOrderCount`. */
   activeCount?: number;
+  /** Stock alerts still waiting, for the badge on Stock Alerts (none at 0). From `waitingAlertCount`. */
+  alertCount?: number;
   className?: string;
 }) {
   const t = await getTranslations({ locale, namespace: "account" });
@@ -126,6 +136,14 @@ export async function AccountMenu({
               {id === "orders" && activeCount > 0 && !tabs ? (
                 <span className="rounded-badge bg-brand-accent px-1.5 text-caption font-semibold text-brand-on-accent">
                   {t("activeCount", { count: activeCount })}
+                </span>
+              ) : null}
+              {id === "alerts" && alertCount > 0 && !tabs ? (
+                <span className="rounded-badge bg-status-danger px-2 py-0.75 text-caption font-semibold tabular-nums text-status-on-danger">
+                  <span aria-hidden>{alertCount}</span>
+                  <span className="sr-only">
+                    {t("alertBadge", { count: alertCount, n: String(alertCount) })}
+                  </span>
                 </span>
               ) : null}
               {chevron}
@@ -181,6 +199,23 @@ export async function activeOrderCount(
   }
 }
 
+/**
+ * Stock alerts still waiting, for the menu badge. The alerts page passes its list (no second
+ * fetch). A failure only hides the badge.
+ */
+export async function waitingAlertCount(
+  locale: Locale,
+  alerts?: readonly OwnAlert[],
+): Promise<number> {
+  try {
+    return waitingCount(alerts ?? (await listAlerts(locale, routes.account)));
+  } catch (err) {
+    unstable_rethrow(err);
+    console.error("account menu: alert count failed", err);
+    return 0;
+  }
+}
+
 export async function AccountShell({
   locale,
   customer,
@@ -188,6 +223,7 @@ export async function AccountShell({
   crumbs = [],
   lead,
   orders,
+  alerts,
   children,
 }: {
   locale: Locale;
@@ -199,14 +235,17 @@ export async function AccountShell({
   lead?: ReactNode;
   /** The customer's orders when the page has loaded them, for the menu badge. */
   orders?: readonly OrderRow[];
+  /** The customer's stock alerts when the page has loaded them, for the menu badge. */
+  alerts?: readonly OwnAlert[];
   children: ReactNode;
 }) {
-  const [t, tAuth, tCommon, tCategory, activeCount] = await Promise.all([
+  const [t, tAuth, tCommon, tCategory, activeCount, alertCount] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "auth" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
     activeOrderCount(locale, orders),
+    waitingAlertCount(locale, alerts),
   ]);
   const onDashboard = active === "dashboard" && !crumbs.length;
   const trail = crumbs.length ? crumbs : [{ label: t(active) }];
@@ -251,7 +290,13 @@ export async function AccountShell({
             </p>
           </div>
           <hr className="border-line-default" />
-          <AccountMenu locale={locale} active={active} variant="side" activeCount={activeCount} />
+          <AccountMenu
+            locale={locale}
+            active={active}
+            variant="side"
+            activeCount={activeCount}
+            alertCount={alertCount}
+          />
         </aside>
         <div className="flex min-w-0 flex-1 flex-col gap-5">
           {lead}
@@ -260,6 +305,7 @@ export async function AccountShell({
             active={active}
             variant="tabs"
             activeCount={activeCount}
+            alertCount={alertCount}
             className="max-md:hidden lg:hidden"
           />
           {children}

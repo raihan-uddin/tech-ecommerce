@@ -66,6 +66,26 @@ export async function deleteAddress(form: FormData): Promise<void> {
   redirect(localePath(routes.accountAddresses, locale));
 }
 
+/** Cancels one of the customer's own waiting stock alerts (issue 925). */
+export async function cancelAlert(form: FormData): Promise<void> {
+  const locale = localeOf(form);
+  const id = idOf(form);
+  try {
+    if (id) {
+      await medusa().client.fetch(`/store/demand/alerts/${id}`, {
+        method: "DELETE",
+        headers: await backendClientHeaders(),
+      });
+    }
+  } catch (err) {
+    if (status(err) === 401) toLogin(locale, routes.accountAlerts);
+    // Already cancelled or answered (a second click, another tab): the list shows the truth.
+    if (status(err) !== 404) throw err;
+  }
+  // `removed`: the page says so and moves focus there (the focused row is gone).
+  redirect(`${localePath(routes.accountAlerts, locale)}?removed=1`);
+}
+
 /** Medusa keeps one default shipping address: setting this one clears the previous default. */
 export async function setDefaultAddress(form: FormData): Promise<void> {
   const locale = localeOf(form);

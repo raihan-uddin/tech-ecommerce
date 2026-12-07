@@ -478,6 +478,23 @@ export default defineMiddlewares({
         }),
       ],
     },
+    // The customer's own alerts and requests (issue 925): signed in only; the routes filter on
+    // the customer's id, and cancelling someone else's alert answers 404.
+    {
+      matcher: "/store/demand/alerts",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
+      matcher: "/store/demand/alerts/:id",
+      methods: ["DELETE"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
+      matcher: "/store/demand/requests",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
     {
       matcher: "/store/demand/requests",
       methods: ["POST"],
