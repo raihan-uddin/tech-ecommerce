@@ -24,6 +24,8 @@ export async function placeOrder(
     locale = "en",
     authorization,
     email = "shopper@example.test",
+    variantId,
+    quantity = 1,
   }: {
     option: string;
     provider: string;
@@ -31,6 +33,9 @@ export async function placeOrder(
     authorization?: string;
     /** null = a guest who gives a mobile number only. */
     email?: string | null;
+    /** Order this variant instead of the helper's own test product. */
+    variantId?: string;
+    quantity?: number;
   },
 ) {
   const seeded = await seedStore(container, client!);
@@ -77,7 +82,7 @@ export async function placeOrder(
         country_code: "bd",
         phone: "01700000000",
       },
-      items: [{ variant_id: product!.variants[0]!.id, quantity: 1 }],
+      items: [{ variant_id: variantId ?? product!.variants[0]!.id, quantity }],
     },
     { headers },
   );

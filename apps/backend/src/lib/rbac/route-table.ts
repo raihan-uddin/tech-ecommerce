@@ -245,6 +245,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/pricing", need: key("prices.edit") },
   { methods: ["POST"], path: "/admin/variants/:id/cost", need: key("cost.edit") },
+  // Flash deal mark and deal quantities of a sale price list (issue 1073).
+  { methods: ["GET"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.view") },
+  { methods: ["POST"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.edit") },
   { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
   // Courier API booking (#468, #471): the same key as marking a parcel shipped by hand.
   {
