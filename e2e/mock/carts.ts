@@ -636,9 +636,10 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
                     ? "Session was not authorized with the provider."
                     : null;
       if (error) return json(res, 400, { type: "not_allowed", message: error });
-      const code =
-        c.provider_id === COD ? "cod" : c.provider_id === SHOWROOM ? "showroom" : "sslcommerz";
-      const blocked = ruleBlocks(c, code);
+      // Like the backend: the rules are checked again for the methods paid later, never for a
+      // gateway the shopper has already paid.
+      const code = c.provider_id === COD ? "cod" : c.provider_id === SHOWROOM ? "showroom" : null;
+      const blocked = code ? ruleBlocks(c, code) : null;
       if (blocked) return json(res, 400, { type: "not_allowed", message: RULE_ERROR[blocked] });
       for (const l of c.items) {
         if (l.quantity > stockOf(l.variant_id)!.stock) {

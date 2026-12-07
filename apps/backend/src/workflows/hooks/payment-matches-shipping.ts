@@ -6,17 +6,16 @@ import { saveOrderSaleUnits } from "../../lib/order-sale-unit";
 import type { BigNumberInput, MedusaContainer } from "@medusajs/framework/types";
 import { districtIdOf } from "../../lib/bd-district";
 import { LAUNCH_PAYMENT_METHODS, paymentShippingError, ruleBlocks } from "../../lib/payment-rule";
-import { GATEWAYS, isGatewayProvider, money, sameAmount } from "../../lib/payments/gateways";
+import { isGatewayProvider, money, sameAmount } from "../../lib/payments/gateways";
 import { paymentRules } from "../../lib/settings/schemas";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../modules/shop-settings/service";
 
-/** Payment provider → the method code admin rules use (#494). */
+/** Payment provider → the method code admin rules use (#494), for the methods paid later. */
 const METHOD_CODE = new Map<string, string>(
-  [...Object.values(LAUNCH_PAYMENT_METHODS).flat(), ...GATEWAYS].map((m) => [
-    m.provider_id,
-    m.code,
-  ]),
+  Object.values(LAUNCH_PAYMENT_METHODS)
+    .flat()
+    .map((m) => [m.provider_id, m.code]),
 );
 
 /** The shopper-facing refusal per rule; the storefront re-checks first, so this is the backstop. */
@@ -93,7 +92,10 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   const error = paymentShippingError(providers, fulfillmentTypes);
   if (error) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, error);
 
-  // Admin → Payments rules (#494), the same check the payment-methods list makes.
+  // Admin → Payments rules (#494), the same check the payment-methods list makes, for the
+  // methods paid later (cash on delivery, pay at showroom). Never for an online gateway: by now
+  // the shopper has paid, and refusing would leave money taken with no order. A gateway's rules
+  // were checked when its payment started (the storefront asks the list first).
   const rules = paymentRules(
     await container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE).getSetting("payments"),
   );
@@ -101,7 +103,7 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
     itemTotal: new BigNumber(row?.item_total ?? 0).numeric,
     district: districtIdOf(row?.shipping_address?.city),
   };
-  for (const provider of providers) {
+  for (const provider of providers.filter((p) => !isGatewayProvider(p))) {
     const code = METHOD_CODE.get(provider);
     const blocked = code
       ? ruleBlocks(
