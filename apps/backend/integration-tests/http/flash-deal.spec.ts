@@ -1,0 +1,257 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { placeOrder } from "../helpers/checkout";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(240 * 1000);
+
+const [client] = loadAllClients();
+const ok = { validateStatus: () => true };
+const HOUR = 3_600_000;
+const iso = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString();
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    // Flash deals (issue 1073): a sale price list marked in its metadata; claimed units come
+    // from real orders placed since the list's start.
+    describe("flash deals", () => {
+      let store: { "x-publishable-api-key": string };
+      let regionId: string;
+      let manager: Awaited<ReturnType<typeof staffUser>>;
+      let camera: { id: string; variantId: string };
+      let recorder: { id: string; variantId: string };
+
+      beforeEach(async () => {
+        const container = getContainer();
+        await seedRoles(container);
+        const seeded = await seedStore(container, client!);
+        store = { "x-publishable-api-key": seeded.publishableKey };
+        regionId = seeded.regionId;
+        manager = await staffUser(container, "manager"); // prices.edit
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              ["Deal camera", 5000],
+              ["Deal recorder", 9000],
+            ].map(([title, amount]) => ({
+              title: title as string,
+              status: ProductStatus.PUBLISHED,
+              options: [{ title: "Default", values: ["Default"] }],
+              sales_channels: [{ id: seeded.salesChannelId }],
+              variants: [
+                {
+                  title: "Default",
+                  options: { Default: "Default" },
+                  manage_inventory: false,
+                  prices: [{ currency_code: "bdt", amount: amount as number }],
+                },
+              ],
+            })),
+          },
+        });
+        const byTitle = (t: string) => {
+          const p = result.find((r) => r.title === t)!;
+          return { id: p.id, variantId: p.variants[0]!.id };
+        };
+        camera = byTitle("Deal camera");
+        recorder = byTitle("Deal recorder");
+      });
+
+      const createList = async (over: Record<string, unknown> = {}) => {
+        const res = await api.post(
+          "/admin/price-lists",
+          {
+            title: "Flash sale",
+            description: "Test flash sale",
+            type: "sale",
+            status: "active",
+            starts_at: iso(-HOUR),
+            ends_at: iso(HOUR),
+            prices: [
+              { variant_id: camera.variantId, currency_code: "bdt", amount: 4000 },
+              { variant_id: recorder.variantId, currency_code: "bdt", amount: 8000 },
+            ],
+            ...over,
+          },
+          { headers: manager.headers, ...ok },
+        );
+        expect(res.status).toBe(200);
+        return res.data.price_list.id as string;
+      };
+      const mark = (id: string, body: object, headers: object = manager.headers) =>
+        api.post(`/admin/price-lists/${id}/flash-deal`, body, { headers, ...ok });
+      const storeDeal = async () =>
+        (await api.get("/store/flash-deals", { headers: store })).data.flash_deal;
+
+      it("a sale list is not a flash deal until staff mark it; marking is audited", async () => {
+        const id = await createList();
+        expect(await storeDeal()).toBeNull();
+
+        const res = await mark(id, { flash_deal: true, quantities: { [camera.id]: 10 } });
+        expect(res.status).toBe(200);
+        expect(res.data.flash_deal).toMatchObject({ enabled: true, showing: true });
+        expect(res.data.flash_deal.products).toEqual([
+          { id: camera.id, title: "Deal camera", quantity: 10, claimed: 0 },
+          { id: recorder.id, title: "Deal recorder", quantity: null, claimed: null },
+        ]);
+
+        const deal = await storeDeal();
+        expect(deal.id).toBe(id);
+        expect(new Date(deal.ends_at).getTime()).toBeGreaterThan(Date.now());
+        expect(deal.products).toEqual(
+          [
+            { id: camera.id, quantity: 10, claimed: 0 },
+            { id: recorder.id, quantity: null, claimed: null },
+          ].sort((a, b) => a.id.localeCompare(b.id)),
+        );
+
+        // One entry, written by the workflow: the core-write middleware skips this route.
+        const entries = await getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ entity_id: id });
+        expect(entries.map((e) => e.action)).toEqual(["price_list.flash_deal.update"]);
+        const [entry] = entries;
+        expect(entry).toMatchObject({
+          actor_user_id: manager.user.id,
+          entity_type: "price_list",
+          before: { flash_deal: false, quantities: {} },
+          after: { flash_deal: true, quantities: { [camera.id]: 10 } },
+        });
+      });
+
+      it("the deal price is the price the Store API and the cart charge", async () => {
+        const id = await createList();
+        await mark(id, { flash_deal: true });
+        const { data } = await api.get(
+          `/store/products?id[]=${camera.id}&region_id=${regionId}&fields=id,*variants.calculated_price`,
+          { headers: store },
+        );
+        const price = data.products[0].variants[0].calculated_price;
+        expect(price.calculated_amount).toBe(4000);
+        expect(price.original_amount).toBe(5000);
+        // What the storefront checks before it shows a product in the deal.
+        expect(price.calculated_price.price_list_id).toBe(id);
+      });
+
+      it("claimed = units ordered since the start; earlier and cancelled orders do not count", async () => {
+        const container = getContainer();
+        const order = (quantity: number) =>
+          placeOrder(api, container, {
+            option: DELIVERY_DHAKA,
+            provider: COD_PROVIDER,
+            variantId: camera.variantId,
+            quantity,
+          });
+        await order(5); // before the deal starts
+        await new Promise((r) => setTimeout(r, 1100));
+        const id = await createList({ starts_at: iso(-1000) });
+        await mark(id, { flash_deal: true, quantities: { [camera.id]: 4, [recorder.id]: 20 } });
+        const claimed = async () =>
+          Object.fromEntries(
+            ((await storeDeal()).products as { id: string; claimed: number }[]).map((p) => [
+              p.id,
+              p.claimed,
+            ]),
+          );
+        expect(await claimed()).toEqual({ [camera.id]: 0, [recorder.id]: 0 });
+
+        const first = await order(3);
+        expect(await claimed()).toEqual({ [camera.id]: 3, [recorder.id]: 0 });
+
+        // More ordered than the deal quantity: the bar stops at the quantity, never above 100 %.
+        const second = await order(2);
+        expect(await claimed()).toEqual({ [camera.id]: 4, [recorder.id]: 0 });
+
+        await container.resolve(Modules.ORDER).cancel(second.order.id);
+        expect(await claimed()).toEqual({ [camera.id]: 3, [recorder.id]: 0 });
+        expect(first.order.id).toBeTruthy();
+
+        // Removing a quantity removes the count with it.
+        const res = await mark(id, { quantities: { [camera.id]: null } });
+        expect(res.status).toBe(200);
+        const products = (await storeDeal()).products as { id: string }[];
+        expect(products.find((p) => p.id === camera.id)).toEqual({
+          id: camera.id,
+          quantity: null,
+          claimed: null,
+        });
+      });
+
+      it("ends at ends_at, and the deal that ends first is the one shown", async () => {
+        const long = await createList({ title: "Long", ends_at: iso(5 * HOUR) });
+        const short = await createList({
+          title: "Short",
+          ends_at: iso(HOUR),
+          prices: [{ variant_id: camera.variantId, currency_code: "bdt", amount: 3500 }],
+        });
+        await mark(long, { flash_deal: true });
+        await mark(short, { flash_deal: true });
+        expect((await storeDeal()).id).toBe(short);
+
+        // Staff end the short one in Medusa's own price list form: the long one takes over.
+        const ended = await api.post(
+          `/admin/price-lists/${short}`,
+          { starts_at: iso(-2 * HOUR), ends_at: iso(-1000) },
+          { headers: manager.headers, ...ok },
+        );
+        expect(ended.status).toBe(200);
+        expect((await storeDeal()).id).toBe(long);
+
+        // Core edits keep our metadata keys.
+        const view = await api.get(`/admin/price-lists/${short}/flash-deal`, {
+          headers: manager.headers,
+        });
+        expect(view.data.flash_deal).toMatchObject({ enabled: true, showing: false });
+
+        expect((await mark(long, { flash_deal: false })).data.flash_deal.enabled).toBe(false);
+        expect(await storeDeal()).toBeNull();
+      });
+
+      it("refuses a list without dates, an override list, unknown products and bad quantities", async () => {
+        const noDates = await createList({ starts_at: null, ends_at: null });
+        const res = await mark(noDates, { flash_deal: true });
+        expect(res.status).toBe(400);
+        expect(res.data.message).toMatch(/start and an end date/);
+        // Quantities can be prepared before the dates are set.
+        expect((await mark(noDates, { quantities: { [camera.id]: 5 } })).status).toBe(200);
+        expect(await storeDeal()).toBeNull();
+
+        const override = await createList({ type: "override" });
+        expect((await mark(override, { flash_deal: true })).status).toBe(400);
+
+        const id = await createList();
+        expect((await mark(id, { quantities: { prod_unknown: 5 } })).status).toBe(400);
+        for (const bad of [0, -1, 1.5, "10", 1_000_001]) {
+          expect((await mark(id, { quantities: { [camera.id]: bad } })).status).toBe(400);
+        }
+        expect((await mark(id, { flash_deal: true, extra: 1 })).status).toBe(400);
+        expect((await mark("plist_missing", { flash_deal: true })).status).toBe(404);
+      });
+
+      it("needs prices.edit to change and prices.view to read", async () => {
+        const id = await createList();
+        const container = getContainer();
+        const support = await staffUser(container, "support_readonly"); // prices.view only
+        const writer = await staffUser(container, "writer"); // neither
+        expect((await mark(id, { flash_deal: true }, support.headers)).status).toBe(403);
+        expect((await mark(id, { flash_deal: true }, writer.headers)).status).toBe(403);
+        const read = (headers: object) =>
+          api.get(`/admin/price-lists/${id}/flash-deal`, { headers, ...ok });
+        expect((await read(support.headers)).status).toBe(200);
+        expect((await read(writer.headers)).status).toBe(403);
+        expect(await storeDeal()).toBeNull();
+        const audit = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ entity_id: id, action: "price_list.flash_deal.update" });
+        expect(audit).toHaveLength(0);
+      });
+    });
+  },
+});
