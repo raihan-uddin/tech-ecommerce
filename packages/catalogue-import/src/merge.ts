@@ -474,7 +474,7 @@ export function mergeProduct(
     ? "excluded"
     : draftReasons.length > 0
       ? "draft"
-      : cash === null
+      : cash === null || o.call_for_price
         ? "call_for_price"
         : "published";
   const published = status === "published" || status === "call_for_price";

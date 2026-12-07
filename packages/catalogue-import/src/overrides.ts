@@ -4,6 +4,11 @@ import { isLeaf, type CategoryConfig } from "./category.ts";
 export type ProductOverride = {
   exclude?: true;
   discontinued?: true;
+  /**
+   * Sold as call for price even with an ERP cash price: the price is wrong for how the item is
+   * sold (issue 840: per-metre prices on cables listed as whole items).
+   */
+  call_for_price?: true;
   /** A leaf category handle from categories.csv. */
   category?: string;
   /** The corrected model number (MPN). The SKU keeps the ERP code. */
@@ -14,7 +19,7 @@ export class OverrideError extends Error {
   override name = "OverrideError";
 }
 
-const FIELDS = ["exclude", "discontinued", "category", "model_number"] as const;
+const FIELDS = ["exclude", "discontinued", "call_for_price", "category", "model_number"] as const;
 
 /**
  * Parse overrides.csv (`erp_id,field,value,reason`). Fails on anything it cannot apply exactly:
@@ -38,7 +43,7 @@ export function loadOverrides(
     if (!row.reason?.trim()) throw new OverrideError(`${where}: a reason is required`);
     const o = out.get(id) ?? {};
     if (o[field] !== undefined) throw new OverrideError(`${where}: ${field} given twice for ${id}`);
-    if (field === "exclude" || field === "discontinued") {
+    if (field === "exclude" || field === "discontinued" || field === "call_for_price") {
       if (value !== "yes") throw new OverrideError(`${where}: ${field} takes "yes"`);
       o[field] = true;
     } else if (field === "category") {
