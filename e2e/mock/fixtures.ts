@@ -104,18 +104,24 @@ const brands = ["Dahua", "Uniview", "Hikvision", "EZVIZ", "Imou"];
 /**
  * 30 IP cameras + 6 NVRs: mixed stock, call-for-price and no-photo products. Product page fields:
  * brand, SKU, card price (every 3rd), typed specs (every 3rd). Then one cable sold by the metre
- * (i = 36), in stock and the oldest product: the only product of its category.
+ * (i = 36), in stock and the oldest product; it has no `sale_unit`, like a response cached
+ * before the backend sent one, so the imported `unit: m` decides. Last (i = 37, issue 840) the
+ * same kind of cable sold two ways: a variant by the metre (from 5 m in steps of 5 m) and a
+ * 305 m coil sold as one piece.
  */
-export const products = Array.from({ length: 37 }, (_, i) => {
-  const cable = i === 36;
+export const products = Array.from({ length: 38 }, (_, i) => {
+  const coil = i === 37;
+  const cable = i === 36 || coil;
   const nvr = i >= 30 && !cable;
   const cat = cable ? "cable-connectors" : nvr ? "nvr" : "ip-camera";
   const brand = brands[i % brands.length]!;
-  const model = cable
-    ? "CAT6"
-    : nvr
-      ? `NVR${4100 + i}-${i % 2 ? 8 : 16}P`
-      : `IPC${2100 + i}-${(i % 3) + 2}MP`;
+  const model = coil
+    ? "CAT6-305"
+    : cable
+      ? "CAT6"
+      : nvr
+        ? `NVR${4100 + i}-${i % 2 ? 8 : 16}P`
+        : `IPC${2100 + i}-${(i % 3) + 2}MP`;
   const callForPrice = i % 11 === 7;
   const stock = cable ? 12 : i % 4 === 0 ? 0 : i % 4 === 1 ? 2 : 12;
   const needsPhoto = i % 5 === 3;
@@ -123,19 +129,20 @@ export const products = Array.from({ length: 37 }, (_, i) => {
   // at all (no warranty, features, specs or notes), so its page shows none of the product cards.
   const fullContent = i === 14;
   const noContent = i === 17;
-  // Taka: per piece, or per metre for the cable.
-  const price = cable ? 45 : 1500 + i * 850;
+  // Taka: per piece, or per metre for the cables.
+  const price = coil ? 60 : cable ? 45 : 1500 + i * 850;
   return {
     id: `prod_${i}`,
     handle: `${brand}-${model}`.toLowerCase(),
     title: `${brand} ${model} ${cable ? "Cable" : nvr ? "Network Video Recorder" : "IP Camera"}`,
     thumbnail: needsPhoto ? null : "/brand/favicon.svg",
-    created_at: new Date(Date.UTC(2026, 10, cable ? 0 : 1 + i)).toISOString(),
+    // The cables are the oldest products; i = 36 is the oldest of all.
+    created_at: new Date(Date.UTC(2026, 10, cable ? 0 : 1 + i, coil ? 12 : 0)).toISOString(),
     description: `${brand} ${model}: sample description for the mock Store API.`,
     images: needsPhoto ? [] : [{ url: "/brand/favicon.svg" }, { url: "/brand/logo-a.svg" }],
     brand: { name: brand, handle: brand.toLowerCase() },
     attribute_values:
-      i % 3 === 1
+      i % 3 === 1 && !coil
         ? [
             {
               value_number: String((i % 3) + 2),
@@ -178,7 +185,7 @@ export const products = Array.from({ length: 37 }, (_, i) => {
             video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
           }
         : {}),
-      ...(cable ? { unit: "m", sell_by_length: true } : {}),
+      ...(cable && !coil ? { unit: "m", sell_by_length: true } : {}),
       ...(needsPhoto ? { needs_photo: true, seo_noindex: true } : {}),
       ...(i === 6 || i === 30 ? { featured: true } : {}),
       // Out of stock (24 % 4 = 0) and stopped by the maker: its card offers no Notify me.
@@ -191,12 +198,24 @@ export const products = Array.from({ length: 37 }, (_, i) => {
             ? { Channels: i % 2 ? "8" : "16", PoE: "Yes" }
             : { Resolution: `${(i % 3) + 2}MP`, Lens: "2.8 mm" },
     },
-    categories: [{ id: `pcat_${cat}` }],
+    // The two-way cable is in no category, so the cable category keeps its single product.
+    categories: coil ? [] : [{ id: `pcat_${cat}` }],
     // Computed by the backend (#182): shoppers get no exact counts, only a count when low.
     // i = 10 has no stock_state (the backend's lookup failed): unknown, not out of stock.
     ...(i === 10 ? {} : { stock_state: stock === 0 ? "out" : stock <= 3 ? "low" : "in" }),
     ...(stock > 0 && stock <= 3 ? { low_stock_qty: stock } : {}),
-    // The options of the one product with several variants (i = 34, issue 849).
+    ...(coil
+      ? {
+          options: [
+            {
+              id: "opt_sold_as",
+              title: "Sold as",
+              values: [{ value: "Per metre" }, { value: "305 m coil" }],
+            },
+          ],
+        }
+      : {}),
+    // The options of the NVR with several variants (i = 34, issue 849).
     ...(i === 34
       ? {
           options: [
@@ -209,6 +228,14 @@ export const products = Array.from({ length: 37 }, (_, i) => {
       {
         id: `variant_${i}`,
         sku: `SKU-${1000 + i}`,
+        // As the backend adds it to every variant (issue 840).
+        ...(coil
+          ? {
+              stock_state: "in",
+              options: [{ option_id: "opt_sold_as", value: "Per metre" }],
+              sale_unit: { sold_by: "metre", min: 5, step: 5 },
+            }
+          : {}),
         ...(i === 34
           ? {
               stock_state: "in",
@@ -259,9 +286,34 @@ export const products = Array.from({ length: 37 }, (_, i) => {
             },
           ]
         : []),
+      ...(coil
+        ? [
+            {
+              id: "variant_37b",
+              sku: "SKU-1037-B",
+              stock_state: "in",
+              options: [{ option_id: "opt_sold_as", value: "305 m coil" }],
+              sale_unit: { sold_by: "piece", min: 1, step: 1 },
+              price_info: { call_for_price: false, card_amount: null },
+              calculated_price: { calculated_amount: 16500, original_amount: 16500 },
+            },
+          ]
+        : []),
     ],
   };
 });
+
+export type SaleUnit = { sold_by: string; min: number; step: number };
+
+/**
+ * How the variant is sold, as the backend works it out (issue 840): the variant's own setting,
+ * else per metre from 1 m for a product the import marked `unit: m`, else one piece.
+ */
+export function saleUnitOf(p: { metadata: object }, v: object): SaleUnit {
+  if ("sale_unit" in v) return v.sale_unit as SaleUnit;
+  const metre = (p.metadata as { unit?: string }).unit === "m";
+  return { sold_by: metre ? "metre" : "piece", min: 1, step: 1 };
+}
 
 /**
  * `GET /store/settings/storefront` (lead contract, 3 Dec): delivery fees in taka, and the GA4 id

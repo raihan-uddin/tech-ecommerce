@@ -419,6 +419,15 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     const priceUnit = p.perMetre ? (
       <span className="text-caption text-fg-secondary"> {tProduct("perMetre")}</span>
     ) : null;
+    // The rule the cart enforces, said up front, and how the length is shipped.
+    const metreNote = p.perMetre ? (
+      <p data-testid="metre-note" className="text-caption text-fg-secondary">
+        {p.minQuantity > 1 || p.quantityStep > 1
+          ? `${t("metreRule", { min: String(p.minQuantity), step: String(p.quantityStep) })} `
+          : null}
+        {t("onePiece")}
+      </p>
+    ) : null;
     const stockLabel = out
       ? tProduct("outOfStock")
       : p.stock === "low_stock"
@@ -620,6 +629,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   </span>
                   {priceUnit}
                 </p>
+                {metreNote}
                 {p.card || demand.request ? (
                   <p className="text-body-sm text-fg-secondary md:hidden">
                     {[
@@ -669,15 +679,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   ) : null}
                 </PriceBoxes>
                 {priceUnit}
-                {p.perMetre ? (
-                  // Sold by the metre (issue 840): the rule the cart enforces, said up front.
-                  <p data-testid="metre-note" className="text-caption text-fg-secondary">
-                    {p.minQuantity > 1 || p.quantityStep > 1
-                      ? `${t("metreRule", { min: String(p.minQuantity), step: String(p.quantityStep) })} `
-                      : null}
-                    {t("onePiece")}
-                  </p>
-                ) : null}
+                {metreNote}
                 {vat ? (
                   <p className="text-caption text-fg-secondary">
                     {tCommon(vat.key, { rate: vat.rate })}
