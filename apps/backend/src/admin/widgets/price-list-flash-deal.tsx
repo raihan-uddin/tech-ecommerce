@@ -8,7 +8,13 @@ import { useLang, type Text as Pair } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
-type DealProduct = { id: string; title: string; quantity: number | null; claimed: number | null };
+type DealProduct = {
+  id: string;
+  title: string;
+  quantity: number | null;
+  claimed: number | null;
+  sold_out: boolean;
+};
 type FlashDeal = { enabled: boolean; showing: boolean; products: DealProduct[] };
 type Response = { flash_deal: FlashDeal };
 
@@ -164,8 +170,8 @@ const PriceListFlashDealWidget = ({ data: list }: DetailWidgetProps<AdminPriceLi
 
           <div className="flex flex-col gap-y-3 px-6 py-4">
             <Help
-              en="Deal quantity: how many units you offer at the deal price. The home page then shows how much is claimed, counted from real orders since the start date. Leave empty to show no bar. The quantity is shown to shoppers; it does not stop sales when it is reached (the page then says All claimed). Units returned later still count as claimed. The home page shows the first 100 products of the list."
-              bn="ডিলের পরিমাণ: ডিলের দামে কতটি ইউনিট দিচ্ছেন। হোম পেজ তখন দেখায় কতটা বিক্রি হয়েছে, শুরুর তারিখ থেকে আসল অর্ডার গুনে। ফাঁকা রাখলে বার দেখাবে না। পরিমাণটি ক্রেতাকে দেখানো হয়; পূর্ণ হলে বিক্রি বন্ধ হয় না (পেজে তখন লেখা থাকে: সব বিক্রি হয়ে গেছে)। পরে ফেরত আসা ইউনিটও বিক্রি হিসেবেই গোনা হয়। হোম পেজ লিস্টের প্রথম ১০০টি পণ্য দেখায়।"
+              en="Deal quantity: how many units you sell at the deal price. The home page shows how much is claimed, counted from real orders since the start date (units returned later still count). When a product's quantity is reached, its deal price stops by itself and the normal price applies; raise the quantity and it comes back. A cart opened just before the last unit sold may still complete at the deal price. Leave empty for no limit and no bar. The home page shows the first 100 products of the list."
+              bn="ডিলের পরিমাণ: ডিলের দামে কতটি ইউনিট বিক্রি করবেন। হোম পেজ দেখায় কতটা বিক্রি হয়েছে, শুরুর তারিখ থেকে আসল অর্ডার গুনে (পরে ফেরত আসা ইউনিটও গোনা হয়)। কোনো পণ্যের পরিমাণ পূর্ণ হলে তার ডিলের দাম নিজে থেকেই বন্ধ হয় এবং সাধারণ দাম চালু হয়; পরিমাণ বাড়ালে ডিলের দাম ফিরে আসে। শেষ ইউনিট বিক্রির ঠিক আগে খোলা কার্ট তবু ডিলের দামে অর্ডার শেষ করতে পারে। ফাঁকা রাখলে কোনো সীমা নেই, বারও নেই। হোম পেজ লিস্টের প্রথম ১০০টি পণ্য দেখায়।"
             />
             {deal.products.length === 0 ? (
               <Help
@@ -184,6 +190,14 @@ const PriceListFlashDealWidget = ({ data: list }: DetailWidgetProps<AdminPriceLi
                         {t({
                           en: `${p.claimed} of ${p.quantity} claimed`,
                           bn: `${p.quantity}টির মধ্যে ${p.claimed}টি বিক্রি হয়েছে`,
+                        })}
+                      </Text>
+                    ) : null}
+                    {p.sold_out ? (
+                      <Text size="xsmall" className="text-ui-fg-error">
+                        {t({
+                          en: "Sold out — deal price stopped",
+                          bn: "সব বিক্রি হয়েছে — ডিলের দাম বন্ধ",
                         })}
                       </Text>
                     ) : null}

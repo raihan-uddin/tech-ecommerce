@@ -12,11 +12,12 @@ import {
   type FlashList,
 } from "../../../../../lib/flash-deal";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
+import { syncFlashDealSoldOutWorkflow } from "../../../../../workflows/pricing/sync-flash-deal-sold-out";
 import { updateFlashDealWorkflow } from "../../../../../workflows/pricing/update-flash-deal";
 
 /**
  * GET /admin/price-lists/:id/flash-deal (`prices.view`, issue 1073) → `{flash_deal: {enabled,
- * showing, products: [{id, title, quantity, claimed}]}}` for the price list's "Flash deal"
+ * showing, products: [{id, title, quantity, claimed, sold_out}]}}` for the price list's "Flash deal"
  * widget. `showing`: this list is the deal the storefront shows right now (lib/flash-deal.ts).
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
@@ -66,6 +67,11 @@ export async function POST(
 ) {
   await updateFlashDealWorkflow(req.scope).run({
     input: { price_list_id: req.params.id!, ...req.validatedBody, actor: auditActor(req) },
+  });
+  // The quantity is a cap: a product at or over its new quantity loses the deal price, one that
+  // is under it again gets it back (same audit trail, this staff member as the actor).
+  await syncFlashDealSoldOutWorkflow(req.scope).run({
+    input: { price_list_id: req.params.id!, actor: auditActor(req) },
   });
   void revalidateStorefront(["listing"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
   return GET(req, res);

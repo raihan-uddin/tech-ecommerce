@@ -116,6 +116,36 @@ describe("buildFlashDeal", () => {
   });
 });
 
+describe("a sold-out product (its deal quantity is used up)", () => {
+  // The backend took its prices out of the list: the Store API prices it normally again.
+  const soldOut = product("a", { list: null, price: 1000 });
+
+  it("leaves the row but stays in the claimed bar", () => {
+    const deal = buildFlashDeal(
+      record({
+        products: [
+          { id: "a", quantity: 10, claimed: 10, sold_out: true },
+          { id: "b", quantity: 10, claimed: 5 },
+        ],
+      }),
+      [soldOut, product("b")],
+      NOW,
+    );
+    expect(deal?.products.map((p) => p.id)).toEqual(["b"]);
+    expect(deal?.claimed).toEqual({ percent: 75, left: 5 });
+  });
+
+  it("is no deal at all when every product is sold out", () => {
+    expect(
+      buildFlashDeal(
+        record({ products: [{ id: "a", quantity: 10, claimed: 10, sold_out: true }] }),
+        [soldOut],
+        NOW,
+      ),
+    ).toBeNull();
+  });
+});
+
 describe("claimedSummary", () => {
   it("counts only rows with a quantity", () => {
     expect(

@@ -52,20 +52,27 @@ let gatewaysNow: GatewaySwitches = GATEWAYS_ON;
 
 /**
  * Test hook (flash-deals.spec.ts): the flash deal that is live in the mock shop (issue 1073).
- * POST /__mock/flash-deal with `{ ends_in: seconds, products: [{ id, quantity?, claimed? }] }`;
+ * POST /__mock/flash-deal with `{ ends_in: seconds, products: [{ id, quantity?, claimed?,
+ * sold_out? }] }` (a sold-out product keeps its normal price);
  * an empty body goes back to "no deal" (the default, so no other journey sees the section).
  * While it is live, `GET /store/flash-deals` returns it and the deal's products are priced from
  * its price list (20 % under the list price), as Medusa's calculated price would be. The
  * storefront shows it after its `listing` tag is revalidated.
  */
 const FLASH_LIST = "plist_mock_flash";
-type FlashRow = { id: string; quantity?: number | null; claimed?: number | null };
+type FlashRow = {
+  id: string;
+  quantity?: number | null;
+  claimed?: number | null;
+  /** Its quantity is used up: the backend took its deal price away. */
+  sold_out?: boolean;
+};
 let flashNow: { starts_at: string; ends_at: string; products: FlashRow[] } | null = null;
 const flashLive = () => (flashNow && new Date(flashNow.ends_at) > new Date() ? flashNow : null);
 
 /** The product as the Store API prices it while it is in the live flash deal. */
 function withFlashPrice<P extends (typeof products)[number]>(p: P): P {
-  if (!flashLive()?.products.some((row) => row.id === p.id)) return p;
+  if (!flashLive()?.products.some((row) => row.id === p.id && !row.sold_out)) return p;
   return {
     ...p,
     variants: p.variants.map((v) => ({
@@ -144,6 +151,7 @@ createServer((req, res) => {
             id: row.id,
             quantity: row.quantity ?? null,
             claimed: row.quantity ? (row.claimed ?? 0) : null,
+            sold_out: row.sold_out === true,
           })),
         },
       });

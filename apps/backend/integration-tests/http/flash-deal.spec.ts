@@ -6,6 +6,7 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { syncFlashDealSoldOutWorkflow } from "../../src/workflows/pricing/sync-flash-deal-sold-out";
 import { placeOrder } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
@@ -100,8 +101,14 @@ medusaIntegrationTestRunner({
         expect(res.status).toBe(200);
         expect(res.data.flash_deal).toMatchObject({ enabled: true, showing: true });
         expect(res.data.flash_deal.products).toEqual([
-          { id: camera.id, title: "Deal camera", quantity: 10, claimed: 0 },
-          { id: recorder.id, title: "Deal recorder", quantity: null, claimed: null },
+          { id: camera.id, title: "Deal camera", quantity: 10, claimed: 0, sold_out: false },
+          {
+            id: recorder.id,
+            title: "Deal recorder",
+            quantity: null,
+            claimed: null,
+            sold_out: false,
+          },
         ]);
 
         const deal = await storeDeal();
@@ -109,8 +116,8 @@ medusaIntegrationTestRunner({
         expect(new Date(deal.ends_at).getTime()).toBeGreaterThan(Date.now());
         expect(deal.products).toEqual(
           [
-            { id: camera.id, quantity: 10, claimed: 0 },
-            { id: recorder.id, quantity: null, claimed: null },
+            { id: camera.id, quantity: 10, claimed: 0, sold_out: false },
+            { id: recorder.id, quantity: null, claimed: null, sold_out: false },
           ].sort((a, b) => a.id.localeCompare(b.id)),
         );
 
@@ -154,7 +161,7 @@ medusaIntegrationTestRunner({
         await order(5); // before the deal starts
         await new Promise((r) => setTimeout(r, 1100));
         const id = await createList({ starts_at: iso(-1000) });
-        await mark(id, { flash_deal: true, quantities: { [camera.id]: 4, [recorder.id]: 20 } });
+        await mark(id, { flash_deal: true, quantities: { [camera.id]: 20, [recorder.id]: 20 } });
         const claimed = async ({ cached = false } = {}) => {
           // The Store route reuses a count for 30 s; a fresh one is asked for unless `cached`.
           if (!cached) clearClaimedCache();
@@ -178,9 +185,8 @@ medusaIntegrationTestRunner({
         ).toBe(3);
         expect(await claimed()).toEqual({ [camera.id]: 3, [recorder.id]: 0 });
 
-        // More ordered than the deal quantity: the bar stops at the quantity, never above 100 %.
         const second = await order(2);
-        expect(await claimed()).toEqual({ [camera.id]: 4, [recorder.id]: 0 });
+        expect(await claimed()).toEqual({ [camera.id]: 5, [recorder.id]: 0 });
 
         await container.resolve(Modules.ORDER).cancel(second.order.id);
         expect(await claimed()).toEqual({ [camera.id]: 3, [recorder.id]: 0 });
@@ -194,6 +200,7 @@ medusaIntegrationTestRunner({
           id: camera.id,
           quantity: null,
           claimed: null,
+          sold_out: false,
         });
       });
 
@@ -246,6 +253,151 @@ medusaIntegrationTestRunner({
         }
         expect((await mark(id, { flash_deal: true, extra: 1 })).status).toBe(400);
         expect((await mark("plist_missing", { flash_deal: true })).status).toBe(404);
+      });
+
+      describe("the deal quantity is a cap", () => {
+        const order = (quantity: number) =>
+          placeOrder(api, getContainer(), {
+            option: DELIVERY_DHAKA,
+            provider: COD_PROVIDER,
+            variantId: camera.variantId,
+            quantity,
+          });
+        const cameraPrice = async () => {
+          const { data } = await api.get(
+            `/store/products?id[]=${camera.id}&region_id=${regionId}&fields=id,*variants.calculated_price`,
+            { headers: store },
+          );
+          const price = data.products[0].variants[0].calculated_price;
+          return {
+            amount: price.calculated_amount,
+            list: price.calculated_price.price_list_id ?? null,
+          };
+        };
+        /** The check runs in a subscriber after the order event: wait for its result. */
+        const until = async (amount: number) => {
+          for (let i = 0; i < 100; i++) {
+            if ((await cameraPrice()).amount === amount) return;
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          throw new Error(`the camera's price did not become ${amount}`);
+        };
+        const audit = (id: string, action: string) =>
+          getContainer()
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ entity_id: id, action });
+        const sync = (id: string) =>
+          syncFlashDealSoldOutWorkflow(getContainer()).run({
+            input: { price_list_id: id, actor: { user_id: null, role: null } },
+          });
+        const row = async (id: string) => {
+          clearClaimedCache();
+          const deal = await storeDeal();
+          return (deal.products as { id: string }[]).find((p) => p.id === id);
+        };
+
+        it("a real order that reaches the quantity stops the deal price; audited; twice is once", async () => {
+          const id = await createList();
+          await mark(id, { flash_deal: true, quantities: { [camera.id]: 3 } });
+          expect(await cameraPrice()).toEqual({ amount: 4000, list: id });
+
+          await order(2);
+          // Under the quantity: nothing changes.
+          await new Promise((r) => setTimeout(r, 1500));
+          expect(await cameraPrice()).toEqual({ amount: 4000, list: id });
+
+          await order(1);
+          await until(5000);
+          expect(await cameraPrice()).toEqual({ amount: 5000, list: null });
+          // The other product keeps its deal price.
+          expect(await row(recorder.id)).toMatchObject({ sold_out: false });
+          expect(await row(camera.id)).toEqual({
+            id: camera.id,
+            quantity: 3,
+            claimed: 3,
+            sold_out: true,
+          });
+
+          const entries = await audit(id, "price_list.flash_deal.sold_out");
+          expect(entries).toHaveLength(1);
+          expect(entries[0]).toMatchObject({
+            actor_user_id: null,
+            entity_type: "price_list",
+            before: { sold_out: [] },
+            after: {
+              sold_out: [camera.id],
+              products: { [camera.id]: { quantity: 3, claimed: 3 } },
+            },
+          });
+          expect(
+            (entries[0]!.after as { removed_prices: Record<string, unknown[]> }).removed_prices[
+              camera.id
+            ],
+          ).toEqual([
+            expect.objectContaining({
+              variant_id: camera.variantId,
+              amount: 4000,
+              currency_code: "bdt",
+            }),
+          ]);
+
+          // Idempotent: running it again, and twice at once, changes nothing and logs nothing.
+          const again = await Promise.all([sync(id), sync(id)]);
+          expect(again.map((r) => r.result.changed)).toEqual([false, false]);
+          expect(await audit(id, "price_list.flash_deal.sold_out")).toHaveLength(1);
+          expect(await cameraPrice()).toEqual({ amount: 5000, list: null });
+
+          // The widget still lists the product, so staff can raise its quantity.
+          const view = await api.get(`/admin/price-lists/${id}/flash-deal`, {
+            headers: manager.headers,
+          });
+          expect(
+            view.data.flash_deal.products.find((p: { id: string }) => p.id === camera.id),
+          ).toMatchObject({ quantity: 3, claimed: 3, sold_out: true });
+        });
+
+        it("raising the quantity puts the deal price back, as the staff member; lowering stops it", async () => {
+          const id = await createList();
+          await mark(id, { flash_deal: true, quantities: { [camera.id]: 2 } });
+          await order(2);
+          await until(5000);
+
+          const raised = await mark(id, { quantities: { [camera.id]: 10 } });
+          expect(raised.status).toBe(200);
+          expect(
+            raised.data.flash_deal.products.find((p: { id: string }) => p.id === camera.id),
+          ).toMatchObject({ quantity: 10, claimed: 2, sold_out: false });
+          expect(await cameraPrice()).toEqual({ amount: 4000, list: id });
+          const [restored] = await audit(id, "price_list.flash_deal.restored");
+          expect(restored).toMatchObject({
+            actor_user_id: manager.user.id,
+            before: { sold_out: [camera.id] },
+            after: { sold_out: [] },
+          });
+
+          // Staff lower the quantity to what is already ordered: the price stops at once.
+          await mark(id, { quantities: { [camera.id]: 2 } });
+          expect(await cameraPrice()).toEqual({ amount: 5000, list: null });
+          // Removing the quantity removes the cap.
+          await mark(id, { quantities: { [camera.id]: null } });
+          expect(await cameraPrice()).toEqual({ amount: 4000, list: id });
+        });
+
+        it("a cancelled order that brings the count under the quantity puts the price back", async () => {
+          const id = await createList();
+          await mark(id, { flash_deal: true, quantities: { [camera.id]: 2 } });
+          const placed = await order(2);
+          await until(5000);
+          const res = await api.post(
+            `/admin/orders/${placed.order.id}/cancel`,
+            {},
+            { headers: manager.headers, ...ok },
+          );
+          expect(res.status).toBe(200);
+          await until(4000);
+          expect(await cameraPrice()).toEqual({ amount: 4000, list: id });
+          expect(await row(camera.id)).toMatchObject({ claimed: 0, sold_out: false });
+        });
       });
 
       it("a price list for a customer group cannot be a flash deal and is never served", async () => {
@@ -331,7 +483,7 @@ medusaIntegrationTestRunner({
         // Staff see every product of the list.
         expect(res.data.flash_deal.products).toHaveLength(3);
         expect((await storeDeal()).products).toEqual([
-          { id: camera.id, quantity: null, claimed: null },
+          { id: camera.id, quantity: null, claimed: null, sold_out: false },
         ]);
       });
 

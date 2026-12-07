@@ -13,7 +13,7 @@ test.describe.configure({ mode: "serial" });
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 
-type Row = { id: string; quantity?: number; claimed?: number };
+type Row = { id: string; quantity?: number; claimed?: number; sold_out?: boolean };
 
 // Six sellable products and one call-for-price product (prod_7), which no deal can show.
 // prod_4 is out of stock.
@@ -30,7 +30,8 @@ async function setDeal(
   deal: { ends_in: number; products: Row[] } | null,
 ) {
   await request.post(`${MOCK}/__mock/flash-deal`, deal ? { data: deal } : {});
-  const body = JSON.stringify({ tags: ["listing"] });
+  // As the backend does: the listings and the page of the product a test opens.
+  const body = JSON.stringify({ tags: ["listing", "product:uniview-ipc2101-3mp"] });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const res = await request.post("/api/revalidate", {
     headers: {
@@ -204,6 +205,40 @@ test("no quantity entered: the section shows without a claimed bar", async ({ re
   await expect(section).not.toContainText(/% claimed/);
   await page.goto("/deals");
   await expect(page.getByTestId("deals-header").getByRole("progressbar")).toHaveCount(0);
+});
+
+test("a sold-out product leaves the deal row and sells at its normal price again", async ({
+  request,
+  page,
+}) => {
+  // prod_1 (Uniview IPC2101-3MP, list price 2,350): its 10 deal units are ordered.
+  const products = IDS.map((id) =>
+    id === "prod_1"
+      ? { id, quantity: 10, claimed: 10, sold_out: true }
+      : id === "prod_2"
+        ? { id, quantity: 10, claimed: 5 }
+        : { id },
+  );
+  await setDeal(request, { ends_in: 2 * HOUR, products });
+  await page.goto("/");
+  const section = page.getByTestId("flash-deals");
+  await expect(section).toBeVisible();
+  await expect(section.getByText("Uniview IPC2101-3MP IP Camera")).toHaveCount(0);
+  await expect(section.getByText("Hikvision IPC2102-4MP IP Camera")).toBeVisible();
+  // Its units still count in the bar: 15 of 20.
+  await expect(section.getByTestId("flash-claimed")).toHaveText("75% claimed · 5 left");
+
+  await page.goto("/deals");
+  await expect(page.getByTestId("deals-header")).toContainText("5 products at a deal price");
+  await expect(
+    page.getByTestId("product-grid").getByText("Uniview IPC2101-3MP IP Camera"),
+  ).toHaveCount(0);
+
+  // Its own page shows the normal price, with no former price.
+  await page.goto("/uniview-ipc2101-3mp");
+  const main = page.locator("main");
+  await expect(main.getByText("৳2,350").filter({ visible: true }).first()).toBeVisible();
+  await expect(main.getByText("৳1,880")).toHaveCount(0);
 });
 
 test("everything claimed: the bar says so and never shows a zero left", async ({

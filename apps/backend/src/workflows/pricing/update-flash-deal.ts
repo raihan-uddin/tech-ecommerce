@@ -70,7 +70,7 @@ const updateStep = createStep(
       }
     }
     if (quantities && Object.keys(quantities).length) {
-      const inList = new Set(await listProductIds(container, price_list_id));
+      const inList = new Set(await listProductIds(container, list));
       const unknown = Object.keys(quantities).filter((id) => !inList.has(id));
       if (unknown.length) {
         throw invalid(`Not a product of this price list: ${unknown.join(", ")}`);

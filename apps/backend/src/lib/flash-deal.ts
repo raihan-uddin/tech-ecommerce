@@ -9,6 +9,10 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
  * - `metadata.flash_deal = true` marks the list (price lists have metadata since Medusa 2.14.2).
  * - `metadata.flash_quantities = { <product id>: units }` is the deal quantity staff entered per
  *   product, for the "claimed" bar. No quantity, no bar.
+ * - `metadata.flash_sold_out = { <product id>: [prices] }`: the quantity is a cap (owner, 7 Dec
+ *   2026). When the units ordered reach it, the product's prices are taken out of the list, so
+ *   the normal price applies again, and kept here so they can be put back (a higher quantity, a
+ *   cancelled order). See workflows/pricing/sync-flash-deal-sold-out.ts.
  *
  * A deal is **live** while the list is active, of type sale, has no rules (a list for one
  * customer group is not a public deal, and its products and counts must not reach anonymous
@@ -19,6 +23,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
  */
 export const FLASH_KEY = "flash_deal";
 export const QUANTITIES_KEY = "flash_quantities";
+export const SOLD_OUT_KEY = "flash_sold_out";
 export const MAX_DEAL_QUANTITY = 1_000_000;
 
 export type FlashList = {
@@ -79,6 +84,27 @@ export function dealQuantities(metadata: FlashList["metadata"]): Record<string, 
     Object.entries(raw as Record<string, unknown>).filter(
       (e): e is [string, number] =>
         Number.isInteger(e[1]) && (e[1] as number) >= 1 && (e[1] as number) <= MAX_DEAL_QUANTITY,
+    ),
+  );
+}
+
+/** A price taken out of the list when its product sold out, as the price-list API takes it back. */
+export type StoredPrice = {
+  variant_id: string;
+  amount: number;
+  currency_code: string;
+  min_quantity?: number | null;
+  max_quantity?: number | null;
+  rules?: Record<string, string>;
+};
+
+/** The sold-out products of the list with their saved prices. */
+export function soldOutPrices(metadata: FlashList["metadata"]): Record<string, StoredPrice[]> {
+  const raw = metadata?.[SOLD_OUT_KEY];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw as Record<string, unknown>).filter((e): e is [string, StoredPrice[]] =>
+      Array.isArray(e[1]),
     ),
   );
 }
@@ -144,25 +170,72 @@ export async function listFlashLists(container: MedusaContainer): Promise<FlashL
   return (lists as FlashList[]).filter((l) => isFlash(l) && !hasRules(l));
 }
 
-/** The products with a price in the list (through the variant ↔ price set link), in a fixed order. */
-export async function listProductIds(container: MedusaContainer, listId: string) {
+export type DealPrice = StoredPrice & { id: string; product_id: string };
+
+/** The list's prices with their variant and product (through the variant ↔ price set link). */
+export async function listDealPrices(
+  container: MedusaContainer,
+  listId: string,
+): Promise<DealPrice[]> {
   const prices = await container
     .resolve(Modules.PRICING)
-    .listPrices({ price_list_id: [listId] }, { select: ["price_set_id"], take: null });
+    .listPrices({ price_list_id: [listId] }, { relations: ["price_rules"], take: null });
   const sets = [...new Set(prices.map((p) => p.price_set_id).filter(Boolean))] as string[];
   if (!sets.length) return [];
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant_price_set",
-    fields: ["variant.product_id"],
+    fields: ["variant_id", "price_set_id", "variant.product_id"],
     filters: { price_set_id: sets },
   });
-  const ids = (data as { variant?: { product_id?: string | null } | null }[]).flatMap((r) =>
-    r.variant?.product_id ? [r.variant.product_id] : [],
+  const variants = new Map(
+    (
+      data as {
+        variant_id: string;
+        price_set_id: string;
+        variant?: { product_id?: string | null } | null;
+      }[]
+    ).map((r) => [r.price_set_id, { variant_id: r.variant_id, product_id: r.variant?.product_id }]),
   );
-  return [...new Set(ids)].sort();
+  return prices.flatMap((p): DealPrice[] => {
+    const v = variants.get(p.price_set_id ?? "");
+    if (!v?.product_id) return [];
+    const rules = Object.fromEntries(
+      ((p.price_rules ?? []) as { attribute: string; value: string }[]).map((r) => [
+        r.attribute,
+        r.value,
+      ]),
+    );
+    return [
+      {
+        id: p.id,
+        product_id: v.product_id,
+        variant_id: v.variant_id,
+        amount: Number(p.amount),
+        currency_code: p.currency_code!,
+        min_quantity: p.min_quantity == null ? null : Number(p.min_quantity),
+        max_quantity: p.max_quantity == null ? null : Number(p.max_quantity),
+        ...(Object.keys(rules).length ? { rules } : {}),
+      },
+    ];
+  });
 }
 
-export type DealProduct = { id: string; quantity: number | null; claimed: number | null };
+/**
+ * The deal's products in a fixed order: those with a price in the list, and those whose prices
+ * were taken out because they sold out.
+ */
+export async function listProductIds(container: MedusaContainer, list: FlashList) {
+  const priced = (await listDealPrices(container, list.id)).map((p) => p.product_id);
+  return [...new Set([...priced, ...Object.keys(soldOutPrices(list.metadata))])].sort();
+}
+
+export type DealProduct = {
+  id: string;
+  quantity: number | null;
+  claimed: number | null;
+  /** The quantity was reached and the deal price stopped for this product. */
+  sold_out: boolean;
+};
 
 /**
  * The list's products with the quantity staff entered and the units claimed since the start.
@@ -174,7 +247,8 @@ export async function dealProducts(
   list: FlashList,
   { fresh = false }: { fresh?: boolean } = {},
 ): Promise<DealProduct[]> {
-  const ids = await listProductIds(container, list.id);
+  const ids = await listProductIds(container, list);
+  const out = soldOutPrices(list.metadata);
   const quantities = dealQuantities(list.metadata);
   const counted = ids.filter((id) => quantities[id] !== undefined);
   let claimed: Record<string, number> | null = null;
@@ -196,6 +270,7 @@ export async function dealProducts(
       id,
       quantity,
       claimed: quantity === null || !claimed ? null : Math.min(claimed[id] ?? 0, quantity),
+      sold_out: id in out,
     };
   });
 }
@@ -229,4 +304,18 @@ export async function visibleProductIds(
       )
       .map((p) => p.id),
   );
+}
+
+// One change at a time per list in this process: two orders placed together must not both take
+// the same prices out, or overwrite each other's saved prices.
+const locks = new Map<string, Promise<unknown>>();
+
+export function withListLock<T>(listId: string, fn: () => Promise<T>): Promise<T> {
+  const run = (locks.get(listId) ?? Promise.resolve()).then(fn, fn);
+  const tail = run.catch(() => undefined);
+  locks.set(listId, tail);
+  void tail.then(() => {
+    if (locks.get(listId) === tail) locks.delete(listId);
+  });
+  return run;
 }

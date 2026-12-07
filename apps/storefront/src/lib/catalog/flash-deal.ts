@@ -9,7 +9,13 @@ export interface FlashDealRecord {
   id: string;
   starts_at: string;
   ends_at: string;
-  products: { id: string; quantity: number | null; claimed: number | null }[];
+  products: {
+    id: string;
+    quantity: number | null;
+    claimed: number | null;
+    /** Its quantity was reached: the deal price stopped, so it has no card. */
+    sold_out?: boolean;
+  }[];
 }
 
 export interface ClaimedSummary {
@@ -52,7 +58,8 @@ const saving = (p: CardProduct) =>
  * What the storefront shows of the deal at `now`, or null: nothing after the end, and nothing
  * when no product qualifies ("no deal, no section"). A product qualifies only while the price the
  * shopper would pay comes from the deal's own price list, so the card never shows a deal the cart
- * would not give. In stock first, then the biggest saving.
+ * would not give: a product whose deal quantity is used up has lost its deal price, so it leaves
+ * the row by the same rule. In stock first, then the biggest saving.
  */
 export function buildFlashDeal(
   record: FlashDealRecord | null | undefined,
@@ -71,7 +78,8 @@ export function buildFlashDeal(
   return {
     endsAt: record.ends_at,
     products: inStockFirst([...cards].sort((a, b) => saving(b) - saving(a))),
-    claimed: claimedSummary(record.products.filter((r) => shown.has(r.id))),
+    // A sold-out product has no card but stays in the bar: its units were claimed in this deal.
+    claimed: claimedSummary(record.products.filter((r) => shown.has(r.id) || r.sold_out)),
   };
 }
 

@@ -1,8 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { isFlashWindow, listFlashLists, listProductIds } from "../lib/flash-deal";
-import { syncSearchProducts } from "../lib/search/sync";
-import { revalidateProducts } from "../lib/storefront-revalidate";
+import { isFlashWindow, listFlashLists, listProductIds, type FlashList } from "../lib/flash-deal";
+import { refreshProducts } from "../lib/flash-deal-refresh";
 
 /**
  * Flash deals start and end by the clock, with no staff action and so no event (issue 1073).
@@ -46,16 +45,13 @@ export function runWindow(now: number, previousHorizon: number | undefined) {
   return { from: previousHorizon ?? now - LOOKAHEAD_MS, to: now + LOOKAHEAD_MS };
 }
 
-export async function refreshDealProducts(container: MedusaContainer, listId: string) {
-  const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+async function refreshDealProducts(container: MedusaContainer, list: FlashList) {
   try {
-    const products = await listProductIds(container, listId);
-    await syncSearchProducts(container, products).catch((err: Error) =>
-      logger.warn(`[flash-deal] search sync failed: ${err.message}`),
-    );
-    await revalidateProducts(container, products);
+    await refreshProducts(container, await listProductIds(container, list));
   } catch (err) {
-    logger.warn(`[flash-deal] refresh of ${listId} failed: ${(err as Error).message}`);
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(`[flash-deal] refresh of ${list.id} failed: ${(err as Error).message}`);
   }
 }
 
@@ -63,6 +59,7 @@ export default async function job(container: MedusaContainer) {
   const lists = (await listFlashLists(container)).filter(isFlashWindow);
   const { from, to } = runWindow(Date.now(), lastHorizon);
   lastHorizon = to;
+  const byId = new Map(lists.map((l) => [l.id, l]));
   for (const { id, at } of boundariesBetween(lists, from, to)) {
     const key = `${id}:${at}`;
     if (scheduled.has(key)) continue;
@@ -71,7 +68,7 @@ export default async function job(container: MedusaContainer) {
     setTimeout(
       () => {
         scheduled.delete(key);
-        void refreshDealProducts(container, id);
+        void refreshDealProducts(container, byId.get(id)!);
       },
       Math.max(0, at - Date.now()) + SETTLE_MS,
     ).unref();

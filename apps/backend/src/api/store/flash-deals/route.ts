@@ -3,7 +3,7 @@ import { dealProducts, listFlashLists, pickLive, visibleProductIds } from "../..
 
 /**
  * GET /store/flash-deals → `{flash_deal: {id, starts_at, ends_at, products: [{id, quantity,
- * claimed}]} | null}` (issue 1073): the flash deal that is live now, or null (lib/flash-deal.ts
+ * claimed, sold_out}]} | null}` (issue 1073): the flash deal that is live now, or null (lib/flash-deal.ts
  * has the rules). `id` is the price list's id: the storefront shows a product only while its
  * calculated price comes from that list, so the deal price is the price checkout charges.
  * `quantity` is the deal quantity staff entered and `claimed` the units ordered since the start,
