@@ -692,6 +692,19 @@ medusaIntegrationTestRunner({
         expect((await api.get("/store/demand/alerts", as(owner))).data.alerts).toEqual([]);
         // Cancelling twice: it is no longer waiting.
         expect((await api.delete(`/store/demand/alerts/${own.id}`, as(owner))).status).toBe(404);
+
+        // An alert the back-in-stock job has claimed is not cancelled under it.
+        expect((await api.post("/store/demand/alerts", body, as(owner))).status).toBe(201);
+        const [again] = (await api.get("/store/demand/alerts", as(owner))).data.alerts;
+        await demand.updateStockAlerts({ id: again.id, status: "sending" });
+        expect((await api.delete(`/store/demand/alerts/${again.id}`, as(owner))).status).toBe(404);
+        expect((await statuses())["owner@example.com"]).toBe("sending");
+
+        // Known gap (issue 1095): one active alert per product and email, whoever sent it. The
+        // stranger signs up with the email a guest already waits with: 201, but no row of theirs.
+        const dup = { variant_id: variantId, email: "01711000002@example.test" };
+        expect((await api.post("/store/demand/alerts", dup, as(stranger))).status).toBe(201);
+        expect((await api.get("/store/demand/alerts", as(stranger))).data.alerts).toEqual([]);
       });
     });
   },

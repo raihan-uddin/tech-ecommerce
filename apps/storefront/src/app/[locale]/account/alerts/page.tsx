@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
+import { FocusedStatus } from "../../../../components/account/FocusedStatus.tsx";
 import { CartThumb } from "../../../../components/cart/CartThumb.tsx";
 import { listAlerts, requireCustomer } from "../../../../lib/account.ts";
 import { cancelAlert } from "../../../../lib/actions/account.ts";
@@ -26,8 +27,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("alerts"), robots: { index: false, follow: false } };
 }
 
-export default async function AlertsPage({ params }: Props) {
+export default async function AlertsPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
+  const removed = (await searchParams).removed !== undefined;
   setRequestLocale(locale);
   const customer = await requireCustomer(locale, routes.accountAlerts);
   const [t, alerts] = await Promise.all([
@@ -40,10 +42,18 @@ export default async function AlertsPage({ params }: Props) {
       <header className="flex flex-col gap-1 max-md:gap-3">
         <h1 className="text-h1 text-fg-primary">{t("alerts")}</h1>
         {/* Phones (M24): the note is a soft banner. */}
-        <p className="text-body text-fg-secondary max-md:rounded-card max-md:bg-brand-primary-soft max-md:p-3 max-md:text-fg-primary">
+        <p className="text-body text-fg-secondary max-md:rounded-card max-md:bg-brand-primary-soft max-md:p-3 max-md:text-body-sm max-md:text-fg-primary">
           {t("alertsIntro")}
         </p>
       </header>
+
+      {removed ? (
+        <FocusedStatus
+          className={cx("self-start rounded-xs text-body font-medium text-fg-primary", focus)}
+        >
+          {t("alertRemoved")}
+        </FocusedStatus>
+      ) : null}
 
       {alerts.length ? (
         <ul className="flex flex-col gap-5 max-md:gap-3">
@@ -54,14 +64,14 @@ export default async function AlertsPage({ params }: Props) {
               <li
                 key={a.id}
                 data-testid="alert-row"
-                className="flex items-center gap-4 rounded-card border border-line-default bg-surface-card p-4 max-md:gap-2.5 max-md:p-3.5"
+                className="flex items-center gap-4 rounded-card border border-line-default bg-surface-card p-4 max-md:gap-2.5 max-md:rounded-card-phone max-md:p-3.5"
               >
-                {/* 56 on desktop (F-31), 52 on phones (M24). */}
+                {/* 56 with radius 8 on desktop (F-31); 52 with radius 10 on phones (M24). */}
                 <CartThumb
                   src={a.product?.thumbnail ?? undefined}
                   size={56}
                   card
-                  className="max-md:size-13"
+                  className="max-md:size-13 max-md:rounded-lg"
                 />
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1">

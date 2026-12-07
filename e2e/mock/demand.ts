@@ -2,13 +2,15 @@
 // them (apps/backend src/api/store/demand): GET /store/demand/alerts and /store/demand/requests
 // list only the caller's rows (401 without a session, no contact details), and
 // DELETE /store/demand/alerts/:id cancels the caller's own waiting alert (404 for anything else).
-// Rows come from the demand forms: `recordDemand` keeps what a signed-in customer posted.
+// Rows come from the demand forms (`recordDemand`). Like the backend, one active alert exists
+// per variant and email whoever sent it, so a signed-in sign-up is dropped when a guest already
+// waits with that email (a known gap, listed in the pull request for issue 925).
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { customerFor } from "./auth.ts";
 import { products } from "./fixtures.ts";
 
 type Json = Record<string, unknown>;
-type Row = Json & { id: string; customer: string; status: string; created_at: string };
+type Row = Json & { id: string; customer: string | null; status: string; created_at: string };
 
 const alerts: Row[] = [];
 const requests: Row[] = [];
@@ -24,24 +26,25 @@ function productOf(variantId: unknown) {
   return p ? { title: p.title, handle: p.handle, thumbnail: p.thumbnail ?? null } : null;
 }
 
-/** The row without its owner: what the API returns. */
+/** The row without its owner or contact details: what the API returns. */
 const view = (row: Row) =>
-  Object.fromEntries(Object.entries(row).filter(([k]) => k !== "customer"));
+  Object.fromEntries(Object.entries(row).filter(([k]) => k !== "customer" && k !== "email"));
 
-/** A valid demand form POST: kept when the sender is signed in (guests leave nothing to list). */
+/** A valid demand form POST. A guest's row has no customer, so no account lists it. */
 export function recordDemand(req: IncomingMessage, path: string, body: Json): void {
-  const customer = customerFor(req)?.id;
-  if (!customer) return;
+  const customer = customerFor(req)?.id ?? null;
   const base = { customer, created_at: new Date().toISOString() };
   if (path === "/store/demand/alerts") {
+    const email = String(body.email ?? "").toLowerCase();
     const waiting = alerts.some(
-      (a) => a.customer === customer && a.variant_id === body.variant_id && a.status === "active",
+      (a) => a.variant_id === body.variant_id && a.email === email && a.status === "active",
     );
     if (waiting) return;
     alerts.unshift({
       ...base,
       id: `salert_${++seq}`,
       variant_id: body.variant_id,
+      email,
       status: "active",
       notified_at: null,
       product: productOf(body.variant_id),

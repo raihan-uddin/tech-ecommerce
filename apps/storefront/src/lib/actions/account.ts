@@ -82,7 +82,8 @@ export async function cancelAlert(form: FormData): Promise<void> {
     // Already cancelled or answered (a second click, another tab): the list shows the truth.
     if (status(err) !== 404) throw err;
   }
-  redirect(localePath(routes.accountAlerts, locale));
+  // `removed`: the page says so and moves focus there (the focused row is gone).
+  redirect(`${localePath(routes.accountAlerts, locale)}?removed=1`);
 }
 
 /** Medusa keeps one default shipping address: setting this one clears the previous default. */

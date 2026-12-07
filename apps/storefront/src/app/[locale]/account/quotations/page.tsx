@@ -70,36 +70,50 @@ export default async function QuotationsPage({ params }: Props) {
 
       {requests.length ? (
         <div className="overflow-hidden rounded-card border border-line-default bg-surface-card">
-          <table className="w-full text-left text-body text-fg-primary max-md:block">
-            <thead className="bg-surface-page text-caption font-semibold text-fg-secondary max-md:sr-only">
-              <tr>
-                <th scope="col" className="w-44 py-3 pr-3 pl-5 font-semibold">
+          {/* Explicit roles: the phone layout changes `display`, which drops table semantics in WebKit. */}
+          <table role="table" className="w-full text-left text-body text-fg-primary max-md:block">
+            <thead
+              role="rowgroup"
+              className="bg-surface-page text-caption font-semibold text-fg-secondary max-md:sr-only"
+            >
+              <tr role="row">
+                <th role="columnheader" scope="col" className="w-44 py-3 pr-3 pl-5 font-semibold">
                   {t("quoteDate")}
                 </th>
-                <th scope="col" className="px-3 py-3 font-semibold">
+                <th role="columnheader" scope="col" className="px-3 py-3 font-semibold">
                   {t("quoteItems")}
                 </th>
-                <th scope="col" className="w-21 px-3 py-3 font-semibold">
+                <th role="columnheader" scope="col" className="w-21 px-3 py-3 font-semibold">
                   {t("quoteQty")}
                 </th>
-                <th scope="col" className="w-45 py-3 pr-5 pl-3 font-semibold">
+                <th role="columnheader" scope="col" className="w-45 py-3 pr-5 pl-3 font-semibold">
                   {t("quoteStatus")}
                 </th>
               </tr>
             </thead>
-            <tbody className="max-md:flex max-md:flex-col max-md:divide-y max-md:divide-line-default">
+            <tbody
+              role="rowgroup"
+              className="max-md:flex max-md:flex-col max-md:divide-y max-md:divide-line-default"
+            >
               {requests.map((r) => {
                 const name = requestName(r) ?? t("alertGone");
                 return (
                   <tr
+                    role="row"
                     key={r.id}
                     data-testid="quote-row"
                     className="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:p-4"
                   >
-                    <td className="py-3.5 pr-3 pl-5 font-semibold whitespace-nowrap tabular-nums max-md:order-2 max-md:p-0 max-md:text-caption max-md:font-normal max-md:text-fg-secondary">
+                    <td
+                      role="cell"
+                      className="py-3.5 pr-3 pl-5 font-semibold whitespace-nowrap tabular-nums max-md:order-2 max-md:p-0 max-md:text-caption max-md:font-normal max-md:text-fg-secondary"
+                    >
                       {formatDate(r.created_at, locale)}
                     </td>
-                    <td className="px-3 py-3.5 max-md:order-1 max-md:w-full max-md:p-0 max-md:font-semibold">
+                    <td
+                      role="cell"
+                      className="px-3 py-3.5 max-md:order-1 max-md:w-full max-md:p-0 max-md:font-semibold"
+                    >
                       {r.product ? (
                         <a
                           href={href(`/${r.product.handle}`, locale)}
@@ -111,13 +125,19 @@ export default async function QuotationsPage({ params }: Props) {
                         name
                       )}
                     </td>
-                    <td className="px-3 py-3.5 tabular-nums max-md:order-3 max-md:p-0 max-md:text-caption max-md:text-fg-secondary">
+                    <td
+                      role="cell"
+                      className="px-3 py-3.5 tabular-nums max-md:order-3 max-md:p-0 max-md:text-caption max-md:text-fg-secondary"
+                    >
                       <span className="md:hidden">
                         {t("quoteQtyValue", { n: String(r.quantity) })}
                       </span>
                       <span className="max-md:hidden">{r.quantity}</span>
                     </td>
-                    <td className="py-3.5 pr-5 pl-3 max-md:order-4 max-md:ml-auto max-md:p-0">
+                    <td
+                      role="cell"
+                      className="py-3.5 pr-5 pl-3 max-md:order-4 max-md:ml-auto max-md:p-0"
+                    >
                       <span
                         className={cx(
                           "inline-flex rounded-badge px-2 py-0.75 text-caption font-semibold",

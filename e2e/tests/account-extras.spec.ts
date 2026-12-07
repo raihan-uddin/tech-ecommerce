@@ -19,10 +19,18 @@ type Row = { id: string; status: string };
 
 const as = (token: string) => ({ authorization: `Bearer ${token}` });
 
-async function notify(request: APIRequestContext, token: string, variant_id: string) {
+/** One address per test customer: an active alert is unique per product and email. */
+const newEmail = () => `karim${Math.random().toString(36).slice(2, 10)}@example.test`;
+
+async function notify(
+  request: APIRequestContext,
+  token: string | null,
+  variant_id: string,
+  email = newEmail(),
+) {
   const res = await request.post(`${MOCK}/store/demand/alerts`, {
-    headers: as(token),
-    data: { variant_id, email: "karim@example.test", locale: "en" },
+    ...(token ? { headers: as(token) } : {}),
+    data: { variant_id, email, locale: "en" },
   });
   expect(res.status()).toBe(201);
 }
@@ -131,6 +139,10 @@ test("stock alerts: own alerts with their state, the menu badge, and cancelling 
   await remove.focus();
   await page.keyboard.press("Enter");
   await expect(rows).toHaveCount(2);
+  // The focused row is gone: focus moves to the status line that says so.
+  const removed = main.getByRole("status").filter({ hasText: "Alert removed." });
+  await expect(removed).toBeVisible();
+  await expect(removed).toBeFocused();
   expect((await own(request, token, "alerts")).map((a) => a.status)).toEqual([
     "active",
     "notified",
@@ -150,13 +162,29 @@ test("stock alerts: Notify me on a product page while signed in shows up in the 
   await page.goto(SOLD_OUT.path);
   await page.getByRole("button", { name: "Notify me when available" }).first().click();
   const form = page.getByRole("form", { name: "Get an email when it's back" }).first();
-  await form.getByRole("textbox", { name: /email/i }).fill("karim@example.test");
+  await form.getByRole("textbox", { name: /email/i }).fill(newEmail());
   await form.getByRole("button", { name: "Notify me" }).click();
   await expect(page.getByText("We'll email you when it's back.").first()).toBeVisible();
   await page.goto("/account/alerts");
   const rows = page.locator("main").getByTestId("alert-row");
   await expect(rows).toHaveCount(1);
   await expect(rows.getByRole("link")).toHaveAttribute("href", SOLD_OUT.path);
+});
+
+// Known gap (issue 1095), as the backend behaves today: one active alert per product and email,
+// whoever sent it. The mock copies it so this page is tested against the real behaviour.
+test("stock alerts: a signed-in sign-up is dropped when a guest already waits with that email", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const token = await newCustomer(request, phone);
+  const email = newEmail();
+  await notify(request, null, "variant_16", email);
+  await notify(request, token, "variant_16", email);
+  expect(await own(request, token, "alerts")).toEqual([]);
+  await signIn(page, phone, "/account/alerts");
+  await expect(page.locator("main").getByTestId("alert-row")).toHaveCount(0);
 });
 
 test("/bn stock alerts: Bangla labels with Latin digits; signed out goes to login", async ({

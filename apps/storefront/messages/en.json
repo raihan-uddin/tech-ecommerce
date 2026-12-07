@@ -1042,7 +1042,8 @@
     },
     "quoteNew": "Request New Quote",
     "noQuotesTitle": "No quote requests yet",
-    "noQuotesText": "Ask for a bulk or corporate price while signed in, and the request shows up here with its status."
+    "noQuotesText": "Ask for a bulk or corporate price while signed in, and the request shows up here with its status.",
+    "alertRemoved": "Alert removed."
   },
   "specLabels": {
     "signal": "Signal",
