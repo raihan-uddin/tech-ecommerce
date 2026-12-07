@@ -170,7 +170,16 @@ export async function listFlashLists(container: MedusaContainer): Promise<FlashL
   return (lists as FlashList[]).filter((l) => isFlash(l) && !hasRules(l));
 }
 
-export type DealPrice = StoredPrice & { id: string; product_id: string };
+export type DealPrice = StoredPrice & {
+  id: string;
+  product_id: string;
+  /** A rule that is not a plain "equals" (a tier by cart total): cannot be saved and put back. */
+  tiered: boolean;
+};
+
+/** Whether any of a price's rules is more than attribute = value. */
+export const isTiered = (rules: readonly { operator?: string | null }[]) =>
+  rules.some((r) => !!r.operator && r.operator !== "eq");
 
 /** The list's prices with their variant and product (through the variant ↔ price set link). */
 export async function listDealPrices(
@@ -199,12 +208,12 @@ export async function listDealPrices(
   return prices.flatMap((p): DealPrice[] => {
     const v = variants.get(p.price_set_id ?? "");
     if (!v?.product_id) return [];
-    const rules = Object.fromEntries(
-      ((p.price_rules ?? []) as { attribute: string; value: string }[]).map((r) => [
-        r.attribute,
-        r.value,
-      ]),
-    );
+    const priceRules = (p.price_rules ?? []) as {
+      attribute: string;
+      value: string;
+      operator?: string | null;
+    }[];
+    const rules = Object.fromEntries(priceRules.map((r) => [r.attribute, r.value]));
     return [
       {
         id: p.id,
@@ -215,6 +224,7 @@ export async function listDealPrices(
         min_quantity: p.min_quantity == null ? null : Number(p.min_quantity),
         max_quantity: p.max_quantity == null ? null : Number(p.max_quantity),
         ...(Object.keys(rules).length ? { rules } : {}),
+        tiered: isTiered(priceRules),
       },
     ];
   });
@@ -235,6 +245,8 @@ export type DealProduct = {
   claimed: number | null;
   /** The quantity was reached and the deal price stopped for this product. */
   sold_out: boolean;
+  /** Its deal prices have tiered rules, so reaching the quantity does not stop them. */
+  cap_blocked: boolean;
 };
 
 /**
@@ -247,8 +259,10 @@ export async function dealProducts(
   list: FlashList,
   { fresh = false }: { fresh?: boolean } = {},
 ): Promise<DealProduct[]> {
-  const ids = await listProductIds(container, list);
+  const prices = await listDealPrices(container, list.id);
   const out = soldOutPrices(list.metadata);
+  const ids = [...new Set([...prices.map((p) => p.product_id), ...Object.keys(out)])].sort();
+  const tiered = new Set(prices.filter((p) => p.tiered).map((p) => p.product_id));
   const quantities = dealQuantities(list.metadata);
   const counted = ids.filter((id) => quantities[id] !== undefined);
   let claimed: Record<string, number> | null = null;
@@ -271,6 +285,7 @@ export async function dealProducts(
       quantity,
       claimed: quantity === null || !claimed ? null : Math.min(claimed[id] ?? 0, quantity),
       sold_out: id in out,
+      cap_blocked: tiered.has(id),
     };
   });
 }
@@ -304,18 +319,4 @@ export async function visibleProductIds(
       )
       .map((p) => p.id),
   );
-}
-
-// One change at a time per list in this process: two orders placed together must not both take
-// the same prices out, or overwrite each other's saved prices.
-const locks = new Map<string, Promise<unknown>>();
-
-export function withListLock<T>(listId: string, fn: () => Promise<T>): Promise<T> {
-  const run = (locks.get(listId) ?? Promise.resolve()).then(fn, fn);
-  const tail = run.catch(() => undefined);
-  locks.set(listId, tail);
-  void tail.then(() => {
-    if (locks.get(listId) === tail) locks.delete(listId);
-  });
-  return run;
 }

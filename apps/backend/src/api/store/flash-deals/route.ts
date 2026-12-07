@@ -28,7 +28,15 @@ export async function GET(req: MedusaStoreRequest, res: MedusaResponse) {
       id: list.id,
       starts_at: new Date(list.starts_at!).toISOString(),
       ends_at: new Date(list.ends_at!).toISOString(),
-      products: products.filter((p) => visible.has(p.id)),
+      products: products
+        .filter((p) => visible.has(p.id))
+        // A sold-out product has all its units claimed, whatever a later cancellation did.
+        .map((p) => ({
+          id: p.id,
+          quantity: p.quantity,
+          claimed: p.sold_out && p.quantity !== null ? p.quantity : p.claimed,
+          sold_out: p.sold_out,
+        })),
     },
   });
 }

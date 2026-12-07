@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { isFlashWindow, listFlashLists, listProductIds, type FlashList } from "../lib/flash-deal";
 import { refreshProducts } from "../lib/flash-deal-refresh";
+import { syncFlashDealSoldOutWorkflow } from "../workflows/pricing/sync-flash-deal-sold-out";
 
 /**
  * Flash deals start and end by the clock, with no staff action and so no event (issue 1073).
@@ -45,13 +46,23 @@ export function runWindow(now: number, previousHorizon: number | undefined) {
   return { from: previousHorizon ?? now - LOOKAHEAD_MS, to: now + LOOKAHEAD_MS };
 }
 
-async function refreshDealProducts(container: MedusaContainer, list: FlashList) {
+async function atBoundary(container: MedusaContainer, list: FlashList, at: number) {
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+  try {
+    // At a start, re-check the caps: a list used again may have quantities already reached, or
+    // prices still held back from its last run.
+    if (list.starts_at && new Date(list.starts_at).getTime() === at) {
+      await syncFlashDealSoldOutWorkflow(container).run({
+        input: { price_list_id: list.id, actor: { user_id: null, role: null } },
+      });
+    }
+  } catch (err) {
+    logger.warn(`[flash-deal] cap check of ${list.id} failed: ${(err as Error).message}`);
+  }
   try {
     await refreshProducts(container, await listProductIds(container, list));
   } catch (err) {
-    container
-      .resolve(ContainerRegistrationKeys.LOGGER)
-      .warn(`[flash-deal] refresh of ${list.id} failed: ${(err as Error).message}`);
+    logger.warn(`[flash-deal] refresh of ${list.id} failed: ${(err as Error).message}`);
   }
 }
 
@@ -68,7 +79,7 @@ export default async function job(container: MedusaContainer) {
     setTimeout(
       () => {
         scheduled.delete(key);
-        void refreshDealProducts(container, byId.get(id)!);
+        void atBoundary(container, byId.get(id)!, at);
       },
       Math.max(0, at - Date.now()) + SETTLE_MS,
     ).unref();

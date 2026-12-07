@@ -1,6 +1,6 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
-import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { createProductsWorkflow, deleteProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { clearClaimedCache } from "../../src/lib/flash-deal";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
@@ -101,13 +101,21 @@ medusaIntegrationTestRunner({
         expect(res.status).toBe(200);
         expect(res.data.flash_deal).toMatchObject({ enabled: true, showing: true });
         expect(res.data.flash_deal.products).toEqual([
-          { id: camera.id, title: "Deal camera", quantity: 10, claimed: 0, sold_out: false },
+          {
+            id: camera.id,
+            title: "Deal camera",
+            quantity: 10,
+            claimed: 0,
+            sold_out: false,
+            cap_blocked: false,
+          },
           {
             id: recorder.id,
             title: "Deal recorder",
             quantity: null,
             claimed: null,
             sold_out: false,
+            cap_blocked: false,
           },
         ]);
 
@@ -306,7 +314,8 @@ medusaIntegrationTestRunner({
           await new Promise((r) => setTimeout(r, 1500));
           expect(await cameraPrice()).toEqual({ amount: 4000, list: id });
 
-          await order(1);
+          // One order takes the count past the quantity (2 + 2 against 3).
+          await order(2);
           await until(5000);
           expect(await cameraPrice()).toEqual({ amount: 5000, list: null });
           // The other product keeps its deal price.
@@ -326,7 +335,8 @@ medusaIntegrationTestRunner({
             before: { sold_out: [] },
             after: {
               sold_out: [camera.id],
-              products: { [camera.id]: { quantity: 3, claimed: 3 } },
+              // The audit entry keeps the real count; shoppers never see more than the quantity.
+              products: { [camera.id]: { quantity: 3, claimed: 4 } },
             },
           });
           expect(
@@ -353,7 +363,160 @@ medusaIntegrationTestRunner({
           });
           expect(
             view.data.flash_deal.products.find((p: { id: string }) => p.id === camera.id),
-          ).toMatchObject({ quantity: 3, claimed: 3, sold_out: true });
+          ).toMatchObject({ quantity: 3, claimed: 3, sold_out: true, cap_blocked: false });
+        });
+
+        const savedCopy = async (id: string) => {
+          const [list] = await getContainer()
+            .resolve(Modules.PRICING)
+            .listPriceLists({ id: [id] }, { select: ["id", "metadata"] });
+          return (list!.metadata?.flash_sold_out ?? {}) as Record<string, unknown[]>;
+        };
+        const listPrices = async (id: string) =>
+          (
+            await getContainer()
+              .resolve(Modules.PRICING)
+              .listPrices({ price_list_id: [id] }, { select: ["id", "amount"], take: null })
+          ).length;
+
+        it("a failed write half way loses nothing, and the next run finishes the job", async () => {
+          const id = await createList();
+          // Staff set a quantity that is already reached, but the copy cannot be written.
+          const pricing = getContainer().resolve(Modules.PRICING);
+          await order(2);
+          await mark(id, { flash_deal: true });
+          const real = pricing.updatePriceLists.bind(pricing);
+          let failures = 0;
+          const spy = jest.spyOn(pricing, "updatePriceLists").mockImplementation(((
+            ...args: Parameters<typeof real>
+          ) => {
+            const meta = (args[0] as { metadata?: Record<string, unknown> }[])[0]?.metadata;
+            if (meta && "flash_sold_out" in meta && failures++ === 0) {
+              return Promise.reject(new Error("write failed"));
+            }
+            return real(...args);
+          }) as typeof pricing.updatePriceLists);
+          try {
+            const res = await mark(id, { quantities: { [camera.id]: 2 } });
+            // The save itself went through; the cap check is reported, not thrown.
+            expect(res.status).toBe(200);
+            expect(res.data.warning).toMatch(/sold-out check could not run/);
+            expect(res.data.flash_deal.products[0]).toMatchObject({ quantity: 2, sold_out: false });
+            // Nothing was deleted, because the copy is written first.
+            expect(await cameraPrice()).toEqual({ amount: 4000, list: id });
+            expect(await savedCopy(id)).toEqual({});
+
+            // The next run converges.
+            expect((await sync(id)).result.changed).toBe(true);
+            expect(await cameraPrice()).toEqual({ amount: 5000, list: null });
+            expect(Object.keys(await savedCopy(id))).toEqual([camera.id]);
+          } finally {
+            spy.mockRestore();
+          }
+        });
+
+        it("repairs a copy that sits beside prices in the list, with the list as the truth", async () => {
+          const id = await createList();
+          await mark(id, { flash_deal: true, quantities: { [camera.id]: 2 } });
+          await order(2);
+          await until(5000);
+          const copy = await savedCopy(id);
+
+          // Staff add the sold-out product to the list again in Medusa's own form.
+          const batch = await api.post(
+            `/admin/price-lists/${id}/prices/batch`,
+            { create: [{ variant_id: camera.variantId, currency_code: "bdt", amount: 3900 }] },
+            { headers: manager.headers, ...ok },
+          );
+          expect(batch.status).toBe(200);
+          // Still reached: the prices go again and the copy from the first time is kept.
+          expect((await sync(id)).result.changed).toBe(true);
+          expect(await cameraPrice()).toEqual({ amount: 5000, list: null });
+          expect(await savedCopy(id)).toEqual(copy);
+
+          // Added again and no longer reached: the copy is dropped and nothing is created twice.
+          await api.post(
+            `/admin/price-lists/${id}/prices/batch`,
+            { create: [{ variant_id: camera.variantId, currency_code: "bdt", amount: 3900 }] },
+            { headers: manager.headers, ...ok },
+          );
+          const before = await listPrices(id);
+          await getContainer()
+            .resolve(Modules.PRICING)
+            .updatePriceLists([{ id, metadata: { flash_quantities: { [camera.id]: 50 } } }]);
+          const { result } = await sync(id);
+          expect(result.after).toMatchObject({ sold_out: [], already_in_list: [camera.id] });
+          expect(await listPrices(id)).toBe(before);
+          expect(await cameraPrice()).toEqual({ amount: 3900, list: id });
+          expect(await savedCopy(id)).toEqual({});
+        });
+
+        it("a sold-out product whose variant was deleted does not block a save; its copy is dropped", async () => {
+          const id = await createList();
+          await mark(id, { flash_deal: true, quantities: { [camera.id]: 2 } });
+          await order(2);
+          await until(5000);
+          await deleteProductsWorkflow(getContainer()).run({ input: { ids: [camera.id] } });
+
+          const res = await mark(id, { quantities: { [camera.id]: 10, [recorder.id]: 5 } });
+          expect(res.status).toBe(200);
+          expect(res.data.warning).toBeUndefined();
+          expect(await savedCopy(id)).toEqual({});
+          const [entry] = await audit(id, "price_list.flash_deal.restored");
+          expect(entry!.after).toMatchObject({
+            sold_out: [],
+            restored_prices: { [camera.id]: [] },
+            dropped_variants: { [camera.id]: [camera.variantId] },
+          });
+          // The rest of the deal is untouched.
+          expect((await storeDeal()).products).toEqual([
+            { id: recorder.id, quantity: 5, claimed: 0, sold_out: false },
+          ]);
+        });
+
+        it("a failed audit write undoes the removal", async () => {
+          const id = await createList();
+          await order(2);
+          await mark(id, { flash_deal: true });
+          await getContainer()
+            .resolve(Modules.PRICING)
+            .updatePriceLists([{ id, metadata: { flash_quantities: { [camera.id]: 2 } } }]);
+          const auditLog = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          // Only this entry fails (other entries, from earlier requests, may still be on their way).
+          const real = auditLog.createAuditEntries.bind(auditLog);
+          const spy = jest
+            .spyOn(auditLog, "createAuditEntries")
+            .mockImplementation(((...args: Parameters<typeof real>) =>
+              (args[0] as { action?: string }).action === "price_list.flash_deal.sold_out"
+                ? Promise.reject(new Error("audit down"))
+                : real(...args)) as typeof auditLog.createAuditEntries);
+          try {
+            // The workflow rejects (with its own error object, not an Error).
+            await expect(sync(id)).rejects.toBeDefined();
+          } finally {
+            spy.mockRestore();
+          }
+          expect(await cameraPrice()).toEqual({ amount: 4000, list: id });
+          expect(await savedCopy(id)).toEqual({});
+          expect(await listPrices(id)).toBe(2);
+          expect(await audit(id, "price_list.flash_deal.sold_out")).toHaveLength(0);
+
+          // With the audit log back, the same run goes through.
+          expect((await sync(id)).result.changed).toBe(true);
+          expect(await cameraPrice()).toEqual({ amount: 5000, list: null });
+        });
+
+        it("switching the flash mark off puts every held price back", async () => {
+          const id = await createList();
+          await mark(id, { flash_deal: true, quantities: { [camera.id]: 2 } });
+          await order(2);
+          await until(5000);
+          const res = await mark(id, { flash_deal: false });
+          expect(res.status).toBe(200);
+          expect(res.data.flash_deal).toMatchObject({ enabled: false });
+          // An ordinary sale again: the sale price applies, with no cap.
+          expect(await cameraPrice()).toEqual({ amount: 4000, list: id });
+          expect(await savedCopy(id)).toEqual({});
         });
 
         it("raising the quantity puts the deal price back, as the staff member; lowering stops it", async () => {

@@ -17,10 +17,10 @@ import { updateFlashDealWorkflow } from "../../../../../workflows/pricing/update
 
 /**
  * GET /admin/price-lists/:id/flash-deal (`prices.view`, issue 1073) → `{flash_deal: {enabled,
- * showing, products: [{id, title, quantity, claimed, sold_out}]}}` for the price list's "Flash deal"
+ * showing, products: [{id, title, quantity, claimed, sold_out, cap_blocked}]}}` for the price list's "Flash deal"
  * widget. `showing`: this list is the deal the storefront shows right now (lib/flash-deal.ts).
  */
-export async function GET(req: MedusaRequest, res: MedusaResponse) {
+export async function GET(req: MedusaRequest, res: MedusaResponse, warning?: string) {
   const id = req.params.id!;
   const [list] = (await req.scope
     .resolve(Modules.PRICING)
@@ -35,6 +35,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     : [];
   const title = new Map(titles.map((p) => [p.id, p.title]));
   res.json({
+    ...(typeof warning === "string" ? { warning } : {}),
     flash_deal: {
       enabled: isFlash(list),
       showing: pickLive(await listFlashLists(req.scope), new Date())?.id === id,
@@ -44,6 +45,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     },
   });
 }
+
+/** Shown in the widget when the save went through but the cap check after it did not. */
+export const CAP_WARNING =
+  "Saved, but the sold-out check could not run. Save again in a moment; deal prices were not changed.";
 
 export const SetFlashDealBody = z
   .object({
@@ -65,14 +70,22 @@ export async function POST(
   req: MedusaRequest<z.infer<typeof SetFlashDealBody>>,
   res: MedusaResponse,
 ) {
+  const logger = req.scope.resolve(ContainerRegistrationKeys.LOGGER);
   await updateFlashDealWorkflow(req.scope).run({
     input: { price_list_id: req.params.id!, ...req.validatedBody, actor: auditActor(req) },
   });
   // The quantity is a cap: a product at or over its new quantity loses the deal price, one that
-  // is under it again gets it back (same audit trail, this staff member as the actor).
-  await syncFlashDealSoldOutWorkflow(req.scope).run({
-    input: { price_list_id: req.params.id!, actor: auditActor(req) },
-  });
-  void revalidateStorefront(["listing"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
-  return GET(req, res);
+  // is under it again gets it back (same audit trail, this staff member as the actor). The save
+  // above is committed: a failure here is reported beside it, not instead of it.
+  let warning: string | undefined;
+  try {
+    await syncFlashDealSoldOutWorkflow(req.scope).run({
+      input: { price_list_id: req.params.id!, actor: auditActor(req) },
+    });
+  } catch (err) {
+    logger.error(`[flash-deal] cap check after a save failed: ${(err as Error).message}`);
+    warning = CAP_WARNING;
+  }
+  void revalidateStorefront(["listing"], logger);
+  return GET(req, res, warning);
 }

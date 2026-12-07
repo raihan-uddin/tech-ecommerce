@@ -14,9 +14,10 @@ type DealProduct = {
   quantity: number | null;
   claimed: number | null;
   sold_out: boolean;
+  cap_blocked: boolean;
 };
 type FlashDeal = { enabled: boolean; showing: boolean; products: DealProduct[] };
-type Response = { flash_deal: FlashDeal };
+type Response = { flash_deal: FlashDeal; warning?: string };
 
 /** "" = no quantity (null); whole units from 1; anything else is invalid (undefined). */
 function parseQuantity(text: string): number | null | undefined {
@@ -112,8 +113,15 @@ const PriceListFlashDealWidget = ({ data: list }: DetailWidgetProps<AdminPriceLi
         ...(enabled !== deal!.enabled ? { flash_deal: enabled } : {}),
         ...(Object.keys(changed).length ? { quantities: changed } : {}),
       }),
-    onSuccess: () => {
-      toast.success(t({ en: "Flash deal saved", bn: "ফ্ল্যাশ ডিল সেভ হয়েছে" }));
+    onSuccess: (res) => {
+      if (res.warning) {
+        toast.warning(
+          t({
+            en: res.warning,
+            bn: "সেভ হয়েছে, কিন্তু সোল্ড-আউট যাচাই চালানো যায়নি। একটু পরে আবার সেভ করুন; ডিলের দাম বদলায়নি।",
+          }),
+        );
+      } else toast.success(t({ en: "Flash deal saved", bn: "ফ্ল্যাশ ডিল সেভ হয়েছে" }));
       void q.refetch();
     },
     onError: (e) => toast.error(t(errorText(e))),
@@ -170,8 +178,8 @@ const PriceListFlashDealWidget = ({ data: list }: DetailWidgetProps<AdminPriceLi
 
           <div className="flex flex-col gap-y-3 px-6 py-4">
             <Help
-              en="Deal quantity: how many units you sell at the deal price. The home page shows how much is claimed, counted from real orders since the start date (units returned later still count). When a product's quantity is reached, its deal price stops by itself and the normal price applies; raise the quantity and it comes back. A cart opened just before the last unit sold may still complete at the deal price. Leave empty for no limit and no bar. The home page shows the first 100 products of the list."
-              bn="ডিলের পরিমাণ: ডিলের দামে কতটি ইউনিট বিক্রি করবেন। হোম পেজ দেখায় কতটা বিক্রি হয়েছে, শুরুর তারিখ থেকে আসল অর্ডার গুনে (পরে ফেরত আসা ইউনিটও গোনা হয়)। কোনো পণ্যের পরিমাণ পূর্ণ হলে তার ডিলের দাম নিজে থেকেই বন্ধ হয় এবং সাধারণ দাম চালু হয়; পরিমাণ বাড়ালে ডিলের দাম ফিরে আসে। শেষ ইউনিট বিক্রির ঠিক আগে খোলা কার্ট তবু ডিলের দামে অর্ডার শেষ করতে পারে। ফাঁকা রাখলে কোনো সীমা নেই, বারও নেই। হোম পেজ লিস্টের প্রথম ১০০টি পণ্য দেখায়।"
+              en="Deal quantity: how many units you sell at the deal price. The home page shows how much is claimed, counted from real orders since the start date (units returned later still count). When a product's quantity is reached, its deal price stops by itself and the normal price applies; this card keeps those deal prices and puts them back when you raise the quantity (no need to add the product to the list again). A cart opened just before the last unit sold may still complete at the deal price. Leave empty for no limit and no bar. The home page shows the first 100 products of the list."
+              bn="ডিলের পরিমাণ: ডিলের দামে কতটি ইউনিট বিক্রি করবেন। হোম পেজ দেখায় কতটা বিক্রি হয়েছে, শুরুর তারিখ থেকে আসল অর্ডার গুনে (পরে ফেরত আসা ইউনিটও গোনা হয়)। কোনো পণ্যের পরিমাণ পূর্ণ হলে তার ডিলের দাম নিজে থেকেই বন্ধ হয় এবং সাধারণ দাম চালু হয়; এই কার্ড সেই ডিলের দাম রেখে দেয় এবং পরিমাণ বাড়ালে ফিরিয়ে আনে (পণ্যটি লিস্টে আবার যোগ করতে হয় না)। শেষ ইউনিট বিক্রির ঠিক আগে খোলা কার্ট তবু ডিলের দামে অর্ডার শেষ করতে পারে। ফাঁকা রাখলে কোনো সীমা নেই, বারও নেই। হোম পেজ লিস্টের প্রথম ১০০টি পণ্য দেখায়।"
             />
             {deal.products.length === 0 ? (
               <Help
@@ -198,6 +206,14 @@ const PriceListFlashDealWidget = ({ data: list }: DetailWidgetProps<AdminPriceLi
                         {t({
                           en: "Sold out — deal price stopped",
                           bn: "সব বিক্রি হয়েছে — ডিলের দাম বন্ধ",
+                        })}
+                      </Text>
+                    ) : null}
+                    {p.cap_blocked && p.quantity !== null ? (
+                      <Text size="xsmall" className="text-ui-fg-error">
+                        {t({
+                          en: "Can't cap: tiered price rules. The deal price does not stop at the quantity.",
+                          bn: "সীমা দেওয়া যাচ্ছে না: ধাপভিত্তিক দামের নিয়ম আছে। পরিমাণ পূর্ণ হলেও ডিলের দাম বন্ধ হবে না।",
                         })}
                       </Text>
                     ) : null}

@@ -1,4 +1,4 @@
-import { dealQuantities, isLive, pickLive, type FlashList } from "../flash-deal";
+import { dealQuantities, isLive, isTiered, pickLive, type FlashList } from "../flash-deal";
 import { boundariesBetween, LOOKAHEAD_MS, runWindow } from "../../jobs/flash-deal-boundaries";
 
 const NOW = new Date("2026-12-10T06:00:00Z");
@@ -70,6 +70,12 @@ describe("flash deal rules (issue 1073)", () => {
     expect(isLive(list({ rules_count: 0 }), NOW)).toBe(true);
     const group = list({ id: "plist_group", ends_at: at(5), rules_count: 1 });
     expect(pickLive([group, list({ id: "plist_public" })], NOW)?.id).toBe("plist_public");
+  });
+
+  it("a price with a rule that is not a plain equals is tiered (its product is not capped)", () => {
+    expect(isTiered([])).toBe(false);
+    expect(isTiered([{ operator: "eq" }, { operator: null }, {}])).toBe(false);
+    expect(isTiered([{ operator: "eq" }, { operator: "gte" }])).toBe(true);
   });
 
   it("finds the starts and ends inside a window", () => {
