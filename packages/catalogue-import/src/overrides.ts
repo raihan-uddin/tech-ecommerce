@@ -13,8 +13,10 @@ export type ProductOverride = {
   category?: string;
   /**
    * The product name the store shows, instead of the ERP or research name (issue 840: ERP names
-   * such as "14/76 FT CABLE"). Without a model number the handle is built from the name, so it
-   * changes too; old links redirect (slug-change 301s). A brand + model handle stays as it is.
+   * such as "14/76 FT CABLE"). Without a model number the handle is built from the name too.
+   * It takes effect only when the backend loader first creates the product: the loader never
+   * renames an existing product, so on an installed store rename in admin (the slug-change 301
+   * applies there).
    */
   name?: string;
   /** The corrected model number (MPN). The SKU keeps the ERP code. */
