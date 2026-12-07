@@ -42,8 +42,18 @@ for (const vp of [
   { name: "mobile", width: 390, height: 844, isMobile: true },
 ]) {
   for (const c of [
-    { prefix: "", addLabel: "Add to Cart", freeText: /free delivery/i, cardFree: /free home delivery/i },
-    { prefix: "/bn", addLabel: "কার্টে যোগ করুন", freeText: /ফ্রি ডেলিভারি/, cardFree: /ফ্রি হোম ডেলিভারি/ },
+    {
+      prefix: "",
+      addLabel: "Add to Cart",
+      freeText: /free delivery/i,
+      cardFree: /free home delivery/i,
+    },
+    {
+      prefix: "/bn",
+      addLabel: "কার্টে যোগ করুন",
+      freeText: /ফ্রি ডেলিভারি/,
+      cardFree: /ফ্রি হোম ডেলিভারি/,
+    },
   ]) {
     test(`free_over null (${vp.name}, ${c.prefix || "en"}): no strip in drawer or cart (issue 1028)`, async ({
       request,
