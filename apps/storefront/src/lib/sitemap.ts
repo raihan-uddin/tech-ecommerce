@@ -4,7 +4,7 @@ import type { CategoryNode } from "./catalog/categories.ts";
 import { filterPagePath, resolveFilterPages, type FilterPage } from "./catalog/filter-pages.ts";
 import { contentIndexable, type ContentDoc } from "./content-doc.ts";
 import { indexableLocales, productNoindex } from "./catalog/products.ts";
-import { priceListPath } from "./routes.ts";
+import { priceListPath, routes } from "./routes.ts";
 
 // XML sitemaps (technical-seo-spec §6, #264, #258, issue 852): /sitemap.xml is an index of the
 // child sitemaps below (price lists: issue 167). EN child sitemaps list English URLs with hreflang alternates; /sitemaps/bn.xml
@@ -112,6 +112,14 @@ export function pageUrls(
       ),
     ),
   ];
+}
+
+/**
+ * The deals page (issue 1073), in every locale, only while a flash deal is live: without one the
+ * page is noindex and says there is no deal, so it is left out.
+ */
+export function dealsUrls(origin: string, locales: readonly Locale[], live: boolean): SitemapUrl[] {
+  return live ? inEveryLocale(routes.deals, origin, locales) : [];
 }
 
 /**

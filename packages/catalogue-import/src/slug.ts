@@ -1,7 +1,7 @@
 import { slugify } from "./text.ts";
 
 /** Top-level paths the storefront owns (technical-seo-spec §2); a product may never take one. */
-export const RESERVED_PATHS = ["brand", "bn", "price-list", "compare", "guides"];
+export const RESERVED_PATHS = ["brand", "bn", "price-list", "compare", "guides", "deals"];
 
 export type SlugInput = {
   erp_id: number;
