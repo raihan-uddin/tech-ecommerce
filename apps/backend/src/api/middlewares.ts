@@ -13,6 +13,7 @@ import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
+import { SetSaleUnitBody } from "./admin/variants/[id]/sale-unit/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
@@ -44,6 +45,7 @@ import { isGatewayProvider } from "../lib/payments/gateways";
 import { rateLimit } from "../lib/rate-limit";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { protectLastOwner } from "../lib/rbac/owners";
+import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
 
 /**
@@ -324,6 +326,11 @@ export default defineMiddlewares({
       matcher: "/admin/variants/:id/pricing",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetPriceInfoBody)],
+    },
+    {
+      matcher: "/admin/variants/:id/sale-unit",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SetSaleUnitBody)],
     },
     {
       matcher: "/admin/variants/:id/cost",
@@ -629,16 +636,24 @@ export default defineMiddlewares({
     { matcher: "/store/orders/*", middlewares: [stripPrivateOrderMetadata] },
     { matcher: "/store/customers/me/orders", middlewares: [stripPrivateOrderMetadata] },
     { matcher: "/store/customers/me/orders/*", middlewares: [stripPrivateOrderMetadata] },
-    // Stock state instead of the exact quantity (#182); loader bookkeeping hidden (#65).
+    // How each cart and order line is sold (issue 840): `sale_unit` on every line.
+    { matcher: "/store/carts", middlewares: [addStoreSaleUnits] },
+    { matcher: "/store/carts/*", middlewares: [addStoreSaleUnits] },
+    { matcher: "/store/orders", middlewares: [addStoreSaleUnits] },
+    { matcher: "/store/orders/*", middlewares: [addStoreSaleUnits] },
+    { matcher: "/store/customers/me/orders", middlewares: [addStoreSaleUnits] },
+    { matcher: "/store/customers/me/orders/*", middlewares: [addStoreSaleUnits] },
+    // Stock state instead of the exact quantity (#182); loader bookkeeping hidden (#65); how
+    // each variant is sold (issue 840).
     {
       matcher: "/store/products",
       methods: ["GET"],
-      middlewares: [addLinkedFields, addStoreStock, hideLoaderMetadata],
+      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock, hideLoaderMetadata],
     },
     {
       matcher: "/store/products/:id",
       methods: ["GET"],
-      middlewares: [addLinkedFields, addStoreStock, hideLoaderMetadata],
+      middlewares: [addLinkedFields, addStoreSaleUnits, addStoreStock, hideLoaderMetadata],
     },
   ],
 });

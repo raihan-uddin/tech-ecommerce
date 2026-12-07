@@ -3,36 +3,69 @@ import {
   createCartWorkflow,
   updateLineItemInCartWorkflow,
 } from "@medusajs/medusa/core-flows";
+import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
+import { assertSaleQuantities, type SaleLine } from "../../lib/sale-unit";
 
 // Call for price is enforced on the server (#719): such a variant can never be put in a cart
 // (new cart, add, quantity change), even if it still has a cash price. Completing a cart is
 // checked in payment-matches-shipping.ts (a workflow hook takes one handler).
+//
+// The same handlers refuse a quantity that breaks the variant's sale unit (issue 840): a metre
+// line below the minimum or off the step, a piece line that is not a whole number.
+
+type CartLine = { id: string; variant_id: string | null; quantity: unknown };
+
+async function cartLines(container: MedusaContainer, cartId: string): Promise<CartLine[]> {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "cart",
+    fields: ["items.id", "items.variant_id", "items.quantity"],
+    filters: { id: cartId },
+  });
+  return (data[0] as { items?: CartLine[] } | undefined)?.items ?? [];
+}
 
 // Items can also come in with the cart itself (POST /store/carts {items}).
 createCartWorkflow.hooks.validate(async ({ input }, { container }) => {
-  const items = (input as { items?: { variant_id?: string | null }[] }).items ?? [];
+  const items = (input as { items?: SaleLine[] }).items ?? [];
   await assertNotCallForPrice(
     container,
     items.map((i) => i.variant_id),
   );
+  await assertSaleQuantities(container, items);
 });
 
 addToCartWorkflow.hooks.validate(async ({ input }, { container }) => {
+  const items = input.items ?? [];
   await assertNotCallForPrice(
     container,
-    (input.items ?? []).map((i) => i.variant_id),
+    items.map((i) => i.variant_id),
+  );
+  // Medusa adds to the line the cart already has for the variant, so the line's new quantity is
+  // judged: 3 m more on a 5 m line is fine. Completing the cart checks every line once more.
+  const existing = await cartLines(container, input.cart_id);
+  const totals = new Map<string, number>();
+  for (const item of items) {
+    if (!item.variant_id) continue;
+    const before =
+      totals.get(item.variant_id) ??
+      Number(existing.find((l) => l.variant_id === item.variant_id)?.quantity ?? 0);
+    totals.set(item.variant_id, before + Number(item.quantity ?? 1));
+  }
+  await assertSaleQuantities(
+    container,
+    [...totals].map(([variant_id, quantity]) => ({ variant_id, quantity })),
   );
 });
 
 updateLineItemInCartWorkflow.hooks.validate(async ({ input, cart }, { container }) => {
-  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "cart",
-    fields: ["items.id", "items.variant_id"],
-    filters: { id: (cart as { id: string }).id },
-  });
-  const items = (data[0] as { items?: { id: string; variant_id: string | null }[] } | undefined)
-    ?.items;
-  await assertNotCallForPrice(container, [items?.find((i) => i.id === input.item_id)?.variant_id]);
+  const items = await cartLines(container, (cart as { id: string }).id);
+  const variantId = items.find((i) => i.id === input.item_id)?.variant_id;
+  await assertNotCallForPrice(container, [variantId]);
+  // Quantity 0 removes the line, which is always allowed.
+  const quantity = input.update?.quantity;
+  if (quantity !== undefined && Number(quantity) !== 0) {
+    await assertSaleQuantities(container, [{ variant_id: variantId, quantity }]);
+  }
 });

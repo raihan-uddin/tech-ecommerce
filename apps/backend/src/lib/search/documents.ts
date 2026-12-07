@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, QueryContext } from "@medusajs/framework/utils";
+import { quantityRule, saleUnit, type SaleUnit } from "../sale-unit";
 import { getStockState, type StockState } from "../stock-state";
 
 /**
@@ -37,8 +38,14 @@ export type SearchDocument = {
   /** 0 in stock, 1 low, 2 out: sorts out of stock last. */
   stock_rank: number;
   seo_noindex: boolean;
-  /** Sold by the metre (`metadata.unit = "m"`): cards show the price as per metre. */
+  /**
+   * The variant whose price the card shows is sold by the metre (issue 840: the variant's
+   * `sold_by`, else the product's `unit = "m"`): cards show the price as per metre.
+   */
   per_metre: boolean;
+  /** The least a cart line of that variant can hold, and its step (metres; 1 for a piece). */
+  min_quantity: number;
+  quantity_step: number;
   /** The maker stopped the model (issue 314): never restocked, so cards offer no Notify me. */
   discontinued: boolean;
   /** The card's spec lines: up to 3 "Label: value" from `metadata.key_specs`, in its order. */
@@ -119,6 +126,7 @@ type ProductRow = {
   attribute_values?: AttrValue[];
   variants?: {
     id?: string;
+    metadata?: Record<string, unknown> | null;
     calculated_price?: CalculatedPrice | null;
     price_info?: { call_for_price?: boolean | null } | null;
   }[];
@@ -142,6 +150,7 @@ const PRODUCT_FIELDS = [
   "attribute_values.attribute.key",
   "attribute_values.attribute.type",
   "variants.id",
+  "variants.metadata",
   "variants.price_info.call_for_price",
 ];
 
@@ -185,18 +194,40 @@ export function needsPhoto(metadata: Record<string, unknown> | null | undefined)
 export function cardPrice(
   variants: { calculated_price?: CalculatedPrice | null }[] | null | undefined,
 ): { price: number | null; compareAt?: number } {
-  let best: { price: number; original: number } | undefined;
-  for (const v of variants ?? []) {
-    const c = v.calculated_price;
+  const c = cheapestVariant(variants)?.calculated_price;
+  if (!c) return { price: null };
+  const price = Number(c.calculated_amount);
+  const original = Number(c.original_amount);
+  return original > price ? { price, compareAt: original } : { price };
+}
+
+/** The variant with the lowest calculated amount (the first of equals); none without a price. */
+function cheapestVariant<V extends { calculated_price?: CalculatedPrice | null }>(
+  variants: V[] | null | undefined,
+): V | undefined {
+  let best: { variant: V; price: number } | undefined;
+  for (const variant of variants ?? []) {
+    const c = variant.calculated_price;
     if (c?.calculated_amount === null || c?.calculated_amount === undefined) continue;
     const price = Number(c.calculated_amount);
     if (!Number.isFinite(price) || (best && best.price <= price)) continue;
-    best = { price, original: Number(c.original_amount) };
+    best = { variant, price };
   }
-  if (!best) return { price: null };
-  return best.original > best.price
-    ? { price: best.price, compareAt: best.original }
-    : { price: best.price };
+  return best?.variant;
+}
+
+/**
+ * How the card's variant is sold (issue 840), by the storefront's rule (`toCardProduct`): the
+ * variant whose price the card shows; without any price, the first variant.
+ */
+export function cardSaleUnit(
+  variants:
+    | { metadata?: Record<string, unknown> | null; calculated_price?: CalculatedPrice | null }[]
+    | null
+    | undefined,
+  productMetadata: Record<string, unknown> | null | undefined,
+): SaleUnit {
+  return saleUnit((cheapestVariant(variants) ?? variants?.[0])?.metadata, productMetadata);
 }
 
 /** The variant a card can add without asking: the only one. Several variants: none. */
@@ -275,6 +306,8 @@ export async function buildSearchDocuments(
     const { price, compareAt } = cardPrice(p.variants);
     const s = stock[p.id]!.stock_state;
     const variantId = soleVariantId(p.variants);
+    const unit = cardSaleUnit(p.variants, meta);
+    const quantity = quantityRule(unit);
     return {
       id: p.id,
       handle: p.handle,
@@ -299,7 +332,9 @@ export async function buildSearchDocuments(
       in_stock: s !== "out",
       stock_rank: STOCK_RANK[s],
       seo_noindex: meta.seo_noindex === true || meta.seo_noindex === "true",
-      per_metre: meta.unit === "m",
+      per_metre: unit.soldBy === "metre",
+      min_quantity: quantity.min,
+      quantity_step: quantity.step,
       discontinued: isDiscontinued(meta),
       key_specs: keySpecs(meta),
       warranty_months: warrantyMonths(meta),

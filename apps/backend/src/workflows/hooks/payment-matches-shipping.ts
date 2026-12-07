@@ -1,6 +1,7 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
+import { assertSaleQuantities } from "../../lib/sale-unit";
 import type { BigNumberInput } from "@medusajs/framework/types";
 import { paymentShippingError } from "../../lib/payment-rule";
 import { isGatewayProvider, money, sameAmount } from "../../lib/payments/gateways";
@@ -8,7 +9,8 @@ import { isGatewayProvider, money, sameAmount } from "../../lib/payments/gateway
 /**
  * #625 launch rule, enforced on the server at checkout (the storefront only hides options):
  * pay at showroom needs store pickup, and cash on delivery needs home delivery.
- * Also refuses a cart holding a call-for-price item (#719; this is the hook's one handler).
+ * Also refuses a cart holding a call-for-price item (#719; this is the hook's one handler), or
+ * a line whose quantity breaks its variant's sale unit (issue 840).
  */
 completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
@@ -16,6 +18,7 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
     entity: "cart",
     fields: [
       "items.variant_id",
+      "items.quantity",
       "shipping_methods.shipping_option_id",
       "payment_collection.payment_sessions.provider_id",
       "payment_collection.payment_sessions.status",
@@ -26,7 +29,7 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   });
   const row = carts[0] as
     | {
-        items?: { variant_id: string | null }[];
+        items?: { variant_id: string | null; quantity: unknown }[];
         shipping_methods?: { shipping_option_id?: string | null }[];
         payment_collection?: {
           payment_sessions?: { provider_id: string; status: string; amount?: BigNumberInput }[];
@@ -38,6 +41,9 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
     container,
     (row?.items ?? []).map((i) => i.variant_id),
   );
+  // Every line still fits its variant's sale unit (issue 840): staff may have raised a minimum
+  // since the line was added.
+  await assertSaleQuantities(container, row?.items ?? []);
 
   const optionIds = (row?.shipping_methods ?? [])
     .map((m) => m.shipping_option_id)
