@@ -6,7 +6,8 @@ const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 const THEME = /theme\.spec\.ts$/;
 const FREE_DELIVERY_OFF = /free-delivery-off\.spec\.ts$/;
 const FOOTER_SETTINGS = /footer-settings\.spec\.ts$/;
-const SHOP_SETTINGS = [THEME, FREE_DELIVERY_OFF, FOOTER_SETTINGS];
+const FLASH_DEALS = /flash-deals\.spec\.ts$/;
+const SHOP_SETTINGS = [THEME, FREE_DELIVERY_OFF, FOOTER_SETTINGS, FLASH_DEALS];
 
 export default defineConfig({
   testDir: "./tests",
@@ -58,6 +59,13 @@ export default defineConfig({
       name: "footer-settings",
       testMatch: FOOTER_SETTINGS,
       dependencies: ["free-delivery-off"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    // A flash deal changes the home page, listing prices and the sitemap, so it runs after them.
+    {
+      name: "flash-deals",
+      testMatch: FLASH_DEALS,
+      dependencies: ["footer-settings"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],

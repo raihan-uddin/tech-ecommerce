@@ -8,6 +8,7 @@ import { CategoryIcon } from "../../components/CategoryIcon.tsx";
 import { serviceHighlights, TRUST_KINDS } from "../../components/highlights.ts";
 import { AboutFaqSection } from "../../components/home/AboutFaqSection.tsx";
 import { CategoryStrip } from "../../components/home/CategoryStrip.tsx";
+import { FlashDeals } from "../../components/home/FlashDeals.tsx";
 import type { HeroBanner, HeroSlide } from "../../components/home/HeroParts.tsx";
 import { PromoBanners, type PromoBanner } from "../../components/home/PromoBanners.tsx";
 import { ShopByNeed, ShopByPlace } from "../../components/home/ShopByGuided.tsx";
@@ -45,6 +46,7 @@ import {
 } from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
+import { getFlashDeal } from "../../lib/data/flash-deal.ts";
 import { listProducts, listProductsForSitemap } from "../../lib/data/products.ts";
 import {
   addressLine,
@@ -269,8 +271,8 @@ function jsonLd(data: unknown) {
 export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const [t, tProduct, tFooter, tDays, data, settings, storefront, placeholders] = await Promise.all(
-    [
+  const [t, tProduct, tFooter, tDays, data, settings, storefront, placeholders, deal] =
+    await Promise.all([
       getTranslations({ locale, namespace: "home" }),
       getTranslations({ locale, namespace: "product" }),
       getTranslations({ locale, namespace: "footer" }),
@@ -279,8 +281,9 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
       getBusinessSettings().catch(uncached),
       getStorefrontSettings().catch(uncached),
       loadContentPlaceholders(locale),
-    ],
-  );
+      // The live flash deal (issue 1073); none, or a failed read: no section.
+      getFlashDeal().catch(uncached),
+    ]);
   const origin = siteUrl();
   // One Organization name everywhere (the English trading name); the WebSite name follows the page.
   const orgName = pickL10n(settings?.trading_name, "en") || site.name;
@@ -536,6 +539,8 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
 
       {/* Hero B has the trust row under its scene (246:14493). */}
       {theme.hero === "b" ? null : <TrustStrip label={t("trust")} items={trust} />}
+
+      {deal ? <FlashDeals deal={deal} locale={locale} t={t} tProduct={tProduct} /> : null}
 
       <ShopByPlace title={t("shopByPlace")} items={placeTiles} />
 

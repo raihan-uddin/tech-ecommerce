@@ -5,6 +5,7 @@ import { filterPages } from "../../../lib/catalog/filter-pages.ts";
 import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/content.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
+import { getFlashDeal } from "../../../lib/data/flash-deal.ts";
 import { listPricedCategoryIds, listProductsForSitemap } from "../../../lib/data/products.ts";
 import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
 import { readBusinessSettings } from "../../../lib/data/settings.ts";
@@ -15,6 +16,7 @@ import { showroomFromSettings } from "../../../lib/showrooms.ts";
 import {
   brandUrls,
   categoryUrls,
+  dealsUrls,
   filterPageUrls,
   pageUrls,
   priceListUrls,
@@ -51,7 +53,13 @@ async function allPageUrls(origin: string): Promise<SitemapUrl[]> {
   const slugs = Object.fromEntries(
     locales.map((locale) => [locale, showroomFromSettings(settings, locale)?.slug]),
   );
-  return [...pageUrls(origin, locales, content), ...storeUrls(slugs, origin, locales)];
+  // The deals page is listed only while a flash deal is live (issue 1073).
+  const deal = await getFlashDeal();
+  return [
+    ...pageUrls(origin, locales, content),
+    ...storeUrls(slugs, origin, locales),
+    ...dealsUrls(origin, locales, deal !== null),
+  ];
 }
 
 function allCategoryUrls(
