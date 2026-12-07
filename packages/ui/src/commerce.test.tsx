@@ -126,6 +126,18 @@ describe("StockBadge (no Expected state)", () => {
     expect(out.className).toContain("bg-status-danger-soft");
     expect(out.querySelector("svg")).toBeNull();
   });
+  it('variant="pill": a round price-list chip, text only', () => {
+    render(
+      <StockBadge state="low_stock" variant="pill">
+        Low stock
+      </StockBadge>,
+    );
+    const el = screen.getByText("Low stock").parentElement!;
+    expect(el.className).toContain("rounded-full");
+    expect(el.className).toContain("bg-status-warning-soft");
+    expect(el.className).toContain("text-status-warning-text");
+    expect(el.querySelector("svg")).toBeNull();
+  });
   it("renders the three launch states with the app's text, not colour alone", () => {
     render(
       <>

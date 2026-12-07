@@ -116,11 +116,18 @@ for (const prefix of ["", "/bn"] as const) {
     }
 
     // Picks: facts only. The cheapest in stock first, then the cheapest of a brand.
+    // M28 has no picks block, so phones hide it. T-09 and T48 show it.
     const picks = main.getByTestId("price-list-pick");
-    await expect(picks.first()).toContainText(copy.cheapest);
-    await expect(picks.first()).toContainText("Uniview IPC2101-3MP IP Camera");
-    await expect(picks.first()).toContainText("৳2,350");
-    expect(await picks.count()).toBeGreaterThan(1);
+    if (isMobile) {
+      await expect(picks.first()).toBeHidden();
+      await expect(main.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "20px");
+    } else {
+      await expect(picks.first()).toContainText(copy.cheapest);
+      await expect(picks.first()).toContainText("Uniview IPC2101-3MP IP Camera");
+      await expect(picks.first()).toContainText("৳2,350");
+      expect(await picks.count()).toBeGreaterThan(1);
+      await expect(main.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "36px");
+    }
     await expect(main).not.toContainText(/Best (for|budget|value)/);
 
     const faq = main.getByTestId("price-list-faq");
@@ -221,6 +228,20 @@ for (const prefix of ["", "/bn"] as const) {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(copy.h1);
   });
 }
+
+test("tablet rows stack the model, the specs and the view link", async ({ page, isMobile }) => {
+  test.skip(isMobile, "tablet layout, run in the desktop project");
+  await page.setViewportSize({ width: 834, height: 1200 });
+  await page.goto("/price-list/cctv-camera");
+  const row = rows(page).first();
+  const model = row.getByRole("rowheader").getByRole("link");
+  const view = row.getByRole("link", { name: "View Uniview IPC2101-3MP IP Camera" });
+  const modelBox = (await model.boundingBox())!;
+  const viewBox = (await view.boundingBox())!;
+  expect(viewBox.y).toBeGreaterThan(modelBox.y + modelBox.height - 1);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "36px");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
 
 test("a sub-category has its own price list under its handle", async ({ page }) => {
   await page.goto("/price-list/ip-camera");
