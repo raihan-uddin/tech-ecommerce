@@ -3,10 +3,11 @@ import "client-theme.css";
 import en from "../../messages/en.json";
 import { StatusPage, statusPrimaryLink } from "../components/status/StatusPage.tsx";
 import { statusLinks } from "../components/status/links.ts";
+import { withOverrides } from "../i18n/message-overrides.ts";
 import { hasContentPage } from "../lib/content.ts";
 import { site } from "../lib/site.ts";
 
-const t = en.notFound;
+const t = withOverrides("en", en).notFound;
 
 // Paths the proxy does not route to a locale. Same layout as the localised 404, in English.
 export default function GlobalNotFound() {

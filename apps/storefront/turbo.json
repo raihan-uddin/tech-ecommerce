@@ -9,6 +9,10 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/clients/**"],
       "outputs": [".next/**", "!.next/cache/**", "public/brand/**"]
     },
+    // The message override check reads clients/<id>/messages (test/message-overrides.test.ts).
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/clients/**"]
+    },
     "lint": {
       "dependsOn": ["^build"]
     },
