@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { normalizeBdMobile, isValidBdMobile, toLatinDigits } from "./phone.ts";
 import { BD_DIVISIONS, districtsOf } from "./data/bd-geo.ts";
-import { PhoneInput, RadioCardGroup, OrderSummary } from "./checkout.tsx";
+import { PaymentMethodGroup, PhoneInput, RadioCardGroup, OrderSummary } from "./checkout.tsx";
 import { AddressFields } from "./AddressFields.tsx";
 import { axeViolations } from "../test/axe.ts";
 
@@ -146,5 +147,51 @@ describe("RadioCardGroup and OrderSummary", () => {
     expect(html).toContain("− ৳500");
     expect(html).toContain("৳9,670");
     expect(html).toContain("FREE");
+  });
+});
+
+describe("PaymentMethodGroup", () => {
+  function Step() {
+    const [value, setValue] = useState("cod");
+    const group = { name: "payment", value, onChange: setValue };
+    return (
+      <fieldset>
+        <legend>Payment method</legend>
+        <PaymentMethodGroup
+          {...group}
+          legend="Pay later"
+          hint="No online payment needed"
+          options={[{ value: "cod", title: "Cash on Delivery", description: "Pay in cash" }]}
+        />
+        <PaymentMethodGroup
+          {...group}
+          legend="Mobile wallets"
+          options={[
+            { value: "bkash", title: "bKash" },
+            { value: "nagad", title: "Nagad" },
+          ]}
+        />
+      </fieldset>
+    );
+  }
+
+  it("groups are named fieldsets sharing one choice; arrow keys cross groups", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Step />);
+    const later = screen.getByRole("group", { name: /^Pay later/ });
+    const wallets = screen.getByRole("group", { name: "Mobile wallets" });
+    expect(within(later).getAllByRole("radio")).toHaveLength(1);
+    expect(within(wallets).getAllByRole("radio")).toHaveLength(2);
+    expect(screen.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
+
+    await user.click(screen.getByText("bKash"));
+    expect(screen.getByRole("radio", { name: "bKash" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Cash on Delivery/ })).not.toBeChecked();
+
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("radio", { name: "Nagad" })).toBeChecked();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
+    expect(await axeViolations(container)).toEqual([]);
   });
 });

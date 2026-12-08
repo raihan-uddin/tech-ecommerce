@@ -65,6 +65,46 @@ test("methods follow the admin order and names; the first is the default", async
   await expect(paymentRadios(page).nth(1)).toHaveAccessibleName(/Cash when it arrives/);
 });
 
+test("methods are grouped; groups and the methods in them follow the admin order", async ({
+  page,
+  isMobile,
+}) => {
+  const cartId = await cartWithRules(page, isMobile, [
+    { code: "bkash", name: { en: "bKash", bn: "bKash" } },
+    { code: "cod" },
+    { code: "sslcommerz" },
+  ]);
+  await page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
+    data: { state: "unpaid", gateways: ["sslcommerz", "bkash"] },
+  });
+  await page.goto("/checkout");
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+
+  // One step, three named groups, in the order of their first method.
+  const step = page.getByRole("group", { name: "Payment Method" });
+  await expect(step.getByRole("group")).toHaveCount(3);
+  for (const [i, group, method] of [
+    [0, /^Mobile wallets/, /bKash/],
+    [1, /^Pay later/, /Cash on Delivery/],
+    [2, /^Card & banking/, /Card, mobile banking or net banking/],
+  ] as const) {
+    await expect(step.getByRole("group").nth(i)).toHaveAccessibleName(group);
+    await expect(step.getByRole("group").nth(i).getByRole("radio")).toHaveAccessibleName(method);
+  }
+  // The first method of the first group is the default, and one choice spans the groups.
+  await expect(paymentRadios(page).nth(0)).toBeChecked();
+  await paymentRadios(page).nth(0).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(step.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
+  await expect(paymentRadios(page).nth(0)).not.toBeChecked();
+
+  await page.goto("/bn/checkout");
+  await page.getByRole("radio", { name: /হোম ডেলিভারি/ }).check();
+  const bn = page.getByRole("group", { name: "পেমেন্ট পদ্ধতি" });
+  await expect(bn.getByRole("group").nth(0)).toHaveAccessibleName(/^মোবাইল ওয়ালেট/);
+  await expect(bn.getByRole("group").nth(1)).toHaveAccessibleName(/^পরে পেমেন্ট/);
+});
+
 test("a method limited to some districts shows only once one of them is picked", async ({
   page,
   isMobile,

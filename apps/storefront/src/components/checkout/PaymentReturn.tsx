@@ -12,18 +12,15 @@ const TRIES = 3;
 const WAIT_MS = 3000;
 
 type Status = ConfirmPaymentState["status"] | "checking";
-const VARIANT = { pending: "warning", problem: "warning", failed: "error", none: "info" } as const;
-const TEXT = {
-  pending: "payPending",
-  problem: "payProblem",
-  failed: "payFailed",
-  none: "payNone",
-} as const;
+const VARIANT = { pending: "warning", problem: "warning", none: "info" } as const;
+const TEXT = { pending: "payPending", problem: "payProblem", none: "payNone" } as const;
 
 /**
- * The shopper is back from the payment gateway. Asks the server to confirm the payment of the
- * cart in this browser; on success the server sends the browser to the order confirmation.
- * `phone` is the shop's hotline from business settings, shown when staff must follow up.
+ * The shopper is back from the payment gateway (F-19e 252:46370). Asks the server to confirm the
+ * payment of the cart in this browser. The server sends the browser on when it knows: to the
+ * order confirmation when paid, back to checkout when the gateway said no. What stays here is
+ * what it cannot settle yet. `phone` is the shop's hotline from business settings, shown when
+ * staff must follow up.
  */
 export function PaymentReturn({
   locale,
@@ -63,45 +60,50 @@ export function PaymentReturn({
     <section
       aria-labelledby="pay-title"
       aria-busy={status === "checking"}
-      className="mx-auto flex w-full max-w-prose flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5"
+      className="mx-auto flex w-full max-w-120 flex-col items-center gap-3.5 rounded-2xl bg-surface-card p-6 shadow-overlay md:p-8"
     >
-      <h1 id="pay-title" className="text-h2 text-fg-primary">
+      {status === "checking" ? (
+        <span
+          aria-hidden
+          className="size-16 rounded-full border-4 border-brand-primary border-r-transparent motion-safe:animate-spin"
+        />
+      ) : null}
+      <h1 id="pay-title" className="text-center text-h2 text-fg-primary">
         {t("payTitle")}
       </h1>
       {status === "checking" ? (
-        <p role="status" className="text-body text-fg-secondary">
+        <p role="status" className="text-center text-body text-fg-secondary">
           {t("payChecking")}
         </p>
       ) : (
-        <Alert variant={VARIANT[status]} live>
+        <Alert variant={VARIANT[status]} live className="self-stretch">
           {t(TEXT[status])}
           {status === "problem" && phone ? <> {t("payProblemCall", { phone })}</> : null}
         </Alert>
       )}
       {status === "pending" || status === "problem" ? (
-        <div className="flex flex-wrap gap-3">
-          <Button onClick={check}>{t("payCheckAgain")}</Button>
+        <div className="flex flex-col gap-3 self-stretch">
+          <Button size="lg" onClick={check}>
+            {t("payCheckAgain")}
+          </Button>
           {status === "pending" && !leaving ? (
-            <Button variant="secondary" onClick={() => setLeaving(true)}>
+            <Button size="lg" variant="secondary" onClick={() => setLeaving(true)}>
               {t("payBack")}
             </Button>
           ) : null}
         </div>
-      ) : status === "failed" ? (
-        <ButtonLink href={checkout} className="self-start">
-          {t("payBack")}
-        </ButtonLink>
       ) : status === "none" ? (
         <ButtonLink
           href={localePath(routes.cart, locale)}
+          size="lg"
           variant="secondary"
-          className="self-start"
+          className="self-stretch"
         >
           {t("payCart")}
         </ButtonLink>
       ) : null}
       {status === "pending" && leaving ? (
-        <Alert variant="warning" live>
+        <Alert variant="warning" live className="self-stretch">
           <span className="flex flex-col items-start gap-3">
             {t("payBackWarn")}
             <ButtonLink href={checkout} variant="secondary">

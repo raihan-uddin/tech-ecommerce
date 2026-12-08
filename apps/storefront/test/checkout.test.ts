@@ -4,11 +4,15 @@ import en from "../messages/en.json" with { type: "json" };
 import {
   checkoutHelp,
   deliveryCodeFor,
+  gatewayPayment,
+  groupPayments,
   isPaymentCode,
   ONLINE_PAYMENTS,
   onlinePaymentCode,
   parseCheckout,
+  PAYMENT_GROUP,
   toShippingAddress,
+  type PaymentCode,
 } from "../src/lib/checkout.ts";
 
 describe("payment methods", () => {
@@ -32,7 +36,7 @@ describe("payment methods", () => {
   it("every method has a name and a line of text in both languages", () => {
     for (const code of ["cod", "showroom", ...Object.values(ONLINE_PAYMENTS)]) {
       for (const messages of [en, bn]) {
-        const checkout = messages.checkout as Record<string, string>;
+        const checkout = messages.checkout as Record<string, unknown>;
         expect(checkout[code]).toBeTruthy();
         expect(checkout[`${code}Text`]).toBeTruthy();
       }
@@ -168,5 +172,63 @@ describe("delivery option and address", () => {
       city: "Gazipur",
       province: "Dhaka",
     });
+  });
+});
+
+describe("payment groups", () => {
+  const shape = (...codes: PaymentCode[]) =>
+    groupPayments(codes.map((code) => ({ code }))).map((g) => [
+      g.group,
+      ...g.options.map((o) => o.code),
+    ]);
+
+  it("keeps the admin order inside a group and between groups", () => {
+    expect(shape("cod", "sslcommerz", "bkash")).toEqual([
+      ["later", "cod"],
+      ["card", "sslcommerz"],
+      ["wallet", "bkash"],
+    ]);
+    // Staff put bKash first: its group leads, so bKash is still the default method.
+    expect(shape("bkash", "showroom", "sslcommerz", "cod")).toEqual([
+      ["wallet", "bkash"],
+      ["later", "showroom", "cod"],
+      ["card", "sslcommerz"],
+    ]);
+    expect(shape()).toEqual([]);
+  });
+
+  it("every method has a group, and every group a name and a note in both languages", () => {
+    for (const code of ["cod", "showroom", ...Object.values(ONLINE_PAYMENTS)] as PaymentCode[]) {
+      const group = PAYMENT_GROUP[code];
+      for (const messages of [en, bn]) {
+        expect(messages.checkout.paymentGroup[group]).toBeTruthy();
+        expect(messages.checkout.paymentGroupHint[group]).toBeTruthy();
+      }
+    }
+  });
+});
+
+describe("gatewayPayment", () => {
+  const cart = (sessions: [string, string][], completed = false) => ({
+    completed_at: completed ? "2026-12-08T00:00:00Z" : null,
+    payment_collection: {
+      payment_sessions: sessions.map(([provider_id, status]) => ({ provider_id, status })),
+    },
+  });
+
+  it("is null for a cart that never went to a gateway", () => {
+    expect(gatewayPayment({})).toBeNull();
+    expect(gatewayPayment({ payment_collection: null })).toBeNull();
+    expect(gatewayPayment(cart([["pp_system_default", "pending"]]))).toBeNull();
+  });
+
+  it("is pending until the gateway says no, for either provider", () => {
+    for (const provider of Object.keys(ONLINE_PAYMENTS)) {
+      expect(gatewayPayment(cart([[provider, "pending"]]))).toBe("pending");
+      expect(gatewayPayment(cart([[provider, "error"]]))).toBe("failed");
+      expect(gatewayPayment(cart([[provider, "canceled"]]))).toBe("failed");
+      // A completed cart is never "failed": its order exists.
+      expect(gatewayPayment(cart([[provider, "captured"]], true))).toBe("pending");
+    }
   });
 });

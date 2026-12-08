@@ -75,8 +75,37 @@ test("a gateway's form POST is forwarded to the return page and its fields are d
 // The mock switches the gateway on for this test's cart only (POST /__mock/carts/:id/gateway)
 // and answers "unpaid" or "paid" like the backend does after asking the gateway. The gateway's
 // own page is never loaded: the browser's request to it is answered here.
+//
+// How each provider sends the shopper's browser back to the shop, as its documents describe:
+// SSLCOMMERZ posts a form to one address for success, fail and cancel alike; bKash opens the
+// callback address with `paymentID` and `status` in the query. The stand-in page has one control
+// per outcome. Neither the fields nor the query decide anything: the mock's own state does.
+const PROVIDERS = {
+  sslcommerz: {
+    name: /Card, mobile banking or net banking/,
+    pages: "https://sandbox.sslcommerz.com/**",
+    control: (site: string, label: string, status: string) =>
+      `<form method="post" action="${site}/checkout/payment/callback">
+         <input type="hidden" name="status" value="${status}">
+         <input type="hidden" name="tran_id" value="mock"><button>${label}</button>
+       </form>`,
+    statuses: { Pay: "VALID", Fail: "FAILED", Cancel: "CANCELLED" },
+  },
+  bkash: {
+    name: /bKash/,
+    pages: "https://sandbox.payment.bkash.com/**",
+    control: (site: string, label: string, status: string) =>
+      `<a href="${site}/checkout/payment/return?paymentID=TR0011mock&status=${status}">${label}</a>`,
+    statuses: { Pay: "success", Fail: "failure", Cancel: "cancel" },
+  },
+} as const;
+type Provider = keyof typeof PROVIDERS;
+
+/** The amount on screen, in taka: "৳3,260" → 3260. */
+const taka = (text: string | null) => Number((text ?? "").replace(/[^\d]/g, ""));
+
 /** Checkout with the gateway chosen, up to the gateway's own page. No order exists yet. */
-async function toGateway(page: Page, isMobile: boolean) {
+async function toGateway(page: Page, isMobile: boolean, provider: Provider = "sslcommerz") {
   const phone = `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
   const orders = async () =>
     (
@@ -87,11 +116,20 @@ async function toGateway(page: Page, isMobile: boolean) {
 
   await addFromProductPage(page, PRODUCT, isMobile);
   const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
-  const gateway = (state: "unpaid" | "paid" | "problem" | "busy") =>
-    page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, { data: { state } });
+  const gateway = (state: "unpaid" | "paid" | "failed" | "problem" | "busy") =>
+    page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
+      data: { state, gateways: [provider] },
+    });
   await gateway("unpaid");
-  await page.route("https://sandbox.sslcommerz.com/**", (route) =>
-    route.fulfill({ contentType: "text/html", body: "<title>Gateway</title><h1>Pay here</h1>" }),
+  const { name, pages, control, statuses } = PROVIDERS[provider];
+  const site = new URL(page.url()).origin;
+  await page.route(pages, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<title>Gateway</title><h1>Pay here</h1>${Object.entries(statuses)
+        .map(([label, status]) => control(site, label, status))
+        .join("")}`,
+    }),
   );
 
   await page.goto("/checkout");
@@ -107,17 +145,109 @@ async function toGateway(page: Page, isMobile: boolean) {
   const payment = page.getByRole("group", { name: "Payment Method" });
   await expect(payment.getByRole("radio")).toHaveCount(2);
   await expect(payment.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
-  await payment.getByRole("radio", { name: /Card, mobile banking or net banking/ }).check();
+  await payment.getByRole("radio", { name }).check();
   await expect(page.getByText(/we take you to the payment page/)).toBeVisible();
+  // No EMI add-on exists (issue 447), so the step offers no instalments and no picker.
+  await expect(payment).not.toContainText(/EMI|instal+ment/i);
   expect(await axeViolations(page)).toEqual([]);
   await page.getByLabel(/I agree to the/).check();
+  const shown = taka(
+    await page.locator("dt", { hasText: "Total payable" }).locator("xpath=../dd").textContent(),
+  );
   await page.getByRole("button", { name: "Place Order" }).click();
 
   // On the gateway's page: no order exists yet.
   await expect(page.getByRole("heading", { name: "Pay here" })).toBeVisible();
   expect(await orders()).toBe(0);
-  return { gateway, orders };
+  // The payment was opened for exactly the total the shopper saw (items + delivery).
+  const { cart } = (await (await page.request.get(`${MOCK}/store/carts/${cartId}`)).json()) as {
+    cart: { total: number; payment_collection: { payment_sessions: { amount: number }[] } };
+  };
+  expect(shown).toBeGreaterThan(0);
+  expect(cart.payment_collection.payment_sessions[0]!.amount).toBe(shown);
+  expect(cart.total).toBe(shown);
+  return { gateway, orders, phone };
 }
+
+const fillCheckout = async (page: Page, phone: string) => {
+  await page.getByLabel("Full name").fill("Rahim Ahmed");
+  await page.getByLabel("Mobile number").fill(phone);
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  await page.getByLabel("Division").selectOption("dhaka");
+  await page.getByLabel("District").selectOption("dhaka");
+  await page.getByLabel("Upazila / Thana").fill("Mirpur");
+  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
+};
+
+for (const provider of Object.keys(PROVIDERS) as Provider[]) {
+  test(`${provider}: paid on its page, sent back its way: the order is placed and paid`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.setTimeout(60_000);
+    const { gateway, orders } = await toGateway(page, isMobile, provider);
+    await gateway("paid");
+    await page.getByText("Pay", { exact: true }).click();
+    await expect(page).toHaveURL(/\/order-confirmed$/);
+    await expect(page.getByText("We have received your payment of ৳3,260.")).toBeVisible();
+    await expect(page.getByText("Paid online")).toBeVisible();
+    expect(await orders()).toBe(1);
+  });
+
+  for (const outcome of ["Fail", "Cancel"] as const) {
+    test(`${provider}: ${outcome.toLowerCase()} on its page: back at checkout with the cart, told why, and can pay another way`, async ({
+      page,
+      isMobile,
+    }) => {
+      test.setTimeout(60_000);
+      const { gateway, orders, phone } = await toGateway(page, isMobile, provider);
+      await gateway("failed");
+      await page.getByText(outcome, { exact: true }).click();
+
+      // Checkout again, not a dead end: the message, the cart and every method.
+      await expect(page).toHaveURL(/\/checkout$/);
+      const notice = page.getByRole("alert").filter({ hasText: "Payment failed" });
+      await expect(notice).toContainText("no order was placed and your cart is still here");
+      await expect(page.getByText(/Hikvision/).first()).toBeVisible();
+      expect(await orders()).toBe(0);
+      expect(await axeViolations(page)).toEqual([]);
+
+      await fillCheckout(page, phone);
+      const payment = page.getByRole("group", { name: "Payment Method" });
+      await expect(payment.getByRole("radio")).toHaveCount(2);
+      await expect(payment.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
+      await page.getByLabel(/I agree to the/).check();
+      await page.getByRole("button", { name: "Place Order" }).click();
+      await expect(page).toHaveURL(/\/order-confirmed$/);
+      await expect(page.getByText("Paid online")).toHaveCount(0);
+    });
+  }
+}
+
+test("a failed payment can be tried again with the same gateway, in বাংলা too", async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(60_000);
+  const { gateway, orders, phone } = await toGateway(page, isMobile, "bkash");
+  await gateway("failed");
+  await page.goto("/bn/checkout/payment/return?status=failure");
+  await expect(page).toHaveURL(/\/bn\/checkout$/);
+  await expect(page.getByRole("alert").filter({ hasText: "পেমেন্ট ব্যর্থ হয়েছে" })).toBeVisible();
+
+  // A second try opens a new payment; paying it places the order once.
+  await page.goto("/checkout");
+  await fillCheckout(page, phone);
+  await page.getByRole("radio", { name: /bKash/ }).check();
+  await page.getByLabel(/I agree to the/).check();
+  await page.getByRole("button", { name: "Place Order" }).click();
+  await expect(page.getByRole("heading", { name: "Pay here" })).toBeVisible();
+  await gateway("paid");
+  await page.getByText("Pay", { exact: true }).click();
+  await expect(page).toHaveURL(/\/order-confirmed$/);
+  await expect(page.getByText("Paid online")).toBeVisible();
+  expect(await orders()).toBe(1);
+});
 
 test("a switched-on gateway: choose it, pay on its page, come back, order is paid once", async ({
   page,

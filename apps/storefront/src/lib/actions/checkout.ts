@@ -9,6 +9,7 @@ import { CART_COOKIE, getCart } from "../cart.ts";
 import { getPaymentMethods, listShippingChoices } from "../checkout-data.ts";
 import {
   deliveryCodeFor,
+  gatewayPayment,
   onlinePaymentCode,
   parseCheckout,
   toShippingAddress,
@@ -230,8 +231,6 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
 }
 
 export type ConfirmPaymentState =
-  /** No order: the payment failed or was cancelled. The cart is kept for another try. */
-  | { status: "failed" }
   /** The gateway has not confirmed the payment (yet): the shopper may check again. */
   | { status: "pending" }
   /** Nothing is waiting for a payment here. */
@@ -259,23 +258,21 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
   const waiting = async () => {
     try {
       const { cart } = await sdk.store.cart.retrieve(cartId, {}, headers);
-      const sessions = (cart.payment_collection?.payment_sessions ?? []).filter((s) =>
-        onlinePaymentCode(s.provider_id),
-      );
-      if (!sessions.length) return null;
-      return cart.completed_at || sessions.some((s) => s.status === "pending")
-        ? "pending"
-        : "failed";
+      return gatewayPayment(cart);
     } catch (err) {
       if (err instanceof FetchError && err.status === 404) return null;
       throw err;
     }
   };
 
+  // The gateway said no (declined, cancelled, expired): no order, the cart is kept. Back to
+  // checkout, which says so and offers every method again.
+  const failed = localePath(routes.checkout, locale === "bn" ? "bn" : "en");
+
   // Only a cart that went to a gateway is completed here.
   const before = await waiting();
   if (!before) return { status: "none" };
-  if (before === "failed") return { status: "failed" };
+  if (before === "failed") redirect(failed);
 
   const completion = await completeGatewayCart(cartId);
   if ("problem" in completion) {
@@ -289,7 +286,8 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
   // Busy = somebody else is completing it: "pending" makes the page ask again in a moment.
   if ("busy" in completion) return { status: "pending" };
   if ("pending" in completion) {
-    return { status: (await waiting()) === "pending" ? "pending" : "failed" };
+    if ((await waiting()) === "pending") return { status: "pending" };
+    redirect(failed);
   }
   return finish(
     completion.orderId,

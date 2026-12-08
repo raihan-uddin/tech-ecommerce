@@ -152,6 +152,100 @@ export function RadioCardGroup({
   );
 }
 
+export interface PaymentMethodOption {
+  value: string;
+  /** The method's name, e.g. "bKash". */
+  title: ReactNode;
+  /** One short line under the name, e.g. "From your bKash account". */
+  description?: ReactNode;
+  /** Shown in the tile beside the name, e.g. <IconCard size={16} />. */
+  icon?: ReactNode;
+}
+
+export interface PaymentMethodGroupProps {
+  /** Group name (fieldset legend), e.g. "Mobile wallets" / "মোবাইল ওয়ালেট". */
+  legend: ReactNode;
+  /** Muted note after the name on desktop, e.g. "No online payment needed". */
+  hint?: ReactNode;
+  /** Radio name: every group of one payment step shares it, so one method is chosen in all. */
+  name: string;
+  options: readonly PaymentMethodOption[];
+  value: string;
+  onChange: (value: string) => void;
+}
+
+/**
+ * One group of payment methods on the checkout payment step (T-07 198:7753 desktop: radio, tile,
+ * name and note in a row; M40 171:1258 phone: two-column tiles; TT-04 259:35120 tablet: name-only
+ * pills; below desktop the radio has no dot and covers its card, as in those frames, so the
+ * border and fill show the choice). Native radios: the arrow keys move through every group that
+ * shares `name`. The
+ * selected card is marked by a ring inside the border: choosing never moves the layout.
+ */
+export function PaymentMethodGroup({
+  legend,
+  hint,
+  name,
+  options,
+  value,
+  onChange,
+}: PaymentMethodGroupProps) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-2.5 text-body-sm font-bold text-fg-secondary lg:text-body lg:text-fg-primary">
+        {legend}
+        {hint ? (
+          <span className="ml-2 text-caption font-normal text-fg-muted max-lg:hidden">
+            <span aria-hidden>· </span>
+            {hint}
+          </span>
+        ) : null}
+      </legend>
+      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4 lg:grid-cols-3 lg:gap-3">
+        {options.map((o) => (
+          <label
+            key={o.value}
+            className={cx(
+              "relative flex cursor-pointer flex-col items-start gap-1.5 rounded-tile border border-line-default bg-surface-card p-3",
+              "md:max-lg:items-center md:max-lg:justify-center md:max-lg:rounded-lg md:max-lg:text-center",
+              "lg:flex-row lg:items-center lg:gap-2.5 lg:rounded-xl lg:px-3.5",
+              "has-checked:border-brand-primary has-checked:bg-brand-primary-soft has-checked:ring-1 has-checked:ring-brand-primary has-checked:ring-inset",
+              "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus-ring",
+            )}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={o.value}
+              checked={value === o.value}
+              onChange={() => onChange(o.value)}
+              className="size-4 shrink-0 cursor-pointer appearance-none rounded-full border border-line-strong bg-surface-card checked:border-5 checked:border-brand-primary focus-visible:outline-none max-lg:absolute max-lg:inset-0 max-lg:size-full max-lg:opacity-0"
+            />
+            {o.icon ? (
+              <span
+                aria-hidden
+                className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-primary text-brand-on-primary md:max-lg:hidden lg:size-7.5"
+              >
+                {o.icon}
+              </span>
+            ) : null}
+            <span className="flex min-w-0 flex-col gap-0.5 max-lg:contents">
+              <span className="text-body-sm font-bold text-fg-primary md:max-lg:text-body">
+                {o.title}
+              </span>
+              {o.description ? (
+                <span className="text-micro font-normal text-fg-secondary md:max-lg:hidden">
+                  {o.description}
+                </span>
+              ) : null}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export interface OrderSummaryLine {
   label: ReactNode;
   /** Amount in taka; negative for discounts. Omit when `display` is given. */
