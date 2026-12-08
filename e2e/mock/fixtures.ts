@@ -359,7 +359,7 @@ export const settings = {
   short_name: "Sample",
   tagline: { en: "CCTV & security solutions", bn: "সিসিটিভি ও নিরাপত্তা সমাধান" },
   // Written in English only (issue 945): the /bn footer keeps the Bangla tagline.
-  about: { en: "Sample Store sells CCTV cameras and installs them across Dhaka.", bn: "" },
+  about: { en: "Sample Store sells CCTV cameras and delivers them across Dhaka.", bn: "" },
   hotline: "01700-000000",
   whatsapp: "01700-000000",
   phones: [{ label: "sales", number: "01700-000001" }],

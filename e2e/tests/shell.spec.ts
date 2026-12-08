@@ -448,7 +448,7 @@ test("footer about: the shop's text where written, else that language's tagline"
   page,
 }) => {
   test.skip(!mock, "needs settings (E2E_MOCK=1)");
-  const about = "Sample Store sells CCTV cameras and installs them across Dhaka.";
+  const about = "Sample Store sells CCTV cameras and delivers them across Dhaka.";
   await page.goto("/");
   await expect(page.locator("footer").getByText(about)).toBeVisible();
   await expect(page.locator("footer").getByText("CCTV & security solutions")).toHaveCount(0);

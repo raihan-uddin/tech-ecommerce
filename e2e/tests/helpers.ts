@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -158,4 +158,46 @@ export async function expectNoPlaceholders(page: Page): Promise<void> {
   ]);
   const body = await page.locator("body").innerText();
   for (const text of [...head, body]) expect(text).not.toContain("{{");
+}
+
+interface ClientShape {
+  features?: { installation?: boolean };
+  home?: { heroSlides?: { category?: string }[] };
+}
+
+/** `clients/<CLIENT>/client.json`, or null when CLIENT is unset or the file cannot be read. */
+export function clientConfig(): ClientShape | null {
+  const id = process.env.CLIENT;
+  if (!id) return null;
+  try {
+    return JSON.parse(
+      readFileSync(new URL(`../../clients/${id}/client.json`, import.meta.url), "utf8"),
+    ) as ClientShape;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether this build installs. With no CLIENT, the historical suite is a shop that installs, so
+ * those assertions stay as they are.
+ */
+export function clientInstalls(): boolean {
+  const client = clientConfig();
+  if (!client) return true;
+  return client.features?.installation === true;
+}
+
+/** The hero assertions were written for a home whose first slide is the IP camera category. */
+export function ipCameraHome(): boolean {
+  const client = clientConfig();
+  if (!client) return true;
+  return client.home?.heroSlides?.[0]?.category === "ip-camera";
+}
+
+/** True when `clients/<CLIENT>/content/<slug>.<locale>.md` exists. No CLIENT: assume the pages are there. */
+export function clientHasContent(slug: string, locale: "en" | "bn" = "en"): boolean {
+  const id = process.env.CLIENT;
+  if (!id) return true;
+  return existsSync(new URL(`../../clients/${id}/content/${slug}.${locale}.md`, import.meta.url));
 }
