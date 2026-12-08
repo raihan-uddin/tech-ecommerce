@@ -42,6 +42,7 @@ Your order and account information is kept in our own store system, on a server 
 - **Courier services**, only the name, phone number and address needed to deliver your parcel.
 - **Brevo**, the email service that sends our emails: your email address and the content of the email.
 - **Google Analytics**, only if you accept analytics cookies: how you use the website. We do not send it your name, phone number, email or address.
+- **YouTube** (Google), only when you play a product video: the video loads from YouTube in its privacy-enhanced mode, so YouTube receives your IP address and device information. Nothing is loaded from YouTube until you press play.
 - **An error-monitoring service**: when the website has a technical error, a report about the error is sent so that we can fix it. Personal data is removed from these reports.
 - When the law requires it.
 
