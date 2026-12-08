@@ -20,6 +20,9 @@
   },
   "prettier": "@technova/config/prettier",
   "pnpm": {
+    "overrides": {
+      "exceljs>unzipper": "0.12.5"
+    },
     "auditConfig": {
       "ignoreGhsas": [
         "GHSA-hrxw-jjj6-2g2j"
