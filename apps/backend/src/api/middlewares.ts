@@ -43,6 +43,7 @@ import {
 } from "../lib/phonepass";
 import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
 import { isGatewayProvider } from "../lib/payments/gateways";
+import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { rateLimit } from "../lib/rate-limit";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { protectLastOwner } from "../lib/rbac/owners";
@@ -168,6 +169,27 @@ const gatewaySessionLimit = rateLimit({
 function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
   return isGatewayProvider(provider) ? gatewaySessionLimit(req, res, next) : next();
+}
+
+/**
+ * The online-payment fee (issue 494): before core opens a session, the cart gets the fee of the
+ * chosen method (none for cash on delivery or pay at showroom) and the payment collection the
+ * total with it, so the gateway is asked for exactly that amount. Nothing in the request but
+ * the provider is read; the fee comes from the saved percent and Medusa's own cart total.
+ */
+async function paymentFeeOnSession(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  try {
+    const collectionId = /\/payment-collections\/([^/]+)\//.exec(req.originalUrl)?.[1];
+    const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
+    if (collectionId) await applyPaymentFee(req.scope, decodeURIComponent(collectionId), provider);
+    next();
+  } catch (err) {
+    next(err);
+  }
 }
 
 /** Counts every contact form POST per IP before any parsing (invalid ones too). */
@@ -427,7 +449,7 @@ export default defineMiddlewares({
     {
       matcher: "/store/payment-collections/:id/payment-sessions",
       methods: ["POST"],
-      middlewares: [gatewaySessionGuard],
+      middlewares: [gatewaySessionGuard, paymentFeeOnSession],
     },
     {
       matcher: "/hooks/payment/sslcommerz_default",

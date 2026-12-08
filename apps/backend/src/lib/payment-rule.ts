@@ -1,4 +1,6 @@
-import type { PaymentMethodRule } from "./settings/schemas";
+import type { BigNumberInput } from "@medusajs/framework/types";
+import { BigNumber } from "@medusajs/framework/utils";
+import { withoutPaymentFee, type PaymentMethodRule } from "./settings/schemas";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "./seed-store";
 
 /**
@@ -63,6 +65,24 @@ export function ruleBlocks(
   return null;
 }
 
+/**
+ * The items total the rules look at: Medusa's `item_total` less the online-payment fee line
+ * (issue 494), which is added last and never decides which methods are offered. `items` need
+ * `metadata` and `total`.
+ */
+export function itemsTotalWithoutFee(cart: {
+  item_total?: BigNumberInput | null;
+  items?: { metadata?: unknown; total?: BigNumberInput | null }[] | null;
+}): number {
+  const { fee } = withoutPaymentFee(
+    (cart.items ?? []).map((i) => ({
+      metadata: i.metadata,
+      total: new BigNumber(i.total ?? 0).numeric,
+    })),
+  );
+  return new BigNumber(cart.item_total ?? 0).numeric - fee;
+}
+
 export type OfferedMethod = {
   provider_id: string;
   code: string;
@@ -70,6 +90,8 @@ export type OfferedMethod = {
   name: string;
   /** District ids the method is limited to; empty = every district. */
   districts: string[];
+  /** The customer's fee for this method in percent (issue 494); 0 = none. */
+  fee_percent: number;
 };
 
 /**
@@ -96,5 +118,6 @@ export function applyPaymentRules(
       code: m.code,
       name: (locale === "bn" && rule?.name.bn) || rule?.name.en || m.code,
       districts: rule?.districts ?? [],
+      fee_percent: rule?.fee_percent ?? 0,
     }));
 }

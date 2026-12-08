@@ -17,6 +17,8 @@ import { Help, PageHeader } from "./notices";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 import {
+  feeValue,
+  hasFee,
   limitValue,
   moveMethod,
   paymentsErrors,
@@ -50,6 +52,7 @@ const DISTRICT_IDS = BD_DIVISIONS.flatMap((d) => d.districts.map((x) => x.id));
 /**
  * Admin → Payments (#494): the order the checkout lists the payment methods in, the name it
  * shows (EN + বাংলা), and when a method is offered: items total from / up to, and districts.
+ * The online gateways also take the customer's fee in percent (issue 494).
  * Saved as the `payments` shop setting; the Store API and cart completion apply it at once.
  */
 export function PaymentsSection({
@@ -80,6 +83,7 @@ export function PaymentsSection({
         v.methods.flatMap((m) => [
           [`${m.code}.min_order`, m.min_order === null ? "" : String(m.min_order)],
           [`${m.code}.max_order`, m.max_order === null ? "" : String(m.max_order)],
+          [`${m.code}.fee_percent`, m.fee_percent ? String(m.fee_percent) : ""],
         ]),
       ),
     );
@@ -90,6 +94,7 @@ export function PaymentsSection({
       ...m,
       min_order: limitValue(limits[`${m.code}.min_order`] ?? ""),
       max_order: limitValue(limits[`${m.code}.max_order`] ?? ""),
+      fee_percent: hasFee(m.code) ? feeValue(limits[`${m.code}.fee_percent`] ?? "") : 0,
     })),
   };
   const changed = !!q.data && JSON.stringify(toSave) !== JSON.stringify(saved);
@@ -225,6 +230,47 @@ export function PaymentsSection({
                       )}
                     </div>
                   ))}
+                  {hasFee(m.code) && (
+                    <div className="flex flex-col gap-y-1">
+                      <Label htmlFor={`pay-${m.code}-fee_percent`}>
+                        {t({
+                          en: "Fee to the customer (%)",
+                          bn: "গ্রাহকের ফি (%)",
+                        })}
+                      </Label>
+                      <Input
+                        id={`pay-${m.code}-fee_percent`}
+                        type="number"
+                        min={0}
+                        max={10}
+                        step={0.01}
+                        placeholder={t({ en: "No fee", bn: "ফি নেই" })}
+                        value={limits[`${m.code}.fee_percent`] ?? ""}
+                        disabled={!canEdit}
+                        aria-invalid={!!error(i, "fee_percent")}
+                        aria-describedby={`pay-${m.code}-fee-help`}
+                        onChange={(e) =>
+                          setLimits((x) => ({ ...x, [`${m.code}.fee_percent`]: e.target.value }))
+                        }
+                      />
+                      {error(i, "fee_percent") ? (
+                        <Text size="xsmall" className="text-ui-fg-error">
+                          {t(error(i, "fee_percent")!)}
+                        </Text>
+                      ) : (
+                        <Text
+                          id={`pay-${m.code}-fee-help`}
+                          size="xsmall"
+                          className="text-ui-fg-subtle"
+                        >
+                          {t({
+                            en: "0 to 10. Charged on items + delivery, rounded up to whole taka: 2 on a ৳10,000 order adds ৳200.",
+                            bn: "0 থেকে 10। পণ্য + ডেলিভারির উপর, পূর্ণ টাকায় উপরে রাউন্ড করে: ৳10,000 অর্ডারে 2 দিলে ৳200 যোগ হয়।",
+                          })}
+                        </Text>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="flex flex-col gap-y-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -296,8 +342,8 @@ export function PaymentsSection({
           })}
           <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
             <Help
-              en="Fees to the customer come with the online gateways; none are charged now. The order check refuses a method these rules do not allow, whatever the page showed."
-              bn="গ্রাহকের ফি অনলাইন গেটওয়ের সাথে আসবে; এখন কোনো ফি নেই। এই নিয়মে যে পদ্ধতি চলে না, পেজে যা-ই দেখাক, অর্ডার যাচাই তা নেয় না।"
+              en="A fee is shown at checkout and charged with the online payment only; cash on delivery and pay at showroom never carry one. Free delivery and the limits above look at the order before the fee. The order check refuses a method these rules do not allow, whatever the page showed."
+              bn="ফি চেকআউটে দেখায় এবং শুধু অনলাইন পেমেন্টে নেওয়া হয়; ক্যাশ অন ডেলিভারি ও শোরুমে পেমেন্টে কখনো ফি নেই। ফ্রি ডেলিভারি ও উপরের সীমা ফি ছাড়া অর্ডারের উপর ধরা হয়। এই নিয়মে যে পদ্ধতি চলে না, পেজে যা-ই দেখাক, অর্ডার যাচাই তা নেয় না।"
             />
             {canEdit && (
               <Button

@@ -2,6 +2,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { defaultSettings } from "@technova/clients/settings";
 import {
+  feeValue,
+  hasFee,
   limitValue,
   moveMethod,
   paymentsErrors,
@@ -349,5 +351,28 @@ describe("Admin → Payments (#494)", () => {
       "methods.0.name.en",
     ]);
     expect(paymentsErrors({ methods: [value.methods[0]!, value.methods[0]!] })).not.toEqual({});
+  });
+
+  it("takes a fee of 0 to 10 % on the online methods only (issue 494)", () => {
+    expect(["cod", "showroom", "sslcommerz", "bkash"].map(hasFee)).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(feeValue(" ")).toBe(0);
+    expect(feeValue("1.75")).toBe(1.75);
+    const value = paymentsValue(null);
+    const at = (i: number, fee_percent: number) => ({
+      methods: [{ ...value.methods[i]!, fee_percent }],
+    });
+    expect(paymentsErrors(at(3, 2.5))).toEqual({});
+    expect(paymentsErrors(at(3, 10.5))["methods.0.fee_percent"]?.en).toBe("Must be 10 or less");
+    expect(paymentsErrors(at(2, 1.234))["methods.0.fee_percent"]?.en).toBe(
+      "Use at most 2 decimals, like 1.75",
+    );
+    expect(paymentsErrors(at(0, 1))["methods.0.fee_percent"]?.en).toBe(
+      "Only online payment methods can carry a fee",
+    );
   });
 });

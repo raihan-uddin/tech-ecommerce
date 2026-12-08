@@ -4,8 +4,9 @@ import {
   updateLineItemInCartWorkflow,
 } from "@medusajs/medusa/core-flows";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, isPresent } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, isPresent, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
+import { paymentFeeOf } from "../../lib/settings/schemas";
 import { assertSaleQuantities, type SaleLine } from "../../lib/sale-unit";
 
 // Call for price is enforced on the server (#719): such a variant can never be put in a cart
@@ -82,6 +83,11 @@ addToCartWorkflow.hooks.validate(async ({ input }, { container }) => {
 
 updateLineItemInCartWorkflow.hooks.validate(async ({ input, cart }, { container }) => {
   const items = await cartLines(container, (cart as { id: string }).id);
+  // The online-payment fee line (issue 494) is the server's: a shopper cannot change its
+  // quantity or metadata. Removing it is allowed (the next payment puts it back).
+  if (paymentFeeOf(items.find((i) => i.id === input.item_id))) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "The payment fee cannot be changed.");
+  }
   const variantId = items.find((i) => i.id === input.item_id)?.variant_id;
   await assertNotCallForPrice(container, [variantId]);
   // Quantity 0 removes the line, which is always allowed.
