@@ -38,6 +38,8 @@ export type PaymentMethodRule = {
   min_order: number | null;
   max_order: number | null;
   districts: string[];
+  /** Customer's fee for an online method (issue 494), percent; always 0 for COD and showroom. */
+  fee_percent: number;
 };
 
 const specifier: string = "@technova/clients/settings";
@@ -56,6 +58,26 @@ export const defaultTheme = pkg.defaultTheme;
 export const PAYMENT_MARKS = pkg.PAYMENT_MARKS;
 /** Admin → Payments rules for every method, in checkout order (saved list, then defaults). */
 export const paymentRules = pkg.paymentRules;
+
+type PaymentFeePackage = {
+  paymentFee(base: number, percent: number): number;
+  paymentFeeOf(line: { metadata?: unknown } | null | undefined): {
+    code: string;
+    percent: number;
+  } | null;
+  withoutPaymentFee<T extends { metadata?: unknown }>(
+    lines: readonly T[] | null | undefined,
+  ): { items: T[]; fee: number; percent: number };
+};
+const feeSpecifier: string = "@technova/clients/payment-fee";
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const feePkg = require(feeSpecifier) as PaymentFeePackage;
+/** The online-payment fee (issue 494): ceil(base × percent / 100) in whole taka. */
+export const paymentFee = feePkg.paymentFee;
+/** `metadata.payment_fee` of a cart or order line, or null for a product line. */
+export const paymentFeeOf = feePkg.paymentFeeOf;
+/** Lines without the fee line, the fee and its percent. */
+export const withoutPaymentFee = feePkg.withoutPaymentFee;
 
 export const isSettingKey = (k: string): k is SettingKey =>
   (SETTING_KEYS as readonly string[]).includes(k);

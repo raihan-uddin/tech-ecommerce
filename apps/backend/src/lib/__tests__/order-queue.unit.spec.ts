@@ -63,6 +63,18 @@ describe("order queue rows (#342)", () => {
     });
   });
 
+  it("never lists or packs the online-payment fee line (issue 494)", () => {
+    const fee = {
+      id: "item_fee",
+      title: "Payment fee",
+      quantity: 1,
+      metadata: { payment_fee: { code: "bkash", percent: 2 } },
+    };
+    const row = toRow(order({ items: [...order().items!, fee] }), codes);
+    expect(row.items.map((i) => i.title)).toEqual(["IP camera", "Cable"]);
+    expect(row.to_pack.map((i) => i.id)).toEqual(["item_1", "item_2"]);
+  });
+
   it("the latest COD call counts; a showroom order has no call state", () => {
     const calls = { cod_call: [{ outcome: "no_answer" }, { outcome: "confirmed" }] };
     expect(toRow(order({ metadata: calls }), codes).cod_call).toBe("confirmed");

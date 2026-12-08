@@ -1,3 +1,4 @@
+import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { Alert, ButtonLink, cx, formatDate, formatPrice } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -92,7 +93,8 @@ export default async function OrderPage({ params }: Props) {
     String(order.created_at),
     typeof ready === "string" ? ready : null,
   );
-  const items = order.items ?? [];
+  // The online-payment fee line (issue 494) is a totals line, not an item.
+  const { items, fee: payFee, percent: feePercent } = withoutPaymentFee(order.items);
   const a = order.shipping_address;
   const shipping = order.shipping_total ?? 0;
   const showroom = settings ? addressLine(settings, locale) : undefined;
@@ -207,8 +209,14 @@ export default async function OrderPage({ params }: Props) {
           <dl className="flex flex-col gap-1.5 text-body">
             {(
               [
-                [t("subtotal"), formatPrice(order.item_total ?? order.total - shipping)],
+                [
+                  t("subtotal"),
+                  formatPrice((order.item_total ?? order.total - shipping - payFee) - payFee),
+                ],
                 [t("delivery"), shipping ? formatPrice(shipping) : t("free")],
+                ...(payFee > 0
+                  ? ([[t("paymentFee", { percent: feePercent }), formatPrice(payFee)]] as const)
+                  : []),
               ] as const
             ).map(([label, value]) => (
               <div key={label} className="flex justify-between gap-4">

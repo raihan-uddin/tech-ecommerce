@@ -1,6 +1,7 @@
 import { districtIdOf } from "../bd-district";
 import {
   applyPaymentRules,
+  itemsTotalWithoutFee,
   LAUNCH_PAYMENT_METHODS,
   paymentShippingError,
   ruleBlocks,
@@ -58,6 +59,7 @@ describe("admin payment rules (#494)", () => {
     min_order: null,
     max_order: null,
     districts: [] as string[],
+    fee_percent: 0,
     ...over,
   });
   const cart = (itemTotal: number, district: string | null = null) => ({ itemTotal, district });
@@ -110,12 +112,35 @@ describe("admin payment rules (#494)", () => {
       rules.every((r) => r.min_order === null && r.max_order === null && !r.districts.length),
     ).toBe(true);
     const bn = applyPaymentRules([cod], rules, cart(10_000_000, "sylhet"), "bn");
-    expect(bn).toEqual([{ ...cod, name: "ক্যাশ অন ডেলিভারি", districts: [] }]);
+    expect(bn).toEqual([{ ...cod, name: "ক্যাশ অন ডেলিভারি", districts: [], fee_percent: 0 }]);
   });
 
   it("keeps a saved order and appends methods the saved list lacks", () => {
     const rules = paymentRules({ methods: [rule("bkash"), rule("cod")] });
     expect(rules.map((r) => r.code)).toEqual(["bkash", "cod", "showroom", "sslcommerz"]);
+  });
+
+  it("passes each method's fee percent to the page (issue 494)", () => {
+    const rules = [rule("bkash", { fee_percent: 1.5 }), rule("cod")];
+    expect(
+      applyPaymentRules([cod, bkash], rules, cart(1000), "en").map((m) => [m.code, m.fee_percent]),
+    ).toEqual([
+      ["bkash", 1.5],
+      ["cod", 0],
+    ]);
+  });
+
+  it("judges min/max on the items total without the payment fee line (issue 494)", () => {
+    const fee = { metadata: { payment_fee: { code: "bkash", percent: 2 } }, total: 101 };
+    const line = { metadata: null, total: 5000 };
+    expect(itemsTotalWithoutFee({ item_total: 5101, items: [line, fee] })).toBe(5000);
+    expect(itemsTotalWithoutFee({ item_total: 5000, items: [line] })).toBe(5000);
+    expect(itemsTotalWithoutFee({})).toBe(0);
+    // Max 5 000: the fee does not push the cart over it.
+    const r = rule("cod", { max_order: 5000 });
+    expect(
+      ruleBlocks(r, cart(itemsTotalWithoutFee({ item_total: 5101, items: [line, fee] }))),
+    ).toBeNull();
   });
 
   it("reads the district id from the address city the storefront saves", () => {

@@ -3,6 +3,7 @@ import {
   COURIER_SLUGS,
   couriersSettingsSchema,
   deliverySettingsSchema,
+  FEE_METHOD_CODES,
   orderAlertsSettingsSchema,
   paymentRules,
   paymentsSettingsSchema,
@@ -102,6 +103,14 @@ const SCHEMA_MESSAGES: Record<string, Text> = {
   "BIN: 9 or 13 digits": {
     en: "BIN must be 9 or 13 digits",
     bn: "BIN 9 বা 13 সংখ্যার হতে হবে",
+  },
+  "at most 2 decimals": {
+    en: "Use at most 2 decimals, like 1.75",
+    bn: "দশমিকের পরে সর্বোচ্চ ২ ঘর, যেমন 1.75",
+  },
+  "only online payment methods can carry a fee": {
+    en: "Only online payment methods can carry a fee",
+    bn: "শুধু অনলাইন পেমেন্টে ফি রাখা যায়",
   },
 };
 
@@ -213,6 +222,12 @@ export function paymentsErrors(p: PaymentsSettings): Record<string, Text> {
   const r = paymentsSettingsSchema.safeParse(p);
   return r.success ? {} : issuesByPath(r.error.issues);
 }
+
+/** The methods with a customer fee field (issue 494): the online gateways. */
+export const hasFee = (code: string) => (FEE_METHOD_CODES as readonly string[]).includes(code);
+
+/** The fee percent field: empty = no fee (0); anything else the number typed. */
+export const feeValue = (text: string): number => (text.trim() === "" ? 0 : Number(text));
 
 /** A taka limit field: empty = no limit (null); anything else the number typed. */
 export const limitValue = (text: string): number | null =>

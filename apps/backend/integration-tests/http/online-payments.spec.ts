@@ -298,20 +298,29 @@ medusaIntegrationTestRunner({
         code: "cod",
         name: "Cash on Delivery",
         districts: [],
+        fee_percent: 0,
       };
       const showroom = {
         provider_id: SHOWROOM_PROVIDER,
         code: "showroom",
         name: "Pay at showroom",
         districts: [],
+        fee_percent: 0,
       };
       const ssl = {
         provider_id: SSL_PROVIDER,
         code: "sslcommerz",
         name: "Card, mobile banking or net banking",
         districts: [],
+        fee_percent: 0,
       };
-      const bkash = { provider_id: BKASH_PROVIDER, code: "bkash", name: "bKash", districts: [] };
+      const bkash = {
+        provider_id: BKASH_PROVIDER,
+        code: "bkash",
+        name: "bKash",
+        districts: [],
+        fee_percent: 0,
+      };
 
       describe("switched off (the default)", () => {
         it.each(clients.map((c) => [c.id, c] as const))(
@@ -775,6 +784,337 @@ medusaIntegrationTestRunner({
         expect((await cart.methods()).payment_methods).toEqual([cod, bkash]);
         await save("bkash", { enabled: "off" });
         expect(await marks()).toEqual(none);
+      });
+
+      describe("online-payment fee (issue 494)", () => {
+        const NAMES: Record<string, { en: string; bn: string }> = {
+          cod: { en: "Cash on Delivery", bn: "ক্যাশ অন ডেলিভারি" },
+          showroom: { en: "Pay at showroom", bn: "শোরুমে পেমেন্ট" },
+          sslcommerz: { en: "Card, mobile banking or net banking", bn: "" },
+          bkash: { en: "bKash", bn: "bKash" },
+        };
+        const rules = (fees: Record<string, unknown>) => ({
+          methods: Object.keys(NAMES).map((code) => ({
+            code,
+            name: NAMES[code],
+            min_order: null,
+            max_order: null,
+            districts: [],
+            fee_percent: fees[code] ?? 0,
+          })),
+        });
+        const setFees = (fees: Record<string, unknown>, headers: object = owner) =>
+          api.post(
+            "/admin/settings/payments",
+            { value: rules(fees) },
+            { headers, validateStatus: () => true },
+          );
+        const fee = (base: number, percent: number) => Math.ceil((base * percent) / 100);
+        const query = () => container.resolve(ContainerRegistrationKeys.QUERY);
+        const cartRow = async (cartId: string) => {
+          const { data } = await query().graph({
+            entity: "cart",
+            fields: [
+              "total",
+              "item_total",
+              "shipping_total",
+              "items.id",
+              "items.title",
+              "items.variant_id",
+              "items.unit_price",
+              "items.quantity",
+              "items.metadata",
+              "payment_collection.amount",
+            ],
+            filters: { id: cartId },
+          });
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const c = data[0] as any;
+          const feeLines = (c.items as { metadata?: { payment_fee?: unknown } | null }[]).filter(
+            (i) => i.metadata?.payment_fee,
+          );
+          return {
+            total: Number(c.total),
+            shipping: Number(c.shipping_total),
+            collection: Number(c.payment_collection?.amount),
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            items: c.items as any[],
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            fee: feeLines.reduce((n: number, i: any) => n + Number(i.unit_price) * i.quantity, 0),
+            feeLines: feeLines.length,
+          };
+        };
+        const storeHeaders = async () => ({
+          "x-publishable-api-key": (await seedStore(container, clients[0]!)).publishableKey,
+        });
+
+        it("settings: Owner sets a percent per online method; audited; Manager refused; bad values refused", async () => {
+          await seedStore(container, clients[0]!);
+          const saved = await setFees({ bkash: 1.5, sslcommerz: 2 });
+          expect(saved.status).toBe(200);
+          expect(
+            (saved.data.value.methods as { code: string; fee_percent: number }[]).map((m) => [
+              m.code,
+              m.fee_percent,
+            ]),
+          ).toEqual([
+            ["cod", 0],
+            ["showroom", 0],
+            ["sslcommerz", 2],
+            ["bkash", 1.5],
+          ]);
+          const [entry] = await container
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action: "settings.payments.update" });
+          expect(entry?.after).toMatchObject({
+            methods: expect.arrayContaining([
+              expect.objectContaining({ code: "bkash", fee_percent: 1.5 }),
+            ]),
+          });
+
+          const manager = (await staffUser(container, "manager")).headers;
+          expect((await setFees({ bkash: 5 }, manager)).status).toBe(403);
+          for (const bad of [{ bkash: 10.5 }, { bkash: -1 }, { bkash: 1.234 }, { cod: 1 }]) {
+            expect([bad, (await setFees(bad)).status]).toEqual([bad, 400]);
+          }
+          // Nothing changed by the refused saves.
+          const now = await api.get("/admin/settings/payments", { headers: owner });
+          expect(
+            (now.data.value.methods as { code: string; fee_percent: number }[]).find(
+              (m) => m.code === "bkash",
+            )?.fee_percent,
+          ).toBe(1.5);
+        });
+
+        it("bKash: the session, the gateway and the order carry items + delivery + fee; COD carries none", async () => {
+          await switchOn("bkash", BKASH_KEYS);
+          expect((await setFees({ bkash: 2 })).status).toBe(200);
+          const cart = await openCart();
+          const before = await cartRow(cart.cartId);
+          expect(before.feeLines).toBe(0);
+          expect((await cart.methods()).payment_methods).toEqual([
+            cod,
+            { ...bkash, fee_percent: 2 },
+          ]);
+
+          // The shopper cannot choose the amount: data is shown on the gateway page only.
+          expect((await cart.startPayment(BKASH_PROVIDER, { amount: "1.00" })).status).toBe(200);
+          const withFee = await cartRow(cart.cartId);
+          const expected = before.total + fee(before.total, 2);
+          expect(withFee.fee).toBe(fee(before.total, 2));
+          expect(withFee.feeLines).toBe(1);
+          expect(withFee.total).toBe(expected);
+          expect(withFee.collection).toBe(expected);
+          expect(withFee.shipping).toBe(before.shipping);
+          const create = gw.requests.find((r) => r.url.endsWith("/payment/create"))!;
+          expect(JSON.parse(create.body).amount).toBe(expected.toFixed(2));
+          expect((await cart.session()).data.amount).toBe(expected.toFixed(2));
+          // The fee never counts as items for the min/max rules or the list.
+          expect((await cart.methods()).payment_methods).toEqual([
+            cod,
+            { ...bkash, fee_percent: 2 },
+          ]);
+
+          // Switching to cash on delivery removes the fee.
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          const codCart = await cartRow(cart.cartId);
+          expect(codCart.feeLines).toBe(0);
+          expect(codCart.total).toBe(before.total);
+          expect(codCart.collection).toBe(before.total);
+
+          // Back to bKash and paid: the order total includes the fee, as one line that is no
+          // product (no variant, nothing to ship).
+          await cart.startPayment(BKASH_PROVIDER);
+          const paymentId = [...gw.bkash.keys()].at(-1)!;
+          gw.bkash.get(paymentId)!.approved = true;
+          const done = await cart.complete();
+          expect(done.type).toBe("order");
+          const { data: orders } = await query().graph({
+            entity: "order",
+            fields: [
+              "total",
+              "shipping_total",
+              "items.variant_id",
+              "items.unit_price",
+              "items.requires_shipping",
+              "items.metadata",
+            ],
+            filters: { id: done.order!.id },
+          });
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const order = orders[0] as any;
+          expect(Number(order.total)).toBe(expected);
+          expect(Number(order.shipping_total)).toBe(before.shipping);
+          const feeItem = order.items.find(
+            (i: { metadata?: { payment_fee?: unknown } }) => i.metadata?.payment_fee,
+          );
+          expect(feeItem).toMatchObject({
+            variant_id: null,
+            requires_shipping: false,
+            metadata: { payment_fee: { code: "bkash", percent: 2 } },
+          });
+          expect(Number(feeItem.unit_price)).toBe(fee(before.total, 2));
+          const payments = await orderPayment(done.order!.id);
+          expect(payments[0]).toMatchObject({ provider_id: BKASH_PROVIDER, amount: expected });
+        });
+
+        it("SSLCOMMERZ: the fee follows items, delivery and the method; 0 % adds nothing", async () => {
+          await switchOn("sslcommerz", SSL_KEYS);
+          expect((await setFees({ sslcommerz: 2.5 })).status).toBe(200);
+          const cart = await openCart();
+          const headers = await storeHeaders();
+          const base1 = (await cartRow(cart.cartId)).total;
+          await cart.startPayment(SSL_PROVIDER);
+          expect((await cartRow(cart.cartId)).fee).toBe(fee(base1, 2.5));
+          let init = new URLSearchParams(gw.requests.at(-1)!.body);
+          expect(init.get("total_amount")).toBe((base1 + fee(base1, 2.5)).toFixed(2));
+
+          // Items change: the fee goes with the refresh and comes back on the next session,
+          // worked out on the new total.
+          const line = (await cartRow(cart.cartId)).items.find((i) => i.variant_id)!;
+          await api.post(
+            `/store/carts/${cart.cartId}/line-items/${line.id}`,
+            { quantity: 2 },
+            { headers },
+          );
+          const changed = await cartRow(cart.cartId);
+          expect(changed.feeLines).toBe(0);
+          expect(changed.collection).toBe(changed.total);
+          await cart.startPayment(SSL_PROVIDER);
+          const base2 = changed.total;
+          expect(base2).toBeGreaterThan(base1);
+          expect((await cartRow(cart.cartId)).total).toBe(base2 + fee(base2, 2.5));
+
+          // Delivery changes: the same.
+          const options = await container
+            .resolve(Modules.FULFILLMENT)
+            .listShippingOptions({}, { relations: ["type"] });
+          await api.post(
+            `/store/carts/${cart.cartId}/shipping-methods`,
+            { option_id: options.find((o) => o.type.code === STORE_PICKUP)!.id },
+            { headers },
+          );
+          const pickup = await cartRow(cart.cartId);
+          expect(pickup.feeLines).toBe(0);
+          await cart.startPayment(SSL_PROVIDER);
+          expect((await cartRow(cart.cartId)).total).toBe(pickup.total + fee(pickup.total, 2.5));
+          init = new URLSearchParams(gw.requests.at(-1)!.body);
+          expect(init.get("total_amount")).toBe((pickup.total + fee(pickup.total, 2.5)).toFixed(2));
+
+          // Fee set to 0: the session is opened for the cart total as before.
+          expect((await setFees({ sslcommerz: 0 })).status).toBe(200);
+          await cart.startPayment(SSL_PROVIDER);
+          const none = await cartRow(cart.cartId);
+          expect(none.feeLines).toBe(0);
+          expect(none.total).toBe(pickup.total);
+          init = new URLSearchParams(gw.requests.at(-1)!.body);
+          expect(init.get("total_amount")).toBe(pickup.total.toFixed(2));
+          expect((await cart.session()).data.amount).toBe(pickup.total.toFixed(2));
+        });
+
+        it("free delivery is decided on the items before the fee", async () => {
+          await switchOn("bkash", BKASH_KEYS);
+          expect((await setFees({ bkash: 10 })).status).toBe(200);
+          // Items ৳5,000: below a ৳5,100 threshold, while items + a 10 % fee would pass it.
+          expect(
+            (
+              await api.post(
+                "/admin/settings/delivery",
+                { value: { free_over: 5100 } },
+                {
+                  headers: owner,
+                },
+              )
+            ).status,
+          ).toBe(200);
+          const cart = await openCart();
+          const before = await cartRow(cart.cartId);
+          expect(before.shipping).toBeGreaterThan(0);
+          await cart.startPayment(BKASH_PROVIDER);
+          const after = await cartRow(cart.cartId);
+          expect(after.shipping).toBe(before.shipping);
+          expect(after.total).toBe(before.total + fee(before.total, 10));
+          // Choosing the delivery again with the fee still on the cart: the refresh drops the
+          // fee before delivery is priced again, so delivery stays charged. (Medusa's option
+          // list prices the cart as it is: the storefront drops a fee a failed payment left
+          // before it shows delivery again.)
+          const options = await container
+            .resolve(Modules.FULFILLMENT)
+            .listShippingOptions({}, { relations: ["type"] });
+          await api.post(
+            `/store/carts/${cart.cartId}/shipping-methods`,
+            { option_id: options.find((o) => o.type.code === DELIVERY_DHAKA)!.id },
+            { headers: await storeHeaders() },
+          );
+          const again = await cartRow(cart.cartId);
+          expect(again.feeLines).toBe(0);
+          expect(again.shipping).toBe(before.shipping);
+          await cart.startPayment(BKASH_PROVIDER);
+          gw.bkash.get([...gw.bkash.keys()].at(-1)!)!.approved = true;
+          const done = await cart.complete();
+          const { data } = await query().graph({
+            entity: "order",
+            fields: ["total", "shipping_total"],
+            filters: { id: done.order!.id },
+          });
+          expect(Number((data[0] as { shipping_total: number }).shipping_total)).toBe(
+            before.shipping,
+          );
+          expect(Number((data[0] as { total: number }).total)).toBe(
+            before.total + fee(before.total, 10),
+          );
+        });
+
+        it("the shopper cannot change or add a fee line", async () => {
+          await switchOn("bkash", BKASH_KEYS);
+          expect((await setFees({ bkash: 2 })).status).toBe(200);
+          const cart = await openCart();
+          const headers = await storeHeaders();
+          await cart.startPayment(BKASH_PROVIDER);
+          const row = await cartRow(cart.cartId);
+          const feeLine = row.items.find((i) => i.metadata?.payment_fee)!;
+          for (const update of [{ quantity: 5 }, { quantity: 1, metadata: {} }]) {
+            const res = await api.post(
+              `/store/carts/${cart.cartId}/line-items/${feeLine.id}`,
+              update,
+              { headers, validateStatus: () => true },
+            );
+            expect(res.status).toBeGreaterThanOrEqual(400);
+          }
+          expect((await cartRow(cart.cartId)).fee).toBe(row.fee);
+          // A line without a variant (or with a price) cannot be added from the Store API.
+          const add = await api.post(
+            `/store/carts/${cart.cartId}/line-items`,
+            {
+              quantity: 1,
+              unit_price: 1,
+              title: "Payment fee",
+              metadata: { payment_fee: { code: "bkash", percent: 0 } },
+            },
+            { headers, validateStatus: () => true },
+          );
+          expect(add.status).toBe(400);
+          // Deleting it only drops the fee until the next session puts it back.
+          await api.delete(`/store/carts/${cart.cartId}/line-items/${feeLine.id}`, { headers });
+          expect((await cartRow(cart.cartId)).feeLines).toBe(0);
+          await cart.startPayment(BKASH_PROVIDER);
+          expect((await cartRow(cart.cartId)).fee).toBe(row.fee);
+          // A cash-on-delivery cart can never complete with a fee on it (backstop).
+          const cartModule = container.resolve(Modules.CART);
+          await cart.startPayment(COD_PROVIDER);
+          await cartModule.addLineItems([
+            {
+              cart_id: cart.cartId,
+              title: "Payment fee",
+              quantity: 1,
+              unit_price: 50,
+              is_custom_price: true,
+              requires_shipping: false,
+              metadata: { payment_fee: { code: "bkash", percent: 1 } },
+            },
+          ]);
+          expect((await cart.complete()).type).toBe("refused");
+        });
       });
 
       it("keys that cannot be read switch the gateway off; cash on delivery keeps working", async () => {

@@ -66,12 +66,14 @@ medusaIntegrationTestRunner({
             code: "cod",
             name: "Cash on Delivery",
             districts: [],
+            fee_percent: 0,
           };
           const showroom = {
             provider_id: SHOWROOM_PROVIDER,
             code: "showroom",
             name: "Pay at showroom",
             districts: [],
+            fee_percent: 0,
           };
 
           expect(await methods()).toEqual({

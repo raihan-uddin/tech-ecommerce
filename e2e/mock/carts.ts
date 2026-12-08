@@ -15,6 +15,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { customerFor } from "./auth.ts";
 import { products, region, saleUnitOf, storefront, type SaleUnit } from "./fixtures.ts";
+import { paymentFee } from "../../packages/clients/src/payment-fee.ts";
 import { paymentRules, type PaymentMethodRule } from "../../packages/clients/src/settings.ts";
 import { BD_DIVISIONS } from "../../packages/ui/src/data/bd-geo.ts";
 
@@ -38,6 +39,11 @@ type Cart = {
   customer_id?: string;
   /** Admin → Payments rules (#494) for this cart only, set by the test hook. */
   payment_rules?: PaymentMethodRule[];
+  /**
+   * Like the backend (issue 494): the online-payment fee line a gateway session added, on items +
+   * delivery at the method's percent. Any cart change drops it; a COD or showroom session too.
+   */
+  fee?: { amount: number; percent: number; code: string };
 };
 type Shipment = {
   courier: string | null;
@@ -89,7 +95,8 @@ function ruleBlocks(c: Cart, code: string): string | null {
     (r) => r.code === code,
   );
   if (!rule) return null;
-  const total = serialize(c).item_total;
+  // Items only: the payment fee never decides the rules (issue 494).
+  const total = productsTotal(c);
   const city = (c.shipping_address as { city?: string } | undefined)?.city;
   const district = city ? (districtByName.get(city.toLowerCase()) ?? null) : null;
   if (rule.min_order !== null && total < rule.min_order) return "min_order";
@@ -110,6 +117,7 @@ function applyRules(c: Cart, methods: { provider_id: string; code: string }[], l
         ...m,
         name: (locale === "bn" && r.name.bn) || r.name.en,
         districts: r.districts,
+        fee_percent: r.fee_percent,
       };
     });
 }
@@ -233,6 +241,16 @@ function tracking(o: Order) {
   };
 }
 
+/** The cart's products total, without the payment fee line. */
+function productsTotal(c: Cart) {
+  return c.items.reduce(
+    (s, l) => s + stockOf(l.variant_id)!.v.calculated_price.calculated_amount * l.quantity,
+    0,
+  );
+}
+
+const feeLineId = (c: Cart) => `cali_fee_${c.id}`;
+
 function serialize(c: Cart) {
   const items = c.items.map((l) => {
     const { p, v, unit: sale_unit } = stockOf(l.variant_id)!;
@@ -262,8 +280,31 @@ function serialize(c: Cart) {
     };
   });
   const option = shippingOptions.find((o) => o.id === c.shipping_option_id);
-  const item_total = items.reduce((s, i) => s + i.total, 0);
-  const shipping_total = option ? feeFor(option, item_total) : 0;
+  // Free delivery is decided on the products, before the payment fee (issue 494).
+  const shipping_total = option
+    ? feeFor(
+        option,
+        items.reduce((s, i) => s + i.total, 0),
+      )
+    : 0;
+  const feeLine = c.fee
+    ? [
+        {
+          id: feeLineId(c),
+          title: "Payment fee",
+          variant_id: null,
+          product_id: null,
+          product_title: null,
+          thumbnail: null,
+          metadata: { payment_fee: { code: c.fee.code, percent: c.fee.percent } },
+          unit_price: c.fee.amount,
+          quantity: 1,
+          subtotal: c.fee.amount,
+          total: c.fee.amount,
+        },
+      ]
+    : [];
+  const item_total = items.reduce((s, i) => s + i.total, 0) + (c.fee?.amount ?? 0);
   return {
     id: c.id,
     region_id: region.id,
@@ -272,7 +313,7 @@ function serialize(c: Cart) {
     customer_id: c.customer_id ?? null,
     shipping_address: c.shipping_address ?? null,
     metadata: c.metadata ?? null,
-    items,
+    items: [...items, ...feeLine],
     shipping_methods: option
       ? [
           {
@@ -415,6 +456,16 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
           });
         }
         c.provider_id = providerId;
+        // Like the backend (issue 494): the fee of this method, on items + delivery, before
+        // the session is opened for the new total.
+        c.fee = undefined;
+        const percent =
+          paymentRules(c.payment_rules ? { methods: c.payment_rules } : null).find(
+            (r) => r.code === code,
+          )?.fee_percent ?? 0;
+        const base = serialize(c).total;
+        const amount = paymentFee(base, percent);
+        if (amount > 0) c.fee = { amount, percent, code };
         // A new session replaces the one the gateway refused.
         if (c.gateway === "failed") c.gateway = "unpaid";
         return json(res, 200, {
@@ -427,6 +478,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
         });
       }
       c.provider_id = String(body.provider_id);
+      c.fee = undefined;
       json(res, 200, { payment_collection: { id: pc[1] } });
     });
   }
@@ -549,6 +601,8 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
   if (!sub && method === "GET") return (json(res, 200, { cart: serialize(c) }), true);
   if (!sub && method === "POST") {
     return run((body) => {
+      // Like the backend's refresh (issue 494): any cart change drops the payment fee.
+      c.fee = undefined;
       for (const k of ["email", "shipping_address", "metadata"] as const) {
         if (body[k] !== undefined) (c as Json)[k] = body[k];
       }
@@ -579,6 +633,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       if (refusal) return invalid(res, refusal);
       if (line) line.quantity = quantity;
       else c.items.push({ id: nextId("cali"), variant_id: found.v.id, quantity });
+      c.fee = undefined;
       json(res, 200, { cart: serialize(c) });
     };
     // A quantity update lands late, like the ~1 s QA measured on Medusa (#758).
@@ -586,6 +641,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
   }
   if (sub === "line-items" && lineId && method === "DELETE") {
     c.items = c.items.filter((l) => l.id !== lineId);
+    c.fee = undefined;
     return (
       json(res, 200, { id: lineId, object: "line-item", deleted: true, parent: serialize(c) }),
       true
@@ -596,6 +652,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
     return run((body) => {
       if (!shippingOptions.some((o) => o.id === body.option_id)) return invalid(res, "option_id");
       c.shipping_option_id = String(body.option_id);
+      c.fee = undefined;
       json(res, 200, { cart: serialize(c) });
     });
   }

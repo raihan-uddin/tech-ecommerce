@@ -35,6 +35,7 @@ const T = {
     subtotal: "Subtotal",
     discount: "Discount",
     deliveryCharge: "Delivery charge",
+    paymentFee: (pct: number) => `Payment fee (${pct}%)`,
     vat: (pct: number) => `VAT (${pct}%)`,
     vatIncluded: (pct: number) => `VAT (${pct}%, included in prices)`,
     hotline: "Hotline",
@@ -61,6 +62,7 @@ const T = {
     subtotal: "সাবটোটাল",
     discount: "ছাড়",
     deliveryCharge: "ডেলিভারি চার্জ",
+    paymentFee: (pct: number) => `পেমেন্ট ফি (${pct}%)`,
     vat: (pct: number) => `ভ্যাট (${pct}%)`,
     vatIncluded: (pct: number) => `ভ্যাট (${pct}%, দামে অন্তর্ভুক্ত)`,
     hotline: "হটলাইন",
@@ -243,6 +245,9 @@ function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {
   const totals: [string, number, boolean][] = [[t.subtotal, inv.subtotal, false]];
   if (inv.discount > 0) totals.push([t.discount, -inv.discount, false]);
   totals.push([t.deliveryCharge, inv.shipping, false]);
+  if (inv.payment_fee) {
+    totals.push([t.paymentFee(inv.payment_fee.percent), inv.payment_fee.amount, false]);
+  }
   if (inv.vat) {
     const label = inv.vat.included ? t.vatIncluded : t.vat;
     totals.push([label(inv.vat.rate_pct), inv.vat.amount, false]);

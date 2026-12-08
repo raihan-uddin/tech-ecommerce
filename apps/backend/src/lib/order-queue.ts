@@ -4,6 +4,7 @@ import { getOrdersListWorkflow } from "@medusajs/medusa/core-flows";
 import { COD_OUTCOMES, type CodOutcome } from "../workflows/orders/append-cod-call";
 import { courierName } from "./couriers";
 import { getStoreStatus, STORE_STATUSES, type StoreStatus } from "./order-status";
+import { paymentFeeOf } from "./settings/schemas";
 import {
   COD_PROVIDER,
   DELIVERY_DHAKA,
@@ -67,6 +68,7 @@ export const QUEUE_ORDER_FIELDS = [
   "items.title",
   "items.product_title",
   "items.quantity",
+  "items.metadata",
   "items.detail.fulfilled_quantity",
   "shipping_address.first_name",
   "shipping_address.last_name",
@@ -98,6 +100,7 @@ export type QueueOrder = {
     title: string;
     product_title?: string | null;
     quantity: number;
+    metadata?: Record<string, unknown> | null;
     detail?: { fulfilled_quantity?: number | null } | null;
   }[];
   shipping_address?: Record<string, string | null> | null;
@@ -138,6 +141,8 @@ export function toRow(order: QueueOrder, optionCodes: Map<string, string>): Queu
   const lastCall = Array.isArray(calls) ? (calls.at(-1) as { outcome?: unknown }) : undefined;
   const shipments = (order.fulfillments ?? []).filter((f) => !f.canceled_at);
   const status = getStoreStatus(order);
+  // The online-payment fee line (issue 494) is no product: never listed, never packed.
+  const products = (order.items ?? []).filter((i) => !paymentFeeOf(i));
   return {
     id: order.id,
     display_id: order.display_id,
@@ -149,7 +154,7 @@ export function toRow(order: QueueOrder, optionCodes: Map<string, string>): Queu
       delivery === "pickup"
         ? null
         : [a.address_1, a.address_2, a.city, a.province].filter(Boolean).join(", ") || null,
-    items: (order.items ?? []).map((i) => ({
+    items: products.map((i) => ({
       title: i.product_title ?? i.title,
       quantity: Number(i.quantity),
     })),
@@ -168,7 +173,7 @@ export function toRow(order: QueueOrder, optionCodes: Map<string, string>): Queu
     status,
     to_pack:
       status === "new" || status === "paid"
-        ? (order.items ?? [])
+        ? products
             .map((i) => ({
               id: i.id,
               quantity: Number(i.quantity) - Number(i.detail?.fulfilled_quantity ?? 0),

@@ -32,9 +32,21 @@ Keys are stored encrypted in the database. They are never in git or in an env fi
 
 Both are set in `infra/compose.prod.yaml`. If bKash asks for the site's address during onboarding, give it `https://<domain>`.
 
+## Customer fee for online payment
+
+Who: a role with `settings.edit` (Owner, Developer). Each save is in the activity log.
+
+1. Admin → Settings → Business & legal → **Payments**.
+2. On SSLCOMMERZ or bKash, fill in **Fee to the customer (%)**: 0 to 10, up to 2 decimals (for example 1.5). Empty or 0 = no fee. Cash on delivery and pay at showroom never carry a fee.
+3. Save. Checkout shows it at once.
+
+How it is charged: fee = items + delivery × percent, rounded **up** to whole taka. A ৳10,000 order with ৳60 delivery at 2 % pays ৳202 fee, ৳10,262 in all. Free delivery and each method's minimum and maximum are decided on the order **before** the fee, so the fee never makes delivery free or hides a method.
+
+The shopper sees a "Payment fee (2%)" line in the checkout summary as soon as they choose that method; the gateway is asked for exactly the total shown. The order confirmation, the account order page, the invoice and the order emails show the same line. In admin the order has an item called **Payment fee** (no product): the "Order handling" box explains it. **Leave it out when you fulfil the order**; Medusa then shows the order as "partially" fulfilled or delivered, which is expected. A refund of the fee, like every refund at launch, is sent by hand from the merchant panel.
+
 ## How a payment works
 
-1. The shopper picks the gateway at checkout and places the order. The server opens a payment for the **cart total it calculated itself** and sends the shopper to the gateway's page.
+1. The shopper picks the gateway at checkout and places the order. The server adds the method's fee (if any) to the cart, opens a payment for the **cart total it calculated itself** and sends the shopper to the gateway's page.
 2. The shopper pays there and is sent back to `/checkout/payment/return` (SSLCOMMERZ posts to `/checkout/payment/callback`, which forwards there).
 3. The server asks the gateway, server to server, about **that cart's own payment**. Only when the gateway says it is paid, for the same amount in BDT, is the order created and marked paid.
    If the gateway says the payment failed or was cancelled, no order is placed: the shopper is back at checkout with a "Payment failed" message, the cart kept, and can try again or pay another way.
@@ -63,7 +75,7 @@ Search the backend log for `[payments]`.
 ## Limits at launch
 
 - **Refunds are manual.** A refund in admin only records it. Send the money from the gateway's merchant panel. (No refunds at launch is the owner's decision; the refund APIs are a follow-up.)
-- Order, names (EN and বাংলা), minimum and maximum order and districts per method are set under Admin → Settings → Business & legal → Payments (#494). No gateway fee line or saved cards yet. SSLCOMMERZ itself accepts ৳10 to ৳500,000 per payment, so a maximum above that has no effect.
+- Order, names (EN and বাংলা), minimum and maximum order, districts and the customer fee per method are set under Admin → Settings → Business & legal → Payments (#494). No saved cards yet. SSLCOMMERZ itself accepts ৳10 to ৳500,000 per payment, so a maximum above that has no effect.
 - Do not set up discount campaigns inside the SSLCOMMERZ panel: a payment for a different amount is refused.
 - SSLCOMMERZ marks some payments as risky (`risk_level` 1 in the payment's data in admin). Call the customer before shipping those.
 - bKash is built from bKash's API documents (v2) and tested against a mock. Test it with the client's sandbox keys before going live; bKash did not publish the live address in its documents, so confirm it in the go-live email (`tokenized.pay.bka.sh` is used).

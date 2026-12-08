@@ -1,9 +1,10 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { BigNumber, ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import type { BigNumberInput } from "@medusajs/framework/types";
 import { districtIdOf } from "../../../../../lib/bd-district";
 import {
   applyPaymentRules,
+  itemsTotalWithoutFee,
   LAUNCH_PAYMENT_METHODS,
   shippingChoice,
   type OfferedMethod,
@@ -16,6 +17,7 @@ import type ShopSettingsModuleService from "../../../../../modules/shop-settings
 
 type CartRow = {
   item_total?: BigNumberInput | null;
+  items?: { metadata?: unknown; total?: BigNumberInput | null }[] | null;
   shipping_address?: { city?: string | null } | null;
   region?: { payment_providers?: { id: string; is_enabled?: boolean }[] } | null;
   shipping_methods?: { shipping_option_id?: string | null }[];
@@ -38,6 +40,10 @@ type CartRow = {
  * some districts carries them in `districts`, so the page can hide it as the shopper picks a
  * district; once the cart has an address, the list here already leaves it out.
  *
+ * Each method carries `fee_percent` (issue 494): the online-payment fee the shopper pays on
+ * items + delivery, rounded up to whole taka. The page shows it; the server charges it when the
+ * payment session is created (lib/payments/payment-fee.ts).
+ *
  * Delivery fees are the shipping options' prices (core `GET /store/shipping-options?cart_id=`),
  * seeded from client.json and edited in admin.
  */
@@ -47,6 +53,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     entity: "cart",
     fields: [
       "item_total",
+      "items.metadata",
+      "items.total",
       "shipping_address.city",
       "region.payment_providers.id",
       "region.payment_providers.is_enabled",
@@ -85,7 +93,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     await req.scope.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE).getSetting("payments"),
   );
   const facts = {
-    itemTotal: new BigNumber(cart.item_total ?? 0).numeric,
+    // Without the online-payment fee line (issue 494): the fee never decides the methods.
+    itemTotal: itemsTotalWithoutFee(cart),
     district: districtIdOf(cart.shipping_address?.city),
   };
   // Medusa's locale middleware moves `?locale=` (or `x-medusa-locale`) to `req.locale`.

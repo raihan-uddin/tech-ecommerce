@@ -1,13 +1,18 @@
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows";
-import { BigNumber, ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { assertNotCallForPrice } from "../../lib/call-for-price";
 import { assertSaleQuantities } from "../../lib/sale-unit";
 import { saveOrderSaleUnits } from "../../lib/order-sale-unit";
 import type { BigNumberInput, MedusaContainer } from "@medusajs/framework/types";
 import { districtIdOf } from "../../lib/bd-district";
-import { LAUNCH_PAYMENT_METHODS, paymentShippingError, ruleBlocks } from "../../lib/payment-rule";
+import {
+  itemsTotalWithoutFee,
+  LAUNCH_PAYMENT_METHODS,
+  paymentShippingError,
+  ruleBlocks,
+} from "../../lib/payment-rule";
 import { isGatewayProvider, money, sameAmount } from "../../lib/payments/gateways";
-import { paymentRules } from "../../lib/settings/schemas";
+import { paymentFeeOf, paymentRules } from "../../lib/settings/schemas";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../modules/shop-settings/service";
 
@@ -41,6 +46,8 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
     fields: [
       "items.variant_id",
       "items.quantity",
+      "items.metadata",
+      "items.total",
       "shipping_methods.shipping_option_id",
       "payment_collection.payment_sessions.provider_id",
       "payment_collection.payment_sessions.status",
@@ -53,7 +60,12 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
   });
   const row = carts[0] as
     | {
-        items?: { variant_id: string | null; quantity: unknown }[];
+        items?: {
+          variant_id: string | null;
+          quantity: unknown;
+          metadata?: Record<string, unknown> | null;
+          total?: BigNumberInput;
+        }[];
         shipping_methods?: { shipping_option_id?: string | null }[];
         payment_collection?: {
           payment_sessions?: { provider_id: string; status: string; amount?: BigNumberInput }[];
@@ -100,7 +112,8 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
     await container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE).getSetting("payments"),
   );
   const facts = {
-    itemTotal: new BigNumber(row?.item_total ?? 0).numeric,
+    // Without the online-payment fee line (issue 494).
+    itemTotal: itemsTotalWithoutFee(row ?? {}),
     district: districtIdOf(row?.shipping_address?.city),
   };
   for (const provider of providers.filter((p) => !isGatewayProvider(p))) {
@@ -112,6 +125,18 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
         )
       : null;
     if (blocked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, RULE_ERROR[blocked]);
+  }
+
+  // The online-payment fee (issue 494) belongs to a gateway payment only. The server removes it
+  // when a cash-on-delivery or showroom session is created; this is the backstop.
+  if (
+    providers.some((p) => !isGatewayProvider(p)) &&
+    (row?.items ?? []).some((i) => paymentFeeOf(i))
+  ) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This order has an online payment fee. Please choose the payment method again.",
+    );
   }
 
   // An online gateway was asked for the session's amount (#491). Medusa drops a session when the

@@ -22,6 +22,7 @@ import {
   IconSmartphone,
   IconTruck,
 } from "@technova/ui/icons";
+import { paymentFee } from "@technova/clients/payment-fee";
 import { useTranslations } from "next-intl";
 import {
   startTransition,
@@ -282,9 +283,13 @@ export function CheckoutForm(p: CheckoutFormProps) {
             : Object.keys(errors).length
               ? t("formError")
               : null;
-  // The payment fee (issue 494, not built yet) joins this sum, and the summary `lines` below
-  // as one more entry after delivery: OrderSummary takes any number of lines.
-  const total = p.subtotal + (fee ?? 0);
+  // The online-payment fee (issue 494) of the chosen method, on items + delivery, as the backend
+  // charges it when the payment starts (same formula, `@technova/clients/payment-fee`). Free
+  // delivery is already in `fee`, decided before the payment fee. Cash on delivery and pay at
+  // showroom carry none.
+  const feePercent = paymentOptions.find((o) => o.code === paymentCode)?.feePercent ?? 0;
+  const payFee = paymentFee(p.subtotal + (fee ?? 0), feePercent);
+  const total = p.subtotal + (fee ?? 0) + payFee;
   const place = (className: string) => (
     <Button
       type="submit"
@@ -513,6 +518,9 @@ export function CheckoutForm(p: CheckoutFormProps) {
                     ),
                   }
                 : { label: t("delivery"), amount: fee },
+            ...(payFee > 0
+              ? [{ label: t("paymentFee", { percent: feePercent }), amount: payFee }]
+              : []),
           ]}
           totalLabel={t("totalPayable")}
           total={total}

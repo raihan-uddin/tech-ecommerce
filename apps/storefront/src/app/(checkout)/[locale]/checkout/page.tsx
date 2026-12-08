@@ -18,6 +18,7 @@ import {
   getPaymentMethods,
   listShippingChoices,
   paymentOptions,
+  withoutFailedPaymentFee,
 } from "../../../../lib/checkout-data.ts";
 import { hasContentPage } from "../../../../lib/content.ts";
 import {
@@ -76,8 +77,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CheckoutPage({ params }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const raw = await getCart();
-  if (!raw?.items?.length) redirect(href(routes.cart, locale));
+  const loaded = await getCart();
+  if (!loaded?.items?.length) redirect(href(routes.cart, locale));
+  // Read before the failed payment's fee line (and with it the session) goes (issue 494).
+  const failed = gatewayPayment(loaded) === "failed";
+  const raw = await withoutFailedPaymentFee(loaded);
   const cart = toCartView(raw);
   const [t, tCart, tCommon, tCategory, choices, payment, settings, storefront, account] =
     await Promise.all([
@@ -148,7 +152,7 @@ export default async function CheckoutPage({ params }: Props) {
           </div>
         ) : null}
         {/* Back from a gateway that said no (F-19 252:45935): no order, the cart is kept. */}
-        {gatewayPayment(raw) === "failed" ? (
+        {failed ? (
           <Alert variant="error" title={t("payFailedTitle")} live>
             {t("payFailed")}
           </Alert>

@@ -142,6 +142,14 @@ export type PaymentMethodCode = (typeof PAYMENT_METHOD_CODES)[number];
 /** A district id from the checkout's district list (`@technova/ui` bd-geo), e.g. "dhaka". */
 const districtId = z.string().regex(/^[a-z][a-z-]{1,30}$/, "district id");
 const taka = z.number().int().min(1).max(100_000_000);
+/** The online methods a fee can be set on (issue 494); cash on delivery and showroom never. */
+export const FEE_METHOD_CODES: readonly PaymentMethodCode[] = ["sslcommerz", "bkash"];
+/** Online-payment fee to the customer: 0–10 %, at most 2 decimals; 0 = no fee. */
+const feePercent = z
+  .number()
+  .min(0)
+  .max(10)
+  .refine((n) => Math.abs(Math.round(n * 100) - n * 100) < 1e-6, "at most 2 decimals");
 
 export const paymentMethodRuleSchema = z
   .strictObject({
@@ -154,16 +162,25 @@ export const paymentMethodRuleSchema = z
     max_order: taka.nullable(),
     /** Offered only for addresses in these districts; empty = every district. */
     districts: z.array(districtId).max(64),
+    /**
+     * Fee the customer pays for this online method (issue 494), percent of items + delivery,
+     * rounded up to whole taka. Rules saved before the fee existed read as 0.
+     */
+    fee_percent: feePercent.default(0),
   })
   .refine((m) => m.min_order === null || m.max_order === null || m.min_order <= m.max_order, {
     message: "the minimum order is above the maximum",
     path: ["max_order"],
+  })
+  .refine((m) => m.fee_percent === 0 || FEE_METHOD_CODES.includes(m.code), {
+    message: "only online payment methods can carry a fee",
+    path: ["fee_percent"],
   });
 export type PaymentMethodRule = z.output<typeof paymentMethodRuleSchema>;
 
 /**
- * Admin → Payments (#494): one entry per method, in the order the checkout lists them. Only the
- * rules staff can set without a gateway account; fees to the customer come with the gateways.
+ * Admin → Payments (#494): one entry per method, in the order the checkout lists them, with the
+ * customer's fee for the online ones (issue 494).
  */
 export const paymentsSettingsSchema = z
   .strictObject({ methods: z.array(paymentMethodRuleSchema).max(PAYMENT_METHOD_CODES.length) })
@@ -192,6 +209,7 @@ export const defaultPayments = (): PaymentsSettings => ({
     min_order: null,
     max_order: null,
     districts: [],
+    fee_percent: 0,
   })),
 });
 
@@ -200,7 +218,14 @@ export const defaultPayments = (): PaymentsSettings => ({
  * in a later release) follows the listed ones with its defaults. `saved` null = nothing saved.
  */
 export function paymentRules(saved: PaymentsSettings | null | undefined): PaymentMethodRule[] {
-  const listed = saved?.methods ?? [];
+  // Rules saved before the fee existed (issue 494) have no `fee_percent`: no fee. A fee on a
+  // method that is paid later is never charged, whatever was stored.
+  const listed = (saved?.methods ?? []).map((m) => ({
+    ...m,
+    fee_percent: FEE_METHOD_CODES.includes(m.code)
+      ? ((m as { fee_percent?: number }).fee_percent ?? 0)
+      : 0,
+  }));
   const missing = defaultPayments().methods.filter((d) => !listed.some((m) => m.code === d.code));
   return [...listed, ...missing];
 }

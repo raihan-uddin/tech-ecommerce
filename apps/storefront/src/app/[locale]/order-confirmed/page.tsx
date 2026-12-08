@@ -1,3 +1,4 @@
+import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { ButtonLink, cx, EmptyState, formatPrice, OrderSummary } from "@technova/ui";
 import { IconCheck, IconMapPin, IconPhone } from "@technova/ui/icons";
 import type { Metadata } from "next";
@@ -69,6 +70,8 @@ export default async function OrderConfirmedPage({ params }: Props) {
   const a = order.shipping_address;
   const phone = a?.phone ?? "";
   const shipping = order.shipping_total ?? 0;
+  // The online-payment fee (issue 494): a totals line, not a product.
+  const { fee: payFee, percent: feePercent } = withoutPaymentFee(order.items);
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const hours = settings?.opening_hours ?? [];
   const hotline = settings?.hotline;
@@ -220,7 +223,10 @@ export default async function OrderConfirmedPage({ params }: Props) {
         <OrderSummary
           title={t("summary")}
           lines={[
-            { label: t("subtotal"), amount: order.item_total ?? order.total - shipping },
+            {
+              label: t("subtotal"),
+              amount: (order.item_total ?? order.total - shipping - payFee) - payFee,
+            },
             shipping
               ? { label: t("delivery"), amount: shipping }
               : {
@@ -229,6 +235,9 @@ export default async function OrderConfirmedPage({ params }: Props) {
                     <span className="font-semibold text-status-success-text">{t("free")}</span>
                   ),
                 },
+            ...(payFee > 0
+              ? [{ label: t("paymentFee", { percent: feePercent }), amount: payFee }]
+              : []),
           ]}
           totalLabel={t("total")}
           total={order.total}

@@ -175,6 +175,32 @@ describe("toCartView", () => {
     expect(view.items[0]).not.toHaveProperty("thumbnail");
   });
 
+  it("the online-payment fee line is no line, no unit and not in the subtotal or total (issue 494)", () => {
+    const fee = line({
+      id: "li_fee",
+      title: "Payment fee",
+      variant_id: null,
+      product_id: null,
+      product_title: null,
+      unit_price: 102,
+      quantity: 1,
+      total: 102,
+      metadata: { payment_fee: { code: "bkash", percent: 2 } },
+    } as unknown as Partial<HttpTypes.StoreCartLineItem>);
+    const view = toCartView({
+      id: "cart_3",
+      items: [line({}), fee],
+      item_total: 4802,
+      shipping_total: 60,
+      total: 4862,
+      shipping_methods: [{ id: "sm_1" }],
+    } as unknown as HttpTypes.StoreCart);
+    expect(view.items.map((i) => i.id)).toEqual(["li_1"]);
+    expect(view.count).toBe(2);
+    expect(view.subtotal).toBe(4700);
+    expect(view.total).toBe(4760);
+  });
+
   it("an empty cart", () => {
     expect(toCartView({ id: "c", items: [] } as unknown as HttpTypes.StoreCart)).toMatchObject({
       count: 0,
