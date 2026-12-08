@@ -436,7 +436,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
           ) : null}
           {paymentCode ? (
             <>
-              <fieldset className="flex min-w-0 flex-col gap-3.5 lg:gap-4">
+              <fieldset className="flex min-w-0 flex-col gap-3.5 md:max-lg:flex-row md:max-lg:gap-2.5 lg:gap-4">
                 <legend className="sr-only">{t("paymentTitle")}</legend>
                 {groupPayments(paymentOptions).map(({ group, options }) => (
                   <PaymentMethodGroup

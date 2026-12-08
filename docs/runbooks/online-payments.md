@@ -35,8 +35,9 @@ Both are set in `infra/compose.prod.yaml`. If bKash asks for the site's address 
 ## How a payment works
 
 1. The shopper picks the gateway at checkout and places the order. The server opens a payment for the **cart total it calculated itself** and sends the shopper to the gateway's page.
-2. The shopper pays there and is sent back to `/checkout/payment/return`.
+2. The shopper pays there and is sent back to `/checkout/payment/return` (SSLCOMMERZ posts to `/checkout/payment/callback`, which forwards there).
 3. The server asks the gateway, server to server, about **that cart's own payment**. Only when the gateway says it is paid, for the same amount in BDT, is the order created and marked paid.
+   If the gateway says the payment failed or was cancelled, no order is placed: the shopper is back at checkout with a "Payment failed" message, the cart kept, and can try again or pay another way.
 4. If the shopper closes the browser after paying, SSLCOMMERZ's notification does step 3 a few seconds later. bKash only takes the money in step 3, so there is nothing to recover.
 
 Nothing in the return address or in the notification is trusted. They only tell the server to go and ask.

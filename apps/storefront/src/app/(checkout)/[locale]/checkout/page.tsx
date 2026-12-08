@@ -147,7 +147,7 @@ export default async function CheckoutPage({ params }: Props) {
             </a>
           </div>
         ) : null}
-        {/* Back from a gateway that said no (F-19 252:45935): nothing was charged, try again. */}
+        {/* Back from a gateway that said no (F-19 252:45935): no order, the cart is kept. */}
         {gatewayPayment(raw) === "failed" ? (
           <Alert variant="error" title={t("payFailedTitle")} live>
             {t("payFailed")}

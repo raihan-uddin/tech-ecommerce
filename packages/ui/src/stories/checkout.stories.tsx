@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { PhoneInput, RadioCardGroup, OrderSummary } from "../checkout.tsx";
+import { PaymentMethodGroup, PhoneInput, RadioCardGroup, OrderSummary } from "../checkout.tsx";
 import { AddressFields } from "../AddressFields.tsx";
 import { normalizeBdMobile } from "../phone.ts";
 import { Button } from "../Button.tsx";
 import { Checkbox } from "../forms.tsx";
-import { IconHome, IconTruck, IconBolt } from "../icons/generated.tsx";
+import { IconBolt, IconHome, IconPackage, IconSmartphone, IconTruck } from "../icons/generated.tsx";
 
 const meta: Meta = { title: "Checkout" };
 export default meta;
@@ -146,6 +146,47 @@ export const DeliveryMethod: Story = {
       </div>
     );
   },
+};
+
+function PaymentDemo({ bn }: { bn: boolean }) {
+  const [value, setValue] = useState("bkash");
+  const group = { name: "payment", value, onChange: setValue };
+  return (
+    <fieldset className="flex max-w-180 flex-col gap-4">
+      <legend className="sr-only">{bn ? "পেমেন্ট পদ্ধতি" : "Payment method"}</legend>
+      <PaymentMethodGroup
+        {...group}
+        legend={bn ? "মোবাইল ওয়ালেট" : "Mobile wallets"}
+        hint={bn ? "তাৎক্ষণিক পেমেন্ট" : "Instant payment"}
+        options={[
+          {
+            value: "bkash",
+            title: "bKash",
+            description: bn ? "আপনার bKash অ্যাকাউন্ট থেকে" : "From your bKash account",
+            icon: <IconSmartphone size={16} />,
+          },
+          { value: "nagad", title: "Nagad", icon: <IconSmartphone size={16} /> },
+        ]}
+      />
+      <PaymentMethodGroup
+        {...group}
+        legend={bn ? "পরে পেমেন্ট" : "Pay later"}
+        hint={bn ? "অনলাইনে পেমেন্ট লাগবে না" : "No online payment needed"}
+        options={[
+          {
+            value: "cod",
+            title: bn ? "ক্যাশ অন ডেলিভারি" : "Cash on Delivery",
+            description: bn ? "পণ্য হাতে পেয়ে নগদে পেমেন্ট" : "Pay cash when it arrives",
+            icon: <IconPackage size={16} />,
+          },
+        ]}
+      />
+    </fieldset>
+  );
+}
+
+export const PaymentMethods: Story = {
+  render: (_, { globals }) => <PaymentDemo bn={globals.locale === "bn"} />,
 };
 
 export const OrderSummaryStory: Story = {

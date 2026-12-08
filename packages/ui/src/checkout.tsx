@@ -191,7 +191,11 @@ export function PaymentMethodGroup({
   onChange,
 }: PaymentMethodGroupProps) {
   return (
-    <fieldset className="min-w-0">
+    // On tablet the groups share one row (TT-04): each takes room for its number of methods.
+    <fieldset
+      className="min-w-0 md:max-lg:flex md:max-lg:basis-0 md:max-lg:flex-col"
+      style={{ flexGrow: options.length }}
+    >
       <legend className="mb-2.5 text-body-sm font-bold text-fg-secondary lg:text-body lg:text-fg-primary">
         {legend}
         {hint ? (
@@ -201,7 +205,7 @@ export function PaymentMethodGroup({
           </span>
         ) : null}
       </legend>
-      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4 lg:grid-cols-3 lg:gap-3">
+      <div className="grid grid-cols-2 gap-2.5 md:max-lg:flex-1 md:max-lg:auto-cols-fr md:max-lg:grid-flow-col md:max-lg:grid-cols-none lg:grid-cols-3 lg:gap-3">
         {options.map((o) => (
           <label
             key={o.value}

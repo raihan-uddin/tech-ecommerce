@@ -39,8 +39,9 @@ export const onlinePaymentCode = (providerId: string): OnlinePaymentCode | undef
 
 /**
  * Where a cart's gateway payment stands, from the backend's own sessions (never from a return
- * address): "pending" while the gateway has not said no, "failed" once it has (declined,
- * cancelled or expired: the cart is kept), null when the cart never went to a gateway.
+ * address): "pending" while a session is still open at the gateway, "failed" once none is
+ * (declined, cancelled or expired: the cart is kept), null when the cart never went to a gateway.
+ * The same rule the return page has always used; it now also decides the notice on checkout.
  */
 export function gatewayPayment(cart: {
   completed_at?: unknown;
