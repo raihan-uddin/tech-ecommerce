@@ -30,3 +30,34 @@ erp_id,field,value,reason
 1213,call_for_price,yes,"14/76 FT CABLE at ৳38 is a per-length price on a whole item; unit not decided (issue 840)"
 1398,call_for_price,yes,"BRB 23/76 FT CABLE at ৳51 is a per-length price on a whole item; unit not decided (issue 840)"
 1452,call_for_price,yes,"BRB POWER CABLE at ৳38 is a per-length price on a whole item; unit not decided (issue 840)"
+34,name,D-Link UTP Cat 6 Cable,Issue 765: the name says what the product is: ERP name is UTP CAT 6 (a network cable); type word added
+534,name,Dahua UTP Cat 6 Cable,Issue 765: the name says what the product is: ERP name is UTP CAT 6 (a network cable); type word added
+158,name,HDMI Cable 3 M,Issue 765: the name says what the product is: ERP name HDMI 3M in the cable category; type word added
+165,name,CR1220 Battery,Issue 765: the name says what the product is: CR 1220 is a battery code; research subcategory is Battery
+404,name,Ayzo A-BT-4Z-680W Mixer Amplifier,"Issue 765: the name says what the product is: ERP typo Aplifier; model first, trailing UAE and 1 unit dropped"
+560,name,Wireless Microphone Set with 2 Microphones,Issue 765: the name says what the product is: ERP name Wireless with 2 Microphones in the PA and sound category
+571,name,Hikvision Micro SD Card 128 GB,Issue 765: the name says what the product is: ERP name says Micro SD; type word Card added
+580,name,H-7115A/C-EP25 Toner Cartridge,Issue 765: the name says what the product is: ERP name is only a code in the printer and toner category; research reads it as a toner cartridge
+646,name,Telephone Line Cord,Issue 765: the name says what the product is: ERP name Line Cord in the intercom and telephone category
+913,name,Long 18Ah SLA Battery,Issue 765: the name says what the product is: ERP typo BATTARY (SLA battery) in a hyphenated word the rule cannot split
+922,name,Trust Print MLT-D101L Toner Cartridge,"Issue 765: the name says what the product is: ERP name says toner; type word Cartridge, model last"
+991,name,True Trust 166A Black Laser Toner Cartridge,Issue 765: the name says what the product is: The brand is True Trust (ERP name); the brand rule turned it into Trust True
+1094,name,Prospect ML111S Toner Cartridge,"Issue 765: the name says what the product is: ERP name says toner; type word Cartridge, model before it"
+1641,name,Trust Print 85A Toner Cartridge,"Issue 765: the name says what the product is: ERP name says toner; type word Cartridge, model before it"
+1095,name,Power Supply for Samsung 2070 Printer,"Issue 765: the name says what the product is: ERP name is PRINTER ACCESSORIES SAMSUNG 2070 POWER SUPPLY, read in pattern order"
+1258,name,Printer Delivery Unit for Canon/HP 6030,"Issue 765: the name says what the product is: ERP name is PRINTER ACCESSORIES CANON/HP-6030 PRINTER DELIVERY UNIT, read in pattern order"
+1284,name,Laptop Display 15.6 inch LED 40-Pin (Old),"Issue 765: the name says what the product is: ERP name Display, No Brand; No Brand dropped, laptop display per research"
+1300,name,Sony ECM 738 Conference Gooseneck Condenser Microphone,"Issue 765: the name says what the product is: Model code in capitals, Microphone said once"
+1380,name,Xtech CAT-6 Outdoor Cable 305 M (Black),"Issue 765: the name says what the product is: Trailing full stop dropped, type word Cable added"
+1400,name,"Gigabyte Gaming A16 GMH Laptop, Intel i7",Issue 765: the name says what the product is: Model code GMH in capitals; Laptop/ spacing fixed
+1586,name,Alimoto CL-128 128 GB Micro SD Card,"Issue 765: the name says what the product is: ERP typo CADR; the pipe characters removed, model before the size"
+838,name,D-Link Gigabit Fiber Media Converter S/A-S/B,Issue 765: the name says what the product is: S/A-S/B variant code in capitals
+1390,name,"D-Link 1000-BWSC-20SB 20 km Gigabit Media Converter, 1 Pair","Issue 765: the name says what the product is: Units in display case (20 km, 1 Pair)"
+1158,name,"Speed MTS-B545 Power Strip, 3 M, 2-Pin Round, 4-Port","Issue 765: the name says what the product is: Brand and model first, type next, specs after (ERP wording)"
+1160,name,"Speed MTS-K145 Power Strip, 3 M, 2 Round Pin, 4-Port","Issue 765: the name says what the product is: Brand and model first, type next, specs after (ERP wording)"
+1069,name,Deli 6-Point Power Strip,"Issue 765: the name says what the product is: Brand, spec, type"
+1599,name,Deli T703 4-Port Power Strip,"Issue 765: the name says what the product is: Brand, model, spec, type"
+986,name,Panasonic KX-T7786MX Telephone,Issue 765: the name says what the product is: Panasonic KX-T77xx are telephones (research notes); check the model code
+1006,name,Panasonic KX-TS101MX Telephone,Issue 765: the name says what the product is: Research: corded telephone (KX-TS series); type word added
+1019,name,Panasonic KX-T7705MX Telephone,Issue 765: the name says what the product is: Research: KX-T7705 is a telephone; type word added
+1582,name,Panasonic KX-T7705SX Telephone,Issue 765: the name says what the product is: Research: KX-T7705 is a telephone; type word added
