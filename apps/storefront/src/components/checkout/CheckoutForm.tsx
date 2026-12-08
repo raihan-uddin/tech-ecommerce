@@ -282,6 +282,8 @@ export function CheckoutForm(p: CheckoutFormProps) {
             : Object.keys(errors).length
               ? t("formError")
               : null;
+  // The payment fee (issue 494, not built yet) joins this sum, and the summary `lines` below
+  // as one more entry after delivery: OrderSummary takes any number of lines.
   const total = p.subtotal + (fee ?? 0);
   const place = (className: string) => (
     <Button
