@@ -88,4 +88,17 @@ describe("displayName (issue 765)", () => {
     expect(displayName("CAT 6 CABLE WITH RJ45", null)).toBe("Cat 6 Cable with RJ45");
     expect(displayName("WIFI ROUTER", { name: "Generic", aliases: [] })).toBe("Wi-Fi Router");
   });
+
+  it("fixes proven ERP typos as whole words, in the case written (issue 765)", () => {
+    const dtech = { name: "D-Tech", aliases: ["DTECH"] };
+    expect(displayName("DTECH HDMI SPLITER 4K*2K 2 PORT DT-7142", dtech)).toBe(
+      "D-Tech HDMI Splitter 4K*2K 2 Port DT-7142",
+    );
+    expect(displayName("UNV 24 INCHI MONITOR", uniview)).toBe("Uniview 24 Inch Monitor");
+    expect(displayName("Pentanik 24 Inchi Basic TV", null)).toBe("Pentanik 24 Inch Basic TV");
+    expect(displayName("SANDISK 128 GB MEMORY CADR", null)).toBe("Sandisk 128 GB Memory Card");
+    expect(displayName("DTECH HDMI CABEL 30M", dtech)).toBe("D-Tech HDMI Cable 30M");
+    // a model code that merely contains a typo word is left alone
+    expect(displayName("DH-CABEL1 CAMERA", null)).toBe("DH-CABEL1 Camera");
+  });
 });

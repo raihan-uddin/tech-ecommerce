@@ -558,3 +558,97 @@ Generated 7 Dec 2026 from the ERP (`tmebd_prod`) with the loader on the issue 76
 | 1661 | Western Digital | hard-disk-storage |
 | 1665 | HDMI KVM Extender (200KVM) | cable-connectors |
 | 1668 | Metal Exit Button (TM04.METAL) | access-control |
+
+## Follow-up: names fixed in the second pass (8 Dec 2026)
+
+**How this was checked.** The ERP database is not reachable from a clean checkout, so the 185-name list above was **not regenerated**; it is taken as is from the 7 Dec run. What was re-checked: every override id exists in the ERP export (`data/tmebd/products_raw.tsv`), and `loadOverrides` applies all 31 new `name` rows against it (no unknown id, no field given twice). The wording comes only from the ERP name, the ERP category, `catalogue_researched.json` and `data/tmebd/enriched/`. Where those do not say what a product is, the product is in the "needs owner" table, not guessed. Re-run the loader against the ERP before the production import and compare this list.
+
+Of the 185: 31 get an owner row, 4 are fixed by the typo rule (871, 923, 1147, 1465), 27 need the owner, and the other 123 already say what the product is (toner and ink cartridges, printers, crimping tools, pipes, exit buttons, PBX systems and so on): the list above flagged them because their category has no type in `nameTypes`. They need no row.
+
+### ERP typos: one general rule
+
+`displayName` now fixes these whole-word typos (unit-tested; model codes that merely contain the letters are left alone): Aplifier, Cabel, Cadr, Headphon, Inchi, Oudtoor, Spliter. It also corrects names outside the 185 (for example "24 Inchi" monitors). Names set by an owner row are not touched by it.
+
+| ERP id | Before | After |
+|---:|---|---|
+| 871 | Oraimo Headphon | Oraimo Headphone |
+| 923 | D-Tech HDMI Spliter 4K*2K 2 Port DT-7142 | D-Tech HDMI Splitter 4K*2K 2 Port DT-7142 |
+| 1147 | D-Tech HDMI Cabel 30M | D-Tech HDMI Cable 30M |
+| 1465 | SanDisk 128 GB Memory Cadr | SanDisk 128 GB Memory Card |
+| 876 | Uniview 24 Inchi Monitor | Uniview 24 Inch Monitor |
+| 1037 | Pentanik 24 Inchi Smart Android Monitor | Pentanik 24 Inch Smart Android Monitor |
+| 1050 | Pentanik 24 Inchi Basic TV 24DN18 | Pentanik 24 Inch Basic TV 24DN18 |
+
+### Owner `name` rows added to `clients/tmebd/import/overrides.csv` (31)
+
+| ERP id | Before | After |
+|---:|---|---|
+| 34 | D-Link UTP Cat 6 | D-Link UTP Cat 6 Cable |
+| 534 | Dahua UTP Cat 6 | Dahua UTP Cat 6 Cable |
+| 158 | HDMI 3M | HDMI Cable 3 M |
+| 165 | CR 1220 | CR1220 Battery |
+| 404 | Ayzo Mixer Aplifier A-BT-4Z-680WATTS UAE – 1 Unit | Ayzo A-BT-4Z-680W Mixer Amplifier |
+| 560 | Wireless with 2 Microphones | Wireless Microphone Set with 2 Microphones |
+| 571 | Hikvision Micro SD 128 GB | Hikvision Micro SD Card 128 GB |
+| 580 | H-7115A/C-EP25 | H-7115A/C-EP25 Toner Cartridge |
+| 646 | Line Cord | Telephone Line Cord |
+| 913 | LONG-18AH-SLA-BATTARY | Long 18Ah SLA Battery |
+| 922 | Trust Print Toner MLT-D101L | Trust Print MLT-D101L Toner Cartridge |
+| 991 | Trust True 166A Black Laser Toner Cartridge | True Trust 166A Black Laser Toner Cartridge |
+| 1094 | Prospect Toner ML111S | Prospect ML111S Toner Cartridge |
+| 1641 | Trust Print Toner 85A | Trust Print 85A Toner Cartridge |
+| 1095 | Samsung Printer Accessories 2070 Power Supply | Power Supply for Samsung 2070 Printer |
+| 1258 | Canon Printer Accessories CANON/HP-6030 Printer Delivery Unit | Printer Delivery Unit for Canon/HP 6030 |
+| 1284 | Display, No Brand, 15.6 inch LED 40-Pin (Old) | Laptop Display 15.6 inch LED 40-Pin (Old) |
+| 1300 | Sony Ecm 738 Conference Microphone Goose Neck Condenser Microphone | Sony ECM 738 Conference Gooseneck Condenser Microphone |
+| 1380 | Xtech CAT-6 305M Outdoor (Black). | Xtech CAT-6 Outdoor Cable 305 M (Black) |
+| 1400 | Gigabyte Gaming A16 Gmh Laptop/ Intel I7 Processor | Gigabyte Gaming A16 GMH Laptop, Intel i7 |
+| 1586 | Alimoto 128 GB Micro SD Cadr \|\| CL-128 | Alimoto CL-128 128 GB Micro SD Card |
+| 838 | D-Link Gigabit Fiber Media Converter S/a-S/B | D-Link Gigabit Fiber Media Converter S/A-S/B |
+| 1390 | D-Link 1000-BWSC-20SB 20KM Gigabit Media Converter 1PAIR | D-Link 1000-BWSC-20SB 20 km Gigabit Media Converter, 1 Pair |
+| 1158 | Power Strip Speed MTS-B545 3M 2PIN Round 4-Port | Speed MTS-B545 Power Strip, 3 M, 2-Pin Round, 4-Port |
+| 1160 | Power Strip Speed MTS-K145 3M 2ROUND Pin 4-Port | Speed MTS-K145 Power Strip, 3 M, 2 Round Pin, 4-Port |
+| 1069 | Deli Power Strip 6 Point | Deli 6-Point Power Strip |
+| 1599 | Deli Power Strip 4-Port T703 | Deli T703 4-Port Power Strip |
+| 986 | Panasonic KX-T7786MX | Panasonic KX-T7786MX Telephone |
+| 1006 | Panasonic KX-TS101MX | Panasonic KX-TS101MX Telephone |
+| 1019 | Panasonic KX-T7705MX | Panasonic KX-T7705MX Telephone |
+| 1582 | Panasonic KX-T7705SX | Panasonic KX-T7705SX Telephone |
+
+Notes for the reviewer: 986 research says the model code itself may be mistyped; the name keeps the corrected code already in overrides.csv. 991: "True Trust" is the ERP spelling; the brand rule had read it as "Trust" plus "True".
+
+### Needs owner (27): the repo data does not say what the product is
+
+Nothing below is guessed. Each needs the box, the supplier or the shop to say what it is; then add a `name` row.
+
+| ERP id | Name now | Why it cannot be named |
+|---:|---|---|
+| 64 | 64 GB Memory | RAM or a memory card? ERP name does not say |
+| 152 | 32 GB Memory | same |
+| 160 | 128 GB Memory | same |
+| 805 | Jovision 64 GB Memory | memory card assumed by research ("assumed microSD"), not stated |
+| 906 | Jovision 256 GB Memory | same |
+| 65 | Canleen CT-770 | research assumes a headphone; no source (a differently branded CT-770 exists) |
+| 164 | WGP | ERP name is only the brand; research guesses a mini UPS |
+| 996 | TX-20 Pro | no maker data; research only infers "Android TV box" (low confidence) |
+| 997 | TX-10 Pro | same |
+| 1490 | TR-WE45-A-IN | a code only; research could not identify it |
+| 995 | Bulb Dual Lanes | not clear what this is (category: other) |
+| 1426 | Software and Centralization | not clear which product or licence |
+| 709 | Big Size Housing | housing for a camera or a recorder? |
+| 715 | 60 Amplifier | 60 what (watts assumed)? |
+| 1071 | VNC Jack | possibly a BNC jack typo; not stated anywhere |
+| 1181 | Male Female Extension | extension of what (power, HDMI, BNC)? |
+| 1508 | Solitine Modular | modular jack type (RJ45 or RJ11) not stated |
+| 1652 | D-Tech RJ45-TO-USB | adapter or cable not stated |
+| 1661 | Western Digital | ERP name is just "WD"; type and size unknown |
+| 642 | Hellotel TS-250 | research assumes a telephone set; no source |
+| 902 | Hellotel TS-150 | same |
+| 848 | Hellotel TS-500 Plus | same, and the ERP category is PA & sound |
+| 1356 | Miracall TAD-424 | research says PABX only from the category and model number |
+| 1024 | Panasonic TCS-101 | not a known Panasonic code; brand may be wrong |
+| 1184 | Panasonic Display Set TS-500SP | TS-500 is a Hellotel range per research; brand may be wrong |
+| 1486 | Panasonic TS62SX Display Set | no source; what the set is is not stated |
+| 1507 | Solitine Face Plate (D) | type is clear; "(D)" (dual?) is not. Name left as is |
+
+Also seen, not names: 871 (headphone) and 1507/1508 (face plate, modular) are filed under cable-connectors or intercom-telephone; 848 is filed under PA & sound. Their category may need a `category` override (not changed here).
