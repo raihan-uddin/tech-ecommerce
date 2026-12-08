@@ -206,9 +206,10 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
       ? ([[t.deliveryCharge, formatPrice(o.shipping_total)]] as [string, string][])
       : []),
     ...(o.payment_fee
-      ? ([
-          [`${t.paymentFee} (${o.payment_fee.percent}%)`, formatPrice(o.payment_fee.amount)],
-        ] as [string, string][])
+      ? ([[`${t.paymentFee} (${o.payment_fee.percent}%)`, formatPrice(o.payment_fee.amount)]] as [
+          string,
+          string,
+        ][])
       : []),
     [t.total, formatPrice(o.total)],
   ];

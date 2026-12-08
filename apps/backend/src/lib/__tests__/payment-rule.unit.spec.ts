@@ -138,7 +138,9 @@ describe("admin payment rules (#494)", () => {
     expect(itemsTotalWithoutFee({})).toBe(0);
     // Max 5 000: the fee does not push the cart over it.
     const r = rule("cod", { max_order: 5000 });
-    expect(ruleBlocks(r, cart(itemsTotalWithoutFee({ item_total: 5101, items: [line, fee] })))).toBeNull();
+    expect(
+      ruleBlocks(r, cart(itemsTotalWithoutFee({ item_total: 5101, items: [line, fee] }))),
+    ).toBeNull();
   });
 
   it("reads the district id from the address city the storefront saves", () => {

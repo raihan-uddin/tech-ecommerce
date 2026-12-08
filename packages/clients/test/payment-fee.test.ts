@@ -66,7 +66,8 @@ describe("Admin → Payments fee percent (issue 494)", () => {
 
   it("takes 0 to 10 with at most 2 decimals on an online method", () => {
     for (const v of [0, 0.5, 1.75, 2, 10]) expect(ok(withFee("bkash", v))).toBe(true);
-    for (const v of [-0.01, 10.01, 1.234, "2", null]) expect(ok(withFee("sslcommerz", v))).toBe(false);
+    for (const v of [-0.01, 10.01, 1.234, "2", null])
+      expect(ok(withFee("sslcommerz", v))).toBe(false);
   });
 
   it("refuses a fee on cash on delivery or pay at showroom", () => {
@@ -77,7 +78,11 @@ describe("Admin → Payments fee percent (issue 494)", () => {
 
   it("reads rules saved before the fee existed as no fee", () => {
     const old = {
-      methods: defaultPayments().methods.map(({ fee_percent: _, ...m }) => m),
+      methods: defaultPayments().methods.map((m) => {
+        const copy: Partial<typeof m> = { ...m };
+        delete copy.fee_percent;
+        return copy;
+      }),
     } as unknown as Parameters<typeof paymentRules>[0];
     expect(paymentsSettingsSchema.parse(old).methods.every((m) => m.fee_percent === 0)).toBe(true);
     expect(paymentRules(old).every((m) => m.fee_percent === 0)).toBe(true);

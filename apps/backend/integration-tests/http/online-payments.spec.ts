@@ -892,7 +892,10 @@ medusaIntegrationTestRunner({
           const cart = await openCart();
           const before = await cartRow(cart.cartId);
           expect(before.feeLines).toBe(0);
-          expect((await cart.methods()).payment_methods).toEqual([cod, { ...bkash, fee_percent: 2 }]);
+          expect((await cart.methods()).payment_methods).toEqual([
+            cod,
+            { ...bkash, fee_percent: 2 },
+          ]);
 
           // The shopper cannot choose the amount: data is shown on the gateway page only.
           expect((await cart.startPayment(BKASH_PROVIDER, { amount: "1.00" })).status).toBe(200);
@@ -907,7 +910,10 @@ medusaIntegrationTestRunner({
           expect(JSON.parse(create.body).amount).toBe(expected.toFixed(2));
           expect((await cart.session()).data.amount).toBe(expected.toFixed(2));
           // The fee never counts as items for the min/max rules or the list.
-          expect((await cart.methods()).payment_methods).toEqual([cod, { ...bkash, fee_percent: 2 }]);
+          expect((await cart.methods()).payment_methods).toEqual([
+            cod,
+            { ...bkash, fee_percent: 2 },
+          ]);
 
           // Switching to cash on delivery removes the fee.
           expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
@@ -993,9 +999,7 @@ medusaIntegrationTestRunner({
           await cart.startPayment(SSL_PROVIDER);
           expect((await cartRow(cart.cartId)).total).toBe(pickup.total + fee(pickup.total, 2.5));
           init = new URLSearchParams(gw.requests.at(-1)!.body);
-          expect(init.get("total_amount")).toBe(
-            (pickup.total + fee(pickup.total, 2.5)).toFixed(2),
-          );
+          expect(init.get("total_amount")).toBe((pickup.total + fee(pickup.total, 2.5)).toFixed(2));
 
           // Fee set to 0: the session is opened for the cart total as before.
           expect((await setFees({ sslcommerz: 0 })).status).toBe(200);
@@ -1013,9 +1017,15 @@ medusaIntegrationTestRunner({
           expect((await setFees({ bkash: 10 })).status).toBe(200);
           // Items ৳5,000: below a ৳5,100 threshold, while items + a 10 % fee would pass it.
           expect(
-            (await api.post("/admin/settings/delivery", { value: { free_over: 5100 } }, {
-              headers: owner,
-            })).status,
+            (
+              await api.post(
+                "/admin/settings/delivery",
+                { value: { free_over: 5100 } },
+                {
+                  headers: owner,
+                },
+              )
+            ).status,
           ).toBe(200);
           const cart = await openCart();
           const before = await cartRow(cart.cartId);

@@ -26,7 +26,9 @@ export function paymentFee(base: number, percent: number): number {
 export type PaymentFeeMeta = { code: string; percent: number };
 
 /** The fee facts of a line, or null when it is an ordinary product line. */
-export function paymentFeeOf(line: { metadata?: unknown } | null | undefined): PaymentFeeMeta | null {
+export function paymentFeeOf(
+  line: { metadata?: unknown } | null | undefined,
+): PaymentFeeMeta | null {
   const meta = line?.metadata as { payment_fee?: unknown } | null | undefined;
   const fee = meta?.payment_fee as { code?: unknown; percent?: unknown } | null | undefined;
   if (!fee || typeof fee !== "object") return null;
