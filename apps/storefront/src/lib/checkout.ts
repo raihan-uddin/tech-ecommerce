@@ -37,6 +37,51 @@ export const onlinePaymentCode = (providerId: string): OnlinePaymentCode | undef
     ? ONLINE_PAYMENTS[providerId as keyof typeof ONLINE_PAYMENTS]
     : undefined;
 
+/**
+ * Where a cart's gateway payment stands, from the backend's own sessions (never from a return
+ * address): "pending" while a session is still open at the gateway, "failed" once none is
+ * (declined, cancelled or expired: the cart is kept), null when the cart never went to a gateway.
+ * The same rule the return page has always used; it now also decides the notice on checkout.
+ */
+export function gatewayPayment(cart: {
+  completed_at?: unknown;
+  payment_collection?: {
+    payment_sessions?: { provider_id: string; status: string }[] | null;
+  } | null;
+}): "pending" | "failed" | null {
+  const sessions = (cart.payment_collection?.payment_sessions ?? []).filter((s) =>
+    onlinePaymentCode(s.provider_id),
+  );
+  if (!sessions.length) return null;
+  return cart.completed_at || sessions.some((s) => s.status === "pending") ? "pending" : "failed";
+}
+
+/** The groups of the payment step (T-07 198:7748, M40 171:1251). */
+export type PaymentGroup = "wallet" | "card" | "later";
+export const PAYMENT_GROUP: Record<PaymentCode, PaymentGroup> = {
+  bkash: "wallet",
+  sslcommerz: "card",
+  cod: "later",
+  showroom: "later",
+};
+/**
+ * The offered methods by group. The admin's order (Admin → Payments) is kept: inside each group,
+ * and between groups, which follow their first method. So the first method of the first group is
+ * still the default.
+ */
+export function groupPayments<T extends { code: PaymentCode }>(
+  options: readonly T[],
+): { group: PaymentGroup; options: T[] }[] {
+  const groups: { group: PaymentGroup; options: T[] }[] = [];
+  for (const o of options) {
+    const group = PAYMENT_GROUP[o.code];
+    const found = groups.find((g) => g.group === group);
+    if (found) found.options.push(o);
+    else groups.push({ group, options: [o] });
+  }
+  return groups;
+}
+
 const MAX_NOTE = 500;
 const MAX_TEXT = 200;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

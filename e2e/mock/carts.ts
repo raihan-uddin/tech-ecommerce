@@ -27,7 +27,9 @@ type Cart = {
   shipping_option_id?: string;
   provider_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
-  gateway?: "unpaid" | "paid" | "problem" | "busy";
+  gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy";
+  /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
+  gateways?: string[];
   payment_collection_id?: string;
   email?: string;
   shipping_address?: Json;
@@ -65,10 +67,18 @@ const nextId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${(seq++
 
 const COD = "pp_system_default";
 const SHOWROOM = "pp_showroom_default";
-// An online gateway (issue 491). Off like on every installation, until a test switches it on for
-// its own cart (POST /__mock/carts/:id/gateway), so other journeys keep the launch methods.
-const GATEWAY = "pp_sslcommerz_default";
-export const GATEWAY_PAGE = "https://sandbox.sslcommerz.com/EasyCheckOut/mock";
+// The online gateways (issue 491). Off like on every installation, until a test switches one on
+// for its own cart (POST /__mock/carts/:id/gateway), so other journeys keep the launch methods.
+// `page` is where the shopper is sent to pay; the test answers that address itself.
+const GATEWAYS: Record<string, { code: string; page: string }> = {
+  pp_sslcommerz_default: {
+    code: "sslcommerz",
+    page: "https://sandbox.sslcommerz.com/EasyCheckOut/mock",
+  },
+  pp_bkash_default: { code: "bkash", page: "https://sandbox.payment.bkash.com/mock" },
+};
+const isGateway = (providerId: string | undefined) =>
+  !!providerId && Object.hasOwn(GATEWAYS, providerId);
 
 const districtByName = new Map(
   BD_DIVISIONS.flatMap((d) => d.districts).map((d) => [d.en.toLowerCase(), d.id]),
@@ -276,8 +286,16 @@ function serialize(c: Cart) {
     payment_collection: c.payment_collection_id
       ? {
           id: c.payment_collection_id,
+          // Like Medusa: the session is opened for the cart total, and a payment the gateway
+          // refused (declined, cancelled) leaves it in "error".
           payment_sessions: c.provider_id
-            ? [{ provider_id: c.provider_id, status: "pending" }]
+            ? [
+                {
+                  provider_id: c.provider_id,
+                  status: isGateway(c.provider_id) && c.gateway === "failed" ? "error" : "pending",
+                  amount: item_total + shipping_total,
+                },
+              ]
             : [],
         }
       : null,
@@ -324,15 +342,19 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
     return (json(res, 200, { orders: list }), true);
   }
 
-  // Test hook: the client switched the gateway on (this cart only). Body: {state: "unpaid" |
-  // "paid"} = what the gateway answers when the backend asks about this cart's payment;
+  // Test hook: the client switched a gateway on (this cart only). Body: {state: "unpaid" |
+  // "paid" | "failed"} = what the gateway answers when the backend asks about this cart's
+  // payment ("failed" = declined or cancelled on the gateway's page);
   // "problem" = the cart cannot be completed for a reason that is not the payment.
+  // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
     return run((body) => {
       const c = carts.get(gateway[1]!);
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
-      c.gateway = (["paid", "problem", "busy"] as const).find((s) => s === body.state) ?? "unpaid";
+      c.gateway =
+        (["paid", "failed", "problem", "busy"] as const).find((s) => s === body.state) ?? "unpaid";
+      if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
       json(res, 200, { gateway: c.gateway });
     });
   }
@@ -382,20 +404,24 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       }
       const c = [...carts.values()].find((x) => x.payment_collection_id === pc[1]);
       if (!c) return json(res, 404, { type: "not_found", message: "payment collection" });
-      if (body.provider_id === GATEWAY) {
+      const providerId = String(body.provider_id);
+      if (isGateway(providerId)) {
+        const { code, page } = GATEWAYS[providerId]!;
         // Like the backend: a gateway that is not switched on cannot start a payment.
-        if (!c.gateway) {
+        if (!c.gateway || !(c.gateways ?? ["sslcommerz"]).includes(code)) {
           return json(res, 400, {
             type: "not_allowed",
             message: "This payment method is not available.",
           });
         }
-        c.provider_id = GATEWAY;
+        c.provider_id = providerId;
+        // A new session replaces the one the gateway refused.
+        if (c.gateway === "failed") c.gateway = "unpaid";
         return json(res, 200, {
           payment_collection: {
             id: pc[1],
             payment_sessions: [
-              { provider_id: GATEWAY, status: "pending", data: { redirect_url: GATEWAY_PAGE } },
+              { provider_id: providerId, status: "pending", data: { redirect_url: page } },
             ],
           },
         });
@@ -586,7 +612,10 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
     const set = shippingOptions.find((o) => o.id === c.shipping_option_id)?.service_zone
       .fulfillment_set.type;
     const shipping = set ? (set === "pickup" ? "pickup" : "delivery") : null;
-    const online = c.gateway ? [{ provider_id: GATEWAY, code: "sslcommerz" }] : [];
+    const on = c.gateway ? (c.gateways ?? ["sslcommerz"]) : [];
+    const online = Object.entries(GATEWAYS)
+      .filter(([, g]) => on.includes(g.code))
+      .map(([provider_id, g]) => ({ provider_id, code: g.code }));
     const locale = url.searchParams.get("locale") ?? "en";
     const by_shipping = {
       delivery: applyRules(c, [{ provider_id: COD, code: "cod" }, ...online], locale),
@@ -614,7 +643,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
         shippingOptions.find((o) => o.id === c.shipping_option_id)?.service_zone.fulfillment_set
           .type === "pickup";
       // Like Medusa while another request (the gateway's notification) holds the cart.
-      if (c.provider_id === GATEWAY && c.gateway === "busy") {
+      if (isGateway(c.provider_id) && c.gateway === "busy") {
         return json(res, 409, {
           type: "conflict",
           message: "Cart is already being completed by another request",
@@ -630,9 +659,9 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
               ? "Pay at showroom is only available with store pickup."
               : c.provider_id === COD && pickup
                 ? "Cash on delivery is only available with home delivery."
-                : c.provider_id === GATEWAY && c.gateway === "problem"
+                : isGateway(c.provider_id) && c.gateway === "problem"
                   ? "The payment does not match the cart total. Please start the payment again."
-                  : c.provider_id === GATEWAY && c.gateway !== "paid"
+                  : isGateway(c.provider_id) && c.gateway !== "paid"
                     ? "Session was not authorized with the provider."
                     : null;
       if (error) return json(res, 400, { type: "not_allowed", message: error });
@@ -667,7 +696,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
           {
             payment_sessions: [{ provider_id: c.provider_id }],
             // Only a gateway payment exists when the order is placed (COD is paid later).
-            ...(c.provider_id === GATEWAY && { payments: [{ provider_id: GATEWAY }] }),
+            ...(isGateway(c.provider_id) && { payments: [{ provider_id: c.provider_id }] }),
           },
         ],
         created_at: new Date().toISOString(),

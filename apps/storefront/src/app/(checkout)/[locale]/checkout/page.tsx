@@ -1,4 +1,4 @@
-import { Breadcrumb } from "@technova/ui";
+import { Alert, Breadcrumb } from "@technova/ui";
 import { IconLock, IconUser } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -20,7 +20,12 @@ import {
   paymentOptions,
 } from "../../../../lib/checkout-data.ts";
 import { hasContentPage } from "../../../../lib/content.ts";
-import { checkoutHelp, DELIVERY_DHAKA, DELIVERY_OUTSIDE } from "../../../../lib/checkout.ts";
+import {
+  checkoutHelp,
+  DELIVERY_DHAKA,
+  DELIVERY_OUTSIDE,
+  gatewayPayment,
+} from "../../../../lib/checkout.ts";
 import {
   addressLine,
   getBusinessSettings,
@@ -141,6 +146,12 @@ export default async function CheckoutPage({ params }: Props) {
               {t("signIn")}
             </a>
           </div>
+        ) : null}
+        {/* Back from a gateway that said no (F-19 252:45935): no order, the cart is kept. */}
+        {gatewayPayment(raw) === "failed" ? (
+          <Alert variant="error" title={t("payFailedTitle")} live>
+            {t("payFailed")}
+          </Alert>
         ) : null}
         <CheckoutForm
           locale={locale}

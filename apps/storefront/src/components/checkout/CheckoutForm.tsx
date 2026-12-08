@@ -8,11 +8,20 @@ import {
   formatPrice,
   Input,
   OrderSummary,
+  PaymentMethodGroup,
   PhoneInput,
   RadioCardGroup,
   type RadioCardOption,
 } from "@technova/ui";
-import { IconHeadset, IconHome, IconLock, IconPackage, IconTruck } from "@technova/ui/icons";
+import {
+  IconCard,
+  IconHeadset,
+  IconHome,
+  IconLock,
+  IconPackage,
+  IconSmartphone,
+  IconTruck,
+} from "@technova/ui/icons";
 import { useTranslations } from "next-intl";
 import {
   startTransition,
@@ -26,10 +35,11 @@ import {
 import { Link } from "../../i18n/navigation.ts";
 import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
-import type { PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
+import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
 import {
   DHAKA_DISTRICT,
   findPlace,
+  groupPayments,
   parseCheckout,
   type CheckoutErrors,
   type CheckoutField,
@@ -85,6 +95,13 @@ const FIELD_ORDER: CheckoutField[] = [
 ];
 /** AddressFields names its inputs `address.<field>`. */
 const ADDRESS_FIELDS: CheckoutField[] = ["division", "district", "area", "line"];
+/** The tile of each method. Gateway logos need an upload in admin, which does not exist yet. */
+const PAYMENT_ICON: Record<PaymentCode, ReactNode> = {
+  cod: <IconPackage size={16} />,
+  showroom: <IconHome size={16} />,
+  sslcommerz: <IconCard size={16} />,
+  bkash: <IconSmartphone size={16} />,
+};
 /** The fields inside the first card, which phones can show as a "Deliver to" summary. */
 const FIRST_CARD_FIELDS: CheckoutField[] = ["name", "phone", "email", "note", ...ADDRESS_FIELDS];
 
@@ -265,6 +282,8 @@ export function CheckoutForm(p: CheckoutFormProps) {
             : Object.keys(errors).length
               ? t("formError")
               : null;
+  // The payment fee (issue 494, not built yet) joins this sum, and the summary `lines` below
+  // as one more entry after delivery: OrderSummary takes any number of lines.
   const total = p.subtotal + (fee ?? 0);
   const place = (className: string) => (
     <Button
@@ -419,24 +438,25 @@ export function CheckoutForm(p: CheckoutFormProps) {
           ) : null}
           {paymentCode ? (
             <>
-              <RadioCardGroup
-                legend={t("paymentTitle")}
-                hideLegend
-                name="payment"
-                value={paymentCode}
-                onChange={setPay}
-                options={paymentOptions.map(({ code, name }) => ({
-                  value: code,
-                  title: name,
-                  description: t(`${code}Text`),
-                  icon:
-                    code === "cod" || code === "showroom" ? (
-                      <IconPackage size={20} />
-                    ) : (
-                      <IconLock size={20} />
-                    ),
-                }))}
-              />
+              <fieldset className="flex min-w-0 flex-col gap-3.5 md:max-lg:flex-row md:max-lg:gap-2.5 lg:gap-4">
+                <legend className="sr-only">{t("paymentTitle")}</legend>
+                {groupPayments(paymentOptions).map(({ group, options }) => (
+                  <PaymentMethodGroup
+                    key={group}
+                    legend={t(`paymentGroup.${group}`)}
+                    hint={t(`paymentGroupHint.${group}`)}
+                    name="payment"
+                    value={paymentCode}
+                    onChange={setPay}
+                    options={options.map(({ code, name }) => ({
+                      value: code,
+                      title: name,
+                      description: t(`${code}Text`),
+                      icon: PAYMENT_ICON[code],
+                    }))}
+                  />
+                ))}
+              </fieldset>
               <Alert variant="info">
                 {paymentCode === "cod"
                   ? t("codNotice")
