@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { CART_COOKIE } from "../cart.ts";
+import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { toCartView, type CartView } from "../cart-view.ts";
 import { getOnlyVariantId } from "../data/products.ts";
 import { getRegion } from "../data/regions.ts";
@@ -261,7 +262,8 @@ export async function clearCart(): Promise<LineState> {
     const headers = await backendClientHeaders();
     const { cart } = await medusa().store.cart.retrieve(cartId, {}, headers);
     let latest: HttpTypes.StoreCart | undefined = cart;
-    for (const item of cart.items ?? []) {
+    // The online-payment fee line (issue 494) goes by itself with the first product.
+    for (const item of withoutPaymentFee(cart.items).items) {
       latest = (await medusa().store.cart.deleteLineItem(cartId, item.id, {}, headers)).parent;
     }
     return { status: "idle", ...(latest ? { cart: toCartView(latest) } : {}) };

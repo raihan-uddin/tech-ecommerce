@@ -1,5 +1,6 @@
 import type { HttpTypes } from "@medusajs/types";
 import { normalizeBdMobile, toLatinDigits } from "@technova/ui";
+import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { onlinePaymentCode, SHOWROOM_PROVIDER } from "./checkout.ts";
 
 // Order rules for the account pages (#221, #238), pure: the status a customer sees, the list's
@@ -124,7 +125,8 @@ export function formatOrderDate(date: string, locale: "en" | "bn"): string {
 }
 
 export function toOrderRow(o: HttpTypes.StoreOrder): OrderRow {
-  const items = o.items ?? [];
+  // The online-payment fee line (issue 494) is no product.
+  const { items } = withoutPaymentFee(o.items);
   const thumbnail = items.find((i) => i.thumbnail)?.thumbnail;
   const lines = items.flatMap((item) =>
     item.variant_id ? [{ variantId: item.variant_id, quantity: item.quantity }] : [],

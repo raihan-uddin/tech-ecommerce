@@ -1,6 +1,8 @@
 import "server-only";
+import type { HttpTypes } from "@medusajs/types";
+import { paymentFeeOf } from "@technova/clients/payment-fee";
 import { backendClientHeaders } from "./backend-headers.ts";
-import { isPaymentCode, type PaymentCode } from "./checkout.ts";
+import { gatewayPayment, isPaymentCode, type PaymentCode } from "./checkout.ts";
 import { medusa } from "./medusa.ts";
 
 // Per-cart checkout reads, uncached. Fees are the shipping options' live prices (seeded from
@@ -47,6 +49,8 @@ export interface PaymentMethod {
   name: string;
   /** District ids the method is limited to; empty = every district. */
   districts: string[];
+  /** The online-payment fee in percent (Admin → Payments, issue 494); 0 = none. */
+  fee_percent?: number;
 }
 export interface PaymentMethods {
   shipping: "delivery" | "pickup" | null;
@@ -54,7 +58,13 @@ export interface PaymentMethods {
   by_shipping: Record<"delivery" | "pickup", PaymentMethod[]>;
 }
 /** What the checkout form shows for one method. */
-export type PaymentOption = { code: PaymentCode; name: string; districts: string[] };
+export type PaymentOption = {
+  code: PaymentCode;
+  name: string;
+  districts: string[];
+  /** The fee the backend charges with this method, in percent; 0 = none (issue 494). */
+  feePercent: number;
+};
 
 /**
  * `GET /store/carts/:id/payment-methods` (#625, #691, #494): COD for delivery, showroom for
@@ -75,5 +85,35 @@ export async function getPaymentMethods(
 /** The methods this storefront knows, as the form wants them. */
 export const paymentOptions = (methods: PaymentMethod[]): PaymentOption[] =>
   methods.flatMap((m) =>
-    isPaymentCode(m.code) ? [{ code: m.code, name: m.name, districts: m.districts ?? [] }] : [],
+    isPaymentCode(m.code)
+      ? [
+          {
+            code: m.code,
+            name: m.name,
+            districts: m.districts ?? [],
+            feePercent: m.fee_percent ?? 0,
+          },
+        ]
+      : [],
   );
+
+/**
+ * Back at checkout after the gateway said no (issue 494): the payment fee that payment added is
+ * taken off the cart before delivery is priced again, because Medusa prices delivery on the
+ * cart as it is and the fee must never make it free. Only for a failed payment: an open one
+ * keeps its fee (the shopper may still be paying; placing the order again checks it first).
+ * Removing the line also closes the failed session, as any cart change does.
+ */
+export async function withoutFailedPaymentFee(
+  cart: HttpTypes.StoreCart,
+): Promise<HttpTypes.StoreCart> {
+  const lines = (cart.items ?? []).filter((i) => paymentFeeOf(i));
+  if (!lines.length || gatewayPayment(cart) !== "failed") return cart;
+  const headers = await backendClientHeaders();
+  let latest = cart;
+  for (const line of lines) {
+    const { parent } = await medusa().store.cart.deleteLineItem(cart.id, line.id, {}, headers);
+    if (parent) latest = parent;
+  }
+  return latest;
+}

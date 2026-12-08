@@ -1,4 +1,5 @@
 import type { HttpTypes } from "@medusajs/types";
+import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { saleRule, type SaleUnitRecord } from "./catalog/sale-unit.ts";
 
 // The parts of a Medusa cart the cart page, drawer and checkout show. Plain data, so a server
@@ -95,7 +96,10 @@ export function lineStockIssue(
 }
 
 export function toCartView(cart: HttpTypes.StoreCart): CartView {
-  const items = (cart.items ?? []).map((i): CartLineView => {
+  // The online-payment fee line (issue 494) only exists while a gateway payment is open. It is
+  // no product: never a line, never counted, never part of the subtotal; checkout shows the fee.
+  const { items: lines, fee } = withoutPaymentFee(cart.items);
+  const items = lines.map((i): CartLineView => {
     const variantTitle =
       i.variant_title && i.variant_title !== "Default" && i.variant_title !== i.product_title
         ? i.variant_title
@@ -117,13 +121,16 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
       ...(rule.step > 1 ? { quantityStep: rule.step } : {}),
     };
   });
-  const subtotal = cart.item_total ?? items.reduce((s, i) => s + i.total, 0);
+  const subtotal =
+    typeof cart.item_total === "number"
+      ? cart.item_total - fee
+      : items.reduce((s, i) => s + i.total, 0);
   return {
     id: cart.id,
     count: items.reduce((n, i) => n + i.quantity, 0),
     subtotal,
     shipping: cart.shipping_methods?.length ? (cart.shipping_total ?? 0) : null,
-    total: cart.total ?? subtotal,
+    total: typeof cart.total === "number" ? cart.total - fee : subtotal,
     items,
   };
 }
