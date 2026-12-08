@@ -109,6 +109,34 @@ function isAllCaps(name: string): boolean {
   return caps / letters.length > 0.8;
 }
 
+/**
+ * ERP typos seen in the published names (issue 765), fixed as whole words. Only words that are
+ * not a word in any other language or a model code; keep the list to proven typos.
+ */
+const WORD_FIXES: Record<string, string> = {
+  APLIFIER: "Amplifier",
+  CABEL: "Cable",
+  CADR: "Card",
+  HEADPHON: "Headphone",
+  INCHI: "Inch",
+  OUDTOOR: "Outdoor",
+  SPLITER: "Splitter",
+};
+
+/** The same word with its typo fixed, in the case it was written in. */
+function fixWord(word: string): string {
+  const [, pre = "", core = "", post = ""] = /^([^A-Za-z0-9]*)(.*?)([^A-Za-z0-9]*)$/.exec(word)!;
+  const fix = WORD_FIXES[core.toUpperCase()];
+  if (!fix) return word;
+  const out =
+    core === core.toUpperCase()
+      ? fix.toUpperCase()
+      : core === core.toLowerCase()
+        ? fix.toLowerCase()
+        : fix;
+  return `${pre}${out}${post}`;
+}
+
 export type NameBrand = { name: string; aliases: string[] } | null;
 
 /**
@@ -122,7 +150,7 @@ export type NameBrand = { name: string; aliases: string[] } | null;
 export function displayName(input: string, brand: NameBrand): string {
   const name = cleanName(input);
   if (!name) return name;
-  const words = name.split(" ");
+  const words = name.split(" ").map(fixWord);
   const branded = !!brand && brand.name.toLowerCase() !== "generic";
   let rest = words;
   if (branded) {
