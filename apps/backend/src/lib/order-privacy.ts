@@ -10,6 +10,14 @@ const PUBLIC_METADATA: Record<string, (v: unknown) => unknown> = {
   courier: (v) => v,
   // On an order line (issue 840): the unit it was sold in. The same facts the shop shows.
   sale_unit: (v) => v,
+  // On the online-payment fee line (issue 494): which method and percent, shown as "Payment fee".
+  payment_fee: (v) =>
+    v && typeof v === "object"
+      ? {
+          code: String((v as { code?: unknown }).code ?? ""),
+          percent: Number((v as { percent?: unknown }).percent ?? 0),
+        }
+      : null,
   pickup_ready: (v) =>
     v && typeof v === "object" && "at" in v ? { at: (v as { at: unknown }).at } : null,
 };

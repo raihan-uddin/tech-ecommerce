@@ -13,6 +13,7 @@ import {
   toast,
   usePrompt,
 } from "@medusajs/ui";
+import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
@@ -567,6 +568,30 @@ function CustomerNoteSection({ note }: { note: string }) {
 }
 
 /**
+ * The online-payment fee (issue 494): one order line without a product, already in the total
+ * and paid at the gateway. Staff see what it is, so it is not packed or refunded as an item.
+ */
+function PaymentFeeSection({ fee, percent }: { fee: number; percent: number }) {
+  const { lang, t } = useLang();
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4">
+      <div className="flex items-center justify-between">
+        <Text weight="plus">
+          {t({ en: `Payment fee (${percent}%)`, bn: `পেমেন্ট ফি (${percent}%)` })}
+        </Text>
+        <Text size="small" weight="plus">
+          {formatTaka(fee)}
+        </Text>
+      </div>
+      <Help
+        en="The customer's online-payment fee, shown as the item “Payment fee”. It is in the order total and was paid with the gateway. It is no product: leave it out when fulfilling. Refunds are sent by hand from the merchant panel."
+        bn="গ্রাহকের অনলাইন পেমেন্ট ফি, “Payment fee” আইটেম হিসেবে দেখায়। এটি অর্ডারের মোটে আছে এবং গেটওয়েতে পরিশোধ হয়েছে। এটি কোনো পণ্য নয়: ফুলফিল করার সময় বাদ দিন। রিফান্ড মার্চেন্ট প্যানেল থেকে হাতে পাঠাতে হয়।"
+      />
+    </div>
+  );
+}
+
+/**
  * Hides Medusa's own buttons with these labels while the order page is open (hiddenCoreLabels):
  * "Mark as shipped", so the only way to ship is the courier form below, and "Capture payment" for
  * roles that may not record a payment. The page re-renders its buttons, hence the observer. If a
@@ -614,6 +639,9 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   );
   if (!can("orders.view")) return null;
   const note = d && customerNote(d.order.metadata);
+  const fee = withoutPaymentFee(
+    (order.items ?? []).map((i) => ({ metadata: i.metadata, total: Number(i.total) })),
+  );
   return (
     <Container className="divide-y p-0">
       <PageHeader title={{ en: "Order handling", bn: "অর্ডার হ্যান্ডলিং" }} level="h2" />
@@ -625,6 +653,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         </div>
       )}
       {note && <CustomerNoteSection note={note} />}
+      {fee.fee > 0 && <PaymentFeeSection fee={fee.fee} percent={fee.percent} />}
       {d && d.cod && <CodCallSection data={d} canEdit={can("orders.edit")} />}
       {d &&
         (d.pickup ? (

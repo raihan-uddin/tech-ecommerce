@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
+import { withoutPaymentFee } from "../settings/schemas";
 import { readShipment } from "../shipments";
 import type { BACK_IN_STOCK, Locale, OrderEmailData, TemplateId } from "./templates";
 
@@ -28,6 +29,7 @@ const ORDER_FIELDS = [
   "items.title",
   "items.quantity",
   "items.total",
+  "items.metadata",
   "shipping_address.first_name",
   "shipping_address.last_name",
   "shipping_address.address_1",
@@ -53,6 +55,7 @@ type OrderRow = {
     title: string;
     quantity: number;
     total: number;
+    metadata?: Record<string, unknown> | null;
   }[];
   shipping_address?: Record<string, string | null> | null;
   shipping_methods?: { shipping_option_id?: string | null }[];
@@ -166,6 +169,10 @@ export async function buildOrderEmailData(
   // The storefront stores the shopper's language on the cart (`metadata.locale`); it is copied
   // to the order when the cart completes.
   const locale: Locale = localeOverride ?? (order.metadata?.locale === "bn" ? "bn" : "en");
+  // The online-payment fee line (issue 494) is a totals line, not a product.
+  const { items, fee, percent } = withoutPaymentFee(
+    order.items.map((i) => ({ ...i, total: Number(i.total) })),
+  );
   return {
     locale,
     store: await storeInfo(container, locale),
@@ -182,7 +189,7 @@ export async function buildOrderEmailData(
         : providers.includes(SHOWROOM_PROVIDER)
           ? "showroom"
           : "other",
-      items: order.items.map((i) => ({
+      items: items.map((i) => ({
         title: [
           i.product_title ?? i.title,
           i.variant_title && i.variant_title !== "Default" ? i.variant_title : null,
@@ -192,8 +199,9 @@ export async function buildOrderEmailData(
         quantity: Number(i.quantity),
         total: Number(i.total),
       })),
-      subtotal: Number(order.item_subtotal),
+      subtotal: Number(order.item_subtotal) - fee,
       shipping_total: Number(order.shipping_total),
+      payment_fee: fee > 0 ? { amount: fee, percent } : null,
       total: Number(order.total),
       address:
         fulfilment === "delivery"

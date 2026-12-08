@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { contactLines, fulfilmentType } from "../email/order-emails";
 import type { Locale } from "../email/templates";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
+import { withoutPaymentFee } from "../settings/schemas";
 
 /**
  * What one printed invoice shows (#345). Built from the order and from `shop_settings`
@@ -36,6 +37,8 @@ export type InvoiceData = {
   subtotal: number;
   discount: number;
   shipping: number;
+  /** The online-payment fee (issue 494), or null when the order has none. */
+  payment_fee: { amount: number; percent: number } | null;
   /** null when the shop's VAT rate is 0: the invoice then has no VAT line. */
   vat: { rate_pct: number; amount: number; included: boolean } | null;
   total: number;
@@ -74,6 +77,7 @@ export type InvoiceOrder = {
     quantity: number;
     unit_price: number;
     total: number;
+    metadata?: Record<string, unknown> | null;
   }[];
   shipping_address?: Record<string, string | null> | null;
   shipping_methods?: { shipping_option_id?: string | null }[];
@@ -99,6 +103,7 @@ export const INVOICE_ORDER_FIELDS = [
   "items.quantity",
   "items.unit_price",
   "items.total",
+  "items.metadata",
   "shipping_address.first_name",
   "shipping_address.last_name",
   "shipping_address.address_1",
@@ -146,6 +151,10 @@ export function invoiceOf(
     (c.payment_sessions ?? []).map((s) => s.provider_id),
   );
   const rate = Number(tax?.vat_rate_pct ?? 0);
+  // The online-payment fee line (issue 494) is a totals line, not a product.
+  const { items, fee, percent } = withoutPaymentFee(
+    (order.items ?? []).map((i) => ({ ...i, total: Number(i.total) })),
+  );
   return {
     seller: sellerOf(business, locale),
     number: order.display_id,
@@ -166,7 +175,7 @@ export function invoiceOf(
         ? "showroom"
         : "other",
     // By line id (a time-ordered ULID), so an invoice prints its lines in the same order every time.
-    items: [...(order.items ?? [])]
+    items: [...items]
       .sort((x, y) => x.id.localeCompare(y.id))
       .map((i) => ({
         title: [
@@ -180,9 +189,10 @@ export function invoiceOf(
         unit_price: Number(i.unit_price),
         total: Number(i.total),
       })),
-    subtotal: Number(order.item_subtotal),
+    subtotal: Number(order.item_subtotal) - fee,
     discount: Number(order.discount_total),
     shipping: Number(order.shipping_total),
+    payment_fee: fee > 0 ? { amount: fee, percent } : null,
     vat:
       rate > 0
         ? { rate_pct: rate, amount: Number(order.tax_total), included: !!tax?.prices_include_tax }

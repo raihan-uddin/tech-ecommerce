@@ -117,6 +117,36 @@ describe("invoice data", () => {
     ]);
     expect(inv.address).toBe("বাসা 12, রোড 4, Dhaka");
     expect(invoiceOf(order, "pickup", business, null, "en").address).toBeNull();
+    expect(inv.payment_fee).toBeNull();
+  });
+
+  it("prints the online-payment fee as a totals line, never as a product (issue 494)", async () => {
+    const paid: InvoiceOrder = {
+      ...order,
+      item_subtotal: 25502,
+      total: 25562,
+      items: [
+        ...order.items!,
+        {
+          id: "ordli_2",
+          title: "Payment fee",
+          quantity: 1,
+          unit_price: 502,
+          total: 502,
+          metadata: { payment_fee: { code: "bkash", percent: 2 } },
+        },
+      ],
+      payment_collections: [{ payment_sessions: [{ provider_id: "pp_bkash_default" }] }],
+    };
+    const inv = invoiceOf(paid, "delivery", business, null, "en");
+    expect(inv.items.map((i) => i.title)).toEqual(["4MP IP camera DS-2CD1043G2"]);
+    expect(inv.subtotal).toBe(25000);
+    expect(inv.shipping).toBe(60);
+    expect(inv.payment_fee).toEqual({ amount: 502, percent: 2 });
+    expect(inv.total).toBe(25562);
+    for (const locale of ["en", "bn"] as const) {
+      expect((await renderInvoices([inv], locale)).subarray(0, 5).toString()).toBe("%PDF-");
+    }
   });
 });
 

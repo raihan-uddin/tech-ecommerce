@@ -64,6 +64,22 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-placed", bn(base)).text).toContain("৳1,25,060");
   });
 
+  it("shows the online-payment fee line only when the order has one (issue 494)", () => {
+    const paid: OrderEmailData = {
+      ...base,
+      order: {
+        ...base.order,
+        payment: "other",
+        payment_fee: { amount: 2502, percent: 2 },
+        total: 127562,
+      },
+    };
+    expect(renderEmail("order-placed", paid).text).toContain("Payment fee (2%)");
+    expect(renderEmail("order-placed", paid).text).toContain("৳2,502");
+    expect(renderEmail("order-placed", bn(paid)).text).toContain("পেমেন্ট ফি (2%)");
+    expect(renderEmail("order-placed", base).text).not.toContain("Payment fee");
+  });
+
   it("COD says we'll call to confirm; pickup says we'll tell you when it's ready", () => {
     expect(renderEmail("order-placed", base).text).toContain("We'll call you to confirm");
     expect(renderEmail("order-placed", bn(base)).text).toContain("আমরা আপনাকে কল করব");

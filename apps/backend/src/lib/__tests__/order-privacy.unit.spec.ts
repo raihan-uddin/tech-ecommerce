@@ -28,6 +28,14 @@ describe("store order metadata allowlist", () => {
     });
   });
 
+  it("keeps the payment fee line's method and percent (issue 494)", () => {
+    expect(
+      publicOrderMetadata({
+        items: [{ metadata: { payment_fee: { code: "bkash", percent: 2, staff: "x" } } }],
+      }),
+    ).toEqual({ items: [{ metadata: { payment_fee: { code: "bkash", percent: 2 } } }] });
+  });
+
   it("prototype keys are never public (no `in` lookup)", () => {
     const metadata = JSON.parse(
       '{"toString":"x","constructor":"y","valueOf":"z","__proto__":{"a":1},"courier":"RedX"}',
