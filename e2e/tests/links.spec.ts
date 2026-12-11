@@ -1,10 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import {
-  addFromProductPage,
-  clientPage,
-  expectNoPlaceholders,
-  pageIndexable,
-} from "./helpers.ts";
+import { addFromProductPage, clientPage, expectNoPlaceholders, pageIndexable } from "./helpers.ts";
 
 // No dead ends (#757): every link in the header, top bar, mobile menu, bottom bar and footer, and
 // the checkout's terms / privacy links, resolves (EN and /bn, desktop and mobile). Info pages are
@@ -66,9 +61,7 @@ test("info page: heading, canonical, hreflang only when approved, Bangla text at
   await expect(page.locator("main")).not.toContainText("to confirm");
   await page.goto("/bn/terms");
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    clientPage("terms", "bn").title,
-  );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(clientPage("terms", "bn").title);
   await expectNoPlaceholders(page);
 });
 

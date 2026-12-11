@@ -162,13 +162,21 @@ jobs:
   e2e:
     # Playwright (desktop 1440 + mobile 390) against the storefront PRODUCTION build and the mock
     # Store API in e2e/mock: no backend, no database. Pull requests only (free minutes).
+    # One job per client folder, side by side (issue 818): the whole suite runs against each
+    # client's own build, about 13 minutes each. The tests read the client's pages, home sections
+    # and landing pages from clients/<CLIENT>/, and a spec for something the client does not have
+    # skips. A new client folder needs a line here.
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
-    name: e2e (storefront + mock API)
+    name: e2e (${{ matrix.client }}, storefront + mock API)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        client: [tmebd, arvex]
     env:
-      CLIENT: tmebd
+      CLIENT: ${{ matrix.client }}
       MEDUSA_BACKEND_URL: http://127.0.0.1:9100
       MEDUSA_PUBLISHABLE_KEY: pk_mock
       E2E_BASE_URL: http://127.0.0.1:3000
@@ -207,8 +215,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .turbo/cache
-          key: turbo-e2e-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-e2e-${{ runner.os }}-
+          key: turbo-e2e-${{ matrix.client }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-e2e-${{ matrix.client }}-${{ runner.os }}-
 
       - name: CI-only revalidate secret
         run: |
@@ -242,50 +250,15 @@ jobs:
           E2E_MEILI: "1"
         run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list
 
-      # A second production build, for the client that does not install (issues 365, 273, 109).
-      # The wording spec is part of the suite above and skips there, because that build installs.
-      # Same mock process. The first two storefronts are stopped first so the rebuild has the
-      # machine, and only those ports are stopped.
-      - name: Wording sweep for the client that does not install
-        env:
-          CLIENT: arvex
-          E2E_BASE_URL: http://127.0.0.1:3002
-        run: |
-          for port in 3000 3001; do
-            pids=$(lsof -ti tcp:"$port" || true)
-            if [ -n "$pids" ]; then kill $pids || true; fi
-          done
-          for port in 3000 3001; do
-            for _ in $(seq 20); do
-              lsof -ti tcp:"$port" >/dev/null 2>&1 || break
-              sleep 0.5
-            done
-          done
-          curl -fsS -X POST "http://127.0.0.1:9100/__mock/theme" -H "content-length: 0" >/dev/null
-          pnpm turbo run build --filter "@technova/storefront..."
-          PORT=3002 nohup pnpm --filter @technova/storefront start > storefront-wording.log 2>&1 &
-          ready=0
-          for _ in $(seq 90); do
-            if curl -fsS -o /dev/null "http://127.0.0.1:3002/"; then ready=1; break; fi
-            sleep 1
-          done
-          if [ "$ready" != 1 ]; then
-            echo "wording storefront did not start"
-            tail -80 storefront-wording.log || true
-            exit 1
-          fi
-          pnpm test:e2e arvex-wording
-
       - name: Report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.client }}
           path: |
             e2e/playwright-report
             e2e/test-results
             storefront.log
             storefront-meili.log
-            storefront-wording.log
             mock.log
           retention-days: 3
