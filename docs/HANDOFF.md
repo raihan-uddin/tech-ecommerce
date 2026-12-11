@@ -28,7 +28,8 @@
 - **Where they are kept:** a price list named "Bulk pricing" that the first save creates. Staff must leave it active, without dates and without customer groups, and must not delete it (deleting it removes every bulk price). Tiers can also be entered in any price list with Medusa's own quantity pricing; the product page shows those too.
 - **With other prices:** a flash deal and a bulk price never add up; the shopper pays whichever is lower at that quantity. On a cable sold by the metre the quantity is metres. A coupon applies to the bulk price.
 - **Storefront:** a "Bulk Pricing" tab on the product page, only for products that have bulk prices. The price in the buy box stays the single-unit price; the cart shows the bulk price.
-- **Still to do on 905:** price history chart, price alerts (parts 2 and 3).
+- **Price history (part 2):** every change of a variant's shown price is recorded from now on (staff price edits, price lists, flash deal start, end and sell-out). The product page shows a "Price History" chart (30, 90, 180 days) only once a product has **two recorded prices**, so on the day of the deploy no product has a chart. Nothing is invented or back-filled. **After deploy, once:** `pnpm --filter @technova/backend db:migrate`, then `pnpm --filter @technova/backend price-history:baseline` (writes today's price as each variant's first point; run it again after a catalogue import). Contract: `docs/architecture/modules-and-apis.md` §1.2d.
+- **Still to do on 905:** price alerts (part 3).
 
 ## 0-dec12. Arvex info pages and e2e for both clients (issue 818, 12 Dec 2026)
 
