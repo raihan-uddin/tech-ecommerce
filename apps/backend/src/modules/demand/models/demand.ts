@@ -44,6 +44,38 @@ export const StockAlert = model
     { on: ["variant_id", "status"] },
   ]);
 
+/**
+ * One "tell me when the price drops" sign-up (issue 905). Same life as a stock alert: `active`
+ * → `sending` when the variant's shown price is at or below `target_amount` (whole taka) →
+ * `notified` or `failed`. One active alert per variant and email for guests, and per variant
+ * and account for customers; asking again replaces the target.
+ */
+export const PriceAlert = model
+  .define("price_alert", {
+    id: model.id({ prefix: "palert" }).primaryKey(),
+    variant_id: model.text(),
+    product_id: model.text(),
+    customer_id: model.text().nullable(), // guests allowed
+    email: model.text(), // lower case
+    target_amount: model.number(),
+    locale: model.enum([...LOCALES]).default("en"),
+    status: model.enum([...ALERT_STATUSES]).default("active"),
+    notified_at: model.dateTime().nullable(),
+  })
+  .indexes([
+    {
+      on: ["variant_id", "email"],
+      unique: true,
+      where: "status = 'active' AND customer_id IS NULL",
+    },
+    {
+      on: ["variant_id", "customer_id"],
+      unique: true,
+      where: "status = 'active' AND customer_id IS NOT NULL",
+    },
+    { on: ["variant_id", "status"] },
+  ]);
+
 /** "Request this product": a call-back for a product we do not stock or that is out of stock. */
 export const ProductRequest = model
   .define("product_request", {
