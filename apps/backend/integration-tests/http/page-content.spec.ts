@@ -517,6 +517,12 @@ medusaIntegrationTestRunner({
           const tags = await waitForTags("product:bullet-4mp");
           expect(tags).toContain("listing");
 
+          // The spec rows are replaced as a whole: a row left out is gone.
+          expect(
+            (await post(path(), { key_specs: { Resolution: "5MP" } }, staff.writer)).status,
+          ).toBe(200);
+          expect((await storeProduct()).metadata.key_specs).toEqual({ Resolution: "5MP" });
+
           // "", [] and {} clear a key; false is saved (the photo is shown again).
           const clear = { mpn: "", warranty: "", features: [], key_specs: {}, needs_photo: false };
           expect((await post(path(), clear, staff.owner)).status).toBe(200);
