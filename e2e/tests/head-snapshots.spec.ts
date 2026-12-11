@@ -1,5 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { fillText } from "../../apps/storefront/src/lib/content-doc.ts";
+import { settings } from "../mock/fixtures.ts";
+import { clientPage, hasFilterPage, pageIndexable } from "./helpers.ts";
 
 // Literal <head> SEO tag + BreadcrumbList JSON-LD snapshots (issue 852 / #262 / #263).
 // Covers home, category, product, brand landing, brand hub, brands index, policy and showroom
@@ -10,6 +13,7 @@ test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_UR
 const fixture = new URL("./fixtures/head-snapshots.json", import.meta.url);
 const expected = JSON.parse(readFileSync(fixture, "utf8")) as Record<string, unknown>;
 // UPDATE_HEAD_SNAPSHOTS=1 rewrites the fixture from the running build (review it in the diff).
+// Update it from a build of a client with the curated landing page and an approved privacy page.
 const update = process.env.UPDATE_HEAD_SNAPSHOTS === "1";
 
 // Product counts in descriptions ("30 products") change whenever the mock catalogue does; the
@@ -26,6 +30,39 @@ function maskCounts(snap: unknown): unknown {
   const pairs = (list?: [string, string][]) =>
     list?.map(([k, v]) => [k, DESCRIPTION_KEYS.has(k) ? mask(v) : v]);
   return { ...s, description: mask(s.description), og: pairs(s.og), twitter: pairs(s.twitter) };
+}
+
+// Two kinds of page follow the client's own files, so their snapshot is adapted to the client
+// under test (issue 818). The fixture holds them as built for a client that has the curated
+// landing page and an approved privacy page.
+const LANDING = /\/cctv-camera\/dahua$/;
+const POLICY = /\/privacy$/;
+/**
+ * The privacy page as this client wrote it: its own description (the mock's shop name filled in),
+ * and, while the text is not approved, noindex with no hreflang (issue 798).
+ */
+function clientPolicy(path: string, snap: unknown): unknown {
+  const locale = path.startsWith("/bn/") ? "bn" : "en";
+  const doc = clientPage("privacy", locale);
+  const description = fillText(doc.seoDescription ?? "", {
+    "business.tradingName": settings.trading_name[locale],
+  });
+  const s = snap as {
+    links: [string, string][];
+    og: [string, string][];
+    twitter: [string, string][];
+  };
+  const own = (list: [string, string][]) =>
+    list.map(([k, v]) => [k, DESCRIPTION_KEYS.has(k) ? description : v]);
+  const approved = pageIndexable("privacy", locale);
+  return {
+    ...s,
+    description,
+    robots: approved ? null : "noindex, follow",
+    links: approved ? s.links : s.links.filter(([rel]) => rel === "canonical"),
+    og: own(s.og),
+    twitter: own(s.twitter),
+  };
 }
 
 test("head SEO tags and BreadcrumbList JSON-LD match literal snapshots (EN and /bn)", async ({
@@ -51,7 +88,13 @@ test("head SEO tags and BreadcrumbList JSON-LD match literal snapshots (EN and /
     );
 
   const updated: Record<string, unknown> = {};
-  for (const [path, snap] of Object.entries(expected)) {
+  for (const [path, stored] of Object.entries(expected)) {
+    // A client without the curated landing page has no such URL (404): nothing to compare.
+    if (LANDING.test(path) && !hasFilterPage("cctv-camera", "dahua")) {
+      updated[path] = stored;
+      continue;
+    }
+    const snap = POLICY.test(path) && !update ? clientPolicy(path, stored) : stored;
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(200);
     const actual = await page.evaluate(() => {

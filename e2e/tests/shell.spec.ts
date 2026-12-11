@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { axeViolations } from "./helpers.ts";
+import { axeViolations, clientHome, hasFilterPage } from "./helpers.ts";
 
 // Storefront shell smoke (#129 #131-#134): header, mega menu, mobile menu, bottom bar, footer.
 // Runs against E2E_BASE_URL. With E2E_MOCK=1 the storefront talks to e2e/mock/store-api.ts and
@@ -239,7 +239,7 @@ test.describe("desktop", () => {
     const brands = panel.locator("[data-mega-column]", { hasText: "Top brands" });
     await expect(brands.getByRole("link", { name: /^Dahua/ })).toHaveAttribute(
       "href",
-      "/cctv-camera/dahua",
+      hasFilterPage("cctv-camera", "dahua") ? "/cctv-camera/dahua" : "/brand/dahua",
     );
     await expect(brands.getByRole("link", { name: /^EZVIZ/ })).toHaveAttribute(
       "href",
@@ -281,13 +281,18 @@ test.describe("desktop", () => {
       panel.locator("[data-mega-footer]").getByRole("link", { name: "Show all CCTV Camera" }),
     ).toHaveAttribute("href", "/cctv-camera");
 
-    // Unconditional promo tile check: configured category renders the 230x174 tile and its link.
+    // Promo tile: a client whose `home.menuPromos` names a category of this menu gets the
+    // 230x174 tile and its link; a client without one gets no tile.
     const promo = panel.locator("[data-mega-promo]");
-    await expect(promo).toBeVisible();
-    const box = await promo.boundingBox();
-    expect(Math.round(box!.width)).toBe(230);
-    expect(Math.round(box!.height)).toBeGreaterThanOrEqual(174);
-    await expect(promo.getByRole("link")).toHaveAttribute("href", "/cctv-camera/wifi-camera");
+    if (clientHome().menuPromos?.some((p) => p.category === "wifi-camera")) {
+      await expect(promo).toBeVisible();
+      const box = await promo.boundingBox();
+      expect(Math.round(box!.width)).toBe(230);
+      expect(Math.round(box!.height)).toBeGreaterThanOrEqual(174);
+      await expect(promo.getByRole("link")).toHaveAttribute("href", "/cctv-camera/wifi-camera");
+    } else {
+      await expect(promo).toHaveCount(0);
+    }
 
     // A second click on the trigger closes it again.
     await trigger.click();

@@ -106,7 +106,7 @@ Category names for TMEBD are in `clients/tmebd/import/categories.csv` (`name_bn`
 | official warranty                      | অফিশিয়াল ওয়ারেন্টি                      | claim needs TMEBD approval                   |
 | replacement / service warranty         | রিপ্লেসমেন্ট / সার্ভিস ওয়ারেন্টি           |                                              |
 | genuine product                        | আসল পণ্য                                | claim needs TMEBD approval                   |
-| installation                           | ইনস্টলেশন                               | TMEBD only; Arvex: _সাপ্লাই ও ডেলিভারি_       |
+| installation                           | ইনস্টলেশন                               | both clients install (owner, 12 Dec 2026)     |
 | installation available, we'll call you | ইনস্টলেশন সুবিধা আছে, আমরা আপনাকে কল করব |                                              |
 | Package Builder                        | প্যাকেজ বিল্ডার                          | post-launch                                  |
 

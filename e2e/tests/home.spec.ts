@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { clientInstalls, ipCameraHome } from "./helpers.ts";
+import { clientHome, clientInstalls, inCatalogue, ipCameraHome } from "./helpers.ts";
 
 // Home smoke (#136 #137 #140 #143). Data checks need the mock Store API (E2E_MOCK=1).
 test.skip(!process.env.E2E_BASE_URL, "set E2E_BASE_URL to a running storefront");
@@ -278,14 +278,15 @@ test("hero photo stays clear of the title, text and buttons", async ({ page, isM
           expect(hit.photo, `${path} ${width} slide ${i}`).toBe(width >= 1280 ? 335 : 160);
       }
     }
-    // The first slide has the photo. Phone and tablet sizes are unchanged.
+    // Phone and tablet sizes are unchanged. A first slide on the IP camera category has a photo
+    // (the mock's cameras have photos); a slide on a category the mock lacks has none to size.
     for (const [width, size] of [
       [390, 112],
       [834, 200],
     ] as const) {
       await page.setViewportSize({ width, height: 900 });
       const hit = await overlap();
-      expect(hit.photo, `${path} ${width}`).toBe(size);
+      if (ipCameraHome() || hit.photo) expect(hit.photo, `${path} ${width}`).toBe(size);
       expect(hit.overlaps, `${path} ${width}`).toEqual([]);
     }
   }
@@ -348,7 +349,12 @@ test("product tabs: first tab server-rendered, tabs switch by click and arrow ke
     "Cable & Connectors",
   ]);
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
-  await expect(region.getByText("Hand-picked by our experts this week")).toBeVisible();
+  // The client's own subtitle (client.json `home.featuredSubtitle`), else the shared one.
+  await expect(
+    region.getByText(clientHome().featuredSubtitle?.en ?? "Hand-picked by our experts", {
+      exact: true,
+    }),
+  ).toBeVisible();
   // A category tab: its products, and a link to the whole category.
   await tabs.first().click();
   await page.keyboard.press("ArrowRight");
@@ -500,13 +506,17 @@ test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)"
 
 test("promo banners (issue 882): 180 high, one-line button, 140 px photo circle", async ({
   page,
+  request,
   isMobile,
 }) => {
   test.skip(!mock, "needs categories");
   test.skip(isMobile, "not on the phone home (TM-01, issue 893)");
+  // One banner per `home.promoBanners` entry of client.json whose category the catalogue has.
+  const configured = await inCatalogue(request, clientHome().promoBanners);
+  expect(configured.length).toBeGreaterThan(0);
   await page.goto("/");
   const banners = page.getByRole("region", { name: "Popular picks" }).getByRole("listitem");
-  await expect(banners).toHaveCount(3);
+  await expect(banners).toHaveCount(configured.length);
   for (const b of await banners.all()) {
     expect((await b.boundingBox())?.height).toBe(180);
     // HO-14: the button label stays on one line (36 high).
@@ -598,9 +608,10 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
     await page.goto(prefix || "/");
 
     // Shop by place is not in this client's config (no place landing pages yet): no row.
-    // Shop by need (5 tiles) links to existing categories.
+    // Shop by need: one tile per `home.shopByNeed` entry of client.json (the mock has every
+    // category the clients name there); a client without the list has no row.
     const need = page.getByRole("region", { name: labels.need });
-    await expect(need.getByRole("listitem")).toHaveCount(5);
+    await expect(need.getByRole("listitem")).toHaveCount(clientHome().shopByNeed?.length ?? 0);
     await expect(page.getByRole("region", { name: labels.place })).toHaveCount(0);
 
     // Top Brands: active brands with products, every link resolves to 200.
