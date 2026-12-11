@@ -245,7 +245,7 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
    - Login: social login (Google/Facebook/Apple) is allowed but must add a phone number.
    - Payments: every gateway (bKash, Nagad, SSLCOMMERZ, COD) is configurable in admin. **EMI is an optional add-on.**
    - Out of stock: TMEBD **does not sell on order**. Zero stock means out of stock: Notify me, Request this product, similar items in stock. "Expected" shows only when a PO exists.
-   - Installation pricing: TMEBD installs; Arvex does **not** (supply and delivery wording only). Installation is priced by **package-value bands** set in admin.
+   - Installation pricing: TMEBD and Arvex both install (owner, 12 Dec 2026: Arvex installs too; `features.installation` is on for both). Installation is priced by **package-value bands** set in admin.
 7. **Launch order** (superseded 3 Dec 2026: TMEBD goes live 10 Dec 2026, see the owner decisions below §2):
    - TMEBD store first: Sprint 0 starts 14 Dec 2026; soft launch 3 May 2027; **public launch 25 May 2027**.
    - Builders follow after launch: Phase 2 CCTV Package Builder → Phase 3 Security → Phase 4 Network/PC.

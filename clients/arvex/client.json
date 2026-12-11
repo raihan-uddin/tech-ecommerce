@@ -13,7 +13,7 @@
     "logo": "A"
   },
   "features": {
-    "installation": false,
+    "installation": true,
     "packageBuilder": false,
     "onlinePayments": false,
     "courierApi": false,
