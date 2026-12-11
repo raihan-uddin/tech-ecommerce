@@ -200,7 +200,7 @@ Unique active alert per `(variant_id, email)` for guests and per `(variant_id, c
 | | pricing | enum `fixed` \| `per_unit` \| `quote` | |
 | | amount | int, null | |
 
-The pricing method (`bands` \| `per_device` \| `survey_only`) is a `shop_settings` key. Bands must not overlap or leave gaps (validated on save). Arvex: `flags.installation = false`, the module is installed but unused.
+The pricing method (`bands` \| `per_device` \| `survey_only`) is a `shop_settings` key. Bands must not overlap or leave gaps (validated on save). A client with `flags.installation = false` keeps the module installed but unused (both TMEBD and Arvex install since 12 Dec 2026).
 
 ### 2.8 `shop_settings`: business settings and store rules (#367, #627, #323, #369) · LAUNCH (`notification_template` post-launch)
 One module for everything that is "one value per store". Every key has a zod schema in `packages/clients/src/settings.ts` (shared by the backend and the storefront); `POST /admin/settings/:key` validates the whole value before saving.
