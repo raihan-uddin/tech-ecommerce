@@ -3,7 +3,10 @@
 
 export interface ContentDoc {
   title: string;
-  /** "draft" until the client approves the text (#671); drafts are noindex. */
+  /**
+   * "approved" once the client approved the text (#671). Until then "draft", or "placeholder"
+   * for seeded standard text the client has yet to replace (issue 818): both are noindex.
+   */
   status: string;
   seoTitle?: string;
   seoDescription?: string;
