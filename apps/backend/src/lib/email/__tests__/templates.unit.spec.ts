@@ -80,6 +80,16 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-placed", base).text).not.toContain("Payment fee");
   });
 
+  it("shows the coupon discount line only when the order has one (issue 912)", () => {
+    const withCoupon: OrderEmailData = {
+      ...base,
+      order: { ...base.order, discount: 500, total: base.order.total - 500 },
+    };
+    expect(renderEmail("order-placed", withCoupon).text).toMatch(/Discount\s+− ৳500/);
+    expect(renderEmail("order-placed", bn(withCoupon)).text).toMatch(/ছাড়\s+− ৳500/);
+    expect(renderEmail("order-placed", base).text).not.toContain("Discount");
+  });
+
   it("COD says we'll call to confirm; pickup says we'll tell you when it's ready", () => {
     expect(renderEmail("order-placed", base).text).toContain("We'll call you to confirm");
     expect(renderEmail("order-placed", bn(base)).text).toContain("আমরা আপনাকে কল করব");

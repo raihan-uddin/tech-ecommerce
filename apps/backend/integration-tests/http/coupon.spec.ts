@@ -1,0 +1,571 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { MIN_SPEND_ATTRIBUTE } from "../../src/lib/coupon";
+import { clearClaimedCache } from "../../src/lib/flash-deal";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedSettings } from "../../src/lib/settings/seed-settings";
+import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(240 * 1000);
+
+const clients = loadAllClients();
+const ok = { validateStatus: () => true };
+const HOUR = 3_600_000;
+const iso = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString();
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    // Coupons on a cart (issue 912): Medusa promotions with a code, through one store route.
+    describe.each(clients.map((c) => [c.id, c] as const))("coupons: %s", (_id, client) => {
+      const deliveryFee = (client.seed as { delivery: { insideDhaka: number } }).delivery
+        .insideDhaka;
+      let store: { "x-publishable-api-key": string };
+      let regionId: string;
+      let salesChannelId: string;
+      let owner: Awaited<ReturnType<typeof staffUser>>;
+
+      beforeEach(async () => {
+        const container = getContainer();
+        resetRateLimits();
+        clearClaimedCache();
+        const seeded = await seedStore(container, client);
+        store = { "x-publishable-api-key": seeded.publishableKey };
+        regionId = seeded.regionId;
+        salesChannelId = seeded.salesChannelId;
+        await seedRoles(container);
+        await seedSettings(container, client);
+        owner = await staffUser(container, "owner");
+      });
+
+      /** A published product with one variant priced `amount` taka. */
+      const productAt = async (amount: number) => {
+        const { result } = await createProductsWorkflow(getContainer()).run({
+          input: {
+            products: [
+              {
+                title: `Camera ${amount} ${Math.random()}`,
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                sales_channels: [{ id: salesChannelId }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        return { id: result[0]!.id, variantId: result[0]!.variants[0]!.id };
+      };
+
+      /** A cart with these lines and a Dhaka address; `extra` goes into the create body. */
+      const cartWith = async (
+        items: { variant_id: string; quantity: number }[],
+        extra: object = {},
+      ) => {
+        const res = await api.post(
+          "/store/carts",
+          {
+            region_id: regionId,
+            email: "shopper@example.test",
+            shipping_address: {
+              first_name: "Test",
+              last_name: "Shopper",
+              address_1: "Road 1",
+              city: "Dhaka",
+              country_code: "bd",
+              phone: "01700000000",
+            },
+            items,
+            ...extra,
+          },
+          { headers: store, ...ok },
+        );
+        expect(res.status).toBe(200);
+        return res.data.cart.id as string;
+      };
+      const cartOf = async (amount: number, quantity = 1) =>
+        cartWith([{ variant_id: (await productAt(amount)).variantId, quantity }]);
+
+      /** The cart as the storefront reads it (default fields). */
+      const read = async (cartId: string) => {
+        const { cart } = (await api.get(`/store/carts/${cartId}`, { headers: store })).data;
+        return {
+          itemTotal: cart.item_total as number,
+          discount: cart.discount_total as number,
+          shipping: cart.shipping_total as number,
+          total: cart.total as number,
+          codes: (cart.promotions as { code: string }[]).map((p) => p.code),
+          items: cart.items as { id: string; unit_price: number; quantity: number }[],
+        };
+      };
+      const apply = (cartId: string, code: unknown, headers: object = store) =>
+        api.post(`/store/carts/${cartId}/coupon`, { code }, { headers, ...ok });
+      const remove = (cartId: string) =>
+        api.delete(`/store/carts/${cartId}/coupon`, { headers: store, ...ok });
+
+      /** Staff create a code as Medusa admin → Promotions does: the core admin API. */
+      const createCoupon = async (code: string, over: Record<string, unknown> = {}) => {
+        const { application_method, ...rest } = over;
+        const res = await api.post(
+          "/admin/promotions",
+          {
+            code,
+            type: "standard",
+            status: "active",
+            is_automatic: false,
+            application_method: {
+              type: "percentage",
+              target_type: "order",
+              allocation: "across",
+              value: 10,
+              currency_code: "bdt",
+              ...(application_method as object),
+            },
+            ...rest,
+          },
+          { headers: owner.headers, ...ok },
+        );
+        expect([code, res.status, res.data.message]).toEqual([code, 200, undefined]);
+        return res.data.promotion.id as string;
+      };
+      const minSpend = (amount: number) => ({
+        rules: [{ attribute: MIN_SPEND_ATTRIBUTE, operator: "gte", values: [String(amount)] }],
+      });
+      const campaign = (starts: number, ends: number) => ({
+        campaign: {
+          name: `Campaign ${Math.random()}`,
+          campaign_identifier: `c-${Math.random()}`,
+          starts_at: iso(starts),
+          ends_at: iso(ends),
+        },
+      });
+
+      const chooseDelivery = async (cartId: string) => {
+        const options = await getContainer()
+          .resolve(Modules.FULFILLMENT)
+          .listShippingOptions({}, { relations: ["type"] });
+        const res = await api.post(
+          `/store/carts/${cartId}/shipping-methods`,
+          { option_id: options.find((o) => o.type.code === DELIVERY_DHAKA)!.id },
+          { headers: store },
+        );
+        return res.data.cart.shipping_total as number;
+      };
+      /** Pays cash on delivery and completes; the order. */
+      const placeCod = async (cartId: string) => {
+        const {
+          data: { payment_collection },
+        } = await api.post("/store/payment-collections", { cart_id: cartId }, { headers: store });
+        await api.post(
+          `/store/payment-collections/${payment_collection.id}/payment-sessions`,
+          { provider_id: COD_PROVIDER },
+          { headers: store },
+        );
+        const res = await api.post(
+          `/store/carts/${cartId}/complete`,
+          {},
+          { headers: store, ...ok },
+        );
+        expect([res.status, res.data.type]).toEqual([200, "order"]);
+        return res.data.order as {
+          id: string;
+          total: number;
+          discount_total: number;
+          item_total: number;
+          shipping_total: number;
+        };
+      };
+
+      it("apply and remove: percent and fixed codes, typed in any case; the server computes the discount", async () => {
+        await createCoupon("SAVE10");
+        await createCoupon("FLAT500", { application_method: { type: "fixed", value: 500 } });
+        const cartId = await cartOf(5000, 2);
+        expect(await read(cartId)).toMatchObject({ total: 10000, discount: 0, codes: [] });
+
+        // An amount in the request is not read: the body takes a code and nothing else.
+        expect(
+          (
+            await api.post(
+              `/store/carts/${cartId}/coupon`,
+              { code: "SAVE10", amount: 9999 },
+              { headers: store, ...ok },
+            )
+          ).status,
+        ).toBe(400);
+        expect((await read(cartId)).discount).toBe(0);
+
+        const applied = await apply(cartId, " save10 ");
+        expect(applied.status).toBe(200);
+        expect(applied.data).toEqual({ coupon: { code: "SAVE10" } });
+        expect(await read(cartId)).toMatchObject({
+          itemTotal: 9000,
+          discount: 1000,
+          total: 9000,
+          codes: ["SAVE10"],
+        });
+        // The same code again changes nothing; a second code is refused (one coupon per cart).
+        expect((await apply(cartId, "SAVE10")).status).toBe(200);
+        const second = await apply(cartId, "FLAT500");
+        expect([second.status, second.data.code]).toEqual([400, "coupon_already_applied"]);
+        expect(await read(cartId)).toMatchObject({ discount: 1000, codes: ["SAVE10"] });
+
+        // The discount follows the cart: one unit fewer, 10 % of the new items.
+        const [line] = (await read(cartId)).items;
+        await api.post(
+          `/store/carts/${cartId}/line-items/${line!.id}`,
+          { quantity: 1 },
+          { headers: store },
+        );
+        expect(await read(cartId)).toMatchObject({ discount: 500, total: 4500, codes: ["SAVE10"] });
+
+        const removed = await remove(cartId);
+        expect([removed.status, removed.data]).toEqual([200, { coupon: null }]);
+        expect(await read(cartId)).toMatchObject({ discount: 0, total: 5000, codes: [] });
+        expect((await remove(cartId)).status).toBe(200);
+
+        expect((await apply(cartId, "FLAT500")).status).toBe(200);
+        expect(await read(cartId)).toMatchObject({
+          discount: 500,
+          total: 4500,
+          codes: ["FLAT500"],
+        });
+
+        // Delivery is charged in full on top, and the order keeps the discount.
+        expect(await chooseDelivery(cartId)).toBe(deliveryFee);
+        const order = await placeCod(cartId);
+        expect(order).toMatchObject({
+          discount_total: 500,
+          shipping_total: deliveryFee,
+          total: 4500 + deliveryFee,
+        });
+        // A completed cart takes no coupon.
+        expect((await apply(cartId, "SAVE10")).status).toBe(404);
+      });
+
+      it("invalid: unknown, draft, switched off, not started and automatic codes all get the same answer", async () => {
+        await createCoupon("DRAFT1", { status: "draft" });
+        await createCoupon("OFF1", { status: "inactive" });
+        await createCoupon("SOON1", campaign(HOUR, 2 * HOUR));
+        await createCoupon("AUTO1", { is_automatic: true, ...minSpend(1_000_000) });
+        const cartId = await cartOf(5000);
+        const answers = [];
+        for (const code of ["NOPE", "DRAFT1", "OFF1", "SOON1", "AUTO1"]) {
+          const res = await apply(cartId, code);
+          answers.push([res.status, res.data]);
+        }
+        expect(new Set(answers.map((a) => JSON.stringify(a))).size).toBe(1);
+        expect(answers[0]).toEqual([
+          400,
+          { type: "invalid_data", code: "coupon_invalid", message: expect.any(String) },
+        ]);
+        expect(await read(cartId)).toMatchObject({ discount: 0, total: 5000, codes: [] });
+
+        resetRateLimits();
+        for (const body of [{}, { code: "" }, { code: 5 }, { code: "x".repeat(65) }]) {
+          const res = await api.post(`/store/carts/${cartId}/coupon`, body, {
+            headers: store,
+            ...ok,
+          });
+          expect([body, res.status]).toEqual([body, 400]);
+        }
+        expect((await apply("cart_missing", "NOPE")).status).toBe(404);
+        // No publishable key: the Store API refuses, as for every store route.
+        expect((await apply(cartId, "NOPE", {})).status).toBe(400);
+      });
+
+      it("expired: a code whose campaign has ended says so, and a live campaign's code applies", async () => {
+        await createCoupon("OLD10", campaign(-2 * HOUR, -HOUR));
+        await createCoupon("NOW10", campaign(-HOUR, HOUR));
+        const cartId = await cartOf(5000);
+        const res = await apply(cartId, "old10");
+        expect([res.status, res.data.code]).toEqual([400, "coupon_expired"]);
+        expect(await read(cartId)).toMatchObject({ discount: 0, codes: [] });
+        expect((await apply(cartId, "NOW10")).status).toBe(200);
+        expect(await read(cartId)).toMatchObject({ discount: 500, codes: ["NOW10"] });
+      });
+
+      it("minimum order: refused under it with the amount, applied from it, and judged on the items before the discount", async () => {
+        await createCoupon("BIG10", minSpend(10000));
+        const camera = await productAt(5000);
+        const cartId = await cartWith([{ variant_id: camera.variantId, quantity: 1 }]);
+        const under = await apply(cartId, "BIG10");
+        expect([under.status, under.data]).toEqual([
+          400,
+          {
+            type: "invalid_data",
+            code: "coupon_min_spend",
+            message: expect.any(String),
+            minimum: 10000,
+          },
+        ]);
+        expect(await read(cartId)).toMatchObject({ discount: 0, codes: [] });
+
+        const [line] = (await read(cartId)).items;
+        const setQuantity = (quantity: number) =>
+          api.post(
+            `/store/carts/${cartId}/line-items/${line!.id}`,
+            { quantity },
+            { headers: store },
+          );
+        await setQuantity(2);
+        // Not applied by itself once the cart reaches the minimum: the shopper applies it.
+        expect(await read(cartId)).toMatchObject({ discount: 0, codes: [] });
+        expect((await apply(cartId, "BIG10")).status).toBe(200);
+        expect(await read(cartId)).toMatchObject({ discount: 1000, total: 9000 });
+
+        // Exactly at the minimum the discounted items are under it. Later cart changes
+        // (delivery, another refresh) must not take the coupon off again.
+        expect(await chooseDelivery(cartId)).toBe(deliveryFee);
+        await setQuantity(2);
+        expect(await read(cartId)).toMatchObject({
+          discount: 1000,
+          total: 9000 + deliveryFee,
+          codes: ["BIG10"],
+        });
+
+        // Under the minimum again: Medusa takes the coupon off, the cart is at full price.
+        await setQuantity(1);
+        expect(await read(cartId)).toMatchObject({
+          discount: 0,
+          total: 5000 + deliveryFee,
+          codes: [],
+        });
+      });
+
+      it("not for this cart: a code limited to other products, a used-up code and a delivery discount", async () => {
+        const camera = await productAt(5000);
+        const other = await productAt(700);
+        await createCoupon("OTHER10", {
+          application_method: {
+            target_type: "items",
+            allocation: "each",
+            max_quantity: 10,
+            target_rules: [{ attribute: "items.product.id", operator: "in", values: [other.id] }],
+          },
+        });
+        await createCoupon("ONCE10", { limit: 1 });
+        await createCoupon("SHIPFREE", {
+          application_method: { type: "percentage", target_type: "shipping_methods", value: 100 },
+        });
+        const cartId = await cartWith([{ variant_id: camera.variantId, quantity: 1 }]);
+        for (const code of ["OTHER10", "SHIPFREE"]) {
+          const res = await apply(cartId, code);
+          expect([code, res.status, res.data.code]).toEqual([code, 400, "coupon_not_applicable"]);
+        }
+        expect(await read(cartId)).toMatchObject({ discount: 0, codes: [] });
+
+        // The one use is taken when an order is placed with it.
+        expect((await apply(cartId, "ONCE10")).status).toBe(200);
+        await chooseDelivery(cartId);
+        expect((await placeCod(cartId)).discount_total).toBe(500);
+        const next = await cartWith([{ variant_id: camera.variantId, quantity: 1 }]);
+        const used = await apply(next, "ONCE10");
+        expect([used.status, used.data.code]).toEqual([400, "coupon_not_applicable"]);
+      });
+
+      it("a code reaches a cart only through the coupon route", async () => {
+        await createCoupon("SAVE10");
+        const camera = await productAt(5000);
+        const line = [{ variant_id: camera.variantId, quantity: 1 }];
+        // `promo_codes` on the create and update bodies is dropped, valid or not.
+        const cartId = await cartWith(line, { promo_codes: ["SAVE10"] });
+        expect(await read(cartId)).toMatchObject({ discount: 0, codes: [] });
+        await cartWith(line, { promo_codes: ["NOPE"] });
+        for (const promo_codes of [["SAVE10"], ["NOPE"]]) {
+          const res = await api.post(
+            `/store/carts/${cartId}`,
+            { promo_codes },
+            { headers: store, ...ok },
+          );
+          expect(res.status).toBe(200);
+        }
+        expect(await read(cartId)).toMatchObject({ discount: 0, codes: [] });
+
+        // Medusa's own promotion routes are closed to shoppers.
+        const core = `/store/carts/${cartId}/promotions`;
+        const body = { promo_codes: ["SAVE10"] };
+        expect((await api.post(core, body, { headers: store, ...ok })).status).toBe(404);
+        expect((await api.delete(core, { headers: store, data: body, ...ok })).status).toBe(404);
+        expect(await read(cartId)).toMatchObject({ discount: 0, codes: [] });
+      });
+
+      it("guessing is rate limited: 8 refused codes per cart and 20 per IP in 15 minutes; accepted ones are free", async () => {
+        await createCoupon("SAVE10");
+        const cartId = await cartOf(5000);
+        // Applying and removing a real code is never counted.
+        for (let i = 0; i < 10; i++) {
+          expect((await apply(cartId, "SAVE10")).status).toBe(200);
+          expect((await remove(cartId)).status).toBe(200);
+        }
+        for (let i = 0; i < 8; i++) expect((await apply(cartId, `GUESS${i}`)).status).toBe(400);
+        const blocked = await apply(cartId, "GUESS9");
+        expect(blocked.status).toBe(429);
+        expect(blocked.headers["retry-after"]).toBe("900");
+        // Blocked means blocked: the right code is not let through either.
+        expect((await apply(cartId, "SAVE10")).status).toBe(429);
+
+        // A new cart does not reset the address's count: 8 + 8 + 4 = 20, then every cart waits.
+        const second = await cartOf(5000);
+        for (let i = 0; i < 8; i++) expect((await apply(second, `GUESS${i}`)).status).toBe(400);
+        const third = await cartOf(5000);
+        for (let i = 0; i < 4; i++) expect((await apply(third, `GUESS${i}`)).status).toBe(400);
+        expect((await apply(third, "GUESS5")).status).toBe(429);
+        expect((await apply(await cartOf(5000), "SAVE10")).status).toBe(429);
+      });
+
+      it("flash deal: the coupon is worked out on the deal price, and the order counts as claimed", async () => {
+        await createCoupon("SAVE10");
+        const camera = await productAt(5000);
+        const manager = await staffUser(getContainer(), "manager");
+        const list = await api.post(
+          "/admin/price-lists",
+          {
+            title: "Flash sale",
+            description: "Test flash sale",
+            type: "sale",
+            status: "active",
+            starts_at: iso(-HOUR),
+            ends_at: iso(HOUR),
+            prices: [{ variant_id: camera.variantId, currency_code: "bdt", amount: 4000 }],
+          },
+          { headers: manager.headers, ...ok },
+        );
+        expect(list.status).toBe(200);
+        const marked = await api.post(
+          `/admin/price-lists/${list.data.price_list.id}/flash-deal`,
+          { flash_deal: true, quantities: { [camera.id]: 10 } },
+          { headers: manager.headers, ...ok },
+        );
+        expect(marked.status).toBe(200);
+
+        const cartId = await cartWith([{ variant_id: camera.variantId, quantity: 2 }]);
+        expect(await read(cartId)).toMatchObject({ total: 8000, discount: 0 });
+        expect((await apply(cartId, "SAVE10")).status).toBe(200);
+        const cart = await read(cartId);
+        expect(cart).toMatchObject({ itemTotal: 7200, discount: 800, total: 7200 });
+        expect(cart.items[0]!.unit_price).toBe(4000);
+
+        expect(await chooseDelivery(cartId)).toBe(deliveryFee);
+        const order = await placeCod(cartId);
+        expect(order).toMatchObject({ discount_total: 800, total: 7200 + deliveryFee });
+        clearClaimedCache();
+        const deal = (await api.get("/store/flash-deals", { headers: store })).data.flash_deal;
+        expect(deal.products).toEqual([
+          { id: camera.id, quantity: 10, claimed: 2, sold_out: false },
+        ]);
+      });
+
+      it("sale units: a cable sold by the metre keeps its minimum and step with a coupon on the cart", async () => {
+        await createCoupon("SAVE10");
+        const cable = await productAt(40);
+        const saved = await api.post(
+          `/admin/variants/${cable.variantId}/sale-unit`,
+          { sold_by: "metre", metre_min: 10, metre_step: 5 },
+          { headers: owner.headers, ...ok },
+        );
+        expect(saved.status).toBe(200);
+        const cartId = await cartWith([{ variant_id: cable.variantId, quantity: 20 }]);
+        expect((await apply(cartId, "SAVE10")).status).toBe(200);
+        expect(await read(cartId)).toMatchObject({ discount: 80, total: 720 });
+
+        const [line] = (await read(cartId)).items;
+        const setQuantity = (quantity: number) =>
+          api.post(
+            `/store/carts/${cartId}/line-items/${line!.id}`,
+            { quantity },
+            { headers: store, ...ok },
+          );
+        for (const bad of [5, 12])
+          expect([bad, (await setQuantity(bad)).status]).toEqual([bad, 400]);
+        const more = await setQuantity(30);
+        expect(more.status).toBe(200);
+        expect(more.data.cart.items[0].sale_unit).toEqual({ sold_by: "metre", min: 10, step: 5 });
+        expect(await read(cartId)).toMatchObject({ discount: 120, total: 1080, codes: ["SAVE10"] });
+
+        await chooseDelivery(cartId);
+        const order = await placeCod(cartId);
+        expect(order).toMatchObject({ discount_total: 120, total: 1080 + deliveryFee });
+      });
+
+      it("free delivery is decided on the items after the coupon", async () => {
+        await createCoupon("SAVE10");
+        const set = await api.post(
+          "/admin/settings/delivery",
+          { value: { free_over: 5000 } },
+          { headers: owner.headers, ...ok },
+        );
+        expect(set.status).toBe(200);
+        const cartId = await cartOf(5000);
+        expect(await chooseDelivery(cartId)).toBe(0);
+        // ৳5,000 of items ship free; with 10 % off the items are ৳4,500, under the threshold.
+        expect((await apply(cartId, "SAVE10")).status).toBe(200);
+        expect(await read(cartId)).toMatchObject({
+          itemTotal: 4500,
+          shipping: deliveryFee,
+          total: 4500 + deliveryFee,
+        });
+        expect((await remove(cartId)).status).toBe(200);
+        expect(await read(cartId)).toMatchObject({ shipping: 0, total: 5000 });
+      });
+
+      it("staff: only the Owner makes codes, and making one is in the audit log", async () => {
+        const body = {
+          code: "STAFF10",
+          type: "standard",
+          status: "active",
+          application_method: {
+            type: "percentage",
+            target_type: "order",
+            allocation: "across",
+            value: 10,
+            currency_code: "bdt",
+          },
+        };
+        for (const role of ["manager", "order_manager", "support_readonly"]) {
+          const staff = await staffUser(getContainer(), role);
+          const res = await api.post("/admin/promotions", body, { headers: staff.headers, ...ok });
+          expect([role, res.status]).toEqual([role, 403]);
+        }
+        const id = await createCoupon("STAFF10");
+        const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        // Core writes are audited just after the response: wait for the entry.
+        const entries = async (filters: Record<string, unknown>) => {
+          for (const end = Date.now() + 5000; Date.now() < end;) {
+            const found = await audit.listAuditEntries(filters);
+            if (found.length) return found;
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          return [];
+        };
+        const created = await entries({ action: "promotions.create" });
+        expect(created).toHaveLength(1);
+        expect(created[0]).toMatchObject({
+          actor_user_id: owner.user.id,
+          after: expect.objectContaining({ code: "STAFF10" }),
+        });
+        // Changing it (here: switching it off) is logged against the promotion.
+        const off = await api.post(
+          `/admin/promotions/${id}`,
+          { status: "inactive" },
+          { headers: owner.headers, ...ok },
+        );
+        expect(off.status).toBe(200);
+        expect((await entries({ entity_id: id })).map((e) => e.action)).toEqual([
+          "promotions.update",
+        ]);
+      });
+    });
+  },
+});

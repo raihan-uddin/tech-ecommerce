@@ -1065,6 +1065,77 @@ medusaIntegrationTestRunner({
           );
         });
 
+        it("a coupon (issue 912): the fee is a percent of the discounted total, and a coupon change drops it until the next session", async () => {
+          await switchOn("bkash", BKASH_KEYS);
+          expect((await setFees({ bkash: 2 })).status).toBe(200);
+          const promo = await api.post(
+            "/admin/promotions",
+            {
+              code: "SAVE10",
+              type: "standard",
+              status: "active",
+              application_method: {
+                type: "percentage",
+                target_type: "order",
+                allocation: "across",
+                value: 10,
+                currency_code: "bdt",
+              },
+            },
+            { headers: owner, validateStatus: () => true },
+          );
+          expect(promo.status).toBe(200);
+          const cart = await openCart();
+          const headers = await storeHeaders();
+          const coupon = `/store/carts/${cart.cartId}/coupon`;
+          const full = await cartRow(cart.cartId);
+          const items = full.total - full.shipping;
+          const discounted = full.total - items / 10;
+
+          // A session is open at full price, with its fee line on the cart.
+          await cart.startPayment(BKASH_PROVIDER);
+          expect((await cartRow(cart.cartId)).total).toBe(full.total + fee(full.total, 2));
+
+          // The coupon goes on: the old fee is gone and the collection is the discounted total.
+          expect((await api.post(coupon, { code: "SAVE10" }, { headers })).status).toBe(200);
+          const withCoupon = await cartRow(cart.cartId);
+          expect(withCoupon.feeLines).toBe(0);
+          expect(withCoupon.total).toBe(discounted);
+          expect(withCoupon.collection).toBe(discounted);
+          expect(withCoupon.shipping).toBe(full.shipping);
+
+          // The next session: fee on items after the coupon + delivery; the fee itself is
+          // never discounted.
+          await cart.startPayment(BKASH_PROVIDER);
+          const paying = await cartRow(cart.cartId);
+          expect(paying.fee).toBe(fee(discounted, 2));
+          expect(paying.total).toBe(discounted + fee(discounted, 2));
+          expect(paying.collection).toBe(paying.total);
+          expect((await cart.session()).data.amount).toBe(paying.total.toFixed(2));
+
+          // The coupon comes off: again no stale fee, and the full total.
+          expect((await api.delete(coupon, { headers })).status).toBe(200);
+          const without = await cartRow(cart.cartId);
+          expect(without.feeLines).toBe(0);
+          expect(without.total).toBe(full.total);
+          expect(without.collection).toBe(full.total);
+
+          // Applied again and paid: the order carries the discount and the fee on what is paid.
+          expect((await api.post(coupon, { code: "SAVE10" }, { headers })).status).toBe(200);
+          await cart.startPayment(BKASH_PROVIDER);
+          gw.bkash.get([...gw.bkash.keys()].at(-1)!)!.approved = true;
+          const done = await cart.complete();
+          expect(done.type).toBe("order");
+          const { data } = await query().graph({
+            entity: "order",
+            fields: ["total", "discount_total"],
+            filters: { id: done.order!.id },
+          });
+          const order = data[0] as { total: number; discount_total: number };
+          expect(Number(order.discount_total)).toBe(items / 10);
+          expect(Number(order.total)).toBe(discounted + fee(discounted, 2));
+        });
+
         it("the shopper cannot change or add a fee line", async () => {
           await switchOn("bkash", BKASH_KEYS);
           expect((await setFees({ bkash: 2 })).status).toBe(200);
