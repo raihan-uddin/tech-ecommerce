@@ -2,6 +2,7 @@ import { listClients } from "@technova/clients";
 import { marked } from "marked";
 import { describe, expect, it } from "vitest";
 import {
+  contentIndexable,
   escapeMarkdown,
   fillMarkdown,
   fillText,
@@ -176,6 +177,23 @@ describe("loadContent (clients/<id>/content)", () => {
         }
       }
     }
+  });
+
+  it("every page has a known status, the same in both languages; only approved is indexable", () => {
+    // A typo ("aproved") would quietly make the page noindex, so the values are checked.
+    for (const id of listClients()) {
+      for (const [slug, locales] of Object.entries(loadContent(id))) {
+        const statuses = Object.values(locales).map((doc) => doc!.status);
+        for (const status of statuses) {
+          expect(["approved", "draft", "placeholder"], `${id}/${slug}`).toContain(status);
+        }
+        expect(new Set(statuses).size, `${id}/${slug}`).toBe(1);
+      }
+    }
+    const doc = (status: string) => ({ title: "T", status, body: "" });
+    expect(contentIndexable(doc("approved"))).toBe(true);
+    expect(contentIndexable(doc("placeholder"))).toBe(false);
+    expect(contentIndexable(doc("draft"))).toBe(false);
   });
 
   it("pages use placeholders, not typed-in contact details", () => {

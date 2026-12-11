@@ -1,6 +1,14 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 7 Dec 2026. Read this first in any new session. **Start with §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+**Last updated:** 12 Dec 2026. Read this first in any new session. **Start with §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+
+## 0-dec12. Arvex info pages and e2e for both clients (issue 818, 12 Dec 2026)
+
+- **Owner, 12 Dec:** Arvex launches first; it sells the same catalogue and installs too (#1120).
+- **Arvex has info pages now:** `clients/arvex/content/`, the same ten pages as TMEBD in EN and বাংলা, in Arvex's own wording (no sentence shared with TMEBD's pages), same policy substance (cash only, no refunds, case by case, manufacturer warranty). The privacy page names Google Analytics and YouTube.
+- **They are placeholders:** every file has `status: placeholder`. Like a draft, a placeholder page is shown and linked but is `noindex` and out of the sitemaps. To publish a page for search: set both language files to `status: approved` and rebuild. Find them with `grep -l "^status: placeholder" clients/arvex/content/*.md`. What Arvex still has to give is listed in `clients/arvex/content/README.md`.
+- **Open for the owner:** (1) Arvex goes live with its info pages noindex unless they are approved first; (2) Arvex has no `filter-pages.json` (curated pages such as `/cctv-camera/dahua`), no `home.shopByNeed`, `home.menuPromos` or `home.featuredSubtitle`, so those sections are not on its site; (3) Arvex's seed has no opening hours or map link, so those lines are left out until they are entered in admin.
+- **Local e2e trap:** empty `apps/storefront/.next/cache/fetch-cache` before a second run against a restarted storefront (`e2e/README.md`).
 
 ## 0-dec7. Update, 7 Dec 2026
 
@@ -65,6 +73,7 @@
 **Admin content keys (one source of truth).** Validation lives in `packages/clients/src/content-rules.ts` and `content.ts`; the storefront readers import the same rules, and a contract test checks that whatever the admin accepts is shown.
 - Category (widget "Category page text", `POST /admin/categories/:id/content`, audited `category.content.update`): `name_bn`, the category description and `description_bn`, `note`/`note_bn`, `bottom_heading`/`bottom_text`, `faqs`, `seo_title`/`seo_description` (+ `_bn`), `og_image`. Also `price_list_answer`/`_bn` (PR 1085).
 - Product SEO (`POST /admin/products/:id/seo`) and product notes (`POST /admin/products/:id/content`): `seo_*`, `og_image`, `pros`, `cons`, `best_for`, `in_box`, `summary_bn`, `compare_with` (existing handles only), `spec_pdf` (https .pdf only). Writers may edit product SEO (role matrix). Raw `seo_*` writes through core `POST /admin/products/:id` are refused.
+- Product details (issue 297; widget "Model, warranty and key specs", `POST /admin/products/:id/details`, audited `product.details.update`): `model_number`, `mpn`, `warranty` (months; needs `catalogue.edit`, the rest `catalogue.edit_content`), `features`, `key_specs` and `needs_photo`. After staff upload a real photo they switch "No real photo yet" off (and "Hide from Google" if the import set it). The audit log shows `key_specs` as `spec_rows`, because it masks any key with the word "key".
 - Products overview (Products → Products overview): tabs for no SEO text, no description, needs photo, hidden from Google, low or out of stock. It reads all products in memory; measure it on staging (#1076).
 
 **Hero B/C (#138):** Admin → Settings → Theme & layout → "Home page hero" (a/b/c, default a; publish needs theme.edit + theme.publish, audited). Only the selected variant's client code ships. Hero C's Quick quote waits for the Package Builder (P2), so hero C shows hero A's content in the story layout. Figma's scene photos were not used (licence unknown); TMEBD can supply a showroom or installation photo. The old client.json `theme.hero` is removed (#1068).
@@ -166,7 +175,8 @@
 - The `e2e` job is not required, but auto mode refuses to merge with any red check, so treat e2e as required in practice.
 - Never force-push. If GitGuardian flags a fake test secret in history, replace the PR with a squashed `-vN` branch from `origin/main` and prove the tree is identical (done for #736 → #782).
 - **CI:** `test:integration` runs with `--maxWorkers=1 --workerIdleMemoryLimit=1500MB` (#844; `--runInBand` ran out of heap). The "Connection Error: Connection ended unexpectedly" lines in its log are noise; a red run is a real failing test (see #865). `pnpm audit --prod --audit-level high` runs in CI (#861).
-- **e2e job builds two clients (#1105, 8 Dec):** after the TMEBD runs (:3000, and :3001 with the mock search index), the job stops those two storefronts by port, resets the mock theme, rebuilds the storefront with `CLIENT=arvex` and runs only `arvex-wording.spec.ts` on :3002 (job timeout 30 min, log `storefront-wording.log`). The spec fails if any page, in EN or `/bn`, on desktop or mobile, mentions installation, an installer or a site survey (Bangla ইনস্টল / স্থাপন / সাইট সার্ভে too), including closed menus, meta tags, aria-labels, alts and JSON-LD. Nothing is allow-listed: fix the wording or gate it on `features.installation` / `features.packageBuilder`. It skips for a client that installs. The mock footer text now says "delivers", not "installs". Arvex's help/FAQ/about/contact are allowed to 404 until #818. Only this spec runs for Arvex, because the rest of the suite still expects TMEBD's info pages and hero slides. Helpers: `clientInstalls()`, `ipCameraHome()`, `clientHasContent()` in `e2e/tests/helpers.ts`.
+- **e2e runs the whole suite per client (issue 818, 12 Dec):** the `e2e` job is a `client` matrix (`tmebd`, `arvex`), one job each, side by side, about 13 minutes (timeout 30). A new client folder needs a line in the matrix. The tests read the client's own files through `e2e/tests/helpers.ts` (`clientPage()`, `clientFaq()`, `pageIndexable()`, `clientHome()`, `inCatalogue()`, `hasFilterPage()`); a test for something the client lacks skips with the reason. See `e2e/README.md`. This replaces the sequence of #1105 (one job, a second build, only the wording spec on :3002) and the "allowed to 404" and "only this spec runs for Arvex" notes below.
+- **Wording sweep (#1105, 8 Dec):** `arvex-wording.spec.ts` fails if any page, in EN or `/bn`, on desktop or mobile, mentions installation, an installer or a site survey (Bangla ইনস্টল / স্থাপন / সাইট সার্ভে too), including closed menus, meta tags, aria-labels, alts and JSON-LD. Nothing is allow-listed: fix the wording or gate it on `features.installation` / `features.packageBuilder`. It skips for a client that installs. The mock footer text now says "delivers", not "installs". Arvex's help/FAQ/about/contact are allowed to 404 until #818. Only this spec runs for Arvex, because the rest of the suite still expects TMEBD's info pages and hero slides. Helpers: `clientInstalls()`, `ipCameraHome()`, `clientHasContent()` in `e2e/tests/helpers.ts`.
 - **CI traps that failed PRs on 3 Dec:** (1) `packages/clients/test/no-client-names.test.ts` fails any file under apps/, packages/ or e2e/ that names a client (comments and `?? "<client>"` fallbacks too); (2) lint reads `#123` inside a string literal as a hex colour, so keep issue numbers in comments; (3) no literal passwords in tests: derive them.
 
 **Built and merged, 3–4 Dec (see `gh pr list --state merged`):**
@@ -218,7 +228,7 @@ A **white-label e-commerce platform** for computer and CCTV/security shops in Ba
 | Client | Who | Address / contact | What they sell |
 |---|---|---|---|
 | **TMEBD = The Mihan Engineer’s** (first to launch) | CCTV/security retailer + installer | 583 Anamika Concorde, 1st floor, Shop 243–245 · 01832-298761 · tmebd.com | CCTV cameras, NVR/XVR, PoE, cable, access control, intercom, some IT |
-| **Arvex Technologies** | Wholesaler/importer **and** retailer (retail first, dealer mode later) | 583 Anamika Concorde, 1st floor, Shop 202 · 01609-254301 · info@arvextech.com · arvextech.com | Hard disks, CCTV accessories (imported: baluns, racks, PSUs, KVM), Wi-Fi cameras; same catalogue as TMEBD |
+| **Arvex Technologies** | Wholesaler/importer **and** retailer (retail first, dealer mode later) | 583 Anamika Concorde, 1st floor, Shop 202 · 01609-254301 · info@arvextech.com · arvexit.com (domain, owner 12 Dec; email still info@arvextech.com until confirmed) | Hard disks, CCTV accessories (imported: baluns, racks, PSUs, KVM), Wi-Fi cameras; same catalogue as TMEBD |
 
 The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 
@@ -244,7 +254,7 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
    - Login: social login (Google/Facebook/Apple) is allowed but must add a phone number.
    - Payments: every gateway (bKash, Nagad, SSLCOMMERZ, COD) is configurable in admin. **EMI is an optional add-on.**
    - Out of stock: TMEBD **does not sell on order**. Zero stock means out of stock: Notify me, Request this product, similar items in stock. "Expected" shows only when a PO exists.
-   - Installation pricing: TMEBD installs; Arvex does **not** (supply and delivery wording only). Installation is priced by **package-value bands** set in admin.
+   - Installation pricing: TMEBD and Arvex both install (owner, 12 Dec 2026: Arvex installs too; `features.installation` is on for both). Installation is priced by **package-value bands** set in admin.
 7. **Launch order** (superseded 3 Dec 2026: TMEBD goes live 10 Dec 2026, see the owner decisions below §2):
    - TMEBD store first: Sprint 0 starts 14 Dec 2026; soft launch 3 May 2027; **public launch 25 May 2027**.
    - Builders follow after launch: Phase 2 CCTV Package Builder → Phase 3 Security → Phase 4 Network/PC.

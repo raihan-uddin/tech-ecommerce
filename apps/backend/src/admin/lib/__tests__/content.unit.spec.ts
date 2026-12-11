@@ -8,7 +8,10 @@ import {
   noindexFromMetadata,
   productContentFormFrom,
   productContentPatch,
+  productDetailsFormFrom,
+  productDetailsPatch,
   seoTextFromMetadata,
+  specsOf,
 } from "../content";
 
 describe("SEO overrides form", () => {
@@ -182,5 +185,83 @@ describe("product page notes form", () => {
     );
     expect(errors.bought_with!.en).toBe("No more than 3 allowed");
     expect(errors.video_url!.en).toContain("YouTube");
+  });
+});
+
+describe("product details form (issue 297)", () => {
+  const metadata = {
+    model_number: "DS-2CD1043G0-I",
+    warranty: 24,
+    features: ["Night vision", 5, "IP67"],
+    key_specs: { Resolution: "4MP", Channels: 8, Nested: { a: 1 } },
+    needs_photo: true,
+    pros: ["Sharp at night"],
+  };
+
+  it("shows the saved facts as text: one feature per line, one “Name: value” per line", () => {
+    expect(productDetailsFormFrom(metadata)).toEqual({
+      model_number: "DS-2CD1043G0-I",
+      mpn: "",
+      warranty: "24",
+      features: "Night vision\nIP67",
+      key_specs: "Resolution: 4MP\nChannels: 8",
+      needs_photo: true,
+    });
+    expect(productDetailsFormFrom(null)).toEqual({
+      model_number: "",
+      mpn: "",
+      warranty: "",
+      features: "",
+      key_specs: "",
+      needs_photo: false,
+    });
+    // The value keeps its own colons ("Ratio: 16:9"); a line without a colon has no value.
+    expect(specsOf(" Ratio : 16:9 \n\nPoE")).toEqual({ Ratio: "16:9", PoE: "" });
+  });
+
+  it("sends only what changed, typed as the server expects", () => {
+    const saved = productDetailsFormFrom(metadata);
+    expect(productDetailsPatch(saved, saved)).toBeNull();
+    expect(productDetailsPatch(saved, { ...saved, model_number: " DS-2CD1043G0-I " })).toBeNull();
+    expect(
+      productDetailsPatch(saved, {
+        ...saved,
+        warranty: " 36 ",
+        features: "",
+        key_specs: "Resolution: 4MP\nChannels: 16",
+        needs_photo: false,
+      }),
+    ).toEqual({
+      warranty: 36,
+      features: [],
+      key_specs: { Resolution: "4MP", Channels: "16" },
+      needs_photo: false,
+    });
+    expect(productDetailsPatch(saved, { ...saved, warranty: "", key_specs: "" })).toEqual({
+      warranty: "",
+      key_specs: {},
+    });
+  });
+
+  it("marks what the server would refuse", () => {
+    const saved = productDetailsFormFrom({});
+    const errors = contentErrors(
+      "product_details",
+      productDetailsPatch(saved, {
+        ...saved,
+        warranty: "2 years",
+        key_specs: "PoE\nBad<b>: 1",
+        features: "<i>Heavy</i>",
+      }),
+    );
+    expect(errors.warranty).toBeTruthy();
+    expect(errors["key_specs.PoE"]!.en).toBe("This field is required");
+    expect(errors["key_specs.Bad<b>"]!.bn).toContain("কোলনের আগে");
+    expect(errors["features.0"]!.bn).toContain("HTML");
+    expect(
+      contentErrors("product_details", {
+        key_specs: Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`S${i}`, "1"])),
+      }).key_specs!.en,
+    ).toBe("No more than 30 specs allowed");
   });
 });

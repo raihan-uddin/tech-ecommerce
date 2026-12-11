@@ -3,6 +3,7 @@ import {
   CONTENT_LIMITS,
   CONTENT_MESSAGES,
   productContentSchema,
+  productDetailsSchema,
   productSeoSchema,
 } from "@technova/clients/content";
 import type { Text } from "./i18n";
@@ -146,6 +147,60 @@ export function productContentPatch(saved: ProductContentForm, form: ProductCont
   return changedKeys(send(saved), send(form));
 }
 
+// --- Product facts (issue 297) ---
+
+/** Text boxes; `features` one per line, `key_specs` one "Name: value" per line. */
+export type ProductDetailsForm = {
+  model_number: string;
+  mpn: string;
+  warranty: string;
+  features: string;
+  key_specs: string;
+  needs_photo: boolean;
+};
+
+export function productDetailsFormFrom(metadata: Meta): ProductDetailsForm {
+  const m = metadata ?? {};
+  const specs = m.key_specs && typeof m.key_specs === "object" ? m.key_specs : {};
+  return {
+    model_number: str(m.model_number),
+    mpn: str(m.mpn),
+    warranty: typeof m.warranty === "number" && m.warranty > 0 ? String(m.warranty) : "",
+    features: (Array.isArray(m.features) ? m.features : [])
+      .filter((x) => typeof x === "string")
+      .join("\n"),
+    // What the product page prints: text and number values only.
+    key_specs: Object.entries(specs)
+      .filter(([, v]) => typeof v === "string" || typeof v === "number")
+      .map(([k, v]) => `${k}: ${v}`)
+      .join("\n"),
+    needs_photo: m.needs_photo === true,
+  };
+}
+
+/** "Name: value" lines as an object; a line without a colon keeps an empty value (an error). */
+export function specsOf(text: string): Record<string, string> {
+  return Object.fromEntries(
+    linesOf(text).map((l) => {
+      const at = l.indexOf(":");
+      return at < 0 ? [l, ""] : [l.slice(0, at).trim(), l.slice(at + 1).trim()];
+    }),
+  );
+}
+
+/** What a product facts save sends: changed keys only. Whole months, or the text as typed. */
+export function productDetailsPatch(saved: ProductDetailsForm, form: ProductDetailsForm) {
+  const send = (f: ProductDetailsForm) => ({
+    model_number: f.model_number.trim(),
+    mpn: f.mpn.trim(),
+    warranty: /^\d+$/.test(f.warranty.trim()) ? Number(f.warranty) : f.warranty.trim(),
+    features: linesOf(f.features),
+    key_specs: specsOf(f.key_specs),
+    needs_photo: f.needs_photo,
+  });
+  return changedKeys(send(saved), send(form));
+}
+
 // --- Patches and errors ---
 
 /** The keys of `form` that differ from what is saved; null when nothing changed. */
@@ -198,6 +253,14 @@ const MESSAGES: Record<string, Text> = {
     en: "The same product is listed twice",
     bn: "একই পণ্য দুবার দেওয়া হয়েছে",
   },
+  [CONTENT_MESSAGES.spec_label]: {
+    en: `Write a name of up to ${CONTENT_LIMITS.spec_label} characters before the colon, without < or >`,
+    bn: `কোলনের আগে সর্বোচ্চ ${CONTENT_LIMITS.spec_label} অক্ষরের নাম লিখুন, < বা > ছাড়া`,
+  },
+  [CONTENT_MESSAGES.key_specs]: {
+    en: `No more than ${CONTENT_LIMITS.key_specs} specs allowed`,
+    bn: `${CONTENT_LIMITS.key_specs}টির বেশি স্পেক দেওয়া যাবে না`,
+  },
   [CONTENT_MESSAGES.both]: {
     en: "Write both, or leave both empty: the shop shows them only together",
     bn: "দুটোই লিখুন, অথবা দুটোই ফাঁকা রাখুন: দোকানে এগুলো শুধু একসাথে দেখায়",
@@ -208,6 +271,7 @@ const SCHEMAS = {
   category: categoryContentSchema,
   product_seo: productSeoSchema,
   product_content: productContentSchema,
+  product_details: productDetailsSchema,
 } as const;
 
 /** Field path ("seo_title", "faqs.0.a.en") → message, for a patch the server would refuse. */

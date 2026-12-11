@@ -19,7 +19,7 @@ type Changes = Record<string, unknown>;
 
 type ProductInput = {
   product_id: string;
-  action: "product.seo.update" | "product.content.update";
+  action: "product.seo.update" | "product.content.update" | "product.details.update";
   /** Validated by lib/page-content: only the keys to change. */
   changes: Changes;
   actor: AuditActor;

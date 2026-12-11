@@ -7,7 +7,7 @@ These are the info and policy pages for the 10 Dec 2026 launch. The owner can ch
 **How they are used (#757, lead decision 3 Dec 2026):** at launch the storefront renders these files directly at their URLs (EN and `/bn`); Payload (#574) takes over after launch. Files are named `<slug>.<locale>.md`, so they also load into Payload unchanged. The slugs are fixed (product-owner decision, 3 Dec 2026) and the footer links to them.
 
 - A client folder without a file for a page has no such page: its footer / checkout link is hidden and the URL is 404. A missing `.bn.md` sends `/bn/<slug>` to the English page (301).
-- `status: approved` pages are indexable and listed in `/sitemaps/pages.xml`. A `status: draft` page is `noindex` and stays out of the sitemap: use it for a new page until its text is approved.
+- `status: approved` pages are indexable and listed in `/sitemaps/pages.xml`. A page with any other status is `noindex` and stays out of the sitemap: `status: draft` for a new page until its text is approved, `status: placeholder` for standard text seeded for a client who has yet to supply their own (issue 818).
 - The files are read at build time: a text change needs a new storefront build.
 - A line whose placeholder has no value in admin settings yet is left out of the page.
 

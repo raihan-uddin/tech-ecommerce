@@ -232,3 +232,59 @@ describe("category content patch", () => {
     expect(bad("category_content", { bottom_heading: "About" })).toContain("bottom_heading");
   });
 });
+
+describe("product details patch (issue 297)", () => {
+  it("model, MPN, warranty months, features, key specs and the photo flag", () => {
+    expect(
+      ok("product_details", {
+        model_number: "  DS-2CD1043G0-I ",
+        mpn: "",
+        warranty: 24,
+        features: [" Night\nvision ", "IP67"],
+        key_specs: { Resolution: " 4MP ", "Lens (mm)": "2.8" },
+        needs_photo: false,
+      }),
+    ).toEqual({
+      model_number: "DS-2CD1043G0-I",
+      mpn: "",
+      warranty: 24,
+      features: ["Night vision", "IP67"],
+      key_specs: { Resolution: "4MP", "Lens (mm)": "2.8" },
+      needs_photo: false,
+    });
+    expect(ok("product_details", { warranty: "", key_specs: {}, features: [] })).toEqual({
+      warranty: "",
+      key_specs: {},
+      features: [],
+    });
+  });
+
+  it("refuses what the product page would not print", () => {
+    for (const warranty of [0, -1, 1.5, CONTENT_LIMITS.warranty_months + 1, "12", "1 year"]) {
+      expect(bad("product_details", { warranty })).toContain("warranty");
+    }
+    for (const key_specs of [
+      { Resolution: "" },
+      { Resolution: 4 },
+      { "": "4MP" },
+      { " Resolution": "4MP" },
+      { "Lens: mm": "2.8" },
+      { "<b>Lens</b>": "2.8" },
+      { Lens: "<b>2.8</b>" },
+      { ["x".repeat(CONTENT_LIMITS.spec_label + 1)]: "1" },
+      Object.fromEntries(
+        Array.from({ length: CONTENT_LIMITS.key_specs + 1 }, (_, i) => [`Spec ${i}`, "1"]),
+      ),
+      ["Resolution"],
+    ]) {
+      expect(bad("product_details", { key_specs })).toContain("key_specs");
+    }
+    expect(
+      bad("product_details", { model_number: "x".repeat(CONTENT_LIMITS.model + 1) }),
+    ).toContain("model_number");
+    expect(bad("product_details", { features: ["<i>x</i>"] })).toContain("plain text");
+    expect(bad("product_details", { needs_photo: "false" })).toContain("needs_photo");
+    expect(bad("product_details", { featured: true })).toContain("featured");
+    expect(bad("product_details", {})).toContain("at least one");
+  });
+});

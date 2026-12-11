@@ -39,6 +39,10 @@ export const CONTENT_LIMITS = {
   summary: 600,
   compare_with: COMPARE_LIMIT,
   bought_with: BOUGHT_WITH_LIMIT,
+  model: 120,
+  warranty_months: 120,
+  key_specs: 30,
+  spec_label: 60,
 } as const;
 
 const L = CONTENT_LIMITS;
@@ -56,6 +60,8 @@ export const CONTENT_MESSAGES = {
   both: "write both, or leave both empty",
   together: "send the heading and the text together",
   question: "write the question",
+  spec_label: "a spec name of at most 60 characters, without a colon, < or > in it",
+  key_specs: "too many specs",
 } as const;
 const M = CONTENT_MESSAGES;
 
@@ -130,6 +136,35 @@ export const productContentSchema = z
   .refine(someKey, M.some_key);
 export type ProductContent = z.infer<typeof productContentSchema>;
 
+/**
+ * The product facts the product page prints besides the typed specifications (issue 297): model
+ * number and MPN, warranty in whole months, the key features list, the display-only `key_specs`
+ * rows (spec name -> value) and `needs_photo` (true = the shop shows its "no photo yet" picture
+ * instead of the product's photo). `warranty: ""` and `key_specs: {}` clear the key.
+ */
+export const productDetailsSchema = z
+  .strictObject({
+    model_number: line(L.model).optional(),
+    mpn: line(L.model).optional(),
+    warranty: z.union([z.literal(""), z.number().int().min(1).max(L.warranty_months)]).optional(),
+    features: list.optional(),
+    key_specs: z
+      .record(z.string(), item(L.list_item))
+      .superRefine((specs, ctx) => {
+        const names = Object.keys(specs);
+        if (names.length > L.key_specs) ctx.addIssue({ code: "custom", message: M.key_specs });
+        for (const k of names) {
+          if (!k || k.length > L.spec_label || k !== k.trim() || /[:\n<>]/.test(k)) {
+            ctx.addIssue({ code: "custom", path: [k], message: M.spec_label });
+          }
+        }
+      })
+      .optional(),
+    needs_photo: z.boolean().optional(),
+  })
+  .refine(someKey, M.some_key);
+export type ProductDetails = z.infer<typeof productDetailsSchema>;
+
 const LANGS = ["en", "bn"] as const;
 
 /**
@@ -200,6 +235,7 @@ export type CategoryContent = z.infer<typeof categoryContentSchema>;
 const SCHEMAS = {
   product_seo: productSeoSchema,
   product_content: productContentSchema,
+  product_details: productDetailsSchema,
   category_content: categoryContentSchema,
 } as const;
 export type ContentKind = keyof typeof SCHEMAS;

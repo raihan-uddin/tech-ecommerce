@@ -3,7 +3,7 @@
   "id": "arvex",
   "displayName": "Arvex",
   "legalName": "Arvex Technologies",
-  "domains": ["arvextech.com"],
+  "domains": ["arvexit.com"],
   "locales": ["en", "bn"],
   "defaultLocale": "en",
   "currency": "BDT",
@@ -13,7 +13,7 @@
     "logo": "A"
   },
   "features": {
-    "installation": false,
+    "installation": true,
     "packageBuilder": false,
     "onlinePayments": false,
     "courierApi": false,

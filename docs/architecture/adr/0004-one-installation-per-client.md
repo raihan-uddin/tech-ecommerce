@@ -53,7 +53,7 @@ clients/<id>/
 - CI builds both clients on every PR (#12). "Update all clients" = deploy the same release tag to each installation, one by one, staging first (#16).
 
 ### 5. Client-specific behaviour is a flag, never a branch
-Example: TMEBD installs, Arvex supplies only. That is `flags.installation` (#355) plus wording keys, not `if (client === 'arvex')`. Arvex dealer mode later = `flags.dealerMode` plus Medusa customer groups and price lists. A CI grep fails the build if a client id appears in code outside `clients/`.
+Example: a client that supplies only (no installation) is `flags.installation` (#355) plus wording keys, not `if (client === 'arvex')`. Arvex dealer mode later = `flags.dealerMode` plus Medusa customer groups and price lists. A CI grep fails the build if a client id appears in code outside `clients/`.
 
 ## Consequences
 - Isolation is strong and simple: a bug or breach in one installation cannot read another's data (#128 tests prove it).

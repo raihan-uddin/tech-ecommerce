@@ -228,6 +228,7 @@ export const SELF_AUDITED = [
   "/admin/products/:id/attributes",
   "/admin/categories/:id/attributes", // category.attributes.update in its workflow (#969, #1082)
   "/admin/products/:id/content",
+  "/admin/products/:id/details",
   "/admin/products/:id/seo",
   "/admin/categories/:id/content",
   "/admin/variants/:id/pricing",

@@ -1,10 +1,28 @@
 import { expect, test } from "@playwright/test";
 import { jsonLdProblems } from "../../apps/storefront/test/jsonld-rules.ts";
-import { axeViolations, expectNoPlaceholders } from "./helpers.ts";
+import {
+  axeViolations,
+  clientFaq,
+  clientPage,
+  expectNoPlaceholders,
+  pageIndexable,
+  plainText,
+} from "./helpers.ts";
 
 // Help Center, FAQ and the Contact form (#527, #249, #248). The contact form posts to the mock
 // Store API (E2E_MOCK=1), which fails for names starting "fail".
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+// The questions are the client's own words (clients/<id>/content/faq.<locale>.md): the refund
+// question, one that does not mention refunds, and the one whose answer is the delivery charge.
+// Both language files keep the same questions in the same order.
+const faq = clientFaq();
+const refundAt = faq.findIndex((q) => /refund/i.test(q.question));
+const refund = faq[refundAt]!;
+const unrelated = faq.find((q) => !/refund/i.test(q.question + q.answer))!;
+const charge = faq.find((q) => q.answer.includes("{{delivery.insideDhaka}}"))!;
+/** The answer's opening words, up to its first emphasis, link or setting. */
+const opening = (answer: string) => plainText(answer.split(/\*\*|\[|\{\{/)[0]!);
 
 test("help center links to the info pages and the FAQ", async ({ page, isMobile }) => {
   await page.goto("/help");
@@ -27,8 +45,8 @@ test("help center links to the info pages and the FAQ", async ({ page, isMobile 
   await main.getByRole("searchbox", { name: "Search help" }).fill("refunds");
   await main.getByRole("searchbox", { name: "Search help" }).press("Enter");
   await expect(page).toHaveURL(/[?&]q=refunds/);
-  await expect(main.getByText("Do you give refunds?", { exact: true })).toBeVisible();
-  await expect(main.getByText("How long does delivery take?", { exact: true })).toHaveCount(0);
+  await expect(main.getByText(refund.question, { exact: true })).toBeVisible();
+  await expect(main.getByText(unrelated.question, { exact: true })).toHaveCount(0);
   await expectNoPlaceholders(page);
 });
 
@@ -72,23 +90,24 @@ test("faq: accordion opens from the keyboard, all answers are in the HTML, charg
   page,
 }) => {
   await page.goto("/faq");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Frequently asked questions");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(clientPage("faq").title);
   const details = page.locator("main details", {
-    has: page.getByText("Do you give refunds?", { exact: true }),
+    has: page.getByText(refund.question, { exact: true }),
   });
   const summary = details.locator("summary");
   await expect(details).not.toHaveAttribute("open", "");
   // The answer is in the DOM before the item is opened.
-  expect(await page.content()).toContain("we do not give refunds");
+  expect(await details.textContent()).toContain(opening(refund.answer));
   await summary.focus();
   await page.keyboard.press("Enter");
   await expect(details).toHaveAttribute("open", "");
-  await expect(details).toContainText("case by case");
+  await expect(details.getByText(opening(refund.answer), { exact: false })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(details).not.toHaveAttribute("open", "");
-  // Delivery charges come from admin settings (the mock has them), never from the text.
-  const cost = page.locator("main details", { hasText: "How much does delivery cost?" });
-  await expect(cost).toContainText("outside Dhaka");
+  // Delivery charges come from admin settings (the mock has ৳60 and ৳120), never from the text.
+  const cost = page.locator("main details", { hasText: charge.question });
+  await expect(cost).toContainText("৳60");
+  await expect(cost).toContainText("৳120");
   await expectNoPlaceholders(page);
 });
 
@@ -109,20 +128,25 @@ test("faq and help in Bangla, with axe clean pages", async ({ page }) => {
   }
   await page.goto("/bn/faq");
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("সাধারণ জিজ্ঞাসা");
-  await expect(page.getByText("আপনারা কি রিফান্ড দেন?")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(clientPage("faq", "bn").title);
+  await expect(page.getByText(clientFaq("bn")[refundAt]!.question)).toBeVisible();
 });
 
-test("sitemap and footer list help and faq, and the pages are indexable", async ({
+test("the footer links help and faq; the sitemaps list them once their text is approved", async ({
   page,
   request,
 }) => {
+  // Approved text is indexable and listed; a draft or placeholder page is noindex and left out.
   const pagesXml = await (await request.get("/sitemaps/pages.xml")).text();
-  for (const p of ["/help", "/faq"]) expect(pagesXml).toContain(`${p}</loc>`);
   const bnXml = await (await request.get("/sitemaps/bn.xml")).text();
-  for (const p of ["/bn/help", "/bn/faq"]) expect(bnXml).toContain(`${p}</loc>`);
+  for (const slug of ["help", "faq"]) {
+    expect(pagesXml.includes(`/${slug}</loc>`), slug).toBe(pageIndexable(slug));
+    expect(bnXml.includes(`/bn/${slug}</loc>`), `bn ${slug}`).toBe(pageIndexable(slug, "bn"));
+  }
   await page.goto("/faq");
-  expect(await page.locator('meta[name="robots"]').count()).toBe(0);
+  await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(
+    pageIndexable("faq") ? 0 : 1,
+  );
   await expect(page.locator("footer").getByRole("link", { name: "FAQ" })).toHaveAttribute(
     "href",
     "/faq",
