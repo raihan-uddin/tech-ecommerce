@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ButtonLink, cx } from "@technova/ui";
 import { IconHeadset, IconPhone, IconShield } from "@technova/ui/icons";
 import type { ProductContent } from "../../lib/catalog/product-content.ts";
@@ -29,7 +30,7 @@ export function AtAGlance({
     <section
       aria-label={title}
       className={cx(
-        "flex flex-col gap-1.5 rounded-card-phone bg-brand-primary-soft p-3.5 md:gap-2 md:rounded-card md:p-6",
+        "flex flex-col gap-1.5 rounded-card-phone bg-brand-primary-soft p-3.5 md:gap-2 md:rounded-2xl md:p-6",
         className,
       )}
     >
@@ -148,7 +149,7 @@ export function OurTake({
     <section
       aria-labelledby="our-take"
       className={cx(
-        "flex flex-col gap-3 rounded-card-phone border border-line-default bg-surface-card p-3.5 md:gap-4 md:rounded-card md:p-7",
+        "flex flex-col gap-2 rounded-card-phone border border-line-default bg-surface-card p-3.5 md:gap-4 md:rounded-2xl md:p-7",
         className,
       )}
     >
@@ -226,20 +227,23 @@ export function WarrantyCard({ text }: { text: string }) {
 }
 
 /**
- * Need help choosing? (198:3877). Figma's button opens a chat; the shop has no live chat, so the
- * card calls the hotline from business settings, and the caller renders it only with a hotline.
+ * Need help choosing? (198:3877). "Chat Now" opens WhatsApp when business settings have a
+ * number; without one the card calls the hotline instead. The caller renders it only when the
+ * shop has one of the two (lib/catalog/product-content.ts `helpContact`).
  */
 export function HelpCard({
   title,
   text,
+  chat,
   call,
-  hotline,
   showroom,
 }: {
   title: string;
-  text: string;
-  call: string;
-  hotline: string;
+  text: ReactNode;
+  /** WhatsApp link; `hint` is read after the label (where the link goes, new tab). */
+  chat?: { href: string; label: string; hint: string };
+  /** Used when there is no chat. */
+  call?: { hotline: string; label: string };
   showroom?: { href: string; label: string };
 }) {
   return (
@@ -252,15 +256,28 @@ export function HelpCard({
         {title}
       </h2>
       <p className="text-body text-fg-inverse-muted">{text}</p>
-      <ButtonLink
-        href={`tel:${hotline.replace(/[^\d+]/g, "")}`}
-        variant="accent"
-        icon={<IconPhone size={18} />}
-        // 44 px for real, not a widened hit area: the showroom link sits right below.
-        className="min-h-11"
-      >
-        {call}
-      </ButtonLink>
+      {/* 44 px for real, not a widened hit area: the showroom link sits right below. */}
+      {chat ? (
+        <ButtonLink
+          href={chat.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          variant="accent"
+          className="min-h-11"
+        >
+          {chat.label}
+          <span className="sr-only"> ({chat.hint})</span>
+        </ButtonLink>
+      ) : call ? (
+        <ButtonLink
+          href={`tel:${call.hotline.replace(/[^\d+]/g, "")}`}
+          variant="accent"
+          icon={<IconPhone size={18} />}
+          className="min-h-11"
+        >
+          {call.label}
+        </ButtonLink>
+      ) : null}
       {showroom ? (
         <a
           href={showroom.href}
