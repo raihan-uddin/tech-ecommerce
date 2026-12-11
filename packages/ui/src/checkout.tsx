@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { cx } from "./cx.ts";
 import { Input, type InputProps } from "./forms.tsx";
 import { formatPrice } from "./format.ts";
+import { IconX } from "./icons/generated.tsx";
 
 export type PhoneInputProps = Omit<InputProps, "type" | "inputMode" | "prefix"> & {
   /** Bangladesh dial prefix inside the field (auth). Checkout leaves this off. */
@@ -196,7 +197,8 @@ export function PaymentMethodGroup({
       className="min-w-0 md:max-lg:flex md:max-lg:basis-0 md:max-lg:flex-col"
       style={{ flexGrow: options.length }}
     >
-      <legend className="mb-2.5 text-body-sm font-bold text-fg-secondary lg:text-body lg:text-fg-primary">
+      {/* TT-04 draws no group names: on tablet the legend stays for screen readers only. */}
+      <legend className="mb-2.5 text-body-sm font-bold text-fg-secondary md:max-lg:sr-only lg:text-body lg:text-fg-primary">
         {legend}
         {hint ? (
           <span className="ml-2 text-caption font-normal text-fg-muted max-lg:hidden">
@@ -247,6 +249,44 @@ export function PaymentMethodGroup({
         ))}
       </div>
     </fieldset>
+  );
+}
+
+export interface PaymentFailedCardProps {
+  /** e.g. "Payment failed" / "পেমেন্ট ব্যর্থ হয়েছে". */
+  title: ReactNode;
+  /** What happened and what the shopper can do. */
+  children: ReactNode;
+  /** The buttons, most wanted first (retry, then change method). */
+  actions: ReactNode;
+}
+
+/**
+ * The card a refused or cancelled gateway payment comes back to (F-19 252:45935). The title and
+ * text are announced as an alert; the buttons stay outside it. Server component.
+ */
+export function PaymentFailedCard({ title, children, actions }: PaymentFailedCardProps) {
+  const id = useId();
+  return (
+    <section
+      aria-labelledby={id}
+      className="mx-auto flex w-full max-w-90 flex-col items-center gap-3 rounded-2xl bg-surface-card p-6 shadow-overlay"
+    >
+      {/* 58 px disc as in Figma; its 30 px cross is drawn at 28, the nearest icon size. */}
+      <span
+        aria-hidden
+        className="flex size-14.5 shrink-0 items-center justify-center rounded-full bg-status-danger text-status-on-danger"
+      >
+        <IconX size={28} />
+      </span>
+      <div role="alert" className="flex flex-col items-center gap-3 self-stretch text-center">
+        <h2 id={id} className="text-h2 text-fg-primary">
+          {title}
+        </h2>
+        <p className="text-body text-fg-secondary">{children}</p>
+      </div>
+      <div className="flex flex-col gap-3 self-stretch">{actions}</div>
+    </section>
   );
 }
 

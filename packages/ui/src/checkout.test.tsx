@@ -5,7 +5,13 @@ import { userEvent } from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { normalizeBdMobile, isValidBdMobile, toLatinDigits } from "./phone.ts";
 import { BD_DIVISIONS, districtsOf } from "./data/bd-geo.ts";
-import { PaymentMethodGroup, PhoneInput, RadioCardGroup, OrderSummary } from "./checkout.tsx";
+import {
+  PaymentFailedCard,
+  PaymentMethodGroup,
+  PhoneInput,
+  RadioCardGroup,
+  OrderSummary,
+} from "./checkout.tsx";
 import { AddressFields } from "./AddressFields.tsx";
 import { axeViolations } from "../test/axe.ts";
 
@@ -192,6 +198,45 @@ describe("PaymentMethodGroup", () => {
     expect(screen.getByRole("radio", { name: "Nagad" })).toBeChecked();
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("keeps every group name for screen readers where tablets hide it (TT-04)", () => {
+    render(<Step />);
+    for (const name of ["Pay later", "Mobile wallets"]) {
+      expect(screen.getByText(name, { selector: "legend" }).className).toContain(
+        "md:max-lg:sr-only",
+      );
+    }
+  });
+});
+
+describe("PaymentFailedCard", () => {
+  it("is a named region: the title and text are an alert, the actions are not", async () => {
+    const { container } = render(
+      <main>
+        <h1>Checkout</h1>
+        <PaymentFailedCard
+          title="Payment failed"
+          actions={
+            <>
+              <button type="submit">Retry Payment</button>
+              <a href="#step-3">Change Payment Method</a>
+            </>
+          }
+        >
+          Your cart is saved.
+        </PaymentFailedCard>
+      </main>,
+    );
+    const card = screen.getByRole("region", { name: "Payment failed" });
+    const alert = within(card).getByRole("alert");
+    expect(alert).toHaveTextContent("Payment failed");
+    expect(alert).toHaveTextContent("Your cart is saved.");
+    expect(within(alert).queryByRole("button")).toBeNull();
+    expect(within(card).getByRole("heading", { level: 2, name: "Payment failed" })).toBeVisible();
+    expect(within(card).getByRole("button", { name: "Retry Payment" })).toBeVisible();
+    expect(within(card).getByRole("link", { name: "Change Payment Method" })).toBeVisible();
     expect(await axeViolations(container)).toEqual([]);
   });
 });
