@@ -142,6 +142,7 @@ describe("toCartView", () => {
       id: "cart_1",
       count: 3,
       subtotal: 5600,
+      discount: 0,
       shipping: 60,
       total: 5660,
       items: [
@@ -199,6 +200,36 @@ describe("toCartView", () => {
     expect(view.count).toBe(2);
     expect(view.subtotal).toBe(4700);
     expect(view.total).toBe(4760);
+  });
+
+  it("a coupon: the code, what it took off, and the subtotal after it (issue 912)", () => {
+    const view = toCartView({
+      id: "cart_4",
+      items: [line({ original_total: 4700, total: 4230 })],
+      item_total: 4230,
+      item_discount_total: 470,
+      discount_total: 470,
+      total: 4230,
+      shipping_methods: [],
+      promotions: [
+        { id: "p_auto", code: "AUTO5", is_automatic: true },
+        { id: "p_1", code: "SAVE10", is_automatic: false },
+      ],
+    } as unknown as HttpTypes.StoreCart);
+    expect(view).toMatchObject({ subtotal: 4230, discount: 470, coupon: "SAVE10", total: 4230 });
+    // The line shows its price before the coupon; the discount is a line of the summary.
+    expect(view.items[0]!.total).toBe(4700);
+    // An automatic promotion is a discount, not a coupon the shopper can remove.
+    const auto = toCartView({
+      id: "cart_5",
+      items: [line({ total: 4465 })],
+      item_total: 4465,
+      item_discount_total: 235,
+      total: 4465,
+      promotions: [{ id: "p_auto", code: "AUTO5", is_automatic: true }],
+    } as unknown as HttpTypes.StoreCart);
+    expect(auto.discount).toBe(235);
+    expect(auto).not.toHaveProperty("coupon");
   });
 
   it("an empty cart", () => {

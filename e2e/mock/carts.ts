@@ -11,7 +11,9 @@
 //   first, with `fulfillment_status`; GET /store/orders/:id is open to whoever has the id (core);
 // - GET /store/orders/:id/tracking (#624) answers only for the customer's own order (404 for
 //   anyone else) with {id, display_id, status, fulfilment, delivered_at, shipments};
-// - customers see only the public metadata keys (`courier`, `pickup_ready.at`, #624).
+// - customers see only the public metadata keys (`courier`, `pickup_ready.at`, #624);
+// - coupons (issue 912): POST / DELETE /store/carts/:id/coupon with the backend's answers, for
+//   the codes in COUPONS; one coupon per cart; a cart that falls under a code's minimum loses it.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { customerFor } from "./auth.ts";
 import { products, region, saleUnitOf, storefront, type SaleUnit } from "./fixtures.ts";
@@ -44,7 +46,25 @@ type Cart = {
    * delivery at the method's percent. Any cart change drops it; a COD or showroom session too.
    */
   fee?: { amount: number; percent: number; code: string };
+  /** The coupon code on the cart (issue 912), a key of COUPONS. */
+  coupon?: string;
 };
+
+/** The mock shop's coupon codes: percent or fixed taka off the items. */
+const COUPONS: Record<
+  string,
+  { percent?: number; fixed?: number; minimum?: number; expired?: true }
+> = {
+  SAVE10: { percent: 10 },
+  BIG500: { fixed: 500, minimum: 5000 },
+  OLD10: { percent: 10, expired: true },
+};
+const couponProblem = (code: string, message: string, minimum?: number) => ({
+  type: "invalid_data",
+  code,
+  message,
+  ...(minimum !== undefined && { minimum }),
+});
 type Shipment = {
   courier: string | null;
   tracking_number: string | null;
@@ -276,17 +296,26 @@ function serialize(c: Cart) {
       unit_price: unit,
       quantity: l.quantity,
       subtotal: unit * l.quantity,
+      original_total: unit * l.quantity,
       total: unit * l.quantity,
     };
   });
+  // Like Medusa: a coupon whose minimum the items no longer reach is off the cart.
+  const full = items.reduce((s, i) => s + i.original_total, 0);
+  const coupon = c.coupon ? COUPONS[c.coupon] : undefined;
+  if (coupon?.minimum && full < coupon.minimum) c.coupon = undefined;
+  const item_discount_total =
+    c.coupon && coupon
+      ? Math.min(full, coupon.fixed ?? Math.round((full * (coupon.percent ?? 0)) / 100))
+      : 0;
+  // Like Medusa: a line's `total` is after its share of the discount, `original_total` before.
+  for (const i of items) {
+    i.total -= full ? Math.round((item_discount_total * i.original_total) / full) : 0;
+  }
   const option = shippingOptions.find((o) => o.id === c.shipping_option_id);
-  // Free delivery is decided on the products, before the payment fee (issue 494).
-  const shipping_total = option
-    ? feeFor(
-        option,
-        items.reduce((s, i) => s + i.total, 0),
-      )
-    : 0;
+  // Free delivery is decided on the products after the coupon (issue 912), before the payment
+  // fee (issue 494).
+  const shipping_total = option ? feeFor(option, full - item_discount_total) : 0;
   const feeLine = c.fee
     ? [
         {
@@ -304,7 +333,7 @@ function serialize(c: Cart) {
         },
       ]
     : [];
-  const item_total = items.reduce((s, i) => s + i.total, 0) + (c.fee?.amount ?? 0);
+  const item_total = full - item_discount_total + (c.fee?.amount ?? 0);
   return {
     id: c.id,
     region_id: region.id,
@@ -340,11 +369,14 @@ function serialize(c: Cart) {
             : [],
         }
       : null,
+    promotions: c.coupon ? [{ id: `promo_${c.coupon}`, code: c.coupon, is_automatic: false }] : [],
     item_total,
+    original_item_total: full + (c.fee?.amount ?? 0),
     subtotal: item_total,
     shipping_total,
     tax_total: 0,
-    discount_total: 0,
+    item_discount_total,
+    discount_total: item_discount_total,
     total: item_total + shipping_total,
     completed_at: c.completed_order_id ? new Date().toISOString() : null,
   };
@@ -589,7 +621,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
   }
 
   const m =
-    /^\/store\/carts\/([^/]+)(?:\/(line-items|shipping-methods|payment-methods|complete|customer)(?:\/([^/]+))?)?$/.exec(
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|shipping-methods|payment-methods|complete|customer|coupon)(?:\/([^/]+))?)?$/.exec(
       path,
     );
   if (!m) return false;
@@ -646,6 +678,30 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       json(res, 200, { id: lineId, object: "line-item", deleted: true, parent: serialize(c) }),
       true
     );
+  }
+
+  if (sub === "coupon" && method === "POST") {
+    return run((body) => {
+      const typed = String(body.code ?? "").trim();
+      const code = COUPONS[typed] ? typed : typed.toUpperCase();
+      const coupon = COUPONS[code];
+      if (!coupon) return json(res, 400, couponProblem("coupon_invalid", "Not valid."));
+      if (coupon.expired) return json(res, 400, couponProblem("coupon_expired", "Expired."));
+      if (c.coupon && c.coupon !== code) {
+        return json(res, 400, couponProblem("coupon_already_applied", "Remove it first."));
+      }
+      if (coupon.minimum && productsTotal(c) < coupon.minimum) {
+        return json(res, 400, couponProblem("coupon_min_spend", "Below.", coupon.minimum));
+      }
+      c.coupon = code;
+      c.fee = undefined;
+      json(res, 200, { coupon: { code } });
+    });
+  }
+  if (sub === "coupon" && method === "DELETE") {
+    c.coupon = undefined;
+    c.fee = undefined;
+    return (json(res, 200, { coupon: null }), true);
   }
 
   if (sub === "shipping-methods" && method === "POST") {
@@ -748,6 +804,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
         metadata: cart.metadata,
         item_total: cart.item_total,
         shipping_total: cart.shipping_total,
+        discount_total: cart.discount_total,
         total: cart.total,
         payment_collections: [
           {

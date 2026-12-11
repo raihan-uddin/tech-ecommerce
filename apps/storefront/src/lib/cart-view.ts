@@ -31,8 +31,12 @@ export interface CartView {
   id: string;
   /** Units, not lines: "Your cart (4)" counts 2 × camera as 2. */
   count: number;
-  /** Items only (VAT included), before delivery. */
+  /** Items only (VAT included), after any discount, before delivery. */
   subtotal: number;
+  /** What promotions took off the items (issue 912); 0 when none. `subtotal` is after it. */
+  discount: number;
+  /** The coupon code on the cart (a promotion the shopper typed), if any. */
+  coupon?: string;
   /** Delivery fee; null until a delivery method is chosen. */
   shipping: number | null;
   total: number;
@@ -115,7 +119,8 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
       ...(i.thumbnail ? { thumbnail: i.thumbnail } : {}),
       unitPrice: i.unit_price,
       quantity: i.quantity,
-      total: i.total ?? i.unit_price * i.quantity,
+      // Before any coupon (issue 912): the discount is its own line under the subtotal.
+      total: i.original_total ?? i.total ?? i.unit_price * i.quantity,
       ...(rule.perMetre ? { perMetre: true as const } : {}),
       ...(rule.min > 1 ? { minQuantity: rule.min } : {}),
       ...(rule.step > 1 ? { quantityStep: rule.step } : {}),
@@ -125,10 +130,14 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
     typeof cart.item_total === "number"
       ? cart.item_total - fee
       : items.reduce((s, i) => s + i.total, 0);
+  const coupon = cart.promotions?.find((p) => p.code && !p.is_automatic)?.code;
   return {
     id: cart.id,
     count: items.reduce((n, i) => n + i.quantity, 0),
     subtotal,
+    // In Medusa's default cart fields, but not in the SDK's `StoreCart` type.
+    discount: (cart as { item_discount_total?: number | null }).item_discount_total ?? 0,
+    ...(coupon ? { coupon } : {}),
     shipping: cart.shipping_methods?.length ? (cart.shipping_total ?? 0) : null,
     total: typeof cart.total === "number" ? cart.total - fee : subtotal,
     items,
