@@ -1,4 +1,4 @@
-import { Alert, Breadcrumb } from "@technova/ui";
+import { Breadcrumb } from "@technova/ui";
 import { IconLock, IconUser } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -25,6 +25,7 @@ import {
   checkoutHelp,
   DELIVERY_DHAKA,
   DELIVERY_OUTSIDE,
+  failedCheckoutDefaults,
   gatewayPayment,
 } from "../../../../lib/checkout.ts";
 import {
@@ -151,12 +152,6 @@ export default async function CheckoutPage({ params }: Props) {
             </a>
           </div>
         ) : null}
-        {/* Back from a gateway that said no (F-19 252:45935): no order, the cart is kept. */}
-        {failed ? (
-          <Alert variant="error" title={t("payFailedTitle")} live>
-            {t("payFailed")}
-          </Alert>
-        ) : null}
         <CheckoutForm
           locale={locale}
           items={cart.items}
@@ -170,7 +165,20 @@ export default async function CheckoutPage({ params }: Props) {
             delivery: paymentOptions(payment.by_shipping.delivery),
             pickup: paymentOptions(payment.by_shipping.pickup),
           }}
-          defaults={account.defaults}
+          paymentFailed={failed}
+          // After a refused payment what the shopper typed for this cart comes first (it is
+          // read before the failed session goes); a guest has nothing else.
+          defaults={
+            failed
+              ? {
+                  name: "",
+                  phone: "",
+                  email: "",
+                  ...account.defaults,
+                  ...failedCheckoutDefaults(loaded, choices),
+                }
+              : account.defaults
+          }
           vatNote={vat ? tCommon(vat.key, { rate: vat.rate }) : undefined}
           legalPages={{
             terms: hasContentPage("terms", locale),

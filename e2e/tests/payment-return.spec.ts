@@ -169,14 +169,35 @@ async function toGateway(page: Page, isMobile: boolean, provider: Provider = "ss
   return { gateway, orders, phone };
 }
 
-const fillCheckout = async (page: Page, phone: string) => {
-  await page.getByLabel("Full name").fill("Rahim Ahmed");
-  await page.getByLabel("Mobile number").fill(phone);
-  await page.getByRole("radio", { name: /Home delivery/ }).check();
-  await page.getByLabel("Division").selectOption("dhaka");
-  await page.getByLabel("District").selectOption("dhaka");
-  await page.getByLabel("Upazila / Thana").fill("Mirpur");
-  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
+/** The F-19 card (252:45935) a refused payment comes back to, with its two actions. */
+const failedCard = async (page: Page) => {
+  const card = page.getByRole("region", { name: "Payment failed" });
+  await expect(card.getByRole("alert")).toContainText(
+    "Your cart is saved and no order was placed. Retry or choose another payment method.",
+  );
+  await expect(card.getByRole("button", { name: "Retry Payment" })).toBeVisible();
+  await expect(card.getByRole("link", { name: "Change Payment Method" })).toBeVisible();
+  return card;
+};
+
+/**
+ * What `toGateway` typed is back in the form without typing it again (issue 1115). Phones show
+ * it as the "Deliver to" card, like a saved address; "Change" opens the same filled-in fields.
+ */
+const expectPrefilled = async (page: Page, phone: string, isMobile: boolean) => {
+  await expect(page.getByRole("radio", { name: /Home delivery/ })).toBeChecked();
+  if (isMobile) {
+    const card = page.getByTestId("deliver-to-card");
+    await expect(card).toContainText(`Rahim Ahmed · ${phone}`);
+    await expect(card).toContainText("House 12, Road 4, Section 10, Mirpur, Dhaka");
+    await card.getByRole("button", { name: "Change" }).click();
+  }
+  await expect(page.getByLabel("Full name")).toHaveValue("Rahim Ahmed");
+  await expect(page.getByLabel("Mobile number")).toHaveValue(phone);
+  await expect(page.getByLabel("Division")).toHaveValue("dhaka");
+  await expect(page.getByLabel("District")).toHaveValue("dhaka");
+  await expect(page.getByLabel("Upazila / Thana")).toHaveValue("Mirpur");
+  await expect(page.getByLabel("Full address")).toHaveValue("House 12, Road 4, Section 10");
 };
 
 for (const provider of Object.keys(PROVIDERS) as Provider[]) {
@@ -204,18 +225,24 @@ for (const provider of Object.keys(PROVIDERS) as Provider[]) {
       await gateway("failed");
       await page.getByText(outcome, { exact: true }).click();
 
-      // Checkout again, not a dead end: the message, the cart and every method.
+      // Checkout again, not a dead end: the card, the cart, the shopper's details and every
+      // method, with the refused one still chosen.
       await expect(page).toHaveURL(/\/checkout$/);
-      const notice = page.getByRole("alert").filter({ hasText: "Payment failed" });
-      await expect(notice).toContainText("no order was placed and your cart is still here");
+      const card = await failedCard(page);
       await expect(page.getByText(/Hikvision/).first()).toBeVisible();
       expect(await orders()).toBe(0);
       expect(await axeViolations(page)).toEqual([]);
-
-      await fillCheckout(page, phone);
       const payment = page.getByRole("group", { name: "Payment Method" });
       await expect(payment.getByRole("radio")).toHaveCount(2);
-      await expect(payment.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
+      await expect(payment.getByRole("radio", { name: PROVIDERS[provider].name })).toBeChecked();
+
+      // "Change Payment Method" goes to the payment step, by keyboard too; nothing is submitted.
+      await card.getByRole("link", { name: "Change Payment Method" }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/\/checkout#step-3$/);
+      await expect(page.getByRole("heading", { name: "Payment Method" })).toBeInViewport();
+      await payment.getByRole("radio", { name: /Cash on Delivery/ }).check();
+      await expectPrefilled(page, phone, isMobile);
       await page.getByLabel(/I agree to the/).check();
       await page.getByRole("button", { name: "Place Order" }).click();
       await expect(page).toHaveURL(/\/order-confirmed$/);
@@ -233,19 +260,61 @@ test("a failed payment can be tried again with the same gateway, in বাংল
   await gateway("failed");
   await page.goto("/bn/checkout/payment/return?status=failure");
   await expect(page).toHaveURL(/\/bn\/checkout$/);
-  await expect(page.getByRole("alert").filter({ hasText: "পেমেন্ট ব্যর্থ হয়েছে" })).toBeVisible();
+  const bn = page.getByRole("region", { name: "পেমেন্ট ব্যর্থ হয়েছে" });
+  await expect(bn.getByRole("alert")).toContainText(
+    "আপনার কার্ট সংরক্ষিত আছে, কোনো অর্ডার করা হয়নি। আবার চেষ্টা করুন অথবা অন্য পেমেন্ট পদ্ধতি বেছে নিন।",
+  );
+  await expect(bn.getByRole("button", { name: "আবার পেমেন্ট করুন" })).toBeVisible();
+  await expect(bn.getByRole("link", { name: "পেমেন্ট পদ্ধতি পরিবর্তন করুন" })).toBeVisible();
 
-  // A second try opens a new payment; paying it places the order once.
+  // "Retry Payment" pays the same way with what the shopper already gave: nothing is typed
+  // again. It is the form's own submit, so the terms are asked for like any order.
   await page.goto("/checkout");
-  await fillCheckout(page, phone);
-  await page.getByRole("radio", { name: /bKash/ }).check();
+  const card = await failedCard(page);
+  await expect(page.getByRole("radio", { name: /bKash/ })).toBeChecked();
+  await card.getByRole("button", { name: "Retry Payment" }).click();
+  await expect(page.getByText("Please accept the terms to place your order.")).toBeVisible();
+  await expect(page).toHaveURL(/\/checkout$/);
+  await expectPrefilled(page, phone, isMobile);
   await page.getByLabel(/I agree to the/).check();
-  await page.getByRole("button", { name: "Place Order" }).click();
+  // A second try opens a new payment; paying it places the order once.
+  await card.getByRole("button", { name: "Retry Payment" }).click();
   await expect(page.getByRole("heading", { name: "Pay here" })).toBeVisible();
   await gateway("paid");
   await page.getByText("Pay", { exact: true }).click();
   await expect(page).toHaveURL(/\/order-confirmed$/);
   await expect(page.getByText("Paid online")).toBeVisible();
+  expect(await orders()).toBe(1);
+});
+
+test("tablet (834): the failed card, the details and the refused method; retry pays", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "sets its own tablet viewport");
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 834, height: 1112 });
+  const { gateway, orders, phone } = await toGateway(page, false, "sslcommerz");
+  await gateway("failed");
+  await page.getByText("Fail", { exact: true }).click();
+  await expect(page).toHaveURL(/\/checkout$/);
+
+  // The card keeps Figma's 360 px and sits in the middle, above the steps.
+  const card = await failedCard(page);
+  const box = (await card.boundingBox())!;
+  expect(box.width).toBe(360);
+  expect(Math.abs(box.x + box.width / 2 - 417)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(834);
+  expect(await axeViolations(page)).toEqual([]);
+
+  await expectPrefilled(page, phone, false);
+  await expect(page.getByRole("radio", { name: PROVIDERS.sslcommerz.name })).toBeChecked();
+  await page.getByLabel(/I agree to the/).check();
+  await card.getByRole("button", { name: "Retry Payment" }).click();
+  await expect(page.getByRole("heading", { name: "Pay here" })).toBeVisible();
+  await gateway("paid");
+  await page.getByText("Pay", { exact: true }).click();
+  await expect(page).toHaveURL(/\/order-confirmed$/);
   expect(await orders()).toBe(1);
 });
 

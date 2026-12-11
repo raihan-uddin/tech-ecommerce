@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { hasFilterPage } from "./helpers.ts";
 
 // Below the category grid (issue 889): SEO text, price table and FAQ. Mock Store API.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
@@ -129,6 +130,10 @@ for (const prefix of ["", "/bn"] as const) {
   });
 
   test(`a brand landing scopes the price table (${prefix || "en"})`, async ({ page }) => {
+    test.skip(
+      !hasFilterPage("cctv-camera", "dahua"),
+      "this client has no curated landing page for this brand (filter-pages.json)",
+    );
     await page.goto(`${prefix}/cctv-camera/dahua`);
     await expect(page.getByTestId("category-bottom")).toHaveCount(0);
     await expect(page.getByTestId("category-faq")).toHaveCount(0);

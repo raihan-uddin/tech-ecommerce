@@ -521,7 +521,17 @@ test("tabs sit in their own card and each panel is a card; phones get chips and 
     l.evaluate((e, name) => getComputedStyle(e).getPropertyValue(name), prop);
   await expect(section.getByRole("tab")).toHaveText(["Specification", "Description", "Warranty"]);
   await expect(active).toHaveAttribute("aria-selected", "true");
-  expect(await style(active, "background-color")).toBe("rgb(23, 105, 224)");
+  // The active tab is filled with the client theme's brand colour, whatever that colour is.
+  const brand = await page.evaluate(() => {
+    const probe = document.createElement("i");
+    probe.style.backgroundColor = "var(--tn-brand-primary)";
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  });
+  expect(brand).toMatch(/^rgb\(\d+, \d+, \d+\)$/);
+  expect(await style(active, "background-color")).toBe(brand);
   expect(await style(active, "color")).toBe("rgb(255, 255, 255)");
   const card = section.getByRole("tabpanel").locator("> div");
   const row = card.locator("tr").first();

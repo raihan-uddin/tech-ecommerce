@@ -1,11 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
-import { axeViolations } from "./helpers.ts";
+import { axeViolations, hasFilterPage } from "./helpers.ts";
 
 // Brand pages /brand/{handle} and the curated, indexable filter landing pages
 // /{category path}/{brand} (technical-seo-spec §2, §5, §6; issues 311 and 704) on the mock Store
 // API (E2E_MOCK=1, Store API fallback: no Meilisearch). The mock has 5 brands across IP cameras
 // and NVRs; the landing pages come from the mock's GET /store/filter-pages. EN and /bn.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
+
+// The landing pages these tests open. A client whose filter-pages.json does not list them has no
+// such pages (they are 404 and nothing links to them), so the landing-page tests skip for it.
+const landing = hasFilterPage("cctv-camera", "dahua") && hasFilterPage("nvr", "hikvision");
+const NO_LANDING = "this client has no curated landing pages for these brands (filter-pages.json)";
 
 const canonical = (page: Page) => page.locator('link[rel="canonical"]');
 const robots = (page: Page) => page.locator('meta[name="robots"]');
@@ -60,8 +65,12 @@ test("brand page: only that brand's products, own title, canonical, JSON-LD, cat
   const stats = main.locator("header dl");
   await expect(stats.locator("dt").nth(0)).toHaveText("8");
   await expect(stats.locator("dd").nth(0)).toHaveText("products");
-  await expect(stats.locator("dt").nth(1)).toHaveText("1");
-  await expect(stats.locator("dd").nth(1)).toHaveText("category");
+  // The category count is the number of the brand's curated category pages (none: no count).
+  await expect(stats.locator("dt")).toHaveCount(landing ? 2 : 1);
+  if (landing) {
+    await expect(stats.locator("dt").nth(1)).toHaveText("1");
+    await expect(stats.locator("dd").nth(1)).toHaveText("category");
+  }
   // M27 has no logo tile. Desktop shows the name when the brand has no logo file.
   const logoTile = main.locator("header div.bg-surface-card");
   if (isMobile) await expect(logoTile).toBeHidden();
@@ -72,10 +81,12 @@ test("brand page: only that brand's products, own title, canonical, JSON-LD, cat
   // The brand's curated category page, and back to a product list of that category only.
   // The caption is "See all"; the accessible name says which list it opens.
   const chips = main.getByRole("navigation", { name: "Shop Dahua by category" });
-  await expect(chips.getByRole("link")).toHaveCount(1);
-  await expect(chips.getByRole("link")).toHaveText(["Dahua CCTV Camera See all"]);
-  await expect(chips.getByRole("link")).toHaveAttribute("href", "/cctv-camera/dahua");
-  await expect(chips.getByRole("link")).toHaveAccessibleName("Dahua CCTV Camera See all");
+  await expect(chips.getByRole("link")).toHaveCount(landing ? 1 : 0);
+  if (landing) {
+    await expect(chips.getByRole("link")).toHaveText(["Dahua CCTV Camera See all"]);
+    await expect(chips.getByRole("link")).toHaveAttribute("href", "/cctv-camera/dahua");
+    await expect(chips.getByRole("link")).toHaveAccessibleName("Dahua CCTV Camera See all");
+  }
 
   // No partner badge, survey claim, or a "best-selling" ranking the catalogue cannot support.
   await expect(main).not.toContainText("Official Partner");
@@ -105,6 +116,7 @@ test("brand page: sort is canonical to the plain URL, in-stock filter is noindex
 test("filter landing page: indexable, self-canonical, own H1 and intro, brand applied", async ({
   page,
 }) => {
+  test.skip(!landing, NO_LANDING);
   await page.goto("/cctv-camera/dahua");
   const main = page.locator("main");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText(
@@ -143,6 +155,7 @@ test("filter landing page: indexable, self-canonical, own H1 and intro, brand ap
 test("filter landing page: sort and paging stay on it; a filter on top is noindex", async ({
   page,
 }) => {
+  test.skip(!landing, NO_LANDING);
   await page.goto("/cctv-camera/dahua?sort=price_asc");
   await expect(canonical(page)).toHaveAttribute("href", /\/cctv-camera\/dahua$/);
   await expect(robots(page)).toHaveCount(0);
@@ -175,6 +188,7 @@ test("only listed combinations exist; the query form of a filter stays noindex",
 });
 
 test("sub-category landing page and /bn", async ({ page }) => {
+  test.skip(!landing, NO_LANDING);
   await page.goto("/recorder/nvr/hikvision");
   const main = page.locator("main");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText(
@@ -270,17 +284,17 @@ test("sitemaps: brands.xml lists EN brand pages; categories.xml lists EN landing
   expect(brands).toEqual(expect.arrayContaining(["/brands", "/brand/dahua"]));
   expect(brands).toHaveLength(6); // /brands plus 5 EN brands with products
   const categories = await paths("/sitemaps/categories.xml");
-  expect(categories).toEqual(
-    expect.arrayContaining([
-      "/cctv-camera",
-      "/cctv-camera/dahua",
-      "/cctv-camera/hikvision",
-      "/cctv-camera/uniview",
-      "/recorder/nvr/hikvision",
-    ]),
-  );
+  expect(categories).toContain("/cctv-camera");
+  // A curated landing page is listed exactly when the client's filter-pages.json has it.
+  for (const [category, brand, path] of [
+    ["cctv-camera", "dahua", "/cctv-camera/dahua"],
+    ["cctv-camera", "hikvision", "/cctv-camera/hikvision"],
+    ["cctv-camera", "uniview", "/cctv-camera/uniview"],
+    ["nvr", "hikvision", "/recorder/nvr/hikvision"],
+  ] as const) {
+    expect(categories.includes(path), path).toBe(hasFilterPage(category, brand));
+  }
   const bn = await paths("/sitemaps/bn.xml");
-  expect(bn).toEqual(
-    expect.arrayContaining(["/bn/brands", "/bn/brand/dahua", "/bn/cctv-camera/dahua"]),
-  );
+  expect(bn).toEqual(expect.arrayContaining(["/bn/brands", "/bn/brand/dahua"]));
+  expect(bn.includes("/bn/cctv-camera/dahua")).toBe(landing);
 });

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { jsonLdProblems } from "../../apps/storefront/test/jsonld-rules.ts";
+import { pageIndexable } from "./helpers.ts";
 
 // Launch SEO spot check (#178, #263, #262, #258): one page per type against the mock Store API.
 // JSON-LD meets the required fields, head tags are unique and self-canonical, hreflang sets are
@@ -80,7 +81,9 @@ test("hreflang is reciprocal and matches the sitemap (home, category, privacy)",
     ),
   );
   const listed = sitemaps.join("\n");
-  for (const path of ["/", "/cctv-camera/ip-camera", "/privacy"]) {
+  // The privacy page takes part once both language versions are approved (a draft has no hreflang).
+  const privacy = pageIndexable("privacy") && pageIndexable("privacy", "bn");
+  for (const path of ["/", "/cctv-camera/ip-camera", ...(privacy ? ["/privacy"] : [])]) {
     await page.goto(path);
     const en = (await head(page)).hreflang;
     await page.goto(path === "/" ? "/bn" : `/bn${path}`);

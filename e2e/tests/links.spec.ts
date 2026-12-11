@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage, expectNoPlaceholders } from "./helpers.ts";
+import { addFromProductPage, clientPage, expectNoPlaceholders, pageIndexable } from "./helpers.ts";
 
 // No dead ends (#757): every link in the header, top bar, mobile menu, bottom bar and footer, and
 // the checkout's terms / privacy links, resolves (EN and /bn, desktop and mobile). Info pages are
@@ -37,24 +37,31 @@ test("account links are shown and lead to sign in (#736)", async ({ page }) => {
   expect(new URL(page.url()).searchParams.get("next")).toBe("/account");
 });
 
-test("info page: heading, canonical, indexable with hreflang, Bangla text at /bn", async ({
+test("info page: heading, canonical, hreflang only when approved, Bangla text at /bn", async ({
   page,
 }) => {
   await page.goto("/terms");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Terms and conditions");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(clientPage("terms").title);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/terms$/);
-  // The e2e client's pages are approved: indexable, with hreflang between the approved versions.
-  // A draft would be noindex with no hreflang set (issue 798).
-  await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
-  await expect(page.locator('link[rel="alternate"][hreflang="bn"]')).toHaveAttribute(
-    "href",
-    /\/bn\/terms$/,
-  );
+  // Approved pages are indexable, with hreflang between the approved versions. A draft or
+  // placeholder page is noindex with no hreflang set (issue 798).
+  const noindex = page.locator('meta[name="robots"][content*="noindex"]');
+  const alternates = page.locator('link[rel="alternate"][hreflang]');
+  if (pageIndexable("terms")) {
+    await expect(noindex).toHaveCount(0);
+    await expect(page.locator('link[rel="alternate"][hreflang="bn"]')).toHaveAttribute(
+      "href",
+      /\/bn\/terms$/,
+    );
+  } else {
+    await expect(noindex).toHaveCount(1);
+    await expect(alternates).toHaveCount(0);
+  }
   // No review note reaches a customer.
   await expect(page.locator("main")).not.toContainText("to confirm");
   await page.goto("/bn/terms");
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("শর্তাবলি");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(clientPage("terms", "bn").title);
   await expectNoPlaceholders(page);
 });
 
