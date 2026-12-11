@@ -1,8 +1,9 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProductCategory, DetailWidgetProps } from "@medusajs/framework/types";
-import { Button, Container, Heading, Text, toast } from "@medusajs/ui";
+import { Button, Container, Heading, Label, Select, Text, toast } from "@medusajs/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import * as iconSet from "@technova/ui/icons";
+import { useEffect, useState, type ComponentType } from "react";
 import { SeoFields, TextField } from "../components/content-fields";
 import { Help, PageHeader } from "../components/notices";
 import {
@@ -26,8 +27,22 @@ const LANGS = [
 
 const L = CONTENT_LIMITS;
 
+/** The shop's icon set by the name the storefront reads: `IconNetworkSwitch` is "network-switch". */
+const ICONS = Object.entries(iconSet)
+  .filter(([key]) => /^Icon[A-Z0-9]/.test(key))
+  .map(([key, Icon]) => ({
+    name: key
+      .slice(4)
+      .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+      .toLowerCase(),
+    Icon: Icon as ComponentType<{ size?: 16 }>,
+  }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+/** Select has no empty value: this one stands for "no icon". */
+const NO_ICON = "none";
+
 /**
- * The category page's text (issue 309): header note, intro, the block and questions under the
+ * The category page's text (issue 309): menu icon and group (issue 1118), header note, intro, the block and questions under the
  * products, and the search overrides. Saved through `POST /admin/categories/:id/content`, which
  * checks every value with the storefront's own read rules and records who changed what. Needs
  * `catalogue.edit`, or `catalogue.edit_content` with `content.publish` (Content & SEO).
@@ -101,6 +116,58 @@ const CategoryContentWidget = ({ data: category }: DetailWidgetProps<AdminProduc
           error={errors.name_bn}
           onChange={(name_bn) => set({ name_bn })}
         />
+      </div>
+
+      <div className="flex flex-col gap-y-3 px-6 py-4">
+        {section(
+          { en: "In the menus", bn: "মেনুতে" },
+          {
+            en: "The icon is shown on category tiles and in the phone menu. The menu group is the column heading this sub-category is listed under in the big menu; leave it empty to list it under “Categories”.",
+            bn: "আইকনটি ক্যাটাগরি টাইল ও ফোনের মেনুতে দেখায়। মেনু গ্রুপ হলো বড় মেনুর সেই কলামের শিরোনাম, যার নিচে এই সাব-ক্যাটাগরি থাকে; ফাঁকা রাখলে “ক্যাটাগরি”-র নিচে থাকবে।",
+          },
+        )}
+        <div className="flex flex-col gap-y-1">
+          <Label htmlFor="category_icon">{t({ en: "Icon", bn: "আইকন" })}</Label>
+          <Select
+            value={form.icon || NO_ICON}
+            onValueChange={(icon) => set({ icon: icon === NO_ICON ? "" : icon })}
+            disabled={!canEdit}
+          >
+            <Select.Trigger id="category_icon">
+              <Select.Value />
+            </Select.Trigger>
+            <Select.Content>
+              <Select.Item value={NO_ICON}>
+                {t({ en: "No icon (a plain grid is shown)", bn: "আইকন নেই (সাধারণ গ্রিড দেখায়)" })}
+              </Select.Item>
+              {/* A saved name outside the set stays in the list, so opening the form changes nothing. */}
+              {form.icon && !ICONS.some((i) => i.name === form.icon) && (
+                <Select.Item value={form.icon}>{form.icon}</Select.Item>
+              )}
+              {ICONS.map(({ name, Icon }) => (
+                <Select.Item key={name} value={name}>
+                  <span className="flex items-center gap-x-2">
+                    <Icon size={16} />
+                    {name}
+                  </span>
+                </Select.Item>
+              ))}
+            </Select.Content>
+          </Select>
+        </div>
+        {LANGS.map(({ lang, name }) => (
+          <TextField
+            key={lang}
+            id={`category_menu_group_${lang}`}
+            label={{ en: `Menu group (${name.en})`, bn: `মেনু গ্রুপ (${name.bn})` }}
+            value={form.menu_group[lang]}
+            max={L.menu_group}
+            lang={lang}
+            disabled={!canEdit}
+            error={errors[`menu_group.${lang}`]}
+            onChange={(v) => set({ menu_group: { ...form.menu_group, [lang]: v } })}
+          />
+        ))}
       </div>
 
       <div className="flex flex-col gap-y-3 px-6 py-4">

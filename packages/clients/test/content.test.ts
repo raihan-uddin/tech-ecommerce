@@ -188,6 +188,29 @@ describe("category content patch", () => {
     expect((value.faqs as unknown[]).length).toBe(2);
   });
 
+  it("menu icon and menu group (issue 1118)", () => {
+    expect(
+      ok("category_content", {
+        icon: " network-switch ",
+        menu_group: { en: " By  type ", bn: "ধরন অনুযায়ী" },
+      }),
+    ).toEqual({ icon: "network-switch", menu_group: { en: "By type", bn: "ধরন অনুযায়ী" } });
+    // Empty clears; either language of the group may be empty.
+    expect(ok("category_content", { icon: "", menu_group: { en: "", bn: "" } })).toBeTruthy();
+    for (const icon of ["Camera", "IconCamera", "camera icon", "-camera", "x".repeat(41)]) {
+      expect(bad("category_content", { icon })).toContain("icon");
+    }
+    expect(bad("category_content", { menu_group: "By type" })).toContain("menu_group");
+    expect(
+      bad("category_content", {
+        menu_group: { en: "x".repeat(CONTENT_LIMITS.menu_group + 1), bn: "" },
+      }),
+    ).toContain("menu_group");
+    expect(bad("category_content", { menu_group: { en: "<b>By type</b>", bn: "" } })).toContain(
+      "plain text",
+    );
+  });
+
   it("refuses a half-written bottom block: the shop shows it only with heading and text", () => {
     expect(bad("category_content", { bottom_heading: { en: "About", bn: "" } })).toContain(
       "together",

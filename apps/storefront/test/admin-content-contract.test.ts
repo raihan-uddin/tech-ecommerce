@@ -1,7 +1,13 @@
 import { validateContent } from "@technova/clients/content";
 import { describe, expect, it } from "vitest";
-import { categoryIntro, categoryName, categoryNote } from "../src/lib/catalog/categories.ts";
+import {
+  buildCategoryTree,
+  categoryIntro,
+  categoryName,
+  categoryNote,
+} from "../src/lib/catalog/categories.ts";
 import { categoryBottom, categoryFaqs } from "../src/lib/catalog/category-bottom.ts";
+import { buildMegaMenus, type MegaMenuLabels } from "../src/lib/catalog/mega-menu.ts";
 import { priceListAnswer } from "../src/lib/catalog/price-list.ts";
 import { productContent } from "../src/lib/catalog/product-content.ts";
 import { toProductDetail } from "../src/lib/catalog/product-detail.ts";
@@ -80,6 +86,42 @@ describe("category page text saved in admin", () => {
     expect(categoryFaqs(record.metadata, "bn")).toEqual([
       { question: "কোনটি?", answer: "৪ এমপি।" },
     ]);
+  });
+
+  it("the menu icon and the menu group show in the menus (issue 1118)", () => {
+    const top = { id: "pcat_0", name: "CCTV", handle: "cctv", parent_category_id: null };
+    const child = (id: string, rank: number, body: unknown) => ({
+      id,
+      name: id,
+      handle: id,
+      parent_category_id: top.id,
+      rank,
+      ...saved("category_content", body),
+    });
+    const all = [
+      { ...top, ...saved("category_content", { icon: "camera" }) },
+      child("ip", 0, { menu_group: { en: "x".repeat(60), bn: "ধরন অনুযায়ী" } }),
+      child("dome", 1, { menu_group: { en: "By shape", bn: "" } }),
+      // Cleared: listed under the menu's own "Categories" heading.
+      child("kit", 2, { icon: "", menu_group: { en: "", bn: "" } }),
+    ];
+    expect(buildCategoryTree(all, "en")[0]).toMatchObject({ icon: "camera" });
+    expect(buildCategoryTree(all, "en")[0]!.children[2]!.icon).toBeUndefined();
+    const headings = (locale: "en" | "bn") =>
+      buildMegaMenus({
+        categories: all,
+        tree: buildCategoryTree(all, locale),
+        products: [],
+        brands: [],
+        filterPages: [],
+        menuPromos: [],
+        helpLinks: [],
+        locale,
+        labels: { categories: "Categories", summarySubs: () => "" } as unknown as MegaMenuLabels,
+      })[top.id]!.columns.map((c) => c.heading);
+    expect(headings("en")).toEqual(["x".repeat(60), "By shape", "Categories"]);
+    // A group written only in English stands in on the Bangla site.
+    expect(headings("bn")).toEqual(["ধরন অনুযায়ী", "By shape", "Categories"]);
   });
 
   it("search overrides apply per language, with the sharing image", () => {

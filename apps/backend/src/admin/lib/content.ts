@@ -52,6 +52,10 @@ export type Faq = { q: Pair; a: Pair };
 export type CategoryForm = SeoText & {
   /** The page heading in Bangla; the English one is the category's own name. */
   name_bn: string;
+  /** Icon-set name; empty shows the generic icon. */
+  icon: string;
+  /** Mega menu column heading for a sub-category; empty lists it under "Categories". */
+  menu_group: Pair;
   note: string;
   note_bn: string;
   /** The English intro is the category's own description. */
@@ -77,6 +81,10 @@ export function categoryFormFrom(category: {
   return {
     ...seoTextFromMetadata(m),
     name_bn: str(m.name_bn),
+    icon: str(m.icon),
+    // An imported group may be one string: the shop shows it in both languages, as `en` does.
+    menu_group:
+      typeof m.menu_group === "string" ? { en: m.menu_group, bn: "" } : pair(m.menu_group),
     note: str(m.note),
     note_bn: str(m.note_bn),
     description: str(category.description),
@@ -260,6 +268,10 @@ const MESSAGES: Record<string, Text> = {
   [CONTENT_MESSAGES.key_specs]: {
     en: `No more than ${CONTENT_LIMITS.key_specs} specs allowed`,
     bn: `${CONTENT_LIMITS.key_specs}টির বেশি স্পেক দেওয়া যাবে না`,
+  },
+  [CONTENT_MESSAGES.icon]: {
+    en: "Pick an icon from the list",
+    bn: "তালিকা থেকে একটি আইকন বেছে নিন",
   },
   [CONTENT_MESSAGES.both]: {
     en: "Write both, or leave both empty: the shop shows them only together",

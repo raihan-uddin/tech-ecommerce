@@ -80,6 +80,18 @@ describe("category page text form", () => {
     expect(categoryFormFrom({}).faqs).toEqual([]);
   });
 
+  it("menu icon and group (issue 1118): an imported one-string group reads as the English one", () => {
+    const form = categoryFormFrom(category);
+    expect(form).toMatchObject({ icon: "camera", menu_group: { en: "", bn: "" } });
+    const imported = categoryFormFrom({ metadata: { menu_group: "By type" } });
+    expect(imported.menu_group).toEqual({ en: "By type", bn: "" });
+    expect(categoryPatch(imported, imported)).toBeNull();
+    const patch = categoryPatch(form, { ...form, icon: "", menu_group: { en: "By type", bn: "" } });
+    expect(patch).toEqual({ icon: "", menu_group: { en: "By type", bn: "" } });
+    expect(contentErrors("category", patch)).toEqual({});
+    expect(contentErrors("category", { icon: "Not An Icon" }).icon!.en).toContain("Pick an icon");
+  });
+
   it("sends changed keys only; blank question rows are left out", () => {
     const saved = categoryFormFrom({ ...category, metadata: { ...category.metadata, faqs: [] } });
     expect(categoryPatch(saved, saved)).toBeNull();
