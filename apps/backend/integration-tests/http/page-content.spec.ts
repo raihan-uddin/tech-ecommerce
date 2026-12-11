@@ -466,6 +466,178 @@ medusaIntegrationTestRunner({
           expect(product!.metadata).toEqual(untouched);
         });
       });
+
+      describe("POST /admin/products/:id/details (issue 297)", () => {
+        const path = () => `/admin/products/${productId}/details`;
+        const storeProduct = async () =>
+          (await store("/store/products?handle=bullet-4mp&fields=id,handle,metadata")).data
+            .products[0];
+        const untouched = { features: ["Night vision"], seo_title: "Old title" };
+
+        it("saves the facts the product page prints; admin and Store API return them; audited; cache dropped", async () => {
+          const text = {
+            model_number: "DS-2CD1043G0-I",
+            mpn: "311315751",
+            features: ["Night vision 30 m", "IP67"],
+            needs_photo: true,
+          };
+          const facts = { ...text, key_specs: { Resolution: "4MP", "Lens (mm)": "2.8" } };
+          const res = await post(path(), facts, staff.writer);
+          expect(res.status).toBe(200);
+          // The audit log masks any key with the word "key": the rows are logged as lines.
+          const logged = { ...text, spec_rows: ["Resolution: 4MP", "Lens (mm): 2.8"] };
+          expect(res.data.details).toEqual(logged);
+          expect((await post(path(), { warranty: 24 }, staff.manager)).status).toBe(200);
+          const saved = { ...facts, warranty: 24 };
+          expect((await storeProduct()).metadata).toEqual({ ...untouched, ...saved });
+          const admin = await api.get(`/admin/products/${productId}?fields=id,metadata`, {
+            headers: staff.writer,
+            ...ok,
+          });
+          expect(admin.data.product.metadata).toEqual({ ...untouched, ...saved });
+
+          const log = await entries("product.details.update");
+          expect(log).toHaveLength(2);
+          expect(log.find((e) => e.actor_role === "writer")).toMatchObject({
+            entity_id: productId,
+            before: {
+              model_number: null,
+              features: ["Night vision"],
+              spec_rows: null,
+              needs_photo: null,
+            },
+            after: logged,
+          });
+          expect(log.find((e) => e.actor_role === "manager")).toMatchObject({
+            before: { warranty: null },
+            after: { warranty: 24 },
+          });
+          // Ours only, not also the generic core-write entry.
+          expect(await entries("products.details")).toHaveLength(0);
+          const tags = await waitForTags("product:bullet-4mp");
+          expect(tags).toContain("listing");
+
+          // "", [] and {} clear a key; false is saved (the photo is shown again).
+          const clear = { mpn: "", warranty: "", features: [], key_specs: {}, needs_photo: false };
+          expect((await post(path(), clear, staff.owner)).status).toBe(200);
+          expect((await storeProduct()).metadata).toEqual({
+            seo_title: "Old title",
+            model_number: facts.model_number,
+            needs_photo: false,
+          });
+        });
+
+        it("refuses what the product page would not print, and saves nothing", async () => {
+          const cases: [string, unknown][] = [
+            ["warranty", { warranty: 0 }],
+            ["warranty", { warranty: "12" }],
+            ["warranty", { warranty: 1.5 }],
+            ["key_specs", { key_specs: { Resolution: "" } }],
+            ["key_specs", { key_specs: { "Lens: mm": "2.8" } }],
+            ["key_specs", { key_specs: ["Resolution"] }],
+            ["plain text", { features: ["<b>Sharp</b>"] }],
+            ["model_number", { model_number: "x".repeat(121) }],
+            ["needs_photo", { needs_photo: "no" }],
+            ["seo_title", { seo_title: "Raw" }],
+            ["at least one", {}],
+          ];
+          for (const [word, body] of cases) {
+            const res = await post(path(), body, staff.owner);
+            expect([word, res.status]).toEqual([word, 400]);
+            expect(res.data.message).toContain(word);
+          }
+          expect((await storeProduct()).metadata).toEqual(untouched);
+          expect(await entries("product.details.update")).toHaveLength(0);
+          expect(
+            (await post("/admin/products/prod_missing/details", { mpn: "x" }, staff.owner)).status,
+          ).toBe(404);
+        });
+
+        it("content roles edit the facts; only catalogue editors change the warranty", async () => {
+          const content = ["owner", "manager", "content_seo", "writer", "developer"];
+          const catalogue = ["owner", "manager", "developer"];
+          for (const role of ROLES) {
+            const facts = await post(path(), { model_number: `By ${role}` }, staff[role]);
+            expect([role, facts.status]).toEqual([role, content.includes(role) ? 200 : 403]);
+            const warranty = await post(path(), { mpn: "x", warranty: 12 }, staff[role]);
+            expect([role, warranty.status]).toEqual([role, catalogue.includes(role) ? 200 : 403]);
+          }
+        });
+
+        it("a failed audit write undoes the save", async () => {
+          const spy = failAudit();
+          const res = await post(path(), { model_number: "Not saved", features: [] }, staff.owner);
+          spy.mockRestore();
+          expect(res.status).toBeGreaterThanOrEqual(400);
+          const [product] = await getContainer()
+            .resolve(Modules.PRODUCT)
+            .listProducts({ id: productId }, { select: ["metadata"] });
+          expect(product!.metadata).toEqual(untouched);
+        });
+      });
+
+      // The two product page flags saved through the core product route by their widgets
+      // ("Discontinued by the maker", "Hide from Google").
+      describe("product page flags on POST /admin/products/:id (issue 297)", () => {
+        const path = () => `/admin/products/${productId}`;
+        const flags = async () => {
+          const { metadata } = (
+            await store("/store/products?handle=bullet-4mp&fields=id,handle,metadata")
+          ).data.products[0];
+          return {
+            discontinued: metadata.manufacturer_discontinued,
+            noindex: metadata.seo_noindex,
+          };
+        };
+
+        it("discontinued and hide from Google round-trip, are audited, and follow the role matrix", async () => {
+          expect(
+            (await post(path(), { metadata: { manufacturer_discontinued: true } }, staff.manager))
+              .status,
+          ).toBe(200);
+          expect(
+            (await post(path(), { metadata: { seo_noindex: true } }, staff.content_seo)).status,
+          ).toBe(200);
+          expect(await flags()).toEqual({ discontinued: true, noindex: true });
+
+          for (const end = Date.now() + 10_000; ;) {
+            const log = (await entries("products.update")).filter((e) => e.entity_id === productId);
+            if (log.length >= 2) {
+              expect(log.map((e) => e.actor_role).sort()).toEqual(["content_seo", "manager"]);
+              expect(log.find((e) => e.actor_role === "manager")!.after).toMatchObject({
+                metadata: { manufacturer_discontinued: true },
+              });
+              break;
+            }
+            if (Date.now() > end) throw new Error("no audit entry for the product update");
+            await new Promise((r) => setTimeout(r, 100));
+          }
+
+          // A Writer changes neither flag; Content & SEO cannot mark a product discontinued.
+          for (const [role, metadata] of [
+            ["writer", { seo_noindex: false }],
+            ["writer", { manufacturer_discontinued: false }],
+            ["content_seo", { manufacturer_discontinued: false }],
+          ] as const) {
+            expect([role, (await post(path(), { metadata }, staff[role])).status]).toEqual([
+              role,
+              403,
+            ]);
+          }
+          expect(await flags()).toEqual({ discontinued: true, noindex: true });
+
+          expect(
+            (
+              await post(
+                path(),
+                { metadata: { manufacturer_discontinued: false, seo_noindex: false } },
+                staff.owner,
+              )
+            ).status,
+          ).toBe(200);
+          expect(await flags()).toEqual({ discontinued: false, noindex: false });
+        });
+      });
     });
   },
 });

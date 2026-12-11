@@ -154,6 +154,17 @@ describe("admin route table (#284)", () => {
     expect(satisfies(role("manager"), noindex)).toBe(true);
   });
 
+  it("product details: content roles edit the facts; the warranty needs catalogue.edit (issue 297)", async () => {
+    const p = "/admin/products/prod_1/details";
+    expect(await need("POST", p, { model_number: "X", features: ["a"] })).toEqual({
+      any: ["catalogue.edit_content", "catalogue.edit"],
+    });
+    expect(await need("POST", p, { model_number: "X", warranty: 12 })).toEqual({
+      all: ["catalogue.edit"],
+    });
+    expect(await need("POST", p, { warranty: "" })).toEqual({ all: ["catalogue.edit"] });
+  });
+
   it("GET /admin/couriers: orders.view or settings.view (Settings → Couriers card, #624)", async () => {
     const n = await need("GET", "/admin/couriers");
     const custom = (permissions: string[]) => ({ role: "custom", permissions, disabled: false });
