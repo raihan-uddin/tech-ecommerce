@@ -7,8 +7,8 @@ test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_UR
 
 const FULL = "/imou-ipc2114-4mp";
 const NONE = "/hikvision-ipc2117-4mp";
-// Promises the shop does not make, and a chat it does not have (EN and Bangla).
-const UNBACKED = /7-day|replacement|site survey|chat|রিপ্লেসমেন্ট|চ্যাট|সার্ভে/i;
+// Promises the shop does not make (EN and Bangla).
+const UNBACKED = /7-day|replacement|site survey|রিপ্লেসমেন্ট|সার্ভে/i;
 
 const locales = [
   {
@@ -20,7 +20,8 @@ const locales = [
     compare: "vs Dahua IPC2115-2MP IP Camera",
     pdf: /Download spec sheet \(PDF\)/,
     help: "Need help choosing?",
-    call: "Call us",
+    chat: "Chat Now (WhatsApp, opens in a new tab)",
+    question: "Hello, I have a question about this product:",
     showroom: "Visit our showroom",
   },
   {
@@ -32,7 +33,8 @@ const locales = [
     compare: "বনাম Dahua IPC2115-2MP IP Camera",
     pdf: /স্পেসিফিকেশন শিট ডাউনলোড \(PDF\)/,
     help: "কোনটি নেবেন বুঝতে পারছেন না?",
-    call: "কল করুন",
+    chat: "চ্যাট করুন (WhatsApp, নতুন ট্যাবে খুলবে)",
+    question: "হ্যালো, এই পণ্যটি নিয়ে আমার একটি প্রশ্ন আছে:",
     showroom: "আমাদের শোরুমে আসুন",
   },
 ];
@@ -82,13 +84,18 @@ for (const l of locales) {
     await expect(pdf).toBeVisible();
     await expect(pdf).toHaveAttribute("href", "https://files.example.com/sample-spec-sheet.pdf");
 
-    // Need help choosing: a call to the hotline from business settings, and the showroom.
+    // Need help choosing: the hotline and the WhatsApp number from business settings. The chat
+    // opens with the product's name and link already written.
     const help = main.getByRole("region", { name: l.help });
     await expect(help).toContainText("01700-000000");
-    await expect(help.getByRole("link", { name: l.call, exact: true })).toHaveAttribute(
-      "href",
-      "tel:01700000000",
-    );
+    const chat = help.getByRole("link", { name: l.chat, exact: true });
+    await expect(chat).toHaveAttribute("target", "_blank");
+    const wa = new URL((await chat.getAttribute("href"))!);
+    expect(wa.origin + wa.pathname).toBe("https://wa.me/8801700000000");
+    const message = wa.searchParams.get("text")!;
+    expect(message).toContain(l.question);
+    expect(message).toContain("Imou IPC2114-4MP");
+    expect(message).toMatch(new RegExp(`${l.prefix}${FULL}$`));
     await expect(help.getByRole("link", { name: l.showroom })).toHaveAttribute(
       "href",
       `${l.prefix}/stores`,
@@ -114,9 +121,9 @@ for (const l of locales) {
     await expect(main.getByRole("link", { name: l.pdf })).toHaveCount(0);
     await expect(main.getByText(l.lists[0]!, { exact: true })).toHaveCount(0);
     await expect(main).not.toContainText(UNBACKED);
-    // The help card needs no product data: the hotline in business settings backs it.
+    // The help card needs no product data: the business settings back it.
     await expect(
-      main.getByRole("region", { name: l.help }).getByRole("link", { name: l.call, exact: true }),
-    ).toHaveAttribute("href", "tel:01700000000");
+      main.getByRole("region", { name: l.help }).getByRole("link", { name: l.chat, exact: true }),
+    ).toHaveAttribute("href", /^https:\/\/wa\.me\/8801700000000\?text=/);
   });
 }
