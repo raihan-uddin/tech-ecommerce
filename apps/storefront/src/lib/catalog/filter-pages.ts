@@ -1,8 +1,8 @@
-// Indexable filter landing pages (technical-seo-spec §5; issues 311 and 704). Every filter URL is
-// `noindex,follow` except the curated list in clients/<id>/filter-pages.json: one category + one
-// brand each, with a clean URL `/{category path}/{brand}` (e.g. /cctv-camera/dahua), a unique
-// intro, a self canonical and a sitemap entry. The list is read at build (next.config.ts
-// TN_FILTER_PAGES), like the info pages; an admin screen replaces the file later (issue 311).
+// Indexable filter landing pages (technical-seo-spec §5; issues 311, 704, 859). Every filter URL
+// is `noindex,follow` except the list staff keep in admin (Categories, "Brand pages for Google"):
+// one category + one brand each, with a clean URL `/{category path}/{brand}` (e.g.
+// /cctv-camera/dahua), a unique intro, a self canonical and a sitemap entry. The list is read
+// from `GET /store/filter-pages` (lib/data/filter-pages.ts).
 
 export interface FilterPage {
   /** Category handle (top level or sub-category). Kept as written; lookup uses the category id. */
@@ -25,41 +25,36 @@ export interface ResolvedFilterPage extends FilterPage {
   categoryId: string;
 }
 
-const HANDLE = /^[a-z0-9][a-z0-9-]{0,79}$/;
-
-/** The file's content, checked: a wrong entry fails the build instead of making a broken page. */
-export function parseFilterPages(raw: unknown, source: string): FilterPage[] {
-  if (!Array.isArray(raw)) throw new Error(`${source}: expected a list`);
-  const seen = new Set<string>();
-  return raw.map((item, i) => {
-    const p = item as Partial<FilterPage> | null;
-    const where = `${source}[${i}]`;
-    if (!p || typeof p.category !== "string" || !HANDLE.test(p.category)) {
-      throw new Error(`${where}: "category" must be a category handle`);
-    }
-    if (typeof p.brand !== "string" || !HANDLE.test(p.brand)) {
-      throw new Error(`${where}: "brand" must be a brand handle`);
-    }
-    const en = p.intro?.en;
-    const bn = p.intro?.bn;
-    if (typeof en !== "string" || !en.trim() || typeof bn !== "string" || !bn.trim()) {
-      throw new Error(`${where}: "intro" needs text in en and bn`);
-    }
-    const key = `${p.category}/${p.brand}`;
-    if (seen.has(key)) throw new Error(`${where}: ${key} is listed twice`);
-    seen.add(key);
-    return { category: p.category, brand: p.brand, intro: { en: en.trim(), bn: bn.trim() } };
+/**
+ * The Store API's list as the storefront uses it. Each page comes with its category's id, so a
+ * renamed category keeps its pages. An entry without handles or an intro is left out.
+ */
+export function toFilterPages(raw: unknown): ResolvedFilterPage[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    const p = (item ?? {}) as Record<string, unknown>;
+    const intro = (p.intro ?? {}) as Record<string, unknown>;
+    return typeof p.category_id === "string" &&
+      typeof p.category === "string" &&
+      typeof p.brand === "string" &&
+      typeof intro.en === "string" &&
+      typeof intro.bn === "string"
+      ? [
+          {
+            categoryId: p.category_id,
+            category: p.category,
+            brand: p.brand,
+            intro: { en: intro.en, bn: intro.bn },
+          },
+        ]
+      : [];
   });
 }
-
-export const filterPages: readonly FilterPage[] = JSON.parse(
-  process.env.TN_FILTER_PAGES ?? "[]",
-) as FilterPage[];
 
 export function findFilterPage(
   categoryKey: string,
   brand: string,
-  pages: readonly (FilterPage | ResolvedFilterPage)[] = filterPages,
+  pages: readonly (FilterPage | ResolvedFilterPage)[],
 ): (FilterPage | ResolvedFilterPage) | undefined {
   return (
     pages.find((p) => "categoryId" in p && p.categoryId === categoryKey && p.brand === brand) ??

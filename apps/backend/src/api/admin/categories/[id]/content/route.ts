@@ -8,7 +8,7 @@ import { updateCategoryPageContentWorkflow } from "../../../../../workflows/cont
 /**
  * POST /admin/categories/:id/content (`catalogue.edit`, or `catalogue.edit_content` with
  * `content.publish`; issue 309): the category page's text. `description` is the category's own
- * English intro; the rest is metadata: `name_bn`, `description_bn`, `note`, `note_bn`, `bottom_heading`,
+ * English intro; the rest is metadata: `name_bn`, `icon`, `menu_group`, `featured`, `description_bn`, `note`, `note_bn`, `bottom_heading`,
  * `bottom_text`, `faqs`, `seo_title`, `seo_description`, their `_bn` twins and `og_image`.
  * Only the keys sent change; "" or [] clears one. Checked with the storefront's own read rules,
  * audited as `category.content.update`, and the category page's cache is dropped.

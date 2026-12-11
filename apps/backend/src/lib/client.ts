@@ -23,22 +23,20 @@ export function loadPalettes(): Promise<Palette[]> {
   return palettes;
 }
 
-export type FilterPageRef = { category: string; brand: string };
+export type ClientFilterPage = {
+  category: string;
+  brand: string;
+  intro: { en: string; bn: string };
+};
 
 /**
- * The client's curated category + brand landing pages (clients/<CLIENT>/filter-pages.json), or []
- * when CLIENT is unset or the client has no file. Cached per CLIENT value.
+ * The client's starting filter landing pages (clients/<CLIENT>/filter-pages.json; [] without a
+ * file), for the catalogue import. A wrong entry throws, so the import stops before it writes.
  */
-const filterPagesByClient = new Map<string, Promise<FilterPageRef[]>>();
-export function loadFilterPages(id = process.env.CLIENT): Promise<FilterPageRef[]> {
-  if (!id) return Promise.resolve([]);
-  let pending = filterPagesByClient.get(id);
-  if (!pending) {
-    const specifier: string = "@technova/clients";
-    pending = (import(specifier) as Promise<{ loadFilterPages(id?: string): FilterPageRef[] }>)
-      .then((c) => c.loadFilterPages(id))
-      .catch(() => []);
-    filterPagesByClient.set(id, pending);
-  }
-  return pending;
+export async function loadFilterPages(id = process.env.CLIENT): Promise<ClientFilterPage[]> {
+  const specifier: string = "@technova/clients";
+  const clients = (await import(specifier)) as {
+    loadFilterPages(id?: string): ClientFilterPage[];
+  };
+  return clients.loadFilterPages(id);
 }

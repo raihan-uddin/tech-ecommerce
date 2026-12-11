@@ -80,6 +80,20 @@ describe("category page text form", () => {
     expect(categoryFormFrom({}).faqs).toEqual([]);
   });
 
+  it("menu icon and group (issue 1118): an imported one-string group reads as the English one", () => {
+    const form = categoryFormFrom(category);
+    expect(form).toMatchObject({ icon: "camera", menu_group: { en: "", bn: "" }, featured: false });
+    expect(categoryFormFrom({ metadata: { featured: true } }).featured).toBe(true);
+    expect(categoryPatch(form, { ...form, featured: true })).toEqual({ featured: true });
+    const imported = categoryFormFrom({ metadata: { menu_group: "By type" } });
+    expect(imported.menu_group).toEqual({ en: "By type", bn: "" });
+    expect(categoryPatch(imported, imported)).toBeNull();
+    const patch = categoryPatch(form, { ...form, icon: "", menu_group: { en: "By type", bn: "" } });
+    expect(patch).toEqual({ icon: "", menu_group: { en: "By type", bn: "" } });
+    expect(contentErrors("category", patch)).toEqual({});
+    expect(contentErrors("category", { icon: "Not An Icon" }).icon!.en).toContain("Pick an icon");
+  });
+
   it("sends changed keys only; blank question rows are left out", () => {
     const saved = categoryFormFrom({ ...category, metadata: { ...category.metadata, faqs: [] } });
     expect(categoryPatch(saved, saved)).toBeNull();
@@ -110,6 +124,17 @@ describe("category page text form", () => {
     expect(errors["bottom_text.en"]!.en).toContain("Write both");
     // The blank first row is not sent, so the second row is row 0 of the patch.
     expect(errors["faqs.0.a.en"]!.bn).toContain("দুটোই");
+  });
+});
+
+describe("filter landing page form (issue 859)", () => {
+  it("needs its own text in both languages, as plain text", () => {
+    expect(contentErrors("filter_page", { intro: { en: "Dahua cameras.", bn: "ডাহুয়া।" } })).toEqual(
+      {},
+    );
+    const errors = contentErrors("filter_page", { intro: { en: "<b>Dahua</b>", bn: " " } });
+    expect(errors["intro.en"]!.en).toContain("Plain text");
+    expect(errors["intro.bn"]!.bn).toContain("দুই ভাষাতেই");
   });
 });
 

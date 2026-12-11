@@ -6,11 +6,14 @@ import {
   updateProductCategoriesWorkflow,
   updateProductsWorkflow,
 } from "@medusajs/medusa/core-flows";
-import { loadFilterPages } from "../../src/lib/client";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { BRAND_MODULE } from "../../src/modules/brand";
+import type BrandModuleService from "../../src/modules/brand/service";
+import { FILTER_PAGE_MODULE } from "../../src/modules/filter-page";
+import type FilterPageModuleService from "../../src/modules/filter-page/service";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -295,14 +298,8 @@ medusaIntegrationTestRunner({
         const owner = await staffUser(container, "owner");
         const { publishableKey } = await seedStore(container, client!);
 
-        // Pick the active client's first curated filter-page category so brand landing page
-        // redirects are exercised without hard-coding client data.
-        const filterPages = await loadFilterPages();
-        const parentHandle = filterPages[0]?.category ?? "cameras-root";
-        const expectedBrands = filterPages
-          .filter((fp) => fp.category === parentHandle)
-          .map((fp) => fp.brand);
-        expect(expectedBrands.length).toBeGreaterThan(0);
+        const parentHandle = "cameras-root";
+        const expectedBrands = ["dahua", "hikvision"];
 
         const {
           result: [parent],
@@ -323,6 +320,18 @@ medusaIntegrationTestRunner({
             ],
           },
         });
+
+        // The category's brand landing pages, as staff keep them in admin (issue 859).
+        const brands = await container
+          .resolve<BrandModuleService>(BRAND_MODULE)
+          .createBrands(expectedBrands.map((handle) => ({ name: handle, handle })));
+        await container.resolve<FilterPageModuleService>(FILTER_PAGE_MODULE).createFilterPages(
+          brands.map((b) => ({
+            category_id: parent!.id,
+            brand_id: b.id,
+            intro: { en: "Intro", bn: "ভূমিকা" },
+          })),
+        );
 
         // 1. Rename parent category via Admin HTTP route.
         const res = await api.post(
@@ -375,7 +384,8 @@ medusaIntegrationTestRunner({
           expect(byFrom.has(to)).toBe(false);
         }
 
-        // 3. Reusing the old category handle removes its redirect (and its brand landing redirects).
+        // 3. Reusing the old category handle removes its redirect. The landing pages moved with
+        //    their category, so their old URLs still redirect to them.
         await createProductCategoriesWorkflow(container).run({
           input: {
             product_categories: [{ name: "Reused Cat", handle: parentHandle, is_active: true }],
@@ -390,7 +400,7 @@ medusaIntegrationTestRunner({
         );
         expect(afterReuse.has(`/${parentHandle}`)).toBe(false);
         for (const b of expectedBrands) {
-          expect(afterReuse.has(`/${parentHandle}/${b}`)).toBe(false);
+          expect(afterReuse.has(`/${parentHandle}/${b}`)).toBe(true);
         }
         expect(afterReuse.has("/security-cameras")).toBe(true);
 

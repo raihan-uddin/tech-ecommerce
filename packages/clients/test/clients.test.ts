@@ -8,6 +8,7 @@ import {
   isEnabled,
   listClients,
   loadClient,
+  loadFilterPages,
   parseClient,
 } from "../src/index.ts";
 
@@ -50,6 +51,53 @@ describe("repo clients", () => {
         readFileSync(join(defaultClientsDir, id, "brand", "logos.json"), "utf8"),
       ) as { options: Record<string, unknown> };
       expect(Object.keys(manifest.options), id).toContain(loadClient(id).theme.logo);
+    }
+  });
+});
+
+describe("starting filter landing pages (filter-pages.json, issue 859)", () => {
+  const intro = { en: "Dahua cameras.", bn: "Dahua ক্যামেরা।" };
+  const withPages = (pages: unknown) => {
+    const dir = tempClients({ demo: minimal });
+    writeFileSync(join(dir, "demo", "filter-pages.json"), JSON.stringify(pages));
+    return dir;
+  };
+
+  it("every client's file is valid; a client without one starts with no pages", () => {
+    for (const id of listClients()) {
+      for (const page of loadFilterPages(id)) {
+        expect(page.intro.en && page.intro.bn, `${id} ${page.category}/${page.brand}`).toBeTruthy();
+      }
+    }
+    expect(loadFilterPages("demo", tempClients({ demo: minimal }))).toEqual([]);
+  });
+
+  it("reads handles and the intro, trimmed", () => {
+    const dir = withPages([
+      { category: "cctv-camera", brand: "dahua", intro: { en: " Hi. ", bn: "হাই।" } },
+    ]);
+    expect(loadFilterPages("demo", dir)).toEqual([
+      { category: "cctv-camera", brand: "dahua", intro: { en: "Hi.", bn: "হাই।" } },
+    ]);
+  });
+
+  it("a wrong entry stops the import", () => {
+    const page = { category: "cctv-camera", brand: "dahua", intro };
+    const bad: unknown[] = [
+      {},
+      [{ brand: "dahua", intro }],
+      [{ ...page, category: "CCTV Camera" }],
+      [{ ...page, brand: "Da hua" }],
+      [{ ...page, intro: { en: "x" } }],
+      [{ ...page, intro: { en: " ", bn: "x" } }],
+      [{ ...page, intro: { en: "<b>x</b>", bn: "x" } }],
+      [{ ...page, title: "Dahua" }],
+      [page, page],
+    ];
+    for (const pages of bad) {
+      expect(() => loadFilterPages("demo", withPages(pages)), JSON.stringify(pages)).toThrow(
+        ClientConfigError,
+      );
     }
   });
 });

@@ -111,6 +111,8 @@ export default defineConfig({
     { resolve: "./src/modules/brand" },
     // 301 redirects for old URLs (technical-seo-spec §2)
     { resolve: "./src/modules/redirect" },
+    // Indexable filter landing pages, kept in admin (technical-seo-spec §5)
+    { resolve: "./src/modules/filter-page" },
     { resolve: "./src/modules/attribute" },
     { resolve: "./src/modules/pricing-extras" },
     // Notify me and product requests (data-model.md §2.6)

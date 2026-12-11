@@ -92,6 +92,34 @@ export const categories: Cat[] = tree.map(([handle, name, parent, metadata], i) 
   metadata,
 }));
 
+/**
+ * The indexable filter landing pages as staff keep them in admin (apps/backend
+ * GET /store/filter-pages): three camera brands and one recorder brand, with sample intros.
+ */
+const landing = (category: string, path: string, brand: string, en: string, bn: string) => ({
+  category_id: `pcat_${category}`,
+  category,
+  brand: brand.toLowerCase(),
+  path: `${path}/${brand.toLowerCase()}`,
+  intro: { en: `${brand} ${en}`, bn: `${brand} ${bn}` },
+});
+const cameraIntro = [
+  "CCTV cameras for homes, shops and offices. Sample intro for the mock store.",
+  "সিসিটিভি ক্যামেরা, বাসা, দোকান ও অফিসের জন্য। মক স্টোরের নমুনা ভূমিকা।",
+] as const;
+export const filterPages = [
+  ...["Dahua", "Hikvision", "Uniview"].map((brand) =>
+    landing("cctv-camera", "/cctv-camera", brand, ...cameraIntro),
+  ),
+  landing(
+    "nvr",
+    "/recorder/nvr",
+    "Hikvision",
+    "network video recorders (NVR). Sample intro for the mock store.",
+    "নেটওয়ার্ক ভিডিও রেকর্ডার (NVR)। মক স্টোরের নমুনা ভূমিকা।",
+  ),
+];
+
 export const region = {
   id: "reg_bd",
   name: "Bangladesh",

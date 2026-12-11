@@ -12,11 +12,14 @@ import { ATTRIBUTE_MODULE } from "../modules/attribute";
 import type AttributeModuleService from "../modules/attribute/service";
 import { BRAND_MODULE } from "../modules/brand";
 import type BrandModuleService from "../modules/brand/service";
+import { FILTER_PAGE_MODULE } from "../modules/filter-page";
+import type FilterPageModuleService from "../modules/filter-page/service";
 import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
 import type PricingExtrasModuleService from "../modules/pricing-extras/service";
 import { recordAudit } from "./audit/record";
 import { CATALOGUE_ATTRIBUTES } from "./catalogue-attributes";
 import type { CategoryFacet } from "./category-facets";
+import type { ClientFilterPage } from "./client";
 import { CURRENCY } from "./seed-store";
 
 /** Price and cost refreshes by the loader are audited as the system (#294, #67). */
@@ -183,6 +186,8 @@ export type ImportResult = {
     attributes_bn: number;
     /** New category → facet attribute links (#759). */
     category_facets: number;
+    /** New filter landing pages from the client's starting list (#859). */
+    filter_pages: number;
     /** Products given the default shipping profile (created, or existing without one). */
     shipping_profiles: number;
   };
@@ -214,7 +219,12 @@ export function toAttributeInput(values: ImportProduct["attributes"]): Record<st
 
 export async function importCatalogue(
   container: MedusaContainer,
-  input: { categories: ImportCategory[]; products: ImportProduct[]; facets?: CategoryFacet[] },
+  input: {
+    categories: ImportCategory[];
+    products: ImportProduct[];
+    facets?: CategoryFacet[];
+    filterPages?: ClientFilterPage[];
+  },
   options: { dryRun?: boolean; now?: Date; copyApproved?: boolean } = {},
 ): Promise<ImportResult> {
   const dryRun = options.dryRun ?? false;
@@ -227,6 +237,7 @@ export async function importCatalogue(
   const brands = container.resolve<BrandModuleService>(BRAND_MODULE);
   const attributes = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
   const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+  const filterPages = container.resolve<FilterPageModuleService>(FILTER_PAGE_MODULE);
 
   const [store] = await container.resolve(Modules.STORE).listStores({});
   const salesChannelId = store?.default_sales_channel_id;
@@ -255,6 +266,7 @@ export async function importCatalogue(
     brands: 0,
     attributes_bn: 0,
     category_facets: 0,
+    filter_pages: 0,
     shipping_profiles: 0,
   };
   const report = (p: ImportProduct, action: ImportAction, notes = "") => {
@@ -396,6 +408,41 @@ export async function importCatalogue(
         }),
       );
     }
+  }
+
+  // 3c. Filter landing pages (#859): each starting (category, brand) pair is created once. A
+  //     pair that was ever saved, deleted ones too, is left alone: after the first import the
+  //     list belongs to staff. A pair whose category or brand is not in the shop is left out.
+  const startingPages = input.filterPages ?? [];
+  if (startingPages.length) {
+    const pageBrands = await brands.listBrands(
+      { handle: [...new Set(startingPages.map((p) => p.brand))] },
+      { select: ["id", "handle"], take: null },
+    );
+    const pageBrandId = new Map(pageBrands.map((b) => [b.handle, b.id]));
+    // Categories of this import, and ones already in the shop that the import file does not list.
+    const shopCats = await productModule.listProductCategories(
+      { handle: [...new Set(startingPages.map((p) => p.category))] },
+      { select: ["id", "handle"], take: null },
+    );
+    const pageCategoryId = new Map([
+      ...shopCats.map((c) => [c.handle, c.id] as const),
+      ...categoryId,
+    ]);
+    const saved = await filterPages.listFilterPages(
+      {},
+      { select: ["category_id", "brand_id"], withDeleted: true, take: null },
+    );
+    const has = new Set(saved.map((p) => `${p.category_id}/${p.brand_id}`));
+    const newPages = startingPages.flatMap((p) => {
+      const category_id = pageCategoryId.get(p.category);
+      const brand_id = pageBrandId.get(p.brand);
+      return category_id && brand_id && !has.has(`${category_id}/${brand_id}`)
+        ? [{ category_id, brand_id, intro: p.intro }]
+        : [];
+    });
+    counts.filter_pages = newPages.length;
+    if (!dryRun && newPages.length) await filterPages.createFilterPages(newPages);
   }
 
   // 4. Products, upserted by external_id.

@@ -12,7 +12,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
 import { StepResponse } from "@medusajs/framework/workflows-sdk";
 import { currentAuditActor } from "../../lib/audit/actor";
-import { loadFilterPages } from "../../lib/client";
+import { listFilterPageViews } from "../../lib/filter-pages";
 import {
   categoryIsPublic,
   categoryPublicPaths,
@@ -292,7 +292,11 @@ updateProductCategoriesWorkflow.hooks.categoriesUpdated(
       {},
       { select: [...CATEGORY_SELECT], take: null },
     )) as CategoryHandleRow[];
-    const filterPages = await loadFilterPages();
+    // The landing pages follow their category (they are saved by id): `category` is its
+    // handle after the change.
+    const filterPages = (await listFilterPageViews(ctx.container)).flatMap((p) =>
+      p.category && p.brand ? [{ category: p.category.handle, brand: p.brand.handle }] : [],
+    );
     const existingRedirects = (await ctx.container
       .resolve<RedirectModuleService>(REDIRECT_MODULE)
       .listRedirects(
@@ -321,7 +325,8 @@ updateProductCategoriesWorkflow.hooks.categoriesUpdated(
 );
 
 // 4. Category creates: a public category (active, visible, public ancestors) reuses an old path
-//    and removes that redirect, including its curated brand landing pages. A hidden category does not.
+//    and removes that redirect. A hidden category does not. A new category has no brand landing
+//    pages yet, so a redirect from an old landing page under that path stays.
 createProductCategoriesWorkflow.hooks.categoriesCreated(
   async ({ categories }, { container }) => {
     if (!categories.length) return new StepResponse(undefined);
@@ -332,7 +337,6 @@ createProductCategoriesWorkflow.hooks.categoriesCreated(
     )) as CategoryHandleRow[];
     const byId = new Map(allCats.map((c) => [c.id, c]));
     const paths = categoryPublicPaths(allCats);
-    const filterPages = await loadFilterPages();
 
     const livePaths: string[] = [];
     for (const c of categories) {
@@ -341,11 +345,6 @@ createProductCategoriesWorkflow.hooks.categoriesCreated(
       const p = paths.get(row.id);
       if (!p) continue;
       livePaths.push(p);
-      for (const fp of filterPages) {
-        if (fp.category !== row.handle) continue;
-        const brandPath = normalizeRedirectPath(`${p}/${fp.brand}`);
-        if (brandPath) livePaths.push(brandPath);
-      }
     }
     if (!livePaths.length) return new StepResponse(undefined);
 

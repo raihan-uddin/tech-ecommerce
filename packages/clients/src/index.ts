@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { filterPageSchema } from "./content.ts";
 import { clientSchema, type Client, type FeatureFlag } from "./schema.ts";
 
 export { clientSchema, featureFlagsSchema, type Client, type FeatureFlag } from "./schema.ts";
@@ -76,17 +77,24 @@ export function loadPalettes(id = process.env.CLIENT, dir = defaultClientsDir): 
   return result.data.themes.map(({ id, label, figmaMode }) => ({ id, label, figmaMode }));
 }
 
-/** Curated category + brand filter landing page (clients/<id>/filter-pages.json). */
-export type ClientFilterPage = { category: string; brand: string };
+/** A starting filter landing page (clients/<id>/filter-pages.json): handles and the intro. */
+export type ClientFilterPage = {
+  category: string;
+  brand: string;
+  intro: { en: string; bn: string };
+};
 
-const filterPagesFileSchema = z.array(
-  z.object({ category: z.string().min(1), brand: z.string().min(1) }),
-);
+const handle = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/, "must be a handle");
+const filterPagesFileSchema = z
+  .array(z.strictObject({ category: handle, brand: handle, intro: filterPageSchema.shape.intro }))
+  .refine((list) => new Set(list.map((p) => `${p.category}/${p.brand}`)).size === list.length, {
+    message: "a category and brand pair is listed twice",
+  });
 
 /**
- * Curated category + brand landing pages for a client, or [] when the client has no
- * `filter-pages.json`. Used by the backend to keep brand landing page redirects in sync when a
- * category handle changes (issue 852).
+ * The client's starting filter landing pages, or [] when the client has no `filter-pages.json`.
+ * The catalogue import creates each pair once (issue 859); after that the list is kept in admin
+ * (Categories, "Brand landing pages"), so the file is not read by the shop.
  */
 export function loadFilterPages(
   id = process.env.CLIENT,

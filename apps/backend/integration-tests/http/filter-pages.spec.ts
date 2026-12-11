@@ -1,0 +1,471 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import {
+  createProductCategoriesWorkflow,
+  updateProductCategoriesWorkflow,
+} from "@medusajs/medusa/core-flows";
+import { importCatalogue } from "../../src/lib/import-catalogue";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { BRAND_MODULE } from "../../src/modules/brand";
+import type BrandModuleService from "../../src/modules/brand/service";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+const [client] = loadAllClients();
+const ok = { validateStatus: () => true };
+
+const ROLES = [
+  "owner",
+  "manager",
+  "order_manager",
+  "sales_showroom",
+  "warehouse_stock",
+  "accounts",
+  "content_seo",
+  "writer",
+  "support_readonly",
+  "developer",
+] as const;
+
+const intro = { en: "Dahua cameras we stock, with prices.", bn: "আমাদের স্টকে থাকা Dahua ক্যামেরা।" };
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("categories in admin: tree, and indexable filter landing pages (issues 307, 311, 859)", () => {
+      let seeded: SeedStoreResult;
+      let audit: AuditLogModuleService;
+      let staff: Record<(typeof ROLES)[number], Record<string, string>>;
+      let cctv: string;
+      let ip: string;
+      let hidden: string;
+      let brand: Record<"dahua" | "hikvision" | "retired", string>;
+
+      beforeEach(async () => {
+        const container = getContainer();
+        seeded = await seedStore(container, client!);
+        await seedRoles(container);
+        audit = container.resolve(AUDIT_LOG_MODULE);
+        staff = Object.fromEntries(
+          await Promise.all(
+            ROLES.map(async (r) => [r, (await staffUser(container, r)).headers] as const),
+          ),
+        ) as unknown as typeof staff;
+        const create = async (input: Record<string, unknown>) =>
+          (
+            await createProductCategoriesWorkflow(container).run({
+              input: { product_categories: [{ is_active: true, ...input } as never] },
+            })
+          ).result[0]!.id;
+        cctv = await create({ name: "CCTV Camera", handle: "cctv-camera" });
+        ip = await create({ name: "IP Camera", handle: "ip-camera", parent_category_id: cctv });
+        hidden = await create({ name: "Hidden", handle: "hidden", is_active: false });
+        const brands = await container.resolve<BrandModuleService>(BRAND_MODULE).createBrands([
+          { name: "Dahua", handle: "dahua" },
+          { name: "Hikvision", handle: "hikvision" },
+          { name: "Retired", handle: "retired", is_active: false },
+        ]);
+        brand = Object.fromEntries(brands.map((b) => [b.handle, b.id])) as typeof brand;
+      });
+
+      const admin = {
+        get: (path: string, headers = staff.owner) => api.get(path, { headers, ...ok }),
+        post: (path: string, body: unknown, headers = staff.owner) =>
+          api.post(path, body, { headers, ...ok }),
+        delete: (path: string, headers = staff.owner) => api.delete(path, { headers, ...ok }),
+      };
+      const store = (path: string) =>
+        api.get(path, { headers: { "x-publishable-api-key": seeded.publishableKey }, ...ok });
+      const storePages = async () => (await store("/store/filter-pages")).data.filter_pages;
+      const entries = (action: string) =>
+        audit.listAuditEntries({ action }, { order: { created_at: "ASC" } }) as unknown as Promise<
+          { entity_id: string; actor_role: string; before: unknown; after: unknown }[]
+        >;
+
+      it("the category tree is edited with Medusa's own routes: nest, reorder, hide; the Store API follows", async () => {
+        const dome = (
+          await admin.post("/admin/product-categories", {
+            name: "Dome Camera",
+            handle: "dome-camera",
+            parent_category_id: cctv,
+            is_active: true,
+          })
+        ).data.product_category;
+        const tree = async () =>
+          (
+            await store("/store/product-categories?fields=handle,rank,parent_category_id&limit=100")
+          ).data.product_categories
+            .filter((c: { parent_category_id: string | null }) => c.parent_category_id === cctv)
+            .sort((a: { rank: number }, b: { rank: number }) => a.rank - b.rank)
+            .map((c: { handle: string }) => c.handle);
+        expect(await tree()).toEqual(["ip-camera", "dome-camera"]);
+
+        // Reorder (what the tree editor's drag sends), then move one out and hide it.
+        expect((await admin.post(`/admin/product-categories/${dome.id}`, { rank: 0 })).status).toBe(
+          200,
+        );
+        expect(await tree()).toEqual(["dome-camera", "ip-camera"]);
+        expect(
+          (
+            await admin.post(`/admin/product-categories/${dome.id}`, {
+              parent_category_id: null,
+              is_active: false,
+            })
+          ).status,
+        ).toBe(200);
+        expect(await tree()).toEqual(["ip-camera"]);
+
+        // Catalogue editors only; every change is in the audit log.
+        expect(
+          (await admin.post(`/admin/product-categories/${dome.id}`, { rank: 0 }, staff.writer))
+            .status,
+        ).toBe(403);
+        for (let i = 0; i < 20 && (await entries("product-categories.update")).length < 2; i++) {
+          await new Promise((r) => setTimeout(r, 150));
+        }
+        expect(await entries("product-categories.create")).toHaveLength(1);
+        expect((await entries("product-categories.update")).map((e) => e.entity_id)).toEqual([
+          dome.id,
+          dome.id,
+        ]);
+      });
+
+      it("a page added in admin is listed and resolved by the Store API; edits and deletes follow; audited", async () => {
+        expect(await storePages()).toEqual([]);
+        const created = await admin.post(
+          "/admin/filter-pages",
+          { category_id: ip, brand_id: brand.dahua, intro: { en: ` ${intro.en} `, bn: intro.bn } },
+          staff.content_seo,
+        );
+        expect(created.status).toBe(201);
+        const page = created.data.filter_page;
+        expect(page).toMatchObject({
+          category_id: ip,
+          brand_id: brand.dahua,
+          category: { handle: "ip-camera", name: "IP Camera" },
+          brand: { handle: "dahua", name: "Dahua" },
+          path: "/cctv-camera/ip-camera/dahua",
+          live: true,
+          intro,
+        });
+
+        const listed = {
+          category_id: ip,
+          category: "ip-camera",
+          brand: "dahua",
+          path: "/cctv-camera/ip-camera/dahua",
+          intro,
+        };
+        expect(await storePages()).toEqual([listed]);
+        expect((await store("/store/filter-pages?category=ip-camera")).data.filter_pages).toEqual([
+          listed,
+        ]);
+        expect((await store("/store/filter-pages?category=cctv-camera")).data.filter_pages).toEqual(
+          [],
+        );
+        expect(
+          (await admin.get(`/admin/filter-pages?category_id=${ip}`, staff.writer)).data
+            .filter_pages,
+        ).toEqual([page]);
+        expect(
+          (await admin.get(`/admin/filter-pages?category_id=${cctv}`)).data.filter_pages,
+        ).toEqual([]);
+
+        // The text.
+        const text = { en: "New text.", bn: "নতুন লেখা।" };
+        const updated = await admin.post(`/admin/filter-pages/${page.id}`, { intro: text });
+        expect(updated.status).toBe(200);
+        expect(updated.data.filter_page).toMatchObject({ id: page.id, intro: text });
+        expect((await storePages())[0].intro).toEqual(text);
+
+        // The page follows its category and its brand when they are renamed.
+        await updateProductCategoriesWorkflow(getContainer()).run({
+          input: { selector: { id: ip }, update: { handle: "network-camera" } },
+        });
+        await admin.post(`/admin/brands/${brand.dahua}`, { handle: "dahua-technology" });
+        expect(await storePages()).toEqual([
+          {
+            ...listed,
+            category: "network-camera",
+            brand: "dahua-technology",
+            path: "/cctv-camera/network-camera/dahua-technology",
+            intro: text,
+          },
+        ]);
+        // The old landing URL is redirected with its category.
+        expect((await store("/store/redirects")).data.redirects).toEqual(
+          expect.arrayContaining([
+            {
+              from_path: "/cctv-camera/ip-camera/dahua",
+              to_path: "/cctv-camera/network-camera/dahua",
+            },
+          ]),
+        );
+
+        const deleted = await admin.delete(`/admin/filter-pages/${page.id}`, staff.manager);
+        expect(deleted.status).toBe(200);
+        expect(await storePages()).toEqual([]);
+        expect((await admin.delete(`/admin/filter-pages/${page.id}`)).status).toBe(404);
+        // The pair is free again.
+        expect(
+          (
+            await admin.post("/admin/filter-pages", {
+              category_id: ip,
+              brand_id: brand.dahua,
+              intro,
+            })
+          ).status,
+        ).toBe(201);
+
+        const snapshot = {
+          category_id: ip,
+          brand_id: brand.dahua,
+          category: "ip-camera",
+          brand: "dahua",
+        };
+        expect(await entries("filter_page.create")).toMatchObject([
+          { entity_id: page.id, actor_role: "content_seo", after: { ...snapshot, intro } },
+          { actor_role: "owner" },
+        ]);
+        expect(await entries("filter_page.update")).toMatchObject([
+          {
+            entity_id: page.id,
+            actor_role: "owner",
+            before: { ...snapshot, intro },
+            after: { ...snapshot, intro: text },
+          },
+        ]);
+        expect(await entries("filter_page.delete")).toMatchObject([
+          {
+            entity_id: page.id,
+            actor_role: "manager",
+            before: { category: "network-camera", brand: "dahua-technology", intro: text },
+          },
+        ]);
+        // Audited once: the generic middleware adds no second entry for these routes.
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(await audit.listAuditEntries({ action: "filter-pages.create" })).toHaveLength(0);
+        expect(await audit.listAuditEntries({ entity_type: "filter_page" })).toHaveLength(4);
+      });
+
+      it("every filter combination that is not on the list is flagged noindex", async () => {
+        await admin.post("/admin/filter-pages", {
+          category_id: cctv,
+          brand_id: brand.dahua,
+          intro,
+        });
+        const resolve = async (query: string) =>
+          (await store(`/store/filter-pages/resolve?${query}`)).data;
+
+        expect(await resolve("category=cctv-camera&brand=dahua")).toEqual({
+          noindex: false,
+          filter_page: {
+            category_id: cctv,
+            category: "cctv-camera",
+            brand: "dahua",
+            path: "/cctv-camera/dahua",
+            intro,
+          },
+        });
+        const noindex = { noindex: true, filter_page: null };
+        for (const query of [
+          "category=cctv-camera&brand=hikvision", // a brand without a page
+          "category=ip-camera&brand=dahua", // the page is on another category
+          "category=cctv-camera&brand=dahua&brand=hikvision", // two brands
+          "category=cctv-camera&brand=dahua&in_stock=1", // the page's brand and one more filter
+          "category=cctv-camera&brand=dahua&resolution_mp=4",
+          "category=cctv-camera&in_stock=1",
+          "category=cctv-camera&price_max=5000",
+        ]) {
+          expect([query, await resolve(query)]).toEqual([query, noindex]);
+        }
+        expect((await store("/store/filter-pages/resolve?brand=dahua")).status).toBe(400);
+        expect((await store("/store/filter-pages/resolve?category=nope&brand=dahua")).status).toBe(
+          404,
+        );
+        expect(
+          (await store("/store/filter-pages/resolve?category=hidden&brand=dahua")).status,
+        ).toBe(404);
+        expect((await api.get("/store/filter-pages", ok)).status).toBe(400); // no publishable key
+      });
+
+      it("a page whose category is hidden or whose brand is switched off is not shown by the shop", async () => {
+        for (const [category_id, brand_id] of [
+          [hidden, brand.dahua],
+          [cctv, brand.retired],
+          [cctv, brand.hikvision],
+        ]) {
+          expect(
+            (await admin.post("/admin/filter-pages", { category_id, brand_id, intro })).status,
+          ).toBe(201);
+        }
+        expect((await storePages()).map((p: { path: string }) => p.path)).toEqual([
+          "/cctv-camera/hikvision",
+        ]);
+        const all = (await admin.get("/admin/filter-pages")).data.filter_pages;
+        expect(all.map((p: { path: string; live: boolean }) => [p.path, p.live])).toEqual([
+          ["/hidden/dahua", false],
+          ["/cctv-camera/retired", false],
+          ["/cctv-camera/hikvision", true],
+        ]);
+        expect(
+          (await store("/store/filter-pages/resolve?category=cctv-camera&brand=retired")).data,
+        ).toEqual({ noindex: true, filter_page: null });
+      });
+
+      it("refuses a pair that is taken, a missing category or brand and text the shop would not show; saves nothing", async () => {
+        const body = { category_id: cctv, brand_id: brand.dahua, intro };
+        expect((await admin.post("/admin/filter-pages", body)).status).toBe(201);
+        const taken = await admin.post("/admin/filter-pages", body);
+        expect([taken.status, taken.data.message]).toEqual([
+          400,
+          "This category already has a page for that brand.",
+        ]);
+        expect(
+          (await admin.post("/admin/filter-pages", { ...body, category_id: "pcat_missing" }))
+            .status,
+        ).toBe(404);
+        expect(
+          (await admin.post("/admin/filter-pages", { ...body, brand_id: "brand_missing" })).status,
+        ).toBe(404);
+        const cases: [string, unknown][] = [
+          ["write this text", { en: "English only", bn: " " }],
+          ["write this text", { en: "", bn: "শুধু বাংলা" }],
+          ["plain text", { en: "<b>Dahua</b>", bn: "ডাহুয়া" }],
+          ["intro", { en: "x".repeat(1001), bn: "ডাহুয়া" }],
+          ["intro", "Dahua cameras"],
+          ["de", { en: "Dahua", bn: "ডাহুয়া", de: "Dahua" }],
+        ];
+        for (const [word, text] of cases) {
+          const res = await admin.post("/admin/filter-pages", {
+            category_id: ip,
+            brand_id: brand.dahua,
+            intro: text,
+          });
+          expect([word, res.status]).toEqual([word, 400]);
+          expect(res.data.message).toContain(word);
+        }
+        expect(
+          (await admin.post("/admin/filter-pages", { ...body, category_id: ip, title: "Dahua" }))
+            .status,
+        ).toBe(400);
+        const [page] = (await admin.get("/admin/filter-pages")).data.filter_pages;
+        expect(
+          (await admin.post(`/admin/filter-pages/${page.id}`, { intro: { en: "", bn: "" } }))
+            .status,
+        ).toBe(400);
+        expect(
+          (await admin.post(`/admin/filter-pages/${page.id}`, { intro, brand_id: brand.hikvision }))
+            .status,
+        ).toBe(400);
+        expect((await admin.post("/admin/filter-pages/fpage_missing", { intro })).status).toBe(404);
+        expect((await admin.get("/admin/filter-pages")).data.filter_pages).toEqual([page]);
+        expect(await entries("filter_page.create")).toHaveLength(1);
+        expect(await entries("filter_page.update")).toHaveLength(0);
+      });
+
+      it("only roles that may publish content or edit the catalogue can add, edit and delete; catalogue viewers read", async () => {
+        const allowed = ["owner", "manager", "content_seo", "developer"];
+        const page = (
+          await admin.post("/admin/filter-pages", {
+            category_id: cctv,
+            brand_id: brand.dahua,
+            intro,
+          })
+        ).data.filter_page;
+        for (const role of ROLES) {
+          const can = allowed.includes(role);
+          const added = await admin.post(
+            "/admin/filter-pages",
+            { category_id: ip, brand_id: brand.hikvision, intro },
+            staff[role],
+          );
+          expect([role, added.status]).toEqual([role, can ? 201 : 403]);
+          const edited = await admin.post(`/admin/filter-pages/${page.id}`, { intro }, staff[role]);
+          expect([role, edited.status]).toEqual([role, can ? 200 : 403]);
+          if (can) {
+            const removed = await admin.delete(
+              `/admin/filter-pages/${added.data.filter_page.id}`,
+              staff[role],
+            );
+            expect([role, removed.status]).toEqual([role, 200]);
+          } else {
+            expect((await admin.delete(`/admin/filter-pages/${page.id}`, staff[role])).status).toBe(
+              403,
+            );
+          }
+        }
+        expect((await admin.get("/admin/filter-pages", staff.writer)).status).toBe(200);
+        // Every default role may see the catalogue; a user without a role may not.
+        const nobody = (await staffUser(getContainer())).headers;
+        expect((await admin.get("/admin/filter-pages", nobody)).status).toBe(403);
+        expect((await storePages()).map((p: { path: string }) => p.path)).toEqual([
+          "/cctv-camera/dahua",
+        ]);
+      });
+
+      it("a failed audit write undoes the change", async () => {
+        const page = (
+          await admin.post("/admin/filter-pages", {
+            category_id: cctv,
+            brand_id: brand.dahua,
+            intro,
+          })
+        ).data.filter_page;
+        const failing = async (run: () => Promise<{ status: number }>) => {
+          const spy = jest
+            .spyOn(audit, "createAuditEntries")
+            .mockRejectedValueOnce(new Error("db down"));
+          const res = await run();
+          spy.mockRestore();
+          expect(res.status).toBeGreaterThanOrEqual(400);
+        };
+        await failing(() =>
+          admin.post("/admin/filter-pages", { category_id: ip, brand_id: brand.dahua, intro }),
+        );
+        await failing(() =>
+          admin.post(`/admin/filter-pages/${page.id}`, { intro: { en: "Lost", bn: "হারানো" } }),
+        );
+        await failing(() => admin.delete(`/admin/filter-pages/${page.id}`));
+        expect((await admin.get("/admin/filter-pages")).data.filter_pages).toEqual([page]);
+      });
+
+      it("the catalogue import creates the client's starting pages once; staff changes are kept", async () => {
+        const container = getContainer();
+        const filterPages = [
+          { category: "cctv-camera", brand: "dahua", intro },
+          { category: "ip-camera", brand: "hikvision", intro },
+          { category: "no-such-category", brand: "dahua", intro },
+          { category: "cctv-camera", brand: "no-such-brand", intro },
+        ];
+        const run = async (dryRun = false) =>
+          (
+            await importCatalogue(
+              container,
+              { categories: [], products: [], filterPages },
+              { dryRun },
+            )
+          ).counts.filter_pages;
+        expect(await run(true)).toBe(2);
+        expect(await storePages()).toEqual([]);
+        expect(await run()).toBe(2);
+        expect((await storePages()).map((p: { path: string }) => p.path)).toEqual([
+          "/cctv-camera/dahua",
+          "/cctv-camera/ip-camera/hikvision",
+        ]);
+
+        // Staff edit one and delete the other: a second import brings neither back.
+        const [first, second] = (await admin.get("/admin/filter-pages")).data.filter_pages;
+        const text = { en: "Ours.", bn: "আমাদের।" };
+        await admin.post(`/admin/filter-pages/${first.id}`, { intro: text });
+        await admin.delete(`/admin/filter-pages/${second.id}`);
+        expect(await run()).toBe(0);
+        expect(await storePages()).toMatchObject([{ path: "/cctv-camera/dahua", intro: text }]);
+      });
+    });
+  },
+});
