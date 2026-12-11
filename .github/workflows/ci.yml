@@ -262,3 +262,18 @@ jobs:
             storefront-meili.log
             mock.log
           retention-days: 3
+
+  e2e-gate:
+    # The main branch ruleset requires a check named "e2e (storefront + mock API)". The e2e job is a
+    # matrix per client (issue 818), so this job keeps that name and passes only when every client's
+    # run passed, or when e2e was skipped (docs-only change, or a push).
+    needs: e2e
+    if: ${{ always() }}
+    name: e2e (storefront + mock API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every client's e2e run passed or was skipped
+        run: |
+          echo "e2e result: ${{ needs.e2e.result }}"
+          [ "${{ needs.e2e.result }}" = "success" ] || [ "${{ needs.e2e.result }}" = "skipped" ]
