@@ -279,6 +279,27 @@ createServer((req, res) => {
       return;
     }
   }
+  // Bulk prices (issue 905): one camera (prod_27) has them.
+  const bulkFor = /^\/store\/products\/([^/]+)\/quantity-prices$/.exec(url.pathname);
+  if (bulkFor) {
+    const variant = products.find((p) => p.id === bulkFor[1])?.variants[0];
+    const amount = variant?.calculated_price.calculated_amount;
+    return json(res, 200, {
+      quantity_prices:
+        variant && amount && bulkFor[1] === "prod_27"
+          ? [
+              {
+                variant_id: variant.id,
+                tiers: [
+                  { min_quantity: 1, max_quantity: 4, amount },
+                  { min_quantity: 5, max_quantity: 9, amount: amount - 5 },
+                  { min_quantity: 10, max_quantity: null, amount: amount - 10 },
+                ],
+              },
+            ]
+          : [],
+    });
+  }
   // Facet definitions (§1.3) + real latest price update timestamp (issue 976).
   const facetsFor = /^\/store\/categories\/([^/]+)\/facets$/.exec(url.pathname);
   if (facetsFor) {

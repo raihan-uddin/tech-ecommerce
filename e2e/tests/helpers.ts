@@ -169,7 +169,7 @@ export async function expectNoPlaceholders(page: Page): Promise<void> {
 type L10n = { en: string; bn: string };
 
 interface ClientShape {
-  features?: { installation?: boolean };
+  features?: { installation?: boolean; quantityPrices?: boolean };
   home?: {
     featuredSubtitle?: L10n;
     heroSlides?: { category?: string }[];
@@ -201,6 +201,11 @@ export function clientInstalls(): boolean {
   const client = clientConfig();
   if (!client) return true;
   return client.features?.installation === true;
+}
+
+/** Whether this build shows bulk prices (issue 905). With no CLIENT it does not. */
+export function clientHasBulkPrices(): boolean {
+  return clientConfig()?.features?.quantityPrices === true;
 }
 
 /** The hero assertions were written for a home whose first slide is the IP camera category. */

@@ -14,10 +14,13 @@ import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(240 * 1000);
 
-// Bulk prices are on for Arvex only (features.quantityPrices).
-process.env.CLIENT = "arvex";
-
-const client = loadAllClients().find((c) => c.id === "arvex")!;
+// A client that sells with bulk prices (features.quantityPrices), and one that does not.
+type WithFlag = { features?: { quantityPrices?: boolean } };
+const flag = (c: unknown) => (c as WithFlag).features?.quantityPrices === true;
+const clients = loadAllClients();
+const client = clients.find(flag)!;
+const without = clients.find((c) => !flag(c))!;
+process.env.CLIENT = client.id;
 const ok = { validateStatus: () => true };
 
 medusaIntegrationTestRunner({
@@ -140,13 +143,11 @@ medusaIntegrationTestRunner({
         expect(none.data.quantity_prices.tiers).toEqual([]);
         expect((await store()).data.quantity_prices).toEqual([]);
 
+        // Ours only, not also the generic core-write entry.
         const entries = await container
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-          .listAuditEntries(
-            { entity_id: variantId, action: "price.bulk.update" },
-            { order: { created_at: "ASC" } },
-          );
-        expect(entries).toHaveLength(3);
+          .listAuditEntries({ entity_id: variantId }, { order: { created_at: "ASC" } });
+        expect(entries.map((e) => e.action)).toEqual(Array(3).fill("price.bulk.update"));
         expect(entries[1]).toMatchObject({
           actor_user_id: manager.user.id,
           before: { tiers: TIERS },
@@ -247,14 +248,14 @@ medusaIntegrationTestRunner({
       it("is off for a client without features.quantityPrices", async () => {
         const owner = await staffUser(getContainer(), "owner");
         await post({ tiers: TIERS }, owner.headers);
-        process.env.CLIENT = "tmebd";
+        process.env.CLIENT = without.id;
         try {
           expect((await store()).data.quantity_prices).toEqual([]);
           const read = await api.get(admin(), { headers: owner.headers });
           expect(read.data.quantity_prices.enabled).toBe(false);
           expect((await post({ tiers: [] }, owner.headers)).status).toBe(400);
         } finally {
-          process.env.CLIENT = "arvex";
+          process.env.CLIENT = client.id;
         }
       });
 

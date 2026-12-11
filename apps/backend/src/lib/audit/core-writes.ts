@@ -232,6 +232,7 @@ export const SELF_AUDITED = [
   "/admin/products/:id/seo",
   "/admin/categories/:id/content",
   "/admin/variants/:id/pricing",
+  "/admin/variants/:id/quantity-prices", // price.bulk.update in its workflow
   "/admin/price-lists/:id/flash-deal", // price_list.flash_deal.update in its workflow
   "/admin/stock-count/preview", // reads only
   "/admin/stock-count/apply", // one entry per changed level, in apply-stock-count
