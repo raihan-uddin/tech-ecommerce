@@ -2,7 +2,6 @@ import { listClients } from "@technova/clients";
 import { defineConfig } from "vitest/config";
 import {
   loadContent,
-  loadFilterPages,
   loadMessageOverrides,
   loadPaletteCss,
   loadSite,
@@ -16,7 +15,6 @@ export default defineConfig({
     env: {
       TN_SITE: JSON.stringify(site),
       TN_CONTENT: JSON.stringify(loadContent(site.id)),
-      TN_FILTER_PAGES: JSON.stringify(loadFilterPages(site.id)),
       TN_MESSAGES: JSON.stringify(loadMessageOverrides(site.id)),
       TN_PALETTES: JSON.stringify(loadPaletteCss(site.id, site.theme)),
     },

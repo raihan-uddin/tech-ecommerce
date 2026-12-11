@@ -15,7 +15,6 @@ import {
   type BrandHubProduct,
 } from "../../../../lib/catalog/brand-hub.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
-import { filterPages } from "../../../../lib/catalog/filter-pages.ts";
 import {
   listingQuery,
   listingSeo,
@@ -25,6 +24,7 @@ import {
 import { listCategories } from "../../../../lib/data/categories.ts";
 import { listBrands } from "../../../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../../../lib/data/products.ts";
+import { getFilterPages } from "../../../../lib/data/filter-pages.ts";
 import { getRedirectRules } from "../../../../lib/redirects.ts";
 import { brandPath, brandsPath } from "../../../../lib/routes.ts";
 import { listBrand } from "../../../../lib/search.ts";
@@ -112,7 +112,7 @@ function jsonLd(data: unknown) {
 export default async function BrandPage({ params, searchParams }: Props) {
   const { locale, state, brand, listing, path } = await load(params, searchParams);
   setRequestLocale(locale);
-  const [t, tCategory, tCommon, tProduct, messages, categories, catalogue, rules] =
+  const [t, tCategory, tCommon, tProduct, messages, categories, catalogue, rules, filterPages] =
     await Promise.all([
       getTranslations({ locale, namespace: "brand" }),
       getTranslations({ locale, namespace: "category" }),
@@ -122,6 +122,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
       listCategories(),
       listProductsForSitemap(),
       getRedirectRules(),
+      getFilterPages(),
     ]);
   const origin = siteUrl();
   const basePath = href(path, locale);

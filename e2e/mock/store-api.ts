@@ -9,6 +9,7 @@ import { handleCarts } from "./carts.ts";
 import { handleOwnDemand, recordDemand } from "./demand.ts";
 import {
   categories,
+  filterPages,
   GATEWAYS_ON,
   paymentMarks,
   products,
@@ -244,7 +245,7 @@ createServer((req, res) => {
           { from_path: "/old-loop-a", to_path: "/old-loop-b" },
           { from_path: "/old-loop-b", to_path: "/old-loop-a" },
           { from_path: "/old-shop", to_path: "/" },
-          // A category rename (issue 1042). The landing page file still says old-brand-land.
+          // A category rename (issue 1042), with the redirect of its brand landing page.
           { from_path: "/old-brand-land", to_path: "/display-media/new-brand-land" },
           {
             from_path: "/old-brand-land/hikvision",
@@ -252,6 +253,8 @@ createServer((req, res) => {
           },
         ],
       });
+    case "/store/filter-pages":
+      return json(res, 200, { filter_pages: filterPages });
     case "/store/brands": {
       const list = [...new Map(products.map((p) => [p.brand.handle, p.brand])).values()];
       return json(res, 200, { brands: list, count: list.length, limit, offset });

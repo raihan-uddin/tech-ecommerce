@@ -35,7 +35,6 @@ import {
 } from "../../../lib/catalog/categories.ts";
 import {
   filterPagePath,
-  filterPages,
   findFilterPage,
   resolveFilterPages,
   type FilterPage,
@@ -52,6 +51,7 @@ import {
 import { NO_FILTERS } from "../../../lib/catalog/meili.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { getCategoryMeta, listBrands } from "../../../lib/data/facets.ts";
+import { getFilterPages } from "../../../lib/data/filter-pages.ts";
 import { getRedirectRules } from "../../../lib/redirects.ts";
 import { priceListPath } from "../../../lib/routes.ts";
 import { listCategory } from "../../../lib/search.ts";
@@ -122,7 +122,11 @@ function resolveLanding(
 const loadListing = cache(async (locale: Locale, key: string) => {
   const [rest, query] = JSON.parse(key) as [string[], Awaited<Props["searchParams"]>];
   const state = parseListing(query);
-  const [categories, rules] = await Promise.all([listCategories(), getRedirectRules()]);
+  const [categories, rules, filterPages] = await Promise.all([
+    listCategories(),
+    getRedirectRules(),
+    getFilterPages(),
+  ]);
   const landingPages = resolveFilterPages(
     filterPages,
     buildCategoryTree(categories, locale).flatMap((top) => [top, ...top.children]),

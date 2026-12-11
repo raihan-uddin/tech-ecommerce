@@ -1,12 +1,13 @@
 import { connection } from "next/server";
 import { routing } from "../../../i18n/routing.ts";
 import { buildCategoryTree, categoriesWithProducts } from "../../../lib/catalog/categories.ts";
-import { filterPages } from "../../../lib/catalog/filter-pages.ts";
+import type { FilterPage } from "../../../lib/catalog/filter-pages.ts";
 import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/content.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
 import { getFlashDeal } from "../../../lib/data/flash-deal.ts";
 import { listPricedCategoryIds, listProductsForSitemap } from "../../../lib/data/products.ts";
+import { getFilterPages } from "../../../lib/data/filter-pages.ts";
 import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
 import { readBusinessSettings } from "../../../lib/data/settings.ts";
 import type { RedirectRules } from "../../../lib/redirects.ts";
@@ -67,6 +68,7 @@ function allCategoryUrls(
   categories: Awaited<ReturnType<typeof listCategories>>,
   products: Awaited<ReturnType<typeof listProductsForSitemap>>,
   redirects: RedirectRules,
+  filterPages: readonly FilterPage[],
 ): SitemapUrl[] {
   const locales = routing.locales;
   const updated = new Map(categories.map((c) => [c.id, c.updated_at ?? undefined]));
@@ -132,11 +134,12 @@ async function urls(name: SitemapName): Promise<SitemapUrl[]> {
     return sitemapUrlsForLocale(await allPageUrls(origin), origin, "en");
   }
   if (name === "bn") {
-    const [pages, categories, products, redirects] = await Promise.all([
+    const [pages, categories, products, redirects, filterPages] = await Promise.all([
       allPageUrls(origin),
       listCategories(),
       listProductsForSitemap(),
       getCachedRedirectRules(),
+      getFilterPages(),
     ]);
     const [brands, priceLists] = await Promise.all([
       allBrandUrls(origin, products),
@@ -151,7 +154,7 @@ async function urls(name: SitemapName): Promise<SitemapUrl[]> {
     return sitemapUrlsForLocale(
       [
         ...pages,
-        ...allCategoryUrls(origin, categories, products, redirects),
+        ...allCategoryUrls(origin, categories, products, redirects, filterPages),
         ...brands,
         ...priceLists,
         ...allProducts,
@@ -169,9 +172,12 @@ async function urls(name: SitemapName): Promise<SitemapUrl[]> {
   }
   const [categories, products] = await Promise.all([listCategories(), listProductsForSitemap()]);
   if (name === "categories") {
-    const redirects = await getCachedRedirectRules();
+    const [redirects, filterPages] = await Promise.all([
+      getCachedRedirectRules(),
+      getFilterPages(),
+    ]);
     return sitemapUrlsForLocale(
-      allCategoryUrls(origin, categories, products, redirects),
+      allCategoryUrls(origin, categories, products, redirects, filterPages),
       origin,
       "en",
     );

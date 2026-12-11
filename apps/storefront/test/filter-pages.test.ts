@@ -3,8 +3,8 @@ import { buildCategoryTree } from "../src/lib/catalog/categories.ts";
 import {
   filterPagePath,
   findFilterPage,
-  parseFilterPages,
   resolveFilterPages,
+  toFilterPages,
   type FilterPage,
 } from "../src/lib/catalog/filter-pages.ts";
 import { brandUrls, filterPageUrls } from "../src/lib/sitemap.ts";
@@ -14,29 +14,43 @@ import { brandUrls, filterPageUrls } from "../src/lib/sitemap.ts";
 const intro = { en: "Dahua cameras.", bn: "Dahua ক্যামেরা।" };
 const page = (category: string, brand: string): FilterPage => ({ category, brand, intro });
 
-describe("parseFilterPages", () => {
-  it("reads a valid list and trims the intro", () => {
+describe("toFilterPages", () => {
+  it("reads the Store API list; each page keeps its category's id", () => {
     expect(
-      parseFilterPages(
-        [{ category: "cctv-camera", brand: "dahua", intro: { en: " Hi. ", bn: "হাই।" } }],
-        "f.json",
-      ),
-    ).toEqual([{ category: "cctv-camera", brand: "dahua", intro: { en: "Hi.", bn: "হাই।" } }]);
-    expect(parseFilterPages([], "f.json")).toEqual([]);
+      toFilterPages([
+        {
+          category_id: "pcat_1",
+          category: "cctv-camera",
+          brand: "dahua",
+          path: "/cctv-camera/dahua",
+          intro,
+        },
+      ]),
+    ).toEqual([{ categoryId: "pcat_1", category: "cctv-camera", brand: "dahua", intro }]);
   });
 
-  it("fails the build on a wrong entry", () => {
-    const bad: [unknown, RegExp][] = [
-      [{}, /expected a list/],
-      [[{ brand: "dahua", intro }], /category/],
-      [[{ category: "CCTV Camera", brand: "dahua", intro }], /category/],
-      [[{ category: "cctv-camera", brand: "Da hua", intro }], /brand/],
-      [[{ category: "cctv-camera", brand: "dahua", intro: { en: "x" } }], /en and bn/],
-      [[{ category: "cctv-camera", brand: "dahua", intro: { en: " ", bn: "x" } }], /en and bn/],
-      [[page("cctv-camera", "dahua"), page("cctv-camera", "dahua")], /twice/],
+  it("no list, or an entry the page could not show, is left out", () => {
+    expect(toFilterPages(undefined)).toEqual([]);
+    expect(toFilterPages({})).toEqual([]);
+    const good = { category_id: "pcat_1", category: "cctv-camera", brand: "dahua", intro };
+    const bad = [
+      null,
+      "cctv-camera/dahua",
+      { ...good, category_id: undefined },
+      { ...good, brand: 7 },
+      { ...good, intro: { en: "x" } },
+      { ...good, intro: null },
     ];
-    for (const [raw, message] of bad)
-      expect(() => parseFilterPages(raw, "f.json")).toThrow(message);
+    expect(toFilterPages([...bad, good])).toHaveLength(1);
+  });
+
+  it("a page from the API is found by its category id, also after the category is renamed", () => {
+    const [saved] = toFilterPages([
+      { category_id: "c1", category: "security-cameras", brand: "dahua", intro },
+    ]);
+    const categories = [{ id: "c1", handle: "security-cameras", path: "/security-cameras" }];
+    const resolved = resolveFilterPages([saved!], categories);
+    expect(findFilterPage("c1", "dahua", resolved)).toMatchObject({ intro });
   });
 });
 

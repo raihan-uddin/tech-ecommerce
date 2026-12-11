@@ -4,7 +4,7 @@ import { axeViolations } from "./helpers.ts";
 // Brand pages /brand/{handle} and the curated, indexable filter landing pages
 // /{category path}/{brand} (technical-seo-spec §2, §5, §6; issues 311 and 704) on the mock Store
 // API (E2E_MOCK=1, Store API fallback: no Meilisearch). The mock has 5 brands across IP cameras
-// and NVRs; the landing pages come from the client's filter-pages.json. EN and /bn.
+// and NVRs; the landing pages come from the mock's GET /store/filter-pages. EN and /bn.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
 const canonical = (page: Page) => page.locator('link[rel="canonical"]');
