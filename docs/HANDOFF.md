@@ -228,7 +228,7 @@ A **white-label e-commerce platform** for computer and CCTV/security shops in Ba
 | Client | Who | Address / contact | What they sell |
 |---|---|---|---|
 | **TMEBD = The Mihan Engineer’s** (first to launch) | CCTV/security retailer + installer | 583 Anamika Concorde, 1st floor, Shop 243–245 · 01832-298761 · tmebd.com | CCTV cameras, NVR/XVR, PoE, cable, access control, intercom, some IT |
-| **Arvex Technologies** | Wholesaler/importer **and** retailer (retail first, dealer mode later) | 583 Anamika Concorde, 1st floor, Shop 202 · 01609-254301 · info@arvextech.com · arvextech.com | Hard disks, CCTV accessories (imported: baluns, racks, PSUs, KVM), Wi-Fi cameras; same catalogue as TMEBD |
+| **Arvex Technologies** | Wholesaler/importer **and** retailer (retail first, dealer mode later) | 583 Anamika Concorde, 1st floor, Shop 202 · 01609-254301 · info@arvextech.com · arvexit.com (domain, owner 12 Dec; email still info@arvextech.com until confirmed) | Hard disks, CCTV accessories (imported: baluns, racks, PSUs, KVM), Wi-Fi cameras; same catalogue as TMEBD |
 
 The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 
