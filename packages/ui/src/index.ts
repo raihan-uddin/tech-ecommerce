@@ -80,10 +80,12 @@ export { Modal, Drawer, type DrawerProps } from "./overlays.tsx";
 export {
   PhoneInput,
   RadioCardGroup,
+  PaymentFailedCard,
   PaymentMethodGroup,
   OrderSummary,
   type PhoneInputProps,
   type PaymentMethodOption,
+  type PaymentFailedCardProps,
   type PaymentMethodGroupProps,
   type RadioCardOption,
   type RadioCardGroupProps,

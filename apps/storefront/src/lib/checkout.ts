@@ -56,6 +56,60 @@ export function gatewayPayment(cart: {
   return cart.completed_at || sessions.some((s) => s.status === "pending") ? "pending" : "failed";
 }
 
+/**
+ * What the shopper gave before a gateway refused the payment, read back from the cart as the
+ * form's starting values (issue 1115): the reverse of `toShippingAddress`, plus the delivery
+ * choice and the method that failed. Only what the cart really holds is returned, so the rest
+ * falls back to the usual defaults. `choices` are the delivery options offered for this cart now.
+ */
+export function failedCheckoutDefaults(
+  cart: {
+    email?: string | null;
+    metadata?: Record<string, unknown> | null;
+    shipping_address?: {
+      first_name?: string | null;
+      phone?: string | null;
+      address_1?: string | null;
+      address_2?: string | null;
+      city?: string | null;
+      province?: string | null;
+    } | null;
+    shipping_methods?: { shipping_option_id?: string | null }[] | null;
+    payment_collection?: {
+      payment_sessions?: { provider_id: string; status: string }[] | null;
+    } | null;
+  },
+  choices: readonly { id: string; pickup: boolean }[],
+) {
+  const a = cart.shipping_address;
+  const division = BD_DIVISIONS.find((d) => d.en === a?.province);
+  const district = division?.districts.find((d) => d.en === a?.city);
+  const note = cart.metadata?.note;
+  const option = choices.find((c) => c.id === cart.shipping_methods?.[0]?.shipping_option_id);
+  const payment = (cart.payment_collection?.payment_sessions ?? [])
+    .filter((s) => s.status !== "pending")
+    .map((s) => onlinePaymentCode(s.provider_id))
+    .find(Boolean);
+  return {
+    ...(a?.first_name ? { name: a.first_name } : {}),
+    ...(a?.phone ? { phone: a.phone } : {}),
+    ...(cart.email ? { email: cart.email } : {}),
+    ...(typeof note === "string" && note ? { note } : {}),
+    ...(division && district
+      ? {
+          address: {
+            division: division.id,
+            district: district.id,
+            area: a?.address_2 ?? "",
+            line: a?.address_1 ?? "",
+          },
+        }
+      : {}),
+    ...(option ? { method: option.pickup ? option.id : "delivery" } : {}),
+    ...(payment ? { payment } : {}),
+  };
+}
+
 /** The groups of the payment step (T-07 198:7748, M40 171:1251). */
 export type PaymentGroup = "wallet" | "card" | "later";
 export const PAYMENT_GROUP: Record<PaymentCode, PaymentGroup> = {

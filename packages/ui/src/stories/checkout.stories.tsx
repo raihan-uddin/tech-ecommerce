@@ -1,6 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { PaymentMethodGroup, PhoneInput, RadioCardGroup, OrderSummary } from "../checkout.tsx";
+import {
+  PaymentFailedCard,
+  PaymentMethodGroup,
+  PhoneInput,
+  RadioCardGroup,
+  OrderSummary,
+} from "../checkout.tsx";
 import { AddressFields } from "../AddressFields.tsx";
 import { normalizeBdMobile } from "../phone.ts";
 import { Button } from "../Button.tsx";
@@ -187,6 +193,33 @@ function PaymentDemo({ bn }: { bn: boolean }) {
 
 export const PaymentMethods: Story = {
   render: (_, { globals }) => <PaymentDemo bn={globals.locale === "bn"} />,
+};
+
+/** F-19 252:45935. */
+export const PaymentFailed: Story = {
+  name: "Payment failed",
+  render: (_, { globals }) => {
+    const bn = globals.locale === "bn";
+    return (
+      <PaymentFailedCard
+        title={bn ? "পেমেন্ট ব্যর্থ হয়েছে" : "Payment failed"}
+        actions={
+          <>
+            <Button variant="accent" size="lg">
+              {bn ? "আবার পেমেন্ট করুন" : "Retry Payment"}
+            </Button>
+            <Button variant="secondary" size="lg">
+              {bn ? "পেমেন্ট পদ্ধতি পরিবর্তন করুন" : "Change Payment Method"}
+            </Button>
+          </>
+        }
+      >
+        {bn
+          ? "আপনার কার্ট সংরক্ষিত আছে, কোনো অর্ডার করা হয়নি। আবার চেষ্টা করুন অথবা অন্য পেমেন্ট পদ্ধতি বেছে নিন।"
+          : "Your cart is saved and no order was placed. Retry or choose another payment method."}
+      </PaymentFailedCard>
+    );
+  },
 };
 
 export const OrderSummaryStory: Story = {

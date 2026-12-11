@@ -4,10 +4,12 @@ import {
   AddressFields,
   Alert,
   Button,
+  ButtonLink,
   Checkbox,
   formatPrice,
   Input,
   OrderSummary,
+  PaymentFailedCard,
   PaymentMethodGroup,
   PhoneInput,
   RadioCardGroup,
@@ -70,8 +72,13 @@ export interface CheckoutFormProps {
   legalPages: { terms: boolean; privacy: boolean };
   /** The shop's VAT line (issue 627); absent when it charges no VAT. */
   vatNote?: string;
-  /** A signed-in customer's details and default saved address (#222): starting values only. */
+  /**
+   * Starting values only: a signed-in customer's details and default saved address (#222), or
+   * what the cart holds after a refused gateway payment (issue 1115).
+   */
   defaults?: CheckoutDefaults | undefined;
+  /** Back from a gateway that said no (F-19 252:45935): no order, the cart is kept. */
+  paymentFailed?: boolean;
 }
 
 export interface CheckoutDefaults {
@@ -79,9 +86,16 @@ export interface CheckoutDefaults {
   phone: string;
   email: string;
   address?: { division: string; district: string; area: string; line: string } | undefined;
+  note?: string;
+  /** The delivery choice made before: "delivery" or a store-pickup option id. */
+  method?: string;
+  /** The method of the refused payment, so "Retry" pays the same way. */
+  payment?: PaymentCode;
 }
 
 const FORM_ID = "checkout-form";
+/** The heading id of step 3 (`Section`), where "Change Payment Method" goes. */
+const PAYMENT_STEP = "step-3";
 const FIELD_ORDER: CheckoutField[] = [
   "name",
   "phone",
@@ -138,9 +152,16 @@ export function CheckoutForm(p: CheckoutFormProps) {
     status: "idle",
   });
   const [clientErrors, setClientErrors] = useState<CheckoutErrors | null>(null);
-  const [method, setMethod] = useState(p.pickups.length && !p.delivery ? p.pickups[0]!.id : "");
+  const [method, setMethod] = useState(() => {
+    const before = p.defaults?.method;
+    const offered = before === "delivery" ? !!p.delivery : p.pickups.some((o) => o.id === before);
+    return before && offered ? before : p.pickups.length && !p.delivery ? p.pickups[0]!.id : "";
+  });
   const [district, setDistrict] = useState(p.defaults?.address?.district ?? "");
-  /** M08 (#914): signed-in shoppers with a default saved address start collapsed on phones. */
+  /**
+   * M08 (#914): signed-in shoppers with a default saved address start collapsed on phones, and
+   * so does anyone back from a refused payment, whose details the cart already holds.
+   */
   const saved =
     p.defaults?.name && p.defaults.phone && p.defaults.address
       ? { name: p.defaults.name, phone: p.defaults.phone, address: p.defaults.address }
@@ -158,7 +179,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
     // First render only. `method` here is the value from the server render.
   }, []);
   /** The shopper's own pick; until then (and with one method) the first offered is used. */
-  const [pay, setPay] = useState("");
+  const [pay, setPay] = useState<string>(p.defaults?.payment ?? "");
 
   // An online gateway (#512): the order is placed after paying on the provider's own page.
   const gatewayUrl = state.status === "redirect" ? state.url : null;
@@ -314,6 +335,27 @@ export function CheckoutForm(p: CheckoutFormProps) {
       className="grid grid-cols-1 items-start gap-6 pb-24 md:pb-0 lg:grid-cols-[1fr_--spacing(100)]"
     >
       <input type="hidden" name="locale" value={p.locale} />
+      {/* Both buttons act on this form: "Retry" places the order with the method chosen in
+          step 3 (the refused one until the shopper picks another), "Change" goes to that step. */}
+      {p.paymentFailed ? (
+        <div className="col-span-full">
+          <PaymentFailedCard
+            title={t("payFailedTitle")}
+            actions={
+              <>
+                <Button type="submit" variant="accent" size="lg" loading={busy} disabled={busy}>
+                  {t("payRetry")}
+                </Button>
+                <ButtonLink href={`#${PAYMENT_STEP}`} variant="secondary" size="lg">
+                  {t("payChange")}
+                </ButtonLink>
+              </>
+            }
+          >
+            {t("payFailed")}
+          </PaymentFailedCard>
+        </div>
+      ) : null}
       <div className="flex flex-col gap-4">
         {saved && collapsed ? (
           <div
@@ -379,6 +421,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
                 name="note"
                 maxLength={500}
                 placeholder={t("notePlaceholder")}
+                defaultValue={p.defaults?.note}
                 tabletDense
                 error={message("note")}
               />
