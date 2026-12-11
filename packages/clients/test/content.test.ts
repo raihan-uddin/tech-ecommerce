@@ -195,6 +195,9 @@ describe("category content patch", () => {
         menu_group: { en: " By  type ", bn: "ধরন অনুযায়ী" },
       }),
     ).toEqual({ icon: "network-switch", menu_group: { en: "By type", bn: "ধরন অনুযায়ী" } });
+    expect(ok("category_content", { featured: true })).toEqual({ featured: true });
+    expect(ok("category_content", { featured: false })).toEqual({ featured: false });
+    expect(bad("category_content", { featured: "yes" })).toContain("featured");
     // Empty clears; either language of the group may be empty.
     expect(ok("category_content", { icon: "", menu_group: { en: "", bn: "" } })).toBeTruthy();
     for (const icon of ["Camera", "IconCamera", "camera icon", "-camera", "x".repeat(41)]) {

@@ -92,6 +92,7 @@ const CategoryFacetsWidget = ({ data: category }: DetailWidgetProps<AdminProduct
                 {canEdit ? (
                   <div className="flex items-center gap-x-2">
                     <Switch
+                      className="shrink-0"
                       checked={shown}
                       onCheckedChange={(is_facet) =>
                         save.mutate({ attribute_id: row.id, is_facet })

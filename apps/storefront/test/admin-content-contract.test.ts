@@ -5,6 +5,7 @@ import {
   categoryIntro,
   categoryName,
   categoryNote,
+  stripTiles,
 } from "../src/lib/catalog/categories.ts";
 import { categoryBottom, categoryFaqs } from "../src/lib/catalog/category-bottom.ts";
 import { buildMegaMenus, type MegaMenuLabels } from "../src/lib/catalog/mega-menu.ts";
@@ -105,7 +106,13 @@ describe("category page text saved in admin", () => {
       // Cleared: listed under the menu's own "Categories" heading.
       child("kit", 2, { icon: "", menu_group: { en: "", bn: "" } }),
     ];
-    expect(buildCategoryTree(all, "en")[0]).toMatchObject({ icon: "camera" });
+    expect(buildCategoryTree(all, "en")[0]).toMatchObject({ icon: "camera", featured: false });
+    // The home page's tiles: the categories switched on in admin, and not one switched off.
+    const flagged = buildCategoryTree(
+      [...all, child("nvr", 3, { featured: true }), child("dvr", 4, { featured: false })],
+      "en",
+    );
+    expect(stripTiles(flagged, new Map()).map((c) => c.handle)).toEqual(["nvr"]);
     expect(buildCategoryTree(all, "en")[0]!.children[2]!.icon).toBeUndefined();
     const headings = (locale: "en" | "bn") =>
       buildMegaMenus({

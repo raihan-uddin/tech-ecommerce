@@ -82,7 +82,9 @@ describe("category page text form", () => {
 
   it("menu icon and group (issue 1118): an imported one-string group reads as the English one", () => {
     const form = categoryFormFrom(category);
-    expect(form).toMatchObject({ icon: "camera", menu_group: { en: "", bn: "" } });
+    expect(form).toMatchObject({ icon: "camera", menu_group: { en: "", bn: "" }, featured: false });
+    expect(categoryFormFrom({ metadata: { featured: true } }).featured).toBe(true);
+    expect(categoryPatch(form, { ...form, featured: true })).toEqual({ featured: true });
     const imported = categoryFormFrom({ metadata: { menu_group: "By type" } });
     expect(imported.menu_group).toEqual({ en: "By type", bn: "" });
     expect(categoryPatch(imported, imported)).toBeNull();

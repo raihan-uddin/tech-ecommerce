@@ -165,6 +165,7 @@ medusaIntegrationTestRunner({
           // Where the category sits in the menus (issue 1118).
           icon: "router",
           menu_group: { en: "By type", bn: "ধরন অনুযায়ী" },
+          featured: true,
           note: "Free cable with every kit",
           note_bn: "",
           description: "Cameras that record over the network.",
@@ -199,6 +200,7 @@ medusaIntegrationTestRunner({
             before: {
               icon: "camera",
               menu_group: null,
+              featured: null,
               note: "Old note",
               note_bn: null,
               description: "Old intro",
@@ -207,6 +209,7 @@ medusaIntegrationTestRunner({
             after: {
               icon: "router",
               menu_group: content.menu_group,
+              featured: true,
               note: content.note,
               note_bn: null,
               description: content.description,
@@ -231,8 +234,11 @@ medusaIntegrationTestRunner({
             menu_group: content.menu_group,
             seo_title: content.seo_title,
           });
-          expect((await post(path(), { icon: "" }, staff.manager)).status).toBe(200);
+          expect((await post(path(), { icon: "", featured: false }, staff.manager)).status).toBe(
+            200,
+          );
           expect((await storeCategory()).metadata).not.toHaveProperty("icon");
+          expect((await storeCategory()).metadata.featured).toBe(false);
         });
 
         it("refuses what the storefront would not show, and saves nothing", async () => {
@@ -243,6 +249,7 @@ medusaIntegrationTestRunner({
             ["og_image", { og_image: "javascript:alert(1)" }],
             ["note", { note: "x".repeat(81) }],
             ["icon", { icon: "Not An Icon" }],
+            ["featured", { featured: "yes" }],
             ["menu_group", { menu_group: "By type" }],
             ["menu_group", { menu_group: { en: "x".repeat(61), bn: "" } }],
             ["seo_title", { seo_title: "x".repeat(121) }],

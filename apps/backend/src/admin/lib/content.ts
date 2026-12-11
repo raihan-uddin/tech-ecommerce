@@ -57,6 +57,8 @@ export type CategoryForm = SeoText & {
   icon: string;
   /** Mega menu column heading for a sub-category; empty lists it under "Categories". */
   menu_group: Pair;
+  /** One of the home page's category tiles. */
+  featured: boolean;
   note: string;
   note_bn: string;
   /** The English intro is the category's own description. */
@@ -86,6 +88,7 @@ export function categoryFormFrom(category: {
     // An imported group may be one string: the shop shows it in both languages, as `en` does.
     menu_group:
       typeof m.menu_group === "string" ? { en: m.menu_group, bn: "" } : pair(m.menu_group),
+    featured: m.featured === true,
     note: str(m.note),
     note_bn: str(m.note_bn),
     description: str(category.description),

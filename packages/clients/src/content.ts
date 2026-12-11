@@ -181,8 +181,9 @@ const ICON_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
  * overrides. The storefront shows the bottom block only with a heading and a body in that
  * language, and a FAQ row only with a question and an answer, so a half-written one is refused.
  * Also where the category sits in the menus (issue 1118): `icon` (tiles, the mobile menu and the
- * mega menu promo; an unknown name shows the generic icon) and `menu_group` (the mega menu column
- * heading a sub-category is listed under).
+ * mega menu promo; an unknown name shows the generic icon), `menu_group` (the mega menu column
+ * heading a sub-category is listed under) and `featured` (true = one of the home page's
+ * category tiles).
  */
 export const categoryContentSchema = z
   .strictObject({
@@ -194,6 +195,7 @@ export const categoryContentSchema = z
       .refine((s) => s === "" || ICON_NAME.test(s), M.icon)
       .optional(),
     menu_group: pair(line(L.menu_group)).optional(),
+    featured: z.boolean().optional(),
     note: line(L.note).optional(),
     note_bn: line(L.note).optional(),
     description: text(L.intro).optional(),
