@@ -2,6 +2,25 @@
 
 **Last updated:** 12 Dec 2026. Read this first in any new session. **Start with §0-dec12-plan, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
 
+## 0-dec12-plan. Arvex launches first: owner decisions and state (12 Dec 2026)
+
+**Owner decisions, 12 Dec:**
+- **Arvex goes live first; TMEBD later.** The "Launch · 10 Dec 2026" milestone stays open. Its shared work (hosting, admin, payments, go-live process) is done for Arvex first; the TMEBD-only items (TMEBD data, stock counts, TMEBD inputs, TMEBD SEO) wait.
+- **Same catalogue as TMEBD** (1,232 products), so no separate Arvex ERP import, range, cleanup or photos for launch (#111–#114, #860 not needed now). Five Arvex-only items that sell are missing from the catalogue (CCD box adapter 12V-2A, 4/8/16-channel CCTV power supplies, 1TB laptop HDD); owner to confirm adding them.
+- **Arvex installs too** (#1120): `features.installation` is on for both clients.
+- **Domain: arvexit.com** (#1122; Cloudflare zone exists). The contact email is still info@arvextech.com until the owner confirms the mailbox.
+- **Unique copy:** Arvex is a separate company, so **all 1,232 products get Arvex's own descriptions before Arvex goes live**, plus unique titles, meta, home, category and info pages. Pages stay indexed meanwhile (no noindex). TMEBD needs its own unique copy too (#76), since Arvex is indexed first. AI drafts batches of 100; **the owner approves each batch personally**; only approved rows are imported. Review sheets: `data/arvex/review/description-review-batchNN.csv` (+ `questions-batchNN.csv`), untracked. Batches 1–2 are written (ranks 1–200); batch 2 left 27 identity questions (ERP typos, unknown models) for the shop.
+- **Inputs for Arvex:** couriers are booked by hand at launch (no API keys); legal ids (trade licence, TIN, BIN, DBID) come after go-live (pages show them once entered); company story, policies and FAQ are seeded placeholders (§0-dec12 below). Without a trade licence online payment merchant accounts are unlikely, so Arvex probably opens with cash on delivery and pickup only.
+- **Pre-launch Figma scope narrowed (epic #872):** only #904 content cards, #903 reviews and Q&A, #905 bulk pricing, and coupons from #912. The rest after launch.
+- **Hosting: Oracle Cloud Always Free ARM** (#96), Ubuntu 24.04, `VM.Standard.A1.Flex`; reported 2026 limit 2 OCPU / 12 GB (was 4 / 24). Home region Mumbai or Hyderabad. Risks: idle reclamation, capacity, limit changes; Pay-As-You-Go upgrade recommended. Fallback: DigitalOcean blr1 4 vCPU / 8 GB. The owner's existing droplet was checked and **rejected** (1 vCPU / 2 GB, no Docker, hosts 7 other live sites). Only SSH is opened in Oracle's security list; traffic comes through the Cloudflare Tunnel.
+- **Agents:** up to 2–3 at once on independent areas (owner, 12 Dec).
+
+**Done 12 Dec:** #1119 admin product facts widget (#297), #1120 Arvex installs, #1121 Arvex info pages + e2e matrix per client (§0-dec12 below), #1122 domain. **`v0.1.0` tagged:** `release.yml` ran for the first time and built backend + `storefront-arvex` + `storefront-tmebd` for amd64 and arm64 to GHCR. Package visibility could not be checked from the lead's token: the owner checks they are Private.
+
+**CI:** the main ruleset requires a check named `e2e (storefront + mock API)`. Since the e2e job became a per-client matrix (#1121), a small `e2e-gate` job keeps that name and passes only if every client's run passed (or e2e was skipped).
+
+**Waiting on the owner:** the Oracle instance IP; Cloudflare R2 (card on file, three buckets), Tunnel, Access, a DNS-scoped API token; an `age` public key for backups; a `read:packages` GHCR token; the email decision; noindex or index for the placeholder info pages; batch 1–2 approvals.
+
 ## 0-dec12. Arvex info pages and e2e for both clients (issue 818, 12 Dec 2026)
 
 - **Owner, 12 Dec:** Arvex launches first; it sells the same catalogue and installs too (#1120).
