@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoPlaceholders } from "./helpers.ts";
+import { clientPage, expectNoPlaceholders, pageHeadings, plainText } from "./helpers.ts";
 
 // About and Contact (#929, Figma 252:57897 and 252:58318) on the mock Store API: the Figma hero
 // and cards, with the client's own Markdown printed in full under them. The mock's settings have
@@ -10,25 +10,25 @@ test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_UR
 for (const c of [
   {
     path: "/contact",
+    locale: "en",
     h1: "Get in touch",
     topic: "Topic",
     topics: ["Order", "Product", "Warranty", "Something else"],
     cards: ["Phone", "Email", "Address", "Opening hours"],
-    order: "About an order",
     licence: "Trade licence: TRAD/0000",
     track: "/track-order",
   },
   {
     path: "/bn/contact",
+    locale: "bn",
     h1: "যোগাযোগ করুন",
     topic: "বিষয়",
     topics: ["অর্ডার", "পণ্য", "ওয়ারেন্টি", "অন্য কিছু"],
     cards: ["ফোন", "ইমেইল", "ঠিকানা", "খোলার সময়"],
-    order: "অর্ডার নিয়ে যোগাযোগ",
     licence: "ট্রেড লাইসেন্স: TRAD/0000",
     track: "/bn/track-order",
   },
-]) {
+] as const) {
   test(`${c.path}: one h1, topic, info cards and the business details`, async ({ page }) => {
     await page.goto(c.path);
     const main = page.locator("main");
@@ -52,10 +52,13 @@ for (const c of [
       "mailto:support@example.com",
     );
 
-    // The client's text: other numbers, the order paragraph and the business details.
+    // The client's text: other numbers, every section of its page (the order paragraph among
+    // them) and the business details.
     const details = main.getByTestId("contact-details");
     await expect(details).toContainText("sales: 01700-000001");
-    await expect(details.getByRole("heading", { level: 2, name: c.order })).toBeVisible();
+    for (const name of pageHeadings(clientPage("contact", c.locale).body, 2)) {
+      await expect(details.getByRole("heading", { level: 2, name, exact: true })).toBeVisible();
+    }
     await expect(details.locator(`a[href="${c.track}"]`)).toHaveCount(1);
     await expect(details).toContainText("Sample Store Ltd.");
     await expect(details).toContainText(c.licence);
@@ -79,12 +82,16 @@ test("/about: one h1 from settings, the client's whole text, nothing invented", 
 
   const text = main.getByTestId("about-text");
   await expect(text.getByRole("heading", { level: 2 }).first()).toBeVisible();
-  // The first paragraph is printed once, and the last line of the file is there.
-  await expect(
-    main.getByText("is a CCTV and security shop in Dhaka", { exact: false }),
-  ).toHaveCount(1);
+  // The first paragraph of the client's file is printed once, and its last line is there. The
+  // mock has a value for every setting the page names, so every bullet of the file is printed.
+  const lines = clientPage("about").body.split("\n");
+  const intro = lines.find((line) => line.trim() && !line.startsWith("#"))!;
+  const sentence = plainText(intro.split(/\{\{[^}]+\}\}/).at(-1)!).split(". ")[0]!;
+  await expect(main.getByText(sentence, { exact: false })).toHaveCount(1);
   await expect(text).toContainText("Trade licence: TRAD/0000");
-  await expect(text.getByRole("listitem")).toHaveCount(8);
+  await expect(text.getByRole("listitem")).toHaveCount(
+    lines.filter((line) => line.startsWith("- ")).length,
+  );
 
   await expect(main.getByText("Join our team")).toHaveCount(0);
   await expect(main.getByText("Our story")).toHaveCount(0);

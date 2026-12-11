@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { pageIndexable } from "./helpers.ts";
 
 // Sitemaps (#264, #258, technical-seo-spec §6) against the mock Store API: indexable URLs only,
 // English + /bn with hreflang where /bn is indexable.
@@ -30,23 +31,17 @@ test("pages: approved English info and policy pages with hreflang alternates", a
 }) => {
   const xml = await (await request.get("/sitemaps/pages.xml")).text();
   const paths = locs(xml);
-  for (const p of [
-    "/",
-    "/about",
-    "/delivery",
-    "/warranty",
-    "/privacy",
-    "/terms",
-    "/track-order",
-    "/stores",
-    "/stores/dhaka",
-  ]) {
-    expect(paths).toContain(p);
+  for (const p of ["/", "/stores", "/stores/dhaka"]) expect(paths).toContain(p);
+  // An info page is listed once the client's text is approved; a draft or placeholder is not.
+  for (const slug of ["about", "delivery", "warranty", "privacy", "terms", "track-order"]) {
+    expect(paths.includes(`/${slug}`), slug).toBe(pageIndexable(slug));
   }
   // Bangla URLs live in /sitemaps/bn.xml, while EN entries keep their hreflang alternates.
   expect(paths.some((p) => p === "/bn" || p.startsWith("/bn/"))).toBe(false);
-  expect(xml).toMatch(/hreflang="bn" href="[^"]+\/bn\/privacy"/);
-  expect(xml).toMatch(/hreflang="x-default" href="[^"]+\/privacy"/);
+  if (pageIndexable("privacy") && pageIndexable("privacy", "bn")) {
+    expect(xml).toMatch(/hreflang="bn" href="[^"]+\/bn\/privacy"/);
+    expect(xml).toMatch(/hreflang="x-default" href="[^"]+\/privacy"/);
+  }
 });
 
 test("categories: every English category with products, carrying hreflang alternates", async ({
@@ -72,9 +67,10 @@ test("bn sitemap: /bn indexable URLs only, no empty categories, no noindex produ
   const paths = locs(xml);
   expect(paths.length).toBeGreaterThan(0);
   expect(paths.every((p) => p === "/bn" || p.startsWith("/bn/"))).toBe(true);
+  const privacy = pageIndexable("privacy") && pageIndexable("privacy", "bn");
+  expect(paths.includes("/bn/privacy")).toBe(pageIndexable("privacy", "bn"));
   for (const p of [
     "/bn",
-    "/bn/privacy",
     "/bn/stores",
     "/bn/stores/dhaka",
     "/bn/cctv-camera",
@@ -93,9 +89,10 @@ test("bn sitemap: /bn indexable URLs only, no empty categories, no noindex produ
   expect(paths).not.toContain("/bn/price-list/monitor");
   expect(paths).not.toContain("/bn/hikvision-ipc2102-4mp");
   // Reciprocal hreflang alternates stay consistent (en, bn, x-default -> EN).
-  expect(xml).toMatch(/hreflang="en" href="[^"]+\/privacy"/);
-  expect(xml).toMatch(/hreflang="bn" href="[^"]+\/bn\/privacy"/);
-  expect(xml).toMatch(/hreflang="x-default" href="[^"]+\/privacy"/);
+  const page = privacy ? "privacy" : "stores";
+  expect(xml).toMatch(new RegExp(`hreflang="en" href="[^"]+/${page}"`));
+  expect(xml).toMatch(new RegExp(`hreflang="bn" href="[^"]+/bn/${page}"`));
+  expect(xml).toMatch(new RegExp(`hreflang="x-default" href="[^"]+/${page}"`));
 });
 
 test("price lists: one per category with a priced product, with hreflang (issue 167)", async ({

@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { axeViolations } from "./helpers.ts";
+import { axeViolations, clientHome, inCatalogue } from "./helpers.ts";
 
 // Theme & Layout (issue 353): what the shop publishes in admin shows on the storefront, and with
 // nothing published the shop looks as it was built. The theme is one setting for the whole shop,
@@ -213,11 +213,13 @@ test("hero: nothing published, hero A or an unknown version is today's hero A, u
   page,
 }) => {
   const hero = page.locator("main > section").first();
+  // One tab per slide of client.json whose category the mock catalogue has.
+  const slides = await inCatalogue(request, clientHome().heroSlides);
   const seen: string[] = [];
   for (const theme of [null, preset(), preset({ hero: "d" })]) {
     await publish(request, theme);
     await page.goto("/");
-    await expect(hero.getByRole("tab")).toHaveCount(4);
+    await expect(hero.getByRole("tab")).toHaveCount(slides.length);
     await expect(hero.locator("form")).toHaveCount(0);
     seen.push(await hero.evaluate((el) => el.outerHTML));
   }
@@ -231,6 +233,7 @@ test("hero B: the scene with the real search, shortcuts and the trust row", asyn
   page,
 }) => {
   await publish(request, preset({ hero: "b" }));
+  const slides = await inCatalogue(request, clientHome().heroSlides);
   const hero = page.locator("main > section").first();
   for (const vp of VIEWPORTS) {
     for (const { locale, prefix } of LOCALES) {
@@ -246,7 +249,7 @@ test("hero B: the scene with the real search, shortcuts and the trust row", asyn
       await expect(
         hero.getByRole("navigation", { name: message(locale, "heroTabs") }).getByRole("link"),
         at,
-      ).toHaveCount(3);
+      ).toHaveCount(slides.length - 1);
       // The trust row is the hero's: the page has it once.
       const trust = page.getByRole("region", { name: message(locale, "trust") });
       await expect(trust, at).toHaveCount(1);
@@ -270,6 +273,7 @@ test("hero C: the story card with hero A's content and no Quick quote form", asy
   page,
 }) => {
   await publish(request, preset({ hero: "c" }));
+  const banners = await inCatalogue(request, clientHome().heroBanners);
   const hero = page.locator("main > section").first();
   for (const vp of VIEWPORTS) {
     for (const { locale, prefix } of LOCALES) {
@@ -285,7 +289,7 @@ test("hero C: the story card with hero A's content and no Quick quote form", asy
       await expect(hero.locator("form, input, select, button, [role=radio]"), at).toHaveCount(0);
       // Hero A's side banners take the widget's column on desktop.
       await expect(hero.getByRole("heading", { level: 2 }), at).toHaveCount(
-        vp.name === "desktop" ? 2 : 0,
+        vp.name === "desktop" ? banners.length : 0,
       );
       expect([at, await axeViolations(page)]).toEqual([at, []]);
     }

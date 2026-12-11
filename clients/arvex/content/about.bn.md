@@ -22,7 +22,6 @@ seo_description: "{{business.tradingName}} ঢাকা থেকে হার�
 ## আমাদের ঠিকানা ও ফোন
 
 - ঠিকানা: {{address.full}}
-- [Google Maps-এ দেখুন]({{address.mapUrl}})
 - ফোন: {{contact.hotline}}
 - ইমেইল: {{contact.email}}
 - খোলা থাকে: {{hours}}

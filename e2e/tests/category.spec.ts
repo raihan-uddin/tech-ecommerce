@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { hasFilterPage } from "./helpers.ts";
 
 // Category listing smoke (#146-#150). Needs the mock Store API (E2E_MOCK=1): 30 IP cameras +
 // 6 NVRs with mixed stock, call-for-price and no-photo products.
@@ -154,12 +155,17 @@ test("desktop: header card, one-row toolbar, breadcrumb icon and left-aligned pa
     "aria-expanded",
     "true",
   );
+  // "Popular:" lists the client's curated brand pages of this category; without any, no row.
   const popular = header.getByRole("navigation", { name: "Popular" });
-  await expect(popular).toContainText("Popular:");
-  await expect(popular.getByRole("link", { name: /^Dahua/ })).toHaveAttribute(
-    "href",
-    "/cctv-camera/dahua",
-  );
+  if (hasFilterPage("cctv-camera", "dahua")) {
+    await expect(popular).toContainText("Popular:");
+    await expect(popular.getByRole("link", { name: /^Dahua/ })).toHaveAttribute(
+      "href",
+      "/cctv-camera/dahua",
+    );
+  } else {
+    await expect(popular).toHaveCount(0);
+  }
 
   // Toolbar: one row 64 high, labels beside 38 px selects, results text, grid / list toggle.
   const toolbar = main.locator("#listing-heading").locator("xpath=..");

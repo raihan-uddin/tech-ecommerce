@@ -22,7 +22,6 @@ At {{business.tradingName}} you can buy the parts a CCTV and security system is 
 ## Find us
 
 - Address: {{address.full}}
-- [Open in Google Maps]({{address.mapUrl}})
 - Phone: {{contact.hotline}}
 - Email: {{contact.email}}
 - Open: {{hours}}

@@ -1,6 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import {
+  contentIndexable,
+  parseContentDoc,
+  parseFaq,
+  type ContentDoc,
+} from "../../apps/storefront/src/lib/content-doc.ts";
 
 /** The dashboard H1 for this hour in Asia/Dhaka. */
 export function accountGreeting(
@@ -160,9 +166,18 @@ export async function expectNoPlaceholders(page: Page): Promise<void> {
   for (const text of [...head, body]) expect(text).not.toContain("{{");
 }
 
+type L10n = { en: string; bn: string };
+
 interface ClientShape {
   features?: { installation?: boolean };
-  home?: { heroSlides?: { category?: string }[] };
+  home?: {
+    featuredSubtitle?: L10n;
+    heroSlides?: { category?: string }[];
+    promoBanners?: { category: string }[];
+    heroBanners?: { category: string }[];
+    menuPromos?: { category: string }[];
+    shopByNeed?: unknown[];
+  };
 }
 
 /** `clients/<CLIENT>/client.json`, or null when CLIENT is unset or the file cannot be read. */
@@ -193,6 +208,81 @@ export function ipCameraHome(): boolean {
   const client = clientConfig();
   if (!client) return true;
   return client.home?.heroSlides?.[0]?.category === "ip-camera";
+}
+
+/**
+ * The client's own files, read the way the storefront build reads them, so that an assertion
+ * about a client's words or layout choices follows the client under test (issue 818). CLIENT must
+ * be the client the storefront was built for.
+ */
+function clientFile(path: string): string | undefined {
+  const id = process.env.CLIENT;
+  if (!id) throw new Error("set CLIENT to the client the storefront under test was built for");
+  const file = new URL(`../../clients/${id}/${path}`, import.meta.url);
+  return existsSync(file) ? readFileSync(file, "utf8") : undefined;
+}
+
+/** `home` of the client's client.json: slides, banners and the optional home sections. */
+export function clientHome(): NonNullable<ClientShape["home"]> {
+  return (JSON.parse(clientFile("client.json")!) as ClientShape).home ?? {};
+}
+
+/**
+ * The entries of a client.json list (hero slides, promo banners) whose category the mock
+ * catalogue has: the home page leaves the others out, so that nothing links to a missing page.
+ */
+export async function inCatalogue<T extends { category?: string }>(
+  request: APIRequestContext,
+  entries: readonly T[] = [],
+): Promise<T[]> {
+  const res = await request.get(`${MOCK}/store/product-categories?limit=500`);
+  const { product_categories } = (await res.json()) as { product_categories: { handle: string }[] };
+  const handles = new Set(product_categories.map((c) => c.handle));
+  return entries.filter((e) => e.category !== undefined && handles.has(e.category));
+}
+
+/** Whether the client has the curated landing page `/{category path}/{brand}` (filter-pages.json). */
+export function hasFilterPage(category: string, brand: string): boolean {
+  const pages = JSON.parse(clientFile("filter-pages.json") ?? "[]") as {
+    category: string;
+    brand: string;
+  }[];
+  return pages.some((p) => p.category === category && p.brand === brand);
+}
+
+/** The client's info page as the storefront reads it: `content/<slug>.<locale>.md`. */
+export function clientPage(slug: string, locale: "en" | "bn" = "en"): ContentDoc {
+  const file = `content/${slug}.${locale}.md`;
+  const text = clientFile(file);
+  if (text === undefined) throw new Error(`this client has no ${file}`);
+  return parseContentDoc(text, file);
+}
+
+/** Approved text is indexable and in the sitemaps; a draft or placeholder page is noindex. */
+export function pageIndexable(slug: string, locale: "en" | "bn" = "en"): boolean {
+  return contentIndexable(clientPage(slug, locale));
+}
+
+/** Markdown inline text as the browser prints it: link text only, no emphasis marks. */
+export function plainText(markdown: string): string {
+  return markdown
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*/g, "")
+    .trim();
+}
+
+/** The headings of one level in a page body, as plain text. */
+export function pageHeadings(body: string, level: number): string[] {
+  const mark = `${"#".repeat(level)} `;
+  return body
+    .split("\n")
+    .filter((line) => line.startsWith(mark))
+    .map((line) => line.slice(mark.length).trim());
+}
+
+/** The client's FAQ: each question with its Markdown answer, in page order. */
+export function clientFaq(locale: "en" | "bn" = "en") {
+  return parseFaq(clientPage("faq", locale).body).groups.flatMap((g) => g.items);
 }
 
 /** True when `clients/<CLIENT>/content/<slug>.<locale>.md` exists. No CLIENT: assume the pages are there. */
