@@ -17,13 +17,13 @@ Without the index, `price_min` / `price_max` in the URL are ignored and no price
 
 The suite runs against a build of any client, and CI runs all of it once per client folder (the `client` matrix of the `e2e` job). `CLIENT` must be the client the storefront was built for: the tests read that client's own files, so that nothing in `e2e/` names a client or repeats its text.
 
-| What a test checks                                                       | Where the expected value comes from (`tests/helpers.ts`)                  |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| An info page's title, headings, FAQ questions and answers                | `clientPage()`, `clientFaq()`: `clients/<CLIENT>/content/*.md`            |
-| Whether an info page is indexable, in the sitemaps and has hreflang      | `pageIndexable()`: `status: approved`; a draft or placeholder is noindex  |
-| Hero slides, promo and side banners, "Shop by need", the mega menu promo | `clientHome()`, `inCatalogue()`: `home` in `clients/<CLIENT>/client.json` |
-| Curated landing pages such as `/cctv-camera/dahua`                       | `hasFilterPage()`: `clients/<CLIENT>/filter-pages.json`                   |
-| Wording of a shop that does not install (`arvex-wording.spec.ts`)        | `clientInstalls()`; it skips when the client installs, as both do today   |
+| What a test checks                                                       | Where the expected value comes from (`tests/helpers.ts`)                                           |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| An info page's title, headings, FAQ questions and answers                | `clientPage()`, `clientFaq()`: `clients/<CLIENT>/content/*.md`                                     |
+| Whether an info page is indexable, in the sitemaps and has hreflang      | `pageIndexable()`: `status: approved`; a draft or placeholder is noindex                           |
+| Hero slides, promo and side banners, "Shop by need", the mega menu promo | `clientHome()`, `inCatalogue()`: `home` in `clients/<CLIENT>/client.json`                          |
+| Landing pages such as `/cctv-camera/dahua`                               | `hasFilterPage()`: the mock's `GET /store/filter-pages` (kept in admin, the same for every client) |
+| Wording of a shop that does not install (`arvex-wording.spec.ts`)        | `clientInstalls()`; it skips when the client installs, as both do today                            |
 
 A test for something the client does not have (a curated landing page, for example) skips with the reason; the suite never passes by ignoring a difference. A new assertion about a client's words or layout choices should read them the same way.
 

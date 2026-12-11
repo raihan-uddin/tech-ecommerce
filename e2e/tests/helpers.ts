@@ -7,6 +7,7 @@ import {
   parseFaq,
   type ContentDoc,
 } from "../../apps/storefront/src/lib/content-doc.ts";
+import { filterPages } from "../mock/fixtures.ts";
 
 /** The dashboard H1 for this hour in Asia/Dhaka. */
 export function accountGreeting(
@@ -241,13 +242,12 @@ export async function inCatalogue<T extends { category?: string }>(
   return entries.filter((e) => e.category !== undefined && handles.has(e.category));
 }
 
-/** Whether the client has the curated landing page `/{category path}/{brand}` (filter-pages.json). */
+/**
+ * Whether the shop has the landing page `/{category path}/{brand}`. Staff keep the list in admin
+ * (issue 859), so it is the same for every client here: the mock's `GET /store/filter-pages`.
+ */
 export function hasFilterPage(category: string, brand: string): boolean {
-  const pages = JSON.parse(clientFile("filter-pages.json") ?? "[]") as {
-    category: string;
-    brand: string;
-  }[];
-  return pages.some((p) => p.category === category && p.brand === brand);
+  return filterPages.some((p) => p.category === category && p.brand === brand);
 }
 
 /** The client's info page as the storefront reads it: `content/<slug>.<locale>.md`. */

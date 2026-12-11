@@ -162,6 +162,10 @@ medusaIntegrationTestRunner({
           ).data.product_categories[0];
         const content = {
           name_bn: "আইপি ক্যামেরা",
+          // Where the category sits in the menus (issue 1118).
+          icon: "router",
+          menu_group: { en: "By type", bn: "ধরন অনুযায়ী" },
+          featured: true,
           note: "Free cable with every kit",
           note_bn: "",
           description: "Cameras that record over the network.",
@@ -186,15 +190,30 @@ medusaIntegrationTestRunner({
           const metadata: Record<string, unknown> = { ...content };
           delete metadata.note_bn;
           delete metadata.description;
-          // Other metadata (the menu icon) is kept; a cleared key is gone, not an empty string.
-          expect(saved.metadata).toEqual({ icon: "camera", ...metadata });
+          // A cleared key is gone, not an empty string.
+          expect(saved.metadata).toEqual(metadata);
 
           const [entry] = await entries("category.content.update");
           expect(entry).toMatchObject({
             entity_id: categoryId,
             actor_role: "content_seo",
-            before: { note: "Old note", note_bn: null, description: "Old intro", faqs: null },
-            after: { note: content.note, note_bn: null, description: content.description },
+            before: {
+              icon: "camera",
+              menu_group: null,
+              featured: null,
+              note: "Old note",
+              note_bn: null,
+              description: "Old intro",
+              faqs: null,
+            },
+            after: {
+              icon: "router",
+              menu_group: content.menu_group,
+              featured: true,
+              note: content.note,
+              note_bn: null,
+              description: content.description,
+            },
           });
           expect((entry!.after as { faqs: unknown[] }).faqs).toHaveLength(2);
 
@@ -209,7 +228,17 @@ medusaIntegrationTestRunner({
           expect(cleared.description).toBe("");
           expect(cleared.metadata).not.toHaveProperty("note");
           expect(cleared.metadata).not.toHaveProperty("faqs");
-          expect(cleared.metadata).toMatchObject({ icon: "camera", seo_title: content.seo_title });
+          // Keys that were not sent stay: the SEO title here, the menu icon and group too.
+          expect(cleared.metadata).toMatchObject({
+            icon: "router",
+            menu_group: content.menu_group,
+            seo_title: content.seo_title,
+          });
+          expect((await post(path(), { icon: "", featured: false }, staff.manager)).status).toBe(
+            200,
+          );
+          expect((await storeCategory()).metadata).not.toHaveProperty("icon");
+          expect((await storeCategory()).metadata.featured).toBe(false);
         });
 
         it("refuses what the storefront would not show, and saves nothing", async () => {
@@ -219,6 +248,10 @@ medusaIntegrationTestRunner({
             ["og_image", { og_image: "http://cdn.example.com/a.jpg" }],
             ["og_image", { og_image: "javascript:alert(1)" }],
             ["note", { note: "x".repeat(81) }],
+            ["icon", { icon: "Not An Icon" }],
+            ["featured", { featured: "yes" }],
+            ["menu_group", { menu_group: "By type" }],
+            ["menu_group", { menu_group: { en: "x".repeat(61), bn: "" } }],
             ["seo_title", { seo_title: "x".repeat(121) }],
             ["seo_description_bn", { seo_description_bn: "x".repeat(321) }],
             ["together", half],

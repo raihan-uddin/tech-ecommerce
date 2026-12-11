@@ -111,7 +111,8 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
     name: backend integration tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Usually 10–12 min; 15 was hit twice on 12 Dec (runner variance), so 25 gives headroom.
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17.12-alpine

@@ -4,7 +4,7 @@ import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { CATALOGUE_ATTRIBUTES } from "../lib/catalogue-attributes";
 import { parseCategoryFacets } from "../lib/category-facets";
-import { loadClient } from "../lib/client";
+import { loadClient, loadFilterPages } from "../lib/client";
 import {
   importCatalogue,
   reportCsv,
@@ -17,7 +17,8 @@ const repoRoot = path.resolve(__dirname, "../../../..");
 /**
  * `CLIENT=<id> pnpm --filter @technova/backend import:catalogue [dry-run] [file=<path>]`
  * (#64; `medusa exec` takes positional arguments only). Reads clients/<id>/import/categories.csv,
- * the optional category-facets.csv (#759) and the data engineer's catalogue_merged.json
+ * the optional category-facets.csv (#759), the optional clients/<id>/filter-pages.json (the
+ * starting filter landing pages, #859) and the data engineer's catalogue_merged.json
  * (default: `<outDir>/catalogue_merged.json` from clients/<id>/import/import.json), loads them
  * into Medusa, and writes `<outDir>/import-report-<date>.csv` (git-ignored: it sits next to the
  * merged file, which holds prices and cost). `copyApproved: true` in import.json (the owner
@@ -64,7 +65,7 @@ export default async function importCatalogueScript({ container, args }: ExecArg
   const started = Date.now();
   const result = await importCatalogue(
     container,
-    { categories, products, facets },
+    { categories, products, facets, filterPages: await loadFilterPages(client.id) },
     { dryRun, copyApproved: cfg.copyApproved === true },
   );
   const { counts } = result;
@@ -73,7 +74,8 @@ export default async function importCatalogueScript({ container, args }: ExecArg
       `${counts.update} update, ${counts.unchanged} unchanged, ${counts.skip} skip; ` +
       `${counts.categories} new categories, ${counts.categories_bn} category Bangla names, ` +
       `${counts.categories_icon} category icons, ${counts.brands} new brands, ` +
-      `${counts.category_facets} new category facets, ${counts.attributes_bn} attribute Bangla labels, ` +
+      `${counts.category_facets} new category facets, ${counts.filter_pages} new filter landing pages, ` +
+      `${counts.attributes_bn} attribute Bangla labels, ` +
       `${counts.shipping_profiles} given the default shipping profile ` +
       `(${Math.round((Date.now() - started) / 1000)} s)`,
   );

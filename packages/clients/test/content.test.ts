@@ -188,6 +188,32 @@ describe("category content patch", () => {
     expect((value.faqs as unknown[]).length).toBe(2);
   });
 
+  it("menu icon and menu group (issue 1118)", () => {
+    expect(
+      ok("category_content", {
+        icon: " network-switch ",
+        menu_group: { en: " By  type ", bn: "ধরন অনুযায়ী" },
+      }),
+    ).toEqual({ icon: "network-switch", menu_group: { en: "By type", bn: "ধরন অনুযায়ী" } });
+    expect(ok("category_content", { featured: true })).toEqual({ featured: true });
+    expect(ok("category_content", { featured: false })).toEqual({ featured: false });
+    expect(bad("category_content", { featured: "yes" })).toContain("featured");
+    // Empty clears; either language of the group may be empty.
+    expect(ok("category_content", { icon: "", menu_group: { en: "", bn: "" } })).toBeTruthy();
+    for (const icon of ["Camera", "IconCamera", "camera icon", "-camera", "x".repeat(41)]) {
+      expect(bad("category_content", { icon })).toContain("icon");
+    }
+    expect(bad("category_content", { menu_group: "By type" })).toContain("menu_group");
+    expect(
+      bad("category_content", {
+        menu_group: { en: "x".repeat(CONTENT_LIMITS.menu_group + 1), bn: "" },
+      }),
+    ).toContain("menu_group");
+    expect(bad("category_content", { menu_group: { en: "<b>By type</b>", bn: "" } })).toContain(
+      "plain text",
+    );
+  });
+
   it("refuses a half-written bottom block: the shop shows it only with heading and text", () => {
     expect(bad("category_content", { bottom_heading: { en: "About", bn: "" } })).toContain(
       "together",
@@ -230,6 +256,26 @@ describe("category content patch", () => {
     expect(bad("category_content", { og_image: "http://x.com/a.jpg" })).toContain("og_image");
     expect(bad("category_content", { h1: "IP Camera" })).toContain("h1");
     expect(bad("category_content", { bottom_heading: "About" })).toContain("bottom_heading");
+  });
+});
+
+describe("filter landing page text (issue 859)", () => {
+  it("an intro in both languages, trimmed, as plain text", () => {
+    expect(
+      ok("filter_page", { intro: { en: " Dahua cameras.\nIn stock. ", bn: " ডাহুয়া। " } }),
+    ).toEqual({ intro: { en: "Dahua cameras.\nIn stock.", bn: "ডাহুয়া।" } });
+    expect(bad("filter_page", { intro: { en: "Dahua", bn: " " } })).toContain("write this text");
+    expect(bad("filter_page", { intro: { en: "", bn: "ডাহুয়া" } })).toContain("write this text");
+    expect(bad("filter_page", { intro: { en: "<p>Dahua</p>", bn: "ডাহুয়া" } })).toContain(
+      "plain text",
+    );
+    expect(
+      bad("filter_page", { intro: { en: "x".repeat(CONTENT_LIMITS.intro + 1), bn: "ডাহুয়া" } }),
+    ).toContain("intro");
+    expect(bad("filter_page", { intro: "Dahua" })).toContain("intro");
+    expect(bad("filter_page", { intro: { en: "Dahua", bn: "ডাহুয়া" }, title: "Dahua" })).toContain(
+      "title",
+    );
   });
 });
 

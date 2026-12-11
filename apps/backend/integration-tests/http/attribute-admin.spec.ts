@@ -309,6 +309,100 @@ medusaIntegrationTestRunner({
         expect(byKey.lens).toMatchObject({ display: "chip" });
         expect(byKey.resolution_mp).toMatchObject({ display: "range" });
       });
+
+      it("filters are switched on and off and reordered; the store facets route follows; audited (issue 1078)", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const post = (body: object, headers = manager.headers) =>
+          api.post(`/admin/categories/${categoryId}/attributes`, body, { headers, ...ok });
+        const [category] = await container
+          .resolve(Modules.PRODUCT)
+          .listProductCategories({ id: categoryId }, { select: ["handle"], take: 1 });
+        const { result } = await createApiKeysWorkflow(container).run({
+          input: { api_keys: [{ title: "Storefront", type: "publishable", created_by: "" }] },
+        });
+        const storeFacets = async () =>
+          (
+            await api.get(`/store/categories/${category!.handle}/facets`, {
+              headers: { "x-publishable-api-key": result[0]!.token },
+            })
+          ).data.facets.map((f: { key: string }) => f.key);
+        expect(await storeFacets()).toEqual(["resolution_mp", "lens", "power"]);
+
+        // Refused: nothing to change, a Writer, a list that is not the category's own.
+        expect((await post({ attribute_id: ids.lens })).status).toBe(400);
+        expect((await post({ attribute_id: ids.lens, is_facet: "no" })).status).toBe(400);
+        expect((await post({ attribute_id: ids.lens, order: [ids.lens] })).status).toBe(400);
+        expect(
+          (await post({ attribute_id: ids.lens, is_facet: false }, writer.headers)).status,
+        ).toBe(403);
+        expect((await post({ order: [ids.lens] }, writer.headers)).status).toBe(403);
+        for (const order of [
+          [ids.lens, ids.power, ids.audio],
+          [ids.lens, ids.lens, ids.power, ids.audio],
+          [ids.lens, ids.resolution_mp, ids.power, ids.nvr_bays],
+        ]) {
+          expect((await post({ order })).status).toBe(400);
+        }
+        expect(await storeFacets()).toEqual(["resolution_mp", "lens", "power"]);
+
+        // Off, and a hidden one on.
+        const off = await post({ attribute_id: ids.lens, is_facet: false });
+        expect(off.status).toBe(200);
+        expect(off.data.category_attribute).toMatchObject({ is_facet: false, display: "checkbox" });
+        expect((await post({ attribute_id: ids.audio, is_facet: true })).status).toBe(200);
+        expect(await storeFacets()).toEqual(["resolution_mp", "power", "audio"]);
+
+        // A new order of all four.
+        const order = [ids.audio, ids.power, ids.lens, ids.resolution_mp];
+        const moved = await post({ order });
+        expect(moved.status).toBe(200);
+        expect(
+          moved.data.category_attributes.map((l: { attribute_id: string; rank: number }) => [
+            l.attribute_id,
+            l.rank,
+          ]),
+        ).toEqual(order.map((id, rank) => [id, rank]));
+        expect(await storeFacets()).toEqual(["audio", "power", "resolution_mp"]);
+        const admin = await api.get(`/admin/attributes?category_id=${categoryId}`, {
+          headers: writer.headers,
+        });
+        expect(admin.data.attributes.map((a: { key: string }) => a.key)).toEqual([
+          "audio",
+          "power",
+          "lens",
+          "resolution_mp",
+        ]);
+
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries(
+          { entity_id: categoryId, action: "category.attributes.update" },
+          { order: { created_at: "ASC" } },
+        );
+        expect(entries.map((e) => [e.before, e.after])).toEqual([
+          [
+            { attribute_id: ids.lens, attribute: "lens", is_facet: true },
+            { attribute_id: ids.lens, attribute: "lens", is_facet: false },
+          ],
+          [
+            { attribute_id: ids.audio, attribute: "audio", is_facet: false },
+            { attribute_id: ids.audio, attribute: "audio", is_facet: true },
+          ],
+          [
+            { order: ["resolution_mp", "lens", "power", "audio"] },
+            { order: ["audio", "power", "lens", "resolution_mp"] },
+          ],
+        ]);
+
+        // A failed audit write undoes the change.
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValueOnce(new Error("db down"));
+        const failed = await post({ order: [...order].reverse() });
+        spy.mockRestore();
+        expect(failed.status).toBeGreaterThanOrEqual(400);
+        expect(await storeFacets()).toEqual(["audio", "power", "resolution_mp"]);
+      });
     });
   },
 });

@@ -4,6 +4,7 @@ import en from "../messages/en.json" with { type: "json" };
 import {
   checkoutHelp,
   deliveryCodeFor,
+  failedCheckoutDefaults,
   gatewayPayment,
   groupPayments,
   isPaymentCode,
@@ -230,5 +231,82 @@ describe("gatewayPayment", () => {
       // A completed cart is never "failed": its order exists.
       expect(gatewayPayment(cart([[provider, "captured"]], true))).toBe("pending");
     }
+  });
+});
+
+describe("failedCheckoutDefaults", () => {
+  const choices = [
+    { id: "so_dhaka", pickup: false },
+    { id: "so_pickup", pickup: true },
+  ];
+  const input = {
+    locale: "en" as const,
+    name: "Rahim Ahmed",
+    phone: "01712345678",
+    email: "rahim@example.com",
+    method: "delivery",
+    address: { division: "dhaka", district: "gazipur", area: "Tongi", line: "House 12, Road 4" },
+    note: "Call first",
+  };
+
+  it("gives back what place order saved on the cart, the delivery choice and the refused method", () => {
+    const cart = {
+      email: input.email,
+      metadata: { locale: "en", note: input.note },
+      // Saved in English whatever the shopper's language: read back to the form's own ids.
+      shipping_address: toShippingAddress(input),
+      shipping_methods: [{ shipping_option_id: "so_dhaka" }],
+      payment_collection: {
+        payment_sessions: [{ provider_id: "pp_bkash_default", status: "error" }],
+      },
+    };
+    expect(failedCheckoutDefaults(cart, choices)).toEqual({
+      name: input.name,
+      phone: input.phone,
+      email: input.email,
+      note: input.note,
+      address: input.address,
+      method: "delivery",
+      payment: "bkash",
+    });
+  });
+
+  it("store pickup: the option itself, and no address", () => {
+    const cart = {
+      shipping_address: toShippingAddress({
+        locale: "en",
+        name: input.name,
+        phone: input.phone,
+        method: "so_pickup",
+      }),
+      shipping_methods: [{ shipping_option_id: "so_pickup" }],
+    };
+    expect(failedCheckoutDefaults(cart, choices)).toEqual({
+      name: input.name,
+      phone: input.phone,
+      method: "so_pickup",
+    });
+  });
+
+  it("leaves out what the cart does not hold or what is no longer offered", () => {
+    expect(failedCheckoutDefaults({}, choices)).toEqual({});
+    expect(
+      failedCheckoutDefaults(
+        {
+          email: null,
+          metadata: { note: "" },
+          // A district that is not in that division is not an address the form can show.
+          shipping_address: { first_name: "Rahim", city: "Sylhet", province: "Dhaka" },
+          shipping_methods: [{ shipping_option_id: "so_gone" }],
+          payment_collection: {
+            payment_sessions: [
+              { provider_id: "pp_system_default", status: "error" },
+              { provider_id: "pp_sslcommerz_default", status: "pending" },
+            ],
+          },
+        },
+        choices,
+      ),
+    ).toEqual({ name: "Rahim" });
   });
 });

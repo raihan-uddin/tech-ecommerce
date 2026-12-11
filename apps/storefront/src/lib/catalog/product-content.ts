@@ -4,6 +4,7 @@ import {
   specPdfUrl,
   youtubeVideoId,
 } from "@technova/clients/content-rules";
+import { whatsappHref } from "../home-sections.ts";
 import type { ProductDetail, SpecRow } from "./product-detail.ts";
 
 // Product page content cards (T-03 198:3558, 198:3479, 198:3810, 198:3485; issue 904).
@@ -86,4 +87,18 @@ export function atAGlance(
   if (p.specs.length) return { specs: p.specs.slice(0, GLANCE_SPECS) };
   if (p.features.length) return { features: p.features.slice(0, GLANCE_FEATURES) };
   return null;
+}
+
+/**
+ * Need help choosing? (198:3877): how the shopper reaches the shop, from business settings only.
+ * `chat` is the WhatsApp link (with `message` prefilled) when the settings have a valid number;
+ * `hotline` the number to call. Null = the shop has neither, so there is no card.
+ */
+export function helpContact(
+  business: { hotline?: string; whatsapp?: string } | null | undefined,
+  message: string,
+): { chat: string | null; hotline: string | null } | null {
+  const chat = whatsappHref(business?.whatsapp, message);
+  const hotline = text(business?.hotline);
+  return chat || hotline ? { chat, hotline } : null;
 }
