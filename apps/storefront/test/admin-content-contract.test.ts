@@ -4,18 +4,25 @@ import { categoryIntro, categoryName, categoryNote } from "../src/lib/catalog/ca
 import { categoryBottom, categoryFaqs } from "../src/lib/catalog/category-bottom.ts";
 import { priceListAnswer } from "../src/lib/catalog/price-list.ts";
 import { productContent } from "../src/lib/catalog/product-content.ts";
+import { toProductDetail } from "../src/lib/catalog/product-detail.ts";
+import { toCardProduct } from "../src/lib/catalog/products.ts";
 import { seoOverrides } from "../src/lib/seo-metadata.ts";
 
 // One source of truth (issues 309, 304, 303): what the admin routes save is what these readers show.
 // The routes store the validated patch as it is: `description` on the category, the rest in
 // `metadata`; an empty value removes the key.
 
-function saved(kind: "category_content" | "product_seo" | "product_content", body: unknown) {
+function saved(
+  kind: "category_content" | "product_seo" | "product_content" | "product_details",
+  body: unknown,
+) {
   const result = validateContent(kind, body);
   if (!result.ok) throw new Error(result.error);
   const { description, ...metadata } = result.value;
   for (const [key, value] of Object.entries(metadata)) {
-    if (value === "" || (Array.isArray(value) && !value.length)) delete metadata[key];
+    if (value === "" || (!!value && typeof value === "object" && !Object.keys(value).length)) {
+      delete metadata[key];
+    }
   }
   return { description: typeof description === "string" ? description : null, metadata };
 }
@@ -144,6 +151,62 @@ describe("product notes saved in admin", () => {
       summaryBn: null,
       boughtWithHandles: [],
       videoId: null,
+    });
+  });
+});
+
+describe("product details saved in admin (issue 297)", () => {
+  const record = (body: unknown) => ({
+    id: "prod_1",
+    handle: "bullet-4mp",
+    title: "Bullet 4MP",
+    thumbnail: "/media/bullet.jpg",
+    ...saved("product_details", body),
+  });
+
+  it("every saved value is shown: nothing is dropped or cut by the reader", () => {
+    const key_specs = Object.fromEntries(
+      Array.from({ length: 30 }, (_, i) => [`Spec ${i}`, `Value ${i}`]),
+    );
+    const p = record({
+      model_number: " DS-2CD1043G0-I ",
+      mpn: "311315751",
+      warranty: 120,
+      features: Array.from({ length: 10 }, (_, i) => ` Feature ${i} `),
+      key_specs,
+      needs_photo: false,
+    });
+    const detail = toProductDetail(p, "en");
+    expect(detail).toMatchObject({
+      model: "DS-2CD1043G0-I",
+      mpn: "311315751",
+      warrantyMonths: 120,
+      features: Array.from({ length: 10 }, (_, i) => `Feature ${i}`),
+      keySpecs: key_specs,
+      images: ["/media/bullet.jpg"],
+    });
+    expect(detail.specs).toEqual(
+      Object.entries(key_specs).map(([label, value]) => ({ label, value })),
+    );
+    expect(toCardProduct(p)).toMatchObject({ warranty: true, image: "/media/bullet.jpg" });
+  });
+
+  it("the photo flag hides the photo; cleared keys read as not written", () => {
+    expect(toProductDetail(record({ needs_photo: true }), "en")).toMatchObject({
+      images: [],
+      noindex: true,
+    });
+    const cleared = toProductDetail(
+      record({ model_number: "", mpn: "", warranty: "", features: [], key_specs: {} }),
+      "en",
+    );
+    expect(cleared).toMatchObject({
+      model: null,
+      mpn: null,
+      warrantyMonths: null,
+      features: [],
+      specs: [],
+      keySpecs: {},
     });
   });
 });

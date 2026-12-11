@@ -147,6 +147,17 @@ export const productUpdate: Need = {
 };
 
 /**
+ * Product facts (issue 297): model, MPN, key features, key specs and the photo flag are product
+ * content. The warranty is a promise to the customer, so it needs `catalogue.edit`.
+ */
+export const productDetails: Need = {
+  check: ({ body }) =>
+    body && typeof body === "object" && "warranty" in body
+      ? key("catalogue.edit")
+      : any("catalogue.edit_content", "catalogue.edit"),
+};
+
+/**
  * Who may read an uploaded file (`GET /admin/uploads/:id` returns a fresh download URL, and
  * export file ids reach every role through notifications). Export files need the key of the
  * route that makes them: customer and order exports carry customer data, so `customers.export`;
@@ -313,6 +324,7 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/products/:id/seo",
     need: any("catalogue.edit_content", "catalogue.edit"),
   },
+  { methods: ["POST"], path: "/admin/products/:id/details", need: productDetails },
   {
     methods: ["POST"],
     path: "/admin/categories/:id/content",
