@@ -1,0 +1,306 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import {
+  batchPriceListPricesWorkflow,
+  createPriceListsWorkflow,
+  createProductsWorkflow,
+} from "@medusajs/medusa/core-flows";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { seedStore } from "../../src/lib/seed-store";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(240 * 1000);
+
+// Bulk prices are on for Arvex only (features.quantityPrices).
+process.env.CLIENT = "arvex";
+
+const client = loadAllClients().find((c) => c.id === "arvex")!;
+const ok = { validateStatus: () => true };
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("bulk (quantity) prices (issue 905)", () => {
+      let seed: { regionId: string; salesChannelId: string; storeHeaders: Record<string, string> };
+      let productId: string;
+      let variantId: string;
+
+      beforeEach(async () => {
+        const container = getContainer();
+        await seedRoles(container);
+        const seeded = await seedStore(container, client);
+        seed = { ...seeded, storeHeaders: { "x-publishable-api-key": seeded.publishableKey } };
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Dome camera 2MP",
+                status: ProductStatus.PUBLISHED,
+                sales_channels: [{ id: seed.salesChannelId }],
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 2850 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        productId = result[0]!.id;
+        variantId = result[0]!.variants[0]!.id;
+      });
+
+      const admin = () => `/admin/variants/${variantId}/quantity-prices`;
+      const post = (body: object, h: object) => api.post(admin(), body, { headers: h, ...ok });
+      const store = () =>
+        api.get(`/store/products/${productId}/quantity-prices`, {
+          headers: seed.storeHeaders,
+          ...ok,
+        });
+      const TIERS = [
+        { min_quantity: 5, amount: 2800 },
+        { min_quantity: 10, amount: 2750 },
+      ];
+
+      async function cartWith(quantity: number) {
+        const cart = await api.post(
+          "/store/carts",
+          { region_id: seed.regionId, sales_channel_id: seed.salesChannelId },
+          { headers: seed.storeHeaders },
+        );
+        const res = await api.post(
+          `/store/carts/${cart.data.cart.id}/line-items`,
+          { variant_id: variantId, quantity },
+          { headers: seed.storeHeaders, ...ok },
+        );
+        expect(res.status).toBe(200);
+        return res.data.cart;
+      }
+
+      it("staff set tiers; the store lists them; the cart charges them; audited", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const res = await post({ tiers: [...TIERS].reverse() }, manager.headers);
+        expect(res.status).toBe(200);
+        expect(res.data.quantity_prices).toEqual({ enabled: true, amount: 2850, tiers: TIERS });
+
+        // The variant's own price is untouched, and the pricing card still reads it.
+        const pricing = await api.get(`/admin/variants/${variantId}/pricing`, {
+          headers: manager.headers,
+        });
+        expect(pricing.data.pricing.amount).toBe(2850);
+
+        const listed = await store();
+        expect(listed.status).toBe(200);
+        expect(listed.data.quantity_prices).toEqual([
+          {
+            variant_id: variantId,
+            tiers: [
+              { min_quantity: 1, max_quantity: 4, amount: 2850 },
+              { min_quantity: 5, max_quantity: 9, amount: 2800 },
+              { min_quantity: 10, max_quantity: null, amount: 2750 },
+            ],
+          },
+        ]);
+
+        expect((await cartWith(1)).items[0].unit_price).toBe(2850);
+        expect((await cartWith(5)).items[0].unit_price).toBe(2800);
+        const big = await cartWith(12);
+        expect(big.items[0].unit_price).toBe(2750);
+        expect(big.item_subtotal).toBe(12 * 2750);
+
+        // Changing the quantity of a line re-prices it.
+        const line = big.items[0];
+        const fewer = await api.post(
+          `/store/carts/${big.id}/line-items/${line.id}`,
+          { quantity: 2 },
+          { headers: seed.storeHeaders },
+        );
+        expect(fewer.data.cart.items[0].unit_price).toBe(2850);
+
+        // Listings keep the single-unit price.
+        const product = await api.get(
+          `/store/products/${productId}?region_id=${seed.regionId}&fields=*variants.calculated_price`,
+          { headers: seed.storeHeaders },
+        );
+        expect(product.data.product.variants[0].calculated_price.calculated_amount).toBe(2850);
+
+        // Replacing and clearing.
+        const one = await post({ tiers: [{ min_quantity: 20, amount: 2600 }] }, manager.headers);
+        expect(one.data.quantity_prices.tiers).toEqual([{ min_quantity: 20, amount: 2600 }]);
+        expect((await cartWith(12)).items[0].unit_price).toBe(2850);
+        const none = await post({ tiers: [] }, manager.headers);
+        expect(none.data.quantity_prices.tiers).toEqual([]);
+        expect((await store()).data.quantity_prices).toEqual([]);
+
+        const entries = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries(
+            { entity_id: variantId, action: "price.bulk.update" },
+            { order: { created_at: "ASC" } },
+          );
+        expect(entries).toHaveLength(3);
+        expect(entries[1]).toMatchObject({
+          actor_user_id: manager.user.id,
+          before: { tiers: TIERS },
+          after: { tiers: [{ min_quantity: 20, amount: 2600 }] },
+        });
+        // One bulk price list, reused.
+        const lists = await container.resolve(Modules.PRICING).listPriceLists({});
+        expect(lists).toHaveLength(1);
+      });
+
+      it("prices.edit required; validation; unknown variant", async () => {
+        const container = getContainer();
+        const orders = await staffUser(container, "order_manager"); // prices.view only
+        expect((await post({ tiers: TIERS }, orders.headers)).status).toBe(403);
+        expect((await api.get(admin(), { headers: orders.headers, ...ok })).status).toBe(200);
+        expect((await api.get(admin(), ok)).status).toBe(401);
+
+        const owner = await staffUser(container, "owner");
+        for (const body of [
+          {},
+          { tiers: [{ min_quantity: 1, amount: 2800 }] },
+          { tiers: [{ min_quantity: 5, amount: 0 }] },
+          { tiers: [{ min_quantity: 5.5, amount: 2800 }] },
+          { tiers: [{ min_quantity: 5, amount: 2800, max_quantity: 9 }] },
+          { tiers: [{ min_quantity: 5, amount: 2850 }] }, // not lower than the normal price
+          {
+            tiers: [
+              { min_quantity: 5, amount: 2800 },
+              { min_quantity: 10, amount: 2800 },
+            ],
+          },
+          {
+            tiers: [
+              { min_quantity: 5, amount: 2800 },
+              { min_quantity: 5, amount: 2700 },
+            ],
+          },
+          { tiers: [2, 3, 4, 5, 6].map((q) => ({ min_quantity: q, amount: 2850 - q })) }, // five
+        ]) {
+          expect((await post(body, owner.headers)).status).toBe(400);
+        }
+        expect(
+          (
+            await api.post(
+              "/admin/variants/variant_missing/quantity-prices",
+              { tiers: TIERS },
+              { headers: owner.headers, ...ok },
+            )
+          ).status,
+        ).toBe(404);
+        expect((await store()).data.quantity_prices).toEqual([]);
+      });
+
+      it("tiers count metres on a variant sold by the metre, and a coupon applies to the tier price", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const unit = await api.post(
+          `/admin/variants/${variantId}/sale-unit`,
+          { sold_by: "metre", metre_min: 5, metre_step: 5 },
+          { headers: owner.headers },
+        );
+        expect(unit.status).toBe(200);
+        await post({ tiers: [{ min_quantity: 50, amount: 2500 }] }, owner.headers);
+        const cart = await cartWith(50);
+        expect(cart.items[0].unit_price).toBe(2500);
+        // The metre step still applies.
+        const off = await api.post(
+          `/store/carts/${cart.id}/line-items`,
+          { variant_id: variantId, quantity: 7 },
+          { headers: seed.storeHeaders, ...ok },
+        );
+        expect(off.status).toBe(400);
+
+        await container.resolve(Modules.PROMOTION).createPromotions([
+          {
+            code: "BULK10",
+            type: "standard",
+            status: "active",
+            application_method: {
+              type: "percentage",
+              target_type: "items",
+              allocation: "across",
+              value: 10,
+              currency_code: "bdt",
+            },
+          } as never,
+        ]);
+        const promo = await api.post(
+          `/store/carts/${cart.id}/promotions`,
+          { promo_codes: ["BULK10"] },
+          { headers: seed.storeHeaders, ...ok },
+        );
+        expect(promo.status).toBe(200);
+        expect(promo.data.cart.items[0].unit_price).toBe(2500);
+        expect(promo.data.cart.discount_total).toBe(50 * 2500 * 0.1);
+      });
+
+      it("is off for a client without features.quantityPrices", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        await post({ tiers: TIERS }, owner.headers);
+        process.env.CLIENT = "tmebd";
+        try {
+          expect((await store()).data.quantity_prices).toEqual([]);
+          const read = await api.get(admin(), { headers: owner.headers });
+          expect(read.data.quantity_prices.enabled).toBe(false);
+          expect((await post({ tiers: [] }, owner.headers)).status).toBe(400);
+        } finally {
+          process.env.CLIENT = "arvex";
+        }
+      });
+
+      it("a cheaper flash-deal price wins over a tier, a dearer one loses", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        await post({ tiers: TIERS }, owner.headers);
+        const { result } = await createPriceListsWorkflow(container).run({
+          input: {
+            price_lists_data: [
+              {
+                title: "Deal",
+                description: "Deal",
+                type: "sale",
+                status: "active",
+                prices: [{ variant_id: variantId, currency_code: "bdt", amount: 2780 }],
+              } as never,
+            ],
+          },
+        });
+        expect((await cartWith(1)).items[0].unit_price).toBe(2780);
+        expect((await cartWith(5)).items[0].unit_price).toBe(2780); // deal beats the 2800 tier
+        expect((await cartWith(10)).items[0].unit_price).toBe(2750); // tier beats the deal
+        expect((await store()).data.quantity_prices[0].tiers).toEqual([
+          { min_quantity: 1, max_quantity: 9, amount: 2780 },
+          { min_quantity: 10, max_quantity: null, amount: 2750 },
+        ]);
+        // Tiers staff add with Medusa's own price-list quantity pricing are listed too.
+        await batchPriceListPricesWorkflow(container).run({
+          input: {
+            data: {
+              id: result[0]!.id,
+              create: [
+                { variant_id: variantId, currency_code: "bdt", amount: 2500, min_quantity: 50 },
+              ] as never,
+              update: [],
+              delete: [],
+            },
+          },
+        });
+        expect((await store()).data.quantity_prices[0].tiers.at(-1)).toEqual({
+          min_quantity: 50,
+          max_quantity: null,
+          amount: 2500,
+        });
+      });
+    });
+  },
+});

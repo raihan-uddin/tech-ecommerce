@@ -20,7 +20,7 @@
     "darkMode": false,
     "bangla": true,
     "emi": false,
-    "quantityPrices": false,
+    "quantityPrices": true,
     "dealerMode": false,
     "smsOtp": false
   },
