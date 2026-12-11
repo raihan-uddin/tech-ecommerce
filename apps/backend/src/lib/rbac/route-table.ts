@@ -330,6 +330,19 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/categories/:id/content",
     need: { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] },
   },
+  // Indexable filter landing pages (issues 311, 859): live on the shop and in the sitemap at
+  // once, so the same right as a category page's text.
+  { methods: ["GET"], path: "/admin/filter-pages", need: key("catalogue.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/filter-pages",
+    need: { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] },
+  },
+  {
+    methods: ["POST", "DELETE"],
+    path: "/admin/filter-pages/:id",
+    need: { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] },
+  },
   // Products overview (issue 306): the list is catalogue data; stock columns need stock.view too
   // (checked in the route).
   { methods: ["GET"], path: "/admin/products-overview", need: key("catalogue.view") },

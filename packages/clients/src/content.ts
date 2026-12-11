@@ -65,6 +65,7 @@ export const CONTENT_MESSAGES = {
   spec_label: "a spec name of at most 60 characters, without a colon, < or > in it",
   key_specs: "too many specs",
   icon: "an icon name in small letters, such as camera or network-switch",
+  required: "write this text",
 } as const;
 const M = CONTENT_MESSAGES;
 
@@ -248,11 +249,25 @@ export const categoryContentSchema = z
   .refine(someKey, M.some_key);
 export type CategoryContent = z.infer<typeof categoryContentSchema>;
 
+/**
+ * An indexable filter landing page's own text (issues 311, 859), shown under the heading of
+ * `/{category}/{brand}`. Both languages are needed: the page is in the sitemap in both, and a
+ * page without its own text is a duplicate of the category page.
+ */
+export const filterPageSchema = z.strictObject({
+  intro: z.strictObject({
+    en: text(L.intro).pipe(z.string().min(1, M.required)),
+    bn: text(L.intro).pipe(z.string().min(1, M.required)),
+  }),
+});
+export type FilterPageContent = z.infer<typeof filterPageSchema>;
+
 const SCHEMAS = {
   product_seo: productSeoSchema,
   product_content: productContentSchema,
   product_details: productDetailsSchema,
   category_content: categoryContentSchema,
+  filter_page: filterPageSchema,
 } as const;
 export type ContentKind = keyof typeof SCHEMAS;
 

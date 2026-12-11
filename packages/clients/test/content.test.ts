@@ -256,6 +256,26 @@ describe("category content patch", () => {
   });
 });
 
+describe("filter landing page text (issue 859)", () => {
+  it("an intro in both languages, trimmed, as plain text", () => {
+    expect(
+      ok("filter_page", { intro: { en: " Dahua cameras.\nIn stock. ", bn: " ডাহুয়া। " } }),
+    ).toEqual({ intro: { en: "Dahua cameras.\nIn stock.", bn: "ডাহুয়া।" } });
+    expect(bad("filter_page", { intro: { en: "Dahua", bn: " " } })).toContain("write this text");
+    expect(bad("filter_page", { intro: { en: "", bn: "ডাহুয়া" } })).toContain("write this text");
+    expect(bad("filter_page", { intro: { en: "<p>Dahua</p>", bn: "ডাহুয়া" } })).toContain(
+      "plain text",
+    );
+    expect(
+      bad("filter_page", { intro: { en: "x".repeat(CONTENT_LIMITS.intro + 1), bn: "ডাহুয়া" } }),
+    ).toContain("intro");
+    expect(bad("filter_page", { intro: "Dahua" })).toContain("intro");
+    expect(bad("filter_page", { intro: { en: "Dahua", bn: "ডাহুয়া" }, title: "Dahua" })).toContain(
+      "title",
+    );
+  });
+});
+
 describe("product details patch (issue 297)", () => {
   it("model, MPN, warranty months, features, key specs and the photo flag", () => {
     expect(

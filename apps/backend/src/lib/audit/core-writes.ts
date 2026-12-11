@@ -231,6 +231,8 @@ export const SELF_AUDITED = [
   "/admin/products/:id/details",
   "/admin/products/:id/seo",
   "/admin/categories/:id/content",
+  "/admin/filter-pages", // filter_page.create / update / delete in their workflows (#859)
+  "/admin/filter-pages/:id",
   "/admin/variants/:id/pricing",
   "/admin/price-lists/:id/flash-deal", // price_list.flash_deal.update in its workflow
   "/admin/stock-count/preview", // reads only

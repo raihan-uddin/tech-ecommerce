@@ -125,6 +125,17 @@ describe("category page text form", () => {
   });
 });
 
+describe("filter landing page form (issue 859)", () => {
+  it("needs its own text in both languages, as plain text", () => {
+    expect(contentErrors("filter_page", { intro: { en: "Dahua cameras.", bn: "ডাহুয়া।" } })).toEqual(
+      {},
+    );
+    const errors = contentErrors("filter_page", { intro: { en: "<b>Dahua</b>", bn: " " } });
+    expect(errors["intro.en"]!.en).toContain("Plain text");
+    expect(errors["intro.bn"]!.bn).toContain("দুই ভাষাতেই");
+  });
+});
+
 describe("product page notes form", () => {
   const metadata = {
     pros: ["Sharp at night", 5, "Easy setup"],

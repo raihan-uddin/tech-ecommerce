@@ -2,6 +2,7 @@ import {
   categoryContentSchema,
   CONTENT_LIMITS,
   CONTENT_MESSAGES,
+  filterPageSchema,
   productContentSchema,
   productDetailsSchema,
   productSeoSchema,
@@ -273,6 +274,10 @@ const MESSAGES: Record<string, Text> = {
     en: "Pick an icon from the list",
     bn: "তালিকা থেকে একটি আইকন বেছে নিন",
   },
+  [CONTENT_MESSAGES.required]: {
+    en: "Write this text: the page needs it in both languages",
+    bn: "এই লেখাটি লিখুন: পেজটিতে দুই ভাষাতেই লেখা লাগবে",
+  },
   [CONTENT_MESSAGES.both]: {
     en: "Write both, or leave both empty: the shop shows them only together",
     bn: "দুটোই লিখুন, অথবা দুটোই ফাঁকা রাখুন: দোকানে এগুলো শুধু একসাথে দেখায়",
@@ -284,6 +289,7 @@ const SCHEMAS = {
   product_seo: productSeoSchema,
   product_content: productContentSchema,
   product_details: productDetailsSchema,
+  filter_page: filterPageSchema,
 } as const;
 
 /** Field path ("seo_title", "faqs.0.a.en") → message, for a patch the server would refuse. */
