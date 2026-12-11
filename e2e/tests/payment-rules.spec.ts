@@ -105,6 +105,69 @@ test("methods are grouped; groups and the methods in them follow the admin order
   await expect(bn.getByRole("group").nth(1)).toHaveAccessibleName(/^পরে পেমেন্ট/);
 });
 
+test("group names show on desktop and phones, not on tablets; choosing moves nothing", async ({
+  page,
+  isMobile,
+}) => {
+  const cartId = await cartWithRules(page, isMobile, [
+    { code: "bkash", name: { en: "bKash", bn: "bKash" } },
+    { code: "cod" },
+    { code: "sslcommerz" },
+  ]);
+  await page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
+    data: { state: "unpaid", gateways: ["sslcommerz", "bkash"] },
+  });
+  await page.goto("/checkout");
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  const step = page.getByRole("group", { name: "Payment Method" });
+  const names = step.locator("fieldset > legend");
+  const cards = step.locator("label");
+  /** Each card's box on the page (not in the viewport: checking a radio may scroll). */
+  const boxes = () =>
+    cards.evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height };
+      }),
+    );
+  /** Picking each method in turn leaves every card where it was. */
+  const steady = async () => {
+    const before = await boxes();
+    for (const radio of await paymentRadios(page).all()) {
+      await radio.check({ force: true });
+      expect(await boxes()).toEqual(before);
+    }
+  };
+
+  // Desktop (T-07) and phones (M40): each group is named above its methods.
+  await expect(names).toHaveCount(3);
+  for (const name of await names.all())
+    expect((await name.boundingBox())!.height).toBeGreaterThan(1);
+  await steady();
+  if (isMobile) return;
+
+  // Tablet (TT-04 259:35118): one row of equal pills and no names to read, though the groups
+  // keep them for screen readers.
+  await page.setViewportSize({ width: 834, height: 1112 });
+  for (const name of await names.all()) {
+    const box = (await name.boundingBox())!;
+    expect(Math.max(box.width, box.height)).toBeLessThanOrEqual(1);
+  }
+  await expect(step.getByRole("group").nth(0)).toHaveAccessibleName(/^Mobile wallets/);
+  await expect(step.getByRole("group").nth(1)).toHaveAccessibleName(/^Pay later/);
+  await expect(step.getByRole("group").nth(2)).toHaveAccessibleName(/^Card & banking/);
+  const pills = await boxes();
+  expect(pills).toHaveLength(3);
+  expect(new Set(pills.map((b) => b.y)).size).toBe(1);
+  expect(
+    Math.max(...pills.map((b) => b.width)) - Math.min(...pills.map((b) => b.width)),
+  ).toBeLessThan(1);
+  // The pills start at the top of the step's content: no row of names above them.
+  const top = await step.evaluate((el) => el.getBoundingClientRect().y + scrollY);
+  expect(pills[0]!.y - top).toBeLessThan(1);
+  await steady();
+});
+
 test("a method limited to some districts shows only once one of them is picked", async ({
   page,
   isMobile,
