@@ -85,8 +85,8 @@ describe("order email templates (#487)", () => {
       ...base,
       order: { ...base.order, discount: 500, total: base.order.total - 500 },
     };
-    expect(renderEmail("order-placed", withCoupon).text).toMatch(/Discount\s+− ৳500/);
-    expect(renderEmail("order-placed", bn(withCoupon)).text).toMatch(/ছাড়\s+− ৳500/);
+    expect(renderEmail("order-placed", withCoupon).text).toContain("Discount: − ৳500");
+    expect(renderEmail("order-placed", bn(withCoupon)).text).toContain("ছাড়: − ৳500");
     expect(renderEmail("order-placed", base).text).not.toContain("Discount");
   });
 

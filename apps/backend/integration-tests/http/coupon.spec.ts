@@ -297,7 +297,38 @@ medusaIntegrationTestRunner({
       });
 
       it("minimum order: refused under it with the amount, applied from it, and judged on the items before the discount", async () => {
-        await createCoupon("BIG10", minSpend(10000));
+        // As the admin "Minimum order" card saves it: Medusa's rules batch on the promotion.
+        const id = await createCoupon("BIG10");
+        const rules = async (body: object) => {
+          const res = await api.post(`/admin/promotions/${id}/rules/batch`, body, {
+            headers: owner.headers,
+            ...ok,
+          });
+          expect(res.status).toBe(200);
+          const got = await api.get(`/admin/promotions/${id}`, { headers: owner.headers });
+          return got.data.promotion.rules as {
+            id: string;
+            attribute: string;
+            operator: string;
+            values: { value: string }[];
+          }[];
+        };
+        const [first] = await rules({
+          create: [{ attribute: MIN_SPEND_ATTRIBUTE, operator: "gte", values: ["20000"] }],
+        });
+        const changed = await rules({
+          update: [{ id: first!.id, operator: "gte", values: ["10000"] }],
+        });
+        expect(changed).toEqual([
+          expect.objectContaining({
+            attribute: MIN_SPEND_ATTRIBUTE,
+            operator: "gte",
+            values: [expect.objectContaining({ value: "10000" })],
+          }),
+        ]);
+        // Taken off and put back: a promotion with no minimum has no such rule.
+        expect(await rules({ delete: [first!.id] })).toEqual([]);
+        await rules({ create: minSpend(10000).rules });
         const camera = await productAt(5000);
         const cartId = await cartWith([{ variant_id: camera.variantId, quantity: 1 }]);
         const under = await apply(cartId, "BIG10");
