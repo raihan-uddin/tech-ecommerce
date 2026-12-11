@@ -26,6 +26,7 @@
     "prices.edit",
     "prices.view",
     "refunds.create",
+    "reviews.moderate",
     "settings.edit",
     "settings.view",
     "staff.invite_limited",
@@ -133,6 +134,10 @@
       "en": "Issue refunds",
       "bn": "রিফান্ড দেওয়া"
     },
+    "reviews.moderate": {
+      "en": "Approve reviews and answer customer questions",
+      "bn": "রিভিউ অনুমোদন করা ও গ্রাহকের প্রশ্নের উত্তর দেওয়া"
+    },
     "settings.edit": {
       "en": "Change business, stock, checkout and tax settings",
       "bn": "ব্যবসা, স্টক, চেকআউট ও ট্যাক্স সেটিংস পরিবর্তন করা"
@@ -205,6 +210,7 @@
         "prices.edit",
         "prices.view",
         "refunds.create",
+        "reviews.moderate",
         "settings.edit",
         "settings.view",
         "staff.manage",
@@ -245,6 +251,7 @@
         "payments.mark_paid",
         "prices.edit",
         "prices.view",
+        "reviews.moderate",
         "settings.view",
         "staff.invite_limited",
         "stock.edit",
@@ -292,6 +299,7 @@
         "orders.edit",
         "orders.view",
         "prices.view",
+        "reviews.moderate",
         "stock.view"
       ]
     },
@@ -354,6 +362,7 @@
         "content.view",
         "demand.view",
         "prices.view",
+        "reviews.moderate",
         "stock.view",
         "theme.view"
       ]
@@ -418,6 +427,7 @@
         "orders.view",
         "prices.edit",
         "prices.view",
+        "reviews.moderate",
         "settings.edit",
         "settings.view",
         "stock.edit",
