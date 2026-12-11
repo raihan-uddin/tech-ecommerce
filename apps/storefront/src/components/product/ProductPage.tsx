@@ -1025,11 +1025,13 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             <HelpCard
               title={t("helpTitle")}
               text={
-                help.chat && help.hotline
-                  ? t("helpTextCallOrChat", { phone: help.hotline })
-                  : help.hotline
-                    ? t("helpText", { phone: help.hotline })
-                    : t("helpTextChat")
+                // The number stays on one line: it would break at its hyphen on phones.
+                help.hotline
+                  ? t.rich(help.chat ? "helpTextCallOrChat" : "helpText", {
+                      phone: help.hotline,
+                      nb: (chunks) => <span className="whitespace-nowrap">{chunks}</span>,
+                    })
+                  : t("helpTextChat")
               }
               {...(help.chat
                 ? {

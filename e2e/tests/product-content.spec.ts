@@ -88,6 +88,9 @@ for (const l of locales) {
     // opens with the product's name and link already written.
     const help = main.getByRole("region", { name: l.help });
     await expect(help).toContainText("01700-000000");
+    // The number is on one line at every width (it used to break at its hyphen on phones).
+    const number = await help.getByText("01700-000000", { exact: true }).boundingBox();
+    expect(number!.height).toBeLessThan(30);
     const chat = help.getByRole("link", { name: l.chat, exact: true });
     await expect(chat).toHaveAttribute("target", "_blank");
     const wa = new URL((await chat.getAttribute("href"))!);

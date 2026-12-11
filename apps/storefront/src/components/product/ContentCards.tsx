@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ButtonLink, cx } from "@technova/ui";
 import { IconHeadset, IconPhone, IconShield } from "@technova/ui/icons";
 import type { ProductContent } from "../../lib/catalog/product-content.ts";
@@ -238,7 +239,7 @@ export function HelpCard({
   showroom,
 }: {
   title: string;
-  text: string;
+  text: ReactNode;
   /** WhatsApp link; `hint` is read after the label (where the link goes, new tab). */
   chat?: { href: string; label: string; hint: string };
   /** Used when there is no chat. */
