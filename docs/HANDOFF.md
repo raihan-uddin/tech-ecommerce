@@ -1,6 +1,6 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 12 Dec 2026. Read this first in any new session. **Start with §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+**Last updated:** 12 Dec 2026. Read this first in any new session. **Start with §0-dec12-plan, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
 
 ## 0-dec12. Arvex info pages and e2e for both clients (issue 818, 12 Dec 2026)
 
