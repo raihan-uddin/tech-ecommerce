@@ -1,4 +1,11 @@
-import { hasAll, hasAny, menuCss, NEVER_OFFERED_MENU, settingsLanding, settingsRedirect } from "../permissions";
+import {
+  hasAll,
+  hasAny,
+  menuCss,
+  NEVER_OFFERED_MENU,
+  settingsLanding,
+  settingsRedirect,
+} from "../permissions";
 
 const accounts = { role: "accounts", permissions: ["cost.view", "audit.view", "orders.view"] };
 
