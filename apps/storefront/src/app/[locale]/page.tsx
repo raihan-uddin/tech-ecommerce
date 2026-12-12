@@ -30,6 +30,7 @@ import {
 import {
   categoryRow,
   featured,
+  featuredPool,
   featuredSubtitle,
   toCardProduct,
   type CardProduct,
@@ -47,7 +48,11 @@ import {
 import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { getFlashDeal } from "../../lib/data/flash-deal.ts";
-import { listProducts, listProductsForSitemap } from "../../lib/data/products.ts";
+import {
+  listFeaturedProducts,
+  listProducts,
+  listProductsForSitemap,
+} from "../../lib/data/products.ts";
 import {
   addressLine,
   getBusinessSettings,
@@ -77,9 +82,8 @@ interface HomeTab {
 
 // Two rows of five on desktop (198:230).
 const FEATURED = 10;
-// Newest products, a page at a time, until FEATURED indexable cards are available. Products
-// flagged `featured` in admin are picked first from what is loaded (the Store API cannot filter
-// on metadata; a backend filter can replace this scan later).
+// The products flagged `featured` in admin, whatever their age (issue 1118), then the newest
+// products, a page at a time, until FEATURED indexable cards are available.
 const PAGE = 100;
 const MAX_SCAN = 500;
 // Product tabs (198:217): "All" (the featured products), then the first five categories of the
@@ -90,6 +94,11 @@ const CATEGORY_TABS = 5;
 const ROW_POOL = 30;
 
 async function featuredCandidates() {
+  const [flagged, newest] = await Promise.all([listFeaturedProducts(FEATURED), newestCandidates()]);
+  return featuredPool<ProductRecord>(flagged, newest);
+}
+
+async function newestCandidates() {
   const all: ProductRecord[] = [];
   for (let offset = 0; offset < MAX_SCAN; offset += PAGE) {
     const { products, count } = await listProducts({ limit: PAGE, offset, order: "-created_at" });

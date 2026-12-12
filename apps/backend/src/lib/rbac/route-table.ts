@@ -148,11 +148,12 @@ export const productUpdate: Need = {
 
 /**
  * Product facts (issue 297): model, MPN, key features, key specs and the photo flag are product
- * content. The warranty is a promise to the customer, so it needs `catalogue.edit`.
+ * content. The warranty is a promise to the customer, and `featured` (issue 1118) changes the
+ * home page, so they need `catalogue.edit`.
  */
 export const productDetails: Need = {
   check: ({ body }) =>
-    body && typeof body === "object" && "warranty" in body
+    body && typeof body === "object" && ("warranty" in body || "featured" in body)
       ? key("catalogue.edit")
       : any("catalogue.edit_content", "catalogue.edit"),
 };
