@@ -1,0 +1,152 @@
+import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import type { BigNumberInput, MedusaContainer } from "@medusajs/framework/types";
+import { BigNumber, ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { z } from "@medusajs/framework/zod";
+import { paymentFeeOf } from "./settings/schemas";
+
+/**
+ * Coupons on a cart (issue 912) are Medusa promotions with a code, made by staff in Medusa
+ * admin → Promotions. Medusa's promotion module computes every discount; nothing here does.
+ * This file only decides what the shopper is told when a code is not accepted, and keeps the
+ * one way a code reaches a cart: POST /store/carts/:id/coupon (rate limited, one coupon per
+ * cart, online-payment fee dropped first). The core promotion routes and `promo_codes` on the
+ * cart create and update bodies are closed to shoppers, so the limit cannot be walked around.
+ */
+
+/**
+ * The cart attribute a "minimum order" rule compares: the items before any discount. Not
+ * `item_total`: that is the total after the coupon, so a coupon that takes a cart under its
+ * own minimum would be removed by the next cart change.
+ */
+export const MIN_SPEND_ATTRIBUTE = "original_item_total";
+
+export const ApplyCouponBody = z.object({ code: z.string().trim().min(1).max(64) }).strict();
+
+export type CouponProblem =
+  | "coupon_invalid"
+  | "coupon_expired"
+  | "coupon_min_spend"
+  | "coupon_not_applicable"
+  | "coupon_already_applied";
+
+const MESSAGES: Record<CouponProblem, string> = {
+  coupon_invalid: "This coupon code is not valid.",
+  coupon_expired: "This coupon has expired.",
+  coupon_min_spend: "The cart is below this coupon's minimum order.",
+  coupon_not_applicable: "This coupon cannot be used on this cart.",
+  coupon_already_applied: "The cart already has a coupon. Remove it first.",
+};
+
+/** The 400 body for a refused code; `minimum` (taka) only with `coupon_min_spend`. */
+export const couponProblem = (code: CouponProblem, minimum?: number) => ({
+  type: "invalid_data",
+  code,
+  message: MESSAGES[code],
+  ...(minimum !== undefined && { minimum }),
+});
+
+type Promotion = {
+  id: string;
+  code: string;
+  status?: string;
+  is_automatic?: boolean;
+  campaign?: { starts_at?: string | Date | null; ends_at?: string | Date | null } | null;
+  application_method?: { target_type?: string } | null;
+  rules?: { attribute?: string; operator?: string; values?: { value?: string }[] }[];
+};
+
+/**
+ * The promotion a shopper means by `typed`: the exact code, else its upper-case form (staff
+ * write codes in capitals; shoppers often don't).
+ */
+export async function findCoupon(
+  container: MedusaContainer,
+  typed: string,
+): Promise<Promotion | null> {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "promotion",
+    fields: [
+      "id",
+      "code",
+      "status",
+      "is_automatic",
+      "campaign.starts_at",
+      "campaign.ends_at",
+      "application_method.target_type",
+      "rules.attribute",
+      "rules.operator",
+      "rules.values.value",
+    ],
+    filters: { code: [...new Set([typed, typed.toUpperCase()])] },
+  });
+  const found = data as unknown as Promotion[];
+  return found.find((p) => p.code === typed) ?? found[0] ?? null;
+}
+
+/**
+ * Why `promotion` cannot be tried at all, or null when Medusa should decide. A code that does
+ * not exist, is a draft, is switched off, has not started or is not a coupon (automatic) gets
+ * the same answer, so the answers say nothing about codes that are not live. Delivery
+ * discounts are refused: checkout shows the delivery fee from the shop's settings.
+ */
+export function couponBlock(promotion: Promotion | null, now = new Date()): CouponProblem | null {
+  if (!promotion || promotion.is_automatic || promotion.status !== "active") {
+    return "coupon_invalid";
+  }
+  const { starts_at, ends_at } = promotion.campaign ?? {};
+  if (starts_at && new Date(starts_at) > now) return "coupon_invalid";
+  if (ends_at && new Date(ends_at) <= now) return "coupon_expired";
+  if (promotion.application_method?.target_type === "shipping_methods") {
+    return "coupon_not_applicable";
+  }
+  return null;
+}
+
+/** The promotion's minimum order in taka (its `original_item_total ≥ n` rule), or null. */
+export function minimumSpend(promotion: Promotion): number | null {
+  const rule = promotion.rules?.find(
+    (r) => r.attribute === MIN_SPEND_ATTRIBUTE && (r.operator === "gte" || r.operator === "gt"),
+  );
+  const amount = Number(rule?.values?.[0]?.value);
+  return rule && Number.isFinite(amount) && amount > 0 ? amount : null;
+}
+
+type CartLine = {
+  metadata?: Record<string, unknown> | null;
+  original_total?: BigNumberInput | null;
+};
+
+/**
+ * Why Medusa left `promotion` off the cart (it computes the rules; it does not say which one
+ * failed): the minimum order when the cart's items are under it, else "not for this cart"
+ * (other rules, products it does not cover, or its usage limit is reached).
+ */
+export function couponRefusal(
+  promotion: Promotion,
+  items: CartLine[],
+): { problem: CouponProblem; minimum?: number } {
+  const minimum = minimumSpend(promotion);
+  // The items as the rule sees them; the online-payment fee line is gone by now, and never counts.
+  const itemsTotal = items
+    .filter((i) => !paymentFeeOf(i))
+    .reduce((n, i) => n + new BigNumber(i.original_total ?? 0).numeric, 0);
+  return minimum !== null && itemsTotal < minimum
+    ? { problem: "coupon_min_spend", minimum }
+    : { problem: "coupon_not_applicable" };
+}
+
+/**
+ * Store middleware on POST /store/carts and /store/carts/:id: `promo_codes` is dropped from
+ * the body, so a code only ever reaches a cart through the coupon route.
+ */
+export function dropPromoCodes(req: MedusaRequest, _res: MedusaResponse, next: MedusaNextFunction) {
+  for (const body of [req.body, (req as { validatedBody?: unknown }).validatedBody]) {
+    if (body && typeof body === "object") delete (body as { promo_codes?: unknown }).promo_codes;
+  }
+  next();
+}
+
+/** Store middleware on /store/carts/:id/promotions: closed, the coupon route is the only way. */
+export function coreCartPromotionsClosed(_req: MedusaRequest, res: MedusaResponse) {
+  res.status(404).json({ type: "not_found", message: "Use /store/carts/:id/coupon" });
+}

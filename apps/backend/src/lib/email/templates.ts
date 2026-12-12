@@ -36,6 +36,8 @@ export type OrderEmailData = {
     shipping_total: number;
     /** The online-payment fee (issue 494); null when the order has none. */
     payment_fee?: { amount: number; percent: number } | null;
+    /** What a coupon took off (issue 912); 0 or absent when the order has none. */
+    discount?: number;
     total: number;
     address: string | null; // delivery address, one line
   };
@@ -70,6 +72,7 @@ const T = {
     orderNumber: "Order number",
     quantity: "Quantity",
     subtotal: "Subtotal",
+    discount: "Discount",
     deliveryCharge: "Delivery charge",
     paymentFee: "Payment fee",
     total: "Total",
@@ -117,6 +120,7 @@ const T = {
     orderNumber: "অর্ডার নম্বর",
     quantity: "পরিমাণ",
     subtotal: "সাবটোটাল",
+    discount: "ছাড়",
     deliveryCharge: "ডেলিভারি চার্জ",
     paymentFee: "পেমেন্ট ফি",
     total: "মোট",
@@ -202,6 +206,7 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
   ]);
   const totals: [string, string][] = [
     [t.subtotal, formatPrice(o.subtotal)],
+    ...(o.discount ? ([[t.discount, `− ${formatPrice(o.discount)}`]] as [string, string][]) : []),
     ...(o.fulfilment === "delivery"
       ? ([[t.deliveryCharge, formatPrice(o.shipping_total)]] as [string, string][])
       : []),

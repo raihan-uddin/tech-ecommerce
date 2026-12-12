@@ -570,7 +570,18 @@
     "lineOut": "Out of stock now. Remove it to continue.",
     "lineShort": "Only {count} left. Lower the quantity to continue.",
     "blocked": "Some items are no longer available. Update your cart to check out.",
-    "againSkipped": "{count, plural, one {# item from your order} other {# items from your order}} could not be added: sold out or no longer sold."
+    "againSkipped": "{count, plural, one {# item from your order} other {# items from your order}} could not be added: sold out or no longer sold.",
+    "couponLabel": "Coupon code",
+    "couponApply": "Apply",
+    "couponRemove": "Remove",
+    "couponApplied": "{code} applied — you saved {amount}",
+    "couponLine": "Coupon ({code})",
+    "discount": "Discount",
+    "couponInvalid": "This coupon code is not valid. Check it and try again.",
+    "couponExpired": "This coupon has expired.",
+    "couponMinimum": "This coupon needs an order of {amount} or more.",
+    "couponNotApplicable": "This coupon can't be used on this cart.",
+    "couponRate": "Too many tries. Please wait a few minutes and try again."
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -724,6 +735,8 @@
     "deliveryPending": "Choose a delivery method",
     "paymentFee": "Payment fee ({percent}%)",
     "totalPayable": "Total payable",
+    "couponLine": "Coupon {code}",
+    "discount": "Discount",
     "terms": "I agree to the <terms>terms and conditions</terms> and the <privacy>privacy policy</privacy>",
     "placeOrder": "Place Order",
     "required": "This field is required.",

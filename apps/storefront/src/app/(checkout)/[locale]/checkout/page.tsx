@@ -157,6 +157,8 @@ export default async function CheckoutPage({ params }: Props) {
           items={cart.items}
           count={cart.count}
           subtotal={cart.subtotal}
+          discount={cart.discount}
+          coupon={cart.coupon}
           delivery={inside && outside ? { inside, outside } : undefined}
           pickups={choices.filter((c) => c.pickup)}
           pickupAddress={settings ? addressLine(settings, locale) : undefined}

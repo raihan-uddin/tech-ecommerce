@@ -12,6 +12,7 @@ import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { toCartView, type CartView } from "../cart-view.ts";
 import { getOnlyVariantId } from "../data/products.ts";
 import { getRegion } from "../data/regions.ts";
+import { serverEnv } from "../env.ts";
 import { medusa } from "../medusa.ts";
 import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
@@ -274,4 +275,87 @@ export async function clearCart(): Promise<LineState> {
     // Some lines may be gone even when a later delete failed: re-render either way.
     refresh();
   }
+}
+
+/** Why a coupon was not applied; `minimum` (taka) only with "minimum". */
+export type CouponState =
+  | { status: "idle" }
+  | {
+      status: "error";
+      reason: "invalid" | "expired" | "minimum" | "notApplicable" | "rate" | "failed";
+      minimum?: number;
+      at: number;
+    };
+
+const COUPON_REASONS: Record<string, "invalid" | "expired" | "minimum" | "notApplicable"> = {
+  coupon_invalid: "invalid",
+  coupon_expired: "expired",
+  coupon_min_spend: "minimum",
+  coupon_not_applicable: "notApplicable",
+  coupon_already_applied: "notApplicable",
+};
+
+/**
+ * POST or DELETE /store/carts/:id/coupon (issue 912). Not through the SDK: its error keeps only
+ * the message, and the reason (`code`) and `minimum` of a refused coupon are in the body.
+ */
+async function couponCall(method: "POST" | "DELETE", code?: string): Promise<CouponState> {
+  const failed = (): CouponState => ({ status: "error", reason: "failed", at: Date.now() });
+  const cartId = (await cookies()).get(CART_COOKIE)?.value;
+  if (!cartId) return failed();
+  try {
+    const env = serverEnv();
+    const res = await fetch(
+      `${env.MEDUSA_BACKEND_URL}/store/carts/${encodeURIComponent(cartId)}/coupon`,
+      {
+        method,
+        cache: "no-store",
+        headers: {
+          "content-type": "application/json",
+          ...(env.MEDUSA_PUBLISHABLE_KEY
+            ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
+            : {}),
+          // The shopper's IP: the backend limits wrong codes per shopper, not per server.
+          ...(await backendClientHeaders()),
+        },
+        ...(code === undefined ? {} : { body: JSON.stringify({ code }) }),
+      },
+    );
+    if (res.ok) {
+      refresh();
+      return { status: "idle" };
+    }
+    if (res.status === 429) return { status: "error", reason: "rate", at: Date.now() };
+    const body = (await res.json().catch(() => null)) as {
+      code?: unknown;
+      minimum?: unknown;
+    } | null;
+    const reason = typeof body?.code === "string" ? COUPON_REASONS[body.code] : undefined;
+    if (res.status !== 400 || !reason) {
+      console.error("coupon call failed", res.status);
+      return failed();
+    }
+    return {
+      status: "error",
+      reason,
+      ...(reason === "minimum" && typeof body?.minimum === "number"
+        ? { minimum: body.minimum }
+        : {}),
+      at: Date.now(),
+    };
+  } catch (err) {
+    console.error("coupon call failed", err);
+    return failed();
+  }
+}
+
+/** Applies the typed code to the cart. The backend decides and computes; nothing else is sent. */
+export async function applyCoupon(code: string): Promise<CouponState> {
+  const typed = typeof code === "string" ? code.trim() : "";
+  if (!typed || typed.length > 64) return { status: "error", reason: "invalid", at: Date.now() };
+  return couponCall("POST", typed);
+}
+
+export async function removeCoupon(): Promise<CouponState> {
+  return couponCall("DELETE");
 }
