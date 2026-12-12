@@ -11,7 +11,11 @@ mkdirSync(out, { recursive: true });
 const sizes: Record<string, number> = {};
 for (const f of FONT_FILES) {
   const src = readFileSync(root + f.from);
-  const data = f.subset ? await subsetFont(src, f.subset, { targetFormat: "woff2" }) : src;
+  const data = f.subset
+    ? await subsetFont(src, f.subset, { targetFormat: "woff2" })
+    : f.unhinted
+      ? await subsetFont(src, null, { targetFormat: "woff2", keepAllGlyphs: true, noHinting: true })
+      : src;
   writeFileSync(out + f.file, data);
   sizes[f.file] = data.length;
 }
