@@ -17,6 +17,7 @@ import {
   pickupReady,
   safeTrackingHref,
   shipmentBody,
+  staffNotes,
   trackingUrlError,
   waitingForCourier,
   withPickupReady,
@@ -28,6 +29,18 @@ const call = (outcome: "confirmed" | "no_answer") => ({
   note: "",
   staff_id: "user_1",
   staff_email: "rafi@shop.test",
+});
+
+describe("staff notes (#755)", () => {
+  it("reads the server's note list in order; anything else is no notes", () => {
+    const n = { text: "VIP", staff_id: "user_1", staff_name: "Rafi", at: "2026-12-10T05:00:00Z" };
+    expect(staffNotes({ staff_notes: [n, { ...n, text: "second" }] }).map((x) => x.text)).toEqual([
+      "VIP",
+      "second",
+    ]);
+    expect(staffNotes({ staff_notes: "junk" })).toEqual([]);
+    expect(staffNotes(null)).toEqual([]);
+  });
 });
 
 describe("COD confirmation calls", () => {
