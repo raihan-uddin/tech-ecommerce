@@ -6,6 +6,7 @@ import type {
 import { MedusaError } from "@medusajs/framework/utils";
 import type { z } from "@medusajs/framework/zod";
 import {
+  assertPublishedProduct,
   customerPublicName,
   hasBought,
   pageParams,
@@ -22,6 +23,8 @@ import {
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { limit, offset } = pageParams(req.query);
   const product_id = req.params.id!;
+  // Nothing about a draft or archived product is public (#371 review, L6).
+  await assertPublishedProduct(req.scope, product_id);
   const service = reviewsService(req.scope);
   const [[rows, count], summary] = await Promise.all([
     service.listAndCountProductReviews(

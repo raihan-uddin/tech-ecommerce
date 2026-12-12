@@ -309,6 +309,14 @@ medusaIntegrationTestRunner({
           expect((await post(bad)).status).toBe(400);
         }
         expect((await post(ask, "/store/products/prod_missing/questions")).status).toBe(404);
+        // Nothing is listed for a product that is not published (#371 review, L6).
+        for (const list of ["reviews", "questions"]) {
+          const res = await api.get(`/store/products/prod_missing/${list}`, {
+            headers: store,
+            ...ok,
+          });
+          expect(res.status).toBe(404);
+        }
 
         const created = await post(ask);
         expect(created.status).toBe(201);

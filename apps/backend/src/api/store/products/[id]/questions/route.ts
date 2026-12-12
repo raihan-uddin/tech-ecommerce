@@ -19,6 +19,8 @@ import {
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { limit, offset } = pageParams(req.query);
+  // Nothing about a draft or archived product is public (#371 review, L6).
+  await assertPublishedProduct(req.scope, req.params.id!);
   const [rows, count] = await reviewsService(req.scope).listAndCountProductQuestions(
     { product_id: req.params.id!, status: "published" },
     { order: { answered_at: "DESC" }, take: limit, skip: offset },
