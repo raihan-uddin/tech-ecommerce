@@ -26,7 +26,10 @@ import { loadAllClients } from "../helpers/clients";
 
 jest.setTimeout(120 * 1000);
 
-const [client] = loadAllClients();
+// CLIENT=<id> picks the store the suite seeds (default: the first in clients/), so it can be run
+// once per client (issue 113).
+const clients = loadAllClients();
+const client = clients.find((c) => c.id === process.env.CLIENT) ?? clients[0];
 
 const categories: ImportCategory[] = [
   { handle: "cctv-camera", parent: null, name: "CCTV Camera", name_bn: "সিসিটিভি ক্যামেরা" },

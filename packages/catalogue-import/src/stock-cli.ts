@@ -10,6 +10,7 @@ import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { loadClient } from "@technova/clients";
+import { resolveImport } from "@technova/clients/import-config";
 import { toCountRows } from "@technova/clients/stock-count";
 import ExcelJS from "exceljs";
 import { parseCsv } from "./csv.ts";
@@ -170,7 +171,8 @@ async function main() {
   const client = values.client;
   if (!client) throw new Error("Pass --client <id>");
   const dryRun = values["dry-run"];
-  const cfg = JSON.parse(readFileSync(abs(`clients/${client}/import/import.json`), "utf8")) as {
+  const source = resolveImport(client);
+  const cfg = source.config as {
     outDir: string;
     stockLocation: string;
   };
@@ -180,9 +182,9 @@ async function main() {
   };
 
   if (command === "sheet") {
-    const order = parseCsv(
-      readFileSync(abs(`clients/${client}/import/categories.csv`), "utf8"),
-    ).map((r) => r.handle!.trim());
+    const order = parseCsv(readFileSync(join(source.dir, "categories.csv"), "utf8")).map((r) =>
+      r.handle!.trim(),
+    );
     const rows = countSheetRows(products, order, cfg.stockLocation);
     const csv =
       [

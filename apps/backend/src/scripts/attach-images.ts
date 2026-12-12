@@ -3,9 +3,7 @@ import path from "node:path";
 import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { attachManifestImages, type MediaManifest } from "../lib/attach-images";
-import { loadClient } from "../lib/client";
-
-const repoRoot = path.resolve(__dirname, "../../../..");
+import { loadClient, loadImportSource } from "../lib/client";
 
 /**
  * `CLIENT=<id> pnpm --filter @technova/backend import:images [dry-run] [file=<path>] [base=<url>]`
@@ -21,9 +19,8 @@ export default async function attachImagesScript({ container, args }: ExecArgs) 
 
   const base = arg("base") ?? process.env.S3_FILE_URL;
   if (!base) throw new Error("Set S3_FILE_URL (the public media URL) or pass base=<url>");
-  const cfg = JSON.parse(
-    readFileSync(path.join(repoRoot, "clients", client.id, "import", "import.json"), "utf8"),
-  ) as { outDir: string };
+  const { root: repoRoot, config } = await loadImportSource(client.id);
+  const cfg = config as { outDir: string };
   const file = path.resolve(repoRoot, arg("file") ?? path.join(cfg.outDir, "media-manifest.json"));
   const manifest = JSON.parse(readFileSync(file, "utf8")) as MediaManifest;
 

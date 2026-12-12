@@ -4,7 +4,7 @@ import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { CATALOGUE_ATTRIBUTES } from "../lib/catalogue-attributes";
 import { parseCategoryFacets } from "../lib/category-facets";
-import { loadClient, loadFilterPages } from "../lib/client";
+import { loadClient, loadCsvParser, loadFilterPages, loadImportSource } from "../lib/client";
 import {
   importCatalogue,
   reportCsv,
@@ -12,16 +12,16 @@ import {
   type ImportProduct,
 } from "../lib/import-catalogue";
 
-const repoRoot = path.resolve(__dirname, "../../../..");
-
 /**
  * `CLIENT=<id> pnpm --filter @technova/backend import:catalogue [dry-run] [file=<path>]`
- * (#64; `medusa exec` takes positional arguments only). Reads clients/<id>/import/categories.csv,
- * the optional category-facets.csv (#759), the optional clients/<id>/filter-pages.json (the
- * starting filter landing pages, #859) and the data engineer's catalogue_merged.json
- * (default: `<outDir>/catalogue_merged.json` from clients/<id>/import/import.json), loads them
- * into Medusa, and writes `<outDir>/import-report-<date>.csv` (git-ignored: it sits next to the
- * merged file, which holds prices and cost). `copyApproved: true` in import.json (the owner
+ * (#64; `medusa exec` takes positional arguments only). Reads categories.csv and the optional
+ * category-facets.csv (#759) from the client's catalogue folder (clients/<id>/import/, or the
+ * folder of the client named by `catalogueFrom` in its import.json), the client's own optional
+ * clients/<id>/filter-pages.json (the starting filter landing pages, #859) and the data
+ * engineer's catalogue_merged.json (default: `<outDir>/catalogue_merged.json`), loads them into
+ * Medusa, and writes `import-report-<date>.csv` next to the merged file (git-ignored: both hold
+ * prices and cost). On a server the merged file is copied in and passed as `file=<path>`
+ * (docs/runbooks/catalogue-first-import.md). `copyApproved: true` in import.json (the owner
  * approved the researched copy) drops the `unchecked_copy` noindex reason, also on re-import.
  */
 export default async function importCatalogueScript({ container, args }: ExecArgs) {
@@ -30,19 +30,14 @@ export default async function importCatalogueScript({ container, args }: ExecArg
   const dryRun = args.includes("dry-run");
   const fileArg = args.find((a) => a.startsWith("file="))?.slice("file=".length);
 
-  const importDir = path.join(repoRoot, "clients", client.id, "import");
-  const cfg = JSON.parse(readFileSync(path.join(importDir, "import.json"), "utf8")) as {
-    outDir: string;
-    copyApproved?: boolean;
-  };
-  const outDir = path.resolve(repoRoot, cfg.outDir);
-  const file = fileArg ? path.resolve(fileArg) : path.join(outDir, "catalogue_merged.json");
+  const { root: repoRoot, dir: importDir, config } = await loadImportSource(client.id);
+  const cfg = config as { outDir: string; copyApproved?: boolean };
+  const file = fileArg
+    ? path.resolve(fileArg)
+    : path.resolve(repoRoot, cfg.outDir, "catalogue_merged.json");
+  const outDir = path.dirname(file);
 
-  // The data engineer's CSV parser (TypeScript ESM, loaded natively by Node 26).
-  const csvModule: string = path.join(repoRoot, "packages/catalogue-import/src/csv.ts");
-  const { parseCsv } = (await import(csvModule)) as {
-    parseCsv(text: string): Record<string, string>[];
-  };
+  const parseCsv = await loadCsvParser();
   const categories: ImportCategory[] = parseCsv(
     readFileSync(path.join(importDir, "categories.csv"), "utf8"),
   ).map((r) => ({

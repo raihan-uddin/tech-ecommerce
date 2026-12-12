@@ -48,10 +48,11 @@ export function loadOverrides(
   rows: Record<string, string>[],
   categories: CategoryConfig,
   erpIds: Set<number>,
+  file = "overrides.csv",
 ): Map<number, ProductOverride> {
   const out = new Map<number, ProductOverride>();
   rows.forEach((row, i) => {
-    const where = `overrides.csv line ${i + 2}`;
+    const where = `${file} line ${i + 2}`;
     const id = Number(row.erp_id);
     const field = row.field?.trim() as (typeof FIELDS)[number];
     const value = row.value?.trim() ?? "";
@@ -79,5 +80,19 @@ export function loadOverrides(
     }
     out.set(id, o);
   });
+  return out;
+}
+
+/**
+ * Lay override files over each other, the shared catalogue's first and the client's own last:
+ * a later file wins field by field, and the other fields of that product are kept.
+ */
+export function layerOverrides(
+  layers: Map<number, ProductOverride>[],
+): Map<number, ProductOverride> {
+  const out = new Map<number, ProductOverride>();
+  for (const layer of layers) {
+    for (const [id, o] of layer) out.set(id, { ...out.get(id), ...o });
+  }
   return out;
 }

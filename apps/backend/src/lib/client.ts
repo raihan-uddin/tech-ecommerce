@@ -11,6 +11,32 @@ export async function loadClient(id = process.env.CLIENT): Promise<SeedClient> {
   return clients.loadClient(id);
 }
 
+export type ImportSource = {
+  root: string;
+  dir: string;
+  ownDir: string;
+  config: Record<string, unknown>;
+};
+
+/**
+ * The client's catalogue import config (clients/<CLIENT>/import/import.json). `dir` is the folder
+ * with categories.csv and the other catalogue files: the client's own, or the folder of the
+ * client it takes its catalogue from (`catalogueFrom`). `root` is the repo root (in the image:
+ * /app), which the paths inside the config are relative to.
+ */
+export async function loadImportSource(id = process.env.CLIENT): Promise<ImportSource> {
+  const specifier: string = "@technova/clients/import-config";
+  const mod = (await import(specifier)) as { resolveImport(id?: string): ImportSource };
+  return mod.resolveImport(id);
+}
+
+/** The CSV reader shared with the catalogue import and the stock count upload. */
+export async function loadCsvParser(): Promise<(text: string) => Record<string, string>[]> {
+  const specifier: string = "@technova/clients/stock-count";
+  return ((await import(specifier)) as { parseCsv(text: string): Record<string, string>[] })
+    .parseCsv;
+}
+
 export type Palette = { id: string; label: string; figmaMode: string };
 
 /** The client's curated colour palettes (clients/<CLIENT>/theme.json), read once per process. */

@@ -1,0 +1,5 @@
+{
+  "catalogueFrom": "tmebd",
+  "outDir": "data/arvex/.out",
+  "report": "data/arvex/.out/REPORT.md"
+}

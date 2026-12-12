@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { resolveImport } from "@technova/clients/import-config";
 import type { Research } from "./merge.ts";
 import { addResearch, researchProblems } from "./research.ts";
 
@@ -23,9 +24,7 @@ async function main() {
   const client = values.client;
   if (!client) throw new Error("Pass --client <id>");
   if (!positionals.length) throw new Error("Pass one or more batch .json files");
-  const cfg = JSON.parse(readFileSync(abs(`clients/${client}/import/import.json`), "utf8")) as {
-    research: string;
-  };
+  const cfg = resolveImport(client).config as { research: string };
   const domains = (
     JSON.parse(readFileSync(abs(`clients/${client}/client.json`), "utf8")) as { domains: string[] }
   ).domains;
