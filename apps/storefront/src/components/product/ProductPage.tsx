@@ -17,6 +17,7 @@ import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import Image from "next/image";
+import { WhatsAppFloat } from "../home/WhatsAppFloat.tsx";
 import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
@@ -361,10 +362,11 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       ? { variantId: p.variantId, price: p.price }
       : null;
   // Need help choosing? (198:3877): WhatsApp chat or the hotline, whichever the settings have.
-  const help = helpContact(
-    business,
-    t("helpChatMessage", { title: p.title, url: localeUrl(p.path, locale, origin) }),
-  );
+  const helpMessage = t("helpChatMessage", {
+    title: p.title,
+    url: localeUrl(p.path, locale, origin),
+  });
+  const help = helpContact(business, helpMessage);
   const glanceData = atAGlance(p);
   const glance = (className: string) =>
     glanceData ? (
@@ -1328,6 +1330,12 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           </NextIntlClientProvider>
         </section>
       ) : null}
+      {/* Floating chat (issue 1071): the same prefilled message as the help card (name and URL). */}
+      <WhatsAppFloat
+        phone={business?.whatsapp}
+        label={t("whatsappFloatLabel")}
+        text={helpMessage}
+      />
     </main>
   );
 }
