@@ -13,7 +13,12 @@ import { href } from "../../../../../lib/catalog/categories.ts";
 import { hasContentPage } from "../../../../../lib/content.ts";
 import { addressLine, getBusinessSettings } from "../../../../../lib/data/settings.ts";
 import { paidOnline } from "../../../../../lib/order.ts";
-import { lineWarrantyMonths, timeline, trackingStatus } from "../../../../../lib/orders.ts";
+import {
+  lineWarrantyMonths,
+  orderDiscount,
+  timeline,
+  trackingStatus,
+} from "../../../../../lib/orders.ts";
 import { routes } from "../../../../../lib/routes.ts";
 
 // Order detail with shipment timeline /account/orders/:id (#238; F-27 252:50857, M20 136:614):
@@ -95,6 +100,8 @@ export default async function OrderPage({ params }: Props) {
   );
   // The online-payment fee line (issue 494) is a totals line, not an item.
   const { items, fee: payFee, percent: feePercent } = withoutPaymentFee(order.items);
+  // The coupon (issue 917): `item_total` is after it, so the subtotal adds it back.
+  const { discount, coupon } = orderDiscount(order);
   const a = order.shipping_address;
   const shipping = order.shipping_total ?? 0;
   const showroom = settings ? addressLine(settings, locale) : undefined;
@@ -181,7 +188,8 @@ export default async function OrderPage({ params }: Props) {
                   </span>
                 </p>
                 <span className="text-body font-semibold tabular-nums text-fg-primary">
-                  {formatPrice(i.total ?? i.unit_price * i.quantity)}
+                  {/* Before the coupon, like the cart: the discount is its own summary line. */}
+                  {formatPrice(i.original_total ?? i.total ?? i.unit_price * i.quantity)}
                 </span>
               </li>
             );
@@ -207,21 +215,38 @@ export default async function OrderPage({ params }: Props) {
           </h2>
           <p className="text-body text-fg-secondary">{payment}</p>
           <dl className="flex flex-col gap-1.5 text-body">
-            {(
-              [
-                [
-                  t("subtotal"),
-                  formatPrice((order.item_total ?? order.total - shipping - payFee) - payFee),
-                ],
-                [t("delivery"), shipping ? formatPrice(shipping) : t("free")],
-                ...(payFee > 0
-                  ? ([[t("paymentFee", { percent: feePercent }), formatPrice(payFee)]] as const)
-                  : []),
-              ] as const
-            ).map(([label, value]) => (
+            {[
+              {
+                label: t("subtotal"),
+                value: formatPrice(
+                  (order.item_total ?? order.total - shipping - payFee) - payFee + discount,
+                ),
+              },
+              // Like the cart's Order Summary: "− ৳320" in the success colour.
+              ...(discount > 0
+                ? [
+                    {
+                      label: coupon ? t("couponLine", { code: coupon }) : t("discount"),
+                      value: `− ${formatPrice(discount)}`,
+                      saving: true,
+                    },
+                  ]
+                : []),
+              { label: t("delivery"), value: shipping ? formatPrice(shipping) : t("free") },
+              ...(payFee > 0
+                ? [{ label: t("paymentFee", { percent: feePercent }), value: formatPrice(payFee) }]
+                : []),
+            ].map(({ label, value, saving }) => (
               <div key={label} className="flex justify-between gap-4">
                 <dt className="text-fg-secondary">{label}</dt>
-                <dd className="tabular-nums text-fg-primary">{value}</dd>
+                <dd
+                  className={cx(
+                    "tabular-nums",
+                    saving ? "text-status-success-text" : "text-fg-primary",
+                  )}
+                >
+                  {value}
+                </dd>
               </div>
             ))}
             <div className="flex justify-between gap-4 border-t border-line-default pt-1.5 font-semibold text-fg-primary">
