@@ -143,6 +143,16 @@ createServer((req, res) => {
         offset,
       });
     }
+    // The products switched on for the home page's Featured row (issue 1118), newest first.
+    case "/store/featured-products": {
+      const flagged = products
+        .filter((p) => p.metadata.featured === true && p.metadata.seo_noindex !== true)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return json(res, 200, {
+        products: flagged.slice(0, limit).map((p) => ({ id: p.id })),
+        limit,
+      });
+    }
     case "/store/flash-deals": {
       const deal = flashLive();
       return json(res, 200, {

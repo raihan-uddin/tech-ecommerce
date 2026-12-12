@@ -24,6 +24,7 @@ const L = CONTENT_LIMITS;
  * the one-time import; this is where staff correct them. Saved through
  * `POST /admin/products/:id/details`, which checks every value and records who changed what.
  * Needs `catalogue.edit_content` or `catalogue.edit`; the warranty needs `catalogue.edit`.
+ * Also the home page's "Featured" switch (issue 1118), which needs `catalogue.edit` too.
  */
 const ProductDetailsWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) => {
   const { t } = useLang();
@@ -152,6 +153,26 @@ const ProductDetailsWidget = ({ data: product }: DetailWidgetProps<AdminProduct>
             checked={form.needs_photo}
             disabled={!canEdit}
             onCheckedChange={(needs_photo) => set({ needs_photo })}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-x-4">
+          <div>
+            <Label htmlFor="product_details_featured">
+              {t({
+                en: "Show first in Featured on the home page",
+                bn: "হোম পেজের “বাছাই করা পণ্য” অংশে আগে দেখান",
+              })}
+            </Label>
+            <Help
+              en="On: this product comes before the newest ones in the home page's Featured row. A product hidden from Google is not shown there."
+              bn="চালু থাকলে হোম পেজের “বাছাই করা পণ্য” সারিতে এই পণ্যটি নতুন পণ্যগুলোর আগে দেখায়। Google থেকে লুকানো পণ্য সেখানে দেখায় না।"
+            />
+          </div>
+          <Switch
+            id="product_details_featured"
+            checked={form.featured}
+            disabled={!can("catalogue.edit")}
+            onCheckedChange={(featured) => set({ featured })}
           />
         </div>
         {canEdit && (

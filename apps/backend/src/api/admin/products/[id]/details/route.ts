@@ -5,10 +5,10 @@ import { updateProductPageContentWorkflow } from "../../../../../workflows/conte
 
 /**
  * POST /admin/products/:id/details (`catalogue.edit_content` or `catalogue.edit`; `warranty`
- * needs `catalogue.edit`; issue 297): the product facts the product page prints from metadata:
- * `model_number`, `mpn`, `warranty` (whole months), `features` (list of one-line notes),
- * `key_specs` (spec name -> value) and `needs_photo`. Only the keys sent change; "", [] or {}
- * clears one. Audited as `product.details.update`; the answer is the audit entry's "after"
+ * and `featured` need `catalogue.edit`; issue 297): the product facts the product page prints
+ * from metadata: `model_number`, `mpn`, `warranty` (whole months), `features` (list of one-line
+ * notes), `key_specs` (spec name -> value) and `needs_photo`; and `featured` (issue 1118: first
+ * in the home page's "Featured" row). Only the keys sent change; "", [] or {} clears one. Audited as `product.details.update`; the answer is the audit entry's "after"
  * (`key_specs` as `spec_rows`, see lib/page-content).
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {

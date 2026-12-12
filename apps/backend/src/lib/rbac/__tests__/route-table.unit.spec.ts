@@ -163,6 +163,14 @@ describe("admin route table (#284)", () => {
       all: ["catalogue.edit"],
     });
     expect(await need("POST", p, { warranty: "" })).toEqual({ all: ["catalogue.edit"] });
+    // The home page's Featured switch (issue 1118): not a Writer's call, on or off.
+    for (const featured of [true, false]) {
+      const n = await need("POST", p, { model_number: "X", featured });
+      expect(n).toEqual({ all: ["catalogue.edit"] });
+      expect(satisfies(role("writer"), n)).toBe(false);
+      expect(satisfies(role("content_seo"), n)).toBe(false);
+      expect(satisfies(role("manager"), n)).toBe(true);
+    }
   });
 
   it("GET /admin/couriers: orders.view or settings.view (Settings → Couriers card, #624)", async () => {
