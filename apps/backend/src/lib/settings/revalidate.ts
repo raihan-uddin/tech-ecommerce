@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import type { Logger } from "@medusajs/framework/types";
+import { queuePurge } from "../cloudflare-purge";
 
 /**
  * Tells the storefront to drop cached data for `tags` (ADR 0006): `POST <storefront>/api/
@@ -10,9 +11,13 @@ import type { Logger } from "@medusajs/framework/types";
  * The call goes to STOREFRONT_INTERNAL_URL (production: http://storefront:3000 on the Docker
  * network; the public host does not serve /api). STOREFRONT_URL is the public address for
  * links in emails; it is used here only when no internal address is set (local development).
+ *
+ * `paths` are extra locale-free page paths to purge at the edge (a product's category pages).
+ * The storefront answers with the full URLs to purge, in every locale, and they are queued for
+ * the Cloudflare purge (#23); a `settings` change purges the whole storefront host.
  */
 export async function revalidateStorefront(
-  tags: string[],
+  target: string[] | { tags: string[]; paths?: string[] },
   logger: Logger,
   env: NodeJS.ProcessEnv = process.env,
   fetchFn: typeof fetch = fetch,
@@ -25,7 +30,8 @@ export async function revalidateStorefront(
     );
     return false;
   }
-  const body = JSON.stringify({ tags });
+  const { tags, paths } = Array.isArray(target) ? { tags: target, paths: [] } : target;
+  const body = JSON.stringify(paths?.length ? { tags, paths } : { tags });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const signature =
     "sha256=" + createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
@@ -40,8 +46,16 @@ export async function revalidateStorefront(
       body,
       signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) logger.warn(`[revalidate] storefront answered ${res.status}`);
-    return res.ok;
+    if (!res.ok) {
+      logger.warn(`[revalidate] storefront answered ${res.status}`);
+      return false;
+    }
+    const json = (await res.json().catch(() => ({}))) as { purge?: unknown };
+    const urls = Array.isArray(json.purge)
+      ? json.purge.filter((u): u is string => typeof u === "string")
+      : [];
+    queuePurge(logger, { urls, everything: tags.includes("settings") }, env);
+    return true;
   } catch (err) {
     logger.warn(`[revalidate] failed: ${(err as Error).name}`);
     return false;

@@ -85,15 +85,51 @@ describe("POST /api/revalidate", () => {
     ]);
     const json = await res.json();
     expect(json.purge).toEqual(
-      purgeUrls(["product:dahua-hac-t1a21p"], "https://shop.test", ["en", "bn"]),
+      purgeUrls(["product:dahua-hac-t1a21p", "listing"], "https://shop.test", ["en", "bn"]),
     );
   });
 });
 
 describe("purgeUrls", () => {
   it("returns the product page in every locale and ignores other tags", () => {
+    expect(purgeUrls(["product:abc", "category:x"], "https://shop.test", ["en", "bn"])).toEqual([
+      "https://shop.test/abc",
+      "https://shop.test/bn/abc",
+    ]);
+  });
+
+  it("adds the home page for listings and the given category paths, once each (#23)", () => {
     expect(
-      purgeUrls(["product:abc", "listing", "category:x"], "https://shop.test", ["en", "bn"]),
-    ).toEqual(["https://shop.test/abc", "https://shop.test/bn/abc"]);
+      purgeUrls(
+        ["product:abc", "listing"],
+        "https://shop.test",
+        ["en", "bn"],
+        ["/cctv-camera", "/cctv-camera/ip-camera", "/cctv-camera"],
+      ),
+    ).toEqual([
+      "https://shop.test/abc",
+      "https://shop.test/bn/abc",
+      "https://shop.test",
+      "https://shop.test/bn",
+      "https://shop.test/cctv-camera",
+      "https://shop.test/bn/cctv-camera",
+      "https://shop.test/cctv-camera/ip-camera",
+      "https://shop.test/bn/cctv-camera/ip-camera",
+    ]);
+  });
+});
+
+describe("POST /api/revalidate with paths (#23)", () => {
+  it("returns the category pages to purge and rejects a path that is not a page path", async () => {
+    const res = await POST(signed('{"tags":["listing"],"paths":["/cctv-camera"]}'));
+    expect(res.status).toBe(200);
+    expect((await res.json()).purge).toEqual([
+      "https://shop.test",
+      "https://shop.test/bn",
+      "https://shop.test/cctv-camera",
+      "https://shop.test/bn/cctv-camera",
+    ]);
+    const bad = await POST(signed('{"tags":["listing"],"paths":["https://evil.test/x"]}'));
+    expect(bad.status).toBe(400);
   });
 });
