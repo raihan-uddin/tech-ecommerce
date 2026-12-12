@@ -2,9 +2,9 @@
 # Storefront image (Next.js + Payload), one per client: docker build --build-arg CLIENT=<id>
 # Multi-arch (linux/amd64 + linux/arm64). Build from the repo root.
 #
-# NOT YET TESTED: apps/storefront does not exist yet. It expects the storefront engineer to set,
-# in next.config: output: "standalone" and outputFileTracingRoot = the repo root, so that
-# .next/standalone holds apps/storefront/server.js plus the traced node_modules.
+# Needs, in next.config: output: "standalone" and outputFileTracingRoot = the repo root, so that
+# .next/standalone holds apps/storefront/server.js plus the traced node_modules. Built and run
+# in the full Compose stack (arm64, CLIENT=arvex) on 12 Dec 2026 (infra/README.md §8).
 # The whole build runs on the target platform so native modules (sharp, etc.) match the image;
 # arm64 builds run under QEMU in CI (slower; see IMAGE_PLATFORMS in release.yml).
 ARG NODE_IMAGE=node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c

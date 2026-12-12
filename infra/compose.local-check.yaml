@@ -1,0 +1,12 @@
+# LOCAL CHECK ONLY, never on a server: runs the production stack on a laptop before a release
+# goes to a host (infra/README.md "Check the stack locally"). Layered on top of compose.prod.yaml:
+#   docker compose -p arvex-local -f infra/compose.prod.yaml -f infra/compose.local-check.yaml \
+#     --env-file <dir>/.env up -d
+# Changes two things only: no tunnel (cloudflared needs a real token), and Caddy on a loopback
+# port so curl can reach it with a Host header. Everything else is the production stack.
+services:
+  cloudflared:
+    profiles: [tunnel]
+  caddy:
+    ports:
+      - "127.0.0.1:${LOCAL_CADDY_PORT:-18080}:8080"

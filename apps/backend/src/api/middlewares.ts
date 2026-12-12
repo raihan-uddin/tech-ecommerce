@@ -29,7 +29,11 @@ import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { StoreContactMessage } from "./store/contact/validators";
-import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators";
+import {
+  StoreCreateAlert,
+  StoreCreatePriceAlert,
+  StoreCreateRequest,
+} from "./store/demand/validators";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
 import { bindAuditActor } from "../lib/audit/actor";
@@ -551,6 +555,28 @@ export default defineMiddlewares({
           },
         }),
       ],
+    },
+    // Price alerts (issue 905): the same guards as "Notify me".
+    {
+      matcher: "/store/demand/price-alerts",
+      methods: ["POST"],
+      middlewares: [
+        demandIpGuard,
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(StoreCreatePriceAlert),
+        rateLimit({
+          name: "demand-price-alert",
+          windowSec: 600,
+          perIp: 30,
+          perIdentifier: 10,
+          identifiers: (req) => [(req.validatedBody as { email?: string }).email],
+        }),
+      ],
+    },
+    {
+      matcher: "/store/demand/price-alerts/:id",
+      methods: ["DELETE"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
     },
     // The customer's own alerts and requests (issue 925): signed in only; the routes filter on
     // the customer's id, and cancelling someone else's alert answers 404.

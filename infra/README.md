@@ -5,6 +5,7 @@ One Docker Compose stack per client installation and environment, on any Ubuntu 
 | Path | What |
 |---|---|
 | `compose.prod.yaml` | The stack: postgres 17, redis 7, meilisearch, medusa-server, medusa-worker, storefront (profile), caddy, cloudflared. No published ports. |
+| `compose.local-check.yaml` | **Laptop only:** layered on `compose.prod.yaml` to run the production stack locally without the tunnel, Caddy on `127.0.0.1:18080` (§8) |
 | `caddy/Caddyfile` | Allow-list routing behind the tunnel (non-root, :8080): `DOMAIN`/`www` → storefront (no `/admin`), `cms` → Payload admin, `api` → Medusa store/customer-auth/hooks/health + two search paths only, `admin` → Medusa admin. `admin`/`cms` refuse requests without Cloudflare Access (403). |
 | `caddy/maintenance.html` | The static 503 page Caddy shows on the shop hosts while `MAINTENANCE=on` (`docs/runbooks/maintenance.md`) |
 | `postgres/init-users.sh` | First start: databases `medusa` and `payload`, each with its own login role |
@@ -38,7 +39,7 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
    - prints two new Meilisearch keys, both limited to the `products` index: a **search-only** public key (`MEILI_SEARCH_KEY`) and a backend indexing key (`MEILI_ADMIN_KEY`). Put them into the env file and the vault, then run the same deploy again.
    - Then, in the admin, before the shop opens (#800): **Settings → Business & legal** → fill the বাংলা address fields (they start empty, so `/bn` shows the English address until then); **Integrations → Transactional email** → Brevo key and sender, mode **live** on production (until then the order confirmation promises an email that is never sent).
    - Env file values must not contain spaces, quotes, backslashes or `$`; the scripts refuse the file otherwise.
-6. Seed the store and load the catalogue: `docs/runbooks/catalogue-first-import.md` (the merged catalogue file is copied to `/srv/<project>/import/`; the server has no ERP database).
+6. Seed the store and load the catalogue: `docs/runbooks/catalogue-first-import.md` (the merged catalogue file is copied to `/srv/<project>/import/`; the server has no ERP database). The seed prints `MEDUSA_PUBLISHABLE_KEY`: put it into the env file and the vault and deploy the same version again. Until then the shop answers 200 but shows no catalogue (its log says `MEDUSA_PUBLISHABLE_KEY is not set`). Then rebuild the search index ([search-reindex.md](../docs/runbooks/search-reindex.md)): until the first reindex the index has no settings and category pages fall back to the slower Store API.
 
 ## 3. Deploy a release
 1. Owner merges to `main`; tag `vX.Y.Z` → `release.yml` pushes the images (watch it finish).
@@ -92,6 +93,17 @@ The CSP applies only when a file is opened as a page; `<img>` on the shop is not
 - Secrets live only in `/srv/<project>/.env` (mode 600) and the vault. Never in git, never in images.
 - Sandbox integration keys on staging, live keys on production only.
 - Never run destructive commands on production without the owner's go-ahead (`restore.sh`, `docker volume rm`, `down -v`).
+
+## 8. Check the stack locally (before a host, or after changing images or Compose)
+Run on 12 Dec 2026 (#110) on an Apple-silicon Mac, so **arm64**, like the Oracle host: both images built from the Dockerfiles, the whole first install by hand (`deploy.sh` cannot pull local images), smoke test, and the Arvex catalogue load. Everything passed after the fixes in that PR. Repeat it the same way:
+
+1. Build: `docker build --platform linux/arm64 -f infra/docker/backend.Dockerfile -t arvex-local/backend:e2e .` and `docker build --platform linux/arm64 --build-arg CLIENT=arvex -f infra/docker/storefront.Dockerfile -t arvex-local/storefront-arvex:e2e .` (about 1.4 GB and 440 MB).
+2. A throwaway env file outside the repo, from `production.env.example`: `COMPOSE_PROJECT_NAME=arvex-local`, `IMAGE_REGISTRY=arvex-local`, `DOMAIN=staging.arvexit.com` (the storefront refuses to start on a host that is not the client's domain or a subdomain), `COMPOSE_PROFILES=storefront`, `openssl rand -hex 32` secrets, the S3/R2 values empty (local file storage), `chmod 600`.
+3. `dc() { RELEASE=e2e docker compose -p arvex-local -f infra/compose.prod.yaml -f infra/compose.local-check.yaml --env-file <dir>/.env "$@"; }`, then the steps of `deploy.sh --first-install` in order: `dc up -d --wait postgres redis meilisearch`, `dc run --rm --no-deps medusa-server medusa db:migrate`, the two Meilisearch keys (`create_meili_keys` in `deploy.sh`), `medusa user`, the seed and catalogue load (`docs/runbooks/catalogue-first-import.md`), `dc up -d --wait --wait-timeout 300`, the search reindex.
+4. Smoke test: the checks of `smoke_test()` in `deploy.sh`, with `dc` instead of `compose`. Pages: `curl -H 'Host: staging.arvexit.com' http://127.0.0.1:18080/` (and a product, `/search?q=…`), or a browser started with `--host-resolver-rules="MAP staging.arvexit.com 127.0.0.1:18080"`.
+5. Clean up: `dc down -v` removes only this project's containers, network and volumes.
+
+**Still unverified on a real host:** the image pull from GHCR, `deploy.sh` itself end to end (its steps were run one by one), the Cloudflare Tunnel and Access in front of Caddy, R2 (media and private bucket), backups to R2 and a restore, the cron jobs, bind-mount permissions for the catalogue file (Docker Desktop hides uid mismatches), and memory and CPU on a 2-OCPU host (locally the idle stack with 1,221 products used about 0.9 GB in total).
 
 ## Error tracking (#30)
 Unexpected server errors from the storefront and from Medusa (server and worker) go to a **Sentry-compatible** service. It is **off until `SENTRY_DSN` is set** in the env file.

@@ -55,6 +55,9 @@ x-backend-env: &backend-env
   S3_PRIVATE_BUCKET: ${S3_PRIVATE_BUCKET:-}
   S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
   S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+  # The private bucket has its own token (medusa-config.ts, environments.md §3).
+  S3_PRIVATE_ACCESS_KEY_ID: ${S3_PRIVATE_ACCESS_KEY_ID:-}
+  S3_PRIVATE_SECRET_ACCESS_KEY: ${S3_PRIVATE_SECRET_ACCESS_KEY:-}
   # Error tracking (#30): off while SENTRY_DSN is empty. Environment = the Compose project
   # (e.g. tmebd-prod), release = the deployed tag.
   SENTRY_DSN: ${SENTRY_DSN:-}
@@ -168,6 +171,9 @@ services:
       CLIENT: ${CLIENT:?}
       PORT: "3000"
       HOSTNAME: 0.0.0.0
+      # Canonical URLs, sitemap and links: this installation's host (staging too), as the
+      # backend's STOREFRONT_URL. Without it they point at client.json's production domain.
+      SITE_URL: https://${DOMAIN:?}
       MEDUSA_BACKEND_URL: http://medusa-server:9000
       MEDUSA_PUBLISHABLE_KEY: ${MEDUSA_PUBLISHABLE_KEY:-}
       PAYLOAD_DATABASE_URL: ${PAYLOAD_DATABASE_URL:?}

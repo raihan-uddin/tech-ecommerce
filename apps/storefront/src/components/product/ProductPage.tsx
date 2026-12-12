@@ -11,7 +11,7 @@ import {
   Tabs,
   type CompareAtProps,
 } from "@technova/ui";
-import { IconCheck, IconPhone, IconWrench } from "@technova/ui/icons";
+import { IconBell, IconCheck, IconPhone, IconWrench } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
@@ -67,6 +67,7 @@ import { BoughtTogether } from "./BoughtTogether.tsx";
 import { BulkPricing } from "./BulkPricing.tsx";
 import { AtAGlance, HelpCard, OurTake, WarrantyCard } from "./ContentCards.tsx";
 import { DeliveryCard } from "./DeliveryCard.tsx";
+import { PriceAlert } from "./PriceAlert.tsx";
 import { PriceHistory } from "./PriceHistory.tsx";
 import { Gallery, VideoButton } from "./Gallery.tsx";
 import { Share } from "./Share.tsx";
@@ -210,6 +211,31 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     getPriceHistory(found.product),
   ]);
   const history = priceHistory.find((h) => h.variant_id === p.variantId)?.points ?? [];
+  // Price alert (issue 905): for a variant that can be bought now, while the shop sends alert
+  // emails. An out-of-stock product has Notify me instead.
+  const priceAlert =
+    demandFlags(storefront?.demand).notify &&
+    p.variantId &&
+    p.price !== null &&
+    p.stock !== "out_of_stock" ? (
+      <NextIntlClientProvider messages={{ stock: messages.stock }}>
+        <PriceAlert variantId={p.variantId} price={p.price} />
+      </NextIntlClientProvider>
+    ) : null;
+  const alertLink = (className: string, label: string, bell = false) =>
+    priceAlert ? (
+      <a
+        href="#price-alert"
+        data-testid="price-alert-link"
+        className={cx(
+          "tap-target w-fit rounded-xs hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+          className,
+        )}
+      >
+        {bell ? <IconBell size={16} className="shrink-0" /> : null}
+        {label}
+      </a>
+    ) : null;
   const bulk = bulkTable(quantityPrices);
   const origin = siteUrl();
   const vat = vatNote(storefront?.tax);
@@ -693,6 +719,11 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 </PriceBoxes>
                 {priceUnit}
                 {metreNote}
+                {/* 198:3422, beside the price boxes. */}
+                {alertLink(
+                  "text-caption font-semibold text-brand-primary-text",
+                  t("setPriceAlert"),
+                )}
                 {vat ? (
                   <p className="text-caption text-fg-secondary">
                     {tCommon(vat.key, { rate: vat.rate })}
@@ -912,7 +943,13 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         ) : null}
 
         {/* Phones: room for the 44 px hit area between the blocks above and the tab chips. */}
-        <div className={cx(below, "max-md:py-3")}>
+        <div className={cx(below, "flex flex-wrap items-center gap-x-6 gap-y-2 max-md:py-3")}>
+          {/* 198:3458: the buy box's Price Drop Alert link. */}
+          {alertLink(
+            "flex items-center gap-1.5 text-body font-medium text-fg-secondary",
+            t("priceDropAlert"),
+            true,
+          )}
           <Share
             url={localeUrl(p.path, locale, origin)}
             title={p.title}
@@ -1077,7 +1114,14 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 date: t("historyDate"),
                 price: t("historyPrice"),
               }}
-            />
+            >
+              {priceAlert}
+            </PriceHistory>
+          ) : priceAlert ? (
+            // No chart yet: the alert row in a card of its own.
+            <div className="mt-3.5 rounded-card-phone border border-line-default bg-surface-card p-3.5 md:mt-6 md:rounded-2xl md:p-7">
+              {priceAlert}
+            </div>
           ) : null}
         </section>
 

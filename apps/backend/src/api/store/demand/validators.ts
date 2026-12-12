@@ -23,6 +23,17 @@ export const StoreCreateAlert = z
   .object({ variant_id: id, email, phone: bdMobile.optional(), locale, website: honeypot })
   .strict();
 
+/** Price alert (issue 905): `target_amount` in whole taka. */
+export const StoreCreatePriceAlert = z
+  .object({
+    variant_id: id,
+    email,
+    target_amount: z.number().int().min(1).max(100_000_000),
+    locale,
+    website: honeypot,
+  })
+  .strict();
+
 export const StoreCreateRequest = z
   .object({
     variant_id: id.optional(),

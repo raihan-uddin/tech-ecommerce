@@ -101,6 +101,12 @@ const T = {
     viewProduct: "View product",
     backWhy:
       "You asked us to email you when this product is back in stock. We won't send another email for this request.",
+    dropSubject: (title: string) => `Price drop: ${title}`,
+    dropHeading: "The price has dropped",
+    dropBody: (title: string) => `${title} is now at or below the price you asked about.`,
+    dropTarget: "Your alert price",
+    dropWhy:
+      "You asked us to email you when the price of this product dropped. We won't send another email for this alert. The price can change again.",
   },
   bn: {
     placedSubject: (n: number) => `অর্ডার #${n} গ্রহণ করা হয়েছে`,
@@ -149,6 +155,12 @@ const T = {
     viewProduct: "পণ্যটি দেখুন",
     backWhy:
       "পণ্যটি স্টকে এলে ইমেইলে জানাতে আপনি অনুরোধ করেছিলেন। এই অনুরোধের জন্য আমরা আর কোনো ইমেইল পাঠাব না।",
+    dropSubject: (title: string) => `দাম কমেছে: ${title}`,
+    dropHeading: "দাম কমেছে",
+    dropBody: (title: string) => `${title}-এর দাম এখন আপনার চাওয়া দামের সমান বা তার কম।`,
+    dropTarget: "আপনার অ্যালার্টের দাম",
+    dropWhy:
+      "এই পণ্যের দাম কমলে ইমেইলে জানাতে আপনি অনুরোধ করেছিলেন। এই অ্যালার্টের জন্য আমরা আর কোনো ইমেইল পাঠাব না। দাম আবার বদলাতে পারে।",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -388,6 +400,42 @@ export function renderBackInStock(
       ...(price !== null ? [{ rows: [[t.price, formatPrice(price)]] as [string, string][] }] : []),
       { link: { label: t.viewProduct, href: url } },
       { p: t.backWhy },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/** The queued price-drop email of a price alert (issue 905). Not an order template. */
+export const PRICE_DROP = "price-drop";
+
+export type PriceDropData = {
+  locale: Locale;
+  store: OrderEmailData["store"];
+  /** Whole BDT: the price now and the price the shopper asked about. */
+  product: { title: string; price: number; target: number; url: string };
+};
+
+export function renderPriceDrop(
+  data: PriceDropData,
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const locale: Locale = data.locale === "bn" ? "bn" : "en";
+  const t = T[locale];
+  const { title, price, target, url } = data.product;
+  return render(
+    locale,
+    t.dropSubject(title),
+    [
+      { h: t.dropHeading },
+      { p: t.dropBody(title) },
+      {
+        rows: [
+          [t.price, formatPrice(price)],
+          [t.dropTarget, formatPrice(target)],
+        ],
+      },
+      { link: { label: t.viewProduct, href: url } },
+      { p: t.dropWhy },
       ...contact(t, data.store, false),
     ],
     data.store,

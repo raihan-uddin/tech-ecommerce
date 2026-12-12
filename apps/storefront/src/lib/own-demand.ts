@@ -9,6 +9,10 @@ export interface DemandProduct {
 
 export interface OwnAlert {
   id: string;
+  /** A stock alert ("Notify me") or a price alert (issue 905). */
+  kind: "stock" | "price";
+  /** Price alerts: the price the customer asked about, whole taka. */
+  target_amount?: number;
   /** `active` waits; the others mean the product came back (emailed once `notified`). */
   status: "active" | "sending" | "notified" | "failed";
   created_at: string;
@@ -27,9 +31,22 @@ export interface OwnRequest {
   product: DemandProduct | null;
 }
 
-/** Alerts still waiting for stock: the menu badge, and the ones that can be cancelled. */
+/** Alerts still waiting: the menu badge, and the ones that can be cancelled. */
 export const waitingCount = (alerts: readonly OwnAlert[]) =>
   alerts.filter((a) => a.status === "active").length;
+
+type AlertRecord = Omit<OwnAlert, "kind">;
+
+/** Stock and price alerts as one list, newest first. */
+export function ownAlerts(res: {
+  alerts?: AlertRecord[] | null;
+  price_alerts?: AlertRecord[] | null;
+}): OwnAlert[] {
+  return [
+    ...(res.alerts ?? []).map((a): OwnAlert => ({ ...a, kind: "stock" })),
+    ...(res.price_alerts ?? []).map((a): OwnAlert => ({ ...a, kind: "price" })),
+  ].sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
 
 /** What was asked for: the product's name, else the shopper's own words. */
 export const requestName = (r: OwnRequest) => r.product?.title ?? r.product_text;

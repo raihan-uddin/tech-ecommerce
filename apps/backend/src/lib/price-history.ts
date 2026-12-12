@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, QueryContext } from "@medusajs/framework/utils";
 import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
 import type PricingExtrasModuleService from "../modules/pricing-extras/service";
+import { priceDropWorkflow } from "../workflows/demand/price-alerts";
 import { pricingContext } from "./search/documents";
 
 /**
@@ -49,10 +50,15 @@ export function recordPricePoints(
   return run;
 }
 
-async function record(container: MedusaContainer, productIds: string[], now: Date) {
+/** The price shown for one unit of each priced variant of `productIds` (no call for price). */
+export async function currentPrices(
+  container: MedusaContainer,
+  productIds: string[],
+): Promise<Map<string, number>> {
+  const current = new Map<string, number>();
   const ids = [...new Set(productIds.filter(Boolean))];
   const pricing = await pricingContext(container);
-  if (!ids.length || !pricing) return 0;
+  if (!ids.length || !pricing) return current;
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product",
     fields: [
@@ -64,7 +70,6 @@ async function record(container: MedusaContainer, productIds: string[], now: Dat
     filters: { id: ids },
     context: { variants: { calculated_price: QueryContext(pricing) } },
   });
-  const current = new Map<string, number>();
   for (const p of data as {
     variants?: {
       id: string;
@@ -78,6 +83,11 @@ async function record(container: MedusaContainer, productIds: string[], now: Dat
       current.set(v.id, Math.round(Number(amount)));
     }
   }
+  return current;
+}
+
+async function record(container: MedusaContainer, productIds: string[], now: Date) {
+  const current = await currentPrices(container, productIds);
   const last = new Map<string, number>();
   for (const point of await pointsOf(container, [...current.keys()])) {
     last.set(point.variant_id, point.amount);
@@ -87,6 +97,14 @@ async function record(container: MedusaContainer, productIds: string[], now: Dat
     await service(container).createVariantPricePoints(
       changed.map(([variant_id, amount]) => ({ variant_id, amount, recorded_at: now })),
     );
+    // Price alerts (issue 905) whose target the new price has reached. Never fails the record.
+    await priceDropWorkflow(container)
+      .run({ input: { variant_ids: changed.map(([id]) => id) } })
+      .catch((err: Error) =>
+        container
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .warn(`[price-alert] check failed: ${err.message}`),
+      );
   }
   return changed.length;
 }

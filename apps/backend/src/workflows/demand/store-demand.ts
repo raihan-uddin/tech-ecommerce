@@ -22,7 +22,7 @@ export const DEMAND_EVENTS = {
 } as const;
 
 /** The variant's product id, if the variant exists and its product is published. */
-async function publishedVariant(container: MedusaContainer, variantId: string) {
+export async function publishedVariant(container: MedusaContainer, variantId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant",
     fields: ["id", "product_id", "product.status"],
@@ -54,7 +54,7 @@ export type CreateAlertInput = {
   customer_id?: string | null;
 };
 
-const isUniqueViolation = (e: unknown) =>
+export const isUniqueViolation = (e: unknown) =>
   /unique|duplicate|already exists/i.test(String((e as Error)?.message ?? ""));
 
 const createAlertStep = createStep(
