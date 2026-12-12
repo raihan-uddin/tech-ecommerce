@@ -27,6 +27,7 @@ import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/
 import { z } from "@medusajs/framework/zod";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
+import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
@@ -234,6 +235,40 @@ const couponLimit = rateLimit({
   identifiers: (req) => [/\/carts\/([^/]+)\//.exec(req.originalUrl)?.[1]],
   countStatuses: [400],
 });
+
+/**
+ * Public reads that cost many queries, and cart creation (security review L2): per IP. The
+ * storefront server makes these calls itself over the private network (cached pages) and is
+ * not counted; a shopper's cart is created by a storefront server action that passes the
+ * shopper's IP on. A Cloudflare rule in front covers the whole API (infra/README.md).
+ */
+const PUBLIC_LIMITS = {
+  quantityPrices: rateLimit({
+    name: "quantity-prices",
+    windowSec: 60,
+    perIp: 120,
+    skipPrivateNetwork: true,
+  }),
+  priceHistory: rateLimit({
+    name: "price-history",
+    windowSec: 60,
+    perIp: 120,
+    skipPrivateNetwork: true,
+  }),
+  filterPages: rateLimit({
+    name: "filter-pages",
+    windowSec: 60,
+    perIp: 120,
+    skipPrivateNetwork: true,
+  }),
+  // Shoppers on mobile data share addresses (CGNAT), and one cart is made per shopper.
+  cartCreate: rateLimit({
+    name: "cart-create",
+    windowSec: 600,
+    perIp: 60,
+    skipPrivateNetwork: true,
+  }),
+};
 
 /** Counts every contact form POST per IP before any parsing (invalid ones too). */
 const contactIpGuard = rateLimit({ name: "contact-any", windowSec: 3600, perIp: 40 });
@@ -451,6 +486,17 @@ export default defineMiddlewares({
       methods: ["GET"],
       middlewares: [authenticate("customer", ["session", "bearer"])],
     },
+    // One order: its customer, or whoever has the token handed out at checkout (security
+    // review L3, src/lib/order-access.ts). Core shows it to anyone with the id.
+    {
+      matcher: "/store/orders/:id",
+      methods: ["GET"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        ownOrderOnly,
+      ],
+    },
+    { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).
     // 15 min: 30 per IP (shared mobile IPs) and 5 per order number, so a phone cannot be guessed
     // for a known order. 24 h: 5 per phone, so the (sequential) order numbers of a known phone
@@ -806,7 +852,23 @@ export default defineMiddlewares({
     {
       matcher: "/store/carts",
       methods: ["POST"],
-      middlewares: [cartMetadataAllowlist, dropPromoCodes],
+      middlewares: [PUBLIC_LIMITS.cartCreate, cartMetadataAllowlist, dropPromoCodes],
+    },
+    {
+      matcher: "/store/products/:id/quantity-prices",
+      methods: ["GET"],
+      middlewares: [PUBLIC_LIMITS.quantityPrices],
+    },
+    {
+      matcher: "/store/products/:id/price-history",
+      methods: ["GET"],
+      middlewares: [PUBLIC_LIMITS.priceHistory],
+    },
+    { matcher: "/store/filter-pages", methods: ["GET"], middlewares: [PUBLIC_LIMITS.filterPages] },
+    {
+      matcher: "/store/filter-pages/resolve",
+      methods: ["GET"],
+      middlewares: [PUBLIC_LIMITS.filterPages],
     },
     {
       matcher: "/store/carts/:id",

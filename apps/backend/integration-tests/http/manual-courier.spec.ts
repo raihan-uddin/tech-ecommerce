@@ -164,6 +164,48 @@ medusaIntegrationTestRunner({
         ]);
         expect(evil.status).toBe(400);
         expect(evil.data.message).toMatch(/http/);
+        // Core's own fulfillment routes refuse such links themselves since Medusa 2.23 (`safeHttpUrl`);
+        // kept as a guard for upgrades (security review L1).
+        const coreShipment = await api.post(
+          `/admin/fulfillments/${fulfillmentId}/shipment`,
+          {
+            labels: [
+              { tracking_number: "PA1", tracking_url: "javascript:alert(1)", label_url: "" },
+            ],
+          },
+          opts(manager.headers),
+        );
+        expect(coreShipment.status).toBe(400);
+        expect(coreShipment.data.message).toMatch(/http/);
+        const [{ location_id, provider_id }] = (await container
+          .resolve(Modules.FULFILLMENT)
+          .listFulfillments({ id: fulfillmentId }, { select: ["location_id", "provider_id"] })) as {
+          location_id: string;
+          provider_id: string;
+        }[];
+        const coreCreate = await api.post(
+          "/admin/fulfillments",
+          {
+            location_id,
+            provider_id,
+            order_id: order.id,
+            delivery_address: {},
+            items: [{ title: "Camera", sku: "X", quantity: 1, barcode: "" }],
+            labels: [
+              { tracking_number: "PA2", tracking_url: "", label_url: "javascript:alert(1)" },
+            ],
+            data: null,
+            metadata: null,
+          },
+          opts(manager.headers),
+        );
+        expect(coreCreate.status).toBe(400);
+        const { data: stillOne } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "fulfillment",
+          fields: ["id"],
+          filters: { location_id },
+        });
+        expect(stillOne).toHaveLength(1);
 
         const shipped = await api.post(
           `/admin/orders/${order.id}/fulfillments/${fulfillmentId}/shipments`,

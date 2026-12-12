@@ -28,7 +28,9 @@ WORKDIR /app
 COPY --from=build --chown=node:node /repo/apps/storefront/.next/standalone ./
 COPY --from=build --chown=node:node /repo/apps/storefront/.next/static ./apps/storefront/.next/static
 COPY --from=build --chown=node:node /repo/apps/storefront/public ./apps/storefront/public
-COPY --from=build /repo/clients ./clients
+# This client's folder only (security review L4): another client's content, filter pages and
+# import config never ship in this image. The storefront reads clients/$CLIENT and nothing else.
+COPY --from=build /repo/clients/${CLIENT} ./clients/${CLIENT}
 USER node
 EXPOSE 3000
 CMD ["node", "apps/storefront/server.js"]

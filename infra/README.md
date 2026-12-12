@@ -86,6 +86,15 @@ The CSP applies only when a file is opened as a page; `<img>` on the shop is not
 
 **Not yet verified (needs staging):** that Cloudflare passes Caddy's HSTS header through unchanged; the `admin.` policy in a browser against the real Medusa admin; real GA4 hits under the CSP (GA4 only loads on the production domain: check the browser console once after go-live, with cookies accepted); the securityheaders.com grade.
 
+## 5b. Rate limits (security review L2)
+Two layers. **In the backend** (`apps/backend/src/api/middlewares.ts`, per shopper IP, Redis): coupon refusals, logins, forms, order lookup, payment start, and since the 12 Dec review the heavier public reads and cart creation: `GET /store/products/:id/quantity-prices` and `/price-history` and `GET /store/filter-pages` (`/resolve`) 120 a minute each, `POST /store/carts` 60 in 10 minutes. The storefront server's own calls over the Docker network (cached pages) are not counted; public requests always reach Medusa through Caddy with the shopper's address from Cloudflare, so they never look private.
+
+**At Cloudflare** (one rule per zone, set by hand; the Free plan allows one rate-limiting rule with a 10-second period): Security → WAF → Rate limiting rules → Create:
+- Name: `api store`. If incoming requests match: `(http.host eq "api.<domain>" and starts_with(http.request.uri.path, "/store/"))`.
+- Characteristics: IP. When rate exceeds: **50 requests per 10 seconds** (300 a minute). Action: Block, duration 10 seconds (the longest on Free).
+- On a paid plan, add a second rule for `/store/carts/` paths containing `/coupon`: 10 requests per minute per IP, block 10 minutes.
+After a change, open the shop and a product page with the browser's network tab: no 429 from `api.`. The shop's own pages are served by the storefront host, which this rule does not cover; the storefront calls the backend over the Docker network, never through Cloudflare.
+
 ## 6. Later (post-launch tickets)
 - Audit table owned by a separate DB role; the app role keeps only INSERT and SELECT on `audit_entry` (today the append-only trigger is the guard, and the app role owns the table).
 

@@ -185,6 +185,14 @@ export function trackingUrlError(url: string): Text | null {
   }
 }
 
+/**
+ * A stored tracking link as an `href`, or null when it is not http(s) (security review L1):
+ * labels written before the server check, or through another route, are never made a link.
+ */
+export function safeTrackingHref(url: string | null | undefined): string | null {
+  return url && url.trim() && !trackingUrlError(url) ? url.trim() : null;
+}
+
 /** Body for core POST /admin/orders/:id/fulfillments/:fid/shipments (as Medusa's own form). */
 export function shipmentBody(f: Fulfillment, courier: string, tracking: string, url: string) {
   return {

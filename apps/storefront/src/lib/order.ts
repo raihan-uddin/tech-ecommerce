@@ -8,9 +8,19 @@ import { medusa } from "./medusa.ts";
 
 // The order just placed, for the confirmation page (#233). Guests have no account at launch, so
 // the order id travels in an httpOnly cookie set by placeOrder, never in the URL: nobody can open
-// someone else's confirmation by changing a number. Value: "<order id>:<delivery|pickup>".
+// someone else's confirmation by changing a number. Value: "<order id>:<delivery|pickup>:<token>".
+// The backend shows a guest's order only with the token it handed out when the cart was
+// completed (security review L3, apps/backend src/lib/order-access.ts).
 
 export const ORDER_COOKIE = "tn_order";
+
+export const orderCookieValue = (orderId: string, pickup: boolean, token: string | null) =>
+  `${orderId}:${pickup ? "pickup" : "delivery"}${token ? `:${token}` : ""}`;
+
+export function parseOrderCookie(raw: string | undefined) {
+  const m = raw ? /^([\w-]+):(delivery|pickup)(?::([0-9a-f]{32}))?$/.exec(raw) : null;
+  return m ? { orderId: m[1]!, pickup: m[2] === "pickup", token: m[3] ?? null } : null;
+}
 
 export interface PlacedOrder {
   order: HttpTypes.StoreOrder;
@@ -24,12 +34,15 @@ export const paidOnline = (order: HttpTypes.StoreOrder) =>
   );
 
 export async function getPlacedOrder(): Promise<PlacedOrder | null> {
-  const raw = (await cookies()).get(ORDER_COOKIE)?.value;
-  const m = raw ? /^([\w-]+):(delivery|pickup)$/.exec(raw) : null;
-  if (!m) return null;
+  const placed = parseOrderCookie((await cookies()).get(ORDER_COOKIE)?.value);
+  if (!placed) return null;
   try {
-    const { order } = await medusa().store.order.retrieve(m[1]!, {}, await backendClientHeaders());
-    return { order, pickup: m[2] === "pickup" };
+    const headers = {
+      ...(await backendClientHeaders()),
+      ...(placed.token ? { "x-order-token": placed.token } : {}),
+    };
+    const { order } = await medusa().store.order.retrieve(placed.orderId, {}, headers);
+    return { order, pickup: placed.pickup };
   } catch (err) {
     if (err instanceof FetchError && err.status === 404) return null;
     throw err;

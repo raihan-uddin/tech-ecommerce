@@ -15,6 +15,7 @@ import {
   isPickupOrder,
   isShowroomOrder,
   pickupReady,
+  safeTrackingHref,
   shipmentBody,
   trackingUrlError,
   waitingForCourier,
@@ -87,6 +88,21 @@ describe("manual courier", () => {
     expect(trackingUrlError("")).toBeNull();
     expect(trackingUrlError("https://steadfast.com.bd/t/123")).toBeNull();
     expect(trackingUrlError("steadfast.com.bd/t/123")?.en).toMatch(/https/);
+  });
+  it("makes a link only of an http(s) tracking URL (security review L1)", () => {
+    expect(safeTrackingHref(" https://steadfast.com.bd/t/123 ")).toBe(
+      "https://steadfast.com.bd/t/123",
+    );
+    expect(safeTrackingHref("http://x.test/a")).toBe("http://x.test/a");
+    for (const bad of [
+      "javascript:alert(1)",
+      " JavaScript:alert(1)",
+      "data:text/html,x",
+      "",
+      null,
+    ]) {
+      expect(safeTrackingHref(bad)).toBeNull();
+    }
   });
   it("builds Medusa's shipment body: tracking label + courier in additional_data", () => {
     expect(
