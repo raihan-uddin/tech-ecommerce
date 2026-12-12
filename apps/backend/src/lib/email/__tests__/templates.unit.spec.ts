@@ -88,6 +88,31 @@ describe("order email templates (#487)", () => {
     expect(renderEmail("order-placed", withCoupon).text).toContain("Discount: − ৳500");
     expect(renderEmail("order-placed", bn(withCoupon)).text).toContain("ছাড়: − ৳500");
     expect(renderEmail("order-placed", base).text).not.toContain("Discount");
+    expect(renderEmail("order-placed", base).text).not.toContain("Coupon");
+  });
+
+  it("names the coupon code, between the items and delivery (issue 1162)", () => {
+    const withCode: OrderEmailData = {
+      ...base,
+      order: { ...base.order, discount: 500, coupon: "FLAT500", total: base.order.total - 500 },
+    };
+    for (const [d, lines] of [
+      [
+        withCode,
+        [
+          "Subtotal: ৳1,25,000",
+          "Coupon (FLAT500): − ৳500",
+          "Delivery charge: ৳60",
+          "Total: ৳1,24,560",
+        ],
+      ],
+      [
+        bn(withCode),
+        ["সাবটোটাল: ৳1,25,000", "কুপন (FLAT500): − ৳500", "ডেলিভারি চার্জ: ৳60", "মোট: ৳1,24,560"],
+      ],
+    ] as const) {
+      expect(renderEmail("order-placed", d).text).toContain(lines.join("\n"));
+    }
   });
 
   it("COD says we'll call to confirm; pickup says we'll tell you when it's ready", () => {

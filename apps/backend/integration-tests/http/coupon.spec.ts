@@ -2,6 +2,10 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { MIN_SPEND_ATTRIBUTE } from "../../src/lib/coupon";
+import { buildOrderEmailData } from "../../src/lib/email/order-emails";
+import { renderEmail } from "../../src/lib/email/templates";
+import { buildInvoices } from "../../src/lib/invoice/data";
+import { invoiceTotals } from "../../src/lib/invoice/pdf";
 import { clearClaimedCache } from "../../src/lib/flash-deal";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -564,6 +568,57 @@ medusaIntegrationTestRunner({
         await chooseDelivery(cartId);
         const order = await placeCod(cartId);
         expect(order).toMatchObject({ discount_total: 120, total: 1080 + deliveryFee });
+      });
+
+      it("invoice and confirmation email: items before the coupon, a Coupon (CODE) line, and the lines add up (issue 1162)", async () => {
+        await createCoupon("SAVE10");
+        const withCode = await cartOf(5000, 2);
+        expect((await apply(withCode, "SAVE10")).status).toBe(200);
+        await chooseDelivery(withCode);
+        const couponed = await placeCod(withCode);
+        const without = await cartOf(5000, 2);
+        await chooseDelivery(without);
+        const plain = await placeCod(without);
+
+        const container = getContainer();
+        const [invoice, plainInvoice] = await buildInvoices(
+          container,
+          [couponed.id, plain.id],
+          "en",
+        );
+        expect(invoice).toMatchObject({
+          items: [expect.objectContaining({ quantity: 2, unit_price: 5000, total: 10000 })],
+          subtotal: 10000,
+          discount: 1000,
+          coupon: "SAVE10",
+          shipping: deliveryFee,
+          total: 9000 + deliveryFee,
+        });
+        expect(invoiceTotals(invoice!, "en")).toEqual([
+          ["Subtotal", 10000, false],
+          ["Coupon (SAVE10)", -1000, false],
+          ["Delivery charge", deliveryFee, false],
+          ["Total", 9000 + deliveryFee, true],
+        ]);
+        expect(plainInvoice).toMatchObject({ subtotal: 10000, discount: 0, coupon: null });
+        expect(invoiceTotals(plainInvoice!, "en").map(([label]) => label)).toEqual([
+          "Subtotal",
+          "Delivery charge",
+          "Total",
+        ]);
+
+        const email = await buildOrderEmailData(container, couponed.id, "bn");
+        expect(email?.order).toMatchObject({
+          items: [expect.objectContaining({ quantity: 2, total: 10000 })],
+          subtotal: 10000,
+          discount: 1000,
+          coupon: "SAVE10",
+          total: 9000 + deliveryFee,
+        });
+        expect(renderEmail("order-placed", email!).text).toContain("কুপন (SAVE10): − ৳1,000");
+        const plainEmail = await buildOrderEmailData(container, plain.id, "en");
+        expect(plainEmail?.order).toMatchObject({ subtotal: 10000, discount: 0, coupon: null });
+        expect(renderEmail("order-placed", plainEmail!).text).not.toMatch(/Coupon|Discount/);
       });
 
       it("free delivery is decided on the items after the coupon", async () => {

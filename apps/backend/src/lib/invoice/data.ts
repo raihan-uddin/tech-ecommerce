@@ -1,6 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
-import { contactLines, fulfilmentType } from "../email/order-emails";
+import { contactLines, fulfilmentType, orderCoupon } from "../email/order-emails";
 import type { Locale } from "../email/templates";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { withoutPaymentFee } from "../settings/schemas";
@@ -34,8 +34,11 @@ export type InvoiceData = {
     unit_price: number;
     total: number;
   }[];
+  /** The items before the coupon; `discount` is what the coupon took off them. */
   subtotal: number;
   discount: number;
+  /** The code the shopper typed (issue 1162): "Coupon (CODE)"; null prints "Discount". */
+  coupon: string | null;
   shipping: number;
   /** The online-payment fee (issue 494), or null when the order has none. */
   payment_fee: { amount: number; percent: number } | null;
@@ -64,10 +67,11 @@ export type InvoiceOrder = {
   email?: string | null;
   customer_id?: string | null;
   item_subtotal: number;
-  discount_total: number;
+  item_discount_total?: number | null;
   shipping_total: number;
   tax_total: number;
   total: number;
+  promotions?: { code?: string | null; is_automatic?: boolean | null }[] | null;
   items?: {
     id: string;
     title: string;
@@ -76,6 +80,8 @@ export type InvoiceOrder = {
     variant_sku?: string | null;
     quantity: number;
     unit_price: number;
+    /** Before the coupon (issue 1162); `total` is after it. */
+    subtotal?: number | null;
     total: number;
     metadata?: Record<string, unknown> | null;
   }[];
@@ -91,10 +97,12 @@ export const INVOICE_ORDER_FIELDS = [
   "email",
   "customer_id",
   "item_subtotal",
-  "discount_total",
+  "item_discount_total",
   "shipping_total",
   "tax_total",
   "total",
+  "promotions.code",
+  "promotions.is_automatic",
   "items.id",
   "items.title",
   "items.product_title",
@@ -102,6 +110,7 @@ export const INVOICE_ORDER_FIELDS = [
   "items.variant_sku",
   "items.quantity",
   "items.unit_price",
+  "items.subtotal",
   "items.total",
   "items.metadata",
   "shipping_address.first_name",
@@ -151,6 +160,7 @@ export function invoiceOf(
     (c.payment_sessions ?? []).map((s) => s.provider_id),
   );
   const rate = Number(tax?.vat_rate_pct ?? 0);
+  const { discount, coupon } = orderCoupon(order);
   // The online-payment fee line (issue 494) is a totals line, not a product.
   const { items, fee, percent } = withoutPaymentFee(
     (order.items ?? []).map((i) => ({ ...i, total: Number(i.total) })),
@@ -187,10 +197,12 @@ export function invoiceOf(
         sku: text(i.variant_sku),
         quantity: Number(i.quantity),
         unit_price: Number(i.unit_price),
-        total: Number(i.total),
+        // Before the coupon, like the subtotal: the coupon is its own line.
+        total: Number(i.subtotal ?? i.total),
       })),
     subtotal: Number(order.item_subtotal) - fee,
-    discount: Number(order.discount_total),
+    discount,
+    coupon,
     shipping: Number(order.shipping_total),
     payment_fee: fee > 0 ? { amount: fee, percent } : null,
     vat:
