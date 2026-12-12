@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { flushPurge } from "../../cloudflare-purge";
 import { revalidateStorefront } from "../revalidate";
 
 const logger = { warn: jest.fn() } as never;
@@ -40,6 +41,45 @@ describe("storefront revalidation (#367, ADR 0006)", () => {
     );
     const [url] = fetchFn.mock.calls[0] as unknown as [URL];
     expect(String(url)).toBe("http://storefront:3000/api/revalidate");
+  });
+
+  it("sends category paths and queues the storefront's purge URLs for Cloudflare (#23)", async () => {
+    const env = {
+      STOREFRONT_URL: "https://shop.example",
+      REVALIDATE_SECRET: "s3cret",
+      CF_ZONE_ID: "zone",
+      CF_PURGE_TOKEN: "tok",
+    };
+    const purge = ["https://shop.example/abc", "https://shop.example/bn/abc"];
+    const fetchFn = jest.fn(async () => Response.json({ purge }));
+    await revalidateStorefront(
+      { tags: ["product:abc"], paths: ["/cctv-camera"] },
+      logger,
+      env,
+      fetchFn as never,
+    );
+    const [, init] = fetchFn.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      tags: ["product:abc"],
+      paths: ["/cctv-camera"],
+    });
+
+    const cf = jest.fn(async () => new Response("{}", { status: 200 }));
+    expect(await flushPurge(env, cf as never)).toBe(1);
+    expect(
+      JSON.parse((cf.mock.calls[0] as unknown as [string, RequestInit])[1].body as string),
+    ).toEqual({
+      files: purge,
+    });
+
+    await revalidateStorefront(["settings"], logger, env, (async () =>
+      Response.json({ purge: [] })) as never);
+    await flushPurge(env, cf as never);
+    expect(
+      JSON.parse((cf.mock.calls[1] as unknown as [string, RequestInit])[1].body as string),
+    ).toEqual({
+      hosts: ["shop.example"],
+    });
   });
 
   it("skips without config and never throws on network errors", async () => {
