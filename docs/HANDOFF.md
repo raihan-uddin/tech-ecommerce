@@ -1,6 +1,6 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 12 Dec 2026. Read this first in any new session. **Start with §0-dec12-plan, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+**Last updated:** 12 Dec 2026. Read this first in any new session. **Start with §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
 
 ## 0-dec12-plan. Arvex launches first: owner decisions and state (12 Dec 2026)
 
@@ -33,6 +33,15 @@
 **CI:** the main ruleset requires a check named `e2e (storefront + mock API)`. Since the e2e job became a per-client matrix (#1121), a small `e2e-gate` job keeps that name and passes only if every client's run passed (or e2e was skipped).
 
 **Waiting on the owner:** the Oracle instance IP; Cloudflare R2 (card on file, three buckets), Tunnel, Access, a DNS-scoped API token; an `age` public key for backups; a `read:packages` GHCR token; the email decision; noindex or index for the placeholder info pages; batch 1–2 approvals.
+
+## 0-dec12-371. Security review fixes (issue 371, 12 Dec 2026)
+
+Report and per-finding status: `docs/security/admin-review-2026-12-12.md`. PR #1149 (M1, L1-L5, L7) and #1150 (M2, stacked on it).
+- **Guest order confirmation needs a token now:** core `GET /store/orders/:id` answers only the order's signed-in customer or `x-order-token` (`order_token` from cart complete, kept in the `tn_order` cookie). A new storefront code path that reads an order must send one of the two.
+- **Public reads are rate limited per IP** (bulk prices, price history, filter pages, cart creation), except calls from the private network (the storefront server). Cloudflare rule to set by hand: `infra/README.md` §5b.
+- **Price alerts:** a guest sign-up never changes a waiting alert (another price = another alert). After deploy: `db:migrate` (new demand migration).
+- **Personal data requests:** Owner only, on the customer page (card "Personal data"): export JSON, erase. Runbook `docs/runbooks/personal-data-requests.md`. Open: privacy pages should mention public review names before the reviews storefront (#1134) is live.
+- Storefront images carry only their own `clients/<id>`; the backend image stays shared (accepted). Backend image has no inline source maps.
 
 ## 0-dec12-905. Bulk prices (issue 905, part 1 of 3, 12 Dec 2026)
 

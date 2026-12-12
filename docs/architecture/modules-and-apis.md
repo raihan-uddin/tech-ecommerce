@@ -275,6 +275,11 @@ Built like the stock alerts above, with the same rules: no account needed, a sig
 | Revalidation                  | worker subscriber → storefront `/api/revalidate` (HMAC) + Cloudflare URL purge (ADR 0006)                                                                                                                                                     | backend-engineer + storefront-engineer |
 | Import                        | `import-erp-catalogue` workflow (idempotent per `external_id`) + `pnpm --filter backend import:tmebd` script (#57, #64, #67)                                                                                                                  | data-engineer                          |
 
+### 1.12b Customer privacy (security review, issue 371, 12 Dec 2026)
+
+- `GET /store/orders/:id` (core) answers only the signed-in customer the order belongs to, or a request with header `x-order-token`: the token `POST /store/carts/:id/complete` adds next to the order as `order_token` (32 hex, a keyed hash of the order id). Anyone else: 404. The storefront keeps it in the httpOnly order cookie for the confirmation page (`src/lib/order-access.ts`).
+- `GET /admin/customers/:id/personal-data` (Owner) → JSON file of everything held about the customer; `POST /admin/customers/:id/erase {confirm: "ERASE"}` (Owner) → `{erased: {<table>: <rows>}}`, 400 while an order is open. Audited as `customer.data_export` / `customer.erase` (ids only). What is kept and why: `docs/runbooks/personal-data-requests.md` (`src/lib/personal-data.ts`).
+
 ## 2. Storefront data layer (`apps/storefront/lib/data/*`): storefront-engineer · #129, #130
 
 | Source                                                      | Used for                                                                                                                                | How                                                                                                                   | Cache tags                                                                                |
