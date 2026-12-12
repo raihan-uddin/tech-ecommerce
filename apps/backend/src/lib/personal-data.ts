@@ -1,0 +1,277 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+
+// A customer's personal data, for an access request ("send me what you hold") and an erasure
+// request ("delete my data"), security review M2. Staff side, Owner only, every run audited
+// (api/admin/customers/[id]/personal-data, .../erase). What is kept and why:
+// docs/runbooks/personal-data-requests.md.
+//
+// Erasure runs as one SQL transaction over every table that holds the person's details, so it
+// either happens completely or not at all. All modules share this installation's database;
+// the integration test (personal-data.spec.ts) fails if a table or column it names changes.
+
+/** What replaces an email in rows that need one (alerts, requests): never deliverable. */
+export const ERASED_EMAIL = "erased@erased.invalid";
+
+type Pg = {
+  raw: (
+    sql: string,
+    bindings?: unknown[] | Record<string, unknown>,
+  ) => Promise<{ rows: Record<string, unknown>[]; rowCount?: number }>;
+  transaction: <T>(fn: (trx: Pg) => Promise<T>) => Promise<T>;
+};
+
+const pgOf = (container: MedusaContainer) =>
+  container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+
+type Who = { id: string; email: string | null; phone: string | null };
+
+async function customerOf(pg: Pg, id: string): Promise<Who & Record<string, unknown>> {
+  const { rows } = await pg.raw(
+    `select id, email, phone, first_name, last_name, company_name, has_account, metadata,
+            created_at
+       from customer where id = ? and deleted_at is null`,
+    [id],
+  );
+  if (!rows[0]) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Customer not found");
+  return rows[0] as Who & Record<string, unknown>;
+}
+
+/**
+ * Alerts and requests are matched by the account and by its email and phone: a guest sign-up
+ * has no account. Staff confirm that the person controls that email and phone first (runbook).
+ */
+const DEMAND_MATCH = (alias = "") =>
+  `(${alias}customer_id = :id or lower(${alias}email) = lower(:email)` +
+  ` or (cast(:phone as text) is not null and ${alias}phone = :phone))`;
+const PRICE_MATCH = `(customer_id = :id or lower(email) = lower(:email))`;
+
+const named = (who: Who) => ({ id: who.id, email: who.email ?? "", phone: who.phone });
+
+/** Everything this installation holds about the customer, as one JSON document. */
+export async function exportPersonalData(container: MedusaContainer, customerId: string) {
+  const pg = pgOf(container);
+  const customer = await customerOf(pg, customerId);
+  const who = named(customer);
+  const q = async (sql: string, bindings: unknown[] | Record<string, unknown>) =>
+    (await pg.raw(sql, bindings)).rows;
+
+  const addresses = await q(
+    `select address_name, first_name, last_name, company, phone, address_1, address_2, city,
+            province, postal_code, country_code, is_default_shipping, is_default_billing,
+            created_at
+       from customer_address where customer_id = ? and deleted_at is null order by created_at`,
+    [customerId],
+  );
+  const logins = await q(
+    `select p.provider, p.entity_id as login, p.created_at
+       from provider_identity p join auth_identity a on a.id = p.auth_identity_id
+      where a.app_metadata->>'customer_id' = ? and p.deleted_at is null and a.deleted_at is null`,
+    [customerId],
+  );
+  const { data: orders } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: [
+      "id",
+      "display_id",
+      "created_at",
+      "status",
+      "email",
+      "currency_code",
+      "total",
+      "shipping_total",
+      "discount_total",
+      "items.title",
+      "items.variant_sku",
+      "items.quantity",
+      "items.unit_price",
+      "shipping_address.*",
+      "billing_address.*",
+    ],
+    filters: { customer_id: customerId },
+  });
+  const reviews = await q(
+    `select product_id, author_name, rating, title, text, status, created_at
+       from product_review where customer_id = ? and deleted_at is null order by created_at`,
+    [customerId],
+  );
+  const questions = await q(
+    `select product_id, author_name, question, status, answer, created_at
+       from product_question where customer_id = ? and deleted_at is null order by created_at`,
+    [customerId],
+  );
+  const stockAlerts = await q(
+    `select variant_id, product_id, email, phone, locale, status, notified_at, created_at
+       from stock_alert where ${DEMAND_MATCH()} and deleted_at is null order by created_at`,
+    who,
+  );
+  const priceAlerts = await q(
+    `select variant_id, product_id, email, target_amount, locale, status, notified_at, created_at
+       from price_alert where ${PRICE_MATCH} and deleted_at is null order by created_at`,
+    who,
+  );
+  const requests = await q(
+    `select variant_id, product_id, product_text, quantity, name, phone, email, note, locale,
+            status, created_at
+       from product_request where ${DEMAND_MATCH()} and deleted_at is null order by created_at`,
+    who,
+  );
+
+  const {
+    id,
+    email,
+    phone,
+    first_name,
+    last_name,
+    company_name,
+    has_account,
+    created_at,
+  } = customer;
+  return {
+    exported_at: new Date().toISOString(),
+    customer: { id, email, phone, first_name, last_name, company_name, has_account, created_at },
+    logins,
+    addresses,
+    orders,
+    reviews,
+    questions,
+    stock_alerts: stockAlerts,
+    price_alerts: priceAlerts,
+    product_requests: requests,
+  };
+}
+
+/** Orders that are neither delivered (or collected) nor cancelled: erasing would stop them. */
+async function openOrders(pg: Pg, customerId: string) {
+  const { rows } = await pg.raw(
+    `select o.display_id from "order" o
+      where o.customer_id = ? and o.deleted_at is null and o.is_draft_order = false
+        and o.canceled_at is null and o.status not in ('canceled', 'completed', 'archived')
+        and not exists (
+          select 1 from order_fulfillment ofl join fulfillment f on f.id = ofl.fulfillment_id
+           where ofl.order_id = o.id and ofl.deleted_at is null and f.deleted_at is null
+             and f.delivered_at is not null and f.canceled_at is null)
+      order by o.display_id`,
+    [customerId],
+  );
+  return rows.map((r) => Number(r.display_id));
+}
+
+export type EraseResult = Record<string, number>;
+
+/**
+ * Removes the customer's personal details everywhere, keeping the rows the shop must keep
+ * (orders and their amounts, reviews' and questions' text, demand counts). Refused (400 not_allowed) while
+ * an order is still open. Running it again changes nothing more.
+ */
+export async function erasePersonalData(
+  container: MedusaContainer,
+  customerId: string,
+  /** Runs after the checks and before anything changes (the audit entry). */
+  beforeErase: () => Promise<unknown> = async () => {},
+): Promise<EraseResult> {
+  const pg = pgOf(container);
+  const customer = await customerOf(pg, customerId);
+  const open = await openOrders(pg, customerId);
+  if (open.length) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      `Orders ${open.map((n) => `#${n}`).join(", ")} are not delivered or cancelled yet. ` +
+        "Finish or cancel them first.",
+    );
+  }
+  await beforeErase();
+  const who = named(customer);
+  const at = new Date().toISOString();
+
+  return pg.transaction(async (trx) => {
+    const run = async (sql: string, bindings: Record<string, unknown>) =>
+      (await trx.raw(sql, bindings)).rowCount ?? 0;
+    const blankAddress = `first_name = null, last_name = null, company = null, phone = null,
+      address_1 = null, address_2 = null, postal_code = null, metadata = null, updated_at = now()`;
+    const out: EraseResult = {};
+
+    out.order_addresses = await run(
+      `update order_address set ${blankAddress}
+        where id in (select shipping_address_id from "order" where customer_id = :id
+                     union select billing_address_id from "order" where customer_id = :id)`,
+      { id: customerId },
+    );
+    out.orders = await run(
+      `update "order" set email = null, updated_at = now() where customer_id = :id`,
+      { id: customerId },
+    );
+    out.delivery_addresses = await run(
+      `update fulfillment_address set ${blankAddress}
+        where id in (select f.delivery_address_id from fulfillment f
+                       join order_fulfillment ofl on ofl.fulfillment_id = f.id
+                       join "order" o on o.id = ofl.order_id
+                      where o.customer_id = :id)`,
+      { id: customerId },
+    );
+    out.cart_addresses = await run(
+      `update cart_address set ${blankAddress}
+        where id in (select shipping_address_id from cart where customer_id = :id
+                     union select billing_address_id from cart where customer_id = :id)`,
+      { id: customerId },
+    );
+    out.carts = await run(
+      `update cart set email = null, updated_at = now() where customer_id = :id`,
+      { id: customerId },
+    );
+    out.notifications = await run(
+      `update notification set "to" = 'erased', updated_at = now()
+        where receiver_id = :id or "to" = :email or (cast(:phone as text) is not null and "to" = :phone)`,
+      who,
+    );
+    out.reviews = await run(
+      `update product_review set author_name = null, updated_at = now() where customer_id = :id`,
+      { id: customerId },
+    );
+    out.questions = await run(
+      `update product_question set author_name = null, updated_at = now() where customer_id = :id`,
+      { id: customerId },
+    );
+    out.stock_alerts = await run(
+      `update stock_alert set email = '${ERASED_EMAIL}', phone = null, customer_id = null,
+              status = case when status in ('active', 'sending') then 'cancelled' else status end,
+              updated_at = now()
+        where ${DEMAND_MATCH()} and email <> '${ERASED_EMAIL}'`,
+      who,
+    );
+    out.price_alerts = await run(
+      `update price_alert set email = '${ERASED_EMAIL}', customer_id = null,
+              status = case when status in ('active', 'sending') then 'cancelled' else status end,
+              updated_at = now()
+        where ${PRICE_MATCH} and email <> '${ERASED_EMAIL}'`,
+      who,
+    );
+    out.product_requests = await run(
+      `update product_request set name = 'Erased', phone = '', email = null, note = null,
+              staff_note = null, customer_id = null, updated_at = now()
+        where ${DEMAND_MATCH()}`,
+      who,
+    );
+    out.customer_addresses = await run(
+      `update customer_address set ${blankAddress}, address_name = null, deleted_at = now()
+        where customer_id = :id and deleted_at is null`,
+      { id: customerId },
+    );
+    // No more sign-in: the login rows are the phone and email themselves.
+    out.logins = await run(
+      `delete from provider_identity where auth_identity_id in
+         (select id from auth_identity where app_metadata->>'customer_id' = :id)`,
+      { id: customerId },
+    );
+    await run(`delete from auth_identity where app_metadata->>'customer_id' = :id`, {
+      id: customerId,
+    });
+    out.customer = await run(
+      `update customer set first_name = null, last_name = null, email = null, phone = null,
+              company_name = null, metadata = cast(:meta as jsonb), updated_at = now()
+        where id = :id`,
+      { id: customerId, meta: JSON.stringify({ erased_at: at }) },
+    );
+    return out;
+  });
+}
