@@ -4,7 +4,9 @@ Source: `apps/backend/README.md` "Catalogue import", `apps/backend/src/scripts/i
 
 The server has no ERP database and no checkout of the data. The catalogue reaches it as **one file**, `catalogue_merged.json`, built on the data engineer's machine and copied over SSH. The file holds prices and cost: it is git-ignored, never committed, never put in a bucket.
 
-**Status, 12 Dec 2026.** Run end to end against a scratch Postgres with the built backend (`.medusa/server`, the same files the image holds), `NODE_ENV=production`, and the file in a folder outside the repo: seed, dry run, load (1,221 products created, 11 excluded rows skipped), second run (nothing to create). **Unverified: the same inside the backend container on a real host** (the bind mount and its file permissions, step 4). Fix this runbook in the same sitting if a step turns out different.
+**Status, 12 Dec 2026.** Run end to end in a locally built backend image (arm64, with the Compose hardening flags, `NODE_ENV=production`, the file on a bind mount) against a scratch Postgres: seed, dry run, load (1,221 products created, 11 excluded rows skipped), second run (nothing to create). **Unverified: the same on a real host** (the bind mount's file permissions, step 4). Fix this runbook in the same sitting if a step turns out different.
+
+**Found while testing, for the deploy itself:** in that local image `medusa db:migrate` (the step `deploy.sh` runs) failed three times out of three with Medusa's database connection check (`Knex: Timeout acquiring a connection`), over the Docker network too; the same migration from a checkout worked, and seed and load in the image worked on the migrated database. Not investigated further; it may be the local Docker set-up. Try the first deploy on staging before production.
 
 ## Before you start
 - The installation is deployed with `--first-install` and healthy (`infra/README.md` §2, [deploy.md](deploy.md)), on a release **tagged after #113 was merged**: older images have no `clients/arvex/import/` and a loader that only works in a checkout.
