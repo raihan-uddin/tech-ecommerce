@@ -1,0 +1,49 @@
+# Personal data requests: export and erase
+
+**What it is:** the privacy page says a customer may ask what the shop holds about them and ask to have it deleted. Two staff actions answer that, on the customer's page in admin (Customers → open the customer → card **Personal data**). Security review finding M2 (issue 371).
+
+**Who:** the **Owner** only. The server refuses every other role (403), whatever the admin shows. Every run is in the Activity log: `customer.data_export` and `customer.erase`, with the staff member, time and customer id. The log entry holds no name, phone, email or address.
+
+## 1. Check who is asking
+
+Do this before either action. A wrong erase cannot be undone, and an export sent to the wrong person is a data leak.
+
+1. The request must come from the customer's own email address or phone number as saved on the account (reply to their email, or call the saved number back).
+2. Search **Customers** by the phone and by the email. A shopper who ordered as a guest and later made an account has **more than one customer record** (Medusa keeps a guest record per checkout email). Handle each record that belongs to the person.
+
+## 2. Export (access request)
+
+**Export customer data (JSON)** downloads `customer-<id>.json`: the customer record, sign-in logins (phone or email), saved addresses, orders (number, date, status, email, items, amounts, delivery and billing addresses), reviews, questions, stock alerts, price alerts and product requests. Alerts and requests are found by the account and by its email and phone, so sign-ups made without signing in are included.
+
+Send the file to the customer by the channel you checked in step 1. Do not keep extra copies.
+
+## 3. Erase (deletion request)
+
+**Erase customer**, type `ERASE`, confirm. It is refused while one of the customer's orders is neither delivered (or collected) nor cancelled: erasing the address would stop the delivery. Finish or cancel those orders first.
+
+All of the following happens in one database transaction (all or nothing). Running it again is safe and changes nothing more.
+
+| Where | What happens | Kept, and why |
+|---|---|---|
+| Customer record | Name, email, phone and company removed; marked `erased_at` | The record itself, because orders point to it. It shows as a nameless customer. |
+| Saved addresses | Emptied and deleted | Nothing |
+| Sign-in | Login (phone / email) and its password deleted; the customer can no longer sign in | Nothing. A new account with the same number is a new customer. |
+| Orders | Email removed; delivery and billing address: name, phone, company, street, postcode removed | Order number, date, items, prices, discounts, delivery fee, payments and totals (accounts and tax records, refunds, warranty claims). City, district and country stay: they set the delivery charge and the sales area in reports, and do not identify a person on their own. |
+| Courier deliveries | The delivery address copied onto each shipment emptied the same way | Tracking numbers, courier, dates |
+| Carts | Email and addresses removed | Cart lines (stock and sales reports) |
+| Emails sent | The recipient address on each sent-email record replaced | Template, the order or alert id and the send status |
+| Reviews and questions | The public name ("Rahim U.") removed: they show without a name ("Customer" in admin) | The text, rating and staff answers: product content other shoppers rely on, no longer linked to a name |
+| Stock alerts, price alerts | Email and phone replaced with `erased@erased.invalid`, waiting alerts cancelled | The rows, so the Demand board still counts how many people asked for a product |
+| Product requests | Name, phone, email, the customer's note and staff call notes removed | Product, quantity, date and status (demand counts) |
+
+## 4. Not changed by the erase action (and why)
+
+- **Activity log (audit).** Append-only by design (a database trigger refuses changes); it is the record of who did what. Customer and order changes are logged with field names only, never values, so it holds no customer details.
+- **Payment records** at the gateway and the payment rows in the shop (bKash / SSLCOMMERZ references, which may include the payer's number or email). They are needed to reconcile and refund. The gateways keep their own copies under their own rules.
+- **Backups.** Encrypted database backups in R2 keep the old data until they expire (see `infra/README.md` §4). The erase is not re-run on restore: if a backup older than the erase is ever restored, erase the customer again.
+- **Emails already delivered** (in the customer's and the shop's mailboxes) and the email provider's sending log (Brevo: delete the contact there by hand if they are listed).
+- **Contact form messages** are not stored in the shop: they go to the shop's email inbox only. Delete them from the inbox by hand.
+
+## 5. After the erase
+
+Reply to the customer that their data is deleted, and list what is kept and why (the "Kept" column above, in short: orders and amounts for the accounts, review text without their name).

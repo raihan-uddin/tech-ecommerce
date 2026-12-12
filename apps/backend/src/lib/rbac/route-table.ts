@@ -474,6 +474,9 @@ export const ROUTE_TABLE: Rule[] = [
   // --- Customers ---
   { methods: ["POST"], path: "/admin/customers/export", need: key("customers.export") },
   { methods: ["DELETE"], path: "/admin/customers/:id", need: OWNER },
+  // Access and erasure requests (security review M2): Owner only, audited in the routes.
+  { methods: ["GET"], path: "/admin/customers/:id/personal-data", need: OWNER },
+  { methods: ["POST"], path: "/admin/customers/:id/erase", need: OWNER },
   // Phone and showroom orders need a customer record.
   ...resource("/admin/customers", key("customers.view"), key("orders.create")),
   ...resource("/admin/customer-groups", key("customers.view"), OWNER),
