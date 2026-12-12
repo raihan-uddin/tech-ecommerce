@@ -366,8 +366,8 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         cta: { label: t("bannerCta"), href: href(c.path, locale) },
       }));
   const cards = data ? data.products.map(toCardProduct) : [];
-  const grid = (products: CardProduct[]) => (
-    <ProductGrid products={products} locale={locale} t={tProduct} />
+  const grid = (products: CardProduct[], priorityCount = 0) => (
+    <ProductGrid products={products} locale={locale} t={tProduct} priorityCount={priorityCount} />
   );
   // Every tab is rendered on the server (Tabs keeps inactive panels in the HTML, hidden), so the
   // cached page is the same for every visitor. Tabs without products are left out.
@@ -411,7 +411,9 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           </ButtonLink>
         </div>
       ) : (
-        grid(products)
+        // The first row can be on the first phone screen (a hero without a photo): not lazy, as
+        // it can be the LCP element (issue 1098).
+        grid(products, 2)
       ),
     }));
   const promos: PromoBanner[] = site.promoBanners.flatMap((b) => {

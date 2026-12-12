@@ -75,6 +75,8 @@ export function Photo({
         height={670}
         sizes={sizes}
         priority={priority ?? false}
+        // The likely LCP image: fetched before other images (Next 16 `priority` only preloads).
+        fetchPriority={priority ? "high" : undefined}
         unoptimized={src.endsWith(".svg")}
         className="size-full object-contain"
       />

@@ -231,6 +231,33 @@ test.describe("banner in the first paint (issue 1098)", () => {
     expect(pending).toBeGreaterThan(script);
   });
 
+  test("phones: short text, so the banner is never the LCP element; wider screens: full text", async ({
+    page,
+    isMobile,
+  }) => {
+    await page.goto("/");
+    const shown = isMobile ? "Analytics cookies are set only" : "We use Google Analytics cookies";
+    const hidden = isMobile ? "We use Google Analytics cookies" : "Analytics cookies are set only";
+    await expect(banner(page).getByText(shown)).toBeVisible();
+    await expect(banner(page).getByText(hidden)).toBeHidden();
+    if (!isMobile) return;
+    // Issue 1098: on phones the long text was the largest text block of the first screen.
+    for (const path of ["/", "/bn"]) {
+      await page.goto(path);
+      await expect(page.locator("[data-consent-banner]")).toBeVisible();
+      const lcpInBanner = await page.evaluate(
+        () =>
+          new Promise<boolean>((resolve) => {
+            new PerformanceObserver((list) => {
+              const last = list.getEntries().at(-1) as LargestContentfulPaint;
+              resolve(!!last.element?.closest("[data-consent-banner]"));
+            }).observe({ type: "largest-contentful-paint", buffered: true });
+          }),
+      );
+      expect(lcpInBanner, path).toBe(false);
+    }
+  });
+
   test("/bn preloads the regular Bengali face; English pages preload no font", async ({
     request,
   }) => {

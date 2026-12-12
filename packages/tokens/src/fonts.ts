@@ -9,7 +9,8 @@
 //   - "taka" subset: only U+09F3 (৳), a few KB. Declared LAST, so for ৳ the
 //     browser picks it (CSS Fonts: overlapping unicode-range faces are checked
 //     in reverse order of declaration). English pages with prices download only this.
-//   - full Bengali subset (~72 KB): downloaded only when Bangla text is on the page.
+//   - full Bengali subset (~38 KB, hinting dropped: issue 1098): downloaded only when Bangla
+//     text is on the page.
 //
 // "Hind Siliguri UI": a separate family with only the glyphs of Bangla UI labels that appear on
 // English pages (the language switch "বাং" / "বাংলা"), SemiBold as in Figma. Labels use
@@ -26,6 +27,8 @@ export interface FontFile {
   unicodeRange: string;
   /** subset to these code points instead of copying */
   subset?: string;
+  /** drop the TrueType hinting, keep every glyph and layout feature (about half the bytes) */
+  unhinted?: boolean;
   preload?: boolean;
 }
 
@@ -61,6 +64,7 @@ export const FONT_FILES: FontFile[] = [
     family: "Hind Siliguri",
     weight: String(w),
     unicodeRange: BENGALI_RANGE,
+    unhinted: true,
   })),
   {
     file: "hind-siliguri-ui-600.woff2",

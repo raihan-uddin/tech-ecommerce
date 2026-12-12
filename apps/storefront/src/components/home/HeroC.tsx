@@ -42,6 +42,7 @@ export function HeroC({
               height={670}
               sizes="(min-width: 90rem) 936px, (min-width: 64rem) 65vw, 100vw"
               priority
+              fetchPriority="high"
               unoptimized={slide.photo.endsWith(".svg")}
               className="absolute inset-0 size-full object-contain"
             />
