@@ -114,7 +114,8 @@ medusaIntegrationTestRunner({
           status: "active",
         });
 
-        // Asking again replaces the target; the answer is the same.
+        // A guest sign-up never changes a waiting alert (anyone can type that email: security
+        // review L5): another price is a second alert, the same price again changes nothing.
         const again = await alert({
           variant_id: variantId,
           email: "a@example.com",
@@ -122,9 +123,15 @@ medusaIntegrationTestRunner({
           locale: "bn",
         });
         expect(again.status).toBe(201);
-        const rows = await demand.listPriceAlerts({});
-        expect(rows).toHaveLength(1);
-        expect(rows[0]).toMatchObject({ target_amount: 2600, locale: "bn" });
+        expect(
+          (await alert({ variant_id: variantId, email: "a@example.com", target_amount: 2600 }))
+            .status,
+        ).toBe(201);
+        const rows = await demand.listPriceAlerts({}, { order: { created_at: "ASC" } });
+        expect(rows.map((r) => [r.target_amount, r.locale, r.status])).toEqual([
+          [2700, "en", "active"],
+          [2600, "bn", "active"],
+        ]);
 
         for (const body of [
           { variant_id: variantId, email: "a@example.com" },

@@ -15,7 +15,7 @@ import {
   toShippingAddress,
   type CheckoutErrors,
 } from "../checkout.ts";
-import { ORDER_COOKIE } from "../order.ts";
+import { ORDER_COOKIE, orderCookieValue } from "../order.ts";
 import { medusa } from "../medusa.ts";
 import { routes } from "../routes.ts";
 
@@ -55,22 +55,32 @@ const cookieOptions = (maxAge: number) => ({
   maxAge,
 });
 
+/** The order a completed cart answered with, and the token that opens it for a guest. */
+type Placed = { orderId: string; token: string | null };
+
+/** `order_token` from the backend's complete answer (security review L3), if any. */
+const placed = (result: { order: { id: string } }): Placed => {
+  const token = (result as { order_token?: unknown }).order_token;
+  return { orderId: result.order.id, token: typeof token === "string" ? token : null };
+};
+
 /** The cart is done: remember the order for the confirmation page and go there. */
-async function finish(orderId: string, pickup: boolean, locale: "en" | "bn"): Promise<never> {
+async function finish(order: Placed, pickup: boolean, locale: "en" | "bn"): Promise<never> {
   const jar = await cookies();
   jar.delete(CART_COOKIE);
   jar.delete(PAY_COOKIE);
   // The confirmation page reads the order from this cookie: no order id in the URL to guess.
+  // The backend shows a guest's order only with its token, so it is kept here too.
   jar.set(
     ORDER_COOKIE,
-    `${orderId}:${pickup ? "pickup" : "delivery"}`,
+    orderCookieValue(order.orderId, pickup, order.token),
     cookieOptions(60 * 60 * 24 * 7),
   );
   redirect(localePath(routes.orderConfirmed, locale));
 }
 
 type Completion =
-  | { orderId: string }
+  | Placed
   /** The gateway has not confirmed the payment: Medusa's "was not authorized with the provider". */
   | { pending: true }
   /** Another request (the gateway's notification, a second tab) is completing this cart now. */
@@ -87,7 +97,7 @@ const BUSY = /already being completed/i;
 async function completeGatewayCart(cartId: string): Promise<Completion> {
   try {
     const result = await medusa().store.cart.complete(cartId, {}, await backendClientHeaders());
-    if (result.type === "order") return { orderId: result.order.id };
+    if (result.type === "order") return placed(result);
     // Medusa answers 200 with the cart only for payment-authorization errors.
     return { pending: true };
   } catch (err) {
@@ -112,13 +122,13 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
   // Back from a gateway and ordering again: the first payment may have gone through without
   // being confirmed (closed tab, slow gateway). Ask once more before anything replaces that
   // payment, so nobody pays twice for one cart.
-  let paid: string | undefined;
+  let paid: Placed | undefined;
   let busy = false;
   try {
     const cart = await getCart();
     if (cart && hasPendingGatewayPayment(cart)) {
       const completion = await completeGatewayCart(cart.id);
-      if ("orderId" in completion) paid = completion.orderId;
+      if ("orderId" in completion) paid = completion;
       busy = "busy" in completion;
     }
   } catch (err) {
@@ -132,7 +142,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
     return finish(paid, pickup, v.locale);
   }
 
-  let done: { orderId: string; pickup: boolean };
+  let done: { order: Placed; pickup: boolean };
   try {
     const cart = await getCart();
     if (!cart?.items?.length) return { status: "empty" };
@@ -220,14 +230,14 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
       console.error("cart complete refused", result.error);
       return { status: "error" };
     }
-    done = { orderId: result.order.id, pickup: option.pickup };
+    done = { order: placed(result), pickup: option.pickup };
   } catch (err) {
     if (isStockError(err)) return { status: "stock" };
     console.error("place order failed", err);
     return { status: "error" };
   }
 
-  return finish(done.orderId, done.pickup, v.locale);
+  return finish(done.order, done.pickup, v.locale);
 }
 
 export type ConfirmPaymentState =
@@ -289,9 +299,5 @@ export async function confirmPayment(locale: "en" | "bn"): Promise<ConfirmPaymen
     if ((await waiting()) === "pending") return { status: "pending" };
     redirect(failed);
   }
-  return finish(
-    completion.orderId,
-    jar.get(PAY_COOKIE)?.value === "pickup",
-    locale === "bn" ? "bn" : "en",
-  );
+  return finish(completion, jar.get(PAY_COOKIE)?.value === "pickup", locale === "bn" ? "bn" : "en");
 }

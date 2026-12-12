@@ -13,6 +13,12 @@ WORKDIR /repo
 COPY . .
 RUN pnpm install --frozen-lockfile --filter "@technova/backend..." \
  && pnpm --filter @technova/backend build
+# `medusa build` always writes inline source maps (file paths and line mappings) unless
+# tsconfig asks for .map files. They are never served, and nothing reads them in production
+# (no --enable-source-maps, no Sentry upload): dropped from the image (security review L7).
+RUN find apps/backend/.medusa/server -name "*.js" -not -path "*/node_modules/*" \
+      -exec sed -i '/^\/\/# sourceMappingURL=data:/d' {} + \
+ && ! grep -rlq "sourceMappingURL=data:" apps/backend/.medusa/server --include="*.js"
 # Workspace manifests only, so the runtime install matches the lockfile.
 RUN mkdir /manifests \
  && cp package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc /manifests/ \

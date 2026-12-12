@@ -47,18 +47,27 @@ const createPriceAlertStep = createStep(
     }
     const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
     // As for stock alerts (issue 1095): a customer has one waiting alert per product and
-    // account, a guest one per product and email; a guest row is never matched to an account.
+    // account; a guest row is never matched to an account. A guest has one per product, email
+    // and price: anyone can type an email, so a guest sign-up never changes a waiting alert
+    // (security review L5); the same price again is the same alert.
     const findActive = async () =>
       (
         await demand.listPriceAlerts(
           input.customer_id
             ? { variant_id: input.variant_id, customer_id: input.customer_id, status: "active" }
-            : { variant_id: input.variant_id, email: input.email, status: "active" },
+            : {
+                variant_id: input.variant_id,
+                email: input.email,
+                target_amount: input.target_amount,
+                customer_id: null,
+                status: "active",
+              },
           { take: 1 },
         )
       )[0];
-    // Asking again is not an error: the waiting alert takes the new target.
+    // Asking again is not an error: the customer's waiting alert takes the new target.
     const retarget = async (row: NonNullable<Awaited<ReturnType<typeof findActive>>>) => {
+      if (!input.customer_id) return new StepResponse({ id: row.id }, null as Undo);
       await demand.updatePriceAlerts({
         id: row.id,
         target_amount: input.target_amount,

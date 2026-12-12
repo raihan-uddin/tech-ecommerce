@@ -105,5 +105,11 @@ export async function placeOrder(
   );
   const res = await api.post(`/store/carts/${cart.id}/complete`, {}, { headers });
   if (res.data.type !== "order") throw new Error(`checkout failed: ${JSON.stringify(res.data)}`);
-  return { order: res.data.order as { id: string; display_id: number }, seeded, headers };
+  return {
+    order: res.data.order as { id: string; display_id: number },
+    /** Opens GET /store/orders/:id for a guest (header x-order-token, security review L3). */
+    orderToken: res.data.order_token as string,
+    seeded,
+    headers,
+  };
 }

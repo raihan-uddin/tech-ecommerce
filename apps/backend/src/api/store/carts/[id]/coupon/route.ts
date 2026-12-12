@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import {
   ContainerRegistrationKeys,
   MedusaError,
+  Modules,
   PromotionActions,
 } from "@medusajs/framework/utils";
 import type { z } from "@medusajs/framework/zod";
@@ -45,6 +46,13 @@ async function openCart(req: MedusaRequest) {
 }
 
 /**
+ * The read, check and write of one cart's coupon run one at a time (security review M1):
+ * without this, two codes sent at the same moment both see an empty cart and both are added.
+ */
+const oneAtATime = <T>(req: MedusaRequest, fn: () => Promise<T>) =>
+  req.scope.resolve(Modules.LOCKING).execute(`coupon:${req.params.id!}`, fn, { timeout: 10 });
+
+/**
  * POST /store/carts/:id/coupon `{ code }` (issue 912): puts a coupon on the cart. Medusa's
  * promotion module decides whether it applies and computes the discount; nothing else in the
  * request is read. One coupon per cart. Rate limited on refusals (api/middlewares.ts).
@@ -58,6 +66,10 @@ export async function POST(
   req: MedusaRequest<z.infer<typeof ApplyCouponBody>>,
   res: MedusaResponse,
 ) {
+  await oneAtATime(req, () => apply(req, res));
+}
+
+async function apply(req: MedusaRequest<z.infer<typeof ApplyCouponBody>>, res: MedusaResponse) {
   const cartId = req.params.id!;
   const cart = await openCart(req);
   const promotion = await findCoupon(req.scope, req.validatedBody.code);
@@ -97,8 +109,9 @@ export async function POST(
 /** DELETE /store/carts/:id/coupon: takes the coupon off the cart. 200 `{ coupon: null }`. */
 export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
   const cartId = req.params.id!;
-  const cart = await openCart(req);
-  if (cart.codes.length) {
+  await oneAtATime(req, async () => {
+    const cart = await openCart(req);
+    if (!cart.codes.length) return;
     await removePaymentFee(req.scope, cartId);
     await updateCartPromotionsWorkflow(req.scope).run({
       input: {
@@ -108,6 +121,6 @@ export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
         force_refresh_payment_collection: true,
       },
     });
-  }
+  });
   res.json({ coupon: null });
 }

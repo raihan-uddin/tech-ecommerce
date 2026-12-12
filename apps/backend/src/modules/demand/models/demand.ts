@@ -47,8 +47,9 @@ export const StockAlert = model
 /**
  * One "tell me when the price drops" sign-up (issue 905). Same life as a stock alert: `active`
  * → `sending` when the variant's shown price is at or below `target_amount` (whole taka) →
- * `notified` or `failed`. One active alert per variant and email for guests, and per variant
- * and account for customers; asking again replaces the target.
+ * `notified` or `failed`. A customer has one active alert per variant, and asking again replaces
+ * its target. A guest sign-up never changes a waiting alert (anyone can type an email: security
+ * review L5): another price is another alert, so the unique key for guests includes the price.
  */
 export const PriceAlert = model
   .define("price_alert", {
@@ -64,7 +65,7 @@ export const PriceAlert = model
   })
   .indexes([
     {
-      on: ["variant_id", "email"],
+      on: ["variant_id", "email", "target_amount"],
       unique: true,
       where: "status = 'active' AND customer_id IS NULL",
     },
