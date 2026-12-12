@@ -4,6 +4,7 @@ import {
   formatOrderDate,
   buyAgainLines,
   listAction,
+  orderDiscount,
   orderPay,
   orderStatus,
   pageOrders,
@@ -179,6 +180,31 @@ describe("timeline", () => {
     expect(trackingStatus({ status: "placed" })).toBe("processing");
     expect(trackingStatus({ status: "canceled" })).toBe("cancelled");
     expect(trackingStatus({ status: "ready_for_pickup" })).toBe("ready_for_pickup");
+  });
+});
+
+describe("orderDiscount (issue 917)", () => {
+  it("reads the discount and the typed code; an automatic promotion has no code to show", () => {
+    expect(
+      orderDiscount({
+        item_discount_total: 320,
+        promotions: [
+          { code: "AUTO5", is_automatic: true },
+          { code: "SAVE10", is_automatic: false },
+        ],
+      }),
+    ).toEqual({ discount: 320, coupon: "SAVE10" });
+    expect(
+      orderDiscount({
+        item_discount_total: 50,
+        promotions: [{ code: "AUTO5", is_automatic: true }],
+      }),
+    ).toEqual({ discount: 50 });
+  });
+
+  it("no promotion, or fields the backend did not send: nothing taken off", () => {
+    expect(orderDiscount({ item_discount_total: 0, promotions: [] })).toEqual({ discount: 0 });
+    expect(orderDiscount({})).toEqual({ discount: 0 });
   });
 });
 

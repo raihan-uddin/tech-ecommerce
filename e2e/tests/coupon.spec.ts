@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage } from "./helpers.ts";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { addFromProductPage, newCustomer, signIn } from "./helpers.ts";
 
 // Coupons (issue 912) on the mock Store API (E2E_MOCK=1). The mock shop's codes: SAVE10 (10 %
 // off the items), BIG500 (৳500 off from ৳5,000 of items), OLD10 (expired). Product: i=2
@@ -32,6 +32,78 @@ async function cartWithProduct(page: Page, isMobile: boolean, prefix = "") {
   );
   await page.goto(`${prefix}/cart`);
   return page.getByTestId("coupon");
+}
+
+/** Checkout with home delivery inside Dhaka filled in; the new shopper's phone. */
+async function checkoutDhaka(page: Page) {
+  await page.goto("/checkout");
+  await page.getByLabel("Full name").fill("Rahim Ahmed");
+  const phone = `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+  await page.getByLabel("Mobile number").fill(phone);
+  await page.getByRole("radio", { name: /Home delivery/ }).check();
+  await page.getByLabel("Division").selectOption("dhaka");
+  await page.getByLabel("District").selectOption("dhaka");
+  await page.getByLabel("Upazila / Thana").fill("Mirpur");
+  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
+  return phone;
+}
+
+/**
+ * A placed order's summary (order confirmation, account order page; issue 917): the items before
+ * the coupon, the coupon line or none, delivery inside Dhaka, and a total they add up to.
+ */
+async function expectOrderLines(
+  page: Page,
+  o: { subtotal: number; coupon?: [label: string, amount: number] },
+  total: number,
+) {
+  const delivery = 60;
+  expect(taka(await summaryAmount(page, /^Subtotal$/).textContent())).toBe(o.subtotal);
+  if (o.coupon) {
+    await expect(summaryAmount(page, o.coupon[0])).toHaveText(`− ৳${o.coupon[1]}`);
+  } else {
+    await expect(page.locator("dt", { hasText: /^(Coupon|Discount)/ })).toHaveCount(0);
+  }
+  expect(taka(await summaryAmount(page, /^Delivery$/).textContent())).toBe(delivery);
+  expect(taka(await summaryAmount(page, /^Total$/).textContent())).toBe(total);
+  expect(o.subtotal - (o.coupon?.[1] ?? 0) + delivery).toBe(total);
+}
+
+/** A COD order placed straight on the mock as that customer, with a coupon if given. */
+async function placeOrderApi(request: APIRequestContext, token: string, code?: string) {
+  const post = async (path: string, data: object = {}) =>
+    (await (await request.post(`${MOCK}${path}`, { data })).json()) as Record<string, unknown>;
+  const { cart } = (await post("/store/carts")) as { cart: { id: string } };
+  await post(`/store/carts/${cart.id}/line-items`, { variant_id: "variant_2", quantity: 1 });
+  await request.post(`${MOCK}/store/carts/${cart.id}/customer`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  if (code)
+    expect(
+      (await request.post(`${MOCK}/store/carts/${cart.id}/coupon`, { data: { code } })).ok(),
+    ).toBe(true);
+  await post(`/store/carts/${cart.id}`, {
+    shipping_address: {
+      first_name: "Karim Ahmed",
+      phone: "01700000000",
+      address_1: "House 12, Road 4",
+      address_2: "Mirpur",
+      city: "Dhaka",
+      province: "Dhaka",
+      country_code: "bd",
+    },
+  });
+  await post(`/store/carts/${cart.id}/shipping-methods`, { option_id: "so_dhaka" });
+  const { payment_collection } = (await post("/store/payment-collections", {
+    cart_id: cart.id,
+  })) as { payment_collection: { id: string } };
+  await post(`/store/payment-collections/${payment_collection.id}/payment-sessions`, {
+    provider_id: "pp_system_default",
+  });
+  const done = (await post(`/store/carts/${cart.id}/complete`)) as {
+    order: { id: string; total: number };
+  };
+  return done.order;
 }
 
 test("cart: a code typed in small letters applies, shows what it saved, and comes off with Remove", async ({
@@ -140,15 +212,7 @@ test("checkout: the coupon line, delivery and the online-payment fee add up, and
   await coupon.getByRole("button", { name: "Apply" }).click();
   await expect(coupon.getByRole("status")).toBeVisible();
 
-  await page.goto("/checkout");
-  await page.getByLabel("Full name").fill("Rahim Ahmed");
-  const phone = `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
-  await page.getByLabel("Mobile number").fill(phone);
-  await page.getByRole("radio", { name: /Home delivery/ }).check();
-  await page.getByLabel("Division").selectOption("dhaka");
-  await page.getByLabel("District").selectOption("dhaka");
-  await page.getByLabel("Upazila / Thana").fill("Mirpur");
-  await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
+  const phone = await checkoutDhaka(page);
 
   // T-07 198:7890: "Coupon WINTER500" under the subtotal; no coupon field on this page.
   const total = summaryAmount(page, "Total payable");
@@ -175,6 +239,40 @@ test("checkout: the coupon line, delivery and the online-payment fee add up, and
   ).json()) as { orders: { total: number; discount_total: number }[] };
   expect(orders.orders).toHaveLength(1);
   expect(orders.orders[0]).toMatchObject({ total: 2940, discount_total: 320 });
+
+  // The confirmation shows the same lines, and they add up to the total (issue 917).
+  await expectOrderLines(page, { subtotal: 3200, coupon: ["Coupon (SAVE10)", 320] }, 2940);
+});
+
+test("confirmation without a coupon: no coupon or discount line", async ({ page, isMobile }) => {
+  await cartWithProduct(page, isMobile);
+  await checkoutDhaka(page);
+  await page.getByLabel(/I agree to the/).check();
+  await page.getByRole("button", { name: "Place Order" }).click();
+  await expect(page).toHaveURL(/\/order-confirmed/);
+  await expectOrderLines(page, { subtotal: 3200 }, 3260);
+});
+
+test("account order page: the coupon line on an order with one, none on an order without; EN and /bn", async ({
+  page,
+  request,
+}) => {
+  const phone = `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+  const token = await newCustomer(request, phone);
+  const withCoupon = await placeOrderApi(request, token, "SAVE10");
+  const without = await placeOrderApi(request, token);
+  expect([withCoupon.total, without.total]).toEqual([2940, 3260]);
+
+  await signIn(page, phone, `/account/orders/${withCoupon.id}`);
+  // The line keeps its price, like the cart; the discount is its own line.
+  await expect(page.getByTestId("order-item")).toContainText("৳3,200");
+  await expectOrderLines(page, { subtotal: 3200, coupon: ["Coupon (SAVE10)", 320] }, 2940);
+
+  await page.goto(`/bn/account/orders/${withCoupon.id}`);
+  await expect(summaryAmount(page, "কুপন (SAVE10)")).toHaveText("− ৳320");
+
+  await page.goto(`/account/orders/${without.id}`);
+  await expectOrderLines(page, { subtotal: 3200 }, 3260);
 });
 
 test("/bn cart: the coupon field, its messages and the applied line are in Bangla", async ({

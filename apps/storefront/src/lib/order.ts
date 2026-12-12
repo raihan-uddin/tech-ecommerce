@@ -3,7 +3,7 @@ import { FetchError } from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/types";
 import { cookies } from "next/headers";
 import { backendClientHeaders } from "./backend-headers.ts";
-import { onlinePaymentCode } from "./checkout.ts";
+import { onlinePaymentCode, type OnlinePaymentCode } from "./checkout.ts";
 import { medusa } from "./medusa.ts";
 
 // The order just placed, for the confirmation page (#233). Guests have no account at launch, so
@@ -27,11 +27,23 @@ export interface PlacedOrder {
   pickup: boolean;
 }
 
+/**
+ * What the order pages read beyond Medusa's default store order fields, all on its allowed list
+ * (allowedStoreOrderExtraFields): the owner (invoice link), the payments (paid online, and through
+ * which gateway) and the coupon (issue 917: `item_discount_total`, the promotion's code).
+ */
+export const ORDER_FIELDS =
+  "+customer_id,*payment_collections.payments,+item_discount_total,+promotions.code,+promotions.is_automatic";
+
+/** The online gateway the order was paid through (#491), if any. */
+export const onlinePayment = (order: HttpTypes.StoreOrder): OnlinePaymentCode | undefined =>
+  (order.payment_collections ?? [])
+    .flatMap((c) => c.payments ?? [])
+    .map((p) => onlinePaymentCode(p.provider_id))
+    .find(Boolean);
+
 /** Paid through an online gateway (#491): nothing is left to pay on delivery or at the showroom. */
-export const paidOnline = (order: HttpTypes.StoreOrder) =>
-  (order.payment_collections ?? []).some((c) =>
-    (c.payments ?? []).some((p) => !!onlinePaymentCode(p.provider_id)),
-  );
+export const paidOnline = (order: HttpTypes.StoreOrder) => !!onlinePayment(order);
 
 export async function getPlacedOrder(): Promise<PlacedOrder | null> {
   const placed = parseOrderCookie((await cookies()).get(ORDER_COOKIE)?.value);
@@ -41,7 +53,11 @@ export async function getPlacedOrder(): Promise<PlacedOrder | null> {
       ...(await backendClientHeaders()),
       ...(placed.token ? { "x-order-token": placed.token } : {}),
     };
-    const { order } = await medusa().store.order.retrieve(placed.orderId, {}, headers);
+    const { order } = await medusa().store.order.retrieve(
+      placed.orderId,
+      { fields: ORDER_FIELDS },
+      headers,
+    );
     return { order, pickup: placed.pickup };
   } catch (err) {
     if (err instanceof FetchError && err.status === 404) return null;

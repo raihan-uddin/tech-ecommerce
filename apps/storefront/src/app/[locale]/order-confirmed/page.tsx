@@ -9,8 +9,8 @@ import { currentCustomer } from "../../../lib/account.ts";
 import { storedAddressText } from "../../../lib/addresses.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { addressLine, getBusinessSettings, type Weekday } from "../../../lib/data/settings.ts";
-import { getPlacedOrder, paidOnline } from "../../../lib/order.ts";
-import { timeline } from "../../../lib/orders.ts";
+import { getPlacedOrder, onlinePayment } from "../../../lib/order.ts";
+import { orderDiscount, timeline } from "../../../lib/orders.ts";
 import { routes } from "../../../lib/routes.ts";
 
 // Order confirmation /order-confirmed (#233, #916; F-20 252:47189, M09 30:15163). The order comes
@@ -66,12 +66,15 @@ export default async function OrderConfirmedPage({ params }: Props) {
   }
 
   const { order, pickup } = placed;
-  const paid = paidOnline(order);
+  const gateway = onlinePayment(order);
+  const paid = !!gateway;
   const a = order.shipping_address;
   const phone = a?.phone ?? "";
   const shipping = order.shipping_total ?? 0;
   // The online-payment fee (issue 494): a totals line, not a product.
   const { fee: payFee, percent: feePercent } = withoutPaymentFee(order.items);
+  // The coupon (issue 917): `item_total` is after it, so the subtotal adds it back.
+  const { discount, coupon } = orderDiscount(order);
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const hours = settings?.opening_hours ?? [];
   const hotline = settings?.hotline;
@@ -115,8 +118,8 @@ export default async function OrderConfirmedPage({ params }: Props) {
           {t("number", { number: String(order.display_id) })}
         </p>
         <p className="max-w-prose text-body-lg text-fg-secondary">
-          {paid
-            ? t("paidText", { amount: formatPrice(order.total) })
+          {gateway
+            ? t("paidText", { amount: formatPrice(order.total), method: t(`gateway.${gateway}`) })
             : pickup
               ? t("showroomPay", { amount: formatPrice(order.total) })
               : t("codPay", { amount: formatPrice(order.total) })}
@@ -225,8 +228,16 @@ export default async function OrderConfirmedPage({ params }: Props) {
           lines={[
             {
               label: t("subtotal"),
-              amount: (order.item_total ?? order.total - shipping - payFee) - payFee,
+              amount: (order.item_total ?? order.total - shipping - payFee) - payFee + discount,
             },
+            ...(discount > 0
+              ? [
+                  {
+                    label: coupon ? t("couponLine", { code: coupon }) : t("discount"),
+                    amount: -discount,
+                  },
+                ]
+              : []),
             shipping
               ? { label: t("delivery"), amount: shipping }
               : {

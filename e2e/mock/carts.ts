@@ -816,6 +816,9 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
         item_total: cart.item_total,
         shipping_total: cart.shipping_total,
         discount_total: cart.discount_total,
+        // The coupon stays on the order (issue 917): Medusa's order-promotion link.
+        item_discount_total: cart.item_discount_total,
+        promotions: cart.promotions,
         total: cart.total,
         payment_collections: [
           {
