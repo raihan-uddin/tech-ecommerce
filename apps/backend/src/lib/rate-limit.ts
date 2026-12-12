@@ -1,4 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
+import { BlockList, isIPv4, isIPv6 } from "node:net";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import Redis from "ioredis";
 
@@ -21,7 +22,31 @@ export type RateLimit = {
    * Default: every request counts.
    */
   countStatuses?: number[];
+  /**
+   * Not counted when the caller is on the private network (security review L2): the storefront
+   * server reads the catalogue over the Docker network for every shopper (cached pages, ISR),
+   * so its one address must not be limited. Public requests always come through Caddy, which
+   * sets the shopper's address from Cloudflare (infra/caddy/Caddyfile), so they never look
+   * private.
+   */
+  skipPrivateNetwork?: boolean;
 };
+
+const PRIVATE = new BlockList();
+PRIVATE.addSubnet("10.0.0.0", 8);
+PRIVATE.addSubnet("172.16.0.0", 12);
+PRIVATE.addSubnet("192.168.0.0", 16);
+PRIVATE.addSubnet("127.0.0.0", 8);
+PRIVATE.addAddress("::1", "ipv6");
+PRIVATE.addSubnet("fc00::", 7, "ipv6");
+
+/** Loopback or private address (IPv4, IPv4-mapped IPv6 or IPv6 unique-local). */
+export function isPrivateIp(ip: string | undefined): boolean {
+  if (!ip) return false;
+  const v4 = ip.replace(/^::ffff:/i, "");
+  if (isIPv4(v4)) return PRIVATE.check(v4, "ipv4");
+  return isIPv6(ip) && PRIVATE.check(ip, "ipv6");
+}
 
 let redis: Redis | null | undefined;
 const memory = new Map<string, { n: number; resetAt: number }>();
@@ -118,6 +143,7 @@ const digest = (v: string) => {
 
 export function rateLimit(opts: RateLimit) {
   return async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+    if (opts.skipPrivateNetwork && isPrivateIp(req.ip)) return next();
     const keys: [string, number][] = [[`rl:${opts.name}:ip:${req.ip ?? "-"}`, opts.perIp]];
     for (const id of opts.identifiers?.(req) ?? []) {
       // Hashed, so no personal data sits in Redis keys.
