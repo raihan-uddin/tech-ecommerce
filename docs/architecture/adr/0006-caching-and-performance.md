@@ -51,6 +51,8 @@ On top of that, for the one page where a stale price hurts most, the revalidate 
 ### 3. Batching (CSV imports and bulk edits)
 The worker collects changed handles for 10 s (Redis set + scheduled flush), then makes **one** revalidate call (all tags) and **one** URL purge (≤ 100 URLs per request, chunked). A 500-row stock CSV touches ≤ 500 products → ≤ 10 URL-purge requests at the edge. To meet "≤ 5 purge calls", bulk operations above 100 products skip the per-URL purge and rely on the 60 s Edge TTL. That is still within the 60 s promise.
 
+**As built (#23, 12 Dec 2026):** the batching is in the backend process that revalidates (the worker, for every bulk path), not in Redis: revalidations are collected for 1 s, and the purge URLs the storefront returns are collected until 3 s pass without a new one (at most 20 s). The URL purge also covers the home page and the product's category pages (EN and `/bn`). A flush that would need more than 5 URL requests, and a settings change, purge the storefront **hostname** in one request instead of skipping the purge (hostname purge is on every plan; 5 a minute on Free). Measured: a 500-row stock count = 1 purge call, a price change = 1 call about 4 s after the save (`apps/backend/integration-tests/http/cloudflare-purge.spec.ts`).
+
 ### 4. What is never cached
 - Prices in the cart and checkout. Medusa recalculates them on every cart change, so a stale PDP can never charge a stale price.
 - Anything personal: cart count, login state, wishlist, "recently viewed", hero personalisation by audience (#328). These load in the browser after the cached HTML, from small uncached endpoints. **Rule: cached HTML must be identical for every visitor of the same URL and locale.** Pages that read cookies are dynamic and bypassed.
