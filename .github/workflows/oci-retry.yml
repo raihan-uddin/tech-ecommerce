@@ -1,0 +1,86 @@
+# Tries to create the free Oracle ARM server (arvex-prod) until Oracle has capacity.
+# Only asks for VM.Standard.A1.Flex inside the Always Free limits. Never upgrades the account.
+# The repo is public, so the run log is public: print only Oracle's short message, never ids or IPs.
+# Secrets: OCI_USER, OCI_FINGERPRINT, OCI_TENANCY, OCI_REGION, OCI_KEY (PEM),
+#          OCI_AD, OCI_SUBNET, OCI_IMAGE, OCI_SSH_PUB.
+# Once the server exists it opens an issue and disables itself.
+name: Oracle server retry
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+  actions: write
+concurrency:
+  group: oci-retry
+  cancel-in-progress: false
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Install the OCI CLI
+        run: pipx install oci-cli >/dev/null
+      - name: Write the OCI config
+        env:
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY: ${{ secrets.OCI_TENANCY }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+          OCI_SSH_PUB: ${{ secrets.OCI_SSH_PUB }}
+        run: |
+          umask 077
+          mkdir -p ~/.oci
+          printf '%s\n' "$OCI_KEY" > ~/.oci/key.pem
+          printf '%s\n' "$OCI_SSH_PUB" > ~/.oci/ssh.pub
+          cat > ~/.oci/config <<EOF
+          [DEFAULT]
+          user=$OCI_USER
+          fingerprint=$OCI_FINGERPRINT
+          tenancy=$OCI_TENANCY
+          region=$OCI_REGION
+          key_file=$HOME/.oci/key.pem
+          EOF
+      - name: Try to create the server
+        id: try
+        env:
+          SUPPRESS_LABEL_WARNING: "True"
+          T: ${{ secrets.OCI_TENANCY }}
+          AD: ${{ secrets.OCI_AD }}
+          SUB: ${{ secrets.OCI_SUBNET }}
+          IMG: ${{ secrets.OCI_IMAGE }}
+        run: |
+          existing=$(oci compute instance list -c "$T" --display-name arvex-prod \
+            --query 'data[?"lifecycle-state"!=`TERMINATED`] | [0].id' --raw-output 2>/dev/null || true)
+          if [ -n "$existing" ] && [ "$existing" != "null" ]; then
+            echo "Server already exists."
+            echo "done=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          for size in "4 24" "2 12" "1 6"; do
+            set -- $size
+            out=$(oci compute instance launch -c "$T" --availability-domain "$AD" --display-name arvex-prod \
+              --shape VM.Standard.A1.Flex --shape-config "{\"ocpus\":$1,\"memoryInGBs\":$2}" \
+              --image-id "$IMG" --subnet-id "$SUB" --assign-public-ip true --boot-volume-size-in-gbs 100 \
+              --ssh-authorized-keys-file ~/.oci/ssh.pub 2>&1 || true)
+            if echo "$out" | grep -q '"lifecycle-state"'; then
+              echo "CREATED with $1 OCPU / $2 GB"
+              echo "done=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            msg=$(echo "$out" | grep -o '"message": "[^"]*' | head -1 | cut -c13-90)
+            echo "$1/$2 -> ${msg:-unknown error}"
+            sleep 15
+          done
+      - name: Report and stop retrying
+        if: steps.try.outputs.done == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Oracle server arvex-prod created" \
+            --body "The retry workflow found or created arvex-prod. Get its IP in the Oracle console (or \`oci compute instance list-vnics\`) and start the first install (infra/README.md). This workflow is now disabled."
+          gh workflow disable "Oracle server retry" --repo "$GITHUB_REPOSITORY"
+      - name: Remove the key
+        if: always()
+        run: rm -rf ~/.oci
