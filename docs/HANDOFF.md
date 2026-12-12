@@ -1,6 +1,28 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 12 Dec 2026. Read this first in any new session. **Start with §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+**Last updated:** 13 Dec 2026. Read this first in any new session. **Start with §0-dec13, then §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+
+## 0-dec13. Hosting attempt and late 12 Dec merges (13 Dec 2026)
+
+**Hosting: owner wants $0, never paid.** Never click Upgrade or Pay As You Go in Oracle, and do not propose paid hosts again unless the owner asks. The Oracle Cloud account exists (Free Tier, home region **ap-mumbai-1**, one availability domain; the home region cannot change and Always Free resources exist only there).
+- **No server yet:** every create of `VM.Standard.A1.Flex` (4/24, 2/12 and 1/6) answers "Out of host capacity" (12–13 Dec).
+- **Made through the OCI CLI (all free):** VCN `arvex-vcn` 10.0.0.0/16, internet gateway `arvex-igw`, default route 0.0.0.0/0 to it, public subnet `arvex-public` 10.0.0.0/24 (default security list: only 22 open from outside). Image: Canonical Ubuntu 24.04 aarch64 2026.11.05.
+- **Automatic retry on the owner's Mac:** `~/oci-retry/retry.sh` (run under `caffeinate -i`, log `~/oci-retry/retry.log`) tries 4/24, then 2/12, then 1/6 every ~3 minutes with a public IP and a 100 GB boot volume, and stops (Mac notification) once an instance named `arvex-prod` exists. It pauses while the Mac sleeps or the lid is closed. Check it: `tail ~/oci-retry/retry.log`, `pgrep -fl retry.sh`. CLI config `~/.oci/config` with an API key made on the Mac; SSH key `~/.ssh/arvex_oci` (user `ubuntu`).
+- **When it exists:** `ssh -i ~/.ssh/arvex_oci ubuntu@<IP>`, then the first install (`infra/README.md`, `docs/runbooks/`). The host is **arm64**: release images are already built for amd64 and arm64.
+- **Free fallbacks told to the owner:** a spare shop PC or laptop with 8 GB+ behind the free Cloudflare Tunnel (works with the planned setup; down when that PC is off). Last resort: split free tiers (Cloudflare for the storefront, Neon/Supabase Postgres, Upstash Redis, Render/Koyeb for Medusa); slow and fragile, because Medusa on 512 MB that sleeps is not fit for a shop. Not allowed: Vercel Hobby (non-commercial only), a second Oracle account. The owner has not answered yet whether a spare PC exists.
+
+**Owner decisions:** hreflang codes are `en` / `bn` (not en-BD / bn-BD), confirmed. The Caddy rule for old `.php`/`.html`/`?query` addresses is approved (#852). Bulk prices get the same below-margin warning as the card price.
+
+**Merged late 12 Dec:**
+- #1161 order pages show the coupon line and the paid gateway (#917).
+- #1163 product count per category in admin, own and with sub-categories (#1160): `GET /admin/categories/product-counts`, needs `catalogue.view`.
+- #1164 coupon line on the invoice PDF and order emails (#1162): EN `Coupon (CODE)`, BN `কুপন (CODE)`, from `item_discount_total` and the first non-automatic promotion code.
+- #1165 + #1168 below-margin warning (#1079, #753): Settings → Business → **Pricing** → minimum margin % (0 = off, default). The card price and each bulk price ask "Save anyway / Go back" when below cost + margin, and show the lowest price that keeps it. Roles without `cost.view` get no warning (it would reveal the cost). **#753 stays open:** the cash price is edited in Medusa's own price editor, which cannot ask before saving; the variant card only shows a warning after.
+- #1166 staff internal notes on the order page (#755): `POST /admin/orders/:id/notes` (text 1–1000), append only, kept in `metadata.staff_notes`, audited as `order.note`, never shown to the customer; core order updates may not write `staff_notes`.
+- #1167 small fixes: product page WhatsApp button with the product in the message (#1071); per-client web manifest (#705, **stays open** for a Lighthouse run and 192/512 icons); Caddy 301 for old addresses with an extension or `?query` (#852), which leaves Google `google….html` verification files alone.
+- Closed after checking they were already built: #1118, #907 (360° view moved to #733, Compare to #192), #699. Epic #872 body updated with ticks and a status section.
+
+**Waiting on the owner (unchanged plus):** a spare PC answer; Cloudflare (R2 with three buckets, Tunnel, Access, DNS API token); an `age` public key; a GHCR `read:packages` token; the email decision; batch 1 approvals; #650 photo packs, payment logos, #863 bKash sandbox, #1101 TMEBD privacy wording.
 
 ## 0-dec12-plan. Arvex launches first: owner decisions and state (12 Dec 2026)
 
@@ -38,7 +60,7 @@
 
 **CI:** the main ruleset requires a check named `e2e (storefront + mock API)`. Since the e2e job became a per-client matrix (#1121), a small `e2e-gate` job keeps that name and passes only if every client's run passed (or e2e was skipped).
 
-**Waiting on the owner:** the Oracle instance IP; Cloudflare R2 (card on file, three buckets), Tunnel, Access, a DNS-scoped API token; an `age` public key for backups; a `read:packages` GHCR token; the email decision; noindex or index for the placeholder info pages; batch 1–2 approvals.
+**Waiting on the owner:** the Oracle instance IP (see §0-dec13: capacity retry running); Cloudflare R2 (card on file, three buckets), Tunnel, Access, a DNS-scoped API token; an `age` public key for backups; a `read:packages` GHCR token; the email decision; noindex or index for the placeholder info pages; batch 1–2 approvals.
 
 ## 0-dec12-371. Security review fixes (issue 371, 12 Dec 2026)
 
