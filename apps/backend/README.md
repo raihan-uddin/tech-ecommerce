@@ -42,6 +42,7 @@ The VAT rate and the fees are then edited in Medusa admin (Settings → Tax Regi
 
 ```sh
 # 1. data engineer's extract (packages/catalogue-import) → data/<id>/.out/catalogue_merged.json
+#    (a client with "catalogueFrom" in its import.json sells another client's catalogue, #113)
 # 2. seed the store first (pnpm seed), then:
 CLIENT=tmebd pnpm --filter @technova/backend import:catalogue dry-run   # plan only, writes nothing in the DB
 CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (file=<path> to override)
@@ -53,7 +54,8 @@ CLIENT=tmebd pnpm --filter @technova/backend import:catalogue           # load (
 - Status: `published` when the file's launch gate says so, otherwise draft; `excluded` rows are skipped. The loader stores the status it set in `metadata.import_status`; a re-import promotes draft → published only while the product's status still equals it, so a status changed by staff is never overridden.
 - Product `metadata` is public (Store API), so it holds storefront keys only (`PUBLIC_METADATA_KEYS`: model_number, mpn, warranty, key_specs, features, unit, sell_by_length, needs_photo, seo_noindex, import_status). The ERP id is `external_id`; ERP name, `needs_check` and research confidence are report columns only. A re-import removes those keys from products imported by an earlier version.
 - Stock is **not** taken from the ERP: every variant gets a level of 0 at the showroom until the go-live count.
-- Report: `data/<id>/.out/import-report-<date>.csv` (git-ignored) with one row per product (create / update / unchanged / skip, ERP name, needs_check, research confidence, notes such as invalid attribute values).
+- On a server there is no checkout and no ERP: copy the merged file in and pass `file=<path>` (`docs/runbooks/catalogue-first-import.md`).
+- Report: `import-report-<date>.csv` next to the merged file (`data/<id>/.out/`, git-ignored) with one row per product (create / update / unchanged / skip, ERP name, needs_check, research confidence, notes such as invalid attribute values).
 - **Photos (#65):** after `media build` + `media upload` (packages/catalogue-import), `CLIENT=<id> S3_FILE_URL=<public media URL> pnpm --filter @technova/backend import:images [dry-run] [file=<path>] [base=<url>]` attaches `data/<id>/.out/media-manifest.json` to the products (matched by `external_id`): images in rank order with `metadata.alt`, the smallest JPEG as `thumbnail`, and `metadata.needs_photo: false`. Idempotent. Images under `<media URL>/products/` are the loader's and are replaced when the photo changes; a product with **any other image or thumbnail (staff upload) is left alone** and listed as `kept`. **Noindex:** when the loader sets `seo_noindex` it writes the reasons to `metadata.seo_noindex_auto` (`no_photo`, `unchecked_copy`); re-imports refresh them only while that key exists. `import:images` clears the flag when `no_photo` was the only reason (otherwise keeps `["unchecked_copy"]`). Any staff save of `seo_noindex` through `POST /admin/products/:id` deletes `seo_noindex_auto`, so staff own the flag from then on. **Copy approval:** `"copyApproved": true` in `clients/<id>/import/import.json` (the owner approved the researched copy) stops `import:catalogue` adding `unchecked_copy` to a product that has a description and removes it on re-import (only while `seo_noindex_auto` exists, so a staff-saved flag is kept); `no_photo` stays until a photo is attached.
 
 ## Tests

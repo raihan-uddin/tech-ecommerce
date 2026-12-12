@@ -81,5 +81,5 @@ export default async function importCatalogueScript({ container, args }: ExecArg
     `import-report-${new Date().toISOString().slice(0, 10)}${dryRun ? "-dry-run" : ""}.csv`,
   );
   writeFileSync(report, reportCsv(result.rows));
-  logger.info(`Report: ${path.relative(repoRoot, report)}`);
+  logger.info(`Report: ${report}`);
 }
