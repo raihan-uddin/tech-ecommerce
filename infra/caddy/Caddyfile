@@ -84,6 +84,31 @@ http://{$DOMAIN}:8080 {
 	handle @not_public {
 		respond 404
 	}
+	# Old-site URLs with a file extension (/something.html, /product.php?id=7; #852, from #261):
+	# one 301 to the same path without it, query string kept, and the app's Redirects list
+	# (src/proxy.ts) decides from there; a path nobody listed is a normal 404. /index.* goes to the
+	# root (or the folder). Only legacy page extensions: no file the shop serves ends in them.
+	@legacy_index path_regexp legacy_index (?i)^(.*)/index\.(?:html?|php|aspx?)$
+	handle @legacy_index {
+		redir {re.legacy_index.1}/ 301
+	}
+	@legacy_ext_query {
+		path_regexp legacy_ext (?i)^(/.+?)\.(?:html?|php|aspx?)$
+		not path_regexp ^/google[0-9a-f]+\.html$
+		expression `{query} != ""`
+	}
+	handle @legacy_ext_query {
+		redir {re.legacy_ext.1}?{query} 301
+	}
+	# Search Console's HTML-file verification (google<hex>.html) is left alone, in case DNS TXT
+	# verification (docs/seo-research.md) is ever swapped for it.
+	@legacy_ext {
+		path_regexp legacy_ext (?i)^(/.+?)\.(?:html?|php|aspx?)$
+		not path_regexp ^/google[0-9a-f]+\.html$
+	}
+	handle @legacy_ext {
+		redir {re.legacy_ext.1} 301
+	}
 	# Maintenance page (#268, docs/runbooks/maintenance.md): MAINTENANCE=on in the env file, then
 	# `up -d caddy`. The shop hosts answer 503 with a static page; api., admin. and cms. keep
 	# working, so staff can still use the admin.

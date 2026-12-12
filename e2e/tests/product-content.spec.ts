@@ -99,6 +99,11 @@ for (const l of locales) {
     expect(message).toContain(l.question);
     expect(message).toContain("Imou IPC2114-4MP");
     expect(message).toMatch(new RegExp(`${l.prefix}${FULL}$`));
+    // The floating button carries the same message (issue 1071): name and page link, encoded.
+    const float = page.getByTestId("whatsapp-float");
+    const floatUrl = new URL((await float.getAttribute("href"))!);
+    expect(floatUrl.origin + floatUrl.pathname).toBe("https://wa.me/8801700000000");
+    expect(floatUrl.searchParams.get("text")).toBe(message);
     await expect(help.getByRole("link", { name: l.showroom })).toHaveAttribute(
       "href",
       `${l.prefix}/stores`,

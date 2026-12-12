@@ -41,6 +41,8 @@ import {
   pickupReady,
   safeTrackingHref,
   shipmentBody,
+  STAFF_NOTE_MAX,
+  staffNotes,
   trackingUrlError,
   waitingForCourier,
   withPickupReady,
@@ -201,6 +203,73 @@ function CodCallSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
               onClick={() => save.mutate()}
             >
               {t({ en: "Save call", bn: "কল সেভ করুন" })}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StaffNotesSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
+  const { lang, t } = useLang();
+  const { order } = data;
+  const [text, setText] = useState("");
+  const qc = useQueryClient();
+  const save = useMutation({
+    // The server appends the note with the staff member and time (#755), under a lock per order.
+    mutationFn: () => apiPost(`/admin/orders/${order.id}/notes`, { text: text.trim() }),
+    onSuccess: () => {
+      toast.success(t({ en: "Note saved", bn: "নোট সেভ হয়েছে" }));
+      setText("");
+      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const notes = staffNotes(order.metadata);
+  if (!canEdit && notes.length === 0) return null;
+  return (
+    <div lang={lang} className="flex flex-col gap-y-3 px-6 py-4">
+      <Text weight="plus">{t({ en: "Internal notes", bn: "অভ্যন্তরীণ নোট" })}</Text>
+      <Help
+        en="Only staff see these notes. They cannot be edited or removed."
+        bn="এই নোট শুধু স্টাফরা দেখতে পান। নোট বদলানো বা মোছা যায় না।"
+      />
+      {notes.length > 0 && (
+        <ul className="flex flex-col gap-y-1">
+          {notes.map((n, i) => (
+            <li key={i}>
+              <Text size="xsmall" className="text-ui-fg-subtle">
+                {shortDate(n.at, lang)} · {n.staff_name || n.staff_id || "—"}
+              </Text>
+              <Text size="small" className="whitespace-pre-wrap">
+                {n.text}
+              </Text>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <div className="flex flex-col gap-y-2">
+          <Textarea
+            aria-label={t({ en: "New internal note", bn: "নতুন অভ্যন্তরীণ নোট" })}
+            rows={2}
+            maxLength={STAFF_NOTE_MAX}
+            placeholder={t({
+              en: "Add a note (only staff see this)",
+              bn: "নোট লিখুন (শুধু স্টাফরা দেখতে পাবেন)",
+            })}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="flex justify-end">
+            <Button
+              size="small"
+              disabled={!text.trim()}
+              isLoading={save.isPending}
+              onClick={() => save.mutate()}
+            >
+              {t({ en: "Add note", bn: "নোট যোগ করুন" })}
             </Button>
           </div>
         </div>
@@ -619,7 +688,7 @@ function useHideCoreButtons(labels: string[]) {
 
 /**
  * Order helper (#340, #342, #343 launch parts): the customer's checkout note, COD confirmation
- * call log, manual courier booking and "ready for pickup". Every write goes through server
+ * call log, internal staff notes (#755), manual courier booking and "ready for pickup". Every write goes through server
  * routes, checked by the guard.
  */
 const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
@@ -656,6 +725,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
       {note && <CustomerNoteSection note={note} />}
       {fee.fee > 0 && <PaymentFeeSection fee={fee.fee} percent={fee.percent} />}
       {d && d.cod && <CodCallSection data={d} canEdit={can("orders.edit")} />}
+      {d && <StaffNotesSection data={d} canEdit={can("orders.edit")} />}
       {d &&
         (d.pickup ? (
           <PickupSection data={d} canEdit={can("orders.edit")} />

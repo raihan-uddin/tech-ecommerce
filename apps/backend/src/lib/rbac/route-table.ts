@@ -267,6 +267,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.edit") },
   { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
+  // Internal staff notes (#755): the same key as a COD call note.
+  { methods: ["POST"], path: "/admin/orders/:id/notes", need: key("orders.edit") },
   // Courier API booking (#468, #471): the same key as marking a parcel shipped by hand.
   {
     methods: ["POST"],
