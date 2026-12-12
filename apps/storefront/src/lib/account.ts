@@ -10,7 +10,7 @@ import { toSavedAddress, type SavedAddress } from "./addresses.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "./backend-headers.ts";
 import { medusa } from "./medusa.ts";
 import { toOrderRow, type OrderRow, type Tracking } from "./orders.ts";
-import type { OwnAlert, OwnRequest } from "./own-demand.ts";
+import { ownAlerts, type OwnAlert, type OwnRequest } from "./own-demand.ts";
 import { routes } from "./routes.ts";
 
 const gone = (err: unknown) =>
@@ -91,16 +91,20 @@ export const listAddresses = cache(
   },
 );
 
-/** The customer's own stock alerts, newest first (GET /store/demand/alerts, issue 925). */
-export const listAlerts = cache(async (locale: Locale, path: string): Promise<OwnAlert[]> => {
-  const { alerts } = await signedIn(locale, path, async () =>
-    medusa().client.fetch<{ alerts: OwnAlert[] }>("/store/demand/alerts", {
-      method: "GET",
-      headers: await backendClientHeaders(),
-    }),
-  );
-  return alerts;
-});
+/**
+ * The customer's own stock and price alerts, newest first (GET /store/demand/alerts; issues 925
+ * and 905).
+ */
+export const listAlerts = cache(async (locale: Locale, path: string): Promise<OwnAlert[]> =>
+  ownAlerts(
+    await signedIn(locale, path, async () =>
+      medusa().client.fetch<Parameters<typeof ownAlerts>[0]>("/store/demand/alerts", {
+        method: "GET",
+        headers: await backendClientHeaders(),
+      }),
+    ),
+  ),
+);
 
 /** The customer's own quote and product requests, newest first (GET /store/demand/requests). */
 export async function listRequests(locale: Locale, path: string): Promise<OwnRequest[]> {

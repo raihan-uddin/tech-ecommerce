@@ -2,6 +2,9 @@
 // them (apps/backend src/api/store/demand): GET /store/demand/alerts and /store/demand/requests
 // list only the caller's rows (401 without a session, no contact details), and
 // DELETE /store/demand/alerts/:id cancels the caller's own waiting alert (404 for anything else).
+// Price alerts (issue 905) work the same way: POST /store/demand/price-alerts, listed as
+// `price_alerts` by GET /store/demand/alerts, cancelled with DELETE /store/demand/price-alerts/:id;
+// asking again replaces the waiting alert's price.
 // Rows come from the demand forms (`recordDemand`). Like the backend (issue 1095), a signed-in
 // customer waits once per variant and account, even when a guest waits with the same email; a
 // guest waits once per variant and email (an email that already waits adds nothing).
@@ -13,6 +16,7 @@ type Json = Record<string, unknown>;
 type Row = Json & { id: string; customer: string | null; status: string; created_at: string };
 
 const alerts: Row[] = [];
+const priceAlerts: Row[] = [];
 const requests: Row[] = [];
 let seq = 0;
 
@@ -52,6 +56,28 @@ export function recordDemand(req: IncomingMessage, path: string, body: Json): vo
       notified_at: null,
       product: productOf(body.variant_id),
     });
+  } else if (path === "/store/demand/price-alerts") {
+    const email = String(body.email ?? "").toLowerCase();
+    const waiting = priceAlerts.find(
+      (a) =>
+        a.variant_id === body.variant_id &&
+        a.status === "active" &&
+        (customer ? a.customer === customer : a.email === email),
+    );
+    if (waiting) {
+      waiting.target_amount = body.target_amount;
+      return;
+    }
+    priceAlerts.unshift({
+      ...base,
+      id: `palert_${++seq}`,
+      variant_id: body.variant_id,
+      email,
+      target_amount: body.target_amount,
+      status: "active",
+      notified_at: null,
+      product: productOf(body.variant_id),
+    });
   } else if (path === "/store/demand/requests") {
     requests.unshift({
       ...base,
@@ -70,13 +96,13 @@ export function handleOwnDemand(req: IncomingMessage, res: ServerResponse, url: 
   // ?status=notified|called|…
   const hook = /^\/__mock\/demand\/([^/]+)$/.exec(path);
   if (hook && req.method === "POST") {
-    const row = [...alerts, ...requests].find((r) => r.id === hook[1]);
+    const row = [...alerts, ...priceAlerts, ...requests].find((r) => r.id === hook[1]);
     if (!row) return (json(res, 404, { type: "not_found", message: "not found" }), true);
     row.status = url.searchParams.get("status") ?? row.status;
     if (row.status === "notified") row.notified_at = new Date().toISOString();
     return (json(res, 200, { ok: true }), true);
   }
-  const one = /^\/store\/demand\/alerts\/([^/]+)$/.exec(path);
+  const one = /^\/store\/demand\/(price-)?alerts\/([^/]+)$/.exec(path);
   const list =
     req.method === "GET" && (path === "/store/demand/alerts" || path === "/store/demand/requests");
   if (!list && !(one && req.method === "DELETE")) return false;
@@ -84,16 +110,18 @@ export function handleOwnDemand(req: IncomingMessage, res: ServerResponse, url: 
   const customer = customerFor(req)?.id;
   if (!customer) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
   if (one) {
-    const row = alerts.find(
-      (a) => a.id === one[1] && a.customer === customer && a.status === "active",
+    const row = (one[1] ? priceAlerts : alerts).find(
+      (a) => a.id === one[2] && a.customer === customer && a.status === "active",
     );
     if (!row) return (json(res, 404, { type: "not_found", message: "Alert not found" }), true);
     row.status = "cancelled";
-    return (json(res, 200, { id: row.id, object: "stock_alert", deleted: true }), true);
+    const object = one[1] ? "price_alert" : "stock_alert";
+    return (json(res, 200, { id: row.id, object, deleted: true }), true);
   }
   const mine = (rows: Row[]) => rows.filter((r) => r.customer === customer).map(view);
   if (path === "/store/demand/alerts") {
-    json(res, 200, { alerts: mine(alerts).filter((a) => a.status !== "cancelled") });
+    const shown = (rows: Row[]) => mine(rows).filter((a) => a.status !== "cancelled");
+    json(res, 200, { alerts: shown(alerts), price_alerts: shown(priceAlerts) });
   } else {
     json(res, 200, { requests: mine(requests) });
   }
