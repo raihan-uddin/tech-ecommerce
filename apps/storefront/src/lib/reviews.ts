@@ -1,0 +1,155 @@
+// Product reviews and questions (issue 903), as the backend's store routes return them
+// (apps/backend src/api/store/products/[id]). User text is plain text: it is printed as text,
+// never as HTML, and links in it are never made clickable.
+
+export interface Review {
+  id: string;
+  rating: number;
+  title: string | null;
+  text: string;
+  /** Public name ("Rahim U."); null when the account has no first name. */
+  author: string | null;
+  verified_purchase: boolean;
+  created_at: string;
+  reply: { text: string; at: string | null } | null;
+}
+
+export interface OwnReview extends Review {
+  status: "pending" | "approved" | "rejected";
+}
+
+export interface RatingSummary {
+  /** One decimal; null when there are no approved reviews. */
+  average: number | null;
+  count: number;
+  /** Approved reviews per star, keys "1" to "5". */
+  distribution: Record<string, number>;
+}
+
+export interface Question {
+  id: string;
+  question: string;
+  author: string | null;
+  created_at: string;
+  answer: string;
+  answered_at: string | null;
+}
+
+export interface ReviewPage {
+  reviews: Review[];
+  count: number;
+  summary: RatingSummary;
+}
+
+export interface QuestionPage {
+  questions: Question[];
+  count: number;
+}
+
+/** Reviews and questions shown at first and added by each "Show more". */
+export const PAGE_SIZE = 5;
+
+/** The backend's limits (apps/backend src/lib/reviews.ts). */
+export const REVIEW_LIMITS = {
+  title: 100,
+  textMin: 10,
+  text: 2000,
+  questionMin: 10,
+  question: 500,
+};
+
+export const NO_REVIEWS: ReviewPage = {
+  reviews: [],
+  count: 0,
+  summary: { average: null, count: 0, distribution: {} },
+};
+export const NO_QUESTIONS: QuestionPage = { questions: [], count: 0 };
+
+export const STARS = [5, 4, 3, 2, 1] as const;
+
+/** Width of a star's bar in the distribution: its share of all approved reviews, 0 to 100. */
+export function barPercent(summary: RatingSummary, star: number): number {
+  const n = summary.distribution[String(star)] ?? 0;
+  return summary.count > 0 ? Math.round((n / summary.count) * 100) : 0;
+}
+
+/** First letter of the public name for the avatar; "?" when there is no name. */
+export function initial(author: string | null): string {
+  return [...(author?.trim() ?? "")][0]?.toUpperCase() ?? "?";
+}
+
+export type FieldError = "rating" | "short" | "long";
+type Parsed<T> = { ok: true; body: T } | { ok: false; errors: Record<string, FieldError> };
+
+const text = (form: FormData, key: string) => {
+  const v = form.get(key);
+  return typeof v === "string" ? v.trim() : "";
+};
+
+/** Product ids come from the page; anything else is refused before it reaches a URL. */
+export const isProductId = (id: unknown): id is string =>
+  typeof id === "string" && /^[A-Za-z0-9_]{1,64}$/.test(id);
+
+export interface ReviewBody {
+  rating: number;
+  title?: string;
+  text: string;
+}
+
+export function parseReview(form: FormData): Parsed<ReviewBody> {
+  const errors: Record<string, FieldError> = {};
+  const rating = Number(text(form, "rating"));
+  const title = text(form, "title");
+  const body = text(form, "text");
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) errors.rating = "rating";
+  if (title.length > REVIEW_LIMITS.title) errors.title = "long";
+  if (body.length < REVIEW_LIMITS.textMin) errors.text = "short";
+  else if (body.length > REVIEW_LIMITS.text) errors.text = "long";
+  if (Object.keys(errors).length) return { ok: false, errors };
+  return { ok: true, body: { rating, ...(title ? { title } : {}), text: body } };
+}
+
+export function parseQuestion(form: FormData): Parsed<{ question: string }> {
+  const question = text(form, "question");
+  if (question.length < REVIEW_LIMITS.questionMin)
+    return { ok: false, errors: { question: "short" } };
+  if (question.length > REVIEW_LIMITS.question) return { ok: false, errors: { question: "long" } };
+  return { ok: true, body: { question } };
+}
+
+/**
+ * schema.org `aggregateRating` and `review` for the Product JSON-LD, or nothing when the product
+ * has no approved review (never a rating without reviews behind it).
+ */
+export function reviewJsonLd({ reviews, summary }: ReviewPage): {
+  aggregateRating?: Record<string, unknown>;
+  review?: Record<string, unknown>[];
+} {
+  if (!summary.count || summary.average === null) return {};
+  return {
+    aggregateRating: {
+      "@type": "AggregateRating",
+      ratingValue: summary.average,
+      reviewCount: summary.count,
+      bestRating: 5,
+      worstRating: 1,
+    },
+    ...(reviews.length
+      ? {
+          review: reviews.map((r) => ({
+            "@type": "Review",
+            reviewRating: {
+              "@type": "Rating",
+              ratingValue: r.rating,
+              bestRating: 5,
+              worstRating: 1,
+            },
+            author: { "@type": "Person", name: r.author ?? "Customer" },
+            datePublished: r.created_at.slice(0, 10),
+            ...(r.title ? { name: r.title } : {}),
+            reviewBody: r.text,
+          })),
+        }
+      : {}),
+  };
+}

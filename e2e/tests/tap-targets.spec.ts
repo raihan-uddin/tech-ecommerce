@@ -73,6 +73,10 @@ function boxes(root: Locator): Promise<Box[]> {
       let blocked = false;
       if (box.grown) {
         // The area outside the control only counts where a tap really reaches the control.
+        // That also scrolls a row that scrolls sideways (the product tabs on a phone), so the
+        // row is put back afterwards: every box is measured in the same layout.
+        const rows: [Element, number][] = [];
+        for (let p = target.parentElement; p; p = p.parentElement) rows.push([p, p.scrollLeft]);
         target.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
         box = hitBox(target);
         const [cx, cy] = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
@@ -86,6 +90,8 @@ function boxes(root: Locator): Promise<Box[]> {
           [cx, cy - dy],
           [cx, cy + dy],
         ].some(([x, y]) => !target.contains(document.elementFromPoint(x!, y!)));
+        for (const [p, left] of rows) p.scrollLeft = left;
+        box = hitBox(target);
       }
       const text =
         c.getAttribute("aria-label") ?? (c.textContent?.trim() || c.querySelector("img")?.alt);
