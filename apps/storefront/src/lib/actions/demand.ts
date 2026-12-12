@@ -2,7 +2,12 @@
 
 import { backendClientHeaders } from "../backend-headers.ts";
 import { medusa } from "../medusa.ts";
-import { parseProductRequest, parseStockAlert, type FieldError } from "../demand.ts";
+import {
+  parsePriceAlert,
+  parseProductRequest,
+  parseStockAlert,
+  type FieldError,
+} from "../demand.ts";
 
 // Server actions for Notify me and Request this product, posting to the backend's demand store
 // routes (#685). They always answer 201 {ok: true} (no request number, so nothing can be
@@ -14,6 +19,8 @@ export interface DemandState {
   errors?: Record<string, FieldError>;
   /** Sent request: the number the shopper gave, for "we'll call 01…". */
   phone?: string;
+  /** Sent price alert: the price the shopper asked about. */
+  amount?: number;
 }
 
 /** Bots fill every field; people never see this one. The backend checks it too. */
@@ -40,6 +47,17 @@ export async function notifyMe(_prev: DemandState, form: FormData): Promise<Dema
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
   return (await post("/store/demand/alerts", parsed.body))
     ? { status: "sent" }
+    : { status: "failed" };
+}
+
+/** Price alert from the product page (issue 905). */
+export async function setPriceAlert(_prev: DemandState, form: FormData): Promise<DemandState> {
+  const parsed = parsePriceAlert(form);
+  if (form.get(HONEYPOT))
+    return { status: "sent", amount: parsed.ok ? parsed.body.target_amount : 0 };
+  if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
+  return (await post("/store/demand/price-alerts", parsed.body))
+    ? { status: "sent", amount: parsed.body.target_amount }
     : { status: "failed" };
 }
 

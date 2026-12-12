@@ -83,11 +83,11 @@ test("stock alerts: signed out goes to login and back; a new customer sees the e
 
   const main = page.locator("main");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Stock Alerts");
-  await expect(main.getByRole("heading", { name: "No stock alerts yet" })).toBeVisible();
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Price & Stock Alerts");
+  await expect(main.getByRole("heading", { name: "No alerts yet" })).toBeVisible();
   await expect(main.getByTestId("alert-row")).toHaveCount(0);
-  // Nothing the shop cannot do: no price alerts, no SMS or push switches.
-  await expect(main).not.toContainText(/price drop|SMS|Push/i);
+  // Nothing the shop cannot do: no SMS or push switches (price alerts: price-alerts.spec.ts).
+  await expect(main).not.toContainText(/SMS|Push/i);
   await expect(main.getByRole("checkbox")).toHaveCount(0);
   expect(await axeViolations(page)).toEqual([]);
 });
@@ -203,7 +203,7 @@ test("/bn stock alerts: Bangla labels with Latin digits; signed out goes to logi
   expect(new URL(page.url()).searchParams.get("next")).toBe("/bn/account/alerts");
   await signIn(page, phone, "/bn/account/alerts", true);
   const main = page.locator("main");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("স্টক অ্যালার্ট");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("দাম ও স্টক অ্যালার্ট");
   const rows = main.getByTestId("alert-row");
   await expect(rows).toHaveCount(2);
   await expect(rows.first().getByTestId("alert-status")).toContainText("স্টকে ফিরেছে");

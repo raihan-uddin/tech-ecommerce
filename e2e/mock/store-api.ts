@@ -359,6 +359,7 @@ createServer((req, res) => {
   const demandKeys: Record<string, string[]> = {
     "/store/contact": ["name", "phone", "email", "order_number", "message", "locale", "website"],
     "/store/demand/alerts": ["variant_id", "email", "phone", "locale", "website"],
+    "/store/demand/price-alerts": ["variant_id", "email", "target_amount", "locale", "website"],
     "/store/demand/requests": [
       "variant_id",
       "product_id",

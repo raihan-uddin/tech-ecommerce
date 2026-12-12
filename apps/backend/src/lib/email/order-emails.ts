@@ -3,7 +3,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { withoutPaymentFee } from "../settings/schemas";
 import { readShipment } from "../shipments";
-import type { BACK_IN_STOCK, Locale, OrderEmailData, TemplateId } from "./templates";
+import type { BACK_IN_STOCK, Locale, OrderEmailData, PRICE_DROP, TemplateId } from "./templates";
 
 /**
  * Order emails (#487): builds the template data from an order and queues the email through
@@ -241,6 +241,8 @@ export type EmailRef = {
 
 /** A back-in-stock email (#496) stores the stock alert's id instead of an order's. */
 export type StockAlertRef = { stock_alert_id: string; locale: Locale };
+/** A price-drop email (issue 905) stores the price alert's id. */
+export type PriceAlertRef = { price_alert_id: string; locale: Locale };
 
 export type QueuedEmail = {
   to: string;
@@ -248,7 +250,9 @@ export type QueuedEmail = {
   idempotency_key: string;
   trigger: string;
 } & (
-  { template: TemplateId; ref: EmailRef } | { template: typeof BACK_IN_STOCK; ref: StockAlertRef }
+  | { template: TemplateId; ref: EmailRef }
+  | { template: typeof BACK_IN_STOCK; ref: StockAlertRef }
+  | { template: typeof PRICE_DROP; ref: PriceAlertRef }
 );
 /** Queues one email. Never throws: a failure is stored on the notification and retried later. */
 export async function queueEmail(container: MedusaContainer, email: QueuedEmail) {
@@ -262,7 +266,9 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
       trigger_type: email.trigger,
       ...("order_id" in email.ref
         ? { resource_id: email.ref.order_id, resource_type: "order" }
-        : { resource_id: email.ref.stock_alert_id, resource_type: "stock_alert" }),
+        : "stock_alert_id" in email.ref
+          ? { resource_id: email.ref.stock_alert_id, resource_type: "stock_alert" }
+          : { resource_id: email.ref.price_alert_id, resource_type: "price_alert" }),
     });
   } catch (err) {
     container

@@ -1,7 +1,7 @@
 import type { Context } from "@medusajs/framework/types";
 import { InjectManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
 import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
-import { ProductRequest, StockAlert } from "./models/demand";
+import { PriceAlert, ProductRequest, StockAlert } from "./models/demand";
 
 export type DemandSummary = {
   alerts_active: number;
@@ -11,7 +11,7 @@ export type DemandSummary = {
   created_last_7d: number;
 };
 
-class DemandModuleService extends MedusaService({ StockAlert, ProductRequest }) {
+class DemandModuleService extends MedusaService({ StockAlert, ProductRequest, PriceAlert }) {
   /** Demand board KPIs (#322). */
   @InjectManager()
   async summary(

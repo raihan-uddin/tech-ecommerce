@@ -1,4 +1,4 @@
-import { cx, EmptyState, formatDate } from "@technova/ui";
+import { cx, EmptyState, formatDate, formatPrice } from "@technova/ui";
 import { IconBell, IconTrash } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -11,9 +11,9 @@ import { cancelAlert } from "../../../../lib/actions/account.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { routes } from "../../../../lib/routes.ts";
 
-// Stock alerts /account/alerts (issue 925; F-31 252:52886, phones M24 136:902): the "Notify me"
-// sign-ups the customer made while signed in, with their state, and a way to cancel a waiting one.
-// The shop has stock alerts only, sent by email: Figma's price, launch and package alerts, the
+// Alerts /account/alerts (issues 925 and 905; F-31 252:52886, phones M24 136:902): the "Notify
+// me" and price alert sign-ups the customer made while signed in, with their state, and a way
+// to cancel a waiting one. Both are sent by email: Figma's launch and package alerts, the
 // SMS / Email / Push switches and the "312 others" count have nothing behind them and are left out.
 
 type Props = PageProps<"/[locale]/account/alerts">;
@@ -60,6 +60,7 @@ export default async function AlertsPage({ params, searchParams }: Props) {
           {alerts.map((a) => {
             const name = a.product?.title ?? t("alertGone");
             const waiting = a.status === "active";
+            const price = a.kind === "price";
             return (
               <li
                 key={a.id}
@@ -89,10 +90,14 @@ export default async function AlertsPage({ params, searchParams }: Props) {
                       <span className="text-body font-semibold text-fg-secondary">{name}</span>
                     )}
                     <span className="rounded-badge bg-brand-primary-soft px-2 py-0.75 text-caption font-semibold text-brand-primary-text max-md:hidden">
-                      {t("alertKind")}
+                      {price ? t("priceAlertKind") : t("alertKind")}
                     </span>
                   </p>
-                  <p className="text-caption text-fg-secondary">{t("alertNote")}</p>
+                  <p className="text-caption text-fg-secondary">
+                    {price
+                      ? t("priceAlertNote", { price: formatPrice(a.target_amount ?? 0) })
+                      : t("alertNote")}
+                  </p>
                 </div>
                 <p
                   data-testid="alert-status"
@@ -108,11 +113,17 @@ export default async function AlertsPage({ params, searchParams }: Props) {
                   ) : a.status === "notified" && a.notified_at ? (
                     <>
                       {/* The phone pill (M24) stays one line: the date shows from tablets up. */}
-                      <span className="md:hidden">{t("alertBack")}</span>
+                      <span className="md:hidden">
+                        {price ? t("priceAlertDone") : t("alertBack")}
+                      </span>
                       <span className="max-md:hidden">
-                        {t("alertEmailed", { date: formatDate(a.notified_at, locale) })}
+                        {t(price ? "priceAlertEmailed" : "alertEmailed", {
+                          date: formatDate(a.notified_at, locale),
+                        })}
                       </span>
                     </>
+                  ) : price ? (
+                    t("priceAlertDone")
                   ) : (
                     t("alertBack")
                   )}
@@ -121,6 +132,7 @@ export default async function AlertsPage({ params, searchParams }: Props) {
                   <form action={cancelAlert} className="-m-3 shrink-0">
                     <input type="hidden" name="locale" value={locale} />
                     <input type="hidden" name="id" value={a.id} />
+                    <input type="hidden" name="kind" value={a.kind} />
                     <button
                       type="submit"
                       aria-label={t("alertRemoveFor", { product: name })}

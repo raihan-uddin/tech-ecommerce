@@ -41,6 +41,13 @@ export function ownAlertView(row: AlertRow, products: Map<string, DemandProduct>
   };
 }
 
+export function ownPriceAlertView(
+  row: AlertRow & { target_amount: number },
+  products: Map<string, DemandProduct>,
+) {
+  return { ...ownAlertView(row, products), target_amount: row.target_amount };
+}
+
 export function ownRequestView(row: RequestRow, products: Map<string, DemandProduct>) {
   const { id, product_id, product_text, quantity, status, created_at } = row;
   return {

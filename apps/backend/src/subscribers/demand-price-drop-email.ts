@@ -1,0 +1,32 @@
+import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
+import { queueEmail } from "../lib/email/order-emails";
+import { PRICE_DROP } from "../lib/email/templates";
+import { DEMAND_MODULE } from "../modules/demand";
+import type DemandModuleService from "../modules/demand/service";
+import { PRICE_DROPPED } from "../workflows/demand/price-alerts";
+
+/**
+ * A price alert was handed over for sending (issue 905): queue its price-drop email, the same
+ * way as the back-in-stock email (Brevo provider, one email per alert, retried by
+ * `retry-failed-emails`). The provider settles the alert: `notified` or, after the last retry,
+ * `failed`.
+ */
+export default async function demandPriceDropEmail({
+  event: { data, name },
+  container,
+}: SubscriberArgs<{ id: string }>) {
+  const [alert] = await container
+    .resolve<DemandModuleService>(DEMAND_MODULE)
+    .listPriceAlerts({ id: data.id, status: "sending" }, { take: 1 });
+  if (!alert) return;
+  await queueEmail(container, {
+    to: alert.email,
+    template: PRICE_DROP,
+    ref: { price_alert_id: alert.id, locale: alert.locale === "bn" ? "bn" : "en" },
+    // One email per alert: an alert is handed over once.
+    idempotency_key: `${PRICE_DROP}:${alert.id}`,
+    trigger: name,
+  });
+}
+
+export const config: SubscriberConfig = { event: PRICE_DROPPED };

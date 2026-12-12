@@ -67,6 +67,35 @@ export function parseStockAlert(form: FormData): Parsed<StockAlertBody> {
   };
 }
 
+export interface PriceAlertBody {
+  variant_id: string;
+  email: string;
+  /** Whole taka, below the price shown now. */
+  target_amount: number;
+  locale: DemandLocale;
+}
+
+/**
+ * Price alert (issue 905): an email and a whole-taka price below the price shown now (`price`,
+ * a hidden field). The backend checks the price again against the real one.
+ */
+export function parsePriceAlert(form: FormData): Parsed<PriceAlertBody> {
+  const errors: Record<string, FieldError> = {};
+  const variant = text(form, "variant_id");
+  const email = text(form, "email");
+  const amount = text(form, "target_amount").replace(/[,\s৳]/g, "");
+  const target = /^\d+$/.test(amount) ? Number(amount) : NaN;
+  const price = Number(text(form, "price"));
+  if (!email) errors.email = "required";
+  else if (!EMAIL.test(email)) errors.email = "email";
+  if (!(target >= 1) || !(target < price)) errors.target_amount = "required";
+  if (!variant || Object.keys(errors).length) return { ok: false, errors };
+  return {
+    ok: true,
+    body: { variant_id: variant, email, target_amount: target, locale: localeOf(form) },
+  };
+}
+
 /**
  * Request this product: quantity ≥ 1, name and BD mobile required; email optional. Company and
  * "needed by" have no column in the contract, so they go into the note for staff.

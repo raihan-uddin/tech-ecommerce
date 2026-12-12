@@ -66,13 +66,14 @@ export async function deleteAddress(form: FormData): Promise<void> {
   redirect(localePath(routes.accountAddresses, locale));
 }
 
-/** Cancels one of the customer's own waiting stock alerts (issue 925). */
+/** Cancels one of the customer's own waiting stock or price alerts (issues 925, 905). */
 export async function cancelAlert(form: FormData): Promise<void> {
   const locale = localeOf(form);
   const id = idOf(form);
   try {
     if (id) {
-      await medusa().client.fetch(`/store/demand/alerts/${id}`, {
+      const kind = form.get("kind") === "price" ? "price-alerts" : "alerts";
+      await medusa().client.fetch(`/store/demand/${kind}/${id}`, {
         method: "DELETE",
         headers: await backendClientHeaders(),
       });
