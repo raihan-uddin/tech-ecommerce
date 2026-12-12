@@ -21,6 +21,7 @@ import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { bundleItems } from "../../lib/catalog/bought-together.ts";
 import { atAGlance, hasOurTake, helpContact } from "../../lib/catalog/product-content.ts";
+import { bulkTable } from "../../lib/catalog/quantity-prices.ts";
 import {
   canAddToCart,
   productJsonLd,
@@ -44,6 +45,7 @@ import {
   getProductsByHandles,
   listProducts,
 } from "../../lib/data/products.ts";
+import { getQuantityPrices } from "../../lib/data/quantity-prices.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
 import { demandFlags } from "../../lib/demand.ts";
 import { canPickZone, deliveryFees, zoneFee, type DeliveryZone } from "../../lib/delivery-zone.ts";
@@ -60,6 +62,7 @@ import { NothingSimilar, OutOfStockPanel, RequestProductBox } from "../stock/Dem
 import { QuickAdd } from "../stock/QuickAdd.tsx";
 import { AddToCart } from "./AddToCart.tsx";
 import { BoughtTogether } from "./BoughtTogether.tsx";
+import { BulkPricing } from "./BulkPricing.tsx";
 import { AtAGlance, HelpCard, OurTake, WarrantyCard } from "./ContentCards.tsx";
 import { DeliveryCard } from "./DeliveryCard.tsx";
 import { Gallery, VideoButton } from "./Gallery.tsx";
@@ -183,6 +186,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     { similar, more, records },
     compared,
     boughtWith,
+    quantityPrices,
   ] = await Promise.all([
     getTranslations({ locale, namespace: "pdp" }),
     getTranslations({ locale, namespace: "product" }),
@@ -196,7 +200,10 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     getProductsByHandles(found.product.content.compareHandles),
     // Frequently Bought Together (issue 907): the staff's picks, with price and stock.
     getCardProductsByHandles(found.product.content.boughtWithHandles),
+    // Bulk prices (issue 905): only for a client that sells with them.
+    getQuantityPrices(found.product),
   ]);
+  const bulk = bulkTable(quantityPrices);
   const origin = siteUrl();
   const vat = vatNote(storefront?.tax);
   const trail = categoryTrail(p, tree);
@@ -982,6 +989,30 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   </div>
                 ),
               },
+              ...(bulk
+                ? [
+                    {
+                      id: "bulk-pricing",
+                      label: t("bulkPricing"),
+                      panel: (
+                        <BulkPricing
+                          table={bulk}
+                          // One variant: what a unit is. Several: the variant's option values.
+                          rowLabel={(id) =>
+                            Object.values(p.variants.find((v) => v.id === id)?.options ?? {}).join(
+                              " / ",
+                            ) || (p.perMetre ? tProduct("perMetre") : t("bulkEach"))
+                          }
+                          labels={{
+                            title: t("bulkTitle"),
+                            note: t("bulkNote"),
+                            quantity: p.perMetre ? t("bulkMetres") : t("quantity"),
+                          }}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
               {
                 id: "warranty",
                 label: t("warranty"),

@@ -1,0 +1,166 @@
+import { defineWidgetConfig } from "@medusajs/admin-sdk";
+import type { AdminProductVariant, DetailWidgetProps } from "@medusajs/framework/types";
+import { Button, Container, Input, Label, Text, toast } from "@medusajs/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Help, PageHeader } from "../components/notices";
+import { parseTaka } from "../lib/catalogue";
+import { useLang } from "../lib/i18n";
+import { formatTaka } from "../lib/money";
+import { usePermissions } from "../lib/permissions";
+import { apiGet, apiPost, errorText } from "../lib/sdk";
+
+type Tier = { min_quantity: number; amount: number };
+type QuantityPrices = { enabled: boolean; amount: number | null; tiers: Tier[] };
+type Row = { quantity: string; amount: string };
+
+const MAX_TIERS = 4; // the server allows the same
+
+/** Whole number from 2 up, or undefined. */
+function parseQuantity(text: string): number | undefined {
+  const n = Number(text.trim());
+  return /^\d+$/.test(text.trim()) && n >= 2 ? n : undefined;
+}
+
+/**
+ * Bulk prices for one variant (issue 905): "from 10 units, ৳2,750 each". Saved with
+ * `prices.edit` through POST /admin/variants/:id/quantity-prices, audited, charged by the cart
+ * at once. Shown only for a client with `features.quantityPrices`.
+ */
+const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminProductVariant>) => {
+  const { t } = useLang();
+  const { can } = usePermissions();
+  const qc = useQueryClient();
+  const key = ["variant-quantity-prices", variant.id];
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () =>
+      apiGet<{ quantity_prices: QuantityPrices }>(`/admin/variants/${variant.id}/quantity-prices`),
+    enabled: can("prices.view"),
+  });
+  const saved = q.data?.quantity_prices;
+  const [rows, setRows] = useState<Row[]>([]);
+  useEffect(() => {
+    if (!saved) return;
+    setRows(
+      saved.tiers.map((x) => ({ quantity: String(x.min_quantity), amount: String(x.amount) })),
+    );
+  }, [saved]);
+
+  const tiers = rows.map((r) => ({
+    min_quantity: parseQuantity(r.quantity),
+    amount: parseTaka(r.amount) || undefined,
+  }));
+  const valid = tiers.every((x) => x.min_quantity !== undefined && x.amount !== undefined);
+  const save = useMutation({
+    mutationFn: () =>
+      apiPost<{ quantity_prices: QuantityPrices }>(
+        `/admin/variants/${variant.id}/quantity-prices`,
+        {
+          tiers,
+        },
+      ),
+    onSuccess: (res) => {
+      qc.setQueryData(key, res);
+      toast.success(t({ en: "Saved", bn: "সেভ হয়েছে" }));
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+
+  if (!can("prices.view") || (saved && !saved.enabled)) return null;
+  const canEdit = can("prices.edit");
+  const changed =
+    saved &&
+    JSON.stringify(tiers) !==
+      JSON.stringify(saved.tiers.map((x) => ({ min_quantity: x.min_quantity, amount: x.amount })));
+  const set = (i: number, patch: Partial<Row>) =>
+    setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader title={{ en: "Bulk prices", bn: "পাইকারি দাম" }} level="h2" />
+      {q.isError ? (
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
+      ) : !saved ? null : (
+        <div className="flex flex-col gap-y-3 px-6 py-4">
+          <Text size="small" className="text-ui-fg-subtle">
+            {t({ en: "Normal price (1 unit)", bn: "সাধারণ দাম (1টি)" })}: {formatTaka(saved.amount)}
+          </Text>
+          {rows.map((r, i) => (
+            <div key={i} className="flex items-end gap-x-3">
+              <div className="flex flex-1 flex-col gap-y-1">
+                <Label htmlFor={`bulk_quantity_${i}`}>
+                  {t({ en: "From quantity", bn: "যত পরিমাণ থেকে" })}
+                </Label>
+                <Input
+                  id={`bulk_quantity_${i}`}
+                  inputMode="numeric"
+                  value={r.quantity}
+                  disabled={!canEdit}
+                  onChange={(e) => set(i, { quantity: e.target.value })}
+                />
+              </div>
+              <div className="flex flex-1 flex-col gap-y-1">
+                <Label htmlFor={`bulk_amount_${i}`}>
+                  {t({ en: "Price each (৳)", bn: "প্রতিটির দাম (৳)" })}
+                </Label>
+                <Input
+                  id={`bulk_amount_${i}`}
+                  inputMode="numeric"
+                  value={r.amount}
+                  disabled={!canEdit}
+                  onChange={(e) => set(i, { amount: e.target.value })}
+                />
+              </div>
+              {canEdit && (
+                <Button
+                  size="small"
+                  variant="transparent"
+                  onClick={() => setRows(rows.filter((_, j) => j !== i))}
+                >
+                  {t({ en: "Remove", bn: "বাদ দিন" })}
+                </Button>
+              )}
+            </div>
+          ))}
+          {!valid && (
+            <Text size="xsmall" className="text-ui-fg-error">
+              {t({
+                en: "Quantity: a whole number from 2. Price: whole taka, above 0.",
+                bn: "পরিমাণ: 2 বা তার বেশি পূর্ণ সংখ্যা। দাম: পূর্ণ টাকা, 0-এর বেশি।",
+              })}
+            </Text>
+          )}
+          <Help
+            en="Each row is a lower price per unit from that quantity up, until the next row (from 5: ৳2,800; from 10: ৳2,750). Each price must be lower than the one before it. The cart charges it by itself, and the product page shows a bulk price table. On a variant sold by the metre the quantity is metres."
+            bn="প্রতিটি সারি হলো ওই পরিমাণ থেকে পরের সারি পর্যন্ত প্রতি ইউনিটের কম দাম (5 থেকে: ৳2,800; 10 থেকে: ৳2,750)। প্রতিটি দাম আগেরটির চেয়ে কম হতে হবে। কার্ট নিজে থেকেই এই দাম ধরে, আর পণ্যের পাতায় পাইকারি দামের টেবিল দেখায়। মিটার হিসেবে বিক্রি হওয়া ভ্যারিয়েন্টে পরিমাণ মানে মিটার।"
+          />
+          {canEdit && (
+            <div className="flex justify-between">
+              <Button
+                size="small"
+                variant="secondary"
+                disabled={rows.length >= MAX_TIERS || saved.amount === null}
+                onClick={() => setRows([...rows, { quantity: "", amount: "" }])}
+              >
+                {t({ en: "Add a bulk price", bn: "পাইকারি দাম যোগ করুন" })}
+              </Button>
+              <Button
+                size="small"
+                disabled={!changed || !valid}
+                isLoading={save.isPending}
+                onClick={() => save.mutate()}
+              >
+                {t({ en: "Save", bn: "সেভ করুন" })}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Container>
+  );
+};
+
+export const config = defineWidgetConfig({ zone: "product_variant.details.side.after" });
+
+export default VariantQuantityPricesWidget;

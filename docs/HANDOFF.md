@@ -21,6 +21,15 @@
 
 **Waiting on the owner:** the Oracle instance IP; Cloudflare R2 (card on file, three buckets), Tunnel, Access, a DNS-scoped API token; an `age` public key for backups; a `read:packages` GHCR token; the email decision; noindex or index for the placeholder info pages; batch 1–2 approvals.
 
+## 0-dec12-905. Bulk prices (issue 905, part 1 of 3, 12 Dec 2026)
+
+- **What it is:** Medusa's own quantity prices, so the cart charges the tier by the line's quantity. On for Arvex (`features.quantityPrices`), off for TMEBD. Contract: `docs/architecture/modules-and-apis.md` §1.2c.
+- **Staff steps (after deploy):** Medusa admin → Products → open the product → open the variant → card **Bulk prices** → "Add a bulk price" → From quantity (2 or more) and Price each (whole taka, lower than the normal price) → up to four rows, each cheaper than the one before → Save. Removing every row and saving removes the bulk prices. Needs `prices.edit`; each save is in the Activity log as `price.bulk.update`.
+- **Where they are kept:** a price list named "Bulk pricing" that the first save creates. Staff must leave it active, without dates and without customer groups, and must not delete it (deleting it removes every bulk price). Tiers can also be entered in any price list with Medusa's own quantity pricing; the product page shows those too.
+- **With other prices:** a flash deal and a bulk price never add up; the shopper pays whichever is lower at that quantity. On a cable sold by the metre the quantity is metres. A coupon applies to the bulk price.
+- **Storefront:** a "Bulk Pricing" tab on the product page, only for products that have bulk prices. The price in the buy box stays the single-unit price; the cart shows the bulk price.
+- **Still to do on 905:** price history chart, price alerts (parts 2 and 3).
+
 ## 0-dec12. Arvex info pages and e2e for both clients (issue 818, 12 Dec 2026)
 
 - **Owner, 12 Dec:** Arvex launches first; it sells the same catalogue and installs too (#1120).

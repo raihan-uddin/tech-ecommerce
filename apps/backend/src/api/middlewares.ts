@@ -15,6 +15,7 @@ import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetFlashDealBody } from "./admin/price-lists/[id]/flash-deal/route";
 import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
+import { SetQuantityPricesBody } from "./admin/variants/[id]/quantity-prices/route";
 import { SetSaleUnitBody } from "./admin/variants/[id]/sale-unit/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
@@ -375,6 +376,11 @@ export default defineMiddlewares({
       matcher: "/admin/variants/:id/pricing",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetPriceInfoBody)],
+    },
+    {
+      matcher: "/admin/variants/:id/quantity-prices",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SetQuantityPricesBody)],
     },
     {
       matcher: "/admin/variants/:id/sale-unit",
