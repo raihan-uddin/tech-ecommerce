@@ -36,9 +36,11 @@ const SYSTEM_IMPORT = {
  * (pre-launch refresh, #67; never the price or call-for-price of a variant whose "Sold by" staff
  * have set, issue 840: its price is theirs, e.g. a coil), and a draft is promoted to published only while its status is still
  * the one the loader set (`metadata.import_status`); names, copy, handles and any status staff
- * changed are left alone. Stock is NOT imported from
- * the ERP (untrusted, HANDOFF §5): each variant gets a level of 0 at the showroom until the
- * go-live count (N6). Backorders are always off (no selling on order, HANDOFF §2.6).
+ * changed are left alone. A product whose file entry has no cost (`prices.cost` absent or null: a
+ * shared catalogue, or no cost in the ERP) gets none, and a cost already in the store is kept.
+ * Stock is NOT imported (untrusted, HANDOFF §5; the loader never reads `stock`): a variant
+ * without a showroom level gets one of 0 until the go-live count (N6), and an existing level is
+ * never changed. Backorders are always off (no selling on order, HANDOFF §2.6).
  */
 
 /** The fields of one catalogue_merged.json product that the loader reads. */
@@ -53,7 +55,8 @@ export type ImportProduct = {
   mpn: string | null;
   brand: { name: string; handle: string } | null;
   category: { handle: string; path: string; is_leaf: boolean };
-  prices: { cash: number | null; card: number | null; cost: number | null };
+  /** cost: absent in a shared catalogue's file, null when the ERP has none. Both: cost untouched. */
+  prices: { cash: number | null; card: number | null; cost?: number | null };
   call_for_price: boolean;
   metadata: Record<string, unknown>;
   warranty: number | null;
@@ -711,10 +714,10 @@ export async function importCatalogue(
     const costBy = new Map(costs.map((c) => [c.variant_id, c]));
     const infoBy = new Map(infos.map((i) => [i.variant_id, i]));
 
-    const newCosts = batch.filter((x) => x.p.prices.cost !== null && !costBy.has(x.variantId));
+    const newCosts = batch.filter((x) => x.p.prices.cost != null && !costBy.has(x.variantId));
     const changedCosts = batch.filter((x) => {
       const c = costBy.get(x.variantId);
-      return c && x.p.prices.cost !== null && Number(c.cost_amount) !== Math.round(x.p.prices.cost);
+      return c && x.p.prices.cost != null && Number(c.cost_amount) !== Math.round(x.p.prices.cost);
     });
     if (newCosts.length) {
       await pricing.createVariantCosts(

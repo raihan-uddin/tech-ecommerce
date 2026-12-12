@@ -1,5 +1,6 @@
 {
   "catalogueFrom": "tmebd",
   "outDir": "data/arvex/.out",
-  "report": "data/arvex/.out/REPORT.md"
+  "report": "data/arvex/.out/REPORT.md",
+  "skuPrefix": { "TME-": "ARX-" }
 }

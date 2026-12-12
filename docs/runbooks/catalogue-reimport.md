@@ -7,7 +7,7 @@ Source: `apps/backend/README.md` "Catalogue import", `packages/catalogue-import`
 
 The loader treats the ERP file as the truth for existing products:
 - **cash price**: replaced by the file's price, and **removed** when the file has none (the product then cannot be bought);
-- **cost** and **call for price**: replaced;
+- **cost** and **call for price**: replaced. A product with no cost in the file keeps its cost in the store (a client that sells another client's catalogue has no cost in its file at all, #113);
 - **attribute values (specs)**: written again for every product in the file (step 8 of `apps/backend/src/lib/import-catalogue.ts`). **Unverified** whether a value staff changed survives; assume it does not.
 
 Kept: names, descriptions, handles, a status staff changed, a brand staff changed, staff-uploaded photos, stock levels.

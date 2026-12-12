@@ -3,6 +3,7 @@
 //        [--photo-dir <dir> …]
 // Reads MySQL with SELECT only, inside a READ ONLY transaction. Writes JSON to the client's outDir
 // (git-ignored: it holds prices and cost) and the counts-only report into clients/<id>/import/.
+// A client with `catalogueFrom` gets the other client's catalogue without its cost and stock.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +14,14 @@ import { loadBrands } from "./brand.ts";
 import { loadCategoryConfig, unmappedErpCategories } from "./category.ts";
 import { parseCsv, parseTsv } from "./csv.ts";
 import { liveCashPrices, readErp } from "./erp.ts";
-import { buildSnapshot, ERP_QUERY, excludeParam, type ErpRow, type Snapshot } from "./extract.ts";
+import {
+  buildSnapshot,
+  ERP_QUERY,
+  excludeParam,
+  withoutCostAndStock,
+  type ErpRow,
+  type Snapshot,
+} from "./extract.ts";
 import { mergeCatalogue, NUMBER_ATTRS, TEXT_ATTR_FORMATS, type Research } from "./merge.ts";
 import { layerOverrides, loadOverrides } from "./overrides.ts";
 import { blockedHostsOf, readSources } from "./photos.ts";
@@ -28,6 +36,8 @@ type ImportConfig = {
   metreWholeAmount?: { namePattern: string; below: number };
   codeTypoPattern: string | null;
   skuFallbackPrefix: string;
+  /** Placeholder SKU prefix → this shop's own prefix (a shop selling another shop's catalogue). */
+  skuPrefix?: Record<string, string>;
   publishRequiresPhoto: boolean;
   copyApproved?: boolean;
   rawExport: string;
@@ -106,6 +116,9 @@ async function main() {
       `Unmapped ERP categories (add them to ${relative(repoRoot, importDir)}/category-map.csv):\n  ${unmapped.join("\n  ")}`,
     );
   }
+  // Another client's catalogue comes without that client's cost and stock (owner, 12 Dec 2026):
+  // removed here, before the snapshot or anything made from it is written.
+  if (source.dir !== source.ownDir) snapshot = withoutCostAndStock(snapshot);
   if (!values["from-snapshot"])
     write(snapshotPath, JSON.stringify(snapshot, null, 1) + "\n", dryRun);
 
@@ -135,6 +148,14 @@ async function main() {
       throw new Error(`import.json ${key}: unknown category "${unknownCategory}"`);
   }
 
+  const skuPrefix = cfg.skuPrefix ?? {};
+  if (
+    typeof skuPrefix !== "object" ||
+    Array.isArray(skuPrefix) ||
+    Object.entries(skuPrefix).some(([from, to]) => !from || typeof to !== "string" || !to)
+  )
+    throw new Error('import.json skuPrefix: expected { "<prefix>": "<new prefix>" }');
+
   // #61–#63 merge, categories, handles
   const photos = (values["photo-dir"] ?? cfg.photoDirs).map((dir) => ({
     dir,
@@ -154,6 +175,7 @@ async function main() {
       attributesNotFor: cfg.attributesNotFor ?? {},
       nameTypes: cfg.nameTypes ?? {},
       skuFallbackPrefix: cfg.skuFallbackPrefix,
+      skuPrefix,
       excludeErpCategories: cfg.excludeErpCategories.map((c) => c.trim().toUpperCase()),
       metreName: new RegExp(cfg.metreNamePattern, "i"),
       ...(cfg.metreWholeAmount
@@ -178,6 +200,14 @@ async function main() {
   const handles = new Set(merged.map((m) => m.handle));
   if (handles.size !== merged.length)
     throw new Error("Duplicate handles: this is a bug in assignHandles");
+  // The SKU is the key of the stock count sheet and of the variant in the store.
+  const skuCount = new Map<string, number>();
+  for (const m of merged) skuCount.set(m.sku, (skuCount.get(m.sku) ?? 0) + 1);
+  const duplicateSkus = [...skuCount].filter(([, n]) => n > 1).map(([sku]) => sku);
+  if (duplicateSkus.length > 0)
+    throw new Error(
+      `Duplicate SKUs (fix the ERP code, or the import.json "skuPrefix" that made them): ${duplicateSkus.join(", ")}`,
+    );
 
   write(
     `${cfg.outDir}/catalogue_merged.json`,

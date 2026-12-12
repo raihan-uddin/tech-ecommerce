@@ -218,6 +218,8 @@ export const SELF_AUDITED = [
   "/admin/settings/:key",
   "/admin/demand/alerts/:id",
   "/admin/demand/requests/:id",
+  "/admin/reviews/:id", // review.moderate in its workflow (issue 903)
+  "/admin/questions/:id", // question.answer in its workflow
   "/admin/orders/:id/cod-call",
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking", // courier.book, ids only
   "/admin/staff/invites",

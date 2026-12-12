@@ -5,6 +5,8 @@ import {
 } from "@medusajs/framework/http";
 import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
+import { AnswerQuestionBody } from "./admin/questions/[id]/route";
+import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
 import { CreateRedirectBody } from "./admin/redirects/route";
@@ -52,7 +54,10 @@ import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/cust
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { rateLimit } from "../lib/rate-limit";
+import { adminWriteGuard } from "../lib/admin-write-guard";
+import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
+import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
@@ -160,6 +165,23 @@ function inviteEmailOnly(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
 
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
+
+/**
+ * Reviews and questions (issue 903): signed-in customers only. A cheap per-IP cap on every POST
+ * first, then validation, then a cap per IP and per account on valid ones.
+ */
+const reviewIpGuard = rateLimit({ name: "review-any", windowSec: 600, perIp: 120 });
+const customerOnly = authenticate("customer", ["session", "bearer"]);
+const perCustomer = (name: string, perIdentifier: number) =>
+  rateLimit({
+    name,
+    windowSec: 3600,
+    perIp: 30,
+    perIdentifier,
+    identifiers: (req) => [
+      (req as { auth_context?: { actor_id?: string } }).auth_context?.actor_id,
+    ],
+  });
 
 /**
  * Starting an online payment (#491) calls the gateway, so it is capped per IP and per payment
@@ -275,9 +297,21 @@ const invoiceLimit = (name: string) =>
 
 export default defineMiddlewares({
   routes: [
+    // Writes only from the admin app itself, as JSON (security review 12 Dec, H1, issue 371).
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
     // Bind the staff actor for workflow hooks (issue 852), then audit every successful core write (#294).
-    { matcher: "/admin/*", middlewares: [rbacGuard, bindAuditActor, auditCoreWrites] },
+    {
+      matcher: "/admin/*",
+      middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, auditCoreWrites],
+    },
+    { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
+    // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
+    { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
+    {
+      matcher: "/admin/uploads/presigned-urls",
+      methods: ["POST"],
+      middlewares: [privatePresignedOnly],
+    },
     { matcher: "/rbac/*", middlewares: [blockCoreRbac] },
     // Defence in depth on money and export routes: re-check the key on the exact route (C1).
     {
@@ -477,6 +511,41 @@ export default defineMiddlewares({
       matcher: "/admin/demand/requests/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateRequestBody)],
+    },
+    {
+      matcher: "/admin/reviews/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ModerateReviewBody)],
+    },
+    {
+      matcher: "/admin/questions/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(AnswerQuestionBody)],
+    },
+    {
+      matcher: "/store/products/:id/reviews",
+      methods: ["POST"],
+      middlewares: [
+        reviewIpGuard,
+        customerOnly,
+        validateAndTransformBody(StoreReviewBody),
+        perCustomer("review", 10),
+      ],
+    },
+    {
+      matcher: "/store/products/:id/reviews/mine",
+      methods: ["GET"],
+      middlewares: [customerOnly],
+    },
+    {
+      matcher: "/store/products/:id/questions",
+      methods: ["POST"],
+      middlewares: [
+        reviewIpGuard,
+        customerOnly,
+        validateAndTransformBody(StoreQuestionBody),
+        perCustomer("question", 5),
+      ],
     },
     // Public demand forms (#185, #186): a cheap per-IP cap on every POST (invalid ones too),
     // then no account needed (a signed-in customer is linked), validation, and per-IP and

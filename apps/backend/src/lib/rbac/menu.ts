@@ -28,6 +28,7 @@ export const MENU_PAGES: Record<string, string | string[]> = {
   "/campaigns": "/admin/campaigns",
   "/price-lists": "/admin/price-lists",
   "/demand": "/admin/demand/summary",
+  "/reviews": "/admin/reviews",
   "/settings/store": "/admin/price-preferences",
   "/settings/users": "/admin/users",
   "/settings/business": "/admin/settings/business",
