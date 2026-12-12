@@ -39,6 +39,7 @@ import {
   OTHER_COURIER,
   pendingBooking,
   pickupReady,
+  safeTrackingHref,
   shipmentBody,
   trackingUrlError,
   waitingForCourier,
@@ -369,11 +370,11 @@ function CourierSection({ data, canFulfil }: { data: Loaded; canFulfil: boolean 
             {t({ en: "Shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" })} ·{" "}
             {courierName(f) ?? t({ en: "Courier", bn: "কুরিয়ার" })} · {l.tracking_number}
             {statusText(f)}
-            {l.tracking_url && (
+            {safeTrackingHref(l.tracking_url) && (
               <>
                 {" · "}
                 <a
-                  href={l.tracking_url}
+                  href={safeTrackingHref(l.tracking_url)!}
                   target="_blank"
                   rel="noreferrer"
                   className="text-ui-fg-interactive-hover hover:underline"
