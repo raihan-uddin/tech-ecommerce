@@ -63,7 +63,14 @@
 # (http://storefront:3000), never through this host.
 # When the storefront needs a PUBLIC /api route, allow-list that exact path in @public_api and in
 # apps/storefront/test/public-api-routes.test.ts (which fails for a route missing here).
-http://{$DOMAIN}:8080, http://www.{$DOMAIN}:8080 {
+# www. redirects once to the bare domain (one canonical host for SEO and cookies). The tunnel
+# terminates TLS at Cloudflare, so the redirect target is https.
+http://www.{$DOMAIN}:8080 {
+	import common
+	redir https://{$DOMAIN}{uri} 301
+}
+
+http://{$DOMAIN}:8080 {
 	import common
 	# The storefront's own browser-facing routes: the header cart count, the header search
 	# suggestions and the customer's invoice PDF. Handled before the /api block below (the first matching handle wins).
