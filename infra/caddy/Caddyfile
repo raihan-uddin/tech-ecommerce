@@ -94,12 +94,18 @@ http://{$DOMAIN}:8080 {
 	}
 	@legacy_ext_query {
 		path_regexp legacy_ext (?i)^(/.+?)\.(?:html?|php|aspx?)$
+		not path_regexp ^/google[0-9a-f]+\.html$
 		expression `{query} != ""`
 	}
 	handle @legacy_ext_query {
 		redir {re.legacy_ext.1}?{query} 301
 	}
-	@legacy_ext path_regexp legacy_ext (?i)^(/.+?)\.(?:html?|php|aspx?)$
+	# Search Console's HTML-file verification (google<hex>.html) is left alone, in case DNS TXT
+	# verification (docs/seo-research.md) is ever swapped for it.
+	@legacy_ext {
+		path_regexp legacy_ext (?i)^(/.+?)\.(?:html?|php|aspx?)$
+		not path_regexp ^/google[0-9a-f]+\.html$
+	}
 	handle @legacy_ext {
 		redir {re.legacy_ext.1} 301
 	}
