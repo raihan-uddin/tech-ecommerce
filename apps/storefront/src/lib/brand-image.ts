@@ -13,7 +13,7 @@ export function brandDataUrl(file: string): string {
   return `data:image/svg+xml;base64,${svg.toString("base64")}`;
 }
 
-type Color = "brand-primary-dark" | "surface-card";
+type Color = "brand-primary" | "brand-primary-dark" | "surface-card" | "surface-page";
 
 /** A colour of the client's light theme, from @technova/tokens (never a copied hex). */
 export function themeColor(name: Color): string {

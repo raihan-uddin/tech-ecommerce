@@ -95,6 +95,10 @@ Two layers. **In the backend** (`apps/backend/src/api/middlewares.ts`, per shopp
 - On a paid plan, add a second rule for `/store/carts/` paths containing `/coupon`: 10 requests per minute per IP, block 10 minutes.
 After a change, open the shop and a product page with the browser's network tab: no 429 from `api.`. The shop's own pages are served by the storefront host, which this rule does not cover; the storefront calls the backend over the Docker network, never through Cloudflare.
 
+## 5c. Old URLs with a file extension (#852, from #261)
+
+The old shop's URL shapes are not documented anywhere in the repo (and its live site is not a data source), so the Caddy rule is generic. On the shop host (`DOMAIN`), a path ending in `.html`, `.htm`, `.php`, `.asp` or `.aspx` (any case, any locale prefix) gets **one 301** to the same path without the extension, query string kept: `/about.html` -> `/about`, `/product.php?id=7` -> `/product?id=7`. `/index.<ext>` (and `/bn/index.<ext>`) goes to `/` (`/bn/`). The storefront then decides: if the admin Redirects list (`apps/storefront/src/lib/redirects.ts`, run in `src/proxy.ts`) has a rule for the stripped path, the visitor gets one more 301 to the target; if not, a normal 404. A rule in the list must therefore be written **without** the extension. The list is keyed by path, so a rule cannot match a query string: a shape like `?id=7` needs the old id mapped by hand to a path-only rule, or it ends as a 404. `/api` and `/admin` are refused first; `.xml` (sitemaps) and `.txt` are untouched. Checked with the pinned Caddy image: `caddy validate`, and a throw-away container on a spare local port answering the cases above.
+
 ## 6. Later (post-launch tickets)
 - Audit table owned by a separate DB role; the app role keeps only INSERT and SELECT on `audit_entry` (today the append-only trigger is the guard, and the app role owns the table).
 
