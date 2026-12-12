@@ -134,18 +134,21 @@ export function validateCount(
   };
 }
 
-/** Counted vs ERP: products where the count differs from ERP stock by more than 20% (recount, #80). */
+/**
+ * Counted vs ERP: products where the count differs from ERP stock by more than 20% (recount, #80).
+ * A shared catalogue has no ERP stock (extract.ts `withoutCostAndStock`): nothing is compared.
+ */
 export function bigDifferences(
   result: CountResult,
   products: MergedProduct[],
 ): { sku: string; counted: number; erp: number }[] {
   const byId = new Map(products.map((p) => [p.erp_id, p]));
   return result.levels
-    .filter((l) => l.status === "counted")
-    .map((l) => ({
-      sku: l.sku,
-      counted: l.quantity!,
-      erp: byId.get(l.erp_id)!.stock.erp_clamped,
-    }))
+    .flatMap((l) => {
+      const erp = byId.get(l.erp_id)!.stock?.erp_clamped;
+      return l.status === "counted" && erp !== undefined
+        ? [{ sku: l.sku, counted: l.quantity!, erp }]
+        : [];
+    })
     .filter((d) => Math.abs(d.counted - d.erp) > 0.2 * Math.max(d.counted, d.erp));
 }
