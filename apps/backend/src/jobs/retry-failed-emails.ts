@@ -4,6 +4,7 @@ import { MAX_EMAIL_ATTEMPTS } from "../lib/email/order-emails";
 import { DEMAND_MODULE } from "../modules/demand";
 import type DemandModuleService from "../modules/demand/service";
 import { backInStockWorkflow } from "../workflows/demand/back-in-stock";
+import { priceDropWorkflow } from "../workflows/demand/price-alerts";
 
 /** Failed emails are retried every 10 minutes, at most MAX_EMAIL_ATTEMPTS times, for one day. */
 export { MAX_EMAIL_ATTEMPTS };
@@ -70,9 +71,28 @@ export async function sweepStockAlerts(container: MedusaContainer) {
   if (variant_ids.length) await backInStockWorkflow(container).run({ input: { variant_ids } });
 }
 
+/**
+ * Price alerts (issue 905), the same way: waiting alerts whose price is at or below the target
+ * are handed over again, and one left in `sending` for a day becomes `failed`.
+ */
+export async function sweepPriceAlerts(container: MedusaContainer) {
+  const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+  await demand.updatePriceAlerts({
+    selector: { status: "sending", updated_at: { $lt: new Date(Date.now() - WINDOW_MS) } },
+    data: { status: "failed" },
+  });
+  const waiting = await demand.listPriceAlerts(
+    { status: "active" },
+    { select: ["variant_id"], take: 1000, order: { created_at: "ASC" } },
+  );
+  const variant_ids = [...new Set(waiting.map((a) => a.variant_id))];
+  if (variant_ids.length) await priceDropWorkflow(container).run({ input: { variant_ids } });
+}
+
 export default async function job(container: MedusaContainer) {
   await retryFailedEmails(container);
   await sweepStockAlerts(container);
+  await sweepPriceAlerts(container);
 }
 
 export const config = { name: "retry-failed-emails", schedule: "*/10 * * * *" };

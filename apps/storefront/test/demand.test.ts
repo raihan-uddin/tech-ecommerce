@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseProductRequest, parseStockAlert } from "../src/lib/demand.ts";
+import { parsePriceAlert, parseProductRequest, parseStockAlert } from "../src/lib/demand.ts";
 
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
@@ -81,6 +81,37 @@ describe("parseProductRequest", () => {
     expect(parseProductRequest(form({ ...rest, product_text: "Dahua 32ch NVR" }))).toMatchObject({
       ok: true,
       body: { product_text: "Dahua 32ch NVR" },
+    });
+  });
+});
+
+describe("parsePriceAlert (issue 905: email and a whole price below the price now)", () => {
+  const fields = { variant_id: "v1", email: "a@b.co", price: "2850", locale: "bn" };
+
+  it("accepts a whole amount below the price, with or without the sign and commas", () => {
+    expect(parsePriceAlert(form({ ...fields, target_amount: "৳2,700" }))).toEqual({
+      ok: true,
+      body: { variant_id: "v1", email: "a@b.co", target_amount: 2700, locale: "bn" },
+    });
+  });
+
+  it("refuses an amount that is missing, not whole, zero, or not below the price", () => {
+    for (const target_amount of ["", "abc", "0", "27.5", "2850", "3000"]) {
+      expect(parsePriceAlert(form({ ...fields, target_amount }))).toEqual({
+        ok: false,
+        errors: { target_amount: "required" },
+      });
+    }
+  });
+
+  it("needs a valid email", () => {
+    expect(parsePriceAlert(form({ ...fields, email: "", target_amount: "2700" }))).toEqual({
+      ok: false,
+      errors: { email: "required" },
+    });
+    expect(parsePriceAlert(form({ ...fields, email: "nope", target_amount: "2700" }))).toEqual({
+      ok: false,
+      errors: { email: "email" },
     });
   });
 });
