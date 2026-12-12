@@ -78,6 +78,7 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
               labels={{
                 label: tConsent("label"),
                 text: tConsent("text"),
+                textShort: tConsent("textShort"),
                 privacy: tConsent("privacy"),
                 accept: tConsent("accept"),
                 reject: tConsent("reject"),

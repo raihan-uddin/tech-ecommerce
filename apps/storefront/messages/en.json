@@ -891,6 +891,7 @@
   "consent": {
     "label": "Cookie consent",
     "text": "We use Google Analytics cookies to see how the site is used and to improve it. They are set only if you accept.",
+    "textShort": "Analytics cookies are set only if you accept.",
     "privacy": "Privacy Policy",
     "accept": "Accept",
     "reject": "Reject",
