@@ -14,6 +14,7 @@ import { UpdateCategoryFacetBody } from "./admin/categories/[id]/attributes/rout
 import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route";
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
+import { EraseCustomerBody } from "./admin/customers/[id]/erase/route";
 import { SetCostBody } from "./admin/variants/[id]/cost/route";
 import { SetFlashDealBody } from "./admin/price-lists/[id]/flash-deal/route";
 import { SetPriceInfoBody } from "./admin/variants/[id]/pricing/route";
@@ -390,6 +391,11 @@ export default defineMiddlewares({
       matcher: "/admin/customers/:id",
       methods: ["POST"],
       middlewares: [normaliseCustomerPhoneBody, adminPhonepassPhoneGuard],
+    },
+    {
+      matcher: "/admin/customers/:id/erase",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(EraseCustomerBody)],
     },
     { matcher: "/admin/products/:id", methods: ["POST"], middlewares: [staffOwnsNoindex] },
     {
