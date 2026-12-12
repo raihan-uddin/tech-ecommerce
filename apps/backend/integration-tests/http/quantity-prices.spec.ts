@@ -235,12 +235,17 @@ medusaIntegrationTestRunner({
             },
           } as never,
         ]);
-        const promo = await api.post(
-          `/store/carts/${cart.id}/promotions`,
-          { promo_codes: ["BULK10"] },
+        // Coupons reach a cart only through our rate-limited route (issue 912).
+        const applied = await api.post(
+          `/store/carts/${cart.id}/coupon`,
+          { code: "BULK10" },
           { headers: seed.storeHeaders, ...ok },
         );
-        expect(promo.status).toBe(200);
+        expect(applied.status).toBe(200);
+        const promo = await api.get(`/store/carts/${cart.id}`, {
+          headers: seed.storeHeaders,
+          ...ok,
+        });
         expect(promo.data.cart.items[0].unit_price).toBe(2500);
         expect(promo.data.cart.discount_total).toBe(50 * 2500 * 0.1);
       });
