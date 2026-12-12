@@ -244,7 +244,7 @@ test.describe("banner in the first paint (issue 1098)", () => {
     // Issue 1098: on phones the long text was the largest text block of the first screen.
     for (const path of ["/", "/bn"]) {
       await page.goto(path);
-      await expect(banner(page)).toBeVisible();
+      await expect(page.locator("[data-consent-banner]")).toBeVisible();
       const lcpInBanner = await page.evaluate(
         () =>
           new Promise<boolean>((resolve) => {
