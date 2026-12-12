@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { resolveImport } from "@technova/clients/import-config";
 import { loadAttributeFixes } from "./attribute-fixes.ts";
 import { loadBrands } from "./brand.ts";
 import { loadCategoryConfig, unmappedErpCategories } from "./category.ts";
@@ -14,7 +15,7 @@ import { parseCsv, parseTsv } from "./csv.ts";
 import { liveCashPrices, readErp } from "./erp.ts";
 import { buildSnapshot, ERP_QUERY, excludeParam, type ErpRow, type Snapshot } from "./extract.ts";
 import { mergeCatalogue, NUMBER_ATTRS, TEXT_ATTR_FORMATS, type Research } from "./merge.ts";
-import { loadOverrides } from "./overrides.ts";
+import { layerOverrides, loadOverrides } from "./overrides.ts";
 import { blockedHostsOf, readSources } from "./photos.ts";
 import { renderReport, spotCheckSample, type SpotCheck } from "./report.ts";
 
@@ -68,8 +69,10 @@ async function main() {
   const client = values.client;
   if (!client) throw new Error("Pass --client <id> (or set CLIENT)");
   const dryRun = values["dry-run"];
-  const importDir = `clients/${client}/import`;
-  const cfg = JSON.parse(read(`${importDir}/import.json`)) as ImportConfig;
+  // The catalogue config folder: the client's own, or the one named by `catalogueFrom`.
+  const source = resolveImport(client);
+  const importDir = source.dir;
+  const cfg = source.config as ImportConfig;
   const snapshotPath = `${cfg.outDir}/erp_snapshot.json`;
 
   // Category config first: an unmapped ERP category must fail before anything is written.
@@ -100,31 +103,28 @@ async function main() {
   );
   if (unmapped.length > 0) {
     throw new Error(
-      `Unmapped ERP categories (add them to ${importDir}/category-map.csv):\n  ${unmapped.join("\n  ")}`,
+      `Unmapped ERP categories (add them to ${relative(repoRoot, importDir)}/category-map.csv):\n  ${unmapped.join("\n  ")}`,
     );
   }
   if (!values["from-snapshot"])
     write(snapshotPath, JSON.stringify(snapshot, null, 1) + "\n", dryRun);
 
-  // Product-owner overrides (optional file): fail on any row that cannot be applied exactly.
-  const overridesPath = `${importDir}/overrides.csv`;
-  const overrides = existsSync(abs(overridesPath))
-    ? loadOverrides(
-        parseCsv(read(overridesPath)),
-        categories,
-        new Set(snapshot.products.map((p) => p.erp_id)),
-      )
-    : new Map();
+  // Product-owner overrides (optional files): fail on any row that cannot be applied exactly.
+  // A client selling another client's catalogue adds its own file on top of the shared one.
+  const erpIds = new Set(snapshot.products.map((p) => p.erp_id));
+  const overrides = layerOverrides(
+    [...new Set([importDir, source.ownDir])]
+      .map((dir) => `${dir}/overrides.csv`)
+      .filter((file) => existsSync(file))
+      .map((file) =>
+        loadOverrides(parseCsv(read(file)), categories, erpIds, relative(repoRoot, file)),
+      ),
+  );
 
   // Reviewed attribute corrections (optional file), checked as strictly as the overrides.
   const fixesPath = `${importDir}/attribute-fixes.csv`;
   const attributeFixes = existsSync(abs(fixesPath))
-    ? loadAttributeFixes(
-        parseCsv(read(fixesPath)),
-        NUMBER_ATTRS,
-        new Set(snapshot.products.map((p) => p.erp_id)),
-        TEXT_ATTR_FORMATS,
-      )
+    ? loadAttributeFixes(parseCsv(read(fixesPath)), NUMBER_ATTRS, erpIds, TEXT_ATTR_FORMATS)
     : new Map();
   for (const [key, map] of [
     ["attributesNotFor", cfg.attributesNotFor],

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseCsv } from "../src/csv.ts";
 import { mergeCatalogue, type MergeInputs } from "../src/merge.ts";
-import { loadOverrides, OverrideError } from "../src/overrides.ts";
+import { layerOverrides, loadOverrides, OverrideError } from "../src/overrides.ts";
 import { brands, categories, policy, research, snap } from "./fixtures.ts";
 
 const load = (csv: string, ids = [1, 2]) =>
@@ -39,6 +39,54 @@ describe("loadOverrides", () => {
   ])("rejects %s", (csv, message) => {
     expect(() => load(csv)).toThrow(OverrideError);
     expect(() => load(csv)).toThrow(message);
+  });
+});
+
+describe("a client selling another client's catalogue (issue 113)", () => {
+  const products = [
+    snap({ id: 1 }),
+    snap({ id: 2, code: "DH-X2", erp_category: "NVR" }),
+    snap({ id: 3, code: "DH-X3", erp_category: "NVR" }),
+  ];
+  const shared = load("1,exclude,yes,service line\n2,category,nvr,wrong bucket", [1, 2, 3]);
+
+  it("names the file in the error", () => {
+    const rows = parseCsv("erp_id,field,value,reason\n9,exclude,yes,stale");
+    expect(() =>
+      loadOverrides(rows, categories, new Set([1]), "clients/demo/import/overrides.csv"),
+    ).toThrow(/clients\/demo\/import\/overrides\.csv line 2/);
+  });
+
+  it("the client's own file wins field by field; the shared fields are kept", () => {
+    const own = load(
+      "2,category,ip-camera,sold as a camera here\n2,discontinued,yes,end of life",
+      [2],
+    );
+    expect(layerOverrides([shared, own])).toEqual(
+      new Map([
+        [1, { exclude: true }],
+        [2, { category: "ip-camera", discontinued: true }],
+      ]),
+    );
+    expect(shared.get(2)).toEqual({ category: "nvr" });
+  });
+
+  it("with no file of its own the client gets the same catalogue", () => {
+    expect(run({ products, overrides: layerOverrides([shared]) })).toEqual(
+      run({ products, overrides: shared }),
+    );
+  });
+
+  it("its own excludes are the only difference in the product set", () => {
+    const own = load("3,exclude,yes,not sold by this client", [3]);
+    const theirs = run({ products, overrides: shared });
+    const ours = run({ products, overrides: layerOverrides([shared, own]) });
+    const onSale = (merged: typeof ours) =>
+      merged.filter((m) => m.status !== "excluded").map((m) => m.erp_id);
+    expect(onSale(theirs)).toEqual([2, 3]);
+    expect(onSale(ours)).toEqual([2]);
+    // Everything else about the shared products is untouched.
+    expect(ours.filter((m) => m.erp_id !== 3)).toEqual(theirs.filter((m) => m.erp_id !== 3));
   });
 });
 

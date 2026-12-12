@@ -15,6 +15,7 @@ import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { loadClient } from "@technova/clients";
+import { resolveImport } from "@technova/clients/import-config";
 import type { MergedProduct } from "./merge.ts";
 import {
   blockedHostsOf,
@@ -54,13 +55,14 @@ async function main() {
   const [command] = positionals;
   const client = values.client;
   if (!client) throw new Error("Pass --client <id>");
-  const cfg = JSON.parse(readFileSync(abs(`clients/${client}/import/import.json`), "utf8")) as {
+  const source = resolveImport(client);
+  const cfg = source.config as {
     outDir: string;
     photoDirs: string[];
     neverFetchHosts?: string[];
   };
   const photoDir = abs(values["photo-dir"] ?? cfg.photoDirs[0]!);
-  const sourcesPath = abs(`clients/${client}/import/photo-sources.csv`);
+  const sourcesPath = join(source.dir, "photo-sources.csv");
   const sources = existsSync(sourcesPath) ? readSources(readFileSync(sourcesPath, "utf8")) : [];
   const merged = JSON.parse(readFileSync(abs(`${cfg.outDir}/catalogue_merged.json`), "utf8")) as {
     products: MergedProduct[];

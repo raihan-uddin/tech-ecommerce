@@ -38,6 +38,7 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
    - prints two new Meilisearch keys, both limited to the `products` index: a **search-only** public key (`MEILI_SEARCH_KEY`) and a backend indexing key (`MEILI_ADMIN_KEY`). Put them into the env file and the vault, then run the same deploy again.
    - Then, in the admin, before the shop opens (#800): **Settings → Business & legal** → fill the বাংলা address fields (they start empty, so `/bn` shows the English address until then); **Integrations → Transactional email** → Brevo key and sender, mode **live** on production (until then the order confirmation promises an email that is never sent).
    - Env file values must not contain spaces, quotes, backslashes or `$`; the scripts refuse the file otherwise.
+6. Seed the store and load the catalogue: `docs/runbooks/catalogue-first-import.md` (the merged catalogue file is copied to `/srv/<project>/import/`; the server has no ERP database).
 
 ## 3. Deploy a release
 1. Owner merges to `main`; tag `vX.Y.Z` → `release.yml` pushes the images (watch it finish).

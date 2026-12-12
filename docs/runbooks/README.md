@@ -11,6 +11,7 @@ Short step lists for running one client installation. Design and background: `in
 | [rollback.md](rollback.md) | A release is bad |
 | [maintenance.md](maintenance.md) | Closing the shop for a short time (planned work) |
 | [restore.md](restore.md) | Data is lost or wrong, or for the restore drill |
+| [catalogue-first-import.md](catalogue-first-import.md) | Loading the catalogue into a new installation on a server (first import) |
 | [catalogue-reimport.md](catalogue-reimport.md) | Refreshing prices from the ERP **before** launch |
 | [search-reindex.md](search-reindex.md) | After a deploy or import, or when search shows stale products |
 | [rotate-secrets.md](rotate-secrets.md) | Someone leaves, a secret may have leaked, or once a year |

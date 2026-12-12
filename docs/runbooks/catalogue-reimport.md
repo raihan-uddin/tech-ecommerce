@@ -45,5 +45,5 @@ All commands run from a checkout of the repo, with Homebrew Node (`export PATH=/
 Price and cost changes made by the loader are in the audit log as `source: system` (`price.update`, `cost.update`).
 
 ## Unverified
-- **How the loader reaches the staging or production database.** The commands above read `DATABASE_URL` from the checkout's `.env`; the installation's Postgres is not published on any port. Whether to run from a checkout through an SSH tunnel, or inside the backend container with the file mounted, is **not decided and not tested**. Settle it on staging first.
+- **How the loader reaches the staging or production database.** The commands above read `DATABASE_URL` from the checkout's `.env`; the installation's Postgres is not published on any port. On a server, copy the merged file over and run the loader inside the backend container with `file=<path>`: [catalogue-first-import.md](catalogue-first-import.md) (#113; tried with the built backend against a scratch database, **not yet on a real host**).
 - Photos (`import:images`) and the stock count (`pnpm --filter @technova/catalogue-import run stock …`) are separate steps with their own notes in `apps/backend/README.md` and the CLI headers; they are not part of this runbook.

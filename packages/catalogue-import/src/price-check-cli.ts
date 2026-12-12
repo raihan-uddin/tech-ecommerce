@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { resolveImport } from "@technova/clients/import-config";
 import { liveErpPrices } from "./erp.ts";
 import type { MergedProduct } from "./merge.ts";
 import { priceChanges, summarise } from "./price-check.ts";
@@ -24,9 +25,7 @@ async function main() {
     options: { client: { type: "string", default: process.env.CLIENT } },
   });
   if (!values.client) throw new Error("Pass --client <id>");
-  const cfg = JSON.parse(
-    readFileSync(abs(`clients/${values.client}/import/import.json`), "utf8"),
-  ) as { erpDatabase: string; outDir: string };
+  const cfg = resolveImport(values.client).config as { erpDatabase: string; outDir: string };
   const { extractedAt, products } = JSON.parse(
     readFileSync(abs(`${cfg.outDir}/catalogue_merged.json`), "utf8"),
   ) as { extractedAt: string; products: MergedProduct[] };

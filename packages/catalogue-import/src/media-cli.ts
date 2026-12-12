@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { resolveImport } from "@technova/clients/import-config";
 import sharp from "sharp";
 import { parseCsv } from "./csv.ts";
 import {
@@ -209,7 +210,8 @@ async function main() {
   });
   const client = values.client;
   if (!client) throw new Error("Pass --client <id>");
-  const cfg = JSON.parse(readFileSync(abs(`clients/${client}/import/import.json`), "utf8")) as {
+  const source = resolveImport(client);
+  const cfg = source.config as {
     outDir: string;
   };
   const dryRun = values["dry-run"];
@@ -218,7 +220,7 @@ async function main() {
       readFileSync(abs(`${cfg.outDir}/catalogue_merged.json`), "utf8"),
     ) as { products: MergedProduct[] };
     const cats = new Map(
-      parseCsv(readFileSync(abs(`clients/${client}/import/categories.csv`), "utf8")).map((r) => [
+      parseCsv(readFileSync(join(source.dir, "categories.csv"), "utf8")).map((r) => [
         r.handle!,
         r.name_en!,
       ]),
