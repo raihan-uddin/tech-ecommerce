@@ -9,6 +9,7 @@ import { localePath } from "../i18n/alternates.ts";
 import { toSavedAddress, type SavedAddress } from "./addresses.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "./backend-headers.ts";
 import { medusa } from "./medusa.ts";
+import { ORDER_FIELDS } from "./order.ts";
 import { toOrderRow, type OrderRow, type Tracking } from "./orders.ts";
 import { ownAlerts, type OwnAlert, type OwnRequest } from "./own-demand.ts";
 import { routes } from "./routes.ts";
@@ -141,8 +142,8 @@ export async function getOrderDetail(
         { method: "GET", headers },
       );
       // The store endpoint returns `items.variant.product` (with metadata) by default, which
-      // carries the warranty months; no extra fields are requested.
-      const { order } = await medusa().store.order.retrieve(id, {}, headers);
+      // carries the warranty months; ORDER_FIELDS adds the payments and the coupon.
+      const { order } = await medusa().store.order.retrieve(id, { fields: ORDER_FIELDS }, headers);
       return { order, tracking };
     } catch (err) {
       if (err instanceof FetchError && err.status === 404) notFound();

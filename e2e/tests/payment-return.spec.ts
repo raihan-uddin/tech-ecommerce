@@ -83,6 +83,8 @@ test("a gateway's form POST is forwarded to the return page and its fields are d
 const PROVIDERS = {
   sslcommerz: {
     name: /Card, mobile banking or net banking/,
+    /** How the confirmation names it ("… through SSLCOMMERZ."). */
+    label: "SSLCOMMERZ",
     pages: "https://sandbox.sslcommerz.com/**",
     control: (site: string, label: string, status: string) =>
       `<form method="post" action="${site}/checkout/payment/callback">
@@ -93,6 +95,7 @@ const PROVIDERS = {
   },
   bkash: {
     name: /bKash/,
+    label: "bKash",
     pages: "https://sandbox.payment.bkash.com/**",
     control: (site: string, label: string, status: string) =>
       `<a href="${site}/checkout/payment/return?paymentID=TR0011mock&status=${status}">${label}</a>`,
@@ -210,7 +213,11 @@ for (const provider of Object.keys(PROVIDERS) as Provider[]) {
     await gateway("paid");
     await page.getByText("Pay", { exact: true }).click();
     await expect(page).toHaveURL(/\/order-confirmed$/);
-    await expect(page.getByText("We have received your payment of ৳3,260.")).toBeVisible();
+    await expect(
+      page.getByText(
+        `We have received your payment of ৳3,260 through ${PROVIDERS[provider].label}.`,
+      ),
+    ).toBeVisible();
     await expect(page.getByText("Paid online")).toBeVisible();
     expect(await orders()).toBe(1);
   });
@@ -341,7 +348,9 @@ test("a switched-on gateway: choose it, pay on its page, come back, order is pai
   await gateway("paid");
   await page.getByRole("button", { name: "Check again" }).click();
   await expect(page).toHaveURL(/\/order-confirmed$/);
-  await expect(page.getByText("We have received your payment of ৳3,260.")).toBeVisible();
+  await expect(
+    page.getByText("We have received your payment of ৳3,260 through SSLCOMMERZ."),
+  ).toBeVisible();
   await expect(page.getByText("Paid online")).toBeVisible();
   expect(await orders()).toBe(1);
 

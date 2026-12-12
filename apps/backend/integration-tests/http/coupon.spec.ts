@@ -179,8 +179,9 @@ medusaIntegrationTestRunner({
           { headers: store, ...ok },
         );
         expect([res.status, res.data.type]).toEqual([200, "order"]);
-        return res.data.order as {
+        return { ...res.data.order, order_token: res.data.order_token } as {
           id: string;
+          order_token: string;
           total: number;
           discount_total: number;
           item_total: number;
@@ -249,6 +250,24 @@ medusaIntegrationTestRunner({
           discount_total: 500,
           shipping_total: deliveryFee,
           total: 4500 + deliveryFee,
+        });
+        // The storefront's order pages read it back with these fields (apps/storefront
+        // src/lib/order.ts ORDER_FIELDS, issue 917): the code and what it took off the items.
+        const placed = await api.get(
+          `/store/orders/${order.id}?fields=${encodeURIComponent(
+            "+customer_id,*payment_collections.payments,+item_discount_total,+promotions.code,+promotions.is_automatic",
+          )}`,
+          { headers: { ...store, "x-order-token": order.order_token }, ...ok },
+        );
+        expect([placed.status, placed.data.message]).toEqual([200, undefined]);
+        expect(placed.data.order).toMatchObject({
+          item_total: 4500,
+          item_discount_total: 500,
+          total: 4500 + deliveryFee,
+          promotions: [{ code: "FLAT500", is_automatic: false }],
+          payment_collections: [{ payments: expect.any(Array) }],
+          // The line before the coupon, as the account order page shows it.
+          items: [expect.objectContaining({ original_total: 5000 })],
         });
         // A completed cart takes no coupon.
         expect((await apply(cartId, "SAVE10")).status).toBe(404);
