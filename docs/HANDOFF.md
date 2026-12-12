@@ -19,6 +19,8 @@
 
 **Done 12 Dec:** #1119 admin product facts widget (#297), #1120 Arvex installs, #1121 Arvex info pages + e2e matrix per client (§0-dec12 below), #1122 domain. **`v0.1.0` tagged:** `release.yml` ran for the first time and built backend + `storefront-arvex` + `storefront-tmebd` for amd64 and arm64 to GHCR. Package visibility could not be checked from the lead's token: the owner checks they are Private.
 
+**Admin writes and uploads (security review H1, #371):** every POST/PUT/PATCH/DELETE on `/admin/*` and `/auth/user/*` must come from the admin origin (`ADMIN_CORS`) with a JSON body; `Sec-Fetch-Site: same-site|cross-site` or a foreign `Origin` gets 403, a form or text body 415 (`apps/backend/src/lib/admin-write-guard.ts`). Multipart is allowed only on `/admin/uploads` and `/admin/products/import`: a new admin route that takes a file must be added to `MULTIPART_ROUTES`. `POST /admin/uploads` accepts only JPEG, PNG, WebP, AVIF and GIF, checked by their bytes (no SVG, HEIC or PDF); presigned upload URLs are private only. **Owner step per client zone:** the two Cloudflare response-header rules for `media.` in `infra/README.md` §5.
+
 **CI:** the main ruleset requires a check named `e2e (storefront + mock API)`. Since the e2e job became a per-client matrix (#1121), a small `e2e-gate` job keeps that name and passes only if every client's run passed (or e2e was skipped).
 
 **Waiting on the owner:** the Oracle instance IP; Cloudflare R2 (card on file, three buckets), Tunnel, Access, a DNS-scoped API token; an `age` public key for backups; a `read:packages` GHCR token; the email decision; noindex or index for the placeholder info pages; batch 1–2 approvals.
