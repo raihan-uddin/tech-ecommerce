@@ -24,12 +24,15 @@ import {
  * (docs/runbooks/catalogue-first-import.md). `copyApproved: true` in import.json (the owner
  * approved the researched copy) drops the `unchecked_copy` noindex reason, also on re-import.
  * `ownCopy: true` (a shop with its own approved text, clients/<id>/import/copy.csv): only that
- * text counts, and a published product without it stays noindex (`unapproved_copy`).
+ * text counts, and a published product without it stays noindex (`unapproved_copy`), as does
+ * one whose staff-edited text is kept instead of the approved text. `force-copy` replaces staff
+ * text with the file's (report note `copy replaced staff text`).
  */
 export default async function importCatalogueScript({ container, args }: ExecArgs) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   const client = await loadClient();
   const dryRun = args.includes("dry-run");
+  const forceCopy = args.includes("force-copy");
   const fileArg = args.find((a) => a.startsWith("file="))?.slice("file=".length);
 
   const { root: repoRoot, dir: importDir, config } = await loadImportSource(client.id);
@@ -63,7 +66,7 @@ export default async function importCatalogueScript({ container, args }: ExecArg
   const result = await importCatalogue(
     container,
     { categories, products, facets, filterPages: await loadFilterPages(client.id) },
-    { dryRun, copyApproved: cfg.copyApproved === true, ownCopy: cfg.ownCopy === true },
+    { dryRun, forceCopy, copyApproved: cfg.copyApproved === true, ownCopy: cfg.ownCopy === true },
   );
   const { counts } = result;
   logger.info(

@@ -640,7 +640,7 @@ medusaIntegrationTestRunner({
           .updateProducts((await read("2")).id, { description: "Staff text." });
 
         // The owner approves both: 1 gets the own copy and is indexable; 2 keeps the staff text
-        // but is indexable too (the approval is about the product, not the words on it).
+        // and stays noindex, as its page does not show the approved words.
         const result = await importCatalogue(
           container,
           { categories, products: [own(1), own(2)] },
@@ -657,7 +657,22 @@ medusaIntegrationTestRunner({
         expect(result.rows.find((r) => r.erp_id === 1)!.notes).toContain("copy refreshed");
         const two = await read("2");
         expect(two).toMatchObject({ title: "Test camera 2", description: "Staff text." });
+        expect(two.metadata).toMatchObject({
+          seo_noindex: true,
+          seo_noindex_auto: ["unapproved_copy"],
+        });
         expect(result.rows.find((r) => r.erp_id === 2)!.notes).toContain("kept: staff copy");
+
+        // The owner's call: force-copy puts the approved text on 2, which then is indexable.
+        const forced = await importCatalogue(
+          container,
+          { categories, products: [own(2)] },
+          { ...rule, forceCopy: true },
+        );
+        expect(forced.rows[0]!.notes).toContain("copy replaced staff text");
+        const twoAfter = await read("2");
+        expect(twoAfter.description).toBe("Own text.");
+        expect(twoAfter.metadata).not.toHaveProperty("seo_noindex");
 
         // A corrected approval reaches 1 again; a re-run with the same file changes nothing.
         await importCatalogue(container, { categories, products: [own(1, "Fixed text.")] }, rule);

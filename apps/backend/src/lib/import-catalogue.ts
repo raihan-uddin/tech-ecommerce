@@ -271,10 +271,12 @@ export async function importCatalogue(
     facets?: CategoryFacet[];
     filterPages?: ClientFilterPage[];
   },
-  options: { dryRun?: boolean; now?: Date } & CopyRule = {},
+  options: { dryRun?: boolean; now?: Date; forceCopy?: boolean } & CopyRule = {},
 ): Promise<ImportResult> {
   const dryRun = options.dryRun ?? false;
   const now = options.now ?? new Date();
+  // Replace text staff edited with the file's (owner's call, e.g. approved copy must show).
+  const forceCopy = options.forceCopy ?? false;
   const copyRule: CopyRule = {
     copyApproved: options.copyApproved ?? false,
     ownCopy: options.ownCopy ?? false,
@@ -644,6 +646,36 @@ export async function importCatalogue(
         };
         if (stale.length) notes.push(`removed metadata: ${stale.join(" ")}`);
       }
+      // Copy refresh: the file's name and text, while the product still has the text the loader
+      // last wrote. No `import_copy` (staff saved the product's metadata, or it was created
+      // before this refresh existed) or a different text (staff edited it): left alone, unless
+      // the run is told to replace it (`forceCopy`).
+      const next = fileCopy(p);
+      const nextHash = copyHash(next);
+      const currentHash = copyHash({
+        title: current.title,
+        description: current.description,
+        key_specs: metadata.key_specs,
+        features: metadata.features,
+      });
+      let showsFileCopy = currentHash === nextHash;
+      if (!showsFileCopy) {
+        const loaderText = metadata.import_copy === currentHash;
+        if (loaderText || forceCopy) {
+          productUpdate.title = next.title;
+          productUpdate.description = next.description ?? null;
+          productUpdate.metadata = {
+            ...productUpdate.metadata,
+            key_specs: next.key_specs,
+            features: next.features,
+            import_copy: nextHash,
+          };
+          showsFileCopy = true;
+          notes.push(loaderText ? "copy refreshed" : "copy replaced staff text");
+        } else notes.push("kept: staff copy");
+      } else if (metadata.import_copy !== nextHash) {
+        productUpdate.metadata = { ...productUpdate.metadata, import_copy: nextHash };
+      }
       // The loader's noindex: refreshed only while `seo_noindex_auto` is present (staff own it
       // after any save of `seo_noindex`, which deletes that key).
       if ("seo_noindex_auto" in metadata) {
@@ -651,6 +683,10 @@ export async function importCatalogue(
         const reasons = noindexReasons(p, copyRule).filter(
           (r) => r !== "no_photo" || !current.thumbnail,
         );
+        // Own copy: approved means these words. A page showing other text (staff kept theirs)
+        // is not approved copy, so it stays noindex until it shows the approved text.
+        if (copyRule.ownCopy && !showsFileCopy && !reasons.includes("unapproved_copy"))
+          reasons.push("unapproved_copy");
         if (JSON.stringify(reasons) !== JSON.stringify(metadata.seo_noindex_auto)) {
           productUpdate.metadata = {
             ...productUpdate.metadata,
@@ -660,30 +696,6 @@ export async function importCatalogue(
           };
           notes.push(`noindex reasons: ${reasons.join(" ") || "none"}`);
         }
-      }
-      // Copy refresh: the file's name and text, while the product still has the text the loader
-      // last wrote. No `import_copy` (staff saved the product's metadata, or it was created
-      // before this refresh existed) or a different text (staff edited it): left alone.
-      const next = fileCopy(p);
-      const nextHash = copyHash(next);
-      if (metadata.import_copy !== nextHash) {
-        const currentHash = copyHash({
-          title: current.title,
-          description: current.description,
-          key_specs: metadata.key_specs,
-          features: metadata.features,
-        });
-        if (metadata.import_copy === currentHash) {
-          productUpdate.title = next.title;
-          productUpdate.description = next.description ?? null;
-          productUpdate.metadata = {
-            ...productUpdate.metadata,
-            key_specs: next.key_specs,
-            features: next.features,
-            import_copy: nextHash,
-          };
-          notes.push("copy refreshed");
-        } else if (typeof metadata.import_copy === "string") notes.push("kept: staff copy");
       }
       if (!dryRun && Object.keys(productUpdate).length) {
         await updateProductsWorkflow(container).run({
