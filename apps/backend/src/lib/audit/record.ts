@@ -64,7 +64,14 @@ const SECRET_FRAGMENTS = [
   "jwt",
 ];
 
+/**
+ * Medusa ids (`iitem_01J…`), alone or joined by `:` (`<item id>:<location id>`), are map keys, not
+ * field names. A random ULID can contain `pwd` or `jwt`, so such keys are never secret (#1135).
+ */
+const ID_KEY = /^[a-z]+_[0-9A-Z]{26}(:[a-z]+_[0-9A-Z]{26})*$/;
+
 export function isSecretKey(key: string): boolean {
+  if (ID_KEY.test(key)) return false;
   const words = key
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase()
