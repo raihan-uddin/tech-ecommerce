@@ -5,7 +5,7 @@ Source: `infra/caddy/Caddyfile` (shop block), `infra/caddy/maintenance.html`, `i
 Use it for planned work that would otherwise show errors to customers: a restore, a long migration, a catalogue re-import on production. A normal deploy does not need it.
 
 ## What it does
-- The switch is `MAINTENANCE` in `/srv/<project>/.env`. With `MAINTENANCE=on`, Caddy answers every page on the shop hosts (`DOMAIN` and `www.`) itself: status **503**, `Retry-After: 600`, `Cache-Control: no-store`, and a small static page in English and বাংলা. Search engines read 503 as "come back later" and keep the pages they know.
+- The switch is `MAINTENANCE` in `/srv/<project>/.env`. With `MAINTENANCE=on`, Caddy answers every page on the shop host (`DOMAIN`; `www.` redirects to it) itself: status **503**, `Retry-After: 600`, `Cache-Control: no-store`, and a small static page in English and বাংলা. Search engines read 503 as "come back later" and keep the pages they know.
 - The page is a file served by Caddy, so it shows even when the storefront container is stopped.
 - `api.`, `admin.` and `cms.` are **not** closed: staff keep working in the admin, and payment or courier webhooks still arrive.
 - `/admin` and `/api` on the shop host keep answering 404, as always.
