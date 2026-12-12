@@ -145,6 +145,7 @@ export type ProductContent = z.infer<typeof productContentSchema>;
  * number and MPN, warranty in whole months, the key features list, the display-only `key_specs`
  * rows (spec name -> value) and `needs_photo` (true = the shop shows its "no photo yet" picture
  * instead of the product's photo). `warranty: ""` and `key_specs: {}` clear the key.
+ * Also `featured` (issue 1118): true = the product comes first in the home page's "Featured" row.
  */
 export const productDetailsSchema = z
   .strictObject({
@@ -165,6 +166,7 @@ export const productDetailsSchema = z
       })
       .optional(),
     needs_photo: z.boolean().optional(),
+    featured: z.boolean().optional(),
   })
   .refine(someKey, M.some_key);
 export type ProductDetails = z.infer<typeof productDetailsSchema>;

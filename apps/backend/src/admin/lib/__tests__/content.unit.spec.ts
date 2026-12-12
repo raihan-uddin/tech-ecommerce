@@ -231,6 +231,7 @@ describe("product details form (issue 297)", () => {
       features: "Night vision\nIP67",
       key_specs: "Resolution: 4MP\nChannels: 8",
       needs_photo: true,
+      featured: false,
     });
     expect(productDetailsFormFrom(null)).toEqual({
       model_number: "",
@@ -239,6 +240,7 @@ describe("product details form (issue 297)", () => {
       features: "",
       key_specs: "",
       needs_photo: false,
+      featured: false,
     });
     // The value keeps its own colons ("Ratio: 16:9"); a line without a colon has no value.
     expect(specsOf(" Ratio : 16:9 \n\nPoE")).toEqual({ Ratio: "16:9", PoE: "" });
@@ -266,6 +268,11 @@ describe("product details form (issue 297)", () => {
       warranty: "",
       key_specs: {},
     });
+    // The home page's Featured switch (issue 1118): sent only when it is flipped.
+    expect(productDetailsPatch(saved, { ...saved, featured: true })).toEqual({ featured: true });
+    const on = productDetailsFormFrom({ ...metadata, featured: true });
+    expect(on.featured).toBe(true);
+    expect(productDetailsPatch(on, { ...on, featured: false })).toEqual({ featured: false });
   });
 
   it("marks what the server would refuse", () => {

@@ -12,7 +12,7 @@ import { buildMegaMenus, type MegaMenuLabels } from "../src/lib/catalog/mega-men
 import { priceListAnswer } from "../src/lib/catalog/price-list.ts";
 import { productContent } from "../src/lib/catalog/product-content.ts";
 import { toProductDetail } from "../src/lib/catalog/product-detail.ts";
-import { toCardProduct } from "../src/lib/catalog/products.ts";
+import { featured, featuredSubtitle, toCardProduct } from "../src/lib/catalog/products.ts";
 import { seoOverrides } from "../src/lib/seo-metadata.ts";
 
 // One source of truth (issues 309, 304, 303): what the admin routes save is what these readers show.
@@ -238,6 +238,23 @@ describe("product details saved in admin (issue 297)", () => {
       Object.entries(key_specs).map(([label, value]) => ({ label, value })),
     );
     expect(toCardProduct(p)).toMatchObject({ warranty: true, image: "/media/bullet.jpg" });
+  });
+
+  it("the Featured switch puts the product first in the home row (issue 1118)", () => {
+    const card = (id: string, body: unknown) => toCardProduct({ ...record(body), id });
+    // Newest first, as the home page loads them.
+    const list = [
+      card("newest", { model_number: "A" }),
+      card("off", { featured: false }),
+      card("on", { featured: true }),
+    ];
+    const row = featured(list, 2);
+    expect(row.map((p) => p.id)).toEqual(["on", "newest"]);
+    expect(featuredSubtitle(row, undefined, "Hand-picked")).toBe("Hand-picked");
+    // Switched off again: the newest lead, and the row no longer says "hand-picked".
+    const off = featured([list[0]!, list[1]!, card("on", { featured: false })], 2);
+    expect(off.map((p) => p.id)).toEqual(["newest", "off"]);
+    expect(featuredSubtitle(off, undefined, "Hand-picked")).toBeUndefined();
   });
 
   it("the photo flag hides the photo; cleared keys read as not written", () => {
