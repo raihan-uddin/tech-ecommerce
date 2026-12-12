@@ -23,12 +23,15 @@ const ORDER_FIELDS = [
   "subtotal",
   "item_subtotal",
   "shipping_total",
-  "discount_total",
+  "item_discount_total",
   "total",
+  "promotions.code",
+  "promotions.is_automatic",
   "items.product_title",
   "items.variant_title",
   "items.title",
   "items.quantity",
+  "items.subtotal",
   "items.total",
   "items.metadata",
   "shipping_address.first_name",
@@ -49,13 +52,15 @@ type OrderRow = {
   metadata: Record<string, unknown> | null;
   item_subtotal: number;
   shipping_total: number;
-  discount_total?: number | null;
+  item_discount_total?: number | null;
   total: number;
+  promotions?: OrderPromotion[] | null;
   items: {
     product_title?: string | null;
     variant_title?: string | null;
     title: string;
     quantity: number;
+    subtotal?: number | null;
     total: number;
     metadata?: Record<string, unknown> | null;
   }[];
@@ -63,6 +68,24 @@ type OrderRow = {
   shipping_methods?: { shipping_option_id?: string | null }[];
   payment_collections?: { payment_sessions?: { provider_id: string }[] }[];
 };
+
+type OrderPromotion = { code?: string | null; is_automatic?: boolean | null };
+
+/**
+ * The coupon on an order (issues 912, 1162), read like the storefront's order pages
+ * (apps/storefront src/lib/orders.ts `orderDiscount`): what promotions took off the items
+ * (`item_discount_total`; a delivery discount is already in `shipping_total`) and the code the
+ * shopper typed, if any. Lines and subtotal are shown before it, so the lines add up to the total.
+ */
+export function orderCoupon(o: {
+  item_discount_total?: number | null;
+  promotions?: OrderPromotion[] | null;
+}): { discount: number; coupon: string | null } {
+  return {
+    discount: Number(o.item_discount_total ?? 0),
+    coupon: o.promotions?.find((p) => p.code && !p.is_automatic)?.code ?? null,
+  };
+}
 
 /** Store name (Medusa store, editable in admin) and storefront URL (server env). */
 type AddressText = Partial<
@@ -175,6 +198,7 @@ export async function buildOrderEmailData(
   const { items, fee, percent } = withoutPaymentFee(
     order.items.map((i) => ({ ...i, total: Number(i.total) })),
   );
+  const { discount, coupon } = orderCoupon(order);
   return {
     locale,
     store: await storeInfo(container, locale),
@@ -199,12 +223,14 @@ export async function buildOrderEmailData(
           .filter(Boolean)
           .join(" · "),
         quantity: Number(i.quantity),
-        total: Number(i.total),
+        // Before the coupon, like the subtotal: the coupon is its own line.
+        total: Number(i.subtotal ?? i.total),
       })),
       subtotal: Number(order.item_subtotal) - fee,
       shipping_total: Number(order.shipping_total),
       payment_fee: fee > 0 ? { amount: fee, percent } : null,
-      discount: Number(order.discount_total ?? 0),
+      discount,
+      coupon,
       total: Number(order.total),
       address:
         fulfilment === "delivery"

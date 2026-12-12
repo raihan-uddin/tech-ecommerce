@@ -34,6 +34,7 @@ const T = {
     total: "Total",
     subtotal: "Subtotal",
     discount: "Discount",
+    coupon: (code: string) => `Coupon (${code})`,
     deliveryCharge: "Delivery charge",
     paymentFee: (pct: number) => `Payment fee (${pct}%)`,
     vat: (pct: number) => `VAT (${pct}%)`,
@@ -61,6 +62,7 @@ const T = {
     total: "মোট",
     subtotal: "সাবটোটাল",
     discount: "ছাড়",
+    coupon: (code: string) => `কুপন (${code})`,
     deliveryCharge: "ডেলিভারি চার্জ",
     paymentFee: (pct: number) => `পেমেন্ট ফি (${pct}%)`,
     vat: (pct: number) => `ভ্যাট (${pct}%)`,
@@ -147,6 +149,29 @@ const LEGAL_LABEL: Record<LegalId, (t: (typeof T)[Locale]) => string> = {
   bin: () => "BIN",
   dbid: () => "DBID",
 };
+
+/**
+ * The totals lines under the items: [label, amount, bold]. Items before the coupon, the coupon
+ * (issue 1162), delivery, the payment fee, VAT only when the shop charges it, then the total.
+ * Exported for tests.
+ */
+export function invoiceTotals(inv: InvoiceData, locale: Locale): [string, number, boolean][] {
+  const t = T[locale];
+  const totals: [string, number, boolean][] = [[t.subtotal, inv.subtotal, false]];
+  if (inv.discount > 0) {
+    totals.push([inv.coupon ? t.coupon(inv.coupon) : t.discount, -inv.discount, false]);
+  }
+  totals.push([t.deliveryCharge, inv.shipping, false]);
+  if (inv.payment_fee) {
+    totals.push([t.paymentFee(inv.payment_fee.percent), inv.payment_fee.amount, false]);
+  }
+  if (inv.vat) {
+    const label = inv.vat.included ? t.vatIncluded : t.vat;
+    totals.push([label(inv.vat.rate_pct), inv.vat.amount, false]);
+  }
+  totals.push([t.total, inv.total, true]);
+  return totals;
+}
 
 function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {
   const t = T[locale];
@@ -241,18 +266,7 @@ function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {
     ),
   );
 
-  // Totals. The VAT line exists only when the shop charges VAT (inv.vat).
-  const totals: [string, number, boolean][] = [[t.subtotal, inv.subtotal, false]];
-  if (inv.discount > 0) totals.push([t.discount, -inv.discount, false]);
-  totals.push([t.deliveryCharge, inv.shipping, false]);
-  if (inv.payment_fee) {
-    totals.push([t.paymentFee(inv.payment_fee.percent), inv.payment_fee.amount, false]);
-  }
-  if (inv.vat) {
-    const label = inv.vat.included ? t.vatIncluded : t.vat;
-    totals.push([label(inv.vat.rate_pct), inv.vat.amount, false]);
-  }
-  totals.push([t.total, inv.total, true]);
+  const totals = invoiceTotals(inv, locale);
   if (y > doc.page.height - MARGIN - 30 - totals.length * 16) {
     doc.addPage();
     y = MARGIN;

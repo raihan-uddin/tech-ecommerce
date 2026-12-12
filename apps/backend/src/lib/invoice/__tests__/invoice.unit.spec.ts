@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { invoiceOf, sellerOf, type BusinessSetting, type InvoiceOrder } from "../data";
-import { NOT_SET, renderInvoices, runs } from "../pdf";
+import { invoiceTotals, NOT_SET, renderInvoices, runs } from "../pdf";
 
 const business: BusinessSetting = {
   trading_name: { en: "Example Shop", bn: "উদাহরণ শপ" },
@@ -22,7 +22,6 @@ const order: InvoiceOrder = {
   email: "buyer@example.com",
   customer_id: "cus_1",
   item_subtotal: 25000,
-  discount_total: 0,
   shipping_total: 60,
   tax_total: 0,
   total: 25060,
@@ -147,6 +146,71 @@ describe("invoice data", () => {
     for (const locale of ["en", "bn"] as const) {
       expect((await renderInvoices([inv], locale)).subarray(0, 5).toString()).toBe("%PDF-");
     }
+  });
+
+  /** The amounts of the lines above the total add up to it. */
+  const addsUp = (lines: [string, number, boolean][]) =>
+    lines.slice(0, -1).reduce((sum, [, amount]) => sum + amount, 0) === lines.at(-1)![1];
+
+  it("without a coupon: no coupon line, and the lines add up to the total", () => {
+    const inv = invoiceOf(order, "delivery", business, null, "en");
+    expect([inv.discount, inv.coupon]).toEqual([0, null]);
+    expect(invoiceTotals(inv, "en")).toEqual([
+      ["Subtotal", 25000, false],
+      ["Delivery charge", 60, false],
+      ["Total", 25060, true],
+    ]);
+    expect(addsUp(invoiceTotals(inv, "en"))).toBe(true);
+  });
+
+  it("with a coupon: items before it, then Coupon (CODE), delivery, fee and total (issue 1162)", async () => {
+    const line = order.items![0]!;
+    const couponed: InvoiceOrder = {
+      ...order,
+      item_subtotal: 25502,
+      item_discount_total: 2500,
+      total: 23062,
+      promotions: [{ code: "SAVE10", is_automatic: false }],
+      items: [
+        // Medusa's line `total` is after the coupon; `subtotal` is before it.
+        { ...line, subtotal: 25000, total: 22500 },
+        {
+          id: "ordli_2",
+          title: "Payment fee",
+          quantity: 1,
+          unit_price: 502,
+          total: 502,
+          metadata: { payment_fee: { code: "bkash", percent: 2 } },
+        },
+      ],
+    };
+    const inv = invoiceOf(couponed, "delivery", business, null, "en");
+    expect(inv.items.map((i) => i.total)).toEqual([25000]);
+    expect(inv.items.reduce((sum, i) => sum + i.total, 0)).toBe(inv.subtotal);
+    expect(invoiceTotals(inv, "en")).toEqual([
+      ["Subtotal", 25000, false],
+      ["Coupon (SAVE10)", -2500, false],
+      ["Delivery charge", 60, false],
+      ["Payment fee (2%)", 502, false],
+      ["Total", 23062, true],
+    ]);
+    expect(addsUp(invoiceTotals(inv, "en"))).toBe(true);
+    expect(invoiceTotals(inv, "bn")[1]).toEqual(["কুপন (SAVE10)", -2500, false]);
+    for (const locale of ["en", "bn"] as const) {
+      expect((await renderInvoices([inv], locale)).subarray(0, 5).toString()).toBe("%PDF-");
+    }
+
+    // A promotion without a typed code (automatic) is a plain Discount line.
+    const automatic = invoiceOf(
+      { ...couponed, promotions: [{ code: "AUTO", is_automatic: true }] },
+      "delivery",
+      business,
+      null,
+      "bn",
+    );
+    expect(automatic.coupon).toBeNull();
+    expect(invoiceTotals(automatic, "en")[1]).toEqual(["Discount", -2500, false]);
+    expect(invoiceTotals(automatic, "bn")[1]).toEqual(["ছাড়", -2500, false]);
   });
 });
 
