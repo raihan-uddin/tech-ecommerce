@@ -288,9 +288,12 @@ medusaIntegrationTestRunner({
         });
         const page2 = await api.get(`${reviewsUrl()}?limit=2&offset=2`, { headers: store });
         expect(page2.data.reviews.map((r: { author: string }) => r.author)).toEqual(["Buyer 0"]);
-        // Another product has none.
-        const other = await api.get("/store/products/prod_other/reviews", { headers: store });
-        expect(other.data).toMatchObject({ reviews: [], count: 0, summary: { count: 0 } });
+        // A product that is not published (or does not exist) lists nothing: 404 (#371 L6).
+        const other = await api.get("/store/products/prod_other/reviews", {
+          headers: store,
+          ...ok,
+        });
+        expect(other.status).toBe(404);
       });
 
       it("store: a signed-in customer asks; the question shows once staff answered it", async () => {
