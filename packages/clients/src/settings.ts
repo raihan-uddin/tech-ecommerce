@@ -121,6 +121,11 @@ export const stockSettingsSchema = z.strictObject({
   in_stock_min: z.number().int().min(1).max(1000),
 });
 
+export const pricingSettingsSchema = z.strictObject({
+  /** A price below cost plus this percent warns staff before saving (#753). 0 = warn below cost. */
+  min_margin_pct: z.number().int().min(0).max(99),
+});
+
 export const demandSettingsSchema = z.strictObject({
   notify_me: z.boolean(),
   product_requests: z.boolean(),
@@ -328,6 +333,7 @@ export function defaultTheme(client: Client): ThemeSettings {
 export const SETTINGS_SCHEMAS = {
   business: businessSettingsSchema,
   stock: stockSettingsSchema,
+  pricing: pricingSettingsSchema,
   demand: demandSettingsSchema,
   checkout: checkoutSettingsSchema,
   tax: taxSettingsSchema,
@@ -401,6 +407,7 @@ export function defaultSettings(client: Client): ShopSettings {
       highlights: [],
     },
     stock: { in_stock_min: 4 },
+    pricing: { min_margin_pct: 0 },
     demand: { notify_me: true, product_requests: true },
     checkout: {
       cod_confirm_note: {

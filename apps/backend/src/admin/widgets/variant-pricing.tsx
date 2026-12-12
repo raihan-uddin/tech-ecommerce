@@ -1,12 +1,13 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProductVariant, DetailWidgetProps } from "@medusajs/framework/types";
-import { Button, Container, Input, Label, Switch, Text, toast } from "@medusajs/ui";
+import { Button, Container, Input, Label, Switch, Text, toast, usePrompt } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
 import { parseTaka } from "../lib/catalogue";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
+import { belowMinMargin, lowestAllowedPrice } from "../lib/pricing-guard";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
@@ -18,6 +19,7 @@ type Pricing = {
   price_updated_at: string | null;
   cost_amount?: number | null; // present only for roles with cost.view (server decides)
   margin_pct?: number | null;
+  min_margin_pct?: number; // same rule: only with cost.view (#753)
 };
 
 function Row({ label, children }: { label: Pair; children: React.ReactNode }) {
@@ -41,6 +43,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
   const { t } = useLang();
   const { can } = usePermissions();
   const qc = useQueryClient();
+  const prompt = usePrompt();
   const key = ["variant-pricing", variant.id];
   const q = useQuery({
     queryKey: key,
@@ -89,6 +92,29 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
   const costParsed = parseTaka(cost);
   const infoChanged = p && (cardParsed !== p.card_amount || cfp !== p.call_for_price);
   const showCost = p && "cost_amount" in p;
+  // Margin guard (#753): needs the cost, so roles without `cost.view` get no warning at all (a
+  // warning would tell them the price is near cost). The server decides: no cost, no guard.
+  const guardOn = !!p && typeof p.cost_amount === "number" && p.min_margin_pct !== undefined;
+  const lowest = guardOn ? lowestAllowedPrice(p.cost_amount as number, p.min_margin_pct) : 0;
+  const cardTooLow = guardOn && !cfp && belowMinMargin(cardParsed, p.cost_amount, p.min_margin_pct);
+  const cashTooLow = guardOn && belowMinMargin(p.amount, p.cost_amount, p.min_margin_pct);
+  const lowText = (): Pair => ({
+    en: `Below cost plus the minimum margin (${p?.min_margin_pct}%). The lowest price that keeps it is ${formatTaka(lowest)}.`,
+    bn: `কেনা দাম ও ন্যূনতম মার্জিনের (${p?.min_margin_pct}%) নিচে। এর মধ্যে থাকা সর্বনিম্ন দাম ${formatTaka(lowest)}।`,
+  });
+  // A warning, not a block: staff confirm and the save goes ahead.
+  const confirmSaveInfo = async () => {
+    if (cardTooLow) {
+      const ok = await prompt({
+        title: t({ en: "Card price is too low", bn: "কার্ডে দাম খুব কম" }),
+        description: t(lowText()),
+        confirmText: t({ en: "Save anyway", bn: "তবুও সেভ করুন" }),
+        cancelText: t({ en: "Go back", bn: "ফিরে যান" }),
+      });
+      if (!ok) return;
+    }
+    saveInfo.mutate();
+  };
 
   return (
     <Container className="divide-y p-0">
@@ -114,6 +140,11 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
                   value={card}
                   onChange={(e) => setCard(e.target.value)}
                 />
+                {cardTooLow && (
+                  <Text size="xsmall" className="text-ui-fg-error">
+                    {t(lowText())}
+                  </Text>
+                )}
                 {cardParsed === undefined && (
                   <Text size="xsmall" className="text-ui-fg-error">
                     {t({ en: "Whole taka only", bn: "শুধু পূর্ণ টাকা লিখুন" })}
@@ -137,7 +168,7 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
                   size="small"
                   disabled={!infoChanged || cardParsed === undefined}
                   isLoading={saveInfo.isPending}
-                  onClick={() => saveInfo.mutate()}
+                  onClick={() => void confirmSaveInfo()}
                 >
                   {t({ en: "Save price info", bn: "দামের তথ্য সেভ করুন" })}
                 </Button>
@@ -186,6 +217,12 @@ const VariantPricingWidget = ({ data: variant }: DetailWidgetProps<AdminProductV
               <Row label={{ en: "Margin", bn: "মার্জিন" }}>
                 <Text size="small">{p.margin_pct === null ? "—" : `${p.margin_pct}%`}</Text>
               </Row>
+              {cashTooLow && (
+                <Text size="xsmall" className="text-ui-fg-error">
+                  {t({ en: "Cash price: ", bn: "ক্যাশে দাম: " })}
+                  {t(lowText())}
+                </Text>
+              )}
               <Help
                 en="Only roles allowed to see cost price see this part."
                 bn="কেনা দাম দেখার অনুমতি আছে এমন রোল শুধু এই অংশ দেখতে পায়।"

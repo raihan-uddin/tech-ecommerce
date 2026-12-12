@@ -37,6 +37,9 @@ import {
   freeOverValue,
   STOCK_DEFAULT,
   stockErrors,
+  pricingErrors,
+  PRICING_DEFAULT,
+  type PricingSettings,
   taxErrors,
   thresholdHelp,
   TIME_ERROR,
@@ -891,6 +894,95 @@ function DeliverySection({ canEdit }: { canEdit: boolean }) {
 }
 
 /**
+ * Margin guard (#753): the lowest margin a cash or card price may have before the price widget
+ * warns. 0 = warn only below cost. A warning, not a block.
+ */
+function PricingSection({ canEdit }: { canEdit: boolean }) {
+  const { t } = useLang();
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["settings", "pricing"],
+    queryFn: () => apiGet<{ value: PricingSettings | null }>("/admin/settings/pricing"),
+  });
+  const saved = q.data?.value ?? PRICING_DEFAULT;
+  const [value, setValue] = useState<PricingSettings>(PRICING_DEFAULT);
+  useEffect(() => {
+    if (q.data) setValue(q.data.value ?? PRICING_DEFAULT);
+  }, [q.data]);
+  useUnsaved("pricing", !!q.data && !same(value, saved));
+  const errors = pricingErrors(value);
+  const save = useMutation({
+    mutationFn: () => apiPost("/admin/settings/pricing", { value }),
+    onSuccess: () => {
+      toast.success(t({ en: "Pricing setting saved", bn: "দামের সেটিং সেভ হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["settings", "pricing"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const pct = value.min_margin_pct;
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "Minimum margin", bn: "ন্যূনতম মার্জিন" }}
+        help={{
+          en: "When staff set a cash or card price below cost plus this margin, the price box warns them before saving. They can still save. Only roles that can see cost price see the warning.",
+          bn: "কেনা দামের সঙ্গে এই মার্জিন যোগ করলে যে দাম হয় তার নিচে ক্যাশে বা কার্ডে দাম দিলে সেভ করার আগে সতর্কবার্তা দেখানো হয়। তবুও সেভ করা যায়। কেনা দাম দেখার অনুমতি আছে এমন রোল শুধু সতর্কবার্তা দেখে।",
+        }}
+        langSwitch={false}
+        level="h2"
+      />
+      {q.isError ? (
+        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
+      ) : (
+        <div className="flex flex-col gap-y-3 px-6 py-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="flex flex-col gap-y-1">
+              <Label htmlFor="min_margin_pct">
+                {t({ en: "Minimum margin (%)", bn: "ন্যূনতম মার্জিন (%)" })}
+              </Label>
+              <Input
+                id="min_margin_pct"
+                type="number"
+                min={0}
+                max={99}
+                step={1}
+                className="w-32"
+                value={Number.isFinite(pct) ? String(pct) : ""}
+                disabled={!canEdit}
+                aria-invalid={!!errors.min_margin_pct}
+                onChange={(e) =>
+                  setValue({ min_margin_pct: e.target.value === "" ? NaN : Number(e.target.value) })
+                }
+              />
+            </div>
+            {canEdit && (
+              <Button
+                size="small"
+                disabled={Object.keys(errors).length > 0 || same(value, saved)}
+                isLoading={save.isPending}
+                onClick={() => save.mutate()}
+              >
+                {t({ en: "Save", bn: "সেভ করুন" })}
+              </Button>
+            )}
+          </div>
+          {errors.min_margin_pct ? (
+            <Text size="xsmall" className="text-ui-fg-error">
+              {t(errors.min_margin_pct)}
+            </Text>
+          ) : (
+            <Help
+              en="Margin = (price − cost) / price. 0 means warn only when the price is below cost."
+              bn="মার্জিন = (দাম − কেনা দাম) / দাম। 0 মানে শুধু কেনা দামের নিচে গেলে সতর্কবার্তা।"
+            />
+          )}
+        </div>
+      )}
+    </Container>
+  );
+}
+
+/**
  * Stock and out-of-stock settings (#314, #323): the low-stock threshold (`stock`) and the two
  * customer forms on out-of-stock products (`demand`). Each has its own Save; both are audited
  * and reach the website at once.
@@ -1381,6 +1473,11 @@ const BusinessSettingsPage = () => {
       key: "stock",
       label: { en: "Stock", bn: "স্টক" },
       content: settingsView && <StockSection canEdit={access.edit} />,
+    },
+    {
+      key: "pricing",
+      label: { en: "Pricing", bn: "দাম" },
+      content: settingsView && <PricingSection canEdit={access.edit} />,
     },
     { key: "tax", label: { en: "VAT", bn: "ভ্যাট" }, content: access.tax && <TaxSection /> },
     {
