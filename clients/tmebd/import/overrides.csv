@@ -61,3 +61,9 @@ erp_id,field,value,reason
 1006,name,Panasonic KX-TS101MX Telephone,Issue 765: the name says what the product is: Research: corded telephone (KX-TS series); type word added
 1019,name,Panasonic KX-T7705MX Telephone,Issue 765: the name says what the product is: Research: KX-T7705 is a telephone; type word added
 1582,name,Panasonic KX-T7705SX Telephone,Issue 765: the name says what the product is: Research: KX-T7705 is a telephone; type word added
+67,exclude,yes,"ERP service line ""PABX MACHINE WITH SERVICE CHARGE"", not a product"
+70,exclude,yes,"ERP placeholder ""CAMERA"" (TME-0090), not a product"
+676,exclude,yes,"ERP quotation line: a bundle of installation sundries (plugs, screws, cable ties, tape), not a product"
+677,exclude,yes,"ERP service line: rack dismantling, not a product"
+678,exclude,yes,"ERP labour line: cabling and installation for 98 nodes, not a product"
+1426,exclude,yes,"ERP service line ""SOFTWARE AND CENTRALIZATION"", not a product"

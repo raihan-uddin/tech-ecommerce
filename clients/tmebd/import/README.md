@@ -14,6 +14,10 @@ Reviewable config for the one-time ERP import (#57: #60–#63), read by `package
 | `overrides.csv`       | Product-owner decisions per ERP id: exclude, discontinued, call for price, category, name, model number (no prices)                                                                                                                                                                                      | #73        |
 | `REPORT.md`           | Generated data-quality report (counts and ERP ids only)                                                                                                                                                                                                                                                  | #60–#63    |
 
+## Shared catalogue (#113)
+
+Another client can sell this catalogue: its `clients/<id>/import/import.json` names this folder's client in `catalogueFrom` and sets its own `outDir` and `report`. Every file in the table above is then read from here for both shops, and that client's own optional `overrides.csv` is laid over this one (`clients/arvex/import/README.md`, `packages/clients/src/import-config.ts`). So a row in this folder decides for every shop that sells the catalogue: keep shop-only decisions out of it.
+
 ## Run
 
 ```sh
@@ -126,6 +130,8 @@ The category icons are loaded by the backend loader (`import:catalogue`) into ca
 | `model_number`   | the corrected MPN                 | Model number, handle, and the ERP name (where it repeats the ERP code). **The SKU keeps the ERP code** so the count sheet matches.                                                                                                                                                  |
 
 The import stops on a row it cannot apply exactly: an unknown field, a category that is not a leaf, a field given twice, a missing reason, or an ERP id that is no longer in the extract.
+
+Applied on 12 Dec 2026 (owner, #113): exclude six ERP rows that are service or labour lines and placeholders, not products: 67 (PABX machine with service charge), 677 (rack dismantling), 678 (cabling and installation labour for 98 nodes), 1426 ("Software and centralization"), 676 (a bundle of installation sundries from a quotation) and 70 (placeholder "CAMERA"). Published at launch goes from 1,168 to 1,162.
 
 Applied on 3 Dec 2026 (lead): exclude 71 (ERP placeholder "ACCESSORIES"); discontinued 24 and 1497 (research); categories 658 and 1497 → NVR, 962 → HD analog camera, 1651 → UPS & power; model codes 1503 (`IPC` prefix), 1317 (`CAB-LC3100B-CCA-IN`), 986 (`KX-T7786MX`) and 16 of the 18 letter-O-for-zero typos. Left for TMEBD to check on the box: **1140** (`DS-2CE76DOT` has no suffix; research reads it as `DS-2CE76D0T-EXLPF`) and **1513** (`DS-2CE10FOT-LFS` is probably `DS-2CE10DF0T-LFS`, the same camera as 1686).
 
