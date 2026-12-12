@@ -315,6 +315,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/categories/:id/attributes",
     need: key("catalogue.edit"),
   },
+  // Product count per category (issue 1160): catalogue data, read only.
+  { methods: ["GET"], path: "/admin/categories/product-counts", need: key("catalogue.view") },
   // Page content in metadata (issues 303, 304, 309), checked with the storefront's read rules.
   // Product notes and SEO text are product content. A category page's text is live at once, so
   // it needs the right to publish (Content & SEO) or to edit the catalogue; a Writer cannot.
