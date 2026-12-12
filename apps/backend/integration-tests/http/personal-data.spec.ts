@@ -141,9 +141,9 @@ medusaIntegrationTestRunner({
           );
           expect(erase.status).toBe(403);
         }
-        expect(
-          (await api.get(`/admin/customers/${customerId}/personal-data`, ok)).status,
-        ).toBe(401);
+        expect((await api.get(`/admin/customers/${customerId}/personal-data`, ok)).status).toBe(
+          401,
+        );
 
         const owner = await staffUser(container, "owner");
         for (const body of [{}, { confirm: "erase" }, { confirm: "ERASE", also: 1 }]) {
@@ -228,10 +228,14 @@ medusaIntegrationTestRunner({
         expect(await audit("customer.erase")).toHaveLength(0);
         expect((await login()).status).toBe(200);
 
-        const cancelled = await api.post(`/admin/orders/${orderId}/cancel`, {}, {
-          headers: owner.headers,
-          ...ok,
-        });
+        const cancelled = await api.post(
+          `/admin/orders/${orderId}/cancel`,
+          {},
+          {
+            headers: owner.headers,
+            ...ok,
+          },
+        );
         expect(cancelled.status).toBe(200);
 
         const done = await erase();
