@@ -18,6 +18,22 @@ Findings in unmerged PRs are marked **[PR #n]**, so they can be fixed before mer
 
 **Launch blockers for Arvex:** H1 (code fix) and H2 (owner decision, then a small fix).
 
+### Status per finding (updated 12 Dec 2026)
+
+| Finding | Severity | Status |
+| ------- | -------- | ------ |
+| H1 any file type uploaded; cross-site admin writes | High | Fixed in PR #1143 (admin write guard, image-only uploads) |
+| H2 TMEBD cost and stock in Arvex's import | High | Fixed in PR #1142 (a shared catalogue carries no cost or stock; `ARX-` SKUs) |
+| M1 two coupons on one cart | Medium | Fixed in PR #1146: per-cart lock (`coupon:<cart id>`) around read, check and apply (and remove); concurrency test |
+| M2 no export or erasure of personal data | Medium | Fixed in PR #1147: Owner-only, audited "Export customer data" (JSON) and "Erase customer" (API + admin card); runbook `docs/runbooks/personal-data-requests.md`. **Open:** mention public review names in the privacy pages before the reviews storefront (#1134) goes live |
+| L1 tracking URL in the admin | Low | Fixed in PR #1146: the widget links only http(s) URLs. Core `POST /admin/fulfillments` and `/admin/fulfillments/:id/shipment` already refuse other schemes in Medusa 2.23 (`safeHttpUrl`); a test now pins both |
+| L2 no rate limits on heavier public reads | Low | Fixed in PR #1146: per IP, bulk prices, price history and filter pages 120 a minute, cart creation 60 in 10 minutes; the storefront's own calls over the private network are not counted. Cloudflare rule documented in `infra/README.md` §5b (**open:** to be set in the dashboard) |
+| L3 `GET /store/orders/:id` open to anyone with the id | Low | Fixed in PR #1146: the order's signed-in customer, or the `order_token` handed out at checkout (kept in the httpOnly order cookie) |
+| L4 every image holds every client's folder | Low | Storefront image fixed in PR #1146 (only `clients/$CLIENT`). Backend image **accepted**: one image serves every client, and Arvex's import reads TMEBD's catalogue folder (`catalogueFrom`); `clients/` holds nothing secret |
+| L5 guest price alert sign-up changes an alert | Low | Fixed in PR #1146: a guest sign-up never changes a waiting alert; another price is another alert |
+| L6 reviews of unpublished products | Low | Fixed in PR #1132 |
+| L7 inline source maps in the backend build | Low | Fixed in PR #1146: stripped from the image after `medusa build` (Medusa forces them unless `.map` files are written) |
+
 ---
 
 ## High
