@@ -117,6 +117,8 @@ export default defineConfig({
     { resolve: "./src/modules/pricing-extras" },
     // Notify me and product requests (data-model.md §2.6)
     { resolve: "./src/modules/demand" },
+    // Product reviews and questions (issue 903)
+    { resolve: "./src/modules/reviews" },
     // Staff roles and permissions (data-model.md §2.9); our own, not Medusa Enterprise RBAC.
     { resolve: "./src/modules/staff-rbac" },
     // The role each staff invite grants, given on acceptance (#286).

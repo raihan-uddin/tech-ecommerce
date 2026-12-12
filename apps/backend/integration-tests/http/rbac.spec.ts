@@ -94,6 +94,7 @@ const PROBES: Probe[] = [
   { key: "audit.view", method: "get", path: () => "/admin/audit" },
   { key: "customers.export", method: "post", path: () => "/admin/customers/export", body: {} },
   { key: "demand.view", method: "get", path: () => "/admin/demand/summary" },
+  { key: "reviews.moderate", method: "get", path: () => "/admin/reviews" },
   {
     key: "demand.edit",
     method: "post",
