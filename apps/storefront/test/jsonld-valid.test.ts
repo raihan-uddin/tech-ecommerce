@@ -34,6 +34,38 @@ describe("Product + Offer", () => {
     expect(jsonLdProblems(ld)).toEqual([]);
   });
 
+  it("approved reviews add a valid aggregateRating and review; none add nothing (issue 903)", () => {
+    const p = toProductDetail(record("in"), "en");
+    const reviews = {
+      reviews: [
+        {
+          id: "prev_1",
+          rating: 4,
+          title: null,
+          text: "Works well so far.",
+          author: "Rahim U.",
+          verified_purchase: true,
+          created_at: "2026-11-12T08:00:00.000Z",
+          reply: null,
+        },
+      ],
+      count: 1,
+      summary: { average: 4, count: 1, distribution: { 4: 1 } },
+    };
+    const ld = productJsonLd(p, { ...opts, reviews })!;
+    expect(jsonLdProblems(ld)).toEqual([]);
+    expect(ld).toMatchObject({
+      aggregateRating: { ratingValue: 4, reviewCount: 1 },
+      review: [{ reviewBody: "Works well so far.", author: { name: "Rahim U." } }],
+    });
+    const none = productJsonLd(p, {
+      ...opts,
+      reviews: { reviews: [], count: 0, summary: { average: null, count: 0, distribution: {} } },
+    })!;
+    expect(none).not.toHaveProperty("aggregateRating");
+    expect(none).not.toHaveProperty("review");
+  });
+
   it("the checker catches a Product with no Offer and a bad currency", () => {
     expect(
       jsonLdProblems({ "@context": "https://schema.org", "@type": "Product", name: "X" }),

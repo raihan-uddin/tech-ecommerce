@@ -191,6 +191,7 @@ Built like the stock alerts above, with the same rules: no account needed, a sig
 | Audit     | `review.moderate`, `question.answer` with before/after `{status, reply \| answer}`, written inside the workflow (fail-closed; both routes are in `SELF_AUDITED`) |
 | Revalidation | after each moderation: `product:{handle}` and `listing` |
 | Admin UI  | route `Reviews & questions` (`/app/reviews`): two tabs, waiting first; Approve / Reject / reply, Answer and publish / Reject |
+| Storefront | product page: rating row under the title (only real numbers; nothing for a product with none), tabs `Reviews (n)` and `Questions (n)`, JSON-LD `aggregateRating` + `review` only with approved reviews. Lists are cached under `product:{handle}`; the forms and "Show more" are server actions that carry the shopper's session and IP. User text is printed as text. Mock: `e2e/mock/reviews.ts` |
 
 ### 1.6 `shop_settings` (business details and store rules; renamed from `settings` because Medusa 2.23 core ships `@medusajs/settings`): backend-engineer + admin-engineer · #367, #323, #369
 
