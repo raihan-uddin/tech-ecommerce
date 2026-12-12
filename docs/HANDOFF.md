@@ -26,6 +26,8 @@
 
 **Done 12 Dec:** #1119 admin product facts widget (#297), #1120 Arvex installs, #1121 Arvex info pages + e2e matrix per client (§0-dec12 below), #1122 domain. **`v0.1.0` tagged:** `release.yml` ran for the first time and built backend + `storefront-arvex` + `storefront-tmebd` for amd64 and arm64 to GHCR. Package visibility could not be checked from the lead's token: the owner checks they are Private.
 
+**Production stack checked locally (#110, 12 Dec):** both arm64 images built from the Dockerfiles, `compose.prod.yaml` run on a laptop with `infra/compose.local-check.yaml` (no tunnel, Caddy on 127.0.0.1:18080), the whole first install + Arvex catalogue load + smoke test pass (`infra/README.md` §8). Fixed: the `/apiary` smoke check failed every deploy with the storefront on; the migrate "Knex timeout" = `DATABASE_URL` without `sslmode=disable` (deploy.sh now refuses it); Compose did not pass `SITE_URL` or the private-bucket token. **Tag a new release before the first deploy, and `git pull` the host clone** (deploy.sh runs from it).
+
 **CI:** the main ruleset requires a check named `e2e (storefront + mock API)`. Since the e2e job became a per-client matrix (#1121), a small `e2e-gate` job keeps that name and passes only if every client's run passed (or e2e was skipped).
 
 **Waiting on the owner:** the Oracle instance IP; Cloudflare R2 (card on file, three buckets), Tunnel, Access, a DNS-scoped API token; an `age` public key for backups; a `read:packages` GHCR token; the email decision; noindex or index for the placeholder info pages; batch 1–2 approvals.
