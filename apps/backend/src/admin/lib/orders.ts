@@ -109,6 +109,16 @@ export function callBy(call: CodCall): string {
   return call.staff_email || call.by || call.staff_id || "—";
 }
 
+/** One internal staff note as the server stores it (#755); POST /admin/orders/:id/notes. */
+export type StaffNote = { text: string; staff_id: string; staff_name: string; at: string };
+
+export const STAFF_NOTE_MAX = 1000;
+
+export function staffNotes(metadata: Metadata): StaffNote[] {
+  const v = metadata?.staff_notes;
+  return Array.isArray(v) ? (v as StaffNote[]) : [];
+}
+
 export type PickupReady = { at: string; by: string } | null;
 
 export function pickupReady(metadata: Metadata): PickupReady {

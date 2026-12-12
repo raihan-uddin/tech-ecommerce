@@ -88,6 +88,7 @@ medusaIntegrationTestRunner({
           expect((await seedSettings(container, c)).created).toEqual([
             "business",
             "stock",
+            "pricing",
             "demand",
             "checkout",
             "tax",

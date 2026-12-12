@@ -7,6 +7,7 @@
 export const SETTING_KEYS = [
   "business",
   "stock",
+  "pricing",
   "demand",
   "checkout",
   "tax",

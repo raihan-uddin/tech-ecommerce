@@ -138,6 +138,81 @@ medusaIntegrationTestRunner({
         expect(missing.status).toBe(404);
       });
 
+      it("POST /admin/orders/:id/notes appends notes with author and time; audited (#755)", async () => {
+        const sales = await staffUser(getContainer(), "sales_showroom");
+        const o = await order();
+        const path = `/admin/orders/${o.id}/notes`;
+        const first = await call("post", path, sales.headers, { text: "  VIP customer  " });
+        expect(first.status).toBe(200);
+        const second = await call("post", path, sales.headers, {
+          text: "Wants delivery after 5pm",
+        });
+        expect(second.status).toBe(200);
+        expect(second.data.staff_notes).toHaveLength(2);
+
+        const saved = await getContainer()
+          .resolve(Modules.ORDER)
+          .retrieveOrder(o.id, { select: ["metadata"] });
+        const notes = saved.metadata!.staff_notes as Record<string, unknown>[];
+        expect(notes).toEqual([
+          {
+            text: "VIP customer",
+            staff_id: sales.user.id,
+            staff_name: sales.user.email, // no first or last name: the email
+            at: expect.any(String),
+          },
+          expect.objectContaining({ text: "Wants delivery after 5pm" }),
+        ]);
+        expect(saved.metadata!.pickup_ready).toBeTruthy();
+
+        // The admin order page reads them from the order's metadata.
+        const admin = await call("get", `/admin/orders/${o.id}?fields=id,metadata`, sales.headers);
+        expect(admin.status).toBe(200);
+        expect(admin.data.order.metadata.staff_notes).toEqual(notes);
+
+        // Append only: the core order route can neither replace nor forge notes.
+        const forged = await call("post", `/admin/orders/${o.id}`, sales.headers, {
+          metadata: { staff_notes: [] },
+        });
+        expect(forged.status).toBe(400);
+        const after = await getContainer()
+          .resolve(Modules.ORDER)
+          .retrieveOrder(o.id, { select: ["metadata"] });
+        expect(after.metadata!.staff_notes).toEqual(notes);
+
+        const entries = await getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "order.note", entity_id: o.id });
+        expect(entries).toHaveLength(2);
+        expect(entries[0]!.actor_user_id).toBe(sales.user.id);
+      });
+
+      it("notes: denied without orders.edit, 400 on bad input, 404 on an unknown order", async () => {
+        const o = await order();
+        const path = `/admin/orders/${o.id}/notes`;
+        const warehouse = await staffUser(getContainer(), "warehouse_stock");
+        const denied = await call("post", path, warehouse.headers, { text: "hello" });
+        expect(denied.status).toBe(403);
+        expect(denied.data.required).toEqual(["orders.edit"]);
+
+        const sales = await staffUser(getContainer(), "sales_showroom");
+        for (const body of [
+          {},
+          { text: "   " },
+          { text: "x".repeat(1001) },
+          { text: "ok", staff_name: "spoofed" },
+        ]) {
+          expect([body, (await call("post", path, sales.headers, body)).status]).toEqual([
+            body,
+            400,
+          ]);
+        }
+        const missing = await call("post", "/admin/orders/order_missing/notes", sales.headers, {
+          text: "hello",
+        });
+        expect(missing.status).toBe(404);
+      });
+
       it("store order routes never return cod_call or other private metadata", async () => {
         const container = getContainer();
         const { customer, headers } = await customerHeaders(container, seeded.publishableKey);
@@ -153,6 +228,9 @@ medusaIntegrationTestRunner({
           outcome: "confirmed",
           note: "customer said OK",
         });
+        await call("post", `/admin/orders/${o.id}/notes`, sales.headers, {
+          text: "staff only: suspected fake",
+        });
 
         const one = await call(
           "get",
@@ -167,7 +245,9 @@ medusaIntegrationTestRunner({
         expect(listed.metadata).toEqual({ pickup_ready: { at: "2026-12-09T10:00:00Z" } });
         for (const body of [one.data, list.data]) {
           const text = JSON.stringify(body);
-          expect(text).not.toMatch(/cod_call|customer said OK|fraud check|staff@x\.test/);
+          expect(text).not.toMatch(
+            /cod_call|staff_notes|suspected fake|customer said OK|fraud check|staff@x\.test/,
+          );
           expect(text).not.toContain(sales.user.email);
         }
       });

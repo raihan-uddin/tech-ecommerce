@@ -22,6 +22,7 @@ import { SetQuantityPricesBody } from "./admin/variants/[id]/quantity-prices/rou
 import { SetSaleUnitBody } from "./admin/variants/[id]/sale-unit/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
+import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
@@ -97,6 +98,26 @@ export function linkedStoreFields(fieldsParam: unknown): string[] {
     }
     return ALLOWED.has(f) ? [f] : [];
   });
+}
+
+/**
+ * Staff notes (#755) are append only: they are written by POST /admin/orders/:id/notes alone, so
+ * the core order route may not replace or forge them through `metadata.staff_notes`.
+ */
+export function refuseStaffNotesWrite(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const meta = (req.body as { metadata?: unknown } | undefined)?.metadata;
+  if (meta && typeof meta === "object" && Object.hasOwn(meta, "staff_notes")) {
+    res.status(400).json({
+      type: "invalid_data",
+      message: "Staff notes can only be added with POST /admin/orders/:id/notes.",
+    });
+    return;
+  }
+  next();
 }
 
 /**
@@ -839,6 +860,12 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CodCallBody)],
     },
+    {
+      matcher: "/admin/orders/:id/notes",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(StaffNoteBody)],
+    },
+    { matcher: "/admin/orders/:id", methods: ["POST"], middlewares: [refuseStaffNotesWrite] },
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
       methods: ["POST"],
