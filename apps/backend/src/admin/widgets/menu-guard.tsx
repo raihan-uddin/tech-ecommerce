@@ -1,21 +1,26 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { menuCss, settingsLanding, usePermissions } from "../lib/permissions";
+import { useLocation, useNavigate } from "react-router-dom";
+import {
+  menuCss,
+  NEVER_OFFERED_MENU,
+  settingsLanding,
+  settingsRedirect,
+  usePermissions,
+} from "../lib/permissions";
 
 const STYLE_ID = "tn-menu-guard";
 const SETTINGS_LINK = 'a[href="/app/settings"]';
 
 /**
- * Hides the menu links the signed-in role cannot open (#801). Drawn (as nothing) in the main
- * sidebar, the one place the dashboard lets an extension sit on every page. The rule goes into
- * <head>, so it also covers the Settings menu, which has no such place: there the links are
- * hidden once any main page has been open in this tab. Also sends the "Settings" link to a page
- * the role can open.
+ * Hides the menu links the signed-in role cannot open (#801). Drawn (as nothing) in the top bar,
+ * the one place the dashboard lets an extension sit on every page, Settings included (the main
+ * sidebar's zones do not mount there). Also hides Medusa Cloud's "Announcements" link for every
+ * role, and sends the "Settings" link and a direct load of it to a page the role can open (#854).
  */
 const MenuGuard = () => {
   const { me } = usePermissions();
-  const css = menuCss(me?.hidden_menu);
+  const css = menuCss([...(me?.hidden_menu ?? []), ...NEVER_OFFERED_MENU]);
   useEffect(() => {
     let style = document.getElementById(STYLE_ID);
     if (!style) {
@@ -41,9 +46,16 @@ const MenuGuard = () => {
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, [landing, navigate]);
+  // A direct load of Settings (hard reload, bookmark) never meets the click listener above: send
+  // it to the same page, replacing the history entry so Back does not return to "Access Denied".
+  const { pathname } = useLocation();
+  const redirect = settingsRedirect(pathname, me?.hidden_menu);
+  useEffect(() => {
+    if (redirect) navigate(redirect, { replace: true });
+  }, [pathname, redirect, navigate]);
   return null;
 };
 
-export const config = defineWidgetConfig({ zone: "sidebar.settings.before" });
+export const config = defineWidgetConfig({ zone: "topbar" });
 
 export default MenuGuard;

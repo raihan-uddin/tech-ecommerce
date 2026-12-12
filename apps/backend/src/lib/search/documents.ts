@@ -245,7 +245,7 @@ export function hasOptions(variants: unknown[] | null | undefined): boolean {
  * the store's default region and its currency; without a default region, the store's default
  * currency. Null when the store has neither: nothing can be priced.
  */
-async function pricingContext(
+export async function pricingContext(
   container: MedusaContainer,
 ): Promise<{ currency_code: string; region_id?: string } | null> {
   const [store] = await container

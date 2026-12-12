@@ -282,6 +282,48 @@ createServer((req, res) => {
       return;
     }
   }
+  // Bulk prices (issue 905): one camera (prod_27) has them.
+  const bulkFor = /^\/store\/products\/([^/]+)\/quantity-prices$/.exec(url.pathname);
+  if (bulkFor) {
+    const variant = products.find((p) => p.id === bulkFor[1])?.variants[0];
+    const amount = variant?.calculated_price.calculated_amount;
+    return json(res, 200, {
+      quantity_prices:
+        variant && amount && bulkFor[1] === "prod_27"
+          ? [
+              {
+                variant_id: variant.id,
+                tiers: [
+                  { min_quantity: 1, max_quantity: 4, amount },
+                  { min_quantity: 5, max_quantity: 9, amount: amount - 5 },
+                  { min_quantity: 10, max_quantity: null, amount: amount - 10 },
+                ],
+              },
+            ]
+          : [],
+    });
+  }
+  // Price history (issue 905): prod_27 has four recorded prices (the lowest 40 days ago),
+  // prod_14 a single point (no chart), every other product none.
+  const historyFor = /^\/store\/products\/([^/]+)\/price-history$/.exec(url.pathname);
+  if (historyFor) {
+    const variant = products.find((p) => p.id === historyFor[1])?.variants[0];
+    const amount = variant?.calculated_price.calculated_amount ?? 0;
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const byProduct: Record<string, { at: string; amount: number }[]> = {
+      prod_27: [
+        { at: at(200), amount: amount + 900 },
+        { at: at(120), amount: amount + 550 },
+        { at: at(40), amount: amount - 450 },
+        { at: at(10), amount },
+      ],
+      prod_14: [{ at: at(3), amount }],
+    };
+    const points = byProduct[historyFor[1]!];
+    return json(res, 200, {
+      price_history: variant && points ? [{ variant_id: variant.id, points }] : [],
+    });
+  }
   // Facet definitions (§1.3) + real latest price update timestamp (issue 976).
   const facetsFor = /^\/store\/categories\/([^/]+)\/facets$/.exec(url.pathname);
   if (facetsFor) {

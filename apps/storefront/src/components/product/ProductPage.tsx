@@ -21,6 +21,8 @@ import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { bundleItems } from "../../lib/catalog/bought-together.ts";
 import { atAGlance, hasOurTake, helpContact } from "../../lib/catalog/product-content.ts";
+import { enoughHistory } from "../../lib/catalog/price-history.ts";
+import { bulkTable } from "../../lib/catalog/quantity-prices.ts";
 import {
   canAddToCart,
   productJsonLd,
@@ -44,6 +46,8 @@ import {
   getProductsByHandles,
   listProducts,
 } from "../../lib/data/products.ts";
+import { getPriceHistory } from "../../lib/data/price-history.ts";
+import { getQuantityPrices } from "../../lib/data/quantity-prices.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
 import { demandFlags } from "../../lib/demand.ts";
 import { canPickZone, deliveryFees, zoneFee, type DeliveryZone } from "../../lib/delivery-zone.ts";
@@ -60,8 +64,10 @@ import { NothingSimilar, OutOfStockPanel, RequestProductBox } from "../stock/Dem
 import { QuickAdd } from "../stock/QuickAdd.tsx";
 import { AddToCart } from "./AddToCart.tsx";
 import { BoughtTogether } from "./BoughtTogether.tsx";
+import { BulkPricing } from "./BulkPricing.tsx";
 import { AtAGlance, HelpCard, OurTake, WarrantyCard } from "./ContentCards.tsx";
 import { DeliveryCard } from "./DeliveryCard.tsx";
+import { PriceHistory } from "./PriceHistory.tsx";
 import { Gallery, VideoButton } from "./Gallery.tsx";
 import { Share } from "./Share.tsx";
 import { SimilarSideList } from "./SimilarSideList.tsx";
@@ -183,6 +189,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     { similar, more, records },
     compared,
     boughtWith,
+    quantityPrices,
+    priceHistory,
   ] = await Promise.all([
     getTranslations({ locale, namespace: "pdp" }),
     getTranslations({ locale, namespace: "product" }),
@@ -196,7 +204,13 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     getProductsByHandles(found.product.content.compareHandles),
     // Frequently Bought Together (issue 907): the staff's picks, with price and stock.
     getCardProductsByHandles(found.product.content.boughtWithHandles),
+    // Bulk prices (issue 905): only for a client that sells with them.
+    getQuantityPrices(found.product),
+    // Price history (issue 905): recorded price changes of the variant the page opens with.
+    getPriceHistory(found.product),
   ]);
+  const history = priceHistory.find((h) => h.variant_id === p.variantId)?.points ?? [];
+  const bulk = bulkTable(quantityPrices);
   const origin = siteUrl();
   const vat = vatNote(storefront?.tax);
   const trail = categoryTrail(p, tree);
@@ -982,6 +996,30 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   </div>
                 ),
               },
+              ...(bulk
+                ? [
+                    {
+                      id: "bulk-pricing",
+                      label: t("bulkPricing"),
+                      panel: (
+                        <BulkPricing
+                          table={bulk}
+                          // One variant: what a unit is. Several: the variant's option values.
+                          rowLabel={(id) =>
+                            Object.values(p.variants.find((v) => v.id === id)?.options ?? {}).join(
+                              " / ",
+                            ) || (p.perMetre ? tProduct("perMetre") : t("bulkEach"))
+                          }
+                          labels={{
+                            title: t("bulkTitle"),
+                            note: t("bulkNote"),
+                            quantity: p.perMetre ? t("bulkMetres") : t("quantity"),
+                          }}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
               {
                 id: "warranty",
                 label: t("warranty"),
@@ -1013,6 +1051,31 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 warranty: t("warranty"),
                 summaryBn: t("summaryBn"),
                 compareWith: t("compareWith"),
+              }}
+            />
+          ) : null}
+          {enoughHistory(history) ? (
+            <PriceHistory
+              className="mt-3.5 md:mt-6"
+              points={history}
+              now={Date.now()}
+              locale={locale}
+              labels={{
+                title: t("priceHistory"),
+                days: {
+                  30: t("historyDays", { days: "30" }),
+                  90: t("historyDays", { days: "90" }),
+                  180: t("historyDays", { days: "180" }),
+                },
+                range: t("historyRange"),
+                summary: t("historySummary", {
+                  price: "{price}",
+                  date: "{date}",
+                  today: "{today}",
+                }),
+                changes: t("historyChanges"),
+                date: t("historyDate"),
+                price: t("historyPrice"),
               }}
             />
           ) : null}

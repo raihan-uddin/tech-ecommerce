@@ -1,4 +1,11 @@
-import { hasAll, hasAny, menuCss, settingsLanding } from "../permissions";
+import {
+  hasAll,
+  hasAny,
+  menuCss,
+  NEVER_OFFERED_MENU,
+  settingsLanding,
+  settingsRedirect,
+} from "../permissions";
 
 const accounts = { role: "accounts", permissions: ["cost.view", "audit.view", "orders.view"] };
 
@@ -26,6 +33,20 @@ describe("permission helpers", () => {
       "/settings/business",
     );
     expect(settingsLanding(["/settings/store", ...ours])).toBe("/settings/profile");
+  });
+  it("a direct load of Settings or its Store page follows the landing, other pages stay put (#854)", () => {
+    const noStore = ["/settings/store", "/settings/staff-roles"];
+    expect(settingsRedirect("/settings", noStore)).toBe("/settings/business");
+    expect(settingsRedirect("/settings/store", noStore)).toBe("/settings/business");
+    expect(settingsRedirect("/settings/store/", noStore)).toBe("/settings/business");
+    expect(settingsRedirect("/settings/regions", noStore)).toBeNull();
+    expect(settingsRedirect("/settings/storefront", noStore)).toBeNull();
+    expect(settingsRedirect("/orders", noStore)).toBeNull();
+    expect(settingsRedirect("/settings/store", ["/promotions"])).toBeNull(); // may read it
+    expect(settingsRedirect("/settings/store", undefined)).toBeNull(); // not loaded yet
+  });
+  it("Medusa Cloud's Announcements link is hidden for every role", () => {
+    expect(menuCss(NEVER_OFFERED_MENU)).toContain('a[href="/app/settings/announcements"]');
   });
   it("nothing is granted before permissions load", () => {
     expect(hasAll(undefined, "orders.view")).toBe(false);
