@@ -31,6 +31,23 @@ test("the taka subset really contains ৳ (#40)", async () => {
   );
 });
 
+test("/bn font budget <= 120 KB: the three Bengali faces ship without hinting (issue 1098)", async () => {
+  const full = FONT_FILES.filter((f) => f.family === "Hind Siliguri" && !f.subset);
+  assert.equal(full.length, 3);
+  let total = 0;
+  for (const f of full) {
+    assert.ok(f.unhinted, f.file);
+    const src = readFileSync(pkg + f.from);
+    const out = await subsetFont(src, null, {
+      targetFormat: "woff2",
+      keepAllGlyphs: true,
+      noHinting: true,
+    });
+    total += out.length;
+  }
+  assert.ok(total <= 120 * 1024, `${total} bytes`);
+});
+
 test("English page font budget <= 120 KB (Inter + ৳ in 3 weights + Bangla UI subset)", async () => {
   const inter = statSync(pkg + FONT_FILES[0]!.from).size;
   let taka = 0;

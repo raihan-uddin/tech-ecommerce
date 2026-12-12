@@ -3,13 +3,16 @@
 import "./globals.css";
 import "client-theme.css";
 import { buttonClasses } from "@technova/ui";
-import en from "../../messages/en.json";
+import type en from "../../messages/en.json";
 import { StatusPage, statusSecondaryLink } from "../components/status/StatusPage.tsx";
 import { statusLinks } from "../components/status/links.ts";
-import { withOverrides } from "../i18n/message-overrides.ts";
 import { site } from "../lib/site.ts";
 
-const { notFound: n, error: e } = withOverrides("en", en);
+// Built into next.config.ts (TN_GLOBAL_ERROR) with the client's overrides: importing en.json here
+// shipped the whole catalogue to every page (issue 1098).
+const { notFound: n, error: e }: Pick<typeof en, "notFound" | "error"> = JSON.parse(
+  process.env.TN_GLOBAL_ERROR!,
+);
 
 // Last-resort boundary when the locale layout itself fails. Same layout as the 404.
 export default function GlobalError({

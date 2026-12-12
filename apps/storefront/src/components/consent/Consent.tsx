@@ -84,6 +84,8 @@ function GoogleAnalytics({ id }: { id: string }) {
 export interface ConsentLabels {
   label: string;
   text: string;
+  /** Phones: one short line (issue 1098). */
+  textShort: string;
   privacy: string;
   accept: string;
   reject: string;
@@ -160,11 +162,15 @@ export function Consent({
           {/* Same box as the page content, so the card lines up with it at every width (issue 870). */}
           <div className="mx-auto max-w-page px-gutter">
             <div className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-4 shadow-overlay md:flex-row md:items-center md:gap-6">
+              {/* Phones get the short text and the link on its own line, so the banner is never the
+                  largest text block of the first screen (the LCP element, issue 1098). Both texts
+                  are in the HTML and CSS picks one: the cached page stays the same for everyone. */}
               <p className="flex-1 text-body text-fg-secondary">
-                {labels.text}{" "}
+                <span className="max-md:hidden">{labels.text} </span>
+                <span className="md:hidden">{labels.textShort}</span>
                 <a
                   href={privacyHref}
-                  className="font-medium text-brand-primary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                  className="font-medium text-brand-primary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring max-md:block max-md:w-fit"
                 >
                   {labels.privacy}
                 </a>
