@@ -6,6 +6,7 @@
   "description": "One-time ERP catalogue import: extract, category map, research merge, slugs, report.",
   "scripts": {
     "import": "node src/cli.ts",
+    "copy": "node src/copy-cli.ts",
     "photos": "node src/photos-cli.ts",
     "media": "node src/media-cli.ts",
     "price-check": "node src/price-check-cli.ts",

@@ -23,6 +23,8 @@ import {
  * prices and cost). On a server the merged file is copied in and passed as `file=<path>`
  * (docs/runbooks/catalogue-first-import.md). `copyApproved: true` in import.json (the owner
  * approved the researched copy) drops the `unchecked_copy` noindex reason, also on re-import.
+ * `ownCopy: true` (a shop with its own approved text, clients/<id>/import/copy.csv): only that
+ * text counts, and a published product without it stays noindex (`unapproved_copy`).
  */
 export default async function importCatalogueScript({ container, args }: ExecArgs) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
@@ -31,7 +33,7 @@ export default async function importCatalogueScript({ container, args }: ExecArg
   const fileArg = args.find((a) => a.startsWith("file="))?.slice("file=".length);
 
   const { root: repoRoot, dir: importDir, config } = await loadImportSource(client.id);
-  const cfg = config as { outDir: string; copyApproved?: boolean };
+  const cfg = config as { outDir: string; copyApproved?: boolean; ownCopy?: boolean };
   const file = fileArg
     ? path.resolve(fileArg)
     : path.resolve(repoRoot, cfg.outDir, "catalogue_merged.json");
@@ -61,7 +63,7 @@ export default async function importCatalogueScript({ container, args }: ExecArg
   const result = await importCatalogue(
     container,
     { categories, products, facets, filterPages: await loadFilterPages(client.id) },
-    { dryRun, copyApproved: cfg.copyApproved === true },
+    { dryRun, copyApproved: cfg.copyApproved === true, ownCopy: cfg.ownCopy === true },
   );
   const { counts } = result;
   logger.info(

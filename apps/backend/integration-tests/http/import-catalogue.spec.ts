@@ -596,6 +596,80 @@ medusaIntegrationTestRunner({
         expect((await meta("5")).metadata).not.toHaveProperty("seo_noindex");
       });
 
+      it("ownCopy: unapproved_copy noindex until the shop's own copy; copy refresh keeps staff edits", async () => {
+        const container = getContainer();
+        await seedStore(container, client!);
+        const shared = (erp: number) =>
+          product(erp, {
+            metadata: { seo_noindex: true },
+            content: {
+              short_description: "Shared text.",
+              key_specs: { Lens: "2.8 mm" },
+              features: [],
+            },
+          });
+        const own = (erp: number, text = "Own text.") =>
+          product(erp, {
+            name: `Own camera ${erp}`,
+            own_copy: true,
+            content: {
+              short_description: text,
+              key_specs: { Channels: "8" },
+              features: ["Remote view"],
+            },
+          });
+        const read = async (erp: string) => {
+          const id = (await productRows(container)).get(erp)!.id;
+          const p = await container
+            .resolve(Modules.PRODUCT)
+            .retrieveProduct(id, { select: ["id", "title", "description", "metadata"] });
+          return { id, title: p.title, description: p.description, metadata: p.metadata! };
+        };
+        const rule = { copyApproved: true, ownCopy: true };
+
+        // First load: shared text, noindex for unapproved copy (copyApproved does not count).
+        await importCatalogue(container, { categories, products: [shared(1), shared(2)] }, rule);
+        expect((await read("1")).metadata).toMatchObject({
+          seo_noindex: true,
+          seo_noindex_auto: ["unapproved_copy"],
+        });
+
+        // Staff edit product 2's description: its text is theirs from now on.
+        await container
+          .resolve(Modules.PRODUCT)
+          .updateProducts((await read("2")).id, { description: "Staff text." });
+
+        // The owner approves both: 1 gets the own copy and is indexable; 2 keeps the staff text
+        // but is indexable too (the approval is about the product, not the words on it).
+        const result = await importCatalogue(
+          container,
+          { categories, products: [own(1), own(2)] },
+          rule,
+        );
+        const one = await read("1");
+        expect(one).toMatchObject({ title: "Own camera 1", description: "Own text." });
+        expect(one.metadata).toMatchObject({
+          key_specs: { Channels: "8" },
+          features: ["Remote view"],
+        });
+        expect(one.metadata).not.toHaveProperty("seo_noindex");
+        expect(one.metadata).not.toHaveProperty("seo_noindex_auto");
+        expect(result.rows.find((r) => r.erp_id === 1)!.notes).toContain("copy refreshed");
+        const two = await read("2");
+        expect(two).toMatchObject({ title: "Test camera 2", description: "Staff text." });
+        expect(result.rows.find((r) => r.erp_id === 2)!.notes).toContain("kept: staff copy");
+
+        // A corrected approval reaches 1 again; a re-run with the same file changes nothing.
+        await importCatalogue(container, { categories, products: [own(1, "Fixed text.")] }, rule);
+        expect((await read("1")).description).toBe("Fixed text.");
+        const again = await importCatalogue(
+          container,
+          { categories, products: [own(1, "Fixed text.")] },
+          rule,
+        );
+        expect(again.rows[0]).toMatchObject({ action: "unchanged" });
+      });
+
       it("public metadata only: ERP name, review flags and confidence stay in the report", async () => {
         const container = getContainer();
         const seeded = await seedStore(container, client!);
@@ -617,6 +691,7 @@ medusaIntegrationTestRunner({
         expect(Object.keys(res.data.product.metadata).sort()).toEqual(
           [
             "features",
+            "import_copy",
             "import_status",
             "key_specs",
             "model_number",

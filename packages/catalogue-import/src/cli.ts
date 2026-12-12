@@ -12,6 +12,7 @@ import { resolveImport } from "@technova/clients/import-config";
 import { loadAttributeFixes } from "./attribute-fixes.ts";
 import { loadBrands } from "./brand.ts";
 import { loadCategoryConfig, unmappedErpCategories } from "./category.ts";
+import { loadOwnCopy, type OwnCopy } from "./copy.ts";
 import { parseCsv, parseTsv } from "./csv.ts";
 import { liveCashPrices, readErp } from "./erp.ts";
 import {
@@ -40,6 +41,8 @@ type ImportConfig = {
   skuPrefix?: Record<string, string>;
   publishRequiresPhoto: boolean;
   copyApproved?: boolean;
+  /** This shop writes its own copy (`copy.csv` in its own folder); see merge.ts StorePolicy. */
+  ownCopy?: boolean;
   rawExport: string;
   research: string;
   attributes: string;
@@ -134,6 +137,18 @@ async function main() {
       ),
   );
 
+  // This shop's own approved text (owner, 12 Dec 2026): only from the client's own folder, never
+  // the shared one. With `ownCopy`, a missing file means no product has approved copy yet.
+  const copyPath = `${source.ownDir}/copy.csv`;
+  if (existsSync(copyPath) && cfg.ownCopy !== true)
+    throw new Error(
+      `${relative(repoRoot, copyPath)} is there, but import.json has no "ownCopy": true`,
+    );
+  const ownCopy: Map<number, OwnCopy> =
+    cfg.ownCopy === true && existsSync(copyPath)
+      ? loadOwnCopy(parseCsv(read(copyPath)), erpIds, relative(repoRoot, copyPath))
+      : new Map();
+
   // Reviewed attribute corrections (optional file), checked as strictly as the overrides.
   const fixesPath = `${importDir}/attribute-fixes.csv`;
   const attributeFixes = existsSync(abs(fixesPath))
@@ -171,6 +186,7 @@ async function main() {
     photos,
     overrides,
     attributeFixes,
+    ownCopy,
     policy: {
       attributesNotFor: cfg.attributesNotFor ?? {},
       nameTypes: cfg.nameTypes ?? {},
@@ -189,6 +205,7 @@ async function main() {
       codeTypo: cfg.codeTypoPattern ? new RegExp(cfg.codeTypoPattern) : null,
       publishRequiresPhoto: cfg.publishRequiresPhoto,
       copyApproved: cfg.copyApproved === true,
+      ownCopy: cfg.ownCopy === true,
       blockedImageHosts: blockedHostsOf(
         existsSync(abs(`${importDir}/photo-sources.csv`))
           ? readSources(read(`${importDir}/photo-sources.csv`))

@@ -6,7 +6,7 @@ Owner decision, 12 Dec 2026: this shop sells the same catalogue as the client na
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `import.json`   | `catalogueFrom`: the client whose catalogue this shop sells. `outDir` and `report`: this shop's own output (both required, so the two shops' outputs never mix). `skuPrefix`: this shop's prefix for the catalogue's placeholder SKUs |
 | `overrides.csv` | Optional, not there today. This shop's own product decisions, laid over the shared `overrides.csv`: same columns and rules (`erp_id,field,value,reason`)                                                                              |
-| `copy.csv`      | **Not built yet.** The place for this shop's own approved product descriptions (see "Own product copy" below)                                                                                                                         |
+| `copy.csv`      | This shop's own approved product text, one row per product (see "Own product copy" below). Not there until the first batch is approved                                                                                                |
 
 ## How it resolves
 
@@ -51,10 +51,13 @@ The merged file, the ERP snapshot and the report (`data/arvex/.out/`) are git-ig
 
 Checked on 12 Dec 2026: both clients give the same 1,232 rows (1,162 published, 59 draft, 11 excluded). Row by row this shop's file equals the shared one minus cost, stock and their flags, with the SKU prefix changed; the shared catalogue's own file did not change. The loader created 1,221 products for each client in a scratch database (before the SKU rule; the loader tests run for both clients).
 
-## Own product copy (not built yet)
+## Own product copy (owner, 12 Dec 2026)
 
-The owner approves this shop's own descriptions in batches (`data/arvex/review/`, untracked). When they are ready:
+`"ownCopy": true` in `import.json`: this shop sells the catalogue in its own words. A published product stays on sale with the shared text but is **noindex** until its own text is approved (`seo_noindex_auto: ["unapproved_copy"]`); the shared catalogue's `copyApproved` does not count here. Indexing still needs a photo too.
 
-1. **File:** `clients/arvex/import/copy.csv`, approved rows only, one row per product: `erp_id` plus the approved text columns (name, short description, description, SEO title and description). No prices.
-2. **Merge:** `packages/catalogue-import/src/cli.ts` already knows this folder (`source.ownDir`, where the own `overrides.csv` is read). Read `copy.csv` there and pass it to `mergeCatalogue` as a layer over the research copy, the same way overrides are passed: a row replaces `name` and `content` for that product; a product without a row keeps the shared copy. Fail on an unknown ERP id, as the overrides do.
-3. **Loader:** `apps/backend/src/lib/import-catalogue.ts` writes the name and description only when it **creates** a product, so that staff edits survive a re-import. Either load the copy before the first import of the server, or add an explicit copy refresh to the loader (a mode that updates text only where staff have not changed it). Decide this before the first batch is imported.
+1. **Approve:** the owner marks rows `yes` (or `fix` plus corrections) in `data/arvex/review/description-review-batchNN.csv` (untracked).
+2. **Copy file:** `pnpm --filter @technova/catalogue-import run copy --client arvex data/arvex/review/description-review-batch01.csv` adds the `yes` rows to `copy.csv` (`erp_id,name,short_description,key_specs,features,approved`; key specs `Label: value; …`, features `a; b`). `fix` rows and SKUs not in the catalogue are listed, never copied. It needs this shop's `catalogue_merged.json` (run the import first) for the SKU → ERP id lookup. A newer approval of a product replaces its row.
+3. **Import:** `copy.csv` is checked like `overrides.csv` (unknown ERP id, duplicate, empty text, bad key spec or missing approval date stop the import) and wins over research and override names (`packages/catalogue-import/src/copy.ts`, `merge.ts`). The report counts the products with own copy.
+4. **Loader:** works before or after the first server import. A new product gets the text on creation. An existing one gets it on re-import while its name and text are still what the loader last wrote (`metadata.import_copy`, a hash); text staff have edited is kept (report note `kept: staff copy`). The noindex lifts on the same run.
+
+Checked on 12 Dec 2026 with a trial file of 9 approved rows (removed afterwards): 9 products took the text, 2 became indexable (the other 6 published ones have no photo yet).
