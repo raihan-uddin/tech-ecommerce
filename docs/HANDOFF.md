@@ -1,6 +1,30 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 13 Dec 2026. Read this first in any new session. **Start with §0-dec13, then §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+**Last updated:** 13 Dec 2026 (night). Read this first in any new session. **Start with §0-dec13-night, then §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+
+## 0-dec13-night. Arvex is installed and loaded on a real server (13 Dec 2026)
+
+Hostnames, addresses, accounts and staff emails are kept out of this public repo; the lead's private notes have them.
+
+**Owner decisions (13 Dec night):** start on the owner's own existing server instead of paying for one now (a dedicated host before real order volume); contact email **info@arvexit.com**; the owner gave the lead full power to take Arvex live and to publish AI-researched product copy **without per-batch review** (spot-check the top sellers instead), with up to 3 helper agents; Medusa Options and Collections stay unused.
+
+**Server:** the owner's shared staging server (2 vCPU / 5.8 GB, Ubuntu 22.04, amd64). It also runs the owner's other sites (nginx on 80/443, MySQL, Postgres, Redis): **never touch those**, and do not run `bootstrap-server.sh` there (it turns off root login, runs apt upgrade and restarts Docker). Arvex runs as a separate `deploy` user in `/srv/arvex-prod`, release **v0.2.3**, with memory caps lowered in its env file (stack ~0.6 GB idle). To move: back up, restore on the new host, point the tunnel.
+
+**Cloudflare:** Zero Trust Free; tunnel `arvex-prod` with routes for the apex, `www`, `api`, `admin`, `cms` → `http://caddy:8080` (DNS made by the tunnel); login by one-time PIN or Cloudflare; Access policy "Arvex staff" on two applications: **Arvex admin** (`admin.`, `cms.`) and **Arvex shop pre-launch lock** (apex, `www`, `api`). SSL Full (strict), Always Use HTTPS on. R2 buckets `arvex-media` (custom domain `media.`, transform rule "media: no sniffing, no scripts"), `arvex-private` (checked: no public URL, no domain), `arvex-backups`; one Object Read & Write token per bucket. Search Console domain property verified by the owner.
+
+**Backups:** nightly and before every deploy, encrypted to the owner's age key; **restore tested** 13 Dec (dump decrypted on the owner's machine, restored into a scratch Postgres: 1,221 products, 33 categories). The key is a classic X25519 key: the server's age 1.0 cannot use age 1.4's default post-quantum keys (`age-keygen -pq=false`).
+
+**Data on the server:** catalogue (1,221 products); Arvex's own copy for all 1,033 published products (`clients/arvex/import/copy.csv`, #1176); product notes, Bangla summaries and SEO for the same products and text for all 32 categories (`import-page-content`, #1174); photos for 463 products; search reindexed. 438 products are indexable (photo + own copy), 437 in the product sitemap.
+
+**Gotchas found on the first real deploy:**
+- **Admin sign-in** needs `POST /auth/session` through Caddy (#1173, in v0.2.3). Symptom: the login form spins and resets.
+- **Publishable key:** Medusa creates its own "Default Publishable API Key" at first start. `MEDUSA_PUBLISHABLE_KEY` must be the seed's **"Web storefront"** key (linked to the `web` sales channel); with the default key every store product list is empty while search still works (Meilisearch).
+- `docker compose run` inside a heredoc SSH script reads the rest of the script as stdin: use `run -T … </dev/null`.
+- Storefront release builds crashed with exit 132 under QEMU arm64. Repo variable **`IMAGE_PLATFORMS=linux/amd64`** is set; add arm64 back only for an arm64 host.
+- AI-written copy leaked internal wording ("ERP", "not stated"); the local copy build refuses such text. **The shared catalogue text has the same leak in ~64 products**: fix it before TMEBD goes live.
+- A product SEO title must not end in "| Arvex": the storefront adds the shop name.
+
+**Still open (owner unless noted):** unlock the shop (Zero Trust → Access → Applications → remove **Arvex shop pre-launch lock**; keep **Arvex admin**), then submit `sitemap.xml` and `sitemaps/bn.xml` in Search Console; stock count; email (Brevo + DNS); change the first admin password, then delete the initial-password file on the server; put the backup key in the vault; spot-check the top sellers' copy; GHCR packages are public (runbook: private + read token on the host); lead: second media transform rule (Content-Disposition), API rate-limit rule, R2 lifecycle rules, cache-purge token, uptime check, Sentry, log-alert SMTP.
 
 ## 0-dec13. Hosting attempt and late 12 Dec merges (13 Dec 2026)
 
