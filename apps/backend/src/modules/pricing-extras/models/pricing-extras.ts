@@ -23,3 +23,16 @@ export const VariantPriceInfo = model.define("variant_price_info", {
   card_amount: model.number().nullable(), // card/EMI price; none at launch (owner decision)
   price_updated_at: model.dateTime().nullable(),
 });
+
+/**
+ * Price history (issue 905): one row each time a variant's single-unit price, as the Store API
+ * calculates it, became a different amount. Written by lib/price-history.ts; never edited.
+ */
+export const VariantPricePoint = model
+  .define("variant_price_point", {
+    id: model.id({ prefix: "vpp" }).primaryKey(),
+    variant_id: model.text(),
+    amount: model.number(),
+    recorded_at: model.dateTime(),
+  })
+  .indexes([{ on: ["variant_id", "recorded_at"] }]);

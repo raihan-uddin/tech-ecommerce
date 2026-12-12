@@ -84,6 +84,18 @@ Owner decision, 12 Dec 2026: bulk prices are Medusa's own tiered prices (`min_qu
 | Admin API  | `GET /admin/variants/:id/quantity-prices` (`prices.view`) → `{quantity_prices: {enabled, amount, tiers: [{min_quantity, amount}]}}`; `POST … {tiers}` (`prices.edit`; workflow `update-variant-quantity-prices`, audited `price.bulk.update` with before and after tiers, in `SELF_AUDITED`); an empty list removes them. Widget "Bulk prices" on the variant page. |
 | Storefront | "Bulk Pricing" tab on the product page (T-03 198:3602): one row per variant with bulk prices, a column per quantity range. |
 
+### 1.2d Price history (table `variant_price_point` in `pricing_extras`) · issue 905
+
+Only real, recorded price changes; nothing is ever back-filled (`apps/backend/src/lib/price-history.ts`).
+
+|            |     |
+| ---------- | --- |
+| Point      | `variant_price_point {variant_id, amount, recorded_at}`: the price a shopper is shown for one unit (Medusa's calculated price in the store's region, so price lists and flash deals count), written only when it differs from the variant's last point. A variant without a price (call for price) gets no point. |
+| Written by | Subscriber `price-history` after `product.created`, `product-variant.created/updated` (how a variant's prices are edited) and the `price-list.*` events the search subscriber also uses; `refreshProducts` at a flash deal's start, end and sell-out (those have no event); `pnpm --filter @technova/backend price-history:baseline` once for the whole catalogue (idempotent). No polling. Calls in one process run one after another; the same amount written twice by the server and the worker is collapsed on read. |
+| Not caught | Deleting a price list (Medusa names no price sets then; the search index has the same gap), and any price list with dates that is not a flash deal: the change is recorded at the product's next event or the next baseline run. |
+| Store API  | `GET /store/products/:id/price-history` → `{price_history: [{variant_id, points: [{at, amount}]}]}`: the changes of the last 180 days, oldest first, plus the last one before that (the price the window opens with). Only for a product visible to the publishable key. Storefront cache tag `product:<handle>`. |
+| Storefront | "Price History" card on the product page (T-03 198:3641) for the variant the page opens with, **only with at least two points**: a step line for 30, 90 or 180 days, the lowest price marked, and the same changes as a table for screen readers. |
+
 ### 1.3 `attribute` (filters and specs): backend-engineer · #302, #310, #155
 
 | Kind      | Items                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
