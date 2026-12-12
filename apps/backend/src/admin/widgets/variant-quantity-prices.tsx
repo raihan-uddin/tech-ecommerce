@@ -1,6 +1,6 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProductVariant, DetailWidgetProps } from "@medusajs/framework/types";
-import { Button, Container, Input, Label, Text, toast } from "@medusajs/ui";
+import { Button, Container, Input, Label, Text, toast, usePrompt } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
@@ -8,11 +8,14 @@ import { parseTaka } from "../lib/catalogue";
 import { useLang } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
+import { belowMinMargin, lowestAllowedPrice } from "../lib/pricing-guard";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
 type Tier = { min_quantity: number; amount: number };
 type QuantityPrices = { enabled: boolean; amount: number | null; tiers: Tier[] };
 type Row = { quantity: string; amount: string };
+/** The parts of GET /admin/variants/:id/pricing the margin guard needs (`cost.view` only). */
+type Guard = { cost_amount?: number | null; min_margin_pct?: number };
 
 const MAX_TIERS = 4; // the server allows the same
 
@@ -25,13 +28,22 @@ function parseQuantity(text: string): number | undefined {
 /**
  * Bulk prices for one variant (issue 905): "from 10 units, ৳2,750 each". Saved with
  * `prices.edit` through POST /admin/variants/:id/quantity-prices, audited, charged by the cart
- * at once. Shown only for a client with `features.quantityPrices`.
+ * at once. Shown only for a client with `features.quantityPrices`. A bulk price below cost plus the
+ * shop's minimum margin warns before save (#753), for roles with `cost.view` only.
  */
 const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminProductVariant>) => {
   const { t } = useLang();
   const { can } = usePermissions();
   const qc = useQueryClient();
+  const prompt = usePrompt();
   const key = ["variant-quantity-prices", variant.id];
+  // Same query (and cache) as the pricing widget: cost and the minimum margin arrive only for
+  // roles with `cost.view`, so everyone else gets no guard (#753).
+  const guardQ = useQuery({
+    queryKey: ["variant-pricing", variant.id],
+    queryFn: () => apiGet<{ pricing: Guard }>(`/admin/variants/${variant.id}/pricing`),
+    enabled: can("prices.view"),
+  });
   const q = useQuery({
     queryKey: key,
     queryFn: () =>
@@ -52,6 +64,17 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
     amount: parseTaka(r.amount) || undefined,
   }));
   const valid = tiers.every((x) => x.min_quantity !== undefined && x.amount !== undefined);
+  const g = guardQ.data?.pricing;
+  const guardOn = !!g && typeof g.cost_amount === "number" && g.min_margin_pct !== undefined;
+  const tooLow = (amount: number | undefined) =>
+    guardOn && belowMinMargin(amount, g.cost_amount, g.min_margin_pct);
+  const lowText = () => {
+    const lowest = guardOn ? lowestAllowedPrice(g.cost_amount as number, g.min_margin_pct) : 0;
+    return {
+      en: `Below cost plus the minimum margin (${g?.min_margin_pct}%). The lowest price that keeps it is ${formatTaka(lowest)}.`,
+      bn: `কেনা দাম ও ন্যূনতম মার্জিনের (${g?.min_margin_pct}%) নিচে। এর মধ্যে থাকা সর্বনিম্ন দাম ${formatTaka(lowest)}।`,
+    };
+  };
   const save = useMutation({
     mutationFn: () =>
       apiPost<{ quantity_prices: QuantityPrices }>(
@@ -66,6 +89,19 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
+  // A warning, not a block: staff confirm and the save goes ahead.
+  const confirmSave = async () => {
+    if (tiers.some((x) => tooLow(x.amount))) {
+      const ok = await prompt({
+        title: t({ en: "A bulk price is too low", bn: "একটি পাইকারি দাম খুব কম" }),
+        description: t(lowText()),
+        confirmText: t({ en: "Save anyway", bn: "তবুও সেভ করুন" }),
+        cancelText: t({ en: "Go back", bn: "ফিরে যান" }),
+      });
+      if (!ok) return;
+    }
+    save.mutate();
+  };
 
   if (!can("prices.view") || (saved && !saved.enabled)) return null;
   const canEdit = can("prices.edit");
@@ -111,6 +147,11 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
                   disabled={!canEdit}
                   onChange={(e) => set(i, { amount: e.target.value })}
                 />
+                {tooLow(tiers[i]?.amount) && (
+                  <Text size="xsmall" className="text-ui-fg-error">
+                    {t(lowText())}
+                  </Text>
+                )}
               </div>
               {canEdit && (
                 <Button
@@ -149,7 +190,7 @@ const VariantQuantityPricesWidget = ({ data: variant }: DetailWidgetProps<AdminP
                 size="small"
                 disabled={!changed || !valid}
                 isLoading={save.isPending}
-                onClick={() => save.mutate()}
+                onClick={() => void confirmSave()}
               >
                 {t({ en: "Save", bn: "সেভ করুন" })}
               </Button>
