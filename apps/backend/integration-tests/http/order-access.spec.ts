@@ -59,7 +59,7 @@ medusaIntegrationTestRunner({
 
         // The id alone, a wrong or malformed token: the same 404, with no order data.
         for (const headers of [
-          {},
+          {} as Record<string, string>,
           { "x-order-token": "0".repeat(32) },
           { "x-order-token": guest.orderToken.toUpperCase() },
           { "x-order-token": `${guest.orderToken}00` },
