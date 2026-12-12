@@ -33,6 +33,11 @@ COPY --from=build /repo/clients ./clients
 COPY --from=build /repo/packages/clients/src ./packages/clients/src
 # formatPrice for order emails (#487)
 COPY --from=build /repo/packages/ui/src/format.ts ./packages/ui/src/format.ts
+# The district list for payment rules (#494) and the role matrix: without them no medusa
+# command starts in the image ("Cannot find module …/bd-geo.ts", found in #113).
+COPY --from=build /repo/packages/ui/src/data/bd-geo.ts ./packages/ui/src/data/bd-geo.ts
+COPY --from=build /repo/packages/permissions/src ./packages/permissions/src
+COPY --from=build /repo/packages/permissions/default-matrix.json ./packages/permissions/default-matrix.json
 COPY --from=build /repo/apps/backend/.medusa/server ./apps/backend/.medusa/server
 WORKDIR /app/apps/backend/.medusa/server
 ENV PATH=/app/apps/backend/node_modules/.bin:$PATH
