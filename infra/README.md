@@ -86,6 +86,15 @@ The CSP applies only when a file is opened as a page; `<img>` on the shop is not
 
 **Not yet verified (needs staging):** that Cloudflare passes Caddy's HSTS header through unchanged; the `admin.` policy in a browser against the real Medusa admin; real GA4 hits under the CSP (GA4 only loads on the production domain: check the browser console once after go-live, with cookies accepted); the securityheaders.com grade.
 
+## 5b. Rate limits (security review L2)
+Two layers. **In the backend** (`apps/backend/src/api/middlewares.ts`, per shopper IP, Redis): coupon refusals, logins, forms, order lookup, payment start, and since the 12 Dec review the heavier public reads and cart creation: `GET /store/products/:id/quantity-prices` and `/price-history` and `GET /store/filter-pages` (`/resolve`) 120 a minute each, `POST /store/carts` 60 in 10 minutes. The storefront server's own calls over the Docker network (cached pages) are not counted; public requests always reach Medusa through Caddy with the shopper's address from Cloudflare, so they never look private.
+
+**At Cloudflare** (one rule per zone, set by hand; the Free plan allows one rate-limiting rule with a 10-second period): Security → WAF → Rate limiting rules → Create:
+- Name: `api store`. If incoming requests match: `(http.host eq "api.<domain>" and starts_with(http.request.uri.path, "/store/"))`.
+- Characteristics: IP. When rate exceeds: **50 requests per 10 seconds** (300 a minute). Action: Block, duration 10 seconds (the longest on Free).
+- On a paid plan, add a second rule for `/store/carts/` paths containing `/coupon`: 10 requests per minute per IP, block 10 minutes.
+After a change, open the shop and a product page with the browser's network tab: no 429 from `api.`. The shop's own pages are served by the storefront host, which this rule does not cover; the storefront calls the backend over the Docker network, never through Cloudflare.
+
 ## 6. Later (post-launch tickets)
 - Audit table owned by a separate DB role; the app role keeps only INSERT and SELECT on `audit_entry` (today the append-only trigger is the guard, and the app role owns the table).
 
@@ -119,3 +128,16 @@ Unexpected server errors from the storefront and from Medusa (server and worker)
 **What is sent.** Only what `error-tracking.ts` builds: error type, message, stack frames, release tag, environment (the Compose project name), client id, and the route *pattern* (`/[locale]/checkout`, never the URL). Emails and phone-like numbers are removed from messages and messages are cut to 300 characters. Request bodies, headers, cookies, query strings, customers, IP addresses and log lines are never read. An address has no pattern to match, so the rule for code is: **never put customer data into an error message; name the field, not its value.**
 
 **What is reported.** Storefront: errors thrown on the server while rendering a page or running a route handler or server action (`onRequestError`). Backend: every error-level log line (a request ending in 5xx, a failed job, subscriber or workflow step); 4xx answers are not errors. **Not reported:** errors that happen only in the visitor's browser (no tag, no third-party request and no DSN in the page), and a process that crashes outright (see `docker compose logs` and the uptime monitor). Storefront stack frames point into the built bundles (no source maps are uploaded); type, message and route are readable.
+
+## Cloudflare cache purge (#23)
+Catalogue HTML is cached at Cloudflare with a 60 s Edge TTL (ADR 0006 §2). On top of that, when a price, stock, product, review or settings change revalidates the storefront, the backend purges the changed pages at the edge (`apps/backend/src/lib/cloudflare-purge.ts`). It is **off until `CF_ZONE_ID` and `CF_PURGE_TOKEN` are set**; without them pages still refresh within the Edge TTL.
+
+**What is purged.** By URL (all plans, 800 URLs a second; at most 100 URLs per request): the product page, the home page and the product's category pages, each in English and `/bn`. A settings change (header and footer are on every page), and a burst that would need more than 5 URL requests (a 500-row stock count, an import), purge the **storefront host** in one request instead. No cache-tag purge: it needs a `Cache-Tag` header from the origin and is limited to 5 requests a minute on the Free plan. Changes are collected until 3 s pass without a new one (at most 20 s), then sent; a 500-row stock count measured one host purge, a price change one URL purge about 4 s after the save.
+
+**Set it up (once per client zone, per environment):**
+1. Zone ID: Cloudflare dashboard → the client's zone → Overview → API → Zone ID.
+2. Token: My Profile → API Tokens → Create Token → Custom token. Name `<project> cache purge`. Permissions: **Zone → Cache Purge → Purge**, nothing else. Zone Resources: **Include → Specific zone → the client's zone**. No account permissions, no other zones. Optional: Client IP Address Filtering to the host's egress IP.
+3. Put `CF_ZONE_ID=…` and `CF_PURGE_TOKEN=…` into `/srv/<project>/.env` and the vault, then deploy the current version again. Staging and production on the same zone may share the token; a second client never does.
+4. Check: change a price in the admin, then within a minute `curl -sI https://<DOMAIN>/<product-handle>` shows `cf-cache-status: MISS` or `EXPIRED` once, and the new price. Failures are logged by the worker as `[purge] …` (`dc logs --since 15m medusa-worker | grep purge`).
+
+Rotate the token like the other secrets (`docs/runbooks/rotate-secrets.md`); a leaked purge token can only empty the cache of that one zone.

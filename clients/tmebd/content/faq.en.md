@@ -19,7 +19,7 @@ Add the product to your cart, open the cart and go to checkout. Enter your name,
 
 ### How can I pay?
 
-There are two ways:
+The payment methods you can use are shown at checkout. They include:
 
 - **Cash on delivery:** pay the courier in cash when you receive your parcel.
 - **Pay at showroom:** choose **Store pickup** and pay when you collect your order. We accept cash at the showroom; if you want to pay another way, please ask us before you come.

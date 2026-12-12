@@ -4,7 +4,7 @@ slug: faq
 locale: en
 status: placeholder
 seo_title: "Frequently asked questions"
-seo_description: "Customers' questions about ordering, cash payment, delivery, showroom pickup, returns, warranty and order tracking at {{business.tradingName}}, answered."
+seo_description: "Customers' questions about ordering, payment, delivery, showroom pickup, returns, warranty and order tracking at {{business.tradingName}}, answered."
 ---
 
 # Frequently asked questions
@@ -19,7 +19,7 @@ Put the product in your cart, open the cart and continue to checkout. Give your 
 
 ### What payment methods do you accept?
 
-Cash, in one of two ways:
+The payment methods you can use are shown at checkout. Cash is accepted in these ways:
 
 - **Cash on delivery:** you pay the courier when the parcel is handed to you.
 - **Pay at showroom:** pick **Store Pickup** at checkout and pay when you come to collect.

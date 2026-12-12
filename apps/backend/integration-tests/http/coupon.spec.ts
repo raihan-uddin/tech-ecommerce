@@ -254,6 +254,23 @@ medusaIntegrationTestRunner({
         expect((await apply(cartId, "SAVE10")).status).toBe(404);
       });
 
+      it("two codes sent at the same moment: exactly one ends up on the cart (security review M1)", async () => {
+        await createCoupon("RACE10");
+        await createCoupon("RACE500", { application_method: { type: "fixed", value: 500 } });
+        for (let round = 0; round < 3; round++) {
+          const cartId = await cartOf(5000);
+          const answers = await Promise.all([apply(cartId, "RACE10"), apply(cartId, "RACE500")]);
+          const statuses = answers.map((a) => a.status).sort();
+          expect(statuses).toEqual([200, 400]);
+          const refused = answers.find((a) => a.status === 400)!;
+          expect(refused.data.code).toBe("coupon_already_applied");
+          const { codes, discount } = await read(cartId);
+          expect(codes).toHaveLength(1);
+          // 10 % of 5,000 and a flat 500 are the same: one discount, never both.
+          expect(discount).toBe(500);
+        }
+      });
+
       it("invalid: unknown, draft, switched off, not started and automatic codes all get the same answer", async () => {
         await createCoupon("DRAFT1", { status: "draft" });
         await createCoupon("OFF1", { status: "inactive" });

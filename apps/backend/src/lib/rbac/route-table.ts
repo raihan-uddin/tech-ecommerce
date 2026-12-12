@@ -148,11 +148,12 @@ export const productUpdate: Need = {
 
 /**
  * Product facts (issue 297): model, MPN, key features, key specs and the photo flag are product
- * content. The warranty is a promise to the customer, so it needs `catalogue.edit`.
+ * content. The warranty is a promise to the customer, and `featured` (issue 1118) changes the
+ * home page, so they need `catalogue.edit`.
  */
 export const productDetails: Need = {
   check: ({ body }) =>
-    body && typeof body === "object" && "warranty" in body
+    body && typeof body === "object" && ("warranty" in body || "featured" in body)
       ? key("catalogue.edit")
       : any("catalogue.edit_content", "catalogue.edit"),
 };
@@ -473,6 +474,9 @@ export const ROUTE_TABLE: Rule[] = [
   // --- Customers ---
   { methods: ["POST"], path: "/admin/customers/export", need: key("customers.export") },
   { methods: ["DELETE"], path: "/admin/customers/:id", need: OWNER },
+  // Access and erasure requests (security review M2): Owner only, audited in the routes.
+  { methods: ["GET"], path: "/admin/customers/:id/personal-data", need: OWNER },
+  { methods: ["POST"], path: "/admin/customers/:id/erase", need: OWNER },
   // Phone and showroom orders need a customer record.
   ...resource("/admin/customers", key("customers.view"), key("orders.create")),
   ...resource("/admin/customer-groups", key("customers.view"), OWNER),

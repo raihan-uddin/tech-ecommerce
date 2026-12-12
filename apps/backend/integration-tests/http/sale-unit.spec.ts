@@ -383,7 +383,9 @@ medusaIntegrationTestRunner({
         const done = await api.post(`/store/carts/${cartId}/complete`, {}, { headers });
         expect(done.data.type).toBe("order");
         expect(lines(done.data.order.items)[metre]).toEqual(expected[metre]);
-        const order = await api.get(`/store/orders/${done.data.order.id}`, { headers });
+        // A guest reads the order with the token handed out at checkout (security review L3).
+        const ownOrder = { ...headers, "x-order-token": done.data.order_token as string };
+        const order = await api.get(`/store/orders/${done.data.order.id}`, { headers: ownOrder });
         expect(lines(order.data.order.items)[metre]).toEqual(expected[metre]);
 
         // The order keeps the unit it was sold in (saved on the line), whatever staff do later.
@@ -400,7 +402,7 @@ medusaIntegrationTestRunner({
         expect(
           admin.data.order.items.find((i: Line) => i.variant_id === metre).metadata.sale_unit,
         ).toEqual({ sold_by: "metre", min: 5, step: 5 });
-        const later = await api.get(`/store/orders/${done.data.order.id}`, { headers });
+        const later = await api.get(`/store/orders/${done.data.order.id}`, { headers: ownOrder });
         expect(lines(later.data.order.items)[metre]).toEqual(expected[metre]);
         // The cart line itself carries no such metadata, so a second add still merges.
         expect(JSON.stringify(read.data.cart.items.map((i: Line) => i))).not.toMatch(

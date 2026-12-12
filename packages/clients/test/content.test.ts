@@ -305,6 +305,11 @@ describe("product details patch (issue 297)", () => {
     });
   });
 
+  it("the home page's Featured switch is a boolean, on or off (issue 1118)", () => {
+    expect(ok("product_details", { featured: true })).toEqual({ featured: true });
+    expect(ok("product_details", { featured: false })).toEqual({ featured: false });
+  });
+
   it("refuses what the product page would not print", () => {
     for (const warranty of [0, -1, 1.5, CONTENT_LIMITS.warranty_months + 1, "12", "1 year"]) {
       expect(bad("product_details", { warranty })).toContain("warranty");
@@ -330,7 +335,9 @@ describe("product details patch (issue 297)", () => {
     ).toContain("model_number");
     expect(bad("product_details", { features: ["<i>x</i>"] })).toContain("plain text");
     expect(bad("product_details", { needs_photo: "false" })).toContain("needs_photo");
-    expect(bad("product_details", { featured: true })).toContain("featured");
+    expect(bad("product_details", { featured: "true" })).toContain("featured");
+    expect(bad("product_details", { featured: 1 })).toContain("featured");
+    expect(bad("product_details", { is_featured: true })).toContain("is_featured");
     expect(bad("product_details", {})).toContain("at least one");
   });
 });

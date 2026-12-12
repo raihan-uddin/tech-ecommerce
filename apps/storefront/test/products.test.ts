@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   categoryRow,
   featured,
+  featuredPool,
   featuredSubtitle,
   inStockFirst,
   productStock,
@@ -175,6 +176,23 @@ describe("ordering", () => {
     ];
     expect(categoryRow(list, 10).map((p) => p.id)).toEqual(["new-low", "old-in", "new-out"]);
     expect(categoryRow(list, 2).map((p) => p.id)).toEqual(["new-low", "old-in"]);
+  });
+
+  it("an old product flagged in admin leads the row, ahead of the newest (issue 1118)", () => {
+    // The newest products the home page loads: the old flagged one is not among them.
+    const newest = Array.from({ length: 12 }, (_, i) =>
+      mk(`new-${i}`, "in_stock", `2026-06-${String(28 - i).padStart(2, "0")}`),
+    );
+    const old = mk("old-flagged", "in_stock", "2024-01-01", false, true);
+    const recent = mk("new-3", "in_stock", "2026-06-25", false, true);
+    expect(featured(newest, 10).map((p) => p.id)).not.toContain("old-flagged");
+    // Flagged first (newest first among them), then the newest; a product in both is shown once.
+    const row = featured(featuredPool([recent, old], newest), 10).map((p) => p.id);
+    expect(row.slice(0, 3)).toEqual(["new-3", "old-flagged", "new-0"]);
+    expect(row).toHaveLength(10);
+    expect(new Set(row).size).toBe(10);
+    // Nothing flagged: the newest, as before.
+    expect(featuredPool([], newest)).toEqual(newest);
   });
 
   it("featured subtitle only when staff flagged a product in the row (issue 881)", () => {

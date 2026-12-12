@@ -169,6 +169,7 @@ export type ProductDetailsForm = {
   features: string;
   key_specs: string;
   needs_photo: boolean;
+  featured: boolean;
 };
 
 export function productDetailsFormFrom(metadata: Meta): ProductDetailsForm {
@@ -187,6 +188,7 @@ export function productDetailsFormFrom(metadata: Meta): ProductDetailsForm {
       .map(([k, v]) => `${k}: ${v}`)
       .join("\n"),
     needs_photo: m.needs_photo === true,
+    featured: m.featured === true,
   };
 }
 
@@ -209,6 +211,7 @@ export function productDetailsPatch(saved: ProductDetailsForm, form: ProductDeta
     features: linesOf(f.features),
     key_specs: specsOf(f.key_specs),
     needs_photo: f.needs_photo,
+    featured: f.featured,
   });
   return changedKeys(send(saved), send(form));
 }

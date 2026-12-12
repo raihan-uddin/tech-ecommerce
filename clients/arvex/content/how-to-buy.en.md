@@ -4,7 +4,7 @@ slug: how-to-buy
 locale: en
 status: placeholder
 seo_title: "How to buy"
-seo_description: "Ordering from {{business.tradingName}} step by step: add to cart, check out, take our confirmation call and pay in cash when you receive the product."
+seo_description: "Ordering from {{business.tradingName}} step by step: add to cart, check out, take our confirmation call and pay."
 ---
 
 # How to buy
@@ -12,7 +12,7 @@ seo_description: "Ordering from {{business.tradingName}} step by step: add to ca
 ## In short
 
 - Put what you need in the cart, check out, and wait for our confirmation call.
-- Payment is in cash: to the courier on delivery, or at the showroom when you collect.
+- Pick how to pay at checkout. Cash is accepted: to the courier on delivery, or at the showroom when you collect.
 - The price on the product page is the price of the product. Only the delivery charge is added.
 
 ## Ordering on the website
@@ -29,7 +29,7 @@ You can also buy in person at our showroom: {{address.full}}.
 
 ## Paying for your order
 
-You pay in cash, in one of two ways.
+The payment methods you can use are shown at checkout. Cash is accepted in these ways.
 
 ### Cash on delivery
 
