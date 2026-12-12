@@ -132,6 +132,24 @@ test("faq and help in Bangla, with axe clean pages", async ({ page }) => {
   await expect(page.getByText(clientFaq("bn")[refundAt]!.question)).toBeVisible();
 });
 
+test("faq and how to buy send the shopper to checkout for the payment methods (issue 863)", async ({
+  page,
+}) => {
+  // The pages name no gateway and no fixed number of methods, so switching one on in admin
+  // never leaves them wrong. Both languages, whichever client this run is for.
+  for (const [prefix, line] of [
+    ["", /shown at checkout/],
+    ["/bn", /চেকআউটে দেখানো হয়/],
+  ] as const) {
+    for (const slug of ["faq", "how-to-buy"]) {
+      await page.goto(`${prefix}/${slug}`);
+      const text = (await page.locator("#main").textContent()) ?? "";
+      expect([prefix, slug, text]).toEqual([prefix, slug, expect.stringMatching(line)]);
+      expect(text, `${prefix}/${slug}`).not.toMatch(/bkash|sslcommerz|two ways|দুইভাবে/i);
+    }
+  }
+});
+
 test("the footer links help and faq; the sitemaps list them once their text is approved", async ({
   page,
   request,

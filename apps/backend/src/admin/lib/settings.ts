@@ -284,6 +284,33 @@ export function settingsAccess(me: MyPermissions | undefined) {
   };
 }
 
+/** Names for the values of fixed-list integration fields (the server sends the values). */
+const OPTION_NAMES: Record<string, { en: string; bn: string }> = {
+  off: { en: "Off (book by hand)", bn: "বন্ধ (হাতে বুকিং)" },
+  sandbox: { en: "Sandbox (test, nothing is sent)", bn: "স্যান্ডবক্স (শুধু টেস্ট, আসল কিছু হয় না)" },
+  live: { en: "Live", bn: "লাইভ" },
+  // Payment and courier cards say what a test does; the email wording above does not fit them.
+  "payments.mode.sandbox": {
+    en: "Sandbox (test payments, no real money)",
+    bn: "স্যান্ডবক্স (টেস্ট পেমেন্ট, আসল টাকা কাটে না)",
+  },
+  "couriers.mode.sandbox": {
+    en: "Sandbox (test bookings, no real parcels)",
+    bn: "স্যান্ডবক্স (টেস্ট বুকিং, আসল পার্সেল যায় না)",
+  },
+  // A payment gateway's checkout switch (field `enabled`): a name for one field's value wins.
+  "enabled.off": { en: "Off (hidden at checkout)", bn: "বন্ধ (চেকআউটে দেখাবে না)" },
+  "enabled.on": { en: "On (shown at checkout)", bn: "চালু (চেকআউটে দেখাবে)" },
+};
+/** The name of a field's value: this card's kind and field first, then the field, then the value. */
+export function optionName(category: string | undefined, field: string, value: string) {
+  return (
+    (category ? OPTION_NAMES[`${category}.${field}.${value}`] : undefined) ??
+    OPTION_NAMES[`${field}.${value}`] ??
+    OPTION_NAMES[value]
+  );
+}
+
 export type IntegrationField = {
   key: string;
   label: string;

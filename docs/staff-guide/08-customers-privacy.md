@@ -1,0 +1,29 @@
+# 8. Customers and privacy requests (গ্রাহক ও গোপনীয়তা)
+
+## Customers
+
+Where: **Customers**. Search by name, phone or email. A customer page shows their orders and addresses.
+
+- Customers sign in with a **phone number** (01XXXXXXXXX) and a password. Their email is optional.
+- **Forgotten password:** the customer uses *Forgot password* on the shop and gets an email link. If the customer has **no email** on file, check who they are at the showroom (ask something only they know, or ask to see ID), add an email to their account, and then they use *Forgot password*.
+- Roles that cannot export customers see at most 50 rows a page. That is on purpose.
+
+## Privacy requests
+
+A customer may ask for a copy of what the shop holds about them, or ask you to delete it. Your privacy page promises this, so answer every request. Only the **Owner** can do it. Full steps and what is kept: `docs/runbooks/personal-data-requests.md`.
+
+1. **Check who is asking.** The request must come from the email or phone saved on the account (reply to that email, or call that number back). A shopper who also ordered as a guest may have more than one customer record: handle each one. Write down who asked, how and when.
+2. **Open the customer** (Customers, search by phone and email), find the card **Personal data**. `[screenshot]`
+3. **Copy request:** press **Export customer data (JSON)**. Send the downloaded file to the customer by the channel you checked in step 1. Do not keep extra copies.
+4. **Delete request:** press **Erase customer**, type `ERASE` and confirm. It cannot be undone. It is refused while an order is still open (not delivered and not cancelled): finish or cancel it first.
+5. **Reply** to the customer: their data is deleted, and what is kept and why (orders and amounts for the accounts, review text without their name).
+
+What the erase does not touch: the activity log, payment records at the payment company, old backups, emails already delivered, and messages in the shop's inbox. Delete the inbox messages by hand.
+
+Both actions are written in the Activity log without any personal details.
+
+## Never
+
+- Never copy customer lists into a personal phone, chat or email.
+- Never send an export file by chat. Export files are private and expire.
+- Delete downloaded exports when you are done.

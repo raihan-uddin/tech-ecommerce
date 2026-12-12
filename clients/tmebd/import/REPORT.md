@@ -106,14 +106,14 @@ Research wins for copy and specs (and for name, brand, model and category when c
 
 Product-owner decisions from `overrides.csv`, applied over ERP and research. The SKU keeps the ERP code.
 
-| Override       | Products | ERP ids                                                                                                                                                                   |
-| -------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| exclude        | 8        | 67, 70, 71, 74, 676, 677, 678, 1426                                                                                                                                       |
-| discontinued   | 0        | none                                                                                                                                                                      |
-| call_for_price | 6        | 407, 905, 1179, 1213, 1398, 1452                                                                                                                                          |
-| category       | 4        | 658, 962, 1497, 1651                                                                                                                                                      |
-| name           | 31       | 34, 158, 165, 404, 534, 560, 571, 580, 646, 838, 913, 922, 986, 991, 1006, 1019, 1069, 1094, 1095, 1158, 1160, 1258, 1284, 1300, 1380, 1390, 1400, 1582, 1586, 1599, 1641 |
-| model_number   | 19       | 142, 806, 807, 958, 959, 986, 1026, 1125, 1141, 1174, 1245, 1277, 1317, 1322, 1348, 1503, 1600, 1608, 1667                                                                |
+| Override       | Products | ERP ids                                                                                                                                                                                                                                                |
+| -------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| exclude        | 8        | 67, 70, 71, 74, 676, 677, 678, 1426                                                                                                                                                                                                                    |
+| discontinued   | 0        | none                                                                                                                                                                                                                                                   |
+| call_for_price | 6        | 407, 905, 1179, 1213, 1398, 1452                                                                                                                                                                                                                       |
+| category       | 4        | 658, 962, 1497, 1651                                                                                                                                                                                                                                   |
+| name           | 45       | 34, 158, 165, 404, 408, 409, 534, 560, 571, 580, 646, 725, 752, 753, 838, 846, 913, 922, 963, 986, 991, 1006, 1019, 1049, 1069, 1094, 1095, 1158, 1160, 1258, 1284, 1300, 1353, 1354, 1355, 1380, 1390, 1400, 1523, 1530, 1562, 1582, 1586, 1599, 1641 |
+| model_number   | 19       | 142, 806, 807, 958, 959, 986, 1026, 1125, 1141, 1174, 1245, 1277, 1317, 1322, 1348, 1503, 1600, 1608, 1667                                                                                                                                             |
 
 ## Products per category
 
@@ -270,8 +270,8 @@ Researched brands missing from `brands.csv`: 914
 | ------------------------------------------------------- | -------- |
 | Unique handles                                          | 1232     |
 | Needed a code suffix                                    | 1        |
-| Needed a counter suffix                                 | 30       |
-| Possible duplicates (same brand + model as another row) | 57       |
+| Needed a counter suffix                                 | 33       |
+| Possible duplicates (same brand + model as another row) | 63       |
 
 Photo folders read: `data/tmebd/web` (743 files), `data/tmebd/trimmed` (23 files)
 
@@ -281,65 +281,71 @@ Listed only: nothing is merged or renamed automatically.
 
 Possible duplicates (same brand + model or same name on several ERP rows; rows of one group sit together):
 
-| ERP id | Handle                                                 | ERP name                                                                          |
-| ------ | ------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| 670    | 3-4-inch-pvc-pipe                                      | ¾ ’’ PVC PIPE                                                                     |
-| 1458   | 3-4-inch-pvc-pipe-2                                    | ¾” PVC PIPE                                                                       |
-| 1451   | brb-power-cable                                        | BRB POWER CABLE                                                                   |
-| 1452   | brb-power-cable-2                                      | BRB POWER CABLE                                                                   |
-| 1453   | brb-power-cable-3                                      | BRB POWER CABLE                                                                   |
-| 1681   | dahua-dh-bp3ew-4g                                      | DAHUA APOLLO DH-BP3EW-4G 3MP 4G SOLAR PAN & TILT SECURITY CAMERA                  |
-| 1682   | dahua-dh-bp3ew-4g-2                                    | DAHUA APOLLO DH-BP3EW-4G 3MP 4G SOLAR PAN & TILT SECURITY CAMERA // DH-BP3EW-4G   |
-| 16     | dahua-dh-hac-hfw1209clp-a-led                          | DAHUA DH-HAC-HFW1209CP-A-LED/HAC-HFW1209CLP-A-LED 2MP FULL COLOR BULLET CC CAMERA |
-| 19     | dahua-dh-hac-hfw1209clp-a-led-2                        | DAHUA DH-HAC-HFW1209CLP-A-LED 2MP FULL-COLOR HDCVI BULLET AUDIO CAMERA            |
-| 39     | dahua-dh-xvr1b16-i                                     | DAHUA XVR1B16-I 16-CHANNEL PENTA-BRID COMPACT DIGITAL VIDEO RECORDER              |
-| 798    | dahua-dh-xvr1b16-i-2                                   | DVR DAHUA DH-XVR 1B16-I                                                           |
-| 1522   | dahua-dh-xvr1b16-i-t                                   | DAHUA TWO WAY TALK XVR DH-XVR1B16-I/T                                             |
-| 1570   | dahua-dh-xvr1b16-i-t-2                                 | DAHUA TWO TALK XVR DH-XVR1B16-I/T                                                 |
-| 938    | deco-whole-home-mesh-wi-fi-unit-ac1300-router          | DECO WHOLE HOME MESH WI-FI UNIT AC1300                                            |
-| 1191   | deco-whole-home-mesh-wi-fi-unit-ac1300-router-2        | DECO WHOLE HOME MESH WI-FI UNIT AC1300                                            |
-| 1187   | hikvision-ds-1ln6uu-cca                                | HIKVISION CAT 6 CABLE DS-1LNUU/CCA                                                |
-| 1229   | hikvision-ds-1ln6uu-cca-2                              | HIKVISION CAT 6 CABLE DS-1LN6UU/CCA                                               |
-| 1269   | hikvision-ds-2cd1067g2h-liu                            | DS-2CD1067G2H-LIU                                                                 |
-| 1468   | hikvision-ds-2cd1067g2h-liu-2                          | HIKVISION DS-2CD1067G2H-LIU                                                       |
-| 595    | hikvision-ds-2cd1327g0-l                               | HIKVISION DS-2CD1327G0-L                                                          |
-| 762    | hikvision-ds-2cd1327g0-l-2                             | HIKVISION DS-2CD1327G0-L 2MP COLORVU POE IP CAMERA                                |
-| 866    | hikvision-ds-2cd3t47g2e-luf                            | HIKVISION DS-2CD3T47G2E-LUF                                                       |
-| 932    | hikvision-ds-2cd3t47g2e-luf-2                          | DS-2CD3T47G2E-LUF                                                                 |
-| 1513   | hikvision-ds-2ce10df0t-lfs                             | HIKVISION HD CAMERA DS-2CE10FOT-LFS                                               |
-| 1686   | hikvision-ds-2ce10df0t-lfs-2                           | HIKVISION DS-2CE10DF0T-LFS 2MP SMART HYBRID LIGHT COLORVU                         |
-| 46     | hikvision-ds-2ce16d0t-irp-eco                          | HIKVISION DS-2CE16D0T-IRP/ECO 2.0MP BULLET CC CAMERA                              |
-| 1174   | hikvision-ds-2ce16d0t-irp-eco-2                        | DS-2CE16DOT-IRP/ECO 2MP BULLET CAMERA                                             |
-| 1362   | hikvision-ds-2ce76g0t-lpfs                             | HIKVISION DS-2CE76G0T-LPFS/S                                                      |
-| 1608   | hikvision-ds-2ce76g0t-lpfs-2                           | TURBO HD CAMERA DS-2CE76GOT-LPFS                                                  |
-| 138    | hikvision-ds-7108hghi-k1                               | HIKVISION DVR DS-7108HGHI-K1 CH                                                   |
-| 889    | hikvision-ds-7108hghi-k1-2                             | HIKVISION DVR DS-7108HGHI-K1                                                      |
-| 1308   | panasonic-kx-tda100d                                   | PANASONIC KX-TDA100D 96 LINE HYBRID IP-PBX SYSTEM                                 |
-| 1309   | panasonic-kx-tda100d-2                                 | PANASONIC KX-TDA100D 72 LINE HYBRID IP-PBX SYSTEM                                 |
-| 1310   | panasonic-kx-tda100d-kx-tda100d48                      | PANASONIC KX-TDA100D48 LINE HYBRID IP-PBX SYSTEM                                  |
-| 1312   | panasonic-kx-tes824                                    | PANASONIC KX-TES824 24-LINE PABX                                                  |
-| 1313   | panasonic-kx-tes824-2                                  | PANASONIC KX-TES824 16-LINE PABX MACHINE                                          |
-| 1314   | panasonic-kx-tes824-3                                  | PANASONIC KX-TES824 8-LINE PABX MACHINE                                           |
-| 68     | panasonic-kx-ts880mx                                   | TELEPHONE WITH DISPLAY PANASONIC KX-TS880MX                                       |
-| 643    | panasonic-kx-ts880mx-2                                 | PANASONIC MASTER PHONE KX-TS880MX                                                 |
-| 835    | rapoo-nk2600                                           | KEYBOARD RAPOO NK2600                                                             |
-| 1639   | rapoo-nk2600-2                                         | RAPOO NK2600 USB BANGLA KEYBORD                                                   |
-| 775    | rongta-rp400h                                          | THERMAL TRANSFER BARCODE PRINTER //RP400H                                         |
-| 1101   | rongta-rp400h-2                                        | RONGTA RP400H BARCODE LABEL PRINTER                                               |
-| 1443   | rosenberger-hdcs-cat6-utp-solid-copper-network-cable   | ROSENBERGER CAT 6 CABLE FULL COPPER                                               |
-| 1449   | rosenberger-hdcs-cat6-utp-solid-copper-network-cable-2 | ROSENBERGER HDCS APUS CAT 6 CABLE FULL COPPER                                     |
-| 1440   | tiandy-tc-r3120                                        | TIANDY TC-R3120 2MC 1HDD 20CH NVR                                                 |
-| 1441   | tiandy-tc-r3120-2                                      | TIANDY TC-R3120 2MC 1HDD 20CH NVR                                                 |
-| 1295   | uniview-cab-lc3100a-e-in                               | UNV CAB-LC3100A-E-IN ORANGE VERSION CAT6 NETWORK CABLE                            |
-| 1335   | uniview-cab-lc3100a-e-in-2                             | UNV CAB-LC3100A-E-IN ORANGE VERSION CAT6 NETWORK CABLE                            |
-| 825    | uniview-ipc3614lb-sf28-a                               | UNIVIEW IPC3641LB-SF28-A 4MP MINI FIXED DOME NETWORK CAMERA                       |
-| 1657   | uniview-ipc3614lb-sf28-a-2                             | IPC3614LB-SF28-A                                                                  |
-| 734    | vga-to-hdmi-converter                                  | VGA TO HDMI CONVERTOR                                                             |
-| 1182   | vga-to-hdmi-converter-2                                | VGA TO HDMI CONVERTER                                                             |
-| 552    | western-digital-6-tb-hard-disk                         | 6 TB HARD DISK WD                                                                 |
-| 653    | western-digital-6-tb-hard-disk-2                       | 6 TB HARD DISK WD                                                                 |
-| 698    | zkteco-f22                                             | ZKTECO F22                                                                        |
-| 975    | zkteco-f22-2                                           | ZKTECO F22 ACCESS CONTROL MACHINE                                                 |
+| ERP id | Handle                                                  | ERP name                                                                          |
+| ------ | ------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 670    | 3-4-inch-pvc-pipe                                       | ¾ ’’ PVC PIPE                                                                     |
+| 1458   | 3-4-inch-pvc-pipe-2                                     | ¾” PVC PIPE                                                                       |
+| 1451   | brb-power-cable                                         | BRB POWER CABLE                                                                   |
+| 1452   | brb-power-cable-2                                       | BRB POWER CABLE                                                                   |
+| 1453   | brb-power-cable-3                                       | BRB POWER CABLE                                                                   |
+| 1681   | dahua-dh-bp3ew-4g                                       | DAHUA APOLLO DH-BP3EW-4G 3MP 4G SOLAR PAN & TILT SECURITY CAMERA                  |
+| 1682   | dahua-dh-bp3ew-4g-2                                     | DAHUA APOLLO DH-BP3EW-4G 3MP 4G SOLAR PAN & TILT SECURITY CAMERA // DH-BP3EW-4G   |
+| 16     | dahua-dh-hac-hfw1209clp-a-led                           | DAHUA DH-HAC-HFW1209CP-A-LED/HAC-HFW1209CLP-A-LED 2MP FULL COLOR BULLET CC CAMERA |
+| 19     | dahua-dh-hac-hfw1209clp-a-led-2                         | DAHUA DH-HAC-HFW1209CLP-A-LED 2MP FULL-COLOR HDCVI BULLET AUDIO CAMERA            |
+| 39     | dahua-dh-xvr1b16-i                                      | DAHUA XVR1B16-I 16-CHANNEL PENTA-BRID COMPACT DIGITAL VIDEO RECORDER              |
+| 798    | dahua-dh-xvr1b16-i-2                                    | DVR DAHUA DH-XVR 1B16-I                                                           |
+| 1522   | dahua-dh-xvr1b16-i-t                                    | DAHUA TWO WAY TALK XVR DH-XVR1B16-I/T                                             |
+| 1570   | dahua-dh-xvr1b16-i-t-2                                  | DAHUA TWO TALK XVR DH-XVR1B16-I/T                                                 |
+| 938    | deco-whole-home-mesh-wi-fi-unit-ac1300-router           | DECO WHOLE HOME MESH WI-FI UNIT AC1300                                            |
+| 1191   | deco-whole-home-mesh-wi-fi-unit-ac1300-router-2         | DECO WHOLE HOME MESH WI-FI UNIT AC1300                                            |
+| 583    | hdmi-cable-10-m                                         | HDMI CABLE 10M                                                                    |
+| 1242   | hdmi-cable-10-m-2                                       | HDMI CABLE 10 METER                                                               |
+| 732    | hdmi-cable-15-m                                         | HDMI CABLE 15M                                                                    |
+| 1244   | hdmi-cable-15-m-2                                       | HDMI CABLE 15 METER                                                               |
+| 597    | hdmi-cable-30-m                                         | HDMI CABLE 30M                                                                    |
+| 1591   | hdmi-cable-30-m-2                                       | HDMI CABLE 30 METER                                                               |
+| 1187   | hikvision-ds-1ln6uu-cca                                 | HIKVISION CAT 6 CABLE DS-1LNUU/CCA                                                |
+| 1229   | hikvision-ds-1ln6uu-cca-2                               | HIKVISION CAT 6 CABLE DS-1LN6UU/CCA                                               |
+| 1269   | hikvision-ds-2cd1067g2h-liu                             | DS-2CD1067G2H-LIU                                                                 |
+| 1468   | hikvision-ds-2cd1067g2h-liu-2                           | HIKVISION DS-2CD1067G2H-LIU                                                       |
+| 595    | hikvision-ds-2cd1327g0-l                                | HIKVISION DS-2CD1327G0-L                                                          |
+| 762    | hikvision-ds-2cd1327g0-l-2                              | HIKVISION DS-2CD1327G0-L 2MP COLORVU POE IP CAMERA                                |
+| 866    | hikvision-ds-2cd3t47g2e-luf                             | HIKVISION DS-2CD3T47G2E-LUF                                                       |
+| 932    | hikvision-ds-2cd3t47g2e-luf-2                           | DS-2CD3T47G2E-LUF                                                                 |
+| 1513   | hikvision-ds-2ce10df0t-lfs                              | HIKVISION HD CAMERA DS-2CE10FOT-LFS                                               |
+| 1686   | hikvision-ds-2ce10df0t-lfs-2                            | HIKVISION DS-2CE10DF0T-LFS 2MP SMART HYBRID LIGHT COLORVU                         |
+| 46     | hikvision-ds-2ce16d0t-irp-eco                           | HIKVISION DS-2CE16D0T-IRP/ECO 2.0MP BULLET CC CAMERA                              |
+| 1174   | hikvision-ds-2ce16d0t-irp-eco-2                         | DS-2CE16DOT-IRP/ECO 2MP BULLET CAMERA                                             |
+| 1362   | hikvision-ds-2ce76g0t-lpfs                              | HIKVISION DS-2CE76G0T-LPFS/S                                                      |
+| 1608   | hikvision-ds-2ce76g0t-lpfs-2                            | TURBO HD CAMERA DS-2CE76GOT-LPFS                                                  |
+| 138    | hikvision-ds-7108hghi-k1                                | HIKVISION DVR DS-7108HGHI-K1 CH                                                   |
+| 889    | hikvision-ds-7108hghi-k1-2                              | HIKVISION DVR DS-7108HGHI-K1                                                      |
+| 1308   | panasonic-kx-tda100d                                    | PANASONIC KX-TDA100D 96 LINE HYBRID IP-PBX SYSTEM                                 |
+| 1309   | panasonic-kx-tda100d-2                                  | PANASONIC KX-TDA100D 72 LINE HYBRID IP-PBX SYSTEM                                 |
+| 1310   | panasonic-kx-tda100d-kx-tda100d48                       | PANASONIC KX-TDA100D48 LINE HYBRID IP-PBX SYSTEM                                  |
+| 1312   | panasonic-kx-tes824                                     | PANASONIC KX-TES824 24-LINE PABX                                                  |
+| 1313   | panasonic-kx-tes824-2                                   | PANASONIC KX-TES824 16-LINE PABX MACHINE                                          |
+| 1314   | panasonic-kx-tes824-3                                   | PANASONIC KX-TES824 8-LINE PABX MACHINE                                           |
+| 68     | panasonic-kx-ts880mx                                    | TELEPHONE WITH DISPLAY PANASONIC KX-TS880MX                                       |
+| 643    | panasonic-kx-ts880mx-2                                  | PANASONIC MASTER PHONE KX-TS880MX                                                 |
+| 835    | rapoo-nk2600                                            | KEYBOARD RAPOO NK2600                                                             |
+| 1639   | rapoo-nk2600-2                                          | RAPOO NK2600 USB BANGLA KEYBORD                                                   |
+| 775    | rongta-rp400h                                           | THERMAL TRANSFER BARCODE PRINTER //RP400H                                         |
+| 1101   | rongta-rp400h-2                                         | RONGTA RP400H BARCODE LABEL PRINTER                                               |
+| 1443   | rosenberger-hdcs-cat-6-utp-solid-copper-network-cable   | ROSENBERGER CAT 6 CABLE FULL COPPER                                               |
+| 1449   | rosenberger-hdcs-cat-6-utp-solid-copper-network-cable-2 | ROSENBERGER HDCS APUS CAT 6 CABLE FULL COPPER                                     |
+| 1440   | tiandy-tc-r3120                                         | TIANDY TC-R3120 2MC 1HDD 20CH NVR                                                 |
+| 1441   | tiandy-tc-r3120-2                                       | TIANDY TC-R3120 2MC 1HDD 20CH NVR                                                 |
+| 1295   | uniview-cab-lc3100a-e-in                                | UNV CAB-LC3100A-E-IN ORANGE VERSION CAT6 NETWORK CABLE                            |
+| 1335   | uniview-cab-lc3100a-e-in-2                              | UNV CAB-LC3100A-E-IN ORANGE VERSION CAT6 NETWORK CABLE                            |
+| 825    | uniview-ipc3614lb-sf28-a                                | UNIVIEW IPC3641LB-SF28-A 4MP MINI FIXED DOME NETWORK CAMERA                       |
+| 1657   | uniview-ipc3614lb-sf28-a-2                              | IPC3614LB-SF28-A                                                                  |
+| 734    | vga-to-hdmi-converter                                   | VGA TO HDMI CONVERTOR                                                             |
+| 1182   | vga-to-hdmi-converter-2                                 | VGA TO HDMI CONVERTER                                                             |
+| 552    | western-digital-6-tb-hard-disk                          | 6 TB HARD DISK WD                                                                 |
+| 653    | western-digital-6-tb-hard-disk-2                        | 6 TB HARD DISK WD                                                                 |
+| 698    | zkteco-f22                                              | ZKTECO F22                                                                        |
+| 975    | zkteco-f22-2                                            | ZKTECO F22 ACCESS CONTROL MACHINE                                                 |
 
 ERP codes with the letter O typed for a zero (the store model number is corrected only by an owner override; the rest need the shop to check the box label):
 
