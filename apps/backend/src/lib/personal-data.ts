@@ -117,16 +117,8 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     who,
   );
 
-  const {
-    id,
-    email,
-    phone,
-    first_name,
-    last_name,
-    company_name,
-    has_account,
-    created_at,
-  } = customer;
+  const { id, email, phone, first_name, last_name, company_name, has_account, created_at } =
+    customer;
   return {
     exported_at: new Date().toISOString(),
     customer: { id, email, phone, first_name, last_name, company_name, has_account, created_at },
