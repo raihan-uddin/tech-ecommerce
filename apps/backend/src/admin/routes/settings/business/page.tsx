@@ -27,6 +27,7 @@ import {
   businessToSave,
   fullWeek,
   integrationBody,
+  optionName,
   orderAlertErrors,
   parseEmails,
   setPath,
@@ -86,18 +87,6 @@ const SOCIAL: Record<string, string> = {
   tiktok: "TikTok",
   linkedin: "LinkedIn",
 };
-/** Names for the values of fixed-list integration fields (the server sends the values). */
-const OPTION_NAMES: Record<string, Pair> = {
-  off: { en: "Off (book by hand)", bn: "বন্ধ (হাতে বুকিং)" },
-  sandbox: { en: "Sandbox (test, nothing is sent)", bn: "স্যান্ডবক্স (শুধু টেস্ট, আসল কিছু হয় না)" },
-  live: { en: "Live", bn: "লাইভ" },
-  // A payment gateway's checkout switch (field `enabled`): a name for one field's value wins.
-  "enabled.off": { en: "Off (hidden at checkout)", bn: "বন্ধ (চেকআউটে দেখাবে না)" },
-  "enabled.on": { en: "On (shown at checkout)", bn: "চালু (চেকআউটে দেখাবে)" },
-};
-const optionName = (field: string, value: string) =>
-  OPTION_NAMES[`${field}.${value}`] ?? OPTION_NAMES[value];
-
 /**
  * Unsaved edits (#764). Each part of the screen has its own Save; it reports here while it holds
  * edits that are not saved, and the page warns before a tab switch or leaving would drop them.
@@ -1186,6 +1175,7 @@ function CouriersSection({ canEdit }: { canEdit: boolean }) {
 type Integration = {
   slug: string;
   name: string;
+  category?: string;
   configured: boolean;
   fields: IntegrationField[];
 };
@@ -1228,8 +1218,8 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
             ) : !canEdit ? (
               <Text size="small">
                 {f.value
-                  ? optionName(f.key, f.value)
-                    ? t(optionName(f.key, f.value)!)
+                  ? optionName(item.category, f.key, f.value)
+                    ? t(optionName(item.category, f.key, f.value)!)
                     : f.value
                   : "—"}
               </Text>
@@ -1244,7 +1234,9 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
                 <Select.Content>
                   {f.options.map((o) => (
                     <Select.Item key={o} value={o}>
-                      {optionName(f.key, o) ? t(optionName(f.key, o)!) : o}
+                      {optionName(item.category, f.key, o)
+                        ? t(optionName(item.category, f.key, o)!)
+                        : o}
                     </Select.Item>
                   ))}
                 </Select.Content>

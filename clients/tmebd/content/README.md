@@ -28,7 +28,7 @@ Bangla pages use the same English slug under `/bn` (`/bn/delivery`), per `docs/l
 
 ## What the pages say (launch policies)
 
-- **Payment:** cash on delivery, or pay at the showroom on pickup (cash; other methods on request). We call to confirm every order.
+- **Payment:** cash on delivery, or pay at the showroom on pickup (cash; other methods on request). We call to confirm every order. The FAQ and How to buy name no fixed count of methods: they say the methods you can use are shown at checkout, so switching an online gateway on or off in admin never leaves them wrong.
 - **Delivery:** the charges come from admin settings (launch values ৳60 inside Dhaka, ৳120 outside); store pickup is free. No delivery time is promised: staff say it on the confirmation call.
 - **Returns:** no refunds at launch. A problem with a product is handled case by case by phone or at the showroom.
 - **Warranty:** the manufacturer's warranty, claimed through the showroom with the invoice.
@@ -56,7 +56,7 @@ Bangla pages use the same English slug under `/bn` (`/bn/delivery`), per `docs/l
 | `{{site.url}}`                                                               | site address                                                   |
 
 - Prices and numbers use Latin digits in both languages (`৳60`).
-- None of the pages mentions online payment, EMI, installation booking or "expected" stock (#626 acceptance criteria).
+- None of the pages names an online gateway or a fixed number of payment methods, and none mentions EMI, installation booking or "expected" stock (#626 acceptance criteria).
 
 ## Still open with TMEBD (the pages are worded so that none of these blocks launch)
 

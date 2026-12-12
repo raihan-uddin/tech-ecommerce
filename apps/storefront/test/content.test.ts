@@ -196,6 +196,24 @@ describe("loadContent (clients/<id>/content)", () => {
     expect(contentIndexable(doc("draft"))).toBe(false);
   });
 
+  it("the FAQ and How to buy send the shopper to checkout for the payment methods (issue 863)", () => {
+    // No gateway name and no fixed count: a method switched on or off in admin must not make them wrong.
+    for (const id of listClients()) {
+      const set = loadContent(id);
+      for (const slug of ["faq", "how-to-buy"]) {
+        for (const [locale, line] of [
+          ["en", /shown at checkout/],
+          ["bn", /চেকআউটে দেখানো হয়/],
+        ] as const) {
+          const body = set[slug]?.[locale]?.body ?? "";
+          const where = `${id}/${slug}.${locale}.md`;
+          expect(body, where).toMatch(line);
+          expect(body, where).not.toMatch(/bkash|sslcommerz|nagad|two ways|দুইভাবে/i);
+        }
+      }
+    }
+  });
+
   it("pages use placeholders, not typed-in contact details", () => {
     for (const id of listClients()) {
       for (const [slug, locales] of Object.entries(loadContent(id))) {
