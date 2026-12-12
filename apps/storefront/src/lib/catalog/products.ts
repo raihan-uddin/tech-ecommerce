@@ -189,6 +189,18 @@ export function inStockFirst<T extends { stock: StockState | null }>(list: reado
 }
 
 /**
+ * The home "Featured" row's candidates (issue 1118): the products flagged in admin, whatever
+ * their age, then the newest products that are not among them.
+ */
+export function featuredPool<T extends { id: string }>(
+  flagged: readonly T[],
+  newest: readonly T[],
+): T[] {
+  const picked = new Set(flagged.map((p) => p.id));
+  return [...flagged, ...newest.filter((p) => !picked.has(p.id))];
+}
+
+/**
  * Home "Featured" (product owner): products flagged `featured` in admin first, then the newest,
  * until `limit` cards; only indexable ones (published is implied by the Store API), in stock
  * first within the result. `list` is expected newest first (order=-created_at).

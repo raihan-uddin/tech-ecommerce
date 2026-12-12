@@ -49,6 +49,32 @@ export async function listProducts({
 }
 
 /**
+ * The products staff switched on for the home page's "Featured" row (issue 1118), newest first,
+ * whatever their age: the backend names them (the Store API cannot filter on metadata), then
+ * their cards are read like any listing. Empty when none is switched on.
+ */
+export async function listFeaturedProducts(limit: number) {
+  const flagged = await storeGet<{ products: { id: string }[] }>("/store/featured-products", {
+    query: { limit },
+    tags: [tags.listing],
+  });
+  const ids = (flagged?.products ?? []).map((p) => p.id);
+  if (!ids.length) return [];
+  const region = await getRegion();
+  const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
+    query: {
+      fields: PRODUCT_FIELDS,
+      region_id: region.id,
+      id: ids,
+      limit: ids.length,
+      order: "-created_at",
+    },
+    tags: [tags.listing],
+  });
+  return res?.products ?? [];
+}
+
+/**
  * Free-text match (Medusa core `q`) for the search page until Meilisearch (lib/search.ts).
  * Never cached: every query string would otherwise add a data-cache entry. Each match carries
  * its categories, for the search page's category tabs (`*categories`: issue 735).

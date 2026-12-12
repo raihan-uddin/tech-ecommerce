@@ -119,7 +119,7 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
             <input
               id="b-logo"
               type="file"
-              accept="image/png,image/svg+xml,image/webp,image/jpeg"
+              accept="image/png,image/webp,image/jpeg"
               onChange={(e) => e.target.files?.[0] && upload.mutate(e.target.files[0])}
             />
           </div>

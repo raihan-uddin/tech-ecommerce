@@ -69,6 +69,18 @@ Each header is set in one place only:
 | `Strict-Transport-Security: max-age=31536000` | Caddy, `(common)`: every host | One line covers the shop, `api.`, `admin.` and `cms.`, and it is in git. **Leave Cloudflare's own HSTS setting off** (it would replace this value). No `includeSubDomains`/`preload` until the owner confirms that every sub-domain of the client's domain is HTTPS. `media.` is served by R2, not Caddy: it has no HSTS. |
 | Storefront (`DOMAIN`, `www`, `cms.`): `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` (`no-referrer` on the reset-password page), `Permissions-Policy` | `apps/storefront/next.config.ts` (`src/lib/security-headers.ts`) | The policy depends on the app (client media domain, GA4 hosts, `eval` in development only), and CI tests it on the production build without Caddy (`e2e/tests/security-headers.spec.ts`). |
 | `api.` and `admin.`: the same four headers with `Referrer-Policy: no-referrer`, and a small CSP | Caddy, `(security_headers)` | Medusa sets none. `api.` (JSON): `default-src 'none'; frame-ancestors 'none'`. `admin.`: `frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`. |
+| `media.`: `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, and `Content-Disposition: attachment` for anything that is not an image | Cloudflare Transform Rules (below), one pair per client zone | R2 serves the bucket, not Caddy, and Medusa can't set these per object. `media.` is same-site with `admin.`, so a file there must never run as a page (security review 12 Dec, H1). |
+
+**Media host rules (set once per client zone; H1, issue 371).** Cloudflare dashboard → the client's zone → Rules → Transform Rules → **Modify Response Header** → Create rule. Replace `media.example.com` with the client's media host (`S3_FILE_URL`).
+
+1. Name `media: no sniffing, no scripts`.
+   - When incoming requests match (Edit expression): `(http.host eq "media.example.com")`
+   - Then: **Set static** `X-Content-Type-Options` = `nosniff`; **Set static** `Content-Security-Policy` = `sandbox; default-src 'none'`
+2. Name `media: download anything that is not an image`.
+   - Expression: `(http.host eq "media.example.com" and (not any(starts_with(http.response.headers["content-type"][*], "image/")) or any(http.response.headers["content-type"][*] contains "svg")))`
+   - Then: **Set static** `Content-Disposition` = `attachment`
+
+The CSP applies only when a file is opened as a page; `<img>` on the shop is not affected. Check after setting: `curl -sI https://media.<domain>/<an image>` shows `nosniff` and the CSP and no `attachment`. The backend already accepts only JPEG, PNG, WebP, AVIF and GIF uploads, typed from their bytes (`apps/backend/src/lib/upload-types.ts`), and stores each with `Cache-Control: public, max-age=31536000` (file keys are unique); the rules guard files uploaded before that check and anything put in the bucket by hand.
 
 **Storefront CSP trade-off.** The policy is static and allows inline scripts (`'unsafe-inline'`): Next.js puts its page data in inline scripts, and page HTML is cached at Cloudflare, so a per-request nonce would be replayed to every visitor. It still blocks scripts, frames, form posts and connections to any host not listed (own domain, `media.`, and for GA4 after consent `googletagmanager.com` / `google-analytics.com`). A new third-party script, embed or font host must be added to `security-headers.ts`, or the browser blocks it.
 

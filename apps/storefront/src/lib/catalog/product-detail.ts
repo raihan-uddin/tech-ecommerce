@@ -1,3 +1,4 @@
+import { reviewJsonLd, type ReviewPage } from "../reviews.ts";
 import type { StockState } from "@technova/ui";
 import type { Locale } from "next-intl";
 import bn from "../../../messages/bn.json" with { type: "json" };
@@ -427,7 +428,18 @@ export function availability(stock: StockState, discontinued = false): string {
  */
 export function productJsonLd(
   p: ProductDetail,
-  { url, imageBase, seller }: { url: string; imageBase: string; seller: string },
+  {
+    url,
+    imageBase,
+    seller,
+    reviews,
+  }: {
+    url: string;
+    imageBase: string;
+    seller: string;
+    /** The approved reviews (issue 903): adds `aggregateRating` and `review` when there are any. */
+    reviews?: ReviewPage;
+  },
 ) {
   // Several variants: one Offer each with its own price, stock and SKU (issue 849). Call-for-price
   // variants have no Offer. All offers carry the product URL: `?variant` is not a page of its own.
@@ -457,6 +469,7 @@ export function productJsonLd(
     ...(p.mpn || p.model ? { mpn: p.mpn ?? p.model } : {}),
     ...(p.brand ? { brand: { "@type": "Brand", name: p.brand.name } } : {}),
     offers: variants.length ? variants.map((v) => offer(v, true)) : offer(p, false),
+    ...(reviews ? reviewJsonLd(reviews) : {}),
   };
 }
 

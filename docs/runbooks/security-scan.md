@@ -12,9 +12,12 @@ It fails on a **high** or **critical** advisory in anything that ships to produc
 2. **Fix it** if a patched version exists: raise the pinned version in the `package.json` that owns it, run `pnpm install`, run the tests.
 3. Only when it cannot be fixed, or does not apply to how we use the package, **allow-list that one advisory by id** in the root `package.json` (`pnpm.auditConfig.ignoreGhsas`) and add a row to the table below with the reason. Never ignore by severity, by package, or with `|| true`.
 
+No advisory is allow-listed at the moment (`pnpm.auditConfig.ignoreGhsas` is absent). The `dompurify` one (GHSA-hrxw-jjj6-2g2j) was removed on 12 Dec 2026 when `pnpm.overrides` raised dompurify to 3.5.0.
+
 | Advisory | Package (path) | Why it is allow-listed | Remove when |
 |---|---|---|---|
-| GHSA-hrxw-jjj6-2g2j | `dompurify` 3.4.17 (`@medusajs/medusa` → `@medusajs/cloud`) | The flaw is in DOMPurify's `SAFE_FOR_TEMPLATES` option. `@medusajs/cloud` 2.23.1 calls `sanitize(html, { USE_PROFILES: { html: true } })` only, without that option (checked in its source, 4 Dec 2026). The package is pinned by Medusa and not ours to bump. | Medusa is upgraded: remove the id and run the audit again. |
+
+Transitive fixes use `pnpm.overrides` in the root `package.json`, scoped to the affected range so unaffected old majors stay (12 Dec 2026: dompurify, ajv 8, glob 13/14, css-what, uuid; this also moved minimatch 10.2.6 to 11.0.10 through glob 14.0.6). Drop an override once its parent ships a patched dependency itself.
 
 Fixed on 4 Dec 2026 instead of allow-listed: `mysql2` (GHSA-3f6p-5ww8-9rcr) in `packages/catalogue-import`, raised to a patched version.
 

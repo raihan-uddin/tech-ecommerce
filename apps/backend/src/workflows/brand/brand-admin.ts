@@ -1,4 +1,4 @@
-import type { MedusaContainer } from "@medusajs/framework/types";
+import type { Logger, MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import {
   createStep,
@@ -8,8 +8,12 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { listFilterPageViews } from "../../lib/filter-pages";
+import type { RedirectPair } from "../../lib/redirects";
+import { revalidateStorefront } from "../../lib/settings/revalidate";
 import productBrandLink from "../../links/product-brand";
 import { BRAND_MODULE } from "../../modules/brand";
+import { syncSlugRedirects, undoSlugRedirects } from "../redirect/redirect-admin";
 import { syncSearchStep } from "../search/sync-search-step";
 import type BrandModuleService from "../../modules/brand/service";
 
@@ -60,6 +64,55 @@ async function assertUnique(c: MedusaContainer, data: BrandFields, exceptId?: st
   }
 }
 
+/**
+ * Redirects for a brand's addresses (issue 1126): its page `/brand/{handle}` and its filter landing
+ * pages `/{category path}/{handle}`. A handle change leaves a 301 from each old address, one hop.
+ * An address the shop shows now (a new or renamed active brand, or one switched on) loses any old
+ * redirect on it, because the storefront redirects before it looks for a page. Audited
+ * `redirect.*`; undone when a later step fails.
+ */
+const syncBrandRedirectsStep = createStep(
+  "sync-brand-redirects",
+  async (
+    { before, after, actor }: { before?: Brand; after: Brand; actor: AuditActor },
+    { container },
+  ) => {
+    const oldHandle = before?.handle as string | undefined;
+    const handle = after.handle as string;
+    const renamed = oldHandle !== undefined && oldHandle !== handle;
+    const shownNow = !!after.is_active && (!before || renamed || !before.is_active);
+    if (!renamed && !shownNow) return new StepResponse(undefined);
+
+    const moves: RedirectPair[] = [];
+    const livePaths: string[] = [];
+    if (renamed) {
+      moves.push({ from_path: `/brand/${oldHandle}`, to_path: `/brand/${handle}` });
+    }
+    if (shownNow) livePaths.push(`/brand/${handle}`);
+    // The pages are saved by brand id, so `path` already ends in the new handle.
+    for (const page of await listFilterPageViews(container, { brand_id: after.id })) {
+      if (!page.path) continue;
+      if (renamed) {
+        const categoryPath = page.path.slice(0, page.path.lastIndexOf("/"));
+        moves.push({ from_path: `${categoryPath}/${oldHandle}`, to_path: page.path });
+      }
+      if (shownNow && page.live) livePaths.push(page.path);
+    }
+    const undo = await syncSlugRedirects(container, { moves, livePaths, actor });
+    // The storefront caches the brand list and the landing pages under `listing`. Best effort.
+    if (renamed) {
+      await revalidateStorefront(
+        ["listing"],
+        container.resolve<Logger>(ContainerRegistrationKeys.LOGGER),
+      );
+    }
+    return new StepResponse(undefined, undo);
+  },
+  async (undo, { container }) => {
+    await undoSlugRedirects(container, undo);
+  },
+);
+
 type CreateInput = { data: BrandFields & { name: string; handle: string }; actor: AuditActor };
 
 const createBrandStep = createStep(
@@ -84,6 +137,9 @@ export const createBrandWorkflow = createWorkflow("create-brand", (input: Create
       entity_id: brand.id,
       after: brand,
     })),
+  );
+  syncBrandRedirectsStep(
+    transform({ input, brand }, ({ input, brand }) => ({ after: brand, actor: input.actor })),
   );
   return new WorkflowResponse(brand);
 });
@@ -113,6 +169,13 @@ export const updateBrandWorkflow = createWorkflow("update-brand", (input: Update
       entity_id: input.id,
       before: result.before,
       after: result.after,
+    })),
+  );
+  syncBrandRedirectsStep(
+    transform({ input, result }, ({ input, result }) => ({
+      before: result.before,
+      after: result.after,
+      actor: input.actor,
     })),
   );
   syncSearchStep(transform({ input }, ({ input }) => ({ brand_ids: [input.id] })));

@@ -104,8 +104,8 @@ function PageRow({
     const ok = await prompt({
       title: t({ en: `Delete the ${name} page?`, bn: `${name} পেজটি মুছে ফেলবেন?` }),
       description: t({
-        en: "Its address will show “page not found” and it leaves the sitemap. The brand filter on this category still works, hidden from Google.",
-        bn: "এর ঠিকানায় “পেজ পাওয়া যায়নি” দেখাবে এবং এটি সাইটম্যাপ থেকে বাদ যাবে। এই ক্যাটাগরিতে ব্র্যান্ড ফিল্টার আগের মতোই কাজ করবে, Google থেকে লুকানো অবস্থায়।",
+        en: "Its address will redirect to this category’s page (you can change that in Redirects) and it leaves the sitemap. The brand filter on this category still works, hidden from Google.",
+        bn: "এর ঠিকানা এই ক্যাটাগরির পেজে রিডাইরেক্ট হবে (রিডাইরেক্ট পেজে তা বদলানো যাবে) এবং এটি সাইটম্যাপ থেকে বাদ যাবে। এই ক্যাটাগরিতে ব্র্যান্ড ফিল্টার আগের মতোই কাজ করবে, Google থেকে লুকানো অবস্থায়।",
       }),
       confirmText: t({ en: "Delete", bn: "মুছে ফেলুন" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),

@@ -3,6 +3,7 @@ import {
   Breadcrumb,
   ButtonLink,
   cx,
+  formatNumber,
   formatPrice,
   PriceBoxes,
   priceBoxClass,
@@ -48,6 +49,7 @@ import {
 } from "../../lib/data/products.ts";
 import { getPriceHistory } from "../../lib/data/price-history.ts";
 import { getQuantityPrices } from "../../lib/data/quantity-prices.ts";
+import { getQuestions, getReviews } from "../../lib/data/reviews.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
 import { demandFlags } from "../../lib/demand.ts";
 import { canPickZone, deliveryFees, zoneFee, type DeliveryZone } from "../../lib/delivery-zone.ts";
@@ -70,6 +72,13 @@ import { DeliveryCard } from "./DeliveryCard.tsx";
 import { PriceAlert } from "./PriceAlert.tsx";
 import { PriceHistory } from "./PriceHistory.tsx";
 import { Gallery, VideoButton } from "./Gallery.tsx";
+import {
+  QUESTIONS_TAB,
+  QuestionsPanel,
+  RatingRow,
+  REVIEWS_TAB,
+  ReviewsPanel,
+} from "./reviews/Reviews.tsx";
 import { Share } from "./Share.tsx";
 import { SimilarSideList } from "./SimilarSideList.tsx";
 import { STAGE } from "./stage.ts";
@@ -192,6 +201,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     boughtWith,
     quantityPrices,
     priceHistory,
+    reviews,
+    questions,
   ] = await Promise.all([
     getTranslations({ locale, namespace: "pdp" }),
     getTranslations({ locale, namespace: "product" }),
@@ -209,6 +220,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     getQuantityPrices(found.product),
     // Price history (issue 905): recorded price changes of the variant the page opens with.
     getPriceHistory(found.product),
+    // Approved reviews and answered questions (issue 903).
+    getReviews(found.product.id, found.product.handle),
+    getQuestions(found.product.id, found.product.handle),
   ]);
   const history = priceHistory.find((h) => h.variant_id === p.variantId)?.points ?? [];
   // Price alert (issue 905): for a variant that can be bought now, while the shop sends alert
@@ -237,6 +251,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       </a>
     ) : null;
   const bulk = bulkTable(quantityPrices);
+  const tReviews = await getTranslations({ locale, namespace: "reviews" });
   const origin = siteUrl();
   const vat = vatNote(storefront?.tax);
   const trail = categoryTrail(p, tree);
@@ -458,6 +473,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     url: localeUrl(p.path, locale, origin),
     imageBase: origin,
     seller: site.name,
+    reviews,
   });
 
   // Everything that depends on the chosen variant, for one variant (`p` is the product with that
@@ -607,11 +623,19 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             {p.title}
           </h1>
 
-          {p.model || p.sku ? (
-            <p className="flex flex-wrap gap-x-4 gap-y-1 text-caption font-medium text-fg-secondary md:max-lg:col-start-2 md:max-lg:row-start-2 lg:text-body lg:font-normal">
+          {p.model || p.sku || reviews.summary.count || questions.count ? (
+            // T-03 198:3371: rating, reviews and questions (issue 903), then model and SKU.
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption font-medium text-fg-secondary md:max-lg:col-start-2 md:max-lg:row-start-2 lg:text-body lg:font-normal">
+              <RatingRow
+                reviews={reviews}
+                questions={questions}
+                locale={locale}
+                target={`#${specsId}`}
+                className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body"
+              />
               {p.model ? <span>{t("model", { model: p.model })}</span> : null}
               {p.sku ? <span>{t("sku", { sku: p.sku })}</span> : null}
-            </p>
+            </div>
           ) : null}
 
           {features("hidden flex-col gap-1.5 lg:flex")}
@@ -1069,6 +1093,36 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                         : t("warrantyAsk")}
                     </p>
                   </div>
+                ),
+              },
+              // Reviews and questions (issue 903; T-03 198:3675, 198:3758).
+              {
+                id: REVIEWS_TAB,
+                label: reviews.summary.count
+                  ? tReviews("tabReviews", { n: formatNumber(reviews.summary.count) })
+                  : tReviews("tabReviewsNone"),
+                panel: (
+                  <ReviewsPanel
+                    productId={p.id}
+                    reviews={reviews}
+                    store={site.name}
+                    locale={locale}
+                    messages={messages}
+                  />
+                ),
+              },
+              {
+                id: QUESTIONS_TAB,
+                label: questions.count
+                  ? tReviews("tabQuestions", { n: formatNumber(questions.count) })
+                  : tReviews("tabQuestionsNone"),
+                panel: (
+                  <QuestionsPanel
+                    productId={p.id}
+                    questions={questions}
+                    locale={locale}
+                    messages={messages}
+                  />
                 ),
               },
             ]}

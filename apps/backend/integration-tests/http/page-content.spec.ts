@@ -603,6 +603,50 @@ medusaIntegrationTestRunner({
           }
         });
 
+        it("the home page's Featured switch: catalogue editors only; saved, audited, home cache dropped (issue 1118)", async () => {
+          const catalogue = ["owner", "manager", "developer"];
+          for (const role of ROLES) {
+            const res = await post(path(), { featured: true }, staff[role]);
+            expect([role, res.status]).toEqual([role, catalogue.includes(role) ? 200 : 403]);
+          }
+          // A Writer may not slip it in beside a fact they may edit, and nothing of it is saved.
+          await post(path(), { featured: false }, staff.owner);
+          received.length = 0;
+          const mixed = await post(path(), { mpn: "By writer", featured: true }, staff.writer);
+          expect(mixed.status).toBe(403);
+          expect((await storeProduct()).metadata).toEqual({ ...untouched, featured: false });
+
+          const on = await post(path(), { featured: true }, staff.manager);
+          expect(on.status).toBe(200);
+          expect(on.data.details).toEqual({ featured: true });
+          expect((await storeProduct()).metadata).toEqual({ ...untouched, featured: true });
+          const admin = await api.get(`/admin/products/${productId}?fields=id,metadata`, {
+            headers: staff.manager,
+            ...ok,
+          });
+          expect(admin.data.product.metadata.featured).toBe(true);
+          // The home page's Featured row is read with the `listing` tag.
+          expect(await waitForTags("listing")).toContain("product:bullet-4mp");
+
+          received.length = 0;
+          expect((await post(path(), { featured: false }, staff.manager)).status).toBe(200);
+          expect((await storeProduct()).metadata.featured).toBe(false);
+          await waitForTags("listing");
+
+          const log = (await entries("product.details.update")).filter(
+            (e) => e.actor_role === "manager",
+          );
+          expect(log).toHaveLength(3);
+          expect(log.map((e) => [e.before, e.after])).toEqual(
+            expect.arrayContaining([
+              [{ featured: false }, { featured: true }],
+              [{ featured: true }, { featured: false }],
+            ]),
+          );
+          expect(log[0]).toMatchObject({ entity_type: "product", entity_id: productId });
+          expect(await entries("products.details")).toHaveLength(0);
+        });
+
         it("a failed audit write undoes the save", async () => {
           const spy = failAudit();
           const res = await post(path(), { model_number: "Not saved", features: [] }, staff.owner);

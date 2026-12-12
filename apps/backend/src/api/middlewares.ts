@@ -55,8 +55,10 @@ import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/cust
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { rateLimit } from "../lib/rate-limit";
+import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
+import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
@@ -330,9 +332,21 @@ const invoiceLimit = (name: string) =>
 
 export default defineMiddlewares({
   routes: [
+    // Writes only from the admin app itself, as JSON (security review 12 Dec, H1, issue 371).
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
     // Bind the staff actor for workflow hooks (issue 852), then audit every successful core write (#294).
-    { matcher: "/admin/*", middlewares: [rbacGuard, bindAuditActor, auditCoreWrites] },
+    {
+      matcher: "/admin/*",
+      middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, auditCoreWrites],
+    },
+    { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
+    // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
+    { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
+    {
+      matcher: "/admin/uploads/presigned-urls",
+      methods: ["POST"],
+      middlewares: [privatePresignedOnly],
+    },
     { matcher: "/rbac/*", middlewares: [blockCoreRbac] },
     // Defence in depth on money and export routes: re-check the key on the exact route (C1).
     {
