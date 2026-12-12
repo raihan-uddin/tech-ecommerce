@@ -19,9 +19,12 @@ import { BRAND_MODULE } from "../../modules/brand";
 import type BrandModuleService from "../../modules/brand/service";
 import { FILTER_PAGE_MODULE } from "../../modules/filter-page";
 import type FilterPageModuleService from "../../modules/filter-page/service";
+import { syncSlugRedirectsStep } from "../redirect/redirect-admin";
 
 // Filter landing pages admin (issues 311, 859). Every write records an audit entry (fail-closed)
 // and then drops the storefront's cached list, so the page, the menus and the sitemap follow.
+// Adding a page removes an old redirect on its address; deleting one leaves a 301 to its category
+// (issue 1126). Both are undone with the write.
 
 const pages = (c: MedusaContainer) => c.resolve<FilterPageModuleService>(FILTER_PAGE_MODULE);
 const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
@@ -101,6 +104,15 @@ export const createFilterPageWorkflow = createWorkflow(
         after: snapshot(created),
       })),
     );
+    // The storefront redirects before it looks for a page, so a page the shop shows wins its
+    // address back. A page that is not shown yet keeps the redirect (as a draft category does).
+    syncSlugRedirectsStep(
+      transform({ input, created }, ({ input, created }) => ({
+        moves: [],
+        livePaths: created.live && created.path ? [created.path] : [],
+        actor: input.actor,
+      })),
+    );
     // After the audit, so a failed audit rolls the write back and does not refresh the cache.
     revalidateStep({});
     return new WorkflowResponse(created);
@@ -165,6 +177,22 @@ export const deleteFilterPageWorkflow = createWorkflow(
         entity_type: "filter_page",
         entity_id: input.id,
         before: snapshot(before),
+      })),
+    );
+    // The address goes to its category page instead of "not found". Old addresses that pointed
+    // at the page follow in one hop.
+    syncSlugRedirectsStep(
+      transform({ input, before }, ({ input, before }) => ({
+        moves: before.path
+          ? [
+              {
+                from_path: before.path,
+                to_path: before.path.slice(0, before.path.lastIndexOf("/")),
+              },
+            ]
+          : [],
+        livePaths: [],
+        actor: input.actor,
       })),
     );
     revalidateStep({});
