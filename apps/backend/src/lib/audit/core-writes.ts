@@ -240,6 +240,7 @@ export const SELF_AUDITED = [
   "/admin/price-lists/:id/flash-deal", // price_list.flash_deal.update in its workflow
   "/admin/stock-count/preview", // reads only
   "/admin/stock-count/apply", // one entry per changed level, in apply-stock-count
+  "/admin/customers/:id/erase", // customer.erase in the route, before anything changes
 ];
 
 /**

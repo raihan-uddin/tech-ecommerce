@@ -20,6 +20,7 @@ Short step lists for running one client installation. Design and background: `in
 | [go-live-arvex.md](go-live-arvex.md) | Opening a shop to the public (single server, lock removed); also the TMEBD template |
 | [cloudflare-access.md](cloudflare-access.md) | Giving or removing admin access; staff cannot open the admin |
 | [security-scan.md](security-scan.md) | Before launch and after big releases: dependency audit and a ZAP baseline scan of staging |
+| [personal-data-requests.md](personal-data-requests.md) | A customer asks for a copy of their data, or for it to be deleted |
 
 ## Rules that apply to every runbook
 - **Production needs the owner's approval** before a deploy, and before anything destructive (`restore.sh`, `docker volume rm`, `down -v`). Staging first, always.
