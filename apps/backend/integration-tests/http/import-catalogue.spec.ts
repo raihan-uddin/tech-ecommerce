@@ -304,6 +304,47 @@ medusaIntegrationTestRunner({
         );
       });
 
+      it("shared catalogue (#113): a file without cost or stock writes no cost and touches neither", async () => {
+        const container = getContainer();
+        const pricing = container.resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE);
+        const inventory = container.resolve(Modules.INVENTORY);
+        // What a client with `catalogueFrom` gets: no `prices.cost`, the shop's own SKU prefix.
+        const shared = [1, 2].map((id) =>
+          product(id, { sku: `ARX-000${id}`, prices: { cash: 5000, card: null } }),
+        );
+        const first = await importCatalogue(container, { categories, products: shared });
+        expect(first.counts).toMatchObject({ create: 2, update: 0 });
+        expect(await pricing.listVariantCosts({})).toEqual([]);
+        const rows = await productRows(container);
+        expect(rows.get("1")!.variants[0]!.prices.map((p) => p.amount)).toEqual([5000]);
+        expect((rows.get("1")!.variants[0] as unknown as { sku: string }).sku).toBe("ARX-0001");
+
+        // Staff enter their own cost and the go-live count sets the stock; a re-import keeps both.
+        const variantId = rows.get("1")!.variants[0]!.id;
+        await pricing.createVariantCosts([
+          { variant_id: variantId, cost_amount: 3900, source: "manual" },
+        ]);
+        const levels = await inventory.listInventoryLevels({});
+        expect(levels.map((l) => l.stocked_quantity)).toEqual([0, 0]);
+        await inventory.updateInventoryLevels(
+          levels.map((l) => ({
+            inventory_item_id: l.inventory_item_id,
+            location_id: l.location_id,
+            stocked_quantity: 7,
+          })),
+        );
+        const again = await importCatalogue(container, { categories, products: shared });
+        expect(again.counts).toMatchObject({ create: 0, update: 0, unchanged: 2 });
+        expect(
+          (await pricing.listVariantCosts({})).map((c) => [c.variant_id, Number(c.cost_amount)]),
+        ).toEqual([[variantId, 3900]]);
+        expect(
+          (await inventory.listInventoryLevels({})).map((l) => Number(l.stocked_quantity)),
+        ).toEqual([7, 7]);
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        expect(await audit.listAuditEntries({ action: "cost.update" })).toEqual([]);
+      });
+
       it("a second run creates nothing; a changed price is updated", async () => {
         const container = getContainer();
         await importCatalogue(container, { categories, products: fixture });

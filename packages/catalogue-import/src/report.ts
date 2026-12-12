@@ -44,6 +44,8 @@ export function renderReport(
   const n = products.length;
   const researched = products.filter((p) => p.research);
   const cc = snapshot.crossCheck;
+  // A shared catalogue carries no cost and no stock (extract.ts): nothing to count.
+  const shared = snapshot.source.withoutCostAndStock === true;
   const out: string[] = [];
   out.push(
     "# Catalogue import report",
@@ -140,7 +142,7 @@ export function renderReport(
         ["… sold per metre (`unit: m`, `sell_by_length`)", count((p) => p.metadata.unit === "m")],
         ["… decimal price but not a cable (check unit)", count(has("decimal_price_not_metre"))],
         ["Card / EMI price (the ERP has no such column)", count((p) => p.prices.card === null)],
-        ["Cost price", count(has("missing_cost"))],
+        ["Cost price", shared ? "not imported (shared catalogue)" : count(has("missing_cost"))],
         ["Photo (no own photo and no manufacturer image)", count(has("missing_photo"))],
         ["Name (ERP and research both empty)", count(has("missing_name"))],
         ["Photo only from low-confidence research", count(has("photo_unverified"))],
@@ -161,16 +163,22 @@ export function renderReport(
     ),
     "",
     "## Stock (untrusted)",
-    "ERP stock is **not** imported as truth: go-live stock comes from the physical count (#78/#80). It is kept in the snapshot as `stock.erp_raw` with `trusted: false`.",
-    "",
-    table(
-      ["ERP stock", "Products"],
-      [
-        ["Zero or negative", count((p) => p.stock.erp_raw !== null && p.stock.erp_raw <= 0)],
-        ["No inventory rows at all", count((p) => p.stock.erp_raw === null)],
-        ["Positive", count((p) => p.stock.erp_raw !== null && p.stock.erp_raw > 0)],
-      ],
-    ),
+    ...(shared
+      ? [
+          "Not in this import: the catalogue is shared, and the catalogue owner's stock is not passed on. Go-live stock comes from this shop's own physical count.",
+        ]
+      : [
+          "ERP stock is **not** imported as truth: go-live stock comes from the physical count (#78/#80). It is kept in the snapshot as `stock.erp_raw` with `trusted: false`.",
+          "",
+          table(
+            ["ERP stock", "Products"],
+            [
+              ["Zero or negative", count((p) => !!p.stock && (p.stock.erp_raw ?? 1) <= 0)],
+              ["No inventory rows at all", count((p) => !!p.stock && p.stock.erp_raw === null)],
+              ["Positive", count((p) => (p.stock?.erp_raw ?? 0) > 0)],
+            ],
+          ),
+        ]),
     "",
     "## Conflicts between ERP and research",
     "Research wins for copy and specs (and for name, brand, model and category when confidence is high/medium); ERP wins for prices, codes and cost.",

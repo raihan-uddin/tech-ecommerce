@@ -225,9 +225,13 @@ async function main() {
     result.notCounted.join(", ") || "none",
     "",
     "## Counted vs ERP: difference over 20% (recount, #80)",
-    "| SKU | Counted | ERP |",
-    "|---|---|---|",
-    ...diffs.map((d) => `| ${d.sku} | ${d.counted} | ${d.erp} |`),
+    ...(products.some((p) => p.stock)
+      ? [
+          "| SKU | Counted | ERP |",
+          "|---|---|---|",
+          ...diffs.map((d) => `| ${d.sku} | ${d.counted} | ${d.erp} |`),
+        ]
+      : ["Not compared: this shop's catalogue file carries no ERP stock (shared catalogue)."]),
     "",
     "Sign-off (stock owner): ____________________  Date: __________",
     "",
