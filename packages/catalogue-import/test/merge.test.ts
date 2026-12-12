@@ -230,7 +230,7 @@ describe("merge precedence (#62)", () => {
       status: "published",
       conflicts: [],
     });
-    expect(m!.stock.trusted).toBe(false);
+    expect(m!.stock?.trusted).toBe(false);
   });
 
   it("low confidence keeps the ERP name, brand and category, and makes a draft", () => {

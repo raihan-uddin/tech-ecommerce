@@ -72,7 +72,8 @@ export type MergedProduct = {
   };
   /** Months (ERP days converted, see warrantyMonths). */
   warranty: number | null;
-  stock: SnapshotProduct["stock"];
+  /** Absent, like `prices.cost`, in a shared catalogue (extract.ts `withoutCostAndStock`). */
+  stock?: SnapshotProduct["stock"];
   sold_120d: number;
   content: {
     short_description: string;
@@ -122,6 +123,11 @@ export type StorePolicy = {
   codeTypo: RegExp | null;
   /** SKU for a row with an empty ERP code: prefix + ERP id. */
   skuFallbackPrefix: string;
+  /**
+   * Placeholder SKUs under another prefix (import.json `skuPrefix`: old prefix → new prefix),
+   * for a shop that sells another shop's catalogue. A real model code is never changed.
+   */
+  skuPrefix?: Record<string, string>;
   /** Launch gate flag (#66): also require a photo to publish. Owner rule 3 Dec: false. */
   publishRequiresPhoto: boolean;
   /**
@@ -235,6 +241,12 @@ function hostOf(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** `sku` with the first matching prefix of `map` replaced (import.json `skuPrefix`). */
+export function mapSkuPrefix(sku: string, map: Record<string, string> = {}): string {
+  const from = Object.keys(map).find((prefix) => sku.startsWith(prefix));
+  return from === undefined ? sku : `${map[from]}${sku.slice(from.length)}`;
 }
 
 /** Same model when one compact form contains the other (`LC3100B` vs `CAB-LC3100B-IN`). */
@@ -510,10 +522,12 @@ export function mergeProduct(
   if (published && !hasPhoto) metadata.needs_photo = true;
   if (published && !indexed) metadata.seo_noindex = true;
 
+  const erpSku = p.code || `${inputs.policy.skuFallbackPrefix}${p.erp_id}`;
   return {
     erp_id: p.erp_id,
     external_id: String(p.erp_id),
-    sku: p.code || `${inputs.policy.skuFallbackPrefix}${p.erp_id}`,
+    // Only a placeholder code takes the shop's own prefix: a real model code is the maker's.
+    sku: p.code_is_placeholder ? mapSkuPrefix(erpSku, inputs.policy.skuPrefix) : erpSku,
     model_number: modelNumber,
     mpn: modelNumber,
     name,
@@ -525,7 +539,7 @@ export function mergeProduct(
     call_for_price: status === "call_for_price",
     metadata,
     warranty: warranty.months,
-    stock: p.stock,
+    ...(p.stock ? { stock: p.stock } : {}),
     sold_120d: p.sold_120d,
     content: r
       ? {

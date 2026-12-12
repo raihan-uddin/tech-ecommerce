@@ -1,0 +1,72 @@
+import { plainText, publicName, questionView, reviewView } from "../reviews";
+
+describe("reviews: public name and plain text (issue 903)", () => {
+  it("shows the first name and the last initial only", () => {
+    expect(publicName("Rahim", "Uddin")).toBe("Rahim U.");
+    expect(publicName("  Md Rahim ", " uddin")).toBe("Md U.");
+    expect(publicName("রহিম", "উদ্দিন")).toBe("রহিম উ.");
+    expect(publicName("Rahim", null)).toBe("Rahim");
+    expect(publicName("Rahim", "  ")).toBe("Rahim");
+    expect(publicName(null, "Uddin")).toBeNull();
+    expect(publicName("", "")).toBeNull();
+  });
+
+  it("cleans typed text and enforces the length after cleaning", () => {
+    const text = plainText(3, 10);
+    expect(text.parse("  hello \u0007\u0000 ")).toBe("hello");
+    expect(text.parse("a\n\n\n\n\nb")).toBe("a\n\nb");
+    expect(text.parse("<b>x</b>")).toBe("<b>x</b>"); // kept as typed: it is printed as text
+    expect(text.safeParse(" \u0000a\u0000 ").success).toBe(false); // 1 character left
+    expect(text.safeParse("x".repeat(11)).success).toBe(false);
+    expect(text.safeParse(42).success).toBe(false);
+  });
+
+  it("store views carry the public fields only", () => {
+    const at = new Date(0);
+    const row = {
+      id: "prev_1",
+      product_id: "prod_1",
+      customer_id: "cus_1",
+      author_name: "Rahim U.",
+      rating: 4,
+      title: null,
+      text: "Good camera for the price.",
+      status: "approved",
+      reply: null,
+      replied_at: null,
+      created_at: at,
+      updated_at: at,
+    };
+    expect(Object.keys(reviewView(row)).sort()).toEqual(
+      [
+        "author",
+        "created_at",
+        "id",
+        "rating",
+        "reply",
+        "text",
+        "title",
+        "updated_at",
+        "verified_purchase",
+      ].sort(),
+    );
+    expect(reviewView({ ...row, reply: "Thanks", replied_at: at }).reply).toEqual({
+      text: "Thanks",
+      at,
+    });
+    const question = {
+      id: "pques_1",
+      product_id: "prod_1",
+      customer_id: "cus_1",
+      author_name: null,
+      question: "Is it waterproof?",
+      status: "published",
+      answer: "Yes, IP67.",
+      answered_at: at,
+      created_at: at,
+    };
+    expect(Object.keys(questionView(question)).sort()).toEqual(
+      ["answer", "answered_at", "author", "created_at", "id", "question"].sort(),
+    );
+  });
+});

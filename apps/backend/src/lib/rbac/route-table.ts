@@ -356,6 +356,11 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/demand/requests", need: key("demand.view") },
   { methods: ["POST"], path: "/admin/demand/alerts/:id", need: key("demand.edit") },
   { methods: ["POST"], path: "/admin/demand/requests/:id", need: key("demand.edit") },
+  // Reviews and questions (issue 903): one key reads the lists and moderates.
+  { methods: ["GET"], path: "/admin/reviews", need: key("reviews.moderate") },
+  { methods: ["POST"], path: "/admin/reviews/:id", need: key("reviews.moderate") },
+  { methods: ["GET"], path: "/admin/questions", need: key("reviews.moderate") },
+  { methods: ["POST"], path: "/admin/questions/:id", need: key("reviews.moderate") },
   // Stock count upload (#318): Owner, Manager, Warehouse / Stock (and break-glass Developer).
   { methods: ["GET"], path: "/admin/stock-count/template", need: key("stock.edit") },
   { methods: ["POST"], path: "/admin/stock-count/preview", need: key("stock.edit") },

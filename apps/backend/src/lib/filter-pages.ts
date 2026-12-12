@@ -43,7 +43,7 @@ type Row = { id: string; category_id: string; brand_id: string; intro: unknown }
 /** The saved pages, oldest first, with the category's and brand's current handle and name. */
 export async function listFilterPageViews(
   container: MedusaContainer,
-  filter: { id?: string; category_id?: string } = {},
+  filter: { id?: string; category_id?: string; brand_id?: string } = {},
 ): Promise<FilterPageView[]> {
   const rows = (await container
     .resolve<FilterPageModuleService>(FILTER_PAGE_MODULE)

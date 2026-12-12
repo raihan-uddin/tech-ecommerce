@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { handleAuth } from "./auth.ts";
 import { handleCarts } from "./carts.ts";
 import { handleOwnDemand, recordDemand } from "./demand.ts";
+import { handleReviews } from "./reviews.ts";
 import {
   categories,
   filterPages,
@@ -355,6 +356,16 @@ createServer((req, res) => {
         prices_updated_at: updatedByHandle[handle] ?? null,
       });
     }
+  }
+  // Product reviews and questions with their test hooks (reviews.ts, issue 903).
+  if (
+    /^\/(store\/products\/[^/]+\/(reviews|questions)|__mock\/(reviews|questions))/.test(
+      url.pathname,
+    )
+  ) {
+    return void handleReviews(req, res, url).then((done) => {
+      if (!done) json(res, 404, { type: "not_found", message: `${url.pathname} not found` });
+    });
   }
   // Carts, shipping options, payment sessions, complete and orders (carts.ts).
   if (handleCarts(req, res, url)) return;

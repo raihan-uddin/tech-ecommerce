@@ -22,19 +22,31 @@ export type SnapshotProduct = {
   code: string;
   code_is_placeholder: boolean;
   erp_category: string;
-  /** card: the ERP has no card/EMI price column, so it is always null here (owner to supply). */
-  prices: { cash: number | null; card: number | null; cost: number | null };
+  /**
+   * card: the ERP has no card/EMI price column, so it is always null here (owner to supply).
+   * cost: absent in a shared catalogue (`withoutCostAndStock`).
+   */
+  prices: { cash: number | null; card: number | null; cost?: number | null };
   warranty: number | null;
   erp_image: string | null;
-  /** ERP opening stock is NOT trusted (HANDOFF §5): go-live stock comes from the physical count. */
-  stock: { erp_raw: number | null; erp_clamped: number; trusted: false };
+  /**
+   * ERP opening stock is NOT trusted (HANDOFF §5): go-live stock comes from the physical count.
+   * Absent in a shared catalogue (`withoutCostAndStock`).
+   */
+  stock?: { erp_raw: number | null; erp_clamped: number; trusted: false };
   sold_120d: number;
   flags: string[];
 };
 
 export type Snapshot = {
   extractedAt: string;
-  source: { database: string; rowCount: number; rawExportRowCount: number | null };
+  source: {
+    database: string;
+    rowCount: number;
+    rawExportRowCount: number | null;
+    /** Set by `withoutCostAndStock`: no product here has a cost or a stock value. */
+    withoutCostAndStock?: true;
+  };
   crossCheck: { missingInRawExport: number[]; missingInErp: number[]; cashPriceDiffers: number[] };
   products: SnapshotProduct[];
 };
@@ -106,6 +118,31 @@ export function toSnapshotProduct(row: ErpRow, placeholder: RegExp): SnapshotPro
     },
     sold_120d: Math.round(num(row.sold_120d) ?? 0),
     flags,
+  };
+}
+
+/** Flags that say something about the catalogue owner's cost or stock. */
+const COST_STOCK_FLAGS = new Set(["missing_cost", "stock_no_erp_rows", "stock_zero_or_negative"]);
+
+/**
+ * The snapshot for a client that sells another client's catalogue (`catalogueFrom`; owner
+ * decision, 12 Dec 2026): the catalogue owner's cost prices and stock are not passed on. Cost,
+ * stock and the flags derived from them are removed before anything is merged or written. The
+ * shop's staff enter their own costs, and its stock comes from its own go-live count.
+ */
+export function withoutCostAndStock(snapshot: Snapshot): Snapshot {
+  return {
+    ...snapshot,
+    source: { ...snapshot.source, withoutCostAndStock: true },
+    products: snapshot.products.map((product) => {
+      const p = { ...product };
+      delete p.stock;
+      return {
+        ...p,
+        prices: { cash: p.prices.cash, card: p.prices.card },
+        flags: p.flags.filter((f) => !COST_STOCK_FLAGS.has(f)),
+      };
+    }),
   };
 }
 

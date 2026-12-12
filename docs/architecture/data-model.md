@@ -188,6 +188,24 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 
 Unique active alert per `(variant_id, email)` for guests and per `(variant_id, customer_id)` for signed-in customers (partial unique indexes, issue 1095); guest rows are never attached to an account by email. One back-in-stock email goes to each address per variant. All of it is PII: only admin routes with `demand.view` return it.
 
+### 2.6b `reviews`: product reviews and questions (issue 903)
+| Model | Field | Type | Notes |
+|---|---|---|---|
+| `product_review` | product_id, customer_id | text | plain ids, no link; **unique per `(product_id, customer_id)`** |
+| | author_name | text, null | public name, first name + last initial ("Rahim U."), fixed when written |
+| | rating | int | 1–5 (check constraint) |
+| | title | text, null | up to 100 characters |
+| | text | text | 10–2,000 characters, plain text |
+| | status | enum `pending` \| `approved` \| `rejected` | new and edited reviews are `pending` |
+| | reply, replied_at | text / timestamptz, null | the shop's public reply |
+| `product_question` | product_id, customer_id | text | |
+| | author_name | text, null | as above |
+| | question | text | 10–500 characters, plain text |
+| | status | enum `pending` \| `published` \| `rejected` | `published` needs an answer |
+| | answer, answered_at | text / timestamptz, null | from staff |
+
+Only signed-in customers write either. A review needs a delivered (or completed), not cancelled order of that account holding the product, so every review is a verified purchase. Store routes return `author_name` and the text only; the customer id never leaves the module.
+
 ### 2.7 `installation`: package-value bands (#336, #337) · POST-LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
@@ -290,6 +308,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `customers.export` | ✔ | ✔ | | | | ✔ | | | | |
 | `demand.view` | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | | ✔ | ✔ |
 | `demand.edit` (call-back status) | ✔ | ✔ | ✔ | ✔ | | | | | | ✔ |
+| `reviews.moderate` (approve reviews, answer questions; issue 903, lead proposal 12 Dec) | ✔ | ✔ | | ✔ | | | ✔ | | | ✔ |
 | `theme.view` | ✔ | ✔ | | | | | ✔ | | ✔ | ✔ |
 | `theme.edit` / `theme.publish` | ✔ | | | | | | | | | ✔ |
 | `content.view` (Payload) | ✔ | ✔ | | | | | ✔ | ✔ | ✔ | ✔ |

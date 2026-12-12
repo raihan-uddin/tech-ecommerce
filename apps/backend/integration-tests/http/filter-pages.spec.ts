@@ -196,12 +196,16 @@ medusaIntegrationTestRunner({
             intro: text,
           },
         ]);
-        // The old landing URL is redirected with its category.
+        // The old landing URLs are redirected with the category and the brand, in one hop.
         expect((await store("/store/redirects")).data.redirects).toEqual(
           expect.arrayContaining([
             {
               from_path: "/cctv-camera/ip-camera/dahua",
-              to_path: "/cctv-camera/network-camera/dahua",
+              to_path: "/cctv-camera/network-camera/dahua-technology",
+            },
+            {
+              from_path: "/cctv-camera/network-camera/dahua",
+              to_path: "/cctv-camera/network-camera/dahua-technology",
             },
           ]),
         );
@@ -432,6 +436,149 @@ medusaIntegrationTestRunner({
         );
         await failing(() => admin.delete(`/admin/filter-pages/${page.id}`));
         expect((await admin.get("/admin/filter-pages")).data.filter_pages).toEqual([page]);
+      });
+
+      const redirectMap = async () =>
+        Object.fromEntries(
+          (
+            (await store("/store/redirects")).data.redirects as {
+              from_path: string;
+              to_path: string;
+            }[]
+          ).map((r) => [r.from_path, r.to_path]),
+        );
+      /** Runs `run` with the nth audit write failing: 2 = the redirect entries, after the main one. */
+      const failingAudit = async (nth: number, run: () => Promise<{ status: number }>) => {
+        const real = audit.createAuditEntries.bind(audit);
+        let calls = 0;
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockImplementation(((...args: unknown[]) =>
+            ++calls === nth
+              ? Promise.reject(new Error("db down"))
+              : (real as (...a: unknown[]) => unknown)(...args)) as never);
+        const res = await run();
+        spy.mockRestore();
+        expect(calls).toBeGreaterThanOrEqual(nth);
+        expect(res.status).toBeGreaterThanOrEqual(400);
+      };
+
+      it("a brand handle change leaves one-hop 301s from the brand page and its landing pages; audited (issue 1126)", async () => {
+        for (const category_id of [cctv, ip]) {
+          await admin.post("/admin/filter-pages", { category_id, brand_id: brand.dahua, intro });
+        }
+        // A change that keeps the handle writes no redirect.
+        expect(
+          (await admin.post(`/admin/brands/${brand.dahua}`, { name: "Dahua Tech" })).status,
+        ).toBe(200);
+        expect(await redirectMap()).toEqual({});
+
+        const renamed = await admin.post(
+          `/admin/brands/${brand.dahua}`,
+          { handle: "dahua-technology" },
+          staff.manager,
+        );
+        expect(renamed.status).toBe(200);
+        expect(await redirectMap()).toEqual({
+          "/brand/dahua": "/brand/dahua-technology",
+          "/cctv-camera/dahua": "/cctv-camera/dahua-technology",
+          "/cctv-camera/ip-camera/dahua": "/cctv-camera/ip-camera/dahua-technology",
+        });
+        expect(await entries("redirect.create")).toMatchObject(
+          ["/brand/dahua", "/cctv-camera/dahua", "/cctv-camera/ip-camera/dahua"].map(
+            (from_path) => ({ actor_role: "manager", after: { from_path } }),
+          ),
+        );
+
+        // A second rename: every old address goes straight to the newest one.
+        await admin.post(`/admin/brands/${brand.dahua}`, { handle: "dahua-tech" });
+        const twice = await redirectMap();
+        expect(twice).toEqual({
+          "/brand/dahua": "/brand/dahua-tech",
+          "/brand/dahua-technology": "/brand/dahua-tech",
+          "/cctv-camera/dahua": "/cctv-camera/dahua-tech",
+          "/cctv-camera/dahua-technology": "/cctv-camera/dahua-tech",
+          "/cctv-camera/ip-camera/dahua": "/cctv-camera/ip-camera/dahua-tech",
+          "/cctv-camera/ip-camera/dahua-technology": "/cctv-camera/ip-camera/dahua-tech",
+        });
+        for (const to of Object.values(twice)) expect(twice).not.toHaveProperty([to]);
+        expect(await entries("redirect.update")).toMatchObject(
+          Array.from({ length: 3 }, () => ({ actor_role: "owner" })),
+        );
+
+        // Back to the first handle: its addresses are pages again, not redirects.
+        await admin.post(`/admin/brands/${brand.dahua}`, { handle: "dahua" });
+        expect(await redirectMap()).toEqual({
+          "/brand/dahua-technology": "/brand/dahua",
+          "/brand/dahua-tech": "/brand/dahua",
+          "/cctv-camera/dahua-technology": "/cctv-camera/dahua",
+          "/cctv-camera/dahua-tech": "/cctv-camera/dahua",
+          "/cctv-camera/ip-camera/dahua-technology": "/cctv-camera/ip-camera/dahua",
+          "/cctv-camera/ip-camera/dahua-tech": "/cctv-camera/ip-camera/dahua",
+        });
+        expect(await entries("redirect.delete")).toHaveLength(3);
+
+        // A new brand that takes an old handle gets its address back.
+        const created = await admin.post("/admin/brands", {
+          name: "Dahua Technology",
+          handle: "dahua-technology",
+        });
+        expect(created.status).toBe(201);
+        expect(await redirectMap()).not.toHaveProperty(["/brand/dahua-technology"]);
+
+        // Roles that may not edit the catalogue change nothing.
+        const before = await redirectMap();
+        expect(
+          (await admin.post(`/admin/brands/${brand.dahua}`, { handle: "x" }, staff.writer)).status,
+        ).toBe(403);
+        // A failed audit write of the redirects undoes them and the rename.
+        await failingAudit(2, () => admin.post(`/admin/brands/${brand.dahua}`, { handle: "dh" }));
+        expect(await redirectMap()).toEqual(before);
+        expect((await admin.get(`/admin/brands/${brand.dahua}`)).data.brand.handle).toBe("dahua");
+      });
+
+      it("deleting a page leaves a 301 to its category; adding a page frees its address (issue 1126)", async () => {
+        const path = "/cctv-camera/ip-camera/dahua";
+        const body = { category_id: ip, brand_id: brand.dahua, intro };
+        const page = (await admin.post("/admin/filter-pages", body)).data.filter_page;
+        expect(
+          (await admin.post("/admin/redirects", { from_path: "/old-dahua", to_path: path })).status,
+        ).toBe(201);
+
+        // A failed audit write of the redirect undoes it and the delete.
+        await failingAudit(2, () => admin.delete(`/admin/filter-pages/${page.id}`));
+        expect(await redirectMap()).toEqual({ "/old-dahua": path });
+        expect(await storePages()).toHaveLength(1);
+
+        expect((await admin.delete(`/admin/filter-pages/${page.id}`, staff.manager)).status).toBe(
+          200,
+        );
+        // The address, and an older address that pointed at it, go to the category in one hop.
+        expect(await redirectMap()).toEqual({
+          [path]: "/cctv-camera/ip-camera",
+          "/old-dahua": "/cctv-camera/ip-camera",
+        });
+        expect((await entries("redirect.create")).at(-1)).toMatchObject({
+          actor_role: "manager",
+          after: { from_path: path, to_path: "/cctv-camera/ip-camera" },
+        });
+
+        // Added again: the page wins its address back.
+        expect((await admin.post("/admin/filter-pages", body, staff.content_seo)).status).toBe(201);
+        expect(await redirectMap()).toEqual({ "/old-dahua": "/cctv-camera/ip-camera" });
+        expect(await entries("redirect.delete")).toMatchObject([
+          { actor_role: "content_seo", before: { from_path: path } },
+        ]);
+
+        // A page the shop does not show yet keeps the redirect on its address.
+        await admin.post("/admin/redirects", {
+          from_path: "/hidden/dahua",
+          to_path: "/cctv-camera",
+        });
+        expect(
+          (await admin.post("/admin/filter-pages", { ...body, category_id: hidden })).status,
+        ).toBe(201);
+        expect(await redirectMap()).toHaveProperty(["/hidden/dahua"], "/cctv-camera");
       });
 
       it("the catalogue import creates the client's starting pages once; staff changes are kept", async () => {

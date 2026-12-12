@@ -519,7 +519,14 @@ test("tabs sit in their own card and each panel is a card; phones get chips and 
   const box = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!;
   const style = (l: import("@playwright/test").Locator, prop: string) =>
     l.evaluate((e, name) => getComputedStyle(e).getPropertyValue(name), prop);
-  await expect(section.getByRole("tab")).toHaveText(["Specification", "Description", "Warranty"]);
+  // Reviews and Questions carry no number while the product has none (issue 903).
+  await expect(section.getByRole("tab")).toHaveText([
+    "Specification",
+    "Description",
+    "Warranty",
+    "Reviews",
+    "Questions",
+  ]);
   await expect(active).toHaveAttribute("aria-selected", "true");
   // The active tab is filled with the client theme's brand colour, whatever that colour is.
   const brand = await page.evaluate(() => {
