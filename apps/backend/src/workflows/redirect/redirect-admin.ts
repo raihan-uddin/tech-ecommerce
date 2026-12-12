@@ -301,3 +301,15 @@ export async function undoSlugRedirects(
   if (undo.deletedIds.length) await svc.restoreRedirects(undo.deletedIds);
   await notifyRedirectsChanged(container);
 }
+
+type SyncInput = Parameters<typeof syncSlugRedirects>[1];
+
+/** `syncSlugRedirects` as a workflow step, undone when a later step fails (issue 1126). */
+export const syncSlugRedirectsStep = createStep(
+  "sync-slug-redirects",
+  async (input: SyncInput, { container }) =>
+    new StepResponse(undefined, await syncSlugRedirects(container, input)),
+  async (undo, { container }) => {
+    await undoSlugRedirects(container, undo);
+  },
+);
