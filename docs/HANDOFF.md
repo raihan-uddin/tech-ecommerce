@@ -30,7 +30,7 @@
 - **Arvex goes live first; TMEBD later.** The "Launch · 10 Dec 2026" milestone stays open. Its shared work (hosting, admin, payments, go-live process) is done for Arvex first; the TMEBD-only items (TMEBD data, stock counts, TMEBD inputs, TMEBD SEO) wait.
 - **Same catalogue as TMEBD** (1,232 products), so no separate Arvex ERP import, range, cleanup or photos for launch (#111–#114, #860 not needed now). Five Arvex-only items that sell are missing from the catalogue (CCD box adapter 12V-2A, 4/8/16-channel CCTV power supplies, 1TB laptop HDD); owner to confirm adding them.
 - **Arvex installs too** (#1120): `features.installation` is on for both clients.
-- **Domain: arvexit.com** (#1122; Cloudflare zone exists). The contact email is still info@arvextech.com until the owner confirms the mailbox.
+- **Domain: arvexit.com** (#1122; Cloudflare zone exists). The contact email is **info@arvexit.com** (owner, 13 Dec).
 - **Unique copy (changed later on 12 Dec):** Arvex is a separate company and gets its own descriptions, titles, meta, home, category and info pages. **Launch no longer waits for all 1,232:** Arvex goes live once its best sellers' copy is approved; a product whose Arvex copy is not approved yet is **on sale but noindex** (out of the sitemap) until it is. AI drafts batches of 100; **the owner approves each batch**. Review sheets: `data/arvex/review/description-review-batchNN.csv` + `questions-batchNN.csv` (untracked). Batches 1–8 are written (ranks 1–800, ~420 identity questions); a duplicate audit is in `duplicates-audit.csv`. The copy-import layer (`clients/arvex/import/copy.csv`, see its README) and the noindex-until-approved switch are **not built yet**. TMEBD needs its own copy too (#76).
 - **Inputs for Arvex:** couriers are booked by hand at launch (no API keys); legal ids (trade licence, TIN, BIN, DBID) come after go-live (pages show them once entered); company story, policies and FAQ are seeded placeholders (§0-dec12 below). Without a trade licence online payment merchant accounts are unlikely, so Arvex probably opens with cash on delivery and pickup only.
 - **Pre-launch Figma scope narrowed (epic #872):** only #904 content cards, #903 reviews and Q&A, #905 bulk pricing, and coupons from #912. The rest after launch.
@@ -50,7 +50,7 @@
 
 **Owner steps in Cloudflare, once the zone is set up:** the two media response-header rules (`infra/README.md` §5, H1), the rate-limit rule (§5b), and `CF_ZONE_ID` + `CF_PURGE_TOKEN` for cache purge (`docs/runbooks/cache-purge.md`).
 
-**Open decisions for the owner:** contact email (arvextech or arvexit); the short cookie-banner text (#1157, EN/BN); AVIF images with the CDN; how to wipe UAT test data before go-live (go-live runbook); approve batch 1 and the question sheets; names that do not say what the product is (#765 report: WGP, TX-20 Pro, 60 Amplifier, …); Arvex about/delivery/terms say "cash only" until online payments go on.
+**Open decisions for the owner:** the short cookie-banner text (#1157, EN/BN); AVIF images with the CDN; how to wipe UAT test data before go-live (go-live runbook); approve batch 1 and the question sheets; names that do not say what the product is (#765 report: WGP, TX-20 Pro, 60 Amplifier, …); Arvex about/delivery/terms say "cash only" until online payments go on.
 
 **Done 12 Dec:** #1119 admin product facts widget (#297), #1120 Arvex installs, #1121 Arvex info pages + e2e matrix per client (§0-dec12 below), #1122 domain. **`v0.1.0` tagged:** `release.yml` ran for the first time and built backend + `storefront-arvex` + `storefront-tmebd` for amd64 and arm64 to GHCR. Package visibility could not be checked from the lead's token: the owner checks they are Private.
 
@@ -316,7 +316,7 @@ A **white-label e-commerce platform** for computer and CCTV/security shops in Ba
 | Client | Who | Address / contact | What they sell |
 |---|---|---|---|
 | **TMEBD = The Mihan Engineer’s** (first to launch) | CCTV/security retailer + installer | 583 Anamika Concorde, 1st floor, Shop 243–245 · 01832-298761 · tmebd.com | CCTV cameras, NVR/XVR, PoE, cable, access control, intercom, some IT |
-| **Arvex Technologies** | Wholesaler/importer **and** retailer (retail first, dealer mode later) | 583 Anamika Concorde, 1st floor, Shop 202 · 01609-254301 · info@arvextech.com · arvexit.com (domain, owner 12 Dec; email still info@arvextech.com until confirmed) | Hard disks, CCTV accessories (imported: baluns, racks, PSUs, KVM), Wi-Fi cameras; same catalogue as TMEBD |
+| **Arvex Technologies** | Wholesaler/importer **and** retailer (retail first, dealer mode later) | 583 Anamika Concorde, 1st floor, Shop 202 · 01609-254301 · info@arvexit.com · arvexit.com (domain, owner 12 Dec) | Hard disks, CCTV accessories (imported: baluns, racks, PSUs, KVM), Wi-Fi cameras; same catalogue as TMEBD |
 
 The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 
