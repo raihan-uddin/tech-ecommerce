@@ -39,24 +39,23 @@ medusaIntegrationTestRunner({
         ["get", "/store/filter-pages", 120],
         ["get", "/store/filter-pages/resolve?category=x", 120],
         ["post", "/store/carts", 60],
-      ] as const)("%s %s: %i per IP, then 429; another IP and the storefront pass", async (
-        method,
-        path,
-        limit,
-      ) => {
-        const body = { region_id: regionId };
-        const answers = await Promise.all(
-          Array.from({ length: limit }, () => call(method, path, "203.0.113.7", body)),
-        );
-        expect(answers.filter((a) => a.status === 429)).toHaveLength(0);
-        const over = await call(method, path, "203.0.113.7", body);
-        expect(over.status).toBe(429);
-        expect(over.headers["retry-after"]).toBeTruthy();
-        expect((await call(method, path, "203.0.113.8", body)).status).not.toBe(429);
-        for (let i = 0; i < 3; i++) {
-          expect((await call(method, path, undefined, body)).status).not.toBe(429);
-        }
-      });
+      ] as const)(
+        "%s %s: %i per IP, then 429; another IP and the storefront pass",
+        async (method, path, limit) => {
+          const body = { region_id: regionId };
+          const answers = await Promise.all(
+            Array.from({ length: limit }, () => call(method, path, "203.0.113.7", body)),
+          );
+          expect(answers.filter((a) => a.status === 429)).toHaveLength(0);
+          const over = await call(method, path, "203.0.113.7", body);
+          expect(over.status).toBe(429);
+          expect(over.headers["retry-after"]).toBeTruthy();
+          expect((await call(method, path, "203.0.113.8", body)).status).not.toBe(429);
+          for (let i = 0; i < 3; i++) {
+            expect((await call(method, path, undefined, body)).status).not.toBe(429);
+          }
+        },
+      );
     });
   },
 });

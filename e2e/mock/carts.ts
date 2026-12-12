@@ -8,12 +8,14 @@
 //   min/max items total, districts), set per cart by POST /__mock/carts/:id/payment-rules;
 // - completing a completed cart returns the same order (Medusa's idempotent complete);
 // - GET /store/orders lists the signed-in customer's own orders (401 without a session), newest
-//   first, with `fulfillment_status`; GET /store/orders/:id is open to whoever has the id (core);
+//   first, with `fulfillment_status`; GET /store/orders/:id answers the order's customer or the
+//   `x-order-token` that complete hands out (`order_token`, security review L3), else 404;
 // - GET /store/orders/:id/tracking (#624) answers only for the customer's own order (404 for
 //   anyone else) with {id, display_id, status, fulfilment, delivered_at, shipments};
 // - customers see only the public metadata keys (`courier`, `pickup_ready.at`, #624);
 // - coupons (issue 912): POST / DELETE /store/carts/:id/coupon with the backend's answers, for
 //   the codes in COUPONS; one coupon per cart; a cart that falls under a code's minimum loses it.
+import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { customerFor } from "./auth.ts";
 import { products, region, saleUnitOf, storefront, type SaleUnit } from "./fixtures.ts";
@@ -230,6 +232,10 @@ function publicOrder(o: Order) {
     metadata: ready ? { pickup_ready: { at: ready } } : {},
   };
 }
+
+/** Stand-in for the backend's order token (src/lib/order-access.ts): 32 hex characters. */
+const orderToken = (orderId: string) =>
+  createHash("sha256").update(`mock:${orderId}`).digest("hex").slice(0, 32);
 
 /** The tracking route's answer (apps/backend src/api/store/orders/[id]/tracking). */
 function tracking(o: Order) {
@@ -612,8 +618,12 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
   const order = /^\/store\/orders\/([^/]+)$/.exec(path);
   if (order && method === "GET") {
     const o = orders.get(order[1]!);
+    const allowed =
+      o &&
+      (req.headers["x-order-token"] === orderToken(o.id) ||
+        (!!o.customer_id && customerFor(req)?.id === o.customer_id));
     return (
-      o
+      allowed
         ? json(res, 200, { order: publicOrder(o) })
         : json(res, 404, { type: "not_found", message: "order" }),
       true
@@ -750,6 +760,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
         return json(res, 200, {
           type: "order",
           order: publicOrder(orders.get(c.completed_order_id)!),
+          order_token: orderToken(c.completed_order_id),
         });
       }
       const pickup =
@@ -817,7 +828,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       };
       orders.set(o.id, o);
       c.completed_order_id = o.id;
-      json(res, 200, { type: "order", order: publicOrder(o) });
+      json(res, 200, { type: "order", order: publicOrder(o), order_token: orderToken(o.id) });
     });
   }
 
