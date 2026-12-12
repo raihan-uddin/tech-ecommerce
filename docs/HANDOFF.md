@@ -36,7 +36,7 @@
 
 ## 0-dec12-371. Security review fixes (issue 371, 12 Dec 2026)
 
-Report and per-finding status: `docs/security/admin-review-2026-12-12.md`. PR #1146 (M1, L1-L5, L7) and #1147 (M2, stacked on it).
+Report and per-finding status: `docs/security/admin-review-2026-12-12.md`. PR #1149 (M1, L1-L5, L7) and #1150 (M2, stacked on it).
 - **Guest order confirmation needs a token now:** core `GET /store/orders/:id` answers only the order's signed-in customer or `x-order-token` (`order_token` from cart complete, kept in the `tn_order` cookie). A new storefront code path that reads an order must send one of the two.
 - **Public reads are rate limited per IP** (bulk prices, price history, filter pages, cart creation), except calls from the private network (the storefront server). Cloudflare rule to set by hand: `infra/README.md` §5b.
 - **Price alerts:** a guest sign-up never changes a waiting alert (another price = another alert). After deploy: `db:migrate` (new demand migration).
