@@ -21,6 +21,7 @@ This page describes the personal information that {{business.legalName}} ("we") 
 
 - **Orders and accounts:** your name, mobile number and delivery address, and your email address if you choose to give one.
 - **Stock alerts and product requests:** the email address or mobile number you leave, and which product it was about.
+- **Reviews and questions:** what you write, the star rating, and the product. They are shown on the product page with your first name and the first letter of your last name only (for example "Rahim U."), never your phone number or email, and only after our staff approve them. Staff replies are shown with them.
 - **Browsing:** the pages you open and details of your device, recorded by Google Analytics **only after you accept analytics cookies** in the cookie banner.
 
 Card and bank details are never collected on this website.

@@ -1,0 +1,334 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ERASED_EMAIL } from "../../src/lib/personal-data";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { DEMAND_MODULE } from "../../src/modules/demand";
+import type DemandModuleService from "../../src/modules/demand/service";
+import { REVIEWS_MODULE } from "../../src/modules/reviews";
+import type ReviewsModuleService from "../../src/modules/reviews/service";
+import { placeOrder } from "../helpers/checkout";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(240 * 1000);
+
+const ok = { validateStatus: () => true };
+const PHONE = "01712345001";
+const EMAIL = "rahim@example.test";
+const PASSWORD = ["personal", "data", "371"].join("-");
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    // Security review M2: the privacy page promises deletion on request. Staff side, Owner only.
+    describe("customer personal data: export and erase (Owner)", () => {
+      beforeEach(async () => {
+        resetRateLimits();
+        await seedRoles(getContainer());
+      });
+
+      /** A signed-in customer with an address, an order, a review, a question and alerts. */
+      async function customerWithData() {
+        const container = getContainer();
+        const first = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        const pk = first.seeded.publishableKey;
+        const { data: reg } = await api.post("/auth/customer/phonepass/register", {
+          phone: PHONE,
+          password: PASSWORD,
+        });
+        const regHeaders = { authorization: `Bearer ${reg.token}`, "x-publishable-api-key": pk };
+        const { data: created } = await api.post(
+          "/store/customers",
+          { email: EMAIL, first_name: "Rahim", last_name: "Uddin" },
+          { headers: regHeaders },
+        );
+        const customerId = created.customer.id as string;
+        const login = async () =>
+          api.post("/auth/customer/phonepass", { identifier: PHONE, password: PASSWORD }, ok);
+        const auth = `Bearer ${(await login()).data.token as string}`;
+        const headers = { authorization: auth, "x-publishable-api-key": pk };
+        await api.post(
+          "/store/customers/me/addresses",
+          {
+            first_name: "Rahim",
+            last_name: "Uddin",
+            address_1: "House 9, Road 4",
+            city: "Dhaka",
+            country_code: "bd",
+            phone: PHONE,
+          },
+          { headers },
+        );
+        const placed = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+          authorization: auth,
+        });
+        const { data: line } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["items.product_id", "items.variant_id", "total"],
+          filters: { id: placed.order.id },
+        });
+        const order = line[0] as unknown as {
+          total: number;
+          items: { product_id: string; variant_id: string }[];
+        };
+        const { product_id, variant_id } = order.items[0]!;
+
+        const reviews = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
+        await reviews.createProductReviews({
+          product_id,
+          customer_id: customerId,
+          author_name: "Rahim U.",
+          rating: 5,
+          text: "Clear picture at night.",
+        });
+        await reviews.createProductQuestions({
+          product_id,
+          customer_id: customerId,
+          author_name: "Rahim U.",
+          question: "Does it record audio?",
+        });
+        const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+        // One alert from the account, one from the same person as a guest (no account).
+        await demand.createStockAlerts([
+          { variant_id, product_id, customer_id: customerId, email: EMAIL },
+          { variant_id: `${variant_id}x`, product_id, email: EMAIL, phone: PHONE },
+        ]);
+        await demand.createPriceAlerts({
+          variant_id,
+          product_id,
+          email: EMAIL,
+          target_amount: 100,
+        });
+        await demand.createProductRequests({
+          product_text: "Dahua NVR 32ch",
+          name: "Rahim Uddin",
+          phone: PHONE,
+          note: "Call after 5pm",
+        });
+        // Someone else's data stays as it is.
+        await demand.createStockAlerts({ variant_id, product_id, email: "other@example.test" });
+        return { customerId, orderId: placed.order.id, total: order.total, pk, login, first };
+      }
+
+      const audit = async (action: string) =>
+        getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action });
+
+      it("only the Owner may export or erase; the body must say ERASE", async () => {
+        const container = getContainer();
+        const { customerId } = await customerWithData();
+        const manager = await staffUser(container, "manager");
+        const support = await staffUser(container, "support_readonly");
+        for (const who of [manager, support]) {
+          const exp = await api.get(`/admin/customers/${customerId}/personal-data`, {
+            headers: who.headers,
+            ...ok,
+          });
+          expect(exp.status).toBe(403);
+          const erase = await api.post(
+            `/admin/customers/${customerId}/erase`,
+            { confirm: "ERASE" },
+            { headers: who.headers, ...ok },
+          );
+          expect(erase.status).toBe(403);
+        }
+        expect((await api.get(`/admin/customers/${customerId}/personal-data`, ok)).status).toBe(
+          401,
+        );
+
+        const owner = await staffUser(container, "owner");
+        for (const body of [{}, { confirm: "erase" }, { confirm: "ERASE", also: 1 }]) {
+          const res = await api.post(`/admin/customers/${customerId}/erase`, body, {
+            headers: owner.headers,
+            ...ok,
+          });
+          expect([body, res.status]).toEqual([body, 400]);
+        }
+        const missing = await api.get("/admin/customers/cus_missing/personal-data", {
+          headers: owner.headers,
+          ...ok,
+        });
+        expect(missing.status).toBe(404);
+        const [customer] = await container
+          .resolve(Modules.CUSTOMER)
+          .listCustomers({ id: customerId });
+        expect(customer).toMatchObject({ email: EMAIL, phone: PHONE });
+        expect(await audit("customer.erase")).toHaveLength(0);
+        expect(await audit("customer.data_export")).toHaveLength(0);
+      });
+
+      it("export: one JSON file with everything held, and an audit entry without personal data", async () => {
+        const container = getContainer();
+        const { customerId, orderId } = await customerWithData();
+        const owner = await staffUser(container, "owner");
+        const res = await api.get(`/admin/customers/${customerId}/personal-data`, {
+          headers: owner.headers,
+        });
+        expect(res.status).toBe(200);
+        expect(res.headers["content-disposition"]).toContain(`customer-${customerId}.json`);
+        const data = res.data;
+        expect(data.customer).toMatchObject({
+          id: customerId,
+          email: EMAIL,
+          phone: PHONE,
+          first_name: "Rahim",
+        });
+        expect(data.logins).toEqual([
+          expect.objectContaining({ provider: "phonepass", login: PHONE }),
+        ]);
+        expect(data.addresses).toEqual([
+          expect.objectContaining({ address_1: "House 9, Road 4", phone: PHONE }),
+        ]);
+        expect(data.orders).toEqual([
+          expect.objectContaining({
+            id: orderId,
+            shipping_address: expect.objectContaining({ phone: "01700000000" }),
+          }),
+        ]);
+        expect(data.reviews).toEqual([expect.objectContaining({ author_name: "Rahim U." })]);
+        expect(data.questions).toEqual([
+          expect.objectContaining({ question: "Does it record audio?" }),
+        ]);
+        expect(data.stock_alerts).toHaveLength(2);
+        expect(data.price_alerts).toHaveLength(1);
+        expect(data.product_requests).toEqual([
+          expect.objectContaining({ name: "Rahim Uddin", note: "Call after 5pm" }),
+        ]);
+        expect(JSON.stringify(data)).not.toContain("other@example.test");
+
+        const [entry] = await audit("customer.data_export");
+        expect(entry).toMatchObject({ entity_type: "customer", entity_id: customerId });
+        expect(JSON.stringify(entry)).not.toMatch(/rahim|01712345001|House 9/i);
+      });
+
+      it("erase: refused while an order is open; then personal details are gone and orders and amounts stay", async () => {
+        const container = getContainer();
+        const { customerId, orderId, total, login } = await customerWithData();
+        const owner = await staffUser(container, "owner");
+        const erase = () =>
+          api.post(
+            `/admin/customers/${customerId}/erase`,
+            { confirm: "ERASE" },
+            { headers: owner.headers, ...ok },
+          );
+
+        // The order is not delivered yet: erasing its address would stop the delivery.
+        const refused = await erase();
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toMatch(/not delivered or cancelled/);
+        expect(await audit("customer.erase")).toHaveLength(0);
+        expect((await login()).status).toBe(200);
+
+        const cancelled = await api.post(
+          `/admin/orders/${orderId}/cancel`,
+          {},
+          {
+            headers: owner.headers,
+            ...ok,
+          },
+        );
+        expect(cancelled.status).toBe(200);
+
+        const done = await erase();
+        expect(done.status).toBe(200);
+        expect(done.data.erased).toMatchObject({
+          customer: 1,
+          customer_addresses: 1,
+          orders: 1,
+          reviews: 1,
+          questions: 1,
+          stock_alerts: 2,
+          price_alerts: 1,
+          product_requests: 1,
+          logins: 1,
+        });
+
+        const query = container.resolve(ContainerRegistrationKeys.QUERY);
+        const { data: customers } = await query.graph({
+          entity: "customer",
+          fields: ["first_name", "last_name", "email", "phone", "metadata", "addresses.id"],
+          filters: { id: customerId },
+        });
+        expect(customers[0]).toMatchObject({
+          first_name: null,
+          last_name: null,
+          email: null,
+          phone: null,
+          addresses: [],
+          metadata: { erased_at: expect.any(String) },
+        });
+        const { data: orders } = await query.graph({
+          entity: "order",
+          fields: ["id", "email", "total", "status", "shipping_address.*", "items.title"],
+          filters: { id: orderId },
+        });
+        const order = orders[0] as unknown as {
+          email: string | null;
+          total: number;
+          items: unknown[];
+          shipping_address: Record<string, unknown>;
+        };
+        expect(order.email).toBeNull();
+        expect(Number(order.total)).toBe(Number(total));
+        expect(order.items).toHaveLength(1);
+        expect(order.shipping_address).toMatchObject({
+          first_name: null,
+          last_name: null,
+          phone: null,
+          address_1: null,
+          city: "Dhaka",
+          country_code: "bd",
+        });
+
+        const reviews = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
+        expect(await reviews.listProductReviews({ customer_id: customerId })).toEqual([
+          expect.objectContaining({ author_name: null, text: "Clear picture at night." }),
+        ]);
+        expect(await reviews.listProductQuestions({ customer_id: customerId })).toEqual([
+          expect.objectContaining({ author_name: null, question: "Does it record audio?" }),
+        ]);
+        const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+        const alerts = await demand.listStockAlerts({});
+        expect(alerts.filter((a) => a.email === ERASED_EMAIL)).toHaveLength(2);
+        for (const a of alerts.filter((x) => x.email === ERASED_EMAIL)) {
+          expect(a).toMatchObject({ customer_id: null, phone: null, status: "cancelled" });
+        }
+        expect(alerts.find((a) => a.email === "other@example.test")?.status).toBe("active");
+        expect(await demand.listPriceAlerts({})).toEqual([
+          expect.objectContaining({ email: ERASED_EMAIL, status: "cancelled" }),
+        ]);
+        expect(await demand.listProductRequests({})).toEqual([
+          expect.objectContaining({ name: "Erased", phone: "", note: null }),
+        ]);
+
+        // No sign-in any more; the audit entry names who erased whom, and no personal data.
+        expect((await login()).status).toBe(401);
+        const [entry] = await audit("customer.erase");
+        expect(entry).toMatchObject({
+          entity_type: "customer",
+          entity_id: customerId,
+          actor_user_id: owner.user.id,
+        });
+        expect(JSON.stringify(entry)).not.toMatch(/rahim|01712345001|House 9/i);
+
+        // Again: nothing more to erase, and the export shows what is left.
+        const again = await erase();
+        expect(again.status).toBe(200);
+        expect(again.data.erased).toMatchObject({ stock_alerts: 0, price_alerts: 0, logins: 0 });
+        const left = await api.get(`/admin/customers/${customerId}/personal-data`, {
+          headers: owner.headers,
+        });
+        expect(JSON.stringify(left.data)).not.toMatch(/rahim|01712345001|House 9|Call after/i);
+      });
+    });
+  },
+});

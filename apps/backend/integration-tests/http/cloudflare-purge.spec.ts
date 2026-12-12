@@ -1,0 +1,243 @@
+import { createHmac } from "node:crypto";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { ProductStatus } from "@medusajs/framework/utils";
+import {
+  createProductCategoriesWorkflow,
+  createProductsWorkflow,
+} from "@medusajs/medusa/core-flows";
+import { flushPurge, PURGE_QUIET_MS } from "../../src/lib/cloudflare-purge";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
+import { flushRevalidation } from "../../src/lib/storefront-revalidate";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(10 * 60 * 1000);
+
+const [client] = loadAllClients();
+const SECRET = "test-revalidate-secret";
+const ZONE = "test-zone";
+
+/**
+ * A stand-in storefront `/api/revalidate`: checks the signature and answers with the URLs to
+ * purge the way apps/storefront/src/lib/revalidate.ts builds them (EN at "/", Bangla at "/bn").
+ */
+let origin = "";
+const storefront = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => {
+    const ts = String(req.headers["x-revalidate-timestamp"]);
+    const sig = "sha256=" + createHmac("sha256", SECRET).update(`${ts}.${body}`).digest("hex");
+    if (req.url !== "/api/revalidate" || req.headers["x-revalidate-signature"] !== sig) {
+      res.writeHead(401).end();
+      return;
+    }
+    const { tags, paths = [] } = JSON.parse(body) as { tags: string[]; paths?: string[] };
+    const pages = [
+      ...tags.filter((t) => t.startsWith("product:")).map((t) => `/${t.slice(8)}`),
+      ...(tags.includes("listing") ? ["/"] : []),
+      ...paths,
+    ];
+    const purge = [...new Set(pages)].flatMap((p) => [
+      p === "/" ? origin : origin + p,
+      p === "/" ? `${origin}/bn` : `${origin}/bn${p}`,
+    ]);
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ purge }));
+  });
+});
+
+/** Every request to the Cloudflare API, caught before it leaves the process. */
+const purges: { at: number; body: { files?: string[]; hosts?: string[] } }[] = [];
+const realFetch = global.fetch;
+const savedEnv = { ...process.env };
+
+/** Waits until no purge call has been made for a while (the queue's own timers send them). */
+async function quietPurges(timeoutMs = 60_000) {
+  const end = Date.now() + timeoutMs;
+  let seen = -1;
+  let stableSince = Date.now();
+  while (Date.now() < end) {
+    if (purges.length !== seen) {
+      seen = purges.length;
+      stableSince = Date.now();
+    } else if (purges.length && Date.now() - stableSince > PURGE_QUIET_MS + 3000) {
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("Cloudflare purge after a change (#23, #260)", () => {
+      let seeded: SeedStoreResult;
+      let headers: Record<string, string>;
+      let categoryId: string;
+
+      beforeAll(async () => {
+        await new Promise<void>((r) => storefront.listen(0, "127.0.0.1", r));
+        origin = `http://127.0.0.1:${(storefront.address() as AddressInfo).port}`;
+        Object.assign(process.env, {
+          STOREFRONT_URL: origin,
+          REVALIDATE_SECRET: SECRET,
+          CF_ZONE_ID: ZONE,
+          CF_PURGE_TOKEN: "test-purge-token",
+        });
+        global.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+          const url = String(input instanceof Request ? input.url : input);
+          if (url.startsWith("https://api.cloudflare.com/")) {
+            expect(url).toBe(`https://api.cloudflare.com/client/v4/zones/${ZONE}/purge_cache`);
+            purges.push({ at: Date.now(), body: JSON.parse(String(init?.body)) });
+            return new Response('{"success":true}', { status: 200 });
+          }
+          return realFetch(input, init);
+        }) as typeof fetch;
+      });
+
+      afterAll(async () => {
+        global.fetch = realFetch;
+        await new Promise((r) => storefront.close(r));
+        process.env = savedEnv;
+      });
+
+      beforeEach(async () => {
+        const container = getContainer();
+        seeded = await seedStore(container, client!);
+        await seedRoles(container);
+        headers = (await staffUser(container, "owner")).headers;
+        const { result: cats } = await createProductCategoriesWorkflow(container).run({
+          input: {
+            product_categories: [{ name: "Purge CCTV", handle: "purge-cctv", is_active: true }],
+          },
+        });
+        const { result: sub } = await createProductCategoriesWorkflow(container).run({
+          input: {
+            product_categories: [
+              {
+                name: "Purge IP",
+                handle: "purge-ip",
+                is_active: true,
+                parent_category_id: cats[0]!.id,
+              },
+            ],
+          },
+        });
+        categoryId = sub[0]!.id;
+      });
+
+      /** Creates products, then lets their own creation purges pass and forgets them. */
+      async function products(n: number) {
+        const container = getContainer();
+        const created: { id: string; variantId: string; sku: string }[] = [];
+        for (let i = 0; i < n; i += 100) {
+          const { result } = await createProductsWorkflow(container).run({
+            input: {
+              products: Array.from({ length: Math.min(100, n - i) }, (_, k) => ({
+                title: `Camera ${i + k}`,
+                handle: `purge-camera-${i + k}`,
+                status: ProductStatus.PUBLISHED,
+                category_ids: [categoryId],
+                options: [{ title: "Default", values: ["Default"] }],
+                sales_channels: [{ id: seeded.salesChannelId }],
+                variants: [
+                  {
+                    title: "Default",
+                    sku: `PURGE-${i + k}`,
+                    options: { Default: "Default" },
+                    manage_inventory: true,
+                    prices: [{ currency_code: "bdt", amount: 2500 }],
+                  },
+                ],
+              })),
+            },
+          });
+          for (const p of result)
+            created.push({ id: p.id, variantId: p.variants[0]!.id, sku: p.variants[0]!.sku! });
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+        await flushRevalidation();
+        await flushPurge();
+        purges.length = 0;
+        return created;
+      }
+
+      it("a price change in admin purges the product page, home and its category pages, EN and /bn, within 60 s", async () => {
+        const [p] = await products(1);
+        const started = Date.now();
+        const res = await api.post(
+          `/admin/products/${p!.id}/variants/${p!.variantId}`,
+          { prices: [{ currency_code: "bdt", amount: 2400 }] },
+          { headers },
+        );
+        expect(res.status).toBe(200);
+        await quietPurges();
+        expect(purges).toHaveLength(1);
+        expect(purges[0]!.at - started).toBeLessThan(60_000);
+        console.log(`[#23] price change → Cloudflare purge in ${purges[0]!.at - started} ms`);
+        expect(new Set(purges[0]!.body.files)).toEqual(
+          new Set([
+            `${origin}/purge-camera-0`,
+            `${origin}/bn/purge-camera-0`,
+            origin,
+            `${origin}/bn`,
+            `${origin}/purge-cctv`,
+            `${origin}/bn/purge-cctv`,
+            `${origin}/purge-cctv/purge-ip`,
+            `${origin}/bn/purge-cctv/purge-ip`,
+          ]),
+        );
+      });
+
+      it("a 500-row stock count CSV makes at most 5 purge calls", async () => {
+        const list = await products(500);
+        const csv = ["sku,quantity", ...list.map((p, i) => `${p.sku},${(i % 7) + 1}`)].join("\n");
+        const preview = await api.post("/admin/stock-count/preview", { csv }, { headers });
+        expect(preview.data.changes).toHaveLength(500);
+        const started = Date.now();
+        const applied = await api.post(
+          "/admin/stock-count/apply",
+          { csv, token: preview.data.token },
+          { headers },
+        );
+        expect(applied.data).toMatchObject({ updated: 500 });
+        await quietPurges(120_000);
+        console.log(
+          `[#23] 500-row stock count → ${purges.length} purge call(s): ${JSON.stringify(
+            purges.map((c) => ({
+              ms: c.at - started,
+              files: c.body.files?.length,
+              hosts: c.body.hosts,
+            })),
+          )}`,
+        );
+        expect(purges.length).toBeGreaterThan(0);
+        expect(purges.length).toBeLessThanOrEqual(5);
+        expect(purges.at(-1)!.at - started).toBeLessThan(60_000);
+      });
+
+      it("without CF_ZONE_ID and CF_PURGE_TOKEN nothing is purged", async () => {
+        const [p] = await products(1);
+        delete process.env.CF_ZONE_ID;
+        delete process.env.CF_PURGE_TOKEN;
+        try {
+          await api.post(
+            `/admin/products/${p!.id}/variants/${p!.variantId}`,
+            { prices: [{ currency_code: "bdt", amount: 2300 }] },
+            { headers },
+          );
+          await new Promise((r) => setTimeout(r, 1500));
+          await flushRevalidation();
+          await flushPurge();
+          expect(purges).toHaveLength(0);
+        } finally {
+          process.env.CF_ZONE_ID = ZONE;
+          process.env.CF_PURGE_TOKEN = "test-purge-token";
+        }
+      });
+    });
+  },
+});
