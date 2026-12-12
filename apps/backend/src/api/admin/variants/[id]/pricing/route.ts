@@ -43,6 +43,12 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       costAmount !== null && amount
         ? Math.round(((amount - costAmount) / amount) * 1000) / 10
         : null;
+    // The shop's minimum margin travels with the cost so the widget can warn before a save
+    // (#753). Only roles that already see the cost get it; everyone else gets no guard.
+    const guard = (await req.scope
+      .resolve<{ getSetting(key: string): Promise<unknown> }>("shop_settings")
+      .getSetting("pricing")) as { min_margin_pct?: number } | null;
+    body.min_margin_pct = guard?.min_margin_pct ?? 0;
   }
   res.json({ pricing: body });
 }

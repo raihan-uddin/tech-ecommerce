@@ -7,6 +7,7 @@ import {
   orderAlertsSettingsSchema,
   paymentRules,
   paymentsSettingsSchema,
+  pricingSettingsSchema,
   stockSettingsSchema,
   taxSettingsSchema,
   type BusinessSettings,
@@ -24,11 +25,14 @@ export type { BusinessSettings };
 export type TaxSettings = ShopSettings["tax"];
 export type OrderAlerts = ShopSettings["order_alerts"];
 export type StockSettings = ShopSettings["stock"];
+export type PricingSettings = ShopSettings["pricing"];
 export type DemandSettings = ShopSettings["demand"];
 export type { DeliverySettings };
 
 /** What the server uses until the shop saves its own: in stock from 4, both forms on. */
 export const STOCK_DEFAULT: StockSettings = { in_stock_min: 4 };
+/** What the server uses until the shop saves its own: warn only below cost (#753). */
+export const PRICING_DEFAULT: PricingSettings = { min_margin_pct: 0 };
 export const DEMAND_DEFAULT: DemandSettings = { notify_me: true, product_requests: true };
 export type Weekday = BusinessSettings["opening_hours"][number]["day"];
 
@@ -197,6 +201,11 @@ export function taxErrors(t: TaxSettings): Record<string, Text> {
 
 export function stockErrors(s: StockSettings): Record<string, Text> {
   const r = stockSettingsSchema.safeParse(s);
+  return r.success ? {} : issuesByPath(r.error.issues);
+}
+
+export function pricingErrors(s: PricingSettings): Record<string, Text> {
+  const r = pricingSettingsSchema.safeParse(s);
   return r.success ? {} : issuesByPath(r.error.issues);
 }
 

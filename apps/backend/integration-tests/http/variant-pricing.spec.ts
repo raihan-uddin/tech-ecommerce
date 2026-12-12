@@ -60,6 +60,7 @@ medusaIntegrationTestRunner({
           card_amount: 9500,
           call_for_price: false,
           cost_amount: 7000, // manager has cost.view
+          min_margin_pct: 0, // the shop's guard (#753), default until the shop sets one
         });
         expect(res.data.pricing.price_updated_at).toBeTruthy();
 
@@ -99,6 +100,7 @@ medusaIntegrationTestRunner({
         expect(read.status).toBe(200);
         expect(read.data.pricing).not.toHaveProperty("cost_amount");
         expect(read.data.pricing).not.toHaveProperty("margin_pct");
+        expect(read.data.pricing).not.toHaveProperty("min_margin_pct"); // no guard without cost (#753)
 
         const owner = await staffUser(container, "owner");
         for (const body of [
