@@ -1,0 +1,45 @@
+# 9. Settings and staff roles (সেটিংস ও রোল)
+
+Mostly for the owner and the manager. Where: **Settings**.
+
+## Business & legal
+
+**Settings → Business & legal** has tabs. Fill every one before opening the shop. `[screenshot]`
+
+| Tab | What to set |
+|---|---|
+| Business details | Shop name, address (English **and Bangla**), phones, email, opening hours and map link if you have them, legal numbers when you have them |
+| Order alerts | The email addresses that get a "new order" email |
+| Stock | Low stock threshold, Notify me and Request switches |
+| VAT | VAT on or off and the rate |
+| Delivery | Fees (inside Dhaka and outside), free delivery above an amount (empty = off) |
+| Payments | The customer fee for online payment (percent), if online payment is on |
+| Couriers | Courier booking from the admin (off at launch) |
+| Integrations | Transactional email (Brevo key, sender and **live** mode), Google Analytics 4 id, payment company keys |
+
+Bangla address fields start empty: until you fill them the Bangla shop shows the English address.
+
+**Keys and passwords** go only into the Integrations cards. They are stored scrambled and never shown again. Never send them by chat or email.
+
+## Theme & layout
+
+**Settings → Theme & layout:** choose the colour palette and the home page hero (a, b or c). Publishing needs the right permission. It goes live at once.
+
+## Staff and roles
+
+**Settings → Roles & staff** (Owner).
+
+- **Invite** a person with their own email and pick **one role**: Owner, Order manager, Content & SEO, Writer and so on. `[screenshot]`
+- The person also needs their **email added to Cloudflare Access** for the admin (ask the lead developer, or follow `docs/runbooks/cloudflare-access.md`).
+- **When someone leaves, the same day:** switch their account off here, and have them removed from Cloudflare Access. Both.
+- The last active Owner cannot be switched off or demoted.
+- Our own support account (Developer role) stays switched off. You switch it on for a support session and off afterwards.
+- Use named accounts only. No shared logins.
+
+## Activity log
+
+**Settings → Activity log:** who changed what and when (prices, stock, settings, roles). Check it when something changed and nobody knows why. Keys and passwords are never shown in it.
+
+## Taking the shop offline for a short time
+
+Only the lead developer can show the "we are back soon" page. Ask when you need it (for example a big import).
