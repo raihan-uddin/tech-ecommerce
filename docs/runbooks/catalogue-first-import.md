@@ -4,9 +4,9 @@ Source: `apps/backend/README.md` "Catalogue import", `apps/backend/src/scripts/i
 
 The server has no ERP database and no checkout of the data. The catalogue reaches it as **one file**, `catalogue_merged.json`, built on the data engineer's machine and copied over SSH. The file holds prices and cost: it is git-ignored, never committed, never put in a bucket.
 
-**Status, 12 Dec 2026.** Run end to end in a locally built backend image (arm64, with the Compose hardening flags, `NODE_ENV=production`, the file on a bind mount) against a scratch Postgres: seed, dry run, load (1,221 products created, 11 excluded rows skipped), second run (nothing to create). **Unverified: the same on a real host** (the bind mount's file permissions, step 4). Fix this runbook in the same sitting if a step turns out different.
+**Status, 12 Dec 2026.** Run end to end twice on arm64: first in a locally built backend image against a scratch Postgres (#113), then in the full production Compose stack built from the Dockerfiles (`infra/README.md` §8, #110): migrate, first admin, seed, dry run, load (1,221 products created, 11 excluded rows skipped), second run (1,221 unchanged), search reindex (1,162 indexed), and the shop showing Arvex's products. **Unverified: the same on a real host** (the bind mount's file permissions, step 4). Fix this runbook in the same sitting if a step turns out different.
 
-**Found while testing, for the deploy itself:** in that local image `medusa db:migrate` (the step `deploy.sh` runs) failed three times out of three with Medusa's database connection check (`Knex: Timeout acquiring a connection`), over the Docker network too; the same migration from a checkout worked, and seed and load in the image worked on the migrated database. Not investigated further; it may be the local Docker set-up. Try the first deploy on staging before production.
+**`medusa db:migrate` and "Knex: Timeout acquiring a connection" (solved).** The cause is a `DATABASE_URL` without `?sslmode=disable`. The migration connects with Medusa's default driver options, which turn TLS on for every host except `localhost`; Postgres (no TLS, never published) refuses, and Medusa's pool hides that error behind the timeout. The running server and `medusa exec` (seed, loader) do not use TLS either way, which is why they worked on the same URL. `production.env.example` has the parameter, and `deploy.sh` now refuses an env file without it.
 
 ## Before you start
 - The installation is deployed with `--first-install` and healthy (`infra/README.md` §2, [deploy.md](deploy.md)), on a release **tagged after #113 was merged**: older images have no `clients/arvex/import/` and a loader that only works in a checkout.
@@ -38,7 +38,7 @@ With the `dc` helper from [README.md](README.md) (`P=arvex-prod`):
 dc run --rm --no-deps medusa-server medusa exec ./src/scripts/seed-store.js
 ```
 
-It creates the sales channel, region, showroom, delivery options, roles and settings from `clients/arvex/client.json`, and prints the publishable key for the storefront (`MEDUSA_PUBLISHABLE_KEY` in the env file). A second run prints "nothing to do". The catalogue loader stops with a clear message if the seed has not run.
+It creates the sales channel, region, showroom, delivery options, roles and settings from `clients/arvex/client.json`, and prints the publishable key for the storefront. Put it into the env file (`MEDUSA_PUBLISHABLE_KEY`) and the vault, then run the same `deploy.sh` again so the storefront gets it (until then the shop shows no catalogue). A second run prints "nothing to do". The catalogue loader stops with a clear message if the seed has not run.
 
 ## 4. Dry run, then load
 The folder is mounted into a one-off backend container; the loader writes its report next to the file.
@@ -58,7 +58,7 @@ imp                # load
 imp                # again: must report 0 create and 1221 unchanged
 ```
 
-**Unverified (file permissions).** The container runs as user `node` (uid 1000). If the dry run cannot read the file or write the report (`EACCES`), the deploy user has another uid: give that one folder to uid 1000 (`sudo chown -R 1000 /srv/arvex-prod/import`) and run it again. The load itself does not depend on the report: if only the report fails after `imp`, the products are in.
+**Unverified (file permissions).** The container runs as user `node` (uid 1000). If the dry run cannot read the file or write the report (`EACCES`), the deploy user has another uid: give that one folder to uid 1000 (`sudo chown -R 1000 /srv/arvex-prod/import`) and run it again. Expect this on Oracle's Ubuntu image, where the default `ubuntu` user already has uid 1000, so `deploy` gets another one (check with `id deploy`). The local check could not show it: Docker Desktop maps file ownership. The load itself does not depend on the report: if only the report fails after `imp`, the products are in.
 
 ## 5. After the load
 1. **Search:** [search-reindex.md](search-reindex.md).

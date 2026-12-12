@@ -24,7 +24,7 @@ On the host, inside the backend image (helper `dc`: [README.md](README.md)):
 ```sh
 dc run --rm --no-deps medusa-server medusa exec ./src/scripts/search-reindex.js
 ```
-**Unverified:** this follows the way `deploy.sh` runs `medusa db:migrate`; the script path inside the built image has not been tried. If it fails, the nightly job still does the same work at 03:00.
+Tried in the production image in the local stack check (12 Dec 2026, `infra/README.md` §8): `Search: indexed 1162 products, removed 0 stale documents`. If it fails, the nightly job still does the same work at 03:00.
 
 It ends with a log line `Search: indexed <n> products, removed <m> stale documents`.
 

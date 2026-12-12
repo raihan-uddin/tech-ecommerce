@@ -26,6 +26,11 @@ SCRIPTS="$REPO_DIR/infra/scripts"
 LOG="$ENV_DIR/deploy.log"
 load_env "$ENV_FILE"
 : "${COMPOSE_PROJECT_NAME:?set in $ENV_FILE}" "${DOMAIN:?set in $ENV_FILE}"
+# Without it `medusa db:migrate` tries TLS to any host but localhost, Postgres (no TLS, never
+# published) refuses, and Medusa reports only "Knex: Timeout acquiring a connection". The
+# running server does not use TLS either way, so the mistake shows up at migrate time only.
+[[ ${DATABASE_URL:-} == *[?\&]sslmode=disable* ]] \
+  || die "DATABASE_URL in $ENV_FILE must end in ?sslmode=disable (see production.env.example)"
 
 log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG"; }
 
@@ -63,9 +68,13 @@ expect() { # <version> <expected status> <host> <path> [extra wget args]
 
 # True when Caddy passed the request to an upstream (reverse_proxy adds "Via: … Caddy"),
 # whatever status the upstream answered; Caddy's own `respond 404` has no Via header.
+# Asked from medusa-server with Node: busybox wget in the Caddy image prints no headers when the
+# answer is an error status, and the storefront answers this check with its own 404.
 proxied() { # <version> <host> <path>
-  compose "$1" exec -T caddy wget -S -q -O /dev/null --header "Host: $2" "http://127.0.0.1:8080$3" 2>&1 \
-    | grep -qi '^ *Via: .*Caddy'
+  compose "$1" exec -T medusa-server node -e "require('node:http').get(
+    { host: 'caddy', port: 8080, path: process.argv[2], headers: { host: process.argv[1] } },
+    (r) => process.exit(/caddy/i.test(r.headers.via || '') ? 0 : 1),
+  ).on('error', () => process.exit(1))" "$2" "$3"
 }
 
 # Private R2 bucket (security review M4): no r2.dev URL, no custom domain. R2's S3 endpoint
