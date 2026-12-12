@@ -6,6 +6,7 @@ import {
   hasFee,
   limitValue,
   moveMethod,
+  optionName,
   paymentsErrors,
   paymentsValue,
   businessErrors,
@@ -374,5 +375,26 @@ describe("Admin → Payments (#494)", () => {
     expect(paymentsErrors(at(0, 1))["methods.0.fee_percent"]?.en).toBe(
       "Only online payment methods can carry a fee",
     );
+  });
+});
+
+describe("optionName", () => {
+  it("payment and courier sandbox say what a test does; email keeps its own wording", () => {
+    expect(optionName("payments", "mode", "sandbox")!.en).toBe(
+      "Sandbox (test payments, no real money)",
+    );
+    expect(optionName("couriers", "mode", "sandbox")!.en).toBe(
+      "Sandbox (test bookings, no real parcels)",
+    );
+    expect(optionName("messaging", "mode", "sandbox")!.en).toBe("Sandbox (test, nothing is sent)");
+    expect(optionName(undefined, "mode", "sandbox")!.en).toBe("Sandbox (test, nothing is sent)");
+    for (const c of ["payments", "couriers"])
+      expect(optionName(c, "mode", "sandbox")!.bn).toMatch(/^স্যান্ডবক্স/);
+  });
+  it("other values keep their shared names; a field's own name wins", () => {
+    expect(optionName("couriers", "mode", "off")!.en).toBe("Off (book by hand)");
+    expect(optionName("payments", "enabled", "off")!.en).toBe("Off (hidden at checkout)");
+    expect(optionName("payments", "mode", "live")!.en).toBe("Live");
+    expect(optionName("payments", "mode", "nope")).toBeUndefined();
   });
 });
