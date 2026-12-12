@@ -165,7 +165,7 @@ export function categoryIsPublic(
 /**
  * Computes path moves and newly-live paths caused by a category handle, parent, or visibility
  * change (issue 852, issue 1042): the category itself, every child whose path contains it,
- * curated brand landing pages (`/{categoryPath}/{brand}` from filter-pages.json), and any
+ * its brand landing pages (`/{categoryPath}/{brand}`, the filter pages kept in admin), and any
  * existing redirect targets under the old category prefix (a second rename of a brand page).
  * A move is recorded even when the category is still a draft. `livePaths` includes a path only
  * when the category is public afterwards, so a draft does not delete the redirect on that path.
@@ -223,7 +223,7 @@ export function categoryRedirectMoves(
   }
 
   // Also carry forward any previously-redirected sub-paths (e.g. a brand landing page whose
-  // category was renamed a second time after filter-pages.json's original handle).
+  // category was renamed a second time).
   for (const after of afterCats) {
     const oldPath = beforePaths.get(after.id);
     const newPath = afterPaths.get(after.id);

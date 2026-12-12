@@ -4,7 +4,7 @@
  * with the same rules, so a value the shop would not show is refused here.
  */
 export type ContentKind =
-  "product_seo" | "product_content" | "product_details" | "category_content";
+  "product_seo" | "product_content" | "product_details" | "category_content" | "filter_page";
 
 type Validation = { ok: true; value: Record<string, unknown> } | { ok: false; error: string };
 

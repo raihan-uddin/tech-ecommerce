@@ -54,7 +54,11 @@ export interface CheckoutFormProps {
   locale: "en" | "bn";
   items: CartLineView[];
   count: number;
+  /** Items after any discount: what delivery, the payment rules and the fee are worked out on. */
   subtotal: number;
+  /** What a coupon took off the items (issue 912) and its code; shown as its own line. */
+  discount?: number;
+  coupon?: string | undefined;
   /** Seeded delivery options (fees live from Medusa); undefined if not offered. */
   delivery: { inside: ShippingChoice; outside: ShippingChoice } | undefined;
   pickups: ShippingChoice[];
@@ -311,6 +315,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
   const feePercent = paymentOptions.find((o) => o.code === paymentCode)?.feePercent ?? 0;
   const payFee = paymentFee(p.subtotal + (fee ?? 0), feePercent);
   const total = p.subtotal + (fee ?? 0) + payFee;
+  const discount = p.discount ?? 0;
   const place = (className: string) => (
     <Button
       type="submit"
@@ -550,7 +555,18 @@ export function CheckoutForm(p: CheckoutFormProps) {
             </div>
           ))}
           lines={[
-            { label: tCart("subtotal", { count: p.count, n: p.count }), amount: p.subtotal },
+            {
+              label: tCart("subtotal", { count: p.count, n: p.count }),
+              amount: p.subtotal + discount,
+            },
+            ...(discount > 0
+              ? [
+                  {
+                    label: p.coupon ? t("couponLine", { code: p.coupon }) : t("discount"),
+                    amount: -discount,
+                  },
+                ]
+              : []),
             fee === null
               ? { label: t("delivery"), display: t("deliveryPending") }
               : fee === 0

@@ -4,13 +4,13 @@ import { axeViolations, hasFilterPage } from "./helpers.ts";
 // Brand pages /brand/{handle} and the curated, indexable filter landing pages
 // /{category path}/{brand} (technical-seo-spec §2, §5, §6; issues 311 and 704) on the mock Store
 // API (E2E_MOCK=1, Store API fallback: no Meilisearch). The mock has 5 brands across IP cameras
-// and NVRs; the landing pages come from the client's filter-pages.json. EN and /bn.
+// and NVRs; the landing pages come from the mock's GET /store/filter-pages. EN and /bn.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
-// The landing pages these tests open. A client whose filter-pages.json does not list them has no
-// such pages (they are 404 and nothing links to them), so the landing-page tests skip for it.
+// The landing pages these tests open. Without them on the shop's list (the mock's
+// GET /store/filter-pages) they are 404 and nothing links to them, so the tests would skip.
 const landing = hasFilterPage("cctv-camera", "dahua") && hasFilterPage("nvr", "hikvision");
-const NO_LANDING = "this client has no curated landing pages for these brands (filter-pages.json)";
+const NO_LANDING = "the shop has no landing pages for these brands (GET /store/filter-pages)";
 
 const canonical = (page: Page) => page.locator('link[rel="canonical"]');
 const robots = (page: Page) => page.locator('meta[name="robots"]');
@@ -285,7 +285,7 @@ test("sitemaps: brands.xml lists EN brand pages; categories.xml lists EN landing
   expect(brands).toHaveLength(6); // /brands plus 5 EN brands with products
   const categories = await paths("/sitemaps/categories.xml");
   expect(categories).toContain("/cctv-camera");
-  // A curated landing page is listed exactly when the client's filter-pages.json has it.
+  // A landing page is listed exactly when it is on the shop's list (GET /store/filter-pages).
   for (const [category, brand, path] of [
     ["cctv-camera", "dahua", "/cctv-camera/dahua"],
     ["cctv-camera", "hikvision", "/cctv-camera/hikvision"],

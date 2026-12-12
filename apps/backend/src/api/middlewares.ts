@@ -6,6 +6,7 @@ import {
 import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
+import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
 import { CreateRedirectBody } from "./admin/redirects/route";
 import { UpdateCategoryFacetBody } from "./admin/categories/[id]/attributes/route";
 import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route";
@@ -25,6 +26,7 @@ import { z } from "@medusajs/framework/zod";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
+import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { StoreContactMessage } from "./store/contact/validators";
 import { StoreCreateAlert, StoreCreateRequest } from "./store/demand/validators";
@@ -193,6 +195,20 @@ async function paymentFeeOnSession(
   }
 }
 
+/**
+ * Coupon codes (issue 912) must not be guessable cheaply: refused codes (400) are counted per
+ * IP and per cart; accepted ones are not. Shoppers on mobile data share addresses (CGNAT), so
+ * the per-cart limit is the tight one.
+ */
+const couponLimit = rateLimit({
+  name: "coupon",
+  windowSec: 900,
+  perIp: 20,
+  perIdentifier: 8,
+  identifiers: (req) => [/\/carts\/([^/]+)\//.exec(req.originalUrl)?.[1]],
+  countStatuses: [400],
+});
+
 /** Counts every contact form POST per IP before any parsing (invalid ones too). */
 const contactIpGuard = rateLimit({ name: "contact-any", windowSec: 3600, perIp: 40 });
 
@@ -322,6 +338,16 @@ export default defineMiddlewares({
       matcher: "/admin/redirects",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CreateRedirectBody)],
+    },
+    {
+      matcher: "/admin/filter-pages",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CreateFilterPageBody)],
+    },
+    {
+      matcher: "/admin/filter-pages/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateFilterPageBody)],
     },
     {
       matcher: "/admin/products/:id/attributes",
@@ -681,8 +707,23 @@ export default defineMiddlewares({
     },
     // Customers never see staff metadata (COD call notes …) on their orders: allowlist only.
     // Shoppers may set only locale and note on a cart; it becomes the order's metadata (#720).
-    { matcher: "/store/carts", methods: ["POST"], middlewares: [cartMetadataAllowlist] },
-    { matcher: "/store/carts/:id", methods: ["POST"], middlewares: [cartMetadataAllowlist] },
+    // A coupon code reaches a cart only through the rate-limited coupon route (issue 912).
+    {
+      matcher: "/store/carts",
+      methods: ["POST"],
+      middlewares: [cartMetadataAllowlist, dropPromoCodes],
+    },
+    {
+      matcher: "/store/carts/:id",
+      methods: ["POST"],
+      middlewares: [cartMetadataAllowlist, dropPromoCodes],
+    },
+    { matcher: "/store/carts/:id/promotions", middlewares: [coreCartPromotionsClosed] },
+    {
+      matcher: "/store/carts/:id/coupon",
+      methods: ["POST"],
+      middlewares: [couponLimit, validateAndTransformBody(ApplyCouponBody)],
+    },
     // `sale_unit` on every order line (issue 840), from the line's saved `metadata.sale_unit`,
     // which the metadata filter lets through.
     { matcher: "/store/orders", middlewares: [stripPrivateOrderMetadata, addStoreSaleUnits] },

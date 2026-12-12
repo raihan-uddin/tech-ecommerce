@@ -17,6 +17,7 @@ import { CheckoutLink } from "../../../components/cart/CartPending.tsx";
 import { CartSummarySync } from "../../../components/cart/CartSummarySync.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
+import { CouponField } from "../../../components/cart/CouponField.tsx";
 import { FreeDeliveryStrip } from "../../../components/cart/FreeDeliveryStrip.tsx";
 import { getCart } from "../../../lib/cart.ts";
 import { isFreeDelivery, lineStockIssue, toCartView } from "../../../lib/cart-view.ts";
@@ -302,8 +303,42 @@ export default async function CartPage({ params, searchParams }: Props) {
         <OrderSummary
           title={t("summary")}
           compactOnMobile
+          // T-06 198:6836 draws "Coupon | Gift Voucher | Points" tabs; only coupons exist
+          // (issue 912), so the field stands alone.
+          items={
+            <CouponField
+              coupon={cart.coupon}
+              labels={{
+                field: t("couponLabel"),
+                apply: t("couponApply"),
+                remove: t("couponRemove"),
+                applied: t("couponApplied", {
+                  code: cart.coupon ?? "",
+                  amount: formatPrice(cart.discount),
+                }),
+                invalid: t("couponInvalid"),
+                expired: t("couponExpired"),
+                minimum: t("couponMinimum", { amount: "{amount}" }),
+                notApplicable: t("couponNotApplicable"),
+                rate: t("couponRate"),
+                failed: t("error"),
+              }}
+            />
+          }
           lines={[
-            { label: t("subtotal", { count: cart.count, n: cart.count }), amount: cart.subtotal },
+            {
+              label: t("subtotal", { count: cart.count, n: cart.count }),
+              // Before the discount: `cart.subtotal` is what is left after it.
+              amount: cart.subtotal + cart.discount,
+            },
+            ...(cart.discount > 0
+              ? [
+                  {
+                    label: cart.coupon ? t("couponLine", { code: cart.coupon }) : t("discount"),
+                    amount: -cart.discount,
+                  },
+                ]
+              : []),
             {
               label: t("delivery"),
               // FREE only when the shop has a threshold (storefront.delivery.free_over) and the

@@ -3,6 +3,7 @@ import {
   atAGlance,
   COMPARE_LIMIT,
   hasOurTake,
+  helpContact,
   productContent,
   specPdfUrl,
 } from "../src/lib/catalog/product-content.ts";
@@ -106,6 +107,33 @@ describe("atAGlance", () => {
     expect(atAGlance({ specs: rows, features: ["f"] })).toEqual({ specs: rows.slice(0, 4) });
     expect(atAGlance({ specs: [], features: ["a", "b", "c", "d"] })).toEqual({
       features: ["a", "b", "c"],
+    });
+  });
+});
+
+describe("helpContact", () => {
+  it("is null when the shop has no WhatsApp number and no hotline", () => {
+    for (const business of [null, undefined, {}, { hotline: " ", whatsapp: "" }]) {
+      expect(helpContact(business, "Hello")).toBeNull();
+    }
+    // A number WhatsApp cannot use is no chat, and makes no card on its own.
+    expect(helpContact({ whatsapp: "12" }, "Hello")).toBeNull();
+  });
+
+  it("chats on WhatsApp with the message, and keeps the hotline to name in the text", () => {
+    expect(helpContact({ hotline: "01700-000000", whatsapp: "01700-000001" }, "Hi: A & B")).toEqual(
+      { chat: "https://wa.me/8801700000001?text=Hi%3A%20A%20%26%20B", hotline: "01700-000000" },
+    );
+    expect(helpContact({ whatsapp: "01700-000001" }, "Hi")).toEqual({
+      chat: "https://wa.me/8801700000001?text=Hi",
+      hotline: null,
+    });
+  });
+
+  it("falls back to the hotline without a usable WhatsApp number", () => {
+    expect(helpContact({ hotline: "01700-000000", whatsapp: "12" }, "Hi")).toEqual({
+      chat: null,
+      hotline: "01700-000000",
     });
   });
 });

@@ -20,7 +20,7 @@ import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { bundleItems } from "../../lib/catalog/bought-together.ts";
-import { atAGlance, hasOurTake } from "../../lib/catalog/product-content.ts";
+import { atAGlance, hasOurTake, helpContact } from "../../lib/catalog/product-content.ts";
 import { bulkTable } from "../../lib/catalog/quantity-prices.ts";
 import {
   canAddToCart,
@@ -312,6 +312,11 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     p.variantId
       ? { variantId: p.variantId, price: p.price }
       : null;
+  // Need help choosing? (198:3877): WhatsApp chat or the hotline, whichever the settings have.
+  const help = helpContact(
+    business,
+    t("helpChatMessage", { title: p.title, url: localeUrl(p.path, locale, origin) }),
+  );
   const glanceData = atAGlance(p);
   const glance = (className: string) =>
     glanceData ? (
@@ -1047,12 +1052,29 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         <aside className="flex flex-col gap-4">
           {delivery("max-md:hidden")}
           {warrantyText ? <WarrantyCard text={warrantyText} /> : null}
-          {hotline ? (
+          {help ? (
             <HelpCard
               title={t("helpTitle")}
-              text={t("helpText", { phone: hotline })}
-              call={t("callUs")}
-              hotline={hotline}
+              text={
+                // The number stays on one line: it would break at its hyphen on phones.
+                help.hotline
+                  ? t.rich(help.chat ? "helpTextCallOrChat" : "helpText", {
+                      phone: help.hotline,
+                      nb: (chunks) => <span className="whitespace-nowrap">{chunks}</span>,
+                    })
+                  : t("helpTextChat")
+              }
+              {...(help.chat
+                ? {
+                    chat: {
+                      href: help.chat,
+                      label: t("chatNow"),
+                      hint: `${t("shareWhatsapp")}, ${t("newTab")}`,
+                    },
+                  }
+                : help.hotline
+                  ? { call: { hotline: help.hotline, label: t("callUs") } }
+                  : {})}
               {...(hasShowroomInfo(business, locale)
                 ? { showroom: { href: href(routes.stores, locale), label: t("visitShowroom") } }
                 : {})}

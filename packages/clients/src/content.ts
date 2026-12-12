@@ -43,6 +43,8 @@ export const CONTENT_LIMITS = {
   warranty_months: 120,
   key_specs: 30,
   spec_label: 60,
+  icon: 40,
+  menu_group: 60,
 } as const;
 
 const L = CONTENT_LIMITS;
@@ -62,6 +64,8 @@ export const CONTENT_MESSAGES = {
   question: "write the question",
   spec_label: "a spec name of at most 60 characters, without a colon, < or > in it",
   key_specs: "too many specs",
+  icon: "an icon name in small letters, such as camera or network-switch",
+  required: "write this text",
 } as const;
 const M = CONTENT_MESSAGES;
 
@@ -167,16 +171,31 @@ export type ProductDetails = z.infer<typeof productDetailsSchema>;
 
 const LANGS = ["en", "bn"] as const;
 
+/** An icon-set name as the storefront's CategoryIcon reads it ("camera", "network-switch"). */
+const ICON_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
 /**
  * A category page's text: Bangla name (`name_bn`; the English name is the category's own),
  * header note, intro (`description` is the category's own English
  * description, `description_bn` its Bangla twin), the block and FAQ under the grid, and the SEO
  * overrides. The storefront shows the bottom block only with a heading and a body in that
  * language, and a FAQ row only with a question and an answer, so a half-written one is refused.
+ * Also where the category sits in the menus (issue 1118): `icon` (tiles, the mobile menu and the
+ * mega menu promo; an unknown name shows the generic icon), `menu_group` (the mega menu column
+ * heading a sub-category is listed under) and `featured` (true = one of the home page's
+ * category tiles).
  */
 export const categoryContentSchema = z
   .strictObject({
     name_bn: line(L.name).optional(),
+    icon: z
+      .string()
+      .trim()
+      .max(L.icon)
+      .refine((s) => s === "" || ICON_NAME.test(s), M.icon)
+      .optional(),
+    menu_group: pair(line(L.menu_group)).optional(),
+    featured: z.boolean().optional(),
     note: line(L.note).optional(),
     note_bn: line(L.note).optional(),
     description: text(L.intro).optional(),
@@ -232,11 +251,25 @@ export const categoryContentSchema = z
   .refine(someKey, M.some_key);
 export type CategoryContent = z.infer<typeof categoryContentSchema>;
 
+/**
+ * An indexable filter landing page's own text (issues 311, 859), shown under the heading of
+ * `/{category}/{brand}`. Both languages are needed: the page is in the sitemap in both, and a
+ * page without its own text is a duplicate of the category page.
+ */
+export const filterPageSchema = z.strictObject({
+  intro: z.strictObject({
+    en: text(L.intro).pipe(z.string().min(1, M.required)),
+    bn: text(L.intro).pipe(z.string().min(1, M.required)),
+  }),
+});
+export type FilterPageContent = z.infer<typeof filterPageSchema>;
+
 const SCHEMAS = {
   product_seo: productSeoSchema,
   product_content: productContentSchema,
   product_details: productDetailsSchema,
   category_content: categoryContentSchema,
+  filter_page: filterPageSchema,
 } as const;
 export type ContentKind = keyof typeof SCHEMAS;
 

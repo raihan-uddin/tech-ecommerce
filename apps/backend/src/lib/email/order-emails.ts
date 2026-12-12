@@ -23,6 +23,7 @@ const ORDER_FIELDS = [
   "subtotal",
   "item_subtotal",
   "shipping_total",
+  "discount_total",
   "total",
   "items.product_title",
   "items.variant_title",
@@ -48,6 +49,7 @@ type OrderRow = {
   metadata: Record<string, unknown> | null;
   item_subtotal: number;
   shipping_total: number;
+  discount_total?: number | null;
   total: number;
   items: {
     product_title?: string | null;
@@ -202,6 +204,7 @@ export async function buildOrderEmailData(
       subtotal: Number(order.item_subtotal) - fee,
       shipping_total: Number(order.shipping_total),
       payment_fee: fee > 0 ? { amount: fee, percent } : null,
+      discount: Number(order.discount_total ?? 0),
       total: Number(order.total),
       address:
         fulfilment === "delivery"

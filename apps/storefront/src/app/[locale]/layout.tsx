@@ -18,12 +18,12 @@ import { BottomNav, MobileMenu } from "../../components/shell/MobileNav.tsx";
 import { appearanceProps, withTheme } from "../../components/shell/ThemeCss.tsx";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href } from "../../lib/catalog/categories.ts";
-import { filterPages } from "../../lib/catalog/filter-pages.ts";
 import { buildMegaMenus, type MegaMenuLink } from "../../lib/catalog/mega-menu.ts";
 import { hasContentPage, type ContentSlug } from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../lib/data/products.ts";
+import { getFilterPages } from "../../lib/data/filter-pages.ts";
 import { getCachedRedirectRules } from "../../lib/data/redirects.ts";
 import {
   addressLine,
@@ -121,6 +121,18 @@ async function loadRedirectRules() {
   }
 }
 
+/** The filter landing pages the mega menu's brand links may point at; same failure rule. */
+async function loadFilterPages() {
+  try {
+    return await getFilterPages();
+  } catch (err) {
+    if (!(err instanceof MedusaUnavailableError)) throw err;
+    await connection();
+    console.error(err);
+    return [];
+  }
+}
+
 /** Catalogue counts and brands for the desktop mega menu; failures never break the shell. */
 async function loadMenuCatalog() {
   try {
@@ -149,6 +161,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     settings,
     storefront,
     redirects,
+    filterPages,
   ] = await Promise.all([
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "header" }),
@@ -161,6 +174,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     getBusinessSettings(),
     getStorefrontSettings(),
     loadRedirectRules(),
+    loadFilterPages(),
   ]);
   // GA4 id from admin Integrations (#549): no id = no banner and no tag.
   const ga4 = storefront?.analytics?.ga4_measurement_id ?? null;

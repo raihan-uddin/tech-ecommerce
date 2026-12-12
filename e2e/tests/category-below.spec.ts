@@ -132,7 +132,7 @@ for (const prefix of ["", "/bn"] as const) {
   test(`a brand landing scopes the price table (${prefix || "en"})`, async ({ page }) => {
     test.skip(
       !hasFilterPage("cctv-camera", "dahua"),
-      "this client has no curated landing page for this brand (filter-pages.json)",
+      "the shop has no landing page for this brand (GET /store/filter-pages)",
     );
     await page.goto(`${prefix}/cctv-camera/dahua`);
     await expect(page.getByTestId("category-bottom")).toHaveCount(0);
