@@ -1,6 +1,8 @@
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import en from "./messages/en.json" with { type: "json" };
+import { mergeMessages } from "./src/i18n/message-overrides.ts";
 import { securityHeaders } from "./src/lib/security-headers.ts";
 import {
   loadContent,
@@ -12,6 +14,9 @@ import {
 // The client is chosen at build time (CLIENT=<id>). Only the public subset is inlined into the
 // app; business details (phone, address) come from admin settings at runtime (issue 367).
 const site = loadSite();
+const messageOverrides = loadMessageOverrides(site.id);
+// Checked by loadMessageOverrides (message-checks.ts).
+const enMessages = mergeMessages(en, messageOverrides.en as Parameters<typeof mergeMessages>[1]);
 
 const nextConfig: NextConfig = {
   // TN_CONTENT: the client's info and policy pages (Markdown), read on the server (lib/content.ts).
@@ -19,7 +24,10 @@ const nextConfig: NextConfig = {
   env: {
     TN_SITE: JSON.stringify(site),
     TN_CONTENT: JSON.stringify(loadContent(site.id)),
-    TN_MESSAGES: JSON.stringify(loadMessageOverrides(site.id)),
+    TN_MESSAGES: JSON.stringify(messageOverrides),
+    // global-error.tsx is a client component, so it is in every page's JS: it gets only the two
+    // groups it shows, not the whole English catalogue (issue 1098).
+    TN_GLOBAL_ERROR: JSON.stringify({ notFound: enMessages.notFound, error: enMessages.error }),
     // The client's non-default palettes, read on the server only (lib/theme.ts, issue 359).
     // `pnpm typecheck` (TN_TYPEGEN) only writes route types, with whichever client: no CSS needed.
     TN_PALETTES: JSON.stringify(process.env.TN_TYPEGEN ? {} : loadPaletteCss(site.id, site.theme)),
