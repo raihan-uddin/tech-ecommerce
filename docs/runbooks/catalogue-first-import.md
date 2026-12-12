@@ -2,7 +2,9 @@
 
 Source: `apps/backend/README.md` "Catalogue import", `apps/backend/src/scripts/import-catalogue.ts`, `clients/<id>/import/README.md`, issue #113. Owner of this step: the data engineer. Written for Arvex's first installation; the steps are the same for any client (change `arvex`).
 
-The server has no ERP database and no checkout of the data. The catalogue reaches it as **one file**, `catalogue_merged.json`, built on the data engineer's machine and copied over SSH. The file holds prices and cost: it is git-ignored, never committed, never put in a bucket.
+The server has no ERP database and no checkout of the data. The catalogue reaches it as **one file**, `catalogue_merged.json`, built on the data engineer's machine and copied over SSH. The file holds prices, and for a client with its own catalogue also cost: it is git-ignored, never committed, never put in a bucket.
+
+**A client that sells another client's catalogue** (`catalogueFrom` in its `import.json`, as Arvex does) gets that catalogue **without the other client's cost prices and stock** (owner, 12 Dec 2026): its file has no `prices.cost` and no `stock`. The loader then writes no cost, so cost stays empty until the shop's staff enter their own, and stock is 0 until the shop's own go-live count. Its placeholder SKUs carry its own prefix (`skuPrefix` in its `import.json`: `TME-0353` is `ARX-0353` for Arvex). Details: `clients/arvex/import/README.md`.
 
 **Status, 12 Dec 2026.** Run end to end in a locally built backend image (arm64, with the Compose hardening flags, `NODE_ENV=production`, the file on a bind mount) against a scratch Postgres: seed, dry run, load (1,221 products created, 11 excluded rows skipped), second run (nothing to create). **Unverified: the same on a real host** (the bind mount's file permissions, step 4). Fix this runbook in the same sitting if a step turns out different.
 
@@ -23,13 +25,21 @@ pnpm --filter @technova/catalogue-import run import --client arvex             #
 
 It ends with one line of counts (12 Dec: `1232 products: 1162 published at launch; 1033 priced, 129 call for price, 59 draft, 11 excluded`). Check it against the report (`data/arvex/.out/REPORT.md`) before going on.
 
+For a shared catalogue, check the file before it leaves the machine. All three must print `0` (12 Dec: the same count for `"sku": "ARX-` gives 588):
+
+```sh
+grep -c '"cost"' data/arvex/.out/catalogue_merged.json
+grep -c '"stock"' data/arvex/.out/catalogue_merged.json
+grep -c '"sku": "TME-' data/arvex/.out/catalogue_merged.json
+```
+
 ## 2. Copy the file to the server
 ```sh
 ssh deploy@<host> 'mkdir -p /srv/arvex-prod/import && chmod 700 /srv/arvex-prod/import'
 scp data/arvex/.out/catalogue_merged.json deploy@<host>:/srv/arvex-prod/import/
 ```
 
-Each installation gets the file built for **its own** client id. Never copy one installation's file to another.
+Each installation gets the file built for **its own** client id. Never copy one installation's file to another: the catalogue owner's file holds its cost prices and its own SKU prefix.
 
 ## 3. Seed the store (on the host, as the deploy user)
 With the `dc` helper from [README.md](README.md) (`P=arvex-prod`):
@@ -63,9 +73,10 @@ imp                # again: must report 0 create and 1221 unchanged
 ## 5. After the load
 1. **Search:** [search-reindex.md](search-reindex.md).
 2. **Check in the admin:** 1,221 products (1,162 published), 33 categories, the store name and showroom are Arvex's. On the shop: a category page with filters, one priced product, one call-for-price product.
-3. **Stock:** every product starts at 0 (ERP stock is not trusted). Levels come from the go-live count (`clients/tmebd/import/README.md`, "Go-live stock count").
+3. **Stock:** every product starts at 0 (ERP stock is not trusted, and a shared catalogue's file has none). Levels come from the shop's own go-live count (`clients/tmebd/import/README.md`, "Go-live stock count", with this client's id).
+   **Cost (shared catalogue):** empty for every product. Staff enter the shop's own costs in the admin; a later load keeps them. Check one product in the admin: no cost, SKU `ARX-…` for a product without a model code.
 4. **Photos** are a separate step (`media build`, `media upload`, `import:images`; `apps/backend/README.md`). **Unverified on a server.**
-5. **Remove the file** when the load is signed off: `rm -r /srv/arvex-prod/import`. It holds cost prices; the nightly backup has the loaded data.
+5. **Remove the file** when the load is signed off: `rm -r /srv/arvex-prod/import`. It holds the price list (and cost, for a client with its own catalogue); the nightly backup has the loaded data.
 
 ## Loading again later
-The loader is safe to run again, but it treats the file as the truth for prices, cost and call for price on existing products, and it never changes a name or description it already created. Read [catalogue-reimport.md](catalogue-reimport.md) first. Arvex's own product descriptions are a later step with their own import (`clients/arvex/import/README.md`, "Own product copy").
+The loader is safe to run again, but it treats the file as the truth for prices, cost and call for price on existing products, and it never changes a name, description or SKU it already created. A product with no cost in the file keeps the cost it has in the store, so a shared catalogue's file never overwrites a cost staff entered. A database loaded before the SKU prefix rule keeps its `TME-…` SKUs: start from a fresh database instead. Read [catalogue-reimport.md](catalogue-reimport.md) first. Arvex's own product descriptions are a later step with their own import (`clients/arvex/import/README.md`, "Own product copy").
