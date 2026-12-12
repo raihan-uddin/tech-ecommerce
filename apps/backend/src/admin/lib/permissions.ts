@@ -57,6 +57,24 @@ export function settingsLanding(hidden: string[] | undefined): string | null {
   return SETTINGS_PAGES.find((p) => !hidden.includes(p)) ?? PROFILE_PAGE;
 }
 
+/**
+ * Where a direct load of `pathname` (a hard reload, a bookmark) should be sent instead, or null.
+ * The Settings link and its first page both mean the Store page, which answers "Access Denied" for
+ * a role that cannot read it, so those two addresses follow the same landing as the link (#854).
+ * Only these two: any other settings page is a deliberate choice, and the server still decides.
+ */
+export function settingsRedirect(pathname: string, hidden: string[] | undefined): string | null {
+  const path = pathname.replace(/\/+$/, "");
+  if (path !== "/settings" && path !== "/settings/store") return null;
+  return settingsLanding(hidden);
+}
+
+/**
+ * Menu links nobody on a self-hosted installation can use: "Announcements" belongs to Medusa
+ * Cloud (#854). Hidden for every role, on top of the role's own `hidden_menu`.
+ */
+export const NEVER_OFFERED_MENU = ["/settings/announcements"];
+
 /** The signed-in staff member's role and keys (`GET /admin/me/permissions`). */
 export function usePermissions() {
   const { data, isLoading } = useQuery({
