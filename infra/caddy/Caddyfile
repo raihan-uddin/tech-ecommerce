@@ -183,7 +183,9 @@ http://admin.{$DOMAIN}:8080 {
 	# stops framing, plugins, <base> and form posts elsewhere without limiting what the app loads.
 	import security_headers "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
 	import cloudflare_access
-	@medusa_admin path /app /app/* /admin/* /auth/user/*
+	# The admin signs in with /auth/user/emailpass, then POST /auth/session turns the token into its
+	# session cookie (DELETE on sign-out); without it the login form spins and resets.
+	@medusa_admin path /app /app/* /admin/* /auth/user/* /auth/session /auth/token/refresh
 	handle @medusa_admin {
 		import upstream medusa-server:9000
 	}
