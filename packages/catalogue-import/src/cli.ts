@@ -209,15 +209,9 @@ async function main() {
       `Duplicate SKUs (fix the ERP code, or the import.json "skuPrefix" that made them): ${duplicateSkus.join(", ")}`,
     );
 
-  // Another client's sales history is its business data, like cost and stock (#371 H2): a client
-  // that uses another client's catalogue gets no `sold_120d`. It is only used above, for sorting.
-  const shared = source.dir !== source.ownDir;
-  const output = shared
-    ? merged.map((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== "sold_120d")))
-    : merged;
   write(
     `${cfg.outDir}/catalogue_merged.json`,
-    JSON.stringify({ extractedAt: snapshot.extractedAt, products: output }, null, 1) + "\n",
+    JSON.stringify({ extractedAt: snapshot.extractedAt, products: merged }, null, 1) + "\n",
     dryRun,
   );
   // #66 spot check: re-read the cash price of a fixed sample of published products from the ERP.
