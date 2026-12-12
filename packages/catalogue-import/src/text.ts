@@ -115,12 +115,17 @@ function isAllCaps(name: string): boolean {
  */
 const WORD_FIXES: Record<string, string> = {
   APLIFIER: "Amplifier",
+  BRODERLESS: "Borderless",
   CABEL: "Cable",
   CADR: "Card",
+  CAMER: "Camera",
   HEADPHON: "Headphone",
   INCHI: "Inch",
+  MACHIN: "Machine",
   OUDTOOR: "Outdoor",
+  PINTER: "Printer",
   SPLITER: "Splitter",
+  WERELESS: "Wireless",
 };
 
 /** The same word with its typo fixed, in the case it was written in. */
@@ -183,6 +188,42 @@ export function displayName(input: string, brand: NameBrand): string {
   const caps = isAllCaps(name);
   const shown = rest.map((w, i) => (caps ? displayWord(w, i === 0 && !branded) : w));
   return cleanName(branded ? `${brand!.name} ${shown.join(" ")}` : shown.join(" "));
+}
+
+/** Names of things sold by length: only these get "3 M" / "5M" read as metres. */
+const LENGTH_PRODUCT = /\b(cable|cord|extension|extender|hdmi|vga|usb|fib(?:er|re)|strip|wire)\b/i;
+
+/**
+ * The last pass on every name that is not an owner override (issue 765), so the ERP and research
+ * names read alike. It never changes a model code: whole-word typos, a leading brand written
+ * another way ("NETGEAR", "Gigalink", "UNV" → the brand's name), lengths ("3 M", "5M" on
+ * cable-like names, "2 Meter" anywhere → "3 m", "40M IR" → "40 m IR"), "4 MP" → "4MP", "128GB" → "128 GB",
+ * "22 inch" / "22INCH" → "22-inch", and two compound words written two ways ("Full-color",
+ * "HD analog").
+ */
+export function tidyName(input: string, brand: NameBrand): string {
+  let words = cleanName(input).split(" ").map(fixWord);
+  if (brand && brand.name.toLowerCase() !== "generic" && words.length > 1) {
+    const compacts = new Set([brand.name, ...brand.aliases].map(compactForm));
+    for (let k = Math.min(3, words.length - 1); k >= 1; k--) {
+      const lead = words.slice(0, k).join(" ");
+      if (lead !== brand.name && compacts.has(compactForm(lead))) {
+        words = [brand.name, ...words.slice(k)];
+        break;
+      }
+    }
+  }
+  const name = words.join(" ");
+  const unit = LENGTH_PRODUCT.test(name) ? "m|meters?|metres?" : "meters?|metres?";
+  return name
+    .replace(new RegExp(`(?<![\\w.-])(\\d+(?:\\.\\d+)?) ?(?:${unit})(?![\\w-])`, "gi"), "$1 m")
+    .replace(/(?<![\w.-])(\d+(?:\.\d+)?) MP(?![\w-])/g, "$1MP")
+    .replace(/(?<![\w.-])(\d{2,3}) ?M IR(?!\w)/g, "$1 m IR")
+    .replace(/(?<![\w./-])(\d+(?:\.\d+)?)(GB|TB)(?![\w/])/g, "$1 $2")
+    .replace(/(?<![\w./-])(\d+(?:\.\d+)?)(?: |-)?inch(?!\w)/gi, "$1-inch")
+    .replace(/(?<![\w-])cat[- ]?(5e|6a|6|7|5)(?![\w-])/gi, (_m, g: string) => `Cat ${g}`)
+    .replace(/\bFull-color\b/g, "Full-Color")
+    .replace(/\bHD analog\b/g, "HD Analog");
 }
 
 /** Words that say what a product is; a name with none of them gets its category's type. */

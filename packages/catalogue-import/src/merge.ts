@@ -10,7 +10,14 @@ import type { SnapshotProduct } from "./extract.ts";
 import type { ProductOverride } from "./overrides.ts";
 import { isBlockedHost } from "./photos.ts";
 import { assignHandles } from "./slug.ts";
-import { compactForm, displayName, hasTypeWord, slugify } from "./text.ts";
+import {
+  compactForm,
+  displayName,
+  hasTypeWord,
+  slugify,
+  tidyName,
+  type NameBrand,
+} from "./text.ts";
 
 /** One row of catalogue_researched.json (RESEARCH_BRIEF.md output schema). */
 export type Research = {
@@ -465,13 +472,11 @@ export function mergeProduct(
   // the shop's pattern (issue 765): brand first and spelled the canonical way, display case, and
   // the category's product type when the name does not say what the product is. The ERP name
   // stays in `erp_name` and the report.
+  const known = brand ? inputs.brands.find((b) => b.name === brand!.name) : undefined;
+  const nameBrand: NameBrand = brand ? { name: brand.name, aliases: known?.aliases ?? [] } : null;
   const shownErpName = (): string => {
     if (!erpName) return erpName;
-    const known = brand ? inputs.brands.find((b) => b.name === brand!.name) : undefined;
-    let shown = displayName(
-      erpName,
-      brand ? { name: brand.name, aliases: known?.aliases ?? [] } : null,
-    );
+    let shown = displayName(erpName, nameBrand);
     if (!hasTypeWord(shown)) {
       const type = category.path
         .split("/")
@@ -482,7 +487,8 @@ export function mergeProduct(
     }
     return shown;
   };
-  const name = o.name ?? ((trusted && r?.name.trim()) || shownErpName());
+  // The owner's name is final apart from the same spelling pass (units, Cat 6, brand spelling).
+  const name = tidyName(o.name ?? ((trusted && r?.name.trim()) || shownErpName()), nameBrand);
   if (!name) flags.push("missing_name");
   const discontinued = !!r?.discontinued || !!o.discontinued;
   // Discontinued by the maker is a flag, not a status: the shop sells its remaining stock. After the

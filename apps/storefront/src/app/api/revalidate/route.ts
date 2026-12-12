@@ -41,12 +41,12 @@ export async function POST(request: Request) {
   if (!parsed.success)
     return NextResponse.json({ error: "expected {tags: string[]}" }, { status: 400 });
 
-  const { tags } = parsed.data;
+  const { tags, paths } = parsed.data;
   // expire: 0 = never serve the stale price (ADR 0006: a price change must show within 60 s).
   for (const tag of tags) revalidateTag(tag, { expire: 0 });
 
   return NextResponse.json({
     revalidated: tags,
-    purge: purgeUrls(tags, siteUrl(), routing.locales),
+    purge: purgeUrls(tags, siteUrl(), routing.locales, paths),
   });
 }

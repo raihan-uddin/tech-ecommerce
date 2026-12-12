@@ -29,15 +29,32 @@ export function verifySignature(
 
 export const revalidateBody = z.strictObject({
   tags: z.array(z.string().min(1).max(256)).min(1).max(100),
+  /** Extra locale-free page paths to purge at the edge, e.g. a product's category pages (#23). */
+  paths: z
+    .array(
+      z
+        .string()
+        .max(256)
+        .regex(/^\/[^\s?#]*$/),
+    )
+    .max(100)
+    .optional(),
 });
 
-/** URLs to purge at the edge right away: product pages and their /bn twins (ADR 0006 §2). */
+/**
+ * URLs to purge at the edge right away, in every locale (ADR 0006 §2, #23): product pages, the
+ * home page when listings changed, and the given paths (category pages).
+ */
 export function purgeUrls(
   tags: string[],
   origin: string,
   locales: readonly ("en" | "bn")[],
+  paths: readonly string[] = [],
 ): string[] {
-  return tags
-    .filter((t) => t.startsWith("product:"))
-    .flatMap((t) => locales.map((l) => localeUrl(`/${t.slice("product:".length)}`, l, origin)));
+  const pages = [
+    ...tags.filter((t) => t.startsWith("product:")).map((t) => `/${t.slice("product:".length)}`),
+    ...(tags.includes("listing") ? ["/"] : []),
+    ...paths,
+  ];
+  return [...new Set(pages)].flatMap((p) => locales.map((l) => localeUrl(p, l, origin)));
 }
