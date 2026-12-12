@@ -16,7 +16,7 @@ Reviewable config for the one-time ERP import (#57: #60–#63), read by `package
 
 ## Shared catalogue (#113)
 
-Another client can sell this catalogue: its `clients/<id>/import/import.json` names this folder's client in `catalogueFrom` and sets its own `outDir` and `report`. Every file in the table above is then read from here for both shops, and that client's own optional `overrides.csv` is laid over this one (`clients/arvex/import/README.md`, `packages/clients/src/import-config.ts`). So a row in this folder decides for every shop that sells the catalogue: keep shop-only decisions out of it.
+Another client can sell this catalogue: its `clients/<id>/import/import.json` names this folder's client in `catalogueFrom` and sets its own `outDir` and `report`. Every file in the table above is then read from here for both shops, and that client's own optional `overrides.csv` is laid over this one (`clients/arvex/import/README.md`, `packages/clients/src/import-config.ts`). So a row in this folder decides for every shop that sells the catalogue: keep shop-only decisions out of it. That shop's files never hold this shop's cost prices or stock (owner, 12 Dec 2026): the import removes them for every `catalogueFrom`, and its placeholder SKUs can take another prefix (`skuPrefix` in its own `import.json`).
 
 ## Run
 
