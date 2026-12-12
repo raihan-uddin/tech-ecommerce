@@ -220,6 +220,7 @@ export function Gallery({
           height={840}
           sizes={MAIN_SIZES}
           priority={current === 0}
+          fetchPriority={current === 0 ? "high" : undefined}
           unoptimized={svg(src)}
           // No magnifying for people who asked for reduced motion: they click for the lightbox.
           className="size-full origin-(--zoom-origin) object-contain transition-transform group-hover:scale-200 motion-reduce:transition-none motion-reduce:group-hover:scale-100"

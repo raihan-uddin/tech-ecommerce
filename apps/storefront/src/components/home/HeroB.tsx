@@ -53,6 +53,7 @@ export function HeroB({
               height={670}
               sizes="(min-width: 90rem) 576px, (min-width: 48rem) 40vw, 100vw"
               priority
+              fetchPriority="high"
               unoptimized={slide.photo.endsWith(".svg")}
               className="size-full object-contain"
             />
