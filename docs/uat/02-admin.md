@@ -130,16 +130,17 @@ Menu: **Customers**.
 
 ## A9. Personal data export and erase
 
-For privacy requests (a customer asks for a copy of their data, or to have it deleted). **Status when this was written:** the code has a customer list export (needs the "export customers" permission) but **no one-person data export and no erase tool**. Record what you find; the missing parts are known gaps in the go-live PR.
+For privacy requests. Owner only: Customers, open the customer, card **Personal data**. How it works: [personal-data-requests.md](../runbooks/personal-data-requests.md). Use a test customer from S6 that has one order.
 
-| No.  | Step                                                                                                 | Expected                                                                                            | Result |
-| ---- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------ |
-| A9.1 | As the Owner, export the customer list (Customers → Export).                                          | A file is made and can be downloaded only by a role allowed to export. It is not a public link.     |        |
-| A9.2 | Find the test customer from S6 and collect their data by hand (profile, addresses, orders, alerts).   | You can find every place the data sits (see the staff guide, chapter "Customers and privacy requests"). | |
-| A9.3 | Ask the lead developer to run the personal-data export and erase for the test customer (once the tool exists). | The customer's data is exported, then erased or anonymised. Orders that must be kept for the law keep only what is needed. | |
-| A9.4 | After erase, try to sign in as that customer and search for their phone in admin.                      | They cannot sign in. The phone and name no longer appear.                                          |        |
-
-If A9.3 and A9.4 cannot run, mark them **Blocked** and write "tool not built" in the bug log as a High bug for the owner to decide.
+| No. | Step | Expected | Result |
+| --- | --- | --- | --- |
+| A9.1 | As a role that is not Owner (for example Order manager), open the test customer. | There is no Personal data card, or any attempt is refused. | |
+| A9.2 | As the Owner, press **Export customer data (JSON)**. | A file `customer-<id>.json` downloads with the profile, logins, addresses, orders, reviews, alerts and requests of the test customer. | |
+| A9.3 | Press **Erase customer** while the test customer still has an open order (not delivered, not cancelled). Type `ERASE`. | The erase is refused with a clear message. Nothing changes. | |
+| A9.4 | Deliver (or cancel) the order (A1), then erase again with `ERASE`. | The erase works. The customer shows as nameless. | |
+| A9.5 | Try to sign in on the shop as that customer. Search the old phone in admin. | Sign-in fails. The name, phone and email no longer appear on the customer, the order's addresses or the alerts. Order number, items and totals remain. | |
+| A9.6 | Open **Settings, Activity log**. | The entries `customer.data_export` and `customer.erase` are there with who and when, and hold no name, phone or email. | |
+| A9.7 | Run the erase a second time on the same customer. | It is safe and changes nothing more. | |
 
 ## A10. Redirects
 

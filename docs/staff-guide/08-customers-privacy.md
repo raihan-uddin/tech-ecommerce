@@ -10,14 +10,17 @@ Where: **Customers**. Search by name, phone or email. A customer page shows thei
 
 ## Privacy requests
 
-A customer may ask for a copy of what the shop holds about them, or ask you to delete it. Your privacy page promises this, so answer every request.
+A customer may ask for a copy of what the shop holds about them, or ask you to delete it. Your privacy page promises this, so answer every request. Only the **Owner** can do it. Full steps and what is kept: `docs/runbooks/personal-data-requests.md`.
 
-1. **Write it down:** who asked, how, the date. Do not act on a request from an unknown person: check it is the customer (the phone number on the account, or in person with ID).
-2. **Find what is held:** the customer account, addresses, orders (name, phone, address, email), Notify me and price alerts, product requests and reviews they wrote.
-3. **Copy:** send them what you found, by email to the address on their account, or hand it over in person.
-4. **Delete:** orders and invoices may have to be kept for tax and warranty reasons for a period. The rest (account, alerts, requests) can go.
+1. **Check who is asking.** The request must come from the email or phone saved on the account (reply to that email, or call that number back). A shopper who also ordered as a guest may have more than one customer record: handle each one. Write down who asked, how and when.
+2. **Open the customer** (Customers, search by phone and email), find the card **Personal data**. `[screenshot]`
+3. **Copy request:** press **Export customer data (JSON)**. Send the downloaded file to the customer by the channel you checked in step 1. Do not keep extra copies.
+4. **Delete request:** press **Erase customer**, type `ERASE` and confirm. It cannot be undone. It is refused while an order is still open (not delivered and not cancelled): finish or cancel it first.
+5. **Reply** to the customer: their data is deleted, and what is kept and why (orders and amounts for the accounts, review text without their name).
 
-**Important, as of this writing:** the system has no ready-made one-person export or erase command yet. Until it is built, **ask the lead developer** for each request; do not delete customers or orders by hand in the database. The developer notes it as an open gap (`docs/security/admin-review-2026-12-12.md`, privacy finding).
+What the erase does not touch: the activity log, payment records at the payment company, old backups, emails already delivered, and messages in the shop's inbox. Delete the inbox messages by hand.
+
+Both actions are written in the Activity log without any personal details.
 
 ## Never
 
