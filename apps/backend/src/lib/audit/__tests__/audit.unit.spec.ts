@@ -92,6 +92,28 @@ describe("audit secrets mask (#294, security review M3)", () => {
   });
 });
 
+describe("audit secrets mask: id-shaped map keys (#1135)", () => {
+  const item = `iitem_01JPWDJWT${"0".repeat(17)}`;
+  const loc = `sloc_01JJWTPWD${"0".repeat(17)}`;
+
+  it("never treats Medusa ids (or id:id pairs) as secret", () => {
+    expect(item.split("_")[1]).toHaveLength(26);
+    expect(loc.split("_")[1]).toHaveLength(26);
+    expect(isSecretKey(item)).toBe(false);
+    expect(isSecretKey(`${item}:${loc}`)).toBe(false);
+    expect(maskSecrets({ [`${item}:${loc}`]: { qty: 3 } })).toEqual({
+      [`${item}:${loc}`]: { qty: 3 },
+    });
+  });
+
+  it("still masks real secret keys", () => {
+    for (const k of ["password", "api_key", "clientSecret", "accessToken", "pin"]) {
+      expect(isSecretKey(k)).toBe(true);
+    }
+    expect(isSecretKey(`pwd_01JPWD0000000000000000000A:extra`)).toBe(true);
+  });
+});
+
 describe("audit action names and snapshots", () => {
   it.each([
     ["POST", "/admin/products", "products.create", null],
