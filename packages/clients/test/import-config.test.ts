@@ -100,8 +100,9 @@ describe("repo clients", () => {
       const differs = Object.keys({ ...shared, ...config }).filter(
         (k) => JSON.stringify(shared[k]) !== JSON.stringify(config[k]),
       );
-      // `skuPrefix`: the shop's own prefix for the catalogue's placeholder SKUs (owner, 12 Dec).
-      expect(differs.sort(), id).toEqual(["outDir", "report", "skuPrefix"]);
+      // `skuPrefix`: the shop's own prefix for the catalogue's placeholder SKUs; `ownCopy`: the
+      // shop's own approved product text, noindex without it (owner, 12 Dec).
+      expect(differs.sort(), id).toEqual(["outDir", "ownCopy", "report", "skuPrefix"]);
       // The catalogue files live once, in the shared folder.
       for (const file of ["categories.csv", "category-map.csv", "brands.csv"]) {
         expect(existsSync(join(ownDir, file)), `${id}/${file}`).toBe(false);

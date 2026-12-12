@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
@@ -35,8 +36,10 @@ const SYSTEM_IMPORT = {
  * products only get price (removed when the file has none), cost and call-for-price refreshed
  * (pre-launch refresh, #67; never the price or call-for-price of a variant whose "Sold by" staff
  * have set, issue 840: its price is theirs, e.g. a coil), and a draft is promoted to published only while its status is still
- * the one the loader set (`metadata.import_status`); names, copy, handles and any status staff
- * changed are left alone. A product whose file entry has no cost (`prices.cost` absent or null: a
+ * the one the loader set (`metadata.import_status`); the name and copy (title, description, key
+ * specs, features) are refreshed from the file only while they are still the text the loader
+ * last wrote (`metadata.import_copy`, a hash of it), so a staff edit is never overwritten; handles
+ * and any status staff changed are left alone. A product whose file entry has no cost (`prices.cost` absent or null: a
  * shared catalogue, or no cost in the ERP) gets none, and a cost already in the store is kept.
  * Stock is NOT imported (untrusted, HANDOFF §5; the loader never reads `stock`): a variant
  * without a showroom level gets one of 0 until the go-live count (N6), and an existing level is
@@ -66,6 +69,8 @@ export type ImportProduct = {
     features: string[];
   } | null;
   research: { confidence: string } | null;
+  /** The text is the shop's own approved copy (merge.ts, copy.csv). */
+  own_copy?: true;
   attributes: Record<string, string | number | boolean | string[]>;
   needs_check: boolean;
   status: "published" | "call_for_price" | "draft" | "discontinued" | "excluded";
@@ -120,6 +125,8 @@ export const PUBLIC_METADATA_KEYS = [
   // Sold while in stock; unpublished after the go-live count at 0 (lead, 3 Dec).
   "manufacturer_discontinued",
   "import_status",
+  // Hash of the text the loader last wrote: the copy refresh stops once staff change it.
+  "import_copy",
 ] as const;
 
 /** Keys earlier loader versions wrote to metadata; removed from existing products on re-import. */
@@ -132,30 +139,65 @@ const NON_PUBLIC_METADATA_KEYS = [
 ];
 
 /**
+ * Which copy counts as checked (import.json). `copyApproved`: the owner approved the researched
+ * copy, so a product with a description is no longer `unchecked_copy`, whatever the research
+ * confidence. `ownCopy`: the shop writes its own copy (owner, 12 Dec 2026), so only the
+ * shop's approved text counts (`own_copy` from copy.csv) and `copyApproved` does not.
+ */
+export type CopyRule = { copyApproved?: boolean; ownCopy?: boolean };
+
+/**
  * Why the loader sets `seo_noindex` (merge.ts: published without a photo or without checked
  * copy). Stored as `metadata.seo_noindex_auto`, so `import:images` can lift `no_photo` and a
  * staff save of `seo_noindex` (which deletes the key) is never overridden.
- * `copyApproved` (import.json): the owner approved the researched copy, so a product with a
- * description is no longer `unchecked_copy`, whatever the research confidence.
  */
-export function noindexReasons(p: ImportProduct, copyApproved = false): string[] {
+export function noindexReasons(p: ImportProduct, rule: CopyRule = {}): string[] {
   if (p.metadata.seo_noindex !== true) return [];
   const trusted = p.research?.confidence === "high" || p.research?.confidence === "medium";
   const reasons: string[] = [];
   if (p.metadata.needs_photo === true) reasons.push("no_photo");
-  if (!((trusted || copyApproved) && p.content?.short_description)) reasons.push("unchecked_copy");
+  if (rule.ownCopy) {
+    if (!(p.own_copy === true && p.content?.short_description)) reasons.push("unapproved_copy");
+  } else if (!((trusted || rule.copyApproved) && p.content?.short_description))
+    reasons.push("unchecked_copy");
   return reasons;
 }
 
-export function publicMetadata(
-  p: ImportProduct,
-  importStatus: ProductStatus,
-  copyApproved = false,
-) {
-  const reasons = noindexReasons(p, copyApproved);
+type CopyText = {
+  title: string;
+  description: string | null | undefined;
+  key_specs: unknown;
+  features: unknown;
+};
+
+/** A short hash of a product's text, key order ignored (Postgres jsonb reorders keys). */
+export function copyHash(t: CopyText): string {
+  const specs =
+    t.key_specs && typeof t.key_specs === "object" && !Array.isArray(t.key_specs)
+      ? Object.entries(t.key_specs as Record<string, unknown>).sort(([a], [b]) =>
+          a < b ? -1 : a > b ? 1 : 0,
+        )
+      : [];
+  const features = Array.isArray(t.features) ? t.features : [];
+  return createHash("sha256")
+    .update(JSON.stringify([t.title, t.description || "", specs, features]))
+    .digest("hex")
+    .slice(0, 16);
+}
+
+/** The text the loader writes for a file product. */
+const fileCopy = (p: ImportProduct): CopyText => ({
+  title: p.name,
+  description: p.content?.short_description || null,
+  key_specs: p.content?.key_specs ?? {},
+  features: p.content?.features ?? [],
+});
+
+export function publicMetadata(p: ImportProduct, importStatus: ProductStatus, rule: CopyRule = {}) {
+  const reasons = noindexReasons(p, rule);
   // A merged file built before the copy was approved still carries `seo_noindex`: dropped when
   // the approval leaves no reason for it.
-  const lifted = copyApproved && reasons.length === 0;
+  const lifted = (rule.copyApproved || rule.ownCopy) && reasons.length === 0;
   const extra = Object.fromEntries(
     Object.entries(p.metadata).filter(
       ([k]) =>
@@ -170,6 +212,7 @@ export function publicMetadata(
     key_specs: p.content?.key_specs ?? {},
     features: p.content?.features ?? [],
     import_status: importStatus,
+    import_copy: copyHash(fileCopy(p)),
     ...(reasons.length ? { seo_noindex_auto: reasons } : {}),
   };
 }
@@ -228,11 +271,16 @@ export async function importCatalogue(
     facets?: CategoryFacet[];
     filterPages?: ClientFilterPage[];
   },
-  options: { dryRun?: boolean; now?: Date; copyApproved?: boolean } = {},
+  options: { dryRun?: boolean; now?: Date; forceCopy?: boolean } & CopyRule = {},
 ): Promise<ImportResult> {
   const dryRun = options.dryRun ?? false;
   const now = options.now ?? new Date();
-  const copyApproved = options.copyApproved ?? false;
+  // Replace text staff edited with the file's (owner's call, e.g. approved copy must show).
+  const forceCopy = options.forceCopy ?? false;
+  const copyRule: CopyRule = {
+    copyApproved: options.copyApproved ?? false,
+    ownCopy: options.ownCopy ?? false,
+  };
   const query = container.resolve(ContainerRegistrationKeys.QUERY);
   const link = container.resolve(ContainerRegistrationKeys.LINK);
   const productModule = container.resolve(Modules.PRODUCT);
@@ -480,7 +528,7 @@ export async function importCatalogue(
           sales_channels: [{ id: salesChannelId }],
           shipping_profile_id: shippingProfile.id,
           options: [{ title: "Default", values: ["Default"] }],
-          metadata: publicMetadata(p, statusOf(p), copyApproved),
+          metadata: publicMetadata(p, statusOf(p), copyRule),
           variants: [
             {
               title: "Default",
@@ -514,6 +562,8 @@ export async function importCatalogue(
       fields: [
         "id",
         "status",
+        "title",
+        "description",
         "thumbnail",
         "metadata",
         "variants.id",
@@ -525,6 +575,8 @@ export async function importCatalogue(
     type Current = {
       id: string;
       status: ProductStatus;
+      title: string;
+      description: string | null;
       thumbnail: string | null;
       metadata: Record<string, unknown> | null;
       variants: {
@@ -571,7 +623,12 @@ export async function importCatalogue(
         }
       }
 
-      const productUpdate: { status?: ProductStatus; metadata?: Record<string, unknown> } = {};
+      const productUpdate: {
+        status?: ProductStatus;
+        title?: string;
+        description?: string | null;
+        metadata?: Record<string, unknown>;
+      } = {};
       const promote =
         p.published &&
         current.status === ProductStatus.DRAFT &&
@@ -589,13 +646,47 @@ export async function importCatalogue(
         };
         if (stale.length) notes.push(`removed metadata: ${stale.join(" ")}`);
       }
+      // Copy refresh: the file's name and text, while the product still has the text the loader
+      // last wrote. No `import_copy` (staff saved the product's metadata, or it was created
+      // before this refresh existed) or a different text (staff edited it): left alone, unless
+      // the run is told to replace it (`forceCopy`).
+      const next = fileCopy(p);
+      const nextHash = copyHash(next);
+      const currentHash = copyHash({
+        title: current.title,
+        description: current.description,
+        key_specs: metadata.key_specs,
+        features: metadata.features,
+      });
+      let showsFileCopy = currentHash === nextHash;
+      if (!showsFileCopy) {
+        const loaderText = metadata.import_copy === currentHash;
+        if (loaderText || forceCopy) {
+          productUpdate.title = next.title;
+          productUpdate.description = next.description ?? null;
+          productUpdate.metadata = {
+            ...productUpdate.metadata,
+            key_specs: next.key_specs,
+            features: next.features,
+            import_copy: nextHash,
+          };
+          showsFileCopy = true;
+          notes.push(loaderText ? "copy refreshed" : "copy replaced staff text");
+        } else notes.push("kept: staff copy");
+      } else if (metadata.import_copy !== nextHash) {
+        productUpdate.metadata = { ...productUpdate.metadata, import_copy: nextHash };
+      }
       // The loader's noindex: refreshed only while `seo_noindex_auto` is present (staff own it
       // after any save of `seo_noindex`, which deletes that key).
       if ("seo_noindex_auto" in metadata) {
         // A product that already has a photo (import:images or staff) is not "no photo".
-        const reasons = noindexReasons(p, copyApproved).filter(
+        const reasons = noindexReasons(p, copyRule).filter(
           (r) => r !== "no_photo" || !current.thumbnail,
         );
+        // Own copy: approved means these words. A page showing other text (staff kept theirs)
+        // is not approved copy, so it stays noindex until it shows the approved text.
+        if (copyRule.ownCopy && !showsFileCopy && !reasons.includes("unapproved_copy"))
+          reasons.push("unapproved_copy");
         if (JSON.stringify(reasons) !== JSON.stringify(metadata.seo_noindex_auto)) {
           productUpdate.metadata = {
             ...productUpdate.metadata,

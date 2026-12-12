@@ -6,6 +6,7 @@ import {
   type CategoryConfig,
   type CategoryResult,
 } from "./category.ts";
+import type { OwnCopy } from "./copy.ts";
 import type { SnapshotProduct } from "./extract.ts";
 import type { ProductOverride } from "./overrides.ts";
 import { isBlockedHost } from "./photos.ts";
@@ -88,6 +89,11 @@ export type MergedProduct = {
     features: string[];
     source_url: string | null;
   } | null;
+  /**
+   * The text above is this shop's own approved copy (copy.csv), not the shared catalogue's. Set
+   * only for a shop with `ownCopy` (import.json); there, a product without it is noindex.
+   */
+  own_copy?: true;
   research: {
     confidence: Research["confidence"];
     discontinued: boolean;
@@ -143,6 +149,12 @@ export type StorePolicy = {
    * manufacturer images from low-confidence research stay untrusted.
    */
   copyApproved?: boolean;
+  /**
+   * This shop writes its own copy (import.json `ownCopy`, owner 12 Dec 2026: a shop selling
+   * another shop's catalogue in its own words). Only a product with a copy.csv row counts as checked copy;
+   * the shared catalogue's `copyApproved` and research confidence do not.
+   */
+  ownCopy?: boolean;
   /**
    * Hosts we never fetch from (import.json `neverFetchHosts` + hosts logged as blocked). A
    * manufacturer image there can never be hosted by us, so it is not a photo (owner, 3 Dec).
@@ -287,6 +299,8 @@ export type MergeInputs = {
   overrides?: Map<number, ProductOverride>;
   /** Reviewed attribute corrections by ERP id (attribute-fixes.csv); they win over the sheet. */
   attributeFixes?: AttributeFixes;
+  /** This shop's own approved text by ERP id (copy.csv); it wins over research and overrides. */
+  ownCopy?: Map<number, OwnCopy>;
 };
 
 /**
@@ -298,12 +312,13 @@ export function mergeProduct(
   p: SnapshotProduct,
   inputs: Omit<
     MergeInputs,
-    "products" | "research" | "attributes" | "overrides" | "attributeFixes"
+    "products" | "research" | "attributes" | "overrides" | "attributeFixes" | "ownCopy"
   > & {
     research: Research | undefined;
     attributes: Record<string, string> | undefined;
     override?: ProductOverride | undefined;
     attributeFix?: Record<string, number | string | null> | undefined;
+    copy?: OwnCopy | undefined;
   },
 ): Omit<MergedProduct, "handle"> {
   const r = inputs.research;
@@ -488,7 +503,13 @@ export function mergeProduct(
     return shown;
   };
   // The owner's name is final apart from the same spelling pass (units, Cat 6, brand spelling).
-  const name = tidyName(o.name ?? ((trusted && r?.name.trim()) || shownErpName()), nameBrand);
+  // This shop's approved name (copy.csv) wins over an override name.
+  const own = inputs.copy;
+  if (own) flags.push("own_copy");
+  const name = tidyName(
+    own?.name ?? o.name ?? ((trusted && r?.name.trim()) || shownErpName()),
+    nameBrand,
+  );
   if (!name) flags.push("missing_name");
   const discontinued = !!r?.discontinued || !!o.discontinued;
   // Discontinued by the maker is a flag, not a status: the shop sells its remaining stock. After the
@@ -523,7 +544,9 @@ export function mergeProduct(
         ? "call_for_price"
         : "published";
   const published = status === "published" || status === "call_for_price";
-  const checkedCopy = (trusted || !!inputs.policy.copyApproved) && !!r?.short_description;
+  const checkedCopy = inputs.policy.ownCopy
+    ? !!own
+    : (trusted || !!inputs.policy.copyApproved) && !!r?.short_description;
   const indexed = published && hasPhoto && checkedCopy;
   if (published && !hasPhoto) metadata.needs_photo = true;
   if (published && !indexed) metadata.seo_noindex = true;
@@ -547,15 +570,23 @@ export function mergeProduct(
     warranty: warranty.months,
     ...(p.stock ? { stock: p.stock } : {}),
     sold_120d: p.sold_120d,
-    content: r
+    content: own
       ? {
-          short_description: r.short_description,
-          // Low confidence = inferred (RESEARCH_BRIEF.md): such specs never reach a page.
-          key_specs: trusted ? r.key_specs : {},
-          features: r.features,
-          source_url: r.source_url,
+          short_description: own.short_description,
+          key_specs: own.key_specs,
+          features: own.features,
+          source_url: r?.source_url ?? null,
         }
-      : null,
+      : r
+        ? {
+            short_description: r.short_description,
+            // Low confidence = inferred (RESEARCH_BRIEF.md): such specs never reach a page.
+            key_specs: trusted ? r.key_specs : {},
+            features: r.features,
+            source_url: r.source_url,
+          }
+        : null,
+    ...(own ? { own_copy: true as const } : {}),
     research: r
       ? {
           confidence: r.confidence,
@@ -568,7 +599,10 @@ export function mergeProduct(
     photo: { local, manufacturer_url: manufacturerUrl, erp_image: p.erp_image },
     seo: {
       title: name,
-      description: r?.short_description ? truncate(r.short_description.trim(), 160) : null,
+      description:
+        (own?.short_description ?? r?.short_description)
+          ? truncate((own?.short_description ?? r!.short_description).trim(), 160)
+          : null,
     },
     needs_check: needsCheck,
     status,
@@ -592,6 +626,7 @@ export function mergeCatalogue(inputs: MergeInputs): MergedProduct[] {
       attributes: attributes.get(p.erp_id),
       override: inputs.overrides?.get(p.erp_id),
       attributeFix: inputs.attributeFixes?.get(p.erp_id),
+      copy: inputs.ownCopy?.get(p.erp_id),
     }),
   );
   const realCodes = new Map(

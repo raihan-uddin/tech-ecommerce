@@ -83,6 +83,13 @@ export function renderReport(
     "",
     "## Publish status",
     `**Published at launch: ${count((p) => p.published)}**: ${count((p) => p.indexed)} indexed (photo + checked copy), ${count((p) => p.published && !p.indexed)} noindex.`,
+    // A shop with its own copy (copy.csv): only its approved rows count as checked copy.
+    ...(products.some((p) => p.own_copy)
+      ? [
+          "",
+          `Own approved copy (copy.csv): ${count((p) => !!p.own_copy)} products, ${count((p) => p.published && !!p.own_copy)} of them published. A published product without it is noindex.`,
+        ]
+      : []),
     "",
     "Launch gate (#66, product owner, 3 Dec 2026):",
     "",
