@@ -37,7 +37,10 @@ export const currentCustomer = cache(async (): Promise<HttpTypes.StoreCustomer |
   }
 });
 
-/** How the signed-in customer can sign in (#920): password (mobile number) and Google. */
+/**
+ * How the signed-in customer can sign in (#920): password (mobile number) and Google. Null when
+ * it cannot be read: Profile then leaves the Google row out instead of failing.
+ */
 export async function loginMethods(): Promise<{ password: boolean; google: boolean } | null> {
   try {
     const { logins } = await medusa().client.fetch<{
@@ -45,8 +48,9 @@ export async function loginMethods(): Promise<{ password: boolean; google: boole
     }>("/store/customers/me/logins", { headers: await backendClientHeaders() });
     return logins;
   } catch (err) {
-    if (gone(err)) return null;
-    throw err;
+    // Profile still works without it: no Google row, and the password row from the account.
+    if (!gone(err)) console.warn("login methods unavailable", err);
+    return null;
   }
 }
 

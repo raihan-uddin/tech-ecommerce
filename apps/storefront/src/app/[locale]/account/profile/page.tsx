@@ -48,7 +48,8 @@ export default async function ProfilePage({ params, searchParams }: Props) {
   const logins = await loginMethods();
   // No password on the account (made with Google, #920): no reset link to offer.
   const noPassword = logins ? !logins.password : customer.metadata?.signed_up_with === "google";
-  const showGoogle = googleSignInOn() || logins?.google === true;
+  // Unknown logins (the call failed): no Google row rather than a wrong button.
+  const showGoogle = logins !== null && (googleSignInOn() || logins.google);
   const googleMessages: Record<string, [string, "success" | "error" | "info"]> = {
     connected: [t("googleConnectedDone"), "success"],
     disconnected: [t("googleDisconnectedDone"), "success"],
