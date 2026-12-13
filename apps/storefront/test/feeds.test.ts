@@ -1,0 +1,276 @@
+import { describe, expect, it } from "vitest";
+import type { CategoryRecord } from "../src/lib/catalog/categories.ts";
+import { toProductDetail, type ProductDetailRecord } from "../src/lib/catalog/product-detail.ts";
+import { feedItem, googleFeedXml, META_COLUMNS, metaFeedCsv } from "../src/lib/feeds.ts";
+
+// Product feeds (epic 501, issues 504 and 510): only products the shop can describe honestly,
+// with the product page's own price and availability.
+
+const origin = "https://shop.test";
+
+const cat = (over: Partial<CategoryRecord> & Pick<CategoryRecord, "id" | "handle" | "name">) =>
+  ({ parent_category_id: null, metadata: null, ...over }) as CategoryRecord;
+const categoryList = [
+  cat({
+    id: "pcat_cctv",
+    handle: "cctv-camera",
+    name: "CCTV Camera",
+    metadata: { google_product_category: "362" },
+  }),
+  cat({ id: "pcat_ip", handle: "ip-camera", name: "IP Camera", parent_category_id: "pcat_cctv" }),
+  cat({ id: "pcat_nvr", handle: "nvr", name: "NVR", metadata: { google_product_category: "390" } }),
+];
+const ctx = {
+  origin,
+  categories: new Map(categoryList.map((c) => [c.id, c])),
+  categoryHandles: new Set(categoryList.map((c) => c.handle)),
+};
+
+const base = (over: Partial<ProductDetailRecord> = {}): ProductDetailRecord => ({
+  id: "prod_1",
+  handle: "uniview-ipc3612lb-af28k-dl",
+  title: "Uniview IPC3612LB-AF28K-DL 2MP Turret IP Camera",
+  thumbnail: "https://media.shop.test/a.webp",
+  images: [{ url: "https://media.shop.test/a.webp" }, { url: "https://media.shop.test/b.webp" }],
+  description: "A 2MP turret camera.",
+  categories: [{ id: "pcat_cctv" }, { id: "pcat_ip" }],
+  brand: { name: "Uniview", handle: "uniview" },
+  metadata: {
+    model_number: "IPC3612LB-AF28K-DL",
+    key_specs: { Resolution: "2MP", Lens: "2.8 mm" },
+  },
+  stock_state: "in",
+  variants: [
+    {
+      id: "variant_1",
+      sku: "ARX-1437",
+      calculated_price: { calculated_amount: 2850, original_amount: 2850 },
+      price_info: { call_for_price: false },
+    },
+  ],
+  ...over,
+});
+
+describe("feedItem", () => {
+  it("fills every field from the product page's reading", () => {
+    expect(feedItem(base(), ctx)).toEqual({
+      id: "prod_1",
+      title: "Uniview IPC3612LB-AF28K-DL 2MP Turret IP Camera",
+      description: "A 2MP turret camera.",
+      link: "https://shop.test/uniview-ipc3612lb-af28k-dl",
+      imageLink: "https://media.shop.test/a.webp",
+      additionalImageLinks: ["https://media.shop.test/b.webp"],
+      price: 2850,
+      inStock: true,
+      brand: "Uniview",
+      mpn: "IPC3612LB-AF28K-DL",
+      // The sub-category has none of its own: the parent's.
+      googleCategory: "362",
+      productType: "CCTV Camera > IP Camera",
+      specs: [
+        ["Resolution", "2MP"],
+        ["Lens", "2.8 mm"],
+      ],
+    });
+  });
+
+  it("price and availability equal the product page for a sample of products", () => {
+    const states = ["in", "low", "out"] as const;
+    for (let n = 0; n < 50; n++) {
+      const amount = 1000 + n * 37;
+      const sale = n % 5 === 0;
+      const p = base({
+        id: `prod_${n}`,
+        handle: `product-${n}`,
+        stock_state: states[n % 3],
+        variants: [
+          {
+            id: `variant_${n}`,
+            calculated_price: {
+              calculated_amount: amount,
+              original_amount: sale ? amount + 500 : amount,
+            },
+          },
+        ],
+      });
+      const page = toProductDetail(p, "en");
+      const item = feedItem(p, ctx)!;
+      expect(item.salePrice ?? item.price).toBe(page.price);
+      expect(item.salePrice !== undefined ? item.price : undefined).toBe(page.compareAt);
+      expect(item.inStock).toBe(page.stock !== "out_of_stock");
+    }
+  });
+
+  it("low stock is in stock; out of stock is listed as out of stock, not hidden", () => {
+    expect(feedItem(base({ stock_state: "low", low_stock_qty: 2 }), ctx)!.inStock).toBe(true);
+    expect(feedItem(base({ stock_state: "out" }), ctx)!.inStock).toBe(false);
+  });
+
+  it("a sale: the previous price is the price and the page's price the sale price", () => {
+    const item = feedItem(
+      base({
+        variants: [
+          { id: "v", calculated_price: { calculated_amount: 2500, original_amount: 2850 } },
+        ],
+      }),
+      ctx,
+    )!;
+    expect(item).toMatchObject({ price: 2850, salePrice: 2500 });
+  });
+
+  it.each([
+    [
+      "call for price",
+      {
+        variants: [
+          {
+            id: "v",
+            calculated_price: { calculated_amount: 100 },
+            price_info: { call_for_price: true },
+          },
+        ],
+      },
+    ],
+    ["no price", { variants: [{ id: "v" }] }],
+    ["no photo", { thumbnail: null, images: [] }],
+    ["photo still needed", { metadata: { needs_photo: true } }],
+    ["unchecked copy (noindex)", { metadata: { seo_noindex: true } }],
+    ["no description", { description: "  " }],
+    ["unknown stock", { stock_state: null }],
+    ["a handle a category owns", { handle: "nvr" }],
+    [
+      "several variants",
+      {
+        variants: [
+          { id: "a", calculated_price: { calculated_amount: 100 } },
+          { id: "b", calculated_price: { calculated_amount: 200 } },
+        ],
+      },
+    ],
+    [
+      "priced per metre",
+      {
+        variants: [
+          {
+            id: "v",
+            calculated_price: { calculated_amount: 40 },
+            sale_unit: { sold_by: "metre", min: 1, step: 1 },
+          },
+        ],
+      },
+    ],
+  ] as [string, Partial<ProductDetailRecord>][])("leaves out a product with %s", (_, over) => {
+    expect(feedItem(base(over), ctx)).toBeNull();
+  });
+
+  it("GTIN only when it is a real GTIN; MPN falls back to the model number", () => {
+    expect(feedItem(base({ metadata: { gtin: "6941264086712", mpn: "X1" } }), ctx)).toMatchObject({
+      gtin: "6941264086712",
+      mpn: "X1",
+    });
+    expect(feedItem(base({ metadata: { gtin: "n/a" } }), ctx)!.gtin).toBeUndefined();
+  });
+
+  it("a category's own Google category wins over its parent's; none set: left out", () => {
+    expect(feedItem(base({ categories: [{ id: "pcat_nvr" }] }), ctx)).toMatchObject({
+      googleCategory: "390",
+      productType: "NVR",
+    });
+    const noGoogle = {
+      ...ctx,
+      categories: new Map([["pcat_x", cat({ id: "pcat_x", handle: "x", name: "X" })]]),
+    };
+    expect(
+      feedItem(base({ categories: [{ id: "pcat_x" }] }), noGoogle)!.googleCategory,
+    ).toBeUndefined();
+  });
+
+  it("relative photo URLs become absolute; long titles are cut to 150 characters", () => {
+    const item = feedItem(
+      base({
+        title: "A".repeat(200),
+        thumbnail: "/media/a.webp",
+        images: [{ url: "/media/a.webp" }],
+      }),
+      ctx,
+    )!;
+    expect(item.imageLink).toBe("https://shop.test/media/a.webp");
+    expect(item.title).toHaveLength(150);
+  });
+});
+
+describe("googleFeedXml", () => {
+  it("an RSS 2.0 item with g: fields, escaped", () => {
+    const item = feedItem(base({ title: "Cam <2MP> & more" }), ctx)!;
+    const xml = googleFeedXml([item], { title: "Shop", link: origin });
+    expect(xml).toContain('<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">');
+    expect(xml).toContain("<g:title>Cam &lt;2MP&gt; &amp; more</g:title>");
+    expect(xml).toContain("<g:price>2850.00 BDT</g:price>");
+    expect(xml).toContain("<g:availability>in_stock</g:availability>");
+    expect(xml).toContain("<g:condition>new</g:condition>");
+    expect(xml).toContain("<g:google_product_category>362</g:google_product_category>");
+    expect(xml).toContain("<g:product_type>CCTV Camera &gt; IP Camera</g:product_type>");
+    expect(xml).toContain(
+      "<g:product_detail><g:section_name>Key specs</g:section_name><g:attribute_name>Lens</g:attribute_name><g:attribute_value>2.8 mm</g:attribute_value></g:product_detail>",
+    );
+    expect(xml).not.toContain("identifier_exists");
+    expect(xml).not.toContain("sale_price");
+  });
+
+  it("out of stock, a sale price, and no manufacturer code", () => {
+    const item = feedItem(
+      base({
+        stock_state: "out",
+        metadata: {},
+        variants: [
+          { id: "v", calculated_price: { calculated_amount: 900, original_amount: 1000 } },
+        ],
+      }),
+      ctx,
+    )!;
+    const xml = googleFeedXml([item], { title: "Shop", link: origin });
+    expect(xml).toContain("<g:availability>out_of_stock</g:availability>");
+    expect(xml).toContain("<g:price>1000.00 BDT</g:price><g:sale_price>900.00 BDT</g:sale_price>");
+    expect(xml).toContain("<g:identifier_exists>no</g:identifier_exists>");
+  });
+
+  it("drops characters XML does not allow", () => {
+    const item = feedItem(base({ description: "Bad\u0001 char" }), ctx)!;
+    expect(googleFeedXml([item], { title: "Shop", link: origin })).toContain(
+      "<g:description>Bad char</g:description>",
+    );
+  });
+});
+
+describe("metaFeedCsv", () => {
+  it("Meta's columns, quoted where needed", () => {
+    const item = feedItem(base({ description: 'Says "hi", twice\nline two' }), ctx)!;
+    const [header, row, end] = metaFeedCsv([item]).split("\r\n");
+    expect(header).toBe(META_COLUMNS.join(","));
+    expect(end).toBe("");
+    expect(row).toBe(
+      [
+        "prod_1",
+        "Uniview IPC3612LB-AF28K-DL 2MP Turret IP Camera",
+        '"Says ""hi"", twice\nline two"',
+        "in stock",
+        "new",
+        "2850.00 BDT",
+        "",
+        "https://shop.test/uniview-ipc3612lb-af28k-dl",
+        "https://media.shop.test/a.webp",
+        "https://media.shop.test/b.webp",
+        "Uniview",
+        "",
+        "IPC3612LB-AF28K-DL",
+        "362",
+        "CCTV Camera > IP Camera",
+      ].join(","),
+    );
+  });
+
+  it("out of stock in Meta's wording", () => {
+    const csv = metaFeedCsv([feedItem(base({ stock_state: "out" }), ctx)!]);
+    expect(csv).toContain(",out of stock,new,");
+  });
+});
