@@ -2,7 +2,7 @@
 title: About us
 slug: about
 locale: en
-status: placeholder
+status: approved
 seo_title: "About us"
 seo_description: "{{business.tradingName}} supplies hard disks, Wi-Fi cameras, CCTV accessories and network gear from Dhaka, delivered by courier anywhere in Bangladesh."
 ---
