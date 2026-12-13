@@ -133,6 +133,8 @@ medusaIntegrationTestRunner({
         };
         expect(res.data).toEqual({
           storefront: {
+            // Seeded blank: no verification tag (issue 526).
+            seo_verification: { google: "", bing: "" },
             analytics: { ga4_measurement_id: null },
             demand: { notify_me: true, product_requests: true },
             tax: { vat_rate_pct: 0, prices_include_tax: true },
