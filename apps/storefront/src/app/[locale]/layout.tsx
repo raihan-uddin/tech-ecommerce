@@ -33,7 +33,9 @@ import {
 } from "../../lib/data/settings.ts";
 import { routes } from "../../lib/routes.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
+import { serverEnv } from "../../lib/env.ts";
 import { site, siteUrl } from "../../lib/site.ts";
+import { prerenderLocales } from "../../lib/static-params.ts";
 import { siteTheme } from "../../lib/theme.ts";
 
 /** Every key CartDrawerHost reads, so the layout ships these and not the whole cart namespace. */
@@ -70,7 +72,7 @@ const MENU_ID = "mobile-menu";
 const logo = logoSetFrom(site.logos, "/brand/", site.logo);
 
 export function generateStaticParams() {
-  return routing.locales.map((locale) => ({ locale }));
+  return prerenderLocales(routing.locales, serverEnv().MEDUSA_PUBLISHABLE_KEY);
 }
 
 export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Promise<Metadata> {

@@ -2,7 +2,7 @@
 title: Frequently asked questions
 slug: faq
 locale: en
-status: placeholder
+status: approved
 seo_title: "Frequently asked questions"
 seo_description: "Customers' questions about ordering, payment, delivery, showroom pickup, returns, warranty and order tracking at {{business.tradingName}}, answered."
 ---

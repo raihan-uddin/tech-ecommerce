@@ -244,3 +244,16 @@ test("Tailwind v4: token utilities resolve to theme variables; default palette i
   // Issue 761: the 44 px hit area is a pseudo-element, so the control keeps its size.
   assert.match(out, /\.tap-target \{\s*position: relative;\s*&::after \{[^}]*inset: min\(/);
 });
+
+test("displayFont (#698): a theme sets --tn-font-display; none keeps Inter", () => {
+  const figma = loadFigma();
+  const all = resolveAll(figma, loadThemeDefs());
+  const chosen = all.filter((t) => t.displayFont);
+  assert.ok(chosen.length > 0, "at least one shipped theme picks a display font");
+  const family = { poppins: "Poppins", montserrat: "Montserrat" } as const;
+  for (const t of chosen)
+    assert.match(themeCss(t), new RegExp(`--tn-font-display: "${family[t.displayFont!]}",`));
+  const plain = all.find((t) => !t.displayFont)!;
+  assert.doesNotMatch(themeCss(plain), /--tn-font-display/);
+  assert.match(baseCss(), /--tn-font-display: var\(--tn-font-sans\)/);
+});

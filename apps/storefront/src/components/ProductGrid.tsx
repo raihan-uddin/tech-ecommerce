@@ -100,6 +100,9 @@ function ProductItem({
             height={340}
             sizes={SIZES}
             priority={priority}
+            // The first cards are the phone LCP image: fetched before other images, as the hero's
+            // (Next 16 `priority` only preloads; issue 1098).
+            fetchPriority={priority ? "high" : undefined}
             // SVG needs no resizing (and Next only optimises raster images).
             unoptimized={p.image.endsWith(".svg")}
             className="size-full object-contain"

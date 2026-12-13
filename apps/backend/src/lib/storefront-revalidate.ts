@@ -1,5 +1,6 @@
 import type { Logger, MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { queueIndexNow } from "./indexnow";
 import { revalidateStorefront } from "./settings/revalidate";
 
 /**
@@ -65,6 +66,51 @@ export function categoryPaths(cats: Category[], handleOf: (id: string) => string
   return [...out];
 }
 
+type IndexNowProduct = {
+  handle?: string | null;
+  status?: string | null;
+  thumbnail?: string | null;
+  metadata?: Record<string, unknown> | null;
+};
+
+/**
+ * Whether search engines may index the product page: published, not hidden from Google and with
+ * a photo. The storefront's own rule (`productNoindex` in apps/storefront/src/lib/catalog/
+ * products.ts), which the product page's robots tag and the sitemap use; keep the two in step.
+ * A deleted product with an indexable record is kept: the engines should see it is gone.
+ */
+export function productIndexable(p: IndexNowProduct): boolean {
+  const meta = p.metadata ?? {};
+  return (
+    p.status === "published" &&
+    meta.seo_noindex !== true &&
+    meta.needs_photo !== true &&
+    Boolean(p.thumbnail)
+  );
+}
+
+/** Bangla pages live under /bn (technical-seo-spec §2). */
+const BN_PREFIX = "/bn";
+
+/**
+ * The URLs to ping IndexNow with (issue 523): indexable product pages in English only (/bn
+ * product pages stay noindex until translated, HANDOFF §2) and their category pages in English
+ * and Bangla. Nothing when no product is indexable: a noindex product's change is not news.
+ */
+export function indexNowUrls(
+  products: IndexNowProduct[],
+  catPaths: string[],
+  origin: string,
+): string[] {
+  const indexable = products.filter((p) => p.handle && productIndexable(p));
+  if (!indexable.length) return [];
+  const base = origin.replace(/\/$/, "");
+  return [
+    ...indexable.map((p) => `${base}/${p.handle}`),
+    ...catPaths.flatMap((path) => [`${base}${path}`, `${base}${BN_PREFIX}${path}`]),
+  ];
+}
+
 /** Queues the products' pages, their category pages and the listings. Never throws. */
 export async function revalidateProducts(container: MedusaContainer, productIds: string[]) {
   const ids = [...new Set(productIds.filter(Boolean))];
@@ -75,7 +121,7 @@ export async function revalidateProducts(container: MedusaContainer, productIds:
     const products = await productModule.listProducts(
       { id: ids },
       {
-        select: ["handle", "categories.id", "categories.mpath"],
+        select: ["handle", "status", "thumbnail", "metadata", "categories.id", "categories.mpath"],
         relations: ["categories"],
         withDeleted: true,
       },
@@ -83,18 +129,73 @@ export async function revalidateProducts(container: MedusaContainer, productIds:
     const cats = products.flatMap((p) => (p.categories ?? []) as Category[]);
     const ancestorIds = [...new Set(cats.flatMap((c) => (c.mpath || c.id).split(".")))];
     const handles = new Map<string, string>();
+    // Only active, public categories have a page search engines may see (IndexNow, issue 523).
+    const publicHandles = new Map<string, string>();
     if (ancestorIds.length) {
       const rows = await productModule.listProductCategories(
         { id: ancestorIds },
-        { select: ["id", "handle"] },
+        { select: ["id", "handle", "is_active", "is_internal"] },
       );
-      for (const r of rows) handles.set(r.id, r.handle);
+      for (const r of rows) {
+        handles.set(r.id, r.handle);
+        if (r.is_active && !r.is_internal) publicHandles.set(r.id, r.handle);
+      }
     }
     for (const p of products) if (p.handle) pending.add(p.handle);
-    for (const path of categoryPaths(cats, (id) => handles.get(id))) pendingPaths.add(path);
+    const paths = categoryPaths(cats, (id) => handles.get(id));
+    for (const path of paths) pendingPaths.add(path);
+    if (process.env.STOREFRONT_URL) {
+      const publicPaths = categoryPaths(
+        cats.filter((c) => publicHandles.has(c.id)),
+        (id) => publicHandles.get(id),
+      );
+      queueIndexNow(container, indexNowUrls(products, publicPaths, process.env.STOREFRONT_URL));
+    }
   } catch (err) {
     logger.warn(`[revalidate] product lookup failed: ${(err as Error).message}`);
     return;
   }
   timer ??= setTimeout(() => void flushRevalidation(), REVALIDATE_DELAY_MS);
+}
+
+/**
+ * IndexNow for one category page after its text or SEO changed (issue 523): its own page in
+ * English and Bangla, only while it lists a published indexable product (an empty category page
+ * is noindex). Never throws.
+ */
+export async function indexNowCategory(container: MedusaContainer, categoryId: string) {
+  const origin = process.env.STOREFRONT_URL;
+  if (!origin) return;
+  try {
+    const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "product_category",
+      fields: ["id", "mpath", "is_active", "is_internal", "products.*"],
+      filters: { id: categoryId },
+    });
+    const cat = data[0] as
+      | (Category & { is_active?: boolean; is_internal?: boolean; products?: IndexNowProduct[] })
+      | undefined;
+    if (!cat?.is_active || cat.is_internal) return;
+    if (!(cat.products ?? []).some(productIndexable)) return;
+    const chain = (cat.mpath || cat.id).split(".").filter(Boolean);
+    const rows = await container
+      .resolve(Modules.PRODUCT)
+      .listProductCategories(
+        { id: chain },
+        { select: ["id", "handle", "is_active", "is_internal"] },
+      );
+    // A parent that is hidden hides the child's page path too.
+    const handleOf = (id: string) => {
+      const r = rows.find((row) => row.id === id);
+      return r?.is_active && !r.is_internal ? r.handle : undefined;
+    };
+    const own = categoryPaths([cat], handleOf).at(-1);
+    if (!own) return;
+    const base = origin.replace(/\/$/, "");
+    queueIndexNow(container, [`${base}${own}`, `${base}${BN_PREFIX}${own}`]);
+  } catch (err) {
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(`[indexnow] category lookup failed: ${(err as Error).message}`);
+  }
 }

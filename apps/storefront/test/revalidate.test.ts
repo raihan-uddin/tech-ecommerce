@@ -7,7 +7,8 @@ const SECRET = "x".repeat(32);
 process.env.REVALIDATE_SECRET = SECRET;
 process.env.SITE_URL = "https://shop.test";
 
-const { sign, verifySignature, purgeUrls } = await import("../src/lib/revalidate.ts");
+const { sign, verifySignature, purgeUrls, tagRevalidations } =
+  await import("../src/lib/revalidate.ts");
 const { POST } = await import("../src/app/api/revalidate/route.ts");
 
 function request(body: string, headers: Record<string, string>) {
@@ -76,12 +77,13 @@ describe("POST /api/revalidate", () => {
     expect(res.status).toBe(400);
   });
 
-  it("revalidates exactly the given tags and returns the product URLs to purge", async () => {
+  it("expires the given tags at once, refreshes the shared catalogue in the background, and returns the product URLs to purge", async () => {
     const res = await POST(signed('{"tags":["product:dahua-hac-t1a21p","listing"]}'));
     expect(res.status).toBe(200);
     expect(revalidateTag.mock.calls).toEqual([
       ["product:dahua-hac-t1a21p", { expire: 0 }],
       ["listing", { expire: 0 }],
+      ["catalog", "max"],
     ]);
     const json = await res.json();
     expect(json.purge).toEqual(
@@ -131,5 +133,25 @@ describe("POST /api/revalidate with paths (#23)", () => {
     ]);
     const bad = await POST(signed('{"tags":["listing"],"paths":["https://evil.test/x"]}'));
     expect(bad.status).toBe(400);
+  });
+});
+
+describe("tagRevalidations (issue 1098)", () => {
+  it("adds the shared catalogue, served stale, whenever listings change", () => {
+    expect(tagRevalidations(["listing"])).toEqual([
+      { tag: "listing", stale: false },
+      { tag: "catalog", stale: true },
+    ]);
+  });
+
+  it("leaves the catalogue alone when only one product page changed", () => {
+    expect(tagRevalidations(["product:abc"])).toEqual([{ tag: "product:abc", stale: false }]);
+  });
+
+  it("never lists a tag twice", () => {
+    expect(tagRevalidations(["listing", "catalog", "listing"])).toEqual([
+      { tag: "listing", stale: false },
+      { tag: "catalog", stale: true },
+    ]);
   });
 });

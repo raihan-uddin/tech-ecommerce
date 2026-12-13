@@ -10,6 +10,9 @@ import { toCardProduct } from "../../../../lib/catalog/products.ts";
 import { getProductsByIds } from "../../../../lib/data/products.ts";
 import { routes } from "../../../../lib/routes.ts";
 
+// Reads the request (cookies), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // Wishlist /account/wishlist (issue 196; F-29 252:51821, phones M21 136:691): the products the
 // customer saved, as product cards with their live price and stock, Add to Cart (refused by the
 // cart when out of stock: the card offers Notify me instead), a heart to remove, and "Price ↓ N%"

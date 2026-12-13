@@ -44,7 +44,8 @@ test("brand page: only that brand's products, own title, canonical, JSON-LD, cat
   await expect(page).toHaveTitle(/^Dahua Price in Bangladesh/);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
-    /Buy Dahua products .* 8 products/,
+    // Only what the catalogue backs (#164): the count and the categories, no price or warranty claim.
+    /^Dahua price in Bangladesh at .+: 8 products in IP Camera and NVR\./,
   );
   await expect(canonical(page)).toHaveAttribute("href", /\/brand\/dahua$/);
   await expect(robots(page)).toHaveCount(0);

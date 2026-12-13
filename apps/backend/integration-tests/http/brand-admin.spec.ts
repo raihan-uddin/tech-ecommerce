@@ -64,6 +64,7 @@ medusaIntegrationTestRunner({
           is_active: true,
           rank: 2,
           description: { en: "Networking", bn: "নেটওয়ার্কিং" },
+          content: null,
         });
         const id = created.data.brand.id;
         await post("/admin/brands", { name: "Dahua", handle: "dahua", rank: 1 });
@@ -170,6 +171,74 @@ medusaIntegrationTestRunner({
             )
           ).status,
         ).toBe(403);
+      });
+
+      it("brand page text (#164): patch, clear, validate, permissions, store read, audit", async () => {
+        const created = await post("/admin/brands", {
+          name: "Dahua",
+          description: { en: "Old intro", bn: "" },
+        });
+        const id = created.data.brand.id;
+        const path = `/admin/brands/${id}/content`;
+        const faq = { q: { en: "Warranty?", bn: "" }, a: { en: "Shown on each product.", bn: "" } };
+
+        const first = await post(path, {
+          description: { en: "Cameras and recorders.", bn: "ক্যামেরা ও রেকর্ডার।" },
+          bottom_heading: { en: "Why Dahua", bn: "" },
+          bottom_text: { en: "A wide range.", bn: "" },
+          faqs: [faq],
+          seo_title: "Dahua price in Bangladesh",
+        });
+        expect(first.status).toBe(200);
+        // Only the keys sent change; "" and [] clear one.
+        expect(
+          (await post(path, { seo_title: "", seo_description: "Dahua at the shop" })).status,
+        ).toBe(200);
+
+        const brand = (await get(`/admin/brands/${id}`)).data.brand;
+        expect(brand.description).toEqual({
+          en: "Cameras and recorders.",
+          bn: "ক্যামেরা ও রেকর্ডার।",
+        });
+        expect(brand.content).toEqual({
+          bottom_heading: { en: "Why Dahua", bn: "" },
+          bottom_text: { en: "A wide range.", bn: "" },
+          faqs: [faq],
+          seo_description: "Dahua at the shop",
+          // A cleared key is saved as null: Medusa merges a JSON column on update.
+          seo_title: null,
+        });
+
+        for (const bad of [
+          {},
+          { name: "x" },
+          { bottom_heading: { en: "Half", bn: "" } },
+          { seo_title: "<b>x</b>" },
+          { faqs: [{ q: { en: "Q?", bn: "" }, a: { en: "", bn: "" } }] },
+        ]) {
+          expect((await post(path, bad)).status).toBe(400);
+        }
+        expect((await post("/admin/brands/brand_missing/content", { seo_title: "x" })).status).toBe(
+          404,
+        );
+
+        const container = getContainer();
+        const writer = await staffUser(container, "writer");
+        const seo = await staffUser(container, "content_seo");
+        expect((await post(path, { seo_title: "w" }, writer.headers)).status).toBe(403);
+        expect((await post(path, { seo_title: "Dahua cameras" }, seo.headers)).status).toBe(200);
+
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries(
+          { entity_id: id, action: "brand.content.update" },
+          { order: { created_at: "ASC" } },
+        );
+        expect(entries).toHaveLength(3);
+        expect(entries[1]).toMatchObject({
+          actor_user_id: owner.user.id,
+          before: { seo_title: "Dahua price in Bangladesh", seo_description: null },
+          after: { seo_title: null, seo_description: "Dahua at the shop" },
+        });
       });
 
       it("product brand via additional_data: set, change, clear; delete blocked while linked", async () => {

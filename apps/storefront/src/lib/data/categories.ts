@@ -12,7 +12,7 @@ const CATEGORY_FIELDS =
 export async function listCategories(): Promise<HttpTypes.StoreProductCategory[]> {
   const res = await storeGet<HttpTypes.StoreProductCategoryListResponse>("/store/product-categories", {
     query: { fields: CATEGORY_FIELDS, limit: 500 },
-    tags: [tags.listing],
+    tags: [tags.catalog],
   });
   return res?.product_categories ?? [];
 }

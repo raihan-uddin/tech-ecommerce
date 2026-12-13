@@ -1,6 +1,9 @@
 import type { MetadataRoute } from "next";
 import type { SiteConfig } from "./site-config.ts";
 
+/** Sizes of the generated PNG icons served by /brand-icon/<size>.png. */
+export const MANIFEST_ICON_SIZES = [192, 512];
+
 /**
  * The web app manifest of one client (issue 705). Name from client.json, colours from the
  * client's theme tokens (passed in), icons from its brand folder and the generated PNG routes
@@ -21,6 +24,12 @@ export function webManifest(
       { src: `/brand/${site.logos.favicon}`, type: "image/svg+xml", sizes: "any" },
       { src: "/favicon.ico", type: "image/png", sizes: "48x48" },
       { src: "/apple-icon", type: "image/png", sizes: "180x180" },
+      ...MANIFEST_ICON_SIZES.map((size) => ({
+        src: `/brand-icon/${size}.png`,
+        type: "image/png",
+        sizes: `${size}x${size}`,
+        purpose: "any" as const,
+      })),
     ],
   };
 }

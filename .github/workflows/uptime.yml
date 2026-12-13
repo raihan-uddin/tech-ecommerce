@@ -1,0 +1,63 @@
+name: Uptime
+# Free uptime monitoring for every live installation (issue 110). Live = `"monitoring": true`
+# in clients/<id>/client.json. Two failing runs in a row open (or comment on) one `incident`
+# issue per domain; the first passing run after that comments and closes it.
+# GitHub may delay scheduled runs by several minutes under load; 5 minutes is its minimum.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+  actions: read
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Previous state
+        run: |
+          mkdir -p prev state
+          id=$(gh run list --workflow uptime.yml --status completed --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$id" ]; then gh run download "$id" -n uptime-state -D prev || true; fi
+      - name: Check live domains
+        run: |
+          gh label create incident --color d73a4a --description "Live site down" --force
+          for f in clients/*/client.json; do
+            domain=$(jq -r 'select(.monitoring == true) | .domains[0]' "$f")
+            [ -n "$domain" ] || continue
+            tools/uptime/check.sh "$domain" > "state/$domain.tsv" && up=1 || up=0
+            # Failed checks are listed with their timings.
+            bad=$(awk -F'\t' '$2=="fail"{printf "- `%s` %s: HTTP %s in %ss (%s)\n",$1,$2,$3,$4,$5}' "state/$domain.tsv")
+            was_down=0; [ -f "prev/$domain.down" ] && was_down=1
+            num=$(gh issue list --label incident --state open --search "\"Incident: $domain\" in:title" \
+              --json number --jq '.[0].number // empty')
+            if [ "$up" = 1 ]; then
+              if [ -n "$num" ]; then
+                gh issue comment "$num" --body "Recovered: all checks pass again at $(date -u +%H:%M) UTC."
+                gh issue close "$num"
+              fi
+            else
+              touch "state/$domain.down"
+              if [ "$was_down" = 1 ]; then   # second failing run in a row
+                body=$(printf 'Failing checks at %s UTC:\n\n%s\n\nRunbook: docs/runbooks/monitoring.md' "$(date -u +%H:%M)" "$bad")
+                if [ -n "$num" ]; then gh issue comment "$num" --body "$body"
+                else gh issue create --label incident --title "Incident: $domain is down" --body "$body"; fi
+              fi
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uptime-state
+          path: state/
+          retention-days: 1
+          if-no-files-found: ignore

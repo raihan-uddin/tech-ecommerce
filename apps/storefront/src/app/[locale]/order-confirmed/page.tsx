@@ -13,6 +13,9 @@ import { getPlacedOrder, onlinePayment } from "../../../lib/order.ts";
 import { orderDiscount, timeline } from "../../../lib/orders.ts";
 import { routes } from "../../../lib/routes.ts";
 
+// Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // Order confirmation /order-confirmed (#233, #916; F-20 252:47189, M09 30:15163). The order comes
 // from the httpOnly cookie set when it was placed (lib/order.ts). No step row (the frame has
 // none) and no estimated delivery date (nothing records one). The tracker shows the steps the

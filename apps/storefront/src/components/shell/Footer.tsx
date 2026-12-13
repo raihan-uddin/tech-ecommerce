@@ -23,10 +23,11 @@ export type DaysT = Awaited<ReturnType<typeof getTranslations<"daysShort">>>;
 
 // Below lg the links are 44 px tall rows (issue 761); the desktop footer keeps its text links.
 const tall = "max-lg:flex max-lg:min-h-11 max-lg:items-center";
-// Secondary text is `text/muted` on the dark footer, as in Figma (3:204, 3:232).
+// Secondary text on the dark footer (Figma 3:204, 3:232 use `text/muted`, which is only 3.6–3.9:1
+// on this band): the inverse subtle token, 6.8–7.3:1, so it passes WCAG AA (issue 1098).
 const linkBase =
   "rounded-xs text-body hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
-const link = cx(linkBase, "text-fg-muted hover:text-fg-inverse");
+const link = cx(linkBase, "text-fg-inverse-subtle hover:text-fg-inverse");
 // Contact lines (3:205-3:218): white text, icons in the brand highlight colour.
 const contact = cx(linkBase, "text-fg-inverse");
 
@@ -160,7 +161,9 @@ export function Footer({
               </span>
               <span className="flex flex-col gap-0.5">
                 <span className="text-body font-semibold">{h.title}</span>
-                {h.text ? <span className="text-caption text-fg-muted">{h.text}</span> : null}
+                {h.text ? (
+                  <span className="text-caption text-fg-inverse-subtle">{h.text}</span>
+                ) : null}
               </span>
             </li>
           ))}
@@ -173,7 +176,7 @@ export function Footer({
           <span className="flex h-12 items-center">
             <Logo logo={logo} name={name} surface="dark" loading="lazy" />
           </span>
-          {about ? <p className="text-body text-fg-muted">{about}</p> : null}
+          {about ? <p className="text-body text-fg-inverse-subtle">{about}</p> : null}
           <address className="flex flex-col gap-3 text-body not-italic">
             {s?.hotline ? (
               <a
@@ -240,7 +243,7 @@ export function Footer({
             <li className="mt-2">
               <h3 className="text-body font-semibold">{t("hours")}</h3>
               {/* Day and time side by side: the day column is as wide as its longest label. */}
-              <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-caption text-fg-muted">
+              <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-caption text-fg-inverse-subtle">
                 {hours.map((h) => (
                   <div key={h.from} className="contents">
                     <dt>{h.from === h.to ? days(h.from) : `${days(h.from)}–${days(h.to)}`}</dt>
@@ -251,7 +254,7 @@ export function Footer({
                 ))}
               </dl>
               {pickL10n(s?.holiday_note, locale) ? (
-                <p className="mt-1 text-caption text-fg-muted">
+                <p className="mt-1 text-caption text-fg-inverse-subtle">
                   {pickL10n(s?.holiday_note, locale)}
                 </p>
               ) : null}
@@ -285,7 +288,7 @@ export function Footer({
       {/* Bottom bar (3:273): the legal block takes the free width, the payment block its own. */}
       <div className="border-t border-line-strong">
         <div className="mx-auto flex max-w-page flex-col gap-4 px-gutter pt-5.5 pb-6.5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 flex-col gap-1.5 text-fg-muted lg:flex-1">
+          <div className="flex min-w-0 flex-col gap-1.5 text-fg-inverse-subtle lg:flex-1">
             <p className="text-body leading-4 font-medium">
               {t("rights", { year, name: legalName })}
             </p>
@@ -317,7 +320,7 @@ export function Footer({
           <div className="flex flex-col gap-2.5 lg:shrink-0 lg:items-end">
             <p
               className={cx(
-                "text-micro font-semibold text-fg-muted",
+                "text-micro font-semibold text-fg-inverse-subtle",
                 // Never letter-spacing or capitals on Bangla text (design-system §4.3).
                 locale === "en" && "tracking-label uppercase",
               )}
@@ -355,7 +358,7 @@ export function Footer({
             </ul>
             {gateway ? (
               // Secured by (238:10899): 13 px tall, the icon's height.
-              <p className="flex items-center gap-1.5 text-micro leading-none font-normal text-fg-muted">
+              <p className="flex items-center gap-1.5 text-micro leading-none font-normal text-fg-inverse-subtle">
                 <IconLock size={13} />
                 {t("securedBy", { gateway })}
               </p>

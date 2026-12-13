@@ -81,3 +81,7 @@ erp_id,field,value,reason
 1562,name,KingFast F10 128 GB SATA III 6 Gb/s SSD,"Issue 765: ERP name SATA Iii 6GB/S; SATA III and the 6 Gb/s link speed spelled the usual way"
 1353,name,"Giga Link Outdoor Waterproof PoE Switch, 8 PoE + 2 Uplink Ports (10/100 Mbps, 120 W, 250 m)","Issue 765: ERP name was a shouted spec line (8*10/100MBPS PoE PORT,2*10/100MBPS Up Link Port - 120W - 250M); same facts, readable"
 1354,name,"Giga Link Waterproof PoE Switch, 4 PoE + 2 Uplink Ports (10/100 Mbps, 65 W)","Issue 765: ERP name was a shouted spec line (4*10/100MBPS PoE PORT,2*10/100MBPS Up Link Port - 65W); same facts, readable"
+884,category,hard-disk-storage,Toshiba 500 GB hard drive was filed under Computer Accessories
+1536,category,ptz-camera,Imou Ranger Mini PoE pan and tilt camera was filed under Wi-Fi Camera
+1537,category,ptz-camera,Imou Cruiser PoE PT camera was filed under Wi-Fi Camera
+1595,category,ptz-camera,Imou PoE pan and tilt camera was filed under Wi-Fi Camera
