@@ -13,6 +13,7 @@
     "./sale-unit": "./src/sale-unit.ts",
     "./payment-fee": "./src/payment-fee.ts",
     "./robots": "./src/robots.ts",
+    "./home-banners": "./src/home-banners.ts",
     "./seo-templates": "./src/seo-templates.ts"
   },
   "scripts": {

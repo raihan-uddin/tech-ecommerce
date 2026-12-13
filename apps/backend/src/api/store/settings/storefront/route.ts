@@ -48,6 +48,9 @@ type Option = {
  * `seo_templates` (issue 514): the title and description templates per page type from admin →
  * SEO Center, or null until saved (the storefront then uses its built-in text).
  *
+ * `home_banners` (issue 1081): hero slides, side banners and promo banners edited in admin, or
+ * null; a list it does not hold comes from client.json.
+ *
  * `payment_marks`, `payment_gateway` (issue 945): the online payment marks the footer may show
  * and the card gateway's name (or null). Not stored: worked out from the gateways the payment
  * step offers (`paymentMarks`), so a gateway switched off in admin is gone from both.
@@ -92,6 +95,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       demand: await demandSettings(req.scope),
       theme: await settings.getSetting("theme"),
       seo_templates: await settings.getSetting("seo_templates"),
+      home_banners: await settings.getSetting("home_banners"),
       tax: {
         vat_rate_pct: tax?.vat_rate_pct ?? 0,
         prices_include_tax: tax?.prices_include_tax !== false,
