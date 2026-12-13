@@ -38,6 +38,7 @@ export const BRAND_FIELDS = [
   "is_active",
   "rank",
   "description",
+  "content",
 ] as const;
 
 type Brand = Record<(typeof BRAND_FIELDS)[number], unknown> & { id: string };

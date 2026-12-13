@@ -4,6 +4,7 @@
     {
       "id": "arvex",
       "label": "Arvex",
+      "displayFont": "montserrat",
       "figmaMode": "Client · Arvex Technologies",
       "overrides": {
         "dark": {
@@ -16,6 +17,7 @@
     {
       "id": "arvex-opt2",
       "label": "Arvex option 2 · Navy + Amber",
+      "displayFont": "montserrat",
       "figmaMode": "Arvex · Option 2 · Navy + Amber",
       "overrides": {
         "dark": {

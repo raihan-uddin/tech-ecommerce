@@ -1,0 +1,244 @@
+import { localeUrl } from "../i18n/alternates.ts";
+import type { CategoryRecord } from "./catalog/categories.ts";
+import { toProductDetail, type ProductDetailRecord } from "./catalog/product-detail.ts";
+
+// Product feeds for Google Merchant Center and the Meta catalogue (epic 501, issues 504 and 510):
+// /feeds/google.xml (RSS 2.0 with g: fields) and /feeds/meta.csv. Pure functions; the route
+// fetches data. Every value comes from `toProductDetail`, the product page's own reading, so the
+// feed's price and availability cannot differ from the landing page.
+
+export const FEEDS = ["google.xml", "meta.csv"] as const;
+export type FeedName = (typeof FEEDS)[number];
+
+export interface FeedItem {
+  id: string;
+  title: string;
+  description: string;
+  link: string;
+  imageLink: string;
+  additionalImageLinks: string[];
+  /** Regular price in BDT: the page's previous price during a sale, else its price. */
+  price: number;
+  /** The page's price while it shows a previous (higher) one. */
+  salePrice?: number;
+  inStock: boolean;
+  brand?: string;
+  gtin?: string;
+  mpn?: string;
+  /** Google product taxonomy id from the category's `metadata.google_product_category`. */
+  googleCategory?: string;
+  /** The store's breadcrumb, e.g. "CCTV Camera > IP Camera". */
+  productType?: string;
+  /** Key specs (`metadata.key_specs`) as name/value pairs. */
+  specs: [string, string][];
+}
+
+const TITLE_MAX = 150;
+const DESCRIPTION_MAX = 5000;
+const EXTRA_IMAGES_MAX = 10;
+const GTIN = /^(?:\d{8}|\d{12,14})$/;
+/**
+ * The product record a feed item is built from, without what the feed never reads. The Store API
+ * answers `*categories` with whole category records (their page text, ~11 KB each) and `*images`
+ * with full image rows; `feedItem` reads only category ids and image URLs. Slimmed, a page of
+ * 200 products fits Next's 2 MB data cache, so the feeds stop refetching the catalogue on every
+ * request (issue 1098).
+ */
+export function slimFeedProduct(p: ProductDetailRecord): ProductDetailRecord {
+  return {
+    ...p,
+    ...(p.images ? { images: p.images.map(({ url }) => ({ url })) } : {}),
+    ...(p.categories ? { categories: p.categories.map(({ id }) => ({ id })) } : {}),
+  };
+}
+
+// Characters XML 1.0 does not allow, and stray whitespace runs.
+// eslint-disable-next-line no-control-regex
+const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim();
+const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+
+/** The product's sub-category if it has one (the more precise), else its first category. */
+function productCategory(
+  p: ProductDetailRecord,
+  byId: ReadonlyMap<string, CategoryRecord>,
+): { own: CategoryRecord; parent?: CategoryRecord } | null {
+  const own = (p.categories ?? [])
+    .map((c) => byId.get(c.id))
+    .filter((c): c is CategoryRecord => !!c)
+    .sort((a, b) => Number(!a.parent_category_id) - Number(!b.parent_category_id))[0];
+  if (!own) return null;
+  const parent = own.parent_category_id ? byId.get(own.parent_category_id) : undefined;
+  return { own, ...(parent ? { parent } : {}) };
+}
+
+const googleCategory = (c: CategoryRecord | undefined) => {
+  const v = c?.metadata?.google_product_category;
+  return typeof v === "string" || typeof v === "number" ? String(v).trim() || undefined : undefined;
+};
+
+/**
+ * One feed item per product the shop can describe honestly, or none: indexable (a photo and
+ * checked copy, `productNoindex`), priced (not call for price), a description, a known stock
+ * state, one variant sold by the piece (several variants and per-metre prices are not listed yet),
+ * and a handle no category owns (that URL is the category page). Availability is the page's:
+ * in or low stock is in stock, out is out of stock.
+ */
+export function feedItem(
+  p: ProductDetailRecord,
+  {
+    origin,
+    categories,
+    categoryHandles,
+  }: {
+    origin: string;
+    categories: ReadonlyMap<string, CategoryRecord>;
+    categoryHandles: ReadonlySet<string>;
+  },
+): FeedItem | null {
+  const d = toProductDetail(p, "en");
+  if (
+    d.noindex ||
+    d.price === null ||
+    !d.images.length ||
+    !d.description ||
+    d.stock === null ||
+    d.variants.length ||
+    d.perMetre ||
+    categoryHandles.has(p.handle)
+  ) {
+    return null;
+  }
+  const abs = (src: string) => (/^https?:\/\//.test(src) ? src : origin + src);
+  const [image, ...more] = d.images.map(abs);
+  const gtin = p.metadata?.gtin;
+  const mpn = d.mpn ?? d.model;
+  const cat = productCategory(p, categories);
+  const google = googleCategory(cat?.own) ?? googleCategory(cat?.parent);
+  return {
+    id: p.id,
+    title: cut(clean(d.title), TITLE_MAX),
+    description: cut(clean(d.description), DESCRIPTION_MAX),
+    link: localeUrl(d.path, "en", origin),
+    imageLink: image!,
+    additionalImageLinks: more.slice(0, EXTRA_IMAGES_MAX),
+    price: d.compareAt ?? d.price,
+    ...(d.compareAt ? { salePrice: d.price } : {}),
+    inStock: d.stock !== "out_of_stock",
+    ...(d.brand ? { brand: clean(d.brand.name) } : {}),
+    ...(typeof gtin === "string" && GTIN.test(gtin.trim()) ? { gtin: gtin.trim() } : {}),
+    ...(mpn ? { mpn: clean(mpn) } : {}),
+    ...(google ? { googleCategory: google } : {}),
+    ...(cat
+      ? {
+          productType: [cat.parent?.name, cat.own.name]
+            .filter(Boolean)
+            .map((n) => clean(n!))
+            .join(" > "),
+        }
+      : {}),
+    specs: Object.entries(d.keySpecs).map(([k, v]) => [clean(k), clean(v)]),
+  };
+}
+
+const money = (n: number) => `${n.toFixed(2)} BDT`;
+
+const escapeXml = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot", "'": "apos" }[c]};`,
+  );
+const g = (name: string, value: string) => `<g:${name}>${escapeXml(value)}</g:${name}>`;
+
+/** Google Merchant Center product feed: RSS 2.0 with the g: namespace. */
+export function googleFeedXml(
+  items: readonly FeedItem[],
+  channel: { title: string; link: string },
+): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">',
+    "<channel>",
+    `<title>${escapeXml(channel.title)}</title>`,
+    `<link>${escapeXml(channel.link)}</link>`,
+    `<description>${escapeXml(channel.title)} products</description>`,
+    ...items.map((i) =>
+      [
+        "<item>",
+        g("id", i.id),
+        g("title", i.title),
+        g("description", i.description),
+        g("link", i.link),
+        g("image_link", i.imageLink),
+        ...i.additionalImageLinks.map((u) => g("additional_image_link", u)),
+        g("availability", i.inStock ? "in_stock" : "out_of_stock"),
+        g("price", money(i.price)),
+        ...(i.salePrice !== undefined ? [g("sale_price", money(i.salePrice))] : []),
+        g("condition", "new"),
+        ...(i.brand ? [g("brand", i.brand)] : []),
+        ...(i.gtin ? [g("gtin", i.gtin)] : []),
+        ...(i.mpn ? [g("mpn", i.mpn)] : []),
+        // Without a GTIN or MPN the product has no manufacturer code to match on.
+        ...(!i.gtin && !i.mpn ? [g("identifier_exists", "no")] : []),
+        ...(i.googleCategory ? [g("google_product_category", i.googleCategory)] : []),
+        ...(i.productType ? [g("product_type", i.productType)] : []),
+        ...i.specs.map(
+          ([name, value]) =>
+            `<g:product_detail>${g("section_name", "Key specs")}${g("attribute_name", name)}${g("attribute_value", value)}</g:product_detail>`,
+        ),
+        "</item>",
+      ].join(""),
+    ),
+    "</channel>",
+    "</rss>",
+  ].join("\n");
+}
+
+export const META_COLUMNS = [
+  "id",
+  "title",
+  "description",
+  "availability",
+  "condition",
+  "price",
+  "sale_price",
+  "link",
+  "image_link",
+  "additional_image_link",
+  "brand",
+  "gtin",
+  "mpn",
+  "google_product_category",
+  "product_type",
+] as const;
+
+// A cell starting with = + - @ would run as a formula when the file is opened in a spreadsheet.
+const csvCell = (raw: string) => {
+  const s = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+/** Meta (Facebook and Instagram) catalogue data feed: CSV with Meta's column names. */
+export function metaFeedCsv(items: readonly FeedItem[]): string {
+  const rows = items.map((i) => {
+    const row: Record<(typeof META_COLUMNS)[number], string> = {
+      id: i.id,
+      title: i.title,
+      description: i.description,
+      availability: i.inStock ? "in stock" : "out of stock",
+      condition: "new",
+      price: money(i.price),
+      sale_price: i.salePrice !== undefined ? money(i.salePrice) : "",
+      link: i.link,
+      image_link: i.imageLink,
+      // Meta separates the links with commas, so a link containing one cannot be listed.
+      additional_image_link: i.additionalImageLinks.filter((u) => !u.includes(",")).join(","),
+      brand: i.brand ?? "",
+      gtin: i.gtin ?? "",
+      mpn: i.mpn ?? "",
+      google_product_category: i.googleCategory ?? "",
+      product_type: i.productType ?? "",
+    };
+    return META_COLUMNS.map((c) => csvCell(row[c])).join(",");
+  });
+  return [META_COLUMNS.join(","), ...rows].join("\r\n") + "\r\n";
+}

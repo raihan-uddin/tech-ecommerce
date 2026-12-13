@@ -1,10 +1,12 @@
 import "server-only";
 import type { HttpTypes } from "@medusajs/types";
+import { unstable_cache } from "next/cache";
 import type { ProductDetailRecord } from "../catalog/product-detail.ts";
 import { toCardProduct, type ProductRecord } from "../catalog/products.ts";
-import type { SitemapProduct } from "../sitemap.ts";
+import { slimFeedProduct } from "../feeds.ts";
+import { slimSitemapProduct, type SitemapProduct } from "../sitemap.ts";
 import { getRegion } from "./regions.ts";
-import { storeGet } from "./store.ts";
+import { SAFETY_REVALIDATE_SECONDS, storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
 
 // Variants with their region price; product text stays English at launch (HANDOFF §2).
@@ -233,54 +235,116 @@ export async function listCategoryProducts(
 const SITEMAP_PAGE = 200;
 
 /**
- * Every published product's handle, last change, photo and metadata (the noindex rule) and
- * categories and brand (which categories and brands have products), for the sitemaps: pages of 200, no prices
- * (~1,200 products = 6 cached requests). Categories must be `*categories` (#735).
+ * The product index read. Medusa 2.23.1 cannot narrow it: `categories.id`, `+categories.id` and
+ * `metadata.<key>` are silently dropped (#735), so it takes whole categories and metadata and the
+ * result is slimmed here (`slimSitemapProduct`).
  */
-export async function listProductsForSitemap(): Promise<SitemapProduct[]> {
-  const out: SitemapProduct[] = [];
-  for (let offset = 0; ; offset += SITEMAP_PAGE) {
-    const res = await storeGet<{ products: SitemapProduct[]; count: number }>("/store/products", {
-      query: {
-        fields: "handle,updated_at,thumbnail,metadata,*categories,+brand.handle",
-        limit: SITEMAP_PAGE,
-        offset,
-      },
-      tags: [tags.listing],
-    });
-    const page = res?.products ?? [];
-    out.push(...page);
-    if (!page.length || out.length >= (res?.count ?? 0)) return out;
-  }
-}
+export const SITEMAP_FIELDS = "handle,updated_at,thumbnail,metadata,*categories,+brand.handle";
+
+/**
+ * Every published product's handle, last change, photo and noindex metadata, categories and
+ * brand (which categories and brands have products), for the sitemaps, mega menu, home and brand
+ * pages: pages of 200, no prices. Categories must be `*categories` (#735).
+ *
+ * The raw pages are too big for Next's data cache (over 2 MB each, issue 1098), so they are read
+ * uncached and only the slimmed list is cached, under the catalog tag (served stale while it refreshes).
+ */
+export const listProductsForSitemap = unstable_cache(
+  async (): Promise<SitemapProduct[]> => {
+    const out: SitemapProduct[] = [];
+    for (let offset = 0; ; offset += SITEMAP_PAGE) {
+      const res = await storeGet<{ products: SitemapProduct[]; count: number }>("/store/products", {
+        query: {
+          fields: "handle,updated_at,thumbnail,metadata,*categories,+brand.handle",
+          limit: SITEMAP_PAGE,
+          offset,
+        },
+        noStore: true,
+      });
+      const page = res?.products ?? [];
+      out.push(...page.map(slimSitemapProduct));
+      if (!page.length || out.length >= (res?.count ?? 0)) return out;
+    }
+  },
+  ["sitemap-products"],
+  { tags: [tags.catalog], revalidate: SAFETY_REVALIDATE_SECONDS },
+);
 
 /**
  * The category ids of every published product that shows a price (`toCardProduct`: priced and
  * not call for price), for the price-list sitemap: a category has a price list only when one of
- * its products does. Pages of 200, cached like listings.
+ * its products does. Pages of 200 read uncached (over 2 MB each, like the list above); only the
+ * ids are cached.
  */
-export async function listPricedCategoryIds(): Promise<string[]> {
-  const region = await getRegion();
-  const out: string[] = [];
-  for (let offset = 0, seen = 0; ; offset += SITEMAP_PAGE) {
-    const res = await storeGet<{
-      products: (ProductRecord & { categories?: { id: string }[] | null })[];
-      count: number;
-    }>("/store/products", {
-      query: {
-        fields: `${PRODUCT_FIELDS},*categories`,
-        region_id: region.id,
-        limit: SITEMAP_PAGE,
-        offset,
-      },
-      tags: [tags.listing],
-    });
-    const page = res?.products ?? [];
-    seen += page.length;
-    for (const p of page) {
-      if (toCardProduct(p).price !== null) out.push(...(p.categories ?? []).map((c) => c.id));
+export const listPricedCategoryIds = unstable_cache(
+  async (): Promise<string[]> => {
+    const region = await getRegion();
+    const out: string[] = [];
+    for (let offset = 0, seen = 0; ; offset += SITEMAP_PAGE) {
+      const res = await storeGet<{
+        products: (ProductRecord & { categories?: { id: string }[] | null })[];
+        count: number;
+      }>("/store/products", {
+        query: {
+          fields: `${PRODUCT_FIELDS},*categories`,
+          region_id: region.id,
+          limit: SITEMAP_PAGE,
+          offset,
+        },
+        noStore: true,
+      });
+      const page = res?.products ?? [];
+      seen += page.length;
+      for (const p of page) {
+        if (toCardProduct(p).price !== null) out.push(...(p.categories ?? []).map((c) => c.id));
+      }
+      if (!page.length || seen >= (res?.count ?? 0)) return out;
     }
-    if (!page.length || seen >= (res?.count ?? 0)) return out;
+  },
+  ["priced-category-ids"],
+  { tags: [tags.catalog], revalidate: SAFETY_REVALIDATE_SECONDS },
+);
+
+// Product feeds (issue 504): the product page's fields minus typed specs and option labels.
+const FEED_FIELDS = [
+  PRODUCT_FIELDS,
+  "description,*images,*categories",
+  "+brand.name,+brand.handle",
+].join(",");
+
+/**
+ * One page of the feed read, slimmed (`slimFeedProduct`). Raw pages are over Next's 2 MB data-cache
+ * limit (whole category records), so they are read uncached and only the slim page is cached, one
+ * entry per page, under `listing`: a price or stock change refreshes the feeds at once.
+ */
+const feedPage = unstable_cache(
+  async (regionId: string, offset: number) => {
+    const res = await storeGet<{ products: ProductDetailRecord[]; count: number }>(
+      "/store/products",
+      {
+        query: { fields: FEED_FIELDS, region_id: regionId, limit: SITEMAP_PAGE, offset },
+        noStore: true,
+      },
+    );
+    return { products: (res?.products ?? []).map(slimFeedProduct), count: res?.count ?? 0 };
+  },
+  ["feed-products"],
+  { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
+);
+
+/**
+ * Every published product with the fields a product feed needs (lib/feeds.ts), in the BDT region:
+ * pages of 200, cached like listings so a price or stock change refreshes the feeds too. A failed
+ * read throws (never cached), so the feed route answers 503 instead of an empty feed.
+ */
+export async function listProductsForFeed(): Promise<ProductDetailRecord[]> {
+  const region = await getRegion();
+  const out: ProductDetailRecord[] = [];
+  for (let offset = 0, seen = 0; ; offset += SITEMAP_PAGE) {
+    const { products, count } = await feedPage(region.id, offset);
+    seen += products.length;
+    out.push(...products);
+    if (!products.length || seen >= count) return out;
   }
 }
 

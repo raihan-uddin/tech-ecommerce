@@ -3,8 +3,10 @@ import {
   matchesSearch,
   OVERVIEW_TABS,
   overviewRow,
+  queryOverview,
   tabCounts,
   type OverviewProduct,
+  type OverviewTab,
 } from "../products-overview";
 
 const product = (over: Partial<OverviewProduct> = {}): OverviewProduct => ({
@@ -108,5 +110,69 @@ describe("products overview tabs and search", () => {
     expect(rows.filter((r) => matchesSearch(r, "")).length).toBe(3);
     const found = rows.filter((r) => matchesSearch(r, "mp"));
     expect(tabCounts(found, ["all", "draft", "noindex"])).toEqual({ all: 2, draft: 1, noindex: 0 });
+  });
+});
+
+describe("products overview query: combined filters and paging", () => {
+  const N = 1200;
+  const all = Array.from({ length: N }, (_, i) =>
+    overviewRow(
+      product({
+        id: `p${i}`,
+        title: `Item ${String(i).padStart(4, "0")}`,
+        handle: `item-${i}`,
+        status: i % 2 ? "draft" : "published",
+        description: i % 3 ? "ok" : "",
+        variants: [{ sku: `SKU-${i}` }],
+      }),
+      { stock_state: i % 5 === 0 ? "out" : "in" },
+    ),
+  );
+  const tabs = OVERVIEW_TABS;
+  const base = { q: "", also: [] as OverviewTab[], limit: 50, offset: 0, tabs };
+
+  it("counts match a plain filter of the rows, and paging slices the matches", () => {
+    const r = queryOverview(all, { ...base, tab: "draft", offset: 50 });
+    expect(r.count).toBe(600);
+    expect(r.counts.draft).toBe(600);
+    expect(r.products).toHaveLength(50);
+    expect(r.products[0].id).toBe("p101");
+  });
+
+  it("extra filters must all hold and narrow every tab count", () => {
+    const r = queryOverview(all, {
+      ...base,
+      tab: "draft",
+      also: ["missing_content", "out_of_stock"],
+    });
+    const expected = all.filter(
+      (x) => x.status === "draft" && x.missing_content && x.stock_state === "out",
+    );
+    expect(r.count).toBe(expected.length);
+    expect(r.count).toBeGreaterThan(0);
+    expect(r.counts.all).toBe(
+      all.filter((x) => x.missing_content && x.stock_state === "out").length,
+    );
+  });
+
+  it("search, tab and extra filters work together", () => {
+    const r = queryOverview(all, {
+      ...base,
+      tab: "published",
+      also: ["missing_content"],
+      q: "sku-12",
+    });
+    const expected = all.filter(
+      (x) =>
+        x.status === "published" && x.missing_content && x.skus[0].toLowerCase().includes("sku-12"),
+    );
+    expect(r.products.map((x) => x.id)).toEqual(expected.slice(0, 50).map((x) => x.id));
+    expect(r.count).toBe(expected.length);
+  });
+
+  it("answers 1,200 rows well inside a second", () => {
+    const t0 = performance.now();
+    queryOverview(all, { ...base, tab: "published", also: ["missing_content"], q: "item" });
+    expect(performance.now() - t0).toBeLessThan(200);
   });
 });

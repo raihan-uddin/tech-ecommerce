@@ -9,7 +9,7 @@ Design tokens generated from the Figma variables (file `XlHxTqtXj2tf95Hhx6WPWV`,
 @import "tailwindcss";
 @import "@technova/tokens/tailwind.css"; /* Tailwind v4 theme: token utilities only */
 @import "@technova/tokens/base.css"; /* fonts, radius, shadows, type scale, Bangla line heights */
-@import "@technova/tokens/fonts.css"; /* self-hosted Inter + Hind Siliguri */
+@import "@technova/tokens/fonts.css"; /* self-hosted Inter + Hind Siliguri + the theme display fonts */
 ```
 
 Load **one** theme file for the client, `@technova/tokens/themes/<theme id>.css` (ids are in `clients/<id>/theme.json`), and set the attributes on `<html>`:
@@ -60,4 +60,6 @@ What a shop may switch in admin is only what is designed in Figma:
 | Dark mode for shoppers | off (default) · on                                             | `data-appearance="system"`; a shopper's choice sets `light` / `dark`                        |
 | Home hero              | A slider (default) · B photo and search · C story              | only the published version is rendered; hero A's slide tabs are a client chunk of their own |
 
-A new palette is a new Figma mode plus an entry in the client's `theme.json`; the build fails if it breaks a WCAG AA text pair, so it cannot reach the admin list. Card corners, card style and heading font are not switches: Figma has one card and no heading font other than Inter. `--tn-radius-card`, `--tn-shadow-card` and `--tn-font-display` are the tokens such a switch would override once it is designed.
+A new palette is a new Figma mode plus an entry in the client's `theme.json`; the build fails if it breaks a WCAG AA text pair, so it cannot reach the admin list. Card corners and card style are not switches: Figma has one card. `--tn-radius-card` and `--tn-shadow-card` are the tokens such a switch would override once it is designed.
+
+**Display font (#698):** `displayFont` (`"poppins"` or `"montserrat"`, omitted = Inter) on a theme in `clients/<id>/theme.json` sets `--tn-font-display` in that theme's CSS, used through the `font-display` utility. The stack is `"Poppins", "Poppins Fallback", "Inter", "Hind Siliguri", …`, so Bangla and ৳ still render in Hind Siliguri. The Latin-only files (Poppins 600/700 about 8 KB each, Montserrat variable 37 KB) are in `fonts.css`; the browser fetches a face only when text uses it, so an English page is Inter 47 KB + taka + one display font, under the 120 KB budget. `Poppins Fallback` and `Montserrat Fallback` are local Arial scaled with `size-adjust` and the ascent/descent/line-gap overrides computed from `@capsizecss/metrics`, so the swap does not shift the layout. Adding a font: a `DISPLAY_FONTS` entry and its files in `src/fonts.ts`.

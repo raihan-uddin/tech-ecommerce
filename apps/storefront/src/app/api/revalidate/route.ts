@@ -2,7 +2,12 @@ import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { routing } from "../../../i18n/routing.ts";
 import { serverEnv } from "../../../lib/env.ts";
-import { purgeUrls, revalidateBody, verifySignature } from "../../../lib/revalidate.ts";
+import {
+  purgeUrls,
+  revalidateBody,
+  tagRevalidations,
+  verifySignature,
+} from "../../../lib/revalidate.ts";
 import { siteUrl } from "../../../lib/site.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -43,7 +48,10 @@ export async function POST(request: Request) {
 
   const { tags, paths } = parsed.data;
   // expire: 0 = never serve the stale price (ADR 0006: a price change must show within 60 s).
-  for (const tag of tags) revalidateTag(tag, { expire: 0 });
+  // "max" = serve stale while refreshing, for the price-free shared catalogue only (#1098).
+  for (const { tag, stale } of tagRevalidations(tags)) {
+    revalidateTag(tag, stale ? "max" : { expire: 0 });
+  }
 
   return NextResponse.json({
     revalidated: tags,

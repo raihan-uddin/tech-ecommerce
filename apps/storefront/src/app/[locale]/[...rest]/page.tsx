@@ -228,12 +228,14 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
           brand: landing.brand.name,
           category: node.name,
           store: site.name,
-          count: formatNumber(total),
+          count: total,
+          n: formatNumber(total),
         })
       : t("metaDescription", {
           category: node.name,
           store: site.name,
-          count: formatNumber(total),
+          count: total,
+          n: formatNumber(total),
         }));
   const origin = siteUrl();
   const path = landing?.path ?? node.path;

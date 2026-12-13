@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../../lib/audit/actor";
 import { validateContent } from "../../../../../lib/page-content";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
+import { indexNowCategory } from "../../../../../lib/storefront-revalidate";
 import { updateCategoryPageContentWorkflow } from "../../../../../workflows/content/update-page-content";
 
 /**
@@ -11,7 +12,7 @@ import { updateCategoryPageContentWorkflow } from "../../../../../workflows/cont
  * English intro; the rest is metadata: `name_bn`, `icon`, `menu_group`, `featured`, `description_bn`, `note`, `note_bn`, `bottom_heading`,
  * `bottom_text`, `faqs`, `seo_title`, `seo_description`, their `_bn` twins and `og_image`.
  * Only the keys sent change; "" or [] clears one. Checked with the storefront's own read rules,
- * audited as `category.content.update`, and the category page's cache is dropped.
+ * audited as `category.content.update`, the category page's cache is dropped and IndexNow told.
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const check = validateContent("category_content", req.body);
@@ -26,5 +27,6 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     ["listing", `category:${result.handle}`],
     req.scope.resolve(ContainerRegistrationKeys.LOGGER),
   );
+  void indexNowCategory(req.scope, req.params.id!);
   res.json({ content: result.content });
 }

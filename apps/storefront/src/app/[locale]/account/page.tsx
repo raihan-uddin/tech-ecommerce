@@ -18,6 +18,9 @@ import { greetingPeriod } from "../../../lib/greeting.ts";
 import { isActive, PROGRESS_STEPS, progressOf } from "../../../lib/orders.ts";
 import { routes } from "../../../lib/routes.ts";
 
+// Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // Account dashboard /account (#220; F-25 252:49777, M10 30:15192, TT-05 259:35151): greeting,
 // stat cards, the newest order still on its way, quick actions; on phones the profile card, the
 // stats and the account menu. Figma's reward points and wishlist cards come with those features
