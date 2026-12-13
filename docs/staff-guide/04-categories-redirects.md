@@ -36,4 +36,6 @@ Where: **Redirects**. Use it when a page address changed and old links (Google, 
 3. The same rule covers the Bangla address (`/bn/...`).
 4. Delete a redirect when it is no longer needed. The old address then shows "page not found".
 
+**A page that is gone for good.** If a product or page was removed and has no replacement, choose **Gone for good (410)** in "What happens" and leave out the new path. Visitors and Google then see "this page has been removed" with a link to the home page, and Google drops the address sooner than with "page not found". If the address is used by a published page again, the "gone" rule is removed by itself.
+
 Many redirects are added for you (for example when a product, brand or page address changes). Look at the list before adding one.

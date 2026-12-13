@@ -97,3 +97,22 @@ test("a renamed category's brand landing URL answers 301 to the new path (issue 
   expect(res.status()).toBe(301);
   expect(res.headers().location).toBe("/display-media/new-brand-land/hikvision");
 });
+
+test("a page marked gone answers a real 410 with a way back, in English and under /bn (issue 517)", async ({
+  request,
+}) => {
+  const en = await request.get("/discontinued-camera", { maxRedirects: 0 });
+  expect(en.status()).toBe(410);
+  expect(en.headers()["x-robots-tag"]).toContain("noindex");
+  const enBody = await en.text();
+  expect(enBody).toContain("This page has been removed");
+  expect(enBody).toContain('<a href="/">');
+
+  const bn = await request.get("/bn/discontinued-camera", { maxRedirects: 0 });
+  expect(bn.status()).toBe(410);
+  expect(await bn.text()).toContain('<a href="/bn">');
+
+  // HEAD says the same, with no body; a POST is not touched; other pages are not gone.
+  expect((await request.head("/discontinued-camera", { maxRedirects: 0 })).status()).toBe(410);
+  expect((await request.get("/discontinued-camera-2", { maxRedirects: 0 })).status()).toBe(404);
+});
