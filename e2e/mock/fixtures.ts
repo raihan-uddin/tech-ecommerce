@@ -394,7 +394,13 @@ export const settings = {
   emails: { support: "support@example.com" },
   domain: "example.com",
   address: {
-    en: { shop: "Shop 1", floor: "1st floor", building: "Sample Tower", city: "Dhaka" },
+    en: {
+      shop: "Shop 1",
+      floor: "1st floor",
+      building: "Sample Tower",
+      city: "Dhaka",
+      postcode: "1207",
+    },
     bn: { shop: "দোকান ১", floor: "১ম তলা", building: "স্যাম্পল টাওয়ার", city: "ঢাকা" },
     country: "BD",
     maps_url: "https://maps.example.com/sample",

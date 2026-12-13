@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OpeningHours } from "../src/lib/data/settings.ts";
-import { openingHoursRows } from "../src/lib/opening-hours.ts";
+import { formatClock, openingHoursRows, rowDays } from "../src/lib/opening-hours.ts";
 
 const open = (day: OpeningHours["day"], o = "10:00", c = "20:00"): OpeningHours => ({
   day,
@@ -58,5 +58,37 @@ describe("openingHoursRows", () => {
       { from: "thu", to: "fri", closed: true },
     ]);
     expect(openingHoursRows([])).toEqual([]);
+  });
+});
+
+describe("showroom hours text", () => {
+  const week = (["sat", "sun", "mon", "tue", "wed", "thu", "fri"] as const).map((d) =>
+    open(d, "09:00", "21:00"),
+  );
+
+  it("formats a clock time in 12 hours, EN and bn, with Latin digits", () => {
+    for (const locale of ["en", "bn"] as const) {
+      expect(formatClock("09:00", locale)).toBe("9:00 AM");
+      expect(formatClock("21:00", locale)).toBe("9:00 PM");
+      expect(formatClock("00:30", locale)).toBe("12:30 AM");
+      expect(formatClock("12:00", locale)).toBe("12:00 PM");
+    }
+    expect(formatClock("soon", "en")).toBe("soon");
+  });
+
+  it("a week with the same hours is one row of seven days", () => {
+    const rows = openingHoursRows(week);
+    expect(rows).toHaveLength(1);
+    expect(rowDays(rows[0]!)).toBe(7);
+  });
+
+  it("one closed day splits off its own row; the rest stay joined", () => {
+    const rows = openingHoursRows(
+      week.map((h) => (h.day === "fri" ? { day: "fri" as const, closed: true } : h)),
+    );
+    expect(rows.map((r) => [r.from, r.to, rowDays(r)])).toEqual([
+      ["sat", "thu", 6],
+      ["fri", "fri", 1],
+    ]);
   });
 });

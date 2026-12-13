@@ -193,23 +193,12 @@ export function categoryProductCounts(
 export const STRIP_TILES = 12;
 
 /**
- * Home category strip tiles: the categories flagged `featured` in admin (leaf or top level),
- * else the top level; then, while there is room, the sub-categories with the most products
- * (issue 963: Figma's strip mixes both levels, and a short row is mostly empty space).
+ * Home category strip tiles: the top-level categories only, in rank order (the tree is already
+ * sorted), at most STRIP_TILES. A sub-category never appears here, so one product family is not
+ * shown three times (owner, 13 Dec).
  */
-export function stripTiles(
-  tree: readonly CategoryNode[],
-  counts: ReadonlyMap<string, number>,
-): CategoryNode[] {
-  const flagged = tree.flatMap((c) => [c, ...c.children]).filter((c) => c.featured);
-  const first = (flagged.length ? flagged : [...tree]).slice(0, STRIP_TILES);
-  const count = (c: CategoryNode) => counts.get(c.id) ?? 0;
-  const more = tree
-    .flatMap((c) => c.children)
-    .filter((c) => count(c) > 0 && !first.includes(c))
-    // Most products first; the menu order breaks a tie (sort is stable).
-    .sort((a, b) => count(b) - count(a));
-  return [...first, ...more.slice(0, STRIP_TILES - first.length)];
+export function stripTiles(tree: readonly CategoryNode[]): CategoryNode[] {
+  return tree.slice(0, STRIP_TILES);
 }
 
 /** Locale-aware href for a locale-free path ("/cctv-camera" → "/bn/cctv-camera"). */

@@ -43,3 +43,28 @@ export function openingHoursRows(hours: readonly OpeningHours[]): OpeningHoursRo
   });
   return rows;
 }
+
+/** How many days a row covers (a run in week order; 7 = every day). */
+export function rowDays(row: Pick<OpeningHoursRow, "from" | "to">): number {
+  return WEEK.indexOf(row.to) - WEEK.indexOf(row.from) + 1;
+}
+
+const clockFormats: Record<"en" | "bn", Intl.DateTimeFormat> = {
+  en: new Intl.DateTimeFormat("en-BD", clockOptions()),
+  // Bangla wording, Latin digits (owner decision, HANDOFF §2).
+  bn: new Intl.DateTimeFormat("bn-BD-u-nu-latn", clockOptions()),
+};
+
+function clockOptions(): Intl.DateTimeFormatOptions {
+  return { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "UTC" };
+}
+
+/** "20:00" -> "8:00 PM". The stored text comes back unchanged when it is not a clock time. */
+export function formatClock(value: string, locale: "en" | "bn"): string {
+  const m = /^(\d{2}):(\d{2})/.exec(value);
+  if (!m) return value;
+  const h = Number(m[1]) % 24;
+  const min = Number(m[2]);
+  if (min > 59) return value;
+  return clockFormats[locale].format(new Date(Date.UTC(2000, 0, 1, h, min)));
+}

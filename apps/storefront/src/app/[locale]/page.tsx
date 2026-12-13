@@ -21,7 +21,6 @@ import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import {
   buildCategoryTree,
-  categoryProductCounts,
   descendantIds,
   href,
   stripTiles,
@@ -143,11 +142,11 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
 }
 
 /** Newest products of the first categories of the strip, for the category tabs (issue 143, 881). */
-async function categoryRows(categories: CategoryRecord[], counts: ReadonlyMap<string, number>) {
+async function categoryRows(categories: CategoryRecord[]) {
   // Only CATEGORY_TABS tiles become tabs, so tiles are fetched that many at a time, in strip
   // order, until that many rows have a card to show (issue 974). A tile whose products are all
   // noindex (no photo yet) is skipped as before and the next tile fills its place.
-  const tops = stripTiles(buildCategoryTree(categories, routing.defaultLocale), counts);
+  const tops = stripTiles(buildCategoryTree(categories, routing.defaultLocale));
   const rows: { id: string; products: Awaited<ReturnType<typeof listProducts>>["products"] }[] = [];
   let shown = 0;
   for (let i = 0; i < tops.length && shown < CATEGORY_TABS;) {
@@ -184,15 +183,12 @@ const TILE_SCAN = 24;
  */
 async function categoryPicks(
   categories: CategoryRecord[],
-  counts: ReadonlyMap<string, number>,
   home: HomeBanners,
 ): Promise<Map<string, HeroPick>> {
   const hero = new Set([...home.heroSlides, ...home.heroBanners].map((h) => h.category));
   // Category strip tiles (issue 880) and promo banners (issue 882) show a product photo.
   const strip = new Set([
-    ...stripTiles(buildCategoryTree(categories, routing.defaultLocale), counts).map(
-      (c) => c.handle,
-    ),
+    ...stripTiles(buildCategoryTree(categories, routing.defaultLocale)).map((c) => c.handle),
     ...home.promoBanners.map((b) => b.category),
     ...site.shopByNeed.map((n) => n.category),
   ]);
@@ -266,23 +262,18 @@ type HomeBanners = ReturnType<typeof homeBanners>;
 
 async function load(home: HomeBanners) {
   try {
-    // Every product's categories (the sitemaps' cached read): which sub-categories fill the strip
-    // and which brands have published products for Top Brands.
+    // Every product's categories (the sitemaps' cached read): which brands have published products for Top Brands.
     const [categories, products, all, brands] = await Promise.all([
       listCategories(),
       featuredCandidates(),
       listProductsForSitemap(),
       loadBrandsSafe(),
     ]);
-    const counts = categoryProductCounts(
-      categories,
-      all.map((p) => (p.categories ?? []).map((c) => c.id)),
-    );
     const [rows, hero] = await Promise.all([
-      categoryRows(categories, counts),
-      categoryPicks(categories, counts, home),
+      categoryRows(categories),
+      categoryPicks(categories, home),
     ]);
-    return { categories, products, rows, hero, counts, topBrands: topBrandsForHome(brands, all) };
+    return { categories, products, rows, hero, topBrands: topBrandsForHome(brands, all) };
   } catch (err) {
     return uncached(err);
   }
@@ -591,7 +582,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
 
       <CategoryStrip
         title={t("categories")}
-        categories={stripTiles(tree, data?.counts ?? new Map()).map((c) => ({
+        categories={stripTiles(tree).map((c) => ({
           id: c.id,
           name: c.name,
           href: href(c.path, locale),
@@ -655,8 +646,13 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           hoursTitle: t("showroomHours"),
           closed: tFooter("closed"),
           talkTitle: t("showroomTalk"),
-          callPhone: (phone) => t("showroomCall", { phone }),
+          callNow: t("showroomCallNow"),
           whatsappCta: t("showroomWhatsapp"),
+          postcode: t("showroomPostcode"),
+          mapPreview: t("showroomMap"),
+          everyDay: t("showroomEveryDay"),
+          openNow: t("showroomOpenNow"),
+          closedNow: t("showroomClosedNow"),
           day: (d: Weekday) => tDays(d),
         }}
       />
