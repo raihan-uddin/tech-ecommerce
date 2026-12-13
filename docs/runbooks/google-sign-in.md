@@ -7,10 +7,12 @@ Shoppers can sign in or create an account with their Google account, next to the
 ## How it works (one paragraph)
 The button goes to `https://<DOMAIN>/account/google`. The shop's server asks the backend for Google's sign-in page and sends the shopper there. Google sends the shopper back to **`https://<DOMAIN>/account/google/callback`**. The server checks the one-time code with Google, then:
 - the Google account was used here before: signs in to that account;
-- a customer account with the **same email** exists: the Google sign-in is added to it (no second account);
+- a customer account with the **same email** exists: **refused** (no sign-in, no second account). The page says: "An account with this email already exists — sign in with your mobile number and password, then connect Google from your Profile." Account emails are typed in by shoppers and never checked, so joining by email could hand someone else's Google sign-ins to whoever registered that email first;
 - otherwise: a new account is made with the name and email from Google. It has no mobile number yet, so the shopper is asked to add one (one account per number, as always).
 
-Only a Google account whose email Google has **verified** is accepted. Google's tokens are never stored. The audit log records `customer.google_linked` and `customer.google_created` (no email or token in the log).
+Only a Google account whose email Google has **verified** is accepted. Google's tokens are never stored. The audit log records `customer.google_created`, `customer.google_connected` and `customer.google_disconnected` (no email or token in the log).
+
+**Profile → Security → Google:** a signed-in customer can **Connect Google** (Google's page opens; the Google account is then joined to this customer, unless it already belongs to another customer here or this customer already has one) and **Disconnect** it, as long as the account keeps another way to sign in (the mobile number and password). An account made with Google has no password, so Google cannot be disconnected from it.
 
 ## Make the Google OAuth client (owner, about 15 minutes)
 Use the shop's own Google account (the one that owns Search Console is easiest). Menu names in Google Cloud change; pick the closest one.
@@ -45,9 +47,9 @@ Use the shop's own Google account (the one that owns Search Console is easiest).
 - Open `https://<DOMAIN>/account/login` in a private window: "Continue with Google" is under the form.
 - Sign in with a Google account that has no account here: you land on **Profile** with "Add your mobile number". Add one and save; you go on to the page you came from.
 - Sign out. Sign in with Google again: the same account, no mobile question.
-- A Google account whose email matches an existing customer: you are signed in to that customer's account (check the orders list).
 - Profile → Security says "You sign in with Google" (an account made with Google has no password).
-- Admin → Settings → Audit log: `customer.google_created` / `customer.google_linked` rows.
+- A Google account whose email is already on a customer: the sign-in page shows the "sign in, then connect Google from your Profile" message. Sign in with the mobile number, Profile → Connect Google: connected; sign out and Google now signs in to that account.
+- Admin → Settings → Audit log: `customer.google_created` / `customer.google_connected` / `customer.google_disconnected` rows.
 
 ## Troubleshooting
 | What the shopper sees | Cause | Fix |

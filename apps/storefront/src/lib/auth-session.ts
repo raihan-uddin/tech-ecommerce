@@ -19,11 +19,14 @@ export class BackendError extends Error {
   readonly minutes: number;
   /** The answer's error `type` (e.g. `turnstile_failed`), when it had one. */
   readonly type?: string;
-  constructor(status: number, minutes: number, type?: string) {
+  /** The answer's error `code` (e.g. `email_in_use`), when it had one. */
+  readonly code?: string;
+  constructor(status: number, minutes: number, type?: string, code?: string) {
     super(`backend answered ${status}`);
     this.status = status;
     this.minutes = minutes;
     this.type = type;
+    this.code = code;
   }
 }
 
@@ -35,10 +38,11 @@ export async function post<T>(
   path: string,
   body: object,
   headers: Record<string, string>,
+  method: "POST" | "DELETE" = "POST",
 ): Promise<T> {
   const env = serverEnv();
   const res = await fetch(`${env.MEDUSA_BACKEND_URL.replace(/\/$/, "")}${path}`, {
-    method: "POST",
+    method,
     cache: "no-store",
     headers: {
       "content-type": "application/json",
@@ -50,11 +54,16 @@ export async function post<T>(
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    const type =
-      res.status === 403
-        ? ((await res.json().catch(() => ({}))) as { type?: string }).type
-        : undefined;
-    throw new BackendError(res.status, waitMinutes(res.headers.get("retry-after")), type);
+    const err =
+      res.status === 403 || res.status === 409
+        ? ((await res.json().catch(() => ({}))) as { type?: string; code?: string })
+        : {};
+    throw new BackendError(
+      res.status,
+      waitMinutes(res.headers.get("retry-after")),
+      err.type,
+      err.code,
+    );
   }
   // Not every answer is JSON: reset-password answers 201 with the text "Created".
   const json = res.headers.get("content-type")?.includes("application/json");

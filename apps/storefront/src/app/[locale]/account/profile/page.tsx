@@ -4,7 +4,10 @@ import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { PasswordLinkForm, ProfileForm } from "../../../../components/account/ProfileForms.tsx";
-import { requireCustomer } from "../../../../lib/account.ts";
+import { Alert, Button, ButtonLink } from "@technova/ui";
+import { loginMethods, requireCustomer } from "../../../../lib/account.ts";
+import { disconnectGoogle } from "../../../../lib/actions/account.ts";
+import { googleSignInOn } from "../../../../lib/google-sign-in.ts";
 import { safeNext, withQuery } from "../../../../lib/auth.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { routes } from "../../../../lib/routes.ts";
@@ -17,8 +20,9 @@ export const dynamic = "force-dynamic";
 // an account made with Google (#920) adds its number here (`?add=phone` right after sign-up);
 // the email is read-only too (the Store API has no way for a customer to change it); the password
 // is changed through the emailed single-use link. The store customer has no password-changed
-// time, so the row does not show one. Photo, date of birth, two-step verification, connected
-// accounts, sessions, preferences and delete account are not available at launch.
+// time, so the row does not show one. Google can be connected or disconnected here (#920: a
+// Google sign-in never joins an existing account by email). Photo, date of birth, two-step
+// verification, sessions, preferences and delete account are not available at launch.
 
 type Props = PageProps<"/[locale]/account/profile">;
 
@@ -41,6 +45,20 @@ export default async function ProfilePage({ params, searchParams }: Props) {
     getMessages({ locale }),
   ]);
   const email = customer.email ?? "";
+  const logins = await loginMethods();
+  // No password on the account (made with Google, #920): no reset link to offer.
+  const noPassword = logins ? !logins.password : customer.metadata?.signed_up_with === "google";
+  const showGoogle = googleSignInOn() || logins?.google === true;
+  const googleMessages: Record<string, [string, "success" | "error" | "info"]> = {
+    connected: [t("googleConnectedDone"), "success"],
+    disconnected: [t("googleDisconnectedDone"), "success"],
+    linked_elsewhere: [t("googleLinkedElsewhere"), "error"],
+    already_connected: [t("googleAlreadyConnected"), "error"],
+    last_login: [t("googleLastLogin"), "error"],
+    cancelled: [t("googleConnectCancelled"), "info"],
+    failed: [t("googleConnectFailed"), "error"],
+  };
+  const notice = typeof sp.google === "string" ? googleMessages[sp.google] : undefined;
 
   return (
     <AccountShell locale={locale} customer={customer} active="profile">
@@ -67,7 +85,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
           <h2 id="security" className="text-h3 text-fg-primary">
             {t("security")}
           </h2>
-          {customer.metadata?.signed_up_with === "google" ? (
+          {noPassword ? (
             <div className="flex flex-col gap-1">
               <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
               <p className="text-body text-fg-secondary">{t("passwordGoogle")}</p>
@@ -80,6 +98,40 @@ export default async function ProfilePage({ params, searchParams }: Props) {
               <p className="text-body text-fg-secondary">{t("passwordNoEmail")}</p>
             </div>
           )}
+          {showGoogle ? (
+            <div
+              data-testid="google-row"
+              className="flex items-center justify-between gap-4 border-t border-line-default pt-4"
+            >
+              <div className="flex min-w-0 flex-col gap-1">
+                <h3 className="text-body font-semibold text-fg-primary">Google</h3>
+                <p className="text-body text-fg-secondary">
+                  {logins?.google ? t("googleConnected") : t("googleNotConnected")}
+                </p>
+              </div>
+              {logins?.google ? (
+                <form action={disconnectGoogle}>
+                  <input type="hidden" name="locale" value={locale} />
+                  <Button type="submit" variant="secondary" aria-label={t("disconnectGoogleLabel")}>
+                    {t("disconnect")}
+                  </Button>
+                </form>
+              ) : (
+                <ButtonLink
+                  href={`${href(routes.googleSignIn, locale)}?connect=1&next=${encodeURIComponent(href(routes.accountProfile, locale))}`}
+                  variant="secondary"
+                  className="shrink-0"
+                >
+                  {t("connectGoogle")}
+                </ButtonLink>
+              )}
+            </div>
+          ) : null}
+          {notice ? (
+            <Alert variant={notice[1]} live>
+              {notice[0]}
+            </Alert>
+          ) : null}
         </section>
       </NextIntlClientProvider>
     </AccountShell>

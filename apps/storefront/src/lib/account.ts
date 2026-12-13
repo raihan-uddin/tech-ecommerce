@@ -37,6 +37,19 @@ export const currentCustomer = cache(async (): Promise<HttpTypes.StoreCustomer |
   }
 });
 
+/** How the signed-in customer can sign in (#920): password (mobile number) and Google. */
+export async function loginMethods(): Promise<{ password: boolean; google: boolean } | null> {
+  try {
+    const { logins } = await medusa().client.fetch<{
+      logins: { password: boolean; google: boolean };
+    }>("/store/customers/me/logins", { headers: await backendClientHeaders() });
+    return logins;
+  } catch (err) {
+    if (gone(err)) return null;
+    throw err;
+  }
+}
+
 /** The login page, which sends the shopper back to `path` (locale-free) after signing in. */
 function toLogin(locale: Locale, path: string): never {
   redirect(

@@ -64,6 +64,7 @@ import {
 import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { GoogleCustomerBody } from "./store/customers/google/route";
+import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { rateLimit } from "../lib/rate-limit";
@@ -911,6 +912,29 @@ export default defineMiddlewares({
       middlewares: [
         rateLimit({ name: "google-callback", windowSec: 900, perIp: 30, countStatuses: [401] }),
       ],
+    },
+    // Profile: connect or disconnect Google, and the ways to sign in (#920). Signed-in only.
+    {
+      matcher: "/store/customers/me/google/connect",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit({ name: "google-connect", windowSec: 900, perIp: 30, countStatuses: [401] }),
+        validateAndTransformBody(GoogleConnectBody),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/google",
+      methods: ["DELETE"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit({ name: "google-disconnect", windowSec: 900, perIp: 30 }),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/logins",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
     },
     {
       matcher: "/store/customers/google",

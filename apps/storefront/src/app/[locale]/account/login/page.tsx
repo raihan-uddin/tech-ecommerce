@@ -50,9 +50,11 @@ export default async function LoginPage({ params, searchParams }: Props) {
       ? t("googleCancelled")
       : google === "unverified"
         ? t("googleUnverified")
-        : google === "failed" || google === "off"
-          ? t("googleFailed")
-          : null;
+        : google === "in_use"
+          ? t("googleInUse")
+          : google === "failed" || google === "off"
+            ? t("googleFailed")
+            : null;
   return (
     <AuthShell
       locale={locale}

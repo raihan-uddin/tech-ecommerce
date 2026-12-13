@@ -9,6 +9,7 @@ const setCookies = new Map<string, string>();
 vi.mock("next/headers", () => ({
   headers: async () => incoming.headers,
   cookies: async () => ({
+    has: (name: string) => incoming.cookies.has(name),
     get: (name: string) =>
       incoming.cookies.has(name) ? { name, value: incoming.cookies.get(name) } : undefined,
     set: (name: string, value: string) => setCookies.set(name, value),
@@ -74,6 +75,7 @@ describe("readPending / where to go", () => {
     expect(readPending(JSON.stringify({ state: "s", next: "//evil.test" }))).toEqual({
       state: "s",
       next: "/",
+      mode: "sign-in",
     });
     expect(readPending("not json")).toBeNull();
   });
@@ -90,7 +92,7 @@ describe("readPending / where to go", () => {
 describe("startGoogle", () => {
   it("keeps state and next in an httpOnly cookie and goes to Google", async () => {
     expect(await startGoogle("/bn/cart")).toBe(GOOGLE);
-    expect(JSON.parse(setCookies.get("tn_google")!)).toEqual({ state: STATE, next: "/bn/cart" });
+    expect(JSON.parse(setCookies.get("tn_google")!)).toEqual({ state: STATE, next: "/bn/cart", mode: "sign-in" });
     expect(calls[0]).toMatchObject({ method: "GET", url: "/auth/customer/google" });
     expect(calls[0]!.headers["x-forwarded-for"]).toBe("203.0.113.9");
   });
@@ -157,5 +159,61 @@ describe("finishGoogle", () => {
     answers["/auth/customer/google/callback"] = [401, {}];
     expect(await finishGoogle(callback({ code: "c", state: STATE }))).toMatch(/google=failed/);
     expect(setCookies.has("tn_auth")).toBe(false);
+  });
+});
+
+describe("an email already on an account (issue 920: never linked by email)", () => {
+  it("back to sign-in with the 'sign in, then connect from Profile' message, no session", async () => {
+    incoming.cookies.set("tn_google", pending("/cart"));
+    answers["/store/customers/google"] = [409, { code: "email_in_use" }];
+    expect(await finishGoogle(callback({ code: "c", state: STATE }))).toBe(
+      "/account/login?google=in_use&next=%2Fcart",
+    );
+    expect(setCookies.has("tn_auth")).toBe(false);
+  });
+});
+
+describe("Connect Google from Profile", () => {
+  const connecting = (next = "/account/profile") =>
+    JSON.stringify({ state: STATE, next, mode: "connect" });
+
+  it("needs a signed-in customer", async () => {
+    expect(await startGoogle("/account/profile", "connect")).toBe(
+      "/account/login?google=failed&next=%2Faccount%2Fprofile",
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it("start keeps the connect mode", async () => {
+    incoming.cookies.set("tn_auth", "session-token");
+    expect(await startGoogle("/account/profile", "connect")).toBe(GOOGLE);
+    expect(JSON.parse(setCookies.get("tn_google")!)).toMatchObject({ mode: "connect" });
+  });
+
+  it("finish: the code goes to the connect route with the customer's session; no new session", async () => {
+    incoming.cookies.set("tn_auth", "session-token");
+    incoming.cookies.set("tn_google", connecting());
+    answers["/store/customers/me/google/connect"] = [200, { connected: true }];
+    const to = await finishGoogle(callback({ code: "c", state: STATE }));
+    expect(calls.map((c) => c.url)).toEqual(["/store/customers/me/google/connect"]);
+    expect(calls[0]!.headers.authorization).toBe("Bearer session-token");
+    expect(setCookies.has("tn_auth")).toBe(false);
+    expect(to).toBe("/account/profile?google=connected");
+  });
+
+  it("a Google account that belongs to another customer is refused", async () => {
+    incoming.cookies.set("tn_auth", "session-token");
+    incoming.cookies.set("tn_google", connecting("/bn/account/profile"));
+    answers["/store/customers/me/google/connect"] = [409, { code: "linked_elsewhere" }];
+    expect(await finishGoogle(callback({ code: "c", state: STATE }))).toBe(
+      "/bn/account/profile?google=linked_elsewhere",
+    );
+  });
+
+  it("cancelled at Google goes back to Profile", async () => {
+    incoming.cookies.set("tn_google", connecting());
+    expect(await finishGoogle(callback({ error: "access_denied" }))).toBe(
+      "/account/profile?google=cancelled",
+    );
   });
 });

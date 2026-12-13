@@ -147,3 +147,23 @@ export async function updateProfile(_prev: ProfileState, form: FormData): Promis
   if (phone && form.get("next")) redirect(safeNext(form.get("next")));
   redirect(`${localePath(routes.accountProfile, locale)}?saved=1`);
 }
+
+/**
+ * Profile's "Disconnect Google" (#920). The backend refuses it (409 `last_login`) when Google is
+ * the account's only way to sign in.
+ */
+export async function disconnectGoogle(form: FormData): Promise<void> {
+  const locale = localeOf(form);
+  let outcome = "disconnected";
+  try {
+    await medusa().client.fetch("/store/customers/me/google", {
+      method: "DELETE",
+      headers: await backendClientHeaders(),
+    });
+  } catch (err) {
+    if (status(err) === 401) toLogin(locale, routes.accountProfile);
+    outcome = status(err) === 409 ? "last_login" : status(err) === 404 ? "disconnected" : "failed";
+    if (outcome === "failed") console.error("disconnect google failed", status(err));
+  }
+  redirect(`${localePath(routes.accountProfile, locale)}?google=${outcome}`);
+}
