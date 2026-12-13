@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import type { AuditActor } from "../lib/audit/record";
+import { revalidateAfterImport } from "../lib/import-revalidate";
 import { type ContentKind, validateContent } from "../lib/page-content";
 import { BRAND_MODULE } from "../modules/brand";
 import type BrandModuleService from "../modules/brand/service";
@@ -61,10 +62,14 @@ export default async function importPageContent({ container, args }: ExecArgs) {
   const rows = data.products ?? [];
   const { data: products } = await query.graph({
     entity: "product",
-    fields: ["id", "external_id"],
+    fields: ["id", "external_id", "handle"],
     filters: { external_id: rows.map((r) => String(r.external_id)) },
   });
   const idOf = new Map(products.map((p) => [String(p.external_id), p.id as string]));
+  const handleOf = new Map(products.map((p) => [p.id as string, p.handle as string]));
+  // Pages whose text changed, for the storefront cache drop at the end.
+  const productHandles: string[] = [];
+  const categoryHandles: string[] = [];
 
   for (const row of rows) {
     const id = idOf.get(String(row.external_id));
@@ -96,7 +101,11 @@ export default async function importPageContent({ container, args }: ExecArgs) {
       }
       wrote = true;
     }
-    if (wrote) counts.products++;
+    if (wrote) {
+      counts.products++;
+      const handle = handleOf.get(id);
+      if (handle) productHandles.push(handle);
+    }
   }
 
   const cats = data.categories ?? [];
@@ -124,6 +133,7 @@ export default async function importPageContent({ container, args }: ExecArgs) {
       });
     }
     counts.categories++;
+    categoryHandles.push(row.handle);
   }
 
   const brandRows = data.brands ?? [];
@@ -161,4 +171,12 @@ export default async function importPageContent({ container, args }: ExecArgs) {
   );
   for (const p of problems.slice(0, 50)) logger.info(`  ${p}`);
   if (problems.length > 50) logger.info(`  … and ${problems.length - 50} more`);
+
+  // The workflows do not tell the storefront (the admin routes do): drop its cache once here,
+  // so brand, category and product pages show the new text now (issue 1098).
+  const written = counts.products + counts.categories + counts.brands;
+  if (!dryRun && written > 0) {
+    const ok = await revalidateAfterImport({ productHandles, categoryHandles }, logger);
+    logger.info(`storefront cache refresh: ${ok} call(s) accepted (a failure is warned above)`);
+  }
 }
