@@ -14,6 +14,8 @@ import {
 export interface CompareLabels {
   /** Icon variant: "Compare {title}", filled. A toggle: chosen reads as pressed. */
   toggle: string;
+  /** Icon variant: the short tooltip ("Compare"). */
+  tooltip?: string;
   /** Link variant: its text ("Add to Compare"). */
   text?: string;
   /** "You can compare up to 4 products…". */
@@ -80,12 +82,13 @@ export function CompareButton({
     return (
       <IconButton
         label={labels.toggle}
+        title={labels.tooltip ?? labels.toggle}
         icon={icon}
         pressed={chosen}
         onClick={onClick}
         data-testid="compare-toggle"
         className={cx(
-          "aria-pressed:border-brand-primary aria-pressed:text-brand-primary-text!",
+          "aria-pressed:border-brand-primary aria-pressed:bg-brand-primary aria-pressed:text-brand-on-primary! aria-pressed:hover:bg-brand-primary-dark",
           className,
         )}
       />

@@ -79,7 +79,8 @@ for (const prefix of ["", "/bn"] as const) {
     await expect(faq.getByText(copy.question)).toBeVisible();
     await expect(details.locator("p")).toContainText(copy.answer);
 
-    const pagination = page.getByRole("navigation", { name: copy.pagination });
+    // Load more (with "Showing X of Y") is the visible end of the grid; the page links are hidden.
+    const pagination = page.getByTestId("load-more-showing");
     const [pageBox, bottomBox, priceBox, faqBox] = await Promise.all([
       pagination.boundingBox(),
       bottom.boundingBox(),

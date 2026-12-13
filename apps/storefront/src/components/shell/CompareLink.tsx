@@ -36,6 +36,7 @@ export function CompareLink({
       aria-label={
         count ? t(count === 1 ? "compareCountOne" : "compareCountMany", { n }) : t("compare")
       }
+      title={t("compare")}
       className={cx("relative", className)}
     >
       {icon}

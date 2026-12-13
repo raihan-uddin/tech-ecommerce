@@ -657,6 +657,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
               label={t("loadMore")}
               busyLabel={t("loadMoreBusy")}
               errorLabel={t("loadMoreError")}
+              showingLabel={t("loadMoreShowing")}
               request={{
                 locale,
                 handle: node.handle,
@@ -681,6 +682,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             </p>
           )}
 
+          {/* Load more is the visible control; these links stay for crawlers (?page=N renders on the
+              server) and show only to a keyboard user who tabs into them. */}
           <Pagination
             page={state.page}
             totalPages={listing.totalPages}
@@ -690,7 +693,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             previousLabel={t("previous")}
             nextLabel={t("next")}
             pageLabel={t("page")}
-            className="self-start"
+            className="sr-only focus-within:not-sr-only self-start"
           />
           <CategorySupplement
             bottom={

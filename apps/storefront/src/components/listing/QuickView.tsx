@@ -123,7 +123,7 @@ export function QuickView({
         icon={<IconEye size={16} />}
         aria-label={labels.openFor}
         aria-haspopup="dialog"
-        className="shadow-card"
+        className="bg-surface-card! shadow-card"
         onClick={show}
       >
         {labels.open}

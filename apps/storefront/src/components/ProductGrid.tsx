@@ -160,6 +160,7 @@ function ProductItem({
             comparePrefix={href(routes.compare, locale)}
             labels={{
               toggle: t("compareFor", { title: p.title }),
+              tooltip: t("compareShort"),
               full: compareLabels.full,
               added: compareLabels.added,
               view: compareLabels.view,

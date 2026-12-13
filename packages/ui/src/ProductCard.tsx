@@ -137,7 +137,7 @@ export function ProductCard({
     >
       <div
         className={cx(
-          "relative aspect-149/110 overflow-hidden rounded-lg bg-surface-card md:aspect-101/85 md:rounded-md",
+          "relative aspect-square overflow-hidden rounded-lg bg-surface-card md:rounded-md",
           row &&
             rowClasses(
               "max-md:row-span-3 max-md:self-center lg:row-span-3 lg:aspect-5/4 lg:self-center",
@@ -146,7 +146,10 @@ export function ProductCard({
       >
         {/* Out of stock mutes the photo only: the "no photo" caption must keep its contrast. */}
         <div
-          className={cx("flex size-full items-center justify-center", out && "[&_img]:opacity-55")}
+          className={cx(
+            "flex size-full items-center justify-center p-2",
+            out && "[&_img]:opacity-55",
+          )}
         >
           {isImage(image) ? (
             <img
@@ -169,7 +172,8 @@ export function ProductCard({
           </div>
         ) : null}
         {hoverAction ? (
-          // From lg up with a mouse: appears on hover; with a keyboard: when it takes focus.
+          // Mouse desktops only (never over the photo on touch): appears on card hover or when it
+          // takes keyboard focus; invisible until then.
           <div className="absolute inset-x-0 bottom-2 z-10 hidden justify-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 lg:[@media(hover:hover)]:flex">
             {hoverAction}
           </div>
@@ -295,7 +299,7 @@ export function ProductCardSkeleton({ className }: { className?: string }) {
         className,
       )}
     >
-      <div className={cx(bar, "aspect-149/110 w-full md:aspect-101/85")} />
+      <div className={cx(bar, "aspect-square w-full")} />
       <div className={cx(bar, "h-3 w-full")} />
       <div className={cx(bar, "h-3 w-3/4")} />
       <div className={cx(bar, "h-2.5 w-1/2")} />
