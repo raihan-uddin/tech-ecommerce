@@ -310,6 +310,7 @@ export const ROUTE_TABLE: Rule[] = [
   // 301 redirects (issue 261): a saved rule is live on the shop at once, so writing = publishing.
   { methods: ["GET"], path: "/admin/redirects", need: key("content.view") },
   { methods: ["POST"], path: "/admin/redirects", need: key("content.publish") },
+  { methods: ["POST"], path: "/admin/redirects/import", need: key("content.publish") },
   { methods: ["DELETE"], path: "/admin/redirects/:id", need: key("content.publish") },
   // SEO Center (issue 514): how many pages have their own SEO text (wins over the templates).
   { methods: ["GET"], path: "/admin/seo/overrides", need: key("content.view") },
