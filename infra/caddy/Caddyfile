@@ -184,8 +184,10 @@ http://admin.{$DOMAIN}:8080 {
 	import security_headers "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
 	import cloudflare_access
 	# The admin signs in with /auth/user/emailpass, then POST /auth/session turns the token into its
-	# session cookie (DELETE on sign-out); without it the login form spins and resets.
-	@medusa_admin path /app /app/* /admin/* /auth/user/* /auth/session /auth/token/refresh
+	# session cookie (DELETE on sign-out); without it the login form spins and resets. Medusa 2.23's
+	# admin also calls /auth/mfa/* (two-factor factors and challenges) and /auth/verification/* around
+	# sign-in and sign-out; refusing them leaves 404s in the console and can break sign-out.
+	@medusa_admin path /app /app/* /admin/* /auth/user/* /auth/session /auth/token/refresh /auth/mfa/* /auth/verification/*
 	handle @medusa_admin {
 		import upstream medusa-server:9000
 	}
