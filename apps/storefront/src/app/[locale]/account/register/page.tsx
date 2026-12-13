@@ -9,6 +9,9 @@ import { currentCustomer } from "../../../../lib/account.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { routes } from "../../../../lib/routes.ts";
 
+// Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // Create account /account/register (#214; F-22c 252:48073, M15 135:586). One account per mobile
 // number (#213); social sign-up stays hidden at launch.
 

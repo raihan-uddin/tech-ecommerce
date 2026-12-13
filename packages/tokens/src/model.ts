@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { mix, withAlpha, parseHex, toHex } from "./color.ts";
+import { isDisplayFont, type DisplayFontKey } from "./fonts.ts";
 import { COLOR_TOKENS, type Appearance, type Source } from "./semantic.ts";
 
 const PKG = new URL("../", import.meta.url);
@@ -44,6 +45,8 @@ export interface ThemeDef {
   figmaMode: string;
   /** client theme file it came from, or "template" */
   source: string;
+  /** display font for headings (--tn-font-display); omitted = Inter, the body font */
+  displayFont?: DisplayFontKey;
   overrides?: Partial<Record<Appearance, Record<string, string>>>;
   notes?: string;
 }
@@ -64,7 +67,11 @@ export function loadThemeDefs(): ThemeDef[] {
   const defs: ThemeDef[] = [];
   const read = (file: string, source: string) => {
     const data = JSON.parse(readFileSync(file, "utf8")) as ThemeFile;
-    for (const t of data.themes) defs.push({ ...t, source });
+    for (const t of data.themes) {
+      if (t.displayFont !== undefined && !isDisplayFont(t.displayFont))
+        throw new Error(`theme ${t.id}: unknown displayFont "${t.displayFont}" (${file})`);
+      defs.push({ ...t, source });
+    }
   };
   if (existsSync(PATHS.clients)) {
     for (const dir of readdirSync(PATHS.clients, { withFileTypes: true })

@@ -822,6 +822,24 @@ medusaIntegrationTestRunner({
         expect(await categoryMeta(container)).toEqual(expected);
       });
 
+      it("#504: categories get their Google product category; an admin value is kept", async () => {
+        const container = getContainer();
+        await importCatalogue(container, { categories, products: [] });
+        const products = container.resolve(Modules.PRODUCT);
+        const cats = await products.listProductCategories({});
+        const cctv = cats.find((c) => c.handle === "cctv-camera")!;
+        // Staff chose another category in the admin.
+        await products.updateProductCategories(cctv.id, {
+          metadata: { ...(cctv.metadata ?? {}), google_product_category: "359" },
+        });
+
+        const withGoogle = categories.map((c) => ({ ...c, google_product_category: "362" }));
+        await importCatalogue(container, { categories: withGoogle, products: [] });
+        const meta = await categoryMeta(container);
+        expect(meta["cctv-camera"]).toMatchObject({ google_product_category: "359" });
+        expect(meta["ip-camera"]).toMatchObject({ google_product_category: "362" });
+      });
+
       it("new categories are created with their icon", async () => {
         const container = getContainer();
         await importCatalogue(container, {

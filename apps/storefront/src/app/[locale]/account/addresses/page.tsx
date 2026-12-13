@@ -13,6 +13,9 @@ import { href } from "../../../../lib/catalog/categories.ts";
 import { withQuery } from "../../../../lib/auth.ts";
 import { routes } from "../../../../lib/routes.ts";
 
+// Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // Address book /account/addresses (#222; F-35 252:54902, no mobile frame: one column on phones):
 // saved delivery addresses with label, default, edit, delete and set as default, and the add /
 // edit form (the checkout's BD cascade). `?add=1` and `?edit=<id>` open the form, so the page

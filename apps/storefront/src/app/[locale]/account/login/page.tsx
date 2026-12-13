@@ -12,6 +12,9 @@ import { getBusinessSettings, pickL10n } from "../../../../lib/data/settings.ts"
 import { routes } from "../../../../lib/routes.ts";
 import { site } from "../../../../lib/site.ts";
 
+// Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // Sign in /account/login (#215; F-21c 252:47619, M13 135:508). Phone or email + password.
 // Social, OTP and passkey sign-in stay hidden at launch. `?next=` returns to the page that sent
 // the shopper here; `?phone=` pre-fills the number (from "Sign in instead" on register).

@@ -2,7 +2,7 @@
 title: Contact us
 slug: contact
 locale: en
-status: placeholder
+status: approved
 seo_title: "Contact us"
 seo_description: "Reach {{business.tradingName}} by phone on {{contact.hotline}}, by email, or in person at {{address.full}}."
 ---

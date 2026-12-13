@@ -1,6 +1,14 @@
-import { Input, Label, Text, Textarea } from "@medusajs/ui";
+import { Button, Input, Label, Text, Textarea } from "@medusajs/ui";
 import { useLang, type Text as Pair } from "../lib/i18n";
-import { CONTENT_LIMITS, SEO_SHOWN, type SeoText } from "../lib/content";
+import {
+  blankFaq,
+  CONTENT_LIMITS,
+  emptyFaq,
+  SEO_SHOWN,
+  type Faq,
+  type Pair as LangPair,
+  type SeoText,
+} from "../lib/content";
 import { Help } from "./notices";
 
 /** One labelled text box with a character counter and the server's refusal, if any. */
@@ -136,6 +144,135 @@ export function SeoFields({
         en="Google shows about 60 characters of a title and 155 of a description. The sharing image appears when the page is shared on Facebook or WhatsApp."
         bn="Google টাইটেলের প্রায় ৬০ অক্ষর এবং বিবরণের প্রায় ১৫৫ অক্ষর দেখায়। পেজটি Facebook বা WhatsApp-এ শেয়ার করলে শেয়ার করার ছবিটি দেখা যায়।"
       />
+    </>
+  );
+}
+
+const LANGS = [
+  { lang: "en", name: { en: "English", bn: "ইংরেজি" } },
+  { lang: "bn", name: { en: "Bangla", bn: "বাংলা" } },
+] as const;
+
+/** The heading and text under the products, in each language: category and brand pages. */
+export function BottomTextFields({
+  idPrefix,
+  heading,
+  text,
+  onChange,
+  errors,
+  disabled,
+}: {
+  idPrefix: string;
+  heading: LangPair;
+  text: LangPair;
+  onChange: (patch: { bottom_heading?: LangPair; bottom_text?: LangPair }) => void;
+  errors: Record<string, Pair>;
+  disabled?: boolean;
+}) {
+  return (
+    <>
+      {LANGS.map(({ lang, name }) => (
+        <div key={lang} className="flex flex-col gap-y-3">
+          <TextField
+            id={`${idPrefix}_bottom_heading_${lang}`}
+            label={{ en: `Heading (${name.en})`, bn: `শিরোনাম (${name.bn})` }}
+            value={heading[lang]}
+            max={CONTENT_LIMITS.bottom_heading}
+            lang={lang}
+            disabled={disabled}
+            error={errors[`bottom_heading.${lang}`]}
+            onChange={(v) => onChange({ bottom_heading: { ...heading, [lang]: v } })}
+          />
+          <TextField
+            id={`${idPrefix}_bottom_text_${lang}`}
+            label={{ en: `Text (${name.en})`, bn: `লেখা (${name.bn})` }}
+            value={text[lang]}
+            max={CONTENT_LIMITS.bottom_text}
+            rows={5}
+            lang={lang}
+            disabled={disabled}
+            error={errors[`bottom_text.${lang}`]}
+            onChange={(v) => onChange({ bottom_text: { ...text, [lang]: v } })}
+          />
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Question and answer rows in both languages, with add and remove: category and brand pages. */
+export function FaqFields({
+  idPrefix,
+  faqs,
+  onChange,
+  errors,
+  disabled,
+}: {
+  idPrefix: string;
+  faqs: Faq[];
+  onChange: (faqs: Faq[]) => void;
+  errors: Record<string, Pair>;
+  disabled?: boolean;
+}) {
+  const { t } = useLang();
+  const setFaq = (i: number, part: "q" | "a", lang: keyof LangPair, value: string) =>
+    onChange(faqs.map((f, n) => (n === i ? { ...f, [part]: { ...f[part], [lang]: value } } : f)));
+  // Errors are keyed by the row's place among the rows that are sent (blank rows are left out).
+  const sentIndex = (i: number) => faqs.slice(0, i).filter((f) => !blankFaq(f)).length;
+  return (
+    <>
+      {faqs.map((faq, i) => (
+        <fieldset key={i} className="flex flex-col gap-y-3 rounded-md border p-3">
+          <legend className="px-1">
+            <Text as="span" size="small" weight="plus">
+              {t({ en: `Question ${i + 1}`, bn: `প্রশ্ন ${i + 1}` })}
+            </Text>
+          </legend>
+          {LANGS.map(({ lang, name }) => (
+            <div key={lang} className="flex flex-col gap-y-3">
+              <TextField
+                id={`${idPrefix}_faq_${i}_q_${lang}`}
+                label={{ en: `Question (${name.en})`, bn: `প্রশ্ন (${name.bn})` }}
+                value={faq.q[lang]}
+                max={CONTENT_LIMITS.faq_question}
+                lang={lang}
+                disabled={disabled}
+                error={errors[`faqs.${sentIndex(i)}.q.${lang}`]}
+                onChange={(v) => setFaq(i, "q", lang, v)}
+              />
+              <TextField
+                id={`${idPrefix}_faq_${i}_a_${lang}`}
+                label={{ en: `Answer (${name.en})`, bn: `উত্তর (${name.bn})` }}
+                value={faq.a[lang]}
+                max={CONTENT_LIMITS.faq_answer}
+                rows={3}
+                lang={lang}
+                disabled={disabled}
+                error={errors[`faqs.${sentIndex(i)}.a.${lang}`]}
+                onChange={(v) => setFaq(i, "a", lang, v)}
+              />
+            </div>
+          ))}
+          {!disabled && (
+            <div className="flex justify-end">
+              <Button
+                size="small"
+                variant="transparent"
+                onClick={() => onChange(faqs.filter((_, n) => n !== i))}
+              >
+                {t({ en: `Remove question ${i + 1}`, bn: `প্রশ্ন ${i + 1} মুছুন` })}
+              </Button>
+            </div>
+          )}
+        </fieldset>
+      ))}
+      {!disabled && faqs.length < CONTENT_LIMITS.faqs && (
+        <div>
+          <Button size="small" variant="secondary" onClick={() => onChange([...faqs, emptyFaq()])}>
+            {t({ en: "Add a question", bn: "প্রশ্ন যোগ করুন" })}
+          </Button>
+        </div>
+      )}
     </>
   );
 }

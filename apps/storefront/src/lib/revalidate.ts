@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { localeUrl } from "../i18n/alternates.ts";
+import { tags as cacheTags } from "./data/tags.ts";
 
 // Signed on-demand revalidation (ADR 0006 §1). The caller (Medusa worker) sends:
 //   x-revalidate-timestamp: <unix seconds>
@@ -57,4 +58,15 @@ export function purgeUrls(
     ...paths,
   ];
   return [...new Set(pages)].flatMap((p) => locales.map((l) => localeUrl(p, l, origin)));
+}
+
+/**
+ * How each tag of a signed request is dropped. Everything expires at once (ADR 0006: a price
+ * change must show within 60 s), except the shared catalogue data (`catalog`: no prices), which
+ * `listing` also drops but which is served stale while it refreshes in the background. A render
+ * right after a product edit then fetches only its own data, not the whole catalogue (#1098).
+ */
+export function tagRevalidations(tags: readonly string[]): { tag: string; stale: boolean }[] {
+  const all = tags.includes(cacheTags.listing) ? [...tags, cacheTags.catalog] : tags;
+  return [...new Set(all)].map((tag) => ({ tag, stale: tag === cacheTags.catalog }));
 }

@@ -4,6 +4,7 @@
   "displayName": "Arvex",
   "legalName": "Arvex Technologies",
   "domains": ["arvexit.com"],
+  "monitoring": true,
   "locales": ["en", "bn"],
   "defaultLocale": "en",
   "currency": "BDT",

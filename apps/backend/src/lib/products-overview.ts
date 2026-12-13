@@ -112,6 +112,36 @@ export function tabCounts(rows: OverviewRow[], tabs: readonly OverviewTab[]) {
   return Object.fromEntries(tabs.map((tab) => [tab, rows.filter((r) => inTab(r, tab)).length]));
 }
 
+/** Extra filters that narrow the tab: every one must hold (the tab itself is one of them). */
+export const ALSO_FILTERS = OVERVIEW_TABS.filter((t) => t !== "all");
+
+export type OverviewQuery = {
+  tab: OverviewTab;
+  q: string;
+  /** Narrow the tab further: a row must be in every one of these as well. */
+  also: OverviewTab[];
+  limit: number;
+  offset: number;
+  /** Tabs this role may see (stock tabs only with `stock.view`). */
+  tabs: readonly OverviewTab[];
+};
+
+/**
+ * One page of the overview plus the tab counts, from all rows. The search and the extra
+ * filters narrow every count, so a tab count is what that tab would show right now.
+ */
+export function queryOverview(rows: OverviewRow[], query: OverviewQuery) {
+  const narrowed = rows.filter(
+    (r) => matchesSearch(r, query.q) && query.also.every((f) => inTab(r, f)),
+  );
+  const matching = narrowed.filter((r) => inTab(r, query.tab));
+  return {
+    products: matching.slice(query.offset, query.offset + query.limit),
+    count: matching.length,
+    counts: tabCounts(narrowed, query.tabs),
+  };
+}
+
 /** Every product as an overview row, by name. Stock only when `withStock` (`stock.view`). */
 export async function loadOverview(
   container: MedusaContainer,

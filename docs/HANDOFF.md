@@ -1,6 +1,25 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 13 Dec 2026 (night). Read this first in any new session. **Start with §0-dec13-night, then §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+**Last updated:** 13 Dec 2026 (night). Read this first in any new session. **Start with §0-dec13-postlaunch, then §0-dec13-night, then §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+
+## 0-dec13-postlaunch. First post-launch work, release v0.2.4 (13 Dec 2026)
+
+Same rule as below: no hostnames, addresses, keys or account ids here.
+
+**v0.2.4 contents** (PRs merged or in review on 13 Dec; check `gh release view v0.2.4` for the final list):
+- **#1180** admin sign-in: Caddy passes `/auth/mfa/*` and `/auth/verification/*` (Medusa 2.23's admin calls them; Caddy answered 404). Hot-patched on arvex-prod v0.2.3 before the release.
+- **#1179** Cloudflare Turnstile on the public forms (contact, notify/price alerts, requests, order lookup, register, reset password, reviews, questions). **Off until** `TURNSTILE_SITE_KEY` (storefront) and `TURNSTILE_SECRET_KEY` (medusa-server) are set. Fails closed on a bad token, open (logged `Turnstile check skipped`) on a Cloudflare outage or wrong secret.
+- **#1182** product feeds `/feeds/google.xml` (Merchant Center) and `/feeds/meta.csv`, same price and availability as the product page; only indexable, priced, single-variant products with a known stock state.
+- **#1185** every version tag gets a GitHub Release with notes (release.yml `github-release` job).
+- **#1190** speed: storefront images build without a backend, so `[locale]` pages are ISR (rendered on first visit, then cached); the shared catalogue data is under its own `catalog` tag and is **served stale and refreshed in the background** after an edit, instead of every page refetching it. Also the 2 MB cache limit fix for the product index, footer contrast, static `/llms.txt`, LCP image priority. Trade-off: an uncached page's first visit during a backend outage is a 500.
+- **#1187 / #1188** IndexNow and SEO Center (#511, #523). Pings Bing and the other IndexNow engines for changed indexable product and category pages; admin → **SEO Center** shows the status, "Submit all pages" (once an hour) and the indexable vs hidden product list with reasons. **`INDEXNOW_KEY` is production-only:** set it in the production env (`openssl rand -hex 16`), never staging; pings are also refused when `STOREFRONT_URL` is not a client production domain. After the shop is unlocked and the sitemaps are submitted, press "Submit all pages" once. Weekly owner routine: `docs/runbooks/seo-weekly.md` (#1186).
+- **#1181 / #1189** meta descriptions without unbacked "best price" / "official warranty" claims; brand pages get their own intro, why-buy text, FAQ and SEO (admin + `import-page-content`). **Migration** `Migration20261214090000` adds the nullable `brand.content` column: `db:migrate` runs in the deploy as usual.
+
+**Ops gotchas:**
+- **Cloudflare Web Analytics automatic injection must be off** (zone → Web Analytics / Speed settings): it injects `static.cloudflareinsights.com/beacon.min.js`, which our CSP blocks (console error, Lighthouse issue). Do not widen the CSP for it.
+- **Stock tracking is temporarily off on Arvex's published variants** (owner decision, 13 Dec) so products can be ordered before the stock count. The list of changed variant ids is saved on the server; **turn tracking back on for exactly those variants after the stock count**.
+- **Hold the Merchant Center feed** (do not submit `/feeds/google.xml`) until the stock count is in: availability would be wrong.
+- Owner to do: **create the Google Business Profile** for the showroom.
 
 ## 0-dec13-night. Arvex is installed and loaded on a real server (13 Dec 2026)
 

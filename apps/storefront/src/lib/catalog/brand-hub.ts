@@ -1,5 +1,10 @@
 import type { Locale } from "next-intl";
-import { buildCategoryTree, descendantIds, type CategoryRecord } from "./categories.ts";
+import {
+  buildCategoryTree,
+  categoryName,
+  descendantIds,
+  type CategoryRecord,
+} from "./categories.ts";
 import { filterPagePath, resolveFilterPages, type FilterPage } from "./filter-pages.ts";
 
 // Brand hub (T-08 198:8135) and the A–Z index (F-09 252:44101). Everything here is derived from
@@ -71,6 +76,34 @@ export function brandCategoryTiles(input: {
     tiles.push({ handle: node.handle, name: node.name, path, image: imageFor(node.id) });
   }
   return tiles;
+}
+
+/**
+ * The categories a brand's products are filed in, most products first (ties by name), as the
+ * brand page's meta description lists them. Names in `locale`; at most `limit`.
+ */
+export function brandTopCategories(input: {
+  brand: string;
+  categories: readonly CategoryRecord[];
+  locale: Locale;
+  products: readonly BrandHubProduct[];
+  limit?: number;
+}): string[] {
+  const byId = new Map(input.categories.map((c) => [c.id, c]));
+  const counts = new Map<string, number>();
+  for (const p of input.products) {
+    if (p.brandHandle !== input.brand) continue;
+    for (const id of new Set(p.categoryIds)) {
+      const c = byId.get(id);
+      if (!c) continue;
+      const name = categoryName(c, input.locale);
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+  }
+  return [...counts]
+    .sort(([a, x], [b, y]) => y - x || a.localeCompare(b, "en"))
+    .slice(0, input.limit ?? 3)
+    .map(([name]) => name);
 }
 
 /**

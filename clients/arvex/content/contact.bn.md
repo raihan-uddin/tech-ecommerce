@@ -2,7 +2,7 @@
 title: যোগাযোগ করুন
 slug: contact
 locale: bn
-status: placeholder
+status: approved
 seo_title: "যোগাযোগ"
 seo_description: "{{business.tradingName}}-এর সাথে কথা বলুন: কল করুন {{contact.hotline}} নম্বরে, ইমেইল করুন, অথবা সরাসরি শোরুমে আসুন: {{address.full}}।"
 ---

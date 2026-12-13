@@ -70,11 +70,15 @@ export const CONSENT_ACCEPTED = { analytics_storage: "granted" } as const;
  * history changes, which GA4 records as page views itself (enhanced measurement, on by default:
  * "Page changes based on browser history events"); no manual page_view, so none is counted twice.
  */
-export function gtagQueue(id: string): unknown[][] {
+export function gtagQueue(id: string, aiSource?: string | null): unknown[][] {
   return [
     ["consent", "default", CONSENT_DEFAULT],
     ["consent", "update", CONSENT_ACCEPTED],
     ["js", new Date()],
+    // A visit from an AI answer engine (#561, lib/ai-referral.ts): `ai_source` rides on every
+    // event of this page load, and one `ai_referral` event marks the landing.
+    ...(aiSource ? [["set", { ai_source: aiSource }]] : []),
     ["config", id],
+    ...(aiSource ? [["event", "ai_referral", { ai_source: aiSource }]] : []),
   ];
 }

@@ -1,4 +1,5 @@
 // Pure generators for the CSS outputs. The build script writes them to dist/.
+import { displayStack } from "./fonts.ts";
 import { COLOR_TOKENS } from "./semantic.ts";
 import { BREAKPOINT, COMPONENT_RADIUS, FONT, LAYOUT, RADIUS, SHADOW, TEXT, rem } from "./scales.ts";
 import type { ResolvedTheme } from "./model.ts";
@@ -57,10 +58,13 @@ export function themeCss(theme: ResolvedTheme): string {
   const darkDiff = Object.entries(theme.colors.dark)
     .filter(([k, v]) => theme.colors.light[k] !== v)
     .map(([k, v]): [string, string] => [cssVar(k), v]);
+  const font: [string, string][] = theme.displayFont
+    ? [["--tn-font-display", displayStack(theme.displayFont)]]
+    : [];
   const darkBlock = decls(darkDiff, "    ");
   return (
     HEADER(`theme "${theme.id}" (${theme.label}; Figma mode "${theme.figmaMode}")`) +
-    `${sel} {\n  color-scheme: light;\n${decls(light)}\n}\n\n` +
+    `${sel} {\n  color-scheme: light;\n${decls([...light, ...font])}\n}\n\n` +
     `${sel}[data-appearance="dark"] {\n  color-scheme: dark;\n${decls(darkDiff)}\n}\n\n` +
     `@media (prefers-color-scheme: dark) {\n  ${sel}[data-appearance="system"] {\n    color-scheme: dark;\n${darkBlock}\n  }\n}\n`
   );

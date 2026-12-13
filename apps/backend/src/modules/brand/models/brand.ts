@@ -7,6 +7,9 @@ export const Brand = model.define("brand", {
   handle: model.text().unique(), // URL slug for /brand/{handle}
   logo_url: model.text().nullable(),
   description: model.json().nullable(), // {en, bn}
+  // The brand page's own text (issue 164): bottom_heading, bottom_text, faqs and the SEO
+  // overrides, checked with `brand_content` in @technova/clients/content.
+  content: model.json().nullable(),
   website: model.text().nullable(),
   is_active: model.boolean().default(true),
   rank: model.number().default(0),
