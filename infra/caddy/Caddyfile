@@ -164,12 +164,13 @@ http://api.{$DOMAIN}:8080 {
 	handle @search {
 		import upstream meilisearch:7700
 	}
-	# Google sign-in (#920) runs on the storefront server, which calls Medusa over the Docker
-	# network: the browser only follows redirects (shop -> Google -> shop/account/google/callback)
-	# and never needs these paths on this host. Closed here, so the start route cannot be given
-	# another callback address and the callback cannot be driven from outside.
-	@google_auth path /auth/customer/google /auth/customer/google/*
-	handle @google_auth {
+	# Google and Facebook sign-in (#920) run on the storefront server, which calls Medusa over
+	# the Docker network: the browser only follows redirects (shop -> provider ->
+	# shop/account/<provider>/callback) and never needs these paths on this host. Closed here, so
+	# the start routes cannot be given another callback address and the callbacks cannot be
+	# driven from outside. Meta's data-deletion callback is under /hooks/ (signed by Meta).
+	@social_auth path /auth/customer/google /auth/customer/google/* /auth/customer/facebook /auth/customer/facebook/*
+	handle @social_auth {
 		respond 404
 	}
 	# Customer sign-in, register and reset are POST only (#213); Medusa would also log in on GET

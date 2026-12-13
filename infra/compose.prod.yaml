@@ -148,9 +148,13 @@ services:
       MEDUSA_WORKER_MODE: server
       # Cloudflare Turnstile bot check on the public forms (issue 34): empty = off.
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
-      # "Continue with Google" for customers (#920, docs/runbooks/google-sign-in.md): both empty = off.
+      # "Continue with Google" for customers (#920, docs/runbooks/social-sign-in.md): both empty = off.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # "Continue with Facebook" (#920, same runbook): both empty = off. The secret also checks
+      # Meta's data-deletion callback.
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
       NODE_OPTIONS: --max-old-space-size=${MEDUSA_SERVER_HEAP_MB:-768}
     depends_on:
       postgres: { condition: service_healthy }
@@ -199,6 +203,7 @@ services:
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       # Shows "Continue with Google" when the backend has a Google client id (#920): "on" or empty.
       GOOGLE_SIGN_IN: ${GOOGLE_CLIENT_ID:+on}
+      FACEBOOK_SIGN_IN: ${FACEBOOK_APP_ID:+on}
       # Error tracking (#30), as for the backend.
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${COMPOSE_PROJECT_NAME:-}
