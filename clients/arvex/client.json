@@ -131,6 +131,7 @@
       }
     ]
   },
+  "auth": { "panelImage": "/brand/banners/auth-panel.webp" },
   "seed": {
     "contact": {
       "phone": "01609-254301",
