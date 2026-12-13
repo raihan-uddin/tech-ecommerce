@@ -115,14 +115,12 @@ medusaIntegrationTestRunner({
           phone: PHONE,
           note: "Call after 5pm",
         });
-        await container
-          .resolve<WishlistModuleService>(WISHLIST_MODULE)
-          .createWishlistItems({
-            customer_id: customerId,
-            variant_id,
-            product_id,
-            added_amount: 1,
-          });
+        await container.resolve<WishlistModuleService>(WISHLIST_MODULE).createWishlistItems({
+          customer_id: customerId,
+          variant_id,
+          product_id,
+          added_amount: 1,
+        });
         // Someone else's data stays as it is.
         await demand.createStockAlerts({ variant_id, product_id, email: "other@example.test" });
         return { customerId, orderId: placed.order.id, total: order.total, pk, login, first };
