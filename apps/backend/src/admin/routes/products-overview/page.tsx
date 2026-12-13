@@ -84,11 +84,18 @@ const ProductsOverviewPage = () => {
   const [tab, setTab] = useState<Tab>("all");
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
+  const [also, setAlso] = useState<Tab[]>([]);
   const allowed = can("catalogue.view");
   const q = useQuery({
-    queryKey: ["products-overview", tab, search, offset],
+    queryKey: ["products-overview", tab, search, also, offset],
     queryFn: () =>
-      apiGet<Response>("/admin/products-overview", { tab, q: search, limit: PAGE, offset }),
+      apiGet<Response>("/admin/products-overview", {
+        tab,
+        q: search,
+        also: also.join(","),
+        limit: PAGE,
+        offset,
+      }),
     enabled: allowed,
     placeholderData: keepPreviousData,
   });
@@ -112,6 +119,7 @@ const ProductsOverviewPage = () => {
         value={tab}
         onValueChange={(next) => {
           setTab(next as Tab);
+          setAlso(also.filter((a) => a !== next));
           setOffset(0);
         }}
       >
@@ -132,6 +140,31 @@ const ProductsOverviewPage = () => {
             setOffset(0);
           }}
         />
+      </div>
+      <div className="flex flex-wrap items-center gap-2 px-6 pb-3">
+        <Text size="small" className="text-ui-fg-subtle">
+          {t({ en: "Also only show:", bn: "এর সাথে শুধু দেখান:" })}
+        </Text>
+        {tabs
+          .filter((x) => x.tab !== "all" && x.tab !== tab)
+          .map(({ tab: value, label }) => {
+            const on = also.includes(value);
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  setAlso(on ? also.filter((a) => a !== value) : [...also, value]);
+                  setOffset(0);
+                }}
+              >
+                <Badge size="2xsmall" color={on ? "blue" : "grey"}>
+                  {t(label)}
+                </Badge>
+              </button>
+            );
+          })}
       </div>
       {q.isError && (
         <div className="px-6 py-4">
