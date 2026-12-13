@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { handleAuth } from "./auth.ts";
 import { handleCarts } from "./carts.ts";
 import { handleOwnDemand, recordDemand } from "./demand.ts";
+import { handleWishlist } from "./wishlist.ts";
 import { handleReviews } from "./reviews.ts";
 import {
   categories,
@@ -373,6 +374,14 @@ createServer((req, res) => {
   if (handleAuth(req, res, url)) return;
   // The signed-in customer's own alerts and requests (demand.ts, issue 925).
   if (handleOwnDemand(req, res, url)) return;
+  // The signed-in customer's wishlist (wishlist.ts, issue 196).
+  const readJson = () =>
+    new Promise<Record<string, unknown>>((resolve) => {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => resolve(JSON.parse(raw || "{}") as Record<string, unknown>));
+    });
+  if (handleWishlist(req, res, url, readJson)) return;
   // Demand store routes (#685): always 201 {ok: true}, no ids or numbers. Like the backend's
   // strict validators, unknown keys get a 400. A name or email starting with "fail" gets a 503,
   // so the storefront's failure state can be tested.

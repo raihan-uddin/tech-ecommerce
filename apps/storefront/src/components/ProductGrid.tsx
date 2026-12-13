@@ -1,4 +1,4 @@
-import { ButtonLink, cx, ProductCard, type CompareAtProps } from "@technova/ui";
+import { Badge, ButtonLink, cx, ProductCard, type CompareAtProps } from "@technova/ui";
 import { IconCamera, IconPhone } from "@technova/ui/icons";
 import { NextIntlClientProvider, type AbstractIntlMessages, type Locale } from "next-intl";
 import { getMessages, type getTranslations } from "next-intl/server";
@@ -7,8 +7,11 @@ import { href } from "../lib/catalog/categories.ts";
 import type { CardProduct } from "../lib/catalog/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../lib/data/settings.ts";
 import { demandFlags } from "../lib/demand.ts";
+import type { WishlistItem } from "../lib/account.ts";
+import { priceDropPercent } from "../lib/wishlist.ts";
 import { CardAdd } from "./listing/CardAdd.tsx";
 import { QuickView } from "./listing/QuickView.tsx";
+import { WishlistButton } from "./wishlist/WishlistButton.tsx";
 
 export type ProductT = Awaited<ReturnType<typeof getTranslations<"product">>>;
 
@@ -37,6 +40,7 @@ function ProductItem({
   list,
   notify,
   hotline,
+  saved,
 }: {
   p: CardProduct;
   locale: Locale;
@@ -49,6 +53,8 @@ function ProductItem({
   notify: boolean;
   /** The hotline from admin settings; none = no call button. */
   hotline: string | undefined;
+  /** On the wishlist page: this product's saved item. */
+  saved: WishlistItem | undefined;
 }) {
   const stockLabel =
     p.stock === "out_of_stock"
@@ -74,6 +80,11 @@ function ProductItem({
   const compare: CompareAtProps = p.compareAt
     ? { compareAt: p.compareAt, compareAtLabel: t("previousPrice") }
     : {};
+  // The heart (issue 196): the product's one variant, or on the wishlist page the saved one.
+  // Listing cards show it from tablets up (phone cards have no secondary buttons, M01); on the
+  // wishlist page it is the way to remove an item, so it shows everywhere.
+  const heartVariant = saved?.variant_id ?? p.variantId;
+  const dropped = saved && !p.hasOptions ? priceDropPercent(saved.added_amount, p.price) : 0;
   return (
     <ProductCard
       href={href(p.path, locale)}
@@ -109,6 +120,31 @@ function ProductItem({
       {...(p.stock ? { stock: p.stock, stockLabel } : {})}
       headingLevel={headingLevel}
       {...(list ? { layout: list } : {})}
+      {...(dropped
+        ? {
+            badges: (
+              <Badge variant="discount" data-testid="price-drop">
+                {t("wishlistPriceDrop", { percent: dropped })}
+              </Badge>
+            ),
+          }
+        : {})}
+      {...(heartVariant
+        ? {
+            secondaryActions: (
+              <WishlistButton
+                variantId={heartVariant}
+                labels={{
+                  save: t("wishlistSaveFor", { title: p.title }),
+                  full: t("wishlistFull"),
+                  error: t("wishlistError"),
+                }}
+                refreshOnRemove={!!saved}
+                className={saved ? undefined : "max-md:hidden"}
+              />
+            ),
+          }
+        : {})}
       {...(canAdd
         ? {
             action: (
@@ -244,6 +280,7 @@ export async function ProductGrid({
   columns = 5,
   view = "grid",
   quickView,
+  wishlist,
   className,
 }: {
   products: readonly CardProduct[];
@@ -252,8 +289,11 @@ export async function ProductGrid({
   /** First N images load eagerly (above the fold on the page that uses the grid). */
   priorityCount?: number;
   headingLevel?: 2 | 3;
-  /** Columns from lg up: 5 full width (T-01), 3 next to the filter sidebar (T-02 198:2013). */
-  columns?: 3 | 5;
+  /**
+   * Columns from lg up: 5 full width (T-01), 3 next to the filter sidebar (T-02 198:2013), 4 next
+   * to the account menu (F-29 252:51821).
+   */
+  columns?: 3 | 4 | 5;
   /**
    * `list` (the toolbar's toggle, 198:2026; phones 198:10833): one product per row on phones
    * and from lg up; tablets, which have no toggle, keep the cards. `list-desktop` (search
@@ -265,6 +305,8 @@ export async function ProductGrid({
    * messages the page already has (the cart drawer that opens after an add reads them).
    */
   quickView?: { cart: AbstractIntlMessages };
+  /** The wishlist page (issue 196): the saved item per product id (price drop badge, heart). */
+  wishlist?: ReadonlyMap<string, WishlistItem>;
   className?: string;
 }) {
   const [business, storefront] = await Promise.all([
@@ -282,7 +324,9 @@ export async function ProductGrid({
             ? "lg:grid-cols-1 lg:gap-4"
             : columns === 5
               ? "lg:grid-cols-4 xl:grid-cols-5"
-              : "lg:grid-cols-3 lg:gap-3",
+              : columns === 4
+                ? "lg:grid-cols-3 lg:gap-3 xl:grid-cols-4"
+                : "lg:grid-cols-3 lg:gap-3",
         className,
       )}
       data-testid="product-grid"
@@ -299,6 +343,7 @@ export async function ProductGrid({
             list={view === "list" ? "row" : view === "list-desktop" ? "row-desktop" : false}
             notify={notify}
             hotline={business?.hotline}
+            saved={wishlist?.get(p.id)}
           />
         </li>
       ))}

@@ -1,0 +1,71 @@
+import { EmptyState } from "@technova/ui";
+import { IconHeart } from "@technova/ui/icons";
+import type { Metadata } from "next";
+import type { Locale } from "next-intl";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { AccountShell } from "../../../../components/account/AccountShell.tsx";
+import { ProductGrid } from "../../../../components/ProductGrid.tsx";
+import { listWishlist, requireCustomer, type WishlistItem } from "../../../../lib/account.ts";
+import { toCardProduct } from "../../../../lib/catalog/products.ts";
+import { getProductsByIds } from "../../../../lib/data/products.ts";
+import { routes } from "../../../../lib/routes.ts";
+
+// Reads the request (cookies), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
+// Wishlist /account/wishlist (issue 196; F-29 252:51821, phones M21 136:691): the products the
+// customer saved, as product cards with their live price and stock, Add to Cart (refused by the
+// cart when out of stock: the card offers Notify me instead), a heart to remove, and "Price ↓ N%"
+// when the price fell since it was saved. Figma's Share List, Add All to Cart, the "we'll alert
+// you on price drops" line and M21's "Back in stock" pill have nothing behind them and are left out.
+
+type Props = PageProps<"/[locale]/account/wishlist">;
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale: locale as Locale, namespace: "account" });
+  return { title: t("wishlist"), robots: { index: false, follow: false } };
+}
+
+export default async function WishlistPage({ params }: Props) {
+  const locale = (await params).locale as Locale;
+  setRequestLocale(locale);
+  const customer = await requireCustomer(locale, routes.accountWishlist);
+  const [t, tProduct, items] = await Promise.all([
+    getTranslations({ locale, namespace: "account" }),
+    getTranslations({ locale, namespace: "product" }),
+    listWishlist(locale, routes.accountWishlist),
+  ]);
+  // One card per product (the newest saved variant of it), newest first.
+  const saved = new Map<string, WishlistItem>();
+  for (const item of items) if (!saved.has(item.product_id)) saved.set(item.product_id, item);
+  const products = (await getProductsByIds([...saved.keys()])).map(toCardProduct);
+
+  return (
+    <AccountShell locale={locale} customer={customer} active="wishlist">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-h1 text-fg-primary">{t("wishlist")}</h1>
+        <p data-testid="wishlist-summary" className="text-body text-fg-secondary">
+          {t("wishlistCount", { count: products.length, n: String(products.length) })}
+        </p>
+      </header>
+      {products.length ? (
+        <ProductGrid
+          products={products}
+          locale={locale}
+          t={tProduct}
+          headingLevel={2}
+          columns={4}
+          wishlist={saved}
+        />
+      ) : (
+        <EmptyState
+          className="rounded-card border border-line-default bg-surface-card"
+          icon={<IconHeart size={24} />}
+          title={t("noWishlistTitle")}
+          description={t("noWishlistText")}
+        />
+      )}
+    </AccountShell>
+  );
+}

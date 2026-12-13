@@ -17,6 +17,7 @@ export const routes = {
   orderConfirmed: "/order-confirmed",
   account: "/account",
   accountOrders: "/account/orders",
+  accountWishlist: "/account/wishlist",
   accountAlerts: "/account/alerts",
   accountQuotations: "/account/quotations",
   accountAddresses: "/account/addresses",

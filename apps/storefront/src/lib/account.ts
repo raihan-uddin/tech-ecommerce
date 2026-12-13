@@ -107,6 +107,25 @@ export const listAlerts = cache(async (locale: Locale, path: string): Promise<Ow
   ),
 );
 
+/** One saved product of the customer's wishlist (GET /store/customers/me/wishlist, issue 196). */
+export interface WishlistItem {
+  variant_id: string;
+  product_id: string;
+  /** The shown price when it was saved (whole taka), if it had one. */
+  added_amount: number | null;
+}
+
+/** The customer's wishlist, newest first; published products only. */
+export async function listWishlist(locale: Locale, path: string): Promise<WishlistItem[]> {
+  const { items } = await signedIn(locale, path, async () =>
+    medusa().client.fetch<{ items: WishlistItem[] }>("/store/customers/me/wishlist", {
+      method: "GET",
+      headers: await backendClientHeaders(),
+    }),
+  );
+  return items;
+}
+
 /** The customer's own quote and product requests, newest first (GET /store/demand/requests). */
 export async function listRequests(locale: Locale, path: string): Promise<OwnRequest[]> {
   const { requests } = await signedIn(locale, path, async () =>

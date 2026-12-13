@@ -10,6 +10,8 @@ import { DEMAND_MODULE } from "../../src/modules/demand";
 import type DemandModuleService from "../../src/modules/demand/service";
 import { REVIEWS_MODULE } from "../../src/modules/reviews";
 import type ReviewsModuleService from "../../src/modules/reviews/service";
+import { WISHLIST_MODULE } from "../../src/modules/wishlist";
+import type WishlistModuleService from "../../src/modules/wishlist/service";
 import { placeOrder } from "../helpers/checkout";
 import { staffUser } from "../helpers/staff";
 
@@ -113,6 +115,12 @@ medusaIntegrationTestRunner({
           phone: PHONE,
           note: "Call after 5pm",
         });
+        await container.resolve<WishlistModuleService>(WISHLIST_MODULE).createWishlistItems({
+          customer_id: customerId,
+          variant_id,
+          product_id,
+          added_amount: 1,
+        });
         // Someone else's data stays as it is.
         await demand.createStockAlerts({ variant_id, product_id, email: "other@example.test" });
         return { customerId, orderId: placed.order.id, total: order.total, pk, login, first };
@@ -203,6 +211,7 @@ medusaIntegrationTestRunner({
         expect(data.product_requests).toEqual([
           expect.objectContaining({ name: "Rahim Uddin", note: "Call after 5pm" }),
         ]);
+        expect(data.wishlist).toEqual([expect.objectContaining({ added_amount: 1 })]);
         expect(JSON.stringify(data)).not.toContain("other@example.test");
 
         const [entry] = await audit("customer.data_export");
@@ -249,6 +258,7 @@ medusaIntegrationTestRunner({
           stock_alerts: 2,
           price_alerts: 1,
           product_requests: 1,
+          wishlist: 1,
           logins: 1,
         });
 

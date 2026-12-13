@@ -188,8 +188,9 @@ test("empty cart for a new visitor", async ({ page }) => {
   await page.goto("/cart");
   await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Start Shopping" })).toHaveAttribute("href", "/");
-  // No wishlist button (wishlist does not exist yet) and no Recently Viewed before viewing products.
-  await expect(page.getByRole("link", { name: /Wishlist/i })).toHaveCount(0);
+  // No wishlist button in the empty cart (only the header's link) and no Recently Viewed before
+  // viewing products.
+  await expect(page.getByRole("main").getByRole("link", { name: /Wishlist/i })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Recently Viewed" })).toHaveCount(0);
 });
 
