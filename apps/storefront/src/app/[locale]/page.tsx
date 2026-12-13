@@ -68,6 +68,7 @@ import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { seoTemplates } from "../../lib/seo-templates.ts";
 import { siteTheme } from "../../lib/theme.ts";
+import { effectiveHomeBanners } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
 
 // Home (T-01 198:4, M01 27:14731 / TM-01): hero, category tiles, trust strip, tabbed product
@@ -179,14 +180,15 @@ const TILE_SCAN = 24;
 async function categoryPicks(
   categories: CategoryRecord[],
   counts: ReadonlyMap<string, number>,
+  home: HomeBanners,
 ): Promise<Map<string, HeroPick>> {
-  const hero = new Set([...site.heroSlides, ...site.heroBanners].map((h) => h.category));
+  const hero = new Set([...home.heroSlides, ...home.heroBanners].map((h) => h.category));
   // Category strip tiles (issue 880) and promo banners (issue 882) show a product photo.
   const strip = new Set([
     ...stripTiles(buildCategoryTree(categories, routing.defaultLocale), counts).map(
       (c) => c.handle,
     ),
-    ...site.promoBanners.map((b) => b.category),
+    ...home.promoBanners.map((b) => b.category),
     ...site.shopByNeed.map((n) => n.category),
   ]);
   const picks = await Promise.all(
@@ -238,7 +240,26 @@ async function loadContentPlaceholders(locale: Locale) {
   }
 }
 
-async function load() {
+/**
+ * The banners on the home page now: those saved in admin → Home banners (issue 1081) where the
+ * setting holds that list and they are switched on and in their dates, else client.json `home`.
+ */
+function homeBanners(setting: unknown) {
+  const home = effectiveHomeBanners(
+    setting,
+    {
+      heroSlides: site.heroSlides,
+      heroBanners: site.heroBanners,
+      promoBanners: site.promoBanners,
+    },
+    Date.now(),
+  );
+  if (!home.valid) console.error("home_banners setting is invalid: client.json banners used");
+  return home;
+}
+type HomeBanners = ReturnType<typeof homeBanners>;
+
+async function load(home: HomeBanners) {
   try {
     // Every product's categories (the sitemaps' cached read): which sub-categories fill the strip
     // and which brands have published products for Top Brands.
@@ -254,7 +275,7 @@ async function load() {
     );
     const [rows, hero] = await Promise.all([
       categoryRows(categories, counts),
-      categoryPicks(categories, counts),
+      categoryPicks(categories, counts, home),
     ]);
     return { categories, products, rows, hero, counts, topBrands: topBrandsForHome(brands, all) };
   } catch (err) {
@@ -284,15 +305,19 @@ function jsonLd(data: unknown) {
 export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const [t, tProduct, tFooter, tDays, data, settings, storefront, placeholders, deal] =
+  // The banners decide which categories' photos and prices to load, so `load` follows them.
+  const storefrontRead = getStorefrontSettings().catch(uncached);
+  const home = storefrontRead.then((s) => homeBanners(s?.home_banners));
+  const [t, tProduct, tFooter, tDays, data, settings, storefront, homeLists, placeholders, deal] =
     await Promise.all([
       getTranslations({ locale, namespace: "home" }),
       getTranslations({ locale, namespace: "product" }),
       getTranslations({ locale, namespace: "footer" }),
       getTranslations({ locale, namespace: "days" }),
-      load(),
+      home.then(load),
       getBusinessSettings().catch(uncached),
-      getStorefrontSettings().catch(uncached),
+      storefrontRead,
+      home,
       loadContentPlaceholders(locale),
       // The live flash deal (issue 1073); none, or a failed read: no section.
       getFlashDeal().catch(uncached),
@@ -307,9 +332,17 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const node = (handle: string) => nodes.find((c) => c.handle === handle);
   const l10n = (v: { en: string; bn?: string | undefined }) => pickL10n(v, locale) ?? v.en;
   const opt = (v?: { en: string; bn?: string | undefined }) => (v ? l10n(v) : undefined);
-  // Slides and side banners from client.json `home` (a category this catalogue lacks is left out);
-  // without them, one slide for the whole shop and the next two top-level categories.
-  const presetSlides = site.heroSlides.flatMap((s): HeroSlide[] => {
+  /** A banner's button target: its own `link` (admin, issue 1081) when that page exists, else its category. */
+  const ctaHref = (b: object, categoryPath: string) => {
+    const link = "link" in b && typeof b.link === "string" ? b.link : undefined;
+    const ok =
+      link &&
+      slideLinkExists(link, contentPaths, (slug) => hasContentPage(slug as ContentSlug, locale));
+    return href(ok ? link : categoryPath, locale);
+  };
+  // Slides and side banners from admin or client.json `home` (a category this catalogue lacks is
+  // left out); without them, one slide for the whole shop and the next two top-level categories.
+  const presetSlides = homeLists.heroSlides.flatMap((s): HeroSlide[] => {
     const c = node(s.category);
     if (!c) return [];
     const pick = data?.hero.get(s.category);
@@ -325,7 +358,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         // The shop's banner photo (client.json, issue 848), shown instead of the product photo.
         image: s.image,
         imageMobile: s.imageMobile,
-        cta: { label: l10n(s.cta), href: href(c.path, locale) },
+        cta: { label: l10n(s.cta), href: ctaHref(s, c.path) },
         // Only to a page this client has (an info page without text has no route).
         secondary:
           s.secondary &&
@@ -350,7 +383,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
             : { label: t("viewAll"), href: href("/", locale) },
         },
       ];
-  const presetBanners = site.heroBanners.flatMap((b): HeroBanner[] => {
+  const presetBanners = homeLists.heroBanners.flatMap((b): HeroBanner[] => {
     const c = node(b.category);
     return c
       ? [
@@ -360,7 +393,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
             photo: data?.hero.get(b.category)?.photo,
             image: b.image,
             art: <CategoryIcon name={c.icon} />,
-            cta: { label: l10n(b.cta), href: href(c.path, locale) },
+            cta: { label: l10n(b.cta), href: ctaHref(b, c.path) },
           },
         ]
       : [];
@@ -424,7 +457,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         grid(products, 2)
       ),
     }));
-  const promos: PromoBanner[] = site.promoBanners.flatMap((b) => {
+  const promos: PromoBanner[] = homeLists.promoBanners.flatMap((b) => {
     // A banner whose category this catalogue does not have is left out (no dead link).
     const node = tree.flatMap((c) => [c, ...c.children]).find((c) => c.handle === b.category);
     return node
@@ -432,9 +465,11 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           {
             eyebrow: b.eyebrow ? pickL10n(b.eyebrow, locale) : undefined,
             title: pickL10n(b.title, locale) ?? b.title.en,
-            cta: { label: pickL10n(b.cta, locale) ?? b.cta.en, href: href(node.path, locale) },
+            cta: { label: pickL10n(b.cta, locale) ?? b.cta.en, href: ctaHref(b, node.path) },
             tone: b.tone,
             photo: data?.hero.get(b.category)?.photo,
+            // A photo uploaded in admin (issue 1081) fills the circle instead.
+            image: "image" in b ? b.image : undefined,
             art: <CategoryIcon name={node.icon} />,
           },
         ]

@@ -156,6 +156,8 @@ export interface StorefrontSettings {
   robots?: { blocked?: string[] };
   /** Title and description templates per page type (issue 514); read with `seoTemplateText`. */
   seo_templates?: unknown;
+  /** Home banners from admin (issue 1081); read with `effectiveHomeBanners`. */
+  home_banners?: unknown;
 }
 
 export type { PaymentMark };

@@ -13,6 +13,8 @@ export interface PromoBanner {
   tone?: PromoTone | undefined;
   /** A product photo of the linked category, in the circle. */
   photo?: string | null | undefined;
+  /** A photo uploaded in admin (issue 1081): fills the circle instead of the product photo. */
+  image?: string | undefined;
   /** Shown in the circle when the category has no photo yet. */
   art: ReactNode;
 }
@@ -28,7 +30,8 @@ const ORDER: PromoTone[] = ["orange", "teal", "purple"];
 /**
  * Promo banners (T-01 198:241): up to three 180 px banners in a row, stacked on phones (no mobile
  * frame: built from desktop). Text column 185 wide, a one-line white button, and a 140 px photo
- * circle on the right. The whole banner is one link. Content: client.json `home.promoBanners`.
+ * circle on the right. The whole banner is one link. Content: admin → Home banners, else
+ * client.json `home.promoBanners`.
  */
 export function PromoBanners({ label, banners }: { label: string; banners: PromoBanner[] }) {
   if (!banners.length) return null;
@@ -66,7 +69,16 @@ export function PromoBanners({ label, banners }: { label: string; banners: Promo
               aria-hidden="true"
               className="absolute top-5 right-6 flex size-35 items-center justify-center overflow-hidden rounded-full border-6 border-fg-inverse/50 bg-surface-card bg-clip-padding text-brand-primary-text shadow-promo max-md:top-1/2 max-md:size-28 max-md:-translate-y-1/2 md:max-xl:hidden [&_svg]:size-14"
             >
-              {b.photo ? (
+              {b.image ? (
+                <Image
+                  src={b.image}
+                  alt=""
+                  width={280}
+                  height={280}
+                  sizes="(min-width: 80rem) 128px, 100px"
+                  className="size-full object-cover"
+                />
+              ) : b.photo ? (
                 <Image
                   src={b.photo}
                   alt=""
