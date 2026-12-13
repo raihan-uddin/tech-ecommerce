@@ -13,6 +13,9 @@ import {
 } from "../../../lib/content.ts";
 import { site } from "../../../lib/site.ts";
 
+// Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // Help Center (252:57421). Metadata still comes from the client's help Markdown.
 // The visible page is the search, topic cards and the real FAQ, filtered by ?q= (so the page
 // is rendered per request).

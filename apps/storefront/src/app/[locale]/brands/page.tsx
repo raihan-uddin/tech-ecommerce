@@ -21,6 +21,9 @@ import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
 
+// Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // All Brands (F-09 252:44101). A–Z from the catalogue. No "official partner" row: a brand has
 // no partner flag. The count on each card is how many products it has. A brand with none is
 // left out, because its page is a 404.
