@@ -9,6 +9,7 @@ import { AnswerQuestionBody } from "./admin/questions/[id]/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
+import { CreateComparisonBody, UpdateComparisonBody } from "./admin/comparisons/validators";
 import { CreateRedirectBody } from "./admin/redirects/route";
 import { UpdateCategoryFacetBody } from "./admin/categories/[id]/attributes/route";
 import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route";
@@ -459,6 +460,16 @@ export default defineMiddlewares({
       matcher: "/admin/filter-pages/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateFilterPageBody)],
+    },
+    {
+      matcher: "/admin/comparisons",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CreateComparisonBody)],
+    },
+    {
+      matcher: "/admin/comparisons/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateComparisonBody)],
     },
     {
       matcher: "/admin/products/:id/attributes",
@@ -918,6 +929,8 @@ export default defineMiddlewares({
       middlewares: [PUBLIC_LIMITS.priceHistory],
     },
     { matcher: "/store/filter-pages", methods: ["GET"], middlewares: [PUBLIC_LIMITS.filterPages] },
+    // "X vs Y" pages (issue 194): read by the storefront server, like the filter pages.
+    { matcher: "/store/comparisons", methods: ["GET"], middlewares: [PUBLIC_LIMITS.filterPages] },
     {
       matcher: "/store/filter-pages/resolve",
       methods: ["GET"],
