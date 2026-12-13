@@ -1,12 +1,14 @@
 import en from "../../../messages/en.json";
 import { withOverrides } from "../../i18n/message-overrides.ts";
 import { contentPaths, getContentDoc, type ContentSlug } from "../../lib/content.ts";
-import { llmsTxt } from "../../lib/llms-txt.ts";
+import { featuredCategories, llmsTxt, showroomLine } from "../../lib/llms-txt.ts";
 import { brandsPath } from "../../lib/routes.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { SITEMAPS } from "../../lib/sitemap.ts";
 
-// /llms.txt for AI agents (issue 1098). Static: built from the client's config and info pages.
+// /llms.txt for AI agents (issue 1098, 532). Static: built from the client's config (showrooms,
+// featured categories) and info pages. The config holds the first values of the business details;
+// admin settings are the live source but are not readable at build time (no backend).
 export const dynamic = "force-static";
 
 export function GET() {
@@ -24,6 +26,8 @@ export function GET() {
       { title: "বাংলা", url: `${origin}/bn` },
       { title: t.brand.brands, url: `${origin}${brandsPath}` },
     ],
+    categories: featuredCategories(site, origin),
+    showrooms: site.showrooms.map(showroomLine),
     info,
     sitemaps: SITEMAPS.map((name) => ({ title: name, url: `${origin}/sitemaps/${name}.xml` })),
   });
