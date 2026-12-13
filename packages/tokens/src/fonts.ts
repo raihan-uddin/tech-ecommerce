@@ -46,6 +46,24 @@ export function unicodeRangeOf(text: string): string {
   return cps.map((cp) => `U+${cp.toString(16).toUpperCase().padStart(4, "0")}`).join(", ");
 }
 
+/**
+ * Theme display fonts (#698). A theme picks one with `displayFont` in clients/<id>/theme.json; it
+ * only sets --tn-font-display, so the files below are fetched only by a page that uses the
+ * family (a face is downloaded when text needs it). Latin only: Bangla and ৳ still come from
+ * Hind Siliguri through the family stack in `displayStack`.
+ */
+export const DISPLAY_FONTS = {
+  poppins: { family: "Poppins", metrics: "poppins" },
+  montserrat: { family: "Montserrat", metrics: "montserrat" },
+} as const;
+export type DisplayFontKey = keyof typeof DISPLAY_FONTS;
+export const isDisplayFont = (k: unknown): k is DisplayFontKey =>
+  typeof k === "string" && Object.hasOwn(DISPLAY_FONTS, k);
+
+/** font-family value for --tn-font-display: the face, its metric-matched fallback, then the body stack. */
+export const displayStack = (key: DisplayFontKey) =>
+  `"${DISPLAY_FONTS[key].family}", "${DISPLAY_FONTS[key].family} Fallback", "Inter", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif`;
+
 /** Hind Siliguri weights used in Figma (Regular, SemiBold, Bold). */
 export const BANGLA_WEIGHTS = [400, 600, 700] as const;
 
@@ -57,6 +75,20 @@ export const FONT_FILES: FontFile[] = [
     weight: "100 900",
     unicodeRange: INTER_LATIN_RANGE,
     preload: true,
+  },
+  ...([600, 700] as const).map((w) => ({
+    file: `poppins-latin-${w}.woff2`,
+    from: `node_modules/@fontsource/poppins/files/poppins-latin-${w}-normal.woff2`,
+    family: "Poppins",
+    weight: String(w),
+    unicodeRange: INTER_LATIN_RANGE,
+  })),
+  {
+    file: "montserrat-latin-wght.woff2",
+    from: "node_modules/@fontsource-variable/montserrat/files/montserrat-latin-wght-normal.woff2",
+    family: "Montserrat",
+    weight: "100 900",
+    unicodeRange: INTER_LATIN_RANGE,
   },
   ...BANGLA_WEIGHTS.map((w) => ({
     file: `hind-siliguri-bengali-${w}.woff2`,
@@ -88,10 +120,47 @@ export const FONT_FILES: FontFile[] = [
 export const FONT_LICENSES = [
   { file: "LICENSE-Inter-OFL.txt", from: "node_modules/@fontsource-variable/inter/LICENSE" },
   { file: "LICENSE-HindSiliguri-OFL.txt", from: "node_modules/@fontsource/hind-siliguri/LICENSE" },
+  { file: "LICENSE-Poppins-OFL.txt", from: "node_modules/@fontsource/poppins/LICENSE" },
+  {
+    file: "LICENSE-Montserrat-OFL.txt",
+    from: "node_modules/@fontsource-variable/montserrat/LICENSE",
+  },
 ];
 
+export interface FontMetrics {
+  ascent: number;
+  descent: number;
+  lineGap: number;
+  unitsPerEm: number;
+  xWidthAvg: number;
+}
+
+/**
+ * A local-Arial face scaled to the metrics of `target`, so the page does not move when the web
+ * font replaces it (no layout shift with `font-display: swap`). Same formula as next/font.
+ */
+export function fallbackFace(
+  family: string,
+  target: FontMetrics,
+  ref: FontMetrics,
+  weight = "100 900",
+): string {
+  const pct = (n: number) => `${+(n * 100).toFixed(2)}%`;
+  const size = target.xWidthAvg / target.unitsPerEm / (ref.xWidthAvg / ref.unitsPerEm);
+  const div = target.unitsPerEm * size;
+  return (
+    `@font-face {\n  font-family: "${family} Fallback";\n  font-weight: ${weight};\n  src: local("Arial");\n` +
+    `  size-adjust: ${pct(size)};\n  ascent-override: ${pct(target.ascent / div)};\n` +
+    `  descent-override: ${pct(Math.abs(target.descent) / div)};\n  line-gap-override: ${pct(target.lineGap / div)};\n}`
+  );
+}
+
 /** fonts.css, with urls relative to the css file (dist/fonts.css -> dist/fonts/*). */
-export function fontsCss(files: FontFile[] = FONT_FILES, base = "./fonts/"): string {
+export function fontsCss(
+  files: FontFile[] = FONT_FILES,
+  base = "./fonts/",
+  fallbacks: string[] = [],
+): string {
   const faces = files.map(
     (f) =>
       `@font-face {\n  font-family: "${f.family}";\n  font-style: normal;\n  font-weight: ${f.weight};\n  font-display: swap;\n` +
@@ -99,7 +168,7 @@ export function fontsCss(files: FontFile[] = FONT_FILES, base = "./fonts/"): str
   );
   return (
     "/* @technova/tokens: self-hosted fonts (SIL OFL 1.1, licences in ./fonts/). Generated; do not edit. */\n" +
-    faces.join("\n\n") +
+    [...faces, ...fallbacks].join("\n\n") +
     "\n"
   );
 }
