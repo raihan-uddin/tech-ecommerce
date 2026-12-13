@@ -55,6 +55,28 @@ describe("repo clients", () => {
   });
 });
 
+describe("sign-in panel image (auth.panelImage)", () => {
+  it("optional; a brand path or an https image on the client's own host", () => {
+    expect(parseClient(minimal).auth.panelImage).toBeUndefined();
+    for (const panelImage of ["/brand/auth-panel.webp", "https://media.demo.test/auth.webp?v=2"]) {
+      expect(parseClient({ ...minimal, auth: { panelImage } }).auth.panelImage).toBe(panelImage);
+    }
+    for (const panelImage of ["http://media.demo.test/a.webp", "javascript:alert(1)", "/a.gif"]) {
+      expect(() => parseClient({ ...minimal, auth: { panelImage } }), panelImage).toThrow();
+    }
+    for (const id of listClients()) {
+      const { auth, domains } = loadClient(id);
+      if (!auth.panelImage?.startsWith("https://")) continue;
+      // next/image allows the shop's domains and their subdomains only (next.config.ts).
+      const host = new URL(auth.panelImage).hostname;
+      expect(
+        domains.some((d) => host === d || host.endsWith(`.${d}`)),
+        id,
+      ).toBe(true);
+    }
+  });
+});
+
 describe("starting filter landing pages (filter-pages.json, issue 859)", () => {
   const intro = { en: "Dahua cameras.", bn: "Dahua ক্যামেরা।" };
   const withPages = (pages: unknown) => {

@@ -695,6 +695,17 @@
       },
       "additionalProperties": false
     },
+    "auth": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "panelImage": {
+          "type": "string",
+          "pattern": "^(?:\\/brand\\/[a-z0-9/-]+|https:\\/\\/[a-z0-9.-]+\\/[A-Za-z0-9._/-]+)\\.(?:webp|avif|jpg|png)(?:\\?v=\\d{1,6})?$"
+        }
+      },
+      "additionalProperties": false
+    },
     "seed": {
       "type": "object",
       "properties": {
