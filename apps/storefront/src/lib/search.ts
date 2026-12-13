@@ -16,6 +16,7 @@ import {
   type ListingFilters,
 } from "./catalog/meili.ts";
 import { toCardProduct, type CardProduct, type ProductRecord } from "./catalog/products.ts";
+import { rankMatches } from "./catalog/search-rank.ts";
 import { listProducts, searchProductsByText } from "./data/products.ts";
 import { SAFETY_REVALIDATE_SECONDS } from "./data/store.ts";
 import { tags } from "./data/tags.ts";
@@ -171,16 +172,38 @@ export async function searchProducts(
     searchProductsByText(q, MAX_MATCHES, category?.ids),
     category ? searchProductsByText(q, MAX_MATCHES) : null,
   ]);
-  const shown = (everywhere ?? products).filter(
+  // Core `q` matches inside words and has no relevance order: ranked here like the index.
+  const ranked = rankFallback(products, q);
+  const shown = rankFallback(everywhere ?? products, q).filter(
     (p) => !state.inStock || toCardProduct(p).stock !== "out_of_stock",
   );
   return {
-    ...applyListing(products.map(toCardProduct), state),
+    ...applyListing(ranked.map(toCardProduct), state),
     facets: {},
     priceBounds: null,
     indexed: false,
     categoryIds: [...new Set(shown.flatMap((p) => (p.categories ?? []).map((c) => c.id)))],
   };
+}
+
+type TextMatch = Awaited<ReturnType<typeof searchProductsByText>>[number];
+
+/** The Store API's text matches in the index's relevance order (lib/catalog/search-rank.ts). */
+function rankFallback(products: readonly TextMatch[], q: string): TextMatch[] {
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  return rankMatches(products, q, (p) => {
+    const card = toCardProduct(p);
+    return {
+      title: p.title ?? "",
+      model: text(p.metadata?.model_number),
+      categoryNames: (p.categories ?? []).flatMap((c) =>
+        [c.name, text(c.metadata?.name_bn)].filter((n): n is string => !!n),
+      ),
+      inStock: card.stock !== "out_of_stock",
+      hasPhoto: card.image !== null,
+      hasPrice: card.price !== null,
+    };
+  });
 }
 
 /**

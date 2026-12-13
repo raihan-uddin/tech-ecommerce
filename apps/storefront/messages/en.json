@@ -132,7 +132,10 @@
     "wishlistCountMany": "Wishlist, {n} items",
     "compare": "Compare",
     "compareCountOne": "Compare, {n} product",
-    "compareCountMany": "Compare, {n} products"
+    "compareCountMany": "Compare, {n} products",
+    "suggestBrands": "Brands",
+    "suggestPopular": "Popular categories",
+    "suggestPerMetre": "/ m"
   },
   "footer": {
     "customerCare": "Customer Care",
