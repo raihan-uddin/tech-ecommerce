@@ -136,6 +136,15 @@ describe("showroomHoursRows", () => {
     ]);
   });
 
+  it("closed only on Saturday: 'every day except Saturday', rows with distinct keys", () => {
+    const rows = showroomHoursRows(days(["sat"]));
+    expect(rows.map((r) => [r.from, r.to, r.closed, r.except])).toEqual([
+      ["sat", "fri", false, "sat"],
+      ["sat", "sat", true, undefined],
+    ]);
+    expect(new Set(rows.map((r) => `${r.from}-${r.to}`)).size).toBe(rows.length);
+  });
+
   it("two closed days is not 'except': ranges again", () => {
     const rows = showroomHoursRows(days(["fri", "sun"]));
     expect(rows.some((r) => r.except)).toBe(false);

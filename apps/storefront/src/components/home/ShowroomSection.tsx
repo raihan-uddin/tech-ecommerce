@@ -184,7 +184,7 @@ export function ShowroomSection({
                       ? labels.day(r.from)
                       : `${labels.day(r.from)}–${labels.day(r.to)}`;
                 return (
-                  <li key={r.from}>
+                  <li key={`${r.from}-${r.to}`}>
                     {r.closed ? (
                       <>
                         <span className="font-medium text-fg-primary">{days}</span>

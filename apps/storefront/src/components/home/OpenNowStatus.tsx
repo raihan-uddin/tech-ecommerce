@@ -1,5 +1,6 @@
 "use client";
 
+import { cx } from "@technova/ui";
 import { useEffect, useState } from "react";
 import type { OpeningHours, Weekday } from "../../lib/data/settings.ts";
 import { formatClock } from "../../lib/opening-hours.ts";
@@ -60,7 +61,7 @@ export function OpenNowStatus({
         : labels.closedToday;
 
   return (
-    <div className="flex min-h-14 flex-col gap-1.5">
+    <div className={cx("flex flex-col gap-1.5", !now && "min-h-14")}>
       {known ? (
         <span
           role="status"
