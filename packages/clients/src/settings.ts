@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CRAWLER_IDS } from "./robots.ts";
 import type { Client } from "./schema.ts";
 import {
   emptySeoTemplates,
@@ -338,6 +339,61 @@ export function defaultTheme(client: Client): ThemeSettings {
 }
 
 /**
+ * Search engine connections (SEO Center, issue 526). `verification`: the `content` value of the
+ * Google Search Console and Bing Webmaster verification meta tags (only the token, not the tag);
+ * empty = no tag. The storefront renders them on the production host only. `connections`: a
+ * manual status and note per account, for staff; API data is #573.
+ */
+const verificationToken = z
+  .string()
+  .trim()
+  .max(100)
+  .regex(/^[A-Za-z0-9_-]*$/, "the token only: letters, digits, - and _");
+export const SEO_CONNECTIONS = [
+  "search_console",
+  "bing_webmaster",
+  "merchant_center",
+  "business_profile",
+] as const;
+export const CONNECTION_STATUSES = ["not_connected", "pending", "connected"] as const;
+const connection = z.strictObject({
+  status: z.enum(CONNECTION_STATUSES).default("not_connected"),
+  note: z.string().trim().max(500).default(""),
+});
+export const seoSettingsSchema = z.strictObject({
+  verification: z.strictObject({ google: verificationToken, bing: verificationToken }),
+  connections: z.strictObject({
+    search_console: connection,
+    bing_webmaster: connection,
+    merchant_center: connection,
+    business_profile: connection,
+  }),
+});
+export type SeoSettings = z.output<typeof seoSettingsSchema>;
+
+export function defaultSeo(): SeoSettings {
+  const none = { status: "not_connected" as const, note: "" };
+  return {
+    verification: { google: "", bing: "" },
+    connections: {
+      search_console: none,
+      bing_webmaster: none,
+      merchant_center: none,
+      business_profile: none,
+    },
+  };
+}
+
+/** robots.txt (SEO Center, issue 520): the crawlers the shop blocks; [] = every crawler allowed. */
+export const robotsSettingsSchema = z.strictObject({
+  blocked: z
+    .array(z.enum(CRAWLER_IDS))
+    .max(CRAWLER_IDS.length)
+    .transform((ids) => [...new Set(ids)]),
+});
+export type RobotsSettings = z.output<typeof robotsSettingsSchema>;
+
+/**
  * Title and description templates per page type (SEO Center, issue 514; seo-templates.ts). "" =
  * the shop's built-in text. Unknown variables, stray braces and over-long text are refused.
  */
@@ -375,6 +431,8 @@ export const SETTINGS_SCHEMAS = {
   couriers: couriersSettingsSchema,
   theme: themeSettingsSchema,
   payments: paymentsSettingsSchema,
+  seo: seoSettingsSchema,
+  robots: robotsSettingsSchema,
   seo_templates: seoTemplatesSettingsSchema,
 } as const;
 
@@ -455,6 +513,8 @@ export function defaultSettings(client: Client): ShopSettings {
     couriers: { tracking_url_templates: {} },
     theme: defaultTheme(client),
     payments: defaultPayments(),
+    seo: defaultSeo(),
+    robots: { blocked: [] },
     seo_templates: emptySeoTemplates(),
   };
 }

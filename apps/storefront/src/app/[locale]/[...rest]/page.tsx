@@ -469,7 +469,11 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     ) : null;
 
   return (
-    <main id="main" className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-5 md:gap-6">
+    <main
+      id="main"
+      data-page-type="category"
+      className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-5 md:gap-6"
+    >
       {jsonLd(
         breadcrumbListJsonLd(
           crumbs.map((c) => ({ name: c.label, path: c.path })),

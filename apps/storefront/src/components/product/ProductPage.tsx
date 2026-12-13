@@ -1049,6 +1049,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   return (
     <main
       id="main"
+      data-page-type="product"
       className="mx-auto flex max-w-page flex-col gap-3.5 px-gutter pt-5 pb-24 md:gap-4.5 lg:gap-6 lg:pb-10"
     >
       {jsonLd(

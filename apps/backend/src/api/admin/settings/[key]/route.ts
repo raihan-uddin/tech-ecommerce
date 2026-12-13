@@ -17,6 +17,8 @@ const STOREFRONT_KEYS = new Set([
   "checkout",
   "tax",
   "theme",
+  "seo",
+  "robots",
   "seo_templates",
 ]);
 

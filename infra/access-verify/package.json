@@ -1,0 +1,10 @@
+{
+  "name": "@technova/access-verify",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cloudflare Access JWT check for Caddy forward_auth (issue 676). No dependencies: runs as-is in the stock Node image.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test verify.test.mjs"
+  }
+}

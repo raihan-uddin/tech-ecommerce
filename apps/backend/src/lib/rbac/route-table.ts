@@ -189,6 +189,8 @@ const settingsRead: Need = {
   check: ({ params }) => {
     const k = params.key?.toLowerCase();
     if (k === "theme") return key("theme.view");
+    // Search engine tokens and connection status (SEO Center, issue 526): Content & SEO too.
+    if (k === "seo" || k === "robots") return any("settings.view", "content.view");
     // Title and description templates (SEO Center, issue 514): Content & SEO too.
     if (k === "seo_templates") return any("settings.view", "content.view");
     return k === "business" ? any("settings.view", "content.publish") : key("settings.view");
@@ -205,6 +207,8 @@ const settingsWrite: Need = {
     if (k === "tax") return OWNER;
     // A saved theme is live on the shop at once, so saving = publishing: both keys.
     if (k === "theme") return all("theme.edit", "theme.publish");
+    // Verification tags and robots.txt are live on the shop at once: saving = publishing.
+    if (k === "seo" || k === "robots") return any("settings.edit", "content.publish");
     // Templates change every page's title on the shop at once: saving = publishing.
     if (k === "seo_templates") return any("settings.edit", "content.publish");
     if (k === "business") {

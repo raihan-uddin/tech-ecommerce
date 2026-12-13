@@ -49,3 +49,36 @@ export async function removeFromWishlist(variantId: string): Promise<WishlistRes
   if (typeof variantId !== "string" || !SAFE_ID.test(variantId)) return { error: "missing" };
   return call(`${PATH}/${variantId}`, { method: "DELETE" });
 }
+
+export type PriceAlertResult =
+  | { on: boolean }
+  /** email: the account has no email; off: the shop turned alerts off; failed: anything else. */
+  | { error: "signin" | "email" | "off" | "failed" };
+
+/**
+ * The wishlist item's price-drop switch (issue 196): on = a price alert at today's price minus
+ * ৳1 to the account's email (the backend picks both), off = that alert cancelled.
+ */
+export async function setWishlistPriceAlert(
+  variantId: string,
+  on: boolean,
+  locale: string,
+): Promise<PriceAlertResult> {
+  if (typeof variantId !== "string" || !SAFE_ID.test(variantId)) return { error: "failed" };
+  try {
+    await medusa().client.fetch(`${PATH}/${variantId}/price-alert`, {
+      method: on ? "POST" : "DELETE",
+      ...(on ? { body: { locale: locale === "bn" ? "bn" : "en" } } : {}),
+      headers: await backendClientHeaders(),
+    });
+    return { on };
+  } catch (err) {
+    const status = err instanceof FetchError ? err.status : undefined;
+    const message = err instanceof Error ? err.message : "";
+    if (status === 401 || status === 403) return { error: "signin" };
+    if (status === 400 && /email/i.test(message)) return { error: "email" };
+    if (status === 400 && /turned off/i.test(message)) return { error: "off" };
+    console.error("wishlist price alert failed", err);
+    return { error: "failed" };
+  }
+}

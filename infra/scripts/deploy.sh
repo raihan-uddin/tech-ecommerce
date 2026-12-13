@@ -112,10 +112,15 @@ smoke_test() {
   expect "$v" 404 "api.$DOMAIN" /auth/user/emailpass || ok=1
   expect "$v" 403 "admin.$DOMAIN" /app || ok=1
   expect "$v" 403 "cms.$DOMAIN" / || ok=1
-  # Local-file exports are never public, even with a (fake) Access token (security review M4).
-  expect "$v" 404 "api.$DOMAIN" /static/private-smoke-test.csv || ok=1
-  expect "$v" 404 "admin.$DOMAIN" /static/private-smoke-test.csv \
+  # A well-formed but invalid Access token is refused at the origin too (issue 676: Caddy asks
+  # access-verify, which checks the signature, issuer, AUD and expiry).
+  expect "$v" 403 "admin.$DOMAIN" /app \
     --header "Cf-Access-Jwt-Assertion: smoke.test.token" || ok=1
+  expect "$v" 403 "cms.$DOMAIN" / \
+    --header "Cf-Access-Jwt-Assertion: smoke.test.token" || ok=1
+  # Local-file exports are never public (security review M4). On admin. no request gets that far
+  # without a valid Access token (checked just above); Caddy's allow-list refuses /static/* there too.
+  expect "$v" 404 "api.$DOMAIN" /static/private-smoke-test.csv || ok=1
   check_private_bucket "$v" || ok=1
   # Payload's admin and REST/GraphQL API are never served on the shop host...
   expect "$v" 404 "$DOMAIN" /admin || ok=1
@@ -158,7 +163,18 @@ create_meili_keys() {
 PREVIOUS=$(cat "$ENV_DIR/current-release" 2>/dev/null || true)
 log "deploy $VERSION to $COMPOSE_PROJECT_NAME (previous: ${PREVIOUS:-none}, first install: $FIRST_INSTALL)"
 
+# Cloudflare Access check at the origin (#676): refuse placeholder or malformed values here, with
+# a clear message, instead of a stack whose admin answers 403 to everyone (it fails closed).
+check_access_env() {
+  local team=${CF_ACCESS_TEAM_DOMAIN:-} aud=${CF_ACCESS_AUD:-}
+  [[ -n $team && $team != change-me ]] \
+    || die "CF_ACCESS_TEAM_DOMAIN in $ENV_FILE is not set (infra/README.md §5a)"
+  [[ $aud != change-me && $aud =~ ^[A-Za-z0-9]{16,128}(,[A-Za-z0-9]{16,128})*$ ]] \
+    || die "CF_ACCESS_AUD in $ENV_FILE must be the Access application AUD tag(s), comma separated, no spaces (infra/README.md §5a)"
+}
+
 fetch_release "$VERSION"
+check_access_env
 compose "$VERSION" config --quiet
 compose "$VERSION" pull --quiet
 

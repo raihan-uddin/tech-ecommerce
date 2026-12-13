@@ -226,6 +226,8 @@
     "wishlistError": "উইশলিস্ট বদলানো যায়নি। আবার চেষ্টা করুন।",
     "wishlistPriceDrop": "দাম ↓ {percent}%",
     "wishlistSaveFor": "{title} উইশলিস্টে রাখুন",
+    "wishlistPriceAlert": "দাম কমলে জানান",
+    "wishlistPriceAlertEmail": "দামের অ্যালার্ট পেতে প্রোফাইলে একটি ইমেইল ঠিকানা যোগ করুন।",
     "compareAdd": "তুলনায় যোগ করুন",
     "compareFor": "{title} তুলনা করুন"
   },

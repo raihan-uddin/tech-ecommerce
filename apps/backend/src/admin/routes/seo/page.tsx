@@ -1,7 +1,22 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { MagnifyingGlass } from "@medusajs/icons";
-import { Badge, Button, Container, Table, Tabs, Text, toast, usePrompt } from "@medusajs/ui";
+import {
+  Badge,
+  Button,
+  Container,
+  Input,
+  Label,
+  Select,
+  Switch,
+  Table,
+  Tabs,
+  Text,
+  Textarea,
+  toast,
+  usePrompt,
+} from "@medusajs/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CRAWLERS, type CrawlerId } from "@technova/clients/robots";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
@@ -10,11 +25,15 @@ import { shortDate } from "../../lib/dates";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import { tokenFromPaste } from "../../lib/seo";
 
 // SEO Center (issue 511, Figma A09 144:1931). IndexNow (issue 523): status, today's count and
 // the launch-day "submit all". Indexing: which products search engines may index and why not,
 // and the page rules behind it. Viewing needs `content.view`; submitting needs `content.publish`
-// (the server checks both and audits the submit).
+// (the server checks both and audits the submit). Search engines (issue 526): verification
+// tokens and a manual status per account, stored as the `seo` setting (audited settings route;
+// read `settings.view` or `content.view`, save `settings.edit` or `content.publish`). Crawlers
+// (issue 520): the `robots` setting lists the crawlers robots.txt blocks; same rights.
 
 type IndexNowStatus = {
   enabled: boolean;
@@ -361,6 +380,354 @@ function IndexingSection() {
   );
 }
 
+type ConnectionKey = "search_console" | "bing_webmaster" | "merchant_center" | "business_profile";
+type ConnectionStatus = "not_connected" | "pending" | "connected";
+type Seo = {
+  verification: { google: string; bing: string };
+  connections: Record<ConnectionKey, { status: ConnectionStatus; note: string }>;
+};
+
+const NONE = { status: "not_connected" as const, note: "" };
+const EMPTY_SEO: Seo = {
+  verification: { google: "", bing: "" },
+  connections: {
+    search_console: NONE,
+    bing_webmaster: NONE,
+    merchant_center: NONE,
+    business_profile: NONE,
+  },
+};
+
+const STATUS: Record<ConnectionStatus, { label: Pair; color: "grey" | "orange" | "green" }> = {
+  not_connected: { label: { en: "Not connected", bn: "সংযুক্ত নয়" }, color: "grey" },
+  pending: { label: { en: "Pending review", bn: "যাচাই চলছে" }, color: "orange" },
+  connected: { label: { en: "Connected", bn: "সংযুক্ত" }, color: "green" },
+};
+
+/** Each account with the page where staff manage it (and submit the sitemaps, where there is one). */
+const CONNECTIONS: { key: ConnectionKey; name: string; href: string; action: Pair }[] = [
+  {
+    key: "search_console",
+    name: "Google Search Console",
+    href: "https://search.google.com/search-console/sitemaps",
+    action: { en: "Submit sitemaps", bn: "সাইটম্যাপ জমা দিন" },
+  },
+  {
+    key: "bing_webmaster",
+    name: "Bing Webmaster Tools",
+    href: "https://www.bing.com/webmasters/sitemaps",
+    action: { en: "Submit sitemaps", bn: "সাইটম্যাপ জমা দিন" },
+  },
+  {
+    key: "merchant_center",
+    name: "Google Merchant Center",
+    href: "https://merchants.google.com/",
+    action: { en: "Open", bn: "খুলুন" },
+  },
+  {
+    key: "business_profile",
+    name: "Google Business Profile",
+    href: "https://business.google.com/",
+    action: { en: "Open", bn: "খুলুন" },
+  },
+];
+
+function SearchEnginesSection() {
+  const { t } = useLang();
+  const { can } = usePermissions();
+  const qc = useQueryClient();
+  const canEdit = can("settings.edit") || can("content.publish");
+  const [draft, setDraft] = useState<Seo | null>(null);
+  const stored = useQuery({
+    queryKey: ["settings", "seo"],
+    queryFn: () => apiGet<{ value: Seo | null }>("/admin/settings/seo"),
+  });
+  const value = draft ?? stored.data?.value ?? EMPTY_SEO;
+  const save = useMutation({
+    mutationFn: (next: Seo) => apiPost("/admin/settings/seo", { value: next }),
+    onSuccess: () => {
+      toast.success(t({ en: "Saved", bn: "সেভ হয়েছে" }));
+      setDraft(null);
+      void qc.invalidateQueries({ queryKey: ["settings", "seo"] });
+    },
+    // The server says which field it refused.
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const set = (fn: (v: Seo) => Seo) => setDraft(fn(structuredClone(value)));
+
+  return (
+    <>
+      <PageHeader
+        level="h2"
+        langSwitch={false}
+        title={{ en: "Search engines", bn: "সার্চ ইঞ্জিন" }}
+        help={{
+          en: "Verification codes from Search Console and Bing, and where each account stands. The codes are added to the live shop only (never to test sites).",
+          bn: "Search Console ও Bing-এর যাচাই কোড, আর প্রতিটি অ্যাকাউন্টের অবস্থা। কোডগুলো শুধু লাইভ শপে যোগ হয় (টেস্ট সাইটে কখনো নয়)।",
+        }}
+      />
+      {stored.isError ? (
+        <div className="px-6 py-4">
+          <Text size="small" className="text-ui-fg-error" role="alert">
+            {t(errorText(stored.error))}
+          </Text>
+        </div>
+      ) : (
+        <form
+          className="flex flex-col gap-y-4 px-6 py-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (draft && !save.isPending) save.mutate(draft);
+          }}
+        >
+          <div className="grid gap-4 md:grid-cols-2">
+            {(
+              [
+                ["google", "Google Search Console", "google-site-verification"],
+                ["bing", "Bing Webmaster Tools", "msvalidate.01"],
+              ] as const
+            ).map(([k, name, meta]) => (
+              <div key={k} className="flex flex-col gap-y-1">
+                <Label htmlFor={`seo-${k}`} size="small">
+                  {t({ en: `${name} verification code`, bn: `${name} যাচাই কোড` })}
+                </Label>
+                <Input
+                  id={`seo-${k}`}
+                  size="small"
+                  disabled={!canEdit}
+                  placeholder={`<meta name="${meta}" content="…">`}
+                  value={value.verification[k]}
+                  onChange={(e) =>
+                    set((v) => {
+                      v.verification[k] = tokenFromPaste(e.target.value);
+                      return v;
+                    })
+                  }
+                />
+              </div>
+            ))}
+          </div>
+          <Text size="small" className="text-ui-fg-subtle">
+            {t({
+              en: "Paste the whole meta tag or only its code. Not needed when the account is verified through DNS (a domain property).",
+              bn: "পুরো meta ট্যাগ বা শুধু কোডটি পেস্ট করুন। DNS দিয়ে যাচাই করা অ্যাকাউন্টে (ডোমেইন প্রোপার্টি) লাগবে না।",
+            })}
+          </Text>
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.HeaderCell>{t({ en: "Account", bn: "অ্যাকাউন্ট" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Status", bn: "অবস্থা" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Note", bn: "নোট" })}</Table.HeaderCell>
+                <Table.HeaderCell />
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {CONNECTIONS.map((c) => {
+                const row = value.connections[c.key];
+                return (
+                  <Table.Row key={c.key}>
+                    <Table.Cell>{c.name}</Table.Cell>
+                    <Table.Cell>
+                      {canEdit ? (
+                        <Select
+                          size="small"
+                          value={row.status}
+                          onValueChange={(s) =>
+                            set((v) => {
+                              v.connections[c.key].status = s as ConnectionStatus;
+                              return v;
+                            })
+                          }
+                        >
+                          <Select.Trigger
+                            aria-label={t({ en: `${c.name} status`, bn: `${c.name} অবস্থা` })}
+                          >
+                            <Select.Value />
+                          </Select.Trigger>
+                          <Select.Content>
+                            {(Object.keys(STATUS) as ConnectionStatus[]).map((s) => (
+                              <Select.Item key={s} value={s}>
+                                {t(STATUS[s].label)}
+                              </Select.Item>
+                            ))}
+                          </Select.Content>
+                        </Select>
+                      ) : (
+                        <Badge size="2xsmall" color={STATUS[row.status].color}>
+                          {t(STATUS[row.status].label)}
+                        </Badge>
+                      )}
+                    </Table.Cell>
+                    <Table.Cell className="min-w-60">
+                      <Textarea
+                        rows={1}
+                        disabled={!canEdit}
+                        maxLength={500}
+                        aria-label={t({ en: `${c.name} note`, bn: `${c.name} নোট` })}
+                        value={row.note}
+                        onChange={(e) =>
+                          set((v) => {
+                            v.connections[c.key].note = e.target.value;
+                            return v;
+                          })
+                        }
+                      />
+                    </Table.Cell>
+                    <Table.Cell className="text-right">
+                      <a href={c.href} target="_blank" rel="noreferrer" className={LINK}>
+                        {t(c.action)}
+                      </a>
+                    </Table.Cell>
+                  </Table.Row>
+                );
+              })}
+            </Table.Body>
+          </Table>
+          {canEdit && (
+            <div className="flex justify-end gap-x-2">
+              <Button
+                size="small"
+                variant="secondary"
+                type="button"
+                disabled={!draft || save.isPending}
+                onClick={() => setDraft(null)}
+              >
+                {t({ en: "Cancel", bn: "বাতিল" })}
+              </Button>
+              <Button size="small" type="submit" disabled={!draft || save.isPending}>
+                {t({ en: "Save", bn: "সেভ করুন" })}
+              </Button>
+            </div>
+          )}
+        </form>
+      )}
+    </>
+  );
+}
+
+const CRAWLER_GROUPS: { group: "search" | "training"; title: Pair; help: Pair }[] = [
+  {
+    group: "search",
+    title: { en: "Search and AI answers", bn: "সার্চ ও AI উত্তর" },
+    help: {
+      en: "Keep these on: switching one off takes the shop out of that search engine or AI answer service.",
+      bn: "এগুলো চালু রাখুন: কোনোটি বন্ধ করলে শপটি সেই সার্চ ইঞ্জিন বা AI উত্তর সেবা থেকে বাদ পড়বে।",
+    },
+  },
+  {
+    group: "training",
+    title: { en: "AI training", bn: "AI প্রশিক্ষণ" },
+    help: {
+      en: "Your choice: these collect pages to train AI models. Allowed by default.",
+      bn: "আপনার পছন্দ: এগুলো AI মডেল প্রশিক্ষণের জন্য পেজ সংগ্রহ করে। ডিফল্টভাবে অনুমতি আছে।",
+    },
+  },
+];
+
+function CrawlersSection() {
+  const { t } = useLang();
+  const { can } = usePermissions();
+  const qc = useQueryClient();
+  const prompt = usePrompt();
+  const canEdit = can("settings.edit") || can("content.publish");
+  const stored = useQuery({
+    queryKey: ["settings", "robots"],
+    queryFn: () => apiGet<{ value: { blocked: CrawlerId[] } | null }>("/admin/settings/robots"),
+  });
+  const blocked = stored.data?.value?.blocked ?? [];
+  const save = useMutation({
+    mutationFn: (next: CrawlerId[]) =>
+      apiPost("/admin/settings/robots", { value: { blocked: next } }),
+    onSuccess: () => {
+      toast.success(t({ en: "robots.txt updated", bn: "robots.txt আপডেট হয়েছে" }));
+      void qc.invalidateQueries({ queryKey: ["settings", "robots"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+
+  async function toggle(id: CrawlerId, allow: boolean, group: "search" | "training", name: string) {
+    if (!allow && group === "search") {
+      const ok = await prompt({
+        title: t({ en: `Block ${name}?`, bn: `${name} বন্ধ করবেন?` }),
+        description: t({
+          en: "The shop will drop out of this service's results. Only do this if you are sure.",
+          bn: "এই সেবার ফলাফল থেকে শপটি বাদ পড়বে। নিশ্চিত হলে তবেই করুন।",
+        }),
+        confirmText: t({ en: "Block", bn: "বন্ধ করুন" }),
+        cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+      });
+      if (!ok) return;
+    }
+    save.mutate(allow ? blocked.filter((b) => b !== id) : [...blocked, id]);
+  }
+
+  return (
+    <>
+      <PageHeader
+        level="h2"
+        langSwitch={false}
+        title={{ en: "Crawlers (robots.txt)", bn: "ক্রলার (robots.txt)" }}
+        help={{
+          en: "Which crawlers may read the shop. A change is live in robots.txt at once. Cart, checkout, account, search and filtered lists are always kept out.",
+          bn: "কোন ক্রলার শপ পড়তে পারবে। পরিবর্তন সঙ্গে সঙ্গে robots.txt-এ কার্যকর হয়। কার্ট, চেকআউট, অ্যাকাউন্ট, সার্চ ও ফিল্টার করা তালিকা সবসময় বাদ থাকে।",
+        }}
+      />
+      {stored.isError ? (
+        <div className="px-6 py-4">
+          <Text size="small" className="text-ui-fg-error" role="alert">
+            {t(errorText(stored.error))}
+          </Text>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-y-4 px-6 py-4">
+          {CRAWLER_GROUPS.map((g) => (
+            <fieldset key={g.group} className="flex flex-col gap-y-2">
+              <legend>
+                <Text weight="plus" size="small">
+                  {t(g.title)}
+                </Text>
+              </legend>
+              <Text size="small" className="text-ui-fg-subtle">
+                {t(g.help)}
+              </Text>
+              <div className="grid gap-2 md:grid-cols-2">
+                {CRAWLERS.filter((c) => c.group === g.group).map((c) => {
+                  const allowed = !blocked.includes(c.id);
+                  return (
+                    <div key={c.id} className="flex items-center gap-x-2">
+                      <Switch
+                        id={`crawler-${c.id}`}
+                        checked={allowed}
+                        disabled={!canEdit || !stored.data || save.isPending}
+                        onCheckedChange={(on) => void toggle(c.id, on, g.group, c.userAgent)}
+                      />
+                      <Label htmlFor={`crawler-${c.id}`} size="small">
+                        {c.userAgent}{" "}
+                        <span className="text-ui-fg-subtle">
+                          {allowed
+                            ? t({ en: "allowed", bn: "অনুমতি আছে" })
+                            : t({ en: "blocked", bn: "বন্ধ" })}
+                        </span>
+                      </Label>
+                    </div>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ))}
+          <Text size="small" className="text-ui-fg-subtle">
+            {t({
+              en: "Cloudflare can also block AI crawlers before they reach robots.txt (on by default for new domains). Its setting must match this one: ask the developer to check it.",
+              bn: "Cloudflare-ও robots.txt-এর আগেই AI ক্রলার আটকাতে পারে (নতুন ডোমেইনে ডিফল্টভাবে চালু)। সেটির সাথে এই সেটিং মিল থাকতে হবে: ডেভেলপারকে যাচাই করতে বলুন।",
+            })}
+          </Text>
+        </div>
+      )}
+    </>
+  );
+}
+
 const SeoCenterPage = () => {
   const { can, isLoading } = usePermissions();
   if (isLoading) return null;
@@ -375,6 +742,8 @@ const SeoCenterPage = () => {
         }}
       />
       <IndexNowSection />
+      <SearchEnginesSection />
+      <CrawlersSection />
       <SeoTemplatesSection />
       {can("catalogue.view") && <IndexingSection />}
     </Container>

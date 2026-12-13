@@ -42,6 +42,11 @@ export type ProductCardProps = CompareAtProps & {
   badges?: ReactNode;
   /** EMI line; pass it only when the EMI add-on flag is on. */
   emi?: ReactNode;
+  /**
+   * A control under the stock line that stays clickable over the card's link, e.g. the wishlist's
+   * price-drop switch (client component).
+   */
+  note?: ReactNode;
   /** Main action (client component), e.g. Add to Cart (in stock) or Notify me (out of stock). */
   action?: ReactNode;
   /** Secondary icon buttons (wishlist, compare): post-launch. */
@@ -95,6 +100,7 @@ export function ProductCard({
   discountLabel,
   badges,
   emi,
+  note,
   action,
   secondaryActions,
   hoverAction,
@@ -251,6 +257,7 @@ export function ProductCard({
           </span>
         )}
         {emi ? <p className="text-caption text-fg-muted">{emi}</p> : null}
+        {note ? <div className="relative z-10">{note}</div> : null}
       </div>
 
       {action || secondaryActions ? (
