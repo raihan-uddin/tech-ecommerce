@@ -50,6 +50,8 @@ x-backend-env: &backend-env
   # "Cloudflare cache purge"). Both empty = no purge; the 60 s Edge TTL still applies.
   CF_ZONE_ID: ${CF_ZONE_ID:-}
   CF_PURGE_TOKEN: ${CF_PURGE_TOKEN:-}
+  # IndexNow pings for changed product and category pages (issue 523). Empty = off.
+  INDEXNOW_KEY: ${INDEXNOW_KEY:-}
   # R2 (S3 API). Public media bucket + a PRIVATE bucket for exports and private files, served
   # only through short-lived presigned URLs (security review M4). Token scoped to these buckets.
   S3_ENDPOINT: ${S3_ENDPOINT:-}
@@ -185,6 +187,8 @@ services:
       PAYLOAD_DATABASE_URL: ${PAYLOAD_DATABASE_URL:?}
       PAYLOAD_SECRET: ${PAYLOAD_SECRET:-}
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
+      # Served at /<key>.txt on the production host, so the engines accept the backend's pings.
+      INDEXNOW_KEY: ${INDEXNOW_KEY:-}
       MEILISEARCH_HOST: http://meilisearch:7700
       # The env file calls it MEILI_SEARCH_KEY (deploy.sh prints it under that name).
       MEILISEARCH_SEARCH_KEY: ${MEILI_SEARCH_KEY:-}

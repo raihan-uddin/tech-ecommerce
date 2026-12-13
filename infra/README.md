@@ -159,3 +159,12 @@ Catalogue HTML is cached at Cloudflare with a 60 s Edge TTL (ADR 0006 §2). On t
 4. Check: change a price in the admin, then within a minute `curl -sI https://<DOMAIN>/<product-handle>` shows `cf-cache-status: MISS` or `EXPIRED` once, and the new price. Failures are logged by the worker as `[purge] …` (`dc logs --since 15m medusa-worker | grep purge`).
 
 Rotate the token like the other secrets (`docs/runbooks/rotate-secrets.md`); a leaked purge token can only empty the cache of that one zone.
+
+## IndexNow (issue 523)
+When an indexable product changes (price, stock, text, photo, SEO) or a category's text is saved, the backend tells the IndexNow engines (Bing, Yandex, Seznam, Naver; **not Google**, which reads the sitemaps) to re-crawl the page: `apps/backend/src/lib/indexnow.ts`, one `POST https://api.indexnow.org/indexnow` per burst (10 s quiet, at most 60 s), at most 10,000 URLs per request, the same URL at most once an hour. Only pages the shop lets search engines index are sent: the English product page (published, with a photo, not "hidden from Google") and its category pages in English and `/bn`. **Off until `INDEXNOW_KEY` is set**, and only ever sent when `STOREFRONT_URL` is one of the client's production domains (bare or `www.`), so a staging installation never pings even with the key. "Submit all" runs at most once an hour.
+
+**Set it up (once per production installation):**
+1. `openssl rand -hex 16`, put it in `/srv/<project>/.env` as `INDEXNOW_KEY=…` (it is public by design: no vault needed) and deploy the current version again. Both the backend and the storefront read it.
+2. Check: `curl -s https://<DOMAIN>/<key>.txt` prints the key. Staging hosts never serve it.
+3. Launch day: admin → **SEO Center** → **Submit all pages** sends every URL in the sitemaps once. After that, changes go on their own.
+4. Status: SEO Center shows today's count and the engines' last answer (200/202 fine; 403 key file not reachable; 422 URLs not on this host; 429 too many). Failures are also logged as `[indexnow] …` by the worker.

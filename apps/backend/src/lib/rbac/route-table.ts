@@ -303,6 +303,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/redirects", need: key("content.view") },
   { methods: ["POST"], path: "/admin/redirects", need: key("content.publish") },
   { methods: ["DELETE"], path: "/admin/redirects/:id", need: key("content.publish") },
+  // SEO Center (issue 511): IndexNow status; "submit all" pings the engines, so it publishes.
+  { methods: ["GET"], path: "/admin/seo/indexnow", need: key("content.view") },
+  { methods: ["POST"], path: "/admin/seo/indexnow", need: key("content.publish") },
   // Spec attributes (#302): values are product content (Writer, Content & SEO may edit).
   { methods: ["GET"], path: "/admin/attributes", need: key("catalogue.view") },
   { methods: ["GET"], path: "/admin/products/:id/attributes", need: key("catalogue.view") },
