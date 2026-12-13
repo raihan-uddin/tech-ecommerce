@@ -421,6 +421,14 @@
                   "path"
                 ],
                 "additionalProperties": false
+              },
+              "image": {
+                "type": "string",
+                "pattern": "^\\/brand\\/banners\\/[a-z0-9-]+\\.(?:webp|avif|jpg|png)$"
+              },
+              "imageMobile": {
+                "type": "string",
+                "pattern": "^\\/brand\\/banners\\/[a-z0-9-]+\\.(?:webp|avif|jpg|png)$"
               }
             },
             "required": [
@@ -493,6 +501,10 @@
                   "en"
                 ],
                 "additionalProperties": false
+              },
+              "image": {
+                "type": "string",
+                "pattern": "^\\/brand\\/banners\\/[a-z0-9-]+\\.(?:webp|avif|jpg|png)$"
               }
             },
             "required": [

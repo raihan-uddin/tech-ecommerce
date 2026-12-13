@@ -38,24 +38,29 @@ export function HeroB({
 }) {
   const slide = slides[0];
   if (!slide) return null;
+  // The shop's banner photo when it has one (issue 848), else the category's product photo.
+  const scene = slide.image ?? slide.photo;
   return (
     <section className="flex flex-col gap-4 lg:gap-5">
       <div className="relative overflow-hidden rounded-2xl bg-surface-hero text-fg-inverse md:rounded-auth">
-        {slide.photo ? (
+        {scene ? (
           <div
             aria-hidden="true"
             className="relative h-40 bg-surface-card md:absolute md:inset-y-0 md:right-0 md:h-auto md:w-2/5"
           >
             <Image
-              src={slide.photo}
+              src={scene}
               alt=""
               width={670}
               height={670}
               sizes="(min-width: 90rem) 576px, (min-width: 48rem) 40vw, 100vw"
               priority
               fetchPriority="high"
-              unoptimized={slide.photo.endsWith(".svg")}
-              className="size-full object-contain"
+              unoptimized={scene.endsWith(".svg")}
+              className={cx(
+                "size-full",
+                slide.image ? "object-cover object-right" : "object-contain",
+              )}
             />
             {/* 246:14465: the scene fades into the navy the text sits on. */}
             <span className="absolute inset-0 bg-linear-to-t from-surface-hero to-transparent to-40% md:bg-linear-to-r" />
@@ -64,7 +69,7 @@ export function HeroB({
         <div
           className={cx(
             "relative flex flex-col items-start gap-4 p-4.5 md:gap-4.5 md:p-8 lg:min-h-130 lg:justify-center lg:px-14 lg:py-12",
-            slide.photo ? "md:w-3/5" : null,
+            scene ? "md:w-3/5" : null,
           )}
         >
           {slide.eyebrow ? (

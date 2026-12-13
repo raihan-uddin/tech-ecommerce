@@ -263,6 +263,8 @@ createServer((req, res) => {
           { from_path: "/old-loop-a", to_path: "/old-loop-b" },
           { from_path: "/old-loop-b", to_path: "/old-loop-a" },
           { from_path: "/old-shop", to_path: "/" },
+          // A page marked gone (issue 517): type 410, no target.
+          { from_path: "/discontinued-camera", to_path: null, type: "410" },
           // A category rename (issue 1042), with the redirect of its brand landing page.
           { from_path: "/old-brand-land", to_path: "/display-media/new-brand-land" },
           {

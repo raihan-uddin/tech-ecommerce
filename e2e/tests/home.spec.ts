@@ -180,7 +180,8 @@ test("category strip: tiles spread over the card with equal space, labels on one
 });
 
 // Issue 963 (Figma 198:33): a side banner is never half empty. Its photo tile, or the category
-// icon in the same place, sits beside the text and never over it.
+// icon in the same place, sits beside the text and never over it. A banner with the shop's own
+// banner photo (issue 848) has it full-bleed behind the text under a shade instead: no tile.
 test("hero side banners: a photo or icon tile beside the text, never over it", async ({
   page,
   isMobile,
@@ -195,8 +196,12 @@ test("hero side banners: a photo or icon tile beside the text, never over it", a
       .locator("li:has(> h2)")
       .evaluateAll((els) =>
         els.map((li) => {
+          const backdrop = !!li.querySelector(":scope > [data-backdrop]");
           const tile = [...li.children].find(
-            (e) => e.getAttribute("aria-hidden") === "true" && e.getBoundingClientRect().width > 0,
+            (e) =>
+              e.getAttribute("aria-hidden") === "true" &&
+              !e.hasAttribute("data-backdrop") &&
+              e.getBoundingClientRect().width > 0,
           );
           const text = [...li.querySelectorAll(":scope > p, :scope > h2, :scope > a")].map((e) => {
             const range = document.createRange();
@@ -204,6 +209,7 @@ test("hero side banners: a photo or icon tile beside the text, never over it", a
             return range.getBoundingClientRect().right;
           });
           return {
+            backdrop,
             tile: tile ? tile.getBoundingClientRect().left : null,
             textRight: Math.max(...text),
           };
@@ -212,7 +218,7 @@ test("hero side banners: a photo or icon tile beside the text, never over it", a
     expect(banners, `banners at ${width}`).toHaveLength(2);
     for (const b of banners) {
       // From 1280 up the tile is there, as in Figma; below that there is no room for it.
-      if (width >= 1280) expect(b.tile, `tile at ${width}`).not.toBeNull();
+      if (width >= 1280 && !b.backdrop) expect(b.tile, `tile at ${width}`).not.toBeNull();
       if (b.tile !== null) expect(b.textRight, `text at ${width}`).toBeLessThanOrEqual(b.tile);
     }
   }
@@ -232,8 +238,9 @@ test("hero photo stays clear of the title, text and buttons", async ({ page, isM
         );
         const root = head?.parentElement;
         if (!root || !head) return { photo: 0, overlaps: ["no slide"] };
-        const photo = [...root.querySelectorAll("[aria-hidden='true']")].find((el) =>
-          el.querySelector("img"),
+        // The product photo tile; a banner photo behind the text (issue 848) is not one.
+        const photo = [...root.querySelectorAll("[aria-hidden='true']:not([data-backdrop])")].find(
+          (el) => el.querySelector("img"),
         );
         const photoBox = photo?.getBoundingClientRect();
         if (!photoBox || photoBox.width === 0) return { photo: 0, overlaps: [] };

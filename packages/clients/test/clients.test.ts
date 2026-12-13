@@ -55,6 +55,45 @@ describe("repo clients", () => {
   });
 });
 
+describe("hero banner images (issue 848)", () => {
+  it("every image a client names exists in its brand folder", () => {
+    for (const id of listClients()) {
+      const { heroSlides, heroBanners } = loadClient(id).home;
+      const paths = [
+        ...heroSlides.flatMap((s) => [s.image, s.imageMobile]),
+        ...heroBanners.map((b) => b.image),
+      ].filter((p): p is string => !!p);
+      for (const path of paths) {
+        const file = join(defaultClientsDir, id, "brand", path.replace(/^\/brand\//, ""));
+        expect(existsSync(file), `${id}: ${path}`).toBe(true);
+      }
+    }
+  });
+
+  it("only paths in the brand banners folder", () => {
+    const slide = {
+      category: "ip-camera",
+      tab: { en: "IP" },
+      title: { en: "IP cameras" },
+      cta: { en: "Shop" },
+    };
+    const withSlide = (extra: object) =>
+      parseClient({ ...minimal, home: { heroSlides: [{ ...slide, ...extra }] } });
+    expect(withSlide({ image: "/brand/banners/hero-ip.webp" }).home.heroSlides[0]!.image).toBe(
+      "/brand/banners/hero-ip.webp",
+    );
+    expect(withSlide({}).home.heroSlides[0]!.image).toBeUndefined();
+    for (const image of [
+      "https://cdn.test/hero.webp",
+      "/brand/hero.webp",
+      "/brand/banners/../logo.svg",
+      "/brand/banners/hero.gif",
+    ]) {
+      expect(() => withSlide({ image }), image).toThrow();
+    }
+  });
+});
+
 describe("sign-in panel image (auth.panelImage)", () => {
   it("optional; only a file in the brand banners folder", () => {
     expect(parseClient(minimal).auth.panelImage).toBeUndefined();

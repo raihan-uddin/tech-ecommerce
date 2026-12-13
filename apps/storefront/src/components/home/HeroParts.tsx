@@ -1,5 +1,5 @@
 import { cx } from "@technova/ui";
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import type { ReactNode } from "react";
 
 // What the home hero versions share (Figma 246:14417): the slide and banner data, the product
@@ -22,6 +22,12 @@ export interface HeroSlide {
   priceNote?: string | undefined;
   /** Product photo of the category (206:4355), on a white tile. */
   photo?: string | null | undefined;
+  /**
+   * A banner photo (client.json `image`, issue 848): full-bleed behind the text instead of the
+   * product photo; `imageMobile` is the phone crop.
+   */
+  image?: string | undefined;
+  imageMobile?: string | undefined;
   cta: Link;
   /** The outlined second button (198:18). */
   secondary?: Link | undefined;
@@ -32,6 +38,8 @@ export interface HeroBanner {
   eyebrow?: string | undefined;
   title: string;
   photo?: string | null | undefined;
+  /** A banner photo behind the text instead of the product photo (issue 848). */
+  image?: string | undefined;
   /** Shown in the photo's place when the category has no photo yet (as the promo banners do). */
   art?: ReactNode;
   cta: Link;
@@ -84,6 +92,69 @@ export function Photo({
   );
 }
 
+/**
+ * The shade over a banner photo, so the hero's white text stays readable on any photo
+ * (test/hero-banner-image.test.ts: 4.5:1 for the muted subtitle over a white photo, every theme).
+ * Where text can run across the whole banner (slides on phones, side banners below xl) the shade
+ * is even; elsewhere it is a gradient from the left that stays at 80 % or more over the text
+ * column (at most 70 % of the width: the slide's 400 px title at lg) and lets the photo's subject
+ * on the right show.
+ */
+export const BACKDROP_ALPHA = { even: 0.75, textColumn: 0.8 } as const;
+const shade = {
+  gradient: "bg-linear-to-r from-surface-hero/95 via-surface-hero/85 via-70% to-surface-hero/20",
+  even: "bg-surface-hero/75",
+};
+const below = { md: ["max-md:hidden", "md:hidden"], xl: ["max-xl:hidden", "xl:hidden"] } as const;
+
+/**
+ * A banner photo full-bleed behind the text (issue 848): `object-cover`, kept to the right, where
+ * the photos put their subject. The first slide's is the page's likely LCP image (eager, high
+ * priority); the others load lazily. With `mobile`, phones get the narrower crop. The parent
+ * must be `relative isolate`.
+ */
+export function Backdrop({
+  src,
+  mobile,
+  width,
+  height,
+  sizes,
+  priority,
+  evenBelow,
+}: {
+  src: string;
+  mobile?: string | undefined;
+  width: number;
+  height: number;
+  sizes: string;
+  priority?: boolean;
+  /** Below this width the text spans the banner: an even shade instead of the gradient. */
+  evenBelow: keyof typeof below;
+}) {
+  const load = priority
+    ? ({ loading: "eager", fetchPriority: "high" } as const)
+    : ({ loading: "lazy" } as const);
+  const { props: img } = getImageProps({ src, alt: "", width, height, sizes, ...load });
+  const phone = mobile
+    ? getImageProps({ src: mobile, alt: "", width: 768, height: 432, sizes: "100vw", ...load })
+        .props
+    : null;
+  const [hideGradient, hideEven] = below[evenBelow];
+  return (
+    // Behind the text: the parent is `isolate`, so -z-10 stays inside it.
+    <div aria-hidden="true" data-backdrop className="absolute inset-0 -z-10">
+      <picture>
+        {phone ? (
+          <source media="(max-width: 767px)" srcSet={phone.srcSet} sizes={phone.sizes} />
+        ) : null}
+        <img {...img} alt="" className="size-full object-cover object-right" />
+      </picture>
+      <span className={cx("absolute inset-0", shade.gradient, hideGradient)} />
+      <span className={cx("absolute inset-0", shade.even, hideEven)} />
+    </div>
+  );
+}
+
 /** The two side banners (198:33), desktop only; `className` is their share of the row. */
 export function HeroBanners({ banners, className }: { banners: HeroBanner[]; className: string }) {
   if (!banners.length) return null;
@@ -95,10 +166,18 @@ export function HeroBanners({ banners, className }: { banners: HeroBanner[]; cla
           className={cx(
             glow,
             i % 2 ? "bg-surface-hero" : "bg-brand-primary-dark",
-            "relative flex flex-1 flex-col justify-center gap-1.5 overflow-hidden rounded-hero px-6 text-fg-inverse",
+            "relative isolate flex flex-1 flex-col justify-center gap-1.5 overflow-hidden rounded-hero px-6 text-fg-inverse",
           )}
         >
-          {b.photo ? (
+          {b.image ? (
+            <Backdrop
+              src={b.image}
+              width={800}
+              height={800}
+              sizes="(min-width: 90rem) 448px, 30vw"
+              evenBelow="xl"
+            />
+          ) : b.photo ? (
             <Photo
               src={b.photo}
               sizes="124px"
@@ -119,7 +198,9 @@ export function HeroBanners({ banners, className }: { banners: HeroBanner[]; cla
           {/* Beside the photo (or the icon in its place) the title keeps Figma's 170 px column.
               With neither, and below 1280 where the tile would cover the text and is hidden,
               it has the whole banner (issue 963). */}
-          <h2 className={cx("text-h2", b.photo || b.art ? "xl:w-42.5" : null)}>{b.title}</h2>
+          <h2 className={cx("text-h2", b.image || b.photo || b.art ? "xl:w-42.5" : null)}>
+            {b.title}
+          </h2>
           <a
             href={b.cta.href}
             className={cx(
