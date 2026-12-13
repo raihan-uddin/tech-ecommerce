@@ -18,7 +18,10 @@ vi.mock("next/navigation", () => ({
     throw Object.assign(new Error("NEXT_REDIRECT"), { to });
   },
 }));
-vi.mock("next/cache", () => ({ refresh: () => undefined }));
+vi.mock("next/cache", () => ({
+  refresh: () => undefined,
+  unstable_cache: <T>(fn: T) => fn,
+}));
 
 let calls: { method: string; path: string; body: unknown }[] = [];
 let variants: { id: string }[] = [];

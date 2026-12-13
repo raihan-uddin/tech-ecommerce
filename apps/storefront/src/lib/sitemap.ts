@@ -239,6 +239,28 @@ export interface SitemapProduct {
   categories?: { id: string }[] | null;
 }
 
+/** The metadata keys read from a SitemapProduct: the noindex rule (`productNoindex`). */
+const SITEMAP_METADATA = ["seo_noindex", "needs_photo"] as const;
+
+/**
+ * Only the fields a SitemapProduct is read for. The Store API answers `*categories` with whole
+ * category records and `metadata` with the product's full copy (~17 KB a product in the first live shop,
+ * ~3.5 MB per page of 200), which Next's data cache refuses (2 MB limit), so every render fetched
+ * the catalogue again (issue 1098). Slimmed, the whole catalogue is a few hundred KB.
+ */
+export function slimSitemapProduct(p: SitemapProduct): SitemapProduct {
+  const meta = p.metadata ?? {};
+  const kept = SITEMAP_METADATA.filter((k) => k in meta).map((k) => [k, meta[k]] as const);
+  return {
+    handle: p.handle,
+    ...(p.brand?.handle ? { brand: { handle: p.brand.handle } } : {}),
+    ...(p.updated_at ? { updated_at: p.updated_at } : {}),
+    ...(p.thumbnail ? { thumbnail: p.thumbnail } : {}),
+    ...(kept.length ? { metadata: Object.fromEntries(kept) } : {}),
+    ...(p.categories ? { categories: p.categories.map((c) => ({ id: c.id })) } : {}),
+  };
+}
+
 /**
  * Indexable products only: never a noindex one (`productNoindex`, the product page's own rule:
  * flagged `seo_noindex` or no photo), never a handle that a

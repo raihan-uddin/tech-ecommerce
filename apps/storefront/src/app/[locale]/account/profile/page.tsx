@@ -8,6 +8,9 @@ import { requireCustomer } from "../../../../lib/account.ts";
 import { withQuery } from "../../../../lib/auth.ts";
 import { routes } from "../../../../lib/routes.ts";
 
+// Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // Profile and security /account/profile (#223; F-36 252:55413, no mobile frame: one column on
 // phones). At launch: the name can be changed; the mobile number is the login and is read-only;
 // the email is read-only too (the Store API has no way for a customer to change it); the password

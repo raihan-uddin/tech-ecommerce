@@ -30,6 +30,9 @@ import { parseRecentIds, RECENT_COOKIE, showRecentRow } from "../../../lib/recen
 import { routes } from "../../../lib/routes.ts";
 import { vatNote } from "../../../lib/vat.ts";
 
+// Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // Cart page /cart (#201, #202, #908; T-06 198:6717, M07 30:15012, empty F-17 252:45417 / M36 138:2004).
 // Per-shopper, so rendered on every request and never indexed.
 
