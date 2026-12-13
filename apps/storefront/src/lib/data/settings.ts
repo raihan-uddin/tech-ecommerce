@@ -150,6 +150,8 @@ export interface StorefrontSettings {
   payment_marks?: string[];
   /** Name of the card gateway switched on, for "secured by …"; null when the shop takes no cards. */
   payment_gateway?: string | null;
+  /** Title and description templates per page type (issue 514); read with `seoTemplateText`. */
+  seo_templates?: unknown;
 }
 
 export type { PaymentMark };
