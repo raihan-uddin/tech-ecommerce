@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { homeBannersSchema } from "./home-banners.ts";
 import { CRAWLER_IDS } from "./robots.ts";
 import type { Client } from "./schema.ts";
 import {
@@ -434,6 +435,8 @@ export const SETTINGS_SCHEMAS = {
   seo: seoSettingsSchema,
   robots: robotsSettingsSchema,
   seo_templates: seoTemplatesSettingsSchema,
+  /** Home hero slides, side banners and promo banners (issue 1081); {} = client.json's. */
+  home_banners: homeBannersSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -516,6 +519,7 @@ export function defaultSettings(client: Client): ShopSettings {
     seo: defaultSeo(),
     robots: { blocked: [] },
     seo_templates: emptySeoTemplates(),
+    home_banners: {},
   };
 }
 

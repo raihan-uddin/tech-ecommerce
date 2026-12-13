@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../lib/audit/actor";
 import { loadPalettes } from "../../../../lib/client";
+import { bannerImageProblem } from "../../../../lib/home-banners";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { isSettingKey, validateSetting } from "../../../../lib/settings/schemas";
 import { refreshStockStates } from "../../../../lib/stock-refresh";
@@ -20,6 +21,7 @@ const STOREFRONT_KEYS = new Set([
   "seo",
   "robots",
   "seo_templates",
+  "home_banners",
 ]);
 
 function settingKey(req: MedusaRequest): string {
@@ -44,6 +46,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
  * (400 with readable errors), saved and audited in one workflow. `tax` is Owner only and keeps
  * Medusa's VAT rate in sync; `business` highlights may also be changed by Content & SEO.
  * `theme` (issue 353) needs `theme.edit` + `theme.publish` and is live on the shop at once.
+ * `home_banners` (issue 1081): uploaded photos must be on the media host, images, ≤ 2 MB.
  */
 export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaResponse) {
   const key = settingKey(req);
@@ -56,6 +59,13 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
   if (key === "theme" && !(await loadPalettes()).some((p) => p.id === check.value.palette)) {
     res.status(400).json({ type: "invalid_data", message: "palette: not one of this shop's" });
     return;
+  }
+  if (key === "home_banners") {
+    const problem = await bannerImageProblem(check.value, process.env.S3_FILE_URL);
+    if (problem) {
+      res.status(400).json({ type: "invalid_data", message: problem });
+      return;
+    }
   }
   const { result } = await updateShopSettingWorkflow(req.scope).run({
     input: { key, value: check.value, actor: auditActor(req) },

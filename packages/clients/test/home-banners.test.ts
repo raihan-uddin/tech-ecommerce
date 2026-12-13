@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import {
+  effectiveHomeBanners,
+  homeBannersSchema,
+  isActive,
+  SHOWN,
+  STORED_MAX,
+} from "../src/home-banners.ts";
+import { validateSetting } from "../src/settings.ts";
+
+const NOW = Date.parse("2026-12-14T06:00:00Z");
+const slide = (category: string, extra: object = {}) => ({
+  category,
+  tab: { en: category },
+  title: { en: `${category} title` },
+  cta: { en: "Shop" },
+  ...extra,
+});
+const banner = (category: string, extra: object = {}) => ({
+  category,
+  title: { en: category },
+  cta: { en: "Shop" },
+  ...extra,
+});
+const clientHome = {
+  heroSlides: [slide("from-client")],
+  heroBanners: [banner("client-side")],
+  promoBanners: [banner("client-promo")],
+};
+
+describe("home banners setting (issue 1081)", () => {
+  it("accepts the client.json fields plus link, switch, dates and photos", () => {
+    const ok = homeBannersSchema.safeParse({
+      heroSlides: [
+        slide("wifi-camera", {
+          image: "https://media.shop.example/banners/hero.webp",
+          imageMobile: "/brand/banners/hero-mobile.webp",
+          link: "/deals",
+          startsAt: "2026-12-20T00:00:00+06:00",
+          endsAt: "2026-12-31T23:59:00+06:00",
+        }),
+      ],
+      promoBanners: [banner("ups-power", { tone: "teal", enabled: false })],
+    });
+    expect(ok.success).toBe(true);
+    expect(validateSetting("home_banners", {}).ok).toBe(true);
+  });
+
+  it("refuses bad photos, links, dates, tones and too many entries", () => {
+    const bad = [
+      { heroSlides: [slide("x", { image: "http://media.shop.example/a.webp" })] },
+      { heroSlides: [slide("x", { image: "/brand/logo.svg" })] },
+      { heroSlides: [slide("x", { image: "javascript:alert(1)" })] },
+      { heroBanners: [banner("x", { link: "https://evil.example" })] },
+      // Protocol-relative (another site to a browser), empty segments, trailing slash, case.
+      { heroBanners: [banner("x", { link: "//evil.example" })] },
+      { heroBanners: [banner("x", { link: "/deals//x" })] },
+      { heroBanners: [banner("x", { link: "/deals/" })] },
+      { heroBanners: [banner("x", { link: "/Deals" })] },
+      {
+        heroBanners: [
+          banner("x", { startsAt: "2026-12-31T00:00:00Z", endsAt: "2026-12-01T00:00:00Z" }),
+        ],
+      },
+      { promoBanners: [banner("x", { tone: "pink" })] },
+      { promoBanners: [banner("x", { title: { en: "" } })] },
+      { heroSlides: Array.from({ length: STORED_MAX + 1 }, (_, i) => slide(`c${i}`)) },
+      { other: [] },
+    ];
+    for (const value of bad)
+      expect(homeBannersSchema.safeParse(value).success, JSON.stringify(value)).toBe(false);
+  });
+
+  it("is active when switched on and inside its dates", () => {
+    expect(isActive({}, NOW)).toBe(true);
+    expect(isActive({ enabled: false }, NOW)).toBe(false);
+    expect(isActive({ startsAt: "2026-12-15T00:00:00Z" }, NOW)).toBe(false);
+    expect(isActive({ endsAt: "2026-12-14T06:00:00Z" }, NOW)).toBe(false);
+    expect(
+      isActive({ startsAt: "2026-12-01T00:00:00Z", endsAt: "2026-12-31T00:00:00Z" }, NOW),
+    ).toBe(true);
+  });
+
+  it("uses the setting's active entries per list it holds, client.json for the rest", () => {
+    const setting = {
+      heroSlides: [
+        slide("off", { enabled: false }),
+        slide("later", { startsAt: "2027-01-01T00:00:00Z" }),
+        ...["a", "b", "c", "d", "e"].map((c) => slide(c)),
+      ],
+    };
+    const home = effectiveHomeBanners(setting, clientHome, NOW);
+    expect(home.valid).toBe(true);
+    expect(home.heroSlides.map((s) => s.category)).toEqual(["a", "b", "c", "d"]);
+    expect(home.heroSlides).toHaveLength(SHOWN.heroSlides);
+    expect(home.heroBanners).toBe(clientHome.heroBanners);
+    expect(home.promoBanners).toBe(clientHome.promoBanners);
+  });
+
+  it("falls back to client.json for a missing or invalid setting", () => {
+    expect(effectiveHomeBanners(null, clientHome, NOW).heroSlides).toBe(clientHome.heroSlides);
+    const invalid = effectiveHomeBanners({ heroSlides: [{ category: "BAD" }] }, clientHome, NOW);
+    expect(invalid.valid).toBe(false);
+    expect(invalid.heroSlides).toBe(clientHome.heroSlides);
+  });
+
+  it("an empty list in the setting means none from client.json either", () => {
+    expect(effectiveHomeBanners({ promoBanners: [] }, clientHome, NOW).promoBanners).toEqual([]);
+  });
+});

@@ -28,6 +28,30 @@ export function heroPick(cards: readonly CardProduct[], complete = true): HeroPi
  * Whether a slide's second button may show (review of #948): a content page (`contentPaths`,
  * slug -> path) only when the client has its text (`hasPage`); any other app route always.
  */
+/** Public pages a home banner's button may point to besides categories and info pages. */
+export const BANNER_LINK_ROUTES: readonly string[] = ["/", "/deals", "/brands", "/stores"];
+
+/**
+ * Whether an admin banner's own `link` (issue 1081) leads to a page this shop has: a category
+ * page, the price list of a category, one of BANNER_LINK_ROUTES, or an info page that has text.
+ * Anything else (a typo, a product or page that does not exist) is not used: the banner's button
+ * then goes to its category.
+ */
+export function bannerLinkAllowed(
+  link: string,
+  categoryPaths: ReadonlySet<string>,
+  categoryHandles: ReadonlySet<string>,
+  contentPaths: Readonly<Record<string, string>>,
+  hasPage: (slug: string) => boolean,
+): boolean {
+  if (!/^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*)?$/.test(link)) return false;
+  if (categoryPaths.has(link) || BANNER_LINK_ROUTES.includes(link)) return true;
+  const list = /^\/price-list\/([a-z0-9-]+)$/.exec(link);
+  if (list) return categoryHandles.has(list[1]!);
+  const slug = Object.keys(contentPaths).find((k) => contentPaths[k] === link);
+  return slug !== undefined && hasPage(slug);
+}
+
 export function slideLinkExists(
   path: string,
   contentPaths: Readonly<Record<string, string>>,

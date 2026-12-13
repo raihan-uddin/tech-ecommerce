@@ -1,0 +1,154 @@
+import { z } from "zod";
+
+/**
+ * Home banners edited in admin (issues 1081, 848): the hero slides, the two side banners and the
+ * promo banners, with the same fields as client.json `home` plus a link, a switch and dates.
+ * Stored as the `home_banners` setting. A list the setting does not hold comes from client.json,
+ * so an installation that never saved banners looks exactly as before.
+ *
+ * Shared by the setting's validation (backend), the admin form and the storefront.
+ */
+
+const handle = z.string().regex(/^[a-z0-9-]+$/, "a category handle");
+const text = z.strictObject({
+  en: z.string().trim().min(1).max(120),
+  bn: z.string().trim().min(1).max(120).optional(),
+});
+/**
+ * A path on this site, for a button that should not go to the banner's category: lowercase
+ * segments, no empty segment (`//x` is another site to a browser), no trailing slash. The
+ * storefront also uses it only when it is a page the shop has (else the category page).
+ */
+const path = z
+  .string()
+  .regex(/^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/, "a path on this site, like /deals");
+
+/**
+ * A banner photo: one of the client's own files (`/brand/banners/<name>.webp`, from #848) or an
+ * https URL. The backend accepts URLs on the public media host only and checks type and size
+ * when the setting is saved (lib/home-banners.ts).
+ */
+export const bannerImage = z
+  .string()
+  .max(500)
+  .regex(
+    /^(?:\/brand\/banners\/[a-z0-9-]+\.(?:webp|avif|jpg|png)|https:\/\/[^\s"'<>]+)$/,
+    "an uploaded image or a /brand/banners/<name>.webp path",
+  );
+
+const iso = z.iso.datetime({ offset: true });
+const schedule = {
+  /** Off = kept for later, not shown. */
+  enabled: z.boolean().default(true),
+  /** Shown from / until (ISO date-time); open-ended when absent. */
+  startsAt: iso.optional(),
+  endsAt: iso.optional(),
+  /** The button's target when it should not be the banner's category page. */
+  link: path.optional(),
+};
+const window = <T extends z.ZodType<{ startsAt?: string; endsAt?: string }>>(s: T) =>
+  s.refine((b) => !b.startsAt || !b.endsAt || Date.parse(b.endsAt) > Date.parse(b.startsAt), {
+    message: "the end must be after the start",
+  });
+
+export const heroSlideSchema = window(
+  z.strictObject({
+    category: handle,
+    tab: text,
+    eyebrow: text.optional(),
+    title: text,
+    subtitle: text.optional(),
+    priceNote: text.optional(),
+    cta: text,
+    secondary: z.strictObject({ label: text, path }).optional(),
+    image: bannerImage.optional(),
+    imageMobile: bannerImage.optional(),
+    ...schedule,
+  }),
+);
+export const heroBannerSchema = window(
+  z.strictObject({
+    category: handle,
+    eyebrow: text.optional(),
+    title: text,
+    cta: text,
+    image: bannerImage.optional(),
+    ...schedule,
+  }),
+);
+export const PROMO_TONES = ["orange", "teal", "purple"] as const;
+export const promoBannerSchema = window(
+  z.strictObject({
+    category: handle,
+    eyebrow: text.optional(),
+    title: text,
+    cta: text,
+    /** Figma 198:241's campaign colour; by position when unset. */
+    tone: z.enum(PROMO_TONES).optional(),
+    /** Shown in the photo circle instead of the category's product photo. */
+    image: bannerImage.optional(),
+    ...schedule,
+  }),
+);
+
+/** How many the home page shows at once (the layouts are drawn for these). */
+export const SHOWN = { heroSlides: 4, heroBanners: 2, promoBanners: 3 } as const;
+/** How many may be stored, so staff can prepare and schedule more than are shown. */
+export const STORED_MAX = 8;
+
+export const homeBannersSchema = z.strictObject({
+  heroSlides: z.array(heroSlideSchema).max(STORED_MAX).optional(),
+  heroBanners: z.array(heroBannerSchema).max(STORED_MAX).optional(),
+  promoBanners: z.array(promoBannerSchema).max(STORED_MAX).optional(),
+});
+export type HomeBanners = z.output<typeof homeBannersSchema>;
+export type HeroSlideSetting = z.output<typeof heroSlideSchema>;
+export type HeroBannerSetting = z.output<typeof heroBannerSchema>;
+export type PromoBannerSetting = z.output<typeof promoBannerSchema>;
+
+type Scheduled = { enabled?: boolean; startsAt?: string; endsAt?: string };
+
+/** Switched on and inside its date window at `now`. */
+export function isActive(b: Scheduled, now: number): boolean {
+  if (b.enabled === false) return false;
+  if (b.startsAt && Date.parse(b.startsAt) > now) return false;
+  if (b.endsAt && Date.parse(b.endsAt) <= now) return false;
+  return true;
+}
+
+type ClientHome = {
+  heroSlides: readonly object[];
+  heroBanners: readonly object[];
+  promoBanners: readonly object[];
+};
+
+/**
+ * The banners the home page shows at `now`: per list, the setting's active entries (in their
+ * order, at most SHOWN) when the setting holds that list, else client.json's. An invalid setting
+ * is ignored as a whole (`valid: false`), so a bad value never breaks the home page.
+ */
+export function effectiveHomeBanners<H extends ClientHome>(
+  setting: unknown,
+  home: H,
+  now: number,
+): {
+  heroSlides: (H["heroSlides"][number] | HeroSlideSetting)[];
+  heroBanners: (H["heroBanners"][number] | HeroBannerSetting)[];
+  promoBanners: (H["promoBanners"][number] | PromoBannerSetting)[];
+  valid: boolean;
+} {
+  const parsed = setting == null ? null : homeBannersSchema.safeParse(setting);
+  const value = parsed?.success ? parsed.data : {};
+  const pick = <K extends keyof typeof SHOWN>(key: K) => {
+    const list = value[key];
+    return list
+      ? (list as Scheduled[]).filter((b) => isActive(b, now)).slice(0, SHOWN[key])
+      : home[key];
+  };
+  return {
+    heroSlides: pick("heroSlides") as never,
+    heroBanners: pick("heroBanners") as never,
+    promoBanners: pick("promoBanners") as never,
+    valid: parsed === null || parsed.success,
+  };
+}

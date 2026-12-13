@@ -99,6 +99,7 @@ medusaIntegrationTestRunner({
             "seo",
             "robots",
             "seo_templates",
+            "home_banners",
           ]);
           // Theme & Layout starts as the look the client was built with (issue 356).
           expect(await settings.getSetting("theme")).toEqual({
@@ -145,6 +146,8 @@ medusaIntegrationTestRunner({
             theme: await settings.getSetting("theme"),
             // Seeded blank: every page uses its built-in title and description (issue 514).
             seo_templates: await settings.getSetting("seo_templates"),
+            // Seeded {}: every banner list comes from client.json (issue 1081).
+            home_banners: {},
             delivery: {
               inside_dhaka: delivery.insideDhaka,
               outside_dhaka: delivery.outsideDhaka,
@@ -571,6 +574,62 @@ medusaIntegrationTestRunner({
           categories: expect.any(Number),
           brands: expect.any(Number),
         });
+      });
+
+      it("home_banners (issue 1081): Content & SEO saves, photos checked, audited, on the store API", async () => {
+        const container = getContainer();
+        const seo = await staffUser(container, "content_seo");
+        const writer = await staffUser(container, "writer");
+        const value = {
+          heroSlides: [
+            {
+              category: "ip-camera",
+              tab: { en: "IP" },
+              title: { en: "IP cameras", bn: "আইপি ক্যামেরা" },
+              cta: { en: "Shop" },
+              image: "/brand/banners/hero-ip.webp",
+              link: "/deals",
+              enabled: true,
+              startsAt: "2099-01-01T00:00:00.000Z",
+            },
+          ],
+          promoBanners: [
+            {
+              category: "ups-power",
+              title: { en: "UPS" },
+              cta: { en: "Shop" },
+              tone: "teal",
+              enabled: false,
+            },
+          ],
+        };
+        expect((await getSetting("home_banners", writer.headers)).status).toBe(200);
+        expect((await postSetting("home_banners", value, writer.headers)).status).toBe(403);
+        expect((await postSetting("home_banners", value, seo.headers)).status).toBe(200);
+        expect(await settings.getSetting("home_banners")).toEqual(value);
+        // A photo that is not on this shop's media storage is refused before anything is fetched.
+        const foreign = structuredClone(value);
+        foreign.heroSlides[0]!.image = "https://images.example.org/hero.webp";
+        const refused = await postSetting("home_banners", foreign, seo.headers);
+        expect(refused.status).toBe(400);
+        expect(JSON.stringify(refused.data)).toContain("heroSlides.0.image");
+        expect(
+          (await postSetting("home_banners", { heroSlides: [{ category: "x" }] }, seo.headers))
+            .status,
+        ).toBe(400);
+        expect(await settings.getSetting("home_banners")).toEqual(value);
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.home_banners.update" });
+        expect(entry).toMatchObject({ actor_user_id: seo.user.id });
+        const front = await api.get("/store/settings/storefront", { headers: store });
+        // Only what is shown now: the slide starts later and the promo is switched off, so the
+        // public value keeps both lists, empty (the admin still has them).
+        expect(front.data.storefront.home_banners).toEqual({ heroSlides: [], promoBanners: [] });
+        expect((await getSetting("home_banners", writer.headers)).data.value).toEqual(value);
+        const defaults = await api.get("/admin/home-banners/defaults", opts(writer.headers));
+        expect(defaults.status).toBe(200);
+        expect(Array.isArray(defaults.data.heroSlides)).toBe(true);
       });
 
       it("couriers: seeded empty; settings.edit sets https tracking templates (#624)", async () => {
