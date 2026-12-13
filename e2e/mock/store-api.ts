@@ -91,6 +91,8 @@ function withFlashPrice<P extends (typeof products)[number]>(p: P): P {
   };
 }
 
+const notFoundReports: unknown[] = [];
+
 function json(res: import("node:http").ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
@@ -236,6 +238,19 @@ createServer((req, res) => {
       });
       return;
     }
+    // The 404 log (issue 517): the mock keeps what the storefront sent, and the e2e reads it back.
+    case "/store/not-found": {
+      if (req.method !== "POST") break;
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        notFoundReports.push(JSON.parse(raw || "{}"));
+        json(res, 202, { ok: true });
+      });
+      return;
+    }
+    case "/__mock/not-found-reports":
+      return json(res, 200, { reports: notFoundReports });
     case "/__mock/theme": {
       let raw = "";
       req.on("data", (c) => (raw += c));

@@ -9,6 +9,8 @@ import { AnswerQuestionBody } from "./admin/questions/[id]/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
+import { DismissBody } from "./admin/redirects/not-found/route";
+import { NotFoundBody } from "./store/not-found/route";
 import { CreateComparisonBody, UpdateComparisonBody } from "./admin/comparisons/validators";
 import { ImportRedirectsBody } from "./admin/redirects/import/route";
 import { CreateRedirectBody } from "./admin/redirects/route";
@@ -315,6 +317,9 @@ const PUBLIC_LIMITS = {
     perIp: 120,
     skipPrivateNetwork: true,
   }),
+  // The storefront's 404 page reports a missing address, once per page view; it passes the
+  // visitor's IP on (internal route, issue 517).
+  notFound: rateLimit({ name: "not-found", windowSec: 60, perIp: 30 }),
   filterPages: rateLimit({
     name: "filter-pages",
     windowSec: 60,
@@ -476,6 +481,16 @@ export default defineMiddlewares({
       matcher: "/admin/redirects",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CreateRedirectBody)],
+    },
+    {
+      matcher: "/admin/redirects/not-found",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(DismissBody)],
+    },
+    {
+      matcher: "/store/not-found",
+      methods: ["POST"],
+      middlewares: [PUBLIC_LIMITS.notFound, validateAndTransformBody(NotFoundBody)],
     },
     {
       matcher: "/admin/redirects/import",

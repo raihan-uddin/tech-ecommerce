@@ -1,5 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import type { Locale } from "next-intl";
+import { NotFoundReporter } from "../../components/status/NotFoundReporter.tsx";
 import { StatusPage, statusPrimaryLink } from "../../components/status/StatusPage.tsx";
 import { statusLinks } from "../../components/status/links.ts";
 import { buildCategoryTree, href } from "../../lib/catalog/categories.ts";
@@ -22,21 +23,24 @@ export default async function NotFound() {
   const locale = await getLocale();
   const [t, tree] = await Promise.all([getTranslations("notFound"), categoryTree(locale)]);
   return (
-    <StatusPage
-      code={t("code")}
-      title={t("title")}
-      titleMobile={t("titleMobile")}
-      body={t("body")}
-      bodyMobile={t("bodyMobile")}
-      searchAction={href(routes.search, locale)}
-      searchLabel={t("searchLabel")}
-      searchPlaceholder={t("searchPlaceholder")}
-      primary={statusPrimaryLink(href(routes.home, locale), t("home"))}
-      links={statusLinks(
-        locale,
-        { builder: t("builder"), track: t("track"), help: t("help") },
-        { tree, builder: site.features.packageBuilder, help: hasContentPage("help", locale) },
-      )}
-    />
+    <>
+      <NotFoundReporter />
+      <StatusPage
+        code={t("code")}
+        title={t("title")}
+        titleMobile={t("titleMobile")}
+        body={t("body")}
+        bodyMobile={t("bodyMobile")}
+        searchAction={href(routes.search, locale)}
+        searchLabel={t("searchLabel")}
+        searchPlaceholder={t("searchPlaceholder")}
+        primary={statusPrimaryLink(href(routes.home, locale), t("home"))}
+        links={statusLinks(
+          locale,
+          { builder: t("builder"), track: t("track"), help: t("help") },
+          { tree, builder: site.features.packageBuilder, help: hasContentPage("help", locale) },
+        )}
+      />
+    </>
   );
 }
