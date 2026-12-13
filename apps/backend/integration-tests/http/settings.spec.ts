@@ -590,7 +590,7 @@ medusaIntegrationTestRunner({
               image: "/brand/banners/hero-ip.webp",
               link: "/deals",
               enabled: true,
-              startsAt: "2026-12-20T00:00:00.000Z",
+              startsAt: "2099-01-01T00:00:00.000Z",
             },
           ],
           promoBanners: [
@@ -623,7 +623,10 @@ medusaIntegrationTestRunner({
           .listAuditEntries({ action: "settings.home_banners.update" });
         expect(entry).toMatchObject({ actor_user_id: seo.user.id });
         const front = await api.get("/store/settings/storefront", { headers: store });
-        expect(front.data.storefront.home_banners).toEqual(value);
+        // Only what is shown now: the slide starts later and the promo is switched off, so the
+        // public value keeps both lists, empty (the admin still has them).
+        expect(front.data.storefront.home_banners).toEqual({ heroSlides: [], promoBanners: [] });
+        expect((await getSetting("home_banners", writer.headers)).data.value).toEqual(value);
         const defaults = await api.get("/admin/home-banners/defaults", opts(writer.headers));
         expect(defaults.status).toBe(200);
         expect(Array.isArray(defaults.data.heroSlides)).toBe(true);

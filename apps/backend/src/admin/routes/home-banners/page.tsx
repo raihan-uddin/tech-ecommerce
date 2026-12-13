@@ -409,8 +409,8 @@ const HomeBannersPage = () => {
     onSuccess: () => {
       toast.success(
         t({
-          en: "Banners saved: live within a minute",
-          bn: "ব্যানার সেভ হয়েছে: এক মিনিটের মধ্যে কার্যকর",
+          en: "Banners saved: on the shop within a minute. Start and end dates take effect within about 11 minutes of their time.",
+          bn: "ব্যানার সেভ হয়েছে: এক মিনিটের মধ্যে শপে দেখাবে। শুরু ও শেষের তারিখ সেই সময়ের প্রায় ১১ মিনিটের মধ্যে কার্যকর হয়।",
         }),
       );
       setDraft(null);
@@ -441,8 +441,8 @@ const HomeBannersPage = () => {
       <PageHeader
         title={{ en: "Home banners", bn: "হোম ব্যানার" }}
         help={{
-          en: "Change the home page's slides and banners without a new release. Each banner links to a category; its photo and starting price come from there unless you upload a photo.",
-          bn: "নতুন রিলিজ ছাড়াই হোম পেজের স্লাইড ও ব্যানার বদলান। প্রতিটি ব্যানার একটি ক্যাটাগরিতে নিয়ে যায়; ছবি আপলোড না করলে ছবি ও শুরুর দাম সেখান থেকে আসে।",
+          en: "Change the home page's slides and banners without a new release. Each banner links to a category; its photo and starting price come from there unless you upload a photo. A save shows on the shop within a minute; a banner's start or end date takes effect within about 11 minutes of that time (the shop refreshes its banners every 10 minutes).",
+          bn: "নতুন রিলিজ ছাড়াই হোম পেজের স্লাইড ও ব্যানার বদলান। প্রতিটি ব্যানার একটি ক্যাটাগরিতে নিয়ে যায়; ছবি আপলোড না করলে ছবি ও শুরুর দাম সেখান থেকে আসে। সেভ করলে এক মিনিটের মধ্যে শপে দেখায়; ব্যানারের শুরু বা শেষের তারিখ সেই সময়ের প্রায় ১১ মিনিটের মধ্যে কার্যকর হয় (শপ প্রতি ১০ মিনিটে ব্যানার হালনাগাদ করে)।",
         }}
       />
       {(stored.isError || defaults.isError) && (

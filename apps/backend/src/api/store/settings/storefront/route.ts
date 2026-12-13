@@ -6,6 +6,7 @@ import {
   DELIVERY_OUTSIDE,
   STORE_PICKUP,
 } from "../../../../lib/seed-store";
+import { publicHomeBanners } from "../../../../lib/home-banners";
 import { demandSettings } from "../../../../lib/demand-settings";
 import { readFreeDelivery } from "../../../../lib/free-delivery";
 import { paymentMarks } from "../../../../lib/payments/gateway-config";
@@ -49,7 +50,8 @@ type Option = {
  * SEO Center, or null until saved (the storefront then uses its built-in text).
  *
  * `home_banners` (issue 1081): hero slides, side banners and promo banners edited in admin, or
- * null; a list it does not hold comes from client.json.
+ * null; a list it does not hold comes from client.json. Only the entries shown now: switched-off
+ * and scheduled ones stay in the admin.
  *
  * `payment_marks`, `payment_gateway` (issue 945): the online payment marks the footer may show
  * and the card gateway's name (or null). Not stored: worked out from the gateways the payment
@@ -95,7 +97,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       demand: await demandSettings(req.scope),
       theme: await settings.getSetting("theme"),
       seo_templates: await settings.getSetting("seo_templates"),
-      home_banners: await settings.getSetting("home_banners"),
+      home_banners: publicHomeBanners(await settings.getSetting("home_banners"), Date.now()),
       tax: {
         vat_rate_pct: tax?.vat_rate_pct ?? 0,
         prices_include_tax: tax?.prices_include_tax !== false,

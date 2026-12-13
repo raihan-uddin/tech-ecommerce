@@ -7,9 +7,17 @@
  */
 
 export const MAX_BYTES = 2 * 1024 * 1024;
+/** HEAD requests sent at once when a setting is saved. */
+export const CHECKS_AT_ONCE = 6;
 const TYPES = new Set(["image/webp", "image/avif", "image/jpeg", "image/png"]);
 
-type Banner = { image?: string; imageMobile?: string };
+type Banner = {
+  image?: string;
+  imageMobile?: string;
+  enabled?: boolean;
+  startsAt?: string;
+  endsAt?: string;
+};
 type Value = { heroSlides?: Banner[]; heroBanners?: Banner[]; promoBanners?: Banner[] };
 
 /** Every https image URL in the value, with where it is (for the error message). */
@@ -54,23 +62,60 @@ export async function bannerImageProblem(
       return `${where}: only photos uploaded to this shop's media storage (${host})`;
     }
   }
-  for (const { where, url } of [...new Map(urls.map((u) => [u.url, u])).values()]) {
-    let res: Response;
-    try {
-      res = await fetchFn(url, {
-        method: "HEAD",
-        redirect: "error",
-        signal: AbortSignal.timeout(5000),
-      });
-    } catch {
-      return `${where}: the photo could not be reached`;
-    }
-    if (!res.ok) return `${where}: the photo answered ${res.status}`;
-    const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
-    if (!TYPES.has(type)) return `${where}: not a WebP, AVIF, JPEG or PNG image`;
-    const size = Number(res.headers.get("content-length"));
-    if (!Number.isFinite(size) || size <= 0) return `${where}: the photo's size is unknown`;
-    if (size > MAX_BYTES) return `${where}: larger than 2 MB`;
+  // Each address once, CHECKS_AT_ONCE at a time; the first problem in the value's order wins.
+  const unique = [...new Map(urls.map((u) => [u.url, u])).values()];
+  for (let i = 0; i < unique.length; i += CHECKS_AT_ONCE) {
+    const problems = await Promise.all(
+      unique.slice(i, i + CHECKS_AT_ONCE).map((u) => photoProblem(u, fetchFn)),
+    );
+    const first = problems.find((p) => p !== null);
+    if (first) return first;
   }
   return null;
+}
+
+async function photoProblem(
+  { where, url }: { where: string; url: string },
+  fetchFn: typeof fetch,
+): Promise<string | null> {
+  let res: Response;
+  try {
+    res = await fetchFn(url, {
+      method: "HEAD",
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    return `${where}: the photo could not be reached`;
+  }
+  if (!res.ok) return `${where}: the photo answered ${res.status}`;
+  const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  if (!TYPES.has(type)) return `${where}: not a WebP, AVIF, JPEG or PNG image`;
+  const size = Number(res.headers.get("content-length"));
+  if (!Number.isFinite(size) || size <= 0) return `${where}: the photo's size is unknown`;
+  if (size > MAX_BYTES) return `${where}: larger than 2 MB`;
+  return null;
+}
+
+/** Switched on and inside its dates at `now` (as @technova/clients/home-banners `isActive`). */
+export function isActiveBanner(b: Banner, now: number): boolean {
+  if (b.enabled === false) return false;
+  if (b.startsAt && Date.parse(b.startsAt) > now) return false;
+  if (b.endsAt && Date.parse(b.endsAt) <= now) return false;
+  return true;
+}
+
+/**
+ * The setting as the Store API publishes it: only the entries shown at `now`, so banners that
+ * are switched off or scheduled for later (an unannounced campaign) are not public. A list the
+ * setting holds stays a list (possibly empty), so the storefront still prefers it to client.json.
+ */
+export function publicHomeBanners(value: unknown, now: number): unknown {
+  if (!value || typeof value !== "object") return value ?? null;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([k, list]) => [
+      k,
+      Array.isArray(list) ? list.filter((b) => isActiveBanner(b as Banner, now)) : list,
+    ]),
+  );
 }

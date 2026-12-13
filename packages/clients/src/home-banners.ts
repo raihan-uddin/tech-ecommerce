@@ -14,8 +14,14 @@ const text = z.strictObject({
   en: z.string().trim().min(1).max(120),
   bn: z.string().trim().min(1).max(120).optional(),
 });
-/** A path on this site, for a button that should not go to the banner's category. */
-const path = z.string().regex(/^\/[a-z0-9/-]*$/, "a path on this site, like /deals");
+/**
+ * A path on this site, for a button that should not go to the banner's category: lowercase
+ * segments, no empty segment (`//x` is another site to a browser), no trailing slash. The
+ * storefront also uses it only when it is a page the shop has (else the category page).
+ */
+const path = z
+  .string()
+  .regex(/^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/, "a path on this site, like /deals");
 
 /**
  * A banner photo: one of the client's own files (`/brand/banners/<name>.webp`, from #848) or an

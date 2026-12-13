@@ -1,4 +1,11 @@
-import { bannerImageProblem, bannerImageUrls, MAX_BYTES } from "../home-banners";
+import {
+  bannerImageProblem,
+  bannerImageUrls,
+  CHECKS_AT_ONCE,
+  isActiveBanner,
+  MAX_BYTES,
+  publicHomeBanners,
+} from "../home-banners";
 
 const MEDIA = "https://media.shop.example";
 const head = (status: number, type: string, size: number | null) =>
@@ -90,5 +97,65 @@ describe("home banner photos (issue 1081)", () => {
     expect(await bannerImageProblem(value(`${MEDIA}/a.webp`), MEDIA, down as never)).toMatch(
       /could not be reached/,
     );
+  });
+});
+
+describe("home banners on the Store API (issue 1081)", () => {
+  const NOW = Date.parse("2026-12-14T06:00:00Z");
+
+  it("publishes only the entries shown now; lists stay lists", () => {
+    const value = {
+      heroSlides: [
+        { category: "on" },
+        { category: "off", enabled: false },
+        { category: "later", startsAt: "2026-12-20T00:00:00Z" },
+        { category: "over", endsAt: "2026-12-01T00:00:00Z" },
+      ],
+      promoBanners: [{ category: "draft", enabled: false }],
+    };
+    expect(publicHomeBanners(value, NOW)).toEqual({
+      heroSlides: [{ category: "on" }],
+      promoBanners: [],
+    });
+    expect(publicHomeBanners(null, NOW)).toBeNull();
+    expect(publicHomeBanners({}, NOW)).toEqual({});
+  });
+
+  it("matches the shared isActive rule", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const shared = require("@technova/clients/home-banners" as string) as {
+      isActive(b: object, now: number): boolean;
+    };
+    for (const b of [
+      {},
+      { enabled: false },
+      { startsAt: "2026-12-15T00:00:00Z" },
+      { endsAt: "2026-12-14T06:00:00Z" },
+      { startsAt: "2026-12-01T00:00:00Z", endsAt: "2026-12-31T00:00:00Z" },
+    ]) {
+      expect([b, isActiveBanner(b, NOW)]).toEqual([b, shared.isActive(b, NOW)]);
+    }
+  });
+});
+
+describe("photo checks run in parallel groups (issue 1081)", () => {
+  it(`checks each address once, at most ${CHECKS_AT_ONCE} at a time`, async () => {
+    let open = 0;
+    let peak = 0;
+    const fetchFn = jest.fn(async () => {
+      open++;
+      peak = Math.max(peak, open);
+      await new Promise((r) => setTimeout(r, 5));
+      open--;
+      return new Response(null, {
+        status: 200,
+        headers: { "content-type": "image/webp", "content-length": "1000" },
+      });
+    });
+    const slides = Array.from({ length: 8 }, (_, i) => ({ image: `${MEDIA}/b/${i}.webp` }));
+    slides.push({ image: `${MEDIA}/b/0.webp` }); // the same photo twice
+    expect(await bannerImageProblem({ heroSlides: slides }, MEDIA, fetchFn as never)).toBeNull();
+    expect(fetchFn).toHaveBeenCalledTimes(8);
+    expect(peak).toBeLessThanOrEqual(CHECKS_AT_ONCE);
   });
 });

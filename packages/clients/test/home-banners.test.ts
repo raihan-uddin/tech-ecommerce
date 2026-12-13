@@ -52,6 +52,11 @@ describe("home banners setting (issue 1081)", () => {
       { heroSlides: [slide("x", { image: "/brand/logo.svg" })] },
       { heroSlides: [slide("x", { image: "javascript:alert(1)" })] },
       { heroBanners: [banner("x", { link: "https://evil.example" })] },
+      // Protocol-relative (another site to a browser), empty segments, trailing slash, case.
+      { heroBanners: [banner("x", { link: "//evil.example" })] },
+      { heroBanners: [banner("x", { link: "/deals//x" })] },
+      { heroBanners: [banner("x", { link: "/deals/" })] },
+      { heroBanners: [banner("x", { link: "/Deals" })] },
       {
         heroBanners: [
           banner("x", { startsAt: "2026-12-31T00:00:00Z", endsAt: "2026-12-01T00:00:00Z" }),

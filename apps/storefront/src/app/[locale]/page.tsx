@@ -36,7 +36,12 @@ import {
   type CardProduct,
   type ProductRecord,
 } from "../../lib/catalog/products.ts";
-import { heroPick, slideLinkExists, type HeroPick } from "../../lib/catalog/hero.ts";
+import {
+  bannerLinkAllowed,
+  heroPick,
+  slideLinkExists,
+  type HeroPick,
+} from "../../lib/catalog/hero.ts";
 import {
   contentPaths,
   contentValues,
@@ -333,11 +338,15 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const l10n = (v: { en: string; bn?: string | undefined }) => pickL10n(v, locale) ?? v.en;
   const opt = (v?: { en: string; bn?: string | undefined }) => (v ? l10n(v) : undefined);
   /** A banner's button target: its own `link` (admin, issue 1081) when that page exists, else its category. */
+  const categoryPaths = new Set(nodes.map((c) => c.path));
+  const categoryHandles = new Set(nodes.map((c) => c.handle));
   const ctaHref = (b: object, categoryPath: string) => {
     const link = "link" in b && typeof b.link === "string" ? b.link : undefined;
     const ok =
       link &&
-      slideLinkExists(link, contentPaths, (slug) => hasContentPage(slug as ContentSlug, locale));
+      bannerLinkAllowed(link, categoryPaths, categoryHandles, contentPaths, (slug) =>
+        hasContentPage(slug as ContentSlug, locale),
+      );
     return href(ok ? link : categoryPath, locale);
   };
   // Slides and side banners from admin or client.json `home` (a category this catalogue lacks is
