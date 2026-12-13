@@ -112,7 +112,7 @@ describe("showroomHoursRows", () => {
     expect(rows[0]!.except).toBeUndefined();
   });
 
-  it("the Arvex pattern, open every day but Sunday: 'every day except Sunday' + Sunday closed", () => {
+  it("open every day but Sunday: 'every day except Sunday' + Sunday closed", () => {
     expect(showroomHoursRows(days(["sun"]))).toEqual([
       { from: "sat", to: "fri", closed: false, open: "09:00", close: "21:00", except: "sun" },
       { from: "sun", to: "sun", closed: true },
@@ -127,7 +127,7 @@ describe("showroomHoursRows", () => {
     ]);
   });
 
-  it("the TMEBD pattern, a short Thursday and Friday closed: contiguous ranges", () => {
+  it("a short Thursday and Friday closed: contiguous ranges", () => {
     const week = days(["fri"]).map((h) => (h.day === "thu" ? open("thu", "09:00", "14:00") : h));
     expect(showroomHoursRows(week).map((r) => [r.from, r.to, r.closed, r.except])).toEqual([
       ["sat", "wed", false, undefined],

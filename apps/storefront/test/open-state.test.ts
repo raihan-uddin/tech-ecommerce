@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { OpeningHours } from "../src/lib/data/settings.ts";
 import { openState, todayLine } from "../src/lib/open-state.ts";
 
-// Sat, Mon-Fri 09:00-21:00; Sunday closed (Arvex's pattern).
+// Sat, Mon-Fri 09:00-21:00; Sunday closed (open daily but one day).
 const week: OpeningHours[] = [
   ...(["sat", "mon", "tue", "wed", "thu", "fri"] as const).map((day): OpeningHours => ({
     day,
