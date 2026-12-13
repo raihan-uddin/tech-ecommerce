@@ -160,6 +160,12 @@ medusaIntegrationTestRunner({
         expect(titles(page)).toEqual(["Charlie recorder", "Delta recorder"]);
         expect(page.data.count).toBe(4);
 
+        // Extra filters narrow the tab and every count.
+        const combined = await get("?tab=noindex&also=missing_content,needs_photo&q=recorder");
+        expect(titles(combined)).toEqual(["Delta recorder"]);
+        expect((await get("?also=nonsense")).status).toBe(400);
+        expect((await get("?tab=noindex&also=draft,published")).data.count).toBe(0);
+
         expect((await get("?tab=nonsense")).status).toBe(400);
         expect((await get("?limit=1000")).status).toBe(400);
       });
@@ -173,6 +179,7 @@ medusaIntegrationTestRunner({
         expect(res.data.counts).toMatchObject({ all: 4, missing_seo: 1 });
         for (const p of res.data.products) expect(p).not.toHaveProperty("stock_state");
         expect((await get("?tab=low_stock", writer)).status).toBe(403);
+        expect((await get("?also=out_of_stock", writer)).status).toBe(403);
 
         const none = (await staffUser(getContainer())).headers;
         expect((await get("", none)).status).toBe(403);
