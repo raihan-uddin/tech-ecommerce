@@ -129,18 +129,27 @@ export async function revalidateProducts(container: MedusaContainer, productIds:
     const cats = products.flatMap((p) => (p.categories ?? []) as Category[]);
     const ancestorIds = [...new Set(cats.flatMap((c) => (c.mpath || c.id).split(".")))];
     const handles = new Map<string, string>();
+    // Only active, public categories have a page search engines may see (IndexNow, issue 523).
+    const publicHandles = new Map<string, string>();
     if (ancestorIds.length) {
       const rows = await productModule.listProductCategories(
         { id: ancestorIds },
-        { select: ["id", "handle"] },
+        { select: ["id", "handle", "is_active", "is_internal"] },
       );
-      for (const r of rows) handles.set(r.id, r.handle);
+      for (const r of rows) {
+        handles.set(r.id, r.handle);
+        if (r.is_active && !r.is_internal) publicHandles.set(r.id, r.handle);
+      }
     }
     for (const p of products) if (p.handle) pending.add(p.handle);
     const paths = categoryPaths(cats, (id) => handles.get(id));
     for (const path of paths) pendingPaths.add(path);
     if (process.env.STOREFRONT_URL) {
-      queueIndexNow(container, indexNowUrls(products, paths, process.env.STOREFRONT_URL));
+      const publicPaths = categoryPaths(
+        cats.filter((c) => publicHandles.has(c.id)),
+        (id) => publicHandles.get(id),
+      );
+      queueIndexNow(container, indexNowUrls(products, publicPaths, process.env.STOREFRONT_URL));
     }
   } catch (err) {
     logger.warn(`[revalidate] product lookup failed: ${(err as Error).message}`);
@@ -171,8 +180,15 @@ export async function indexNowCategory(container: MedusaContainer, categoryId: s
     const chain = (cat.mpath || cat.id).split(".").filter(Boolean);
     const rows = await container
       .resolve(Modules.PRODUCT)
-      .listProductCategories({ id: chain }, { select: ["id", "handle"] });
-    const handleOf = (id: string) => rows.find((r) => r.id === id)?.handle;
+      .listProductCategories(
+        { id: chain },
+        { select: ["id", "handle", "is_active", "is_internal"] },
+      );
+    // A parent that is hidden hides the child's page path too.
+    const handleOf = (id: string) => {
+      const r = rows.find((row) => row.id === id);
+      return r?.is_active && !r.is_internal ? r.handle : undefined;
+    };
     const own = categoryPaths([cat], handleOf).at(-1);
     if (!own) return;
     const base = origin.replace(/\/$/, "");

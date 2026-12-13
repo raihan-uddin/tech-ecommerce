@@ -6,11 +6,19 @@ import {
   LOG_KEY,
   nextLog,
   queueIndexNow,
+  QUIET_MS,
   resetIndexNow,
+  setProductionDomains,
+  submitIndexNow,
   sitemapUrls,
   URLS_PER_CALL,
 } from "../indexnow";
-import { indexNowUrls, productIndexable } from "../storefront-revalidate";
+import {
+  flushRevalidation,
+  indexNowUrls,
+  productIndexable,
+  revalidateProducts,
+} from "../storefront-revalidate";
 
 const KEY = "indexnow-test-key";
 const env = { INDEXNOW_KEY: KEY, STOREFRONT_URL: "https://shop.example" };
@@ -45,7 +53,11 @@ function engine(status = 200) {
 }
 
 describe("IndexNow pings (issue 523)", () => {
-  afterEach(() => resetIndexNow());
+  beforeEach(() => setProductionDomains(["shop.example"]));
+  afterEach(() => {
+    resetIndexNow();
+    setProductionDomains(null);
+  });
 
   it("accepts only a valid key", () => {
     expect(indexNowKey(env)).toBe(KEY);
@@ -60,6 +72,36 @@ describe("IndexNow pings (issue 523)", () => {
     queueIndexNow(container, ["https://shop.example/a"], {});
     expect(await flushIndexNow(env, fetchFn as never)).toBe(0);
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("never pings from a staging host, even with the key set", async () => {
+    const { container } = scope();
+    const { fetchFn } = engine();
+    const staging = { ...env, STOREFRONT_URL: "https://staging.shop.example" };
+    queueIndexNow(container, ["https://staging.shop.example/a"], staging);
+    expect(await flushIndexNow(staging, fetchFn as never)).toBe(0);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("pings from the www. form of a production domain", async () => {
+    const { container } = scope();
+    const { fetchFn } = engine();
+    const www = { ...env, STOREFRONT_URL: "https://www.shop.example" };
+    queueIndexNow(container, ["https://www.shop.example/a"], www);
+    expect(await flushIndexNow(www, fetchFn as never)).toBe(1);
+  });
+
+  it("records when submit all ran and keeps it on later pings", async () => {
+    const { container, rows } = scope();
+    const { fetchFn } = engine();
+    await submitIndexNow(container, ["https://shop.example/a"], env, fetchFn as never, {
+      submitAll: true,
+    });
+    const at = (rows[0]!.value as { last_submit_all_at?: string }).last_submit_all_at;
+    expect(at).toEqual(expect.any(String));
+    queueIndexNow(container, ["https://shop.example/b"], env);
+    await flushIndexNow(env, fetchFn as never);
+    expect(rows[0]!.value).toMatchObject({ last_submit_all_at: at });
   });
 
   it("sends a burst of changes as one batched request with the key and its location", async () => {
@@ -165,6 +207,67 @@ describe("submit all reads the sitemaps", () => {
     expect(await sitemapUrls("http://storefront:3000", fetchFn as never)).toEqual([
       "https://shop.example/a",
       "https://shop.example/b?x=1&y=2",
+      "https://shop.example/bn/cctv",
+    ]);
+  });
+});
+
+describe("revalidateProducts feeds IndexNow (issue 523)", () => {
+  const saved = { ...process.env };
+  const real = global.fetch;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    setProductionDomains(["shop.example"]);
+    Object.assign(process.env, env);
+    delete process.env.REVALIDATE_SECRET; // the storefront call is skipped (logged)
+  });
+  afterEach(async () => {
+    await flushRevalidation();
+    resetIndexNow();
+    setProductionDomains(null);
+    process.env = saved;
+    global.fetch = real;
+    jest.useRealTimers();
+  });
+
+  function catalogue() {
+    const { container: base, rows } = scope();
+    const product = {
+      handle: "cam",
+      status: "published",
+      thumbnail: "x.jpg",
+      metadata: {},
+      categories: [
+        { id: "top", mpath: "top" },
+        { id: "off", mpath: "top.off" },
+      ],
+    };
+    const cats = [
+      { id: "top", handle: "cctv", is_active: true, is_internal: false },
+      { id: "off", handle: "hidden", is_active: false, is_internal: false },
+    ];
+    const productModule = {
+      listProducts: jest.fn(async () => [product]),
+      listProductCategories: jest.fn(async () => cats),
+    };
+    const container = {
+      resolve: (k: string) =>
+        k === "product" ? productModule : (base as { resolve: (k: string) => unknown }).resolve(k),
+    } as never;
+    return { container, rows };
+  }
+
+  it("two changes in a burst make one request, without hidden categories", async () => {
+    const { container } = catalogue();
+    const { fetchFn, bodies } = engine();
+    global.fetch = fetchFn as never;
+    await revalidateProducts(container, ["prod_1"]);
+    await revalidateProducts(container, ["prod_1"]);
+    await jest.advanceTimersByTimeAsync(QUIET_MS + 10);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(bodies[0]!.urlList).toEqual([
+      "https://shop.example/cam",
+      "https://shop.example/cctv",
       "https://shop.example/bn/cctv",
     ]);
   });

@@ -118,8 +118,8 @@ function IndexNowSection() {
       {data && !data.enabled && (
         <Text size="small" className="text-ui-fg-subtle">
           {t({
-            en: "Off on this installation: the server has no IndexNow key (INDEXNOW_KEY). Production only.",
-            bn: "এই ইনস্টলেশনে বন্ধ: সার্ভারে IndexNow কী (INDEXNOW_KEY) নেই। শুধু প্রোডাকশনে।",
+            en: "Off on this installation: there is no IndexNow key (INDEXNOW_KEY), or this is not the live shop’s address. It runs on production only.",
+            bn: "এই ইনস্টলেশনে বন্ধ: IndexNow কী (INDEXNOW_KEY) নেই, অথবা এটি লাইভ শপের ঠিকানা নয়। শুধু প্রোডাকশনে চলে।",
           })}
         </Text>
       )}

@@ -2,6 +2,7 @@ import type { Logger, MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { SHOP_SETTINGS_MODULE } from "../modules/shop-settings";
 import type ShopSettingsModuleService from "../modules/shop-settings/service";
+import { loadClient } from "./client";
 
 /**
  * IndexNow (issue 523, technical-seo-spec §6): tells Bing, Yandex and the other IndexNow engines
@@ -15,8 +16,10 @@ import type ShopSettingsModuleService from "../modules/shop-settings/service";
  * Best effort: a failure is logged and recorded for the SEO Center, never thrown.
  *
  * Env: INDEXNOW_KEY (8–128 letters, digits or "-"); the storefront serves it at `/<key>.txt` on
- * the production host only. Unset = off; staging leaves it unset (and its host would not serve
- * the key file, so the engines would refuse anyway). URLs go to STOREFRONT_URL's host only.
+ * the production host only. Unset = off. Pings go out only when STOREFRONT_URL's host is a
+ * production domain of the client (client.json `domains`, bare or www., as the storefront's
+ * `isProductionHost`), so a staging installation never pings even with the key set. URLs go to
+ * STOREFRONT_URL's host only.
  */
 
 export const ENDPOINT = "https://api.indexnow.org/indexnow";
@@ -35,7 +38,11 @@ export type IndexNowLog = {
   last_at: string;
   last_status: number | null;
   last_urls: number;
+  /** When "submit all" last ran (it is allowed once per SUBMIT_ALL_EVERY_MS). */
+  last_submit_all_at?: string;
 };
+
+export const SUBMIT_ALL_EVERY_MS = 60 * 60 * 1000;
 
 /** The configured key, or null when IndexNow is off (unset or not a valid key). */
 export function indexNowKey(env: NodeJS.ProcessEnv = process.env): string | null {
@@ -51,11 +58,43 @@ function origin(env: NodeJS.ProcessEnv): URL | null {
   }
 }
 
+function hostnameOf(host: string): string {
+  return host.trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+}
+
+/** A production domain or its www. form (the storefront's `isProductionHost`). */
+export function isProductionHost(host: string, domains: readonly string[]): boolean {
+  const h = hostnameOf(host);
+  return domains.some((d) => h === d || h === `www.${d}`);
+}
+
+let domains: Promise<readonly string[]> | null = null;
+/** The client's production domains (client.json), read once per process. Tests set them. */
+export function productionDomains(): Promise<readonly string[]> {
+  domains ??= loadClient().then((c) => (c as { domains?: string[] }).domains ?? []);
+  return domains;
+}
+export function setProductionDomains(list: readonly string[] | null) {
+  domains = list ? Promise.resolve(list) : null;
+}
+
+/** IndexNow is on: a valid key and STOREFRONT_URL on a production domain. Never throws. */
+export async function indexNowReady(env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  const site = origin(env);
+  if (!indexNowKey(env) || !site) return false;
+  try {
+    return isProductionHost(site.host, await productionDomains());
+  } catch {
+    return false;
+  }
+}
+
 const queued = new Set<string>();
 const lastSent = new Map<string, number>();
 let firstAt = 0;
 let timer: NodeJS.Timeout | null = null;
 let container: MedusaContainer | null = null;
+let submitting = false;
 
 /** Queues page URLs for one batched ping. Off without INDEXNOW_KEY. Never throws. */
 export function queueIndexNow(
@@ -101,11 +140,12 @@ export async function submitIndexNow(
   urls: string[],
   env: NodeJS.ProcessEnv = process.env,
   fetchFn: typeof fetch = fetch,
+  opts: { submitAll?: boolean } = {},
 ): Promise<{ calls: number; sent: number; status: number | null }> {
   const key = indexNowKey(env);
   const site = origin(env);
   const logger = scope.resolve<Logger>(ContainerRegistrationKeys.LOGGER);
-  if (!key || !site) return { calls: 0, sent: 0, status: null };
+  if (!key || !site || !(await indexNowReady(env))) return { calls: 0, sent: 0, status: null };
   const list = [...new Set(urls)].filter((u) => {
     try {
       return new URL(u).host === site.host;
@@ -140,7 +180,7 @@ export async function submitIndexNow(
     }
     calls++;
   }
-  if (calls) await recordPings(scope, sent, status, logger);
+  if (calls || opts.submitAll) await recordPings(scope, sent, status, logger, opts.submitAll);
   return { calls, sent, status };
 }
 
@@ -154,9 +194,12 @@ export function nextLog(
   sent: number,
   status: number | null,
   at = new Date(),
+  submitAll = false,
 ): IndexNowLog {
   const day = dhakaDay(at);
   return {
+    ...(prev?.last_submit_all_at ? { last_submit_all_at: prev.last_submit_all_at } : {}),
+    ...(submitAll ? { last_submit_all_at: at.toISOString() } : {}),
     day,
     count: (prev?.day === day ? prev.count : 0) + sent,
     last_at: at.toISOString(),
@@ -170,11 +213,18 @@ async function recordPings(
   sent: number,
   status: number | null,
   logger: Logger,
+  submitAll = false,
 ) {
   try {
     const settings = scope.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
     const [row] = await settings.listShopSettings({ key: LOG_KEY }, { take: 1 });
-    const value = nextLog((row?.value as IndexNowLog | undefined) ?? null, sent, status);
+    const value = nextLog(
+      (row?.value as IndexNowLog | undefined) ?? null,
+      sent,
+      status,
+      new Date(),
+      submitAll,
+    );
     if (row) await settings.updateShopSettings({ id: row.id, value });
     else await settings.createShopSettings({ key: LOG_KEY, value });
   } catch (err) {
@@ -189,6 +239,21 @@ export function resetIndexNow() {
   queued.clear();
   lastSent.clear();
   container = null;
+  submitting = false;
+}
+
+/**
+ * The "submit all" lock (one at a time per process): `run` is called only when no other submit
+ * is running; otherwise null is returned at once.
+ */
+export async function withSubmitLock<T>(run: () => Promise<T>): Promise<T | null> {
+  if (submitting) return null;
+  submitting = true;
+  try {
+    return await run();
+  } finally {
+    submitting = false;
+  }
 }
 
 const locs = (xml: string) =>
@@ -201,7 +266,8 @@ const locs = (xml: string) =>
  */
 export async function sitemapUrls(base: string, fetchFn: typeof fetch = fetch): Promise<string[]> {
   const get = async (url: string) => {
-    const res = await fetchFn(url, { signal: AbortSignal.timeout(30_000) });
+    // No redirects: the list must come from the storefront itself.
+    const res = await fetchFn(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`sitemap ${new URL(url).pathname} answered ${res.status}`);
     return res.text();
   };
