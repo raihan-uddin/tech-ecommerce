@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -56,23 +56,26 @@ describe("repo clients", () => {
 });
 
 describe("sign-in panel image (auth.panelImage)", () => {
-  it("optional; a brand path or an https image on the client's own host", () => {
+  it("optional; only a file in the brand banners folder", () => {
     expect(parseClient(minimal).auth.panelImage).toBeUndefined();
-    for (const panelImage of ["/brand/auth-panel.webp", "https://media.demo.test/auth.webp?v=2"]) {
-      expect(parseClient({ ...minimal, auth: { panelImage } }).auth.panelImage).toBe(panelImage);
+    const panelImage = "/brand/banners/auth-panel.webp";
+    expect(parseClient({ ...minimal, auth: { panelImage } }).auth.panelImage).toBe(panelImage);
+    for (const bad of [
+      "https://media.demo.test/auth.webp",
+      "/brand/auth-panel.webp",
+      "/brand/banners/../logo.svg",
+      "/brand/banners/a.gif",
+    ]) {
+      expect(() => parseClient({ ...minimal, auth: { panelImage: bad } }), bad).toThrow();
     }
-    for (const panelImage of ["http://media.demo.test/a.webp", "javascript:alert(1)", "/a.gif"]) {
-      expect(() => parseClient({ ...minimal, auth: { panelImage } }), panelImage).toThrow();
-    }
+  });
+
+  it("every client's panel image exists in its brand folder", () => {
     for (const id of listClients()) {
-      const { auth, domains } = loadClient(id);
-      if (!auth.panelImage?.startsWith("https://")) continue;
-      // next/image allows the shop's domains and their subdomains only (next.config.ts).
-      const host = new URL(auth.panelImage).hostname;
-      expect(
-        domains.some((d) => host === d || host.endsWith(`.${d}`)),
-        id,
-      ).toBe(true);
+      const { panelImage } = loadClient(id).auth;
+      if (!panelImage) continue;
+      const file = join(defaultClientsDir, id, "brand", panelImage.replace(/^\/brand\//, ""));
+      expect(existsSync(file), `${id}: ${panelImage}`).toBe(true);
     }
   });
 });

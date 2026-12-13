@@ -171,16 +171,16 @@ export const clientSchema = z.strictObject({
     }),
   /**
    * The sign-in pages' dark panel: `panelImage` fills its upper area (its bottom should fade to
-   * near-black, under the panel's text) instead of the grid of product photos. A path in the
-   * client's brand folder or an https image on the shop's media host (a host of `domains`).
+   * near-black, under the panel's text) instead of the grid of product photos. A file in the
+   * client's brand folder: `/brand/banners/<name>.webp` (`clients/<id>/brand/banners/`).
    */
   auth: z
     .strictObject({
       panelImage: z
         .string()
         .regex(
-          /^(?:\/brand\/[a-z0-9/-]+|https:\/\/[a-z0-9.-]+\/[A-Za-z0-9._/-]+)\.(?:webp|avif|jpg|png)(?:\?v=\d{1,6})?$/,
-          "a /brand/… path or an https image URL",
+          /^\/brand\/banners\/[a-z0-9-]+\.(?:webp|avif|jpg|png)$/,
+          "a /brand/banners/<name>.webp path",
         )
         .optional(),
     })
