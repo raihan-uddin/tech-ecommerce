@@ -248,9 +248,11 @@ test("Tailwind v4: token utilities resolve to theme variables; default palette i
 test("displayFont (#698): a theme sets --tn-font-display; none keeps Inter", () => {
   const figma = loadFigma();
   const all = resolveAll(figma, loadThemeDefs());
-  const byClient = (c: string) => all.filter((t) => t.source === `clients/${c}/theme.json`);
-  for (const t of byClient("tmebd")) assert.match(themeCss(t), /--tn-font-display: "Poppins",/);
-  for (const t of byClient("arvex")) assert.match(themeCss(t), /--tn-font-display: "Montserrat",/);
+  const chosen = all.filter((t) => t.displayFont);
+  assert.ok(chosen.length > 0, "at least one shipped theme picks a display font");
+  const family = { poppins: "Poppins", montserrat: "Montserrat" } as const;
+  for (const t of chosen)
+    assert.match(themeCss(t), new RegExp(`--tn-font-display: "${family[t.displayFont!]}",`));
   const plain = all.find((t) => !t.displayFont)!;
   assert.doesNotMatch(themeCss(plain), /--tn-font-display/);
   assert.match(baseCss(), /--tn-font-display: var\(--tn-font-sans\)/);
