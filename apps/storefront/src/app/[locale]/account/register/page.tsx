@@ -52,8 +52,8 @@ export default async function RegisterPage({ params, searchParams }: Props) {
         </>
       }
     >
-      <RegisterForm next={next} />
       {googleSignInOn() ? <GoogleSignIn locale={locale} next={next} /> : null}
+      <RegisterForm next={next} />
     </AuthShell>
   );
 }

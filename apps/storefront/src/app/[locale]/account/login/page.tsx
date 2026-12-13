@@ -78,8 +78,8 @@ export default async function LoginPage({ params, searchParams }: Props) {
           {googleMessage}
         </Alert>
       ) : null}
-      <LoginForm next={next} phone={phone} />
       {googleSignInOn() ? <GoogleSignIn locale={locale} next={next} /> : null}
+      <LoginForm next={next} phone={phone} />
     </AuthShell>
   );
 }

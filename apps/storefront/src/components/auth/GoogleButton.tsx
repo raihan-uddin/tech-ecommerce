@@ -4,8 +4,8 @@ import { getTranslations } from "next-intl/server";
 import { href } from "../../lib/catalog/categories.ts";
 import { routes } from "../../lib/routes.ts";
 
-// "Continue with Google" (#920, Figma social 252:48140) under the sign-in and create-account
-// forms. Google's button rules: a light button with a grey border, the four-colour "G" (inline
+// "Continue with Google" (#920, Figma social 252:48140) at the top of the sign-in and
+// create-account pages, under the intro and above the form, then an "or" divider. Google's button rules: a light button with a grey border, the four-colour "G" (inline
 // SVG, no Google script) and Google's own wording. A plain link: the redirect to Google is a
 // navigation, so no script, frame or CSP change is needed.
 
@@ -54,11 +54,6 @@ export async function GoogleSignIn({
   );
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-3 text-caption text-fg-muted">
-        <span aria-hidden className="h-px flex-1 bg-line-default" />
-        {t("orContinue")}
-        <span aria-hidden className="h-px flex-1 bg-line-default" />
-      </div>
       <ButtonLink
         href={`${href(routes.googleSignIn, locale)}?next=${encodeURIComponent(next)}`}
         variant="secondary"
@@ -72,6 +67,12 @@ export async function GoogleSignIn({
       <p className="text-caption text-fg-secondary">
         {t.rich("googleTerms", { terms: link(routes.terms), privacy: link(routes.privacy) })}
       </p>
+      {/* "or", then the mobile-number form below. */}
+      <div className="flex items-center gap-3 text-caption text-fg-muted">
+        <span aria-hidden className="h-px flex-1 bg-line-default" />
+        {t("orContinue")}
+        <span aria-hidden className="h-px flex-1 bg-line-default" />
+      </div>
     </div>
   );
 }
