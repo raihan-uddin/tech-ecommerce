@@ -96,6 +96,7 @@ medusaIntegrationTestRunner({
             "couriers",
             "theme",
             "payments",
+            "seo",
           ]);
           // Theme & Layout starts as the look the client was built with (issue 356).
           expect(await settings.getSetting("theme")).toEqual({
@@ -132,6 +133,8 @@ medusaIntegrationTestRunner({
         };
         expect(res.data).toEqual({
           storefront: {
+            // Seeded blank: no verification tag (issue 526).
+            seo_verification: { google: "", bing: "" },
             analytics: { ga4_measurement_id: null },
             demand: { notify_me: true, product_requests: true },
             tax: { vat_rate_pct: 0, prices_include_tax: true },
@@ -478,6 +481,42 @@ medusaIntegrationTestRunner({
         await settings.deleteShopSettings(row!.id);
         const res = await api.get("/store/settings/storefront", { headers: store });
         expect(res.data.storefront.theme).toBeNull();
+      });
+
+      it("seo (issue 526): Content & SEO saves tokens and statuses, audited; store API shows tokens only", async () => {
+        const container = getContainer();
+        const seo = await staffUser(container, "content_seo");
+        const writer = await staffUser(container, "writer");
+        const orders = await staffUser(container, "order_manager");
+        const value = {
+          verification: { google: "abc_DEF-123", bing: "0123456789ABCDEF" },
+          connections: {
+            search_console: { status: "connected", note: "Domain property" },
+            bing_webmaster: { status: "pending", note: "" },
+            merchant_center: { status: "not_connected", note: "After the stock count" },
+            business_profile: { status: "not_connected", note: "" },
+          },
+        };
+        expect((await getSetting("seo", writer.headers)).status).toBe(200);
+        expect((await getSetting("seo", orders.headers)).status).toBe(403);
+        expect((await postSetting("seo", value, writer.headers)).status).toBe(403);
+        expect((await postSetting("seo", value, orders.headers)).status).toBe(403);
+        expect((await postSetting("seo", value, seo.headers)).status).toBe(200);
+        expect(await settings.getSetting("seo")).toEqual(value);
+        const bad = await postSetting(
+          "seo",
+          { ...value, verification: { google: '"><script>', bing: "" } },
+          seo.headers,
+        );
+        expect(bad.status).toBe(400);
+        expect(await settings.getSetting("seo")).toEqual(value);
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.seo.update" });
+        expect(entry).toMatchObject({ actor_user_id: seo.user.id });
+        const front = await api.get("/store/settings/storefront", { headers: store });
+        expect(front.data.storefront.seo_verification).toEqual(value.verification);
+        expect(JSON.stringify(front.data)).not.toContain("After the stock count");
       });
 
       it("couriers: seeded empty; settings.edit sets https tracking templates (#624)", async () => {

@@ -150,6 +150,8 @@ export interface StorefrontSettings {
   payment_marks?: string[];
   /** Name of the card gateway switched on, for "secured by …"; null when the shop takes no cards. */
   payment_gateway?: string | null;
+  /** Search Console and Bing verification tokens (issue 526); read with `verificationMeta`. */
+  seo_verification?: { google?: string; bing?: string };
 }
 
 export type { PaymentMark };
