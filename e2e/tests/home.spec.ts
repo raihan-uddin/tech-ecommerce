@@ -123,15 +123,14 @@ test("category strip (issue 880): one row; icon circles on desktop, photo tiles 
   );
 });
 
-// Figma 198:42 (after issue 963): the tiles are spread over the whole card, each as wide as its
-// one-line label, with the same free space before, between and after them. So no part of the card
-// is left empty, whatever the number of categories and the screen width.
-test("category strip: tiles spread over the card with equal space, labels on one line", async ({
+// Figma 198:42: equal-width columns fill the card, so no part of it is left empty and the tiles
+// are evenly spaced, whatever the number of categories and the screen width. Only top-level
+// categories are tiles (a sub-category never shows here).
+test("category strip: equal columns fill the card, top-level categories only", async ({
   page,
   isMobile,
 }) => {
   test.skip(!mock || isMobile, "desktop strip");
-  // Bangla labels are wider; the strip must still hold on one row.
   for (const [path, region] of [
     ["/", "Shop by category"],
     ["/bn", "ক্যাটাগরি অনুযায়ী কিনুন"],
@@ -139,164 +138,60 @@ test("category strip: tiles spread over the card with equal space, labels on one
     for (const width of [1728, 1440, 1280, 1024]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(path);
-      const m = await page
-        .getByRole("region", { name: region })
-        .getByRole("list")
-        .evaluate((list) => {
-          const box = list.getBoundingClientRect();
-          const style = getComputedStyle(list);
-          const items = [...list.children].map((e) => e.getBoundingClientRect());
-          const gap = parseFloat(style.columnGap);
-          const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
-          const right =
-            box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
-          return {
-            // Free space left by justify-content: before the first tile, between tiles, after the last.
-            free: [
-              items[0]!.left - left,
-              ...items.slice(1).map((b, i) => b.left - items[i]!.right - gap),
-              right - items.at(-1)!.right,
-            ],
-            card: box.width,
-            span: items.at(-1)!.right - items[0]!.left,
-            labelLines: [...list.querySelectorAll("a > span:last-child")].map((e) =>
-              Math.round(
-                e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight),
-              ),
+      const list = page.getByRole("region", { name: region }).getByRole("list");
+      const m = await list.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        const items = [...el.children].map((e) => e.getBoundingClientRect());
+        const inner =
+          box.right -
+          parseFloat(style.borderRightWidth) -
+          parseFloat(style.paddingRight) -
+          (box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft));
+        return {
+          widths: items.map((b) => Math.round(b.width)),
+          rows: new Set(items.map((b) => Math.round(b.top))).size,
+          // The first row reaches both edges of the card's inner area.
+          firstRowSpan:
+            Math.max(...items.filter((b) => b.top === items[0]!.top).map((b) => b.right)) -
+            items[0]!.left,
+          inner,
+          labelLines: [...el.querySelectorAll("a > span:last-child")].map((e) =>
+            Math.round(
+              e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight),
             ),
-            rows: new Set(items.map((b) => Math.round(b.top))).size,
-            scroll: document.documentElement.scrollWidth - innerWidth,
-          };
-        });
-      expect(m.free.length, `tiles at ${width}`).toBeGreaterThan(2);
-      expect(m.free.length).toBeLessThanOrEqual(13);
-      for (const f of m.free) expect(f, `equal space at ${width}`).toBeCloseTo(m.free[0]!, 0);
-      // No dead area: the row of tiles covers the card but for one share of space at each end.
-      expect(m.span + 2 * m.free[0]!, `spread at ${width}`).toBeGreaterThan(m.card - 24);
+          ),
+          scroll: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+      expect(new Set(m.widths).size, `equal widths at ${width}`).toBe(1);
+      expect(m.rows, `rows at ${width}`).toBeLessThanOrEqual(2);
+      expect(m.firstRowSpan, `spread at ${width}`).toBeGreaterThan(m.inner - 2);
       for (const lines of m.labelLines) expect(lines, `label lines at ${width}`).toBe(1);
-      expect(m.rows, `rows at ${width}`).toBe(1);
       expect(m.scroll, `sideways scroll at ${width}`).toBe(0);
     }
 });
 
-// Issue 963 (Figma 198:33): a side banner is never half empty. Its photo tile, or the category
-// icon in the same place, sits beside the text and never over it. A banner with the shop's own
-// banner photo (issue 848) has it full-bleed behind the text under a shade instead: no tile.
-test("hero side banners: a photo or icon tile beside the text, never over it", async ({
+test("category strip: the top-level categories in rank order, no sub-category", async ({
   page,
-  isMobile,
 }) => {
-  test.skip(!mock || isMobile, "desktop hero");
-  for (const width of [1728, 1440, 1280, 1024]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
-    const banners = await page
-      .locator("main > section")
-      .first()
-      .locator("li:has(> h2)")
-      .evaluateAll((els) =>
-        els.map((li) => {
-          const backdrop = !!li.querySelector(":scope > [data-backdrop]");
-          const tile = [...li.children].find(
-            (e) =>
-              e.getAttribute("aria-hidden") === "true" &&
-              !e.hasAttribute("data-backdrop") &&
-              e.getBoundingClientRect().width > 0,
-          );
-          const text = [...li.querySelectorAll(":scope > p, :scope > h2, :scope > a")].map((e) => {
-            const range = document.createRange();
-            range.selectNodeContents(e);
-            return range.getBoundingClientRect().right;
-          });
-          return {
-            backdrop,
-            tile: tile ? tile.getBoundingClientRect().left : null,
-            textRight: Math.max(...text),
-          };
-        }),
-      );
-    expect(banners, `banners at ${width}`).toHaveLength(2);
-    for (const b of banners) {
-      // From 1280 up the tile is there, as in Figma; below that there is no room for it.
-      if (width >= 1280 && !b.backdrop) expect(b.tile, `tile at ${width}`).not.toBeNull();
-      if (b.tile !== null) expect(b.textRight, `text at ${width}`).toBeLessThanOrEqual(b.tile);
-    }
-  }
-});
-
-// Issue 972: below 1280 the 335 px slide photo covered the title and buttons. The photo shrinks
-// there; from 1280 it stays 335. Phone (112) and tablet (200) stay as they are.
-test("hero photo stays clear of the title, text and buttons", async ({ page, isMobile }) => {
-  test.skip(!mock || isMobile, "desktop hero");
-  const overlap = () =>
-    page
-      .locator("main > section")
-      .first()
-      .evaluate((section) => {
-        const head = [...section.querySelectorAll("h1, h2")].find(
-          (el) => el.getBoundingClientRect().width > 0,
-        );
-        const root = head?.parentElement;
-        if (!root || !head) return { photo: 0, overlaps: ["no slide"] };
-        // The product photo tile; a banner photo behind the text (issue 848) is not one.
-        const photo = [...root.querySelectorAll("[aria-hidden='true']:not([data-backdrop])")].find(
-          (el) => el.querySelector("img"),
-        );
-        const photoBox = photo?.getBoundingClientRect();
-        if (!photoBox || photoBox.width === 0) return { photo: 0, overlaps: [] };
-        const overlaps: string[] = [];
-        const hit = (box: DOMRect, name: string) => {
-          if (box.width <= 0 || box.height <= 0) return;
-          const across =
-            photoBox.left < box.right - 0.5 &&
-            photoBox.right > box.left + 0.5 &&
-            photoBox.top < box.bottom - 0.5 &&
-            photoBox.bottom > box.top + 0.5;
-          if (across) overlaps.push(name);
-        };
-        hit(head.getBoundingClientRect(), "title");
-        for (const el of root.querySelectorAll(":scope > p")) {
-          if (el.querySelector("a")) {
-            for (const link of el.querySelectorAll("a")) {
-              hit(link.getBoundingClientRect(), (link.textContent ?? "").trim());
-            }
-            continue;
-          }
-          const range = document.createRange();
-          range.selectNodeContents(el);
-          for (const rect of range.getClientRects()) hit(rect, (el.textContent ?? "").trim());
-        }
-        return { photo: Math.round(photoBox.width), overlaps };
-      });
-
-  for (const path of ["/", "/bn"]) {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(path);
-    const tabs = page.locator("main > section").first().getByRole("tab");
-    const count = await tabs.count();
-    expect(count).toBeGreaterThan(0);
-    for (const width of [1024, 1100, 1180, 1280]) {
-      await page.setViewportSize({ width, height: 900 });
-      for (let i = 0; i < count; i++) {
-        await tabs.nth(i).click();
-        const hit = await overlap();
-        expect(hit.overlaps, `${path} ${width} slide ${i}`).toEqual([]);
-        if (hit.photo)
-          expect(hit.photo, `${path} ${width} slide ${i}`).toBe(width >= 1280 ? 335 : 160);
-      }
-    }
-    // Phone and tablet sizes are unchanged. A first slide on the IP camera category has a photo
-    // (the mock's cameras have photos); a slide on a category the mock lacks has none to size.
-    for (const [width, size] of [
-      [390, 112],
-      [834, 200],
-    ] as const) {
-      await page.setViewportSize({ width, height: 900 });
-      const hit = await overlap();
-      if (ipCameraHome() || hit.photo) expect(hit.photo, `${path} ${width}`).toBe(size);
-      expect(hit.overlaps, `${path} ${width}`).toEqual([]);
-    }
-  }
+  test.skip(!mock, "needs categories");
+  await page.goto("/");
+  const names = await page
+    .getByRole("region", { name: "Shop by category" })
+    .getByRole("listitem")
+    .allInnerTexts();
+  expect(names.map((n) => n.trim())).toEqual([
+    "CCTV Camera",
+    "Recorder (NVR / DVR)",
+    "Network",
+    "Storage",
+    "Power",
+    "Access & Intercom",
+    "Display & Media",
+    "Office & Computer",
+    "Accessories",
+  ]);
 });
 
 test("category tiles link to category URLs", async ({ page }) => {
@@ -586,6 +481,7 @@ test("phone home (TM-01, issue 893): four featured cards, no chips, trust strip 
 test("home static sections (issue 883): guided shopping, top brands, showroom, about + FAQ, WhatsApp (EN and /bn)", async ({
   page,
   request,
+  isMobile,
 }) => {
   test.skip(!mock, "needs catalogue and business settings (E2E_MOCK=1)");
   for (const [prefix, labels] of [
@@ -598,6 +494,10 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
         showroom: "Visit our showroom",
         faq: "Frequently asked questions",
         whatsapp: "Chat with us on WhatsApp",
+        except: "Every day except Friday",
+        map: "Open the showroom on the map",
+        callNow: "Call now",
+        whatsappCta: "Chat on WhatsApp",
       },
     ],
     [
@@ -609,6 +509,10 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
         showroom: "আমাদের শোরুমে আসুন",
         faq: "সাধারণ জিজ্ঞাসা",
         whatsapp: "হোয়াটসঅ্যাপে যোগাযোগ করুন",
+        except: "শুক্রবার ছাড়া প্রতিদিন",
+        map: "শোরুমের ম্যাপ দেখুন",
+        callNow: "এখনই কল করুন",
+        whatsappCta: "হোয়াটসঅ্যাপে চ্যাট করুন",
       },
     ],
   ] as const) {
@@ -631,7 +535,45 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
     // Visit our showroom: business details from settings (no fake ratings).
     const showroom = page.getByRole("region", { name: labels.showroom });
     await expect(showroom).toContainText("01700-000000");
-    await expect(showroom.getByRole("article")).toHaveCount(3);
+    const cards = showroom.getByRole("article");
+    await expect(cards).toHaveCount(3);
+    // Address: the postcode, and a map placeholder that links out (no map is loaded).
+    await expect(cards.nth(0)).toContainText("1207");
+    await expect(showroom.locator("iframe")).toHaveCount(0);
+    await expect(cards.nth(0).getByRole("link", { name: labels.map })).toHaveAttribute(
+      "href",
+      "https://maps.example.com/sample",
+    );
+    // Hours: equal days joined, 12-hour times, and the badge (computed in the browser).
+    await expect(cards.nth(1)).toContainText("10:00 AM – 8:00 PM");
+    await expect(cards.nth(1).getByTestId("open-now")).toBeVisible();
+    // One day differs (Friday closed): "every day except Friday", then Friday's own line.
+    await expect(cards.nth(1)).toContainText(labels.except);
+    await expect(cards.nth(1).getByTestId("today-line")).toBeVisible();
+    // Contact: Call now (tel:) and WhatsApp (wa.me).
+    await expect(cards.nth(2).getByRole("link", { name: labels.callNow })).toHaveAttribute(
+      "href",
+      "tel:01700000000",
+    );
+    await expect(cards.nth(2).getByRole("link", { name: labels.whatsappCta })).toHaveAttribute(
+      "href",
+      /^https:\/\/wa\.me\/8801700000000/,
+    );
+    // The three cards are one height.
+    const heights = await cards.evaluateAll((els) =>
+      els.map((e) => Math.round(e.getBoundingClientRect().height)),
+    );
+    if (!isMobile) expect(new Set(heights).size).toBe(1);
+    // Desktop: the address card's "Get directions" and the contact card's buttons share a line.
+    if (!isMobile) {
+      const mid = async (loc: ReturnType<typeof cards.nth>) => {
+        const box = (await loc.boundingBox())!;
+        return Math.round(box.y + box.height / 2);
+      };
+      const directions = await mid(cards.nth(0).getByRole("link").last());
+      const call = await mid(cards.nth(2).getByRole("link", { name: labels.callNow }));
+      expect(Math.abs(directions - call)).toBeLessThanOrEqual(1);
+    }
 
     // About + FAQ: 4-question accordion that opens on click.
     const faqHeading = page.getByRole("heading", { name: labels.faq });

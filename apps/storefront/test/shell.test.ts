@@ -8,6 +8,7 @@ import {
   href,
   STRIP_TILES,
   stripTiles,
+  tabCategories,
   type CategoryRecord,
 } from "../src/lib/catalog/categories.ts";
 import {
@@ -77,7 +78,9 @@ describe("home category strip tiles (issue 963)", () => {
     return all;
   };
   const tiles = (all: CategoryRecord[], products: string[][]) =>
-    stripTiles(buildCategoryTree(all, "en"), categoryProductCounts(all, products)).map((c) => c.id);
+    tabCategories(buildCategoryTree(all, "en"), categoryProductCounts(all, products)).map(
+      (c) => c.id,
+    );
 
   it("counts a product once per category and once in each ancestor", () => {
     const counts = categoryProductCounts(cats, [["ip"], ["ip", "hd"], ["r"], ["gone"]]);
@@ -108,6 +111,14 @@ describe("home category strip tiles (issue 963)", () => {
 
   it("12 or more top categories: the first twelve, no sub-categories", () => {
     expect(tiles(store(14), [["t0c0"]])).toEqual(Array.from({ length: 12 }, (_, i) => `t${i}`));
+  });
+
+  it("the strip itself is the top level only, in rank order, never a sub-category", () => {
+    const all = store(9, ["t1c0"]);
+    expect(stripTiles(buildCategoryTree(all, "en")).map((c) => c.id)).toEqual(
+      Array.from({ length: 9 }, (_, i) => `t${i}`),
+    );
+    expect(stripTiles(buildCategoryTree(store(14), "en"))).toHaveLength(STRIP_TILES);
   });
 
   it("categories flagged in admin come first and are not repeated", () => {

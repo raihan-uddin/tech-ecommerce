@@ -70,11 +70,11 @@ const tree: [string, string, string | null, Record<string, unknown> | null][] = 
   ["access-control", "Access Control & Attendance", "access-intercom", null],
   // The rest of the launch top level, each with a child (so each has a menu arrow): the desktop
   // category bar is then as full as a real store's.
-  ["display-media", "Display & Media", null, { name_bn: "ডিসপ্লে ও মিডিয়া" }],
+  ["display-media", "Display & Media", null, { icon: "monitor", name_bn: "ডিসপ্লে ও মিডিয়া" }],
   ["monitor", "Monitor", "display-media", null],
-  ["office", "Office & Computer", null, { name_bn: "অফিস ও কম্পিউটার" }],
+  ["office", "Office & Computer", null, { icon: "laptop", name_bn: "অফিস ও কম্পিউটার" }],
   ["computer-accessories", "Computer Accessories", "office", null],
-  ["accessories", "Accessories", null, { name_bn: "অ্যাক্সেসরিজ" }],
+  ["accessories", "Accessories", null, { icon: "wrench", name_bn: "অ্যাক্সেসরিজ" }],
   ["cable-connectors", "Cable & Connectors", "accessories", null],
 ];
 
@@ -394,7 +394,13 @@ export const settings = {
   emails: { support: "support@example.com" },
   domain: "example.com",
   address: {
-    en: { shop: "Shop 1", floor: "1st floor", building: "Sample Tower", city: "Dhaka" },
+    en: {
+      shop: "Shop 1",
+      floor: "1st floor",
+      building: "Sample Tower",
+      city: "Dhaka",
+      postcode: "1207",
+    },
     bn: { shop: "দোকান ১", floor: "১ম তলা", building: "স্যাম্পল টাওয়ার", city: "ঢাকা" },
     country: "BD",
     maps_url: "https://maps.example.com/sample",
