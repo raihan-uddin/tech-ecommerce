@@ -2,7 +2,7 @@
 title: শর্তাবলি
 slug: terms
 locale: bn
-status: placeholder
+status: approved
 seo_title: "শর্তাবলি"
 seo_description: "{{business.tradingName}} থেকে অর্ডারের শর্ত: অর্ডার নিশ্চিত হওয়া, দাম, পেমেন্ট, ডেলিভারি, অর্ডার বাতিল ও ওয়ারেন্টি।"
 ---

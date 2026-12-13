@@ -2,7 +2,7 @@
 title: সাধারণ জিজ্ঞাসা
 slug: faq
 locale: bn
-status: placeholder
+status: approved
 seo_title: "সাধারণ জিজ্ঞাসা"
 seo_description: "{{business.tradingName}}-এ অর্ডার, পেমেন্ট, ডেলিভারি, শোরুম পিকআপ, রিটার্ন, ওয়ারেন্টি ও অর্ডার ট্র্যাক নিয়ে গ্রাহকদের প্রশ্নের উত্তর।"
 ---

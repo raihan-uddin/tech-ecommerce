@@ -2,7 +2,7 @@
 title: গোপনীয়তা নীতি
 slug: privacy
 locale: bn
-status: placeholder
+status: approved
 seo_title: "গোপনীয়তা নীতি"
 seo_description: "আমাদের কাছ থেকে কেনাকাটায় {{business.tradingName}} আপনার কোন তথ্য রাখে, তা দিয়ে কী করে এবং এ নিয়ে কীভাবে জানতে চাইবেন।"
 ---

@@ -2,7 +2,7 @@
 title: Returns and warranty
 slug: warranty
 locale: en
-status: placeholder
+status: approved
 seo_title: "Returns and warranty"
 seo_description: "What {{business.tradingName}} does when a product has a fault, and how to claim the manufacturer's warranty through our showroom."
 ---

@@ -1,6 +1,6 @@
 # Arvex info and policy pages (EN + বাংলা)
 
-**Status:** PLACEHOLDER content (owner decision, 12 Dec 2026: seed common, sensible pages now; Arvex replaces them with its own story, policies and answers later) · **Issues:** #818, #117
+**Status:** APPROVED by the owner on 13 Dec 2026 as written (all ten pages, EN + বাংলা; indexable). Arvex may still rewrite any page later; earlier: placeholder seed, owner decision 12 Dec 2026 · **Issues:** #818, #117
 
 The same ten pages, slugs and structure as the other client (`about`, `contact`, `delivery`, `how-to-buy`, `warranty`, `privacy`, `terms`, `track-order`, `help`, `faq`), each in English and বাংলা. The format rules (placeholders, `## In short`, `Last updated:`, the FAQ headings) are in [`clients/tmebd/content/README.md`](../../tmebd/content/README.md).
 

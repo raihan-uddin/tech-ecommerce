@@ -2,7 +2,7 @@
 title: ডেলিভারি ও শোরুম পিকআপ
 slug: delivery
 locale: bn
-status: placeholder
+status: approved
 seo_title: "ডেলিভারি ও শোরুম পিকআপ"
 seo_description: "{{business.tradingName}} কুরিয়ারে সারা বাংলাদেশে অর্ডার পাঠায় (ঢাকার ভেতরে {{delivery.insideDhaka}}, ঢাকার বাইরে {{delivery.outsideDhaka}}), আর শোরুম থেকে নিজে নিলে চার্জ লাগে না।"
 ---

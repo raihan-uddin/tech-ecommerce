@@ -2,7 +2,7 @@
 title: Help Center
 slug: help
 locale: en
-status: placeholder
+status: approved
 seo_title: "Help Center"
 seo_description: "Start here for help with an order from {{business.tradingName}}: buying, delivery, pickup, returns, warranty and order tracking."
 ---
