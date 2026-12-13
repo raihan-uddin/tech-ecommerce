@@ -7,6 +7,7 @@ import {
   Input,
   Label,
   Select,
+  Switch,
   Table,
   Tabs,
   Text,
@@ -15,6 +16,7 @@ import {
   usePrompt,
 } from "@medusajs/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CRAWLERS, type CrawlerId } from "@technova/clients/robots";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
@@ -29,7 +31,8 @@ import { tokenFromPaste } from "../../lib/seo";
 // and the page rules behind it. Viewing needs `content.view`; submitting needs `content.publish`
 // (the server checks both and audits the submit). Search engines (issue 526): verification
 // tokens and a manual status per account, stored as the `seo` setting (audited settings route;
-// read `settings.view` or `content.view`, save `settings.edit` or `content.publish`).
+// read `settings.view` or `content.view`, save `settings.edit` or `content.publish`). Crawlers
+// (issue 520): the `robots` setting lists the crawlers robots.txt blocks; same rights.
 
 type IndexNowStatus = {
   enabled: boolean;
@@ -602,6 +605,128 @@ function SearchEnginesSection() {
   );
 }
 
+const CRAWLER_GROUPS: { group: "search" | "training"; title: Pair; help: Pair }[] = [
+  {
+    group: "search",
+    title: { en: "Search and AI answers", bn: "সার্চ ও AI উত্তর" },
+    help: {
+      en: "Keep these on: switching one off takes the shop out of that search engine or AI answer service.",
+      bn: "এগুলো চালু রাখুন: কোনোটি বন্ধ করলে শপটি সেই সার্চ ইঞ্জিন বা AI উত্তর সেবা থেকে বাদ পড়বে।",
+    },
+  },
+  {
+    group: "training",
+    title: { en: "AI training", bn: "AI প্রশিক্ষণ" },
+    help: {
+      en: "Your choice: these collect pages to train AI models. Allowed by default.",
+      bn: "আপনার পছন্দ: এগুলো AI মডেল প্রশিক্ষণের জন্য পেজ সংগ্রহ করে। ডিফল্টভাবে অনুমতি আছে।",
+    },
+  },
+];
+
+function CrawlersSection() {
+  const { t } = useLang();
+  const { can } = usePermissions();
+  const qc = useQueryClient();
+  const prompt = usePrompt();
+  const canEdit = can("settings.edit") || can("content.publish");
+  const stored = useQuery({
+    queryKey: ["settings", "robots"],
+    queryFn: () => apiGet<{ value: { blocked: CrawlerId[] } | null }>("/admin/settings/robots"),
+  });
+  const blocked = stored.data?.value?.blocked ?? [];
+  const save = useMutation({
+    mutationFn: (next: CrawlerId[]) =>
+      apiPost("/admin/settings/robots", { value: { blocked: next } }),
+    onSuccess: () => {
+      toast.success(t({ en: "robots.txt updated", bn: "robots.txt আপডেট হয়েছে" }));
+      void qc.invalidateQueries({ queryKey: ["settings", "robots"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+
+  async function toggle(id: CrawlerId, allow: boolean, group: "search" | "training", name: string) {
+    if (!allow && group === "search") {
+      const ok = await prompt({
+        title: t({ en: `Block ${name}?`, bn: `${name} বন্ধ করবেন?` }),
+        description: t({
+          en: "The shop will drop out of this service's results. Only do this if you are sure.",
+          bn: "এই সেবার ফলাফল থেকে শপটি বাদ পড়বে। নিশ্চিত হলে তবেই করুন।",
+        }),
+        confirmText: t({ en: "Block", bn: "বন্ধ করুন" }),
+        cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+      });
+      if (!ok) return;
+    }
+    save.mutate(allow ? blocked.filter((b) => b !== id) : [...blocked, id]);
+  }
+
+  return (
+    <>
+      <PageHeader
+        level="h2"
+        langSwitch={false}
+        title={{ en: "Crawlers (robots.txt)", bn: "ক্রলার (robots.txt)" }}
+        help={{
+          en: "Which crawlers may read the shop. A change is live in robots.txt at once. Cart, checkout, account, search and filtered lists are always kept out.",
+          bn: "কোন ক্রলার শপ পড়তে পারবে। পরিবর্তন সঙ্গে সঙ্গে robots.txt-এ কার্যকর হয়। কার্ট, চেকআউট, অ্যাকাউন্ট, সার্চ ও ফিল্টার করা তালিকা সবসময় বাদ থাকে।",
+        }}
+      />
+      {stored.isError ? (
+        <div className="px-6 py-4">
+          <Text size="small" className="text-ui-fg-error" role="alert">
+            {t(errorText(stored.error))}
+          </Text>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-y-4 px-6 py-4">
+          {CRAWLER_GROUPS.map((g) => (
+            <fieldset key={g.group} className="flex flex-col gap-y-2">
+              <legend>
+                <Text weight="plus" size="small">
+                  {t(g.title)}
+                </Text>
+              </legend>
+              <Text size="small" className="text-ui-fg-subtle">
+                {t(g.help)}
+              </Text>
+              <div className="grid gap-2 md:grid-cols-2">
+                {CRAWLERS.filter((c) => c.group === g.group).map((c) => {
+                  const allowed = !blocked.includes(c.id);
+                  return (
+                    <div key={c.id} className="flex items-center gap-x-2">
+                      <Switch
+                        id={`crawler-${c.id}`}
+                        checked={allowed}
+                        disabled={!canEdit || !stored.data || save.isPending}
+                        onCheckedChange={(on) => void toggle(c.id, on, g.group, c.userAgent)}
+                      />
+                      <Label htmlFor={`crawler-${c.id}`} size="small">
+                        {c.userAgent}{" "}
+                        <span className="text-ui-fg-subtle">
+                          {allowed
+                            ? t({ en: "allowed", bn: "অনুমতি আছে" })
+                            : t({ en: "blocked", bn: "বন্ধ" })}
+                        </span>
+                      </Label>
+                    </div>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ))}
+          <Text size="small" className="text-ui-fg-subtle">
+            {t({
+              en: "Cloudflare can also block AI crawlers before they reach robots.txt (on by default for new domains). Its setting must match this one: ask the developer to check it.",
+              bn: "Cloudflare-ও robots.txt-এর আগেই AI ক্রলার আটকাতে পারে (নতুন ডোমেইনে ডিফল্টভাবে চালু)। সেটির সাথে এই সেটিং মিল থাকতে হবে: ডেভেলপারকে যাচাই করতে বলুন।",
+            })}
+          </Text>
+        </div>
+      )}
+    </>
+  );
+}
+
 const SeoCenterPage = () => {
   const { can, isLoading } = usePermissions();
   if (isLoading) return null;
@@ -617,6 +742,7 @@ const SeoCenterPage = () => {
       />
       <IndexNowSection />
       <SearchEnginesSection />
+      <CrawlersSection />
       {can("catalogue.view") && <IndexingSection />}
     </Container>
   );
