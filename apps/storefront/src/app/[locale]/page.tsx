@@ -1,5 +1,6 @@
 import { ButtonLink, logoSetFrom, SectionTitle, Tabs } from "@technova/ui";
 import type { Metadata } from "next";
+import type { GaList } from "../../lib/analytics.ts";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { connection } from "next/server";
@@ -418,8 +419,14 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         cta: { label: t("bannerCta"), href: href(c.path, locale) },
       }));
   const cards = data ? data.products.map(toCardProduct) : [];
-  const grid = (products: CardProduct[], priorityCount = 0) => (
-    <ProductGrid products={products} locale={locale} t={tProduct} priorityCount={priorityCount} />
+  const grid = (products: CardProduct[], priorityCount = 0, gaList?: GaList) => (
+    <ProductGrid
+      products={products}
+      locale={locale}
+      t={tProduct}
+      priorityCount={priorityCount}
+      {...(gaList ? { gaList } : {})}
+    />
   );
   // Every tab is rendered on the server (Tabs keeps inactive panels in the HTML, hidden), so the
   // cached page is the same for every visitor. Tabs without products are left out.
@@ -451,13 +458,14 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   ]
     .filter((tab) => tab.products.length)
     .slice(0, 1 + CATEGORY_TABS)
-    .map(({ id, label, products, more }: HomeTab) => ({
+    .map(({ id, label, products, more }: HomeTab, i) => ({
       id,
       label,
       panel: more ? (
         // The grid keeps the section's width whatever its cards hold; only the link is centred.
         <div className="flex flex-col gap-5">
-          {grid(products)}
+          {/* GA4 (issue 552): only the tab open on arrival is a viewed list; the others are hidden. */}
+          {grid(products, 0, i === 0 ? { id: `home_${id}`, name: label } : undefined)}
           <ButtonLink href={more.href} variant="secondary" className="self-center">
             {more.label}
           </ButtonLink>
@@ -465,7 +473,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
       ) : (
         // The first row can be on the first phone screen (a hero without a photo): not lazy, as
         // it can be the LCP element (issue 1098).
-        grid(products, 2)
+        grid(products, 2, i === 0 ? { id: `home_${id}`, name: label } : undefined)
       ),
     }));
   const promos: PromoBanner[] = homeLists.promoBanners.flatMap((b) => {

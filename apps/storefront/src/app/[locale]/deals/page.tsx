@@ -152,6 +152,7 @@ export default async function DealsPage({ params }: Props) {
               headingLevel={2}
               columns={5}
               quickView={{ cart: messages.cart }}
+              gaList={{ id: "deals", name: "Flash deals" }}
             />
           </FlashDealGate>
         </>

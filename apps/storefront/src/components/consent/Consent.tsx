@@ -17,6 +17,7 @@ import {
   type ConsentChoice,
 } from "../../lib/consent.ts";
 import { aiReferralSource } from "../../lib/ai-referral.ts";
+import { flushTracked, stopTracking } from "../analytics/track.ts";
 import { WebVitals } from "../analytics/WebVitals.tsx";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
 import { site } from "../../lib/site.ts";
@@ -64,6 +65,7 @@ function GoogleAnalytics({ id }: { id: string }) {
     const w = window as GtagWindow;
     if (w.gtag) {
       w.gtag("consent", "update", CONSENT_ACCEPTED);
+      flushTracked();
       return;
     }
     const dataLayer = (w.dataLayer ??= []);
@@ -74,6 +76,8 @@ function GoogleAnalytics({ id }: { id: string }) {
     };
     const ai = aiReferralSource(document.referrer, window.location.search, window.location.host);
     for (const command of gtagQueue(id, ai)) w.gtag(...command);
+    // Ecommerce events this page fired before gtag was set up (issue 552).
+    flushTracked();
   }, [id]);
   return (
     <>
@@ -131,6 +135,7 @@ export function Consent({
     const w = window as GtagWindow;
     if (next === "denied") {
       w.gtag?.("consent", "update", { analytics_storage: "denied" });
+      stopTracking();
       document.cookie = clearRecentCookie(window.location.protocol === "https:");
     }
     setReopened(false);

@@ -20,6 +20,8 @@ import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
 import { CouponField } from "../../../components/cart/CouponField.tsx";
 import { FreeDeliveryStrip } from "../../../components/cart/FreeDeliveryStrip.tsx";
 import { getCart } from "../../../lib/cart.ts";
+import { cartParams } from "../../../lib/analytics.ts";
+import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
 import { isFreeDelivery, lineStockIssue, toCartView } from "../../../lib/cart-view.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { toCardProduct } from "../../../lib/catalog/products.ts";
@@ -128,6 +130,7 @@ export default async function CartPage({ params, searchParams }: Props) {
       className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-4 pb-28 md:gap-6 md:py-5 lg:pb-12"
     >
       <CartSummarySync count={cart.count} subtotal={cart.subtotal} />
+      <TrackEvent name="view_cart" id={cart.id} params={cartParams(cart)} />
       <div className="hidden md:block">{breadcrumb}</div>
       {/* M07 (#911): phone app bar "My Cart (n)" replaces breadcrumb + step row below md. */}
       <div className="flex items-center gap-2 md:contents">
@@ -215,6 +218,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                           <div className="hidden pt-0.5 md:flex">
                             <CartLineRemove
                               lineId={i.id}
+                              gaLine={i}
                               variant="link"
                               label={t("remove")}
                               error={t("error")}
@@ -241,6 +245,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                       <div className="flex items-center max-md:col-start-2 max-md:row-start-2">
                         <CartLineControls
                           lineId={i.id}
+                          gaLine={i}
                           quantity={i.quantity}
                           min={i.minQuantity}
                           step={i.quantityStep}
@@ -263,6 +268,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                       <div className="flex items-center justify-end max-md:col-start-3 max-md:row-start-2 max-md:self-center md:justify-start">
                         <CartLineRemove
                           lineId={i.id}
+                          gaLine={i}
                           variant="icon"
                           label={t("removeItem", { title: i.title })}
                           error={t("error")}

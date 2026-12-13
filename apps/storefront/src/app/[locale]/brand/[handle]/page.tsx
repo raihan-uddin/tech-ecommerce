@@ -349,6 +349,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
               priorityCount={2}
               columns={5}
               quickView={{ cart: messages.cart }}
+              gaList={{ id: "brand", name: brand.name }}
             />
           </ListingBusy>
         ) : (

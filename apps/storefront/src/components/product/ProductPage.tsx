@@ -89,6 +89,8 @@ import { STAGE } from "./stage.ts";
 import { StickyAnchor, type StickyProduct } from "./StickyBuyBar.tsx";
 import { seoTemplates } from "../../lib/seo-templates.ts";
 import { TrackRecentView } from "./TrackRecentView.tsx";
+import { TrackEvent } from "../analytics/TrackEvent.tsx";
+import { itemFromProduct, itemsParams } from "../../lib/analytics.ts";
 import { VariantProvider, VariantSelector, VariantSlot } from "./Variants.tsx";
 
 // Product page /{handle} (technical-seo-spec §2; T-03 198:3333, M06 30:14923 / M26 137:1542).
@@ -1061,6 +1063,18 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       )}
       {productLd ? jsonLd(productLd) : null}
       <TrackRecentView productId={p.id} />
+      <TrackEvent
+        name="view_item"
+        params={itemsParams([
+          itemFromProduct({
+            id: p.id,
+            title: p.title,
+            brand: p.brand?.name,
+            categories: trail.map((c) => c.name),
+            price: p.price,
+          }),
+        ])}
+      />
 
       <Breadcrumb
         label={t("breadcrumb")}

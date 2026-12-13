@@ -2,10 +2,11 @@
 
 import { Alert, Button, cx, Input, PhoneInput, Select } from "@technova/ui";
 import { useLocale, useTranslations } from "next-intl";
-import { useActionState, useId } from "react";
+import { useActionState, useEffect, useId } from "react";
 import { sendContact, type ContactState } from "../../lib/actions/contact.ts";
 import { CONTACT_LIMITS, type ContactError } from "../../lib/contact.ts";
 import { Turnstile } from "../Turnstile.tsx";
+import { track } from "../analytics/track.ts";
 
 // Contact page form (#248, Figma F-42 252:58318, single column on phones). Sends one message to
 // the shop's staff by email through POST /store/contact (server action, rate-limited per IP,
@@ -19,6 +20,10 @@ export function ContactForm({ hotline }: { hotline?: string }) {
   const locale = useLocale();
   const messageId = useId();
   const [state, action, pending] = useActionState(sendContact, IDLE);
+  // GA4 generate_lead (issue 552): a message the shop received. Nothing the shopper typed is sent.
+  useEffect(() => {
+    if (state.status === "sent") track("generate_lead", { lead_source: "contact" });
+  }, [state]);
 
   const text: Record<ContactError, string> = {
     required: t("errorRequired"),

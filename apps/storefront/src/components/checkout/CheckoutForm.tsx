@@ -49,6 +49,8 @@ import {
 } from "../../lib/checkout.ts";
 import { routes } from "../../lib/routes.ts";
 import { CartThumb } from "../cart/CartThumb.tsx";
+import { cartParams } from "../../lib/analytics.ts";
+import { track } from "../analytics/track.ts";
 
 export interface CheckoutFormProps {
   locale: "en" | "bn";
@@ -185,6 +187,28 @@ export function CheckoutForm(p: CheckoutFormProps) {
   /** The shopper's own pick; until then (and with one method) the first offered is used. */
   const [pay, setPay] = useState<string>(p.defaults?.payment ?? "");
 
+  // GA4 (issue 552): begin_checkout once per visit of this page; add_shipping_info and
+  // add_payment_info when the shopper picks (or places the order with) a delivery method and a
+  // payment method, once per distinct choice. Only fixed words go out: "delivery" or "pickup",
+  // and the payment method's code.
+  const ga = useRef({ shipping: "", payment: "" });
+  const gaCart = () => cartParams({ items: p.items, subtotal: p.subtotal, coupon: p.coupon });
+  useEffect(() => {
+    track("begin_checkout", gaCart());
+    // Once, on arrival.
+  }, []);
+  const reportShipping = (m: string) => {
+    const tier = m === "delivery" ? "delivery" : p.pickups.some((o) => o.id === m) ? "pickup" : "";
+    if (!tier || ga.current.shipping === tier) return;
+    ga.current.shipping = tier;
+    track("add_shipping_info", { ...gaCart(), shipping_tier: tier });
+  };
+  const reportPayment = (code: string) => {
+    if (!code || ga.current.payment === code) return;
+    ga.current.payment = code;
+    track("add_payment_info", { ...gaCart(), payment_type: code });
+  };
+
   // An online gateway (#512): the order is placed after paying on the provider's own page.
   const gatewayUrl = state.status === "redirect" ? state.url : null;
   useEffect(() => {
@@ -293,6 +317,9 @@ export function CheckoutForm(p: CheckoutFormProps) {
       return;
     }
     setClientErrors(null);
+    // Defaults the shopper kept count as chosen when the order is placed.
+    reportShipping(method);
+    if (paymentCode) reportPayment(paymentCode);
     startTransition(() => action(fd));
   };
 
@@ -473,6 +500,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
             onChange={(v) => {
               setMethod(v);
               setClientErrors(null);
+              reportShipping(v);
             }}
             required
           />
@@ -500,7 +528,10 @@ export function CheckoutForm(p: CheckoutFormProps) {
                     hint={t(`paymentGroupHint.${group}`)}
                     name="payment"
                     value={paymentCode}
-                    onChange={setPay}
+                    onChange={(code) => {
+                      setPay(code);
+                      reportPayment(code);
+                    }}
                     options={options.map(({ code, name }) => ({
                       value: code,
                       title: name,

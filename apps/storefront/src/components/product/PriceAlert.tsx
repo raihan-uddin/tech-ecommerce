@@ -3,9 +3,10 @@
 import { Alert, Button, cx, formatPrice, Input } from "@technova/ui";
 import { IconBell } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { setPriceAlert, type DemandState } from "../../lib/actions/demand.ts";
 import { Turnstile } from "../Turnstile.tsx";
+import { track } from "../analytics/track.ts";
 
 const IDLE: DemandState = { status: "idle" };
 
@@ -30,6 +31,10 @@ export function PriceAlert({
   const tBot = useTranslations("turnstile");
   const locale = useLocale();
   const [state, action, pending] = useActionState(setPriceAlert, IDLE);
+  // GA4 generate_lead (issue 552): a price alert was set. Nothing the shopper typed is sent.
+  useEffect(() => {
+    if (state.status === "sent") track("generate_lead", { lead_source: "price_alert" });
+  }, [state]);
   const box = cx("scroll-mt-4 rounded-card bg-surface-page p-4", className);
 
   if (state.status === "sent") {
