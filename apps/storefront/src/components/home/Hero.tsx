@@ -1,5 +1,6 @@
 import { buttonClasses, cx, formatPrice } from "@technova/ui";
 import {
+  Backdrop,
   focus,
   glow,
   HeroBanners,
@@ -16,18 +17,38 @@ import { HeroSliderLazy } from "./HeroSliderLazy.tsx";
  * (198:8: 440 high, every line, photo 335). Tablet's Hero C uses a campaign photo; until the
  * Payload hero brings one, it shows the product photo on the navy slide.
  */
-function Slide({ slide, first, labels }: { slide: HeroSlide; first: boolean; labels: HeroLabels }) {
+export function Slide({
+  slide,
+  first,
+  labels,
+}: {
+  slide: HeroSlide;
+  first: boolean;
+  labels: HeroLabels;
+}) {
   const Title = first ? "h1" : "h2";
   const price = slide.from ? formatPrice(slide.from) : null;
   return (
     <div
       className={cx(
         glow,
-        "relative flex h-full flex-col justify-end gap-2 p-4.5 text-fg-inverse",
+        "relative isolate flex h-full flex-col justify-end gap-2 p-4.5 text-fg-inverse",
         "max-md:h-42.5 md:h-75 md:gap-2.5 md:p-6 lg:h-110 lg:justify-center lg:gap-3.5 lg:px-12 lg:py-0",
       )}
     >
-      {slide.photo ? (
+      {slide.image ? (
+        // A banner photo behind the text instead of the product photo (issue 848).
+        <Backdrop
+          src={slide.image}
+          mobile={slide.imageMobile}
+          width={1536}
+          height={864}
+          // The slider is 51 of 74 parts of the row from lg (max-w-page), the full width below.
+          sizes="(min-width: 90rem) 992px, (min-width: 64rem) 68vw, 100vw"
+          priority={first}
+          evenBelow="md"
+        />
+      ) : slide.photo ? (
         <Photo
           src={slide.photo}
           priority={first}

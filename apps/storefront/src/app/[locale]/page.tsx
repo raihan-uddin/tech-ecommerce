@@ -318,6 +318,9 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         from: pick?.from,
         priceNote: opt(s.priceNote),
         photo: pick?.photo,
+        // The shop's banner photo (client.json, issue 848), shown instead of the product photo.
+        image: s.image,
+        imageMobile: s.imageMobile,
         cta: { label: l10n(s.cta), href: href(c.path, locale) },
         // Only to a page this client has (an info page without text has no route).
         secondary:
@@ -351,6 +354,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
             eyebrow: opt(b.eyebrow),
             title: l10n(b.title),
             photo: data?.hero.get(b.category)?.photo,
+            image: b.image,
             art: <CategoryIcon name={c.icon} />,
             cta: { label: l10n(b.cta), href: href(c.path, locale) },
           },
