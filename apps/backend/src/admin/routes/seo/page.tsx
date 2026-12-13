@@ -2,7 +2,7 @@ import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { MagnifyingGlass } from "@medusajs/icons";
 import { Badge, Button, Container, Table, Tabs, Text, toast, usePrompt } from "@medusajs/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { shortDate } from "../../lib/dates";
@@ -210,8 +210,17 @@ const RULES: Pair[] = [
 function IndexingSection() {
   const { t, lang } = useLang();
   const [filter, setFilter] = useState<Filter>("noindex");
+  const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
+  // Ask the server once typing pauses (300 ms), not on every key: it reads the whole catalogue.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setSearch(input.trim());
+      setOffset(0);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [input]);
   const q = useQuery({
     queryKey: ["seo-indexability", filter, search, offset],
     queryFn: () =>
@@ -283,11 +292,8 @@ function IndexingSection() {
       <div className="max-w-sm px-6 py-3">
         <SearchInput
           placeholder={t({ en: "Search name or handle", bn: "নাম বা হ্যান্ডেল খুঁজুন" })}
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setOffset(0);
-          }}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
         />
       </div>
       {q.isError && (
@@ -368,7 +374,7 @@ const SeoCenterPage = () => {
         }}
       />
       <IndexNowSection />
-      <IndexingSection />
+      {can("catalogue.view") && <IndexingSection />}
     </Container>
   );
 };
