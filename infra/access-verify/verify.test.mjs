@@ -118,6 +118,43 @@ describe("Cloudflare Access JWT (issue 676)", () => {
     assert.deepEqual(r, { ok: false, reason: "unknown key" });
   });
 
+  it("refuses a token that is not valid yet (nbf beyond the leeway), accepts one within it", async () => {
+    const getKey = store(certs().fetchFn);
+    const early = await verifyAccessJwt(token({ nbf: SEC + LEEWAY_SECONDS + 5 }), opts(getKey));
+    assert.deepEqual(early, { ok: false, reason: "not yet valid" });
+    const skew = await verifyAccessJwt(token({ nbf: SEC + LEEWAY_SECONDS - 5 }), opts(getKey));
+    assert.equal(skew.ok, true);
+  });
+
+  it("accepts aud as a single string, refuses a foreign one", async () => {
+    const getKey = store(certs().fetchFn);
+    assert.equal((await verifyAccessJwt(token({ aud: AUD }), opts(getKey))).ok, true);
+    const foreign = await verifyAccessJwt(token({ aud: "b".repeat(64) }), opts(getKey));
+    assert.deepEqual(foreign, { ok: false, reason: "audience" });
+  });
+
+  it("keeps known keys through a short outage, refuses after 24 h without a fresh fetch", async () => {
+    let now = NOW;
+    let up = true;
+    const good = certs().fetchFn;
+    const getKey = createKeyStore({
+      issuer: ISSUER,
+      fetchFn: (...a) => (up ? good(...a) : Promise.resolve(new Response("", { status: 503 }))),
+      clock: () => now,
+    });
+    const at = (ms) => ({ ...opts(getKey), now: ms });
+    const fresh = (ms) => token({ exp: Math.floor(ms / 1000) + 600, iat: Math.floor(ms / 1000) });
+    assert.equal((await verifyAccessJwt(fresh(now), at(now))).ok, true);
+    up = false;
+    now = NOW + 2 * 60 * 60 * 1000; // 2 h: past the 1 h cache, refetch fails, known key still used
+    assert.equal((await verifyAccessJwt(fresh(now), at(now))).ok, true);
+    now = NOW + 24 * 60 * 60 * 1000 + 1000; // just over 24 h since the last good fetch
+    assert.deepEqual(await verifyAccessJwt(fresh(now), at(now)), {
+      ok: false,
+      reason: "unknown key",
+    });
+  });
+
   it("reads the env: team name or host, AUD tags", () => {
     assert.equal(issuerFrom("example-team"), ISSUER);
     assert.equal(issuerFrom("https://example-team.cloudflareaccess.com/"), ISSUER);

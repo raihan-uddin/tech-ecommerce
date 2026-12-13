@@ -43,7 +43,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const issuer = issuerFrom(process.env.CF_ACCESS_TEAM_DOMAIN);
   const audiences = audiencesFrom(process.env.CF_ACCESS_AUD);
   if (!issuer || !audiences.length) {
-    log("CF_ACCESS_TEAM_DOMAIN or CF_ACCESS_AUD missing or malformed: every request is refused");
+    log(
+      `NOT CONFIGURED: ${!issuer ? "CF_ACCESS_TEAM_DOMAIN" : "CF_ACCESS_AUD"} is missing or malformed. ` +
+        "EVERY admin. and cms. REQUEST IS REFUSED until it is fixed (infra/README.md §5a).",
+    );
   }
   const getKey = issuer ? createKeyStore({ issuer, log }) : async () => null;
   const port = Number(process.env.PORT || 9100);

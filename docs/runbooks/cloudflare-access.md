@@ -41,7 +41,7 @@ Use the person's own address, never a shared mailbox: the Access log is the reco
 ## The origin checks the token (issue 676)
 Caddy passes an `admin.` or `cms.` request on only after the `access-verify` service has verified its Access token: signature against the team's keys, issuer, AUD tag and expiry (`infra/README.md` §5a). It needs `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` in the env file.
 - **Adding an Access application** for these hosts (or replacing one): add its AUD tag to `CF_ACCESS_AUD` (comma separated) and run `dc up -d access-verify` **before** staff need it; until then its tokens are refused.
-- **Staff get a plain "Forbidden" page after the Access login:** `dc logs --since 15m access-verify`. `audience` = the AUD tag in the env file is not this application's; `issuer` = wrong team; `unknown key` = the team's keys could not be fetched (outbound HTTPS from the host?); `expired` = the clock on the host is wrong or the session ended (sign in again).
+- **Staff get a plain "Forbidden" page after the Access login:** `dc logs --since 15m access-verify`. `audience` = the AUD tag in the env file is not this application's; `issuer` = wrong team; `unknown key` = the team's keys could not be fetched (if it lasts, check outbound HTTPS from the host to `<team>.cloudflareaccess.com`: `dc exec access-verify node -e "fetch('https://<team>.cloudflareaccess.com/cdn-cgi/access/certs').then(r=>console.log(r.status))"`); `expired` = the clock on the host is wrong or the session ended (sign in again).
 - **Every admin request answers 502:** the verifier is down (`dc ps access-verify`, `dc logs access-verify`). The admin stays closed until it is back: that is intended.
 
 ## Also make the tunnel check Access (security review L1, optional second layer)

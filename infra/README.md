@@ -92,7 +92,7 @@ The CSP applies only when a file is opened as a page; `<img>` on the shop is not
 
 **Set it up (every installation, before deploying a release with this check):**
 1. Zero Trust → Settings → Custom Pages: the team domain `<team>.cloudflareaccess.com`. Access → Applications → the application(s) on `admin.<domain>` and `cms.<domain>` → Overview → **Application Audience (AUD) Tag**.
-2. In `/srv/<project>/.env`: `CF_ACCESS_TEAM_DOMAIN=<team>` and `CF_ACCESS_AUD=<aud>[,<aud2>]` (one tag per Access application guarding those hosts; never the shop's pre-launch lock application). Both are required: Compose stops the deploy without them.
+2. In `/srv/<project>/.env`: `CF_ACCESS_TEAM_DOMAIN=<team>` and `CF_ACCESS_AUD=<aud>[,<aud2>]` (one tag per Access application guarding those hosts; never the shop's pre-launch lock application). **If `admin.` and `cms.` are separate Access applications, list both AUD tags**, comma separated without spaces. Both are required: `deploy.sh` stops on a missing, placeholder (`change-me`) or malformed value.
 3. Deploy. The smoke test checks that `admin.` and `cms.` answer 403 without a token and with a well-formed fake one.
 4. Check in a browser that is signed in through Access: `https://admin.<domain>/app` opens. If it shows 403, the AUD tag or team is wrong: `dc logs --since 5m access-verify` names the reason (`audience`, `issuer`, `unknown key`, `expired`, `signature`; never the token).
 

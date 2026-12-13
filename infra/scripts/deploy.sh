@@ -163,7 +163,18 @@ create_meili_keys() {
 PREVIOUS=$(cat "$ENV_DIR/current-release" 2>/dev/null || true)
 log "deploy $VERSION to $COMPOSE_PROJECT_NAME (previous: ${PREVIOUS:-none}, first install: $FIRST_INSTALL)"
 
+# Cloudflare Access check at the origin (#676): refuse placeholder or malformed values here, with
+# a clear message, instead of a stack whose admin answers 403 to everyone (it fails closed).
+check_access_env() {
+  local team=${CF_ACCESS_TEAM_DOMAIN:-} aud=${CF_ACCESS_AUD:-}
+  [[ -n $team && $team != change-me ]] \
+    || die "CF_ACCESS_TEAM_DOMAIN in $ENV_FILE is not set (infra/README.md §5a)"
+  [[ $aud != change-me && $aud =~ ^[A-Za-z0-9]{16,128}(,[A-Za-z0-9]{16,128})*$ ]] \
+    || die "CF_ACCESS_AUD in $ENV_FILE must be the Access application AUD tag(s), comma separated, no spaces (infra/README.md §5a)"
+}
+
 fetch_release "$VERSION"
+check_access_env
 compose "$VERSION" config --quiet
 compose "$VERSION" pull --quiet
 
