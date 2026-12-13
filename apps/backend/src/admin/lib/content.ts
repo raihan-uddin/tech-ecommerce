@@ -1,4 +1,5 @@
 import {
+  brandContentSchema,
   categoryContentSchema,
   CONTENT_LIMITS,
   CONTENT_MESSAGES,
@@ -97,14 +98,49 @@ export function categoryFormFrom(category: {
     price_list_answer_bn: str(m.price_list_answer_bn),
     bottom_heading: pair(m.bottom_heading),
     bottom_text: pair(m.bottom_text),
-    // A saved row with nothing readable in it is dropped, as the shop skips it too.
-    faqs: (Array.isArray(m.faqs) ? m.faqs : [])
-      .map((f) => {
-        const row = (f && typeof f === "object" ? f : {}) as Record<string, unknown>;
-        return { q: pair(row.q), a: pair(row.a) };
-      })
-      .filter((f) => !blankFaq(f)),
+    faqs: faqsFrom(m.faqs),
   };
+}
+
+/** Saved FAQ rows; a row with nothing readable in it is dropped, as the shop skips it too. */
+function faqsFrom(raw: unknown): Faq[] {
+  return (Array.isArray(raw) ? raw : [])
+    .map((f) => {
+      const row = (f && typeof f === "object" ? f : {}) as Record<string, unknown>;
+      return { q: pair(row.q), a: pair(row.a) };
+    })
+    .filter((f) => !blankFaq(f));
+}
+
+// --- Brand page content (issue 164) ---
+
+/** The brand page's own text; the intro (`description`) is the brand's own `{en, bn}` field. */
+export type BrandForm = SeoText & {
+  description: Pair;
+  bottom_heading: Pair;
+  bottom_text: Pair;
+  faqs: Faq[];
+};
+
+export function brandFormFrom(brand: { description?: unknown; content?: Meta }): BrandForm {
+  const m = brand.content ?? {};
+  return {
+    ...seoTextFromMetadata(m),
+    description: pair(brand.description),
+    bottom_heading: pair(m.bottom_heading),
+    bottom_text: pair(m.bottom_text),
+    faqs: faqsFrom(m.faqs),
+  };
+}
+
+/** What a brand save sends: changed keys only, with the same rules as a category save. */
+export function brandPatch(saved: BrandForm, form: BrandForm): Partial<BrandForm> | null {
+  const patch = changedKeys(saved, { ...form, faqs: form.faqs.filter((f) => !blankFaq(f)) });
+  if (patch && ("bottom_heading" in patch || "bottom_text" in patch)) {
+    patch.bottom_heading = form.bottom_heading;
+    patch.bottom_text = form.bottom_text;
+  }
+  return patch;
 }
 
 // --- Product page notes ---
@@ -292,6 +328,7 @@ const MESSAGES: Record<string, Text> = {
 
 const SCHEMAS = {
   category: categoryContentSchema,
+  brand: brandContentSchema,
   product_seo: productSeoSchema,
   product_content: productContentSchema,
   product_details: productDetailsSchema,

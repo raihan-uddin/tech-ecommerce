@@ -16,6 +16,7 @@ import {
 } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { BrandContentDrawer } from "../../components/brand-content";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { slugify } from "../../lib/catalogue";
 import { useLang } from "../../lib/i18n";
@@ -33,8 +34,10 @@ type Brand = {
   product_count?: number;
   rank: number;
   description: { en: string; bn: string } | null;
+  /** The brand page's own text (#164); saved through its own route, not the brand form. */
+  content?: Record<string, unknown> | null;
 };
-type Draft = Omit<Brand, "id">;
+type Draft = Omit<Brand, "id" | "content" | "product_count">;
 const PAGE = 50;
 
 const empty: Draft = {
@@ -50,7 +53,13 @@ const empty: Draft = {
 function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () => void }) {
   const { t } = useLang();
   const qc = useQueryClient();
-  const [d, setD] = useState<Draft>(props.brand ?? empty);
+  // Only the brand form's own fields: the server refuses any other key (content has its own route).
+  const [d, setD] = useState<Draft>(() => {
+    const b = props.brand;
+    if (!b) return empty;
+    const { name, handle, logo_url, website, is_active, rank, description } = b;
+    return { name, handle, logo_url, website, is_active, rank, description };
+  });
   const [handleTouched, setHandleTouched] = useState(!!props.brand);
   const desc = d.description ?? { en: "", bn: "" };
 
@@ -202,6 +211,7 @@ const BrandsPage = () => {
   const [q, setQ] = useState("");
   const [offset, setOffset] = useState(0);
   const [editing, setEditing] = useState<Brand | "new" | null>(null);
+  const [pageText, setPageText] = useState<Brand | null>(null);
   const list = useQuery({
     queryKey: ["brands", q, offset],
     queryFn: () =>
@@ -221,6 +231,8 @@ const BrandsPage = () => {
   if (isLoading) return null;
   if (!can("catalogue.view")) return <NoAccess />;
   const canEdit = can("catalogue.edit");
+  // A brand page's text is live at once: the same right as a category page's text.
+  const canEditText = canEdit || can("catalogue.edit_content", "content.publish");
   const count = list.data?.count ?? 0;
 
   async function confirmDelete(b: Brand) {
@@ -301,16 +313,23 @@ const BrandsPage = () => {
                 </Table.Cell>
                 <Table.Cell>{b.rank}</Table.Cell>
                 <Table.Cell className="text-right">
-                  {canEdit && (
-                    <div className="flex justify-end gap-x-2">
-                      <Button size="small" variant="secondary" onClick={() => setEditing(b)}>
-                        {t({ en: "Edit", bn: "এডিট করুন" })}
+                  <div className="flex justify-end gap-x-2">
+                    {canEditText && (
+                      <Button size="small" variant="secondary" onClick={() => setPageText(b)}>
+                        {t({ en: "Page text", bn: "পেজের লেখা" })}
                       </Button>
-                      <Button size="small" variant="transparent" onClick={() => confirmDelete(b)}>
-                        {t({ en: "Delete", bn: "মুছে ফেলুন" })}
-                      </Button>
-                    </div>
-                  )}
+                    )}
+                    {canEdit && (
+                      <>
+                        <Button size="small" variant="secondary" onClick={() => setEditing(b)}>
+                          {t({ en: "Edit", bn: "এডিট করুন" })}
+                        </Button>
+                        <Button size="small" variant="transparent" onClick={() => confirmDelete(b)}>
+                          {t({ en: "Delete", bn: "মুছে ফেলুন" })}
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </Table.Cell>
               </Table.Row>
             ))}
@@ -327,6 +346,13 @@ const BrandsPage = () => {
           canNextPage={offset + PAGE < count}
           previousPage={() => setOffset(offset - PAGE)}
           nextPage={() => setOffset(offset + PAGE)}
+        />
+      )}
+      {pageText && (
+        <BrandContentDrawer
+          brand={pageText}
+          canEdit={canEditText}
+          onClose={() => setPageText(null)}
         />
       )}
       {editing && (
