@@ -27,6 +27,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { StoreAddWishlist } from "./store/customers/me/wishlist/route";
+import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
@@ -771,6 +772,24 @@ export default defineMiddlewares({
       middlewares: [
         authenticate("customer", ["session", "bearer"]),
         rateLimit(wishlistLimit("wishlist-remove")),
+      ],
+    },
+    // The item's price-drop switch (issue 196): the price alert of issue 905 for the account.
+    {
+      matcher: "/store/customers/me/wishlist/:variant_id/price-alert",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        validateAndTransformBody(StoreWatchWishlistPrice),
+        rateLimit(wishlistLimit("wishlist-price-alert")),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/wishlist/:variant_id/price-alert",
+      methods: ["DELETE"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit(wishlistLimit("wishlist-price-alert")),
       ],
     },
     // The customer's own alerts and requests (issue 925): signed in only; the routes filter on

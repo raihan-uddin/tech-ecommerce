@@ -226,6 +226,8 @@
     "wishlistError": "Could not update your wishlist. Try again.",
     "wishlistPriceDrop": "Price ↓ {percent}%",
     "wishlistSaveFor": "Save {title} to wishlist",
+    "wishlistPriceAlert": "Alert me if the price drops",
+    "wishlistPriceAlertEmail": "Add an email address in your profile to get price alerts.",
     "compareAdd": "Add to Compare",
     "compareFor": "Compare {title}"
   },
