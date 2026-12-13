@@ -55,18 +55,24 @@ for (const l of locales) {
     // Our take: each written field, the warranty months and the Bangla summary.
     const take = main.getByRole("region", { name: l.take });
     await expect(take.getByRole("heading", { level: 2, name: l.take })).toBeVisible();
-    for (const heading of [...l.lists, "বাংলায় সংক্ষেপে"]) {
+    for (const heading of l.lists) {
       await expect(
         take.getByRole("heading", { level: 3, name: heading, exact: true }),
       ).toBeVisible();
     }
+    // The Bangla summary shows on the Bangla page only; the English page stays English.
+    const summary = take.getByRole("heading", { level: 3, name: "বাংলায় সংক্ষেপে", exact: true });
+    if (l.prefix === "/bn") await expect(summary).toBeVisible();
+    else await expect(summary).toHaveCount(0);
     for (const text of ["Sample pro one", "Sample con one", "Sample use two", "Sample item one"]) {
       await expect(take.getByText(text)).toBeVisible();
     }
     await expect(take.getByText(l.months)).toBeVisible();
     const lang = (text: string) =>
       take.getByText(text).evaluate((el) => el.closest("[lang]")?.getAttribute("lang"));
-    expect(await lang("নমুনা বাংলা সারাংশ: মক স্টোরের জন্য লেখা।")).toBe("bn");
+    if (l.prefix === "/bn") {
+      expect(await lang("নমুনা বাংলা সারাংশ: মক স্টোরের জন্য লেখা।")).toBe("bn");
+    }
     // Product text stays English, and is marked as English.
     expect(await lang("Sample pro one")).toBe("en");
 

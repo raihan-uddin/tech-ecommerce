@@ -21,7 +21,7 @@ export interface ProductContent {
   bestFor: string[];
   /** `metadata.in_box` */
   inBox: string[];
-  /** `metadata.summary_bn`: a short Bangla summary, shown in every locale. */
+  /** `metadata.summary_bn`: a short Bangla summary, shown on the Bangla (`bn`) page only. */
   summaryBn: string | null;
   /** `metadata.compare_with`: handles of products to compare with (the page links only those that exist). */
   compareHandles: string[];
@@ -46,6 +46,7 @@ const list = (v: unknown): string[] =>
 
 export function productContent(
   metadata: Record<string, unknown> | null | undefined,
+  locale?: string,
 ): ProductContent {
   const meta = metadata ?? {};
   return {
@@ -53,7 +54,8 @@ export function productContent(
     cons: list(meta.cons),
     bestFor: list(meta.best_for),
     inBox: list(meta.in_box),
-    summaryBn: text(meta.summary_bn),
+    // The English page stays English: the Bangla summary belongs to the /bn page only.
+    summaryBn: locale === undefined || locale === "bn" ? text(meta.summary_bn) : null,
     compareHandles: [...new Set(list(meta.compare_with))].slice(0, COMPARE_LIMIT),
     specPdf: specPdfUrl(meta.spec_pdf),
     boughtWithHandles: [...new Set(list(meta.bought_with))].slice(0, BOUGHT_WITH_LIMIT),
