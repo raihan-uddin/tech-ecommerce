@@ -3,6 +3,7 @@ import type { HttpTypes } from "@medusajs/types";
 import { unstable_cache } from "next/cache";
 import type { ProductDetailRecord } from "../catalog/product-detail.ts";
 import { toCardProduct, type ProductRecord } from "../catalog/products.ts";
+import { slimFeedProduct } from "../feeds.ts";
 import { slimSitemapProduct, type SitemapProduct } from "../sitemap.ts";
 import { getRegion } from "./regions.ts";
 import { SAFETY_REVALIDATE_SECONDS, storeGet } from "./store.ts";
@@ -312,24 +313,38 @@ const FEED_FIELDS = [
 ].join(",");
 
 /**
+ * One page of the feed read, slimmed (`slimFeedProduct`). Raw pages are over Next's 2 MB data-cache
+ * limit (whole category records), so they are read uncached and only the slim page is cached, one
+ * entry per page, under `listing`: a price or stock change refreshes the feeds at once.
+ */
+const feedPage = unstable_cache(
+  async (regionId: string, offset: number) => {
+    const res = await storeGet<{ products: ProductDetailRecord[]; count: number }>(
+      "/store/products",
+      {
+        query: { fields: FEED_FIELDS, region_id: regionId, limit: SITEMAP_PAGE, offset },
+        noStore: true,
+      },
+    );
+    return { products: (res?.products ?? []).map(slimFeedProduct), count: res?.count ?? 0 };
+  },
+  ["feed-products"],
+  { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
+);
+
+/**
  * Every published product with the fields a product feed needs (lib/feeds.ts), in the BDT region:
- * pages of 200, cached like listings so a price or stock change refreshes the feeds too.
+ * pages of 200, cached like listings so a price or stock change refreshes the feeds too. A failed
+ * read throws (never cached), so the feed route answers 503 instead of an empty feed.
  */
 export async function listProductsForFeed(): Promise<ProductDetailRecord[]> {
   const region = await getRegion();
   const out: ProductDetailRecord[] = [];
   for (let offset = 0, seen = 0; ; offset += SITEMAP_PAGE) {
-    const res = await storeGet<{ products: ProductDetailRecord[]; count: number }>(
-      "/store/products",
-      {
-        query: { fields: FEED_FIELDS, region_id: region.id, limit: SITEMAP_PAGE, offset },
-        tags: [tags.listing],
-      },
-    );
-    const page = res?.products ?? [];
-    seen += page.length;
-    out.push(...page);
-    if (!page.length || seen >= (res?.count ?? 0)) return out;
+    const { products, count } = await feedPage(region.id, offset);
+    seen += products.length;
+    out.push(...products);
+    if (!products.length || seen >= count) return out;
   }
 }
 

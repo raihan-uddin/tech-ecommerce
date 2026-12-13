@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { CategoryRecord } from "../src/lib/catalog/categories.ts";
 import { toProductDetail, type ProductDetailRecord } from "../src/lib/catalog/product-detail.ts";
-import { feedItem, googleFeedXml, META_COLUMNS, metaFeedCsv } from "../src/lib/feeds.ts";
+import {
+  feedItem,
+  googleFeedXml,
+  META_COLUMNS,
+  metaFeedCsv,
+  slimFeedProduct,
+} from "../src/lib/feeds.ts";
 
 // Product feeds (epic 501, issues 504 and 510): only products the shop can describe honestly,
 // with the product page's own price and availability.
@@ -297,5 +303,49 @@ describe("metaFeedCsv safety", () => {
     const row = metaFeedCsv([item]).split("\r\n")[1]!;
     expect(row).toContain(",https://media.shop.test/d.webp,");
     expect(row).not.toContain("b,c.webp");
+  });
+});
+
+describe("slimFeedProduct (issue 1098)", () => {
+  // As the Store API returns it: whole category records (with their page text) and image rows.
+  const raw = (over: Partial<ProductDetailRecord> = {}) =>
+    base({
+      images: [
+        { url: "https://media.shop.test/a.webp", id: "img_1", rank: 0, metadata: null },
+        { url: "https://media.shop.test/b.webp", id: "img_2", rank: 1, metadata: null },
+      ] as unknown as ProductDetailRecord["images"],
+      categories: [
+        { id: "pcat_cctv", handle: "cctv-camera", metadata: { faqs: "x".repeat(10_000) } },
+        { id: "pcat_ip", handle: "ip-camera", description: "y".repeat(2_000) },
+      ] as unknown as ProductDetailRecord["categories"],
+      ...over,
+    });
+  const samples = [
+    raw(),
+    raw({ categories: [] }),
+    raw({ images: null }),
+    raw({ stock_state: "out", metadata: { mpn: "M-1", gtin: "8901234567893" } }),
+    raw({ description: "" }),
+  ];
+
+  it("keeps category ids and image URLs only", () => {
+    const slim = slimFeedProduct(raw());
+    expect(slim.categories).toEqual([{ id: "pcat_cctv" }, { id: "pcat_ip" }]);
+    expect(slim.images).toEqual([
+      { url: "https://media.shop.test/a.webp" },
+      { url: "https://media.shop.test/b.webp" },
+    ]);
+    expect(JSON.stringify(slim).length).toBeLessThan(JSON.stringify(raw()).length / 10);
+  });
+
+  it("gives exactly the same feed items, XML and CSV as the full record", () => {
+    const full = samples.flatMap((p) => feedItem(p, ctx) ?? []);
+    const slim = samples.map(slimFeedProduct).flatMap((p) => feedItem(p, ctx) ?? []);
+    expect(full.length).toBeGreaterThan(0);
+    expect(slim).toEqual(full);
+    expect(googleFeedXml(slim, { title: "Shop", link: origin })).toBe(
+      googleFeedXml(full, { title: "Shop", link: origin }),
+    );
+    expect(metaFeedCsv(slim)).toBe(metaFeedCsv(full));
   });
 });
