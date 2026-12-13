@@ -8,6 +8,7 @@ import {
   parseStockAlert,
   type FieldError,
 } from "../demand.ts";
+import { isTurnstileFailure, turnstileHeader } from "../turnstile.ts";
 
 // Server actions for Notify me and Request this product, posting to the backend's demand store
 // routes (#685). They always answer 201 {ok: true} (no request number, so nothing can be
@@ -15,7 +16,7 @@ import {
 // to calling the shop instead of a silent failure.
 
 export interface DemandState {
-  status: "idle" | "sent" | "invalid" | "failed";
+  status: "idle" | "sent" | "invalid" | "failed" | "bot";
   errors?: Record<string, FieldError>;
   /** Sent request: the number the shopper gave, for "we'll call 01…". */
   phone?: string;
@@ -26,18 +27,21 @@ export interface DemandState {
 /** Bots fill every field; people never see this one. The backend checks it too. */
 const HONEYPOT = "website";
 
-async function post(path: string, body: object): Promise<boolean> {
+/** "sent", "bot" (the Turnstile check failed, #34) or "failed". */
+async function post(path: string, body: object, form: FormData): Promise<DemandState["status"]> {
   try {
     // The shopper's IP (per-shopper rate limit) and customer session, not the server's.
     const res = await medusa().client.fetch<{ ok?: boolean }>(path, {
       method: "POST",
       body,
-      headers: await backendClientHeaders(),
+      headers: { ...(await backendClientHeaders()), ...turnstileHeader(form) },
     });
-    return res?.ok === true;
+    return res?.ok === true ? "sent" : "failed";
   } catch (err) {
+    const { status, message } = err as { status?: number; message?: string };
+    if (isTurnstileFailure(status, message)) return "bot";
     console.error(`demand POST ${path} failed`, err);
-    return false;
+    return "failed";
   }
 }
 
@@ -45,9 +49,7 @@ export async function notifyMe(_prev: DemandState, form: FormData): Promise<Dema
   if (form.get(HONEYPOT)) return { status: "sent" };
   const parsed = parseStockAlert(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
-  return (await post("/store/demand/alerts", parsed.body))
-    ? { status: "sent" }
-    : { status: "failed" };
+  return { status: await post("/store/demand/alerts", parsed.body, form) };
 }
 
 /** Price alert from the product page (issue 905). */
@@ -56,20 +58,22 @@ export async function setPriceAlert(_prev: DemandState, form: FormData): Promise
   if (form.get(HONEYPOT))
     return { status: "sent", amount: parsed.ok ? parsed.body.target_amount : 0 };
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
-  return (await post("/store/demand/price-alerts", parsed.body))
-    ? { status: "sent", amount: parsed.body.target_amount }
-    : { status: "failed" };
+  const status = await post("/store/demand/price-alerts", parsed.body, form);
+  return status === "sent" ? { status, amount: parsed.body.target_amount } : { status };
 }
 
 export async function requestProduct(_prev: DemandState, form: FormData): Promise<DemandState> {
   if (form.get(HONEYPOT)) return { status: "sent" };
   const parsed = parseProductRequest(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
-  if (!(await post("/store/demand/requests", parsed.body))) return { status: "failed" };
+  const status = await post("/store/demand/requests", parsed.body, form);
+  if (status !== "sent") return { status };
   // "Also notify me when it's back": a stock alert too, when there is a variant and an email.
+  // Same bot-check token: the backend accepts a verified one once more.
   const { variant_id, email, phone, locale } = parsed.body;
   if (form.get("also_notify") && variant_id && email) {
-    await post("/store/demand/alerts", { variant_id, email, ...(phone ? { phone } : {}), locale });
+    const alert = { variant_id, email, ...(phone ? { phone } : {}), locale };
+    await post("/store/demand/alerts", alert, form);
   }
   return { status: "sent", ...(phone ? { phone } : {}) };
 }

@@ -19,6 +19,7 @@ import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
 import { CART_COOKIE } from "../cart.ts";
 import { serverEnv } from "../env.ts";
 import { SIGNED_IN_COOKIE } from "../signed-in.ts";
+import { isTurnstileFailure, turnstileHeader } from "../turnstile.ts";
 
 // Customer sign-in (#214-#216) against the backend's `phonepass` provider (#213, contract in
 // apps/backend/README.md "Customer login"): phone or email + password, 409 `phone_taken` on
@@ -34,6 +35,8 @@ const SESSION_MAX_AGE = 60 * 60 * 24;
 
 /** Rate limited: the shopper is told how many minutes to wait (from Retry-After). */
 type Rate = { status: "rate"; minutes: number };
+/** The Turnstile bot check failed (#34): sign-up and reset-link requests. */
+type Bot = { status: "bot" };
 
 export type LoginState =
   | { status: "idle" }
@@ -49,6 +52,7 @@ export type RegisterState =
   /** This number already has an account: link to sign in with it prefilled. */
   | { status: "taken"; phone: string }
   | Rate
+  | Bot
   | { status: "error" };
 
 export type ForgotState =
@@ -57,6 +61,7 @@ export type ForgotState =
   /** Shown whether or not the email has an account. */
   | { status: "sent" }
   | Rate
+  | Bot
   | { status: "error" };
 
 export type ResetState =
@@ -72,14 +77,19 @@ export type ResetState =
 class BackendError extends Error {
   readonly status: number;
   readonly minutes: number;
-  constructor(status: number, minutes: number) {
+  /** The answer's error `type` (e.g. `turnstile_failed`), when it had one. */
+  readonly type?: string;
+  constructor(status: number, minutes: number, type?: string) {
     super(`backend answered ${status}`);
     this.status = status;
     this.minutes = minutes;
+    this.type = type;
   }
 }
 
 const status = (err: unknown) => (err instanceof BackendError ? err.status : undefined);
+const bot = (err: unknown) =>
+  err instanceof BackendError && isTurnstileFailure(err.status, err.type);
 const rate = (err: unknown): Rate => ({
   status: "rate",
   minutes: err instanceof BackendError ? err.minutes : waitMinutes(null),
@@ -103,7 +113,13 @@ async function post<T>(path: string, body: object, headers: Record<string, strin
     },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new BackendError(res.status, waitMinutes(res.headers.get("retry-after")));
+  if (!res.ok) {
+    const type =
+      res.status === 403
+        ? ((await res.json().catch(() => ({}))) as { type?: string }).type
+        : undefined;
+    throw new BackendError(res.status, waitMinutes(res.headers.get("retry-after")), type);
+  }
   // Not every answer is JSON: reset-password answers 201 with the text "Created".
   const json = res.headers.get("content-type")?.includes("application/json");
   return (json ? await res.json() : {}) as T;
@@ -176,7 +192,7 @@ export async function register(_prev: RegisterState, form: FormData): Promise<Re
     const { token: registration } = await post<{ token: string }>(
       `${PROVIDER}/register`,
       { phone: v.phone, ...(v.email ? { email: v.email } : {}), password: v.password },
-      ip,
+      { ...ip, ...turnstileHeader(form) },
     );
     await post(
       "/store/customers",
@@ -194,6 +210,7 @@ export async function register(_prev: RegisterState, form: FormData): Promise<Re
   } catch (err) {
     const s = status(err);
     if (s === 409) return { status: "taken", phone: v.phone };
+    if (bot(err)) return { status: "bot" };
     if (s === 429) return rate(err);
     console.error("register failed", err);
     return { status: "error" };
@@ -205,9 +222,14 @@ export async function register(_prev: RegisterState, form: FormData): Promise<Re
 async function sendReset(email: string, form: FormData): Promise<ForgotState> {
   const locale = form.get("locale") === "bn" ? "bn" : "en";
   try {
-    await post(`${PROVIDER}/reset-password`, { identifier: email, locale }, await ipHeaders());
+    await post(
+      `${PROVIDER}/reset-password`,
+      { identifier: email, locale },
+      { ...(await ipHeaders()), ...turnstileHeader(form) },
+    );
   } catch (err) {
     if (status(err) === 429) return rate(err);
+    if (bot(err)) return { status: "bot" };
     // Same answer whether or not the email has an account: only real outages are errors.
     if (status(err) === undefined || status(err)! >= 500) {
       console.error("reset request failed", err);
