@@ -686,3 +686,25 @@ test("list view: Add to Cart is never clipped, in EN and বাংলা, on eve
     await expect(page.getByRole("button", { name: /^Quick view|^দ্রুত/ })).toHaveCount(0);
   }
 });
+
+test("desktop: removing an applied filter chip keeps the scroll position", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop sidebar");
+  await page.goto("/cctv-camera/ip-camera");
+  await page
+    .getByRole("form", { name: "Filters" })
+    .getByRole("checkbox", { name: /^Dahua/ })
+    .check();
+  await expect(page).toHaveURL(/brand=/);
+  await page.evaluate(() => window.scrollTo(0, 400));
+  const before = await page.evaluate(() => window.scrollY);
+  await page
+    .getByRole("link", { name: /^Remove/ })
+    .first()
+    .click();
+  await expect(page).not.toHaveURL(/brand=/);
+  await expect(page.getByTestId("listing-results")).toHaveAttribute("aria-busy", "false");
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThanOrEqual(50);
+});

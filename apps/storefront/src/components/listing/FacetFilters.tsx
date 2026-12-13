@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { FacetGroup } from "../../lib/catalog/facet-groups.ts";
 import { PRICE_MAX, PRICE_MIN } from "../../lib/catalog/filters.ts";
 import type { PriceBounds } from "../../lib/catalog/meili.ts";
+import { ListingLink } from "./ListingLink.tsx";
 import { useListingSubmit } from "./useListingNav.ts";
 
 export interface FacetFiltersLabels {
@@ -549,12 +550,13 @@ export function FilterSheet({
               >
                 {labels.title}
               </h2>
-              <a
+              <ListingLink
                 href={clearHref}
+                onClick={() => setOpen(false)}
                 className={`tap-target rounded-xs text-body font-semibold text-status-danger-text hover:underline ${focus}`}
               >
                 {labels.clearAll}
-              </a>
+              </ListingLink>
             </div>
             {/* No close button in the design: tapping outside or Esc closes. Keyboard and
                 screen-reader users get this one, shown when it has focus. */}
@@ -601,9 +603,13 @@ export function FilterSheet({
           <Checkbox name="in_stock" value="1" defaultChecked={inStock} label={labels.inStockOnly} />
           {/* Stays in view while the groups scroll (the sheet's padding is pulled back). */}
           <div className="sticky -bottom-5 -mx-5 flex items-center gap-2.5 border-t border-line-default bg-surface-card px-5 py-3 md:-bottom-7 md:-mx-7 md:px-7">
-            <a href={clearHref} className={buttonClasses({ variant: "secondary", size: "lg" })}>
+            <ListingLink
+              href={clearHref}
+              onClick={() => setOpen(false)}
+              className={buttonClasses({ variant: "secondary", size: "lg" })}
+            >
               {labels.reset}
-            </a>
+            </ListingLink>
             <Button type="submit" size="lg" className="flex-1">
               {changed ? labels.showResults : labels.showCount}
             </Button>

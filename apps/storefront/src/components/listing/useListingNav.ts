@@ -38,20 +38,39 @@ function scrollToResults() {
 }
 
 /**
- * `onSubmit` for a listing GET form: pushes `action?fields` with `{ scroll: false }`. With
- * `toResults` (the phone filter sheet) it then scrolls to the results list, not the page top.
+ * Pushes a listing URL with `{ scroll: false }`. With `toResults` (the phone filter sheet) it then
+ * scrolls to the results list, not the page top. Updates the shared pending flag.
  */
-export function useListingSubmit(toResults = false) {
+export function useListingPush(toResults = false) {
   const router = useRouter();
   const [isPending, start] = useTransition();
   const scrollAfter = useRef(false);
+  const mine = useRef(false);
+  // The link that started a navigation can leave the page with it (the last chip): the flag must
+  // not stay on.
+  useEffect(
+    () => () => {
+      if (mine.current) setPending(false);
+    },
+    [],
+  );
   useEffect(() => {
+    mine.current = isPending;
     setPending(isPending);
     if (!isPending && scrollAfter.current) {
       scrollAfter.current = false;
       scrollToResults();
     }
   }, [isPending]);
+  return (href: string) => {
+    scrollAfter.current = toResults;
+    start(() => router.push(href, { scroll: false }));
+  };
+}
+
+/** `onSubmit` for a listing GET form: pushes `action?fields` without scrolling. */
+export function useListingSubmit(toResults = false) {
+  const push = useListingPush(toResults);
   return (e: FormEvent<HTMLFormElement>, after?: () => void) => {
     const form = e.currentTarget;
     const action = form.getAttribute("action") ?? window.location.pathname;
@@ -61,7 +80,6 @@ export function useListingSubmit(toResults = false) {
     e.preventDefault();
     const query = data.toString();
     after?.();
-    scrollAfter.current = toResults;
-    start(() => router.push(query ? `${action}?${query}` : action, { scroll: false }));
+    push(query ? `${action}?${query}` : action);
   };
 }
