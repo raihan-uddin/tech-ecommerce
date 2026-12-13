@@ -63,6 +63,9 @@ import {
   UpdateBody,
 } from "../lib/phonepass";
 import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
+import { refuseGoogleSelfCreate } from "../lib/google-customer";
+import { GoogleCustomerBody } from "./store/customers/google/route";
+import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { rateLimit } from "../lib/rate-limit";
@@ -181,6 +184,12 @@ function addLinkedFields(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
 const bodyKey = (field: string) => (req: MedusaRequest) => [
   identifierKey((req.body as Record<string, unknown> | undefined)?.[field]),
 ];
+
+/** 405 for POST on a route that only starts a redirect (Google sign-in, #920). */
+function methodNotAllowedPost(_req: MedusaRequest, res: MedusaResponse) {
+  res.setHeader("Allow", "GET");
+  res.status(405).json({ type: "not_allowed", message: "Method not allowed." });
+}
 
 /** 405 for a method a route must not serve (customer password logins are POST only). */
 function methodNotAllowed(_req: MedusaRequest, res: MedusaResponse) {
@@ -891,6 +900,58 @@ export default defineMiddlewares({
       methods: ["GET"],
       middlewares: [methodNotAllowed],
     },
+    // Google sign-in (#920). Only the storefront server calls these, over the Docker network
+    // (Caddy does not pass /auth/customer/google* on the public API host). GET starts the
+    // sign-in; POST is refused because core reads a `callback_url` from its body.
+    {
+      matcher: "/auth/customer/google",
+      methods: ["GET"],
+      middlewares: [rateLimit({ name: "google-start", windowSec: 900, perIp: 30 })],
+    },
+    {
+      matcher: "/auth/customer/google",
+      methods: ["POST"],
+      middlewares: [methodNotAllowedPost],
+    },
+    {
+      matcher: "/auth/customer/google/callback",
+      methods: ["GET", "POST"],
+      middlewares: [
+        rateLimit({ name: "google-callback", windowSec: 900, perIp: 30, countStatuses: [401] }),
+      ],
+    },
+    // Profile: connect or disconnect Google, and the ways to sign in (#920). Signed-in only.
+    {
+      matcher: "/store/customers/me/google/connect",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit({ name: "google-connect", windowSec: 900, perIp: 30, countStatuses: [401] }),
+        validateAndTransformBody(GoogleConnectBody),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/google",
+      methods: ["DELETE"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit({ name: "google-disconnect", windowSec: 900, perIp: 30 }),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/logins",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
+      matcher: "/store/customers/google",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["bearer"], { allowUnregistered: true }),
+        rateLimit({ name: "google-customer", windowSec: 900, perIp: 30 }),
+        validateAndTransformBody(GoogleCustomerBody),
+      ],
+    },
     // Staff login (security review L2): as for customers, only failed attempts (401) count.
     // Cloudflare Access stands in front of it in production; this is the second lock.
     {
@@ -943,6 +1004,7 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         authenticate("customer", ["session", "bearer"], { allowUnregistered: true }),
+        refuseGoogleSelfCreate,
         customerPhoneGuard,
       ],
     },

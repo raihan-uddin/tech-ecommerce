@@ -164,9 +164,16 @@ http://api.{$DOMAIN}:8080 {
 	handle @search {
 		import upstream meilisearch:7700
 	}
+	# Google sign-in (#920) runs on the storefront server, which calls Medusa over the Docker
+	# network: the browser only follows redirects (shop -> Google -> shop/account/google/callback)
+	# and never needs these paths on this host. Closed here, so the start route cannot be given
+	# another callback address and the callback cannot be driven from outside.
+	@google_auth path /auth/customer/google /auth/customer/google/*
+	handle @google_auth {
+		respond 404
+	}
 	# Customer sign-in, register and reset are POST only (#213); Medusa would also log in on GET
-	# with a JSON body. OPTIONS stays for CORS preflight. Social login (GET redirects) needs its
-	# own provider paths here when it comes.
+	# with a JSON body. OPTIONS stays for CORS preflight.
 	@customer_auth_not_post {
 		path /auth/customer/*
 		not method POST OPTIONS

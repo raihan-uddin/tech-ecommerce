@@ -162,7 +162,8 @@ const phoneTakenAnswer = (res: MedusaResponse) =>
 /**
  * POST /store/customers and /store/customers/me: one account per mobile number. A phonepass
  * customer's phone is their login, so it is set from the login and cannot be changed here
- * (staff change it). Other accounts (emailpass) may add a number that no account has yet.
+ * (staff change it). Other accounts (Google) may add a number that no account has yet, once:
+ * after that it cannot be changed or cleared here either.
  * Numbers are stored normalised ("01XXXXXXXXX").
  */
 export async function customerPhoneGuard(
@@ -206,12 +207,29 @@ export async function customerPhoneGuard(
       }
       phone = login;
     }
-  } else if (
-    given &&
-    (await phoneTaken(req.scope, given, req.auth_context.actor_id || undefined))
-  ) {
-    phoneTakenAnswer(res);
-    return;
+  } else {
+    // Another login (Google, #920): the number can be set once, while the account has none.
+    // After that it is fixed like a phonepass login's: another number, or clearing it, is
+    // refused (staff change it).
+    if (!creating && "phone" in body) {
+      const [current] = await req.scope
+        .resolve(Modules.CUSTOMER)
+        .listCustomers({ id: req.auth_context.actor_id }, { select: ["id", "phone"], take: 1 });
+      const currentPhone = current?.phone
+        ? (normalizeBdMobile(current.phone) ?? current.phone)
+        : null;
+      if (currentPhone && given !== currentPhone) {
+        res.status(400).json({
+          type: "invalid_data",
+          message: "The mobile number can't be changed here. Ask the shop to change it.",
+        });
+        return;
+      }
+    }
+    if (given && (await phoneTaken(req.scope, given, req.auth_context.actor_id || undefined))) {
+      phoneTakenAnswer(res);
+      return;
+    }
   }
   if (phone) {
     body.phone = phone;

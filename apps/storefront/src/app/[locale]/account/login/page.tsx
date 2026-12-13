@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { Alert } from "@technova/ui";
 import { redirect } from "next/navigation";
 import { LoginForm } from "../../../../components/auth/AuthForms.tsx";
+import { GoogleSignIn } from "../../../../components/auth/GoogleButton.tsx";
 import { AuthShell } from "../../../../components/auth/AuthShell.tsx";
 import { ClearSignedIn } from "../../../../components/shell/SignedIn.tsx";
 import { safeNext } from "../../../../lib/auth.ts";
 import { currentCustomer } from "../../../../lib/account.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { getBusinessSettings, pickL10n } from "../../../../lib/data/settings.ts";
+import { googleSignInOn } from "../../../../lib/google-sign-in.ts";
 import { routes } from "../../../../lib/routes.ts";
 import { site } from "../../../../lib/site.ts";
 
@@ -16,7 +19,8 @@ import { site } from "../../../../lib/site.ts";
 export const dynamic = "force-dynamic";
 
 // Sign in /account/login (#215; F-21c 252:47619, M13 135:508). Phone or email + password.
-// Social, OTP and passkey sign-in stay hidden at launch. `?next=` returns to the page that sent
+// "Continue with Google" shows when the backend has Google keys (#920); `?google=` is why a Google
+// sign-in came back here. OTP and passkey sign-in stay hidden. `?next=` returns to the page that sent
 // the shopper here; `?phone=` pre-fills the number (from "Sign in instead" on register).
 
 type Props = PageProps<"/[locale]/account/login">;
@@ -40,6 +44,17 @@ export default async function LoginPage({ params, searchParams }: Props) {
   ]);
   const phone = typeof query.phone === "string" ? query.phone : undefined;
   const name = pickL10n(settings?.trading_name, locale) || site.name;
+  const google = query.google;
+  const googleMessage =
+    google === "cancelled"
+      ? t("googleCancelled")
+      : google === "unverified"
+        ? t("googleUnverified")
+        : google === "in_use"
+          ? t("googleInUse")
+          : google === "failed" || google === "off"
+            ? t("googleFailed")
+            : null;
   return (
     <AuthShell
       locale={locale}
@@ -60,6 +75,12 @@ export default async function LoginPage({ params, searchParams }: Props) {
       }
     >
       <ClearSignedIn />
+      {googleMessage ? (
+        <Alert variant={google === "cancelled" ? "info" : "error"} live>
+          {googleMessage}
+        </Alert>
+      ) : null}
+      {googleSignInOn() ? <GoogleSignIn locale={locale} next={next} /> : null}
       <LoginForm next={next} phone={phone} />
     </AuthShell>
   );

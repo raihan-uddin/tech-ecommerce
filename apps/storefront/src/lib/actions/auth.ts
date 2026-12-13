@@ -15,9 +15,9 @@ import {
   type ResetField,
 } from "../auth.ts";
 import { currentCustomer } from "../account.ts";
-import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
+import { BackendError, ipHeaders, post, startSession } from "../auth-session.ts";
+import { AUTH_COOKIE } from "../backend-headers.ts";
 import { CART_COOKIE } from "../cart.ts";
-import { serverEnv } from "../env.ts";
 import { SIGNED_IN_COOKIE } from "../signed-in.ts";
 import { isTurnstileFailure, turnstileHeader } from "../turnstile.ts";
 
@@ -30,8 +30,6 @@ import { isTurnstileFailure, turnstileHeader } from "../turnstile.ts";
 // shopper, not the storefront server.
 
 const PROVIDER = "/auth/customer/phonepass";
-/** The backend's customer JWT lasts 1 day; the cookie does not outlive it. */
-const SESSION_MAX_AGE = 60 * 60 * 24;
 
 /** Rate limited: the shopper is told how many minutes to wait (from Retry-After). */
 type Rate = { status: "rate"; minutes: number };
@@ -73,20 +71,6 @@ export type ResetState =
   | Rate
   | { status: "error" };
 
-/** A non-2xx answer from the backend, with Retry-After in minutes. */
-class BackendError extends Error {
-  readonly status: number;
-  readonly minutes: number;
-  /** The answer's error `type` (e.g. `turnstile_failed`), when it had one. */
-  readonly type?: string;
-  constructor(status: number, minutes: number, type?: string) {
-    super(`backend answered ${status}`);
-    this.status = status;
-    this.minutes = minutes;
-    this.type = type;
-  }
-}
-
 const status = (err: unknown) => (err instanceof BackendError ? err.status : undefined);
 const bot = (err: unknown) =>
   err instanceof BackendError && isTurnstileFailure(err.status, err.type);
@@ -94,70 +78,6 @@ const rate = (err: unknown): Rate => ({
   status: "rate",
   minutes: err instanceof BackendError ? err.minutes : waitMinutes(null),
 });
-
-/**
- * POST JSON to the backend. Plain fetch, not the SDK: the SDK's FetchError drops the response
- * headers, and the 429's Retry-After is what the shopper is told to wait.
- */
-async function post<T>(path: string, body: object, headers: Record<string, string>): Promise<T> {
-  const env = serverEnv();
-  const res = await fetch(`${env.MEDUSA_BACKEND_URL.replace(/\/$/, "")}${path}`, {
-    method: "POST",
-    cache: "no-store",
-    headers: {
-      "content-type": "application/json",
-      ...(env.MEDUSA_PUBLISHABLE_KEY
-        ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
-        : {}),
-      ...headers,
-    },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const type =
-      res.status === 403
-        ? ((await res.json().catch(() => ({}))) as { type?: string }).type
-        : undefined;
-    throw new BackendError(res.status, waitMinutes(res.headers.get("retry-after")), type);
-  }
-  // Not every answer is JSON: reset-password answers 201 with the text "Created".
-  const json = res.headers.get("content-type")?.includes("application/json");
-  return (json ? await res.json() : {}) as T;
-}
-
-/** Shopper IP for the backend's rate limit, without any (old) customer session. */
-async function ipHeaders() {
-  const headers = await backendClientHeaders();
-  delete headers.authorization;
-  return headers;
-}
-
-/** Store the session and give the guest cart to the customer (#199). */
-async function startSession(token: string, ip: Record<string, string>) {
-  const jar = await cookies();
-  jar.set(AUTH_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_MAX_AGE,
-  });
-  // The header's "My account" label (lib/signed-in.ts): readable by the page, no customer data.
-  jar.set(SIGNED_IN_COOKIE, "1", {
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_MAX_AGE,
-  });
-  const cartId = jar.get(CART_COOKIE)?.value;
-  if (!cartId) return;
-  try {
-    await post(`/store/carts/${cartId}/customer`, {}, { ...ip, authorization: `Bearer ${token}` });
-  } catch (err) {
-    // A completed or foreign cart: the shopper keeps signing in; the cart stays a guest cart.
-    console.warn("cart transfer on sign-in failed", status(err));
-  }
-}
 
 /** Phone (any format) or email + password → the customer JWT. */
 async function login(identifier: string, password: string, ip: Record<string, string>) {

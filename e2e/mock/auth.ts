@@ -182,6 +182,17 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     );
   }
 
+  // How the customer can sign in (backend #920): mock customers all have a phonepass login.
+  if (path === "/store/customers/me/logins" && method === "GET") {
+    const c = customerFor(req);
+    return (
+      c
+        ? json(res, 200, { logins: { password: true, google: false } })
+        : json(res, 401, { type: "unauthorized", message: "Unauthorized" }),
+      true
+    );
+  }
+
   // Core validates strictly: `email` is not a field a customer can change, and a phonepass
   // customer's phone is the login (another number, null or "" → 400).
   if (path === "/store/customers/me" && method === "POST") {

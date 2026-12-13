@@ -1,0 +1,249 @@
+import type {
+  AuthenticatedMedusaRequest,
+  MedusaNextFunction,
+  MedusaRequest,
+  MedusaResponse,
+} from "@medusajs/framework/http";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { GOOGLE, type GoogleProfile } from "../modules/auth-google/service";
+import { createPhoneCustomerAccountWorkflow } from "../workflows/customers/create-phone-customer-account";
+import type { AuditActor } from "./audit/record";
+import { recordAuditWithRetry } from "./audit/record";
+
+/**
+ * The customer account behind a Google sign-in (#920), run once right after the callback, while
+ * the token has no customer yet:
+ * - the login already has a customer: sign in to it;
+ * - a customer account with the same email exists: refused (409 `email_in_use`), never linked.
+ *   Account emails are typed in by shoppers and never verified, so linking by email would let
+ *   someone who registered first with another person's email receive that person's Google
+ *   sign-ins (pre-account takeover). The owner of the account signs in with the mobile number
+ *   and connects Google from Profile (`connectGoogle`);
+ * - otherwise a customer is created with Google's name and email and no phone. Accounts are
+ *   mobile-first (#212, #213): the storefront asks for the number next, and the usual rule (one
+ *   account per number, `customerPhoneGuard`) applies when it is added.
+ * Only the provider identity's `user_metadata` is read, which the provider writes from a checked
+ * ID token with `email_verified: true` (src/modules/auth-google). Nothing from the request body
+ * decides the email or the account.
+ */
+
+export type GoogleCustomerResult = {
+  customer_id: string;
+  result: "existing" | "created";
+  has_phone: boolean;
+};
+
+export class GoogleCustomerError extends Error {
+  constructor(
+    readonly code:
+      | "not_google"
+      | "email_not_verified"
+      | "email_in_use"
+      | "linked_elsewhere"
+      | "already_connected"
+      | "not_connected"
+      | "last_login",
+    readonly status: number,
+  ) {
+    super(code);
+  }
+}
+
+function verifiedProfile(meta: Record<string, unknown> | null | undefined): GoogleProfile | null {
+  const email = typeof meta?.email === "string" ? meta.email.trim().toLowerCase() : "";
+  return email && meta?.email_verified === true ? ({ ...meta, email } as GoogleProfile) : null;
+}
+
+export async function googleCustomer(
+  scope: MedusaContainer,
+  authIdentityId: string,
+  { termsAccepted, actor }: { termsAccepted: boolean; actor: AuditActor },
+): Promise<GoogleCustomerResult> {
+  const auth = scope.resolve(Modules.AUTH);
+  const customers = scope.resolve(Modules.CUSTOMER);
+  const identity = await auth.retrieveAuthIdentity(authIdentityId, {
+    relations: ["provider_identities"],
+  });
+  const google = identity.provider_identities?.find((p) => p.provider === GOOGLE);
+  if (!google) throw new GoogleCustomerError("not_google", 401);
+
+  const phoneOf = async (id: string) => {
+    const [c] = await customers.listCustomers({ id }, { select: ["id", "phone"], take: 1 });
+    return !!c?.phone;
+  };
+  const linked = identity.app_metadata?.customer_id;
+  if (typeof linked === "string" && linked) {
+    return { customer_id: linked, result: "existing", has_phone: await phoneOf(linked) };
+  }
+
+  const profile = verifiedProfile(google.user_metadata);
+  if (!profile) throw new GoogleCustomerError("email_not_verified", 403);
+
+  const audit = (action: string, id: string) =>
+    // No email, name or token in the log: the provider name is enough to explain the change.
+    recordAuditWithRetry(scope, {
+      actor,
+      action,
+      entity_type: "customer",
+      entity_id: id,
+      after: { provider: GOOGLE },
+    });
+
+  const [existing] = await customers.listCustomers(
+    { email: profile.email, has_account: true },
+    { select: ["id"], take: 1 },
+  );
+  if (existing) throw new GoogleCustomerError("email_in_use", 409);
+
+  const { result: customer } = await createPhoneCustomerAccountWorkflow(scope).run({
+    input: {
+      authIdentityId: identity.id,
+      customerData: {
+        email: profile.email,
+        first_name: profile.given_name ?? profile.name ?? "",
+        last_name: profile.family_name ?? "",
+        metadata: {
+          signed_up_with: GOOGLE,
+          ...(termsAccepted ? { terms_accepted_at: new Date().toISOString() } : {}),
+        },
+      },
+    },
+  });
+  await audit("customer.google_created", customer.id);
+  return { customer_id: customer.id, result: "created", has_phone: false };
+}
+
+type Pg = {
+  raw: (sql: string, bindings: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+};
+
+/**
+ * The logins (auth identities) of a customer, with their provider: phonepass, google, … The
+ * link is the identity's `app_metadata.customer_id` (Medusa has no customer → identity relation;
+ * the same query as lib/personal-data.ts).
+ */
+export async function customerLogins(
+  scope: MedusaContainer,
+  customerId: string,
+): Promise<{ auth_identity_id: string; provider: string }[]> {
+  const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+  const { rows } = await pg.raw(
+    `select a.id as auth_identity_id, p.provider
+       from auth_identity a join provider_identity p on p.auth_identity_id = a.id
+      where a.app_metadata->>'customer_id' = ? and a.deleted_at is null and p.deleted_at is null`,
+    [customerId],
+  );
+  return rows as { auth_identity_id: string; provider: string }[];
+}
+
+/** How the signed-in customer can sign in, for Profile (#920). */
+export async function loginMethods(scope: MedusaContainer, customerId: string) {
+  const providers = new Set((await customerLogins(scope, customerId)).map((l) => l.provider));
+  return { password: providers.has("phonepass"), google: providers.has(GOOGLE) };
+}
+
+/**
+ * "Connect Google" on Profile (#920): the signed-in customer finishes a Google sign-in (the code
+ * and state from Google's redirect, checked by the provider like any callback), and that Google
+ * login is linked to them. Refused when the Google login already belongs to another customer, or
+ * when this customer already has a Google login. The customer is already signed in, so no
+ * password is asked again.
+ */
+export async function connectGoogle(
+  scope: MedusaContainer,
+  customerId: string,
+  callback: { query: Record<string, string>; url: string; headers: Record<string, unknown> },
+  actor: AuditActor,
+): Promise<{ connected: true }> {
+  const auth = scope.resolve(Modules.AUTH);
+  const result = await auth.validateCallback(GOOGLE, {
+    url: callback.url,
+    headers: callback.headers as Record<string, string>,
+    query: callback.query,
+    body: {},
+    protocol: "https",
+  });
+  if (!result.success || !result.authIdentity) throw new GoogleCustomerError("not_google", 401);
+  const identity = result.authIdentity;
+  const linked = identity.app_metadata?.customer_id;
+  if (linked === customerId) return { connected: true };
+  if (typeof linked === "string" && linked) {
+    throw new GoogleCustomerError("linked_elsewhere", 409);
+  }
+  if ((await customerLogins(scope, customerId)).some((l) => l.provider === GOOGLE)) {
+    throw new GoogleCustomerError("already_connected", 409);
+  }
+  await auth.updateAuthIdentities({
+    id: identity.id,
+    app_metadata: { ...(identity.app_metadata ?? {}), customer_id: customerId },
+  });
+  await recordAuditWithRetry(scope, {
+    actor,
+    action: "customer.google_connected",
+    entity_type: "customer",
+    entity_id: customerId,
+    after: { provider: GOOGLE },
+  });
+  return { connected: true };
+}
+
+/**
+ * "Disconnect Google" on Profile (#920): removes the customer's Google login, only while the
+ * account keeps another way to sign in (a password or another provider). The Google login is
+ * deleted, so a later Google sign-in with that account is a new one (and refused while the email
+ * is on an account).
+ */
+export async function disconnectGoogle(
+  scope: MedusaContainer,
+  customerId: string,
+  actor: AuditActor,
+): Promise<{ disconnected: true }> {
+  const logins = await customerLogins(scope, customerId);
+  const google = logins.filter((l) => l.provider === GOOGLE).map((l) => l.auth_identity_id);
+  if (!google.length) throw new GoogleCustomerError("not_connected", 404);
+  if (!logins.some((l) => !google.includes(l.auth_identity_id))) {
+    throw new GoogleCustomerError("last_login", 409);
+  }
+  await scope.resolve(Modules.AUTH).deleteAuthIdentities(google);
+  await recordAuditWithRetry(scope, {
+    actor,
+    action: "customer.google_disconnected",
+    entity_type: "customer",
+    entity_id: customerId,
+    after: { provider: GOOGLE },
+  });
+  return { disconnected: true };
+}
+
+/** The audit actor for a shopper: no staff user, the IP and user agent of the request. */
+export const shopperActor = (req: MedusaRequest): AuditActor => ({
+  user_id: null,
+  role: "customer",
+  ip: req.ip ?? null,
+  user_agent: req.get("user-agent") ?? null,
+});
+
+/**
+ * POST /store/customers: a Google login gets its customer only through POST
+ * /store/customers/google, which decides the email from the checked Google profile. Core's route
+ * would take any email from the body.
+ */
+export async function refuseGoogleSelfCreate(
+  request: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const req = request as AuthenticatedMedusaRequest;
+  if (req.auth_context?.actor_id || !req.auth_context?.auth_identity_id) return next();
+  const identity = await req.scope
+    .resolve(Modules.AUTH)
+    .retrieveAuthIdentity(req.auth_context.auth_identity_id, {
+      relations: ["provider_identities"],
+    });
+  if (identity.provider_identities?.some((p) => p.provider === GOOGLE)) {
+    res.status(403).json({ type: "not_allowed", message: "Use the Google sign-in to continue." });
+    return;
+  }
+  next();
+}

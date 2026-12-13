@@ -26,7 +26,8 @@ export const currentCustomer = cache(async (): Promise<HttpTypes.StoreCustomer |
   if (!(await cookies()).has(AUTH_COOKIE)) return null;
   try {
     const { customer } = await medusa().store.customer.retrieve(
-      { fields: "id,first_name,last_name,phone,email" },
+      // metadata.signed_up_with: "google" for an account made with Google (#920): no password.
+      { fields: "id,first_name,last_name,phone,email,metadata" },
       await backendClientHeaders(),
     );
     return customer;
@@ -35,6 +36,23 @@ export const currentCustomer = cache(async (): Promise<HttpTypes.StoreCustomer |
     throw err;
   }
 });
+
+/**
+ * How the signed-in customer can sign in (#920): password (mobile number) and Google. Null when
+ * it cannot be read: Profile then leaves the Google row out instead of failing.
+ */
+export async function loginMethods(): Promise<{ password: boolean; google: boolean } | null> {
+  try {
+    const { logins } = await medusa().client.fetch<{
+      logins: { password: boolean; google: boolean };
+    }>("/store/customers/me/logins", { headers: await backendClientHeaders() });
+    return logins;
+  } catch (err) {
+    // Profile still works without it: no Google row, and the password row from the account.
+    if (!gone(err)) console.warn("login methods unavailable", err);
+    return null;
+  }
+}
 
 /** The login page, which sends the shopper back to `path` (locale-free) after signing in. */
 function toLogin(locale: Locale, path: string): never {

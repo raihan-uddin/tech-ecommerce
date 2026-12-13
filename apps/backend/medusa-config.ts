@@ -54,6 +54,21 @@ const fileModules = process.env.S3_BUCKET
     ]
   : [];
 
+// Customer sign-in with Google (#920): on only when both keys are set. Google sends the shopper
+// back to the storefront's callback page, which finishes the sign-in server side.
+const googleAuth =
+  process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+    ? {
+        resolve: "./src/modules/auth-google",
+        id: "google",
+        options: {
+          clientId: process.env.GOOGLE_CLIENT_ID,
+          clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+          callbackUrl: `${(process.env.STOREFRONT_URL || "http://localhost:3000").replace(/\/$/, "")}/account/google/callback`,
+        },
+      }
+    : null;
+
 // Redis-backed infrastructure modules (ADR 0002 §2). Without REDIS_URL (integration
 // tests) Medusa falls back to its in-memory event bus, workflow engine and locking.
 const redisModules = redisUrl
@@ -94,7 +109,10 @@ export default defineConfig({
       // Staff use emailpass only.
       // Customers sign in only with phonepass (phone or email, rate-limited, #213); the
       // storefront never uses customer emailpass, so its unlimited login is switched off.
-      authMethodsPerActor: { user: ["emailpass"], customer: ["phonepass"] },
+      authMethodsPerActor: {
+        user: ["emailpass"],
+        customer: googleAuth ? ["phonepass", "google"] : ["phonepass"],
+      },
       jwtSecret: secret("JWT_SECRET"),
       cookieSecret: secret("COOKIE_SECRET"),
     },
@@ -142,6 +160,7 @@ export default defineConfig({
         providers: [
           { resolve: "@medusajs/medusa/auth-emailpass", id: "emailpass" },
           { resolve: "./src/modules/auth-phonepass", id: "phonepass" },
+          ...(googleAuth ? [googleAuth] : []),
         ],
       },
     },

@@ -739,7 +739,14 @@
     "panelOrders": "See your orders and their delivery status",
     "panelSecure": "Your mobile number keeps your account yours",
     "trackOrder": "Track an order without signing in",
-    "accountTitle": "My Account"
+    "accountTitle": "My Account",
+    "orContinue": "or",
+    "continueWithGoogle": "Continue with Google",
+    "googleTerms": "By continuing with Google you agree to the <terms>terms and conditions</terms> and the <privacy>privacy policy</privacy>.",
+    "googleCancelled": "Google sign-in was cancelled. You can try again or use your mobile number.",
+    "googleUnverified": "Your Google account's email is not verified, so we can't use it to sign you in.",
+    "googleFailed": "Google sign-in didn't work. Please try again or use your mobile number.",
+    "googleInUse": "An account with this email already exists — sign in with your mobile number and password, then connect Google from your Profile."
   },
   "checkout": {
     "title": "Checkout",
@@ -1206,7 +1213,23 @@
     "wishlist": "Wishlist",
     "wishlistCount": "{count, plural, one {{n} saved item} other {{n} saved items}}",
     "noWishlistTitle": "Your wishlist is empty",
-    "noWishlistText": "Tap the heart on a product to save it here. Saved products stay on your account on every device."
+    "noWishlistText": "Tap the heart on a product to save it here. Saved products stay on your account on every device.",
+    "addMobile": "Add your mobile number to finish your account. We use it to confirm your orders.",
+    "mobileAddHelp": "One account per mobile number. Once saved, call or visit us to change it.",
+    "mobileTaken": "This number already has an account. Sign in with that number instead, or call us to merge them.",
+    "passwordGoogle": "You sign in with Google, so this account has no password.",
+    "googleConnected": "Connected: you can sign in with Google.",
+    "googleNotConnected": "Not connected",
+    "connectGoogle": "Connect Google",
+    "disconnect": "Disconnect",
+    "disconnectGoogleLabel": "Disconnect Google",
+    "googleConnectedDone": "Google is connected. You can now sign in with Google.",
+    "googleDisconnectedDone": "Google is disconnected.",
+    "googleLinkedElsewhere": "That Google account is already used by another account here.",
+    "googleAlreadyConnected": "A Google account is already connected to this account.",
+    "googleLastLogin": "Google is the only way to sign in to this account, so it can't be disconnected. Call or visit us to set up sign-in with your mobile number first.",
+    "googleConnectCancelled": "Connecting Google was cancelled.",
+    "googleConnectFailed": "Connecting Google didn't work. Please try again."
   },
   "specLabels": {
     "signal": "Signal",
