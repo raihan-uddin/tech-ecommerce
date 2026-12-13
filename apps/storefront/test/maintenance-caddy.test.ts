@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // Runs the real pinned Caddy image against infra/caddy/Caddyfile with MAINTENANCE=on, so the
-// 503 page, the 405 for forms and the staff bypass are checked as production serves them.
+// 503 page, the 503 page for forms and the staff bypass are checked as production serves them.
 // Skipped where Docker is not available.
 
 const root = new URL("../../../", import.meta.url).pathname;
@@ -79,8 +79,9 @@ describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
       expect(res.headers["cache-control"]).toBe("no-store");
     });
 
-    it("refuses a form POST with 405", async () => {
-      expect((await send("POST", "/checkout")).status).toBe(405);
+    it("answers a form POST with the same 503 page", async () => {
+      for (const method of ["POST", "PUT", "DELETE"])
+        expect([method, (await send(method, "/checkout")).status]).toEqual([method, 503]);
     });
 
     it("has no bypass: the bypass path and an empty cookie both stay on the page", async () => {

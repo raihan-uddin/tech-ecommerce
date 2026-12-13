@@ -9,7 +9,7 @@ Use it for planned work that would otherwise show errors to customers: a restore
 - The page is a file served by Caddy, so it shows even when the storefront container is stopped.
 - `api.`, `admin.` and `cms.` are **not** closed: staff keep working in the admin, and payment or courier webhooks still arrive.
 - `/admin` and `/api` on the shop host keep answering 404, as always.
-- A form sent while the page is on (a POST) gets 405 and is not passed on; nothing is saved. A customer sees the browser's error instead of the page: accepted for a short window (the shop is closed on purpose, and a 405 can never save half an order).
+- A form sent while the page is on (POST, PUT, DELETE) gets the same 503 page and is not passed on; nothing is saved.
 - Staff can still see the shop: see "Staff bypass" below.
 
 ## Switch it on
@@ -43,7 +43,7 @@ Staff open `https://<DOMAIN>/_staff/<secret>` once. Caddy sets an 8-hour cookie 
 
 When the window ends, clear it with the switch: `MAINTENANCE=off` and `MAINTENANCE_BYPASS=` (empty), then `dc up -d caddy`. Cookies from the old secret stop working at once. Treat the secret like a password: share it in the vault or a private message, never in a ticket, and use a new one each window. The link carries the secret in the path, so it appears in Cloudflare logs; that is why it is short-lived.
 
-Tested with the pinned Caddy image in `apps/storefront/test/maintenance-caddy.test.ts` (503 and headers, 405 for a POST, no bypass when the secret is empty, wrong secret or cookie, cookie flags, pass-through with the cookie). The test needs Docker and skips without it.
+Tested with the pinned Caddy image in `apps/storefront/test/maintenance-caddy.test.ts` (503 and headers, the 503 page for a POST, no bypass when the secret is empty, wrong secret or cookie, cookie flags, pass-through with the cookie). The test needs Docker and skips without it.
 
 ## Notes
 - **Production needs the owner's approval** before the shop is closed, like every production change.

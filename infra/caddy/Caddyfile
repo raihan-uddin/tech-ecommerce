@@ -123,6 +123,8 @@ http://{$DOMAIN}:8080 {
 	}
 	@maintenance expression `"{$MAINTENANCE:off}" == "on" && ("{$MAINTENANCE_BYPASS:}" == "" || {http.request.cookie.maint_bypass} != "{$MAINTENANCE_BYPASS:}")`
 	handle @maintenance {
+		# file_server answers 405 to a POST: serve the page for every method (nothing is passed on).
+		method GET
 		root * /etc/caddy
 		rewrite * /maintenance.html
 		header {
