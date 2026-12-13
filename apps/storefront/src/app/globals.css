@@ -43,3 +43,18 @@
 html[data-consent] [data-consent-banner][data-consent-pending] {
   display: none;
 }
+
+/* Printing the compare page (issue 193): only the comparison. The header, footer and menus are
+   taken out of the flow, and fixed overlays (cookie banner, chat button) are hidden. */
+@media print {
+  body:has([data-print-main]) :is(header, footer, nav) {
+    display: none !important;
+  }
+  body:has([data-print-main]) * {
+    visibility: hidden;
+  }
+  body:has([data-print-main]) [data-print-main],
+  body:has([data-print-main]) [data-print-main] * {
+    visibility: visible;
+  }
+}

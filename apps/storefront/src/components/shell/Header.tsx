@@ -3,6 +3,7 @@ import {
   IconCart,
   IconChevronDown,
   IconChevronRight,
+  IconCompare,
   IconCpu,
   IconHeadset,
   IconHeart,
@@ -28,6 +29,7 @@ import { SearchCategory } from "./SearchCategory.tsx";
 import { SearchSuggest } from "./SearchSuggest.tsx";
 import { SignedIn } from "./SignedIn.tsx";
 import { WishlistLink } from "./WishlistLink.tsx";
+import { CompareLink } from "./CompareLink.tsx";
 
 export type HeaderT = Awaited<ReturnType<typeof getTranslations<"header">>>;
 
@@ -354,7 +356,8 @@ function CategoryBar({
  * Header / Desktop v2 (45:16722 in T-01 198:5) from lg up: utility strip, dark main bar (sticky:
  * the compact row on scroll, no JS and no CLS) and category bar. Below lg: Header / Mobile
  * (27:14551) with the menu button and the search row. The cart count and subtotal (CartLink,
- * issue 724) and the wishlist count (WishlistLink, issue 196) are read in the browser.
+ * issue 724), the wishlist count (WishlistLink, issue 196) and the compare count (CompareLink,
+ * issue 193) are read in the browser.
  */
 export function Header(p: HeaderProps) {
   const { locale, t } = p;
@@ -425,8 +428,18 @@ export function Header(p: HeaderProps) {
               <Logo logo={p.logo} name={p.name} surface="dark" />
             </a>
             <SearchForm locale={locale} t={t} categories={p.categories} />
-            {/* Header actions (45:16779). Compare joins this group with its feature. */}
+            {/* Header actions (45:16779). */}
             <div className="flex shrink-0 items-center gap-5.5">
+              <CompareLink
+                prefix={href(routes.compare, locale)}
+                className={cx("flex items-center rounded-sm text-fg-inverse", focus)}
+                badgeClassName="top-px start-4.5 border-brand-primary-dark"
+                icon={
+                  <span className="flex h-8.5 w-9 pt-1.5">
+                    <IconCompare size={26} />
+                  </span>
+                }
+              />
               {accountsLive ? (
                 <WishlistLink
                   href={href(routes.accountWishlist, locale)}

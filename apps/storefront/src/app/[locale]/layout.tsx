@@ -258,7 +258,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             {t("skipToContent")}
           </a>
           {/* Only the strings client components need are sent to the browser (error boundary, the
-              header's cart and wishlist counts). */}
+              header's cart, wishlist and compare counts). */}
           <NextIntlClientProvider
             messages={{
               error: messages.error,
@@ -273,6 +273,9 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 wishlist: messages.header.wishlist,
                 wishlistCountOne: messages.header.wishlistCountOne,
                 wishlistCountMany: messages.header.wishlistCountMany,
+                compare: messages.header.compare,
+                compareCountOne: messages.header.compareCountOne,
+                compareCountMany: messages.header.compareCountMany,
               },
             }}
           >

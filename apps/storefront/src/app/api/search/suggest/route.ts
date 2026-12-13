@@ -22,7 +22,14 @@ const HEADERS = { "Cache-Control": "public, max-age=30" };
 
 export interface SearchSuggestions {
   total: number;
-  products: { title: string; href: string; image: string | null; price: number | null }[];
+  /** `id`: for the compare page's "Add product…" (issue 193). */
+  products: {
+    id: string;
+    title: string;
+    href: string;
+    image: string | null;
+    price: number | null;
+  }[];
   categories: { name: string; href: string; count: number }[];
 }
 
@@ -40,6 +47,7 @@ export async function GET(request: NextRequest) {
     const body: SearchSuggestions = {
       total: result.total,
       products: result.items.slice(0, PRODUCTS).map((p) => ({
+        id: p.id,
         title: p.title,
         href: href(p.path, locale),
         image: p.image,
