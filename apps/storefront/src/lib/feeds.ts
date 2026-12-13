@@ -37,6 +37,21 @@ const TITLE_MAX = 150;
 const DESCRIPTION_MAX = 5000;
 const EXTRA_IMAGES_MAX = 10;
 const GTIN = /^(?:\d{8}|\d{12,14})$/;
+/**
+ * The product record a feed item is built from, without what the feed never reads. The Store API
+ * answers `*categories` with whole category records (their page text, ~11 KB each) and `*images`
+ * with full image rows; `feedItem` reads only category ids and image URLs. Slimmed, a page of
+ * 200 products fits Next's 2 MB data cache, so the feeds stop refetching the catalogue on every
+ * request (issue 1098).
+ */
+export function slimFeedProduct(p: ProductDetailRecord): ProductDetailRecord {
+  return {
+    ...p,
+    ...(p.images ? { images: p.images.map(({ url }) => ({ url })) } : {}),
+    ...(p.categories ? { categories: p.categories.map(({ id }) => ({ id })) } : {}),
+  };
+}
+
 // Characters XML 1.0 does not allow, and stray whitespace runs.
 // eslint-disable-next-line no-control-regex
 const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim();
