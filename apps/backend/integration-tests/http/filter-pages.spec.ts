@@ -202,10 +202,12 @@ medusaIntegrationTestRunner({
             {
               from_path: "/cctv-camera/ip-camera/dahua",
               to_path: "/cctv-camera/network-camera/dahua-technology",
+              type: "301",
             },
             {
               from_path: "/cctv-camera/network-camera/dahua",
               to_path: "/cctv-camera/network-camera/dahua-technology",
+              type: "301",
             },
           ]),
         );
