@@ -23,7 +23,7 @@ Short step lists for running one client installation. Design and background: `in
 | [cloudflare-access.md](cloudflare-access.md) | Giving or removing admin access; staff cannot open the admin |
 | [security-scan.md](security-scan.md) | Before launch and after big releases: dependency audit and a ZAP baseline scan of staging |
 | [personal-data-requests.md](personal-data-requests.md) | A customer asks for a copy of their data, or for it to be deleted |
-| [google-sign-in.md](google-sign-in.md) | Turning on "Continue with Google" for customers: the Google OAuth client and its redirect URI |
+| [social-sign-in.md](social-sign-in.md) | Turning on "Continue with Google" / "Continue with Facebook": the OAuth client, the Meta app, redirect and data-deletion URIs |
 | [product-feeds.md](product-feeds.md) | Connecting Google Merchant Center or the Meta catalogue to the shop's product feeds |
 | [ga4-ai-channel.md](ga4-ai-channel.md) | Once per shop after GA4 is live: the "AI answers" channel, AI source dimension and saved explorations (issue 561) |
 | [seo-weekly.md](seo-weekly.md) | Every week once a shop is live: Search Console, Bing, SEO Center checks (issue 562) |

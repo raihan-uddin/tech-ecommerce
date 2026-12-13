@@ -1,6 +1,8 @@
-# "Continue with Google" for customers
+# "Continue with Google" and "Continue with Facebook" for customers
 
-Source: issue #920 (Figma social 252:48140), `apps/backend/src/modules/auth-google`, `apps/backend/src/lib/google-customer.ts`, `apps/storefront/src/lib/google-sign-in.ts`.
+Source: issue #920 (Figma social 252:48140), `apps/backend/src/modules/auth-google`, `apps/backend/src/modules/auth-facebook`, `apps/backend/src/lib/social-customer.ts`, `apps/backend/src/api/hooks/facebook/data-deletion`, `apps/storefront/src/lib/social-sign-in.ts`.
+
+Google is described first; Facebook works the same way, with the differences in its own section below.
 
 Shoppers can sign in or create an account with their Google account, next to the mobile-number sign-in. It is **off** until this shop has its own Google OAuth client. Each shop (installation) needs its own client: never share one between shops.
 
@@ -46,7 +48,7 @@ Use the shop's own Google account (the one that owns Search Console is easiest).
 - Sign in with a Google account that has no account here: you land on **Profile** with "Add your mobile number". Add one and save; you go on to the page you came from.
 - Sign out. Sign in with Google again: the same account, no mobile question.
 - A Google account whose email matches an existing customer: you are signed in to that customer's account (check the orders list).
-- Profile → Security says "You sign in with Google" (an account made with Google has no password).
+- Profile → Security says "You sign in with Google" (or Facebook) (an account made with Google has no password).
 - Admin → Settings → Audit log: `customer.google_created` / `customer.google_linked` rows.
 
 ## Troubleshooting
@@ -60,3 +62,46 @@ Use the shop's own Google account (the one that owns Search Console is easiest).
 
 ## Turn it off
 Empty both keys and deploy. Accounts made with Google stay, but have no password, so their owners cannot sign in until it is on again; staff can still find them and their orders in the admin. Turn it off only if you must.
+
+## Facebook
+
+### What differs from Google
+- Facebook gives the email only when the person has a confirmed email and lets us see it. **With an email:** linked to the account that has it, or a new account with it. **Without an email:** always a new account made from the name (never matched by name). Such an account has no email and no password: the shopper adds the mobile number on Profile; an email can be added by staff (the Store API does not let customers set one).
+- Graph API version **v26.0** (`GRAPH_VERSION` in `apps/backend/src/modules/auth-facebook/service.ts`). Meta supports a version for about two years: move it up when Meta's changelog says it ends.
+- **Data deletion (Meta requires it):** when someone removes the app on Facebook or asks for deletion, Meta calls `https://api.<DOMAIN>/hooks/facebook/data-deletion` with a request signed with the app secret. The shop removes that Facebook login (and the name and email Facebook gave) at once and answers with a status page, `https://<DOMAIN>/account/facebook/deletion?code=…`. The customer account and its orders stay (sales records); the audit log gets `customer.facebook_data_deleted` with the confirmation code. Full account erasure stays the "Personal data requests" process ([personal-data-requests.md](personal-data-requests.md)).
+
+### Make the Meta app (owner, about 20 minutes)
+Use the shop's own Meta (Facebook) account that manages its Page. Menu names in Meta for Developers change; pick the closest one.
+
+1. Open **developers.facebook.com** → **My Apps → Create app**. Use case: **Authenticate and request data from users with Facebook Login**. App name: the shop's name. Contact email: the shop's email. Link the shop's **Business portfolio** if asked.
+2. **Use cases → Facebook Login → Customise**:
+   - Permissions: `public_profile` and `email` (both are standard; no App Review needed). Press **Add** on `email` if it is not added.
+   - **Settings:** Client OAuth login **on**, Web OAuth login **on**, Enforce HTTPS **on**, Use Strict Mode for redirect URIs **on**, Login with the JavaScript SDK **off**.
+   - **Valid OAuth Redirect URIs:** `https://<DOMAIN>/account/facebook/callback`
+     - Arvex: `https://arvexit.com/account/facebook/callback`
+3. **App settings → Basic:**
+   - App domains: `<DOMAIN>` (e.g. `arvexit.com`).
+   - Privacy policy URL: `https://<DOMAIN>/privacy`
+   - Terms of service URL: `https://<DOMAIN>/terms`
+   - **User data deletion:** choose **Data deletion callback URL** and enter `https://api.<DOMAIN>/hooks/facebook/data-deletion` (Arvex: `https://api.arvexit.com/hooks/facebook/data-deletion`). (The instructions page `https://<DOMAIN>/account/facebook/deletion` also works if Meta asks for an instructions URL instead.)
+   - Category: Shopping. App icon (1024 × 1024): the shop's logo.
+   - Add platform → **Website**, Site URL `https://<DOMAIN>/`.
+   - Save. Copy the **App ID** and the **App secret** (Show). The secret goes only into the server's env file and the vault.
+4. **Publish:** switch the app from **Development** to **Live** (top of the dashboard). Meta may ask you to finish **Business verification** or a data-use check first; do it with the shop's trade licence. Until the app is Live, only the app's own admins and testers can sign in.
+
+### Turn it on (lead, on the host)
+1. In `/srv/<project>/.env` set `FACEBOOK_APP_ID=<app id>` and `FACEBOOK_APP_SECRET=<app secret>` (see `infra/production.env.example`).
+2. Deploy. The storefront shows "Continue with Facebook" when `FACEBOOK_APP_ID` is set (`FACEBOOK_SIGN_IN=on`).
+3. Nothing changes in Caddy or Cloudflare. `/hooks/*` on `api.<DOMAIN>` already reaches the backend (Meta's deletion callback); `/auth/customer/facebook*` stays closed there on purpose. If Cloudflare Access ever protects `api.`, leave `/hooks/*` outside it.
+
+### Check it
+- "Continue with Facebook" under the Google button on `/account/login`; sign in with a Facebook account (an app admin's while the app is still in Development).
+- On Facebook: Settings and privacy → Settings → **Apps and websites** → remove the shop. Within a minute the person's Facebook login is gone (Admin → Audit log: `customer.facebook_data_deleted`); signing in with Facebook again makes a new login and links by email if Facebook gives one.
+
+### Troubleshooting (Facebook)
+| What the shopper sees | Cause | Fix |
+|---|---|---|
+| Facebook says **URL blocked** / "redirect URI is not whitelisted" | The redirect URI is not exactly `https://<DOMAIN>/account/facebook/callback` | Fix it in Facebook Login → Settings |
+| "App not active" / only admins can sign in | The app is still in Development | Switch it to Live (step 4) |
+| "Facebook sign-in didn't work" | Keys missing or wrong, or the sign-in took over 10 minutes | Check the env file and `dc logs medusa-server storefront` |
+| No Facebook button | `FACEBOOK_APP_ID` empty | Set both keys and deploy |
