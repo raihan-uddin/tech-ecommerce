@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 const PUBLIC = [
   "/api/cart/summary",
   "/api/search/suggest",
+  "/api/not-found",
   "/api/account/orders/[id]/invoice",
   "/api/wishlist",
 ];

@@ -1,6 +1,7 @@
 import "./globals.css";
 import "client-theme.css";
 import en from "../../messages/en.json";
+import { NotFoundReporter } from "../components/status/NotFoundReporter.tsx";
 import { StatusPage, statusPrimaryLink } from "../components/status/StatusPage.tsx";
 import { statusLinks } from "../components/status/links.ts";
 import { withOverrides } from "../i18n/message-overrides.ts";
@@ -14,6 +15,7 @@ export default function GlobalNotFound() {
   return (
     <html lang="en" data-theme={site.theme}>
       <body className="min-h-dvh bg-surface-page text-fg-primary">
+        <NotFoundReporter />
         <StatusPage
           code={t.code}
           title={t.title}

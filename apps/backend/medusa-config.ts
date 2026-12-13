@@ -111,6 +111,8 @@ export default defineConfig({
     { resolve: "./src/modules/brand" },
     // 301 redirects for old URLs (technical-seo-spec §2)
     { resolve: "./src/modules/redirect" },
+    // The 404 log with redirect suggestions (issue 517)
+    { resolve: "./src/modules/not-found-log" },
     // Indexable filter landing pages, kept in admin (technical-seo-spec §5)
     { resolve: "./src/modules/filter-page" },
     // "X vs Y" comparison pages (issue 194)

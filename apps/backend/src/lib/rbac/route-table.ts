@@ -303,6 +303,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/redirects", need: key("content.view") },
   { methods: ["POST"], path: "/admin/redirects", need: key("content.publish") },
   { methods: ["DELETE"], path: "/admin/redirects/:id", need: key("content.publish") },
+  // The 404 log (issue 517): reading it is viewing; removing a path from it changes the list.
+  { methods: ["GET"], path: "/admin/redirects/not-found", need: key("content.view") },
+  { methods: ["POST"], path: "/admin/redirects/not-found", need: key("content.publish") },
   // SEO Center (issue 511): IndexNow status; "submit all" pings the engines, so it publishes.
   { methods: ["GET"], path: "/admin/seo/indexnow", need: key("content.view") },
   { methods: ["POST"], path: "/admin/seo/indexnow", need: key("content.publish") },

@@ -14,6 +14,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { shortDay } from "../../lib/dates";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
@@ -248,9 +249,165 @@ const RedirectsPage = () => {
         previousPage={() => setOffset(Math.max(0, offset - PAGE))}
         nextPage={() => setOffset(offset + PAGE)}
       />
+      <MissingPages canEdit={canEdit} />
     </Container>
   );
 };
+
+type MissingEntry = {
+  path: string;
+  hits: number;
+  last_seen: string;
+  referrer: string | null;
+  suggestion: { path: string; kind: "category" | "product"; score: number } | null;
+};
+
+/**
+ * "Pages visitors could not find" (issue 517): the 404 log of the last 90 days, most asked first,
+ * with the closest category or product as a suggested target. One click makes the 301 (the same
+ * route and checks as the form above), or marks the page gone (410), or hides the path.
+ */
+function MissingPages({ canEdit }: { canEdit: boolean }) {
+  const { t, lang } = useLang();
+  const qc = useQueryClient();
+  const log = useQuery({
+    queryKey: ["redirects-404"],
+    queryFn: () =>
+      apiGet<{ entries: MissingEntry[]; days: number }>("/admin/redirects/not-found", {
+        limit: 50,
+      }),
+  });
+  const done = () => {
+    qc.invalidateQueries({ queryKey: ["redirects-404"] });
+    qc.invalidateQueries({ queryKey: ["redirects"] });
+  };
+  const create = useMutation({
+    mutationFn: (b: Record<string, unknown>) => apiPost("/admin/redirects", b),
+    onSuccess: () => {
+      toast.success(t({ en: "Redirect saved", bn: "রিডাইরেক্ট সেভ হয়েছে" }));
+      done();
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const hide = useMutation({
+    mutationFn: (path: string) => apiPost("/admin/redirects/not-found", { path }),
+    onSuccess: done,
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const entries = log.data?.entries ?? [];
+  return (
+    <div className="flex flex-col">
+      <div className="flex flex-col gap-y-1 px-6 py-4">
+        <Text weight="plus" size="small">
+          {t({ en: "Pages visitors could not find", bn: "যে পেজ ভিজিটররা খুঁজে পাননি" })}
+        </Text>
+        <Text size="small" className="text-ui-fg-subtle">
+          {t({
+            en: `Addresses that showed “page not found” in the last ${log.data?.days ?? 90} days, most asked first. Only the address and the site that linked to it are kept, nothing about the visitor. A suggested page is the closest category or product by name: check it before you accept.`,
+            bn: `গত ${log.data?.days ?? 90} দিনে যে ঠিকানাগুলোতে “পেজ পাওয়া যায়নি” দেখানো হয়েছে, বেশি চাওয়া আগে। শুধু ঠিকানা আর যে সাইট থেকে লিংক এসেছে সেটি রাখা হয়, ভিজিটর সম্পর্কে কিছু নয়। প্রস্তাবিত পেজ নামের দিক থেকে সবচেয়ে কাছের ক্যাটাগরি বা প্রোডাক্ট: গ্রহণের আগে দেখে নিন।`,
+          })}
+        </Text>
+      </div>
+      {log.isError ? (
+        <div className="px-6 pb-4">
+          <Text className="text-ui-fg-error">{t(errorText(log.error))}</Text>
+        </div>
+      ) : (
+        <Table>
+          <Table.Header>
+            <Table.Row>
+              <Table.HeaderCell>{t({ en: "Address", bn: "ঠিকানা" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Asked", bn: "কতবার" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Last", bn: "সর্বশেষ" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Linked from", bn: "লিংক এসেছে" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Suggested page", bn: "প্রস্তাবিত পেজ" })}</Table.HeaderCell>
+              <Table.HeaderCell />
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {entries.map((e) => (
+              <Table.Row key={e.path}>
+                <Table.Cell>{e.path}</Table.Cell>
+                <Table.Cell>{e.hits}</Table.Cell>
+                <Table.Cell>{shortDay(e.last_seen, lang)}</Table.Cell>
+                <Table.Cell>{e.referrer ?? "—"}</Table.Cell>
+                <Table.Cell>
+                  {e.suggestion ? (
+                    <span>
+                      {e.suggestion.path}{" "}
+                      <Text as="span" size="small" className="text-ui-fg-subtle">
+                        (
+                        {e.suggestion.kind === "category"
+                          ? t({ en: "category", bn: "ক্যাটাগরি" })
+                          : t({ en: "product", bn: "প্রোডাক্ট" })}
+                        )
+                      </Text>
+                    </span>
+                  ) : (
+                    <Text size="small" className="text-ui-fg-subtle">
+                      {t({ en: "none close enough", bn: "কাছাকাছি কিছু নেই" })}
+                    </Text>
+                  )}
+                </Table.Cell>
+                <Table.Cell className="text-right whitespace-nowrap">
+                  {canEdit && (
+                    <>
+                      {e.suggestion && (
+                        <Button
+                          size="small"
+                          variant="secondary"
+                          disabled={create.isPending}
+                          onClick={() =>
+                            create.mutate({ from_path: e.path, to_path: e.suggestion!.path })
+                          }
+                        >
+                          {t({ en: "Create 301", bn: "301 তৈরি করুন" })}
+                        </Button>
+                      )}
+                      <Button
+                        size="small"
+                        variant="transparent"
+                        disabled={create.isPending}
+                        onClick={() => create.mutate({ from_path: e.path, type: "410" })}
+                      >
+                        {t({ en: "Gone (410)", bn: "সরানো (410)" })}
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="transparent"
+                        disabled={hide.isPending}
+                        onClick={() => hide.mutate(e.path)}
+                      >
+                        {t({ en: "Hide", bn: "লুকান" })}
+                      </Button>
+                    </>
+                  )}
+                </Table.Cell>
+              </Table.Row>
+            ))}
+            {log.data && !entries.length && (
+              <Table.Row>
+                <Table.Cell>
+                  <Text size="small" className="text-ui-fg-subtle">
+                    {t({
+                      en: "No missing pages in the log.",
+                      bn: "লগে কোনো হারানো পেজ নেই।",
+                    })}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell />
+                <Table.Cell />
+                <Table.Cell />
+                <Table.Cell />
+                <Table.Cell />
+              </Table.Row>
+            )}
+          </Table.Body>
+        </Table>
+      )}
+    </div>
+  );
+}
 
 export const config = defineRouteConfig({ label: "Redirects", icon: ArrowUturnLeft });
 
