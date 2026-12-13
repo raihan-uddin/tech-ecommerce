@@ -234,12 +234,19 @@ export async function listCategoryProducts(
 const SITEMAP_PAGE = 200;
 
 /**
+ * The product index read. Medusa 2.23.1 cannot narrow it: `categories.id`, `+categories.id` and
+ * `metadata.<key>` are silently dropped (#735), so it takes whole categories and metadata and the
+ * result is slimmed here (`slimSitemapProduct`).
+ */
+export const SITEMAP_FIELDS = "handle,updated_at,thumbnail,metadata,*categories,+brand.handle";
+
+/**
  * Every published product's handle, last change, photo and noindex metadata, categories and
  * brand (which categories and brands have products), for the sitemaps, mega menu, home and brand
  * pages: pages of 200, no prices. Categories must be `*categories` (#735).
  *
  * The raw pages are too big for Next's data cache (over 2 MB each, issue 1098), so they are read
- * uncached and only the slimmed list is cached, under the listing tag like the other listings.
+ * uncached and only the slimmed list is cached, under the catalog tag (served stale while it refreshes).
  */
 export const listProductsForSitemap = unstable_cache(
   async (): Promise<SitemapProduct[]> => {
@@ -259,7 +266,7 @@ export const listProductsForSitemap = unstable_cache(
     }
   },
   ["sitemap-products"],
-  { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
+  { tags: [tags.catalog], revalidate: SAFETY_REVALIDATE_SECONDS },
 );
 
 /**
@@ -294,7 +301,7 @@ export const listPricedCategoryIds = unstable_cache(
     }
   },
   ["priced-category-ids"],
-  { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
+  { tags: [tags.catalog], revalidate: SAFETY_REVALIDATE_SECONDS },
 );
 
 /** One product by handle with the product page fields, or null (caller calls notFound()). */
