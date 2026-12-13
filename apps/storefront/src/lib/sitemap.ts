@@ -244,7 +244,7 @@ const SITEMAP_METADATA = ["seo_noindex", "needs_photo"] as const;
 
 /**
  * Only the fields a SitemapProduct is read for. The Store API answers `*categories` with whole
- * category records and `metadata` with the product's full copy (~17 KB a product on live Arvex,
+ * category records and `metadata` with the product's full copy (~17 KB a product in the first live shop,
  * ~3.5 MB per page of 200), which Next's data cache refuses (2 MB limit), so every render fetched
  * the catalogue again (issue 1098). Slimmed, the whole catalogue is a few hundred KB.
  */
