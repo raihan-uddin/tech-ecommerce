@@ -7,6 +7,7 @@ Short step lists for running one client installation. Design and background: `in
 | Runbook | Use it when |
 |---|---|
 | [incident.md](incident.md) | Something is wrong and you need to know where to start |
+| [monitoring.md](monitoring.md) | How the free uptime checks work, adding a live shop, getting the alert email (issue 110) |
 | [deploy.md](deploy.md) | Releasing a version to staging, then production |
 | [rollback.md](rollback.md) | A release is bad |
 | [maintenance.md](maintenance.md) | Closing the shop for a short time (planned work) |
