@@ -1,6 +1,16 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { ArrowUturnLeft } from "@medusajs/icons";
-import { Button, Container, Input, Label, Table, Text, toast, usePrompt } from "@medusajs/ui";
+import {
+  Button,
+  Container,
+  Input,
+  Label,
+  Select,
+  Table,
+  Text,
+  toast,
+  usePrompt,
+} from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
@@ -9,10 +19,10 @@ import { usePermissions } from "../../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
 
 // Redirects (technical-seo-spec §2; issue 261): old path → new path, answered with a 301 by the
-// storefront. Viewing needs `content.view`; adding and deleting need `content.publish` (the
+// storefront; or a path marked gone, answered with a 410 (issue 517). Viewing needs `content.view`; adding and deleting need `content.publish` (the
 // server checks both and writes the audit entry).
 
-type Redirect = { id: string; from_path: string; to_path: string };
+type Redirect = { id: string; from_path: string; to_path: string | null; type: "301" | "410" };
 const PAGE = 50;
 
 const RedirectsPage = () => {
@@ -24,6 +34,7 @@ const RedirectsPage = () => {
   const [offset, setOffset] = useState(0);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [kind, setKind] = useState<"301" | "410">("301");
   const list = useQuery({
     queryKey: ["redirects", q, offset],
     queryFn: () =>
@@ -36,7 +47,11 @@ const RedirectsPage = () => {
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["redirects"] });
   const add = useMutation({
-    mutationFn: () => apiPost("/admin/redirects", { from_path: from, to_path: to }),
+    mutationFn: () =>
+      apiPost(
+        "/admin/redirects",
+        kind === "410" ? { from_path: from, type: "410" } : { from_path: from, to_path: to },
+      ),
     onSuccess: () => {
       toast.success(t({ en: "Redirect saved", bn: "রিডাইরেক্ট সেভ হয়েছে" }));
       setFrom("");
@@ -62,7 +77,7 @@ const RedirectsPage = () => {
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (from.trim() && to.trim() && !add.isPending) add.mutate();
+    if (from.trim() && (kind === "410" || to.trim()) && !add.isPending) add.mutate();
   }
 
   async function confirmDelete(r: Redirect) {
@@ -86,8 +101,8 @@ const RedirectsPage = () => {
       <PageHeader
         title={{ en: "Redirects", bn: "রিডাইরেক্ট" }}
         help={{
-          en: "Send an old page address to its new one (301). A change reaches the shop within a minute.",
-          bn: "পুরোনো পেজের ঠিকানা নতুন ঠিকানায় পাঠান (301)। পরিবর্তন এক মিনিটের মধ্যে শপে কার্যকর হয়।",
+          en: "Send an old page address to its new one (301), or mark a removed page as gone for good (410). A change reaches the shop within a minute.",
+          bn: "পুরোনো পেজের ঠিকানা নতুন ঠিকানায় পাঠান (301), অথবা সরিয়ে ফেলা পেজকে চিরতরে সরানো (410) হিসেবে চিহ্নিত করুন। পরিবর্তন এক মিনিটের মধ্যে শপে কার্যকর হয়।",
         }}
       />
       {canEdit && (
@@ -104,19 +119,43 @@ const RedirectsPage = () => {
               onChange={(e) => setFrom(e.target.value)}
             />
           </div>
-          <div className="flex min-w-60 flex-1 flex-col gap-y-1">
-            <Label htmlFor="redirect-to" size="small">
-              {t({ en: "New path", bn: "নতুন পাথ" })}
+          <div className="flex w-56 flex-col gap-y-1">
+            <Label htmlFor="redirect-kind" size="small">
+              {t({ en: "What happens", bn: "কী হবে" })}
             </Label>
-            <Input
-              id="redirect-to"
-              size="small"
-              placeholder="/cctv-camera"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
+            <Select size="small" value={kind} onValueChange={(v) => setKind(v as "301" | "410")}>
+              <Select.Trigger id="redirect-kind">
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value="301">
+                  {t({ en: "Moved to a new page (301)", bn: "নতুন পেজে সরেছে (301)" })}
+                </Select.Item>
+                <Select.Item value="410">
+                  {t({ en: "Gone for good (410)", bn: "চিরতরে সরানো হয়েছে (410)" })}
+                </Select.Item>
+              </Select.Content>
+            </Select>
           </div>
-          <Button size="small" type="submit" disabled={!from.trim() || !to.trim() || add.isPending}>
+          {kind === "301" && (
+            <div className="flex min-w-60 flex-1 flex-col gap-y-1">
+              <Label htmlFor="redirect-to" size="small">
+                {t({ en: "New path", bn: "নতুন পাথ" })}
+              </Label>
+              <Input
+                id="redirect-to"
+                size="small"
+                placeholder="/cctv-camera"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+              />
+            </div>
+          )}
+          <Button
+            size="small"
+            type="submit"
+            disabled={!from.trim() || (kind === "301" && !to.trim()) || add.isPending}
+          >
             {t({ en: "Add redirect", bn: "রিডাইরেক্ট যোগ করুন" })}
           </Button>
           <Text size="small" className="text-ui-fg-subtle w-full">
@@ -148,6 +187,7 @@ const RedirectsPage = () => {
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Old path", bn: "পুরোনো পাথ" })}</Table.HeaderCell>
               <Table.HeaderCell>{t({ en: "New path", bn: "নতুন পাথ" })}</Table.HeaderCell>
+              <Table.HeaderCell>{t({ en: "Type", bn: "ধরন" })}</Table.HeaderCell>
               <Table.HeaderCell />
             </Table.Row>
           </Table.Header>
@@ -155,7 +195,20 @@ const RedirectsPage = () => {
             {list.data?.redirects.map((r) => (
               <Table.Row key={r.id}>
                 <Table.Cell>{r.from_path}</Table.Cell>
-                <Table.Cell>{r.to_path}</Table.Cell>
+                <Table.Cell>
+                  {r.type === "410" ? (
+                    <Text size="small" className="text-ui-fg-subtle">
+                      {t({ en: "No new page", bn: "নতুন পেজ নেই" })}
+                    </Text>
+                  ) : (
+                    r.to_path
+                  )}
+                </Table.Cell>
+                <Table.Cell>
+                  {r.type === "410"
+                    ? t({ en: "Gone (410)", bn: "সরানো (410)" })
+                    : t({ en: "Moved (301)", bn: "সরেছে (301)" })}
+                </Table.Cell>
                 <Table.Cell className="text-right">
                   {canEdit && (
                     <Button
@@ -177,6 +230,7 @@ const RedirectsPage = () => {
                     {t({ en: "No redirects yet.", bn: "এখনো কোনো রিডাইরেক্ট নেই।" })}
                   </Text>
                 </Table.Cell>
+                <Table.Cell />
                 <Table.Cell />
                 <Table.Cell />
               </Table.Row>

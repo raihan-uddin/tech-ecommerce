@@ -21,6 +21,9 @@ jest.setTimeout(180 * 1000);
 
 const ok = { validateStatus: () => true };
 const [client] = loadAllClients();
+/** The rules as pairs, without `type`, for the checks that are about where a path goes. */
+const pairs = (rows: { from_path: string; to_path: string | null }[]) =>
+  rows.map(({ from_path, to_path }) => ({ from_path, to_path }));
 
 medusaIntegrationTestRunner({
   env: {},
@@ -46,6 +49,7 @@ medusaIntegrationTestRunner({
           id: expect.any(String),
           from_path: "/old-cameras",
           to_path: "/cctv-camera",
+          type: "301",
         });
         const id = created.data.redirect.id as string;
         expect((await add("/Old-NVR", "/recorder/nvr")).status).toBe(201);
@@ -69,8 +73,8 @@ medusaIntegrationTestRunner({
         expect(feed.headers["cache-control"]).toBe("no-store");
         expect(feed.data.redirects).toEqual(
           expect.arrayContaining([
-            { from_path: "/old-cameras", to_path: "/cctv-camera" },
-            { from_path: "/Old-NVR", to_path: "/recorder/nvr" },
+            { from_path: "/old-cameras", to_path: "/cctv-camera", type: "301" },
+            { from_path: "/Old-NVR", to_path: "/recorder/nvr", type: "301" },
           ]),
         );
         expect(feed.data.redirects).toHaveLength(2);
@@ -98,6 +102,66 @@ medusaIntegrationTestRunner({
           after: { from_path: "/old-cameras", to_path: "/cctv-camera" },
         });
         expect(entries[1]).toMatchObject({ before: { from_path: "/old-cameras" } });
+      });
+
+      it("a path can be marked gone (410): no target, in the feed, never chained, audited (issue 517)", async () => {
+        const gone = await api.post(
+          "/admin/redirects",
+          { from_path: "/discontinued-cam", type: "410" },
+          { headers: seo.headers, ...ok },
+        );
+        expect(gone.status).toBe(201);
+        expect(gone.data.redirect).toEqual({
+          id: expect.any(String),
+          from_path: "/discontinued-cam",
+          to_path: null,
+          type: "410",
+        });
+        // A 301 may still point at it; the 410 row is not followed or collapsed.
+        expect((await add("/older-cam", "/discontinued-cam")).status).toBe(201);
+        expect((await list()).data.redirects).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ from_path: "/discontinued-cam", type: "410", to_path: null }),
+            expect.objectContaining({ from_path: "/older-cam", to_path: "/discontinued-cam" }),
+          ]),
+        );
+        // The same path cannot have a second rule of either kind.
+        const again = await add("/discontinued-cam", "/cctv-camera");
+        expect(again.status).toBe(400);
+        expect(again.data.message).toMatch(/already has a redirect or a 'gone' rule/);
+
+        const { publishableKey } = await seedStore(getContainer(), client!);
+        const feed = await api.get("/store/redirects", {
+          headers: { "x-publishable-api-key": publishableKey },
+          ...ok,
+        });
+        expect(feed.data.redirects).toEqual(
+          expect.arrayContaining([{ from_path: "/discontinued-cam", to_path: null, type: "410" }]),
+        );
+
+        // Bad bodies: a 301 needs a target, a 410 takes none.
+        const post = (body: Record<string, unknown>) =>
+          api.post("/admin/redirects", body, { headers: seo.headers, ...ok });
+        expect((await post({ from_path: "/x", type: "301" })).status).toBe(400);
+        expect((await post({ from_path: "/x", to_path: "/y", type: "410" })).status).toBe(400);
+        expect((await post({ from_path: "/x", type: "302", to_path: "/y" })).status).toBe(400);
+        expect((await post({ from_path: "/bn/x", type: "410" })).status).toBe(400);
+
+        const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries({ entity_id: gone.data.redirect.id });
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({
+          action: "redirect.create",
+          after: { from_path: "/discontinued-cam", to_path: null, type: "410" },
+        });
+
+        // Deleting the rule frees the path.
+        const del = await api.delete(`/admin/redirects/${gone.data.redirect.id}`, {
+          headers: seo.headers,
+          ...ok,
+        });
+        expect(del.status).toBe(200);
+        expect((await add("/discontinued-cam", "/cctv-camera")).status).toBe(201);
       });
 
       it("refuses a duplicate, a loop, the same path and paths that are not site paths", async () => {
@@ -204,7 +268,7 @@ medusaIntegrationTestRunner({
           headers: { "x-publishable-api-key": publishableKey },
           ...ok,
         });
-        expect(feed1.data.redirects).toEqual([
+        expect(pairs(feed1.data.redirects)).toEqual([
           { from_path: "/slug-prod-a", to_path: "/slug-prod-b" },
         ]);
 
@@ -229,7 +293,7 @@ medusaIntegrationTestRunner({
           headers: { "x-publishable-api-key": publishableKey },
           ...ok,
         });
-        expect(feed2.data.redirects).toEqual(
+        expect(pairs(feed2.data.redirects)).toEqual(
           expect.arrayContaining([
             { from_path: "/slug-prod-a", to_path: "/slug-prod-c" },
             { from_path: "/slug-prod-b", to_path: "/slug-prod-c" },
@@ -267,7 +331,7 @@ medusaIntegrationTestRunner({
           headers: { "x-publishable-api-key": publishableKey },
           ...ok,
         });
-        expect(feed3.data.redirects).toEqual([
+        expect(pairs(feed3.data.redirects)).toEqual([
           { from_path: "/slug-prod-b", to_path: "/slug-prod-c" },
         ]);
 
@@ -288,7 +352,7 @@ medusaIntegrationTestRunner({
           headers: { "x-publishable-api-key": publishableKey },
           ...ok,
         });
-        expect(feed4.data.redirects).toEqual([
+        expect(pairs(feed4.data.redirects)).toEqual([
           { from_path: "/slug-prod-c", to_path: "/slug-prod-b" },
         ]);
       });
@@ -345,7 +409,7 @@ medusaIntegrationTestRunner({
           headers: { "x-publishable-api-key": publishableKey },
           ...ok,
         });
-        expect(feed1.data.redirects).toEqual(
+        expect(pairs(feed1.data.redirects)).toEqual(
           expect.arrayContaining([
             { from_path: `/${parentHandle}`, to_path: "/security-cameras" },
             { from_path: `/${parentHandle}/sub-dome`, to_path: "/security-cameras/sub-dome" },
@@ -499,7 +563,7 @@ medusaIntegrationTestRunner({
           },
         });
         const whileDraft = await api.get("/store/redirects", { headers, ...ok });
-        expect(whileDraft.data.redirects).toEqual(
+        expect(pairs(whileDraft.data.redirects)).toEqual(
           expect.arrayContaining([{ from_path: "/issue1042-from", to_path: "/issue1042-to" }]),
         );
 
@@ -509,6 +573,53 @@ medusaIntegrationTestRunner({
         const published = await api.get("/store/redirects", { headers, ...ok });
         const paths = (published.data.redirects as { from_path: string }[]).map((r) => r.from_path);
         expect(paths).not.toContain("/issue1042-from");
+      });
+
+      it("a 'gone' rule on a path a published product takes over is removed, and a draft keeps it (issue 517)", async () => {
+        const container = getContainer();
+        const { publishableKey } = await seedStore(container, client!);
+        const headers = { "x-publishable-api-key": publishableKey };
+        const gonePaths = async () => {
+          const feed = await api.get("/store/redirects", { headers, ...ok });
+          return (feed.data.redirects as { from_path: string; type: string }[])
+            .filter((r) => r.type === "410")
+            .map((r) => r.from_path);
+        };
+        const post = await api.post(
+          "/admin/redirects",
+          { from_path: "/gone-then-back", type: "410" },
+          { headers: seo.headers, ...ok },
+        );
+        expect(post.status).toBe(201);
+        expect(await gonePaths()).toEqual(["/gone-then-back"]);
+
+        const product = (status: "draft" | "published") => ({
+          products: [
+            {
+              title: "Back Again",
+              handle: "gone-then-back",
+              status,
+              options: [{ title: "Default", values: ["Default"] }],
+              variants: [{ title: "Default", options: { Default: "Default" } }],
+            },
+          ],
+        });
+        const {
+          result: [draft],
+        } = await createProductsWorkflow(container).run({ input: product("draft") });
+        expect(await gonePaths()).toEqual(["/gone-then-back"]);
+
+        await updateProductsWorkflow(container).run({
+          input: { selector: { id: draft!.id }, update: { status: "published" } },
+        });
+        expect(await gonePaths()).toEqual([]);
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const removed = await audit.listAuditEntries({
+          entity_id: post.data.redirect.id,
+          action: "redirect.delete",
+        });
+        expect(removed).toHaveLength(1);
+        expect(removed[0]).toMatchObject({ before: { type: "410", to_path: null } });
       });
 
       it("an inactive or hidden category keeps the redirect until it is public (issue 1042)", async () => {

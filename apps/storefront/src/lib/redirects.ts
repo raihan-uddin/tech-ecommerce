@@ -26,6 +26,47 @@ export function toRedirectRules(feed: unknown): RedirectRules {
 }
 
 /**
+ * The paths the admin marked "gone" (rules of type 410, issue 517). Same safety as the 301 table:
+ * only site paths, never the home page.
+ */
+export function toGonePaths(feed: unknown): ReadonlySet<string> {
+  const rows = (feed as { redirects?: unknown } | null)?.redirects;
+  const gone = new Set<string>();
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const { from_path: from, type } = (r ?? {}) as Record<string, unknown>;
+    if (type === "410" && typeof from === "string" && SITE_PATH.test(from) && from !== "/") {
+      gone.add(from);
+    }
+  }
+  return gone;
+}
+
+/**
+ * Whether a request path is on the gone list. Like the 301 rules, a rule is written without a
+ * locale and covers `/bn/…` (and an explicit default-locale prefix) too; a trailing slash and the
+ * letter case of the request are ignored.
+ */
+export function isGone(
+  gone: ReadonlySet<string>,
+  pathname: string,
+  locales: readonly string[],
+  defaultLocale: string,
+): boolean {
+  if (!gone.size) return false;
+  let decoded: string;
+  try {
+    decoded = decodeURI(pathname.length > 1 ? pathname.replace(/\/+$/, "") || "/" : pathname);
+  } catch {
+    return false;
+  }
+  const first = (decoded.split("/")[1] ?? "").toLowerCase();
+  const prefixed =
+    first === defaultLocale || locales.some((l) => l !== defaultLocale && l === first);
+  const rest = prefixed ? decoded.slice(first.length + 1) || "/" : decoded;
+  return gone.has(rest) || gone.has(rest.toLowerCase());
+}
+
+/**
  * Where a locale-free `path` ends up: chains are followed, so the visitor gets one hop. null when
  * no rule applies, or when the rules loop (the admin refuses loops; this is the safety net).
  */
@@ -135,8 +176,9 @@ export function redirectLocation(
 const TTL_MS = 60_000;
 const TIMEOUT_MS = 2000;
 const NONE: RedirectRules = new Map();
+const NO_GONE: ReadonlySet<string> = new Set();
 
-let cached: { at: number; rules: RedirectRules } | undefined;
+let cached: { at: number; rules: RedirectRules; gone: ReadonlySet<string> } | undefined;
 let loading: Promise<void> | undefined;
 
 async function load(): Promise<void> {
@@ -151,11 +193,20 @@ async function load(): Promise<void> {
     });
     // 404 = a backend without the route yet: no redirects.
     if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
-    cached = { at: Date.now(), rules: res.ok ? toRedirectRules(await res.json()) : NONE };
+    const feed: unknown = res.ok ? await res.json() : null;
+    cached = {
+      at: Date.now(),
+      rules: feed ? toRedirectRules(feed) : NONE,
+      gone: feed ? toGonePaths(feed) : NO_GONE,
+    };
   } catch (err) {
     // Backend down or slow: keep the list we have and try again after the usual minute.
     console.error("redirects: could not load the list", err);
-    cached = { at: Date.now(), rules: cached?.rules ?? NONE };
+    cached = {
+      at: Date.now(),
+      rules: cached?.rules ?? NONE,
+      gone: cached?.gone ?? NO_GONE,
+    };
   }
 }
 
@@ -171,4 +222,10 @@ export async function getRedirectRules(): Promise<RedirectRules> {
     if (!cached) await loading;
   }
   return cached?.rules ?? NONE;
+}
+
+/** The "gone" paths (410), from the same list and the same minute of memory as the 301 rules. */
+export async function getGonePaths(): Promise<ReadonlySet<string>> {
+  await getRedirectRules();
+  return cached?.gone ?? NO_GONE;
 }

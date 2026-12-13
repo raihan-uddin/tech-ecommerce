@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  isGone,
   MAX_REDIRECT_HOPS,
   redirectLocation,
   redirectTarget,
+  toGonePaths,
   toRedirectRules,
 } from "../src/lib/redirects.ts";
 
@@ -119,5 +121,51 @@ describe("redirectLocation", () => {
 
   it("an empty list does not redirect lowercase paths", () => {
     expect(redirectLocation(new Map(), "/old-cameras", ["en", "bn"], "en")).toBeNull();
+  });
+});
+
+describe("gone (410) rules (issue 517)", () => {
+  const feed = {
+    redirects: [
+      { from_path: "/old-cameras", to_path: "/cctv-camera", type: "301" },
+      { from_path: "/discontinued-cam", to_path: null, type: "410" },
+      { from_path: "/পুরোনো-ক্যামেরা", to_path: null, type: "410" },
+      { from_path: "/", to_path: null, type: "410" },
+      { from_path: "https://evil.example.test", to_path: null, type: "410" },
+      { from_path: "/x", to_path: null, type: "301" },
+      null,
+    ],
+  };
+  const gone = toGonePaths(feed);
+  const check = (path: string) => isGone(gone, path, ["en", "bn"], "en");
+
+  it("keeps the 410 rows that are site paths, never the home page, and ignores 301 rows", () => {
+    expect([...gone].sort()).toEqual(["/discontinued-cam", "/পুরোনো-ক্যামেরা"].sort());
+    for (const bad of [null, {}, { redirects: "x" }]) expect(toGonePaths(bad).size).toBe(0);
+  });
+
+  it("a 410 row is not a 301 rule (a feed row without a target is dropped there)", () => {
+    expect(toRedirectRules(feed).get("/discontinued-cam")).toBeUndefined();
+    expect(toRedirectRules(feed).get("/old-cameras")).toBe("/cctv-camera");
+  });
+
+  it("matches the path under every locale prefix, ignoring a trailing slash and letter case", () => {
+    expect(check("/discontinued-cam")).toBe(true);
+    expect(check("/discontinued-cam/")).toBe(true);
+    expect(check("/Discontinued-Cam")).toBe(true);
+    expect(check("/bn/discontinued-cam")).toBe(true);
+    expect(check("/en/discontinued-cam")).toBe(true);
+    expect(check(encodeURI("/পুরোনো-ক্যামেরা"))).toBe(true);
+    expect(check(encodeURI("/bn/পুরোনো-ক্যামেরা"))).toBe(true);
+  });
+
+  it("does not match other paths, a longer path, the home page or a broken escape", () => {
+    expect(check("/discontinued-cam-2")).toBe(false);
+    expect(check("/shop/discontinued-cam")).toBe(false);
+    expect(check("/old-cameras")).toBe(false);
+    expect(check("/")).toBe(false);
+    expect(check("/bn")).toBe(false);
+    expect(check("/%E0%A4%A")).toBe(false);
+    expect(isGone(new Set(), "/discontinued-cam", ["en", "bn"], "en")).toBe(false);
   });
 });

@@ -27,12 +27,21 @@ import type RedirectModuleService from "../../modules/redirect/service";
 // Redirects admin (issue 261, `content.publish`) and automatic slug-change sync (issue 852).
 // Every write keeps the table at one hop with no loops and records an audit entry.
 
-export const REDIRECT_FIELDS = ["id", "from_path", "to_path", "created_at"] as const;
+export const REDIRECT_FIELDS = ["id", "from_path", "to_path", "type", "created_at"] as const;
 /** Most rules one installation keeps (the storefront loads them all). */
 export const MAX_REDIRECTS = 5000;
 
 type Row = RedirectRow;
-const pick = (r: Row): Row => ({ id: r.id, from_path: r.from_path, to_path: r.to_path });
+/** A rule as the audit log and the API show it: a 410 rule has no `to_path`. */
+type AnyRow = { id: string; from_path: string; to_path: string | null; type: string };
+const pick = (r: Omit<AnyRow, "type"> & { type?: string }): AnyRow => ({
+  id: r.id,
+  from_path: r.from_path,
+  to_path: r.to_path ?? null,
+  type: r.type ?? "301",
+});
+const only301 = (rows: AnyRow[]): Row[] =>
+  rows.filter((r) => r.type !== "410" && r.to_path).map((r) => r as Row);
 
 const redirects = (c: MedusaContainer) => c.resolve<RedirectModuleService>(REDIRECT_MODULE);
 
@@ -54,26 +63,43 @@ const revalidateRedirectsStep = createStep(
   },
 );
 
-type CreateInput = { data: { from_path: string; to_path: string }; actor: AuditActor };
+type CreateInput = {
+  data: { from_path: string; to_path?: string | undefined; type?: "301" | "410" | undefined };
+  actor: AuditActor;
+};
+
+type Undo = { createdId: string; reverted: { id: string; to_path: string }[] };
 
 type CreateStepOut = {
-  redirect: Row;
-  collapsed: { before: Row; after: Row }[];
+  redirect: AnyRow;
+  collapsed: { before: AnyRow; after: AnyRow }[];
 };
 
 const createRedirectStep = createStep(
   "create-redirect",
-  async ({ data }: CreateInput, { container }) => {
+  async ({ data }: CreateInput, { container }): Promise<StepResponse<CreateStepOut, Undo>> => {
     const svc = redirects(container);
-    const all = (await svc.listRedirects(
+    const rows = (await svc.listRedirects(
       {},
-      { select: ["id", "from_path", "to_path"], take: MAX_REDIRECTS + 1 },
-    )) as Row[];
+      { select: ["id", "from_path", "to_path", "type"], take: MAX_REDIRECTS + 1 },
+    )) as AnyRow[];
+    // Chains and loops are about 301 rules only: a 410 rule has no target.
+    const all = only301(rows);
     const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
-    if (all.length >= MAX_REDIRECTS) throw invalid("The redirect list is full.");
-    if (all.some((r) => r.from_path === data.from_path)) {
-      throw invalid("This old path already has a redirect. Delete it first.");
+    if (rows.length >= MAX_REDIRECTS) throw invalid("The redirect list is full.");
+    if (rows.some((r) => r.from_path === data.from_path)) {
+      throw invalid("This old path already has a redirect or a 'gone' rule. Delete it first.");
     }
+    if (data.type === "410") {
+      const gone = await svc.createRedirects({
+        from_path: data.from_path,
+        to_path: null,
+        type: "410",
+      });
+      const out410: CreateStepOut = { redirect: pick(gone), collapsed: [] };
+      return new StepResponse(out410, { createdId: gone.id, reverted: [] as Undo["reverted"] });
+    }
+    if (!data.to_path) throw invalid("Enter the new path.");
     if (redirectLoops(all, data.from_path, data.to_path)) {
       throw invalid("This redirect would make a loop with the ones already saved.");
     }
@@ -82,16 +108,20 @@ const createRedirectStep = createStep(
     const byFrom = new Map(all.map((r) => [r.from_path, r]));
     const finalTo = followRedirectTarget(byFrom, data.to_path, data.from_path);
     const incoming = all.filter((r) => r.to_path === data.from_path);
-    const collapsed: { before: Row; after: Row }[] = [];
+    const collapsed: { before: AnyRow; after: AnyRow }[] = [];
     for (const prev of incoming) {
       const updated = await svc.updateRedirects({ id: prev.id, to_path: finalTo });
       collapsed.push({ before: pick(prev), after: pick(updated) });
     }
-    const row = await svc.createRedirects({ from_path: data.from_path, to_path: finalTo });
+    const row = await svc.createRedirects({
+      from_path: data.from_path,
+      to_path: finalTo,
+      type: "301",
+    });
     const out: CreateStepOut = { redirect: pick(row), collapsed };
     return new StepResponse(out, {
       createdId: row.id,
-      reverted: collapsed.map((c) => c.before),
+      reverted: collapsed.map((c) => ({ id: c.before.id, to_path: c.before.to_path ?? "" })),
     });
   },
   async (undo, { container }) => {
@@ -107,7 +137,7 @@ const createRedirectStep = createStep(
 const auditCollapsedStep = createStep(
   "audit-collapsed-redirects",
   async (
-    { collapsed, actor }: { collapsed: { before: Row; after: Row }[]; actor: AuditActor },
+    { collapsed, actor }: { collapsed: { before: AnyRow; after: AnyRow }[]; actor: AuditActor },
     { container },
   ) => {
     if (!collapsed.length) return new StepResponse(undefined);
@@ -198,12 +228,22 @@ export async function syncSlugRedirects(
 ): Promise<SlugRedirectUndo | undefined> {
   if (!input.moves.length && !input.livePaths.length) return undefined;
   const svc = redirects(container);
-  const existing = (await svc.listRedirects(
+  const everything = (await svc.listRedirects(
     {},
-    { select: ["id", "from_path", "to_path"], take: MAX_REDIRECTS + 1 },
-  )) as Row[];
+    { select: ["id", "from_path", "to_path", "type"], take: MAX_REDIRECTS + 1 },
+  )) as AnyRow[];
+  const existing = only301(everything);
   const plan = planRedirectSync(existing, input.moves, input.livePaths);
-  if (!plan.toDelete.length && !plan.toUpdate.length && !plan.toCreate.length) {
+  // A "gone" (410) rule on a path that is live again, or that a new move now claims, is replaced
+  // (issue 517): the page exists, or the move says where it went.
+  const claimed = new Set([...input.livePaths, ...plan.toCreate.map((c) => c.from_path)]);
+  const goneToDelete = everything.filter((r) => r.type === "410" && claimed.has(r.from_path));
+  if (
+    !plan.toDelete.length &&
+    !plan.toUpdate.length &&
+    !plan.toCreate.length &&
+    !goneToDelete.length
+  ) {
     return undefined;
   }
 
@@ -213,16 +253,20 @@ export async function syncSlugRedirects(
 
   try {
     // 1. Soft-delete live-path / cycle rows first so unique `from_path` slots are freed.
-    if (plan.toDelete.length) {
-      const ids = plan.toDelete.map((r) => r.id);
+    const deleting: AnyRow[] = [
+      ...plan.toDelete.map((r) => pick({ ...r, type: "301" })),
+      ...goneToDelete.map(pick),
+    ];
+    if (deleting.length) {
+      const ids = deleting.map((r) => r.id);
       await svc.softDeleteRedirects(ids);
       undo.deletedIds.push(...ids);
-      for (const row of plan.toDelete) {
+      for (const row of deleting) {
         audits.push({
           action: "redirect.delete",
           entity_type: "redirect",
           entity_id: row.id,
-          before: pick(row),
+          before: row,
           source,
         });
       }
@@ -232,19 +276,19 @@ export async function syncSlugRedirects(
     for (const item of plan.toUpdate) {
       const updated = await svc.updateRedirects({ id: item.before.id, to_path: item.to_path });
       const after = pick(updated);
-      undo.updated.push(pick(item.before));
+      undo.updated.push(pick({ ...item.before, type: "301" }) as Row);
       audits.push({
         action: "redirect.update",
         entity_type: "redirect",
         entity_id: after.id,
-        before: pick(item.before),
+        before: pick({ ...item.before, type: "301" }),
         after,
         source,
       });
     }
 
     // 3. Create new redirects (respecting MAX_REDIRECTS cap).
-    const remainingRoom = Math.max(0, MAX_REDIRECTS - (existing.length - plan.toDelete.length));
+    const remainingRoom = Math.max(0, MAX_REDIRECTS - (everything.length - deleting.length));
     const toInsert = plan.toCreate.slice(0, remainingRoom);
     const dropped = plan.toCreate.slice(remainingRoom);
     if (dropped.length) {
@@ -258,7 +302,9 @@ export async function syncSlugRedirects(
       }
     }
     if (toInsert.length) {
-      const created = await svc.createRedirects(toInsert);
+      const created = await svc.createRedirects(
+        toInsert.map((r) => ({ ...r, type: "301" as const })),
+      );
       for (const row of created) {
         const after = pick(row);
         undo.createdIds.push(after.id);
